@@ -1,0 +1,5 @@
+# Direct docs-build requirement. The fully hash-pinned closure lives in
+# requirements-docs.txt (generated from this file) and is what docs.yml installs.
+# Regenerate when bumping, then run `zensical build --strict` locally:
+#   uv pip compile scripts/requirements-docs.in --generate-hashes --universal --python-version 3.11 -o scripts/requirements-docs.txt
+zensical==0.0.70
