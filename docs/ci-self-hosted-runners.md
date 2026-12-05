@@ -65,6 +65,20 @@ Until the repo is added to the runner group's "selected repositories" allow-list
 runners — a deliberate no-op, not a bug: the mechanism is inert until the infrastructure
 side is wired up.
 
+Whenever `auto` falls back to GitHub-hosted for any leg, the check says so rather than doing
+it silently: a `notice` annotation plus a "Runner routing fell back to GitHub-hosted" job
+summary naming the affected legs and the likely reason (no `ORG_RUNNERS_TOKEN`, or no online
+runner with the required labels). A forced `github-hosted` mode and fork PRs stay quiet —
+those are deliberate.
+
+**Dependabot PRs are the usual cause of an unexpected fallback.** GitHub gives
+Dependabot-triggered runs only the *Dependabot* secrets store, never the ordinary Actions
+secrets, so `ORG_RUNNERS_TOKEN` is empty for them and the org-level probe cannot run — their
+Windows legs build on `windows-latest` even while the fleet is up. To route them to the
+self-hosted fleet, add the same token under Settings → Secrets and variables → Dependabot.
+Until then the hosted fallback is expected, and the timing-sensitive MQTT reconnect tests carry
+a budget wide enough to pass on the smaller hosted runner.
+
 ## The `big` pair (heavy legs only)
 
 Two runners in the fleet are deliberately larger, and live in their own runner group

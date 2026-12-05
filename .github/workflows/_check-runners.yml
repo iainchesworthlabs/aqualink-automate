@@ -180,3 +180,37 @@ jobs:
           echo "Windows:     mode=$WINDOWS_MODE -> $windows_runner"
           echo "Linux (big): mode=$LINUX_MODE -> $linux_runner_big"
           echo "Windows(big):mode=$WINDOWS_MODE -> $windows_runner_big"
+
+          # Make a hosted fallback VISIBLE. It used to be silent, and that hid a real
+          # misrouting: Dependabot-triggered runs are only handed the *Dependabot*
+          # secrets store, so ORG_RUNNERS_TOKEN was empty, the org-level probe never
+          # ran, and every Windows leg quietly landed on windows-latest - where a
+          # timing-sensitive MQTT reconnect test then flaked. A forced
+          # `github-hosted` mode is deliberate and stays quiet; only `auto` falling
+          # back is worth a notice.
+          fallback_legs=""
+          note_fallback() {
+            local name="$1" mode="$2" chosen="$3" hosted="$4"
+            if [ "$mode" = "auto" ] && [ "$chosen" = "$hosted" ]; then
+              fallback_legs="${fallback_legs:+$fallback_legs, }$name"
+            fi
+          }
+          note_fallback "Linux" "$LINUX_MODE" "$linux_runner" "$HOSTED_LINUX"
+          note_fallback "Windows" "$WINDOWS_MODE" "$windows_runner" "$HOSTED_WINDOWS"
+          note_fallback "Linux (big)" "$LINUX_MODE" "$linux_runner_big" "$HOSTED_LINUX"
+          note_fallback "Windows (big)" "$WINDOWS_MODE" "$windows_runner_big" "$HOSTED_WINDOWS"
+          if [ -n "$fallback_legs" ]; then
+            if [ -z "${ORG_TOKEN:-}" ]; then
+              why="ORG_RUNNERS_TOKEN is empty for this run, so the org-level runner fleet was never checked. It is either not provisioned, or this is a Dependabot-triggered run, which only receives the Dependabot secrets store (Settings > Secrets and variables > Dependabot) - add ORG_RUNNERS_TOKEN there to let Dependabot PRs reach the self-hosted fleet."
+            else
+              why="no online self-hosted runner with the required labels was found - the fleet is down, unreachable, or (shared legs) fully busy."
+            fi
+            echo "::notice title=Falling back to GitHub-hosted runners::[$fallback_legs] $why"
+            {
+              echo "### Runner routing fell back to GitHub-hosted"
+              echo
+              echo "Legs: **$fallback_legs**"
+              echo
+              echo "$why"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
