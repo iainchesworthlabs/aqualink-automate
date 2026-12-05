@@ -139,6 +139,8 @@ ci.yml      (PR → develop/main; push → develop)        concurrency: cancel P
  ├─ docker-verify needs build → download installtree-linux-gcc → docker build --target runtime    [LIGHT]
  ├─ scan-linux    needs build → CodeQL + SonarCloud (shares vcpkg cache; still compiles)          [HEAVY*]
  ├─ scan-windows  needs build → msvc-code-analysis-action (shares vcpkg cache; still compiles)     [LIGHT]
+ │                  (plan-time sketch; the MSVC scan now runs nightly in automated-codescanning.yml via
+ │                   scripts/run-msvc-code-analysis.ps1 — the third-party action was dropped 2026-12-05)
  ├─ matter-bridge (Node-only, independent)                                                         [LIGHT]
  └─ version-check (PR→main only, BLOCKING)                                                         [LIGHT]
 
