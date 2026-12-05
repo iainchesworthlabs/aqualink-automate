@@ -823,9 +823,9 @@ jobs:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
     # First-party driver (scripts/run-msvc-code-analysis.ps1) in place of the
-    # third-party microsoft/msvc-code-analysis-action, which was last released in
-    # 2023-07, declares a Node 16 runtime and relies on the deprecated ::set-output
-    # command (it only still runs because GitHub force-upgrades it to Node 24). It
+    # third-party Microsoft MSVC code-analysis action (v0.1.1), which was last
+    # released in 2023-07, declares a Node 16 runtime and relies on the deprecated
+    # ::set-output command (it only still ran because GitHub force-upgrades it). It
     # re-runs every cl.exe command from the Release build's compile_commands.json
     # with /analyze:only and merges the per-file SARIF logs; the merged file's path
     # is published as the `sarif` step output, exactly as the action did.
