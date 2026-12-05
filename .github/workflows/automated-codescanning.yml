@@ -822,13 +822,27 @@ jobs:
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
-    - uses: microsoft/msvc-code-analysis-action@24c285ab36952c9e9182f4b78dfafbac38a7e5ee # v0.1.1
+    # First-party driver (scripts/run-msvc-code-analysis.ps1) in place of the
+    # third-party microsoft/msvc-code-analysis-action, which was last released in
+    # 2023-07, declares a Node 16 runtime and relies on the deprecated ::set-output
+    # command (it only still runs because GitHub force-upgrades it to Node 24). It
+    # re-runs every cl.exe command from the Release build's compile_commands.json
+    # with /analyze:only and merges the per-file SARIF logs; the merged file's path
+    # is published as the `sarif` step output, exactly as the action did.
+    #
+    # Windows PowerShell (always present), NOT pwsh: the self-hosted Windows runner
+    # image does not ship PowerShell 7 (same reason as the setup-msvc-env action),
+    # so the script is written to run on 5.1. The MSVC environment (INCLUDE, LIB,
+    # PATH) comes from the setup step above via GITHUB_ENV, as for the Build step.
+    - name: Run MSVC Code Analysis
       id: run-analysis
-      with:
-        cmakeBuildDirectory: ${{ github.workspace }}/build/config-windows-msvc
-        buildConfiguration: Release
-        ruleset: NativeRecommendedRules.ruleset
-        ignoredPaths: ${{ github.workspace }}/deps;${{ github.workspace }}/src/version;${{ github.workspace }}/test
+      shell: powershell
+      run: |
+        & "$env:GITHUB_WORKSPACE\scripts\run-msvc-code-analysis.ps1" `
+          -BuildDir "$env:GITHUB_WORKSPACE\build\config-windows-msvc" `
+          -SourceRoot $env:GITHUB_WORKSPACE `
+          -Ruleset 'NativeRecommendedRules.ruleset' `
+          -IgnoredPaths 'deps', 'src/version', 'test'
 
     - name: Upload SARIF to GitHub
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
