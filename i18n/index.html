@@ -1683,6 +1683,12 @@ the stacks change.</p>
 <p>Adding a locale in a new script = add a <code>unicode-range</code>-sliced <code>@font-face</code>
 (vendored subset) <strong>or</strong> a <code>html[lang='xx']</code> stack override, plus the e2e
 font-load assertion in <code>e2e/i18n.spec.ts</code> if vendored.</p>
+<p>A vendored face also needs its notice: add an entry to
+<code>assets/web/scripts/config/third-party-notices.js</code> with the copyright line read
+from the font file's own <code>name</code> table (ID 0) and the version it reports (ID 5).
+That file is what <strong>About → Licences</strong> renders, and
+<code>e2e/about-licences.spec.ts</code> fails if a vendored file or a font family declared
+in <code>fonts.css</code> has no entry.</p>
 <h2 id="architecture">Architecture<a class="headerlink" href="#architecture" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Catalogs</strong> are plain JS registration files under <code>assets/web/i18n/</code>, one
@@ -1722,6 +1728,12 @@ font-load assertion in <code>e2e/i18n.spec.ts</code> if vendored.</p>
   <code>about.*</code>, plus shared <code>common.*</code>, <code>status.*</code>, <code>cmd.*</code>, <code>alert.*</code>,
   <code>toast.*</code>, <code>time.*</code>, <code>tier.*</code>, <code>chem.*</code>, <code>swg_health.*</code>, <code>swg_reason.*</code>,
   <code>day.*</code>.</li>
+<li><strong>English source text is written in British English</strong> — "colour", "centre",
+  "licence" (noun), "catalogue", "-ise"/"-isation" — the spelling the
+  sibling projects use, so the app reads as one voice. A device's own
+  vocabulary is not respelt: "Program" is the controller's menu term and stays
+  as the panel shows it. Respelling an English value does not change its
+  meaning, so the other catalogues are left alone.</li>
 <li>Placeholders are <code>{name}</code> and are substituted by <code>t()</code>; never rebuild
   sentences by string concatenation — word order differs across languages.</li>
 <li><strong>Number-typed</strong> placeholder values are rendered with <code>Intl.NumberFormat</code>

@@ -1628,6 +1628,18 @@ definition, no duplicated bash across six callers.</p>
 <code>ORG_RUNNERS_TOKEN</code> is provisioned), every leg simply keeps building on GitHub-hosted
 runners — a deliberate no-op, not a bug: the mechanism is inert until the infrastructure
 side is wired up.</p>
+<p>Whenever <code>auto</code> falls back to GitHub-hosted for any leg, the check says so rather than doing
+it silently: a <code>notice</code> annotation plus a "Runner routing fell back to GitHub-hosted" job
+summary naming the affected legs and the likely reason (no <code>ORG_RUNNERS_TOKEN</code>, or no online
+runner with the required labels). A forced <code>github-hosted</code> mode and fork PRs stay quiet —
+those are deliberate.</p>
+<p><strong>Dependabot PRs are the usual cause of an unexpected fallback.</strong> GitHub gives
+Dependabot-triggered runs only the <em>Dependabot</em> secrets store, never the ordinary Actions
+secrets, so <code>ORG_RUNNERS_TOKEN</code> is empty for them and the org-level probe cannot run — their
+Windows legs build on <code>windows-latest</code> even while the fleet is up. To route them to the
+self-hosted fleet, add the same token under Settings → Secrets and variables → Dependabot.
+Until then the hosted fallback is expected, and the timing-sensitive MQTT reconnect tests carry
+a budget wide enough to pass on the smaller hosted runner.</p>
 <h2 id="the-big-pair-heavy-legs-only">The <code>big</code> pair (heavy legs only)<a class="headerlink" href="#the-big-pair-heavy-legs-only" title="Permanent link">&para;</a></h2>
 <p>Two runners in the fleet are deliberately larger, and live in their own runner group
 (<code>Labs CI Big Runners</code>, scoped to this repo alone) with an extra <code>big</code> label:</p>

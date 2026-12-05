@@ -2130,6 +2130,7 @@
 <li>Plural keys carry CLDR category suffixes (<code>.one</code>, <code>.other</code>); translate each form per your language's plural rules, and do not add or remove suffixes.</li>
 <li>Leave technical tokens untranslated: product names (AquaLink, Home Assistant, MQTT, Matter), protocol terms (RS-485, WebSocket), wire enum values quoted inside error text, and the built-in <code>Guest</code> group name where it names that group.</li>
 <li>Match the file's existing tone and terminology — each catalog keeps a consistent register (e.g. German uses Sie-form; French uses the typographic apostrophe).</li>
+<li>English (<code>en.js</code>) is the source text and is written in British English ("colour", "centre", "licence", "organise"); see <a href="../i18n/#key-conventions">docs/i18n.md</a>.</li>
 </ul>
 <p>Verify before pushing:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>pwsh<span class="w"> </span>scripts/check-i18n-keys.ps1
@@ -2139,7 +2140,7 @@
 <ol>
 <li>Copy <code>assets/web/i18n/en.js</code> to <code>assets/web/i18n/&lt;code&gt;.js</code> (lower-case BCP-47 language code), change the registration line's locale code, and translate the values following the rules above.</li>
 <li>Register the locale in <code>SUPPORTED_LOCALES</code> in <code>assets/web/scripts/i18n.js</code> with its own-language name (endonym — deliberately shown untranslated so users can always find their own language) and its text direction (<code>ltr</code>/<code>rtl</code>). Pin <code>numberLocale</code> if the bare code's default numbering system is wrong or inconsistent across engines (see the <code>ar</code> entry).</li>
-<li>If the language uses a script the shipped fonts do not cover, add font coverage per "Fonts and scripts" in <a href="../i18n/">docs/i18n.md</a>: a <code>unicode-range</code>-sliced vendored Noto subset (the Arabic/Hebrew pattern) or a <code>html[lang='xx']</code> system-font stack (the Japanese/Chinese pattern), plus an e2e font-load assertion if vendored.</li>
+<li>If the language uses a script the shipped fonts do not cover, add font coverage per "Fonts and scripts" in <a href="../i18n/">docs/i18n.md</a>: a <code>unicode-range</code>-sliced vendored Noto subset (the Arabic/Hebrew pattern) or a <code>html[lang='xx']</code> system-font stack (the Japanese/Chinese pattern), plus an e2e font-load assertion if vendored. A vendored font also needs its notice in <code>assets/web/scripts/config/third-party-notices.js</code> (the About → Licences list); the e2e suite fails without it.</li>
 <li>Run the checker (above) and the Playwright i18n suite (<code>npx playwright test e2e/i18n.spec.ts</code> — see <a href="../i18n/">docs/i18n.md</a> for the harness prerequisites). The key-parity and zero-missing-key tests pick the new locale up automatically from the registry.</li>
 <li>Open a pull request typed <code>feat(webui)</code>. Nothing else needs wiring: the build packages <code>assets/web</code> recursively, the language picker and the About page render from the registry, and the service worker caches the catalog on first use.</li>
 </ol>

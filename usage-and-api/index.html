@@ -653,6 +653,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#about-licence-and-third-party-notices" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        About, licence and third-party notices
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#responsive-layout" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -1962,6 +1973,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#about-licence-and-third-party-notices" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        About, licence and third-party notices
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#responsive-layout" class="md-nav__link">
     <span class="md-ellipsis">
       <span class="md-typeset">
@@ -2516,6 +2538,12 @@
 <p>Right-to-left languages (Arabic, Hebrew, Yiddish) mirror the layout automatically, and numbers, dates, and temperatures format per the active locale — Arabic renders Eastern Arabic-Indic digits, and temperatures follow the °C/°F display-units preference everywhere, including the Trends charts.</p>
 <p><img alt="The dashboard in Arabic — the layout mirrors right-to-left and numbers render as Eastern Arabic-Indic digits" src="../assets/webui-dashboard-arabic-rtl.png" /></p>
 <p>Translations live in plain-text catalogs and are easy to contribute — see <a href="../CONTRIBUTING/#contributing-translations">Contributing translations</a> for the workflow and <a href="../i18n/">docs/i18n.md</a> for the mechanics.</p>
+<h3 id="about-licence-and-third-party-notices">About, licence and third-party notices<a class="headerlink" href="#about-licence-and-third-party-notices" title="Permanent link">&para;</a></h3>
+<p>The <strong>About</strong> page shows the build (version, commit, homepage), the licence the application is released under — the GNU General Public License v3.0, naming <code>LICENSE.txt</code> and linking to the source code — and its copyright line, followed by the equipment's reported firmware and the languages the UI ships in:</p>
+<p><img alt="The licence and copyright rows on the About page — the GNU General Public License v3.0 with a link to the source code, and the copyright line" src="../assets/webui-about-licence-line.png" /></p>
+<p>Below those, a <strong>Licences</strong> section lists everything the web UI includes from other projects: the bundled fonts (Bricolage Grotesque, Hanken Grotesk, Noto Sans Arabic and Noto Sans Hebrew, under the SIL Open Font License 1.1), the vendored scripts (Alpine.js, Chart.js, chartjs-adapter-date-fns with the date-fns it bundles, and QRCode.js, all MIT) and the Feather icon paths (MIT). Each entry carries its version, copyright line and a link to its licence, and the full licence texts expand in place:</p>
+<p><img alt="The About page's Licences card — every bundled font, script and icon set with its copyright line and licence, and the SIL Open Font License text expanded" src="../assets/webui-about-licences.png" /></p>
+<p>The list is rendered from one data file, <code>assets/web/scripts/config/third-party-notices.js</code>, so a notice is written once. When you vendor a new library or font, add its entry there in the same change; <code>e2e/about-licences.spec.ts</code> fails if a file under <code>assets/web/vendor/</code> or a font family declared in <code>fonts.css</code> has no entry.</p>
 <h3 id="responsive-layout">Responsive layout<a class="headerlink" href="#responsive-layout" title="Permanent link">&para;</a></h3>
 <p>The UI is a single responsive web app — there is no separate mobile build or native app. The same page reflows across three viewport bands, and the navigation adapts to match:</p>
 <table>
@@ -3246,34 +3274,35 @@ web UI merges both sources into one timeline. See
 <a id="__codelineno-4-18" name="__codelineno-4-18" href="#__codelineno-4-18"></a><span class="w">      </span><span class="nt">"pool_setpoint_percent"</span><span class="p">:</span><span class="w"> </span><span class="mi">45</span><span class="p">,</span>
 <a id="__codelineno-4-19" name="__codelineno-4-19" href="#__codelineno-4-19"></a><span class="w">      </span><span class="nt">"spa_setpoint_percent"</span><span class="p">:</span><span class="w"> </span><span class="mi">50</span><span class="p">,</span>
 <a id="__codelineno-4-20" name="__codelineno-4-20" href="#__codelineno-4-20"></a><span class="w">      </span><span class="nt">"setpoint_percent"</span><span class="p">:</span><span class="w"> </span><span class="mi">45</span><span class="p">,</span>
-<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="w">      </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Generating"</span><span class="p">,</span>
-<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="w">      </span><span class="nt">"health"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Ok"</span><span class="p">,</span>
-<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="w">      </span><span class="nt">"health_flags"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"Ok"</span><span class="p">]</span>
-<a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="w">    </span><span class="p">}</span>
-<a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a><span class="w">  </span><span class="p">},</span>
-<a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="w">  </span><span class="nt">"configuration"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a><span class="w">    </span><span class="nt">"pool_configuration"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PoolOnly"</span><span class="p">,</span>
-<a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a><span class="w">    </span><span class="nt">"configuration_source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"DataHub"</span><span class="p">,</span>
-<a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a><span class="w">    </span><span class="nt">"expected_auxillary_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span>
-<a id="__codelineno-4-30" name="__codelineno-4-30" href="#__codelineno-4-30"></a><span class="w">    </span><span class="nt">"expected_power_center_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-4-31" name="__codelineno-4-31" href="#__codelineno-4-31"></a><span class="w">    </span><span class="nt">"validation"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-4-32" name="__codelineno-4-32" href="#__codelineno-4-32"></a><span class="w">      </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<a id="__codelineno-4-33" name="__codelineno-4-33" href="#__codelineno-4-33"></a><span class="w">      </span><span class="nt">"expected_auxillaries"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span>
-<a id="__codelineno-4-34" name="__codelineno-4-34" href="#__codelineno-4-34"></a><span class="w">      </span><span class="nt">"discovered_auxillaries"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span>
-<a id="__codelineno-4-35" name="__codelineno-4-35" href="#__codelineno-4-35"></a><span class="w">      </span><span class="nt">"expected_power_centers"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-4-36" name="__codelineno-4-36" href="#__codelineno-4-36"></a><span class="w">      </span><span class="nt">"discovered_power_centers"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
-<a id="__codelineno-4-37" name="__codelineno-4-37" href="#__codelineno-4-37"></a><span class="w">      </span><span class="nt">"anomalies"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
-<a id="__codelineno-4-38" name="__codelineno-4-38" href="#__codelineno-4-38"></a><span class="w">    </span><span class="p">},</span>
-<a id="__codelineno-4-39" name="__codelineno-4-39" href="#__codelineno-4-39"></a><span class="w">    </span><span class="nt">"bodies"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<a id="__codelineno-4-40" name="__codelineno-4-40" href="#__codelineno-4-40"></a><span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Pool"</span><span class="p">,</span><span class="w"> </span><span class="nt">"label"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Pool"</span><span class="p">,</span><span class="w"> </span><span class="nt">"is_active"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
-<a id="__codelineno-4-41" name="__codelineno-4-41" href="#__codelineno-4-41"></a><span class="w">        </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"celsius"</span><span class="p">:</span><span class="w"> </span><span class="mi">28</span><span class="p">,</span><span class="w"> </span><span class="nt">"fahrenheit"</span><span class="p">:</span><span class="w"> </span><span class="mi">82</span><span class="w"> </span><span class="p">},</span>
-<a id="__codelineno-4-42" name="__codelineno-4-42" href="#__codelineno-4-42"></a><span class="w">        </span><span class="nt">"setpoint"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"celsius"</span><span class="p">:</span><span class="w"> </span><span class="mi">28</span><span class="p">,</span><span class="w"> </span><span class="nt">"fahrenheit"</span><span class="p">:</span><span class="w"> </span><span class="mi">82</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
-<a id="__codelineno-4-43" name="__codelineno-4-43" href="#__codelineno-4-43"></a><span class="w">    </span><span class="p">]</span>
-<a id="__codelineno-4-44" name="__codelineno-4-44" href="#__codelineno-4-44"></a><span class="w">  </span><span class="p">},</span>
-<a id="__codelineno-4-45" name="__codelineno-4-45" href="#__codelineno-4-45"></a><span class="w">  </span><span class="nt">"devices"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
-<a id="__codelineno-4-46" name="__codelineno-4-46" href="#__codelineno-4-46"></a><span class="w">  </span><span class="nt">"stats"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
-<a id="__codelineno-4-47" name="__codelineno-4-47" href="#__codelineno-4-47"></a><span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">}</span>
-<a id="__codelineno-4-48" name="__codelineno-4-48" href="#__codelineno-4-48"></a><span class="p">}</span>
+<a id="__codelineno-4-21" name="__codelineno-4-21" href="#__codelineno-4-21"></a><span class="w">      </span><span class="nt">"setpoints_cached"</span><span class="p">:</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span>
+<a id="__codelineno-4-22" name="__codelineno-4-22" href="#__codelineno-4-22"></a><span class="w">      </span><span class="nt">"status"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Generating"</span><span class="p">,</span>
+<a id="__codelineno-4-23" name="__codelineno-4-23" href="#__codelineno-4-23"></a><span class="w">      </span><span class="nt">"health"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Ok"</span><span class="p">,</span>
+<a id="__codelineno-4-24" name="__codelineno-4-24" href="#__codelineno-4-24"></a><span class="w">      </span><span class="nt">"health_flags"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="s2">"Ok"</span><span class="p">]</span>
+<a id="__codelineno-4-25" name="__codelineno-4-25" href="#__codelineno-4-25"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-4-26" name="__codelineno-4-26" href="#__codelineno-4-26"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-4-27" name="__codelineno-4-27" href="#__codelineno-4-27"></a><span class="w">  </span><span class="nt">"configuration"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-28" name="__codelineno-4-28" href="#__codelineno-4-28"></a><span class="w">    </span><span class="nt">"pool_configuration"</span><span class="p">:</span><span class="w"> </span><span class="s2">"PoolOnly"</span><span class="p">,</span>
+<a id="__codelineno-4-29" name="__codelineno-4-29" href="#__codelineno-4-29"></a><span class="w">    </span><span class="nt">"configuration_source"</span><span class="p">:</span><span class="w"> </span><span class="s2">"DataHub"</span><span class="p">,</span>
+<a id="__codelineno-4-30" name="__codelineno-4-30" href="#__codelineno-4-30"></a><span class="w">    </span><span class="nt">"expected_auxillary_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span>
+<a id="__codelineno-4-31" name="__codelineno-4-31" href="#__codelineno-4-31"></a><span class="w">    </span><span class="nt">"expected_power_center_count"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-4-32" name="__codelineno-4-32" href="#__codelineno-4-32"></a><span class="w">    </span><span class="nt">"validation"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
+<a id="__codelineno-4-33" name="__codelineno-4-33" href="#__codelineno-4-33"></a><span class="w">      </span><span class="nt">"passed"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<a id="__codelineno-4-34" name="__codelineno-4-34" href="#__codelineno-4-34"></a><span class="w">      </span><span class="nt">"expected_auxillaries"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span>
+<a id="__codelineno-4-35" name="__codelineno-4-35" href="#__codelineno-4-35"></a><span class="w">      </span><span class="nt">"discovered_auxillaries"</span><span class="p">:</span><span class="w"> </span><span class="mi">6</span><span class="p">,</span>
+<a id="__codelineno-4-36" name="__codelineno-4-36" href="#__codelineno-4-36"></a><span class="w">      </span><span class="nt">"expected_power_centers"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-4-37" name="__codelineno-4-37" href="#__codelineno-4-37"></a><span class="w">      </span><span class="nt">"discovered_power_centers"</span><span class="p">:</span><span class="w"> </span><span class="mi">1</span><span class="p">,</span>
+<a id="__codelineno-4-38" name="__codelineno-4-38" href="#__codelineno-4-38"></a><span class="w">      </span><span class="nt">"anomalies"</span><span class="p">:</span><span class="w"> </span><span class="p">[]</span>
+<a id="__codelineno-4-39" name="__codelineno-4-39" href="#__codelineno-4-39"></a><span class="w">    </span><span class="p">},</span>
+<a id="__codelineno-4-40" name="__codelineno-4-40" href="#__codelineno-4-40"></a><span class="w">    </span><span class="nt">"bodies"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
+<a id="__codelineno-4-41" name="__codelineno-4-41" href="#__codelineno-4-41"></a><span class="w">      </span><span class="p">{</span><span class="w"> </span><span class="nt">"id"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Pool"</span><span class="p">,</span><span class="w"> </span><span class="nt">"label"</span><span class="p">:</span><span class="w"> </span><span class="s2">"Pool"</span><span class="p">,</span><span class="w"> </span><span class="nt">"is_active"</span><span class="p">:</span><span class="w"> </span><span class="kc">true</span><span class="p">,</span>
+<a id="__codelineno-4-42" name="__codelineno-4-42" href="#__codelineno-4-42"></a><span class="w">        </span><span class="nt">"temperature"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"celsius"</span><span class="p">:</span><span class="w"> </span><span class="mi">28</span><span class="p">,</span><span class="w"> </span><span class="nt">"fahrenheit"</span><span class="p">:</span><span class="w"> </span><span class="mi">82</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-4-43" name="__codelineno-4-43" href="#__codelineno-4-43"></a><span class="w">        </span><span class="nt">"setpoint"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="nt">"celsius"</span><span class="p">:</span><span class="w"> </span><span class="mi">28</span><span class="p">,</span><span class="w"> </span><span class="nt">"fahrenheit"</span><span class="p">:</span><span class="w"> </span><span class="mi">82</span><span class="w"> </span><span class="p">}</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-4-44" name="__codelineno-4-44" href="#__codelineno-4-44"></a><span class="w">    </span><span class="p">]</span>
+<a id="__codelineno-4-45" name="__codelineno-4-45" href="#__codelineno-4-45"></a><span class="w">  </span><span class="p">},</span>
+<a id="__codelineno-4-46" name="__codelineno-4-46" href="#__codelineno-4-46"></a><span class="w">  </span><span class="nt">"devices"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-4-47" name="__codelineno-4-47" href="#__codelineno-4-47"></a><span class="w">  </span><span class="nt">"stats"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">},</span>
+<a id="__codelineno-4-48" name="__codelineno-4-48" href="#__codelineno-4-48"></a><span class="w">  </span><span class="nt">"version"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="p">}</span>
+<a id="__codelineno-4-49" name="__codelineno-4-49" href="#__codelineno-4-49"></a><span class="p">}</span>
 </code></pre></div>
 <p>Field notes (these are deliberate, not bugs):</p>
 <ul>
@@ -3284,6 +3313,7 @@ web UI merges both sources into one timeline. See
 <li><code>generating_percent</code> is the <strong>instantaneous</strong> output and is <code>0</code> whenever the cell is idle — which alone cannot distinguish a chlorinator that is switched off from one that is configured and healthy but has no flow. <code>generating_reason</code> says which it is: <code>Generating</code>, <code>Off</code> (setpoint is 0%), <code>PumpOff</code> (configured, but no filter pump is running), <code>NoFlow</code> (a pump is running but the cell reports no flow), <code>Fault</code> (the cell is in a warning/error state), <code>Idle</code> (configured and not generating, no nameable reason), or <code>Unknown</code> (nothing reported yet). It is derived server-side so the web UI, MQTT and Home Assistant agree.</li>
 <li>The cell's wire status byte is a true bitfield, so more than one health condition can be active at once (e.g. a low-salt warning together with a high-current warning). <code>health</code> is the single worst-of-the-set flag (electrical/hardware flags outrank chemistry flags, which outrank routine-maintenance flags) — kept for backward compatibility with consumers that only expect one value. <code>health_flags</code> is the full array of every currently-active flag; it always contains at least <code>health</code> itself.</li>
 <li><code>setpoint_percent</code> is the <strong>configured target</strong> for the currently active body (resolving to <code>pool_setpoint_percent</code> or <code>spa_setpoint_percent</code>, falling back to the last-known generating %); it is what the dashboard's Target slider seeds from.</li>
+<li><code>setpoints_cached</code> is <code>true</code> while a reported <code>pool_setpoint_percent</code> / <code>spa_setpoint_percent</code> is still the value remembered from the last run — restored from the equipment cache (<code>--equipment-cache-file</code>, always on in the Home Assistant add-on) — and has not yet been confirmed by reading the panel's Set AquaPure page or by a command from this app. The panel may have been changed in the meantime (at the panel, in iAqualink), so clients should present such a target as "last known". It turns <code>false</code> per body as each is re-read or re-set, and is <code>false</code> on an installation without the cache.</li>
 <li><code>validation</code> is an object once the startup scrape completes, or <code>null</code> before then. The spelling <code>expected_auxillary_count</code> (and the nested <code>expected_auxillaries</code> / <code>discovered_auxillaries</code>) is the exact field name in the payload.</li>
 <li>A temperature is either a <code>{ "celsius": ..., "fahrenheit": ... }</code> object or <code>null</code>.</li>
 </ul>
@@ -3553,7 +3583,7 @@ button UUID (<code>device/&lt;uuid&gt;</code>) so a device that is renamed after
 </tr>
 <tr>
 <td><code>ChemistryUpdate</code></td>
-<td><code>ph</code>, <code>orp</code>, <code>salt_level</code>; and <code>chlorinator</code> — the same object as <code>chemistry.chlorinator</code> in REST <code>/api/equipment</code> (<code>generating_percent</code>, <code>duty_cycle</code>, <code>status</code>, <code>health</code>, <code>health_flags</code>, <code>pool_setpoint_percent</code>, <code>spa_setpoint_percent</code>, <code>setpoint_percent</code>, <code>generating_reason</code>). It is present only on an event that reports a chlorinator change (the state is checked once a second and again immediately after a successful <code>POST /api/equipment/chlorinator</code>), and may be <code>null</code>, meaning the chlorinator is no longer present. A client must key on the field's <em>presence</em>, not its truthiness</td>
+<td><code>ph</code>, <code>orp</code>, <code>salt_level</code>; and <code>chlorinator</code> — the same object as <code>chemistry.chlorinator</code> in REST <code>/api/equipment</code> (<code>generating_percent</code>, <code>duty_cycle</code>, <code>status</code>, <code>health</code>, <code>health_flags</code>, <code>pool_setpoint_percent</code>, <code>spa_setpoint_percent</code>, <code>setpoint_percent</code>, <code>setpoints_cached</code>, <code>generating_reason</code>). It is present only on an event that reports a chlorinator change (the state is checked once a second and again immediately after a successful <code>POST /api/equipment/chlorinator</code>), and may be <code>null</code>, meaning the chlorinator is no longer present. A client must key on the field's <em>presence</em>, not its truthiness</td>
 </tr>
 <tr>
 <td><code>ButtonStateChange</code></td>

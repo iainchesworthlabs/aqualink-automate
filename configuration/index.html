@@ -2753,7 +2753,7 @@
 <td></td>
 <td>string</td>
 <td>none</td>
-<td>JSON cache of discovered equipment for an instant dashboard on restart. Empty disables caching.</td>
+<td>JSON cache of discovered equipment for an instant dashboard on restart. Empty disables caching. Besides the device list it keeps the chlorinator's last known Pool/Spa targets, which a restart restores flagged as "last known" (<code>setpoints_cached</code>) until the panel confirms them.</td>
 </tr>
 <tr>
 <td><code>--temperature-staleness-threshold</code></td>
@@ -2936,8 +2936,20 @@
 <td><code>""</code></td>
 <td>4-digit password for navigating password-protected Jandy menus.</td>
 </tr>
+<tr>
+<td><code>--chlorinator-setpoint-refresh-interval</code></td>
+<td></td>
+<td>seconds</td>
+<td><code>300</code></td>
+<td>Seconds between Set AquaPure menu re-scrapes that refresh the configured chlorinator Pool/Spa %. <code>0</code> disables every proactive re-scrape, including the triggers described below. Only runs while OneTouch or IAQ emulation is active and the menu is free of any other goal.</td>
+</tr>
 </tbody>
 </table>
+<p>The configured chlorinator Pool/Spa % can only be read by visiting the Set AquaPure menu page (the RS-485 protocol has no "get setpoint" query), so a target changed at the panel or in iAqualink is invisible until the page is next visited. Besides the interval above, a re-scrape is requested as soon as the menu is free when:</p>
+<ul>
+<li>the chlorinator comes back online after a loss of comms; or</li>
+<li>the output the panel is commanding (the live percent frame, about every 0.4 s) disagrees with the target the app is showing for several consecutive frames and the app did not just set it itself. This is requested once per distinct disagreement and at most once a minute, so a panel serving the spa while the app shows the pool does not turn into a menu walk every minute. The wire value is only the signal to go and look; the scrape remains the single source of the configured target.</li>
+</ul>
 <p>When <code>--jandy-device-type</code> is not given, the app emulates <strong>OneTouch, IAQ, and SerialAdapter</strong> (OneTouch for menu scraping, IAQ for status data, SerialAdapter for commands).</p>
 <p>Default device IDs, assigned per type when you do not give an explicit <code>--jandy-device-id</code>:</p>
 <table>
