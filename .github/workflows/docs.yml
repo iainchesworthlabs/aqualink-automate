@@ -23,6 +23,8 @@ on:
       - "mkdocs.yml"
       - "README.md"
       - "scripts/zensical-prune-excluded.py"
+      - "scripts/requirements-docs.in"
+      - "scripts/requirements-docs.txt"
       - ".github/workflows/docs.yml"
   # Build-only on pull requests (the publish step below is skipped for them). `--strict`
   # used to run for the first time at the develop -> main promotion, so a broken cross-link
@@ -36,6 +38,8 @@ on:
       - "mkdocs.yml"
       - "README.md"
       - "scripts/zensical-prune-excluded.py"
+      - "scripts/requirements-docs.in"
+      - "scripts/requirements-docs.txt"
       - ".github/workflows/docs.yml"
   workflow_dispatch:
 
@@ -72,10 +76,15 @@ jobs:
       # Pinned: an unpinned install let a new Zensical release change behaviour between the
       # PR that last touched the docs and the promotion that published them (0.0.60 built
       # `exclude_docs` pages and never saw a link into them; 0.0.70 omits them, so such a
-      # link is now a strict-mode error). Bump deliberately: change the pin, then run
-      # `zensical build --strict` locally.
+      # link is now a strict-mode error). Bump deliberately: change the pin in
+      # scripts/requirements-docs.in, regenerate scripts/requirements-docs.txt (command in
+      # its header), then run `zensical build --strict` locally.
+      #
+      # The whole dependency closure is hash-pinned and installed with --require-hashes (pip
+      # refuses any file whose digest is not listed), which is also what OpenSSF Scorecard's
+      # Pinned-Dependencies check wants for a pip install.
       - name: Install Zensical
-        run: pip install --disable-pip-version-check "zensical==0.0.70"
+        run: pip install --disable-pip-version-check --require-hashes -r scripts/requirements-docs.txt
 
       # --strict turns broken internal links/anchors and other warnings into
       # errors, so a bad cross-link fails the build instead of shipping a
