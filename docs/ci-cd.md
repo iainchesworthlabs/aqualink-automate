@@ -289,7 +289,7 @@ The script fails the step if any translation unit fails to analyse (a compiler e
     -Include 'src/jandy/devices/*' -OutputPath $env:TEMP/results.sarif
 ```
 
-**Dispatching it from a branch.** The script (like the local composite actions) is read from the *checked-out* tree, i.e. `matrix.branch` (`main` / `develop`), not from the branch the workflow was dispatched from. A `workflow_dispatch` of a branch that adds or changes the script therefore still runs whatever script `main` / `develop` carry; to test a change to the script itself, dispatch a throwaway branch whose `matrix.branch` list names that branch.
+**Dispatching it from a branch.** The script comes from the ref the *workflow* runs from, not from the scanned tree. A dedicated `Fetch MSVC analysis driver (workflow ref)` step sparse-checks-out just `scripts/run-msvc-code-analysis.ps1` at `github.sha` (the dispatched branch's tip; the default branch's tip for the nightly `schedule`) into `.msvc-analysis-tools/`, and the analysis step runs it from there with `-SourceRoot` still pointing at the scanned `matrix.branch` tree. So a `workflow_dispatch` of a branch that changes the script exercises that branch's script against `main` / `develop`'s source, and a dispatch from `develop` before the script has reached `main` still works for the `main` leg. (The local composite actions under `.github/actions/` are different: they are read from the scanned tree, so a branch that adds a new one cannot be dispatched until `main` and `develop` have it.) Note that such a dispatch uploads its SARIF to the scanned branch's ref, exactly like the nightly.
 
 ## Supply-chain scanning (trivy.yml, osv-scanner.yml, scorecard.yml)
 
