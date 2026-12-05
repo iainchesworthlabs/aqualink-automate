@@ -114,7 +114,7 @@ Three jobs currently ask for `big`:
 | Job | Output | Why |
 |---|---|---|
 | `CodeScanning_CodeQL (c-cpp)` | `linux_runner_big` | The only leg with direct evidence it *cannot* complete on a GitHub-hosted runner: killed twice mid-build, once at 108 min (`exit 143`, at object 721 of 762) and once at 2h33m. Both are resource kills deep into a near-complete build, not flakes — a retry will not clear them. |
-| `CodeScanning_MSVCCodeAnalysis` | `windows_runner_big` | The longest job in CI at ~140 min, so it *is* the critical path; it also filled the shared 16 GB `D:`. |
+| `CodeScanning_MSVCCodeAnalysis` | `windows_runner_big` | The longest job in CI at ~140 min when it was routed, so it *is* the critical path; it also filled the shared 16 GB `D:`. (Since its analysis step became a concurrent first-party script, a 2026-12-05 verification run took ~80 min — see [ci-cd.md](ci-cd.md#msvc-code-analysis-driver); the routing rationale is unchanged.) |
 | `Build & Test / Windows MSVC` | `windows_runner_big` | Cannot reliably fit the shared 16 GB `D:`. Measured on `tf-gh-windows-runner-01` mid-job on 2026-08-31: a 10.1 GB build tree against a volume that also carries a ~2 GB cache, leaving 3.6 GB free at peak — and on 2026-08-30 `tf-gh-windows-runner-05` tipped over it with `fatal error C1085 ... No space left on device`. Nearly all of it is LTCG: `INTERPROCEDURAL_OPTIMIZATION_RELEASE` puts `/GL` on `libaqualink-{automate,jandy,pentair}`, so their objects carry intermediate language and each `.lib` archives a second copy — 4.5 GB of `.obj` plus 4.7 GB of `.lib` across just those three targets, against 0.35 GB of PDBs and 0.65 GB of `vcpkg_installed`. |
 
 > **Windows `big` is now oversubscribed, and that is the live risk to watch.** Both Windows
