@@ -385,7 +385,7 @@ jobs:
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
-    - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: "22"
         cache: npm
@@ -740,7 +740,7 @@ jobs:
         if [ "$RUNNER_OS" = "Linux" ] && [ -n "$(find . ! -uid "$(id -u)" -print -quit 2>/dev/null)" ]; then
           docker run --rm -v "${{ github.workspace }}":/w -w /w alpine:3 chown -R "$(id -u):$(id -g)" /w
         fi
-        rm -rf build install
+        rm -rf build install .msvc-analysis-tools
         # Reclaim what VCPKG_INSTALL_OPTIONS can only prevent going forward.
         # deps/vcpkg persists between jobs on a self-hosted runner (that is why
         # this step exists at all), so buildtrees/ and packages/ accumulate from
@@ -765,6 +765,24 @@ jobs:
       id: resolve-sha
       shell: bash
       run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+    # The MSVC analysis driver comes from the ref the WORKFLOW is running from
+    # (github.sha: the dispatched branch's tip, or the default branch's for a
+    # schedule), NOT from the scanned tree checked out above. Otherwise a manual
+    # dispatch of a branch that adds or changes the script would still run
+    # whatever the scanned branch (main/develop) carries -- and fail outright on a
+    # branch that does not have the script yet. Fetched early so a bad ref fails in
+    # seconds rather than after the ~1 h build, into its own directory: it is an
+    # untracked nested checkout that the scanned repo's `git describe` (no
+    # --dirty) and CMake (asset-scoped globs only) never look at.
+    - name: Fetch MSVC analysis driver (workflow ref)
+      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        ref: ${{ github.sha }}
+        path: .msvc-analysis-tools
+        sparse-checkout: scripts/run-msvc-code-analysis.ps1
+        sparse-checkout-cone-mode: false
+        persist-credentials: false
 
     - uses: ./.github/actions/setup-cpp-toolchain
       if: ${{ !contains(needs.check-runners.outputs.windows_runner_big, 'self-hosted') }}
@@ -822,13 +840,29 @@ jobs:
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
-    - uses: microsoft/msvc-code-analysis-action@24c285ab36952c9e9182f4b78dfafbac38a7e5ee # v0.1.1
+    # First-party driver (scripts/run-msvc-code-analysis.ps1, fetched from the
+    # workflow's own ref above) in place of the third-party Microsoft MSVC
+    # code-analysis action (v0.1.1), which was last released in 2023-07, declares a
+    # Node 16 runtime and relies on the deprecated ::set-output command (it only
+    # still ran because GitHub force-upgrades it). It re-runs every cl.exe command
+    # from the Release build's compile_commands.json with /analyze:only and merges
+    # the per-file SARIF logs; the merged file's path is published as the `sarif`
+    # step output, exactly as the action did. -SourceRoot stays the SCANNED tree,
+    # so the ignored paths and the ruleset lookup resolve against it.
+    #
+    # Windows PowerShell (always present), NOT pwsh: the self-hosted Windows runner
+    # image does not ship PowerShell 7 (same reason as the setup-msvc-env action),
+    # so the script is written to run on 5.1. The MSVC environment (INCLUDE, LIB,
+    # PATH) comes from the setup step above via GITHUB_ENV, as for the Build step.
+    - name: Run MSVC Code Analysis
       id: run-analysis
-      with:
-        cmakeBuildDirectory: ${{ github.workspace }}/build/config-windows-msvc
-        buildConfiguration: Release
-        ruleset: NativeRecommendedRules.ruleset
-        ignoredPaths: ${{ github.workspace }}/deps;${{ github.workspace }}/src/version;${{ github.workspace }}/test
+      shell: powershell
+      run: |
+        & "$env:GITHUB_WORKSPACE\.msvc-analysis-tools\scripts\run-msvc-code-analysis.ps1" `
+          -BuildDir "$env:GITHUB_WORKSPACE\build\config-windows-msvc" `
+          -SourceRoot $env:GITHUB_WORKSPACE `
+          -Ruleset 'NativeRecommendedRules.ruleset' `
+          -IgnoredPaths 'deps', 'src/version', 'test'
 
     - name: Upload SARIF to GitHub
       uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4

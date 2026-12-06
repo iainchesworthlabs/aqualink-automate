@@ -118,25 +118,39 @@ jobs:
           grep -qxF 'allow-loopback-pinentry' "$HOME/.gnupg/gpg-agent.conf" 2>/dev/null \
             || echo 'allow-loopback-pinentry' >> "$HOME/.gnupg/gpg-agent.conf"
           gpgconf --kill gpg-agent || true
-          # %_gpg_name selects the signing key; %__gpg_sign_cmd is overridden to run
-          # gpg in batch + loopback mode, reading the passphrase from fd 3 (wired to
-          # the secret by the `3<<<` redirection on the rpm call below), so a
-          # passphrase-protected key signs without a TTY prompt.
+          # Configure rpm through its supported macros ONLY; do NOT override
+          # %__gpg_sign_cmd. Its shape differs between rpm generations: rpm 4.x runs
+          # execve(argv[0], argv+1) so the stock value carries a literal `gpg` token
+          # (gpg's argv[0]), while rpm 6.x (ubuntu 26.04) runs execve(argv[0], argv) with
+          # a parametric macro and no such token. A hand-written override for one breaks
+          # the other: on 26.04 the `gpg` token reached gpg as a filename, every option
+          # after it was ignored and `rpm --addsign` died (the v0.17.0-beta.2 failure).
+          # The stock command honours %_gpg_name, %_gpg_digest_algo and
+          # %_gpg_sign_cmd_extra_args on every rpm from 4.17 to 6.0; here the extras
+          # select loopback pinentry and read the passphrase from fd 3 (the `3<<<` below).
+          # %__gpg is pinned to an absolute path (stock is /usr/bin/gpg2 on <= 24.04).
+          # See docs/ci-cd.md (publish-repos.yml) for the full explanation.
           GPG_BIN="$(command -v gpg)"
           cat > "$HOME/.rpmmacros" <<EOF
           %_gpg_name $KEYID
           %__gpg $GPG_BIN
-          %__gpg_sign_cmd %{__gpg} gpg --batch --no-verbose --no-armor --pinentry-mode loopback --passphrase-fd 3 --no-secmem-warning -u "%{_gpg_name}" --digest-algo sha256 -sbo %{__signature_filename} %{__plaintext_filename}
+          %_gpg_digest_algo sha256
+          %_gpg_sign_cmd_extra_args --batch --pinentry-mode loopback --passphrase-fd 3
           EOF
           for rpm in assets/*.rpm; do
             echo "Signing $rpm"
             rpm --addsign "$rpm" 3<<<"$REPO_GPG_PASSPHRASE"
           done
           # Verify every package now carries a good signature (fails the publish if not).
-          rpm --import public-key.asc
+          # Use a private, throwaway rpm database for the key + the check: rpm 6
+          # (ubuntu 26.04) defaults to the root-owned /var/lib/rpm, so a plain
+          # `rpm --import` as the runner user fails, whereas rpm 4.x (<= 24.04) fell back
+          # to ~/.rpmdb. An unsigned package reports only "digests OK" and fails the grep.
+          RPMDB="$(mktemp -d)"
+          rpm --dbpath "$RPMDB" --import public-key.asc
           for rpm in assets/*.rpm; do
-            rpm --checksig "$rpm" | grep -qiE 'signatures OK|pgp.*OK|digests signatures OK' \
-              || { echo "::error::$rpm is not signed after rpm --addsign"; rpm --checksig "$rpm"; exit 1; }
+            rpm --dbpath "$RPMDB" --checksig "$rpm" | grep -qiE 'signatures OK|pgp.*OK|digests signatures OK' \
+              || { echo "::error::$rpm is not signed after rpm --addsign"; rpm --dbpath "$RPMDB" --checksig "$rpm"; exit 1; }
           done
           echo "All RPMs signed."
 
@@ -168,7 +182,13 @@ jobs:
           # the gpgcheck=1 per-package check in install-dnf.sh now passes; repo_gpgcheck=1
           # is satisfied by the detached repomd.xml signature below.
           cp assets/*.rpm "$OUT/rpm"/
-          createrepo_c --update "$OUT/rpm"
+          # Pin gzip primary/filelists/other metadata: createrepo_c >= 1.0 (ubuntu 26.04
+          # ships 1.2.1) defaults to zstd, which yum / older zypper clients cannot read,
+          # while this repo has always been served as .xml.gz (createrepo_c 0.17 on
+          # <= 24.04). gzip is readable by every client, so keep the published format
+          # independent of the runner image's createrepo_c default. (--compress-type
+          # would NOT do: it only covers comps/updateinfo, not these three files.)
+          createrepo_c --update --general-compress-type gz "$OUT/rpm"
           gpg --batch --yes --detach-sign --armor "$OUT/rpm/repodata/repomd.xml"
 
           # ---- Shared: public key + install scripts ---------------------------
