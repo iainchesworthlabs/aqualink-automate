@@ -251,7 +251,13 @@ tag (`workflow_dispatch`). The publish job preserves previously-published packag
 gh workflow run publish-repos.yml -f tag=v0.17.0-beta.2
 # run the workflow file from a fix branch that has not reached main yet:
 gh workflow run publish-repos.yml --ref ci/<fix-branch> -f tag=v0.17.0-beta.2
+# dry run: sign, build and verify against the real gh-pages state, push nothing:
+gh workflow run publish-repos.yml -f tag=v0.17.0-beta.2 -f dry_run=true
 ```
+
+Run the dry run after any runner-image change (`ubuntu-latest` moves) and before cutting a
+release: the signing/repo tooling only otherwise runs on release day, which is how the
+ubuntu-26.04 / rpm 6 break was first noticed.
 
 If the `publish-repos` job fails during a release, the GitHub Release, Docker image
 and Home Assistant add-on are already published and are **not** affected: do not move
