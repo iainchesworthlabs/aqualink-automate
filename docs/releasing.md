@@ -247,6 +247,21 @@ To (re)publish an existing release into the repos, run the workflow manually wit
 tag (`workflow_dispatch`). The publish job preserves previously-published packages
 (`keep_files: true`), so the repo accumulates the full version history.
 
+```bash
+gh workflow run publish-repos.yml -f tag=v0.17.0-beta.2
+# run the workflow file from a fix branch that has not reached main yet:
+gh workflow run publish-repos.yml --ref ci/<fix-branch> -f tag=v0.17.0-beta.2
+```
+
+If the `publish-repos` job fails during a release, the GitHub Release, Docker image
+and Home Assistant add-on are already published and are **not** affected: do not move
+or re-create the tag. Fix the workflow, then re-publish the repos for the existing tag
+with the command above. The job signs the `.rpm` copies it downloads, in the runner
+workspace only: the files attached to the GitHub Release are never modified (they carry
+the release's detached `.asc` signatures and build-provenance attestation, not an
+embedded RPM signature); the embedded-signature copies exist only in the `gh-pages`
+`rpm/` tree.
+
 ## Troubleshooting
 
 ### Version shows `0.0.0-dev` in CI
