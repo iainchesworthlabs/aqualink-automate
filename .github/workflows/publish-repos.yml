@@ -7,6 +7,11 @@
 # everything to the `gh-pages` branch so users can `apt install` / `dnf install`
 # and get `apt upgrade` updates.
 #
+# Pass `dry_run: true` (workflow_dispatch) to exercise everything — key import,
+# .rpm signing, reprepro/createrepo_c on top of the real gh-pages state, and
+# signature verification — WITHOUT the final push. Run one after a runner-image
+# change or before a release to catch tooling breakage ahead of release day.
+#
 # NOTE: this is invoked via workflow_call from release.yml rather than a
 # `release: published` trigger, because GitHub does NOT fire the release event for
 # a release created with the default GITHUB_TOKEN (anti-recursion), so that trigger
@@ -27,12 +32,22 @@ on:
         description: "Release tag to publish into the repos"
         required: true
         type: string
+      dry_run:
+        description: "Run everything except the final push to gh-pages"
+        required: false
+        default: false
+        type: boolean
   workflow_dispatch:
     inputs:
       tag:
         description: "Release tag to (re)publish into the repos (e.g. v0.7.0-beta.1)"
         required: true
         type: string
+      dry_run:
+        description: "Dry run: sign + build + verify against the real gh-pages state, but do NOT push to gh-pages"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: publish-repos
@@ -54,6 +69,9 @@ jobs:
     env:
       HAVE_GPG_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY != '' && 'true' || 'false' }}
       TAG: ${{ inputs.tag }}
+      # 'true' only for an explicit dry run; null (release.yml's call) and false both
+      # become 'false', so the release path always publishes.
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
     steps:
       - name: Skip if no signing key configured
         if: env.HAVE_GPG_KEY != 'true'
@@ -200,11 +218,33 @@ jobs:
           cp cicd/repo/install-dnf.sh "$OUT/install-dnf.sh"
           echo "Repos built into $OUT:"; find "$OUT" -maxdepth 2 -type d
 
-      - name: Publish to GitHub Pages
+      # Fail BEFORE anything is pushed if the signed metadata does not verify. The
+      # signing key is already in the runner's keyring (Import signing key step).
+      - name: Verify signed repository metadata
         if: env.HAVE_GPG_KEY == 'true'
+        run: |
+          set -euo pipefail
+          gpg --verify pages/apt/dists/stable/InRelease
+          gpg --verify pages/rpm/repodata/repomd.xml.asc pages/rpm/repodata/repomd.xml
+          echo "apt InRelease and rpm repomd.xml signatures verify."
+          reprepro -b pages/apt list stable
+
+      - name: Publish to GitHub Pages
+        if: env.HAVE_GPG_KEY == 'true' && env.DRY_RUN != 'true'
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: pages
           keep_files: true   # preserve prior packages already in the repo
           commit_message: "repo: publish ${{ env.TAG }}"
+
+      - name: Dry-run summary (nothing was published)
+        if: env.HAVE_GPG_KEY == 'true' && env.DRY_RUN == 'true'
+        run: |
+          {
+            echo "### Dry run for \`$TAG\` — nothing was pushed to gh-pages"
+            echo
+            echo "Signed the .rpm packages, rebuilt the APT + DNF repos on top of the current gh-pages state,"
+            echo "and verified the signed metadata. Re-run without \`dry_run\` to publish."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Dry run complete: $TAG was signed, built and verified; nothing was pushed to gh-pages."
