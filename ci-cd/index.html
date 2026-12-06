@@ -1303,6 +1303,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#msvc-code-analysis-driver" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MSVC code analysis driver
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2206,6 +2217,17 @@
   
 </li>
         
+          <li class="md-nav__item">
+  <a href="#msvc-code-analysis-driver" class="md-nav__link">
+    <span class="md-ellipsis">
+      <span class="md-typeset">
+        MSVC code analysis driver
+      </span>
+    </span>
+  </a>
+  
+</li>
+        
       </ul>
     </nav>
   
@@ -2580,6 +2602,11 @@
 <td>Load the MSVC environment on self-hosted Windows runners (sources <code>vcvars64.bat</code>, exports the env delta to <code>$GITHUB_ENV</code>).</td>
 </tr>
 <tr>
+<td><code>scripts/run-msvc-code-analysis.ps1</code></td>
+<td>Script (nightly <code>CodeScanning_MSVCCodeAnalysis</code> job)</td>
+<td>Runs MSVC C++ Code Analysis (<code>cl.exe /analyze</code>) over every translation unit in the Release build's <code>compile_commands.json</code> and merges the per-file SARIF into one file; first-party replacement for <code>microsoft/msvc-code-analysis-action</code>. See <a href="#msvc-code-analysis-driver">MSVC code analysis driver</a>.</td>
+</tr>
+<tr>
 <td><code>scripts/check-vcpkg-cleanup.ps1</code></td>
 <td>Guard-rail script (CI job <em>vcpkg Disk Hygiene</em>)</td>
 <td>Fails if <code>VCPKG_INSTALL_OPTIONS</code> is missing from the <code>core</code> preset, if a concrete preset stops inheriting <code>core</code>, or if a workflow re-introduces the option as a <code>-D</code> argument. See <a href="#vcpkg-disk-hygiene">vcpkg disk hygiene</a>.</td>
@@ -2902,6 +2929,13 @@
 <p>Opt-in tag advancement. It triggers on every push to <code>main</code>, but the single job runs <strong>only when the repo variable <code>AUTO_TAG_ENABLED</code> is <code>"true"</code></strong> — by default it does nothing and versions are tagged by hand. When enabled, it advances <strong>only the prerelease counter</strong> (<code>vX.Y.Z-&lt;channel&gt;.N</code> → <code>.N+1</code>, channel from <code>AUTO_TAG_CHANNEL</code>, default <code>beta</code>) and pushes the tag, which fires <code>release.yml</code> exactly like a manual tag push. Everything else stays a human decision by design: it refuses to invent a first tag, bump the base version, or switch channels, and it skips when there are no new commits since the last tag or when the delta is docs-only (same classifier as <code>ci.yml</code>'s <code>changes</code> job — a docs merge must not trigger a redundant binary release).</p>
 <h3 id="publish-reposyml">publish-repos.yml<a class="headerlink" href="#publish-reposyml" title="Permanent link">&para;</a></h3>
 <p>Publishes the GPG-signed <strong>APT</strong> (reprepro) and <strong>DNF</strong> (createrepo_c) package repositories to the <code>gh-pages</code> branch, so users can <code>apt install</code> / <code>dnf install</code> and receive upgrades. It is a reusable workflow invoked by <code>release.yml</code>'s <code>publish-repos</code> job right after the GitHub release is created — a <code>release: published</code> trigger would never fire, because GitHub suppresses events for actions performed with the default <code>GITHUB_TOKEN</code> — and it is also dispatchable with a <code>tag</code> input to (re)publish an existing release. It downloads the release's <code>.deb</code>/<code>.rpm</code> assets, signs each <code>.rpm</code> in place (<code>rpm --addsign</code>; the DNF repo advertises <code>gpgcheck=1</code>, a per-package check), builds both repos, signs the repo metadata, and publishes with <code>keep_files: true</code> so previously published versions accumulate. <strong>It no-ops until the <code>REPO_GPG_PRIVATE_KEY</code> secret is configured</strong> — the one-time setup and operator walkthrough live in <a href="../releasing/">releasing.md</a>.</p>
+<p>The job runs on <code>ubuntu-latest</code>, so its toolchain moves with the runner image (26.04 ships rpm 6.0.1, GnuPG 2.4.8, createrepo_c 1.2.1, reprepro 5.3.x; 24.04 had rpm 4.18, createrepo_c 0.17). Because the signing path only runs at release time, three things are deliberately written so an image bump cannot change behaviour:</p>
+<ul>
+<li><strong>RPM signing uses rpm's supported macros only</strong> — <code>%_gpg_name</code>, <code>%_gpg_digest_algo</code>, <code>%_gpg_sign_cmd_extra_args</code> (<code>--batch --pinentry-mode loopback --passphrase-fd 3</code>) and an absolute <code>%__gpg</code> in <code>~/.rpmmacros</code> — and <strong>never overrides <code>%__gpg_sign_cmd</code></strong>. That macro's shape differs between generations: rpm 4.x runs <code>execve(argv[0], argv+1)</code>, so its stock value carries a literal extra <code>gpg</code> token as gpg's <code>argv[0]</code>; rpm 6.x runs <code>execve(argv[0], argv)</code> with a parametric macro (<code>%1</code> plaintext, <code>%2</code> signature file) and no such token. A hand-written override for one breaks the other — a literal <code>gpg</code> on rpm 6 reaches gpg as a <em>filename</em>, gpg stops parsing options (<code>Note: '--batch' is not considered an option</code>) and <code>rpm --addsign</code> dies with <code>gpg exec failed (2)</code>. That is what failed the v0.17.0-beta.2 repo publish when <code>ubuntu-latest</code> moved to 26.04. <code>%__gpg</code> stays pinned to <code>command -v gpg</code> because the stock value is <code>/usr/bin/gpg2</code> on 22.04/24.04.</li>
+<li><strong>The post-sign <code>rpm --checksig</code> runs against a private throwaway rpm database</strong> (<code>--dbpath "$(mktemp -d)"</code>). rpm 6 defaults to the root-owned <code>/var/lib/rpm</code>, so a plain <code>rpm --import</code> as the runner user fails there (rpm 4.x fell back to <code>~/.rpmdb</code>). An unsigned package still reports only <code>digests OK</code> and fails the publish.</li>
+<li><strong><code>createrepo_c</code> is run with <code>--general-compress-type gz</code>.</strong> createrepo_c ≥ 1.0 defaults to zstd metadata (and no longer writes the sqlite databases), which <code>yum</code>/older <code>zypper</code> clients cannot read, while the repo has always been served as <code>.xml.gz</code>. (<code>--compress-type</code> is the wrong flag — it only covers comps/updateinfo.)</li>
+</ul>
+<p>To reproduce the signing step without a release, run it in a container of the runner's OS (<code>docker run --rm -it ubuntu:26.04</code>), install <code>rpm gnupg</code>, generate a throwaway key, write the same <code>~/.rpmmacros</code>, and <code>rpm --addsign</code> a locally built <code>.rpm</code>; or dispatch the workflow from a branch with the final publish step disabled.</p>
 <p><code>docs.yml</code> shares the <code>gh-pages</code> branch with this workflow: the rendered docs site owns the root <code>index.html</code> and page tree, the package machinery owns <code>apt/</code>, <code>rpm/</code>, <code>key.gpg</code>, and the <code>install-*.sh</code> scripts. The filename sets are disjoint and both publish with <code>keep_files: true</code>, so neither clobbers the other (see <a href="#docs-site-docsyml">Docs site</a>).</p>
 <h2 id="automated-codescanningyml">automated-codescanning.yml<a class="headerlink" href="#automated-codescanningyml" title="Permanent link">&para;</a></h2>
 <p>Code scanning is slow (each scanner does a full compile) and was previously the heaviest thing on the PR critical path, so it does not run on PRs at all: it runs <strong>nightly</strong>, matrixed over <code>main</code> and <code>develop</code>, on the org's shared self-hosted fleet (also used by other repos — see <a href="../ci-self-hosted-runners/">ci-self-hosted-runners.md</a>). <code>ci.yml</code>'s build/test/e2e matrix remains the per-PR correctness gate; this workflow is detection, not a merge gate.</p>
@@ -2954,7 +2988,7 @@
 <tr>
 <td><code>CodeScanning_MSVCCodeAnalysis</code></td>
 <td>Windows (<strong><code>big</code></strong>)</td>
-<td>MSVC code analysis (<code>NativeRecommendedRules.ruleset</code>) over the <code>config-windows-msvc</code> build; uploads SARIF. Routed to <code>windows_runner_big</code>: at ~140 min per branch it is the longest job in CI. The fleet has <strong>two</strong> big Windows runners, so the <code>main</code> and <code>develop</code> legs run in parallel rather than serializing. A side effect of no longer competing for this pool per-PR: PR-time <code>ci.yml</code> Windows MSVC builds (which already route to <code>windows_runner_big</code>, see <a href="#_buildyml">_build.yml</a>) now have the whole pair to themselves during working hours.</td>
+<td>MSVC code analysis (<code>NativeRecommendedRules.ruleset</code>) over the <code>config-windows-msvc</code> build, driven by <code>scripts/run-msvc-code-analysis.ps1</code> (see <a href="#msvc-code-analysis-driver">MSVC code analysis driver</a>); uploads SARIF. Routed to <code>windows_runner_big</code>: with the third-party action's strictly serial analysis it took ~140 min per branch (the analysis step alone ~125 min), the longest job in CI; with the driver's concurrent analysis the 2026-12-05 verification run took ~80 min end to end (the analysis step 25 min for 476 translation units at 4 concurrent, the rest being the Release build). The fleet has <strong>two</strong> big Windows runners, so the <code>main</code> and <code>develop</code> legs run in parallel rather than serializing. A side effect of no longer competing for this pool per-PR: PR-time <code>ci.yml</code> Windows MSVC builds (which already route to <code>windows_runner_big</code>, see <a href="#_buildyml">_build.yml</a>) now have the whole pair to themselves during working hours.</td>
 </tr>
 </tbody>
 </table>
@@ -3006,6 +3040,21 @@
 </tr>
 </tbody>
 </table>
+<h3 id="msvc-code-analysis-driver">MSVC code analysis driver<a class="headerlink" href="#msvc-code-analysis-driver" title="Permanent link">&para;</a></h3>
+<p><code>CodeScanning_MSVCCodeAnalysis</code> runs MSVC C++ Code Analysis through its own script, <code>scripts/run-msvc-code-analysis.ps1</code>, rather than the third-party <code>microsoft/msvc-code-analysis-action</code>. That action was last released in 2023-07, declares a Node 16 runtime and publishes its output with the deprecated <code>::set-output</code> command; it only kept working because GitHub force-upgrades old Node actions to a newer runtime, which is not something to build a nightly security scan on. The driver does the same job in first-party, auditable code:</p>
+<ol>
+<li>The job builds the <code>config-windows-msvc</code> preset first (a full Release build), so <code>build/config-windows-msvc/compile_commands.json</code> exists (<code>CMAKE_EXPORT_COMPILE_COMMANDS</code> is <code>ON</code> in the root <code>CMakeLists.txt</code> and the Ninja generator the presets use writes it).</li>
+<li>The script reads that file, drops every translation unit under the ignored paths (<code>deps</code>, <code>src/version</code>, <code>test</code>) and re-runs each remaining <code>cl.exe</code> command line with <code>/analyze:only /analyze:quiet /analyze:log:format:sarif</code>, the ruleset (<code>NativeRecommendedRules.ruleset</code>, resolved from the Visual Studio install that owns the compiler), and a per-file <code>/analyze:log</code>. Nothing is compiled to an object file, so the build tree is left untouched. Output-only flags (<code>/Fo</code>, <code>/Fd</code>, <code>/FS</code>, <code>/showIncludes</code>, <code>/WX</code>, <code>/MP</code>) are dropped from each command line; include directories under the ignored paths become <code>/external:I</code>, and system headers are excluded (<code>/external:W0</code>, <code>/analyze:external-</code>, <code>CAExcludePath</code>), so third-party code is not reported on.</li>
+<li>It merges the per-file SARIF logs into one <code>results.sarif</code> in the build directory, de-duplicating identical results (a header finding would otherwise be reported once per translation unit that includes it), and publishes its path as the <code>sarif</code> step output. The two steps after it (<code>github/codeql-action/upload-sarif</code> and the <code>sarif-file-&lt;branch&gt;</code> artifact upload) consume <code>steps.run-analysis.outputs.sarif</code>, exactly as they did with the action.</li>
+</ol>
+<p>The script fails the step if any translation unit fails to analyse (a compiler error, or a per-file timeout, default 30 minutes), rather than uploading a partial analysis as if it were complete. Translation units run concurrently, <code>min(CPUs / 2, RAM-GB / 4)</code> at a time by default (4 on the 8 vCPU / 24 GB <code>big</code> runner, leaving headroom for the other tenant of that one machine) — the action ran them strictly one after another. <code>-Parallelism</code> overrides it.</p>
+<p><strong>It must run under Windows PowerShell 5.1.</strong> The step is <code>shell: powershell</code>, not <code>pwsh</code>, because the self-hosted Windows runner image does not ship PowerShell 7 (the same reason <code>setup-msvc-env</code> is written for 5.1); the script is deliberately free of 7-only syntax and also runs under PowerShell 7. It needs the MSVC environment (<code>INCLUDE</code>/<code>LIB</code>) that the <code>setup-msvc-env</code> step exports to <code>$GITHUB_ENV</code>, the same requirement the Build step has.</p>
+<p><strong>Running it locally</strong> (from a Visual Studio developer shell, after configuring and building the Release preset — see <a href="../INSTALL/">INSTALL.md</a>). <code>-Include</code> takes wildcard patterns over repo-relative source paths and <code>-Limit</code> caps the count, so a subset runs in seconds:</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="p">./</span><span class="n">scripts</span><span class="p">/</span><span class="n">run-msvc-code-analysis</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-BuildDir</span> <span class="n">build</span><span class="p">/</span><span class="n">config-windows-msvc</span> <span class="p">`</span>
+<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>    <span class="n">-IgnoredPaths</span> <span class="n">deps</span><span class="p">,</span> <span class="n">src</span><span class="p">/</span><span class="n">version</span><span class="p">,</span> <span class="n">test</span> <span class="p">`</span>
+<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>    <span class="n">-Include</span> <span class="s1">'src/jandy/devices/*'</span> <span class="n">-OutputPath</span> <span class="nv">$env:TEMP</span><span class="p">/</span><span class="n">results</span><span class="p">.</span><span class="n">sarif</span>
+</code></pre></div>
+<p><strong>Dispatching it from a branch.</strong> The script comes from the ref the <em>workflow</em> runs from, not from the scanned tree. A dedicated <code>Fetch MSVC analysis driver (workflow ref)</code> step sparse-checks-out just <code>scripts/run-msvc-code-analysis.ps1</code> at <code>github.sha</code> (the dispatched branch's tip; the default branch's tip for the nightly <code>schedule</code>) into <code>.msvc-analysis-tools/</code>, and the analysis step runs it from there with <code>-SourceRoot</code> still pointing at the scanned <code>matrix.branch</code> tree. So a <code>workflow_dispatch</code> of a branch that changes the script exercises that branch's script against <code>main</code> / <code>develop</code>'s source, and a dispatch from <code>develop</code> before the script has reached <code>main</code> still works for the <code>main</code> leg. (The local composite actions under <code>.github/actions/</code> are different: they are read from the scanned tree, so a branch that adds a new one cannot be dispatched until <code>main</code> and <code>develop</code> have it.) Note that such a dispatch uploads its SARIF to the scanned branch's ref, exactly like the nightly.</p>
 <h2 id="supply-chain-scanning-trivyyml-osv-scanneryml-scorecardyml">Supply-chain scanning (trivy.yml, osv-scanner.yml, scorecard.yml)<a class="headerlink" href="#supply-chain-scanning-trivyyml-osv-scanneryml-scorecardyml" title="Permanent link">&para;</a></h2>
 <p>Three lightweight workflows cover the supply-chain surfaces the compile-heavy <code>automated-codescanning.yml</code> does not. Unlike the code scanners, they run on GitHub-hosted <code>ubuntu-latest</code> (free for public repos, no self-hosted runner), need no C++ build, and publish to <strong>Security &gt; Code scanning</strong>. None fails a PR — a finding surfaces in the Security tab rather than blocking the merge.</p>
 <table>
@@ -3126,14 +3175,14 @@ and nothing prunes them — <code>_build.yml</code>'s self-hosted <code>Clean wo
 <code>rm -rf build install</code> and deliberately leaves <code>deps/vcpkg</code> alone. On a persistent
 runner they therefore grow monotonically (~6.2 GB measured; OpenSSL's buildtree alone
 ~1.0 GB, <code>boost-test</code> next at 425 MB), until a build dies:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>ld.bfd: final link failed: No space left on device            # Linux, at [723/726]
-<a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>fatal error C1085: Cannot write compiler generated file ...   # MSVC
-<a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>  : No space left on device
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>ld.bfd: final link failed: No space left on device            # Linux, at [723/726]
+<a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>fatal error C1085: Cannot write compiler generated file ...   # MSVC
+<a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>  : No space left on device
 </code></pre></div>
 <p>Note the Linux case: all 726 objects compiled and it died at the <strong>link</strong> — so this is
 disk, not the memory pressure described above.</p>
 <p>The <code>core</code> preset therefore sets:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="nt">"VCPKG_INSTALL_OPTIONS"</span><span class="p">:</span><span class="w"> </span><span class="s2">"--clean-buildtrees-after-build;--clean-packages-after-build"</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nt">"VCPKG_INSTALL_OPTIONS"</span><span class="p">:</span><span class="w"> </span><span class="s2">"--clean-buildtrees-after-build;--clean-packages-after-build"</span>
 </code></pre></div>
 <p><strong>It must be a preset <code>cacheVariable</code>, never a <code>-D</code> argument.</strong> <code>VCPKG_INSTALL_OPTIONS</code>
 is a CMake <em>list</em>, so its elements are <code>;</code>-separated. Passing <code>-DVCPKG_INSTALL_OPTIONS=a;b</code>
@@ -3149,7 +3198,7 @@ inherits <code>core</code>, and no workflow passes it via <code>-D</code>.</p>
 <p><strong>Reclaiming what already accumulated.</strong> The <code>cacheVariable</code> only prevents <em>future</em> growth,
 and the volumes were already full. Every self-hosted <code>Clean workspace</code> step therefore also
 does:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>rm<span class="w"> </span>-rf<span class="w"> </span>deps/vcpkg/buildtrees<span class="w"> </span>deps/vcpkg/packages
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>rm<span class="w"> </span>-rf<span class="w"> </span>deps/vcpkg/buildtrees<span class="w"> </span>deps/vcpkg/packages
 </code></pre></div>
 <p><code>deps/vcpkg</code> persists between jobs on a self-hosted runner — that is why the clean step
 exists at all — so those two directories carry residue from every previous run. Both are
@@ -3165,7 +3214,7 @@ runners this repo never schedules onto. That lives in <code>iainchesworthlabs/ci
 <h3 id="why-sonarcloud-is-pinned-to-github-hosted">Why SonarCloud is pinned to GitHub-hosted<a class="headerlink" href="#why-sonarcloud-is-pinned-to-github-hosted" title="Permanent link">&para;</a></h3>
 <p><code>CodeScanning_SonarCloud</code> does <strong>not</strong> go through <code>check-runners</code>. It exhausts the shared
 Linux guests during the scan phase, and the failure names its own axis:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>##[error]Action failed: ENOSPC: no space left on device, write
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>##[error]Action failed: ENOSPC: no space left on device, write
 </code></pre></div>
 <p><strong>Disk, not memory</strong> — an earlier reading of this attributed it to the CFamily analyzer's
 memory footprint scaling with changeset size. That was wrong; the log is explicit.</p>
@@ -3191,10 +3240,10 @@ memory footprint scaling with changeset size. That was wrong; the log is explici
 </table>
 <p>Critically, that failing run <strong>already contained the vcpkg reclaim</strong>, so this is not residual
 accumulation. Confirmed step-by-step on a 12 GB shared guest:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>[success] Clean workspace (self-hosted)   &lt;- the reclaim ran
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>[success] Configure
-<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>[success] Build with build-wrapper        &lt;- completed, reached [724/725]
-<a id="__codelineno-8-4" name="__codelineno-8-4" href="#__codelineno-8-4"></a>[failure] Run SonarCloud scan             &lt;- ENOSPC
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>[success] Clean workspace (self-hosted)   &lt;- the reclaim ran
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>[success] Configure
+<a id="__codelineno-9-3" name="__codelineno-9-3" href="#__codelineno-9-3"></a>[success] Build with build-wrapper        &lt;- completed, reached [724/725]
+<a id="__codelineno-9-4" name="__codelineno-9-4" href="#__codelineno-9-4"></a>[failure] Run SonarCloud scan             &lt;- ENOSPC
 </code></pre></div>
 <p><strong>This is a peak-demand problem, not a growth problem, and that distinction is why more
 reclaiming cannot fix it.</strong> The reclaim runs at the <em>start</em> of a job. SonarCloud's peak disk
@@ -3238,7 +3287,7 @@ untouched, so developer machines keep Ninja's default. The variable is set to th
 string on non-Linux legs, which CMake documents as "use the native tool's default".</p>
 <p><code>CodeScanning_CodeQL</code> is the one leg whose parallelism is <strong>conditional</strong>, because it must
 track the runner it actually landed on:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="l l-Scalar l-Scalar-Plain">--parallel ${{ contains(needs.check-runners.outputs.linux_runner_big, 'big') &amp;&amp; '8' || '4' }}</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="l l-Scalar l-Scalar-Plain">--parallel ${{ contains(needs.check-runners.outputs.linux_runner_big, 'big') &amp;&amp; '8' || '4' }}</span>
 </code></pre></div>
 <p><code>linux_runner_big</code> falls back to <code>ubuntu-latest</code> whenever the <em>single</em> big Linux runner is
 unavailable, and on a public repo that is 4 vCPU / <strong>16 GB</strong>. CodeQL's extractor wraps every
@@ -3247,8 +3296,11 @@ on the big runner's 32 GB and an OOM on the hosted fallback. Worse, a fixed <cod
 than the <code>nproc + 2 = 6</code> Ninja would have chosen there unaided, so hardcoding it made the
 fallback path strictly worse than leaving it unset. That configuration already killed this
 job twice on hosted (108 min at object 721/762, and 2h33m). <code>4</code> on the fallback is ~8.8 GiB.</p>
-<p><code>CodeScanning_MSVCCodeAnalysis</code> needs no equivalent: it sets no explicit parallelism at all,
-so it self-corrects to <code>nproc + 2</code> on whichever runner it lands on.</p>
+<p><code>CodeScanning_MSVCCodeAnalysis</code> needs no equivalent for its <em>build</em>: that step sets no explicit
+parallelism at all, so it self-corrects to <code>nproc + 2</code> on whichever runner it lands on. Its
+<em>analysis</em> step sizes itself too (<code>min(CPUs / 2, RAM-GB / 4)</code> concurrent <code>cl.exe /analyze</code>
+processes — see <a href="#msvc-code-analysis-driver">MSVC code analysis driver</a>), so it also adapts to
+the runner it lands on rather than needing a per-runner constant.</p>
 <p><strong>Inside the Docker build, the cap has to be passed in.</strong> <code>Dockerfile</code>'s own
 <code>cmake --build --preset build-linux-gcc</code> never sees a workflow-level environment
 variable, so it ran at <code>nproc + 2 = 10</code> on the 12 GB guests and OOM-killed the runner —
@@ -3336,7 +3388,7 @@ across every repo in the org — not in this repo's <code>cicd/</code>.</p>
 <h2 id="caching">Caching<a class="headerlink" href="#caching" title="Permanent link">&para;</a></h2>
 <h3 id="vcpkg-binary-cache">vcpkg binary cache<a class="headerlink" href="#vcpkg-binary-cache" title="Permanent link">&para;</a></h3>
 <p>The <code>setup-vcpkg-cache</code> composite action restores the vcpkg binary cache. It is keyed by runner OS, not by job:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>vcpkg-${{ runner.os }}-&lt;vcpkg-commit-hash&gt;-&lt;hashFiles(vcpkg.json, vcpkg-configuration.json, triplets, overlays)&gt;
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>vcpkg-${{ runner.os }}-&lt;vcpkg-commit-hash&gt;-&lt;hashFiles(vcpkg.json, vcpkg-configuration.json, triplets, overlays)&gt;
 </code></pre></div>
 <p>Because OS maps 1:1 to the triplet in use, jobs that share a triplet — <code>build-and-test</code>, CodeQL, and SonarCloud all use <code>x64-linux-gcc</code> — share one cache instead of keeping four disjoint copies. The action still accepts a <code>cache-key-prefix</code> input for backward compatibility, but it is <strong>deprecated and ignored</strong>: it no longer affects the binary cache key.</p>
 <p>Self-hosted runners use a persistent on-disk <code>~/.cache/vcpkg/archives</code> instead of the <code>actions/cache</code> restore, set up by the inline "Setup vcpkg cache (self-hosted)" steps.</p>

@@ -2258,13 +2258,25 @@ merge first. One-time setup:</p>
 <p>To (re)publish an existing release into the repos, run the workflow manually with its
 tag (<code>workflow_dispatch</code>). The publish job preserves previously-published packages
 (<code>keep_files: true</code>), so the repo accumulates the full version history.</p>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>publish-repos.yml<span class="w"> </span>-f<span class="w"> </span><span class="nv">tag</span><span class="o">=</span>v0.17.0-beta.2
+<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="c1"># run the workflow file from a fix branch that has not reached main yet:</span>
+<a id="__codelineno-8-3" name="__codelineno-8-3" href="#__codelineno-8-3"></a>gh<span class="w"> </span>workflow<span class="w"> </span>run<span class="w"> </span>publish-repos.yml<span class="w"> </span>--ref<span class="w"> </span>ci/&lt;fix-branch&gt;<span class="w"> </span>-f<span class="w"> </span><span class="nv">tag</span><span class="o">=</span>v0.17.0-beta.2
+</code></pre></div>
+<p>If the <code>publish-repos</code> job fails during a release, the GitHub Release, Docker image
+and Home Assistant add-on are already published and are <strong>not</strong> affected: do not move
+or re-create the tag. Fix the workflow, then re-publish the repos for the existing tag
+with the command above. The job signs the <code>.rpm</code> copies it downloads, in the runner
+workspace only: the files attached to the GitHub Release are never modified (they carry
+the release's detached <code>.asc</code> signatures and build-provenance attestation, not an
+embedded RPM signature); the embedded-signature copies exist only in the <code>gh-pages</code>
+<code>rpm/</code> tree.</p>
 <h2 id="troubleshooting">Troubleshooting<a class="headerlink" href="#troubleshooting" title="Permanent link">&para;</a></h2>
 <h3 id="version-shows-000-dev-in-ci">Version shows <code>0.0.0-dev</code> in CI<a class="headerlink" href="#version-shows-000-dev-in-ci" title="Permanent link">&para;</a></h3>
 <p>The checkout step needs <code>fetch-depth: 0</code> so <code>git describe</code> can find tags. Verify the workflow has this setting.</p>
 <h3 id="version-shows-000-dev-locally">Version shows <code>0.0.0-dev</code> locally<a class="headerlink" href="#version-shows-000-dev-locally" title="Permanent link">&para;</a></h3>
 <p>No <code>v*</code> tag is reachable from HEAD. Create a tag or fetch tags:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>git<span class="w"> </span>fetch<span class="w"> </span>--tags
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a>git<span class="w"> </span>describe<span class="w"> </span>--tags<span class="w"> </span>--match<span class="w"> </span><span class="s2">"v*"</span><span class="w"> </span>--always<span class="w"> </span>HEAD
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>git<span class="w"> </span>fetch<span class="w"> </span>--tags
+<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>git<span class="w"> </span>describe<span class="w"> </span>--tags<span class="w"> </span>--match<span class="w"> </span><span class="s2">"v*"</span><span class="w"> </span>--always<span class="w"> </span>HEAD
 </code></pre></div>
 <h3 id="git-describe-returns-unexpected-results"><code>git describe</code> returns unexpected results<a class="headerlink" href="#git-describe-returns-unexpected-results" title="Permanent link">&para;</a></h3>
 <p>Ensure tags follow the <code>v&lt;M&gt;.&lt;M&gt;.&lt;P&gt;</code> format exactly. Lightweight and annotated tags both work.</p>
@@ -2281,8 +2293,8 @@ tag (<code>workflow_dispatch</code>). The publish job preserves previously-publi
 </ul>
 <h3 id="manual-dispatch-tag-already-exists">Manual dispatch tag already exists<a class="headerlink" href="#manual-dispatch-tag-already-exists" title="Permanent link">&para;</a></h3>
 <p>The <code>resolve-version</code> job rejects a dispatch whose tag already exists on the remote (rather than failing later at the push step). Delete the existing tag first, then re-run:</p>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>:refs/tags/v1.0.0-beta.1
-<a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>git<span class="w"> </span>tag<span class="w"> </span>-d<span class="w"> </span>v1.0.0-beta.1
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>git<span class="w"> </span>push<span class="w"> </span>origin<span class="w"> </span>:refs/tags/v1.0.0-beta.1
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>git<span class="w"> </span>tag<span class="w"> </span>-d<span class="w"> </span>v1.0.0-beta.1
 </code></pre></div>
 
 

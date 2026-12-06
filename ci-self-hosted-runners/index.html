@@ -1707,7 +1707,7 @@ differences:</p>
 <tr>
 <td><code>CodeScanning_MSVCCodeAnalysis</code></td>
 <td><code>windows_runner_big</code></td>
-<td>The longest job in CI at ~140 min, so it <em>is</em> the critical path; it also filled the shared 16 GB <code>D:</code>.</td>
+<td>The longest job in CI at ~140 min when it was routed, so it <em>is</em> the critical path; it also filled the shared 16 GB <code>D:</code>. (Since its analysis step became a concurrent first-party script, a 2026-12-05 verification run took ~80 min — see <a href="../ci-cd/#msvc-code-analysis-driver">ci-cd.md</a>; the routing rationale is unchanged.)</td>
 </tr>
 <tr>
 <td><code>Build &amp; Test / Windows MSVC</code></td>
