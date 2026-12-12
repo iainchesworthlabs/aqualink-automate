@@ -17,6 +17,6 @@
   "type": "commonjs",
   "devDependencies": {
     "@playwright/test": "^1.65.2",
-    "aedes": "^1.2.0"
+    "aedes": "^2.1.0"
   }
 }
