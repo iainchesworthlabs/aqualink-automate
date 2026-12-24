@@ -55,6 +55,8 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule&) override { return Count(); }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return Count(); }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return Count(); }
+		CommandResult ReadControllerPrograms() override { return Count(); }
+		bool HasControllerProgramSource() const override { return true; }
 	};
 
 	std::optional<Schedule> Parse(const std::string& trigger, std::string& error)

@@ -56,6 +56,8 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule&) override { return Count(); }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return Count(); }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return Count(); }
+		CommandResult ReadControllerPrograms() override { return Count(); }
+		bool HasControllerProgramSource() const override { return true; }
 	};
 
 	constexpr Condition AIR_ABOVE_30{ Reading::AirTemp, Comparison::Above, 30.0, Kernel::TemperatureUnits::Celsius };

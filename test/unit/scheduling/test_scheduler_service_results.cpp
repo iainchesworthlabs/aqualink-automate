@@ -55,6 +55,8 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule&) override { return answer; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return answer; }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return answer; }
+		CommandResult ReadControllerPrograms() override { return answer; }
+		bool HasControllerProgramSource() const override { return true; }
 	};
 
 	using CommandResult = Interfaces::ICommandDispatcher::CommandResult;
