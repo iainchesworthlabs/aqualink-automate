@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 #include <filesystem>
@@ -16,6 +17,7 @@
 #include "kernel/circulation.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
+#include "kernel/preferences_hub.h"
 #include "logging/logging.h"
 #include "platform/safe_ctime.h"
 #include "scheduling/scheduler_service.h"
@@ -38,6 +40,35 @@ namespace AqualinkAutomate::Scheduling
 			return boost::uuids::to_string(gen());
 		}
 
+		using TimePoint = std::chrono::system_clock::time_point;
+
+		std::tm LocalTime(TimePoint tp)
+		{
+			std::tm tm{};
+			(void)Platform::SafeLocalTime(tm, std::chrono::system_clock::to_time_t(tp));
+			return tm;
+		}
+
+		// The instant of a local wall-clock time. Out-of-range days and minutes carry
+		// over, and a time skipped by a daylight-saving change moves past the gap.
+		TimePoint FromLocal(int year, int month, int day, int hour, int minute)
+		{
+			std::tm tm{};
+			tm.tm_year = year - 1900;
+			tm.tm_mon = month - 1;
+			tm.tm_mday = day;
+			tm.tm_hour = hour;
+			tm.tm_min = minute;
+			tm.tm_isdst = -1;   // let the C library decide
+			return std::chrono::system_clock::from_time_t(std::mktime(&tm));
+		}
+
+		TimePoint OnceInstant(const Schedule& schedule)
+		{
+			return FromLocal(static_cast<int>(schedule.date.year()), static_cast<int>(static_cast<unsigned>(schedule.date.month())),
+				static_cast<int>(static_cast<unsigned>(schedule.date.day())), schedule.hour, schedule.minute);
+		}
+
 		// The next Save() rewrites the whole file, so anything Load() could not use
 		// would be lost for good. Keep a copy the user can repair.
 		void KeepCopyOfDamagedFile(const std::string& schedules_file)
@@ -57,6 +88,7 @@ namespace AqualinkAutomate::Scheduling
 	SchedulerService::SchedulerService(boost::asio::io_context& io_context, Kernel::HubLocator& hub_locator, const Options::Scheduling::SchedulingSettings& settings) :
 		m_Settings(settings),
 		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
+		m_PreferencesHub(hub_locator.TryFind<Kernel::PreferencesHub>()),
 		m_Dispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>()),
 		m_Clock(SystemNow),
 		m_Timer(io_context)
@@ -130,29 +162,143 @@ namespace AqualinkAutomate::Scheduling
 	{
 		RetryBusy();
 
-		const auto lm = DecomposeLocal(m_Clock());
+		const auto now = m_Clock();
+		const auto minute_key = DecomposeLocal(now).key;
 
-		for (const auto& schedule : m_Schedules)
+		for (auto& schedule : m_Schedules)
 		{
 			if (!schedule.enabled)
 			{
 				continue;
 			}
 
-			if (const bool day_matches = (schedule.days_of_week & (1u << lm.weekday)) != 0; !day_matches || schedule.hour != lm.hour || schedule.minute != lm.minute)
+			if (TriggerType::Once == schedule.trigger)
+			{
+				TickOnce(schedule, now);
+				continue;
+			}
+
+			if (!IsDue(schedule, now))
 			{
 				continue;
 			}
 
 			// Already fired this exact minute -> skip (double-fire guard).
-			if (auto it = m_LastFiredMinute.find(schedule.uuid); it != m_LastFiredMinute.end() && it->second == lm.key)
+			if (auto it = m_LastFiredMinute.find(schedule.uuid); it != m_LastFiredMinute.end() && it->second == minute_key)
 			{
 				continue;
 			}
 
-			m_LastFiredMinute[schedule.uuid] = lm.key;
+			m_LastFiredMinute[schedule.uuid] = minute_key;
 			Fire(schedule);
 		}
+	}
+
+	bool SchedulerService::IsDue(const Schedule& schedule, TimePoint now) const
+	{
+		const auto lm = DecomposeLocal(now);
+
+		if (TriggerType::Sun == schedule.trigger)
+		{
+			return std::ranges::any_of(SunRunsNear(schedule, now, 0), [&lm](TimePoint run) { return DecomposeLocal(run).key == lm.key; });
+		}
+
+		return (schedule.days_of_week & (1u << lm.weekday)) != 0 && schedule.hour == lm.hour && schedule.minute == lm.minute;
+	}
+
+	void SchedulerService::TickOnce(Schedule& schedule, TimePoint now)
+	{
+		const auto due = OnceInstant(schedule);
+		if (now < due)
+		{
+			return;
+		}
+
+		// Disable (and save) BEFORE the command is sent: if the app stops in between, the
+		// schedule must not run a second time after the restart.
+		schedule.enabled = false;
+		Save();
+
+		if (now - due > ONCE_GRACE_PERIOD)
+		{
+			LogWarning(Channel::Main, [&schedule] { return std::format("Scheduler: one-off '{}' was missed", schedule.name); });
+			Record(schedule, RunStatus::Missed);
+			return;
+		}
+
+		Fire(schedule);
+	}
+
+	std::vector<std::chrono::system_clock::time_point> SchedulerService::SunRunsNear(const Schedule& schedule, TimePoint around, int days_ahead) const
+	{
+		std::vector<TimePoint> runs;
+
+		if (!m_PreferencesHub || !m_PreferencesHub->Location.has_value())
+		{
+			return runs;
+		}
+
+		// The solar day can differ from the local calendar date, and the offset can cross
+		// midnight, so look one day further on both sides.
+		const auto today = std::chrono::floor<std::chrono::days>(around);
+		for (int day = -2; day <= days_ahead + 1; ++day)
+		{
+			const auto event = SunEventTime(today + std::chrono::days{ day }, schedule.sun_event, *m_PreferencesHub->Location);
+			if (!event.has_value())
+			{
+				continue;
+			}
+
+			// The selected days are the days of the sunrise or sunset itself.
+			if ((schedule.days_of_week & (1u << DecomposeLocal(*event).weekday)) != 0)
+			{
+				runs.push_back(std::chrono::floor<std::chrono::minutes>(*event + std::chrono::minutes{ schedule.sun_offset_minutes }));
+			}
+		}
+
+		return runs;
+	}
+
+	bool SchedulerService::IsInThePast(const Schedule& schedule) const
+	{
+		return TriggerType::Once == schedule.trigger && OnceInstant(schedule) + std::chrono::minutes{ 1 } <= m_Clock();
+	}
+
+	std::optional<std::chrono::system_clock::time_point> SchedulerService::NextRun(const Schedule& schedule) const
+	{
+		if (!schedule.enabled)
+		{
+			return std::nullopt;
+		}
+
+		const auto now = std::chrono::floor<std::chrono::minutes>(m_Clock());
+
+		switch (schedule.trigger)
+		{
+		case TriggerType::Once:
+			if (const auto due = OnceInstant(schedule); due >= now) { return due; }
+			break;
+
+		case TriggerType::Sun:
+			for (const auto run : SunRunsNear(schedule, now, 7))
+			{
+				if (run >= now) { return run; }
+			}
+			break;
+
+		case TriggerType::Weekly:
+			{
+				const auto today = LocalTime(now);
+				for (int day = 0; day <= 7; ++day)
+				{
+					const auto run = FromLocal(today.tm_year + 1900, today.tm_mon + 1, today.tm_mday + day, schedule.hour, schedule.minute);
+					if (run >= now && (schedule.days_of_week & (1u << DecomposeLocal(run).weekday)) != 0) { return run; }
+				}
+			}
+			break;
+		}
+
+		return std::nullopt;
 	}
 
 	void SchedulerService::RetryBusy()
@@ -297,6 +443,18 @@ namespace AqualinkAutomate::Scheduling
 
 	nlohmann::json SchedulerService::Describe(const Schedule& schedule) const
 	{
+		auto json = DescribeForFile(schedule);
+		json["next_run_local"] = nullptr;
+		if (const auto next = NextRun(schedule); next.has_value())
+		{
+			const auto tm = LocalTime(*next);
+			json["next_run_local"] = std::format("{:04d}-{:02d}-{:02d}T{:02d}:{:02d}", tm.tm_year + 1900, tm.tm_mon + 1, tm.tm_mday, tm.tm_hour, tm.tm_min);
+		}
+		return json;
+	}
+
+	nlohmann::json SchedulerService::DescribeForFile(const Schedule& schedule) const
+	{
 		auto json = ToJson(schedule);
 		if (const auto result = LastResult(schedule.uuid); result.has_value())
 		{
@@ -372,7 +530,7 @@ namespace AqualinkAutomate::Scheduling
 			nlohmann::json array = nlohmann::json::array();
 			for (const auto& schedule : m_Schedules)
 			{
-				array.push_back(Describe(schedule));
+				array.push_back(DescribeForFile(schedule));
 			}
 			for (const auto& entry : m_UnreadableEntries)
 			{

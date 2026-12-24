@@ -21,6 +21,7 @@ namespace AqualinkAutomate::Scheduling
 		Busy,        // busy        the controllers stayed busy for the whole retry window
 		Suppressed,  // suppressed  the panel was in service or time-out mode
 		Superseded,  // superseded  a later command for the same equipment came due during the retry window
+		Missed,      // missed      a one-off schedule was too late to run (the app was not running)
 		Failed,      // failed      the command was refused (see the reason)
 	};
 

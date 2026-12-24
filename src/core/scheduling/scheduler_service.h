@@ -19,7 +19,7 @@
 #include "scheduling/run_result.h"
 #include "scheduling/schedule.h"
 
-namespace AqualinkAutomate::Kernel { class DataHub; class HubLocator; }
+namespace AqualinkAutomate::Kernel { class DataHub; class HubLocator; class PreferencesHub; }
 
 namespace AqualinkAutomate::Scheduling
 {
@@ -35,6 +35,11 @@ namespace AqualinkAutomate::Scheduling
 	// fall-back minute fires once).  A per-schedule last-fired-minute guard
 	// prevents a double fire within the same minute.  Service and time-out mode
 	// suppress firing.  The clock is injectable for deterministic tests.
+	//
+	// A one-off schedule runs up to ONCE_GRACE_PERIOD late (the app may have been
+	// restarting) and is disabled when it runs or is missed.  Sunrise and sunset are
+	// calculated from the location in the preferences; without one, sun schedules
+	// never come due.
 	//
 	// When every capable controller is busy the command is retried until
 	// BUSY_RETRY_WINDOW has elapsed.  A retry is dropped if the schedule is edited,
@@ -53,6 +58,7 @@ namespace AqualinkAutomate::Scheduling
 		static constexpr std::chrono::seconds TICK_INTERVAL{ 30 };
 		static constexpr std::chrono::seconds BUSY_RETRY_INTERVAL{ 5 };
 		static constexpr std::chrono::minutes BUSY_RETRY_WINDOW{ 5 };
+		static constexpr std::chrono::minutes ONCE_GRACE_PERIOD{ 10 };
 
 		SchedulerService(boost::asio::io_context& io_context, Kernel::HubLocator& hub_locator, const Options::Scheduling::SchedulingSettings& settings);
 		~SchedulerService();
@@ -73,7 +79,18 @@ namespace AqualinkAutomate::Scheduling
 		// The outcome of the schedule's most recent run, if it has ever come due.
 		std::optional<RunResult> LastResult(std::string_view uuid) const;
 
-		// The API/file JSON shape: the schedule plus its "last_result" (when any).
+		// When the schedule next comes due, rounded down to the minute. std::nullopt if
+		// it is disabled, in the past, has no days, or needs a location that is not set.
+		std::optional<std::chrono::system_clock::time_point> NextRun(const Schedule& schedule) const;
+
+		// True for a one-off schedule whose minute has already passed.
+		bool IsInThePast(const Schedule& schedule) const;
+
+		// The file JSON shape: the schedule plus its "last_result" (when any).
+		nlohmann::json DescribeForFile(const Schedule& schedule) const;
+
+		// The API JSON shape: as above plus "next_run_local", the server's local time as
+		// "YYYY-MM-DDTHH:MM" or null.
 		nlohmann::json Describe(const Schedule& schedule) const;
 
 		// Engine tick (public for tests). Retries commands that found the controllers
@@ -92,6 +109,9 @@ namespace AqualinkAutomate::Scheduling
 		void Load();
 		void Save() const;
 		void ScheduleTick();
+		bool IsDue(const Schedule& schedule, std::chrono::system_clock::time_point now) const;
+		void TickOnce(Schedule& schedule, std::chrono::system_clock::time_point now);
+		std::vector<std::chrono::system_clock::time_point> SunRunsNear(const Schedule& schedule, std::chrono::system_clock::time_point around, int days_ahead) const;
 		void Fire(const Schedule& schedule);
 		void RetryBusy();
 		void SupersedeRetries(const Schedule& schedule);
@@ -102,6 +122,7 @@ namespace AqualinkAutomate::Scheduling
 	private:
 		Options::Scheduling::SchedulingSettings m_Settings;
 		std::shared_ptr<Kernel::DataHub> m_DataHub;
+		std::shared_ptr<Kernel::PreferencesHub> m_PreferencesHub;
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
 
 		std::vector<Schedule> m_Schedules;

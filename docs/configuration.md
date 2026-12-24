@@ -284,7 +284,7 @@ Persistence for schedules and user preferences. These are two separate areas (`S
 
 The scheduler keeps schedule entries that it cannot read, such as entries written by a newer version, and writes them back unchanged.
 
-With no `--schedules-file`, the scheduler is disabled and the schedule CRUD routes return `503`. With no `--preferences-file`, preferences stay in memory and reset on restart — the preferences API still works for the session.
+With no `--schedules-file`, the scheduler is disabled and the schedule CRUD routes return `503`. With no `--preferences-file`, preferences (including the location that sunrise and sunset schedules use) stay in memory and reset on restart — the preferences API still works for the session.
 
 The `.deb`, `.rpm` and tarball installs set both files, and the equipment cache, in `/etc/aqualink-automate/aqualink-automate.conf`. An existing configuration file that you have edited is not changed by an upgrade; add the settings yourself.
 

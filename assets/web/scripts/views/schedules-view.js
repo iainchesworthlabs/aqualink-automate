@@ -34,8 +34,35 @@ const SCHED_ACTION_TYPES = [
     { value: 'circulation_mode', labelKey: 'sched_action.circulation_mode' },
 ];
 
+const SCHED_TRIGGER_TYPES = [
+    { value: 'weekly', labelKey: 'sched_trigger.weekly' },
+    { value: 'once', labelKey: 'sched_trigger.once' },
+    { value: 'sun', labelKey: 'sched_trigger.sun' },
+];
+
+const SCHED_SUN_EVENTS = [
+    { value: 'sunrise', labelKey: 'sched_trigger.sunrise' },
+    { value: 'sunset', labelKey: 'sched_trigger.sunset' },
+];
+
 function _schedDefaultForm() {
-    return { name: '', enabled: true, days: 0b0011111, time: '08:00', actionType: 'button_toggle', target: '', value: 0 };
+    return {
+        name: '', enabled: true,
+        triggerType: 'weekly', days: 0b0011111, time: '08:00', date: '', sunEvent: 'sunset', offset: 0,
+        actionType: 'button_toggle', target: '', value: 0,
+    };
+}
+
+// A schedule without a "trigger" is weekly (see docs/usage-and-api.md).
+function _schedTriggerType(s) {
+    return (s.trigger && s.trigger.type) || 'weekly';
+}
+
+// "YYYY-MM-DD..." -> our weekday bit (Mon=0..Sun=6). Parsed as plain numbers: the
+// server sends its own local date, which must not be shifted to the browser's zone.
+function _schedWeekdayBit(isoDate) {
+    const [y, m, d] = String(isoDate).slice(0, 10).split('-').map(Number);
+    return (new Date(y, m - 1, d).getDay() + 6) % 7;
 }
 
 function _schedIsButton(type) {
@@ -64,8 +91,19 @@ function _schedToForm(s) {
     const f = _schedDefaultForm();
     f.name = s.name || '';
     f.enabled = s.enabled !== false;
-    f.days = s.days_of_week || 0;
-    f.time = s.time_local || '08:00';
+    const trigger = s.trigger || {};
+    f.triggerType = _schedTriggerType(s);
+    if (f.triggerType === 'weekly') {
+        f.days = s.days_of_week || 0;
+        f.time = s.time_local || '08:00';
+    } else if (f.triggerType === 'once') {
+        f.date = trigger.date || '';
+        f.time = trigger.time_local || '08:00';
+    } else if (f.triggerType === 'sun') {
+        f.days = trigger.days_of_week || 0;
+        f.sunEvent = trigger.event || 'sunset';
+        f.offset = trigger.offset_minutes || 0;
+    }
     f.actionType = (s.action && s.action.type) || 'button_toggle';
     f.target = (s.action && s.action.target) || '';
     f.value = (s.action && typeof s.action.value === 'number') ? s.action.value : 0;
@@ -79,7 +117,17 @@ function _schedFormToPayload(f) {
     } else {
         action.value = Number(f.value);
     }
-    return { name: f.name, enabled: f.enabled, days_of_week: f.days, time_local: f.time, action };
+    const payload = { name: f.name, enabled: f.enabled, action };
+    if (f.triggerType === 'once') {
+        payload.trigger = { type: 'once', date: f.date, time_local: f.time };
+    } else if (f.triggerType === 'sun') {
+        payload.trigger = { type: 'sun', event: f.sunEvent, offset_minutes: Number(f.offset) || 0, days_of_week: f.days };
+    } else {
+        payload.trigger = { type: 'weekly' };
+        payload.days_of_week = f.days;
+        payload.time_local = f.time;
+    }
+    return payload;
 }
 
 function schedulesView() {
@@ -90,10 +138,17 @@ function schedulesView() {
         schedules: [],               // app-side point schedules
         controller: { status: 'pending_capture', active_group: '', schedules: [] },
         buttons: [],                 // device labels for the target dropdown
+        locationSet: true,           // sunrise/sunset schedules need a location in Settings
         editing: null,               // null | 'new' | <uuid>
         form: _schedDefaultForm(),
         get days() {
             return SCHED_DAYS.map((d) => ({ bit: d.bit, label: window.AquaI18n.t(d.labelKey) }));
+        },
+        get triggerTypes() {
+            return SCHED_TRIGGER_TYPES.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
+        },
+        get sunEvents() {
+            return SCHED_SUN_EVENTS.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
         },
         get actionTypes() {
             return SCHED_ACTION_TYPES.map((a) => ({ value: a.value, label: window.AquaI18n.t(a.labelKey) }));
@@ -147,6 +202,11 @@ function schedulesView() {
                         this.buttons = [...new Set(list.map((x) => x.label).filter(Boolean))];
                     }
                 } catch (_) { /* dropdown is best-effort */ }
+
+                try {
+                    const p = await fetch('/api/preferences');
+                    if (p.ok) { this.locationSet = !!(await p.json()).location; }
+                } catch (_) { /* the location hint is best-effort */ }
             } catch (e) {
                 this.error = window.AquaI18n.t('sched.load_failed');
             } finally {
@@ -168,11 +228,12 @@ function schedulesView() {
             const want = (a.type === 'button_on') ? 'button_off' : 'button_on';
             const target = a.target || '';
             const days = s.days_of_week || 0;
-            if (!target) { return false; }
+            if (!target || _schedTriggerType(s) !== 'weekly') { return false; }
             return (this.schedules || []).some((o) => {
                 if (o === s || o.uuid === s.uuid) { return false; }
                 const oa = o.action || {};
-                return oa.type === want
+                return _schedTriggerType(o) === 'weekly'
+                    && oa.type === want
                     && (oa.target || '') === target
                     && (o.days_of_week || 0) === days;
             });
@@ -200,6 +261,29 @@ function schedulesView() {
         lastRunFailed(s) {
             const status = s && s.last_result && s.last_result.status;
             return !!status && status !== 'accepted' && status !== 'retrying';
+        },
+
+        // When an entry comes due, in words: the days, the date, or the sun event.
+        whenSummary(e) {
+            const t = window.AquaI18n.t;
+            const trigger = (e.owner === 'app' && e.raw.trigger) || {};
+            if (trigger.type === 'once') {
+                const [y, m, d] = trigger.date.split('-').map(Number);
+                return t('sched.once_summary', { date: window.AquaI18n.formatDate(new Date(y, m - 1, d)) });
+            }
+            if (trigger.type === 'sun') {
+                const event = t('sched_trigger.' + trigger.event);
+                const offset = trigger.offset_minutes || 0;
+                const minutes = window.AquaI18n.formatNumber(Math.abs(offset));
+                let when = event;
+                if (offset < 0) { when = t('sched.sun_before', { minutes, event }); }
+                if (offset > 0) { when = t('sched.sun_after', { minutes, event }); }
+                return `${this.daySummary(trigger.days_of_week)} · ${when}`;
+            }
+            return this.daySummary(e.days);
+        },
+        needsLocation(e) {
+            return e.owner === 'app' && _schedTriggerType(e.raw) === 'sun' && !this.locationSet;
         },
 
         daySummary(mask) {
@@ -254,6 +338,26 @@ function schedulesView() {
             }
         },
 
+        // The weekday bits and minute an app schedule occupies in the list and the
+        // timeline. The timeline shows the coming week, so a one-off appears only when
+        // it runs within the next seven days, and a sun schedule at its next time.
+        _appTiming(s) {
+            const type = _schedTriggerType(s);
+            if (type === 'weekly') {
+                return { days: s.days_of_week || 0, start: _schedHm(s.time_local) };
+            }
+            const next = s.next_run_local || '';
+            if (type === 'once') {
+                const [y, m, d] = next.slice(0, 10).split('-').map(Number);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const daysAway = next ? Math.round((new Date(y, m - 1, d) - today) / 86400000) : -1;
+                const inWeek = daysAway >= 0 && daysAway < 7;
+                return { days: inWeek ? (1 << _schedWeekdayBit(next)) : 0, start: _schedHm(s.trigger.time_local) };
+            }
+            return { days: next ? (s.trigger.days_of_week || 0) : 0, start: next ? _schedHm(next.slice(11)) : null };
+        },
+
         get unifiedEntries() {
             const out = [];
             for (const c of (this.controller.schedules || [])) {
@@ -267,16 +371,18 @@ function schedulesView() {
                 });
             }
             for (const s of (this.schedules || [])) {
+                const when = this._appTiming(s);
                 out.push({
                     key: `a:${s.uuid}`, owner: 'app', editable: true, kind: 'point',
                     name: s.name || window.AquaI18n.t('sched.unnamed'), target: this._appTarget(s),
-                    days: s.days_of_week || 0, enabled: s.enabled !== false,
-                    start: _schedHm(s.time_local), end: null,
+                    days: when.days, enabled: s.enabled !== false,
+                    start: when.start, end: null,
                     summary: this.actionSummary(s), raw: s, conflict: false,
                 });
             }
             this._annotateConflicts(out);
-            out.sort((a, b) => (a.start - b.start) || a.owner.localeCompare(b.owner));
+            // Entries with no known time (start === null) go last.
+            out.sort((a, b) => ((a.start ?? 1440) - (b.start ?? 1440)) || a.owner.localeCompare(b.owner));
             return out;
         },
 
@@ -355,14 +461,22 @@ function schedulesView() {
         },
 
         async toggleEnabled(s) {
-            const payload = _schedFormToPayload(_schedToForm(s));
+            // Send the schedule back as received, so that nothing the form does not know
+            // about is lost.
+            const { last_result, next_run_local, ...payload } = s;
             payload.enabled = !s.enabled;
-            await fetch(`/api/schedules/${s.uuid}`, {
+            const resp = await fetch(`/api/schedules/${s.uuid}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
             });
             await this.load();
+            // The usual cause is a one-off whose date has passed: open it for a new date.
+            if (!resp.ok && _schedTriggerType(s) === 'once') {
+                this.editSchedule(s);
+                this.form.enabled = true;
+                this.error = window.AquaI18n.t('sched.once_in_past');
+            }
         },
 
         async remove(s) {

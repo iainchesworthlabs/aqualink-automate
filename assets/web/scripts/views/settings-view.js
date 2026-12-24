@@ -55,6 +55,8 @@ function settingsView() {
             comms_timeout_seconds: 60,
             webhook_url: '',
             retention_days: 90,
+            latitude: '',
+            longitude: '',
         },
         prefsError: '',
         savedFlash: false,
@@ -114,7 +116,10 @@ function settingsView() {
             // Per-user server preferences require a session (prefs.self). A guest
             // has none, so keep the localStorage first-paint values (D7) and skip
             // the server round-trip entirely.
-            if (auth && !auth.authenticated) { return; }
+            // With the identity system off nobody is signed in, but the preferences are
+            // available, and without them Save would overwrite the stored values with
+            // this form's defaults.
+            if (auth && auth.isGuest) { return; }
             try {
                 const resp = await fetch('/api/preferences');
                 if (!resp.ok) { return; }
@@ -124,6 +129,8 @@ function settingsView() {
                 this.prefs.comms_timeout_seconds = (p.alert && p.alert.comms_timeout_seconds) ?? 60;
                 this.prefs.webhook_url = (p.alert && p.alert.webhook_url) || '';
                 this.prefs.retention_days = (p.history && p.history.retention_days) ?? 90;
+                this.prefs.latitude = p.location ? p.location.latitude : '';
+                this.prefs.longitude = p.location ? p.location.longitude : '';
                 this.labelOverrides = (p.label_overrides && typeof p.label_overrides === 'object') ? p.label_overrides : {};
                 this.showAuxIdInLabel = (typeof p.show_aux_id_in_label === 'boolean') ? p.show_aux_id_in_label : false;
 
@@ -343,6 +350,10 @@ function settingsView() {
 
         // ---- Server-backed preferences ----
         async saveServerPrefs() {
+            // Both empty clears the location; one empty is sent as null and refused by the server.
+            const coordinate = (v) => ((v === '' || v === null) ? null : Number(v));
+            const latitude = coordinate(this.prefs.latitude);
+            const longitude = coordinate(this.prefs.longitude);
             await this._putPrefs({
                 alert: {
                     salt_low_ppm: Number(this.prefs.salt_low_ppm),
@@ -350,6 +361,7 @@ function settingsView() {
                     webhook_url: this.prefs.webhook_url || '',
                 },
                 history: { retention_days: Number(this.prefs.retention_days) },
+                location: (latitude === null && longitude === null) ? null : { latitude, longitude },
             });
         },
 

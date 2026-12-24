@@ -7,13 +7,14 @@ namespace AqualinkAutomate::Scheduling
 {
 	namespace
 	{
-		constexpr std::array<std::pair<RunStatus, std::string_view>, 6> RUN_STATUS_NAMES
+		constexpr std::array<std::pair<RunStatus, std::string_view>, 7> RUN_STATUS_NAMES
 		{ {
 			{ RunStatus::Accepted, "accepted" },
 			{ RunStatus::Retrying, "retrying" },
 			{ RunStatus::Busy, "busy" },
 			{ RunStatus::Suppressed, "suppressed" },
 			{ RunStatus::Superseded, "superseded" },
+			{ RunStatus::Missed, "missed" },
 			{ RunStatus::Failed, "failed" },
 		} };
 	}

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include <boost/signals2.hpp>
@@ -8,6 +9,7 @@
 
 #include "interfaces/ihub.h"
 #include "kernel/temperature.h"
+#include "scheduling/sun_times.h"
 
 namespace AqualinkAutomate::Kernel
 {
@@ -43,6 +45,9 @@ namespace AqualinkAutomate::Kernel
 		std::uint32_t AlertCommsTimeoutSeconds{ 60 };
 		std::string AlertWebhookUrl;
 		std::uint32_t HistoryRetentionDays{ 90 };
+
+		// Where the pool is, for sunrise and sunset schedules. Unset until configured.
+		std::optional<Scheduling::GeoLocation> Location;
 
 		// When true, the backend appends the protocol-native id to a device's display_label,
 		// e.g. "Pool Light (Aux5)". Default off (plain friendly name). Affects UI/display only

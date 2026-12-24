@@ -1,5 +1,6 @@
 #include <array>
 #include <charconv>
+#include <chrono>
 #include <format>
 #include <string_view>
 #include <utility>
@@ -75,6 +76,117 @@ namespace AqualinkAutomate::Scheduling
 			hour = hv;
 			minute = mv;
 			return true;
+		}
+
+		// Parse "YYYY-MM-DD" into a real calendar date. Returns false on any malformation.
+		bool ParseDate(std::string_view text, std::chrono::year_month_day& date)
+		{
+			if (text.size() != 10 || text[4] != '-' || text[7] != '-') { return false; }
+
+			const auto parse_number = [](std::string_view digits, int& value)
+			{
+				const auto* const end = digits.data() + digits.size();
+				const auto [ptr, ec] = std::from_chars(digits.data(), end, value);
+				return ec == std::errc{} && ptr == end && value >= 0;
+			};
+
+			int y = 0;
+			int m = 0;
+			int d = 0;
+			if (!parse_number(text.substr(0, 4), y) || !parse_number(text.substr(5, 2), m) || !parse_number(text.substr(8, 2), d)) { return false; }
+
+			const std::chrono::year_month_day parsed{ std::chrono::year{ y }, std::chrono::month{ static_cast<unsigned>(m) }, std::chrono::day{ static_cast<unsigned>(d) } };
+			if (!parsed.ok()) { return false; }
+
+			date = parsed;
+			return true;
+		}
+
+		bool ParseDaysOfWeek(const nlohmann::json& json, Schedule& schedule, std::string& error)
+		{
+			if (!json.contains("days_of_week") || !json["days_of_week"].is_number_integer())
+			{
+				error = "days_of_week (integer bitmask) is required";
+				return false;
+			}
+			const std::int64_t dow = json["days_of_week"].get<std::int64_t>();
+			if (dow < 0 || dow > 127)
+			{
+				error = "days_of_week must be a 0..127 bitmask";
+				return false;
+			}
+			schedule.days_of_week = static_cast<std::uint8_t>(dow);
+			return true;
+		}
+
+		bool ParseTimeLocal(const nlohmann::json& json, Schedule& schedule, std::string& error)
+		{
+			if (!ParseTime(JsonStringOr(json, "time_local"), schedule.hour, schedule.minute))
+			{
+				error = "time_local must be a valid \"HH:MM\" string";
+				return false;
+			}
+			return true;
+		}
+
+		bool ParseSunTrigger(const nlohmann::json& trigger, Schedule& schedule, std::string& error)
+		{
+			const auto event = JsonStringOr(trigger, "event");
+			if (event != "sunrise" && event != "sunset")
+			{
+				error = "trigger.event must be \"sunrise\" or \"sunset\"";
+				return false;
+			}
+			schedule.sun_event = (event == "sunrise") ? SunEvent::Sunrise : SunEvent::Sunset;
+
+			if (trigger.contains("offset_minutes"))
+			{
+				if (!trigger["offset_minutes"].is_number_integer()
+					|| trigger["offset_minutes"].get<std::int64_t>() < -MAX_SUN_OFFSET_MINUTES
+					|| trigger["offset_minutes"].get<std::int64_t>() > MAX_SUN_OFFSET_MINUTES)
+				{
+					error = std::format("trigger.offset_minutes must be an integer from -{0} to {0}", MAX_SUN_OFFSET_MINUTES);
+					return false;
+				}
+				schedule.sun_offset_minutes = trigger["offset_minutes"].get<int>();
+			}
+
+			return ParseDaysOfWeek(trigger, schedule, error);
+		}
+
+		// Parse whatever makes the schedule come due. No "trigger" means weekly.
+		bool ParseTrigger(const nlohmann::json& json, Schedule& schedule, std::string& error)
+		{
+			if (!json.contains("trigger"))
+			{
+				return ParseDaysOfWeek(json, schedule, error) && ParseTimeLocal(json, schedule, error);
+			}
+
+			const auto& trigger = json["trigger"];
+			const auto type = trigger.is_object() ? JsonStringOr(trigger, "type") : std::string{};
+
+			if (type == "weekly")
+			{
+				return ParseDaysOfWeek(json, schedule, error) && ParseTimeLocal(json, schedule, error);
+			}
+			if (type == "once")
+			{
+				schedule.trigger = TriggerType::Once;
+				if (!ParseDate(JsonStringOr(trigger, "date"), schedule.date))
+				{
+					error = "trigger.date must be a valid \"YYYY-MM-DD\" date";
+					return false;
+				}
+				return ParseTimeLocal(trigger, schedule, error);
+			}
+			if (type == "sun")
+			{
+				schedule.trigger = TriggerType::Sun;
+				return ParseSunTrigger(trigger, schedule, error);
+			}
+
+			error = "trigger.type must be \"weekly\", \"once\" or \"sun\"";
+			return false;
 		}
 
 		// Parse and validate the "action" object into schedule.action. Returns false and sets error on failure.
@@ -172,14 +284,41 @@ namespace AqualinkAutomate::Scheduling
 			action["value"] = schedule.action.value;
 		}
 
-		return nlohmann::json{
+		nlohmann::json json{
 			{ "uuid", schedule.uuid },
 			{ "name", schedule.name },
 			{ "enabled", schedule.enabled },
-			{ "days_of_week", schedule.days_of_week },
-			{ "time_local", std::format("{:02d}:{:02d}", schedule.hour, schedule.minute) },
 			{ "action", std::move(action) },
 		};
+
+		auto time_local = std::format("{:02d}:{:02d}", schedule.hour, schedule.minute);
+
+		switch (schedule.trigger)
+		{
+		case TriggerType::Weekly:
+			json["days_of_week"] = schedule.days_of_week;
+			json["time_local"] = std::move(time_local);
+			break;
+
+		case TriggerType::Once:
+			json["trigger"] = {
+				{ "type", "once" },
+				{ "date", std::format("{:04d}-{:02d}-{:02d}", static_cast<int>(schedule.date.year()), static_cast<unsigned>(schedule.date.month()), static_cast<unsigned>(schedule.date.day())) },
+				{ "time_local", std::move(time_local) },
+			};
+			break;
+
+		case TriggerType::Sun:
+			json["trigger"] = {
+				{ "type", "sun" },
+				{ "event", (SunEvent::Sunrise == schedule.sun_event) ? "sunrise" : "sunset" },
+				{ "offset_minutes", schedule.sun_offset_minutes },
+				{ "days_of_week", schedule.days_of_week },
+			};
+			break;
+		}
+
+		return json;
 	}
 
 	std::optional<Schedule> FromJson(const nlohmann::json& json, std::string& error)
@@ -200,23 +339,8 @@ namespace AqualinkAutomate::Scheduling
 		schedule.name = JsonStringOr(json, "name");
 		schedule.enabled = JsonBoolOr(json, "enabled", true);
 
-		if (!json.contains("days_of_week") || !json["days_of_week"].is_number_integer())
+		if (!ParseTrigger(json, schedule, error))
 		{
-			error = "days_of_week (integer bitmask) is required";
-			return std::nullopt;
-		}
-		const std::int64_t dow = json["days_of_week"].get<std::int64_t>();
-		if (dow < 0 || dow > 127)
-		{
-			error = "days_of_week must be a 0..127 bitmask";
-			return std::nullopt;
-		}
-		schedule.days_of_week = static_cast<std::uint8_t>(dow);
-
-		if (!json.contains("time_local") || !json["time_local"].is_string()
-			|| !ParseTime(json["time_local"].get<std::string>(), schedule.hour, schedule.minute))
-		{
-			error = "time_local must be a valid \"HH:MM\" string";
 			return std::nullopt;
 		}
 

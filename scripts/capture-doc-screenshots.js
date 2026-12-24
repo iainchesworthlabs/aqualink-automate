@@ -92,7 +92,7 @@ function startApp(port, fixture, extraArgs, logName) {
     '--doc-root', DOC_ROOT,
     '--settings-file', path.join(SCRATCH, `${logName}.settings`),
     ...extraArgs,
-  ], { cwd: path.dirname(EXE), stdio: ['ignore', 'pipe', 'pipe'] });
+  ], { cwd: path.dirname(EXE), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TZ: 'Australia/Melbourne' } });
   child.stdout.pipe(log);
   child.stderr.pipe(log);
   return child;
@@ -277,7 +277,10 @@ async function captureAnonymous(browser) {
     // Schedules that read like a real pool day, addressed at real buttons.
     const buttons = (await (await ctx.request.get(`${base}/api/equipment/buttons`)).json()).buttons ?? [];
     const target = (re, fallback) => (buttons.find((b) => re.test(b.label ?? ''))?.label) ?? fallback;
+    // Sunset schedules need a location; Melbourne is an example, not a real site.
+    await ctx.request.put(`${base}/api/preferences`, { data: { location: { latitude: -37.81, longitude: 144.96 } } });
     for (const s of [
+      { name: 'Pool lights at dusk', enabled: true, trigger: { type: 'sun', event: 'sunset', offset_minutes: -15, days_of_week: 127 }, action: { type: 'button_on', target: target(/light/i, 'Pool Light') } },
       { name: 'Morning filtration', enabled: true, days_of_week: 127, time_local: '06:30', action: { type: 'button_toggle', target: target(/pump/i, 'Pool Pump') } },
       { name: 'Evening filtration', enabled: true, days_of_week: 127, time_local: '18:00', action: { type: 'button_toggle', target: target(/pump/i, 'Pool Pump') } },
       { name: 'Weekend spa warm-up', enabled: true, days_of_week: 65, time_local: '16:00', action: { type: 'button_toggle', target: target(/spa/i, 'Spa') } },

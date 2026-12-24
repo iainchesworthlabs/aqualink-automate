@@ -31,9 +31,8 @@ exposes the active group and reports that the other exists.
 ## Tier 2 — App schedules (rich / exotic)
 
 The app's own `SchedulerService` (`--schedules-file`, `/api/schedules`) fires
-`ICommandDispatcher` actions on a wall clock. This is where flexibility lives: one-off "party"
-schedules, specific dates, arbitrary day combinations, reactive/conditional triggers, and
-actions beyond on/off — setpoints, chlorinator %, circulation mode (already in
+`ICommandDispatcher` actions on a wall clock. This is where flexibility lives: one-off dates,
+times relative to sunrise or sunset, arbitrary day combinations, and actions beyond on/off — setpoints, chlorinator %, circulation mode (already in
 `Scheduling::ActionType`). App schedules are **not** constrained by the controller's limits;
 only *promotion* is.
 
@@ -48,7 +47,8 @@ only *promotion* is.
   `ClassifyDaySelection` / `IsControllerRepresentableAction`
   (`src/core/scheduling/promotion_constraints.h`), which returns stable blocker codes the UI
   localises. It judges the candidate span shape; forming that span from app schedules (an
-  on-edge paired with an off-edge) is the promotion flow's job and lands with the write path.
+  on-edge paired with an off-edge) is the promotion flow's job and lands with the write path. Only weekly schedules can be promoted:
+  one-off and sun schedules have no controller equivalent.
 - **Adopt (controller → app):** pull a controller program up into the app to edit it with the
   richer app model (then optionally re-promote).
 

@@ -68,6 +68,7 @@ target_sources(
 	unit/http/test_http_controller_schedules.cpp
 	unit/http/test_http_heater.cpp
 	unit/http/test_http_schedule_promote.cpp
+	unit/http/test_http_schedules.cpp
 	unit/http/test_http_diagnostics_devices.cpp
 	unit/http/test_http_diagnostics_captures.cpp
 	unit/http/test_http_diagnostics_profiling.cpp
@@ -132,6 +133,8 @@ target_sources(
 	unit/setup/test_listen_test.cpp
 	unit/setup/test_setup_settings.cpp
 	unit/scheduling/test_scheduler_service_results.cpp
+	unit/scheduling/test_schedule_triggers.cpp
+	unit/scheduling/test_sun_times.cpp
 	unit/startup/test_jandy_revision_capabilities.cpp
 	unit/startup/test_jandy_startup_planner.cpp
 	unit/startup/test_jandy_startup_coordinator.cpp
