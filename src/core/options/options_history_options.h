@@ -41,8 +41,8 @@ namespace AqualinkAutomate::Options::History
 	{
 	private:
 		AppOptionPtr OPTION_DB{ make_appoption("history-db", "SQLite database path for time-series history (empty disables history)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_RETENTION_DAYS{ make_appoption("history-retention-days", "Days of history to retain before purging", boost::program_options::value<std::uint32_t>()->default_value(90)) };
-		AppOptionPtr OPTION_FLUSH_SECONDS{ make_appoption("history-flush-seconds", "Interval (seconds) at which buffered samples are flushed to disk", boost::program_options::value<std::uint32_t>()->default_value(10)) };
+		AppOptionPtr OPTION_RETENTION_DAYS{ make_appoption("history-retention-days", "Number of days that the app keeps the history before it deletes it", boost::program_options::value<std::uint32_t>()->default_value(90)) };
+		AppOptionPtr OPTION_FLUSH_SECONDS{ make_appoption("history-flush-seconds", "Interval, in seconds, at which the app writes buffered samples to disk", boost::program_options::value<std::uint32_t>()->default_value(10)) };
 
 		const std::vector<AppOptionPtr> HistoryOptionsCollection
 		{

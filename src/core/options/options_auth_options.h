@@ -56,11 +56,11 @@ namespace AqualinkAutomate::Options::Auth
 	class OptionsProcessor
 	{
 	private:
-		AppOptionPtr OPTION_AUTH_MODE{ make_appoption("auth-mode", "identity system posture: 'disabled' (default; historical behaviour) or 'enabled' (login + entitlement enforcement)", boost::program_options::value<std::string>()->default_value("disabled")) };
-		AppOptionPtr OPTION_AUTH_STATE_DIR{ make_appoption("auth-state-dir", "directory for authentication state (empty uses the platform's secure state directory)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_JWT_ACCESS_TTL{ make_appoption("jwt-access-ttl", "access-token lifetime in minutes", boost::program_options::value<std::uint32_t>()->default_value(15)) };
-		AppOptionPtr OPTION_BOOTSTRAP_ADMIN{ make_appoption("bootstrap-admin", "create this administrator at startup when auth-mode is enabled and no users exist (password from --bootstrap-admin-password-file or AQUALINK_BOOTSTRAP_ADMIN_PASSWORD)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_BOOTSTRAP_PASSWORD_FILE{ make_appoption("bootstrap-admin-password-file", "file whose first line is the bootstrap administrator's password", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_AUTH_MODE{ make_appoption("auth-mode", "Identity system mode: 'disabled' (default) or 'enabled' (users must sign in, and the app applies entitlements)", boost::program_options::value<std::string>()->default_value("disabled")) };
+		AppOptionPtr OPTION_AUTH_STATE_DIR{ make_appoption("auth-state-dir", "Directory for the authentication state. If empty, the app uses the secure state directory of the platform", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_JWT_ACCESS_TTL{ make_appoption("jwt-access-ttl", "Lifetime of an access token, in minutes", boost::program_options::value<std::uint32_t>()->default_value(15)) };
+		AppOptionPtr OPTION_BOOTSTRAP_ADMIN{ make_appoption("bootstrap-admin", "Create this administrator at startup if auth-mode is enabled and there are no users. The password comes from --bootstrap-admin-password-file or AQUALINK_BOOTSTRAP_ADMIN_PASSWORD", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_BOOTSTRAP_PASSWORD_FILE{ make_appoption("bootstrap-admin-password-file", "File that has the password of the bootstrap administrator on its first line", boost::program_options::value<std::string>()) };
 
 		const std::vector<AppOptionPtr> AuthOptionsCollection
 		{

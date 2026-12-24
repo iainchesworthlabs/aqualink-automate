@@ -192,7 +192,7 @@ Publishing pool state to an MQTT broker, optionally with Home Assistant auto-dis
 | `--mqtt-ca-cert` | | string | none | TLS CA certificate path. |
 | `--mqtt-client-cert` | | string | none | TLS client certificate path. Requires `--mqtt-client-key`. |
 | `--mqtt-client-key` | | string | none | TLS client key path. Requires `--mqtt-client-cert`. |
-| `--mqtt-tls-skip-verify` | | flag | off | Skip TLS certificate verification. |
+| `--mqtt-tls-skip-verify` | | flag | off | Do not verify the TLS certificate. |
 | `--mqtt-client-id` | | string | none (auto-generated) | MQTT client identifier. |
 | `--mqtt-username` | | string | none | Broker username. |
 | `--mqtt-password` | | string | none | Broker password. |
@@ -218,7 +218,7 @@ Fault detection and notifications. Lives in the `Alerting` settings area.
 | --- | --- | --- | --- | --- |
 | `--alert-salt-low-ppm` | | uint32 | `2600` | Salt PPM threshold for the salt-low alert. `0` disables the check. Valid range 0–6000. |
 | `--alert-webhook-url` | | string | none | Webhook URL POSTed on every alert transition. Must be an absolute `http://` or `https://` URL. |
-| `--alert-comms-timeout-seconds` | | uint32 | `60` | Seconds without a decoded message before the serial-comms-loss alert raises. Must be greater than 0. |
+| `--alert-comms-timeout-seconds` | | uint32 | `60` | Seconds without a decoded message before the app raises the serial-comms-loss alert. Must be greater than 0. |
 
 `--alert-salt-low-ppm` outside 0–6000, an `--alert-webhook-url` that is not an absolute http(s) URL, or `--alert-comms-timeout-seconds` of 0 each fail validation and stop startup.
 
@@ -291,7 +291,7 @@ Which Jandy/Zodiac devices the app emulates on the bus. Lives in the `Jandy` set
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--jandy-disable-emulation` | | flag | off | Disable Jandy controller emulation entirely. |
-| `--jandy-disable-presence-gating` | | flag | off | Disable RSSA presence-gating (do not auto-suppress an emulated Serial Adapter when a real one is suspected on the bus). |
+| `--jandy-disable-presence-gating` | | flag | off | Disable RSSA presence-gating. The app then does not stop its emulated Serial Adapter when there can be a real one on the bus. |
 | `--jandy-auto-startup` | | flag | off | Auto-detect the controller from the bus and choose what to emulate (overrides `--jandy-device-type`). |
 | `--jandy-device-type` | | enum list | `onetouch iaq serialadapter` | Space-separated emulation types. Accepted: `rs_keypad`, `onetouch`, `iaq`, `pda`, `serialadapter`, `spasideremote`, `unknown` (case-insensitive). |
 | `--jandy-device-id` | | hex list | per-type (see below) | Space-separated hex device IDs (`0xNN`), one per `--jandy-device-type` in order. |
@@ -377,8 +377,8 @@ systemd the console additionally carries sd-daemon `<N>` priority prefixes so
 | `--log-format` | enum | `text` | Record format for the **console and file** sinks: `text` (human) or `json` (one JSON object per line, for container / SIEM pipelines). The native/syslog sink is always message-only. |
 | `--log-file-format` | enum | *(follows `--log-format`)* | Record format for the **file** sink only: `text` or `json`. Unset, the file uses `--log-format`, so existing setups are unchanged. Set it to `json` to keep a readable text console while the file carries one timestamped (`ts`) JSON object per line — the text format has no wall-clock time, only a sequence number. Invalid values fail validation at startup. |
 | `--log-file` | path | *(unset)* | Write logs to this file (enables the file sink). Rotated and size-bounded; on shutdown the active file is rotated into the kept set. |
-| `--log-file-max-size` | bytes | `10485760` (10 MiB) | Rotate the log file when it would exceed this many bytes. |
-| `--log-file-max-files` | count | `5` | Keep at most this many rotated log files (oldest deleted). |
+| `--log-file-max-size` | bytes | `10485760` (10 MiB) | Maximum size of the log file, in bytes. The app rotates the file before it becomes larger. |
+| `--log-file-max-files` | count | `5` | Maximum number of rotated log files to keep. The app deletes the oldest file. |
 
 Examples: `--log-sinks console,native --log-syslog-facility local0` (console plus
 a syslog `local0` operational sink); `--log-file /var/log/aqualink/app.log
