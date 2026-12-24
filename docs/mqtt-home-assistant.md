@@ -276,6 +276,7 @@ One entity (or a small set) is published per discovered pool device:
 | Pump | `switch` | `state_on: Running`, `state_off: Off`. |
 | Auxiliary | `switch` | `state_on: On`, `state_off: Off`. |
 | Heater | `sensor` + `switch` | Sensor: `Off` / `Heating` / `Enabled`. Switch "{label} Enable": on when the heater is `Heating` or `Enabled`, command on `command/heater/{slug}` — it enables/disables the heater's thermostat; the controller decides when to actually fire and enforces its own preconditions (e.g. spa heat requires spa mode + pump). |
+| Heater of one body | `climate` | Named Pool or Spa, in addition to the heater entities above. Modes `off` and `heat` send `OFF` / `ON` to `command/heater/{slug}`; the action is `heating` while the heater fires and `idle` while it is enabled but not firing. The current temperature and target come from `pool/temperatures`, and a new target goes to `command/setpoint/{pool,spa}`. Uses the same unit and range as the setpoint `number`. A solar heater is shared between the bodies and has no `climate` entity. |
 | Chlorinator | `switch` + extras | `state_on: On`, `state_off: Off`, plus the entities below. |
 | Light | `sensor` + `binary_sensor` | **Read-only.** Sensor: the raw state (`On` / `Off` / `Enabled` / `Pending` / `Unknown`). Binary sensor "{label} On": `ON` when the raw state is `On` or `Enabled`, else `OFF`. Plus a `sensor` "{label} Colour Mode" reading `light_mode` from the device's JSON blob. |
 

@@ -58,6 +58,7 @@ namespace AqualinkAutomate::Mqtt
 			AddSystemComponents(cmps);
 			AddAlertComponents(cmps);
 			AddDynamicDeviceComponents(cmps);
+			AddClimateComponents(cmps);
 
 			// Tombstone components present last cycle but gone now so Home Assistant removes those
 			// entities. Device-based discovery treats a component reduced to just its platform
@@ -364,6 +365,28 @@ namespace AqualinkAutomate::Mqtt
 		};
 	}
 
+	HomeAssistantDiscovery::SetpointUnits HomeAssistantDiscovery::ResolveSetpointUnits() const
+	{
+		// The setpoint NUMBER and climate entities follow the user's Temperature_DisplayUnits
+		// preference. Unlike sensors (where HA converts the declared unit to its
+		// own unit system, so the \u00B0C-declared celsius payload above is correct),
+		// HA presents a number entity exactly as declared \u2014 an imperial user
+		// would otherwise get a 15\u201341 \u00B0C slider. HA does convert climate entities,
+		// but they share the setpoint command topics with the numbers, so both must send the
+		// same unit. The published payload always
+		// carries both units, so switching only changes the value_template, the
+		// declared unit/range, and how the inbound command value is interpreted
+		// (see MqttIntegration's HA setpoint handlers). A preference change
+		// republishes discovery via PreferencesHub::DisplayUnitsChangedSignal.
+		const auto prefs = m_PreferencesHub.lock();
+		const bool fahrenheit = prefs && (prefs->Temperature_DisplayUnits == Kernel::TemperatureUnits::Fahrenheit);
+
+		// 15\u201341 \u00B0C \u2259 59\u2013105.8 \u00B0F
+		return fahrenheit
+			? SetpointUnits{ .field = "fahrenheit", .symbol = "°F", .letter = "F", .min = 59.0, .max = 106.0, .step = 1.0 }
+			: SetpointUnits{ .field = "celsius", .symbol = "°C", .letter = "C", .min = 15.0, .max = 41.0, .step = 0.5 };
+	}
+
 	void HomeAssistantDiscovery::AddSetpointComponents(nlohmann::json& cmps)
 	{
 		auto temperatures_topic = TemperaturesTopic();
@@ -384,22 +407,7 @@ namespace AqualinkAutomate::Mqtt
 			{ "Spa Setpoint",  "spa_setpoint",  "spa",  has_spa },
 		};
 
-		// The setpoint NUMBER entities follow the user's Temperature_DisplayUnits
-		// preference. Unlike sensors (where HA converts the declared unit to its
-		// own unit system, so the \u00B0C-declared celsius payload above is correct),
-		// HA presents a number entity exactly as declared \u2014 an imperial user
-		// would otherwise get a 15\u201341 \u00B0C slider. The published payload always
-		// carries both units, so switching only changes the value_template, the
-		// declared unit/range, and how the inbound command value is interpreted
-		// (see MqttIntegration's HA setpoint handlers). A preference change
-		// republishes discovery via PreferencesHub::DisplayUnitsChangedSignal.
-		const auto prefs = m_PreferencesHub.lock();
-		const bool fahrenheit = prefs && (prefs->Temperature_DisplayUnits == Kernel::TemperatureUnits::Fahrenheit);
-		const char* setpoint_unit_field = fahrenheit ? "fahrenheit" : "celsius";
-		const char* setpoint_unit_symbol = fahrenheit ? "°F" : "°C";
-		const double setpoint_min = fahrenheit ? 59.0 : 15.0;   // 15\u201341 \u00B0C \u2259 59\u2013105.8 \u00B0F
-		const double setpoint_max = fahrenheit ? 106.0 : 41.0;
-		const double setpoint_step = fahrenheit ? 1.0 : 0.5;
+		const auto units = ResolveSetpointUnits();
 
 		for (const auto& entity : entities)
 		{
@@ -413,12 +421,12 @@ namespace AqualinkAutomate::Mqtt
 				{"name", entity.name},
 				{"unique_id", UniqueId(entity.key)},
 				{"state_topic", temperatures_topic},
-				{"value_template", std::format("{{{{ value_json.{0}.{1} if value_json.{0} else none }}}}", entity.key, setpoint_unit_field)},
+				{"value_template", std::format("{{{{ value_json.{0}.{1} if value_json.{0} else none }}}}", entity.key, units.field)},
 				{"command_topic", SetpointCommandTopic(entity.target)},
-				{"min", setpoint_min},
-				{"max", setpoint_max},
-				{"step", setpoint_step},
-				{"unit_of_measurement", setpoint_unit_symbol},
+				{"min", units.min},
+				{"max", units.max},
+				{"step", units.step},
+				{"unit_of_measurement", units.symbol},
 				{"device_class", "temperature"},
 				{"mode", "slider"}
 			};
@@ -765,6 +773,71 @@ namespace AqualinkAutomate::Mqtt
 				{"payload_off", "OFF"},
 				{"state_on", "ON"},
 				{"state_off", "OFF"}
+			};
+		}
+	}
+
+	void HomeAssistantDiscovery::AddClimateComponents(nlohmann::json& cmps)
+	{
+		auto data_hub = m_DataHub.lock();
+		if (!data_hub)
+		{
+			return;
+		}
+
+		struct ClimateEntity
+		{
+			Kernel::BodyOfWaterIds body;
+			const char* key;
+			const char* name;
+			const char* target;  // temperature field and setpoint command target
+		};
+
+		static constexpr std::array<ClimateEntity, 2> entities = {{
+			{ Kernel::BodyOfWaterIds::Pool, "pool_climate", "Pool", "pool" },
+			{ Kernel::BodyOfWaterIds::Spa,  "spa_climate",  "Spa",  "spa" },
+		}};
+
+		const auto units = ResolveSetpointUnits();
+
+		for (const auto& heater : data_hub->Heaters())
+		{
+			const auto label = DeviceLabel(heater);
+			const auto body = label.has_value()
+				? heater->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{})
+				: std::nullopt;
+
+			// A solar heater is shared between the bodies and has no setpoint of its own.
+			const auto entity = std::ranges::find_if(entities, [&body](const ClimateEntity& e) { return body.has_value() && e.body == body.value(); });
+			if (entity == entities.end() || cmps.contains(entity->key))
+			{
+				continue;
+			}
+
+			const auto slug = Slugify(label.value());
+			const auto heater_topic = m_Client->BuildTopic(TopicScheme::DeviceStateSubtopic(TopicScheme::DeviceCategory::Heater, slug));
+			const auto temperatures_topic = TemperaturesTopic();
+
+			cmps[entity->key] = {
+				{"p", "climate"},
+				{"name", entity->name},
+				{"unique_id", UniqueId(entity->key)},
+				{"modes", nlohmann::json::array({"off", "heat"})},
+				{"mode_state_topic", heater_topic},
+				{"mode_state_template", "{{ {'Off': 'off', 'Heating': 'heat', 'Enabled': 'heat'}.get(value, none) }}"},
+				{"mode_command_topic", HeaterCommandTopic(slug)},
+				{"mode_command_template", "{{ 'ON' if value == 'heat' else 'OFF' }}"},
+				{"action_topic", heater_topic},
+				{"action_template", "{{ {'Off': 'off', 'Heating': 'heating', 'Enabled': 'idle'}.get(value, none) }}"},
+				{"current_temperature_topic", temperatures_topic},
+				{"current_temperature_template", std::format("{{{{ value_json.{0}.{1} if value_json.{0} else none }}}}", entity->target, units.field)},
+				{"temperature_state_topic", temperatures_topic},
+				{"temperature_state_template", std::format("{{{{ value_json.{0}_setpoint.{1} if value_json.{0}_setpoint else none }}}}", entity->target, units.field)},
+				{"temperature_command_topic", SetpointCommandTopic(entity->target)},
+				{"temperature_unit", units.letter},
+				{"min_temp", units.min},
+				{"max_temp", units.max},
+				{"temp_step", units.step}
 			};
 		}
 	}

@@ -134,6 +134,22 @@ namespace AqualinkAutomate::Mqtt
 
 		void AddDynamicDeviceComponents(nlohmann::json& cmps);
 
+		/// Add one `climate` entity per body of water that has its own heater, combining the
+		/// heater status and enable command with the body's temperature and setpoint.
+		void AddClimateComponents(nlohmann::json& cmps);
+
+		/// How a writable temperature entity is declared, from the display unit preference.
+		struct SetpointUnits
+		{
+			const char* field;   // "celsius" / "fahrenheit": the payload field that is read
+			const char* symbol;  // unit_of_measurement of a number entity
+			const char* letter;  // temperature_unit of a climate entity
+			double min;
+			double max;
+			double step;
+		};
+		SetpointUnits ResolveSetpointUnits() const;
+
 		/// Add one writable `switch` entity for a labelled device (pump/chlorinator/auxiliary),
 		/// mapping its live state string to state_on/state_off. No-op for null/unlabelled devices.
 		void AddDeviceSwitch(nlohmann::json& cmps, TopicScheme::DeviceCategory category,
