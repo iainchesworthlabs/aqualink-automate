@@ -120,7 +120,7 @@ namespace AqualinkAutomate::HTTP
 				return MakeJsonResponse(req, HTTP::Status::ok, button.dump());
 			}
 		}
-		catch (const std::runtime_error& ex_re)
+		catch (const std::runtime_error&)
 		{
 			// Raised if the UUID is malformed and cannot be parsed.
 			return Report_ButtonDoesntExist(req, UNKNOWN_BUTTON_ID);
@@ -160,7 +160,7 @@ namespace AqualinkAutomate::HTTP
 					return ButtonToggle_MapResultToResponse(req, button_id.value(), button_device, result);
 				}
 			}
-			catch (const std::runtime_error& ex_re)
+			catch (const std::runtime_error&)
 			{
 				// The Boost UUID generator failed as the string was invalid / incorrectly formatted.
 				return Report_ButtonDoesntExist(req, UNKNOWN_BUTTON_ID);

@@ -88,7 +88,7 @@ namespace AqualinkAutomate::Kernel
 
 			return (Id() == uuid);
 		}
-		catch (const std::runtime_error& ex_re)
+		catch (const std::runtime_error&)
 		{
 			// The string is invalid did not decode into a UUID correctly.
 			return false;
