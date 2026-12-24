@@ -791,8 +791,10 @@ jobs:
 
     # Pure-PowerShell local composite (no Node) — replaces ilammy/msvc-dev-cmd,
     # which only ships a deprecated Node 20 runtime.
-    - name: Setup MSVC environment (self-hosted)
-      if: contains(needs.check-runners.outputs.windows_runner_big, 'self-hosted')
+    #
+    # Runs on hosted runners too: run-cmake loads this environment only for its own
+    # steps, and the analysis step below needs INCLUDE itself.
+    - name: Setup MSVC environment
       uses: ./.github/actions/setup-msvc-env
 
     - name: Setup vcpkg cache (self-hosted)
