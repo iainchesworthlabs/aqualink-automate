@@ -74,6 +74,11 @@ namespace AqualinkAutomate::Messages
 		return m_BatteryCondition;
 	}
 
+	std::optional<uint16_t> SerialAdapterMessage_DevStatus::SaltLevelPPM() const
+	{
+		return m_SaltLevelPPM;
+	}
+
 	std::optional<uint8_t> SerialAdapterMessage_DevStatus::Pool_SetPoint_One() const
 	{
 		return m_PoolTemperature_SetPoint_One;
@@ -362,6 +367,11 @@ namespace AqualinkAutomate::Messages
 					case SerialAdapter_SystemConfigurationStatuses::VBAT:
 						m_BatteryCondition = make_battery_condition(message_bytes);
 						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: BatteryCondition -> {} ({})", m_BatteryCondition.value().Voltage, m_BatteryCondition.value().IsLow ? "Low" : "Okay"));
+						break;
+
+					case SerialAdapter_SystemConfigurationStatuses::SALT:
+						m_SaltLevelPPM = static_cast<uint16_t>((message_bytes[Index_SaltLevel_High] << 8) | message_bytes[Index_SaltLevel_Low]);
+						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: Salt -> {} ppm", m_SaltLevelPPM.value()));
 						break;
 
 					case SerialAdapter_SystemConfigurationStatuses::LEDS:

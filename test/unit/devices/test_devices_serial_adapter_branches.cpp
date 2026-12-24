@@ -372,8 +372,11 @@ BOOST_AUTO_TEST_CASE(DevStatus_Options_RewritesTheCleanerAndSpilloverQueries_And
 	bool saw_spillover = false;
 	for (const auto& [type, data] : recorder.acks)
 	{
-		if ((type == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::CLEANR)) && (data == CMD_TYPE_QUERY)) { saw_cleaner = true; }
-		if ((type == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::SPILLOVER)) && (data == CMD_TYPE_QUERY)) { saw_spillover = true; }
+		// {0x10, 0x05} is the SALT query, not a cleaner query, and salt is never polled.
+		BOOST_CHECK(!((type == static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::SALT)) && (data == CMD_TYPE_QUERY)));
+
+		if ((type == 0x00) && (data == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::CLEANR))) { saw_cleaner = true; }
+		if ((type == 0x00) && (data == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::SPILLOVER))) { saw_spillover = true; }
 		if (type == 0x00)
 		{
 			BOOST_CHECK(data != static_cast<uint8_t>(AUX_ID_OFFSET + 1));   // Aux1 never asked raw

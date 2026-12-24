@@ -38,6 +38,14 @@ namespace AqualinkAutomate::Devices
 		m_StatusTypesCollection.insert(m_StatusTypesCollection.end(), std::make_move_iterator(status_types3.begin()), std::make_move_iterator(status_types3.end()));
 		m_StatusTypesCollection.erase(m_StatusTypesCollection.begin());  // Don't constantly check the MODEL.
 
+		// Don't poll SALT: the chlorinator's own frames already supply a smoothed salt level, and
+		// the adapter only repeats the raw reading, which flickers near the low-salt threshold.
+		std::erase_if(m_StatusTypesCollection, [](const auto& v)
+			{
+				return std::holds_alternative<SerialAdapter_SystemConfigurationStatuses>(v) &&
+					std::get<SerialAdapter_SystemConfigurationStatuses>(v) == SerialAdapter_SystemConfigurationStatuses::SALT;
+			});
+
 		// Move UNITS to the start of the STC section so temperature unit configuration is
 		// known before any temperature/setpoint values are decoded in the first poll cycle.
 		auto stc_begin = std::find_if(m_StatusTypesCollection.begin(), m_StatusTypesCollection.end(),
@@ -125,8 +133,10 @@ namespace AqualinkAutomate::Devices
 						[&ack_type, &ack_data_value](SerialAdapter_SystemPumpCommands sa_spc)
 						{
 							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_spc), magic_enum::enum_integer(sa_spc)));
-							ack_type = magic_enum::enum_integer(sa_spc);
-							ack_data_value = static_cast<uint8_t>(Messages::SerialAdapter_CommandTypes::Query);
+							// Pumps are queried by device id, like the aux relays. The status-type form
+							// {id, Query} reads a different value: {0x10, 0x05} returns the salt level.
+							ack_type = 0x00;
+							ack_data_value = magic_enum::enum_integer(sa_spc);
 						},
 						[&ack_type, &ack_data_value](SerialAdapter_SystemTemperatureCommands sa_stc)
 						{
