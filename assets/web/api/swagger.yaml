@@ -1516,7 +1516,11 @@ paths:
         an on→off SPAN, check it against the controller's constraints, and, if
         representable, create it on the controller (async, via the same POST
         /api/controller/schedules write path). This is the "promote to controller"
-        action of the two-tier schedules model. Requires `schedules.edit`.
+        action of the two-tier schedules model. An overnight span needs its OFF
+        schedule on the following days. When several schedules fit, the shortest
+        span is used. Both app schedules stay active until the controller lists
+        the program, and are then removed; without that confirmation within 10
+        minutes they are kept. Requires `schedules.edit`.
       operationId: promoteSchedule
       parameters:
         - name: uuid
@@ -1537,8 +1541,15 @@ paths:
             application/json:
               example: { error: "the paired span is not representable on the controller", blockers: ["day_selection_not_expressible"] }
         '404': { description: Unknown schedule }
-        '409': { description: A capable writer is still applying an earlier program change; retry shortly }
-        '422': { description: Non-button action, a schedule that is not weekly, or no complementary on/off schedule to form a span }
+        '409':
+          description: >
+            The panel is still applying an earlier change (retry shortly), or `reason` is
+            `promotion_pending` (this schedule is already being promoted) or
+            `already_on_controller` (the controller already has the program)
+          content:
+            application/json:
+              example: { status: "rejected", reason: "already_on_controller" }
+        '422': { description: "Non-button action, disabled schedule, a schedule that is not weekly, or no complementary on/off schedule to form a span" }
         '503': { description: Scheduler disabled / no capable writer }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -1735,6 +1746,44 @@ paths:
         '404': { description: Unknown program id }
         '409': { description: A capable writer is still applying an earlier program change; retry shortly }
         '503': { description: No controller schedule store / no capable writer present }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/controller/schedules/{id}/adopt:
+    post:
+      tags:
+        - Schedules
+      summary: Move a controller program into the app (async)
+      description: >
+        Creates an ON and an OFF app schedule from the controller program, then
+        queues the deletion of the controller's copy. If the deletion is not
+        accepted the app schedules are removed again. A `200` means the app
+        schedules are saved and the deletion is queued; poll `GET
+        /api/controller/schedules` until the program is gone. If the panel then
+        fails to delete it, both copies remain. Requires `schedules.edit` and the
+        right to control the device.
+      operationId: adoptControllerSchedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: App schedules saved, controller deletion queued
+          content:
+            application/json:
+              example:
+                status: "queued"
+                schedules:
+                  - { uuid: "4b0c1d2e", name: "Filter Pump", enabled: true, days_of_week: 127, time_local: "09:00", action: { type: "button_on", target: "Filter Pump" } }
+                  - { uuid: "9d1e3f4a", name: "Filter Pump", enabled: true, days_of_week: 127, time_local: "17:00", action: { type: "button_off", target: "Filter Pump" } }
+        '403': { description: Not entitled to control the device }
+        '404': { description: Unknown program id }
+        '409': { description: The panel is still applying an earlier change; retry shortly }
+        '422': { description: The program turns on and off at the same time }
+        '500': { description: The app schedules could not be saved; nothing was changed }
+        '503': { description: "Scheduler disabled, or no panel that can delete programs" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 

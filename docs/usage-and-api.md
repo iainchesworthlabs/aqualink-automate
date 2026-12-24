@@ -241,12 +241,13 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | GET | `/api/schedules/{uuid}` | `200` JSON | `404` unknown; `503`; `400` missing uuid. |
 | PUT | `/api/schedules/{uuid}` | `200` JSON | `400`, `404`, `503`. |
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
-| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` a capable writer is busy applying an earlier program change (retry shortly); `422` no on/off complement, a non-button action or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
+| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (retry shortly), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
 | GET | `/api/controller/schedules` | `200` `{status, active_group, revision, schedules[]}` | `503` when the store is unavailable. |
 | POST | `/api/controller/schedules/refresh` | `200` `{status:"queued"}`: a panel reads the programs again; poll `GET` until `revision` goes up | `409` panel busy (retry shortly); `503` no panel can read them. |
 | POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` writer busy (retry shortly); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` writer busy (retry shortly); `503` no writer. |
+| POST | `/api/controller/schedules/{id}/adopt` | `200` `{status:"queued", schedules[]}`: saved as two app schedules, controller copy being deleted | `403` not entitled to control the device; `404` unknown id; `409` panel busy (retry shortly); `422` on and off times are equal; `500` could not save; `503` no scheduler or writer. |
 
 A schedule comes due in one of four ways:
 

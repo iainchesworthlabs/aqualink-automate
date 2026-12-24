@@ -643,11 +643,11 @@ namespace AqualinkAutomate::Scheduling
 		}
 	}
 
-	void SchedulerService::Save() const
+	bool SchedulerService::Save() const
 	{
 		if (m_Settings.schedules_file.empty())
 		{
-			return;
+			return false;
 		}
 
 		try
@@ -666,12 +666,17 @@ namespace AqualinkAutomate::Scheduling
 			{
 				LogError(Channel::Main, [&written] { return std::format("Scheduler: failed to save schedules file: {}", written.error()); });
 			}
+			else
+			{
+				return true;
+			}
 		}
 		catch (const nlohmann::json::exception& ex)
 		{
 			// Serialising the schedules (array.dump) can raise a json type_error.
 			LogError(Channel::Main, [&ex] { return std::format("Scheduler: failed to save schedules file: {}", ex.what()); });
 		}
+		return false;
 	}
 
 	std::vector<Schedule> SchedulerService::List() const
@@ -694,6 +699,20 @@ namespace AqualinkAutomate::Scheduling
 		m_Schedules.push_back(schedule);
 		Save();
 		return schedule;
+	}
+
+	bool SchedulerService::CreatePair(Schedule& first, Schedule& second)
+	{
+		first.uuid = NewUuid();
+		second.uuid = NewUuid();
+		m_Schedules.push_back(first);
+		m_Schedules.push_back(second);
+		if (Save())
+		{
+			return true;
+		}
+		m_Schedules.resize(m_Schedules.size() - 2);
+		return false;
 	}
 
 	bool SchedulerService::Replace(std::string_view uuid, Schedule schedule)

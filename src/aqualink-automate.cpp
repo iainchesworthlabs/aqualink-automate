@@ -140,8 +140,10 @@
 
 // Core — scheduling (time-based automation)
 #include "scheduling/controller_schedule.h"
+#include "scheduling/schedule_handover.h"
 #include "scheduling/scheduler_service.h"
 #include "http/webroute_controller_schedules.h"
+#include "http/webroute_controller_schedule_adopt.h"
 #include "http/webroute_schedule_promote.h"
 #include "http/webroute_schedules.h"
 
@@ -849,6 +851,17 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			}
 		}
 
+		// Removes promoted app schedules once the controller lists the program that replaces them.
+		std::shared_ptr<Scheduling::ScheduleHandover> schedule_handover;
+		if (scheduler_service)
+		{
+			schedule_handover = std::make_shared<Scheduling::ScheduleHandover>(controller_schedule_store, scheduler_service);
+			controller_schedule_store->OnChanged([handover = std::weak_ptr<Scheduling::ScheduleHandover>(schedule_handover)]
+			{
+				if (const auto locked = handover.lock()) { locked->Settle(); }
+			});
+		}
+
 		auto web_settings_result = settings.Get<Options::Web::WebSettings>();
 
 		std::unique_ptr<HTTP::HttpServer> http_server;
@@ -1194,7 +1207,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Preferences>(preferences_service, user_preferences_store));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Schedule>(scheduler_service, data_hub));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Schedules>(scheduler_service, data_hub));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SchedulePromote>(scheduler_service, command_dispatcher));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SchedulePromote>(scheduler_service, command_dispatcher, controller_schedule_store, schedule_handover));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerScheduleAdopt>(controller_schedule_store, scheduler_service, command_dispatcher, data_hub));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedules>(controller_schedule_store, command_dispatcher));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedule>(controller_schedule_store, command_dispatcher));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedulesRefresh>(command_dispatcher));

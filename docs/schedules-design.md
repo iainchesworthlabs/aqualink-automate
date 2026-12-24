@@ -48,10 +48,13 @@ only *promotion* is.
   `ClassifyDaySelection` / `IsControllerRepresentableAction`
   (`src/core/scheduling/promotion_constraints.h`), which returns stable blocker codes the UI
   localises. It judges the candidate span shape; forming that span from app schedules (an
-  on-edge paired with an off-edge) is the promotion flow's job and lands with the write path. Only weekly schedules
+  on-edge paired with an off-edge) is `BuildPromotionCandidate`. The app pair stays active until
+  the controller lists the program; `ScheduleHandover` then removes it. Only weekly schedules
   with one action and no conditions can be promoted: the other kinds have no controller equivalent.
 - **Adopt (controller → app):** pull a controller program up into the app to edit it with the
-  richer app model (then optionally re-promote).
+  richer app model (then optionally re-promote). `SplitProgram` makes the on/off pair; the
+  controller's copy is deleted only after the pair is saved. An overnight span is taken to end on
+  the day after it starts (assumed: no capture shows a single-day overnight program).
 
 ## The unified view
 
@@ -65,6 +68,5 @@ source/tier, with conflict flagging across the merged set. Controller rows come 
    (A/B + active) and the day constraint. *(Done for IAQ, at start-up and on request. OneTouch lists
    a program when its screen shows it; walking the whole list needs a capture.)*
 2. Surface tier + source + group in the unified view; conflict flagging across tiers.
-3. **Promote** app→controller (constraint checker + the write handshake, once the create/edit/
-   delete button-press flow is fully decoded).
-4. **Adopt** controller→app; auto-switch + custom-label read/display; VSP speed sub-programs.
+3. **Promote** app→controller. *(Done.)*
+4. **Adopt** controller→app *(done)*; auto-switch + custom-label read/display; VSP speed sub-programs.
