@@ -138,7 +138,7 @@ Beyond the shared token, an opt-in identity system is available (design: [auth-r
 
 - **Base paths.** Application routes live under `/api`. Two endpoints are exceptions: `GET /metrics` lives at the **root** (not under `/api`), and the web UI / static assets are served from `/`.
 - **No caching of dynamic responses.** Every registered (dynamic) route response is stamped `Cache-Control: no-store`. Static assets are not, so they cache normally.
-- **Request body limit.** HTTP request bodies are capped at **10000 bytes**. A larger body is rejected before your handler runs.
+- **Request body limit.** HTTP request bodies are capped at **10000 bytes**. A larger body is answered `413` (code `request_too_large`) and the connection is closed. `POST /api/backup/restore` accepts up to 16 MiB, but only from a subject with `system.admin`.
 - **Connection limits.** The server accepts at most **1000** concurrent HTTP connections and applies a **30-second** per-operation idle timeout.
 - **Method dispatch.** Each route dispatches on the HTTP method. An unsupported method returns `405 Method Not Allowed`. Some routes return a bare `405`; others (the diagnostics routes) return `405` with a JSON body such as `{"error":"Method not allowed. Use GET."}`.
 - **Content types.** JSON responses use `application/json`. Validation and method errors are usually `text/plain` or a small JSON `{"error":"..."}` object, depending on the route (noted per route below).
@@ -299,6 +299,21 @@ These routes exist only when `--auth-mode enabled`. They are the local-account l
 | DELETE | `/api/kiosk` | `system.admin` | Disable kiosk PIN elevation, clear the PIN, and revoke all live kiosk sessions. `204`. |
 
 Kiosk sessions are ordinary JWT sessions (`provider = KioskPin`) — revocable and listed in `/api/sessions` under the `kiosk` subject id — but carry no `prefs.self` (a shared terminal has no per-user preferences). The subject resolver validates them against the kiosk store's enabled flag + `tokver` rather than the user store, so disabling the kiosk (or replacing the PIN) drops outstanding kiosk sessions straight back to the Guest scope.
+
+### Backup and restore
+
+The web form of the [backup and restore options](configuration.md#backup-and-restore-options), which describe what a backup contains. In the web UI they are on the Backup tab of the Administration overlay.
+
+| Method | Route | Requires | Description |
+|---|---|---|---|
+| GET | `/api/backup` | `system.admin` | `{secrets_allowed, restore_allowed, pending_restore, last_restore}`: the restore that waits for a restart and the result of the last one, or `null`. |
+| POST | `/api/backup` | `system.admin` | Returns the backup file. Set `{passphrase}` (min 12 characters) to encrypt it and include secrets. |
+| POST | `/api/backup/restore` | `system.admin` | Check a backup: `{backup, passphrase?, keep_schedules_enabled?, confirm?}`, where `backup` is the content of the file. Returns the sections that it would replace. With `confirm: true` the backup is kept and applied at the next start. `422` if the backup is not valid or the passphrase is wrong. |
+| DELETE | `/api/backup/restore` | `system.admin` | Cancel the restore that waits for a restart. `204`. |
+
+A restore is applied at the next start, before any service loads, because running services hold the current state in memory. The application cannot restart itself.
+
+With `--auth-mode disabled`, anyone who can reach the API can use it. `POST /api/backup` then never returns secrets or authentication data and refuses a passphrase, and the restore routes answer `403`. Use the command line instead.
 
 ### Administration
 
@@ -665,7 +680,7 @@ These are the fields the UI consumes from each frame's `payload`:
 
 - Each connection has an outbound queue capped at **100** messages. When full, the oldest message is dropped (with a rate-limited warning) before the new one is enqueued.
 - Inbound WebSocket frames are capped at **64 KiB**.
-- The same HTTP limits apply to the upgrade request: a **10000-byte** body limit, at most **1000** concurrent connections, and a **30-second** idle timeout.
+- The same HTTP limits apply to the upgrade request: the body limit, at most **1000** concurrent connections, and a **30-second** idle timeout.
 
 ### Keepalive and reverse proxies
 

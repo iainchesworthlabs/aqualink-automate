@@ -51,6 +51,7 @@ namespace AqualinkAutomate::HTTP
 		void OnSslHandshake(boost::system::error_code ec);
 
 		void DoRead();
+		void OnReadHeader(boost::system::error_code ec);
 		void OnRead(boost::system::error_code ec, std::size_t bytes_transferred);
 
 		void ProcessRequest();
@@ -131,8 +132,8 @@ namespace AqualinkAutomate::HTTP
 
 		static constexpr auto SESSION_TIMEOUT = std::chrono::seconds(30);
 
-		// Cap an inbound WebSocket message. HTTP request bodies are already limited
-		// to 10 KB (body_limit), but the WebSocket read previously relied solely on
+		// Cap an inbound WebSocket message. HTTP request bodies are limited per
+		// route (10 KB by default), but the WebSocket read previously relied solely on
 		// Beast's 16 MB default, allowing a single frame to allocate far more than
 		// the control-plane protocol ever needs. 64 KB is generous for our JSON
 		// command messages while bounding per-connection memory.

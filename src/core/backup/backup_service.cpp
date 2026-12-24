@@ -397,6 +397,81 @@ namespace AqualinkAutomate::Backup
 
 			return {};
 		}
+
+		// Check every section and write it next to its target, ready for Commit.
+		std::expected<RestoreResult, BackupError> StageRestore(const nlohmann::json& document, const StatePaths& paths, const RestoreOptions& options, StagingArea& staging)
+		{
+			const auto state_directory = StateDirectory(paths);
+			if (state_directory.empty())
+			{
+				return Fail("restore_no_state", "no state files are configured, so there is nowhere to restore to");
+			}
+
+			const auto& sections = document["sections"];
+			RestoreResult result;
+
+			for (const auto& section : JsonSections(paths))
+			{
+				if (!sections.contains(section.Name))
+				{
+					result.Sections.push_back({ std::string{ section.Name }, SectionOutcome::NotPresent });
+					continue;
+				}
+				if (!section.Configured)
+				{
+					result.Sections.push_back({ std::string{ section.Name }, SectionOutcome::NotConfigured });
+					continue;
+				}
+
+				std::expected<nlohmann::json, std::string> checked{ sections[section.Name] };
+				if (SECTION_SCHEDULES == section.Name)
+				{
+					checked = CheckSchedules(sections[section.Name], options.KeepSchedulesEnabled);
+				}
+				else if (SECTION_PREFERENCES == section.Name)
+				{
+					checked = CheckPreferences(sections[section.Name], section.File);
+				}
+				else if (SECTION_EQUIPMENT_CACHE == section.Name)
+				{
+					checked = CheckEquipmentCache(sections[section.Name]);
+				}
+
+				if (!checked.has_value())
+				{
+					return Fail("restore_invalid_section", checked.error());
+				}
+
+				if (const auto staged = staging.Add(section.Name, section.File, checked->dump(2), section.OwnerOnly ? Utility::FileAccess::OwnerOnly : Utility::FileAccess::Default); !staged.has_value())
+				{
+					return Fail("restore_write_failed", staged.error());
+				}
+				result.Sections.push_back({ std::string{ section.Name }, SectionOutcome::Done });
+			}
+
+			if (const auto valid = CheckAuthentication(staging, paths.AuthDirectory); !valid.has_value())
+			{
+				return Fail("restore_invalid_section", valid.error());
+			}
+
+			// The configuration is host-specific (ports, paths) and usually not writable by
+			// the service, so it is saved next to the state for the user to compare.
+			if (sections.contains(SECTION_CONFIGURATION) && sections[SECTION_CONFIGURATION].is_string())
+			{
+				result.ConfigurationCopy = state_directory / RESTORED_CONFIGURATION_FILE;
+				if (const auto staged = staging.Add(SECTION_CONFIGURATION, result.ConfigurationCopy, sections[SECTION_CONFIGURATION].get<std::string>(), Utility::FileAccess::OwnerOnly); !staged.has_value())
+				{
+					return Fail("restore_write_failed", staged.error());
+				}
+				result.Sections.push_back({ std::string{ SECTION_CONFIGURATION }, SectionOutcome::Done });
+			}
+			else
+			{
+				result.Sections.push_back({ std::string{ SECTION_CONFIGURATION }, SectionOutcome::NotPresent });
+			}
+
+			return result;
+		}
 	}
 	// unnamed namespace
 
@@ -439,7 +514,7 @@ namespace AqualinkAutomate::Backup
 				auto json = nlohmann::json::parse(text.value_or(""), nullptr, /*allow_exceptions=*/false, /*ignore_comments=*/true);
 				if (json.is_discarded())
 				{
-					return Fail("backup_source_unreadable", std::format("{} cannot be read; repair or remove it, then try again", section.File.string()));
+					return Fail("backup_source_unreadable", std::format("{} cannot be read; repair or remove it, then try again", section.File.filename().string()));
 				}
 
 				if ((SECTION_PREFERENCES == section.Name) && !include_secrets)
@@ -458,7 +533,7 @@ namespace AqualinkAutomate::Backup
 			const auto text = ReadText(paths.ConfigFile);
 			if (!text.has_value())
 			{
-				return Fail("backup_source_unreadable", std::format("{} cannot be read", paths.ConfigFile.string()));
+				return Fail("backup_source_unreadable", std::format("{} cannot be read", paths.ConfigFile.filename().string()));
 			}
 			sections[SECTION_CONFIGURATION] = include_secrets ? *text : RemoveSecretsFromConfiguration(*text);
 			configuration_outcome = SectionOutcome::Done;
@@ -511,22 +586,25 @@ namespace AqualinkAutomate::Backup
 		{
 			return Fail("backup_invalid", "the file is too large to be a backup");
 		}
+		return OpenBackup(nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false), passphrase);
+	}
 
-		const auto check_header = [](const nlohmann::json& document) -> std::optional<BackupError>
+	std::expected<nlohmann::json, BackupError> OpenBackup(nlohmann::json document, const std::optional<std::string>& passphrase)
+	{
+		const auto check_header = [](const nlohmann::json& candidate) -> std::optional<BackupError>
 		{
-			if (!document.is_object() || !document.contains("format") || (document["format"] != BACKUP_FORMAT)
-				|| !document.contains("format_version") || !document["format_version"].is_number_unsigned())
+			if (!candidate.is_object() || !candidate.contains("format") || (candidate["format"] != BACKUP_FORMAT)
+				|| !candidate.contains("format_version") || !candidate["format_version"].is_number_unsigned())
 			{
 				return BackupError{ "backup_invalid", "the file is not an Aqualink Automate backup" };
 			}
-			if (document["format_version"].get<std::uint64_t>() != BACKUP_FORMAT_VERSION)
+			if (candidate["format_version"].get<std::uint64_t>() != BACKUP_FORMAT_VERSION)
 			{
 				return BackupError{ "backup_newer_version", "the backup was made by a newer version of the application" };
 			}
 			return std::nullopt;
 		};
 
-		auto document = nlohmann::json::parse(text, nullptr, /*allow_exceptions=*/false);
 		if (auto error = check_header(document); error.has_value())
 		{
 			return std::unexpected(std::move(*error));
@@ -559,84 +637,41 @@ namespace AqualinkAutomate::Backup
 		return document;
 	}
 
+	std::string_view ToString(SectionOutcome outcome)
+	{
+		switch (outcome)
+		{
+			using enum SectionOutcome;
+
+		case Done:            return "done";
+		case NotConfigured:   return "not_configured";
+		case NotPresent:      return "not_present";
+		case NeedsPassphrase: return "needs_passphrase";
+		}
+		return "unknown";
+	}
+
+	std::expected<std::vector<SectionReport>, BackupError> CheckRestore(const nlohmann::json& document, const StatePaths& paths, const RestoreOptions& options)
+	{
+		StagingArea staging;
+		return StageRestore(document, paths, options, staging).transform([](RestoreResult&& result) { return std::move(result.Sections); });
+	}
+
 	std::expected<RestoreResult, BackupError> RestoreBackup(const nlohmann::json& document, const StatePaths& paths, const RestoreOptions& options)
 	{
-		const auto state_directory = StateDirectory(paths);
-		if (state_directory.empty())
-		{
-			return Fail("restore_no_state", "no state files are configured, so there is nowhere to restore to");
-		}
-
-		const auto& sections = document["sections"];
-		RestoreResult result;
 		StagingArea staging;
-
-		for (const auto& section : JsonSections(paths))
+		auto result = StageRestore(document, paths, options, staging);
+		if (!result.has_value())
 		{
-			if (!sections.contains(section.Name))
-			{
-				result.Sections.push_back({ std::string{ section.Name }, SectionOutcome::NotPresent });
-				continue;
-			}
-			if (!section.Configured)
-			{
-				result.Sections.push_back({ std::string{ section.Name }, SectionOutcome::NotConfigured });
-				continue;
-			}
-
-			std::expected<nlohmann::json, std::string> checked{ sections[section.Name] };
-			if (SECTION_SCHEDULES == section.Name)
-			{
-				checked = CheckSchedules(sections[section.Name], options.KeepSchedulesEnabled);
-			}
-			else if (SECTION_PREFERENCES == section.Name)
-			{
-				checked = CheckPreferences(sections[section.Name], section.File);
-			}
-			else if (SECTION_EQUIPMENT_CACHE == section.Name)
-			{
-				checked = CheckEquipmentCache(sections[section.Name]);
-			}
-
-			if (!checked.has_value())
-			{
-				return Fail("restore_invalid_section", checked.error());
-			}
-
-			if (const auto staged = staging.Add(section.Name, section.File, checked->dump(2), section.OwnerOnly ? Utility::FileAccess::OwnerOnly : Utility::FileAccess::Default); !staged.has_value())
-			{
-				return Fail("restore_write_failed", staged.error());
-			}
-			result.Sections.push_back({ std::string{ section.Name }, SectionOutcome::Done });
+			return result;
 		}
 
-		if (const auto valid = CheckAuthentication(staging, paths.AuthDirectory); !valid.has_value())
-		{
-			return Fail("restore_invalid_section", valid.error());
-		}
-
-		// The configuration is host-specific (ports, paths) and usually not writable by
-		// the service, so it is saved next to the state for the user to compare.
-		if (sections.contains(SECTION_CONFIGURATION) && sections[SECTION_CONFIGURATION].is_string())
-		{
-			result.ConfigurationCopy = state_directory / RESTORED_CONFIGURATION_FILE;
-			if (const auto staged = staging.Add(SECTION_CONFIGURATION, result.ConfigurationCopy, sections[SECTION_CONFIGURATION].get<std::string>(), Utility::FileAccess::OwnerOnly); !staged.has_value())
-			{
-				return Fail("restore_write_failed", staged.error());
-			}
-			result.Sections.push_back({ std::string{ SECTION_CONFIGURATION }, SectionOutcome::Done });
-		}
-		else
-		{
-			result.Sections.push_back({ std::string{ SECTION_CONFIGURATION }, SectionOutcome::NotPresent });
-		}
-
-		const auto previous_state = CreatePreviousStateDirectory(state_directory);
+		const auto previous_state = CreatePreviousStateDirectory(StateDirectory(paths));
 		if (!previous_state.has_value())
 		{
 			return Fail("restore_write_failed", previous_state.error());
 		}
-		result.PreviousState = *previous_state;
+		result->PreviousState = *previous_state;
 
 		if (const auto committed = Commit(staging, *previous_state); !committed.has_value())
 		{

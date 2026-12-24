@@ -320,6 +320,8 @@ sudo -u aqualink env STATE_DIRECTORY=/var/lib/aqualink-automate aqualink-automat
 sudo systemctl start aqualink-automate
 ```
 
+With `--auth-mode enabled`, an administrator can also create and restore backups in the web UI. See [Usage and API](usage-and-api.md#backup-and-restore).
+
 The Home Assistant add-on keeps its state in `/data`, which a Home Assistant backup that includes the add-on already contains.
 
 ## Matter options

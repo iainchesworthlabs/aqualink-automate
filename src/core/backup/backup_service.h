@@ -35,6 +35,9 @@ namespace AqualinkAutomate::Backup
 		NeedsPassphrase  // It is a secret and the backup is not encrypted.
 	};
 
+	// Stable text for the API ("done", "not_configured", ...).
+	std::string_view ToString(SectionOutcome outcome);
+
 	struct SectionReport
 	{
 		std::string Name;
@@ -83,6 +86,13 @@ namespace AqualinkAutomate::Backup
 
 	// Inverse of SerialiseBackup. Checks the format, the version and the passphrase.
 	std::expected<nlohmann::json, BackupError> ParseBackup(std::string_view text, const std::optional<std::string>& passphrase);
+
+	// As ParseBackup, for a backup file that is already parsed as JSON.
+	std::expected<nlohmann::json, BackupError> OpenBackup(nlohmann::json document, const std::optional<std::string>& passphrase);
+
+	// Every check that RestoreBackup makes, without replacing anything. Returns what
+	// a restore would do with each section.
+	std::expected<std::vector<SectionReport>, BackupError> CheckRestore(const nlohmann::json& document, const StatePaths& paths, const RestoreOptions& options);
 
 	// Check every section, keep copies of the current files, then replace them. On
 	// any error the installation is left as it was.

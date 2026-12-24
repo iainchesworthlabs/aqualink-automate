@@ -1,0 +1,1 @@
+**Backup and restore in the web UI.** The Administration overlay has a Backup tab, and the API has `/api/backup` and `/api/backup/restore`. A restore is checked at once and applied at the next start. It needs `--auth-mode enabled`. See [docs/usage-and-api.md](docs/usage-and-api.md#backup-and-restore).

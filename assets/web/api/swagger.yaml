@@ -578,6 +578,135 @@ paths:
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
 
+  /api/backup:
+    get:
+      tags: [Administration]
+      summary: Get backup and restore status
+      description: >
+        Requires `system.admin`. With `--auth-mode disabled` the two flags are
+        false and the other fields are null.
+      operationId: backupGet
+      responses:
+        '200':
+          description: Backup and restore status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secrets_allowed: { type: boolean }
+                  restore_allowed: { type: boolean }
+                  pending_restore:
+                    type: object
+                    nullable: true
+                    description: The restore that is applied at the next start
+                    properties:
+                      requested_unix: { type: integer }
+                      keep_schedules_enabled: { type: boolean }
+                      created_unix: { type: integer }
+                      application_version: { type: string }
+                      sections:
+                        type: array
+                        items: { $ref: '#/components/schemas/BackupSection' }
+                  last_restore:
+                    type: object
+                    nullable: true
+                    description: >
+                      The result of the last restore applied at a start. `error`,
+                      `code` and `params` are present when `success` is false;
+                      the other fields when it is true.
+                    properties:
+                      applied_unix: { type: integer }
+                      success: { type: boolean }
+                      previous_state: { type: string }
+                      configuration_copy: { type: string }
+                      sections:
+                        type: array
+                        items: { $ref: '#/components/schemas/BackupSection' }
+                      error: { type: string }
+                      code: { type: string }
+                      params: { type: object }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+    post:
+      tags: [Administration]
+      summary: Create a backup
+      description: >
+        Returns the backup file. With a passphrase the file is encrypted and
+        includes users, API keys and other secrets. Requires `system.admin`. With
+        `--auth-mode disabled` a passphrase is refused.
+      operationId: backupCreate
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                passphrase: { type: string, minLength: 12 }
+      responses:
+        '200':
+          description: The backup file, as an attachment
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { description: The body is not valid or the passphrase is too short }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin, or a passphrase with authentication disabled }
+        '500': { description: A state file cannot be read }
+
+  /api/backup/restore:
+    post:
+      tags: [Administration]
+      summary: Check a backup, or restore it at the next start
+      description: >
+        Checks the whole backup and reports what a restore would replace. With
+        `confirm` true, the backup is kept and applied at the next start.
+        Accepts up to 16 MiB. Requires `system.admin` and
+        `--auth-mode enabled`.
+      operationId: backupRestore
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [backup]
+              properties:
+                backup: { type: object, description: The content of the backup file }
+                passphrase: { type: string }
+                keep_schedules_enabled: { type: boolean, default: false }
+                confirm: { type: boolean, default: false }
+      responses:
+        '200':
+          description: The backup is valid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  saved: { type: boolean, description: True when it is applied at the next start }
+                  created_unix: { type: integer }
+                  application_version: { type: string }
+                  sections:
+                    type: array
+                    items: { $ref: '#/components/schemas/BackupSection' }
+        '400': { description: The request body is not valid }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin, or authentication is disabled }
+        '413': { description: The request body is too large }
+        '422': { description: The backup is not valid, or its passphrase is missing or wrong }
+        '500': { description: The backup could not be saved }
+    delete:
+      tags: [Administration]
+      summary: Cancel the restore that waits for a restart
+      description: Requires `system.admin` and `--auth-mode enabled`.
+      operationId: backupRestoreCancel
+      responses:
+        '204': { description: No restore is waiting }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin, or authentication is disabled }
+
   /api/users:
     get:
       tags: [Administration]
@@ -2971,6 +3100,16 @@ paths:
 
 components:
   schemas:
+    BackupSection:
+      type: object
+      properties:
+        name:
+          type: string
+          enum: [schedules, preferences, equipment_cache, groups, user_preferences, users, api_keys, kiosk, configuration]
+        outcome:
+          type: string
+          enum: [done, not_configured, not_present, needs_passphrase]
+
     ApiError:
       type: object
       description: >

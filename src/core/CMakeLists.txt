@@ -40,6 +40,7 @@ target_sources(
 	backup/backup_command.cpp
 	backup/backup_crypto.cpp
 	backup/backup_service.cpp
+	backup/pending_restore.cpp
 	$<$<BOOL:${ENABLE_ASIO_TRACKING}>:developer/asio_tracking.cpp>
 	developer/mock_serial_port_impl.cpp
 	developer/recording_serial_port_impl.cpp
@@ -90,6 +91,7 @@ target_sources(
 	http/webroute_auth_pin.cpp
 	http/webroute_auth_refresh.cpp
 	http/webroute_auth_setup.cpp
+	http/webroute_backup.cpp
 	http/webroute_kiosk.cpp
 	http/webroute_diagnostics_actualdevices.cpp
 	http/webroute_diagnostics_captures.cpp

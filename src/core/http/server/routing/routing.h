@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -117,6 +118,23 @@ namespace AqualinkAutomate::HTTP::Routing
 	/// called exactly once.
 	using DispatchCompletion = std::function<void(HTTP::Message&&)>;
 	void HTTP_OnRequestDispatch(HTTP::Request req, std::string_view peer_ip, DispatchCompletion complete);
+
+	/// The largest request body that any route may accept (see
+	/// IWebRouteBase::MaxBodyBytes).
+	inline constexpr std::uint64_t MAX_BODY_BYTES{ 20 * 1024 * 1024 };
+
+	struct BodyDecision
+	{
+		std::uint64_t MaxBytes{ Interfaces::IWebRouteBase::DEFAULT_MAX_BODY_BYTES };
+
+		/// Set when the body must not be read: send this, then close the connection.
+		std::optional<HTTP::Response> Refusal{ std::nullopt };
+	};
+
+	/// Decide, from the request header alone, how large a body to accept.
+	/// `content_length` is empty when the client did not declare one.
+	BodyDecision EvaluateRequestBody(const HTTP::Request& header, std::optional<std::uint64_t> content_length);
+
 	Interfaces::IWebSocketBase* WS_OnAccept(const std::string_view target);
 
 	/// Evaluate the security policy against a WebSocket upgrade request.

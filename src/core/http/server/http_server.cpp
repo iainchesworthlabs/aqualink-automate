@@ -213,16 +213,58 @@ namespace AqualinkAutomate::HTTP
 		if (m_Done) return;
 
 		m_Parser.emplace();
-		m_Parser->body_limit(10000);
+		// Only an upper bound: OnReadHeader sets the real limit once the route is known.
+		m_Parser->body_limit(Routing::MAX_BODY_BYTES);
+
+		ArmTimeout();
+
+		const bool dispatched = WithHttpStream([self = shared_from_this(), this](auto& stream)
+			{
+				boost::beast::http::async_read_header(stream, m_Buffer, *m_Parser,
+					[self](boost::system::error_code ec, std::size_t /*bytes*/)
+					{
+						self->OnReadHeader(ec);
+					});
+			});
+
+		if (!dispatched)
+		{
+			MarkDone();
+		}
+	}
+
+	void HttpSessionState::OnReadHeader(boost::system::error_code ec)
+	{
+		if (m_Done) return;
+
+		if (ec || m_Parser->is_done())
+		{
+			OnRead(ec, 0);
+			return;
+		}
+
+		std::optional<std::uint64_t> content_length;
+		if (const auto declared = m_Parser->content_length(); declared.has_value())
+		{
+			content_length = *declared;
+		}
+
+		auto decision = Routing::EvaluateRequestBody(m_Parser->get(), content_length);
+		if (decision.Refusal.has_value())
+		{
+			DoWrite(std::move(*decision.Refusal));
+			return;
+		}
+		m_Parser->body_limit(decision.MaxBytes);
 
 		ArmTimeout();
 
 		const bool dispatched = WithHttpStream([self = shared_from_this(), this](auto& stream)
 			{
 				boost::beast::http::async_read(stream, m_Buffer, *m_Parser,
-					[self](boost::system::error_code ec, std::size_t bytes)
+					[self](boost::system::error_code read_ec, std::size_t bytes)
 					{
-						self->OnRead(ec, bytes);
+						self->OnRead(read_ec, bytes);
 					});
 			});
 

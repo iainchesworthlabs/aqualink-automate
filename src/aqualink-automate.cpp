@@ -60,6 +60,7 @@
 #include "auth/subject_resolver.h"
 #include "auth/user_store.h"
 #include "backup/backup_command.h"
+#include "backup/pending_restore.h"
 #include "utility/offload_pool.h"
 
 // Core — HTTP server and routes
@@ -75,6 +76,7 @@
 #include "http/webroute_auth_pin.h"
 #include "http/webroute_auth_refresh.h"
 #include "http/webroute_auth_setup.h"
+#include "http/webroute_backup.h"
 #include "http/webroute_diagnostics_actualdevices.h"
 #include "http/webroute_diagnostics_captures.h"
 #include "http/webroute_diagnostics_devices.h"
@@ -374,6 +376,9 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		{
 			return *exit_code;
 		}
+
+		// A restore requested in the web UI, waiting for this start.
+		AqualinkAutomate::Backup::ApplyPendingRestore(AqualinkAutomate::Backup::StatePathsFromSettings(settings));
 
 		//---------------------------------------------------------------------
 		// PROFILING ACTIVATION
@@ -1029,6 +1034,22 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Sessions>(*auth_sessions));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Session>(*auth_sessions, *auth_audit));
 			}
+			if (nullptr == auth_offload)
+			{
+				// Backups read files, which must not hold up the kernel thread.
+				auth_offload = std::make_shared<AqualinkAutomate::Utility::OffloadPool>(1);
+			}
+			const HTTP::BackupRouteContext backup_context
+			{
+				.Paths = AqualinkAutomate::Backup::StatePathsFromSettings(settings),
+				.AuthEnabled = security_config.AuthModeEnabled,
+				.Audit = auth_audit,
+				.Offload = auth_offload,
+				.Executor = io_context.get_executor()
+			};
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Backup>(backup_context));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_BackupRestore>(backup_context));
+
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Diagnostics_Devices>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Diagnostics_Mqtt>(hub_locator));
 			{
