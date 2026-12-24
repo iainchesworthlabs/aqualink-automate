@@ -148,6 +148,7 @@
 #include "serial/port_types/physical_serial_port_impl.h"
 #include "serial/serial_initialise.h"
 #include "serial/serial_port.h"
+#include "serial/serial_reconnector.h"
 
 // Shared device capabilities
 #include "devices/capabilities/restartable.h"
@@ -474,6 +475,9 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		std::shared_ptr<AqualinkAutomate::Serial::SerialPort> serial_port;
 
+		// Reopens a real port that closes after startup (not used for capture replay).
+		std::shared_ptr<AqualinkAutomate::Serial::SerialReconnector> serial_reconnector;
+
 		{
 			auto serial_settings_result = settings.Get<Options::Serial::SerialSettings>();
 			auto developer_settings_result = settings.Get<Options::Developer::DeveloperSettings>();
@@ -558,6 +562,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 						LogFatal(Channel::Serial, std::format("Failed to initialise serial port '{}'; cannot continue", serial_settings.serial_port));
 						return EXIT_FAILURE;
 					}
+
+					serial_reconnector = std::make_shared<AqualinkAutomate::Serial::SerialReconnector>(executor, serial_port, serial_settings.serial_port);
 				}
 				else if (serial_settings.UsingRemoteSerialPort())
 				{
@@ -579,11 +585,18 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 						LogFatal(Channel::Serial, std::format("Failed to initialise remote serial port '{}'; cannot continue", serial_settings.remote_serial_port));
 						return EXIT_FAILURE;
 					}
+
+					serial_reconnector = std::make_shared<AqualinkAutomate::Serial::SerialReconnector>(executor, serial_port, serial_settings.remote_serial_port);
 				}
 				else
 				{
 					LogFatal(Channel::Serial, "No serial port configured (physical, remote, or developer mode)");
 					return EXIT_FAILURE;
+				}
+
+				if (serial_reconnector)
+				{
+					serial_reconnector->Start();
 				}
 			}
 		}
@@ -1401,7 +1414,12 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		LogInfo(Channel::Main, "Stopping AqualinkAutomate...");
 		profiler.Get()->Message("Application shutting down", static_cast<uint32_t>(Profiling::UnitColours::Orange));
 
-		// 1. Cancel serial port to unblock the protocol task read loop.
+		// 1. Stop reconnecting, then cancel serial port to unblock the protocol task read loop.
+		if (serial_reconnector)
+		{
+			serial_reconnector->Stop();
+			serial_reconnector.reset();
+		}
 		if (serial_port && serial_port->is_open())
 		{
 			boost::system::error_code cancel_ec;

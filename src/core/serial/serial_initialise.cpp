@@ -14,6 +14,24 @@ using namespace AqualinkAutomate::Profiling;
 namespace AqualinkAutomate::Serial
 {
 
+	void ConfigureLine(Serial::SerialPort& serial_port, boost::system::error_code& ec)
+	{
+		serial_port.set_baud_rate(9600, ec);
+		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set baud rate: {}", ec.message())); return; }
+
+		serial_port.set_parity(Serial::Parity::None, ec);
+		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set parity: {}", ec.message())); return; }
+
+		serial_port.set_character_size(8, ec);
+		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set character size: {}", ec.message())); return; }
+
+		serial_port.set_stop_bits(Serial::StopBits::One, ec);
+		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set stop bits: {}", ec.message())); return; }
+
+		serial_port.set_flow_control(Serial::FlowControl::None, ec);
+		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set flow control: {}", ec.message())); }
+	}
+
 	bool Initialise(Options::Settings& settings, const std::shared_ptr<Serial::SerialPort>& serial_port)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Serial::Initialise", std::source_location::current());
@@ -72,20 +90,10 @@ namespace AqualinkAutomate::Serial
 
 		LogDebug(Channel::Serial, std::format("Configuring serial port device: {}", serial_settings.serial_port));
 
-		serial_port->set_baud_rate(9600, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set baud rate: {}", ec.message())); return false; }
-
-		serial_port->set_parity(Serial::Parity::None, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set parity: {}", ec.message())); return false; }
-
-		serial_port->set_character_size(8, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set character size: {}", ec.message())); return false; }
-
-		serial_port->set_stop_bits(Serial::StopBits::One, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set stop bits: {}", ec.message())); return false; }
-
-		serial_port->set_flow_control(Serial::FlowControl::None, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set flow control: {}", ec.message())); return false; }
+		if (ConfigureLine(*serial_port, ec); ec)
+		{
+			return false;
+		}
 
 		return serial_port->is_open();
 	}

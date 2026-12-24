@@ -70,6 +70,7 @@ namespace AqualinkAutomate::Developer
 		// Interfaces::ISerialPortImpl
 		void open(const std::string& device_name) override;
 		void open(const std::string& device_name, boost::system::error_code& ec) override;
+		void async_open(const std::string& device_name, OpenHandler handler) override;
 		bool is_open() const override;
 		void cancel() override;
 		void cancel(boost::system::error_code& ec) override;
@@ -92,6 +93,7 @@ namespace AqualinkAutomate::Developer
 		void RecordReadData(const uint8_t* data, std::size_t length);
 		void RecordWriteData(const uint8_t* data, std::size_t length);
 		void RecordDataLine(char direction, const uint8_t* data, std::size_t length);
+		void RecordDeviceOpened(const std::string& device_name);
 		void WriteTimestamp();
 
 		// Open the capture file and write the header. Caller must hold m_FileMutex.
