@@ -119,7 +119,7 @@ function schedulesView() {
         loading: false,
         error: '',
         schedules: [],               // app-side point schedules
-        controller: { status: 'pending_capture', active_group: '', revision: 0, schedules: [] },
+        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, schedules: [] },
         buttons: [],                 // device labels for the target dropdown
         editing: null,               // null | 'new' | <uuid>
         form: _schedDefaultForm(),
@@ -164,6 +164,7 @@ function schedulesView() {
                         this.controller = {
                             status: cj.status || 'pending_capture',
                             active_group: cj.active_group || '',
+                            auto_switch: (typeof cj.auto_switch === 'boolean') ? cj.auto_switch : null,
                             revision: cj.revision || 0,
                             schedules: Array.isArray(cj.schedules) ? cj.schedules : [],
                         };
@@ -311,6 +312,11 @@ function schedulesView() {
         // belong to. Only the active group is observable on the wire, so this labels
         // what is shown and hints that another group exists on the controller.
         get controllerActiveGroup() { return this.controller.active_group || ''; },
+        // Empty until a panel has shown its Program Group page.
+        get autoSwitchNote() {
+            if (this.controller.auto_switch === null) { return ''; }
+            return window.AquaI18n.t(this.controller.auto_switch ? 'sched.auto_switch_on' : 'sched.auto_switch_off');
+        },
         get hasControllerSchedules() { return (this.controller.schedules || []).length > 0; },
 
         // --- timeline ------------------------------------------------------

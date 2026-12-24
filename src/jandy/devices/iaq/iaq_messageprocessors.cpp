@@ -143,6 +143,10 @@ namespace AqualinkAutomate::Devices
 		{
 			PublishSchedulePage();
 		}
+		else if (IAQ_PROGRAM_GROUP_PAGE_ID == m_PageModel.PageId())
+		{
+			PublishProgramGroupPage();
+		}
 
 		ProcessControllerUpdates();
 
@@ -191,6 +195,26 @@ namespace AqualinkAutomate::Devices
 
 		LogInfo(Channel::Devices, [this, &schedules, &group]() { return std::format("IAQ ({}): parsed {} controller schedule(s) from group '{}'", DeviceId(), schedules.size(), group); });
 		m_ControllerScheduleStore->Replace(Scheduling::ControllerScheduleStatus::Available, std::move(schedules), group);
+	}
+
+	void IAQDevice::PublishProgramGroupPage() const
+	{
+		if (nullptr == m_ControllerScheduleStore)
+		{
+			return;
+		}
+
+		// Only the "Auto Switch Disabled" wording has been captured. "Enabled" is its expected
+		// counterpart; any other wording leaves the state unknown rather than guessing.
+		constexpr uint8_t AUTO_SWITCH_BUTTON{ 2 };
+		std::optional<bool> auto_switch;
+		if (const auto button = m_PageModel.Buttons().find(AUTO_SWITCH_BUTTON); m_PageModel.Buttons().end() != button)
+		{
+			const std::string name = Utility::TrimWhitespace(button->second.name);
+			if (name.starts_with("Auto Switch") && name.ends_with("Disabled")) { auto_switch = false; }
+			else if (name.starts_with("Auto Switch") && name.ends_with("Enabled")) { auto_switch = true; }
+		}
+		m_ControllerScheduleStore->SetAutoSwitch(auto_switch);
 	}
 
 	void IAQDevice::Slot_IAQ_PageContinue([[maybe_unused]] const Messages::IAQMessage_PageContinue& msg)

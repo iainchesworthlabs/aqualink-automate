@@ -113,6 +113,11 @@ namespace AqualinkAutomate::Scheduling
 		// is not replaced by a partial one.
 		void UpdateTarget(const std::string& target, const ControllerSchedule* on_screen, std::size_t count, std::vector<ControllerSchedule> known);
 
+		// Does the controller switch the active program group by date? Empty until a panel has shown
+		// its Program Group page.
+		std::optional<bool> AutoSwitch() const { return m_AutoSwitch; }
+		void SetAutoSwitch(std::optional<bool> enabled) { m_AutoSwitch = enabled; }
+
 		// Called after every snapshot update (Replace / UpdateTarget). One handler; the last one wins.
 		void OnChanged(std::function<void()> handler) { m_OnChanged = std::move(handler); }
 
@@ -128,6 +133,7 @@ namespace AqualinkAutomate::Scheduling
 		std::vector<ControllerSchedule> m_Schedules;
 		std::string m_ActiveGroup;
 		std::uint64_t m_Revision{ 0 };
+		std::optional<bool> m_AutoSwitch;
 		std::function<void()> m_OnChanged;
 	};
 

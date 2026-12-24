@@ -27,7 +27,7 @@ async function fakeController(page: Page, status = 'available') {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     if (req.method() === 'GET') {
-      await route.fulfill({ json: { status, active_group: 'A', revision: state.revision, schedules: state.programs } });
+      await route.fulfill({ json: { status, active_group: 'A', auto_switch: false, revision: state.revision, schedules: state.programs } });
       return;
     }
     const body = req.postDataJSON();
@@ -106,6 +106,7 @@ test('programs can be read again, and the page says when no panel can', async ({
   await expect(page.getByRole('button', { name: 'Read programs' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Read programs' })).toBeEnabled(CONFIRM);
   expect(state.requests.map((r) => r.path)).toEqual(['/api/controller/schedules/refresh']);
+  await expect(page.getByText('Auto switch is off.')).toBeVisible();
 
   await page.unroute('**/api/controller/schedules**');
   await fakeController(page, 'unsupported');

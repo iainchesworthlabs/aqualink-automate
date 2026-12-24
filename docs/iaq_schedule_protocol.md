@@ -67,6 +67,10 @@ Times are **12-hour + AM/PM** on the wire (the UI is 12-hour). Convert to the st
 
 ### Program group (page 0x12, PageButton 0x24)
 
+`IAQDevice` reads button idx 2 at the page's PageEnd and publishes `auto_switch`. The key path from
+the menu to this page has not been captured, so the app does not open it by itself. The wording
+`Auto Switch Enabled` is expected, not captured; any other text leaves the state unknown.
+
 ```
 btn idx=0 'Group A'                 state bit0 = active
 btn idx=2 'Auto Switch Disabled'
