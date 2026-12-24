@@ -238,7 +238,7 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` a capable writer is busy applying an earlier program change (retry shortly); `422` no on/off complement or non-button action; `400` not representable (`blockers[]`); `503`. |
 | GET | `/api/controller/schedules` | `200` `{status, active_group, schedules[]}` | `503` when the store is unavailable. |
 | POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
-| PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
+| PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` writer busy (retry shortly); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` writer busy (retry shortly); `503` no writer. |
 
 App-side schedules (`/api/schedules`) are point actions the app fires; controller
@@ -249,7 +249,10 @@ two program groups (A/B) with only one active; `active_group` names it and each
 entry carries its `group`. Only the active group's schedules are observable on
 the wire. **Writing** a controller program (POST create / DELETE) drives a capable
 panel's Program menu over RS-485 and is **asynchronous** — a `200` means the write
-was *queued*, so poll GET to observe the result. Only a controller-representable
+was *queued*, so poll GET to observe the result. An edit cannot move a program to
+another equipment. A OneTouch edits or deletes only the program its screen shows, so
+when an equipment has several programs a request for another one is abandoned and
+logged, not applied to the wrong program. Only a controller-representable
 span is accepted; an infeasible one is rejected `400` with stable `blockers` codes
 (the same `Scheduling::CheckControllerCandidate` predicate used for promotion). The
 web UI merges both sources into one timeline. See

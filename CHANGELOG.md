@@ -8,6 +8,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Fixed
+
+- **On a OneTouch, editing or deleting a controller program can no longer hit the wrong one.** The app opened the equipment's program page and pressed Change or Delete on whichever program was on screen. If the equipment had several programs, that could be a different one. It now compares the program on screen with the one requested, and abandons the request with a logged warning if they differ. Creating a program also checks that the right equipment is open.
+- **Programs deleted at the panel no longer stay listed on a OneTouch.** Their entries are dropped the next time the app sees that equipment's program page.
+- **`PUT /api/controller/schedules/{id}` rejects a changed `target` with `400`.** A panel cannot move a program to another equipment. Previously the change was applied to the wrong equipment or left half done.
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added

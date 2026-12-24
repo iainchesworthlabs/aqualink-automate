@@ -16,6 +16,7 @@
 #include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/controller_schedule.h"
 #include "scheduling/promotion_constraints.h"
+#include "utility/case_insensitive_comparision.h"
 
 namespace AqualinkAutomate::HTTP
 {
@@ -204,6 +205,13 @@ namespace AqualinkAutomate::HTTP
 		if (const auto feasibility = Scheduling::CheckControllerCandidate(*desired); !feasibility.promotable)
 		{
 			return NotRepresentableResponse(req, feasibility);
+		}
+
+		// A panel edits a program in place on its equipment; it cannot move it to another one.
+		if (!Utility::EqualsCaseInsensitive(existing.target, desired->target))
+		{
+			return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN,
+				"target cannot be changed by an edit; delete the program and create a new one");
 		}
 
 		const auto result = m_Dispatcher->EditControllerProgram(existing, *desired);

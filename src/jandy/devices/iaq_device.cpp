@@ -302,21 +302,21 @@ namespace AqualinkAutomate::Devices
 
 		// Delegate to the extracted controller-schedule write state machine. Busy = another writer or
 		// the command channel is occupied; the writer applies its own passive / feasibility gates.
-		return m_ScheduleWriter.QueueCreate(program, IsEmulated(), ChannelBusy(), DeviceId());
+		return m_ScheduleWriter.QueueCreate(program, IsEmulationActive(), ChannelBusy(), DeviceId());
 	}
 
 	Capabilities::ActuationResult IAQDevice::DeleteControllerProgram(const Scheduling::ControllerSchedule& program)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::DeleteControllerProgram", std::source_location::current());
 
-		return m_ScheduleWriter.QueueDelete(program, IsEmulated(), ChannelBusy(), DeviceId());
+		return m_ScheduleWriter.QueueDelete(program, IsEmulationActive(), ChannelBusy(), DeviceId());
 	}
 
 	Capabilities::ActuationResult IAQDevice::EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::EditControllerProgram", std::source_location::current());
 
-		return m_ScheduleWriter.QueueEdit(existing, desired, IsEmulated(), ChannelBusy(), DeviceId());
+		return m_ScheduleWriter.QueueEdit(existing, desired, IsEmulationActive(), ChannelBusy(), DeviceId());
 	}
 
 	void IAQDevice::ProcessControllerUpdates()

@@ -707,7 +707,7 @@ BOOST_AUTO_TEST_CASE(SpaSwitch_NavigationFails_GoalFails)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_NavigatorEmitsKeyOnTheWayToProgramMenu)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Create, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Create, {}, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
 	BOOST_CHECK_EQUAL(std::string(goal.Description()), "create");
 
 	// On the Menu/Help page with the cursor on "Program": the navigator Selects it.
@@ -733,7 +733,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_NavigatorEmitsKeyOnTheWayToProgramMenu)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_DetailPageAlreadyRendered_SkipsToChooseAction)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Create, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Create, {}, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
 
 	ShowProgramListPage(true);
 	Step(goal);                      // arrive on the Program list
@@ -754,7 +754,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_DetailPageAlreadyRendered_SkipsToChooseAction
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_EquipmentNotInList_ScrollsThenFails)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Create, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Create, {}, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
 
 	ShowProgramListPage(false);
 	Step(goal);                      // arrive on the Program list
@@ -773,7 +773,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_EquipmentNotInList_ScrollsThenFails)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_Delete_NoPrograms_IsDone)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Delete, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "delete");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Delete, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "delete");
 
 	ShowProgramListPage(true);
 	Step(goal);                      // arrive on the list
@@ -786,7 +786,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_Delete_NoPrograms_IsDone)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_Delete_VerifyGone_UnparseableDetail_IsDone)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Delete, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "delete");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Delete, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "delete");
 
 	ShowProgramListPage(true);
 	Step(goal);                      // arrive on the list
@@ -814,7 +814,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_Delete_VerifyGone_UnparseableDetail_IsDone)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_NavigationFails_GoalFails)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Edit, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "edit");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Edit, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "edit");
 
 	ShowServicePage();
 	auto r = Step(goal);

@@ -187,6 +187,13 @@ namespace AqualinkAutomate::Devices::IAQ
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
+		// Edit mode has no device field, so an edit cannot move a program to another equipment.
+		if (!Utility::EqualsCaseInsensitive(existing.target, desired.target))
+		{
+			LogWarning(Channel::Devices, [&device_id, &existing, &desired]() { return std::format("IAQ ({}): EditControllerProgram rejected -- cannot move a program from '{}' to '{}'", device_id, existing.target, desired.target); });
+			return Capabilities::ActuationResult::InvalidValue;
+		}
+
 		Goal goal;
 		goal.op = Op::Edit;
 		goal.program = desired;    // the field phases set from goal.program; Verify matches it

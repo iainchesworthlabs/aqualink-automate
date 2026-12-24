@@ -115,9 +115,16 @@ namespace AqualinkAutomate::Devices
 		// DataHub::ApplyPoolConfiguration so both call sites stay consistent.
 		void DecodePanelConfiguration(const Utility::ScreenDataPage& page);
 
-		// Parse a just-completed Program detail page, fold it into m_ControllerSchedules, and
-		// republish the accumulated snapshot to m_ControllerScheduleStore (status Available).
+		// Fold a just-completed Program detail page into m_ControllerSchedules and republish the
+		// snapshot. The page also says how many programs the equipment has, so entries beyond that
+		// count (or all of them, on a "No Programs" page) are dropped.
 		void PublishControllerSchedules(const Utility::ScreenDataPage& page);
+
+		// Drop the equipment's entries whose program index is above keep_count (0 = drop them all).
+		void ForgetControllerSchedulesAbove(const std::string& target, int keep_count);
+
+		// Replace the shared store's contents with m_ControllerSchedules (status Available).
+		void RepublishControllerSchedules();
 
 		// On the Equipment On/Off page: if new_device carries a stable aux id AND a device with
 		// that id already exists in the graph, reconcile onto the existing device in place

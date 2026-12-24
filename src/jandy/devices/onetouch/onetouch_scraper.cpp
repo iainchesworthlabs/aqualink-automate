@@ -62,6 +62,10 @@ namespace AqualinkAutomate::Devices
 			// that processor rejects every detail-page row - none end in ON/OFF/ENA or *** - so it
 			// is a harmless no-op while THIS processor does the real parse.)
 			Utility::ScreenDataPage_Processor(Page_Program, { 2, "Pgm " }, std::bind(&OneTouchScraper::PageProcessor_Program, this, std::placeholders::_1)),
+			// An equipment with no programs has no "Pgm N of M" row; it shows "No Programs" instead.
+			// Route it to the same processor so programs deleted at the panel leave the snapshot.
+			Utility::ScreenDataPage_Processor(Page_Program, { 2, "No Programs" }, std::bind(&OneTouchScraper::PageProcessor_Program, this, std::placeholders::_1)),
+			Utility::ScreenDataPage_Processor(Page_Program, { 4, "No Programs" }, std::bind(&OneTouchScraper::PageProcessor_Program, this, std::placeholders::_1)),
 			Utility::ScreenDataPage_Processor(Page_DisplayLight, { 0, "Display Light" }, std::bind(&OneTouchScraper::PageProcessor_DisplayLight, this, std::placeholders::_1)),
 			Utility::ScreenDataPage_Processor(Page_Lockouts, { 0, "Lockout" }, std::bind(&OneTouchScraper::PageProcessor_Lockouts, this, std::placeholders::_1)),
 			Utility::ScreenDataPage_Processor(Page_PasswordSettings, { 0, "Password" }, std::bind(&OneTouchScraper::PageProcessor_PasswordSettings, this, std::placeholders::_1)),

@@ -69,5 +69,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 		int* out_program_index = nullptr,
 		int* out_program_count = nullptr);
 
+	// True when the page is an equipment's Program detail page showing the "No Programs"
+	// placeholder, i.e. the equipment has no programs. The row the placeholder sits on is not
+	// fixed by the decode, so every row between the title and the action rows is accepted.
+	bool IsNoProgramsPage(const Utility::ScreenDataPage& page);
+
 }
 // namespace AqualinkAutomate::Devices::OneTouch

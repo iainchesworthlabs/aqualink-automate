@@ -21,6 +21,7 @@
 #include "navigation/onetouch_menu_model.h"
 #include "navigation/visit_policies.h"
 #include "scheduling/promotion_constraints.h"
+#include "utility/case_insensitive_comparision.h"
 #include "utility/jandy_equipment_validator.h"
 #include "utility/jandy_pool_configuration_decoder.h"
 #include "utility/screen_data_page_processor.h"
@@ -706,7 +707,7 @@ namespace AqualinkAutomate::Devices
 	// captures/onetouch_program.cap; see docs/onetouch_schedule_protocol.md.
 	//=========================================================================
 
-	Capabilities::ActuationResult OneTouchDevice::QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& program, std::string desc)
+	Capabilities::ActuationResult OneTouchDevice::QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& program, std::string desc)
 	{
 		// Passive/suppressed or in a dead-end fault state: refuse honestly (a queued goal would be
 		// stranded) so the dispatcher can fall back to another writer.
@@ -723,7 +724,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued {}", DeviceId(), desc));
-		m_Runner.TryStart(std::make_unique<OneTouch::ScheduleWriteGoal>(op, program, std::move(desc)));
+		m_Runner.TryStart(std::make_unique<OneTouch::ScheduleWriteGoal>(op, existing, program, std::move(desc)));
 		return Capabilities::ActuationResult::Accepted;
 	}
 
@@ -744,7 +745,7 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
-		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Create, program, std::format("create controller program '{}'", program.target));
+		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Create, program, program, std::format("create controller program '{}'", program.target));
 	}
 
 	Capabilities::ActuationResult OneTouchDevice::DeleteControllerProgram(const Scheduling::ControllerSchedule& program)
@@ -761,7 +762,7 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
-		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Delete, program, std::format("delete controller program '{}'", program.target));
+		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Delete, program, program, std::format("delete controller program '{}'", program.target));
 	}
 
 	Capabilities::ActuationResult OneTouchDevice::EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired)
@@ -784,8 +785,14 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
-		// The field phases + Verify use the desired program; it locates the same equipment by target.
-		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Edit, desired, std::format("edit controller program '{}'", existing.target));
+		// The panel's Change Program editor has no equipment field, so an edit cannot move a program.
+		if (!Utility::EqualsCaseInsensitive(existing.target, desired.target))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): EditControllerProgram rejected -- cannot move a program from '{}' to '{}'", DeviceId(), existing.target, desired.target));
+			return Capabilities::ActuationResult::InvalidValue;
+		}
+
+		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Edit, existing, desired, std::format("edit controller program '{}'", existing.target));
 	}
 
 

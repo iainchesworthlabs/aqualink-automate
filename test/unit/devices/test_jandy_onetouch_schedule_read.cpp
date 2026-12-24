@@ -89,6 +89,44 @@ BOOST_AUTO_TEST_CASE(ProgramDetailPage_PopulatesControllerScheduleStore)
 	BOOST_CHECK_EQUAL(s.name, s.target);
 }
 
+BOOST_AUTO_TEST_CASE(NoProgramsPage_DropsThatEquipmentsPrograms)
+{
+	auto store = this->Find<Scheduling::ControllerScheduleStore>();
+	BOOST_REQUIRE(nullptr != store);
+
+	LoadAndSignalTestPage(FilterPumpProgramPage());
+	LoadAndSignalTestPage(SpaHeatProgramPage());
+	BOOST_REQUIRE_EQUAL(store->List().size(), 2u);
+
+	// The Filter Pump's only program was deleted at the panel.
+	LoadAndSignalTestPage({
+		{ 0x0, "   Filter Pump    " }, { 0x1, "                  " }, { 0x2, "                  " },
+		{ 0x3, "                  " }, { 0x4, "   No Programs    " }, { 0x5, "                  " },
+		{ 0x6, "                  " }, { 0x7, "                  " }, { 0x8, "                  " },
+		{ 0x9, "   Add Program    " }, { 0xA, "                  " }, { 0xB, "                  " }
+	});
+
+	BOOST_CHECK(store->Status() == Scheduling::ControllerScheduleStatus::Available);
+	BOOST_REQUIRE_EQUAL(store->List().size(), 1u);
+	BOOST_CHECK_EQUAL(store->List().front().target, "Spa Heat");
+}
+
+BOOST_AUTO_TEST_CASE(LowerProgramCount_DropsEntriesBeyondIt)
+{
+	auto store = this->Find<Scheduling::ControllerScheduleStore>();
+	BOOST_REQUIRE(nullptr != store);
+
+	auto page = FilterPumpProgramPage();
+	std::get<1>(page[2]) = "    Pgm 1 of 2    ";
+	LoadAndSignalTestPage(page);
+	std::get<1>(page[2]) = "    Pgm 2 of 2    ";
+	LoadAndSignalTestPage(page);
+	BOOST_REQUIRE_EQUAL(store->List().size(), 2u);
+
+	LoadAndSignalTestPage(FilterPumpProgramPage());   // Pgm 1 of 1
+	BOOST_CHECK_EQUAL(store->List().size(), 1u);
+}
+
 BOOST_AUTO_TEST_CASE(SuccessiveDetailPages_AccumulateInStore)
 {
 	auto store = this->Find<Scheduling::ControllerScheduleStore>();
