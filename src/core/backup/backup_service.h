@@ -20,6 +20,7 @@ namespace AqualinkAutomate::Backup
 	struct StatePaths
 	{
 		std::filesystem::path ConfigFile{};
+		std::filesystem::path SettingsFile{};
 		std::filesystem::path SchedulesFile{};
 		std::filesystem::path PreferencesFile{};
 		std::filesystem::path EquipmentCacheFile{};

@@ -55,6 +55,20 @@ namespace AqualinkAutomate::Application
 		return dirs;
 	}
 
+	fs::path PersistentStateDirectory()
+	{
+		if (const char* sd = NonEmptyEnv("STATE_DIRECTORY"); nullptr != sd)
+		{
+			const std::string_view sv{ sd };
+			return std::string{ sv.substr(0, sv.find(':')) };
+		}
+		if (const char* home = NonEmptyEnv("HOME"); nullptr != home)
+		{
+			return fs::path{ home } / ".local" / "state" / "aqualink-automate";
+		}
+		return {};
+	}
+
 	bool PrepareSecureDirectory(const fs::path& dir)
 	{
 		if (dir.empty())

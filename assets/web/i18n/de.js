@@ -990,6 +990,7 @@
         'admin.restore_cancel': 'Wiederherstellung abbrechen',
         'admin.restore_applied': 'Sicherung am {time} wiederhergestellt. Die vorherigen Dateien befinden sich in {folder}.',
         'admin.restore_failed': 'Die Wiederherstellung am {time} ist fehlgeschlagen und hat nichts geändert: {reason}',
+        'admin.backup_section.saved_settings': 'In der Weboberfläche gespeicherte Einstellungen',
         'admin.backup_section.configuration': 'Konfiguration (als separate Datei gespeichert; die verwendete bleibt unverändert)',
         'admin.backup_section.schedules': 'Zeitpläne',
         'admin.backup_section.preferences': 'Einstellungen',

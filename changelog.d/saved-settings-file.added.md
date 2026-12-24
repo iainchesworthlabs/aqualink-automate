@@ -1,0 +1,1 @@
+**Settings that the application saves itself have their own file.** `--settings-file` is applied below the command line and above the configuration file, which the application never changes. See [docs/configuration.md](docs/configuration.md#saved-settings).

@@ -16,6 +16,7 @@
 #include "auth/user_store.h"
 #include "backup/backup_service.h"
 #include "history/sqlite_db.h"
+#include "options/saved_settings.h"
 
 using namespace AqualinkAutomate;
 namespace fs = std::filesystem;
@@ -64,6 +65,7 @@ namespace
 			fs::create_directories(Target.AuthDirectory);
 
 			WriteAll(Source.ConfigFile, "# old: mqtt-password = commented-secret\nhttp-port = 9000\nmqtt-password = config-secret\n api-auth-token=config-token \n");
+			WriteAll(Source.SettingsFile, "mqtt-host = saved-broker\nmqtt-password = settings-secret\n");
 			WriteAll(Source.SchedulesFile, R"([{ "uuid": "s1", "name": "Morning", "enabled": true, "days_of_week": 127, "time_local": "06:30", "action": { "type": "button_on", "target": "Filter Pump" } }])");
 			WriteAll(Source.PreferencesFile, R"({ "temperature_units": "Fahrenheit", "alert": { "salt_low_ppm": 2900, "webhook_url": "https://example.com/webhook-secret" }, "label_overrides": { "Aux1": "Pool Light" } })");
 			WriteAll(Source.EquipmentCacheFile, R"({ "devices": [ { "label": "Filter Pump" } ] })");
@@ -87,6 +89,7 @@ namespace
 		{
 			return {
 				.ConfigFile = directory / "app.conf",
+				.SettingsFile = directory / "settings.conf",
 				.SchedulesFile = directory / "schedules.json",
 				.PreferencesFile = directory / "preferences.json",
 				.EquipmentCacheFile = directory / "equipment-cache.json",
@@ -129,7 +132,7 @@ BOOST_AUTO_TEST_CASE(PlainBackup_ContainsNoSecrets)
 	const auto text = Backup::SerialiseBackup(contents->Document, std::nullopt);
 	BOOST_REQUIRE(text.has_value());
 
-	for (const std::string_view secret : { "commented-secret", "config-secret", "config-token", "webhook-secret", "pin-hash-secret", "hash-of-the-admin" })
+	for (const std::string_view secret : { "commented-secret", "config-secret", "config-token", "settings-secret", "webhook-secret", "pin-hash-secret", "hash-of-the-admin" })
 	{
 		BOOST_CHECK_MESSAGE(std::string::npos == text->find(secret), secret << " is in the backup");
 	}
@@ -165,6 +168,7 @@ BOOST_AUTO_TEST_CASE(EncryptedBackup_RestoresAnEmptyInstallation)
 
 	BOOST_CHECK(ReadJson(Source.PreferencesFile) == ReadJson(Target.PreferencesFile));
 	BOOST_CHECK(ReadJson(Source.EquipmentCacheFile) == ReadJson(Target.EquipmentCacheFile));
+	BOOST_CHECK(Options::ReadSavedSettings(Source.SettingsFile).value() == Options::ReadSavedSettings(Target.SettingsFile).value());
 
 	const auto users = Auth::UserStore::Load(Target.AuthDirectory / "users.json");
 	const auto admin = users.FindByUsername("admin");
@@ -202,6 +206,16 @@ BOOST_AUTO_TEST_CASE(PlainRestore_KeepsTheCurrentSecretsAndAccounts)
 	BOOST_CHECK_EQUAL(preferences["alert"]["salt_low_ppm"].get<int>(), 2900);
 	BOOST_CHECK(!fs::exists(Target.AuthDirectory / "users.json"));
 
+	// The broker password stays, but only for the same broker.
+	const auto restored_password = [this](const std::string& current_host)
+	{
+		WriteAll(Target.SettingsFile, "mqtt-host = " + current_host + "\nmqtt-password = current-secret\n");
+		BOOST_REQUIRE(Backup::RestoreBackup(MakeBackup(false), Target, {}).has_value());
+		return Options::ReadSavedSettings(Target.SettingsFile).value().contains("mqtt-password");
+	};
+	BOOST_CHECK(restored_password("saved-broker"));
+	BOOST_CHECK(!restored_password("another-broker"));
+
 	// The replaced file is kept.
 	BOOST_CHECK(std::string::npos != ReadAll(result->PreviousState / "preferences.json").find("current"));
 }
@@ -229,6 +243,8 @@ BOOST_AUTO_TEST_CASE(AnyInvalidSection_ChangesNothing)
 	rejects([](auto& s) { s["schedules"][0]["time_local"] = "25:00"; });
 	rejects([](auto& s) { s["preferences"]["alert"]["salt_low_ppm"] = -1; });
 	rejects([](auto& s) { s["equipment_cache"]["devices"] = 5; });
+	rejects([](auto& s) { s["saved_settings"]["config"] = "/etc/passwd"; });
+	rejects([](auto& s) { s["saved_settings"] = "text"; });
 	rejects([](auto& s) { s["groups"]["schema_version"] = 99; });
 	rejects([](auto& s) { s["api_keys"] = "text"; });
 	rejects([](auto& s) { s["users"]["users"] = nlohmann::json::array(); });    // Would re-open first-run setup.

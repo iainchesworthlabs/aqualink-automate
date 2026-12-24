@@ -33,6 +33,7 @@ namespace AqualinkAutomate::Options::App
 	{
 	private:
 		AppOptionPtr OPTION_CONFIG{ make_appoption("config", "c", "Path to configuration file", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_SETTINGSFILE{ make_appoption("settings-file", "File for settings that the application saves itself (default: settings.conf in the user's state directory; empty: do not save settings)", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_DEBUG{ make_appoption("debug", "d", "Enable debug logging") };
 		AppOptionPtr OPTION_HELP{ make_appoption("help", "h", "Displays the help information") };
 		AppOptionPtr OPTION_TRACE{ make_appoption("trace", "Enable trace logging") };
@@ -46,6 +47,7 @@ namespace AqualinkAutomate::Options::App
 		const std::vector<AppOptionPtr> AppOptionsCollection
 		{
 			OPTION_CONFIG,
+			OPTION_SETTINGSFILE,
 			OPTION_DEBUG,
 			OPTION_HELP,
 			OPTION_TRACE,

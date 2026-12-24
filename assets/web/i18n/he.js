@@ -992,6 +992,7 @@
         'admin.restore_cancel': 'ביטול השחזור',
         'admin.restore_applied': 'הגיבוי שוחזר ב-{time}. הקבצים הקודמים נמצאים ב-{folder}.',
         'admin.restore_failed': 'השחזור ב-{time} נכשל ולא שינה דבר: {reason}',
+        'admin.backup_section.saved_settings': 'הגדרות שנשמרו בממשק האינטרנט',
         'admin.backup_section.configuration': 'תצורה (נשמרת בקובץ נפרד; זו שבשימוש אינה משתנה)',
         'admin.backup_section.schedules': 'תזמונים',
         'admin.backup_section.preferences': 'העדפות',

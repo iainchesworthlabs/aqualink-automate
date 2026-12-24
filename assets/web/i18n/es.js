@@ -993,6 +993,7 @@
         'admin.restore_cancel': 'Cancelar restauración',
         'admin.restore_applied': 'Copia restaurada el {time}. Los archivos anteriores están en {folder}.',
         'admin.restore_failed': 'La restauración del {time} falló y no cambió nada: {reason}',
+        'admin.backup_section.saved_settings': 'Ajustes guardados en la interfaz web',
         'admin.backup_section.configuration': 'Configuración (se guarda en un archivo aparte; la que está en uso no cambia)',
         'admin.backup_section.schedules': 'Programaciones',
         'admin.backup_section.preferences': 'Preferencias',

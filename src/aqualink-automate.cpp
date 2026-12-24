@@ -271,7 +271,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				| Add(Jandy::Options::OptionsProcessor{})
 				| Add(Pentair::Options::OptionsProcessor{})
 				| Parse(argc, argv)
-				| ParseConfigFile()
+				| ParseSavedSettingsAndConfigFile()
 				// CheckHelpAndVersion MUST run before Validate: --help/--version
 				// short-circuit (they throw OptionsHelpOrVersion, caught in main as
 				// EXIT_SUCCESS) and must not be blocked by a conflict/dependency

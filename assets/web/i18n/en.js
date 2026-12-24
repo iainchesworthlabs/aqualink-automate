@@ -997,6 +997,7 @@
         'admin.restore_cancel': 'Cancel restore',
         'admin.restore_applied': 'Backup restored at {time}. The previous files are in {folder}.',
         'admin.restore_failed': 'The restore at {time} failed and changed nothing: {reason}',
+        'admin.backup_section.saved_settings': 'Settings saved in the web UI',
         'admin.backup_section.configuration': 'Configuration (saved as a separate file; the one in use does not change)',
         'admin.backup_section.schedules': 'Schedules',
         'admin.backup_section.preferences': 'Preferences',
