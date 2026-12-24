@@ -902,6 +902,44 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/signin-providers:
+    get:
+      tags: [Administration]
+      summary: Show how single sign-on is set up
+      description: >
+        Returns the startup options in effect for sign-in through a reverse
+        proxy and through OpenID Connect, and what each provider group grants.
+        Read-only. The client secret is never returned. An empty
+        `provider_group` means everyone who signs in that way.
+      operationId: getSignInProviders
+      responses:
+        '200':
+          description: The setup of each provider
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proxy, oidc]
+                properties:
+                  proxy: { $ref: '#/components/schemas/SignInProvider' }
+                  oidc:
+                    allOf:
+                      - $ref: '#/components/schemas/SignInProvider'
+                      - type: object
+                        required: [last_failure]
+                        properties:
+                          last_failure:
+                            type: object
+                            nullable: true
+                            description: >
+                              Why the latest sign-in failed; null when none has
+                              failed since startup or since one succeeded.
+                            properties:
+                              reason: { type: string }
+                              time_unix: { type: integer, format: int64 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /api/apikeys:
     get:
       tags: [Administration]
@@ -3076,6 +3114,30 @@ paths:
 
 components:
   schemas:
+    SignInProvider:
+      type: object
+      required: [enabled, options, groups]
+      properties:
+        enabled: { type: boolean }
+        options:
+          type: array
+          description: Startup options that have a value, by long name.
+          items:
+            type: object
+            properties:
+              name: { type: string, example: oidc-issuer }
+              value: { type: string }
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              provider_group: { type: string }
+              app_group: { type: string }
+              exists:
+                type: boolean
+                description: False when the app group has not been created, so the mapping grants nothing.
+
     ApiError:
       type: object
       description: >

@@ -38,6 +38,7 @@
 #include "http/webroute_auth_proxy.h"
 #include "http/webroute_auth_refresh.h"
 #include "http/webroute_auth_setup.h"
+#include "http/webroute_signin_providers.h"
 #include "http/webroute_user_password.h"
 #include "interfaces/iwebroute.h"
 #include "mocks/mock_oidc_provider.h"
@@ -590,6 +591,8 @@ BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_OidcSignInOpensASession, AuthRoutesFixtu
 	};
 
 	BOOST_CHECK_EQUAL(post("/api/auth/oidc/start").result_int(), 502u);
+	BOOST_REQUIRE(client->LastFailure().has_value());
+	BOOST_CHECK_EQUAL(client->LastFailure()->Reason, "connection refused");
 	provider_up = true;
 
 	const auto started = post("/api/auth/oidc/start");
@@ -607,11 +610,43 @@ BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_OidcSignInOpensASession, AuthRoutesFixtu
 	const auto token = nlohmann::json::parse(finished.body())["access_token"].get<std::string>();
 	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::get, GATED_ROUTE_URL, {}, token)).result_int(), 200u);
 
+	BOOST_CHECK(!client->LastFailure().has_value());
+
 	const auto olga = Users->FindByUsername("olga");
 	BOOST_REQUIRE(olga.has_value());
 	BOOST_CHECK(Auth::SubjectProvider::Oidc == olga->External->Provider);
 	BOOST_CHECK_EQUAL(olga->External->Issuer, idp.GetConfig().Issuer);
 	BOOST_CHECK_EQUAL(olga->External->Subject, "sub-1");
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_SignInProvidersDescribesTheSetup, ProxyRoutesFixture)
+{
+	Options::Auth::AuthSettings settings;
+	settings.auth_provider_proxy = true;
+	settings.proxy_trusted_cidrs = { "10.0.0.5/32" };
+	settings.proxy_group_map = { { "pool-admins", "Administrators" }, { "family", "Household" } };
+	settings.proxy_default_group = "Everyone";
+
+	HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SignInProviders>(settings, Groups, nullptr));
+
+	const auto request = [this](std::string_view bearer)
+	{
+		return Dispatch(MakeRequest(boost::beast::http::verb::get, "/api/signin-providers", {}, bearer));
+	};
+
+	BOOST_CHECK_EQUAL(request({}).result_int(), 401u);
+
+	const auto sign_in = Dispatch(ProxyRequest("carol", { "pool-admins" }), PROXY_PEER);
+	const auto resp = request(nlohmann::json::parse(sign_in.body())["access_token"].get<std::string>());
+	BOOST_REQUIRE_EQUAL(resp.result_int(), 200u);
+
+	const auto body = nlohmann::json::parse(resp.body());
+	BOOST_CHECK(body["proxy"]["enabled"].get<bool>());
+	BOOST_CHECK_EQUAL(body["proxy"]["options"][0].dump(), R"({"name":"auth-proxy-trusted-cidr","value":"10.0.0.5/32"})");
+	BOOST_CHECK_EQUAL(body["proxy"]["groups"].dump(),
+		R"([{"app_group":"Everyone","exists":true,"provider_group":""},{"app_group":"Administrators","exists":true,"provider_group":"pool-admins"},{"app_group":"Household","exists":false,"provider_group":"family"}])");
+	BOOST_CHECK(!body["oidc"]["enabled"].get<bool>());
+	BOOST_CHECK(body["oidc"]["last_failure"].is_null());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

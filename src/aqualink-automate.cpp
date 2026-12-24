@@ -111,6 +111,7 @@
 #include "http/webroute_metrics.h"
 #include "http/webroute_session.h"
 #include "http/webroute_sessions.h"
+#include "http/webroute_signin_providers.h"
 #include "http/webroute_user.h"
 #include "http/webroute_user_password.h"
 #include "http/webroute_users.h"
@@ -1118,6 +1119,10 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Groups>(*auth_group_store, *auth_users, *auth_audit));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Group>(*auth_group_store, *auth_users, *auth_audit));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Entitlements>());
+				if (auto auth_settings_result = settings.Get<Options::Auth::AuthSettings>(); auth_settings_result)
+				{
+					HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SignInProviders>(auth_settings_result.value().get(), auth_group_store, auth_oidc_client));
+				}
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ApiKeys>(*auth_api_keys, *auth_audit));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ApiKey>(*auth_api_keys, *auth_audit));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Sessions>(*auth_sessions));

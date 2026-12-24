@@ -319,6 +319,7 @@ These routes exist only when `--auth-mode enabled`. Most require the `system.adm
 | POST | `/api/groups` | `system.admin` | Upsert a group by name from `{name, entitlements}`. A change bumps every member's `tokver`. `400` on unknown/malformed entitlements. |
 | DELETE | `/api/groups/{group_name}` | `system.admin` | Delete a non-built-in group (members' `tokver` bumped). `404` unknown; `409` built-in. |
 | GET | `/api/entitlements` | `system.admin` | List the known entitlement-action vocabulary (`{"actions":[...]}`) so the UI can enumerate what is assignable. |
+| GET | `/api/signin-providers` | `system.admin` | How single sign-on is set up, read-only: for `proxy` and `oidc`, `enabled`, `options[]` (`{name, value}`; never the client secret) and `groups[]` (`{provider_group, app_group, exists}`; an empty `provider_group` means everyone). `oidc.last_failure` is `{reason, time_unix}`, or `null` once a sign-in succeeds. |
 | GET | `/api/apikeys` | `system.admin` | List API-key metadata (id, label, entitlements, expiry, last-used, revoked); never the secret. |
 | POST | `/api/apikeys` | `system.admin` | Create an entitlement-scoped key from `{label, entitlements, expiry_unix?}`. The `201` body carries the **shown-once** `secret` (`aak_...`) plus a `warning`. `400` missing label / bad entitlements. |
 | DELETE | `/api/apikeys/{key_id}` | `system.admin` | Revoke a key (stays listed as revoked). `404` unknown. |

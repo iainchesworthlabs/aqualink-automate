@@ -147,6 +147,18 @@ const brokerServer = {
   gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5_000 },
 };
 
+// Identity mode: a loopback OpenID Connect provider for auth.spec.
+const OIDC_PORT = PORT + 10;
+const oidcProviderServer = {
+  command: `node "${join(ROOT, 'e2e', 'support', 'oidc-provider.mjs')}"`,
+  port: OIDC_PORT,
+  reuseExistingServer: false,
+  stdout: 'pipe' as const,
+  stderr: 'pipe' as const,
+  env: { OIDC_PORT: String(OIDC_PORT), OIDC_REDIRECT_URI: `${BASE_URL}/` },
+  gracefulShutdown: { signal: 'SIGTERM' as const, timeout: 5_000 },
+};
+
 export default defineConfig({
   testDir: './e2e',
   // The identity specs (auth + admin + guest) need an identity-enabled server
@@ -198,6 +210,7 @@ export default defineConfig({
   // then the app; otherwise just the app.
   webServer: [
     ...(MQTT_MODE ? [brokerServer] : []),
+    ...(AUTH_MODE ? [oidcProviderServer] : []),
     {
     command: [
       `"${APP_EXE}"`,
@@ -225,6 +238,13 @@ export default defineConfig({
             '--auth-provider-proxy',
             '--auth-proxy-trusted-cidr 127.0.0.1/32',
             '--auth-proxy-group-map pool-admins=Administrators',
+            // The provider is started below; nobody is sent to it unless they ask.
+            '--auth-provider-oidc',
+            `--oidc-issuer http://${HOST}:${OIDC_PORT}`,
+            '--oidc-client-id aqualink',
+            `--oidc-redirect-uri ${BASE_URL}/`,
+            '--oidc-group-map pool-admins=Administrators',
+            '--oidc-group-map family=Household',
             ...(BOOTSTRAP_ADMIN ? [`--bootstrap-admin ${BOOTSTRAP_ADMIN}`] : []),
           ]
         : []),

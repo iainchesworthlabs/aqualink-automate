@@ -806,6 +806,7 @@
         'auth.error_bad_credentials': 'ユーザー名またはパスワードが正しくありません。',
         'auth.error_bad_pin': 'PIN が正しくありません。',
         'auth.error_sso_refused': 'アカウントが無効になっているか、設定できませんでした。管理者に連絡してください。',
+        'auth.error_sso_unavailable': 'サインインプロバイダーを利用できません。後でもう一度お試しください。',
         'auth.error_network': 'ネットワークエラーです — もう一度お試しください。',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -855,6 +856,7 @@
         'admin.entitlements': '権限',
         'admin.apikeys': 'API キー',
         'admin.kiosk': 'キオスク',
+        'admin.sign_in': 'サインイン',
         'admin.refresh': '更新',
         'admin.loading': '読み込み中…',
 
@@ -864,6 +866,13 @@
         'admin.password': 'パスワード',
         'admin.single_sign_on': 'シングルサインオン',
         'admin.provider_group_title': 'サインインプロバイダーから付与',
+        'admin.sign_in_explainer': 'シングルサインオンの設定を表示します。変更するには、起動オプションを編集してアプリを再起動してください。',
+        'admin.sign_in_proxy': 'リバースプロキシ',
+        'admin.sign_in_oidc': 'OpenID Connect',
+        'admin.sign_in_no_groups': 'グループは付与されません。管理者が各ユーザーにアクセス権を付与する必要があります。',
+        'admin.sign_in_everyone': '全員',
+        'admin.sign_in_group_missing': 'グループが存在しません',
+        'admin.sign_in_last_failure': '最後に失敗したサインイン: {time}',
         'admin.password_min': 'パスワード（{min} 文字以上）',
         'admin.confirm_password': 'パスワード（確認）',
         'admin.direct_entitlements': '直接付与の権限',
@@ -974,6 +983,7 @@
         'admin.error_network_entitlements': '権限の読み込み中にネットワークエラーが発生しました。',
         'admin.error_load_vocabulary': '権限の一覧を読み込めませんでした（{status}）。',
         'admin.error_load_kiosk': 'キオスクの状態を読み込めませんでした（{status}）。',
+        'admin.error_load_sign_in': 'サインイン設定を読み込めませんでした（{status}）。',
         'admin.error_network_kiosk': 'キオスク状態の読み込み中にネットワークエラーが発生しました。',
         'admin.error_save_pin': 'PIN を保存できませんでした（{status}）。',
         'admin.error_network_save_pin': 'PIN の保存中にネットワークエラーが発生しました。',

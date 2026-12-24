@@ -808,6 +808,7 @@
         'auth.error_bad_credentials': '用户名或密码错误。',
         'auth.error_bad_pin': 'PIN 错误。',
         'auth.error_sso_refused': '您的账户已被停用或无法创建。请联系管理员。',
+        'auth.error_sso_unavailable': '登录提供方不可用。请稍后重试。',
         'auth.error_network': '网络错误 — 请重试。',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -857,6 +858,7 @@
         'admin.entitlements': '权限',
         'admin.apikeys': 'API 密钥',
         'admin.kiosk': '自助终端',
+        'admin.sign_in': '登录',
         'admin.refresh': '刷新',
         'admin.loading': '正在加载…',
 
@@ -866,6 +868,13 @@
         'admin.password': '密码',
         'admin.single_sign_on': '单点登录',
         'admin.provider_group_title': '由登录提供方授予',
+        'admin.sign_in_explainer': '显示单点登录的设置。如需更改，请编辑启动选项并重新启动应用。',
+        'admin.sign_in_proxy': '反向代理',
+        'admin.sign_in_oidc': 'OpenID Connect',
+        'admin.sign_in_no_groups': '不授予任何组。管理员必须为每个用户授予访问权限。',
+        'admin.sign_in_everyone': '所有人',
+        'admin.sign_in_group_missing': '组不存在',
+        'admin.sign_in_last_failure': '上次登录失败：{time}',
         'admin.password_min': '密码（至少 {min} 个字符）',
         'admin.confirm_password': '确认密码',
         'admin.direct_entitlements': '直接权限',
@@ -976,6 +985,7 @@
         'admin.error_network_entitlements': '加载权限时发生网络错误。',
         'admin.error_load_vocabulary': '无法加载权限词汇表（{status}）。',
         'admin.error_load_kiosk': '无法加载自助终端状态（{status}）。',
+        'admin.error_load_sign_in': '无法加载登录设置（{status}）。',
         'admin.error_network_kiosk': '加载自助终端状态时发生网络错误。',
         'admin.error_save_pin': '无法保存 PIN（{status}）。',
         'admin.error_network_save_pin': '保存 PIN 时发生网络错误。',

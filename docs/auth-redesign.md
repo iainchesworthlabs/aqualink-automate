@@ -331,13 +331,14 @@ SonarCloud gate. No slice merges without covering its part of the full-surface m
   is in place: `UserRecord::External` and `ProviderGroups`, a provider on each `SessionRecord`, and
   `SessionService::Refresh` minting per provider. External accounts do not count towards last-admin protection,
   and none can be created before the first administrator exists.
-- **Slice 4 — OIDC / OAuth2 / (external) JWT.** ✅ **Server side delivered 2026-12-24**: `OidcClient`
+- **Slice 4 — OIDC / OAuth2 / (external) JWT.** ✅ **Delivered 2026-12-24**: `OidcClient`
   (discovery, auth-code + PKCE, user information), `VerifyIdToken` (JWKS validation), and
   `POST /api/auth/oidc/start` and `/finish`. Signing keys are fetched for each sign-in instead of cached, which
-  handles key rotation without a refresh interval. Still to do: the web UI. Not planned: accepting external
-  tokens as bearer credentials.
-- **Slice 5 — Forwarded auth (proxy).** ✅ **Delivered 2026-12-24**, except the proxy settings UI: the
-  settings are startup options, because they decide who is trusted. The browser exchanges the headers for a
+  handles key rotation without a refresh interval. The web UI's root page takes the return from the provider
+  (`takeOidcReturn` in `auth.js`). The Administration overlay shows both providers' settings read-only
+  (`WebRoute_SignInProviders`). Not planned: accepting external tokens as bearer credentials.
+- **Slice 5 — Forwarded auth (proxy).** ✅ **Delivered 2026-12-24**. The settings are startup
+  options, not editable in the UI, because they decide who is trusted. The browser exchanges the headers for a
   session at `POST /api/auth/proxy` (`WebRoute_AuthProxy`, `SessionService::LoginExternal`) instead of being
   resolved on each request, so revocation, refresh and the WebSocket credential work as for a password login.
   See [SECURITY.md](SECURITY.md#sign-in-through-a-reverse-proxy).

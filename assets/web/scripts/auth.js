@@ -210,6 +210,28 @@
 
 document.addEventListener('alpine:init', () => {
     const SIGNED_OUT_KEY = 'aqualink_signed_out';
+    const OIDC_STATE_KEY = 'aqualink_oidc_state';
+
+    // The provider sends the browser back to this page with the result in the
+    // query. Taken out of the address at once, so that a code is neither kept in
+    // the history nor used again on a reload. Null when this is an ordinary visit.
+    function takeOidcReturn() {
+        const query = new URLSearchParams(window.location.search);
+        const state = query.get('state');
+        if (!state || !(query.has('code') || query.has('error'))) { return null; }
+
+        window.history.replaceState(null, '', window.location.pathname + window.location.hash);
+
+        // Only this tab knows the state it started with. Without the comparison a
+        // link could sign the visitor in to somebody else's account.
+        let expected = null;
+        try {
+            expected = sessionStorage.getItem(OIDC_STATE_KEY);
+            sessionStorage.removeItem(OIDC_STATE_KEY);
+        } catch (_) { /* storage unavailable: cannot be verified, so refused */ }
+
+        return { code: (expected === state) ? query.get('code') : null, state };
+    }
 
     Alpine.store('auth', {
         // Posture + lifecycle
@@ -219,6 +241,7 @@ document.addEventListener('alpine:init', () => {
         setupRequired: false,  // posture enabled AND the user store is empty
         kioskEnabled: false,   // kiosk PIN elevation is configured (offer PIN entry)
         proxySignIn: false,    // a trusted proxy has already signed this visitor in
+        oidcEnabled: false,    // sign-in through an OpenID Connect provider is available
 
         // Resolved identity (from /api/auth/me)
         id: '',
@@ -287,6 +310,7 @@ document.addEventListener('alpine:init', () => {
             this.setupRequired = !!me.setup_required;
             this.kioskEnabled = !!me.kiosk_enabled;
             this.proxySignIn = !!me.proxy_sign_in;
+            this.oidcEnabled = !!me.oidc_enabled;
             this.id = me.id || '';
             this.username = me.username || '';
             this.provider = me.provider || '';
@@ -296,7 +320,9 @@ document.addEventListener('alpine:init', () => {
 
         // Get a session without asking the user, if there is a way to. Resolves
         // true when new tokens are stored.
-        async _obtainSession() {
+        async _obtainSession(oidcReturn) {
+            if (oidcReturn) { return this._finishOidc(oidcReturn); }
+
             // /me never answers 401, so an expired (or, after a browser restart,
             // missing) access token looks like a guest. Renew it first.
             if (window.AqualinkAuth.refreshToken()) {
@@ -312,7 +338,23 @@ document.addEventListener('alpine:init', () => {
         // Exchange the identity the proxy adds to our requests for a session. The
         // proxy signs the user in again on every visit, so it is not "remembered".
         async _requestProxySession() {
-            const resp = await window.fetch('/api/auth/proxy', { method: 'POST' });
+            return this._acceptSsoSession(await window.fetch('/api/auth/proxy', { method: 'POST' }));
+        },
+
+        // Exchange the code the provider sent back for a session.
+        async _finishOidc({ code, state }) {
+            if (!code) {
+                this.error = window.AquaI18n.t('auth.error_signin_failed');
+                return false;
+            }
+            return this._acceptSsoSession(await window.fetch('/api/auth/oidc/finish', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, state }),
+            }));
+        },
+
+        async _acceptSsoSession(resp) {
             if (resp.status !== 200) {
                 this.error = window.AquaI18n.t(resp.status === 403 ? 'auth.error_sso_refused' : 'auth.error_signin_failed');
                 return false;
@@ -338,6 +380,7 @@ document.addEventListener('alpine:init', () => {
         // Probe who-am-I and decide what to show.  Returns true when the app may
         // start running (posture disabled, or posture enabled + authenticated).
         async check() {
+            const oidcReturn = takeOidcReturn();
             this.busy = true;
             try {
                 let resp = await window.fetch('/api/auth/me');
@@ -352,7 +395,7 @@ document.addEventListener('alpine:init', () => {
                 this._applyMe(await resp.json());
 
                 if (this.posture === 'enabled' && !this.authenticated && !this.setupRequired
-                    && await this._obtainSession()) {
+                    && await this._obtainSession(oidcReturn)) {
                     resp = await window.fetch('/api/auth/me');
                     if (resp.ok) { this._applyMe(await resp.json()); }
                 }
@@ -389,7 +432,8 @@ document.addEventListener('alpine:init', () => {
                 // session); otherwise fall back to the login wall so an empty
                 // Guest scope behaves exactly like "login required".
                 if (this.can('equipment.view')) {
-                    this.showLogin = false;
+                    // Keep the card open to show why a sign-in failed.
+                    this.showLogin = !!(oidcReturn && this.error);
                     this.ready = true;
                     window.dispatchEvent(new CustomEvent('auth:ready'));
                     return true;
@@ -522,12 +566,29 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
-        // The sign-in button for a visitor the proxy vouches for: shown after they
-        // signed out, or when the automatic attempt failed.
-        async loginWithProxy() {
+        // The single sign-on button. For a visitor the proxy vouches for, it is
+        // shown after they signed out or when the automatic attempt failed.
+        async loginWithSso() {
             this.error = '';
             this._setSignedOut(false);
-            return this.check();
+            if (this.proxySignIn) { return this.check(); }
+
+            // Off to the provider; check() picks the result up when it returns.
+            this.busy = true;
+            try {
+                const resp = await window.fetch('/api/auth/oidc/start', { method: 'POST' });
+                if (resp.status === 200) {
+                    const data = await resp.json();
+                    sessionStorage.setItem(OIDC_STATE_KEY, data.state);
+                    window.location.assign(data.authorization_url);
+                    return true;
+                }
+                this.error = window.AquaI18n.t('auth.error_sso_unavailable');
+            } catch (_) {
+                this.error = window.AquaI18n.t('auth.error_network');
+            }
+            this.busy = false;
+            return false;
         },
 
         // Sign out THIS session: best-effort revoke server-side, then drop tokens

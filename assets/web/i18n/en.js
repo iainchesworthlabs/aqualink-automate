@@ -814,6 +814,7 @@
         'auth.error_bad_credentials': 'Incorrect username or password.',
         'auth.error_bad_pin': 'Incorrect PIN.',
         'auth.error_sso_refused': 'Your account is disabled or could not be set up. Contact an administrator.',
+        'auth.error_sso_unavailable': 'The sign-in provider is not available. Try again later.',
         'auth.error_network': 'Network error — please try again.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -863,6 +864,7 @@
         'admin.entitlements': 'Entitlements',
         'admin.apikeys': 'API keys',
         'admin.kiosk': 'Kiosk',
+        'admin.sign_in': 'Sign-in',
         'admin.refresh': 'Refresh',
         'admin.loading': 'Loading…',
 
@@ -872,6 +874,13 @@
         'admin.password': 'Password',
         'admin.single_sign_on': 'Single sign-on',
         'admin.provider_group_title': 'Given by the sign-in provider',
+        'admin.sign_in_explainer': 'Shows how single sign-on is set up. To change it, edit the startup options and restart the app.',
+        'admin.sign_in_proxy': 'Reverse proxy',
+        'admin.sign_in_oidc': 'OpenID Connect',
+        'admin.sign_in_no_groups': 'No groups are given. An administrator must give each user access.',
+        'admin.sign_in_everyone': 'Everyone',
+        'admin.sign_in_group_missing': 'Group does not exist',
+        'admin.sign_in_last_failure': 'Last failed sign-in: {time}',
         'admin.password_min': 'Password (min {min})',
         'admin.confirm_password': 'Confirm password',
         'admin.direct_entitlements': 'Direct entitlements',
@@ -982,6 +991,7 @@
         'admin.error_network_entitlements': 'Network error loading entitlements.',
         'admin.error_load_vocabulary': 'Could not load the entitlement vocabulary ({status}).',
         'admin.error_load_kiosk': 'Could not load kiosk status ({status}).',
+        'admin.error_load_sign_in': 'Could not load the sign-in settings ({status}).',
         'admin.error_network_kiosk': 'Network error loading kiosk status.',
         'admin.error_save_pin': 'Could not save the PIN ({status}).',
         'admin.error_network_save_pin': 'Network error saving the PIN.',

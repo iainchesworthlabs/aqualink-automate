@@ -810,6 +810,7 @@
         'auth.error_bad_credentials': 'Nom d’utilisateur ou mot de passe incorrect.',
         'auth.error_bad_pin': 'Code PIN incorrect.',
         'auth.error_sso_refused': 'Votre compte est désactivé ou n’a pas pu être configuré. Contactez un administrateur.',
+        'auth.error_sso_unavailable': 'Le fournisseur de connexion n’est pas disponible. Réessayez plus tard.',
         'auth.error_network': 'Erreur réseau — veuillez réessayer.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -859,6 +860,7 @@
         'admin.entitlements': 'Habilitations',
         'admin.apikeys': 'Clés API',
         'admin.kiosk': 'Kiosque',
+        'admin.sign_in': 'Connexion',
         'admin.refresh': 'Actualiser',
         'admin.loading': 'Chargement…',
 
@@ -868,6 +870,13 @@
         'admin.password': 'Mot de passe',
         'admin.single_sign_on': 'Authentification unique',
         'admin.provider_group_title': 'Attribué par le fournisseur de connexion',
+        'admin.sign_in_explainer': 'Montre comment l’authentification unique est configurée. Pour la modifier, changez les options de démarrage et redémarrez l’application.',
+        'admin.sign_in_proxy': 'Proxy inverse',
+        'admin.sign_in_oidc': 'OpenID Connect',
+        'admin.sign_in_no_groups': 'Aucun groupe n’est attribué. Un administrateur doit donner l’accès à chaque utilisateur.',
+        'admin.sign_in_everyone': 'Tout le monde',
+        'admin.sign_in_group_missing': 'Le groupe n’existe pas',
+        'admin.sign_in_last_failure': 'Dernier échec de connexion : {time}',
         'admin.password_min': 'Mot de passe (min {min})',
         'admin.confirm_password': 'Confirmer le mot de passe',
         'admin.direct_entitlements': 'Habilitations directes',
@@ -978,6 +987,7 @@
         'admin.error_network_entitlements': 'Erreur réseau lors du chargement des habilitations.',
         'admin.error_load_vocabulary': 'Impossible de charger le vocabulaire des habilitations ({status}).',
         'admin.error_load_kiosk': 'Impossible de charger l’état du kiosque ({status}).',
+        'admin.error_load_sign_in': 'Impossible de charger les paramètres de connexion ({status}).',
         'admin.error_network_kiosk': 'Erreur réseau lors du chargement de l’état du kiosque.',
         'admin.error_save_pin': 'Impossible d’enregistrer le code PIN ({status}).',
         'admin.error_network_save_pin': 'Erreur réseau lors de l’enregistrement du code PIN.',

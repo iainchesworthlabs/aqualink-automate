@@ -120,6 +120,7 @@ namespace AqualinkAutomate::Auth
 		catch (const std::exception& ex)
 		{
 			result.Error = ex.what();
+			m_LastFailure = Failure{ .Reason = result.Error, .When = m_Config.Now() };
 		}
 
 		co_return result;
@@ -141,10 +142,12 @@ namespace AqualinkAutomate::Auth
 		try
 		{
 			result.Profile = co_await IdentifyUser(std::move(code), std::move(pending.mapped()));
+			m_LastFailure.reset();
 		}
 		catch (const std::exception& ex)
 		{
 			result.Error = ex.what();
+			m_LastFailure = Failure{ .Reason = result.Error, .When = m_Config.Now() };
 		}
 
 		co_return result;
