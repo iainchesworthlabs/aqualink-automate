@@ -297,6 +297,7 @@ namespace AqualinkAutomate::Devices
 
 		// Drop anything we might have queued -- this instance must not emit at this address.
 		m_PendingCommands.clear();
+		ReportAllCommandsAbandoned("a real Serial Adapter uses this address");
 	}
 
 }

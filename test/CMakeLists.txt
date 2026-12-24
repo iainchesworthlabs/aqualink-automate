@@ -208,6 +208,7 @@ target_sources(
 	unit/devices/test_devices_aquarite.cpp
 	unit/devices/test_chlorinator_setpoint_refresh.cpp
 	unit/devices/test_devices_capabilities_command_history.cpp
+	unit/devices/test_devices_command_outcomes.cpp
 	unit/devices/test_devices_capabilities_restartable.cpp
 	unit/devices/test_devices_chemlink.cpp
 	unit/devices/test_devices_command_dispatcher.cpp
@@ -267,6 +268,7 @@ target_sources(
 	unit/devices/test_devices_spaside_branches.cpp
 	unit/devices/test_devices_misc_branches.cpp
 	unit/equipment/test_jandy_equipment.cpp
+	unit/kernel/test_kernel_command_tracker.cpp
 	unit/kernel/test_kernel_hub_locator.cpp
 	unit/kernel/test_kernel_device_graph.cpp
 	unit/kernel/test_kernel_equipment_hub.cpp

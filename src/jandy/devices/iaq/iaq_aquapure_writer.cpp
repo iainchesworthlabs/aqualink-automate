@@ -232,6 +232,7 @@ namespace AqualinkAutomate::Devices::IAQ
 
 		sink.IssueCommand(IAQ_CMD_DWELL);
 		m_Pending.reset();
+		sink.GoalFinished(ok);
 		m_Phase = Phase::Navigate;
 		m_SettleCount = 0;
 		m_UnwindCount = 0;

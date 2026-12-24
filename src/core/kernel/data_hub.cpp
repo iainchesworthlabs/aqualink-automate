@@ -96,6 +96,7 @@ namespace AqualinkAutomate::Kernel
 		const bool prev_spa_active = spa ? spa->get().IsActive() : false;
 
 		CirculationMode = mode;
+		m_CirculationModeReportedAt = std::chrono::system_clock::now();
 
 		// In a dual-body system the active body follows the circulation mode. Single-body
 		// installs have a fixed active body (set at configuration) and are left untouched.
@@ -120,6 +121,11 @@ namespace AqualinkAutomate::Kernel
 					update_event.AddBody(body.Id(), body.IsActive());
 				}
 			});
+	}
+
+	std::optional<std::chrono::system_clock::time_point> DataHub::CirculationModeReportedAt() const
+	{
+		return m_CirculationModeReportedAt;
 	}
 
 	void DataHub::ApplyPoolConfiguration(PoolConfigurations config, ConfigurationSource source, BodyOfWaterIds single_body_kind)
@@ -846,6 +852,17 @@ namespace AqualinkAutomate::Kernel
 	bool DataHub::ChlorinatorSetpointsCached() const
 	{
 		return m_ChlorinatorPoolSetpointCached || m_ChlorinatorSpaSetpointCached;
+	}
+
+	void DataHub::NoteChlorinatorSetpointReported(BodyOfWaterIds body, uint8_t percentage)
+	{
+		m_ReportedChlorinatorSetpoints[body] = ReportedChlorinatorSetpoint{ percentage, std::chrono::system_clock::now() };
+	}
+
+	bool DataHub::ChlorinatorSetpointReportedSince(BodyOfWaterIds body, uint8_t percentage, std::chrono::system_clock::time_point since) const
+	{
+		const auto it = m_ReportedChlorinatorSetpoints.find(body);
+		return (m_ReportedChlorinatorSetpoints.end() != it) && (it->second.percentage == percentage) && (it->second.at >= since);
 	}
 
 	ChlorinatorGeneratingReason DataHub::ResolveChlorinatorGeneratingReason(const AuxillaryDevice& chlorinator) const

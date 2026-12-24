@@ -443,6 +443,19 @@ Status mapping (from the command dispatcher result):
 
 `PoolConfiguration == Unknown` (system still starting) yields `503` for both GET and POST. A missing, unparseable, or unknown `button_id` yields `404`.
 
+### What happened to an accepted command
+
+A `200` from a command route means that a controller accepted the command, not that the panel acted on it. The app follows each accepted command to a final state, which the `recent_commands` list of a controller shows (`GET /api/diagnostics/emulated-devices`):
+
+| `state` | Meaning |
+|---|---|
+| `Queued` | Accepted. The result is not known yet. |
+| `Applied` | The panel reported the requested state. |
+| `Unconfirmed` | The command was sent, but the panel did not report the requested state within 60 seconds, or does not report it at all (a page button, for example). |
+| `Failed` | The command was not sent. `detail` gives the reason. |
+
+Only what the panel reports counts as `Applied`. A value that the app shows before the panel confirms it, such as a new chlorinator target, does not. The app never sends a command again by itself: a second toggle would undo the first.
+
 ### POST /api/equipment/setpoints
 
 Set pool and/or spa water-temperature setpoints. Values are in **Celsius**. Each field is validated to be finite and within `-10.0 .. 50.0`; an out-of-range value returns `400` (`text/plain`). Either field may be omitted.

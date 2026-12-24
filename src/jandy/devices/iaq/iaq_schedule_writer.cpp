@@ -231,6 +231,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		else    { LogWarning(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): {} abandoned", device_id, goal.desc); }); }
 		sink.IssueCommand(0x00);
 		m_Pending.reset();
+		sink.GoalFinished(ok);
 		m_Phase = Phase::NavigateToList;
 		m_ProgramAdded = false;
 		m_DeviceClicked = false;
