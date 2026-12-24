@@ -1,0 +1,1 @@
+**A failed write no longer replaces a good state file.** When the disk was full, an incomplete temporary file could be renamed over the previous schedules, preferences, equipment cache or authentication file. The write is now checked first.

@@ -223,6 +223,7 @@ BOOST_AUTO_TEST_CASE(PrefsBranches_InvalidFileContentFallsBackToSeed)
 	auto hub = Find<Kernel::PreferencesHub>();
 	BOOST_CHECK_EQUAL(2900u, hub->AlertSaltLowPpm);
 	BOOST_CHECK_EQUAL(45u, hub->AlertCommsTimeoutSeconds);   // the valid sibling field is NOT applied either
+	BOOST_CHECK(fs::exists(dir / "preferences.json.damaged"));   // the next save must not destroy the only copy
 
 	std::error_code ec;
 	fs::remove_all(dir, ec);
@@ -245,6 +246,7 @@ BOOST_AUTO_TEST_CASE(PrefsBranches_UnparseableFileIsSurvived)
 	BOOST_CHECK_NO_THROW(service.Start());
 
 	BOOST_CHECK_EQUAL(2900u, Find<Kernel::PreferencesHub>()->AlertSaltLowPpm);
+	BOOST_CHECK(fs::exists(dir / "preferences.json.damaged"));   // the next save must not destroy the only copy
 
 	std::error_code ec;
 	fs::remove_all(dir, ec);

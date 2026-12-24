@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -337,6 +338,36 @@ BOOST_AUTO_TEST_CASE(Load_MalformedJson_IsCaughtAndIgnored)
 	SchedulerService service(io, *this, settings);
 	BOOST_CHECK_NO_THROW(service.Start());
 	BOOST_CHECK(service.List().empty());
+}
+
+BOOST_AUTO_TEST_CASE(Load_DamagedFile_SurvivesTheNextSave)
+{
+	const std::string damaged_copy = settings.schedules_file + ".damaged";
+	const auto read_copy = [&damaged_copy]
+	{
+		std::ifstream in(damaged_copy, std::ios::binary);
+		return std::string{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
+	};
+
+	// Unparseable, wrong shape, and one unusable entry: each is something the next
+	// save would otherwise discard.
+	for (const std::string contents : { "[ this is not json", R"({"not": "an array"})", R"(["not-an-object"])" })
+	{
+		std::filesystem::remove(damaged_copy);
+		{
+			std::ofstream out(settings.schedules_file, std::ios::binary | std::ios::trunc);
+			out << contents;
+		}
+
+		boost::asio::io_context io;
+		SchedulerService service(io, *this, settings);
+		service.Start();
+		service.Create(ScheduleAt(std::chrono::system_clock::now(), Action{ ActionType::ButtonOn, "Pump", 0 }));
+
+		BOOST_CHECK_EQUAL(read_copy(), contents);
+	}
+
+	std::filesystem::remove(damaged_copy);
 }
 
 BOOST_AUTO_TEST_CASE(Load_SkipsInvalidEntries_AndAssignsMissingUuid)

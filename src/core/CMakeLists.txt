@@ -301,6 +301,7 @@ target_sources(
 	types/units_electric_potential.cpp
 	types/units_dimensionless.cpp
 	types/units_flow_rate.cpp
+	utility/atomic_file.cpp
 	utility/case_insensitive_comparision.cpp
 	utility/endpoint_parser.cpp
 	utility/get_terminal_column_width.cpp

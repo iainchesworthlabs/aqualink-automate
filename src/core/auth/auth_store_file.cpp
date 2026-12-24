@@ -2,12 +2,12 @@
 #include <fstream>
 #include <stdexcept>
 #include <string_view>
-#include <system_error>
 
 #include <openssl/sha.h>
 
 #include "auth/auth_store_file.h"
 #include "exceptions/exception_auth_storeerror.h"
+#include "utility/atomic_file.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -46,27 +46,12 @@ namespace AqualinkAutomate::Auth
 
 	void SaveAuthStoreFile(const std::filesystem::path& file, nlohmann::json document)
 	{
-		namespace fs = std::filesystem;
-
 		document["schema_version"] = AUTH_STORE_SCHEMA_VERSION;
 
-		const auto temp_file = fs::path{ file }.concat(".tmp");
-
+		if (const auto written = Utility::WriteFileAtomically(file, document.dump(2), Utility::FileAccess::OwnerOnly); !written.has_value())
 		{
-			std::ofstream stream(temp_file, std::ios::trunc);
-
-			if (!stream.is_open())
-			{
-				throw Exceptions::Auth_StoreError(std::format("Could not write auth store {}", temp_file.string()));
-			}
-
-			stream << document.dump(2);
+			throw Exceptions::Auth_StoreError(std::format("Could not write auth store: {}", written.error()));
 		}
-
-		std::error_code perm_ec;
-		fs::permissions(temp_file, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, perm_ec);
-
-		fs::rename(temp_file, file);
 	}
 
 	std::string Sha256Hex(std::string_view data)

@@ -282,6 +282,7 @@ target_sources(
 	unit/utility/test_utility_string_manipulation.cpp
 	unit/utility/test_utility_pool_configuration_decoder.cpp
 	unit/utility/test_jandy_equipment_validator.cpp
+	unit/utility/test_utility_atomic_file.cpp
 	unit/utility/test_utility_auxillary_state_converter.cpp
 	unit/http/test_http_server_fields.cpp
 	unit/http/test_http_apikeys_branches.cpp

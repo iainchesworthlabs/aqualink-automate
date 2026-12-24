@@ -18,6 +18,7 @@
 #include "logging/logging.h"
 #include "platform/safe_ctime.h"
 #include "scheduling/scheduler_service.h"
+#include "utility/atomic_file.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -34,6 +35,20 @@ namespace AqualinkAutomate::Scheduling
 		{
 			boost::uuids::random_generator gen;
 			return boost::uuids::to_string(gen());
+		}
+
+		// The next Save() rewrites the whole file, so anything Load() could not use
+		// would be lost for good. Keep a copy the user can repair.
+		void KeepCopyOfDamagedFile(const std::string& schedules_file)
+		{
+			if (const auto copy = Utility::PreserveDamagedFile(schedules_file); copy.has_value())
+			{
+				LogWarning(Channel::Main, [&copy] { return std::format("Scheduler: kept a copy of the damaged schedules file at {}", copy->string()); });
+			}
+			else
+			{
+				LogError(Channel::Main, [&schedules_file] { return std::format("Scheduler: could not keep a copy of the damaged schedules file {}", schedules_file); });
+			}
 		}
 	}
 	// unnamed namespace
@@ -204,8 +219,11 @@ namespace AqualinkAutomate::Scheduling
 			if (!json.is_array())
 			{
 				LogWarning(Channel::Main, "Scheduler: schedules file is not a JSON array; ignoring");
+				KeepCopyOfDamagedFile(m_Settings.schedules_file);
 				return;
 			}
+
+			bool skipped_an_entry{ false };
 
 			for (const auto& entry : json)
 			{
@@ -219,7 +237,13 @@ namespace AqualinkAutomate::Scheduling
 				{
 					// Tolerate one bad entry rather than rejecting the whole file.
 					LogWarning(Channel::Main, [&error] { return std::format("Scheduler: skipping invalid schedule entry: {}", error); });
+					skipped_an_entry = true;
 				}
+			}
+
+			if (skipped_an_entry)
+			{
+				KeepCopyOfDamagedFile(m_Settings.schedules_file);
 			}
 		}
 		catch (const nlohmann::json::exception& ex)
@@ -228,6 +252,7 @@ namespace AqualinkAutomate::Scheduling
 			// converting its entries can only fail with an nlohmann json exception
 			// (parse_error on malformed input, type_error on a bad field).
 			LogError(Channel::Main, [&ex] { return std::format("Scheduler: failed to load schedules file: {}", ex.what()); });
+			KeepCopyOfDamagedFile(m_Settings.schedules_file);
 		}
 	}
 
@@ -246,20 +271,10 @@ namespace AqualinkAutomate::Scheduling
 				array.push_back(ToJson(schedule));
 			}
 
-			// Atomic write: temp file then rename over the target.
-			const std::filesystem::path target(m_Settings.schedules_file);
-			const std::filesystem::path tmp = target.string() + ".tmp";
+			if (const auto written = Utility::WriteFileAtomically(m_Settings.schedules_file, array.dump(2)); !written.has_value())
 			{
-				std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-				out << array.dump(2);
+				LogError(Channel::Main, [&written] { return std::format("Scheduler: failed to save schedules file: {}", written.error()); });
 			}
-			std::filesystem::rename(tmp, target);
-		}
-		catch (const std::filesystem::filesystem_error& ex)
-		{
-			// The atomic rename (or temp-file open) can fail with a filesystem_error
-			// (permission denied, cross-device, missing directory).
-			LogError(Channel::Main, [&ex] { return std::format("Scheduler: failed to save schedules file: {}", ex.what()); });
 		}
 		catch (const nlohmann::json::exception& ex)
 		{

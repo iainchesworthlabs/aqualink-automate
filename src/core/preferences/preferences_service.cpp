@@ -10,6 +10,7 @@
 #include "kernel/preferences_hub.h"
 #include "logging/logging.h"
 #include "preferences/preferences_service.h"
+#include "utility/atomic_file.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -17,6 +18,20 @@ namespace AqualinkAutomate::Preferences
 {
 	namespace
 	{
+		// The next Save() rewrites the whole file, so a file Load() rejected would be
+		// lost for good. Keep a copy the user can repair.
+		void KeepCopyOfDamagedFile(const std::string& preferences_file)
+		{
+			if (const auto copy = Utility::PreserveDamagedFile(preferences_file); copy.has_value())
+			{
+				LogWarning(Channel::Main, [&copy] { return std::format("Kept a copy of the damaged preferences file at {}", copy->string()); });
+			}
+			else
+			{
+				LogError(Channel::Main, [&preferences_file] { return std::format("Could not keep a copy of the damaged preferences file {}", preferences_file); });
+			}
+		}
+
 		bool IsValidWebhookUrl(const std::string& url)
 		{
 			auto parsed = boost::urls::parse_uri(url);
@@ -398,6 +413,7 @@ namespace AqualinkAutomate::Preferences
 			if (!ApplyJson(json, error))
 			{
 				LogWarning(Channel::Main, [&error] { return std::format("Preferences file rejected ({}); using seeded/default values", error); });
+				KeepCopyOfDamagedFile(m_Settings.preferences_file);
 			}
 		}
 		catch (const nlohmann::json::exception& ex)
@@ -405,6 +421,7 @@ namespace AqualinkAutomate::Preferences
 			// nlohmann::json::parse (malformed JSON) and the typed accessors reached
 			// through ApplyJson are the only domain throwers on this path.
 			LogError(Channel::Main, [&ex] { return std::format("Failed to load preferences file: {}", ex.what()); });
+			KeepCopyOfDamagedFile(m_Settings.preferences_file);
 		}
 	}
 
@@ -417,18 +434,10 @@ namespace AqualinkAutomate::Preferences
 
 		try
 		{
-			const std::filesystem::path target(m_Settings.preferences_file);
-			const std::filesystem::path tmp = target.string() + ".tmp";
+			if (const auto written = Utility::WriteFileAtomically(m_Settings.preferences_file, ToJson().dump(2)); !written.has_value())
 			{
-				std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-				out << ToJson().dump(2);
+				LogError(Channel::Main, [&written] { return std::format("Failed to save preferences file: {}", written.error()); });
 			}
-			std::filesystem::rename(tmp, target);
-		}
-		catch (const std::filesystem::filesystem_error& ex)
-		{
-			// std::filesystem::rename fails (target locked, cross-device, missing dir).
-			LogError(Channel::Main, [&ex] { return std::format("Failed to save preferences file: {}", ex.what()); });
 		}
 		catch (const nlohmann::json::exception& ex)
 		{
