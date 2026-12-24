@@ -17,7 +17,8 @@ HTTP/WebSocket API and shows the equipment as a Matter *Aggregator*. The bridge 
 [`@matter/main`](https://www.npmjs.com/package/@matter/main) and `ws`, and it needs
 Node.js. For the versions, see `matter-bridge/package.json`.
 
-Only the Docker image includes and starts the bridge. For other installations, build and
+Only the Docker image includes and starts the bridge. The Home Assistant add-on uses the same
+image, but always sets the bridge to off. For other installations, build and
 start it yourself.
 
 ```
@@ -134,9 +135,11 @@ available only on Linux. On Docker Desktop (macOS or Windows), disable Matter wi
      Then: Home app → **+** → *Set up device* → *Matter-enabled device*.
    - **SmartThings:** app → **+** → *Add device* → *Partner devices / Matter* → scan the
      QR code.
-3. To add a second smart-home system, do step 2 again with a different app. Each system
-   has its own fabric. The "Paired fabrics" number in the **Matter** panel increases by one
-   for each system.
+3. To add a second smart-home system, share the bridge from the first one. The QR code and the
+   manual code operate only for the first pairing. In the first app, open the bridge and select
+   its share or pairing-mode function (Home Assistant: *Share device*). Use the new code in the
+   second app. Each system has its own fabric, and some systems add more than one. The "Paired
+   fabrics" number in the **Matter** panel increases for each fabric.
 4. Switch a pool device in the smart-home app, and make sure that the equipment operates.
    Then change a device at the controller, and make sure that the smart-home app shows the
    change.
