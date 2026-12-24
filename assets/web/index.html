@@ -156,6 +156,13 @@
                         <p class="login-error" x-show="$store.auth.error" x-cloak x-text="$store.auth.error" role="alert"></p>
                     </form>
 
+                    <!-- SINGLE SIGN-ON: a trusted proxy already knows this visitor. -->
+                    <div class="login-sso" x-show="$store.auth.proxySignIn" x-cloak>
+                        <div class="login-divider"><span x-text="$t('auth.or')"></span></div>
+                        <button class="login-sso-submit" type="button" @click="$store.auth.loginWithProxy()"
+                                :disabled="$store.auth.busy" x-text="$t('auth.sign_in_sso')"></button>
+                    </div>
+
                     <!-- KIOSK PIN: quick elevation on a shared wall tablet. -->
                     <div class="login-pin" x-show="$store.auth.kioskEnabled" x-cloak>
                         <div class="login-divider"><span x-text="$t('auth.or_use_pin')"></span></div>
@@ -198,7 +205,7 @@
             </section>
 
             <!-- Change password -->
-            <section class="account-section">
+            <section class="account-section" x-show="!$store.auth.isExternalAccount">
                 <h3 class="account-subhead" x-text="$t('account.change_password')"></h3>
                 <form @submit.prevent="changePassword()">
                     <input class="login-input" type="password" :placeholder="$t('account.new_password_min_placeholder', { min: passwordMin })"
@@ -355,10 +362,14 @@
                                     <div class="admin-row-title">
                                         <span data-i18n-exempt x-text="u.username"></span>
                                         <span class="admin-badge admin-badge-off" x-show="u.disabled" x-cloak x-text="$t('common.disabled')"></span>
+                                        <span class="admin-badge admin-badge-builtin" x-show="u.provider !== 'Local'" x-cloak x-text="$t('admin.single_sign_on')"></span>
                                     </div>
                                     <div class="admin-row-meta">
                                         <template x-for="g in (u.groups || [])" :key="g">
                                             <span class="account-group-chip" data-i18n-exempt x-text="g"></span>
+                                        </template>
+                                        <template x-for="g in (u.provider_groups || [])" :key="'provider:' + g">
+                                            <span class="account-group-chip" data-i18n-exempt :title="$t('admin.provider_group_title')" x-text="g"></span>
                                         </template>
                                         <template x-for="e in (u.direct_entitlements || [])" :key="e">
                                             <span class="account-group-chip ent-chip" data-i18n-exempt x-text="describeEnt(e)"></span>
@@ -368,7 +379,7 @@
                                 </div>
                                 <div class="admin-row-actions">
                                     <button class="admin-mini-btn" @click="openEdit(u)" x-text="$t('common.edit')"></button>
-                                    <button class="admin-mini-btn" @click="openPassword(u)" x-text="$t('admin.password')"></button>
+                                    <button class="admin-mini-btn" x-show="u.provider === 'Local'" @click="openPassword(u)" x-text="$t('admin.password')"></button>
                                     <button class="admin-mini-btn admin-mini-danger" @click="openDelete(u)" x-text="$t('common.delete')"></button>
                                 </div>
 

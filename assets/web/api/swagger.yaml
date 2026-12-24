@@ -271,6 +271,9 @@ paths:
                   kiosk_enabled:
                     type: boolean
                     description: True when kiosk PIN elevation is configured (offer PIN entry on the login screen)
+                  proxy_sign_in:
+                    type: boolean
+                    description: True when POST /api/auth/proxy would accept the identity headers of this request
                   id:
                     type: string
                     description: Stable subject identity ("anonymous" when unauthenticated)
@@ -529,6 +532,37 @@ paths:
         '400': { description: Missing or malformed pin }
         '401': { description: Wrong PIN or kiosk not enabled (one indistinguishable error) }
         '429': { description: Too many attempts; see Retry-After }
+
+  /api/auth/proxy:
+    post:
+      tags:
+        - Authentication
+      summary: Sign in through a trusted reverse proxy
+      description: >
+        Exchange the identity headers added by a trusted reverse proxy
+        (`--auth-proxy-header`, `--auth-proxy-id-header`,
+        `--auth-proxy-groups-header`) for an ordinary session. The first
+        sign-in creates the account. Available only with
+        `--auth-provider-proxy`; the connection must come from an address in
+        `--auth-proxy-trusted-cidr`. No request body.
+      operationId: authProxy
+      security:
+        - {}
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  refresh_token: { type: string }
+                  session_id: { type: string }
+                  token_type: { type: string, example: Bearer }
+        '401': { description: "Not from a trusted proxy, or the user header is missing, repeated or too long (one indistinguishable error)" }
+        '403': { description: The account is disabled or cannot be created }
+        '405': { description: Only POST is supported }
 
   /api/kiosk:
     get:
@@ -847,8 +881,9 @@ paths:
       tags: [Administration]
       summary: List user accounts
       description: >
-        Returns every local account: id, username, group memberships, direct
-        entitlements, disabled flag and token version. Password hashes are
+        Returns every account: id, username, group memberships, the provider
+        the user signs in with (`Local` or `Proxy`) and the groups it gave
+        them, direct entitlements, disabled flag and token version. Password hashes are
         never returned. Requires the `system.admin` entitlement (`403`
         otherwise; `401` when anonymous), like every Administration route.
       operationId: listUsers
@@ -861,6 +896,8 @@ paths:
                 - id: "0f8fad5b-d9cb-469f-a165-70867728950e"
                   username: alice
                   groups: [Administrators]
+                  provider: Local
+                  provider_groups: []
                   direct_entitlements: []
                   disabled: false
                   tokver: 3
@@ -974,6 +1011,7 @@ paths:
         '400': { description: Password fails the policy (minimum 12 characters) }
         '403': { description: A non-admin subject may only set their own password }
         '404': { description: Unknown user }
+        '409': { description: The account signs in through an identity provider and has no password }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/groups:

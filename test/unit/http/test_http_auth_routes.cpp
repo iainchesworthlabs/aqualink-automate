@@ -32,9 +32,12 @@
 #include "http/webroute_auth_login.h"
 #include "http/webroute_auth_logout.h"
 #include "http/webroute_auth_me.h"
+#include "http/webroute_auth_proxy.h"
 #include "http/webroute_auth_refresh.h"
 #include "http/webroute_auth_setup.h"
+#include "http/webroute_user_password.h"
 #include "interfaces/iwebroute.h"
+#include "mocks/mock_trusted_proxy.h"
 #include "utility/offload_pool.h"
 
 using namespace AqualinkAutomate;
@@ -160,11 +163,11 @@ namespace
 		// Drive a request through the COMPLETION-BASED dispatcher, pumping the
 		// io_context until the (possibly deferred) response lands — exactly the
 		// production shape: HttpSessionState -> HTTP_OnRequestDispatch -> DoWrite.
-		HTTP::Response Dispatch(HTTP::Request req)
+		HTTP::Response Dispatch(HTTP::Request req, const std::string& peer = "192.168.1.50")
 		{
 			auto guard = boost::asio::make_work_guard(IoContext);
 
-			HTTP::Routing::HTTP_OnRequestDispatch(std::move(req), "192.168.1.50",
+			HTTP::Routing::HTTP_OnRequestDispatch(std::move(req), peer,
 				[&](HTTP::Message&& msg)
 				{
 					Serialised = std::move(msg);
@@ -416,6 +419,127 @@ BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_SetupPostReturnsWellFormedResponse_Regre
 	BOOST_REQUIRE_MESSAGE(!body.is_discarded(), "setup response body was not well-formed JSON");
 	BOOST_CHECK(!body.value("user_id", "").empty());
 	BOOST_CHECK_EQUAL(body.value("username", ""), "owner");
+}
+
+namespace
+{
+	inline constexpr char PROXY_PEER[] = "10.0.0.5";
+
+	struct ProxyRoutesFixture : AuthRoutesFixture
+	{
+		ProxyRoutesFixture()
+		{
+			Auth::ProxyIdentityConfig identity;
+			identity.GroupMap = { { "pool-admins", "Administrators" } };
+
+			Service->EnableProvider(Auth::SubjectProvider::Proxy);
+
+			HTTP::Routing::Clear();
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthProxy>(*Service, identity));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_UserPassword>(*Users, *Groups, *Sessions, *Audit, Offload, Auth::PasswordHasher::TestParams(), IoContext.get_executor()));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthMe>(
+				std::function<bool()>{},
+				std::function<bool()>{},
+				[identity](const HTTP::Request& req) { return HTTP::CanSignInByProxy(req, identity); }));
+			HTTP::Routing::Add(std::make_unique<TestGatedRoute>());
+
+			HTTP::Routing::SecurityConfig security;
+			security.AuthModeEnabled = true;
+			security.TrustedProxyCidrs = { "10.0.0.5/32" };
+			HTTP::Routing::SetSecurityConfig(std::move(security));
+
+			HTTP::Routing::SetSubjectResolver(Auth::MakeSubjectResolver(Auth::SubjectResolverDeps{
+				.Groups = Groups->SharedRegistry(),
+				.Codec = Codec,
+				.Users = Users }));
+		}
+
+		HTTP::Request ProxyRequest(const std::string& user, const std::vector<std::string>& groups = {})
+		{
+			auto req = MakeRequest(boost::beast::http::verb::post, "/api/auth/proxy");
+			Test::ApplyForwardAuth(req, user, groups);
+			return req;
+		}
+	};
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_ProxySignInOpensASession, ProxyRoutesFixture)
+{
+	const auto resp = Dispatch(ProxyRequest("carol", { "family", " pool-admins" }), PROXY_PEER);
+	BOOST_REQUIRE_EQUAL(resp.result_int(), 200u);
+
+	const auto token = nlohmann::json::parse(resp.body())["access_token"].get<std::string>();
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::get, GATED_ROUTE_URL, {}, token)).result_int(), 200u);
+
+	const auto me = nlohmann::json::parse(Dispatch(MakeRequest(boost::beast::http::verb::get, "/api/auth/me", {}, token)).body());
+	BOOST_CHECK_EQUAL(me["provider"].get<std::string>(), "Proxy");
+	BOOST_CHECK_EQUAL(me["username"].get<std::string>(), "carol");
+
+	// The account has no password, so none can be set, even by an administrator.
+	const auto target = "/api/users/" + Users->FindByUsername("carol")->Id + "/password";
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::put, target, { { "password", "long-enough-password" } }, token)).result_int(), 409u);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_ProxyUnmappedGroupGrantsNothing, ProxyRoutesFixture)
+{
+	// "Administrators" is an app group; only the MAPPED provider name counts.
+	const auto resp = Dispatch(ProxyRequest("carol", { "Administrators" }), PROXY_PEER);
+	BOOST_REQUIRE_EQUAL(resp.result_int(), 200u);
+
+	const auto token = nlohmann::json::parse(resp.body())["access_token"].get<std::string>();
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::get, GATED_ROUTE_URL, {}, token)).result_int(), 403u);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_ProxyHeadersFromAnyoneElseAreIgnored, ProxyRoutesFixture)
+{
+	BOOST_CHECK_EQUAL(Dispatch(ProxyRequest("carol", { "pool-admins" })).result_int(), 401u);
+
+	// Claiming the proxy's address in X-Forwarded-For does not help.
+	auto spoofed = ProxyRequest("carol", { "pool-admins" });
+	spoofed.set("X-Forwarded-For", PROXY_PEER);
+	BOOST_CHECK_EQUAL(Dispatch(spoofed).result_int(), 401u);
+
+	BOOST_CHECK(!Users->FindByUsername("carol").has_value());
+
+	// The headers alone never authenticate an ordinary request, even by the proxy.
+	auto gated = MakeRequest(boost::beast::http::verb::get, GATED_ROUTE_URL);
+	Test::ApplyForwardAuth(gated, "carol", { "pool-admins" });
+	BOOST_CHECK_EQUAL(Dispatch(gated, PROXY_PEER).result_int(), 401u);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_ProxyUnusableIdentityRefused, ProxyRoutesFixture)
+{
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::post, "/api/auth/proxy"), PROXY_PEER).result_int(), 401u);
+	BOOST_CHECK_EQUAL(Dispatch(ProxyRequest("  "), PROXY_PEER).result_int(), 401u);
+	BOOST_CHECK_EQUAL(Dispatch(ProxyRequest(std::string(257, 'a')), PROXY_PEER).result_int(), 401u);
+
+	// Two copies: the proxy did not remove the one the client sent.
+	auto two_users = ProxyRequest("carol");
+	two_users.insert("Remote-User", "mallory");
+	BOOST_CHECK_EQUAL(Dispatch(two_users, PROXY_PEER).result_int(), 401u);
+
+	auto two_group_lists = ProxyRequest("carol", { "family" });
+	two_group_lists.insert("Remote-Groups", "pool-admins");
+	BOOST_CHECK_EQUAL(Dispatch(two_group_lists, PROXY_PEER).result_int(), 401u);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_MeOffersProxySignInOnlyThroughTheProxy, ProxyRoutesFixture)
+{
+	const auto offered = [this](const std::string& peer, bool with_user)
+	{
+		auto req = MakeRequest(boost::beast::http::verb::get, "/api/auth/me");
+
+		if (with_user)
+		{
+			Test::ApplyForwardAuth(req, "carol");
+		}
+
+		return nlohmann::json::parse(Dispatch(req, peer).body())["proxy_sign_in"].get<bool>();
+	};
+
+	BOOST_CHECK(offered(PROXY_PEER, true));
+	BOOST_CHECK(!offered(PROXY_PEER, false));
+	BOOST_CHECK(!offered("192.168.1.50", true));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

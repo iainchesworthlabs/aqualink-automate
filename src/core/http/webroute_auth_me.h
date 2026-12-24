@@ -26,9 +26,12 @@ namespace AqualinkAutomate::HTTP
 		// setup wizard instead of the login form.
 		// kiosk_enabled (optional): true when kiosk PIN elevation is configured,
 		// so the login screen can offer PIN entry alongside the password form.
-		explicit WebRoute_AuthMe(std::function<bool()> setup_required = {}, std::function<bool()> kiosk_enabled = {}) :
+		// proxy_sign_in (optional): true when THIS request could be exchanged for a
+		// session at /api/auth/proxy.
+		explicit WebRoute_AuthMe(std::function<bool()> setup_required = {}, std::function<bool()> kiosk_enabled = {}, std::function<bool(const HTTP::Request&)> proxy_sign_in = {}) :
 			m_SetupRequired(std::move(setup_required)),
-			m_KioskEnabled(std::move(kiosk_enabled))
+			m_KioskEnabled(std::move(kiosk_enabled)),
+			m_ProxySignIn(std::move(proxy_sign_in))
 		{
 		}
 
@@ -39,6 +42,7 @@ namespace AqualinkAutomate::HTTP
 	private:
 		std::function<bool()> m_SetupRequired;
 		std::function<bool()> m_KioskEnabled;
+		std::function<bool(const HTTP::Request&)> m_ProxySignIn;
 	};
 
 }

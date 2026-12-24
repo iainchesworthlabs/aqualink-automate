@@ -122,6 +122,101 @@ namespace AqualinkAutomate::Auth
 		completion(std::move(result));
 	}
 
+	void SessionService::EnableProvider(SubjectProvider provider)
+	{
+		m_EnabledProviders.insert(provider);
+	}
+
+	SessionService::LoginResult SessionService::LoginExternal(const ExternalProfile& profile, std::string peer_ip, std::string user_agent)
+	{
+		const auto provider = profile.Identity.Provider;
+
+		const auto fail = [&](std::string error)
+		{
+			m_Audit.Record(MakeAuthEvent("auth.login", profile.Username, "failure", peer_ip, error, provider));
+
+			LoginResult result;
+			result.Error = std::move(error);
+			return result;
+		};
+
+		if (!m_EnabledProviders.contains(provider))
+		{
+			return fail("Sign-in provider is not enabled");
+		}
+
+		std::string error;
+		const auto user = FindOrCreateExternal(profile, error);
+
+		if (!user.has_value())
+		{
+			return fail(std::move(error));
+		}
+
+		if (user->Disabled)
+		{
+			return fail("Account is disabled");
+		}
+
+		const auto now_unix = NowUnix();
+
+		// Each browser tab opens its own session, so clear out the old ones here.
+		m_Sessions->PruneExpired(now_unix);
+
+		LoginResult result;
+		result.Success = true;
+		result.AccessToken = MintAccessToken(*user, provider);
+		result.RefreshToken = m_Sessions->Create(user->Id, now_unix + m_Config.ExternalSessionTtl.count(), std::move(user_agent), peer_ip, now_unix, result.SessionId, provider);
+
+		m_Audit.Record(MakeAuthEvent("auth.login", user->Id, "success", peer_ip, std::format("session {}", result.SessionId), provider));
+
+		return result;
+	}
+
+	std::optional<UserRecord> SessionService::FindOrCreateExternal(const ExternalProfile& profile, std::string& error)
+	{
+		if (auto existing = m_Users->FindByExternalIdentity(profile.Identity); existing.has_value())
+		{
+			if (existing->ProviderGroups == profile.Groups)
+			{
+				return existing;
+			}
+
+			existing->ProviderGroups = profile.Groups;
+
+			if (!m_Users->Update(*existing, m_Groups->Registry(), error))
+			{
+				return std::nullopt;
+			}
+
+			// D15: tokens issued with the old groups go stale at once.
+			m_Users->BumpTokenVersion(existing->Id);
+
+			return m_Users->FindById(existing->Id);
+		}
+
+		UserRecord user;
+		user.Username = profile.Username;
+		user.External = profile.Identity;
+		user.ProviderGroups = profile.Groups;
+
+		if (m_Users->FindByUsername(user.Username).has_value())
+		{
+			user.Username = std::format("{} ({})", profile.Username, magic_enum::enum_name(profile.Identity.Provider));
+		}
+
+		if (!m_Users->Create(std::move(user), error))
+		{
+			return std::nullopt;
+		}
+
+		const auto created = m_Users->FindByExternalIdentity(profile.Identity);
+
+		m_Audit.Record(MakeAuthEvent("auth.user_created", created->Id, "success", "", "first external sign-in", profile.Identity.Provider));
+
+		return created;
+	}
+
 	SessionService::RefreshResult SessionService::Refresh(const std::string& refresh_token, std::string_view peer_ip)
 	{
 		RefreshResult result;
@@ -150,7 +245,7 @@ namespace AqualinkAutomate::Auth
 		{
 			// The account went away/disabled while the session lived on.
 			m_Sessions->RevokeById(rotation.SessionId);
-			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, "account missing or disabled", rotation.Provider));
+			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, "account missing or disabled, or provider turned off", rotation.Provider));
 
 			result.Error = "Invalid or expired session";
 			return result;
@@ -175,6 +270,11 @@ namespace AqualinkAutomate::Auth
 		case Local:
 		case Oidc:
 		case Proxy:
+			if (!m_EnabledProviders.contains(rotation.Provider))
+			{
+				return std::nullopt;
+			}
+
 			if (const auto user = m_Users->FindById(rotation.UserId); user.has_value() && !user->Disabled)
 			{
 				return MintAccessToken(*user, rotation.Provider);

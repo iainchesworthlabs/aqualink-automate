@@ -69,4 +69,59 @@ BOOST_AUTO_TEST_CASE(Test_OptionsAuth_ZeroTtlRejected)
 	BOOST_CHECK_THROW(std::ignore = processor.Process(vm), Exceptions::OptionParsingFailed);
 }
 
+BOOST_AUTO_TEST_CASE(Test_OptionsAuth_ProxySignIn)
+{
+	Options::Auth::OptionsProcessor processor;
+	auto vm = ParseArgs(processor, {
+		"--auth-mode", "enabled",
+		"--auth-provider-proxy",
+		"--auth-proxy-trusted-cidr", "10.0.0.5/32",
+		"--auth-proxy-trusted-cidr", "fd00::/8",
+		"--auth-proxy-header", "X-authentik-username",
+		"--auth-proxy-id-header", "X-authentik-uid",
+		"--auth-proxy-groups-header", "X-authentik-groups",
+		"--auth-proxy-group-separator", "|",
+		"--auth-proxy-group-map", "cn=pool,ou=groups=Pool Owners",
+		"--auth-proxy-default-group", "Household" });
+
+	const auto settings = processor.Process(vm);
+
+	BOOST_REQUIRE(settings.has_value());
+	BOOST_CHECK(settings->auth_provider_proxy);
+	BOOST_CHECK_EQUAL(settings->proxy_trusted_cidrs.size(), 2u);
+	BOOST_CHECK_EQUAL(settings->proxy_user_header, "X-authentik-username");
+	BOOST_CHECK_EQUAL(settings->proxy_id_header, "X-authentik-uid");
+	BOOST_CHECK_EQUAL(settings->proxy_groups_header, "X-authentik-groups");
+	BOOST_CHECK_EQUAL(settings->proxy_group_separator, '|');
+	BOOST_REQUIRE_EQUAL(settings->proxy_group_map.size(), 1u);
+	BOOST_CHECK_EQUAL(settings->proxy_group_map[0].first, "cn=pool,ou=groups");
+	BOOST_CHECK_EQUAL(settings->proxy_group_map[0].second, "Pool Owners");
+	BOOST_CHECK_EQUAL(settings->proxy_default_group, "Household");
+}
+
+BOOST_AUTO_TEST_CASE(Test_OptionsAuth_UnsafeProxySettingsRejected)
+{
+	const std::vector<std::vector<std::string>> rejected{
+		{ "--auth-provider-proxy", "--auth-mode", "enabled" },                             // No trusted address.
+		{ "--auth-provider-proxy", "--auth-proxy-trusted-cidr", "10.0.0.5/32" },           // Identity system off.
+		{ "--auth-proxy-trusted-cidr", "0.0.0.0/0" },
+		{ "--auth-proxy-trusted-cidr", "::/0" },
+		{ "--auth-proxy-trusted-cidr", "10.0.0.5" },
+		{ "--auth-proxy-header", "" },
+		{ "--auth-proxy-group-separator", "||" },
+		{ "--auth-proxy-group-map", "pool-admins" },
+		{ "--auth-proxy-group-map", "pool-admins=" } };
+
+	for (const auto& args : rejected)
+	{
+		Options::Auth::OptionsProcessor processor;
+		auto vm = ParseArgs(processor, args);
+
+		BOOST_TEST_CONTEXT(args.front() << " " << args.back())
+		{
+			BOOST_CHECK_THROW(std::ignore = processor.Process(vm), Exceptions::OptionParsingFailed);
+		}
+	}
+}
+
 BOOST_AUTO_TEST_SUITE_END()

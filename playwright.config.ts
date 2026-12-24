@@ -238,6 +238,11 @@ export default defineConfig({
         ? [
             '--auth-mode enabled',
             `--auth-state-dir "${AUTH_STATE_DIR}"`,
+            // Lets auth.spec act as a trusted proxy by adding the identity headers
+            // to its own requests; without the headers this changes nothing.
+            '--auth-provider-proxy',
+            '--auth-proxy-trusted-cidr 127.0.0.1/32',
+            '--auth-proxy-group-map pool-admins=Administrators',
             ...(BOOTSTRAP_ADMIN ? [`--bootstrap-admin ${BOOTSTRAP_ADMIN}`] : []),
           ]
         : []),

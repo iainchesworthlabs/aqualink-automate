@@ -412,6 +412,8 @@ BOOST_FIXTURE_TEST_CASE(Test_SessionService_RefreshKeepsProviderAndProviderGroup
 	BOOST_REQUIRE_EQUAL(Auth::SessionStore::Load(Dir / "sessions.json").ForUser(id).size(), 1u);
 	BOOST_CHECK(Auth::SubjectProvider::Proxy == Auth::SessionStore::Load(Dir / "sessions.json").ForUser(id)[0].Provider);
 
+	Service->EnableProvider(Auth::SubjectProvider::Proxy);
+
 	const auto refreshed = Service->Refresh(secret, "ip");
 	BOOST_REQUIRE_MESSAGE(refreshed.Success, refreshed.Error);
 
@@ -430,6 +432,93 @@ BOOST_FIXTURE_TEST_CASE(Test_SessionStore_MissingAndUnknownProvider, TempDirFixt
 	const auto store = Auth::SessionStore::Load(file);
 	BOOST_CHECK(Auth::SubjectProvider::Local == store.ForUser("old")[0].Provider);
 	BOOST_CHECK(Auth::SubjectProvider::Anonymous == store.ForUser("odd")[0].Provider);
+}
+
+namespace
+{
+	Auth::ExternalProfile MakeProfile(const std::string& username, const std::string& id, std::vector<std::string> groups = {})
+	{
+		return { .Identity = { .Provider = Auth::SubjectProvider::Proxy, .Subject = id }, .Username = username, .Groups = std::move(groups) };
+	}
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_SessionService_ExternalSignInNeedsAnEnabledProvider, ServiceFixture)
+{
+	BOOST_CHECK(!Service->LoginExternal(MakeProfile("carol", "ext-1"), "ip", "ua").Success);
+	BOOST_CHECK(!Users->FindByUsername("carol").has_value());
+
+	Service->EnableProvider(Auth::SubjectProvider::Proxy);
+	const auto login = Service->LoginExternal(MakeProfile("carol", "ext-1"), "ip", "ua");
+	BOOST_REQUIRE_MESSAGE(login.Success, login.Error);
+
+	// A restart with the provider turned off: its sessions cannot be renewed.
+	Auth::SessionService restarted(Users, Groups, Sessions, Codec, Offload, *Audit, Auth::SessionService::Config{ .Now = [this]() { return Now; } });
+	BOOST_CHECK(!restarted.Refresh(login.RefreshToken, "ip").Success);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_SessionService_ExternalSignInReplacesProviderGroups, ServiceFixture)
+{
+	Service->EnableProvider(Auth::SubjectProvider::Proxy);
+
+	BOOST_REQUIRE(Service->LoginExternal(MakeProfile("carol", "ext-1", { "Administrators" }), "ip", "ua").Success);
+	auto carol = *Users->FindByUsername("carol");
+	const auto token_version = carol.TokenVersion;
+
+	// Same groups: nothing changes, so other sessions keep their access tokens.
+	BOOST_REQUIRE(Service->LoginExternal(MakeProfile("carol", "ext-1", { "Administrators" }), "ip", "ua").Success);
+	BOOST_CHECK_EQUAL(Users->FindById(carol.Id)->TokenVersion, token_version);
+
+	// A group an administrator gave here stays; the provider's are replaced.
+	std::string error;
+	carol.Groups = { "Everyone" };
+	BOOST_REQUIRE_MESSAGE(Users->Update(carol, Groups->Registry(), error), error);
+
+	BOOST_REQUIRE(Service->LoginExternal(MakeProfile("carol", "ext-1"), "ip", "ua").Success);
+	const auto demoted = *Users->FindById(carol.Id);
+	BOOST_CHECK(demoted.ProviderGroups.empty());
+	BOOST_REQUIRE_EQUAL(demoted.Groups.size(), 1u);
+	BOOST_CHECK_GT(demoted.TokenVersion, token_version);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_SessionService_ExternalSignInNeverTakesOverALocalAccount, ServiceFixture)
+{
+	Service->EnableProvider(Auth::SubjectProvider::Proxy);
+
+	const auto login = Service->LoginExternal(MakeProfile("alice", "alice"), "ip", "ua");
+	BOOST_REQUIRE_MESSAGE(login.Success, login.Error);
+
+	const auto claims = Codec->Verify(login.AccessToken);
+	BOOST_REQUIRE(claims.has_value());
+	BOOST_CHECK_NE(claims->Subject, AliceId);
+	BOOST_CHECK(claims->Entitlements.empty());
+	BOOST_CHECK(Users->FindByUsername("alice (Proxy)").has_value());
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_SessionService_ExternalSignInRefusesADisabledAccount, ServiceFixture)
+{
+	Service->EnableProvider(Auth::SubjectProvider::Proxy);
+	BOOST_REQUIRE(Service->LoginExternal(MakeProfile("carol", "ext-1"), "ip", "ua").Success);
+
+	std::string error;
+	auto carol = *Users->FindByUsername("carol");
+	carol.Disabled = true;
+	BOOST_REQUIRE(Users->Update(carol, Groups->Registry(), error));
+
+	BOOST_CHECK(!Service->LoginExternal(MakeProfile("carol", "ext-1"), "ip", "ua").Success);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_SessionService_ExternalSessionsEndAfterADay, ServiceFixture)
+{
+	Service->EnableProvider(Auth::SubjectProvider::Proxy);
+	const auto login = Service->LoginExternal(MakeProfile("carol", "ext-1"), "ip", "ua");
+	BOOST_REQUIRE(login.Success);
+
+	Now += 25h;
+	BOOST_CHECK(!Service->Refresh(login.RefreshToken, "ip").Success);
+
+	// The next sign-in clears the expired session out of the store.
+	BOOST_REQUIRE(Service->LoginExternal(MakeProfile("carol", "ext-1"), "ip", "ua").Success);
+	BOOST_CHECK_EQUAL(Sessions->ForUser(Users->FindByUsername("carol")->Id).size(), 1u);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

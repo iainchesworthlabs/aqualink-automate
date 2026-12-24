@@ -943,6 +943,8 @@
         'auth.remember_me': 'Recordarme en este dispositivo',
         'auth.sign_in': 'Iniciar sesión',
         'auth.signing_in': 'Iniciando sesión…',
+        'auth.or': 'o',
+        'auth.sign_in_sso': 'Iniciar sesión con inicio de sesión único',
         'auth.or_use_pin': 'o use un PIN',
         'auth.kiosk_pin': 'PIN de quiosco',
         'auth.enter_pin': 'Ingrese el PIN',
@@ -960,6 +962,7 @@
         'auth.error_rate_limited_later': 'Demasiados intentos. Inténtelo de nuevo más tarde.',
         'auth.error_bad_credentials': 'Nombre de usuario o contraseña incorrectos.',
         'auth.error_bad_pin': 'PIN incorrecto.',
+        'auth.error_sso_refused': 'Su cuenta está deshabilitada o no se pudo configurar. Póngase en contacto con un administrador.',
         'auth.error_network': 'Error de red — inténtelo de nuevo.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -1017,6 +1020,8 @@
         'admin.new_user': 'Nuevo usuario',
         'admin.username': 'Nombre de usuario',
         'admin.password': 'Contraseña',
+        'admin.single_sign_on': 'Inicio de sesión único',
+        'admin.provider_group_title': 'Asignado por el proveedor de inicio de sesión',
         'admin.password_min': 'Contraseña (mín. {min})',
         'admin.confirm_password': 'Confirmar contraseña',
         'admin.direct_entitlements': 'Permisos directos',

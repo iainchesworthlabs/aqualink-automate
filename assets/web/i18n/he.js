@@ -942,6 +942,8 @@
         'auth.remember_me': 'זכור אותי במכשיר זה',
         'auth.sign_in': 'התחברות',
         'auth.signing_in': 'מתחבר…',
+        'auth.or': 'או',
+        'auth.sign_in_sso': 'התחברות באמצעות כניסה יחידה',
         'auth.or_use_pin': 'או השתמשו ב-PIN',
         'auth.kiosk_pin': 'PIN לקיוסק',
         'auth.enter_pin': 'הזנת PIN',
@@ -959,6 +961,7 @@
         'auth.error_rate_limited_later': 'יותר מדי ניסיונות. נסו שוב מאוחר יותר.',
         'auth.error_bad_credentials': 'שם משתמש או סיסמה שגויים.',
         'auth.error_bad_pin': 'PIN שגוי.',
+        'auth.error_sso_refused': 'החשבון שלכם מושבת או שלא ניתן היה להגדיר אותו. פנו למנהל המערכת.',
         'auth.error_network': 'שגיאת רשת — נסו שוב.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -1016,6 +1019,8 @@
         'admin.new_user': 'משתמש חדש',
         'admin.username': 'שם משתמש',
         'admin.password': 'סיסמה',
+        'admin.single_sign_on': 'כניסה יחידה',
+        'admin.provider_group_title': 'הוענק על ידי ספק ההתחברות',
         'admin.password_min': 'סיסמה (לפחות {min})',
         'admin.confirm_password': 'אימות סיסמה',
         'admin.direct_entitlements': 'הרשאות ישירות',

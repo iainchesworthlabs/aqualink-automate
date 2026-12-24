@@ -220,6 +220,37 @@ test.describe.serial('UI authentication (identity system)', () => {
     await expectLiveDashboard(page);
   });
 
+  test('a trusted proxy signs the user in, and signing out is respected', async ({ page }) => {
+    await page.setExtraHTTPHeaders({ 'Remote-User': 'proxy-pat', 'Remote-Groups': 'family,pool-admins' });
+
+    // No sign-in card: the proxy vouches for the visitor.
+    await page.goto('/');
+    await expectLiveDashboard(page);
+
+    // The provider holds the password, so there is none to change here.
+    await page.locator('button[title="Account"]').click();
+    const card = page.locator('.account-card');
+    await expect(card.locator('.account-username')).toHaveText('proxy-pat');
+    await expect(card.getByText('Change password')).toBeHidden();
+
+    // Signing out must not sign the user straight back in, even after a reload.
+    await card.getByRole('button', { name: 'Sign out', exact: true }).click();
+    const overlay = page.locator('.login-overlay');
+    await expect(overlay).toBeVisible();
+    await page.reload();
+    await expect(overlay).toBeVisible();
+
+    await overlay.getByRole('button', { name: 'Sign in with single sign-on' }).click();
+    await expectLiveDashboard(page);
+
+    // The administrator's view of the account.
+    await page.locator('button[title="Administration"]').click();
+    const row = page.locator('.admin-row', { hasText: 'proxy-pat' });
+    await expect(row.locator('.admin-badge', { hasText: 'Single sign-on' })).toBeVisible();
+    await expect(row.locator('.account-group-chip', { hasText: 'Administrators' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Password' })).toBeHidden();
+  });
+
   test('password change requires min-12 + confirm and reflects the session cull', async ({ page }) => {
     await page.goto('/');
     await loginViaCard(page, ADMIN_USER, ADMIN_PASS, true);

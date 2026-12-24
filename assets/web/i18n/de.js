@@ -940,6 +940,8 @@
         'auth.remember_me': 'Auf diesem Gerät merken',
         'auth.sign_in': 'Anmelden',
         'auth.signing_in': 'Anmeldung läuft…',
+        'auth.or': 'oder',
+        'auth.sign_in_sso': 'Mit Single Sign-On anmelden',
         'auth.or_use_pin': 'oder PIN verwenden',
         'auth.kiosk_pin': 'Kiosk-PIN',
         'auth.enter_pin': 'PIN eingeben',
@@ -957,6 +959,7 @@
         'auth.error_rate_limited_later': 'Zu viele Versuche. Bitte versuchen Sie es später erneut.',
         'auth.error_bad_credentials': 'Benutzername oder Passwort ist falsch.',
         'auth.error_bad_pin': 'Falsche PIN.',
+        'auth.error_sso_refused': 'Ihr Konto ist deaktiviert oder konnte nicht eingerichtet werden. Wenden Sie sich an einen Administrator.',
         'auth.error_network': 'Netzwerkfehler — bitte versuchen Sie es erneut.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -1014,6 +1017,8 @@
         'admin.new_user': 'Neuer Benutzer',
         'admin.username': 'Benutzername',
         'admin.password': 'Passwort',
+        'admin.single_sign_on': 'Single Sign-On',
+        'admin.provider_group_title': 'Vom Anmeldeanbieter vergeben',
         'admin.password_min': 'Passwort (min. {min})',
         'admin.confirm_password': 'Passwort bestätigen',
         'admin.direct_entitlements': 'Direkte Berechtigungen',

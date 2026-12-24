@@ -334,9 +334,11 @@ SonarCloud gate. No slice merges without covering its part of the full-surface m
 - **Slice 4 — OIDC / OAuth2 / (external) JWT.** In-app OIDC client (discovery, auth-code + PKCE, JWKS
   validation, redirect), validation of external tokens, group-claim → group → entitlement mapping,
   auto-provision, OIDC settings UI.
-- **Slice 5 — Forwarded auth (proxy).** Trusted reverse-proxy forward-auth: header extraction
-  (`Remote-User`/configurable + groups header), trusted-CIDR gate + spoof rejection, header → group →
-  entitlements, XFF-aware rate-limit/audit identity, proxy settings UI.
+- **Slice 5 — Forwarded auth (proxy).** ✅ **Delivered 2026-12-24**, except the proxy settings UI: the
+  settings are startup options, because they decide who is trusted. The browser exchanges the headers for a
+  session at `POST /api/auth/proxy` (`WebRoute_AuthProxy`, `SessionService::LoginExternal`) instead of being
+  resolved on each request, so revocation, refresh and the WebSocket credential work as for a password login.
+  See [SECURITY.md](SECURITY.md#sign-in-through-a-reverse-proxy).
 - **Cross-cutting (folded into the relevant slice):** audit events, TLS-required enforcement for auth
   off-loopback, doc + swagger updates.
 

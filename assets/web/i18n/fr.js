@@ -943,6 +943,8 @@
         'auth.remember_me': 'Mémoriser sur cet appareil',
         'auth.sign_in': 'Se connecter',
         'auth.signing_in': 'Connexion…',
+        'auth.or': 'ou',
+        'auth.sign_in_sso': 'Se connecter avec l’authentification unique',
         'auth.or_use_pin': 'ou utilisez un code PIN',
         'auth.kiosk_pin': 'Code PIN kiosque',
         'auth.enter_pin': 'Saisir le code PIN',
@@ -960,6 +962,7 @@
         'auth.error_rate_limited_later': 'Trop de tentatives. Veuillez réessayer plus tard.',
         'auth.error_bad_credentials': 'Nom d’utilisateur ou mot de passe incorrect.',
         'auth.error_bad_pin': 'Code PIN incorrect.',
+        'auth.error_sso_refused': 'Votre compte est désactivé ou n’a pas pu être configuré. Contactez un administrateur.',
         'auth.error_network': 'Erreur réseau — veuillez réessayer.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -1017,6 +1020,8 @@
         'admin.new_user': 'Nouvel utilisateur',
         'admin.username': 'Nom d’utilisateur',
         'admin.password': 'Mot de passe',
+        'admin.single_sign_on': 'Authentification unique',
+        'admin.provider_group_title': 'Attribué par le fournisseur de connexion',
         'admin.password_min': 'Mot de passe (min {min})',
         'admin.confirm_password': 'Confirmer le mot de passe',
         'admin.direct_entitlements': 'Habilitations directes',
