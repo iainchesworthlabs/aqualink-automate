@@ -12,6 +12,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ### Added
 
+- **An alert history.** With a history database (`--history-db`), each alert is stored with the time it was raised and cleared. The Trends page lists them, and the new `GET /api/alerts` returns the active and recorded alerts. An alert that is still raised after a restart continues its entry. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apialerts).
 - **An alert for a single device that stops replying.** The new `device_lost_comms` alert ("Device not responding") names a chlorinator, heater, chemistry controller, light, or Pentair pump or controller that used to reply on the RS-485 bus and has been silent for more than five minutes. It appears in the web UI, in the webhook and as a Home Assistant problem sensor. It does not raise for addresses that never replied, for equipment that loses power with the filter pump while that pump is off, or when the whole bus is quiet. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#alert-binary-sensors).
 
 ### Fixed

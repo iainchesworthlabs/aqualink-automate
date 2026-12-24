@@ -2390,7 +2390,7 @@
              the canvas (panel labels, axis digits, tick abbreviations, temp
              unit) redraws when they change while the view is open; route
              re-entry covers the picker-in-Settings case. -->
-        <div class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; if (route === 'trends') onShown()">
+        <div class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; $store.alerts.active; if (route === 'trends') onShown()">
             <div class="trends-head">
                 <div class="section-title" style="margin:0" x-text="$t('trends.title')"></div>
                 <div class="trends-ranges" x-show="available">
@@ -2472,6 +2472,21 @@
                         </div>
 
                         <span class="text-muted text-xs" x-show="series.length === 0 && !loading" x-text="$t('trends.no_series')"></span>
+                    </div>
+
+                    <div class="trends-alerts">
+                        <div class="trends-group-label" x-text="$t('trends.alert_history')"></div>
+                        <p class="trends-alerts-empty" x-show="alertEvents.length === 0" x-text="$t('trends.no_alerts')"></p>
+                        <ul class="trends-alerts-list" x-show="alertEvents.length">
+                            <template x-for="e in alertEvents" :key="e.id">
+                                <li class="trends-alert" :class="{ active: e.state === 'raised' }">
+                                    <div class="trends-alert-title" x-text="$store.alerts.label(e.condition)"></div>
+                                    <div class="trends-alert-detail" x-text="$store.alerts.detailText(e.condition, e)"></div>
+                                    <div class="trends-alert-when" x-text="alertWhen(e)"></div>
+                                </li>
+                            </template>
+                        </ul>
+                        <button class="trends-inactive-btn" x-show="alertsHaveMore" @click="loadAlerts(true)" x-text="$t('trends.older_alerts')"></button>
                     </div>
                 </div>
             </template>

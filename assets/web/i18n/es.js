@@ -426,6 +426,12 @@
         'trends.no_series_selected': 'Ninguna serie seleccionada',
         'trends.runtime_in_window': 'funcionamiento en la ventana',
         'trends.min_max_avg': 'mín {min} · máx {max} · prom {avg}',
+        'trends.alert_history': 'Historial de alertas',
+        'trends.no_alerts': 'Aún no se han registrado alertas.',
+        'trends.alert_active': 'Activa desde {time}',
+        'trends.alert_cleared': '{time} · duró {duration}',
+        'trends.alert_unknown_end': '{time} · fin no registrado (la aplicación se detuvo)',
+        'trends.older_alerts': 'Mostrar alertas anteriores',
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------

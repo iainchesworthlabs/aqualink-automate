@@ -266,6 +266,14 @@ async function captureAnonymous(browser) {
       }
     });
 
+    await page.route('**/api/alerts*', (route) => route.fulfill({ json: {
+      active: [], history_enabled: true,
+      events: [
+        { condition: 'salt_low', state: 'cleared', raised_ts: now - 2 * DAY, cleared_ts: now - DAY, detail: '', params: { salt_ppm: 2550, threshold_ppm: 2600 } },
+        { condition: 'service_mode', state: 'cleared', raised_ts: now - 6 * DAY, cleared_ts: now - 6 * DAY + 2700, detail: '', params: { mode: 'Service' } },
+      ],
+    } }));
+
     // Schedules that read like a real pool day, addressed at real buttons.
     const buttons = (await (await ctx.request.get(`${base}/api/equipment/buttons`)).json()).buttons ?? [];
     const target = (re, fallback) => (buttons.find((b) => re.test(b.label ?? ''))?.label) ?? fallback;

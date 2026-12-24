@@ -2366,6 +2366,28 @@ main input[type="range"] { accent-color: var(--accent); }
 }
 .trends-inactive-btn:hover { color: var(--text); }
 
+/* Alert history list. */
+.trends-alerts {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 24px; box-shadow: var(--shadow-md); padding: 24px 26px;
+}
+.trends-alerts-empty { margin: 0; color: var(--text-faint); font: 500 13px/1.4 var(--font-ui); }
+.trends-alerts-list { list-style: none; margin: 0; padding: 0; }
+.trends-alert {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 3px;
+    padding: 12px 0; border-top: 1px solid var(--border);
+}
+.trends-alert:first-child { border-top: none; padding-top: 0; }
+.trends-alert-title { font: 600 14px/1.3 var(--font-ui); color: var(--text); }
+.trends-alert.active .trends-alert-title { color: var(--bad); }
+.trends-alert-detail { grid-column: 1; font: 500 12.5px/1.4 var(--font-ui); color: var(--text-dim); overflow-wrap: anywhere; }
+.trends-alert-when { grid-column: 2; grid-row: 1 / span 2; text-align: end; font: 500 12.5px/1.4 var(--font-ui); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.trends-alerts .trends-inactive-btn { margin-top: 14px; }
+@media (max-width: 720px) {
+    .trends-alert { grid-template-columns: minmax(0, 1fr); }
+    .trends-alert-when { grid-column: 1; grid-row: auto; text-align: start; }
+}
+
 /* History-disabled / 503 empty state — matches the Schedules empty card. */
 .trends-empty-card {
     background: var(--surface-1); border: 1px solid var(--border);

@@ -78,6 +78,7 @@ target_sources(
 	formatters/units_electric_potential_formatter.cpp 
 	formatters/url_segments_encoded_view_formatter.cpp 
 	http/capture_directory.cpp
+	http/webroute_alerts.cpp
 	http/webroute_apikey.cpp
 	http/webroute_apikeys.cpp
 	http/webroute_auth_check.cpp

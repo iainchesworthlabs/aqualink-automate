@@ -56,6 +56,46 @@ test('Trends temperatures follow the Fahrenheit display-units preference', async
   }
 });
 
+test('Trends lists the recorded alerts and loads older ones', async ({ page }) => {
+  const now = Math.floor(Date.now() / 1000);
+  await page.route('**/api/history/series*', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/alerts*', async (route) => {
+    const older = new URL(route.request().url()).searchParams.has('before');
+    // A full first page (20 rows) makes the view offer the older ones.
+    const first = [
+      { condition: 'device_lost_comms', state: 'raised', raised_ts: now - 60, cleared_ts: null, detail: '',
+        params: { devices: [{ kind: 'chlorinator', id: '0x50' }] } },
+      { condition: 'service_mode', state: 'unknown', raised_ts: now - 90, cleared_ts: null, detail: '', params: { mode: 'Service' } },
+      ...Array.from({ length: 18 }, (_, i) => ({
+        condition: 'salt_low', state: 'cleared', raised_ts: now - 10_000 * (i + 1), cleared_ts: now - 10_000 * (i + 1) + 7500,
+        detail: '', params: { salt_ppm: 2400, threshold_ppm: 2600 },
+      })),
+    ];
+    const last = first.at(-1);
+    await route.fulfill({ json: {
+      active: [], history_enabled: true,
+      events: older ? [last, { ...last, condition: 'serial_comms_loss', raised_ts: now - 900_000, cleared_ts: now - 899_000, params: { timeout_seconds: 60 } }] : first,
+    } });
+  });
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Trends' }).click();
+
+  const rows = page.locator('.trends-alert');
+  await expect(rows).toHaveCount(20);
+  await expect(rows.nth(0)).toContainText('Device not responding');
+  await expect(rows.nth(0)).toContainText('No reply from: Chlorinator (0x50)');
+  await expect(rows.nth(0)).toContainText('Active since');
+  await expect(rows.nth(1)).toContainText('end not recorded');
+  await expect(rows.nth(2)).toContainText('lasted 2h 5m');
+
+  // The page boundary repeats a row; it must be listed once.
+  await page.getByRole('button', { name: 'Show older alerts' }).click();
+  await expect(rows).toHaveCount(21);
+  await expect(rows.last()).toContainText('Serial comms lost');
+  await expect(page.getByRole('button', { name: 'Show older alerts' })).toBeHidden();
+});
+
 test('Trends lists series and renders the chart when history is on', async ({ page }) => {
   test.skip(!HISTORY_ENABLED, 'history is disabled in this run');
 

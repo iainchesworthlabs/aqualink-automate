@@ -425,6 +425,12 @@
         'trends.no_series_selected': '系列が未選択',
         'trends.runtime_in_window': '期間内の稼働時間',
         'trends.min_max_avg': '最小 {min} · 最大 {max} · 平均 {avg}',
+        'trends.alert_history': 'アラート履歴',
+        'trends.no_alerts': '記録されたアラートはまだありません。',
+        'trends.alert_active': '{time} から継続中',
+        'trends.alert_cleared': '{time} · 継続時間 {duration}',
+        'trends.alert_unknown_end': '{time} · 終了は未記録（アプリが停止）',
+        'trends.older_alerts': '以前のアラートを表示',
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------

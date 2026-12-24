@@ -120,6 +120,7 @@
 
 // Core — history (time-series persistence)
 #include "history/history_service.h"
+#include "http/webroute_alerts.h"
 #include "http/webroute_history.h"
 
 // Core — preferences (user/admin settings)
@@ -1087,6 +1088,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Health>());
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_HealthDetailed>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_History>(history_service));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Alerts>(hub_locator, history_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Metrics>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Preferences>(preferences_service, user_preferences_store));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Schedule>(scheduler_service, data_hub));
@@ -1205,6 +1207,15 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		{
 			equipment_hub->PublishAlertTransition(transition.condition, transition.raised, transition.ts, transition.detail, transition.params);
 		});
+
+		// History sink: only when a history database is configured.
+		if (history_service)
+		{
+			alert_monitor.AddSink([history_service](const Alerting::AlertTransition& transition)
+			{
+				history_service->RecordAlert(transition.condition, transition.raised, transition.ts, transition.detail, transition.params);
+			});
+		}
 
 		// Webhook sink (always added; a no-op while the preference URL is empty).
 		alert_monitor.AddSink([&webhook_sink](const Alerting::AlertTransition& transition)

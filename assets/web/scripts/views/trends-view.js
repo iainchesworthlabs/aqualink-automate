@@ -109,6 +109,19 @@ function _fmt(key, unit, v) {
     return n(v, { maximumFractionDigits: 1 });
 }
 
+// Alerts fetched per page of the alert history list.
+const ALERTS_PAGE_SIZE = 20;
+
+function _duration(seconds) {
+    const t = window.AquaI18n.t;
+    if (seconds < 60) return t('time.abbr_seconds', { n: Math.max(0, seconds) });
+    const minutes = Math.floor(seconds / 60);
+    if (minutes < 60) return t('time.minutes', { m: minutes });
+    const hours = Math.floor(minutes / 60);
+    if (hours < 24) return t('time.hours_minutes', { h: hours, m: minutes % 60 });
+    return t('time.days_hours', { d: Math.floor(hours / 24), h: hours % 24 });
+}
+
 function _cssVar(name, fallback) {
     const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return v || fallback;
@@ -137,6 +150,8 @@ function trendsView() {
         get ranges() {
             return TREND_RANGES.map((r) => ({ ...r, label: window.AquaI18n.t(r.unitKey, { n: r.n }) }));
         },
+        alertEvents: [],     // recorded alerts, newest first
+        alertsHaveMore: false,
         _loaded: false,
         _model: [],          // full model incl. hidden/inactive
 
@@ -225,6 +240,7 @@ function trendsView() {
         // serial N+1), then rebuild the visible model and redraw.
         async refresh() {
             if (!this.available) return;
+            this.loadAlerts();
             const to = Math.floor(Date.now() / 1000);
             const from = to - this.rangeSeconds;
             _trends.from = from; _trends.to = to;
@@ -261,6 +277,36 @@ function trendsView() {
             this.bindCanvas();
             this.draw();
             this.buildStats();
+        },
+
+        // --- alert history ------------------------------------------------
+
+        // Fetch the newest alerts, or with `older` the page after the last one shown.
+        async loadAlerts(older = false) {
+            const last = older ? this.alertEvents[this.alertEvents.length - 1] : null;
+            try {
+                // `before` is exclusive, so ask for one second later: two alerts can be
+                // raised in the same second. Repeats are dropped below.
+                const query = `limit=${ALERTS_PAGE_SIZE}` + (last ? `&before=${last.raised_ts + 1}` : '');
+                const resp = await fetch(`/api/alerts?${query}`);
+                if (!resp.ok) return;
+                const page = ((await resp.json()).events || [])
+                    .map((e) => ({ ...e, id: `${e.raised_ts}:${e.condition}` }));
+                const known = new Set(last ? this.alertEvents.map((e) => e.id) : []);
+                const added = page.filter((e) => !known.has(e.id));
+                this.alertEvents = last ? [...this.alertEvents, ...added] : added;
+                this.alertsHaveMore = page.length === ALERTS_PAGE_SIZE && added.length > 0;
+            } catch (_) { /* the list keeps what it had */ }
+        },
+
+        alertWhen(event) {
+            const t = window.AquaI18n.t;
+            const time = window.AquaI18n.formatDateTime(event.raised_ts * 1000);
+            if (event.state === 'raised') return t('trends.alert_active', { time });
+            if (event.state === 'cleared') {
+                return t('trends.alert_cleared', { time, duration: _duration(event.cleared_ts - event.raised_ts) });
+            }
+            return t('trends.alert_unknown_end', { time });
         },
 
         // --- interaction --------------------------------------------------

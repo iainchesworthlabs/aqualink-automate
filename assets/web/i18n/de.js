@@ -426,6 +426,12 @@
         'trends.no_series_selected': 'Keine Datenreihe ausgewählt',
         'trends.runtime_in_window': 'Laufzeit im Zeitfenster',
         'trends.min_max_avg': 'Min. {min} · Max. {max} · Ø {avg}',
+        'trends.alert_history': 'Verlauf der Warnungen',
+        'trends.no_alerts': 'Noch keine Warnungen aufgezeichnet.',
+        'trends.alert_active': 'Aktiv seit {time}',
+        'trends.alert_cleared': '{time} · Dauer {duration}',
+        'trends.alert_unknown_end': '{time} · Ende nicht aufgezeichnet (App wurde beendet)',
+        'trends.older_alerts': 'Ältere Warnungen anzeigen',
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------

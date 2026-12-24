@@ -1,4 +1,6 @@
+#include <charconv>
 #include <format>
+#include <system_error>
 
 #include <boost/url.hpp>
 
@@ -26,6 +28,24 @@ namespace AqualinkAutomate::HTTP
         }
 
         return std::unexpected(false);
+    }
+
+    std::optional<std::int64_t> ParseQueryInt64(const Request& req, const std::string& query_parameter)
+    {
+        const auto value = ParseQueryString(req, query_parameter);
+        if (!value.has_value())
+        {
+            return std::nullopt;
+        }
+
+        const std::string& text = value.value();
+        std::int64_t result = 0;
+        const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), result);
+        if (ec != std::errc{} || ptr != text.data() + text.size())
+        {
+            return std::nullopt;
+        }
+        return result;
     }
 
 }

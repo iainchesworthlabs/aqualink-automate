@@ -1049,6 +1049,70 @@ paths:
         '405':
           description: Method not allowed (use GET).
 
+  /api/alerts:
+    get:
+      tags:
+        - History
+      summary: List active and recorded alerts
+      description: >
+        Returns the alerts that are raised now and, when a history database is
+        configured (`--history-db`), the recorded alerts, newest first. Without a
+        history database `history_enabled` is false and `events` is empty.
+        One event covers the whole life of an alert. Its `detail` and `params` are
+        those of the latest `raised` transition; see the `AlertTransition` payload.
+      operationId: getAlerts
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+          description: Maximum number of events returned.
+        - name: before
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+          description: Return only the events raised before this time, unix seconds. Use it to read older pages.
+      responses:
+        '200':
+          description: Active alerts and recorded events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active, history_enabled, events]
+                properties:
+                  active:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        condition: { type: string, example: salt_low }
+                        ts: { type: integer, format: int64, description: When it was raised, unix seconds }
+                        detail: { type: string }
+                        params: { type: object }
+                  history_enabled: { type: boolean }
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        condition: { type: string, example: salt_low }
+                        state:
+                          type: string
+                          enum: [raised, cleared, unknown]
+                          description: >
+                            `unknown` means that the application stopped while the alert was
+                            raised and did not raise it again after the restart, so its end
+                            was not recorded.
+                        raised_ts: { type: integer, format: int64 }
+                        cleared_ts: { type: integer, format: int64, nullable: true }
+                        detail: { type: string }
+                        params: { type: object }
+        '405':
+          description: Method not allowed (use GET).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/history/series:
     get:
       tags:

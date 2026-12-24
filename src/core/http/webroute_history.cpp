@@ -1,8 +1,6 @@
 #include <algorithm>
-#include <charconv>
 #include <chrono>
 #include <cstdint>
-#include <optional>
 #include <source_location>
 #include <string>
 
@@ -23,23 +21,6 @@ namespace AqualinkAutomate::HTTP
 	{
 		constexpr int DEFAULT_MAX_POINTS = 500;
 		constexpr int MAX_MAX_POINTS = 2000;
-
-		std::optional<std::int64_t> ParseInt64Query(const HTTP::Request& req, const std::string& name)
-		{
-			auto value = HTTP::ParseQueryString(req, name);
-			if (!value.has_value())
-			{
-				return std::nullopt;
-			}
-			const std::string& text = value.value();
-			std::int64_t out = 0;
-			const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), out);
-			if (ec != std::errc{} || ptr != text.data() + text.size())
-			{
-				return std::nullopt;
-			}
-			return out;
-		}
 
 		HTTP::Response JsonResponse(const HTTP::Request& req, const nlohmann::json& body)
 		{
@@ -98,15 +79,15 @@ namespace AqualinkAutomate::HTTP
 		// from/to default to a wide range so a bare key request still returns data.
 		const std::int64_t now = std::chrono::duration_cast<std::chrono::seconds>(
 			std::chrono::system_clock::now().time_since_epoch()).count();
-		const std::int64_t from = ParseInt64Query(req, "from").value_or(0);
-		const std::int64_t to = ParseInt64Query(req, "to").value_or(now);
+		const std::int64_t from = HTTP::ParseQueryInt64(req, "from").value_or(0);
+		const std::int64_t to = HTTP::ParseQueryInt64(req, "to").value_or(now);
 
 		if (to < from)
 		{
 			return HTTP::Responses::Response_400(req);
 		}
 
-		auto max_points = static_cast<int>(ParseInt64Query(req, "max_points").value_or(DEFAULT_MAX_POINTS));
+		auto max_points = static_cast<int>(HTTP::ParseQueryInt64(req, "max_points").value_or(DEFAULT_MAX_POINTS));
 		max_points = std::clamp(max_points, 1, MAX_MAX_POINTS);
 
 		nlohmann::json points = nlohmann::json::array();

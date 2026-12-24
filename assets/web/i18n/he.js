@@ -425,6 +425,12 @@
         'trends.no_series_selected': 'לא נבחרה סדרה',
         'trends.runtime_in_window': 'זמן פעולה בחלון',
         'trends.min_max_avg': 'מינ׳ {min} · מקס׳ {max} · ממוצע {avg}',
+        'trends.alert_history': 'היסטוריית התראות',
+        'trends.no_alerts': 'עדיין לא נרשמו התראות.',
+        'trends.alert_active': 'פעילה מאז {time}',
+        'trends.alert_cleared': '{time} · נמשכה {duration}',
+        'trends.alert_unknown_end': '{time} · הסיום לא נרשם (היישום נעצר)',
+        'trends.older_alerts': 'הצגת התראות ישנות יותר',
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------
