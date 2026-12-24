@@ -85,6 +85,22 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_DeviceTypes_CaseInsensitive)
 	BOOST_CHECK(devices[0].first == Devices::JandyEmulatedDeviceTypes::IAQ);
 }
 
+// The add-on's auto_with_iaq setting: IAQ is not in the default set, but it can be added.
+BOOST_AUTO_TEST_CASE(Test_Jandy_DefaultsPlusIAQ)
+{
+	auto result = RunFullPipeline({ "program", "--jandy-device-type", "onetouch", "iaq", "serialadapter" });
+	BOOST_REQUIRE(result.has_value());
+
+	auto jandy = result.value().Get<Jandy::Options::JandySettings>();
+	BOOST_REQUIRE(jandy.has_value());
+
+	const auto& devices = jandy.value().get().emulated_devices;
+	BOOST_REQUIRE_EQUAL(devices.size(), 3);
+	BOOST_CHECK_EQUAL(devices[0].second.Id()(), 0x41);
+	BOOST_CHECK_EQUAL(devices[1].second.Id()(), 0xA1);
+	BOOST_CHECK_EQUAL(devices[2].second.Id()(), 0x48);
+}
+
 BOOST_AUTO_TEST_CASE(Test_Jandy_ThreeDeviceTypes)
 {
 	auto result = RunFullPipeline({ "program", "--jandy-device-type", "iaq", "onetouch", "serialadapter" });

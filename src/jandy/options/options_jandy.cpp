@@ -200,12 +200,16 @@ namespace AqualinkAutomate::Jandy::Options
 		if (!OPTION_EMULATEDDEVICETYPE->IsPresent(vm))
 		{
 			// No explicit device types specified — use default set.
-			// OneTouch for menu scraping, IAQ for status data, SerialAdapter for commands.
+			// OneTouch for menu scraping, SerialAdapter for commands.
+			//
+			// IAQ is not in the default set.  An iAqualink uses two addresses, 0x30+n and
+			// 0xA0+n.  In the recordings, the controller probed the second one only after it
+			// started an exchange with the first.  IAQ emulation answers at one address only
+			// (0xA1 by default), so it got no data, and it can prolong a false contact at 0x31.
 			using enum JandyEmulatedDeviceTypes;
 			static const std::vector DEFAULT_DEVICE_TYPES
 			{
 				OneTouch,
-				IAQ,
 				SerialAdapter
 			};
 
@@ -214,7 +218,7 @@ namespace AqualinkAutomate::Jandy::Options
 				settings.emulated_devices.emplace_back(type, DefaultDeviceId(type));
 			}
 
-			LogInfo(Channel::Options, "No emulated device types specified; using defaults: OneTouch, IAQ, SerialAdapter");
+			LogInfo(Channel::Options, "No emulated device types specified; using defaults: OneTouch, SerialAdapter");
 		}
 		else
 		{

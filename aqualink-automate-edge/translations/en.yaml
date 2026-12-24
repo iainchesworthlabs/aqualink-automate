@@ -166,9 +166,9 @@ configuration:
     name: Jandy device type (advanced)
     description: >-
       The device that the app emulates on the RS-485 bus. We recommend "auto" (the
-      default). It emulates OneTouch, IAQ, and Serial Adapter, which is correct for
-      most panels. Select one type (example: "onetouch") only if the app must
-      emulate only that device.
+      default). It emulates OneTouch and Serial Adapter, which is correct for most
+      panels. "auto_with_iaq" also emulates an iAqualink (IAQ). Select one type
+      (example: "onetouch") only if the app must emulate only that device.
   jandy_device_id:
     name: Jandy device ID (advanced)
     description: >-

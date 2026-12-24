@@ -207,13 +207,13 @@ schema:
   # Advanced (defaults suit most installs).
   pool_configuration: list(auto|pool-only|spa-only|combo|dual)
   # `auto` (default) emulates the app's full default device set — OneTouch (menu
-  # scraping) + IAQ (status) + SerialAdapter (commands) — by omitting --jandy-device-type
-  # entirely. Pick a single type to restrict emulation to just that device (e.g.
-  # `onetouch`). run.sh maps `auto` to "no flag".
-  jandy_device_type: list(auto|onetouch|iaq|pda|rs_keypad|serialadapter)
+  # scraping) + SerialAdapter (commands) — by omitting --jandy-device-type entirely.
+  # `auto_with_iaq` adds an iAqualink (IAQ) to that set. Pick a single type to restrict
+  # emulation to just that device (e.g. `onetouch`). run.sh maps `auto` to "no flag".
+  jandy_device_type: list(auto|auto_with_iaq|onetouch|iaq|pda|rs_keypad|serialadapter)
   # Optional bus-address override for a single chosen type. Leave blank to use that
   # type's default instance (OneTouch -> 0x41, IAQ -> 0xA1, ...). Ignored when
-  # jandy_device_type is `auto`.
+  # jandy_device_type is `auto` or `auto_with_iaq`.
   jandy_device_id: str?
   # Off by default. Turning this on installs the bundled Home Assistant companion
   # blueprints (see docs/homeassistant-companion.md) directly into Home Assistant's

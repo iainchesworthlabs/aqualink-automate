@@ -76,11 +76,13 @@ esac
 # ── Equipment / Jandy (advanced) ───────────────────────────────────────────────
 args+=("--pool-configuration" "$(bashio::config 'pool_configuration')")
 # jandy_device_type=auto (default): omit --jandy-device-type so the app stands up its
-# full default emulation set (OneTouch + IAQ + SerialAdapter). A specific type restricts
-# emulation to that one device; jandy_device_id optionally overrides its bus address
-# (blank = the type's default, e.g. OneTouch -> 0x41).
+# full default emulation set (OneTouch + SerialAdapter). auto_with_iaq adds IAQ to that
+# set. A specific type restricts emulation to that one device; jandy_device_id optionally
+# overrides its bus address (blank = the type's default, e.g. OneTouch -> 0x41).
 jandy_device_type="$(bashio::config 'jandy_device_type')"
-if [ "${jandy_device_type}" != "auto" ]; then
+if [ "${jandy_device_type}" = "auto_with_iaq" ]; then
+    args+=("--jandy-device-type" "onetouch" "iaq" "serialadapter")
+elif [ "${jandy_device_type}" != "auto" ]; then
     args+=("--jandy-device-type" "${jandy_device_type}")
     if bashio::config.has_value 'jandy_device_id'; then
         args+=("--jandy-device-id" "$(bashio::config 'jandy_device_id')")
