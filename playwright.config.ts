@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -113,6 +113,12 @@ const MQTT_PORT = Number(process.env.AQUALINK_MQTT_PORT ?? 11883);
 const EQUIPMENT_CACHE = process.env.AQUALINK_EQUIPMENT_CACHE;
 const PREFERENCES_FILE = process.env.AQUALINK_PREFERENCES_FILE;
 
+// Setup mode: when AQUALINK_SETUP=enabled, boot without a replay and with a serial port
+// that does not exist, as on a new installation. The port comes from a configuration
+// file, because the setup screen cannot change what the command line sets. Runs ONLY
+// setup.spec.ts.
+const SETUP_MODE = process.env.AQUALINK_SETUP === 'enabled';
+
 // The app reads the settings that it saved itself at each start. Give it a file of its
 // own, so that a run never picks up the settings of the person who runs the tests.
 const SETTINGS_FILE = process.env.AQUALINK_SETTINGS_FILE ?? join(mkdtempSync(join(tmpdir(), 'aqualink-settings-')), 'settings.conf');
@@ -136,6 +142,12 @@ if (!existsSync(APP_EXE)) {
       `  cmake --preset wt && cmake --build --preset wt --target aqualink-automate\n` +
       `or set AQUALINK_EXE to the binary path.`,
   );
+}
+
+function setupConfigFile(): string {
+  const file = join(mkdtempSync(join(tmpdir(), 'aqualink-setup-')), 'app.conf');
+  writeFileSync(file, 'serial-port = /dev/aqualink-e2e-no-such-port\n');
+  return file;
 }
 
 // The loopback MQTT broker Playwright starts alongside the app in MQTT mode.
@@ -169,8 +181,8 @@ export default defineConfig({
   // auth.spec's wizard assertion — which is why CI drives one spec per step.
   testMatch: AUTH_MODE
     ? ['**/auth.spec.ts', '**/admin.spec.ts', '**/guest.spec.ts']
-    : (HISTORY_DB ? ['**/trends.spec.ts'] : (SCHEDULES_FILE ? ['**/schedules.spec.ts'] : (MQTT_MODE ? ['**/mqtt.spec.ts'] : undefined))),
-  testIgnore: (AUTH_MODE || HISTORY_DB || SCHEDULES_FILE || MQTT_MODE) ? undefined : ['**/auth.spec.ts', '**/admin.spec.ts', '**/guest.spec.ts', '**/mqtt.spec.ts'],
+    : (HISTORY_DB ? ['**/trends.spec.ts'] : (SCHEDULES_FILE ? ['**/schedules.spec.ts'] : (MQTT_MODE ? ['**/mqtt.spec.ts'] : (SETUP_MODE ? ['**/setup.spec.ts'] : undefined)))),
+  testIgnore: (AUTH_MODE || HISTORY_DB || SCHEDULES_FILE || MQTT_MODE || SETUP_MODE) ? undefined : ['**/auth.spec.ts', '**/admin.spec.ts', '**/guest.spec.ts', '**/mqtt.spec.ts', '**/setup.spec.ts'],
   // Replay is deterministic but the UI is global mutable state behind one backend;
   // run serially so command-button tests don't race each other's optimistic updates.
   fullyParallel: false,
@@ -205,8 +217,7 @@ export default defineConfig({
     {
     command: [
       `"${APP_EXE}"`,
-      '--dev-mode',
-      `--replay-filename "${REPLAY_FIXTURE}"`,
+      ...(SETUP_MODE ? [`--config "${setupConfigFile()}"`] : ['--dev-mode', `--replay-filename "${REPLAY_FIXTURE}"`]),
       // TLS mode serves HTTPS only (self-signed cert auto-provisioned); the plain
       // default serves HTTP only. --disable-http conflicts with --http-port and
       // --disable-https conflicts with --https-port, so each mode passes exactly
@@ -218,9 +229,11 @@ export default defineConfig({
       ...(OPEN_BIND === 'ack' ? ['--insecure-no-auth'] : []),
       `--doc-root "${DOC_ROOT}"`,
       `--settings-file "${SETTINGS_FILE}"`,
-      '--jandy-disable-emulation',
-      '--profiler tracy',
-      ...LOG_CHANNELS.map((ch) => `--loglevel-${ch} info`),
+      ...(SETUP_MODE ? [] : [
+        '--jandy-disable-emulation',
+        '--profiler tracy',
+        ...LOG_CHANNELS.map((ch) => `--loglevel-${ch} info`),
+      ]),
       ...(AUTH_MODE
         ? [
             '--auth-mode enabled',

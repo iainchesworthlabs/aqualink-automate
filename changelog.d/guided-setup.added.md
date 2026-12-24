@@ -1,0 +1,1 @@
+**Guided setup in the web UI.** On a new installation the web UI helps you to select the serial port or network adapter, tests the connection without sending to the controller, and sets up control, MQTT, history and schedules. The settings apply after a restart. See [docs/usage-and-api.md](docs/usage-and-api.md#quickstart-first-run).

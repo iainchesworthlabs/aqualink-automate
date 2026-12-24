@@ -79,6 +79,7 @@ Concurrency is keyed on the PR head branch (or the ref for branch pushes) with `
 | identity — guest mode + kiosk PIN | `AQUALINK_AUTH_MODE=enabled`, `npx playwright test e2e/guest.spec.ts` | anonymous guest browsing, affordance gating, kiosk PIN |
 | history enabled | `AQUALINK_HISTORY_DB` | recorded series + chart |
 | scheduler enabled | `AQUALINK_SCHEDULES_FILE` | schedule CRUD |
+| guided setup | `AQUALINK_SETUP=enabled` | start without a serial port, connection test, saved setup |
 
 The remaining modes (TLS, bootstrap admin, open bind, MQTT, and the persistence modes) run in `automated-codescanning.yml`'s coverage sweep, which is a superset of this table — see [automated-codescanning.yml](#automated-codescanningyml).
 

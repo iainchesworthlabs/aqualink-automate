@@ -241,12 +241,13 @@ jobs:
           # GitHub-hosted ubuntu-latest runner working too).
           npx playwright install --with-deps chromium || npx playwright install chromium
 
-      # The four runs mirror the modes encoded in playwright.config.ts. Each boots
+      # The runs mirror the modes encoded in playwright.config.ts. Each boots
       # the downloaded binary against the replay fixture; env selects the mode.
       #   * default        -> every spec except auth (history/scheduler "disabled" paths)
       #   * AUTH_TOKEN      -> only auth.spec.ts      (token-gated WS auth)
       #   * HISTORY_DB      -> only trends.spec.ts    (recorded series + chart)
       #   * SCHEDULES_FILE  -> only schedules.spec.ts (schedule CRUD)
+      #   * SETUP           -> only setup.spec.ts     (start without a serial port)
       - name: E2E — default (unauthenticated)
         shell: bash
         run: npx playwright test
@@ -292,6 +293,13 @@ jobs:
         env:
           AQUALINK_EXE: ${{ github.workspace }}/installtree/bin/aqualink-automate
           AQUALINK_SCHEDULES_FILE: ${{ runner.temp }}/e2e-schedules.json
+
+      - name: E2E — guided setup
+        shell: bash
+        run: npx playwright test
+        env:
+          AQUALINK_EXE: ${{ github.workspace }}/installtree/bin/aqualink-automate
+          AQUALINK_SETUP: enabled
 
       - name: Upload Playwright report
         if: ${{ !cancelled() }}

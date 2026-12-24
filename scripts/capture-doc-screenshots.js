@@ -20,6 +20,8 @@
  *                                  canonical names from trends-view.js
  *   - auth screens              <- --auth-mode enabled against a fresh,
  *                                  throw-away state dir
+ *   - setup                     <- no replay: a serial port that does not
+ *                                  exist, and a local TCP server as the panel
  *
  * Usage (from the repo root, Node >= 20 with dev deps installed):
  *
@@ -33,11 +35,12 @@
  *
  * Shots: hero, mobile (phone + tablet dashboard), trends, schedules,
  * settings, about (language card, licence/copyright rows, licences card), rtl,
- * auth (wizard + admin + account menu + login).
+ * auth (wizard + admin + account menu + login), setup (connection test).
  */
 const { chromium } = require('@playwright/test');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -73,16 +76,21 @@ const LOG_CHANNELS = [
 
 function startApp(port, fixture, extraArgs, logName) {
   const log = fs.createWriteStream(path.join(SCRATCH, logName));
-  const child = spawn(EXE, [
+  // Without a fixture: a new installation, which has no connection to a panel.
+  const source = fixture ? [
     '--dev-mode',
     '--replay-filename', path.join(FIXTURES, fixture),
+    '--jandy-disable-emulation',
+    '--profiler', 'tracy',
+    ...LOG_CHANNELS.flatMap((ch) => [`--loglevel-${ch}`, 'info']),
+  ] : [];
+  const child = spawn(EXE, [
+    ...source,
     '--http-port', String(port),
     '--address', '127.0.0.1',
     '--disable-https',
     '--doc-root', DOC_ROOT,
-    '--jandy-disable-emulation',
-    '--profiler', 'tracy',
-    ...LOG_CHANNELS.flatMap((ch) => [`--loglevel-${ch}`, 'info']),
+    '--settings-file', path.join(SCRATCH, `${logName}.settings`),
     ...extraArgs,
   ], { cwd: path.dirname(EXE), stdio: ['ignore', 'pipe', 'pipe'] });
   child.stdout.pipe(log);
@@ -468,6 +476,43 @@ async function captureAuth(browser) {
 }
 
 // ---------------------------------------------------------------------------
+// Guided setup — a new installation, after a successful connection test.
+async function captureSetup(browser) {
+  console.log('--- guided setup (no connection) ---');
+  const config = path.join(SCRATCH, 'setup.conf');
+  fs.writeFileSync(config, 'serial-port = /dev/aqualink-no-such-port\n');
+
+  // Repeats a probe message of the controller, as a network adapter would deliver it.
+  const adapter = net.createServer((socket) => {
+    const timer = setInterval(() => socket.write(Buffer.from([0x10, 0x02, 0x40, 0x00, 0x52, 0x10, 0x03])), 20);
+    socket.on('error', () => {});
+    socket.on('close', () => clearInterval(timer));
+  });
+  await new Promise((resolve) => { adapter.listen(18195, '127.0.0.1', resolve); });
+
+  try {
+    await withApp(18194, null, ['--config', config], 'app-setup.log', async (base) => {
+      const { ctx, page } = await newPage(browser, base);
+      await shot('webui-setup.png', async () => {
+        await page.goto('/');
+        const overlay = page.locator('#setup-overlay');
+        await overlay.waitFor({ timeout: 15_000 });
+        await overlay.getByText('Network adapter', { exact: true }).click();
+        await overlay.locator('#setup-address').fill('127.0.0.1:18195');
+        await overlay.locator('#setup-transport').selectOption('raw');
+        await overlay.locator('#setup-test').click();
+        await overlay.locator('.setup-test-result.is-good').waitFor({ timeout: 15_000 });
+        await overlay.locator('#setup-address').evaluate((el) => { el.value = '192.168.1.50:8899'; });
+        await overlay.screenshot(png('webui-setup.png'));
+      });
+      await ctx.close();
+    });
+  } finally {
+    adapter.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   console.log(`binary:  ${EXE}`);
@@ -479,6 +524,7 @@ async function captureAuth(browser) {
     if (want('mobile')) await captureMobile(browser);
     if (['trends', 'schedules', 'settings', 'about', 'rtl'].some(want)) await captureAnonymous(browser);
     if (want('auth')) await captureAuth(browser);
+    if (want('setup')) await captureSetup(browser);
   } finally {
     await browser.close();
   }
