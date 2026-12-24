@@ -16,6 +16,8 @@
 #include "kernel/auxillary_devices/pump_status.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/data_hub.h"
+#include "kernel/hub_events/data_hub_config_event.h"
+#include "kernel/hub_events/data_hub_config_event_button_state_change.h"
 
 #include "support/onetouch_test_device.h"
 #include "support/unit_test_hublocatorinjector.h"
@@ -67,6 +69,21 @@ namespace
 			BOOST_REQUIRE(device.DisplayedPageType() == Utility::ScreenDataPageTypes::Page_EquipmentStatus);
 		}
 
+		// Render an Equipment ON/OFF screen with `rows` from its first line down.
+		void ShowEquipmentOnOff(const std::vector<std::string>& rows)
+		{
+			for (uint8_t line = 0; line < 11; ++line)
+			{
+				device.RenderScreenLineForTest(line, (line < rows.size()) ? rows[line] : std::string(16, ' '));
+			}
+			device.RenderScreenLineForTest(11, "   ^^ More vv   ");
+
+			device.ScreenMode(Capabilities::ScreenModes::UpdateComplete);
+			device.ProcessScreenUpdates();
+
+			BOOST_REQUIRE(device.DisplayedPageType() == Utility::ScreenDataPageTypes::Page_EquipmentOnOff);
+		}
+
 		std::optional<Kernel::HeaterStatuses> HeaterStatusOf(const std::string& label) const
 		{
 			for (const auto& heater : data_hub->Heaters())
@@ -87,6 +104,52 @@ namespace
 }
 
 BOOST_FIXTURE_TEST_SUITE(TestSuite_OneTouch_StatusProcessors, StatusFixture)
+
+//=============================================================================
+// Turning off. Equipment Status lists only running equipment, so "off" has to come from
+// the Equipment ON/OFF page, whose rows used to be dropped for a pump or heater that was
+// already in the device graph: on a OneTouch-only system the pump then read Running forever.
+//=============================================================================
+
+BOOST_AUTO_TEST_CASE(EquipmentOnOff_UpdatesAPumpThatIsAlreadyKnown)
+{
+	std::vector<std::string> published;
+	boost::signals2::scoped_connection connection = data_hub->ConfigUpdateSignal.connect([&published](const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event)
+	{
+		if (auto change = std::dynamic_pointer_cast<Kernel::DataHub_ConfigEvent_ButtonStateChange>(event); change)
+		{
+			published.emplace_back(change->Status());
+		}
+	});
+
+	ShowEquipmentStatus({ "  Filter Pump   " });
+	BOOST_CHECK(data_hub->AnyFilterPumpRunning() == true);
+
+	ShowEquipmentOnOff({ "Filter Pump  ***" });   // in transition: keep the last real state
+	BOOST_CHECK(data_hub->AnyFilterPumpRunning() == true);
+
+	ShowEquipmentOnOff({ "Filter Pump  OFF" });
+	BOOST_CHECK(data_hub->AnyFilterPumpRunning() == false);
+
+	ShowEquipmentOnOff({ "Filter Pump   ON" });
+	BOOST_CHECK(data_hub->AnyFilterPumpRunning() == true);
+
+	BOOST_CHECK_EQUAL(data_hub->Pumps().size(), 1);
+	const std::vector<std::string> expected{ "Running", "Off", "Running" };
+	BOOST_CHECK_EQUAL_COLLECTIONS(published.begin(), published.end(), expected.begin(), expected.end());
+}
+
+BOOST_AUTO_TEST_CASE(EquipmentOnOff_TurnsAHeaterOffButDoesNotHideThatItIsHeating)
+{
+	ShowEquipmentStatus({ "   Pool Heat    " });
+	BOOST_CHECK(HeaterStatusOf("Pool Heat") == Kernel::HeaterStatuses::Heating);
+
+	ShowEquipmentOnOff({ "Filter Pump   ON", "Pool Heat    ENA" });
+	BOOST_CHECK(HeaterStatusOf("Pool Heat") == Kernel::HeaterStatuses::Heating);
+
+	ShowEquipmentOnOff({ "Filter Pump   ON", "Pool Heat    OFF" });
+	BOOST_CHECK(HeaterStatusOf("Pool Heat") == Kernel::HeaterStatuses::Off);
+}
 
 //=============================================================================
 // StatusProcessor_SolarHeat
