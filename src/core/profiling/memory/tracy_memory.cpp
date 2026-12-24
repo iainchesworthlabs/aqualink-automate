@@ -27,7 +27,7 @@
 // terminate the profiling session.
 //
 // Solution: Maintain a set of pointers that WE allocated (i.e. went through
-// our operator new).  On free, only emit TracySecureFree if the pointer is in
+// our operator new).  On free, only emit TracyFree if the pointer is in
 // our tracked set.  The set itself uses malloc/free directly to avoid infinite
 // recursion, and a thread-local guard prevents re-entrancy.
 //
@@ -39,11 +39,11 @@
 // Ghost entries: When our code allocates a pointer and a DLL later frees it
 // (bypassing our operator delete), the pointer remains in the tracker as a
 // "ghost".  If malloc reuses that address, Insert() returns false.  We
-// intentionally do NOT emit a new TracySecureAlloc in this case — the
-// original TracySecureAlloc is still active from Tracy's perspective (no
-// TracySecureFree was ever sent for it).  When the address is eventually
+// intentionally do NOT emit a new TracyAlloc in this case — the
+// original TracyAlloc is still active from Tracy's perspective (no
+// TracyFree was ever sent for it).  When the address is eventually
 // freed through our operator delete, the Remove() succeeds and a single
-// TracySecureFree correctly balances the original allocation event.
+// TracyFree correctly balances the original allocation event.
 // ============================================================================
 
 // ============================================================================
@@ -235,10 +235,10 @@ static void TrackAlloc(void* ptr, std::size_t size)
 	s_InAllocator = true;
 	if (PointerTracker::Instance().Insert(ptr))
 	{
-		TracySecureAlloc(ptr, size);
+		TracyAlloc(ptr, size);
 	}
 	// If Insert returned false, the address is already tracked (ghost entry
-	// from a DLL-freed pointer).  The original TracySecureAlloc is still
+	// from a DLL-freed pointer).  The original TracyAlloc is still
 	// active in Tracy — skip to avoid sending a duplicate allocation event.
 	s_InAllocator = false;
 }
@@ -254,7 +254,7 @@ static void TrackFree(void* ptr)
 		if (tracy::GetProfiler().IsConnected())
 #endif
 		{
-			TracySecureFree(ptr);
+			TracyFree(ptr);
 		}
 	}
 	s_InAllocator = false;
