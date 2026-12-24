@@ -171,9 +171,7 @@ namespace AqualinkAutomate::Utility
 		using value_type = typename StatsTypesMap::value_type;
 
 	public:
-		SignallingStatsCounter()
-		{
-		}
+		SignallingStatsCounter() = default;
 
 		template<typename STAT_TYPE>
 			requires std::is_enum_v<STAT_TYPE>

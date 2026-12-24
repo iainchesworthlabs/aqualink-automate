@@ -1,5 +1,8 @@
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <string>
+#include <vector>
 
 #include <boost/test/unit_test.hpp>
 
@@ -11,6 +14,7 @@
 
 #include "support/unit_test_loadfixture.h"
 #include "support/unit_test_mockreplayharness.h"
+#include "support/unit_test_protocolmessagebuilder.h"
 
 using namespace AqualinkAutomate;
 using namespace AqualinkAutomate::Devices;
@@ -77,6 +81,36 @@ BOOST_AUTO_TEST_CASE(SchedulePage_PopulatesStore_FromLiveFixture)
 
 	// Entry 5: Spillway.
 	BOOST_CHECK_EQUAL(list[4].target, "Spillway");
+}
+
+BOOST_AUTO_TEST_CASE(ProgramGroupPage_PublishesAutoSwitch)
+{
+	Test::MockReplayHarness harness;
+	auto store = std::make_shared<Scheduling::ControllerScheduleStore>();
+	harness.HubLocatorRef().Register<Scheduling::ControllerScheduleStore>(store);
+	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
+	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/false);
+
+	const auto show = [&harness](uint8_t page_id, const std::string& name)
+	{
+		std::vector<uint8_t> button{ 0x02, 0x00, 0x00, 0x00 };
+		button.insert(button.end(), name.begin(), name.end());
+		button.push_back(0x00);
+		harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, 0x23, { page_id }));
+		harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, 0x24, button));
+		harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, 0x28, { 0x00, 0x00 }));
+	};
+
+	BOOST_CHECK(!store->AutoSwitch().has_value());
+	show(0x01, "Auto Switch Disabled");   // the same text on another page means nothing
+	BOOST_CHECK(!store->AutoSwitch().has_value());
+
+	show(0x12, "Auto Switch Disabled");
+	BOOST_CHECK(store->AutoSwitch() == std::optional<bool>{ false });
+	show(0x12, "Auto Switch Enabled");
+	BOOST_CHECK(store->AutoSwitch() == std::optional<bool>{ true });
+	show(0x12, "Something else");
+	BOOST_CHECK(!store->AutoSwitch().has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -28,11 +28,11 @@ namespace AqualinkAutomate::Auth
 			return key;
 		}
 
-		AuditEvent MakeAuthEvent(std::string_view action, std::string_view subject_id, std::string_view decision, std::string_view peer_ip, std::string_view detail)
+		AuditEvent MakeAuthEvent(std::string_view action, std::string_view subject_id, std::string_view decision, std::string_view peer_ip, std::string_view detail, SubjectProvider provider = SubjectProvider::Local)
 		{
 			AuditEvent event;
 			event.SubjectId = std::string{ subject_id };
-			event.Provider = std::string{ magic_enum::enum_name(SubjectProvider::Local) };
+			event.Provider = std::string{ magic_enum::enum_name(provider) };
 			event.Action = std::string{ action };
 			event.Decision = std::string{ decision };
 			event.PeerIp = std::string{ peer_ip };
@@ -79,7 +79,7 @@ namespace AqualinkAutomate::Auth
 		}
 
 		const auto user = m_Users->FindByUsername(username);
-		const bool usable = user.has_value() && !user->Disabled;
+		const bool usable = user.has_value() && !user->Disabled && !user->PasswordHash.empty();
 
 		// The verify ALWAYS runs (against the decoy when the account is not
 		// usable) so timing does not reveal whether the username exists.
@@ -92,7 +92,7 @@ namespace AqualinkAutomate::Auth
 				if (!usable || !verified)
 				{
 					RecordFailure(username_key);
-					m_Audit.Record(MakeAuthEvent("auth.login", username, "failure", peer_ip, usable ? "wrong password" : "unknown or disabled account"));
+					m_Audit.Record(MakeAuthEvent("auth.login", username, "failure", peer_ip, usable ? "wrong password" : "unknown, disabled or external account"));
 
 					LoginResult result;
 					result.Error = "Invalid username or password";
@@ -122,6 +122,98 @@ namespace AqualinkAutomate::Auth
 		completion(std::move(result));
 	}
 
+	void SessionService::EnableProvider(SubjectProvider provider)
+	{
+		m_EnabledProviders.insert(provider);
+	}
+
+	SessionService::LoginResult SessionService::LoginExternal(const ExternalProfile& profile, std::string peer_ip, std::string user_agent)
+	{
+		const auto provider = profile.Identity.Provider;
+
+		const auto fail = [&](std::string error)
+		{
+			m_Audit.Record(MakeAuthEvent("auth.login", profile.Username, "failure", peer_ip, error, provider));
+
+			LoginResult result;
+			result.Error = std::move(error);
+			return result;
+		};
+
+		if (!m_EnabledProviders.contains(provider))
+		{
+			return fail("Sign-in provider is not enabled");
+		}
+
+		std::string error;
+		const auto user = FindOrCreateExternal(profile, error);
+
+		if (!user.has_value())
+		{
+			return fail(std::move(error));
+		}
+
+		if (user->Disabled)
+		{
+			return fail("Account is disabled");
+		}
+
+		const auto now_unix = NowUnix();
+
+		LoginResult result;
+		result.Success = true;
+		result.AccessToken = MintAccessToken(*user, provider);
+		result.RefreshToken = m_Sessions->Create(user->Id, now_unix + m_Config.ExternalSessionTtl.count(), std::move(user_agent), peer_ip, now_unix, result.SessionId, provider);
+
+		m_Audit.Record(MakeAuthEvent("auth.login", user->Id, "success", peer_ip, std::format("session {}", result.SessionId), provider));
+
+		return result;
+	}
+
+	std::optional<UserRecord> SessionService::FindOrCreateExternal(const ExternalProfile& profile, std::string& error)
+	{
+		if (auto existing = m_Users->FindByExternalIdentity(profile.Identity); existing.has_value())
+		{
+			if (existing->ProviderGroups == profile.Groups)
+			{
+				return existing;
+			}
+
+			existing->ProviderGroups = profile.Groups;
+
+			if (!m_Users->Update(*existing, m_Groups->Registry(), error))
+			{
+				return std::nullopt;
+			}
+
+			// D15: tokens issued with the old groups go stale at once.
+			m_Users->BumpTokenVersion(existing->Id);
+
+			return m_Users->FindById(existing->Id);
+		}
+
+		UserRecord user;
+		user.Username = profile.Username;
+		user.External = profile.Identity;
+		user.ProviderGroups = profile.Groups;
+
+		if (m_Users->FindByUsername(user.Username).has_value())
+		{
+			user.Username = std::format("{} ({})", profile.Username, magic_enum::enum_name(profile.Identity.Provider));
+		}
+
+		if (!m_Users->Create(std::move(user), error))
+		{
+			return std::nullopt;
+		}
+
+		const auto created = m_Users->FindByExternalIdentity(profile.Identity);
+
+		m_Audit.Record(MakeAuthEvent("auth.user_created", created->Id, "success", "", "first external sign-in", profile.Identity.Provider));
+
+		return created;
+	}
+
 	SessionService::RefreshResult SessionService::Refresh(const std::string& refresh_token, std::string_view peer_ip)
 	{
 		RefreshResult result;
@@ -132,7 +224,7 @@ namespace AqualinkAutomate::Auth
 		{
 			// Stolen-token tripwire: the session is already gone; make the
 			// incident loud on the audit trail.
-			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, std::format("rotated-out refresh token replayed; session {} revoked", rotation.SessionId)));
+			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, std::format("rotated-out refresh token replayed; session {} revoked", rotation.SessionId), rotation.Provider));
 
 			result.Error = "Session revoked";
 			return result;
@@ -144,23 +236,60 @@ namespace AqualinkAutomate::Auth
 			return result;
 		}
 
-		const auto user = m_Users->FindById(rotation.UserId);
+		auto access_token = MintForRotation(rotation);
 
-		if (!user.has_value() || user->Disabled)
+		if (!access_token.has_value())
 		{
 			// The account went away/disabled while the session lived on.
 			m_Sessions->RevokeById(rotation.SessionId);
-			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, "account missing or disabled"));
+			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, "account missing or disabled, or provider turned off", rotation.Provider));
 
 			result.Error = "Invalid or expired session";
 			return result;
 		}
 
 		result.Success = true;
-		result.AccessToken = MintAccessToken(*user);
+		result.AccessToken = std::move(*access_token);
 		result.RefreshToken = rotation.NewRefreshSecret;
 
 		return result;
+	}
+
+	std::optional<std::string> SessionService::MintForRotation(const SessionStore::RotateResult& rotation) const
+	{
+		using enum SubjectProvider;
+
+		switch (rotation.Provider)
+		{
+		case KioskPin:
+			return m_KioskMinter ? m_KioskMinter() : std::nullopt;
+
+		case Local:
+		case Oidc:
+		case Proxy:
+			if (!m_EnabledProviders.contains(rotation.Provider))
+			{
+				return std::nullopt;
+			}
+
+			if (const auto user = m_Users->FindById(rotation.UserId); user.has_value() && !user->Disabled)
+			{
+				return MintAccessToken(*user, rotation.Provider);
+			}
+
+			return std::nullopt;
+
+		case Anonymous:
+		case ApiKey:
+			break;
+		}
+
+		return std::nullopt;   // Never opens a session.
+	}
+
+	void SessionService::SetKioskMinter(AccessTokenMinter minter)
+	{
+		m_KioskMinter = std::move(minter);
 	}
 
 	bool SessionService::Logout(const std::string& refresh_token, std::string_view peer_ip)
@@ -213,7 +342,7 @@ namespace AqualinkAutomate::Auth
 		return true;
 	}
 
-	std::string SessionService::MintAccessToken(const UserRecord& user) const
+	std::string SessionService::MintAccessToken(const UserRecord& user, SubjectProvider provider) const
 	{
 		// Re-read the record so the tokver claim reflects any bump between the
 		// caller's snapshot and now.
@@ -222,21 +351,28 @@ namespace AqualinkAutomate::Auth
 
 		TokenClaims claims;
 		claims.Subject = record.Id;
-		claims.Provider = SubjectProvider::Local;
+		claims.Provider = provider;
 		claims.TokenVersion = record.TokenVersion;
-		claims.Groups = record.Groups;
-		claims.Entitlements = m_Groups->Registry().ResolveEffectiveEntitlements(record.DirectEntitlements, record.Groups).ToStrings();
+		claims.Groups = record.EffectiveGroups();
+		claims.Entitlements = m_Groups->Registry().ResolveEffectiveEntitlements(record.DirectEntitlements, claims.Groups).ToStrings();
 
 		return m_Codec->Sign(claims);
 	}
 
 	void SessionService::RecordFailure(const std::string& username_key)
 	{
+		const auto now = m_Config.Now();
 		auto& entry = m_Failures[username_key];
+
+		if ((now - entry.LastFailure) > m_Config.FailureWindow)
+		{
+			entry.Count = 0;
+		}
+		entry.LastFailure = now;
 
 		if (++entry.Count >= m_Config.MaxFailuresPerAccount)
 		{
-			entry.LockedUntil = m_Config.Now() + m_Config.AccountLockout;
+			entry.LockedUntil = now + m_Config.AccountLockout;
 			entry.Count = 0;
 
 			m_Audit.Record(MakeAuthEvent("auth.lockout", username_key, "failure", "", std::format("account locked for {}s after repeated failures", m_Config.AccountLockout.count())));

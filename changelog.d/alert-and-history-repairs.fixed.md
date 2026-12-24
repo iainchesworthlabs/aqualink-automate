@@ -1,0 +1,1 @@
+**A page now shows the alerts that occurred before you opened it.** The web UI received only the changes of alerts. A page that you opened during a fault showed no alert, and a page that connected again could show an old one. The first `SystemStateUpdate` message now contains the active alerts in `alerts`. See [docs/usage-and-api.md](docs/usage-and-api.md).

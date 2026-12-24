@@ -149,6 +149,10 @@ namespace AqualinkAutomate::Devices
 		Capabilities::ActuationResult DeleteControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		Capabilities::ActuationResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override;
 
+		// NotSupported: the walk through the Program equipment list is not decoded yet, so the OneTouch
+		// reads a program only when its page is shown (docs/onetouch_schedule_protocol.md).
+		Capabilities::ActuationResult ReadControllerPrograms() override { return Capabilities::ActuationResult::NotSupported; }
+
 		// IEquipmentDiscoveryController: the diagnostics "clear & rediscover" action. Clears every
 		// auto-detected auxillary (sparing any forced Present by an operator override), resets the
 		// decoded panel-model facts back to Unknown, and starts a fresh FullDiscoveryVisitPolicy
@@ -276,7 +280,7 @@ namespace AqualinkAutomate::Devices
 		// Shared body of the three ControllerScheduleWriter capability methods (validate the device
 		// can actuate, reject if another goal is mid-flight, then start a ScheduleWriteGoal on the
 		// runner). The feasibility / emulation checks that precede it live in the capability methods.
-		Capabilities::ActuationResult QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& program, std::string desc);
+		Capabilities::ActuationResult QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& program, std::string desc);
 
 		// Proactive chlorinator-setpoint refresh (read-only Set AquaPure re-scrape). m_RefreshState
 		// holds the "when to scrape" policy; m_RefreshInProgress tracks an in-flight visit (counts

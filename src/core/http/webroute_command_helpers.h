@@ -12,6 +12,7 @@
 #include "http/server/server_fields.h"
 #include "http/server/server_types.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 
 // Shared helpers for the equipment command web routes (heater, circulation, ...). These collapse
 // the boilerplate every command route repeats (result->status mapping, the no-dispatcher guard,
@@ -51,6 +52,18 @@ namespace AqualinkAutomate::HTTP
 		{
 			body["error"] = message;
 			body["code"] = code;
+		}
+	}
+
+	// When `result` is Success, adds the `command_id` that a client uses to follow the accepted
+	// command (GET /api/equipment/commands/{id}, and the CommandOutcome WebSocket event). Call it
+	// straight after the dispatch and before the next one: it reads the most recently tracked command.
+	inline void NoteCommandId(nlohmann::json& body, Interfaces::ICommandDispatcher::CommandResult result,
+		const std::shared_ptr<Kernel::CommandTracker>& tracker)
+	{
+		if ((Interfaces::ICommandDispatcher::CommandResult::Success == result) && (nullptr != tracker))
+		{
+			body["command_id"] = tracker->LastCommandId();
 		}
 	}
 

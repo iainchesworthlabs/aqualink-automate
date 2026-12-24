@@ -12,12 +12,12 @@
 // stops cleanly on SIGTERM so it doesn't linger between runs.
 
 import { createServer } from 'node:net';
-import Aedes from 'aedes';
+import { Aedes } from 'aedes';
 
 const PORT = Number(process.env.AQUALINK_MQTT_PORT ?? 11883);
 const HOST = '127.0.0.1';
 
-const broker = new Aedes();
+const broker = await Aedes.createBroker();
 const server = createServer(broker.handle);
 
 broker.on('client', (c) => console.log(`[mqtt-broker] connected: ${c?.id ?? '<anon>'}`));

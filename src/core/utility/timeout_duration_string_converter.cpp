@@ -11,9 +11,7 @@ namespace AqualinkAutomate::Utility
 {
 	using namespace std::chrono_literals;
 
-	TimeoutDurationStringConverter::TimeoutDurationStringConverter() noexcept
-	{
-	}
+	TimeoutDurationStringConverter::TimeoutDurationStringConverter() noexcept = default;
 
 	TimeoutDurationStringConverter::TimeoutDurationStringConverter(const std::string& timeout_string) noexcept :
 		m_TimeoutDuration(0s)

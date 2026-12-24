@@ -1,6 +1,6 @@
 site_name: Aqualink Automate
 site_description: >-
-  Local control of Jandy/Zodiac (Fluidra) Aqualink RS and Pentair pool
+  Local control of Jandy/Zodiac (Fluidra) Aqualink RS pool
   controllers over RS-485 — Web UI, HTTP API, MQTT, and a Matter bridge,
   with no cloud service required.
 site_author: Iain Chesworth
@@ -140,6 +140,7 @@ nav:
       - Security: SECURITY.md
   - Development:
       - Contributing: CONTRIBUTING.md
+      - Writing style: writing-style.md
       - Internationalization (i18n): i18n.md
       - Releasing: releasing.md
       - CI/CD: ci-cd.md

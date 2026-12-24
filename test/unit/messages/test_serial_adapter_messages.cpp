@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <ios>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -361,6 +362,48 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_PoolSetPointTwo)
 	BOOST_CHECK(result);
 	BOOST_REQUIRE(msg.Pool_SetPoint_Two().has_value());
 	BOOST_CHECK_EQUAL(msg.Pool_SetPoint_Two().value(), 78);
+}
+
+// --- Deserialize: SALT (SCS, StatusType=0x10) ---
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_SaltLevel_CapturedReplies)
+{
+	// Reply payloads to the query {0x10, 0x05} in test/fixtures/iaq_chlorinator_set.cap. The
+	// chlorinator's own PPM frames in that capture carry the same 2900 and 4000 ppm.
+	for (const auto& [high, low, expected_ppm] : { std::tuple<uint8_t, uint8_t, uint16_t>{ 0x0B, 0x54, 2900 }, { 0x0F, 0xA0, 4000 } })
+	{
+		SerialAdapterMessage_DevStatus msg;
+		auto pkt = MakePacket(0x48, 0x13, { 0x10, high, low, 0x00 });
+
+		BOOST_CHECK(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+		BOOST_REQUIRE(msg.SaltLevelPPM().has_value());
+		BOOST_CHECK_EQUAL(msg.SaltLevelPPM().value(), expected_ppm);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_CleanerDeviceReply_IsNotSalt)
+{
+	// Status type 0x03 (device reply) with device id 0x10 is the cleaner, not the salt level.
+	SerialAdapterMessage_DevStatus msg;
+	auto pkt = MakePacket(0x48, 0x13, { 0x03, 0x00, 0x01, 0x10 });
+
+	BOOST_CHECK(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+	BOOST_CHECK(!msg.SaltLevelPPM().has_value());
+}
+
+// --- Deserialize: OPTIONS as captured ---
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_Options_CapturedReply)
+{
+	// Reply payload in test/fixtures/iaq_onetouch_startup.cap: only bit 7 is set.
+	SerialAdapterMessage_DevStatus msg;
+	auto pkt = MakePacket(0x48, 0x13, { 0x01, 0x00, 0x80, 0x00 });
+
+	BOOST_CHECK(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+	BOOST_REQUIRE(msg.Options().has_value());
+	BOOST_CHECK(msg.Options()->ExtraDelayForHeatPump);
+	BOOST_CHECK(!msg.Options()->HasCleaner);
+	BOOST_CHECK(!msg.Options()->HasSpillover);
 }
 
 // --- Deserialize: POOLHT2 enable (STC, StatusType=0x12) ---

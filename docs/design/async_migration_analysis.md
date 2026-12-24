@@ -14,6 +14,8 @@
   approximate.
 -->
 
+> **Update, 2026-12-24.** Parts of this plan have landed in a different form, without coroutines. Deadlines now run from timers (`Utility::CallbackTimer`), and serial, WebSocket and MQTT messages are sent when they are queued. The `Poll()` methods of `HttpServer`, `MqttClient`, `MqttHub` and `MqttIntegration` are gone, and `Restartable::PollAll()` runs from a timer. The main loop in `RunApplication` only calls `ProtocolTask::Poll()` and `io_context.poll()`. Debug builds check the single-thread rule (`Utility::ThreadChecker`). The remaining step is asynchronous serial reads and `io_context.run()`.
+
 > **Async migration analysis** — this is the entry-point document (the authoritative roadmap).
 > Companion docs: [Architecture design synthesis](async_migration_design.md) · [Per-subsystem survey](async_migration_survey.md).
 

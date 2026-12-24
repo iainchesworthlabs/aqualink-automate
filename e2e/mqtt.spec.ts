@@ -1,4 +1,7 @@
 import { test, expect } from '@playwright/test';
+import { MqttPeer } from './support/mqtt-peer';
+
+const MQTT_PORT = Number(process.env.AQUALINK_MQTT_PORT ?? 11883);
 
 /**
  * MQTT integration e2e — runs ONLY under AQUALINK_MQTT=enabled (see
@@ -47,4 +50,32 @@ test('The Diagnostics MQTT card reflects the live broker connection', async ({ p
   // In the default (broker-less) run this reads "Disabled"; with a live broker it
   // must reflect the connected state instead.
   await expect(card.locator('.mqtt-status')).not.toHaveText(/Disabled/i, { timeout: 10_000 });
+});
+
+// Regression: the application once started the MQTT service without the command dispatcher, so
+// every command from Home Assistant was rejected with status "error". The replay has no panel to
+// accept the setpoint; what matters is that the command reached the dispatcher and was answered.
+test('A Home Assistant command reaches the command dispatcher', async () => {
+  const peer = await MqttPeer.connect(MQTT_PORT, 'aqualink/#');
+  try {
+    await expect.poll(() => peer.last('aqualink/status/availability')).toBe('online');
+
+    peer.publish('aqualink/command/setpoint/pool', '28');
+    await expect.poll(() => peer.last('aqualink/response/setpoint')).toBeTruthy();
+
+    const response = JSON.parse(peer.last('aqualink/response/setpoint')!);
+    expect(response.target).toBe('pool');
+    expect(response.status).not.toBe('error');
+  } finally {
+    peer.close();
+  }
+});
+
+test('The panel is reported as available while the replay supplies data', async () => {
+  const peer = await MqttPeer.connect(MQTT_PORT, 'aqualink/#');
+  try {
+    await expect.poll(() => peer.last('aqualink/status/panel')).toBe('online');
+  } finally {
+    peer.close();
+  }
 });

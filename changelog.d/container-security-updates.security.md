@@ -1,1 +1,1 @@
-**The Docker image installs the Ubuntu security updates that are newer than its base image.** This clears five High findings, in glibc and in the shadow-utils `passwd` and `login` packages, that the pinned base image still contained.
+**The Docker image installs the Ubuntu security updates that are newer than its base image.** This corrects five High vulnerabilities in glibc and in the `passwd` and `login` packages of the base image.

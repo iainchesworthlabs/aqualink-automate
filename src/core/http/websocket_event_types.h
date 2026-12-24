@@ -9,12 +9,16 @@ namespace AqualinkAutomate::HTTP
 		StatisticsUpdate,
 		TemperatureUpdate,
 		CirculationUpdate,
+		PumpUpdate,
+		HeaterUpdate,
 
 		SystemStatusChange,
 		SystemStateUpdate,
 		ButtonStateChange,
 
 		AlertTransition,
+
+		CommandOutcome,
 
 		Unknown
 	};

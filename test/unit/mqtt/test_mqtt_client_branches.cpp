@@ -238,8 +238,8 @@ BOOST_AUTO_TEST_CASE(Test_Start_OnStackClient_StaysConnectingWithoutEndpoint)
 	BOOST_CHECK(client.IsRunning());
 	BOOST_CHECK_EQUAL(static_cast<int>(client.GetState()), static_cast<int>(Mqtt::MqttClient::State::Connecting));
 
-	// Nothing was scheduled, so pumping changes nothing and Poll() is a no-op flush.
-	BOOST_CHECK_NO_THROW(client.Poll());
+	// Nothing was scheduled, so pumping changes nothing and SendQueued() is a no-op.
+	BOOST_CHECK_NO_THROW(client.SendQueued());
 	ioc.poll();
 	BOOST_CHECK_EQUAL(static_cast<int>(client.GetState()), static_cast<int>(Mqtt::MqttClient::State::Connecting));
 	BOOST_CHECK(!client.IsConnected());
@@ -567,7 +567,7 @@ BOOST_AUTO_TEST_CASE(Test_Publish_AfterBrokerDrop_BeforeLossObserved_DoesNotThro
 	BOOST_CHECK(client->IsConnected());   // the loss has not been pumped through yet
 
 	BOOST_CHECK_NO_THROW(client->Publish("pool/late", "1"));
-	BOOST_CHECK_NO_THROW(client->Poll());
+	BOOST_CHECK_NO_THROW(client->SendQueued());
 
 	BOOST_REQUIRE(RunUntil(ioc, [&] { return disconnected; }));
 	BOOST_CHECK(!client->IsConnected());
@@ -723,7 +723,7 @@ BOOST_AUTO_TEST_CASE(Test_ProtocolV5_WillCredentialsSubscribeAndRetainedPublish)
 
 	client->Subscribe("pool/command/#", 1);
 	client->Publish("pool/state", "on", /*retain=*/true);
-	client->Poll();
+	client->SendQueued();
 
 	BOOST_REQUIRE(RunUntil(ioc, [&] { return broker.SubscribesReceived() >= 1 && broker.PublishesReceived() >= 1; }));
 	BOOST_CHECK_EQUAL(broker.LastPublishTopic(), "pool/state");
@@ -747,7 +747,7 @@ BOOST_AUTO_TEST_CASE(Test_WhileReconnecting_PublishQueuesAndSubscribeIsRefused)
 
 	client->Publish("pool/a", "1");
 	client->Publish("pool/b", "2");
-	client->Poll();   // FlushIfConnected: not connected -> nothing drained
+	client->SendQueued();   // FlushIfConnected: not connected -> nothing drained
 	BOOST_CHECK_NO_THROW(client->Subscribe("pool/command/#", 0));
 	PumpSlices(ioc, 2);
 

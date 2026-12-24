@@ -1,0 +1,1 @@
+**Home Assistant entities have more data.** The mode, output state, and health sensors list their possible values, and the automation editor shows them. The alerts, Equipment Mode, and chlorinator health are now diagnostic entities. On a new installation, the "Last Updated" sensors are disabled by default.

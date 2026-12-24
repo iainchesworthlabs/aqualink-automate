@@ -1,0 +1,1 @@
+**A WebSocket connection now closes in 5 seconds after you revoke its credential.** Before, the time changed with the load of the main loop. The device timeouts, chlorinator updates, and MQTT messages also use timers now, and do not depend on the main loop.

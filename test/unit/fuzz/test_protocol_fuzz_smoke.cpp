@@ -231,6 +231,19 @@ BOOST_AUTO_TEST_CASE(RecordedCaptureFramesDoNotCrash)
 	{
 		const auto stream = Test::LoadFixture("fixtures/alwin32/intelliflo.cap");
 		DrivePentairGenerator(stream);
+
+		// The capture holds one valid status frame, so it must also DECODE: a
+		// "does not crash" check alone passes when the parser rejects every frame.
+		boost::circular_buffer<uint8_t> buffer(stream.size() + 8U);
+		buffer.insert(buffer.end(), stream.begin(), stream.end());
+		buffer.linearize();
+		const auto result = Pentair::Generators::GenerateMessageFromRawData(buffer);
+		BOOST_REQUIRE(result.has_value());
+		BOOST_CHECK_EQUAL(result.value()->From(), 0x60);
+		BOOST_CHECK_EQUAL(result.value()->Destination(), 0x10);
+		BOOST_CHECK_EQUAL(result.value()->RawCommand(), 0x07);
+		BOOST_CHECK_EQUAL(result.value()->DataLength(), 15);
+		BOOST_CHECK(buffer.empty());
 	}
 
 	BOOST_TEST(total_frames > 0U);

@@ -105,6 +105,7 @@ namespace AqualinkAutomate::Devices
 	AquariteDevice::AquariteDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, Percentage requested_percentage, Percentage reported_percentage, PPM salt_ppm) :
 		JandyDevice(device_id),
 		Capabilities::Restartable(AQUARITE_TIMEOUT_DURATION),
+		Capabilities::CommsReporting(Capabilities::CommsDeviceKind::Chlorinator, device_id->Id()()),
 		m_Requested(AQUARITE_PERCENT_DEBOUNCE_THRESHOLD),
 		m_Reported{reported_percentage, std::chrono::system_clock::now()},
 		m_SaltPPM{salt_ppm, std::chrono::system_clock::now()}
@@ -128,6 +129,7 @@ namespace AqualinkAutomate::Devices
 		LogWarning(Channel::Devices, [this]() { return std::format("Aquarite (0x{:02x}): Watchdog timeout occurred - marking chlorinator as having lost communications.", DeviceId().Id()()); });
 
 		Status(Devices::DeviceStatus_LostComms{});
+		ReportCommsLost();
 
 		// Reset the publish-path smoothing so that, when communications resume,
 		// the first fresh reading is shown immediately rather than being held back
@@ -193,8 +195,7 @@ namespace AqualinkAutomate::Devices
 
 		LogDebug(Channel::Devices, "Aquarite device received a AquariteMessage_GetId signal.");
 
-		// Kick the watchdog to indicate that this device is alive.
-		Restartable::Kick();
+		// Sent by the controller, not by the cell: see Slot_Aquarite_Percent.
 	}
 
 	void AquariteDevice::Slot_Aquarite_Percent(const Messages::AquariteMessage_Percent& msg)
@@ -207,8 +208,8 @@ namespace AqualinkAutomate::Devices
 
 		PushPercentToDataHub(msg);
 
-		// Kick the watchdog to indicate that this device is alive.
-		Restartable::Kick();
+		// The controller sends this message to the cell, so it does not show that the
+		// cell is alive. Only the reply (AquariteMessage_PPM) kicks the watchdog.
 	}
 
 	void AquariteDevice::Slot_Aquarite_PPM(const Messages::AquariteMessage_PPM& msg)
@@ -223,6 +224,7 @@ namespace AqualinkAutomate::Devices
 
 		// Kick the watchdog to indicate that this device is alive.
 		Restartable::Kick();
+		ReportCommsActive();
 	}
 
 	void AquariteDevice::EnsureChlorinatorDeviceExists()
@@ -236,9 +238,7 @@ namespace AqualinkAutomate::Devices
 
 		LogInfo(Channel::Devices, "AquariteDevice: Creating chlorinator device from AquaRite wire data");
 
-		auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-		ptr->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Chlorinator);
-		ptr->AuxillaryTraits.Set(LabelTrait{}, std::string{"AquaPure"});
+		auto ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Chlorinator, std::string{"AquaPure"});
 		ptr->AuxillaryTraits.Set(ChlorinatorStatusTrait{}, Kernel::ChlorinatorStatuses::Off);
 		ptr->AuxillaryTraits.Set(BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 		m_DataHub->Devices.Add(std::move(ptr));

@@ -1,8 +1,8 @@
 # Usage, HTTP API and WebSocket protocol
 
-*For pool owners running a release build who want to control or monitor the system over HTTP. The machine-readable companion is [swagger.yaml](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/assets/web/api/swagger.yaml); CLI flags live in the [Configuration reference](configuration.md); building from source lives in [INSTALL.md](INSTALL.md).*
+*For pool owners who use the web UI, and for developers who use the API. The specification for software is [swagger.yaml](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/assets/web/api/swagger.yaml). For the command-line options, see the [Configuration reference](configuration.md).*
 
-This document covers how to run the application, the built-in web UI, the complete HTTP REST API, and the WebSocket protocol the UI uses for live updates. Routes are documented as the code registers them today — the same source of truth `swagger.yaml` is generated against.
+This page tells you how to start the app and use the web UI. It also describes the HTTP REST API and the WebSocket protocol.
 
 ## Contents
 
@@ -18,51 +18,55 @@ This document covers how to run the application, the built-in web UI, the comple
 
 ## Quickstart: first run
 
-The application talks to the AquaLink panel over RS-485 — either a local serial port or a remote serial bridge — and serves a web UI plus REST/WebSocket API. Pick the connection that matches your hardware.
+The app connects to the AquaLink panel over RS-485, through a local serial port or a network adapter. Use the procedure for your hardware.
 
-**Connect to a local serial port.** Use this when the RS-485 adapter is plugged into the machine running the app.
+**Connect to a local serial port.** Use this if the RS-485 adapter is connected to the machine that operates the app.
 
 ```bash
-# Linux: an FTDI/CH340-style USB RS-485 adapter shows up as /dev/ttyUSB0
+# Linux: an FTDI or CH340 USB adapter is usually /dev/ttyUSB0
 aqualink-automate --serial-port /dev/ttyUSB0
 ```
 
 ```powershell
-# Windows: the adapter shows up as a COM port
+# Windows: the adapter is a COM port
 aqualink-automate.exe --serial-port COM3
 ```
 
-**Connect to a remote serial bridge.** Use this when the panel is wired to a networked RS-485-over-TCP device (for example a Brainboxes or other RFC 2217 gateway). Pass `--rfc2217` when the bridge speaks the RFC 2217 control protocol.
+**Connect to a network adapter.** Use this if the panel is connected to a serial-to-ethernet adapter. The app uses RFC 2217 by default.
 
 ```bash
 aqualink-automate --remote-serial-port 192.168.1.50:9001 --rfc2217
 ```
 
-**Open the web UI.** The web server binds to `127.0.0.1` by default — reachable only from the same machine. To reach it from your LAN, bind a routable address and choose a port:
+**Open the web UI.** By default, the web server binds to `127.0.0.1`, so you can open the UI only on the same machine. To open it from your LAN, set the address and the port:
 
 ```bash
 aqualink-automate --serial-port /dev/ttyUSB0 --address 0.0.0.0 --http-port 8080
-# Then browse to http://<host-ip>:8080/
+# Then open http://<host-ip>:8080/
 ```
 
-**Security:** The bind address defaults to `127.0.0.1` and authentication is off by default. Binding to `0.0.0.0` exposes an unauthenticated control surface to your whole network. Turn on a bearer token (see [Security model](#security-model)) before exposing the server, and prefer HTTPS. See the [Configuration reference](configuration.md) for `--address`, `--http-port`, and TLS options.
+**Security:** Authentication is off by default. With `0.0.0.0`, all persons on your network can control the pool. Before you use this address, enable authentication (see [Security model](#security-model)) and HTTPS.
 
-CLI flags and the optional config file share names: a config-file key is the option's long name without the leading dashes (for example the flag `--http-port` is the key `http-port`).
+**Set up the app in the web UI.** You can also start the app without a serial option, and open the web UI. If there is no connection to a controller, the setup opens automatically. It shows a list of the serial ports. It also listens on a port to find if the controller is there. The setup saves the connection, control, MQTT, history, and schedules. The app sends messages to the controller only if you select **Monitor and control**. To use the saved setup, restart the app. You can open the setup again from the Settings page.
+
+![The setup, after a successful connection test](assets/webui-setup.png)
+
+Options on the command line override the setup, and the setup shows them as read-only. In the Home Assistant add-on, change the connection in the add-on options. See [Saved settings](configuration.md#saved-settings) and the [Setup routes](#setup).
 
 ## The web UI
 
-The UI is a static single-page application built on Alpine.js. The server ships it from the document root (override with `--doc-root`), and your browser drives everything from there — there is no server-side rendering.
+The UI is a single-page application that uses Alpine.js. The server supplies the files from the document root (`--doc-root`), and the browser does all the other work.
 
-On load the page:
+When the page opens, it does these steps:
 
-1. Loads the vendored `alpine.min.js` and Chart.js (vendored as `chart.umd.min.js`) — no external CDN.
-2. Calls `auth.check()`, which issues `GET /api/auth/check`. A `200` means you are allowed in (either auth is disabled or your stored token is valid); a `401` shows the login screen.
-3. Runs `fetchInitial` (a batch of REST reads) to paint the current state, then opens the live WebSocket connections.
-4. Falls back to polling REST every 30 seconds whenever the WebSocket is down, so the UI keeps updating even if the live channel drops.
+1. It loads Alpine.js and Chart.js from the server. It does not use an external CDN.
+2. It sends `GET /api/auth/check`. If the result is `401`, it shows the login screen.
+3. It gets the current state from the REST API. Then it opens the WebSocket connections.
+4. If the WebSocket connection stops, it gets the data from the REST API every 30 seconds.
 
-The WebSocket client opens `/ws/equipment` and `/ws/equipment/stats`, matching the page protocol (`ws://` for HTTP, `wss://` for HTTPS). It reconnects with exponential backoff from 1 s up to 30 s. When a token is stored it is attached as the `['aqualink', 'bearer.<token>']` WebSocket subprotocols.
+The page opens `/ws/equipment` and `/ws/equipment/stats`, with `ws://` for HTTP and `wss://` for HTTPS. After a disconnect, it connects again. The time between attempts increases from 1 second to 30 seconds. If there is a token, the page sends it in the WebSocket subprotocols `['aqualink', 'bearer.<token>']`.
 
-Beyond the main dashboard (pictured in the [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md)), the UI includes a Trends view over the recorded history (`--history-db`), a Schedules view for the app scheduler (`--schedules-file`), and a Settings view combining per-browser appearance options with server-side system preferences:
+The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md) shows the dashboard. The UI also has these views: Trends for the recorded history (`--history-db`) and the [estimated energy use](#energy), Schedules for the app scheduler (`--schedules-file`), and Settings.
 
 ![The Trends view — temperature, water-chemistry, and equipment-runtime history](assets/webui-trends.png)
 
@@ -70,39 +74,64 @@ Beyond the main dashboard (pictured in the [README](https://github.com/iainchesw
 
 ![The Settings view — appearance (theme, accent, language, units) and server-side system preferences](assets/webui-settings-language.png)
 
+### Energy
+
+The app calculates an estimate of the electricity use: the run time multiplied by the rated watts. It does not measure the power, and it sends nothing to the equipment. This requires a history database (`--history-db`), which stores the totals.
+
+In **Settings → Energy**, enter the rated watts of each device. To see the cost, also enter a currency and a rate for each kWh. You can add other rates for specified days and times. The first applicable rate is used. If the end of a rate is not after its start, the rate continues after midnight. The dashboard then shows the current power and the use of today. The Trends view shows each of the last 30 days with its devices.
+
+![The energy card in the Trends view, with one bar per day and the devices of the selected day](assets/webui-energy.png)
+
+When you read the values, remember these points:
+
+- They are estimates. Some devices do not use their rated watts all the time. Examples are a variable-speed pump, a heater, and a chlorinator.
+- The app does not count time without data. This occurs when the app was off, when the bus was silent, or while the state of a device was unknown. The view marks such a day, and the actual use can be higher.
+- The state of the filter pump comes from the OneTouch or iAqualink emulation. If the app emulates only the serial adapter (RSSA), it does not get this state, and records no energy for the pump.
+- A new rate or a new value for the rated watts applies from that time. The app does not calculate the earlier days again.
+- The app does not delete energy totals after `--history-retention-days`.
+
 ### Languages
 
-The web UI ships in nine languages — English, German, Spanish, French, Arabic, Hebrew, Japanese, Simplified Chinese, and Yiddish — selected under **Settings → Appearance → Language** (the available languages are also listed on the About page). By default the UI follows the browser's language; an explicit choice is stored locally for instant boot and mirrored to the server under `preferences.ui.locale`, so it follows you across devices.
+The web UI has nine languages: English, German, Spanish, French, Arabic, Hebrew, Japanese, Simplified Chinese, and Yiddish. To select one, go to **Settings → Appearance → Language**. By default, the UI uses the language of the browser. The browser and the server store your selection, so it applies on all your devices.
 
-Right-to-left languages (Arabic, Hebrew, Yiddish) mirror the layout automatically, and numbers, dates, and temperatures format per the active locale — Arabic renders Eastern Arabic-Indic digits, and temperatures follow the °C/°F display-units preference everywhere, including the Trends charts.
+For right-to-left languages (Arabic, Hebrew, Yiddish), the layout changes direction automatically. Numbers, dates, and temperatures use the format of the language. For example, Arabic uses Eastern Arabic-Indic digits. All temperatures use the unit (°C or °F) that you select.
 
 ![The dashboard in Arabic — the layout mirrors right-to-left and numbers render as Eastern Arabic-Indic digits](assets/webui-dashboard-arabic-rtl.png)
 
-Translations live in plain-text catalogs and are easy to contribute — see [Contributing translations](CONTRIBUTING.md#contributing-translations) for the workflow and [docs/i18n.md](i18n.md) for the mechanics.
+To add or correct a translation, see [Contributing translations](CONTRIBUTING.md#contributing-translations). For the technical details, see [docs/i18n.md](i18n.md).
 
 ### About, licence and third-party notices
 
-The **About** page shows the build (version, commit, homepage), the licence the application is released under — the GNU General Public License v3.0, naming `LICENSE.txt` and linking to the source code — and its copyright line, followed by the equipment's reported firmware and the languages the UI ships in:
+The **About** page shows the version, the commit, the homepage, the licence (GNU General Public License v3.0), and the copyright. It also shows the firmware of the equipment and the available languages:
 
 ![The licence and copyright rows on the About page — the GNU General Public License v3.0 with a link to the source code, and the copyright line](assets/webui-about-licence-line.png)
 
-Below those, a **Licences** section lists everything the web UI includes from other projects: the bundled fonts (Bricolage Grotesque, Hanken Grotesk, Noto Sans Arabic and Noto Sans Hebrew, under the SIL Open Font License 1.1), the vendored scripts (Alpine.js, Chart.js, chartjs-adapter-date-fns with the date-fns it bundles, and QRCode.js, all MIT) and the Feather icon paths (MIT). Each entry carries its version, copyright line and a link to its licence, and the full licence texts expand in place:
+The **Licences** section lists the items from other projects. These are the fonts (Bricolage Grotesque, Hanken Grotesk, Noto Sans Arabic, Noto Sans Hebrew), the scripts (Alpine.js, Chart.js, chartjs-adapter-date-fns with date-fns, QRCode.js), and the Feather icons. The fonts have the SIL Open Font License 1.1. The scripts and icons have the MIT licence. Each entry shows the version, the copyright, and the full licence text:
 
 ![The About page's Licences card — every bundled font, script and icon set with its copyright line and licence, and the SIL Open Font License text expanded](assets/webui-about-licences.png)
 
-The list is rendered from one data file, `assets/web/scripts/config/third-party-notices.js`, so a notice is written once. When you vendor a new library or font, add its entry there in the same change; `e2e/about-licences.spec.ts` fails if a file under `assets/web/vendor/` or a font family declared in `fonts.css` has no entry.
+The list comes from `assets/web/scripts/config/third-party-notices.js`. If you add a library or a font, also add its entry to this file. If you do not, the test `e2e/about-licences.spec.ts` fails.
 
 ### Responsive layout
 
-The UI is a single responsive web app — there is no separate mobile build or native app. The same page reflows across three viewport bands, and the navigation adapts to match:
+The UI is one web app for all devices. There is no separate mobile app. The layout and the navigation change with the width of the screen:
 
 | Width | Band | Navigation |
 |---|---|---|
-| `< 640px` | Phone | A fixed **bottom tab bar** (Dashboard · Trends · Schedules · More); secondary destinations live behind **More**, which opens a bottom sheet — a grouped menu with per-row icons, drill-in chevrons, and toggle switches for dark mode and monitor-only mode. |
-| `640–1023px` | Tablet | The inline links collapse behind a **hamburger** button that opens a nav drawer. |
-| `≥ 1024px` | Desktop | The full **inline navigation** in the top bar. |
+| `< 640px` | Phone | A **bottom tab bar** (Dashboard · Trends · Schedules · More). **More** opens a menu with the other views, and the switches for dark mode and monitor-only mode. |
+| `640–1023px` | Tablet | A **menu** button that opens the navigation at the side. |
+| `≥ 1024px` | Desktop | All the links in the top bar. |
 
-On phones the dashboard reorders and consolidates itself around what you act on most: a condensed Pool/Spa/Air temperature header; equipment as two-up **tap-tiles** (tap to toggle; a tile fills with the accent colour when its device is on); the heater rows with the temperature-setpoint steppers folded in beneath them; and the water chemistry collapsed into a single card — pH, ORP and salt as an accent-striped row with the salt-water generator output and controls below. The top bar condenses to one row (brand, live/ready status, alerts), with the theme and other toggles moving into the **More** sheet. Tablet portrait keeps the richer multi-column card grid — circular chemistry dials, a standalone setpoints card — under the hamburger; tablet landscape and desktop use the full inline layout. Modals become full-width bottom sheets on phones and centred dialogs on wider screens. On compact layouts the dense **Diagnostics** page also collapses to the essentials (System Health, serial-port utilisation, bandwidth, message errors, communication latency); the heavier power-user sections — device list, message statistics, MQTT broker, log levels and serial recording — fold behind a **Show advanced diagnostics** disclosure, while desktop keeps the full page.
+On a phone, the dashboard shows the most important items first:
+
+- the pool, spa, and air temperatures at the top
+- the equipment as tiles, two in each row. Touch a tile to toggle the device. The tile has the accent colour when the device is on.
+- the heaters, with their setpoint buttons
+- the water chemistry in one card, with the controls of the chlorinator.
+
+A tablet in portrait position shows the cards in more than one column. A tablet in landscape position and a desktop show the full layout.
+
+On small screens, the **Diagnostics** page shows only the most important data. To see the devices, the message statistics, the MQTT broker, the log levels, and the serial recording, select **Show advanced diagnostics**.
 
 <p align="center">
   <img src="assets/aqualink-automate-mobile-dashboard.png" alt="The dashboard on a phone — condensed temperature header, equipment tap-tiles, and a bottom tab bar" width="300">
@@ -110,57 +139,63 @@ On phones the dashboard reorders and consolidates itself around what you act on 
   <img src="assets/aqualink-automate-tablet-dashboard.png" alt="The dashboard on a tablet in portrait — multi-column card grid behind a hamburger menu" width="440">
 </p>
 
-The layout is regression-tested at every band by `e2e/responsive.spec.ts`, which asserts the correct navigation pattern, no horizontal overflow, RTL mirroring, and dark-mode heading contrast across the phone/tablet/desktop viewports.
+The tests in `e2e/responsive.spec.ts` examine the layout on each type of screen.
 
 ## Security model
 
-Authentication is **opt-in** and **off by default**. With no token configured the server behaves exactly as an open, unauthenticated service — every route is reachable without credentials.
+Authentication is **off by default**. All persons who can connect to the server can then use all the routes.
 
-To require authentication, set a bearer token via `--api-auth-token <token>` (config key `api-auth-token`). When a token is configured:
+To require one shared token, set `--api-auth-token <token>`. These rules then apply:
 
-- **Registered routes** (everything under `/api`, plus `/metrics`) and any **unmatched `/api/*` path** require an `Authorization: Bearer <token>` header. The token is compared in constant time. A missing or wrong token returns `401 Unauthorized`. An unknown `/api/*` path answers `401` (not `404`) so the existence of routes is not leaked.
-- **Static assets are intentionally served without authentication.** This is deliberate: the browser must be able to load `index.html`, scripts, and CSS to render the login screen before the user has a token.
-- **`GET /api/health` is intentionally served without authentication.** The liveness probe must be reachable by a container/orchestrator health check without baking in the operator's token. It returns only `{"status":"ok","uptime_seconds":N}` — no sensitive data. The richer `GET /api/health/detailed` is **not** exempt: it exposes internal subsystem state and is gated by the bearer-token policy like every other route.
-- **WebSocket upgrades are gated by the same policy.** Browsers cannot set an `Authorization` header on a WebSocket upgrade, so the token rides in the `Sec-WebSocket-Protocol` header as a `bearer.<token>` entry alongside the `aqualink` marker (for example `Sec-WebSocket-Protocol: aqualink, bearer.<token>`). On success the handshake echoes back the `aqualink` subprotocol.
+- **All routes in `/api`, and `/metrics`,** require the header `Authorization: Bearer <token>`. If the token is missing or incorrect, the server returns `401 Unauthorized`. For an unknown `/api/*` path, the server also returns `401`, and not `404`. A client without a token thus cannot find the routes.
+- **Static files do not require the token.** The browser must load them to show the login screen.
+- **`GET /api/health` does not require the token.** Health checks of containers can thus use it. It returns only `{"status":"ok","uptime_seconds":N}`. `GET /api/health/detailed` requires the token, because it shows internal data.
+- **WebSocket upgrades require the token.** A browser cannot set the `Authorization` header on a WebSocket upgrade. Send the token in the `Sec-WebSocket-Protocol` header (example: `Sec-WebSocket-Protocol: aqualink, bearer.<token>`). The server answers with the `aqualink` subprotocol.
 
-Two further hardening layers are built into the routing layer and are exposed via CLI flags / config keys (see the [Configuration reference](configuration.md)):
+There are two more checks, which are off by default (see the [Configuration reference](configuration.md)):
 
-- **Origin allow-list.** Set one or more allowed origins with the repeatable `--api-allowed-origin` flag (config key `api-allowed-origin`). When at least one origin is configured, a request or WebSocket upgrade whose `Origin` header is not on the list is rejected with `403 Forbidden`.
-- **CSRF header.** Enable `--api-require-csrf-header` (config key `api-require-csrf-header`) so that state-changing methods (`POST`, `PUT`, `DELETE`, …) must send an `X-Requested-With` header or they are rejected with `403 Forbidden`. This check does not apply to the WebSocket upgrade, which is always a `GET`.
+- **Origin.** Set one or more origins with `--api-allowed-origin`. The server then rejects a request or a WebSocket upgrade from all other origins with `403 Forbidden`.
+- **CSRF header.** With `--api-require-csrf-header`, the methods that change state (`POST`, `PUT`, `DELETE`, …) must have an `X-Requested-With` header. If not, the server returns `403 Forbidden`. This does not apply to the WebSocket upgrade.
 
-**Security:** A token over plain HTTP travels in cleartext. Pair `--api-auth-token` with HTTPS (see the TLS options in the [Configuration reference](configuration.md)) whenever the server is reachable beyond `localhost`.
+**Security:** With HTTP, the token goes through the network without encryption. If the server is available outside `localhost`, also use HTTPS.
 
 ### Identity system (`--auth-mode`)
 
-Beyond the shared token, an opt-in identity system is available (design: [auth-redesign.md](auth-redesign.md); enforcement model: [SECURITY.md](SECURITY.md)). With `--auth-mode enabled`, every request resolves to a *subject*, and each route declares the **entitlement action** it requires — drawn from the v1 vocabulary in [auth-redesign.md §4](auth-redesign.md) (`equipment.view`, the `equipment.control.*` family, `schedules.view`/`schedules.edit`, `diagnostics.view`, `prefs.self`, `system.admin`) — which a default-deny policy engine checks on every request; routes with per-resource grain (e.g. `POST /api/equipment/buttons/{button_id}`) are checked against the specific resource id in the path, so selector-scoped grants like `equipment.control.aux:AUX3` are enforced by the router. A denied request answers `401` when the subject is anonymous and `403` when it is authenticated but not entitled; an unknown `/api/*` path still answers `401` for an unauthenticated subject (no route enumeration). When `--auth-mode enabled`, the legacy `--api-auth-token` shared-token check is superseded — bearer credentials are interpreted by the subject resolver instead. The login and administration flows are fully implemented: username/password sessions with refresh rotation ([Sessions](#sessions-slice-2)), guest browsing and kiosk PIN elevation ([Guest mode](#guest-mode)), and user/group/entitlement/API-key management ([Administration](#administration)). Anonymous callers carry the built-in Guest group's entitlements — empty by default, deny until granted.
+The app also has an identity system with users, groups, and entitlements (see [SECURITY.md](SECURITY.md) and [auth-redesign.md](auth-redesign.md)). It replaces the shared token. To enable it, use `--auth-mode enabled`.
+
+Each route then requires an **entitlement**, such as `equipment.view`, `equipment.control.*`, `schedules.view`, `schedules.edit`, `diagnostics.view`, `prefs.self`, or `system.admin`. An entitlement can also be for one device. For example, `equipment.control.aux:AUX3` permits only commands to AUX3.
+
+If the client does not have the entitlement, the server returns `401` without a login, and `403` with a login. For an unknown `/api/*` path without a login, it returns `401`. Clients without a login have the entitlements of the Guest group, which has none by default.
+
+See [Sessions](#sessions-slice-2), [Guest mode](#guest-mode), and [Administration](#administration) for the routes.
 
 ## HTTP API conventions
 
-- **Base paths.** Application routes live under `/api`. Two endpoints are exceptions: `GET /metrics` lives at the **root** (not under `/api`), and the web UI / static assets are served from `/`.
-- **No caching of dynamic responses.** Every registered (dynamic) route response is stamped `Cache-Control: no-store`. Static assets are not, so they cache normally.
-- **Request body limit.** HTTP request bodies are capped at **10000 bytes**. A larger body is rejected before your handler runs.
-- **Connection limits.** The server accepts at most **1000** concurrent HTTP connections and applies a **30-second** per-operation idle timeout.
-- **Method dispatch.** Each route dispatches on the HTTP method. An unsupported method returns `405 Method Not Allowed`. Some routes return a bare `405`; others (the diagnostics routes) return `405` with a JSON body such as `{"error":"Method not allowed. Use GET."}`.
-- **Content types.** JSON responses use `application/json`. Validation and method errors are usually `text/plain` or a small JSON `{"error":"..."}` object, depending on the route (noted per route below).
+- **Paths.** The routes are in `/api`. There are two exceptions: `GET /metrics` is at the **root**, and the web UI is at `/`.
+- **Cache.** Responses from the routes have `Cache-Control: no-store`. Browsers can cache the static files.
+- **Request size.** The maximum size of a request body is **10000 bytes**. For a larger body, the server returns `413` (code `request_too_large`) and closes the connection. `POST /api/backup/restore` accepts a maximum of 16 MiB from a user with `system.admin`.
+- **Connections.** The server accepts a maximum of **1000** HTTP connections at the same time. The idle timeout is **30 seconds**.
+- **Methods.** If a route does not support the method, the server returns `405 Method Not Allowed`. Some routes, such as the diagnostics routes, also return a JSON body, for example `{"error":"Method not allowed. Use GET."}`.
+- **Content types.** JSON responses use `application/json`. Errors use `text/plain` or a JSON object `{"error":"..."}`, as shown for each route.
 
-**Note:** In replay/dev mode the system has no live serial adapter, so command (`POST`) routes commonly answer `503` while `PoolConfiguration` is `Unknown`. This is a documented, accepted outcome — treat it as "not ready", not a server fault.
+**Note:** In replay or developer mode, there is no serial adapter. The command routes (`POST`) then usually return `503` while `PoolConfiguration` is `Unknown`. This tells you that the system is not ready. It is not a fault.
 
 ## Route reference by tag
 
-All routes below are registered in a single block when the web server is enabled. URLs are compile-time constants.
+These routes are available when the web server is enabled.
 
 ### Health
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
-| GET | `/api/health` | `200` `{"status":"ok","uptime_seconds":N}` | **Liveness** probe for Docker/Kubernetes health checks. **Always unauthenticated** (reachable without the bearer token even when `--api-auth-token` is set); carries no sensitive data. The Docker image ships a `HEALTHCHECK` that polls it. |
-| GET | `/api/health/detailed` | `200` JSON / `503` when not ready | **Readiness + diagnostics**: overall readiness, uptime, version, and per-subsystem checks (configuration + equipment validation, equipment count, MQTT connectivity). Returns `200` once the pool configuration is known, `503` while still starting. **Subject to the bearer-token policy** (it exposes internal state). Serial/protocol counters are not duplicated here — see `/metrics`. |
+| GET | `/api/health` | `200` `{"status":"ok","uptime_seconds":N}` | For the health checks of Docker and Kubernetes. It **never requires authentication** and has no sensitive data. The `HEALTHCHECK` of the Docker image uses it. |
+| GET | `/api/health/detailed` | `200` JSON / `503` when not ready | Shows if the app is ready, with the uptime, the version, and a check of each subsystem. Returns `200` when the app knows the pool configuration, and `503` before that. The `serial` check shows `disconnected` if there is no connection, and `no_data` if there is a connection but no data for 30 seconds. It has no effect on the status code. **Can require authentication.** For the serial and protocol counters, see `/metrics`. |
 
 ### Version
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
-| GET | `/api/version` | `200` JSON | App + build metadata and uptime. `git_info.uncommitted_changes` is the build-time working-tree state and means a **tracked source file differed from the commit** — it deliberately ignores exec-bit-only changes, untracked build artifacts, and the bootstrapped `deps/vcpkg` submodule, so a CI-released binary reports `false`. |
+| GET | `/api/version` | `200` JSON | App and build data, and the uptime. `git_info.uncommitted_changes` is `true` if a **tracked source file was different from the commit** at the time of the build. It is `false` for a release. |
 
 ### Equipment
 
@@ -169,8 +204,9 @@ All routes below are registered in a single block when the web server is enabled
 | GET | `/api/equipment` | `200` JSON | Full state block (temperatures, chemistry, configuration, devices, stats, version). |
 | GET | `/api/equipment/devices` | `200` JSON | Devices grouped as `auxillaries`, `heaters`, `pumps`. |
 | GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`. |
-| POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (a capable controller is still applying an earlier command -- retry shortly), `503` (no dispatcher / no commandable controller). POST-only; non-`POST` returns a bare `405`. |
-| POST | `/api/equipment/heater` | `200` JSON | Enable/disable a heater by body of water (`pool`/`spa`/`solar`). `400` (bad value), `409` (controller busy -- retry shortly), `503` (no dispatcher / no commandable controller). POST-only; non-`POST` returns a bare `405`. |
+| POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
+| GET | `/api/equipment/commands/{command_id}` | `200` JSON | The result of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. For all other methods, the server returns `405`. |
+| POST | `/api/equipment/heater` | `200` JSON | Enable/disable a heater by body of water (`pool`/`spa`/`solar`). `400` (bad value), `409` (controller busy, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 
 ### Buttons
 
@@ -179,16 +215,16 @@ All routes below are registered in a single block when the web server is enabled
 | GET | `/api/equipment/buttons` | `200` JSON | List of buttons with `controllable` flag. |
 | POST | `/api/equipment/buttons` | `200` empty `text/html` | Placeholder (no-op). |
 | GET | `/api/equipment/buttons/{button_id}` | `200` JSON | `503` (system not ready), `404` (bad/unknown id). |
-| POST | `/api/equipment/buttons/{button_id}` | `200` JSON (toggled) | `503`, `409` (controller busy -- retry shortly), `404`, `422`, `400` (see below). |
-| GET | `/api/equipment/aux-slots` | `200` JSON | `slots[]` — one row per addressable aux id (up to 32, bounded to the detected model once known), merging live device state with the presence/label overrides. Backs the Settings "Device Names" table's "Other aux slots" tab. |
-| PUT | `/api/equipment/aux-slots/{aux_id}` | `200` JSON (updated slot) | Set/clear an aux's presence override (`"auto"`\|`"present"`\|`"absent"`) — an operator override of live *detection*, not a relay on/off control. `400` (bad body/value), `404` (unknown aux id), `503` (preferences unavailable). Requires `system.admin`. Reconciles the live device graph before responding, so REST/WS/MQTT/HA all reflect it immediately. |
+| POST | `/api/equipment/buttons/{button_id}` | `200` JSON (toggled) | `503`, `409` (controller busy, try again soon), `404`, `422`, `400` (see below). |
+| GET | `/api/equipment/aux-slots` | `200` JSON | `slots[]` has one row for each aux id (a maximum of 32, or the maximum of the detected model). Each row has the device state, and the presence and label overrides. The "Device Names" section in Settings uses this route. |
+| PUT | `/api/equipment/aux-slots/{aux_id}` | `200` JSON (updated slot) | Set the presence override of an aux (`"auto"`\|`"present"`\|`"absent"`). This changes the *detection* of the device. It does not switch the relay. `400` (bad body/value), `404` (unknown aux id), `503` (preferences unavailable). Requires `system.admin`. The change applies immediately to REST, WebSocket, MQTT, and Home Assistant. |
 
 ### Devices
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
 | GET | `/api/equipment/iaq` | — | POST only (see Setpoints/commands). |
-| POST | `/api/equipment/iaq` | `200` JSON | `select_button` (0..255). `503` no dispatcher / no commandable device, `409` controller busy (retry shortly), `400` bad value. |
+| POST | `/api/equipment/iaq` | `200` JSON | `select_button` (0..255). `503` no dispatcher / no commandable device, `409` controller busy (try again soon), `400` bad value. |
 | GET | `/api/equipment/spaside-remotes` | `200` JSON | `remotes`, `assignments`, `requested`. |
 | POST | `/api/equipment/spaside-remotes` | `200` JSON | `press` / `assign` actions (see below). |
 
@@ -197,8 +233,8 @@ All routes below are registered in a single block when the web server is enabled
 | Method | Path | Success | Other codes |
 |---|---|---|---|
 | GET | `/api/equipment/setpoints` | `200` JSON | `pool_setpoint`, `spa_setpoint`. |
-| POST | `/api/equipment/setpoints` | `200` JSON | `400` (bad value), `409` (a capable controller is still applying an earlier command -- retry shortly), `503` (no dispatcher / no commandable controller), `500` (dispatch failed for any other reason). |
-| POST | `/api/equipment/chlorinator` | `200` JSON | `400` (bad body), `409` (a capable controller is still applying an earlier chlorinator command -- retry shortly), `503` (no dispatcher / no commandable chlorinator). |
+| POST | `/api/equipment/setpoints` | `200` JSON | `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available), `500` (dispatch failed for any other reason). |
+| POST | `/api/equipment/chlorinator` | `200` JSON | `400` (bad body), `409` (the previous chlorinator command is still in progress, try again soon), `503` (no chlorinator is available). |
 
 ### Diagnostics
 
@@ -210,125 +246,248 @@ All routes below are registered in a single block when the web server is enabled
 | GET | `/api/diagnostics/options` | `200` JSON | `options[]` of `{name, short_name, description}`. |
 | GET | `/api/diagnostics/mqtt` | `200` JSON | `enabled` + MQTT connection diagnostics. |
 | GET | `/api/diagnostics/matter` | `200` JSON | `enabled` + Matter sidecar status (cached). |
-| GET / POST | `/api/diagnostics/aux-rediscovery` | `200` JSON | GET returns `{in_progress, last_cleared_count}`; POST clears every auto-detected auxiliary (sparing any forced Present) and starts a fresh discovery crawl. `409` a crawl is already in progress or the controller isn't active; `503` no OneTouch controller registered. POST requires `system.admin`. |
+| GET / POST | `/api/diagnostics/aux-rediscovery` | `200` JSON | GET returns `{in_progress, last_cleared_count}`; POST clears all automatically detected auxiliaries and starts discovery again. It does not change slots that you forced present. `409` discovery is already in progress, or the controller is not active; `503` no OneTouch controller. POST requires `system.admin`. |
 | GET / POST | `/api/diagnostics/recording` | `200` JSON | GET returns `{recording, file, bytes}`; POST starts/stops. `400` bad body / rejected filename; `409` already/not recording; `503` no recorder (dev-mode/replay). |
 | GET | `/api/diagnostics/recording/captures` | `200` JSON | `captures[]` of `{name, bytes, modified}` — the finished captures on the server, newest first. |
 | GET | `/api/diagnostics/recording/captures/{filename}` | `200` file | Downloads one capture (`Content-Disposition: attachment`). `400` rejected filename; `404` unknown capture; `413` larger than the 64 MiB download limit. |
 | GET / POST | `/api/diagnostics/profiling` | `200` JSON | GET reports `{enabled, running, backend, available}`; POST controls it (`start`/`stop`/`select`). `400` (bad body), `409` (no backend in this build), `503` (no controller). |
 
-Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON body.
+The read-only diagnostics routes accept only `GET`. For other methods, the server returns `405` with a JSON body.
 
-**Captures.** A recording started through `POST /api/diagnostics/recording` is written into the server's capture directory (`--capture-directory`, default `<cwd>/captures`). The client-supplied `filename` must be a bare `*.cap` basename and is jailed into that directory; the download route applies the **same** jail to its `{filename}`, so neither endpoint can reach a file elsewhere on the host. Only basenames are ever reported — the server-side directory is not disclosed. The listing reports only what the download route would serve (regular files, never symlinks), and `modified` is seconds since the Unix epoch. All three routes require `diagnostics.view` for `GET` (`system.admin` for the recording `POST`), like every other diagnostics route. See [Serial record / replay](RECORD_REPLAY.md).
+**Captures.** The server writes a recording to the capture directory (`--capture-directory`, default `<cwd>/captures`). The `filename` must be a `*.cap` name without a path. The download route uses the same rule, so these routes cannot read or write other files. The responses do not show the directory. The list includes only the files that you can download. `modified` is the number of seconds since the Unix epoch. `GET` requires `diagnostics.view`, and the recording `POST` requires `system.admin`. See [Serial record / replay](RECORD_REPLAY.md).
 
 ### History
 
 | Method | Path | Success | Other codes |
 |---|---|---|---|
+| GET | `/api/alerts` | `200` JSON | `405` if not `GET`. |
+| GET | `/api/alerts/webhook` | `200` JSON | Result of the last webhook request: `pending` and `last_delivery` (`ts`, `ok`, `http_status`, `error`). Requires `system.admin`. |
+| POST | `/api/alerts/webhook` | `202` | Sends a test notification. `409` if there is no webhook URL. Requires `system.admin`. |
 | GET | `/api/history/series` | `200` JSON | `503` when history is disabled; `404` unknown key; `400` if `to` < `from`. |
+| GET | `/api/history/export` | `200` CSV | The same as above. Also `400` without a `key` or with an unknown `resolution`, and `413` for more than 200,000 rows. |
+| GET | `/api/energy` | `200` JSON | `503` if the history is off; `400` incorrect date range. See [Energy](#energy). |
 
 ### Schedules
 
 | Method | Path | Success | Other codes |
 |---|---|---|---|
 | GET | `/api/schedules` | `200` array | `503` when scheduler disabled. |
-| POST | `/api/schedules` | `201` JSON | `400` invalid body; `503` disabled. |
+| POST | `/api/schedules` | `201` JSON | `400` incorrect body, or an enabled one-time schedule with a time in the past; `503` disabled. |
 | GET | `/api/schedules/{uuid}` | `200` JSON | `404` unknown; `503`; `400` missing uuid. |
 | PUT | `/api/schedules/{uuid}` | `200` JSON | `400`, `404`, `503`. |
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
-| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` a capable writer is busy applying an earlier program change (retry shortly); `422` no on/off complement or non-button action; `400` not representable (`blockers[]`); `503`. |
-| GET | `/api/controller/schedules` | `200` `{status, active_group, schedules[]}` | `503` when the store is unavailable. |
-| POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
-| PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
-| DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` writer busy (retry shortly); `503` no writer. |
+| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (try again soon), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action, or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
+| GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, schedules[]}` | `503` when the store is unavailable. |
+| POST | `/api/controller/schedules/refresh` | `200` `{status:"queued", command_id}`. A panel reads the programs again. Send `GET` until `revision` increases. | `409` panel busy (try again soon); `503` no panel can read them. |
+| POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` controller busy (try again soon); `503` no writer. |
+| PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` controller busy (try again soon); `503` no writer. |
+| DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` controller busy (try again soon); `503` no writer. |
+| POST | `/api/controller/schedules/{id}/adopt` | `200` `{status:"queued", command_id, schedules[]}`. The server saved two app schedules, and deletes the program from the controller. | `403` no entitlement to control the device; `404` unknown id; `409` panel busy (try again soon); `422` on and off times are equal; `500` cannot save; `503` no scheduler or writer. |
 
-App-side schedules (`/api/schedules`) are point actions the app fires; controller
-schedules (`/api/controller/schedules`) are the controller's own built-in
-on→off programs, reported as spans. `status` is `available`,
-`pending_capture` (parser not yet wired), or `unsupported`. The controller keeps
-two program groups (A/B) with only one active; `active_group` names it and each
-entry carries its `group`. Only the active group's schedules are observable on
-the wire. **Writing** a controller program (POST create / DELETE) drives a capable
-panel's Program menu over RS-485 and is **asynchronous** — a `200` means the write
-was *queued*, so poll GET to observe the result. Only a controller-representable
-span is accepted; an infeasible one is rejected `400` with stable `blockers` codes
-(the same `Scheduling::CheckControllerCandidate` predicate used for promotion). The
-web UI merges both sources into one timeline. See
-[schedules-design.md](schedules-design.md) for the two-tier model and
-[iaq_schedule_protocol.md](iaq_schedule_protocol.md) for the wire decode.
+There are two types of schedule:
+
+- **App schedules** (`/api/schedules`) are actions that the app does at a specified time or
+  condition.
+- **Controller schedules** (`/api/controller/schedules`) are the built-in programs of the
+  controller, with a start time and a stop time.
+
+The web UI shows the two types in one timeline. For the design, see
+[schedules-design.md](schedules-design.md).
+
+**App schedules.** There are four types of trigger:
+
+| Type | Fields |
+|---|---|
+| Weekly | `days_of_week` and `time_local` at the top level, and no `trigger`. |
+| One-time | `trigger: {type: "once", date, time_local}`. The app disables the schedule after it operates. If the app was off at that time, the schedule can operate a maximum of 10 minutes late. |
+| Sunrise or sunset | `trigger: {type: "sun", event, offset_minutes, days_of_week}`. `event` is `sunrise` or `sunset`, and `offset_minutes` is from -360 to 360. |
+| Threshold | `trigger: {type: "threshold", reading, op, value, unit, margin, hold_minutes}`. The schedule operates one time when the reading passes the value and stays there for `hold_minutes` (default 5). It can operate again after the reading goes back by `margin` (default 1 degree or 100 ppm). |
+
+A schedule can also have `conditions`, with a maximum of 8 comparisons. All of them must be
+true at the time of the schedule. Example:
+`{reading: "air_temp", op: "above", value: 18, unit: "C"}`. The readings are `air_temp`,
+`pool_temp`, and `spa_temp` (unit `C` or `F`), and `salt` (unit `ppm`). A weekly schedule
+with conditions has its `days_of_week` and `time_local` in `trigger: {type: "weekly", …}`.
+
+A reading can be missing, stale, or from a body of water that does not circulate. A
+condition is then false, and a threshold schedule does not operate. The first reading after
+the app starts, or after a change to the schedule, does not start a threshold schedule. There
+is no limit on the age of the salt reading. The app uses the last level that the chlorinator
+reported.
+
+A schedule has one `action`. A scene has a maximum of 10 `actions`. These are the types of
+action:
+
+| Type | Field |
+|---|---|
+| `button_on`, `button_off`, `button_toggle` | `target`: device label |
+| `pool_setpoint`, `spa_setpoint` | `value`: 1 to 104 |
+| `chlorinator_percent` (pool), `spa_chlorinator_percent` | `value`: 0 to 100 |
+| `chlorinator_boost_on`, `chlorinator_boost_off` | none |
+| `heater_on`, `heater_off` | `target`: `pool`, `spa` or `solar` |
+| `circulation_mode` | `target`: circulation mode |
+
+Heater and circulation actions require the RS serial adapter connection. Without it, the
+result is `no_controller`.
+
+For a heater or a separate spa pump, `button_on` and `button_off` require an emulated OneTouch, or an iAqualink panel that shows the button. The RS serial adapter does not send them. The OneTouch first reads the state on the panel, and presses the button only if the state must change.
+
+The app sends the actions of a scene in the given order. Before each action, the controller
+must accept the previous one. Each action has its own retry time of 5 minutes. If the
+controller refuses an action, the scene stops, and the actions before it stay in effect. The
+app examines the conditions only before the first action.
+
+Sunrise and sunset require the `location` of the pool (`{latitude, longitude}`) in the
+preferences, or in **Settings → System preferences** in the web UI. The app calculates the
+times itself, with an accuracy of approximately one minute. It does not send the location to
+other services. All persons who can read `/api/preferences` can read the location.
+
+`next_run_local` is the next time of the schedule, in the local time of the server. It is null
+if the schedule is disabled or has no next time. All schedule times use the time zone of the
+server, so set the time zone of a container.
+
+After a schedule operates, it has a read-only `last_result`: `{status, at, reason?, action?}`.
+`at` is in Unix seconds. `action` is the position of the action in a scene for this status. The
+web UI shows this result in the schedule list as the last run.
+
+| `status` | Meaning |
+|---|---|
+| `accepted` | A controller accepted the command. The result is not known yet. |
+| `applied` | The panel reported the requested state. |
+| `unconfirmed` | The app sent the command, but the panel did not report the requested state (see [What happened to an accepted command](#what-happened-to-an-accepted-command)). |
+| `retrying` | All the applicable controllers were busy. The app tries again each 5 seconds, for a maximum of 5 minutes. |
+| `busy` | The controllers were busy for the full 5 minutes, and the app did not send the command. |
+| `suppressed` | The panel was in service or time-out mode. The app does not do the schedule later. |
+| `superseded` | A later schedule sent a command to the same equipment during the retry time. |
+| `missed` | A one-time schedule was more than 10 minutes late, because the app was off. |
+| `skipped` | A condition was false (`condition_not_met`) or its reading was not available (`reading_unavailable`). |
+| `failed` | The controller rejected the command. `reason` is `device_not_found`, `no_controller`, `unknown_equipment_type`, or `invalid_value`. If `reason` is `not_sent`, a controller accepted the command, but the app did not send it. |
+
+For a scene, the result is that of its worst action. If the app restarts, or if you edit the schedule, before the result is known, the status stays `accepted`.
+
+**Controller schedules.** `status` is `available`, `pending_capture` (no panel showed the
+programs yet), or `unsupported` (no connected panel can read them). An emulated AqualinkTouch
+reads the programs at startup and on request (`/refresh`). A OneTouch lists a program when its
+screen shows it. `revision` increases after each reading.
+
+The controller has two program groups (A and B), and only one is active. `active_group` is the
+name of the active group, and each program has its `group`. The app can read only the programs
+of the active group. `auto_switch` tells you if the controller changes the active group by
+date. It is `null` until a panel shows its Program Group page.
+
+When you write a controller schedule, the app uses the Program menu of the panel. This
+takes time. A `200` tells you only that the change is in the queue, so use `GET` to see the
+result. An edit cannot move a program to different equipment. A OneTouch can edit or delete
+only the program that its screen shows. If the equipment has more than one program and the
+request is for a different one, the app stops the change and writes it to the log. If the
+controller cannot store the schedule, the server returns `400` with a list of `blockers`. For
+the protocol, see [iaq_schedule_protocol.md](iaq_schedule_protocol.md).
 
 ### Preferences
 
 | Method | Path | Success | Other codes |
 |---|---|---|---|
 | GET | `/api/preferences` | `200` JSON | `503` when the service is unavailable. |
-| PUT | `/api/preferences` | `200` JSON | `400` (invalid JSON or apply failure), `503`. The opaque `ui` object merges shallowly at its top level (a `ui.*` value of null deletes that key) so independent UI features never clobber each other's keys. `aux_presence_overrides` (aux-id -> `"present"`\|`"absent"`) reconciles the live device graph immediately on apply, same as `PUT /api/equipment/aux-slots/{aux_id}` (the friendlier single-slot entry point). |
+| PUT | `/api/preferences` | `200` JSON | `400` (invalid JSON or apply failure), `503`. The server merges the `ui` object at its top level. To delete a `ui.*` key, set it to null. `aux_presence_overrides` (aux id to `"present"`\|`"absent"`) applies immediately. To change only one slot, use `PUT /api/equipment/aux-slots/{aux_id}`. |
 
 ### Metrics
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
-| GET | `/metrics` | `200` `text/plain` | Prometheus exposition. Lives at the **root**, not under `/api`. |
+| GET | `/metrics` | `200` `text/plain` | Prometheus format. This route is at the **root**, and not in `/api`. |
 
 ### Authentication
 
 | Method | Path | Success | Notes |
 |---|---|---|---|
-| GET | `/api/auth/check` | `200` `{"authenticated":true}` | Only reached when already authorized or auth is disabled; the routing layer answers `401` upstream otherwise. |
-| GET | `/api/auth/me` | `200` JSON | The resolved subject for the calling request: `posture` (`"disabled"`/`"enabled"`), `id`, `username` (human-readable name — the local account's username or an API key's label; empty when the provider has no natural name, fall back to `id`), `authenticated`, `provider`, `groups[]`, `entitlements[]` — the SPA's single source of truth for gating affordances (enforcement stays server-side). Declares **no entitlement requirement**, so with `--auth-mode enabled` an anonymous/guest caller can always probe its own scope. With auth-mode disabled the subject is root-anonymous and `entitlements` is empty (everything is permitted by posture, so nothing is enumerated). |
+| GET | `/api/auth/check` | `200` `{"authenticated":true}` | Returns `401` if authentication is necessary and the client is not authorized. |
+| GET | `/api/auth/me` | `200` JSON | The user of the request: `posture` (`"disabled"`/`"enabled"`), `id`, `username` (the username of the account or the label of the API key. If it is empty, use `id`), `authenticated`, `provider`, `groups[]`, `entitlements[]`. The web UI uses this to select which controls to show. The route requires **no entitlement**. With `--auth-mode disabled`, `entitlements` is empty, because all requests are permitted. |
 
 #### Sessions (Slice 2)
 
-These routes exist only when `--auth-mode enabled`. They are the local-account login flow; all four declare **no entitlement requirement** (they are how a subject acquires or drops a credential), so the router gate is open — enforcement is by the credential in the body.
+These routes are available only with `--auth-mode enabled`. They require **no entitlement**, because a client uses them to sign in or sign out. The server examines the credentials in the request body.
 
 | Method | Path | Entitlement | Behaviour |
 |---|---|---|---|
-| POST | `/api/auth/login` | open | Verify `{username, password}`; on success return `{access_token, refresh_token, session_id, token_type:"Bearer"}`. `401` on bad credentials; `429` (`Retry-After: 900`) when the account is locked out after repeated failures. Argon2id runs off the kernel thread. |
-| POST | `/api/auth/refresh` | open | Exchange `{refresh_token}` for a fresh `{access_token, refresh_token}` pair (single-use rotation). `401` when invalid/expired, or when a rotated-out token is replayed (the session is then revoked). |
-| POST | `/api/auth/logout` | open (`everywhere` needs auth) | Revoke the session for `{refresh_token}`; always answers `204` (never discloses whether the token was live). With `{"everywhere":true}` it revokes **every** session for the caller and bumps `tokver` — this variant requires an authenticated subject (`401` otherwise). |
-| POST | `/api/auth/setup` | open | First-run only: create the first administrator from `{username, password}` when the user store is empty. `201` on success; `403` once setup has already been completed (self-sealing); `400` on a weak password (min 12) or missing fields. |
-| POST | `/api/auth/pin` | open | **Kiosk PIN elevation** (guest mode): verify `{pin}` and, on success, return a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session in the admin-configured target group. `401` on a wrong/disabled PIN (one indistinguishable error); `429` (`Retry-After: 900`) when the PIN endpoint is locked out. Argon2id runs off the kernel thread. |
+| POST | `/api/auth/login` | open | Sign in with `{username, password}`. The response is `{access_token, refresh_token, session_id, token_type:"Bearer"}`. `401` on bad credentials; `429` (`Retry-After: 900`) when the account is locked after too many failures. |
+| POST | `/api/auth/refresh` | open | Send `{refresh_token}` to get a new `{access_token, refresh_token}` pair. You can use each refresh token one time only. `401` if the token is invalid or expired. If a client uses a token again, the server also stops the session. |
+| POST | `/api/auth/logout` | open (`everywhere` needs auth) | Stop the session of `{refresh_token}`. Always returns `204`. With `{"everywhere":true}`, it stops **all** the sessions of the user. This requires a login (`401` without it). |
+| POST | `/api/auth/setup` | open | Create the first administrator from `{username, password}`. This operates only if there are no users. `201` on success; `403` if a user already exists; `400` if the password has fewer than 12 characters or a field is missing. |
+| POST | `/api/auth/proxy` | open | **Sign-in through a reverse proxy.** Available only with `--auth-provider-proxy`. The request has no body. The server uses the identity headers from the trusted proxy, and returns a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session. `401` if the request does not come from a trusted proxy, or if the user header is missing, repeated, or longer than 256 characters. `403` if the account is disabled, or if the server cannot create it (there is no administrator yet). See [SECURITY.md](SECURITY.md#sign-in-through-a-reverse-proxy). |
+| POST | `/api/auth/oidc/start` | open | **Sign-in through OpenID Connect.** Available only with `--auth-provider-oidc`. The request has no body. The response is `{authorization_url, state}`. The client stores `state`, and then sends the browser to `authorization_url`. `502` if the server cannot connect to the provider, or if the provider setup is incorrect. The log gives the reason. |
+| POST | `/api/auth/oidc/finish` | open | Send the `{code, state}` from the provider to get a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session. Before this, the client **must** make sure that `state` is the same as the value that it stored. If it does not, an attacker can sign in the user to the account of the attacker. `401` if the sign-in is unknown, expired, or already used, or if the provider refused it. `403` if the account is disabled, or if the server cannot create it. |
+| POST | `/api/auth/pin` | open | **Kiosk PIN login:** send `{pin}` to get a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session in the group that the administrator selected. `401` if the PIN is incorrect or disabled; `429` (`Retry-After: 900`) after too many failures. |
 
 ### Guest mode
 
-`/api/auth/me` additionally reports `kiosk_enabled` so the login screen can offer PIN entry. Guest browsing is governed entirely by the built-in **Guest** group's entitlements (edit it via `POST /api/groups`): grant it `equipment.view` to let anonymous visitors reach the dashboard (login-to-elevate stays available); leave it empty for a login wall. Kiosk PIN elevation is configured here:
+`/api/auth/me` also returns `kiosk_enabled`, so that the login screen can show the PIN field. `proxy_sign_in` is true if `POST /api/auth/proxy` can accept the headers of this request. `oidc_enabled` is true if sign-in through OpenID Connect is available. The entitlements of the **Guest** group control what visitors can do without a login. To change them, use `POST /api/groups`. For example, with `equipment.view`, visitors can see the dashboard. These routes control the kiosk PIN:
 
 | Method | Path | Entitlement | Behaviour |
 |---|---|---|---|
-| GET | `/api/kiosk` | `system.admin` | Report `{enabled, target_group}`. The PIN and its hash are write-only and never returned. |
-| PUT | `/api/kiosk` | `system.admin` | Set/replace the PIN from `{pin, target_group}` (argon2id off-thread). Bumps a kiosk `tokver` (invalidating prior kiosk sessions) and revokes their refresh tokens. `400` on a short PIN (min 4) or an unknown target group. `204` on success. |
-| DELETE | `/api/kiosk` | `system.admin` | Disable kiosk PIN elevation, clear the PIN, and revoke all live kiosk sessions. `204`. |
+| GET | `/api/kiosk` | `system.admin` | Returns `{enabled, target_group}`. It does not return the PIN. |
+| PUT | `/api/kiosk` | `system.admin` | Set the PIN from `{pin, target_group}`. This stops the existing kiosk sessions. `400` if the PIN has fewer than 4 characters or the group is unknown. `204` on success. |
+| DELETE | `/api/kiosk` | `system.admin` | Disable the kiosk PIN, delete it, and stop all kiosk sessions. `204`. |
 
-Kiosk sessions are ordinary JWT sessions (`provider = KioskPin`) — revocable and listed in `/api/sessions` under the `kiosk` subject id — but carry no `prefs.self` (a shared terminal has no per-user preferences). The subject resolver validates them against the kiosk store's enabled flag + `tokver` rather than the user store, so disabling the kiosk (or replacing the PIN) drops outstanding kiosk sessions straight back to the Guest scope.
+Kiosk sessions show in `/api/sessions` with the subject id `kiosk`, and an administrator can stop them. They do not have `prefs.self`, because a shared device has no preferences of its own.
+
+### Backup and restore
+
+These routes do the same as the [backup and restore options](configuration.md#backup-and-restore-options). That section gives the contents of a backup. In the web UI, use the Backup tab of the Administration view.
+
+| Method | Route | Requires | Description |
+|---|---|---|---|
+| GET | `/api/backup` | `system.admin` | `{secrets_allowed, restore_allowed, pending_restore, last_restore}`. `pending_restore` is the restore for the next start, and `last_restore` is the result of the last one. They can be `null`. |
+| POST | `/api/backup` | `system.admin` | Returns the backup file. With `{passphrase}` (minimum 12 characters), the server encrypts the file and includes the secrets. |
+| POST | `/api/backup/restore` | `system.admin` | Examine a backup: `{backup, passphrase?, keep_schedules_enabled?, confirm?}`. `backup` is the content of the file. The response lists the sections that a restore replaces. With `confirm: true`, the server keeps the backup and restores it at the next start. `422` if the backup is not valid or the passphrase is incorrect. |
+| DELETE | `/api/backup/restore` | `system.admin` | Cancel the restore for the next start. `204`. |
+
+The app does the restore at its next start, before the services load, because the services keep the current data in memory. The app cannot restart itself.
+
+With `--auth-mode disabled`, all persons who can connect to the API can use these routes. `POST /api/backup` then never returns secrets or authentication data, and does not accept a passphrase. The restore routes return `403`. As an alternative, use the command line.
+
+### Setup
+
+These routes set the connection to the controller and the primary services. The server stores them in the [saved settings](configuration.md#saved-settings) for the next start. If the app cannot open the serial port at startup, the web server still operates. You can then use these routes to correct the port.
+
+| Method | Route | Requires | Description |
+|---|---|---|---|
+| GET | `/api/setup` | `system.admin` | `{needed, connected, connection_error, messages_received, change_blocked, restart_required, locked, settings}`. `needed` is true until the app receives the first message from a controller. `locked` lists the groups that are set on the command line. |
+| PUT | `/api/setup` | `system.admin` | Save the groups in the body: `{connection?, emulation?, mqtt?, history?, schedules?}`. If you send a new `connection`, also send `emulation`. The settings apply after a restart. `409` for a locked group; `422` if the app cannot start with the settings. |
+| GET | `/api/setup/serial-ports` | `system.admin` | `{ports: [{name, description}]}`: the serial ports of the computer. |
+| POST | `/api/setup/test` | `system.admin` | Listen on a connection for a maximum of 10 seconds: `{type: "local", serial_port}` or `{type: "network", remote_serial_port, transport}`. The response is `{outcome, detail, bytes_received, messages_received}`. The test does not send data to the controller. |
+
+With `--auth-mode disabled`, all persons who can connect to the API can use the setup until the app receives the first message from a controller. After that, `PUT /api/setup` and `POST /api/setup/test` return `403`. A person thus cannot change the connection of an installation that operates.
 
 ### Administration
 
-These routes exist only when `--auth-mode enabled`. Most require the `system.admin` entitlement; the self-service exceptions (own password, own sessions) are gated on `prefs.self` — i.e. simply being authenticated — with the admin-vs-self distinction enforced in-handler. A denied request answers `401` when anonymous and `403` when authenticated-but-unentitled.
+These routes are available only with `--auth-mode enabled`. Most of them require `system.admin`. Users with `prefs.self` can change their own password and sessions. The server returns `401` without a login, and `403` without the entitlement.
 
 | Method | Path | Entitlement | Behaviour |
 |---|---|---|---|
-| GET | `/api/users` | `system.admin` | List local accounts (id, username, groups, direct entitlements, disabled, tokver; never the password hash). |
-| POST | `/api/users` | `system.admin` | Create an account from `{username, password, groups?, direct_entitlements?}`. `400` weak password / unknown entitlements; `409` duplicate username. |
-| GET | `/api/users/{user_id}` | `system.admin` | Fetch one account record. `404` unknown. |
-| PUT | `/api/users/{user_id}` | `system.admin` | Partial update of `username`/`groups`/`direct_entitlements`/`disabled`. A grant change bumps `tokver`; `disabled:true` also revokes every session. `409` on duplicate username or last-admin protection. |
-| DELETE | `/api/users/{user_id}` | `system.admin` | Delete the account, revoke its sessions, forget its per-user prefs (audit retained). `409` for the last enabled admin. |
-| PUT | `/api/users/{user_id}/password` | `prefs.self` | Set a password. An admin may set anyone's; any other subject only their own (`403` otherwise). On success bumps `tokver` and revokes every session. `400` if under 12 chars. |
+| GET | `/api/users` | `system.admin` | List the accounts (id, username, groups, `provider`, `provider_groups`, direct entitlements, disabled, tokver). `provider` is `Local`, `Proxy`, or `Oidc`. `provider_groups` has the app groups that come from the provider. |
+| POST | `/api/users` | `system.admin` | Create an account from `{username, password, groups?, direct_entitlements?}`. `400` short password or unknown entitlements; `409` the username already exists. |
+| GET | `/api/users/{user_id}` | `system.admin` | Get one account. `404` unknown. |
+| PUT | `/api/users/{user_id}` | `system.admin` | Change `username`, `groups`, `direct_entitlements`, or `disabled`. `disabled:true` also stops all the sessions of the user. `409` if the username already exists, or if this is the last administrator. |
+| DELETE | `/api/users/{user_id}` | `system.admin` | Delete the account, its sessions, and its preferences. The audit trail stays. `409` for the last enabled administrator. |
+| PUT | `/api/users/{user_id}/password` | `prefs.self` | Set a password. An administrator can set all passwords, and other users only their own (`403`). This stops all the sessions of the user. `400` if the password has fewer than 12 characters. `409` for an account that signs in through a provider. |
 | GET | `/api/groups` | `system.admin` | List groups (name, entitlements, `built_in`). |
-| POST | `/api/groups` | `system.admin` | Upsert a group by name from `{name, entitlements}`. A change bumps every member's `tokver`. `400` on unknown/malformed entitlements. |
-| DELETE | `/api/groups/{group_name}` | `system.admin` | Delete a non-built-in group (members' `tokver` bumped). `404` unknown; `409` built-in. |
-| GET | `/api/entitlements` | `system.admin` | List the known entitlement-action vocabulary (`{"actions":[...]}`) so the UI can enumerate what is assignable. |
-| GET | `/api/apikeys` | `system.admin` | List API-key metadata (id, label, entitlements, expiry, last-used, revoked); never the secret. |
-| POST | `/api/apikeys` | `system.admin` | Create an entitlement-scoped key from `{label, entitlements, expiry_unix?}`. The `201` body carries the **shown-once** `secret` (`aak_...`) plus a `warning`. `400` missing label / bad entitlements. |
-| DELETE | `/api/apikeys/{key_id}` | `system.admin` | Revoke a key (stays listed as revoked). `404` unknown. |
-| GET | `/api/sessions` | `prefs.self` | List active refresh-token sessions. An admin sees every session; any other subject only their own. |
-| DELETE | `/api/sessions/{session_id}` | `prefs.self` | Revoke one session ("log out that browser"). An admin may revoke any; any other subject only their own — a non-owned id answers `404` (indistinguishable from unknown, so ids are not enumerable). |
+| POST | `/api/groups` | `system.admin` | Create or change a group from `{name, entitlements}`. `400` if an entitlement is unknown. |
+| DELETE | `/api/groups/{group_name}` | `system.admin` | Delete a group. `404` unknown; `409` for a built-in group. |
+| GET | `/api/entitlements` | `system.admin` | List all the entitlements that you can assign (`{"actions":[...]}`). |
+| GET | `/api/signin-providers` | `system.admin` | Read the setup of single sign-on. `proxy` and `oidc` each have `enabled`, `options[]` (`{name, value}`, without the client secret), and `groups[]` (`{provider_group, app_group, exists}`). An empty `provider_group` applies to all users. `oidc.last_failure` is `{reason, time_unix}`, or `null` after a successful sign-in. |
+| GET | `/api/apikeys` | `system.admin` | List the API keys (id, label, entitlements, expiry, last used, revoked), without the secrets. |
+| POST | `/api/apikeys` | `system.admin` | Create a key from `{label, entitlements, expiry_unix?}`. The `201` response has the `secret` (`aak_...`) and a `warning`. The server **shows the secret only one time**. `400` missing label or incorrect entitlements. |
+| DELETE | `/api/apikeys/{key_id}` | `system.admin` | Revoke a key. It stays in the list with the revoked mark. `404` unknown. |
+| GET | `/api/sessions` | `prefs.self` | List the active sessions. An administrator sees all sessions, and other users only their own. |
+| DELETE | `/api/sessions/{session_id}` | `prefs.self` | Stop one session. An administrator can stop all sessions, and other users only their own. For the session of a different user, the server returns `404`. |
 
-**Preferences are per-user.** When the identity system is on and the caller is authenticated, `GET`/`PUT /api/preferences` becomes subject-aware. The per-user fields — `temperature_units`, `theme`, `accent`, and `chemistry_bands` — are stored per account and synced server-side; a `GET` returns the live global defaults with the caller's overrides layered on top. Every other field is a **system/admin** preference (alert thresholds, history retention, label overrides, spa-switch mapping, …) and a `PUT` touching one requires `system.admin` (`403` otherwise). An anonymous caller (or auth-mode disabled) reaches none of the per-user machinery — the whole document is global, and the SPA keeps an anonymous visitor's units/theme/accent choices in `localStorage`.
+**Preferences for each user.** With a login, `GET` and `PUT /api/preferences` use the preferences of the user for `temperature_units`, `theme`, `accent`, and `chemistry_bands`. `GET` returns the global values with the changes of the user. All other fields are for the full system (for example, alert limits, history retention, energy rates, and labels), and `PUT` requires `system.admin` for them (`403` without it). Without a login, there are only global preferences. The browser then keeps the units, theme, and accent.
 
 ## Key request and response examples
 
 ### GET /api/equipment
 
-Returns the full equipment state. The top-level keys are `temperatures`, `chemistry`, `configuration`, `devices`, `stats`, and `version`. The shape below shows the documented fields.
+Returns the full state of the equipment:
 
 ```json
 {
@@ -382,18 +541,18 @@ Returns the full equipment state. The top-level keys are `temperatures`, `chemis
 }
 ```
 
-Field notes (these are deliberate, not bugs):
+Notes about the fields:
 
-- `salt_ppm` is a raw `uint16`. A value of `0` is emitted as-is, **not** nulled.
-- `orp_mv` is `null` when the reported value is exactly `0` (no sensor on the wire).
-- `ph` is `null` when the reported value is exactly `0.0`.
-- `chlorinator` is `null` when no chlorinator (SWG) has been discovered; otherwise it carries `generating_percent`, `generating_reason`, `duty_cycle`, the configured setpoints, `status`, `health`, and `health_flags`.
-- `generating_percent` is the **instantaneous** output and is `0` whenever the cell is idle — which alone cannot distinguish a chlorinator that is switched off from one that is configured and healthy but has no flow. `generating_reason` says which it is: `Generating`, `Off` (setpoint is 0%), `PumpOff` (configured, but no filter pump is running), `NoFlow` (a pump is running but the cell reports no flow), `Fault` (the cell is in a warning/error state), `Idle` (configured and not generating, no nameable reason), or `Unknown` (nothing reported yet). It is derived server-side so the web UI, MQTT and Home Assistant agree.
-- The cell's wire status byte is a true bitfield, so more than one health condition can be active at once (e.g. a low-salt warning together with a high-current warning). `health` is the single worst-of-the-set flag (electrical/hardware flags outrank chemistry flags, which outrank routine-maintenance flags) — kept for backward compatibility with consumers that only expect one value. `health_flags` is the full array of every currently-active flag; it always contains at least `health` itself.
-- `setpoint_percent` is the **configured target** for the currently active body (resolving to `pool_setpoint_percent` or `spa_setpoint_percent`, falling back to the last-known generating %); it is what the dashboard's Target slider seeds from.
-- `setpoints_cached` is `true` while a reported `pool_setpoint_percent` / `spa_setpoint_percent` is still the value remembered from the last run — restored from the equipment cache (`--equipment-cache-file`, always on in the Home Assistant add-on) — and has not yet been confirmed by reading the panel's Set AquaPure page or by a command from this app. The panel may have been changed in the meantime (at the panel, in iAqualink), so clients should present such a target as "last known". It turns `false` per body as each is re-read or re-set, and is `false` on an installation without the cache.
-- `validation` is an object once the startup scrape completes, or `null` before then. The spelling `expected_auxillary_count` (and the nested `expected_auxillaries` / `discovered_auxillaries`) is the exact field name in the payload.
-- A temperature is either a `{ "celsius": ..., "fahrenheit": ... }` object or `null`.
+- `salt_ppm` can be `0`. The server does **not** change it to null.
+- `orp_mv` and `ph` are `null` when the panel reports `0`, because there is no sensor.
+- `chlorinator` is `null` if the app did not discover a chlorinator (SWG).
+- `generating_percent` is the output **at this moment**. It is `0` when the cell does not operate.
+- `generating_reason` is the reason for the output: `Generating`, `Off` (the setpoint is 0%), `PumpOff` (no filter pump operates), `NoFlow` (a pump operates, but there is no water flow), `Fault` (a warning or an error), `Idle` (the reason is not known), or `Unknown` (there is no data yet).
+- `health` is the most important health condition of the cell. More than one condition can be active at the same time, and `health_flags` lists all of them. Hardware conditions are more important than chemistry conditions, and chemistry conditions are more important than maintenance conditions.
+- `setpoint_percent` is the **configured target** for the active body. If there is no target, it is the last known output.
+- `setpoints_cached` is `true` when the setpoints come from the equipment cache (`--equipment-cache-file`) and the panel did not confirm them yet. A person can change them at the panel or in iAqualink while the app is off, so show such a value as "last known".
+- `validation` is `null` until the app reads the full configuration at startup. The spelling of `expected_auxillary_count`, `expected_auxillaries`, and `discovered_auxillaries` is the correct field name.
+- A temperature is a `{ "celsius": ..., "fahrenheit": ... }` object, or `null`.
 
 ### GET /api/equipment/buttons
 
@@ -412,40 +571,85 @@ Field notes (these are deliberate, not bugs):
 }
 ```
 
-`controllable` is `false` for `Chlorinator` and `Unknown` device types (they are configurable/informational, not on/off toggles), and for `Light`.
+A variable-speed pump also has `rpm`, `power_watts`, `flow_gpm`, and `readings_last_updated` (Unix seconds). They are here, on the single-button route, and in `devices.pumps` of `GET /api/equipment`. The four values are `null` until the pump reports, and again when it stops reporting. If a pump is off but reports, it sends `0`. At this time, the app reads only Pentair variable-speed pumps. We did not compare the readings with a real pump.
 
-A light is reported read-only even though it is an on/off device. A `Light` here is a separate RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), **not** the aux relay that switches it — that relay appears in this same list as a controllable `Auxillary`, and is what you toggle. A light device carries no hardware aux id and only a synthetic label, so no controller can map an actuation to it and `POST /api/equipment/buttons/{id}` would always return `422`. Its value is the state and colour/mode it reports, which the relay cannot.
+A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heater_running` and `heater_faults` to its panel entry, in the same places. `heater_running` comes from the heater, and `status` comes from the panel. `heater_faults` lists all the active faults, and is empty if there are none. If a heater stops reporting for 30 seconds, the two fields are `null`. One gas heater heats the pool and the spa, so `Pool Heat` and `Spa Heat` show the same report. The report of a heat pump is on `Heat Pump`. The meanings of the faults come from the simulators of the manufacturer. We did not compare them with a real heater.
 
-`status` is present whenever the device type has a status the panel reports, and omitted otherwise. `Auxillary`, `Cleaner`, `Light`, `Spillover` and `Sprinkler` all report the auxiliary vocabulary (`On`, `Off`, `Enabled`, `Pending`, `Unknown`); `Pump` reports `Off`/`Running`/`NotInstalled`/`Unknown`, `Heater` reports `Off`/`Heating`/`Enabled`/`NotInstalled`/`Unknown`, and `Chlorinator` reports `On`/`Off`/`Unknown`. Only `Unknown`-type devices carry no `status` member at all. A light whose watchdog has expired reports `Unknown` rather than staying stuck on its last known state.
+`controllable` is `false` for the types `Chlorinator` and `Unknown`, and for a `Light` without a link to its relay.
+
+A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), and **not** the aux relay that switches the light. It gives you the state and the colour mode. The relay is a controllable `Auxillary` in the same list. To control the light, link it to its relay with `--jandy-light-aux-map` (see [configuration.md](configuration.md)). The app then sends a toggle of the light to the relay. Without the link, `POST /api/equipment/buttons/{id}` for a light returns `422`.
+
+The `status` values are different for each type:
+
+| Type | Values |
+|---|---|
+| `Auxillary`, `Cleaner`, `Light`, `Spillover`, `Sprinkler` | `On`, `Off`, `Enabled`, `Pending`, `Unknown` |
+| `Pump` | `Off`, `Running`, `NotInstalled`, `Unknown` |
+| `Heater` | `Off`, `Heating`, `Enabled`, `NotInstalled`, `Unknown` |
+| `Chlorinator` | `On`, `Off`, `Unknown` |
+
+A device of the type `Unknown` has no `status`. If a light does not send data for some time, its status becomes `Unknown`.
 
 ### POST /api/equipment/buttons/{button_id} (toggle)
 
-Toggle a single controllable device by its UUID.
+Toggle one device by its UUID.
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/equipment/buttons/1f3c-...-uuid
 ```
 
 ```json
-{ "id": "1f3c-...-uuid", "label": "Filter Pump", "status": "Off", "command": "toggled" }
+{ "id": "1f3c-...-uuid", "label": "Filter Pump", "status": "Off", "command": "toggled", "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
 ```
 
-Status mapping (from the command dispatcher result):
+The server returns these codes:
 
 | Outcome | Status |
 |---|---|
-| Toggled successfully | `200` (body above) |
-| No serial adapter / not ready / null dispatcher | `503` (with `Retry-After`) |
-| A capable controller is still applying an earlier command (retry shortly) | `409` (with `Retry-After`) |
-| Device id not found | `404` |
-| Device type cannot be mapped to a command | `422` |
+| The command was successful | `200` (body above) |
+| No serial adapter, or the system is not ready | `503` (with `Retry-After`) |
+| The previous command is still in progress (try again soon) | `409` (with `Retry-After`) |
+| Unknown device id | `404` |
+| The app cannot send a command to this type of device | `422` |
 | Invalid value for the command | `400` |
 
-`PoolConfiguration == Unknown` (system still starting) yields `503` for both GET and POST. A missing, unparseable, or unknown `button_id` yields `404`.
+While the system starts (`PoolConfiguration` is `Unknown`), GET and POST return `503`. If `button_id` is missing or incorrect, they return `404`.
+
+### What happened to an accepted command
+
+A `200` from a command route tells you only that a controller accepted the command, and not that the panel did it. The app monitors each accepted command until it knows the result. The response to an accepted command has a `command_id`. For a route with more than one field (`setpoints`, `chlorinator`, `iaq`), the id is in the object of each accepted field. The controller schedule routes and `POST /api/schedules/{uuid}/promote` also return it.
+
+Use the id in one of these ways:
+
+- Wait for the `CommandOutcome` event with that `command_id` on `/ws/equipment`. The server sends it one time, when the command gets to a final state. It can come before the HTTP response.
+- Request `GET /api/equipment/commands/{command_id}`. The app keeps a minimum of the last 64 commands, until it restarts.
+
+```json
+{
+  "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11",
+  "description": "toggle 'Pool Light'",
+  "state": "Applied",
+  "detail": "",
+  "queued_at": 1798099200,
+  "sent_at": 1798099201,
+  "finished_at": 1798099203
+}
+```
+
+The times are in Unix seconds. `sent_at` and `finished_at` are `null` until they are known. The `recent_commands` list of a controller (`GET /api/diagnostics/emulated-devices`) shows the same states:
+
+| `state` | Meaning |
+|---|---|
+| `Queued` | A controller accepted the command. The result is not known yet. |
+| `Applied` | The panel reported the requested state. |
+| `Unconfirmed` | The app sent the command, but the panel did not report the requested state in 60 seconds. Some commands never have a report (for example, a page button). |
+| `Failed` | The app did not send the command. `detail` gives the reason. |
+
+A command is `Applied` only when the panel reports the state. The app can show a value before the panel confirms it, for example a new chlorinator target. That is not sufficient. The app never sends a command again automatically, because a second toggle cancels the first.
 
 ### POST /api/equipment/setpoints
 
-Set pool and/or spa water-temperature setpoints. Values are in **Celsius**. Each field is validated to be finite and within `-10.0 .. 50.0`; an out-of-range value returns `400` (`text/plain`). Either field may be omitted.
+Set the temperature setpoints of the pool, the spa, or the two together. The values are in **Celsius**, from `-10.0` to `50.0`. If a value is out of range, the server returns `400` (`text/plain`).
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/equipment/setpoints \
@@ -455,18 +659,24 @@ curl -X POST http://127.0.0.1:8080/api/equipment/setpoints \
 
 ```json
 {
-  "pool": { "status": "success", "celsius": 28.0 },
-  "spa":  { "status": "success", "celsius": 38.0 }
+  "pool": { "status": "success", "celsius": 28.0, "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" },
+  "spa":  { "status": "success", "celsius": 38.0, "command_id": "0b6f8f0a-52c3-4c7e-8b0d-2f4f0f7f9a3e" }
 }
 ```
 
-With no command dispatcher available the whole request returns `503` (`text/plain` "Command dispatcher not available"). If any accepted field's dispatch fails, the overall status follows the WORST per-field result -- `409` when a capable controller is still applying an earlier setpoint command (the body additionally carries a top-level `error`/`code: "setpoint_busy"`), `503` when no commandable controller exists, `500` otherwise -- while the per-field JSON still reports each field's individual `status`.
+If no command dispatcher is available, the server returns `503` (`text/plain` "Command dispatcher not available"). If one of the commands fails, the JSON body has the `status` of each field, and the HTTP code is for the most important failure:
+
+- `409` if the previous setpoint command is still in progress. The body also has `error` and `code: "setpoint_busy"`.
+- `503` if no controller is available.
+- `500` for all other failures.
+
+An emulated Serial Adapter can queue commands for different targets, so it sends `pool` and `spa` from one request. An emulated AqualinkTouch accepts one command at a time. If it is the only available controller, a request with the two fields sets `pool` and returns `409` for `spa`. Send `spa` again soon after that.
 
 ### POST /api/equipment/chlorinator
 
-Set the chlorinator generating percentage and/or its boost mode.
+Set the output percentage of the chlorinator, the boost mode, or the two together.
 
-The panel keeps an **independent output setpoint per body of water** — you can run the spa at 70% while the pool sits at 40% — so `body` selects which one `percentage` applies to. It is optional and defaults to `Pool`, which is what the single-value form has always driven, so existing callers are unaffected. Only `Pool` and `Spa` are accepted (case-insensitive); anything else is a `400`, because the panel has no row to write.
+The panel has a **separate setpoint for the pool and for the spa**. Use `body` to select one.
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/equipment/chlorinator \
@@ -474,22 +684,24 @@ curl -X POST http://127.0.0.1:8080/api/equipment/chlorinator \
   -d '{ "percentage": 60, "boost": false }'
 ```
 
-- `percentage` is a number in `0 .. 100`.
-- `body` is `Pool` (default) or `Spa`, and selects which setpoint `percentage` writes.
-- `boost` is a boolean.
+- `percentage` is a number from `0` to `100`.
+- `body` is `Pool` (default) or `Spa`, and selects the setpoint for `percentage`. For other values, the server returns `400`.
+- `boost` is a boolean. The panel has only one button that changes the boost between on and off. The app thus sends nothing if the boost is already in the requested state. If the state is not known, `false` requires an emulated OneTouch, which reads the state from the panel.
 
 ```json
 {
-  "percentage": { "status": "success", "value": 60 },
-  "boost":      { "status": "success", "value": false }
+  "percentage": { "status": "success", "value": 60, "body": "Pool", "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" },
+  "boost":      { "status": "success", "value": false, "command_id": "0b6f8f0a-52c3-4c7e-8b0d-2f4f0f7f9a3e" }
 }
 ```
 
-**Note:** There are two distinct `503` shapes here. A missing dispatcher returns `text/plain` "Command dispatcher not available". A command that ran but failed returns the per-field JSON body with the mapped status code. A `409` means a capable controller exists but is still applying an earlier chlorinator command (e.g. an overlapping "Set" click landed mid-actuation) -- the body additionally carries a top-level `error`/`code: "chlorinator_busy"` and the client should retry shortly rather than treat it as a hard failure.
+**Note:** There are two types of `503` response. If no dispatcher is available, the body is `text/plain` ("Command dispatcher not available"). If a command fails, the body is JSON with the status of each field.
+
+A `409` tells you that the previous chlorinator command is still in progress. The body also has `error` and `code: "chlorinator_busy"`. Try again soon.
 
 ### POST /api/equipment/circulation
 
-Set the circulation mode (which body of water the system circulates).
+Set the circulation mode, which selects the body of water that the pump circulates.
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/equipment/circulation \
@@ -497,17 +709,26 @@ curl -X POST http://127.0.0.1:8080/api/equipment/circulation \
   -d '{ "mode": "spa" }'
 ```
 
-`mode` is a string and must be one of `pool`, `spa`, or `spillover`.
+`mode` is `pool`, `spa`, or `spillover`. `pool` turns off spa mode and spillover.
 
 ```json
-{ "mode": "spa", "status": "success" }
+{ "mode": "spa", "status": "success", "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
 ```
 
-POST-only: any non-`POST` method returns a bare `405`. A missing/non-string `mode`, or a value outside the allowed set, returns `400` (`text/plain`). With no command dispatcher available the request returns `503` (`text/plain` "Command dispatcher not available"). The HTTP status otherwise follows the command-dispatch result (`400` invalid value, `409` a capable controller is still applying an earlier command -- retry shortly, `503` no serial adapter / device not found, `422` unknown equipment type, `500` otherwise).
+The server returns these codes for failures:
+
+| Code | Cause |
+|---|---|
+| `400` | `mode` is missing or incorrect. |
+| `405` | The method is not `POST`. |
+| `409` | The previous command is still in progress. Try again soon. |
+| `422` | The type of equipment is unknown. |
+| `503` | No command dispatcher, serial adapter, or device is available. |
+| `500` | Other failures. |
 
 ### POST /api/equipment/heater
 
-Enable or disable a heater, identified by its body of water. `solar` is modelled as the shared heater.
+Enable or disable a heater. `body` selects the heater, and `solar` is the shared heater.
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/equipment/heater \
@@ -515,14 +736,14 @@ curl -X POST http://127.0.0.1:8080/api/equipment/heater \
   -d '{ "body": "spa", "enable": true }'
 ```
 
-- `body` is a string and must be one of `pool`, `spa`, or `solar`.
+- `body` is `pool`, `spa`, or `solar`.
 - `enable` is a boolean.
 
 ```json
-{ "body": "spa", "enable": true, "status": "success" }
+{ "body": "spa", "enable": true, "status": "success", "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
 ```
 
-POST-only: any non-`POST` method returns a bare `405`. A missing/non-string `body` (or a value outside the allowed set) or a missing/non-boolean `enable` returns `400` (`text/plain`). With no command dispatcher available the request returns `503` (`text/plain` "Command dispatcher not available"). The HTTP status otherwise follows the command-dispatch result (as for circulation, above), including `409` when a capable controller is still applying an earlier command.
+The codes for failures are the same as for `POST /api/equipment/circulation`. If `body` or `enable` is missing or incorrect, the server returns `400`.
 
 ### POST /api/equipment/iaq
 
@@ -532,11 +753,11 @@ curl -X POST http://127.0.0.1:8080/api/equipment/iaq \
   -d '{ "select_button": 3 }'
 ```
 
-`select_button` is an integer in `0 .. 255`. Response: `200 {"select_button":{"status":"success","value":3}}`. A missing dispatcher (or no commandable device) returns `503`; a capable controller still applying an earlier command returns `409` (retry shortly); a bad value returns `400`.
+`select_button` is an integer from `0` to `255`. The response is `200 {"select_button":{"status":"success","value":3,"command_id":"..."}}`. The server returns `400` for an incorrect value, `409` if the previous command is still in progress, and `503` if no device is available.
 
 ### POST /api/equipment/spaside-remotes
 
-Two actions are supported. **`press`** actuates an emulated remote:
+There are two actions. **`press`** presses a button on an emulated remote:
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/equipment/spaside-remotes \
@@ -546,12 +767,12 @@ curl -X POST http://127.0.0.1:8080/api/equipment/spaside-remotes \
 
 | Outcome | Status |
 |---|---|
-| Press queued | `200` |
+| The command is in the queue | `200` |
 | No remote at that address | `404` |
-| Remote is real (observe-only, not emulated) | `409` |
+| The remote is real, and the app can only observe it | `409` |
 | Button out of range | `400` |
 
-**`assign`** programs a switch button to a function:
+**`assign`** gives a function to a switch button:
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/equipment/spaside-remotes \
@@ -562,43 +783,110 @@ curl -X POST http://127.0.0.1:8080/api/equipment/spaside-remotes \
 | Outcome | Status |
 |---|---|
 | Accepted | `200` |
-| Invalid switch/button/function | `400` |
+| Incorrect switch, button, or function | `400` |
 | Controller busy | `409` |
-| No controller can program assignments | `503` |
+| No controller can store the assignment | `503` |
 
-**Note:** Two distinct `503` bodies exist. A null controller (dev/replay mode) returns `{"error":"Spa-side remote control is not available in this mode"}`. An `assign` with no capable controller returns `{"error":"No controller can program spa-switch assignments on this system"}`. A missing or unknown `action` returns `400`.
+**Note:** There are two `503` responses. In developer or replay mode, the body is `{"error":"Spa-side remote control is not available in this mode"}`. If no controller can store an `assign`, the body is `{"error":"No controller can program spa-switch assignments on this system"}`. If `action` is missing or unknown, the server returns `400`.
+
+### GET /api/alerts
+
+Lists the active alerts and the recorded alerts, with the newest first. The app records alerts only with a history database (`--history-db`). Without it, `history_enabled` is `false` and `events` is empty.
+
+```bash
+curl 'http://127.0.0.1:8080/api/alerts?limit=20'
+```
+
+```json
+{ "active": [ { "condition": "salt_low", "ts": 1700086400, "detail": "Salt 2400 ppm below threshold 2700 ppm", "params": { "salt_ppm": 2400.0, "threshold_ppm": 2700.0 } } ],
+  "history_enabled": true,
+  "events": [
+    { "condition": "salt_low", "state": "raised", "raised_ts": 1700086400, "cleared_ts": null, "detail": "Salt 2400 ppm below threshold 2700 ppm", "params": { "salt_ppm": 2400.0, "threshold_ppm": 2700.0 } },
+    { "condition": "service_mode", "state": "cleared", "raised_ts": 1700000000, "cleared_ts": 1700000900, "detail": "Controller is in Service mode", "params": { "mode": "Service" } } ] }
+```
+
+One event is for the full time of an alert. `state` is `raised`, `cleared`, or `unknown`. `unknown` means that the app stopped while the alert was active, and did not raise it again after the restart. `limit` is from `1` to `200`, and the default is `50`. To read older events, set `before` to the last `raised_ts`.
 
 ### GET /api/history/series
 
-List all series, or query one. Returns `503` when history is disabled (no history database configured).
+List all the series, or get the data of one. If the history is off (no `--history-db`), the server returns `503`.
 
 ```bash
-# List every series and its metadata
+# List all the series
 curl http://127.0.0.1:8080/api/history/series
 ```
 
 ```json
 [
-  { "key": "temp/pool", "unit": "C", "label": "", "first_ts": 1700000000, "last_ts": 1700090000, "count": 900 },
-  { "key": "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90", "unit": "state", "label": "Pool Light", "first_ts": 1700000000, "last_ts": 1700090000, "count": 18 }
+  { "key": "temp/pool", "unit": "C", "label": "", "first_ts": 1700000000, "last_ts": 1700090000, "count": 900, "last_value": 28.1 },
+  { "key": "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90", "unit": "state", "label": "Pool Light", "first_ts": 1700000000, "last_ts": 1700090000, "count": 18, "last_value": 0.0 }
 ]
 ```
 
-`label` is the friendly display name. Device series are keyed by the stable
-button UUID (`device/<uuid>`) so a device that is renamed after discovery (e.g.
-`Aux5` → `Pool Light`) stays a single series; analog series use an empty label.
+`label` is the name that the UI shows. The key of a device series is the UUID of its button
+(`device/<uuid>`). If you change the name of a device, the series thus stays the same.
+A variable-speed pump adds `pump/<uuid>/rpm`, `pump/<uuid>/power` (W), and
+`pump/<uuid>/flow` (US gpm), with the label of the pump. All other analog series have an
+empty label.
 
 ```bash
-# Query a single series within a time window
-curl 'http://127.0.0.1:8080/api/history/series?key=pool_temp&from=1700000000&to=1700090000&max_points=500'
+# Get one series for a period of time
+curl 'http://127.0.0.1:8080/api/history/series?key=temp/pool&from=1700000000&to=1700090000&max_points=500'
 ```
 
 ```json
-{ "key": "pool_temp", "from": 1700000000, "to": 1700090000, "max_points": 500,
-  "points": [ { "ts": 1700000000, "value": 28.1 } ] }
+{ "key": "temp/pool", "from": 1700000000, "to": 1700090000, "max_points": 500,
+  "points": [ { "ts": 1700000000, "value": 28.1 } ],
+  "summary": { "min": 26.4, "max": 29.0, "avg": 27.9 } }
 ```
 
-Query parameters: `key` selects a series; an unknown key returns `404`. `from` defaults to `0`, `to` defaults to "now", and `to < from` returns `400`. `max_points` defaults to `500`, clamped to `1 .. 2000`.
+For a reading, each point is the average of the samples in its part of the time range. `summary` gives the correct minimum, maximum, and average of the full range. If the range has no samples, there is no `summary`.
+
+For a device (`unit` is `state`), the points are the changes between on (`1`) and off (`0`). `initial` is the state at `from`, or `null` if there is no earlier record. `on_seconds` is the time on in the range. If there are more changes than `max_points`, the server ignores short pauses. This does not change `on_seconds`.
+
+For ranges of more than 30 days, and for samples older than `--history-retention-days`, the server uses the hourly summaries. The smallest interval is then one hour. For a reading, the server moves `from` back to the start of its hour.
+
+The query parameters are:
+
+- `key` — the series. If it is unknown, the server returns `404`.
+- `from` — the start time. The default is `0`.
+- `to` — the end time. The default is the current time. If it is before `from`, the server returns `400`.
+- `max_points` — the maximum number of points, from `1` to `2000`. The default is `500`.
+
+### GET /api/history/export
+
+Downloads the stored samples as CSV, without averages. To get more than one series, repeat `key`. `from` and `to` are the same as above. **Export CSV** on the Trends page uses this route.
+
+```bash
+curl -o history.csv 'http://127.0.0.1:8080/api/history/export?key=temp/pool&key=chem/salt_ppm&from=1700000000'
+```
+
+```csv
+time_utc,series,name,value,unit
+2023-11-14 22:13:20,"temp/pool","",28.1,"C"
+```
+
+With `resolution=hour`, the export contains the hourly summaries. The app keeps these for more time (`--history-summary-retention-days`). The Trends page uses this for ranges of more than 30 days.
+
+```csv
+time_utc,series,name,min,max,avg,count,on_seconds,unit
+2023-11-14 22:00:00,"temp/pool","",27.9,28.4,28.1000,14,,"C"
+2023-11-14 22:00:00,"device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90","Pool Light",,,,1,1800,"state"
+```
+
+`count` is the number of samples, or the number of changes for a device. There is no row for an hour without samples, or for an hour in which a device was off.
+
+The times are in UTC and the temperatures are in °C, for all display preferences. If an export has more than 200,000 rows, the server returns `413` with the code `export_too_large`. Use a shorter range or fewer series.
+
+### GET /api/energy
+
+Returns the current values, all the known devices, and one entry for each local day. `from` and `to` are dates (`YYYY-MM-DD`). The default is the last 30 days. To set the rated watts and the rates, use the `energy` object of `PUT /api/preferences`. For the fields, see the [OpenAPI document](#viewing-the-api-spec).
+
+```bash
+curl 'http://127.0.0.1:8080/api/energy?from=2026-12-01&to=2026-12-24'
+curl -X PUT http://127.0.0.1:8080/api/preferences -H 'Content-Type: application/json' \
+  -d '{"energy": {"currency": "AUD", "default_rate": 0.30, "rated_watts": {"Filter Pump": 1100}}}'
+```
 
 ## WebSocket protocol
 
@@ -606,33 +894,36 @@ There are two WebSocket endpoints:
 
 | Endpoint | Purpose |
 |---|---|
-| `/ws/equipment` | Live equipment, chemistry, temperature, status, and alert updates. |
-| `/ws/equipment/stats` | Live statistics updates. |
+| `/ws/equipment` | Changes to the equipment, chemistry, temperature, status, and alerts. |
+| `/ws/equipment/stats` | Changes to the statistics. |
 
-Neither handler processes inbound client messages — the channels are server-to-client only.
+The server ignores messages from the client.
 
 ### Frame envelope
 
-Every frame is a JSON object with two fields:
+Each frame is a JSON object with two fields:
 
 ```json
 { "type": "<EventType>", "payload": { } }
 ```
 
-`type` is the name of a `WebSocket_EventTypes` value: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, or `Unknown`.
+`type` is one of these values: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, `CommandOutcome`, or `Unknown`.
 
 ### What each endpoint sends
 
-`/ws/equipment` broadcasts:
+`/ws/equipment` sends:
 
-- `ChemistryUpdate` — pH / ORP / salt, and the whole chlorinator object whenever its setpoints, output or health change
+- `ChemistryUpdate` — pH, ORP, and salt, and the full chlorinator object when its setpoints, output, or health change
 - `TemperatureUpdate`
 - `CirculationUpdate` — circulation/heater mode changes
+- `PumpUpdate` — the speed, the power, or the flow of a variable-speed pump changed, or the pump stopped reporting
+- `HeaterUpdate` — a heater that reports on the bus started or stopped, its faults changed, or it stopped reporting
 - `ButtonStateChange`
 - `SystemStatusChange`
-- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description; `params` carries the structured values behind it (e.g. `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translated UI text / automations (docs/i18n.md). Conditions: `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `serial_comms_loss`, and `temperature_stale` (pump running but the active body's water temperature has outlived `--temperature-staleness-threshold`; pump-off staleness is expected and never raises — the UI just ages the reading)
+- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
+- `CommandOutcome` — the final result of an accepted command
 
-On connect, `/ws/equipment` enqueues exactly one `SystemStateUpdate` so a freshly connected client knows the current state immediately:
+When a client connects, `/ws/equipment` sends one `SystemStateUpdate` with the current state:
 
 ```json
 {
@@ -640,44 +931,50 @@ On connect, `/ws/equipment` enqueues exactly one `SystemStateUpdate` so a freshl
   "payload": {
     "state": "ready",
     "pool_configuration": "PoolOnly",
-    "equipment_mode": "Normal"
+    "equipment_mode": "Normal",
+    "alerts": []
   }
 }
 ```
 
-`state` is one of `ready`, `starting`, or `service_mode`.
+`state` is `ready`, `starting`, or `service_mode`. `alerts` lists the active alerts, in the format of `AlertTransition`. If the client has alerts from an earlier connection, replace them with this list.
 
 `/ws/equipment/stats` sends `StatisticsUpdate` frames.
 
 ### Per-type payload fields
 
-These are the fields the UI consumes from each frame's `payload`:
+These are the fields that the UI uses from each `payload`:
 
 | Event type | Payload fields |
 |---|---|
-| `TemperatureUpdate` | `pool_temp`, `spa_temp`, `air_temp`, `pool_setpoint`, `spa_setpoint` — each a raw dual-unit object `{celsius, fahrenheit}` (same shape as REST `/api/equipment`; display formatting is the frontend's job, see `docs/i18n.md`) |
-| `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). It is present only on an event that reports a chlorinator change (the state is checked once a second and again immediately after a successful `POST /api/equipment/chlorinator`), and may be `null`, meaning the chlorinator is no longer present. A client must key on the field's *presence*, not its truthiness |
+| `TemperatureUpdate` | `pool_temp`, `spa_temp`, `air_temp`, `pool_setpoint`, `spa_setpoint` — each one is an object `{celsius, fahrenheit}`, the same as in `/api/equipment` |
+| `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). The field is there only when the chlorinator changed. The app examines the state each second, and immediately after a successful `POST /api/equipment/chlorinator`. If it is `null`, the chlorinator is no longer available. A client must thus examine if the field *is there*, and not only its value |
+| `PumpUpdate` | `device_id`, `label`, `rpm`, `power_watts`, `flow_gpm`, `readings_last_updated` (Unix seconds). If the pump stops reporting, all the readings are `null`. This event does not confirm a command. `ButtonStateChange` does that |
+| `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_faults` (array of fault names). If the heater stops reporting, the two values are `null` |
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |
 | `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode` |
 | `SystemStatusChange` | `status_type`, `source_name`, `source_type` |
+| `CommandOutcome` | `command_id`, `description`, `state` (`Applied`, `Unconfirmed` or `Failed`), `detail`, `queued_at`, `sent_at`, `finished_at` — the same object as `GET /api/equipment/commands/{command_id}` |
 
 ### Connection limits
 
-- Each connection has an outbound queue capped at **100** messages. When full, the oldest message is dropped (with a rate-limited warning) before the new one is enqueued.
-- Inbound WebSocket frames are capped at **64 KiB**.
-- The same HTTP limits apply to the upgrade request: a **10000-byte** body limit, at most **1000** concurrent connections, and a **30-second** idle timeout.
+- The queue of each connection can hold **100** messages. When it is full, the server removes the oldest message.
+- The maximum size of a WebSocket frame from the client is **64 KiB**.
+- The HTTP limits also apply to the upgrade request (see [HTTP API conventions](#http-api-conventions)).
 
 ### Keepalive and reverse proxies
 
-Both endpoints send a WebSocket protocol-level ping after roughly **30 seconds** of silence (the server runs a 60-second idle timeout with keep-alive pings enabled — see `WebSocketServerTimeout()` in `src/core/http/server/websocket_timeouts.h`). This matters because `/ws/equipment` is change-driven: with the pool in a steady state no data frames flow for minutes, and without the pings a reverse proxy in front of the app would sever the quiet connection at its own idle timeout (nginx defaults `proxy_read_timeout` to 60 s; Cloudflare closes idle WebSockets after ~100 s), causing a spurious "Connection lost — retrying..." toast in the UI. Browsers answer pings automatically — clients do not need to implement anything.
+The server sends a WebSocket ping after approximately **30 seconds** without data. Browsers answer the ping automatically. If a client does not answer, the server closes the connection after 60 seconds.
 
-If you run a reverse proxy in front of the application, any WebSocket/upstream idle timeout of **60 seconds or more** works out of the box. A proxy configured tighter than ~30 seconds will still drop quiet connections. A peer that stops answering pings is torn down by the server within the 60-second idle timeout.
+The ping keeps the connection open when the pool does not change. Without it, a reverse proxy closes a connection that has no data. For example, nginx closes it after 60 seconds.
+
+If you use a reverse proxy, set its idle timeout to **60 seconds or more**. With less than approximately 30 seconds, the proxy closes the connection.
 
 ## Prometheus metrics
 
-`GET /metrics` returns Prometheus exposition text with content type `text/plain; version=0.0.4; charset=utf-8`. It is at the root, not under `/api`. A token-protected deployment requires the bearer token for `/metrics` too.
+`GET /metrics` returns text in the Prometheus format (`text/plain; version=0.0.4; charset=utf-8`). If you use authentication, `/metrics` also requires it.
 
-Series emitted:
+The metrics are:
 
 | Metric | Type | Labels |
 |---|---|---|
@@ -689,40 +986,38 @@ Series emitted:
 | `aqualink_serial_errors_total` | counter | `kind` (`overflow`, `underflow`, `transmission_failure`) |
 | `aqualink_latency_microseconds` | gauge | `stage` (`serial_read`, `serial_write`, `msg_proc`), `quantile` (`0.01`, `0.5`, `0.95`, `0.99`) |
 
-A minimal scrape config:
+An example of a Prometheus configuration:
 
 ```yaml
 scrape_configs:
   - job_name: aqualink-automate
     static_configs:
       - targets: ['127.0.0.1:8080']
-    # If a bearer token is configured:
+    # If you use a bearer token:
     # authorization:
     #   credentials: '<token>'
 ```
 
 ## Viewing the API spec
 
-The machine-readable OpenAPI spec is [swagger.yaml](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/assets/web/api/swagger.yaml). It is served as a **static asset**, not by a dedicated route handler, reachable at:
+The OpenAPI specification is [swagger.yaml](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/assets/web/api/swagger.yaml). The app supplies it at this path, without authentication:
 
 ```http
 GET /api/swagger.yaml
 ```
 
-Because it is a static asset, it is served as raw YAML and (like all static assets) without authentication.
-
-To browse it as interactive Swagger UI, use the Docker `docs` profile:
+To see it in Swagger UI, use the Docker `docs` profile:
 
 ```bash
 docker compose --profile docs up
 # Swagger UI is then at http://localhost:8080
 ```
 
-See [INSTALL.md](INSTALL.md) for the Swagger UI docs profile and other deployment details.
+For more data, see [INSTALL.md](INSTALL.md).
 
 ## Related documentation
 
-- [Configuration reference](configuration.md) — `--api-auth-token`, `--address`, `--http-port`, and the TLS flags that control this server.
-- [MQTT and Home Assistant](mqtt-home-assistant.md) — the MQTT control surface, an alternative to this HTTP API.
-- [swagger.yaml](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/assets/web/api/swagger.yaml) — the machine-readable companion to this reference.
-- [INSTALL.md](INSTALL.md) — installation and the Swagger UI docs profile.
+- [Configuration reference](configuration.md) — all the options of the server.
+- [MQTT and Home Assistant](mqtt-home-assistant.md) — control through MQTT, as an alternative to the HTTP API.
+- [swagger.yaml](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/assets/web/api/swagger.yaml) — the OpenAPI specification.
+- [INSTALL.md](INSTALL.md) — installation and Docker.

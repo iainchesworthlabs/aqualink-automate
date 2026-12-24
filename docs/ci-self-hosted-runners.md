@@ -1,188 +1,159 @@
 # Self-hosted CI runners
 
-Several Linux and Windows jobs across `.github/workflows/` can run on a self-hosted runner
-instead of a GitHub-hosted one — but only when one is actually available right now, never as
-an all-or-nothing switch. ("Available" means *online and idle* for the shared fleet, and
-merely *online* for the two `big` runners — see
-[The `big` pair](#the-big-pair-heavy-legs-only) for why those differ.) The two macOS-only and one arm64-only leg of
-[`_build.yml`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/.github/workflows/_build.yml)
-always stay on GitHub-hosted runners; there's no self-hosted equivalent for either
-(`RUNNER_LINUX_ARM` remains a static optional override for the arm64 leg — see below).
+*For maintainers of the CI workflows.*
 
-This page describes what this repo's CI does with a self-hosted runner once one exists. It
-does not describe how one comes to exist — the fleet itself (Packer images, provisioning
-scripts, the org they register against) lives in
-[iainchesworthlabs/ci-runners](https://github.com/iainchesworthlabs/ci-runners), a repo
-shared across every project in the `iainchesworthlabs` organization rather than owned by
-this one.
+Some Linux and Windows jobs in `.github/workflows/` can use a self-hosted runner. A job uses one only
+if it is available at that time. If not, the job uses a GitHub-hosted runner. For the shared runners,
+"available" means *online and idle*. For the two `big` runners, it means only *online* (see
+[The `big` pair](#the-big-pair-heavy-legs-only)).
+
+The two macOS jobs and the arm64 job of
+[`_build.yml`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/.github/workflows/_build.yml)
+always use GitHub-hosted runners. For the arm64 job, you can set a different runner with
+`RUNNER_LINUX_ARM`.
+
+This page describes how the CI of this repository uses the runners. The runners themselves (Packer
+images and scripts) are in
+[iainchesworthlabs/ci-runners](https://github.com/iainchesworthlabs/ci-runners). All the projects of the
+`iainchesworthlabs` organization share them.
 
 ## How the decision gets made
 
 [`_check-runners.yml`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/.github/workflows/_check-runners.yml)
-is a small reusable `workflow_call` that decides a runner-label set for Linux and one for
-Windows. Every workflow that can build on the fleet — `_build.yml` (and transitively
-`ci.yml`'s `build-and-test` / `release.yml`'s `build-packages`), `ci.yml` directly
-(`e2e-ui`, `matter-bridge`, `docker-verify`), `release.yml` directly (`docker-publish`,
-`homeassistant-addon-publish`), `fuzzing.yml`, and `automated-codescanning.yml` — calls it
-once as its own `check-runners` job and reads `needs.check-runners.outputs.linux_runner` /
-`windows_runner` (or their `_big` counterparts) at every `runs-on:` and
-`contains(..., 'self-hosted')` step-gate that used to read a static repository variable. One
-definition, no duplicated bash across six callers.
+is a reusable workflow. It selects the runner labels for Linux and for Windows. These workflows call
+it, as their `check-runners` job:
 
-Per OS, in order:
+- `_build.yml` (and thus `build-and-test` in `ci.yml` and `build-packages` in `release.yml`)
+- `ci.yml` (`e2e-ui`, `matter-bridge`, `docker-verify`)
+- `release.yml` (`docker-publish`, `homeassistant-addon-publish`)
+- `fuzzing.yml`
+- `automated-codescanning.yml`.
 
-1. **Fork PRs always get GitHub-hosted**, no exceptions and no live check. Untrusted code
-   must never land on self-hosted infrastructure — the runners are ephemeral (wiped between
-   every job) but that only bounds damage *between* jobs, not *during* one.
-2. **An explicit override wins next.** Repository variables `RUNNER_LINUX_MODE` and
-   `RUNNER_WINDOWS_MODE` accept `auto` (the default, used whenever the variable is unset),
-   `self-hosted`, or `github-hosted`. A forced mode skips the live check entirely — if you
-   force `self-hosted` and nothing is actually online, the job queues and waits, which is
-   the expected cost of an explicit override.
-3. **`auto` runs a live check**, in two parts, either one sufficient:
-   - This repo's own registered runners (`GET /repos/iainchesworthlabs/aqualink-automate/actions/runners`,
-     using the workflow's own `GITHUB_TOKEN` — no extra setup). Empty until a runner is
-     actually registered directly against this repo, which may never happen under the
-     org-level model `ci-runners` uses.
-   - `iainchesworthlabs`'s org-level runners (`GET /orgs/iainchesworthlabs/actions/runners`),
-     only attempted if the optional repository secret `ORG_RUNNERS_TOKEN` is set — an
-     org-scoped PAT or GitHub App token with "Self-hosted runners: read". This is what
-     actually matters under the org migration and runner group in `ci-runners`; until the
-     secret is provisioned it's simply skipped, not an error.
+They then use `needs.check-runners.outputs.linux_runner` and `windows_runner` (or the `_big` outputs) in
+each `runs-on:` line, and in each `contains(..., 'self-hosted')` condition.
 
-   Either check finding at least one runner that is `online`, not `busy`, and labelled with
-   both `self-hosted` and the right OS (`Linux` or `Windows`) selects the self-hosted label
-   set (`self-hosted, Linux, X64, shared` / `self-hosted, Windows, X64, shared` — the exact
-   labels the `ci-runners` fleet registers with). The `shared` label is what keeps an ordinary
-   leg off the big pair, which carries `big` instead; see
-   [The `big` pair](#the-big-pair-heavy-legs-only). The `_big` outputs run the same three
-   steps against a stricter label set and a looser liveness test — see below. Finding nothing, or the API call itself failing for
-   any reason, falls back to GitHub-hosted (`ubuntu-latest` / `windows-latest`) — this check
-   being unavailable is never a reason to block CI.
+For each OS, the workflow does these checks in this order:
 
-Until the repo is added to the runner group's "selected repositories" allow-list (and
-`ORG_RUNNERS_TOKEN` is provisioned), every leg simply keeps building on GitHub-hosted
-runners — a deliberate no-op, not a bug: the mechanism is inert until the infrastructure
-side is wired up.
+1. **Pull requests from a fork always use GitHub-hosted runners.** Code that we did not review must not
+   run on our own machines. The runners are erased after each job, but this does not protect them
+   *during* a job.
+2. **Then it reads the mode.** The repository variables `RUNNER_LINUX_MODE` and `RUNNER_WINDOWS_MODE`
+   can be `auto` (default), `self-hosted`, or `github-hosted`. With `self-hosted`, there is no check. If
+   no runner is online, the job waits.
+3. **`auto` looks for a runner** in two places. One result is sufficient:
+   - **The runners of this repository**
+     (`GET /repos/iainchesworthlabs/aqualink-automate/actions/runners`, with the `GITHUB_TOKEN` of the
+     workflow). This list can be empty, because the runners belong to the organization.
+   - **The runners of the organization** (`GET /orgs/iainchesworthlabs/actions/runners`). This needs the
+     repository secret `ORG_RUNNERS_TOKEN`: a PAT or a GitHub App token for the organization, with
+     "Self-hosted runners: read". Without the secret, the workflow does not do this check.
 
-Whenever `auto` falls back to GitHub-hosted for any leg, the check says so rather than doing
-it silently: a `notice` annotation plus a "Runner routing fell back to GitHub-hosted" job
-summary naming the affected legs and the likely reason (no `ORG_RUNNERS_TOKEN`, or no online
-runner with the required labels). A forced `github-hosted` mode and fork PRs stay quiet —
-those are deliberate.
+   The runner must be `online`, not `busy`, and have the labels `self-hosted` and `Linux` or `Windows`.
+   The output is then `self-hosted, Linux, X64, shared` or `self-hosted, Windows, X64, shared`. The
+   `shared` label keeps usual jobs off the `big` runners. The `_big` outputs use different conditions (see
+   [below](#the-big-pair-heavy-legs-only)).
 
-**Dependabot PRs are the usual cause of an unexpected fallback.** GitHub gives
-Dependabot-triggered runs only the *Dependabot* secrets store, never the ordinary Actions
-secrets, so `ORG_RUNNERS_TOKEN` is empty for them and the org-level probe cannot run — their
-Windows legs build on `windows-latest` even while the fleet is up. To route them to the
-self-hosted fleet, add the same token under Settings → Secrets and variables → Dependabot.
-Until then the hosted fallback is expected, and the timing-sensitive MQTT reconnect tests carry
-a budget wide enough to pass on the smaller hosted runner.
+   If there is no result, or if the API call fails, the job uses `ubuntu-latest` or `windows-latest`. A
+   failure of this check thus never stops CI.
+
+The self-hosted runners are used only if the repository is in the "selected repositories" list of the
+runner group, and if `ORG_RUNNERS_TOKEN` is available. If not, all jobs use GitHub-hosted runners.
+
+If `auto` selects a GitHub-hosted runner, the check adds a `notice`, and a job summary with the title
+"Runner routing fell back to GitHub-hosted". The summary gives the jobs and the probable cause. There is
+no message for the `github-hosted` mode, or for pull requests from a fork.
+
+**Dependabot pull requests frequently cause this.** GitHub does not give the usual Actions secrets to
+them, but only the *Dependabot* secrets. `ORG_RUNNERS_TOKEN` is thus empty, and the jobs use
+GitHub-hosted runners. To use the self-hosted runners, add the same token in Settings → Secrets and
+variables → Dependabot. The MQTT reconnect tests have sufficient time to pass on the smaller hosted
+runner.
 
 ## The `big` pair (heavy legs only)
 
-Two runners in the fleet are deliberately larger, and live in their own runner group
-(`Labs CI Big Runners`, scoped to this repo alone) with an extra `big` label:
+Two runners are larger than the others. They have the label `big`, and are in the runner group
+`Labs CI Big Runners`, which only this repository can use:
 
 | Runner | vCPU | RAM | Data disk | Labels |
 |---|---|---|---|---|
 | `tf-gh-big-linux-runner-01` | 8 | 32 GB | `/data` 48 GB | `self-hosted, Linux, X64, big` |
 | `tf-gh-big-windows-runner-01` | 8 | 24 GB | `D:` 48 GB | `self-hosted, X64, Windows, big` |
 
-They exist because the heavy legs OOM-killed and filled the disks on the shared 12 GB /
-16 GB shape. `_check-runners.yml` exposes them as two extra outputs, `linux_runner_big` and
-`windows_runner_big`, resolved by the same fork-PR guard, the same `RUNNER_*_MODE` overrides
-and the same repo-then-org live check as the ordinary outputs — with two deliberate
-differences:
+The largest jobs used all the memory or the disk of the shared runners (12 GB and 16 GB). For these
+jobs, `_check-runners.yml` has the outputs `linux_runner_big` and `windows_runner_big`. The checks are the
+same as for the other outputs, with two differences:
 
-- **The probe requires the `big` label.** Without it the gate would pass because some
-  *shared* runner is idle, and the job would then queue against a label nothing idle
-  carries. Getting only half of this change (the `runs-on` array but not the probe) is the
-  easy mistake; the probe and the emitted array must agree.
-- **The probe requires `online` but *not* `busy == false`.** For the shared fleet, "something
-  is idle" is a fair proxy for "there is capacity" across 8 Linux / 5 Windows runners. There
-  is only *one* big runner per OS, so demanding idle would bounce a heavy leg to
-  GitHub-hosted the moment the big runner picked up anything else — and GitHub-hosted is
-  precisely where those legs die. Queueing behind the current job is strictly better than
-  routing to a runner that cannot finish. A registered, online runner drains its queue; only
-  an *absent* label waits forever, which is what the probe actually guards against.
+- **The runner must have the `big` label.** The check and the `runs-on` labels must agree. If the check
+  finds a *shared* runner, the job waits for a runner that is possibly not there.
+- **The runner must be `online`, but it *can* be busy.** There is only *one* big runner for each OS. If
+  it is busy, the job waits for it, because these jobs can fail on a GitHub-hosted runner.
 
 ### Which legs go there, and why not all of them
 
-Three jobs currently ask for `big`:
+Three jobs use the `big` runners:
 
-| Job | Output | Why |
+| Job | Output | Reason |
 |---|---|---|
-| `CodeScanning_CodeQL (c-cpp)` | `linux_runner_big` | The only leg with direct evidence it *cannot* complete on a GitHub-hosted runner: killed twice mid-build, once at 108 min (`exit 143`, at object 721 of 762) and once at 2h33m. Both are resource kills deep into a near-complete build, not flakes — a retry will not clear them. |
-| `CodeScanning_MSVCCodeAnalysis` | `windows_runner_big` | The longest job in CI at ~140 min when it was routed, so it *is* the critical path; it also filled the shared 16 GB `D:`. (Since its analysis step became a concurrent first-party script, a 2026-12-05 verification run took ~80 min — see [ci-cd.md](ci-cd.md#msvc-code-analysis-driver); the routing rationale is unchanged.) |
-| `Build & Test / Windows MSVC` | `windows_runner_big` | Cannot reliably fit the shared 16 GB `D:`. Measured on `tf-gh-windows-runner-01` mid-job on 2026-08-31: a 10.1 GB build tree against a volume that also carries a ~2 GB cache, leaving 3.6 GB free at peak — and on 2026-08-30 `tf-gh-windows-runner-05` tipped over it with `fatal error C1085 ... No space left on device`. Nearly all of it is LTCG: `INTERPROCEDURAL_OPTIMIZATION_RELEASE` puts `/GL` on `libaqualink-{automate,jandy,pentair}`, so their objects carry intermediate language and each `.lib` archives a second copy — 4.5 GB of `.obj` plus 4.7 GB of `.lib` across just those three targets, against 0.35 GB of PDBs and 0.65 GB of `vcpkg_installed`. |
+| `CodeScanning_CodeQL (c-cpp)` | `linux_runner_big` | It cannot complete on a GitHub-hosted runner. It stopped two times during the build: after 108 min (`exit 143`, object 721 of 762), and after 2 h 33 min. The cause was a lack of resources, so a new attempt does not help. |
+| `CodeScanning_MSVCCodeAnalysis` | `windows_runner_big` | It was the longest job in CI (approximately 140 min), and it filled the 16 GB `D:` disk of the shared runners. Its analysis now runs in parallel, and a run on 2026-12-05 took approximately 80 min (see [ci-cd.md](ci-cd.md#msvc-code-analysis-driver)). |
+| `Build & Test / Windows MSVC` | `windows_runner_big` | The build does not always fit on the 16 GB `D:` disk. On 2026-08-31, the build tree was 10.1 GB and 3.6 GB was free. On 2026-08-30, the job failed with `fatal error C1085 ... No space left on device`. |
 
-> **Windows `big` is now oversubscribed, and that is the live risk to watch.** Both Windows
-> entries above queue on the *same single machine*, and one of them is the ~140 min
-> `CodeScanning_MSVCCodeAnalysis`. Because the `_big` probe accepts a *busy* runner (see
-> above), a `Build & Test / Windows MSVC` leg can now sit behind that scan rather than
-> falling back to `windows-latest` — so the Windows build gate's worst-case wait went up,
-> on every PR, in exchange for it no longer dying on a full disk. If that queue starts
-> hurting more than the disk exhaustion did, the cheaper lever is `ENABLE_IPO=OFF`
-> (`CMakeLists.txt:38`, declared before `project()` precisely so a preset can override it)
-> on the CI configure: that reclaims ~9 GB, puts the leg back on the shared fleet, and
-> costs only that PR CI stops exercising the LTCG code path. The other lever is a second
-> big Windows runner — see the count knobs below.
+Most of the disk space for the Windows build is for LTCG. `INTERPROCEDURAL_OPTIMIZATION_RELEASE` sets
+`/GL` for `libaqualink-{automate,jandy,pentair}`. These three targets use 4.5 GB for `.obj` files and
+4.7 GB for `.lib` files. The PDB files use 0.35 GB, and `vcpkg_installed` uses 0.65 GB.
 
-Everything else stays where it is. That is a measured decision, not an oversight — routing
-*every* heavy leg to `big` is slower, because the big pair is one machine per OS and jobs
-pointed at it serialise:
+> **The Windows `big` runner has two jobs, and this can cause delays.** `Build & Test / Windows MSVC`
+> can wait for `CodeScanning_MSVCCodeAnalysis`, because the check accepts a busy runner. If the delay
+> becomes a problem, there are two solutions:
+>
+> - Set `ENABLE_IPO=OFF` for the CI configure (the option is in the root `CMakeLists.txt`). This saves
+>   approximately 9 GB, and the job can use a shared runner again. But the pull request CI then does not
+>   test the LTCG build.
+> - Add a second big Windows runner (see below).
+
+All other jobs use the shared runners. This is intentional. There is only one big machine for each OS, so
+the jobs on it run one after the other:
 
 | | Linux | Windows |
 |---|---|---|
-| Sum of heavy legs (GitHub-hosted timings) | 212 min | 221 min |
-| All of them serialised on one big runner, at an assumed 1.5–2× per-job speedup | 106–141 min | 111–126 min |
-| Today's critical path (longest single job, run in parallel) | ~108 min | ~140 min |
-| **Only the longest leg moved to `big`, rest parallel on hosted** | **~54–72 min** | **~80 min** |
+| Sum of the large jobs (times on GitHub-hosted runners) | 212 min | 221 min |
+| All of them on one big runner, if it is 1.5 to 2 times faster | 106–141 min | 111–126 min |
+| Longest job, if the jobs run in parallel | ~108 min | ~140 min |
+| **Only the longest job on `big`, the others in parallel** | **~54–72 min** | **~80 min** |
 
-Moving everything trades parallelism for per-job speed and roughly breaks even; moving only
-the critical-path job keeps the parallelism *and* shortens the longest pole. (That arithmetic
-covers the *scanning* legs only, and it still describes Linux exactly. Windows has since
-gained a second `big` tenant — `Build & Test / Windows MSVC`, routed there for disk headroom
-rather than speed — so the Windows column now understates contention; see the note above.)
+To move all the jobs gives no advantage. To move only the longest job decreases the total time.
 
-If a second big runner per OS is ever provisioned (`big_linux_runner_count` / `big_windows_runner_count` in
-`ci-runners`' `terraform.tfvars`), re-run this arithmetic before widening the routing —
-check host capacity first, as `esxi-00` is CPU-saturated under load.
+The table includes only the *scanning* jobs. On Windows, `Build & Test / Windows MSVC` also uses the big
+runner now, so the real time there is longer.
 
-> The 1.5–2× speedup is an *assumption* from the hardware delta (8 vCPU / 32 GB against
-> hosted's ~4 vCPU / 16 GB), not a measurement. It is the number to verify first; if it does
-> not hold, the table above changes.
+To add a second big runner, change `big_linux_runner_count` or `big_windows_runner_count` in the
+`terraform.tfvars` of `ci-runners`. Before you do this, make sure that the host has sufficient capacity.
+`esxi-00` has no free CPU under load. Then calculate this table again before you move more jobs.
+
+> The value "1.5 to 2 times faster" is an *assumption* from the hardware (8 vCPU and 32 GB, compared with
+> approximately 4 vCPU and 16 GB). It was not measured. Measure it first.
 
 ### Two known sharp edges
 
-- **~~A `big` runner also satisfies the plain array.~~ Fixed in `ci-runners`.** It carries
-  `self-hosted, Linux, X64` as well as `big`, so an ordinary leg asking for the bare array was
-  eligible for it — the probe counted 9 Linux runners, not 8. Under saturation that is worse
-  than a delay: the big runner gets taken by ordinary work *and* the heavy leg's probe then
-  falls back to GitHub-hosted, losing the big runner exactly when it was needed. The shared
-  fleet now carries a `shared` label the big pair does not, and the ordinary outputs name it.
-- **The vcpkg cache is never pruned.** `_build.yml`'s self-hosted `Clean workspace` step does
-  `rm -rf build install` and does not touch `deps/vcpkg`; `buildtrees` + `downloads` +
-  `packages` grow monotonically (measured at 6.2 GB, with OpenSSL's buildtree alone ~1.0 GB
-  and `boost-test` next at 425 MB). This is what filled the disks on the old shared fleet. A
-  48 GB data disk gives the big pair a longer runway, but it is a runway, not a fix — the
-  same wall arrives later unless something prunes.
+- **Corrected in `ci-runners`: usual jobs could use a `big` runner.** The big runners also have the labels
+  `self-hosted, Linux, X64`. The shared runners now have the label `shared`, and the usual outputs
+  require it.
+- **Nothing deletes old files from the vcpkg cache.** The `Clean workspace` step in `_build.yml` does
+  `rm -rf build install`, but does not change `deps/vcpkg`. The directories `buildtrees`, `downloads`, and
+  `packages` thus become larger (6.2 GB when measured, with approximately 1.0 GB for OpenSSL and 425 MB
+  for `boost-test`). This filled the disks of the shared runners. The 48 GB disk of the big runners gives
+  more time, but does not solve the problem.
 
 ## Why the check, not a static switch
 
-The earlier design — a single repository variable (`RUNNER_LINUX` / `RUNNER_WINDOWS`)
-holding the literal runner-label array, read directly at each `runs-on:` — only answered
-"has someone configured self-hosted for this leg", not "is a self-hosted runner actually
-able to pick this job up right now". With `ci-runners`' fleet shared across every repo in
-the org, "configured" and "available" can genuinely differ moment to moment, so the live
-check is what keeps a leg from silently queuing behind another repo's job instead of
-falling back. Those two variables are retired by this change; only the `_MODE` variables
-and `RUNNER_LINUX_ARM` (the static arm64 override, unaffected — there's no self-hosted
-arm64 runner in the current fleet to check against) remain.
+Before, the repository variables `RUNNER_LINUX` and `RUNNER_WINDOWS` contained the runner labels. They
+showed only that a runner was *configured*, and not that it was *available*. All the projects of the
+organization share the runners, so a job could wait for the job of a different project. The check
+prevents this. These two variables are not used now. The `_MODE` variables and `RUNNER_LINUX_ARM` are
+still in use, because there is no self-hosted arm64 runner.
 
 ## Provisioning
 
-Runner VM images (Packer templates, provisioning scripts) live in
-[iainchesworthlabs/ci-runners](https://github.com/iainchesworthlabs/ci-runners), shared
-across the org — not in this repo's `cicd/`.
+The Packer templates and the scripts are in
+[iainchesworthlabs/ci-runners](https://github.com/iainchesworthlabs/ci-runners), and not in the `cicd/`
+directory of this repository.

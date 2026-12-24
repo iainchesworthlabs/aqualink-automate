@@ -170,6 +170,9 @@ namespace AqualinkAutomate::Options::Mqtt
 		/// Device identifier for HA discovery (derived from topic_prefix if empty)
 		std::string ha_device_id;
 
+		/// Group the pool, spa and chlorinator entities into child devices (Home Assistant 2026.11 or later)
+		bool ha_child_devices{ false };
+
 	}
 	MqttSettings;
 
@@ -177,22 +180,22 @@ namespace AqualinkAutomate::Options::Mqtt
 	{
 	private:
 		// Enable/disable
-		AppOptionPtr OPTION_ENABLE{ make_appoption("mqtt", "Enable MQTT client for publishing pool data", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_ENABLE{ make_appoption("mqtt", "Enable the MQTT client, which publishes the pool data", boost::program_options::bool_switch()->default_value(false)) };
 
 		// Protocol version (admin selects 3.1.1- or 5.0-compatible MQTT)
-		AppOptionPtr OPTION_PROTOCOL_VERSION{ make_appoption("mqtt-protocol-version", "MQTT wire-protocol version the client speaks: '3.1.1' or '5.0'", boost::program_options::value<ProtocolVersion>()->default_value(ProtocolVersion::v3_1_1, "3.1.1")) };
+		AppOptionPtr OPTION_PROTOCOL_VERSION{ make_appoption("mqtt-protocol-version", "MQTT protocol version that the client uses: '3.1.1' or '5.0'", boost::program_options::value<ProtocolVersion>()->default_value(ProtocolVersion::v3_1_1, "3.1.1")) };
 
 		// Broker connection
 		AppOptionPtr OPTION_BROKER_HOST{ make_appoption("mqtt-host", "MQTT broker hostname or IP address", boost::program_options::value<std::string>()->default_value("localhost")) };
 		AppOptionPtr OPTION_BROKER_PORT{ make_appoption("mqtt-port", "MQTT broker port", boost::program_options::value<uint16_t>()->default_value(1883)) };
-		AppOptionPtr OPTION_USE_TLS{ make_appoption("mqtt-tls", "Enable TLS/SSL for MQTT connection", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_USE_TLS{ make_appoption("mqtt-tls", "Enable TLS/SSL for the MQTT connection", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_TLS_CA_CERT{ make_appoption("mqtt-ca-cert", "TLS CA certificate file path", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_TLS_CLIENT_CERT{ make_appoption("mqtt-client-cert", "TLS client certificate file path", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_TLS_CLIENT_KEY{ make_appoption("mqtt-client-key", "TLS client key file path", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_TLS_SKIP_VERIFY{ make_appoption("mqtt-tls-skip-verify", "Skip TLS certificate verification", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_TLS_SKIP_VERIFY{ make_appoption("mqtt-tls-skip-verify", "Do not verify the TLS certificate", boost::program_options::bool_switch()->default_value(false)) };
 
 		// Authentication
-		AppOptionPtr OPTION_CLIENT_ID{ make_appoption("mqtt-client-id", "MQTT client identifier (auto-generated if not specified)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_CLIENT_ID{ make_appoption("mqtt-client-id", "MQTT client identifier. If you do not set it, the app generates one", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_USERNAME{ make_appoption("mqtt-username", "Username for MQTT broker authentication", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_PASSWORD{ make_appoption("mqtt-password", "Password for MQTT broker authentication", boost::program_options::value<std::string>()) };
 
@@ -202,12 +205,13 @@ namespace AqualinkAutomate::Options::Mqtt
 		// Publishing intervals
 		AppOptionPtr OPTION_STATUS_INTERVAL{ make_appoption("mqtt-status-interval", "Status publish interval in seconds", boost::program_options::value<uint32_t>()->default_value(5)) };
 		AppOptionPtr OPTION_STATS_INTERVAL{ make_appoption("mqtt-stats-interval", "Statistics publish interval in seconds", boost::program_options::value<uint32_t>()->default_value(10)) };
-		AppOptionPtr OPTION_PUBLISH_ON_CHANGE{ make_appoption("mqtt-on-change", "Publish immediately on data changes", boost::program_options::bool_switch()->default_value(true)) };
+		AppOptionPtr OPTION_PUBLISH_ON_CHANGE{ make_appoption("mqtt-on-change", "Publish immediately when data changes", boost::program_options::bool_switch()->default_value(true)) };
 
 		// Home Assistant
 		AppOptionPtr OPTION_HOME_ASSISTANT{ make_appoption("home-assistant", "Enable Home Assistant MQTT Discovery", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_HA_DISCOVERY_PREFIX{ make_appoption("ha-discovery-prefix", "Home Assistant discovery topic prefix", boost::program_options::value<std::string>()->default_value("homeassistant")) };
 		AppOptionPtr OPTION_HA_DEVICE_ID{ make_appoption("ha-device-id", "Home Assistant device identifier (default: aqualink_{topic_prefix})", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_HA_CHILD_DEVICES{ make_appoption("ha-child-devices", "Show the pool, the spa and each chlorinator as separate devices (requires Home Assistant 2026.11 or later)", boost::program_options::bool_switch()->default_value(false)) };
 
 		const std::vector<AppOptionPtr> MqttOptionsCollection
 		{
@@ -229,7 +233,8 @@ namespace AqualinkAutomate::Options::Mqtt
 			OPTION_PUBLISH_ON_CHANGE,
 			OPTION_HOME_ASSISTANT,
 			OPTION_HA_DISCOVERY_PREFIX,
-			OPTION_HA_DEVICE_ID
+			OPTION_HA_DEVICE_ID,
+			OPTION_HA_CHILD_DEVICES
 		};
 
 	public:

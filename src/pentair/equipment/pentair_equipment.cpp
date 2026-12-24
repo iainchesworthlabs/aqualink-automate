@@ -2,7 +2,6 @@
 #include <functional>
 
 #include "devices/pentair_chlorinator_device.h"
-#include "devices/pentair_controller_device.h"
 #include "devices/pentair_device_id.h"
 #include "devices/pentair_vsp_pump_device.h"
 #include "equipment/equipment_status.h"
@@ -45,8 +44,21 @@ namespace AqualinkAutomate::Pentair::Equipment
 		}
 	}
 
+	void PentairEquipment::CountMessage(Messages::PentairMessageIds message_id)
+	{
+		// The serial-comms-loss alert and the history heartbeat read these counts to
+		// tell a live bus from a silent one, so an installation with only Pentair
+		// equipment must count its messages too.
+		if (m_StatsHub)
+		{
+			++m_StatsHub->MessageCounts[message_id];
+		}
+	}
+
 	void PentairEquipment::IdentifyAndAddPump(const Messages::PentairPumpMessage_Status& message)
 	{
+		CountMessage(message.Id());
+
 		// Status frames are broadcast by the pump, so FROM is the pump address.
 		// VSP pumps occupy the 0x60-0x6F address block.
 		IdentifyAndAdd<Devices::PentairVSPPumpDevice>(
@@ -57,6 +69,8 @@ namespace AqualinkAutomate::Pentair::Equipment
 
 	void PentairEquipment::IdentifyAndAddChlorinator(const Messages::PentairChlorinatorMessage_Status& message)
 	{
+		CountMessage(message.Id());
+
 		// The IntelliChlor SWG always reports from the dedicated chlorinator
 		// address; reject any other FROM so a malformed/spoofed frame cannot spawn
 		// a phantom chlorinator device.
@@ -68,12 +82,25 @@ namespace AqualinkAutomate::Pentair::Equipment
 
 	void PentairEquipment::IdentifyAndAddController(const Messages::PentairControllerMessage_Status& message)
 	{
+		CountMessage(message.Id());
+
 		// The controller (IntelliCenter / EasyTouch) broadcasts from the fixed
-		// controller/master address; reject any other FROM for the same reason.
-		IdentifyAndAdd<Devices::PentairControllerDevice>(
-			message.From(),
-			"controller device",
-			[](uint8_t address) { return address == Messages::CONTROLLER_ADDRESS; });
+		// controller/master address; ignore any other FROM.
+		if (Messages::CONTROLLER_ADDRESS != message.From())
+		{
+			return;
+		}
+
+		// CAPTURE-GATED: the field offsets in PentairControllerMessage_Status do not
+		// match the published status layout (water temperature at DATA[14], air at
+		// DATA[18]), so a PentairControllerDevice would publish wrong temperatures
+		// and circulation state.  Report the controller once and create no device
+		// until the layout is confirmed against a real recording.
+		if (!m_ControllerSeen)
+		{
+			m_ControllerSeen = true;
+			LogWarning(Channel::Equipment, "Pentair controller detected; its status is not decoded yet, so no readings are shown for it");
+		}
 	}
 
 }

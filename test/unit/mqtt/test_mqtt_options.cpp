@@ -5,6 +5,7 @@
 
 #include "options/options_mqtt_options.h"
 #include "exceptions/exception_options_missingdependency.h"
+#include "exceptions/exception_optionparsingfailed.h"
 
 using namespace AqualinkAutomate;
 namespace po = boost::program_options;
@@ -332,6 +333,22 @@ BOOST_AUTO_TEST_CASE(Test_MqttOptions_HaDeviceId)
 	BOOST_CHECK_EQUAL(result.value().ha_device_id, "custom_id");
 }
 
+// Home Assistant ignores a discovery topic with any other character in the device ID.
+BOOST_AUTO_TEST_CASE(Test_MqttOptions_HaDeviceIdCharacters)
+{
+	Options::Mqtt::OptionsProcessor processor;
+
+	auto valid = Test::ParseMqttOptions(processor, { "program", "--mqtt", "--home-assistant", "--ha-device-id=aqualink_84bd-A1" });
+	BOOST_CHECK_NO_THROW(processor.Validate(valid));
+
+	for (const std::string id : { "pool/1", "pool 1", "pool#", "pool+" })
+	{
+		const auto argument = "--ha-device-id=" + id;
+		auto invalid = Test::ParseMqttOptions(processor, { "program", "--mqtt", "--home-assistant", argument.c_str() });
+		BOOST_CHECK_THROW(processor.Validate(invalid), Exceptions::OptionParsingFailed);
+	}
+}
+
 BOOST_AUTO_TEST_CASE(Test_MqttOptions_HaDeviceIdDefaultDerivation)
 {
 	Options::Mqtt::OptionsProcessor processor;
@@ -342,6 +359,21 @@ BOOST_AUTO_TEST_CASE(Test_MqttOptions_HaDeviceIdDefaultDerivation)
 
 	// Empty ha_device_id should be derived from topic_prefix
 	BOOST_CHECK_EQUAL(result.value().ha_device_id, "aqualink_mypool");
+}
+
+BOOST_AUTO_TEST_CASE(Test_MqttOptions_HaChildDevices)
+{
+	Options::Mqtt::OptionsProcessor processor;
+
+	auto off = Test::ParseMqttOptions(processor, { "program", "--mqtt", "--home-assistant" });
+	BOOST_CHECK(!processor.Process(off).value().ha_child_devices);
+
+	auto on = Test::ParseMqttOptions(processor, { "program", "--mqtt", "--home-assistant", "--ha-child-devices" });
+	BOOST_CHECK_NO_THROW(processor.Validate(on));
+	BOOST_CHECK(processor.Process(on).value().ha_child_devices);
+
+	auto no_home_assistant = Test::ParseMqttOptions(processor, { "program", "--mqtt", "--ha-child-devices" });
+	BOOST_CHECK_THROW(processor.Validate(no_home_assistant), Exceptions::Options_MissingDependency);
 }
 
 BOOST_AUTO_TEST_CASE(Test_MqttOptions_HaDeviceIdRequiresHa)

@@ -1,0 +1,1 @@
+**The app sends the Home Assistant discovery data only when it changes, and one time after each connection to the broker.** Before, the app sent it with each status message, every 5 seconds by default.

@@ -13,9 +13,11 @@
 #include "http/webroute_command_helpers.h"
 #include "http/webroute_controller_schedules.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/controller_schedule.h"
 #include "scheduling/promotion_constraints.h"
+#include "utility/case_insensitive_comparision.h"
 
 namespace AqualinkAutomate::HTTP
 {
@@ -55,9 +57,11 @@ namespace AqualinkAutomate::HTTP
 	// Collection: GET list + POST create
 	//-------------------------------------------------------------------------
 	WebRoute_ControllerSchedules::WebRoute_ControllerSchedules(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
-		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher) :
+		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
+		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
 		m_Store(std::move(store)),
-		m_Dispatcher(std::move(dispatcher))
+		m_Dispatcher(std::move(dispatcher)),
+		m_CommandTracker(std::move(command_tracker))
 	{
 	}
 
@@ -80,9 +84,18 @@ namespace AqualinkAutomate::HTTP
 				arr.push_back(Scheduling::ToJson(schedule));
 			}
 
+			// Nothing read yet and no panel to read from: say so, rather than leave the UI waiting.
+			auto status = m_Store->Status();
+			if ((Scheduling::ControllerScheduleStatus::PendingCapture == status) && m_Dispatcher && !m_Dispatcher->HasControllerProgramSource())
+			{
+				status = Scheduling::ControllerScheduleStatus::Unsupported;
+			}
+
 			nlohmann::json body{
-				{ "status", std::string{ Scheduling::ControllerScheduleStatusToString(m_Store->Status()) } },
+				{ "status", std::string{ Scheduling::ControllerScheduleStatusToString(status) } },
 				{ "active_group", m_Store->ActiveGroup() },
+				{ "revision", m_Store->Revision() },
+				{ "auto_switch", m_Store->AutoSwitch().has_value() ? nlohmann::json(*m_Store->AutoSwitch()) : nlohmann::json(nullptr) },
 				{ "schedules", std::move(arr) },
 			};
 			return MakeJsonResponse(req, HTTP::Status::ok, body.dump());
@@ -121,6 +134,7 @@ namespace AqualinkAutomate::HTTP
 				{ "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" },
 				{ "schedule", Scheduling::ToJson(*schedule) },
 			};
+			NoteCommandId(ack, result, m_CommandTracker);
 			return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 		}
 
@@ -133,9 +147,11 @@ namespace AqualinkAutomate::HTTP
 	// Item: DELETE /api/controller/schedules/{id}
 	//-------------------------------------------------------------------------
 	WebRoute_ControllerSchedule::WebRoute_ControllerSchedule(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
-		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher) :
+		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
+		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
 		m_Store(std::move(store)),
-		m_Dispatcher(std::move(dispatcher))
+		m_Dispatcher(std::move(dispatcher)),
+		m_CommandTracker(std::move(command_tracker))
 	{
 	}
 
@@ -180,6 +196,7 @@ namespace AqualinkAutomate::HTTP
 		{
 			const auto result = m_Dispatcher->DeleteControllerProgram(*found);
 			nlohmann::json ack{ { "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" } };
+			NoteCommandId(ack, result, m_CommandTracker);
 			return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 		}
 
@@ -206,11 +223,48 @@ namespace AqualinkAutomate::HTTP
 			return NotRepresentableResponse(req, feasibility);
 		}
 
+		// A panel edits a program in place on its equipment; it cannot move it to another one.
+		if (!Utility::EqualsCaseInsensitive(existing.target, desired->target))
+		{
+			return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN,
+				"target cannot be changed by an edit; delete the program and create a new one");
+		}
+
 		const auto result = m_Dispatcher->EditControllerProgram(existing, *desired);
 		nlohmann::json ack{
 			{ "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" },
 			{ "schedule", Scheduling::ToJson(*desired) },
 		};
+		NoteCommandId(ack, result, m_CommandTracker);
+		return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
+	}
+
+	//-------------------------------------------------------------------------
+	// Refresh: POST /api/controller/schedules/refresh
+	//-------------------------------------------------------------------------
+	WebRoute_ControllerSchedulesRefresh::WebRoute_ControllerSchedulesRefresh(std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
+		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
+		m_Dispatcher(std::move(dispatcher)),
+		m_CommandTracker(std::move(command_tracker))
+	{
+	}
+
+	HTTP::Response WebRoute_ControllerSchedulesRefresh::OnRequest(const HTTP::Request& req)
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("WebRoute_ControllerSchedulesRefresh::OnRequest", std::source_location::current());
+
+		if (HTTP::Verbs::post != req.method())
+		{
+			return HTTP::Responses::Response_405(req);
+		}
+		if (auto err = RequireCommandDispatcher(req, m_Dispatcher); err.has_value())
+		{
+			return std::move(*err);
+		}
+
+		const auto result = m_Dispatcher->ReadControllerPrograms();
+		nlohmann::json ack{ { "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" } };
+		NoteCommandId(ack, result, m_CommandTracker);
 		return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 	}
 

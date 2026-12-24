@@ -1,0 +1,1 @@
+**The Administration view has a Sign-in tab.** It shows the configuration of the single sign-on, and the app group for each provider group. It also shows why the last OpenID Connect sign-in failed (`GET /api/signin-providers`).

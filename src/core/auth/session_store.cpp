@@ -4,6 +4,7 @@
 
 #include <boost/uuid/random_generator.hpp>
 #include <boost/uuid/uuid_io.hpp>
+#include <magic_enum/magic_enum.hpp>
 #include <openssl/rand.h>
 
 #include "auth/session_store.h"
@@ -29,7 +30,8 @@ namespace AqualinkAutomate::Auth
 				{ "expiry", session.ExpiryUnix },
 				{ "last_seen", session.LastSeenUnix },
 				{ "user_agent", session.UserAgent },
-				{ "peer_ip", session.PeerIp }
+				{ "peer_ip", session.PeerIp },
+				{ "provider", magic_enum::enum_name(session.Provider) }
 			};
 		}
 
@@ -45,6 +47,9 @@ namespace AqualinkAutomate::Auth
 			session.LastSeenUnix = json.value("last_seen", std::int64_t{ 0 });
 			session.UserAgent = json.value("user_agent", "");
 			session.PeerIp = json.value("peer_ip", "");
+			// Absent in files written before providers were recorded: Local.  An
+			// unrecognised name becomes Anonymous, which can never refresh.
+			session.Provider = magic_enum::enum_cast<SubjectProvider>(json.value("provider", "Local")).value_or(SubjectProvider::Anonymous);
 			return session;
 		}
 	}
@@ -75,8 +80,11 @@ namespace AqualinkAutomate::Auth
 		return sessions;
 	}
 
-	std::string SessionStore::Create(std::string user_id, std::int64_t expiry_unix, std::string user_agent, std::string peer_ip, std::int64_t now_unix, std::string& out_session_id)
+	std::string SessionStore::Create(std::string user_id, std::int64_t expiry_unix, std::string user_agent, std::string peer_ip, std::int64_t now_unix, std::string& out_session_id, SubjectProvider provider)
 	{
+		// Every sign-in opens a session here, so this is where the expired ones are cleared out.
+		PruneExpired(now_unix);
+
 		const auto secret = GenerateSecret();
 
 		SessionRecord session;
@@ -88,6 +96,7 @@ namespace AqualinkAutomate::Auth
 		session.LastSeenUnix = now_unix;
 		session.UserAgent = std::move(user_agent);
 		session.PeerIp = std::move(peer_ip);
+		session.Provider = provider;
 
 		out_session_id = session.Id;
 
@@ -115,6 +124,7 @@ namespace AqualinkAutomate::Auth
 			result.ReuseDetected = true;
 			result.SessionId = reused->Id;
 			result.UserId = reused->UserId;
+			result.Provider = reused->Provider;
 
 			m_Sessions.erase(reused);
 			Save();
@@ -147,6 +157,7 @@ namespace AqualinkAutomate::Auth
 		result.NewRefreshSecret = new_secret;
 		result.SessionId = it->Id;
 		result.UserId = it->UserId;
+		result.Provider = it->Provider;
 
 		Save();
 

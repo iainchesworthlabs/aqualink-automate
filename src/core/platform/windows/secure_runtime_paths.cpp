@@ -39,6 +39,12 @@ namespace AqualinkAutomate::Application
 		return dirs;
 	}
 
+	fs::path PersistentStateDirectory()
+	{
+		const auto dirs = SecureRuntimeStateDirectories();
+		return dirs.empty() ? fs::path{} : dirs.front();
+	}
+
 	bool PrepareSecureDirectory(const fs::path& dir)
 	{
 		if (dir.empty())

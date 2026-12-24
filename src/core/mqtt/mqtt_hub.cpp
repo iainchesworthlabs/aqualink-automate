@@ -27,6 +27,7 @@ namespace AqualinkAutomate::Mqtt
 	MqttHub::MqttHub(boost::asio::io_context& io_context, const Options::Mqtt::MqttSettings& settings)
 		: m_Settings(settings)
 		, m_Client(std::make_shared<MqttClient>(io_context, settings))
+		, m_DeadlineTimer(io_context.get_executor(), [this] { PublishWhatIsDue(); })
 	{
 		LogInfo(Channel::Mqtt, "MQTT Hub initialized");
 	}
@@ -75,6 +76,8 @@ namespace AqualinkAutomate::Mqtt
 
 			// Publish initial status on connect
 			PublishAllStatus();
+
+			ScheduleNextDeadline();
 		});
 
 		m_ClientMessageConnection = m_Client->OnMessageReceived.connect(
@@ -106,6 +109,7 @@ namespace AqualinkAutomate::Mqtt
 		LogInfo(Channel::Mqtt, "Stopping MQTT Hub");
 
 		m_Running = false;
+		m_DeadlineTimer.Stop();
 
 		m_ClientConnectedConnection.disconnect();
 		m_ClientMessageConnection.disconnect();
@@ -117,18 +121,9 @@ namespace AqualinkAutomate::Mqtt
 		LogInfo(Channel::Mqtt, "MQTT Hub stopped");
 	}
 
-	void MqttHub::Poll()
+	void MqttHub::PublishWhatIsDue()
 	{
-		if (!m_Running)
-		{
-			return;
-		}
-
-		// Advance the MQTT client state machine
-		m_Client->Poll();
-
-		// Handle periodic publishing only when connected
-		if (!m_Client->IsConnected())
+		if (!IsRunning())
 		{
 			return;
 		}
@@ -171,6 +166,27 @@ namespace AqualinkAutomate::Mqtt
 			PublishStatistics();
 			m_PublishSchedule.NextStatsPublish = now + m_Settings.statistics_publish_interval;
 		}
+
+		ScheduleNextDeadline();
+	}
+
+	void MqttHub::ScheduleNextDeadline()
+	{
+		auto next = std::min(m_PublishSchedule.NextStatusPublish, m_PublishSchedule.NextStatsPublish);
+
+		if (m_PublishSchedule.OnChangePending)
+		{
+			next = std::min(next, m_PublishSchedule.OnChangeDeadline);
+		}
+
+		if (m_RetainedReconcile.Pending)
+		{
+			next = std::min(next, m_RetainedReconcile.Deadline);
+		}
+
+		// A publish interval of zero is accepted, so the delay needs a lower limit.
+		constexpr std::chrono::steady_clock::duration MINIMUM_DELAY = std::chrono::milliseconds(1);
+		m_DeadlineTimer.StartOnce(std::max(next - m_SteadyNow(), MINIMUM_DELAY));
 	}
 
 	bool MqttHub::IsRunning() const
@@ -214,6 +230,12 @@ namespace AqualinkAutomate::Mqtt
 	{
 		m_StatisticsHub = statistics_hub;
 		LogDebug(Channel::Mqtt, "MQTT Hub connected to Statistics Hub");
+	}
+
+	void MqttHub::ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub)
+	{
+		m_EnergyHub = energy_hub;
+		LogDebug(Channel::Mqtt, "MQTT Hub connected to Energy Hub");
 	}
 
 	void MqttHub::RegisterCommand(const std::string& command, CommandHandler handler)
@@ -296,11 +318,12 @@ namespace AqualinkAutomate::Mqtt
 	{
 		// Debounce: the first change in a quiet window arms the deadline; subsequent
 		// changes within the window keep the existing (earlier) deadline so a burst
-		// coalesces into a single deferred publish flushed by Poll().
+		// coalesces into a single deferred publish.
 		if (!m_PublishSchedule.OnChangePending)
 		{
 			m_PublishSchedule.OnChangePending = true;
 			m_PublishSchedule.OnChangeDeadline = m_SteadyNow() + ON_CHANGE_DEBOUNCE;
+			ScheduleNextDeadline();
 		}
 	}
 
@@ -358,6 +381,11 @@ namespace AqualinkAutomate::Mqtt
 
 			auto chemistry_payload = SerializeChemistry().dump();
 			m_Client->Publish(m_Client->BuildTopic("pool/chemistry"), chemistry_payload, /*retain=*/true);
+
+			if (auto energy_hub = m_EnergyHub.lock(); energy_hub && energy_hub->Enabled)
+			{
+				m_Client->Publish(m_Client->BuildTopic("pool/energy"), SerializeEnergy(*energy_hub).dump(), /*retain=*/true);
+			}
 
 			auto circulation_payload = SerializeCirculation().dump();
 			m_Client->Publish(m_Client->BuildTopic("pool/circulation"), circulation_payload, /*retain=*/true);
@@ -461,9 +489,6 @@ namespace AqualinkAutomate::Mqtt
 
 				// Lights are a SEPARATE RS-485 colour-light controller (bus ids 0xF0-0xF4), not the
 				// aux relay that switches them -- that relay is published in its own right above.
-				// Published read-only: a light carries no JandyAuxillaryId and only a synthetic
-				// label, so no controller can map an actuation to it (see MqttIntegration, which
-				// deliberately registers no command topic for this category).
 				for (const auto& device : lights)
 				{
 					PublishOneDevice(TopicScheme::DeviceCategory::Light, device, total_size, device_count, current_topics);
@@ -677,7 +702,8 @@ namespace AqualinkAutomate::Mqtt
 			}
 			catch (const nlohmann::json::parse_error& ex)
 			{
-				LogWarning(Channel::Mqtt, std::format("Failed to parse command payload as JSON: {}", ex.what()));
+				// Expected: Home Assistant switches and selects send plain text such as "ON".
+				LogDebug(Channel::Mqtt, [&ex] { return std::format("Command payload is not JSON, using it as plain text: {}", ex.what()); });
 				json_payload = { {"raw", payload} };
 			}
 		}
@@ -708,14 +734,21 @@ namespace AqualinkAutomate::Mqtt
 	// Serialization helpers
 	//=========================================================================
 
-	nlohmann::json MqttHub::SerializeSystemStatus() const
+	nlohmann::json MqttHub::SerializeSystemStatus()
 	{
 		auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
 			m_SteadyNow() - m_StartTime);
 
+		const auto started_at = m_SystemNow() - uptime;
+		if (!m_StartedAt.has_value() || std::chrono::abs(started_at - *m_StartedAt) > STARTED_AT_TOLERANCE)
+		{
+			m_StartedAt = started_at;
+		}
+
 		return {
 			{"online", true},
-			{"uptime_seconds", uptime.count()}
+			{"uptime_seconds", uptime.count()},
+			{"started_at", std::chrono::duration_cast<std::chrono::seconds>(m_StartedAt->time_since_epoch()).count()}
 		};
 	}
 
@@ -770,19 +803,34 @@ namespace AqualinkAutomate::Mqtt
 
 		if (auto data_hub = m_DataHub.lock())
 		{
+			// The DataHub holds 0 until a sensor reports, so 0 means "no reading". Publish null
+			// (Home Assistant shows "unknown") rather than a pH or ORP of 0, which reads as a real
+			// and alarming measurement. The objects themselves are always present.
+			const auto value_or_null = [](const double value) { return (value > 0.0) ? nlohmann::json(value) : nlohmann::json(nullptr); };
+
 			chemistry["orp"] = {
-				{"value_mv", data_hub->ORP()().value()}
+				{"value_mv", value_or_null(data_hub->ORP()().value())}
 			};
 			chemistry["ph"] = {
 				// Re-round the float32 pH; a raw promotion to double emits noise (7.1 -> 7.0999999...).
-				{"value", Utility::RoundToDecimalPlaces(static_cast<double>(data_hub->pH()()), 1)}
+				{"value", value_or_null(Utility::RoundToDecimalPlaces(static_cast<double>(data_hub->pH()()), 1))}
 			};
 			chemistry["salt"] = {
-				{"value_ppm", data_hub->SaltLevel().value()}
+				{"value_ppm", value_or_null(data_hub->SaltLevel().value())}
 			};
 		}
 
 		return chemistry;
+	}
+
+	nlohmann::json MqttHub::SerializeEnergy(const Kernel::EnergyHub& energy_hub) const
+	{
+		return {
+			{"power_w", energy_hub.EstimatedWatts},
+			{"total_kwh", Utility::RoundToDecimalPlaces(energy_hub.TotalKwh, 3)},
+			{"total_cost", Utility::RoundToDecimalPlaces(energy_hub.TotalCost, 2)},
+			{"currency", energy_hub.Currency}
+		};
 	}
 
 	nlohmann::json MqttHub::SerializeCirculation() const

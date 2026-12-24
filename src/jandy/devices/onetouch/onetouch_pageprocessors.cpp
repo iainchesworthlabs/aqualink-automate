@@ -16,8 +16,10 @@
 #include "auxillaries/jandy_auxillary_traits_types.h"
 #include "devices/onetouch/onetouch_scraper.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
+#include "devices/onetouch/onetouch_screen_reader.h"
 #include "factories/jandy_auxillary_factory.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
@@ -222,6 +224,11 @@ namespace AqualinkAutomate::Devices
 					continue;
 				}
 
+				if (UpdateExistingPumpOrHeater(new_device))
+				{
+					continue;
+				}
+
 				m_DataHub->Devices.Add(new_device);
 
 				// Collapse any legacy random-id placeholder for this aux onto the device just added.
@@ -260,6 +267,60 @@ namespace AqualinkAutomate::Devices
 		existing->AuxillaryTraits.Set(Auxillaries::SynthesizedTrait{}, false);
 		Auxillaries::RemoveOrphanAuxPlaceholders(m_DataHub->Devices, aux_id, existing);
 		return true;
+	}
+
+	bool OneTouchScraper::UpdateExistingPumpOrHeater(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device)
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		// This page states "off" outright. Equipment Status lists only what is on, so there it takes
+		// a few rounds of its pages to tell (TurnOffUnlistedEquipment).
+		const auto type = new_device->AuxillaryTraits.TryGet(AuxillaryTypeTrait{});
+		const auto label = new_device->AuxillaryTraits.TryGet(LabelTrait{});
+		if (!type.has_value() || !label.has_value() || (AuxillaryTypes::Pump != type.value() && AuxillaryTypes::Heater != type.value()))
+		{
+			return false;
+		}
+
+		// This row is newer than the pages counted so far.
+		if (const auto listing = m_ListedEquipment.find(label.value()); m_ListedEquipment.end() != listing)
+		{
+			listing->second.PagesWithoutIt.clear();
+		}
+
+		bool found = false;
+		for (const auto& existing : m_DataHub->DevicesOfType(type.value()))
+		{
+			if (existing->AuxillaryTraits.TryGet(LabelTrait{}) != label)
+			{
+				continue;
+			}
+			found = true;
+
+			if (AuxillaryTypes::Pump == type.value())
+			{
+				// A row in transition ("***") decodes as Unknown: keep the last real state.
+				const auto status = new_device->AuxillaryTraits.TryGet(PumpStatusTrait{});
+				if (!status.has_value() || Kernel::PumpStatuses::Unknown == status.value())
+				{
+					continue;
+				}
+				existing->AuxillaryTraits.Set(PumpStatusTrait{}, status.value());
+			}
+			else
+			{
+				// Only "off" is taken from here. An enabled heater reads the same on this page
+				// whether or not it is firing; Equipment Status tells the two apart.
+				if (new_device->AuxillaryTraits.TryGet(HeaterStatusTrait{}) != Kernel::HeaterStatuses::Off)
+				{
+					continue;
+				}
+				existing->AuxillaryTraits.Set(HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
+			}
+
+			m_DataHub->EmitButtonStateChange(existing->Id(), ConvertStatusToString(existing), label.value());
+		}
+		return found;
 	}
 
 	void OneTouchScraper::PageProcessor_EquipmentStatus(const Utility::ScreenDataPage& page)
@@ -318,6 +379,8 @@ namespace AqualinkAutomate::Devices
 				}
 			}
 		}
+
+		TurnOffUnlistedEquipment(page);
 	}
 
 	void OneTouchScraper::PageProcessor_SelectSpeed([[maybe_unused]] const Utility::ScreenDataPage& page)
@@ -528,9 +591,7 @@ namespace AqualinkAutomate::Devices
 		{
 			LogInfo(Channel::Devices, [this]() { return std::format("OneTouch ({}): Creating chlorinator device from Set AquaPure menu scrape", DeviceId()); });
 
-			auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-			ptr->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Chlorinator);
-			ptr->AuxillaryTraits.Set(LabelTrait{}, std::string{ "AquaPure" });
+			auto ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Chlorinator, std::string{ "AquaPure" });
 			ptr->AuxillaryTraits.Set(ChlorinatorStatusTrait{}, Kernel::ChlorinatorStatuses::Off);
 			ptr->AuxillaryTraits.Set(BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 			m_DataHub->Devices.Add(std::move(ptr));
@@ -548,12 +609,14 @@ namespace AqualinkAutomate::Devices
 		{
 			device->AuxillaryTraits.Set(ChlorinatorPoolSetpointTrait{}, pool_pct.value());
 			m_DataHub->ConfirmChlorinatorSetpoint(Kernel::BodyOfWaterIds::Pool);
+			m_DataHub->NoteChlorinatorSetpointReported(Kernel::BodyOfWaterIds::Pool, pool_pct.value());
 			LogDebug(Channel::Devices, [this, &pool_pct]() { return std::format("OneTouch ({}): scraped configured Pool chlorinator setpoint -> {}%", DeviceId(), pool_pct.value()); });
 		}
 		if (spa_pct.has_value())
 		{
 			device->AuxillaryTraits.Set(ChlorinatorSpaSetpointTrait{}, spa_pct.value());
 			m_DataHub->ConfirmChlorinatorSetpoint(Kernel::BodyOfWaterIds::Spa);
+			m_DataHub->NoteChlorinatorSetpointReported(Kernel::BodyOfWaterIds::Spa, spa_pct.value());
 			LogDebug(Channel::Devices, [this, &spa_pct]() { return std::format("OneTouch ({}): scraped configured Spa chlorinator setpoint -> {}%", DeviceId(), spa_pct.value()); });
 		}
 	}
@@ -875,8 +938,8 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 10 =  Delete   Program
 			Info:   OneTouch Menu Line 11 =  Change   Program
 
-			The parser returns nullopt for an equipment with "No Programs" (Add/New Program
-			only) or a malformed page, so those visits simply add nothing.
+			An equipment with no programs shows "No Programs" instead of the Pgm/ON/OFF/days
+			rows; its entries are then dropped. A malformed page changes nothing.
 		*/
 
 		PublishControllerSchedules(page);
@@ -894,41 +957,62 @@ namespace AqualinkAutomate::Devices
 
 		int program_index = 1;
 		int program_count = 1;
-		auto parsed = OneTouch::ParseProgramDetailPage(page, &program_index, &program_count);
+		if (OneTouch::IsNoProgramsPage(page))
+		{
+			const std::string target = OneTouch::LineText(page, 0);
+			ForgetControllerSchedulesAbove(target, 0);
+			RepublishControllerSchedules(target, nullptr, 0);
+			return;
+		}
+
+		const auto parsed = OneTouch::ParseProgramDetailPage(page, &program_index, &program_count);
 		if (!parsed.has_value())
 		{
-			// Not a program-detail page (e.g. "No Programs" placeholder) or a malformed
-			// render. Leave the accumulated snapshot untouched.
+			// Not a program-detail page, or a malformed render. Leave the snapshot untouched.
 			LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): Program page carried no parseable program; snapshot unchanged", DeviceId()); });
 			return;
 		}
 
-		parsed->group = m_ControllerScheduleGroup;
+		LogInfo(Channel::Devices, [this, &parsed, &program_index, &program_count]() { return std::format("OneTouch ({}): parsed program '{}' (Pgm {} of {})",
+			DeviceId(), parsed->target, program_index, program_count); });
 
-		// The OneTouch shows one program per detail page, so accumulate across visits keyed by
-		// (target, program-index); revisiting a page updates its entry in place. The map's
-		// ordering gives a stable, sorted snapshot each time it is republished.
-		const auto key = std::make_pair(parsed->target, program_index);
-		m_ControllerSchedules[key] = std::move(parsed.value());
+		// The OneTouch shows one program per page, so accumulate across visits keyed by
+		// (target, program-index); revisiting a page updates its entry in place.
+		m_ControllerSchedules[std::make_pair(parsed->target, program_index)] = parsed.value();
+		ForgetControllerSchedulesAbove(parsed->target, program_count);
+		RepublishControllerSchedules(parsed->target, &parsed.value(), program_count);
+	}
 
-		std::vector<Scheduling::ControllerSchedule> schedules;
-		schedules.reserve(m_ControllerSchedules.size());
+	void OneTouchScraper::ForgetControllerSchedulesAbove(const std::string& target, int keep_count)
+	{
+		std::erase_if(m_ControllerSchedules, [&target, &keep_count](const auto& entry)
+			{
+				return (entry.first.first == target) && (entry.first.second > keep_count);
+			});
+	}
+
+	void OneTouchScraper::RepublishControllerSchedules(const std::string& target, const Scheduling::ControllerSchedule* on_screen, int count)
+	{
+		// The OneTouch does not show the program group on these pages, so label the entries with the
+		// group the snapshot was read from, if another panel has read one.
+		const std::string group = m_ControllerScheduleStore->ActiveGroup();
+
+		std::vector<Scheduling::ControllerSchedule> known;
 		for (const auto& [entry_key, schedule] : m_ControllerSchedules)
 		{
-			auto snapshot = schedule;
-			snapshot.group = m_ControllerScheduleGroup;
-			// Stable per-slot id so the UI can key rows across reads (group + target + index).
-			snapshot.id = std::format("onetouch-{}-{}-{}",
-				m_ControllerScheduleGroup.empty() ? "?" : m_ControllerScheduleGroup,
-				entry_key.first, entry_key.second);
-			snapshot.name = snapshot.target;
-			schedules.push_back(std::move(snapshot));
+			if (entry_key.first != target)
+			{
+				continue;
+			}
+
+			auto entry = schedule;
+			entry.group = group;
+			entry.id = std::format("onetouch-{}-{}", entry_key.first, entry_key.second);   // stable per slot
+			entry.name = entry.target;
+			known.push_back(std::move(entry));
 		}
 
-		LogInfo(Channel::Devices, [this, &key, &program_index, &program_count, &schedules]() { return std::format("OneTouch ({}): parsed program '{}' (Pgm {} of {}); publishing {} controller schedule(s) for group '{}'",
-			DeviceId(), key.first, program_index, program_count, schedules.size(), m_ControllerScheduleGroup); });
-
-		m_ControllerScheduleStore->Replace(Scheduling::ControllerScheduleStatus::Available, std::move(schedules), m_ControllerScheduleGroup);
+		m_ControllerScheduleStore->UpdateTarget(target, on_screen, static_cast<std::size_t>(std::max(count, 0)), std::move(known));
 	}
 
 	void OneTouchScraper::PageProcessor_DisplayLight([[maybe_unused]] const Utility::ScreenDataPage& page)

@@ -8,6 +8,7 @@
 #include "auth/entitlement_vocabulary.h"
 #include "interfaces/icommanddispatcher.h"
 #include "interfaces/iwebroute.h"
+#include "kernel/command_tracker.h"
 #include "kernel/hub_locator.h"
 
 namespace AqualinkAutomate::HTTP
@@ -39,6 +40,7 @@ namespace AqualinkAutomate::HTTP
 		HTTP::Response HandleCirculationCommand(const HTTP::Request& req, const nlohmann::json& payload);
 
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_CommandDispatcher{ nullptr };
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker{ nullptr };
 	};
 
 }

@@ -23,9 +23,7 @@ namespace AqualinkAutomate::Pentair::Options
 			return AREA_NAME;
 		}
 
-		tagPentairSettings()
-		{
-		}
+		tagPentairSettings() = default;
 	}
 	PentairSettings;
 

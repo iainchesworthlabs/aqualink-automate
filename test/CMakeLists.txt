@@ -16,6 +16,10 @@ target_sources(
 	unit/auth/test_audit_log.cpp
 	unit/auth/test_auth_stores.cpp
 	unit/auth/test_bootstrap.cpp
+	unit/backup/test_backup_command.cpp
+	unit/backup/test_backup_crypto.cpp
+	unit/backup/test_backup_pending_restore.cpp
+	unit/backup/test_backup_service.cpp
 	unit/auth/test_kiosk.cpp
 	unit/http/test_access_enforcement.cpp
 	unit/http/test_http_admin_routes.cpp
@@ -26,12 +30,15 @@ target_sources(
 	unit/auth/test_entitlement.cpp
 	unit/auth/test_jwt.cpp
 	unit/auth/test_mock_idp.cpp
+	unit/auth/test_oidc.cpp
 	unit/auth/test_password_hasher.cpp
 	unit/auth/test_policy_engine.cpp
 	unit/auth/test_session.cpp
 	unit/auth/test_subject_resolver.cpp
 	unit/auth/test_auth_branches.cpp
+	unit/utility/test_callback_timer.cpp
 	unit/utility/test_offload_pool.cpp
+	unit/utility/test_thread_checker.cpp
 	unit/auxillaries/test_jandy_auxillary_id.cpp
 	unit/auxillaries/test_jandy_auxillary_span.cpp
 	unit/auxillaries/test_jandy_auxillary_presence_override.cpp
@@ -61,15 +68,20 @@ target_sources(
 	unit/http/test_display_label.cpp
 	unit/http/test_http_chlorinator.cpp
 	unit/http/test_http_circulation.cpp
+	unit/http/test_http_command_outcome.cpp
 	unit/http/test_http_controller_schedules.cpp
 	unit/http/test_http_heater.cpp
+	unit/http/test_http_controller_schedule_adopt.cpp
 	unit/http/test_http_schedule_promote.cpp
+	unit/http/test_http_schedules.cpp
 	unit/http/test_http_diagnostics_devices.cpp
 	unit/http/test_http_diagnostics_captures.cpp
 	unit/http/test_http_diagnostics_profiling.cpp
 	unit/http/test_http_diagnostics_recording.cpp
 	unit/http/test_html_escape.cpp
 	unit/http/test_http_error_responses.cpp
+	unit/http/test_http_alerts.cpp
+	unit/http/test_http_history.cpp
 	unit/http/test_http_health_detailed.cpp
 	unit/http/test_http_security.cpp
 	unit/http/test_http_make_response.cpp
@@ -97,12 +109,15 @@ target_sources(
 	unit/alerting/test_webhook_tls.cpp
 	unit/alerting/test_webhook_sink.cpp
 	unit/alerting/test_alert_monitor_branches.cpp
+	unit/energy/test_energy_service.cpp
+	unit/energy/test_energy_settings.cpp
 	unit/history/test_history_service.cpp
 	unit/history/test_history_service_branches.cpp
 	unit/options/test_option_metadata.cpp
 	unit/options/test_options_app.cpp
 	unit/options/test_options_alerting.cpp
 	unit/options/test_options_auth.cpp
+	unit/options/test_options_backup.cpp
 	unit/options/test_options_config_file.cpp
 	unit/options/test_options_developer.cpp
 	unit/options/test_options_equipment.cpp
@@ -119,10 +134,19 @@ target_sources(
 	unit/preferences/test_preferences_branches.cpp
 	unit/scheduling/test_controller_schedule.cpp
 	unit/scheduling/test_promotion_constraints.cpp
+	unit/scheduling/test_run_result.cpp
 	unit/scheduling/test_schedule_authorization.cpp
+	unit/scheduling/test_schedule_handover.cpp
 	unit/scheduling/test_schedule.cpp
 	unit/scheduling/test_scheduler_service.cpp
 	unit/scheduling/test_scheduler_service_branches.cpp
+	unit/setup/test_listen_test.cpp
+	unit/setup/test_setup_settings.cpp
+	unit/scheduling/test_scheduler_service_results.cpp
+	unit/scheduling/test_schedule_conditions.cpp
+	unit/scheduling/test_schedule_scenes.cpp
+	unit/scheduling/test_schedule_triggers.cpp
+	unit/scheduling/test_sun_times.cpp
 	unit/startup/test_jandy_revision_capabilities.cpp
 	unit/startup/test_jandy_startup_planner.cpp
 	unit/startup/test_jandy_startup_coordinator.cpp
@@ -167,6 +191,8 @@ target_sources(
 	unit/protocol/test_protocol_handler.cpp
 	unit/protocol/test_mock_replay_validation.cpp
 	unit/protocol/test_replay_pacing.cpp
+	unit/protocol/test_protocol_task_faults.cpp
+	unit/protocol/test_protocol_task_receive.cpp
 	unit/protocol/test_record_replay_roundtrip.cpp
 	unit/protocol/test_record_runtime_toggle.cpp
 	unit/protocol/test_pentair_message_generator.cpp
@@ -208,6 +234,8 @@ target_sources(
 	unit/devices/test_devices_aquarite.cpp
 	unit/devices/test_chlorinator_setpoint_refresh.cpp
 	unit/devices/test_devices_capabilities_command_history.cpp
+	unit/devices/test_devices_command_outcomes.cpp
+	unit/devices/test_devices_capabilities_comms_reporting.cpp
 	unit/devices/test_devices_capabilities_restartable.cpp
 	unit/devices/test_devices_chemlink.cpp
 	unit/devices/test_devices_command_dispatcher.cpp
@@ -267,23 +295,28 @@ target_sources(
 	unit/devices/test_devices_spaside_branches.cpp
 	unit/devices/test_devices_misc_branches.cpp
 	unit/equipment/test_jandy_equipment.cpp
+	unit/kernel/test_kernel_command_tracker.cpp
 	unit/kernel/test_kernel_hub_locator.cpp
 	unit/kernel/test_kernel_device_graph.cpp
 	unit/kernel/test_kernel_equipment_hub.cpp
 	unit/kernel/test_kernel_equipment_versions.cpp
 	unit/kernel/test_kernel_body_of_water.cpp
 	unit/kernel/test_kernel_data_hub_circulation.cpp
+	unit/kernel/test_kernel_data_hub_pump_readings.cpp
 	unit/kernel/test_kernel_data_hub_telemetry.cpp
 	unit/kernel/test_kernel_status_conversions.cpp
 	unit/kernel/test_kernel_system_boards.cpp
 	unit/utility/test_utility_string_manipulation.cpp
 	unit/utility/test_utility_pool_configuration_decoder.cpp
 	unit/utility/test_jandy_equipment_validator.cpp
+	unit/utility/test_utility_atomic_file.cpp
 	unit/utility/test_utility_auxillary_state_converter.cpp
 	unit/http/test_http_server_fields.cpp
 	unit/http/test_http_apikeys_branches.cpp
 	unit/http/test_http_auth_branches.cpp
 	unit/http/test_http_auxslots.cpp
+	unit/http/test_http_backup.cpp
+	unit/http/test_http_setup.cpp
 	unit/http/test_http_chlorinator_branches.cpp
 	unit/http/test_http_controller_schedules_branches.cpp
 	unit/http/test_http_diagnostics_branches.cpp
@@ -292,12 +325,14 @@ target_sources(
 	unit/http/test_http_setpoints_branches.cpp
 	unit/http/test_http_spaside_remotes.cpp
 	unit/http/test_http_server_branches.cpp
+	unit/http/test_http_server_websocket.cpp
 	unit/http/test_routing_branches.cpp
 	unit/profiling/test_profiling_noop.cpp
 	unit/profiling/test_profiling_factories.cpp
 	unit/profiling/test_profiling_controller.cpp
 	unit/options/test_options_settings.cpp
 	unit/options/test_options_registry_branches.cpp
+	unit/options/test_options_saved_settings.cpp
 	unit/platform/test_aligned_alloc.cpp
 	unit/serial/test_mock_serial_port_impl.cpp
 	unit/serial/test_mock_serial_replay_format.cpp
@@ -305,8 +340,18 @@ target_sources(
 	unit/serial/test_test_serial_port_impl.cpp
 	unit/serial/test_mock_serial_port_impl_branches.cpp
 	unit/serial/test_network_serial_port_impl.cpp
+	unit/serial/test_serial_reconnector.cpp
 	unit/serial/test_recording_serial_port_impl.cpp
 )
+
+# Drives a pseudo-terminal, which Windows does not have.
+if(LINUX OR APPLE)
+target_sources(
+	testaqualink-automate
+	PRIVATE
+	unit/serial/test_physical_serial_port_posix.cpp
+)
+endif(LINUX OR APPLE)
 
 target_compile_definitions(
 	testaqualink-automate 

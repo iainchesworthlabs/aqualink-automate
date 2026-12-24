@@ -1,0 +1,1 @@
+**The app starts without a connection to the controller.** Before, it stopped if it could not open the serial port. Now the web server starts, and the app tries to open the port again. The app still stops if the web server is disabled.

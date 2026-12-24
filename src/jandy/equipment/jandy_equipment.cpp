@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <format>
 #include <functional>
 #include <numeric>
+#include <optional>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -67,11 +69,12 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Equipment
 {
-	JandyEquipment::JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master) :
+	JandyEquipment::JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master, std::vector<Devices::JandyLightRelay> light_relays) :
 		IEquipment(),
 		IStatusPublisher(Equipment::EquipmentStatus_Unknown{}),
 		m_HubLocator(hub_locator),
-		m_DecodeToMaster(decode_to_master)
+		m_DecodeToMaster(decode_to_master),
+		m_LightRelays(std::move(light_relays))
 	{
 		m_DataHub = m_HubLocator.Find<Kernel::DataHub>();
 		m_EquipmentHub = m_HubLocator.Find<Kernel::EquipmentHub>().get();
@@ -231,7 +234,7 @@ namespace AqualinkAutomate::Equipment
 				// All three heater classes map to the same HeaterDevice; the wire
 				// class is preserved in the device id so they remain distinguishable.
 				LogInfo(Channel::Equipment, [&message] { return std::format("Adding new {} device with id: {}", magic_enum::enum_name(message.Destination().Class()), message.Destination().Id()); });
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::HeaterDevice>(std::move(device_id)));
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::HeaterDevice>(std::move(device_id), m_HubLocator));
 				break;
 
 			case Devices::DeviceClasses::SWG_Aquarite:
@@ -252,7 +255,14 @@ namespace AqualinkAutomate::Equipment
 
 			case Devices::DeviceClasses::Jandy_Light:
 				LogInfo(Channel::Equipment, std::format("Adding new Jandy Light device with id: {}", message.Destination().Id()));
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::LightsDevice>(std::move(device_id), m_HubLocator));
+				{
+					std::optional<Auxillaries::JandyAuxillaryIds> relay;
+					if (const auto it = std::ranges::find(m_LightRelays, message.Destination().Id()(), [](const auto& mapping) { return mapping.Light(); }); m_LightRelays.end() != it)
+					{
+						relay = it->Relay;
+					}
+					m_EquipmentHub->AddDevice(std::make_unique<Devices::LightsDevice>(std::move(device_id), m_HubLocator, relay));
+				}
 				break;
 
 			default:

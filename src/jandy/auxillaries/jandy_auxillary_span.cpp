@@ -65,8 +65,9 @@ namespace AqualinkAutomate::Auxillaries
 			// It is a real relay on panels that have one (the AquaLink RS manual describes it as
 			// the solar booster pump whenever solar heating is enabled), and the model tables
 			// count only numbered relays, so nothing here can tell an absent one from a present
-			// one. Deciding that needs the separate, capture-gated ExtraAux investigation -- not
-			// a silent deletion off the back of a relay-count table.
+			// one. Its RSSA device id (0x14) is also the solar heat id (SOLHT), which supports the
+			// manual's description, but no capture yet shows it reporting on while solar runs. Do
+			// not delete it off the back of a relay-count table.
 			return true;
 		}
 

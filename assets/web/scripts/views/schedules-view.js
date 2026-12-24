@@ -4,7 +4,8 @@
  * Shows two complementary schedule sources on one surface:
  *   - App schedules  (/api/schedules)            — point actions the app fires; editable.
  *   - Controller schedules (/api/controller/...)  — the controller's own built-in
- *                                                   on→off programs; read-only span.
+ *                                                   on→off programs, changed through a
+ *                                                   panel's menus, so slowly.
  *
  * Both are merged into one model and rendered two ways: a chronological list
  * (the editing surface) and a read-only 24-hour timeline "day view" for
@@ -31,18 +32,120 @@ const SCHED_ACTION_TYPES = [
     { value: 'pool_setpoint', labelKey: 'sched_action.pool_setpoint' },
     { value: 'spa_setpoint', labelKey: 'sched_action.spa_setpoint' },
     { value: 'chlorinator_percent', labelKey: 'sched_action.chlorinator_percent' },
+    { value: 'spa_chlorinator_percent', labelKey: 'sched_action.spa_chlorinator_percent' },
+    { value: 'chlorinator_boost_on', labelKey: 'sched_action.chlorinator_boost_on' },
+    { value: 'chlorinator_boost_off', labelKey: 'sched_action.chlorinator_boost_off' },
+    { value: 'heater_on', labelKey: 'sched_action.heater_on' },
+    { value: 'heater_off', labelKey: 'sched_action.heater_off' },
     { value: 'circulation_mode', labelKey: 'sched_action.circulation_mode' },
 ];
 
+const SCHED_HEATERS = [
+    { value: 'pool', labelKey: 'sched_heater.pool' },
+    { value: 'spa', labelKey: 'sched_heater.spa' },
+    { value: 'solar', labelKey: 'sched_heater.solar' },
+];
+
+const SCHED_MAX_ACTIONS = 10;
+
+function _schedDefaultAction() {
+    return { type: 'button_toggle', target: '', value: 0 };
+}
+
+// The actions of a schedule in the order they are sent: "actions" for a scene,
+// otherwise the single "action".
+function _schedActions(s) {
+    return Array.isArray(s.actions) ? s.actions : [s.action || {}];
+}
+
+const SCHED_TRIGGER_TYPES = [
+    { value: 'weekly', labelKey: 'sched_trigger.weekly' },
+    { value: 'once', labelKey: 'sched_trigger.once' },
+    { value: 'sun', labelKey: 'sched_trigger.sun' },
+    { value: 'threshold', labelKey: 'sched_trigger.threshold' },
+];
+
+const SCHED_SUN_EVENTS = [
+    { value: 'sunrise', labelKey: 'sched_trigger.sunrise' },
+    { value: 'sunset', labelKey: 'sched_trigger.sunset' },
+];
+
+const SCHED_READINGS = [
+    { value: 'air_temp', labelKey: 'sched_reading.air_temp' },
+    { value: 'pool_temp', labelKey: 'sched_reading.pool_temp' },
+    { value: 'spa_temp', labelKey: 'sched_reading.spa_temp' },
+    { value: 'salt', labelKey: 'sched_reading.salt' },
+];
+
+const SCHED_MAX_CONDITIONS = 8;
+
+// The unit a temperature is entered in: the display-units preference ('C' | 'F').
+function _schedTempUnit() {
+    return Alpine.store('pool').displayUnits === 'Fahrenheit' ? 'F' : 'C';
+}
+
+function _schedDefaultCondition() {
+    const unit = _schedTempUnit();
+    return { reading: 'air_temp', op: 'above', value: unit === 'F' ? 68 : 20, unit };
+}
+// The day selections a controller program can hold; it cannot combine days freely.
+const SCHED_PROGRAM_DAYS = [
+    { mask: 0x7f, labelKey: 'sched.every_day' },
+    { mask: 0x1f, labelKey: 'sched.weekdays' },
+    { mask: 0x60, labelKey: 'sched.weekends' },
+    ...SCHED_DAYS.map((d) => ({ mask: 1 << d.bit, labelKey: d.labelKey })),
+];
+
+function _schedDefaultProgram() {
+    return { target: '', on: '08:00', off: '17:00', days: 0x7f };
+}
+
+// A controller gives a program no identity beyond its fields, so compare those.
+function _schedSameProgram(c, p) {
+    return (c.target || '').toLowerCase() === p.target.toLowerCase()
+        && c.on_local === p.on_local && c.off_local === p.off_local && c.days_of_week === p.days_of_week;
+}
+
+// How long to watch for the result of a panel request: a panel walks its menus one key at a time.
+const SCHED_PANEL_POLL_MS = 3000;
+const SCHED_PANEL_POLLS = 40;
+
 function _schedDefaultForm() {
-    return { name: '', enabled: true, days: 0b0011111, time: '08:00', actionType: 'button_toggle', target: '', value: 0 };
+    return {
+        name: '', enabled: true,
+        triggerType: 'weekly', days: 0b0011111, time: '08:00', date: '', sunEvent: 'sunset', offset: 0,
+        threshold: _schedDefaultCondition(), margin: 1, hold: 5, conditions: [],
+        actions: [_schedDefaultAction()],
+    };
+}
+
+// A schedule without a "trigger" is weekly (see docs/usage-and-api.md).
+function _schedTriggerType(s) {
+    return (s.trigger && s.trigger.type) || 'weekly';
+}
+
+// The days and time of a weekly schedule: at the top level, or in "trigger" when the
+// schedule has conditions.
+function _schedWeekly(s) {
+    const source = (s.trigger && s.trigger.time_local) ? s.trigger : s;
+    return { days: source.days_of_week || 0, time: source.time_local || '' };
+}
+
+// "YYYY-MM-DD..." -> our weekday bit (Mon=0..Sun=6). Parsed as plain numbers: the
+// server sends its own local date, which must not be shifted to the browser's zone.
+function _schedWeekdayBit(isoDate) {
+    const [y, m, d] = String(isoDate).slice(0, 10).split('-').map(Number);
+    return (new Date(y, m - 1, d).getDay() + 6) % 7;
 }
 
 function _schedIsButton(type) {
     return type === 'button_on' || type === 'button_off' || type === 'button_toggle';
 }
 function _schedIsValue(type) {
-    return type === 'pool_setpoint' || type === 'spa_setpoint' || type === 'chlorinator_percent';
+    return type === 'pool_setpoint' || type === 'spa_setpoint' || type === 'chlorinator_percent' || type === 'spa_chlorinator_percent';
+}
+function _schedIsHeater(type) {
+    return type === 'heater_on' || type === 'heater_off';
 }
 
 // "HH:MM" -> minutes from local midnight (0..1439). Tolerant of bad input.
@@ -60,26 +163,61 @@ function _schedFmtMin(min) {
     return `${n(Math.floor(m / 60), { minimumIntegerDigits: 2 })}:${n(m % 60, { minimumIntegerDigits: 2 })}`;
 }
 
+// The days on which a span that starts with `on` ends: the following days for an overnight span.
+// Mirrors Scheduling::SpanOffDays on the server.
+function _schedSpanOffDays(on, off) {
+    const days = (on.days_of_week || 0) & 0x7f;
+    if (_schedHm(off.time_local) >= _schedHm(on.time_local)) { return days; }
+    return ((days << 1) | (days >> 6)) & 0x7f;
+}
+
 function _schedToForm(s) {
     const f = _schedDefaultForm();
     f.name = s.name || '';
     f.enabled = s.enabled !== false;
-    f.days = s.days_of_week || 0;
-    f.time = s.time_local || '08:00';
-    f.actionType = (s.action && s.action.type) || 'button_toggle';
-    f.target = (s.action && s.action.target) || '';
-    f.value = (s.action && typeof s.action.value === 'number') ? s.action.value : 0;
+    const trigger = s.trigger || {};
+    f.triggerType = _schedTriggerType(s);
+    if (f.triggerType === 'weekly') {
+        const weekly = _schedWeekly(s);
+        f.days = weekly.days;
+        f.time = weekly.time || '08:00';
+    } else if (f.triggerType === 'once') {
+        f.date = trigger.date || '';
+        f.time = trigger.time_local || '08:00';
+    } else if (f.triggerType === 'sun') {
+        f.days = trigger.days_of_week || 0;
+        f.sunEvent = trigger.event || 'sunset';
+        f.offset = trigger.offset_minutes || 0;
+    } else if (f.triggerType === 'threshold') {
+        f.threshold = { reading: trigger.reading, op: trigger.op, value: trigger.value, unit: trigger.unit };
+        f.margin = trigger.margin;
+        f.hold = trigger.hold_minutes;
+    }
+    f.conditions = (s.conditions || []).map((c) => ({ ...c }));
+    f.actions = _schedActions(s).map((a) => ({ ..._schedDefaultAction(), ...a }));
     return f;
 }
 
 function _schedFormToPayload(f) {
-    const action = { type: f.actionType };
-    if (_schedIsButton(f.actionType) || f.actionType === 'circulation_mode') {
-        action.target = f.target;
+    const actions = f.actions.map((a) => {
+        const action = { type: a.type };
+        if (_schedIsButton(a.type) || _schedIsHeater(a.type) || a.type === 'circulation_mode') { action.target = a.target; }
+        if (_schedIsValue(a.type)) { action.value = Number(a.value); }
+        return action;
+    });
+    const condition = (c) => ({ reading: c.reading, op: c.op, value: Number(c.value), unit: c.unit });
+    const payload = { name: f.name, enabled: f.enabled, conditions: f.conditions.map(condition) };
+    if (actions.length === 1) { payload.action = actions[0]; } else { payload.actions = actions; }
+    if (f.triggerType === 'once') {
+        payload.trigger = { type: 'once', date: f.date, time_local: f.time };
+    } else if (f.triggerType === 'sun') {
+        payload.trigger = { type: 'sun', event: f.sunEvent, offset_minutes: Number(f.offset) || 0, days_of_week: f.days };
+    } else if (f.triggerType === 'threshold') {
+        payload.trigger = { type: 'threshold', ...condition(f.threshold), margin: Number(f.margin), hold_minutes: Number(f.hold) };
     } else {
-        action.value = Number(f.value);
+        payload.trigger = { type: 'weekly', days_of_week: f.days, time_local: f.time };
     }
-    return { name: f.name, enabled: f.enabled, days_of_week: f.days, time_local: f.time, action };
+    return payload;
 }
 
 function schedulesView() {
@@ -88,18 +226,69 @@ function schedulesView() {
         loading: false,
         error: '',
         schedules: [],               // app-side point schedules
-        controller: { status: 'pending_capture', active_group: '', schedules: [] },
+        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, schedules: [] },
         buttons: [],                 // device labels for the target dropdown
+        locationSet: true,           // sunrise/sunset schedules need a location in Settings
         editing: null,               // null | 'new' | <uuid>
         form: _schedDefaultForm(),
         get days() {
             return SCHED_DAYS.map((d) => ({ bit: d.bit, label: window.AquaI18n.t(d.labelKey) }));
+        },
+        get triggerTypes() {
+            return SCHED_TRIGGER_TYPES.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
+        },
+        get sunEvents() {
+            return SCHED_SUN_EVENTS.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
+        },
+        get readings() {
+            return SCHED_READINGS.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
+        },
+        get hasTime() { return this.form.triggerType === 'weekly' || this.form.triggerType === 'once'; },
+        get heaters() {
+            return SCHED_HEATERS.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
+        },
+        get canAddAction() { return this.form.actions.length < SCHED_MAX_ACTIONS; },
+        addAction() { this.form.actions.push(_schedDefaultAction()); },
+        removeAction(index) { this.form.actions.splice(index, 1); },
+        moveActionUp(index) { this.form.actions.splice(index - 1, 0, this.form.actions.splice(index, 1)[0]); },
+        // A target only makes sense for the kind of action it was chosen for.
+        actionTypeChanged(a) { a.target = _schedIsHeater(a.type) ? 'pool' : ''; },
+        get needsSerialAdapter() {
+            return this.form.actions.some((a) => _schedIsHeater(a.type) || a.type === 'circulation_mode');
+        },
+        get canAddCondition() { return this.form.conditions.length < SCHED_MAX_CONDITIONS; },
+        addCondition() { this.form.conditions.push(_schedDefaultCondition()); },
+        removeCondition(index) { this.form.conditions.splice(index, 1); },
+        // Switching between salt and a temperature changes the unit, so the old value
+        // no longer means anything.
+        readingChanged(c) {
+            const isSalt = c.reading === 'salt';
+            if (isSalt === (c.unit === 'ppm')) { return; }
+            c.unit = isSalt ? 'ppm' : _schedTempUnit();
+            c.value = isSalt ? 3000 : _schedDefaultCondition().value;
+            if (c === this.form.threshold) { this.form.margin = isSalt ? 100 : 1; }
+        },
+        unitLabel(c) { return c.unit === 'ppm' ? 'ppm' : `°${c.unit}`; },
+        conditionSummary(c) {
+            const i18n = window.AquaI18n;
+            return i18n.t(c.op === 'below' ? 'sched.condition_below' : 'sched.condition_above', {
+                reading: i18n.t('sched_reading.' + c.reading),
+                value: `${i18n.formatNumber(c.value)} ${this.unitLabel(c)}`,
+            });
+        },
+        conditionsSummary(s) {
+            const list = (s && s.conditions) || [];
+            if (list.length === 0) { return ''; }
+            return window.AquaI18n.t('sched.only_if', { conditions: list.map((c) => this.conditionSummary(c)).join(', ') });
         },
         get actionTypes() {
             return SCHED_ACTION_TYPES.map((a) => ({ value: a.value, label: window.AquaI18n.t(a.labelKey) }));
         },
         view: 'list',                // 'list' | 'timeline'
         timelineDay: 0,              // bit 0..6 (Mon..Sun) shown in the timeline
+        editingProgram: null,        // null | 'new' | the controller program being edited
+        program: _schedDefaultProgram(),
+        panelBusy: false,            // a panel request we sent is not finished yet
         _loaded: false,
 
         onShown() {
@@ -130,6 +319,8 @@ function schedulesView() {
                         this.controller = {
                             status: cj.status || 'pending_capture',
                             active_group: cj.active_group || '',
+                            auto_switch: (typeof cj.auto_switch === 'boolean') ? cj.auto_switch : null,
+                            revision: cj.revision || 0,
                             schedules: Array.isArray(cj.schedules) ? cj.schedules : [],
                         };
                     }
@@ -147,6 +338,11 @@ function schedulesView() {
                         this.buttons = [...new Set(list.map((x) => x.label).filter(Boolean))];
                     }
                 } catch (_) { /* dropdown is best-effort */ }
+
+                try {
+                    const p = await fetch('/api/preferences');
+                    if (p.ok) { this.locationSet = !!(await p.json()).location; }
+                } catch (_) { /* the location hint is best-effort */ }
             } catch (e) {
                 this.error = window.AquaI18n.t('sched.load_failed');
             } finally {
@@ -156,34 +352,86 @@ function schedulesView() {
 
         isButtonAction(t) { return _schedIsButton(t); },
         isValueAction(t) { return _schedIsValue(t); },
+        isHeaterAction(t) { return _schedIsHeater(t); },
 
         // An app schedule can be promoted to a controller program only when it is
         // one edge (button_on OR button_off) of a pair the backend can fold into
         // an on→off span: a complementary app schedule must exist that toggles the
-        // SAME target the opposite way on the SAME days. (button_toggle and
+        // SAME target the opposite way on the day the span ends. (button_toggle and
         // value/mode actions have no span form and are never promotable.)
         promotableApp(s) {
             const a = (s && s.action) || {};
             if (a.type !== 'button_on' && a.type !== 'button_off') { return false; }
             const want = (a.type === 'button_on') ? 'button_off' : 'button_on';
             const target = a.target || '';
-            const days = s.days_of_week || 0;
-            if (!target) { return false; }
+            const plainWeekly = (x) => _schedTriggerType(x) === 'weekly' && !(x.conditions || []).length && !x.actions;
+            if (!target || s.enabled === false || !plainWeekly(s)) { return false; }
             return (this.schedules || []).some((o) => {
                 if (o === s || o.uuid === s.uuid) { return false; }
                 const oa = o.action || {};
-                return oa.type === want
+                const on = (want === 'button_off') ? s : o;
+                const off = (want === 'button_off') ? o : s;
+                return o.enabled !== false
+                    && plainWeekly(o)
+                    && oa.type === want
                     && (oa.target || '') === target
-                    && (o.days_of_week || 0) === days;
+                    && (off.days_of_week || 0) === _schedSpanOffDays(on, off);
             });
         },
 
         actionSummary(s) {
             const t = window.AquaI18n.t;
-            const a = s.action || {};
-            if (_schedIsButton(a.type)) { return `${t('sched.act_' + a.type.replace('button_', ''))} ${a.target}`; }
-            if (a.type === 'circulation_mode') { return t('sched.summary_circulation', { target: a.target }); }
-            return `${a.type} ${a.value}`;
+            const summary = (a) => {
+                if (_schedIsButton(a.type)) { return `${t('sched.act_' + a.type.replace('button_', ''))} ${a.target}`; }
+                if (a.type === 'circulation_mode') { return t('sched.summary_circulation', { target: a.target }); }
+                const label = t('sched_action.' + a.type);
+                if (_schedIsHeater(a.type)) { return `${label}: ${t('sched_heater.' + a.target)}`; }
+                return _schedIsValue(a.type) ? `${label}: ${window.AquaI18n.formatNumber(a.value)}` : label;
+            };
+            return _schedActions(s).map(summary).join(', ');
+        },
+
+        // One line on the latest run, or '' if the schedule has not come due yet.
+        // "accepted" is all the app knows at first; "applied", "unconfirmed" or "failed" follows.
+        lastRunSummary(s) {
+            const r = s && s.last_result;
+            if (!r || !r.status) { return ''; }
+            const i18n = window.AquaI18n;
+            let result = i18n.t(r.reason === 'reading_unavailable' ? 'sched.result_skipped_no_reading' : 'sched.result_' + r.status);
+            if (r.action) {
+                const n = i18n.formatNumber;
+                result = i18n.t('sched.result_action', { result, action: n(r.action), total: n(_schedActions(s).length) });
+            }
+            return i18n.t('sched.last_run', { time: i18n.formatDateTime(new Date(r.at * 1000)), result });
+        },
+        lastRunFailed(s) {
+            const status = s && s.last_result && s.last_result.status;
+            // A skipped run is what the conditions are for, not a fault.
+            return !!status && !['accepted', 'applied', 'retrying', 'skipped'].includes(status);
+        },
+
+        // When an entry comes due, in words: the days, the date, or the sun event.
+        whenSummary(e) {
+            const t = window.AquaI18n.t;
+            const trigger = (e.owner === 'app' && e.raw.trigger) || {};
+            if (trigger.type === 'once') {
+                const [y, m, d] = trigger.date.split('-').map(Number);
+                return t('sched.once_summary', { date: window.AquaI18n.formatDate(new Date(y, m - 1, d)) });
+            }
+            if (trigger.type === 'sun') {
+                const event = t('sched_trigger.' + trigger.event);
+                const offset = trigger.offset_minutes || 0;
+                const minutes = window.AquaI18n.formatNumber(Math.abs(offset));
+                let when = event;
+                if (offset < 0) { when = t('sched.sun_before', { minutes, event }); }
+                if (offset > 0) { when = t('sched.sun_after', { minutes, event }); }
+                return `${this.daySummary(trigger.days_of_week)} · ${when}`;
+            }
+            if (trigger.type === 'threshold') { return t('sched.when_threshold', { condition: this.conditionSummary(trigger) }); }
+            return this.daySummary(e.days);
+        },
+        needsLocation(e) {
+            return e.owner === 'app' && _schedTriggerType(e.raw) === 'sun' && !this.locationSet;
         },
 
         daySummary(mask) {
@@ -195,13 +443,17 @@ function schedulesView() {
 
         // The device/circuit an app action drives, for conflict-matching and
         // timeline grouping. Setpoint/chlorinator/circulation map to friendly
-        // synthetic targets so they get their own timeline rows.
+        // synthetic targets so they get their own timeline rows. A scene has no single
+        // target: it gets a row under its own name.
         _appTarget(s) {
-            const a = s.action || {};
+            return Array.isArray(s.actions) ? '' : this._actionTarget(s.action || {});
+        },
+        _actionTarget(a) {
             if (_schedIsButton(a.type)) { return a.target || ''; }
-            if (a.type === 'chlorinator_percent') { return 'Chlorinator'; }
+            if (a.type.includes('chlorinator')) { return 'Chlorinator'; }
             if (a.type === 'pool_setpoint') { return 'Pool heater'; }
             if (a.type === 'spa_setpoint') { return 'Spa heater'; }
+            if (_schedIsHeater(a.type)) { return { pool: 'Pool heater', spa: 'Spa heater', solar: 'Solar heater' }[a.target] || ''; }
             if (a.type === 'circulation_mode') { return 'Circulation'; }
             return '';
         },
@@ -219,23 +471,45 @@ function schedulesView() {
             const spans = entries.filter((e) => e.owner === 'controller' && e.kind === 'span' && e.enabled);
             for (const e of entries) {
                 if (e.owner !== 'app' || !e.enabled) { continue; }
-                const type = (e.raw.action || {}).type;
-                if (type !== 'button_off' && type !== 'button_toggle') { continue; }
+                const switching = _schedActions(e.raw).filter((a) => a.type === 'button_off' || a.type === 'button_toggle');
                 for (const sp of spans) {
-                    if (!sp.target || !e.target || sp.target.toLowerCase() !== e.target.toLowerCase()) { continue; }
+                    const action = switching.find((a) => a.target && sp.target && a.target.toLowerCase() === sp.target.toLowerCase());
+                    if (!action) { continue; }
                     if ((sp.days & e.days) === 0) { continue; }
                     if (this._within(e.start, sp.start, sp.end)) {
                         e.conflict = true;
                         sp.conflict = true;
                         e.conflictMsg = window.AquaI18n.t('sched.conflict_msg', {
-                            target: e.target,
-                            how: window.AquaI18n.t(type === 'button_off' ? 'sched.conflict_how_off' : 'sched.conflict_how_toggle'),
+                            target: action.target,
+                            how: window.AquaI18n.t(action.type === 'button_off' ? 'sched.conflict_how_off' : 'sched.conflict_how_toggle'),
                             start: _schedFmtMin(sp.start),
                             end: _schedFmtMin(sp.end),
                         });
                     }
                 }
             }
+        },
+
+        // The weekday bits and minute an app schedule occupies in the list and the
+        // timeline. The timeline shows the coming week, so a one-off appears only when
+        // it runs within the next seven days, and a sun schedule at its next time.
+        _appTiming(s) {
+            const type = _schedTriggerType(s);
+            if (type === 'weekly') {
+                const weekly = _schedWeekly(s);
+                return { days: weekly.days, start: _schedHm(weekly.time) };
+            }
+            if (type === 'threshold') { return { days: 0, start: null }; }   // no known time
+            const next = s.next_run_local || '';
+            if (type === 'once') {
+                const [y, m, d] = next.slice(0, 10).split('-').map(Number);
+                const today = new Date();
+                today.setHours(0, 0, 0, 0);
+                const daysAway = next ? Math.round((new Date(y, m - 1, d) - today) / 86400000) : -1;
+                const inWeek = daysAway >= 0 && daysAway < 7;
+                return { days: inWeek ? (1 << _schedWeekdayBit(next)) : 0, start: _schedHm(s.trigger.time_local) };
+            }
+            return { days: next ? (s.trigger.days_of_week || 0) : 0, start: next ? _schedHm(next.slice(11)) : null };
         },
 
         get unifiedEntries() {
@@ -251,16 +525,18 @@ function schedulesView() {
                 });
             }
             for (const s of (this.schedules || [])) {
+                const when = this._appTiming(s);
                 out.push({
                     key: `a:${s.uuid}`, owner: 'app', editable: true, kind: 'point',
                     name: s.name || window.AquaI18n.t('sched.unnamed'), target: this._appTarget(s),
-                    days: s.days_of_week || 0, enabled: s.enabled !== false,
-                    start: _schedHm(s.time_local), end: null,
+                    days: when.days, enabled: s.enabled !== false,
+                    start: when.start, end: null,
                     summary: this.actionSummary(s), raw: s, conflict: false,
                 });
             }
             this._annotateConflicts(out);
-            out.sort((a, b) => (a.start - b.start) || a.owner.localeCompare(b.owner));
+            // Entries with no known time (start === null) go last.
+            out.sort((a, b) => ((a.start ?? 1440) - (b.start ?? 1440)) || a.owner.localeCompare(b.owner));
             return out;
         },
 
@@ -274,6 +550,11 @@ function schedulesView() {
         // belong to. Only the active group is observable on the wire, so this labels
         // what is shown and hints that another group exists on the controller.
         get controllerActiveGroup() { return this.controller.active_group || ''; },
+        // Empty until a panel has shown its Program Group page.
+        get autoSwitchNote() {
+            if (this.controller.auto_switch === null) { return ''; }
+            return window.AquaI18n.t(this.controller.auto_switch ? 'sched.auto_switch_on' : 'sched.auto_switch_off');
+        },
         get hasControllerSchedules() { return (this.controller.schedules || []).length > 0; },
 
         // --- timeline ------------------------------------------------------
@@ -310,11 +591,11 @@ function schedulesView() {
         setView(v) { this.view = v; },
         setTimelineDay(bit) { this.timelineDay = bit; },
 
-        // --- CRUD (app schedules only) -------------------------------------
+        // --- CRUD (app schedules) -------------------------------------
 
-        newSchedule() { this.form = _schedDefaultForm(); this.editing = 'new'; this.error = ''; this.view = 'list'; },
-        editSchedule(s) { this.form = _schedToForm(s); this.editing = s.uuid; this.error = ''; this.view = 'list'; },
-        cancel() { this.editing = null; },
+        newSchedule() { this.editingProgram = null; this.form = _schedDefaultForm(); this.editing = 'new'; this.error = ''; this.view = 'list'; },
+        editSchedule(s) { this.editingProgram = null; this.form = _schedToForm(s); this.editing = s.uuid; this.error = ''; this.view = 'list'; },
+        cancel() { this.editing = null; this.editingProgram = null; },
 
         toggleDay(bit) { this.form.days = this.form.days ^ (1 << bit); },
         hasDay(bit) { return (this.form.days & (1 << bit)) !== 0; },
@@ -331,7 +612,7 @@ function schedulesView() {
             if (!resp.ok) {
                 let detail = '';
                 try { detail = await resp.text(); } catch (_) { /* ignore */ }
-                this.error = `Save failed (${resp.status})${detail ? ': ' + detail : ''}`;
+                this.error = window.AquaI18n.t('sched.save_failed', { status: resp.status, detail });
                 return;
             }
             this.editing = null;
@@ -339,20 +620,153 @@ function schedulesView() {
         },
 
         async toggleEnabled(s) {
-            const payload = _schedFormToPayload(_schedToForm(s));
+            // Send the schedule back as received, so that nothing the form does not know
+            // about is lost.
+            const { last_result, next_run_local, ...payload } = s;
             payload.enabled = !s.enabled;
-            await fetch(`/api/schedules/${s.uuid}`, {
+            const resp = await fetch(`/api/schedules/${s.uuid}`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload),
             });
             await this.load();
+            // The usual cause is a one-off whose date has passed: open it for a new date.
+            if (!resp.ok && _schedTriggerType(s) === 'once') {
+                this.editSchedule(s);
+                this.form.enabled = true;
+                this.error = window.AquaI18n.t('sched.once_in_past');
+            }
         },
 
         async remove(s) {
-            if (!window.confirm(`Delete schedule "${s.name || s.uuid}"?`)) { return; }
+            if (!window.confirm(window.AquaI18n.t('sched.delete_confirm', { name: s.name || s.uuid }))) { return; }
             await fetch(`/api/schedules/${s.uuid}`, { method: 'DELETE' });
             await this.load();
+        },
+
+        // --- controller programs (asynchronous panel requests) --------------
+
+        // Tell the user why the server refused a panel request.
+        _panelError(status) {
+            const t = window.AquaI18n.t;
+            if (status === 409) { return t('sched.panel_busy'); }
+            if (status === 503) { return t('sched.panel_unavailable'); }
+            return t('sched.panel_failed');
+        },
+
+        // The server accepts a panel request long before the panel has carried it out. Reload until
+        // `isDone` says the result is visible. Returns false when it does not show up in time.
+        async _awaitPanel(isDone) {
+            this.panelBusy = true;
+            try {
+                for (let i = 0; i < SCHED_PANEL_POLLS; i += 1) {
+                    await new Promise((resolve) => { setTimeout(resolve, SCHED_PANEL_POLL_MS); });
+                    await this.load();
+                    if (isDone()) { return true; }
+                }
+                return false;
+            } finally {
+                this.panelBusy = false;
+            }
+        },
+
+        get programDays() {
+            return SCHED_PROGRAM_DAYS.map((d) => ({ mask: d.mask, label: window.AquaI18n.t(d.labelKey) }));
+        },
+        // The panel's own name for a device is not always in the button list, so keep the current one.
+        get programTargets() {
+            const target = this.program.target;
+            return (!target || this.buttons.includes(target)) ? this.buttons : [target, ...this.buttons];
+        },
+        get formOpen() { return this.editing !== null || this.editingProgram !== null; },
+        get canWritePrograms() { return !this.monitorOnly && !this.panelBusy; },
+
+        newProgram() {
+            this.program = _schedDefaultProgram();
+            this.program.target = this.buttons[0] || '';
+            this.editingProgram = 'new';
+            this.error = '';
+            this.view = 'list';
+        },
+        editProgram(c) {
+            this.program = { target: c.target, on: c.on_local, off: c.off_local, days: c.days_of_week };
+            this.editingProgram = c;
+            this.error = '';
+            this.view = 'list';
+        },
+
+        // Send one program request, then wait for the controller's own list to show the result.
+        async _sendProgram(url, method, payload, isDone, errors = {}) {
+            const t = window.AquaI18n.t;
+            this.error = '';
+            let resp = null;
+            try {
+                resp = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: payload ? JSON.stringify(payload) : undefined,
+                });
+            } catch (_) { /* reported below */ }
+            if (!resp || !resp.ok) {
+                const status = resp ? resp.status : 0;
+                this.error = errors[status] || this._panelError(status);
+                return false;
+            }
+
+            this.editingProgram = null;
+            Alpine.store('toast').show(t('sched.program_sent'), 'info');
+            this._awaitPanel(isDone).then((done) => {
+                if (done) { Alpine.store('toast').show(t('sched.program_done'), 'info'); }
+                else { this.error = t('sched.program_unconfirmed'); }
+            });
+            return true;
+        },
+
+        async saveProgram() {
+            const p = this.program;
+            if (!p.target || !p.on || !p.off || p.on === p.off) {
+                this.error = window.AquaI18n.t('sched.program_incomplete');
+                return;
+            }
+            const payload = { target: p.target, on_local: p.on, off_local: p.off, days_of_week: Number(p.days) };
+            const count = () => this.controller.schedules.filter((c) => _schedSameProgram(c, payload)).length;
+            const before = count();
+            const existing = this.editingProgram;
+            if (existing === 'new') {
+                await this._sendProgram('/api/controller/schedules', 'POST', payload, () => count() > before);
+                return;
+            }
+            if (_schedSameProgram(existing, payload)) { this.editingProgram = null; return; }   // nothing changed
+            await this._sendProgram(`/api/controller/schedules/${encodeURIComponent(existing.id)}`, 'PUT', payload, () => count() > before);
+        },
+
+        async removeProgram(c) {
+            const ask = window.AquaI18n.t('sched.program_delete_confirm', { target: c.target, on: c.on_local, off: c.off_local });
+            if (!window.confirm(ask)) { return; }
+            const count = () => this.controller.schedules.filter((x) => _schedSameProgram(x, c)).length;
+            const before = count();
+            await this._sendProgram(`/api/controller/schedules/${encodeURIComponent(c.id)}`, 'DELETE', null, () => count() < before);
+        },
+
+        // Move a controller program into the app as an ON and an OFF schedule. The server deletes the
+        // controller's copy only after the app's copy is saved.
+        async adopt(c) {
+            if (!window.confirm(window.AquaI18n.t('sched.adopt_confirm', { target: c.target }))) { return; }
+            const count = () => this.controller.schedules.filter((x) => _schedSameProgram(x, c)).length;
+            const before = count();
+            const errors = { 422: window.AquaI18n.t('sched.adopt_no_span') };
+            await this._sendProgram(`/api/controller/schedules/${encodeURIComponent(c.id)}/adopt`, 'POST', null, () => count() < before, errors);
+        },
+
+        async refreshController() {
+            this.error = '';
+            let status = 0;
+            try { status = (await fetch('/api/controller/schedules/refresh', { method: 'POST' })).status; } catch (_) { /* reported below */ }
+            if (status !== 200) { this.error = this._panelError(status); return; }
+
+            Alpine.store('toast').show(window.AquaI18n.t('sched.refresh_queued'), 'info');
+            const before = this.controller.revision;
+            if (!await this._awaitPanel(() => this.controller.revision !== before)) { this.error = this._panelError(0); }
         },
 
         // --- promote an app edge-pair to a controller program -------------
@@ -380,9 +794,11 @@ function schedulesView() {
             }
             if (resp.ok) {
                 Alpine.store('toast').show(window.AquaI18n.t('sched.promote_queued'), 'info');
-                // The controller program appears once the write is applied and the
-                // programs are re-read; refresh shortly to pick it up.
-                setTimeout(() => { this.load(); }, 1500);
+                // The server removes the app schedules once the controller lists the program.
+                this._awaitPanel(() => !this.schedules.some((o) => o.uuid === s.uuid)).then((done) => {
+                    if (done) { Alpine.store('toast').show(window.AquaI18n.t('sched.program_done'), 'info'); }
+                    else { this.error = window.AquaI18n.t('sched.program_unconfirmed'); }
+                });
                 return;
             }
             if (resp.status === 400) {
@@ -394,6 +810,14 @@ function schedulesView() {
             }
             if (resp.status === 422) {
                 this.error = window.AquaI18n.t('sched.promote_no_span');
+                return;
+            }
+            if (resp.status === 409) {
+                let reason = '';
+                try { reason = (await resp.json()).reason || ''; } catch (_) { /* ignore */ }
+                if (reason === 'already_on_controller') { this.error = window.AquaI18n.t('sched.promote_on_controller'); }
+                else if (reason === 'promotion_pending') { this.error = window.AquaI18n.t('sched.promote_pending'); }
+                else { this.error = this._panelError(resp.status); }
                 return;
             }
             this.error = window.AquaI18n.t('sched.promote_failed');

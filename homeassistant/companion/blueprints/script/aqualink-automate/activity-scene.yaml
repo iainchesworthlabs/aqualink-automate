@@ -1,21 +1,20 @@
 blueprint:
   name: "AquaLink Automate: Activity scene"
   description: >-
-    A reusable start/stop scene for a pool activity (swim, spa, jet pool, whatever
-    you like) — not tied to any specific aqualink-automate entity, so it works with
-    any switches you point it at. Turns your chosen equipment on, optionally starts
-    a countdown timer, and optionally turns on extra lighting but only after dark.
-    Toggling re-runs with the opposite action, so one script instance covers both a
-    dashboard tile's tap (toggle) and its hold (call with the `turn_off` field) —
-    pair it with the companion "Activity scene auto-off" automation blueprint so a
-    timer running out turns everything off automatically.
+    Starts and stops the equipment for a pool activity (example: swim, spa, jet pool).
+    You can use it with all switches, and not only with those of aqualink-automate. It
+    switches on the equipment that you select. It can also start a timer, and switch
+    on lights when it is dark. If you run the script again, it stops the activity. To
+    always stop the activity, call the script with the `turn_off` field. To stop it
+    automatically at the end of the timer, use the "Activity scene auto-off"
+    automation blueprint.
   domain: script
   author: aqualink-automate
   source_url: https://github.com/iainchesworthlabs/aqualink-automate/blob/main/homeassistant/companion/blueprints/script/aqualink-automate/activity-scene.yaml
   input:
     equipment:
       name: Equipment
-      description: Switches to turn on/off for this activity (e.g. a jet pump, an aux circuit).
+      description: "The switches for this activity (examples: a jet pump, an aux circuit)."
       selector:
         entity:
           multiple: true
@@ -24,9 +23,8 @@ blueprint:
     activity_boolean:
       name: Activity indicator
       description: >-
-        An input_boolean tracking whether this activity is active. Create one
-        under Settings -> Devices & Services -> Helpers before using this
-        blueprint.
+        An input_boolean helper that shows if the activity is on. Before you use this
+        blueprint, create one in Settings -> Devices & Services -> Helpers.
       selector:
         entity:
           filter:
@@ -34,9 +32,8 @@ blueprint:
     duration_timer:
       name: Duration timer (optional)
       description: >-
-        An optional timer helper started when the activity begins. Pair with the
-        "Activity scene auto-off" automation blueprint so it turns everything off
-        when the timer finishes.
+        A timer helper that starts with the activity. To switch off all the equipment when
+        it stops, use the "Activity scene auto-off" automation blueprint.
       default: ""
       selector:
         entity:
@@ -44,7 +41,7 @@ blueprint:
             - domain: timer
     lights:
       name: Lighting (optional, dark-only)
-      description: Extra lights/switches turned on only while the sun is below the horizon.
+      description: "Lights or switches that come on only when it is dark."
       default: []
       selector:
         entity:

@@ -179,32 +179,47 @@ namespace AqualinkAutomate::Developer
 	void RecordingSerialPortImpl::open(const std::string& device_name)
 	{
 		m_WrappedImpl->open(device_name);
-
-		if (m_RecordingEnabled.load())
-		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
-			if (m_RecordingFile.is_open())
-			{
-				WriteTimestamp();
-				m_RecordingFile << "# Opened device: " << device_name << "\n";
-				m_RecordingFile.flush();
-			}
-		}
+		RecordDeviceOpened(device_name);
 	}
 
 	void RecordingSerialPortImpl::open(const std::string& device_name, boost::system::error_code& ec)
 	{
 		m_WrappedImpl->open(device_name, ec);
 
-		if (m_RecordingEnabled.load() && !ec)
+		if (!ec)
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
-			if (m_RecordingFile.is_open())
+			RecordDeviceOpened(device_name);
+		}
+	}
+
+	void RecordingSerialPortImpl::async_open(const std::string& device_name, OpenHandler handler)
+	{
+		// The wrapped port drops the handler when it is closed or destroyed, and this
+		// decorator owns the wrapped port, so `this` is valid whenever the handler runs.
+		m_WrappedImpl->async_open(device_name,
+			[this, device_name, handler = std::move(handler)](const boost::system::error_code& ec)
 			{
-				WriteTimestamp();
-				m_RecordingFile << "# Opened device: " << device_name << "\n";
-				m_RecordingFile.flush();
-			}
+				if (!ec)
+				{
+					RecordDeviceOpened(device_name);
+				}
+				handler(ec);
+			});
+	}
+
+	void RecordingSerialPortImpl::RecordDeviceOpened(const std::string& device_name)
+	{
+		if (!m_RecordingEnabled.load())
+		{
+			return;
+		}
+
+		std::lock_guard<std::mutex> lock(m_FileMutex);
+		if (m_RecordingFile.is_open())
+		{
+			WriteTimestamp();
+			m_RecordingFile << "# Opened device: " << device_name << "\n";
+			m_RecordingFile.flush();
 		}
 	}
 

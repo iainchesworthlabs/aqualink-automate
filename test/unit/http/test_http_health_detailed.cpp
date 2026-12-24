@@ -1,3 +1,4 @@
+#include <chrono>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
@@ -11,6 +12,7 @@
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/pool_configurations.h"
+#include "kernel/statistics_hub.h"
 #include "kernel/system_boards.h"
 
 #include "support/unit_test_hublocatorinjector.h"
@@ -124,6 +126,35 @@ BOOST_AUTO_TEST_CASE(Test_HealthDetailed_NonGet_Returns405)
 	auto resp = route.OnRequest(req);
 
 	BOOST_CHECK_EQUAL(boost::beast::http::status::method_not_allowed, resp.result());
+}
+
+// A bridge can stay connected and pass on no data, so the two faults read differently.
+BOOST_AUTO_TEST_CASE(Test_HealthDetailed_SerialLink)
+{
+	Test::HubLocatorInjector hub_locator;
+	HTTP::WebRoute_HealthDetailed route(hub_locator);
+	auto& serial = hub_locator.Find<Kernel::StatisticsHub>()->Serial;
+
+	auto serial_check = [&route]
+		{
+			return nlohmann::json::parse(route.OnRequest(MakeRequest()).body()).at("checks").at("serial");
+		};
+
+	BOOST_CHECK_EQUAL(serial_check().at("status").get<std::string>(), "unavailable");
+
+	serial.Connected = true;
+	BOOST_CHECK_EQUAL(serial_check().at("status").get<std::string>(), "no_data");
+	BOOST_CHECK(serial_check().at("seconds_since_data").is_null());
+
+	serial.LastReceived = std::chrono::steady_clock::now();
+	BOOST_CHECK_EQUAL(serial_check().at("status").get<std::string>(), "ok");
+
+	serial.LastReceived = std::chrono::steady_clock::now() - std::chrono::seconds(45);
+	BOOST_CHECK_EQUAL(serial_check().at("status").get<std::string>(), "no_data");
+	BOOST_CHECK_GE(serial_check().at("seconds_since_data").get<int>(), 45);
+
+	serial.Connected = false;
+	BOOST_CHECK_EQUAL(serial_check().at("status").get<std::string>(), "disconnected");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

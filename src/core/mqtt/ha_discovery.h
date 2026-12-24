@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "kernel/data_hub.h"
+#include "kernel/energy_hub.h"
 #include "kernel/preferences_hub.h"
 #include "mqtt/mqtt_client.h"
 #include "mqtt/mqtt_topic_scheme.h"
@@ -34,6 +35,12 @@ namespace AqualinkAutomate::Mqtt
 	class HomeAssistantDiscovery
 	{
 	public:
+		/// The origin name in the discovery payload. It identifies the configs of this application.
+		static constexpr const char* ORIGIN_NAME{ "aqualink-automate" };
+
+		/// The device name. Home Assistant derives the entity IDs from it.
+		static constexpr const char* DEVICE_NAME{ "aqualink-automate" };
+
 		HomeAssistantDiscovery(std::shared_ptr<MqttClient> client, const Options::Mqtt::MqttSettings& settings);
 
 		/// Store a weak reference to the data hub for reading device info.
@@ -45,11 +52,22 @@ namespace AqualinkAutomate::Mqtt
 		/// follow the user's Temperature_DisplayUnits preference instead.
 		void ConnectPreferencesHub(const std::shared_ptr<Kernel::PreferencesHub>& preferences_hub);
 
-		/// Publish all discovery configs (fixed sensors + dynamic devices).
+		/// Connect to the energy hub. The energy sensors exist only while it is enabled.
+		void ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub);
+
+		/// Publish all discovery configs (fixed sensors + dynamic devices). Sends nothing when the
+		/// payload is the same as the last one published; see ForgetPublishedConfig().
 		void PublishDiscoveryConfigs();
 
 		/// Publish "online" (retained) to the availability topic.
 		void PublishOnline();
+
+		/// Make the next PublishDiscoveryConfigs() publish even if nothing changed. Call on every
+		/// broker connect: the broker may have lost its retained messages.
+		void ForgetPublishedConfig();
+
+		/// Publish (retained) whether the application is receiving data from the pool controller.
+		void PublishPanelAvailability(bool connected);
 
 		/// Publish current state for each dynamic device to per-device topics.
 		void PublishDeviceStates();
@@ -70,8 +88,13 @@ namespace AqualinkAutomate::Mqtt
 		/// Build the "origin" object.
 		nlohmann::json BuildOriginObject() const;
 
-		/// Build the availability array.
+		/// Build the default availability array: an entity is available only while the application
+		/// is connected to the broker AND the pool controller is sending data.
 		nlohmann::json BuildAvailability() const;
+
+		/// Build the availability array for entities about the application itself (start time and
+		/// alerts), which must stay available while the pool controller is silent.
+		nlohmann::json BuildAppAvailability() const;
 
 		/// Convert a label like "Filter Pump" to "filter_pump".
 		static std::string Slugify(const std::string& input);
@@ -82,11 +105,17 @@ namespace AqualinkAutomate::Mqtt
 		/// Get the availability topic.
 		std::string AvailabilityTopic() const;
 
+		/// Get the topic that says whether the pool controller is sending data.
+		std::string PanelAvailabilityTopic() const;
+
 		/// Get the pool temperatures topic.
 		std::string TemperaturesTopic() const;
 
 		/// Get the pool chemistry topic.
 		std::string ChemistryTopic() const;
+
+		/// Get the energy topic.
+		std::string EnergyTopic() const;
 
 		/// Get the pool circulation topic.
 		std::string CirculationTopic() const;
@@ -109,6 +138,7 @@ namespace AqualinkAutomate::Mqtt
 		void AddTemperatureSensorComponents(nlohmann::json& cmps);
 		void AddSetpointComponents(nlohmann::json& cmps);
 		void AddChemistrySensorComponents(nlohmann::json& cmps);
+		void AddEnergySensorComponents(nlohmann::json& cmps);
 		void AddCirculationComponents(nlohmann::json& cmps);
 		void AddSystemComponents(nlohmann::json& cmps);
 
@@ -118,11 +148,39 @@ namespace AqualinkAutomate::Mqtt
 
 		void AddDynamicDeviceComponents(nlohmann::json& cmps);
 
+		/// Add one `climate` entity per body of water that has its own heater, combining the
+		/// heater status and enable command with the body's temperature and setpoint.
+		void AddClimateComponents(nlohmann::json& cmps);
+
+		/// Move the pool, spa and chlorinator components out of `cmps` and return them as the
+		/// `cdevs` list (child devices). Every other component stays on the main device.
+		nlohmann::json ExtractChildDevices(nlohmann::json& cmps) const;
+
+		/// How a writable temperature entity is declared, from the display unit preference.
+		struct SetpointUnits
+		{
+			const char* field;   // "celsius" / "fahrenheit": the payload field that is read
+			const char* symbol;  // unit_of_measurement of a number entity
+			const char* letter;  // temperature_unit of a climate entity
+			double min;
+			double max;
+			double step;
+		};
+		SetpointUnits ResolveSetpointUnits() const;
+
 		/// Add one writable `switch` entity for a labelled device (pump/chlorinator/auxiliary),
 		/// mapping its live state string to state_on/state_off. No-op for null/unlabelled devices.
 		void AddDeviceSwitch(nlohmann::json& cmps, TopicScheme::DeviceCategory category,
 			const std::shared_ptr<Kernel::AuxillaryDevice>& dev,
 			const std::string& state_on, const std::string& state_off);
+
+		/// Add a variable-speed pump's speed, power and flow sensors, which read the device's
+		/// JSON status blob. Adds nothing for any other pump.
+		void AddPumpReadingComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
+
+		/// Add the running and faults entities for a heater whose unit reports on the bus. Adds
+		/// nothing for a heater known only from the panel.
+		void AddHeaterReportComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
 
 		/// Add the chlorinator's extra entities (generating %, boost, health, setpoint,
 		/// boost switch) that read the device's JSON status blob.
@@ -146,12 +204,16 @@ namespace AqualinkAutomate::Mqtt
 		Options::Mqtt::MqttSettings m_Settings;
 		std::weak_ptr<Kernel::DataHub> m_DataHub;
 		std::weak_ptr<Kernel::PreferencesHub> m_PreferencesHub;
+		std::weak_ptr<Kernel::EnergyHub> m_EnergyHub;
 
 		// Discovery component keys published last cycle (key -> platform "p"). A component that
 		// disappears - a removed/relabelled device, or a config-gated entity (e.g. the Spa sensor
 		// on a pool-only system) - is tombstoned in the next bundled config (an empty component
 		// {"p": platform}) so Home Assistant drops the entity. See PublishDiscoveryConfigs().
 		std::unordered_map<std::string, std::string> m_PublishedComponentKeys;
+
+		// The discovery payload last published, so an unchanged one is not sent again.
+		std::string m_PublishedConfig;
 
 		// HA per-device state topics published last cycle; cleared with an empty retained payload
 		// when a device drops out so its state topic does not linger. See PublishDeviceStates().

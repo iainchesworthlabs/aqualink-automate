@@ -1,0 +1,1 @@
+**Save on the Settings page no longer resets the stored preferences when sign-in is off.** The page showed the default values and not the stored ones. **Save** thus replaced the stored values, and removed the alert webhook URL.

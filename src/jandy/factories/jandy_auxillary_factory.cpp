@@ -184,8 +184,7 @@ namespace AqualinkAutomate::Factory
 					},
 					[&aux_ptr](const ChlorinatorDevice_Data& data)
 					{
-						aux_ptr->AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator);
-						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, data.Label.value_or(CHLORINATOR));
+						aux_ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator, data.Label.value_or(CHLORINATOR));
 						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 
 						if (data.Status.has_value())
@@ -195,8 +194,7 @@ namespace AqualinkAutomate::Factory
 					},
 					[&aux_ptr](const CleanerDevice_Data& data)
 					{
-						aux_ptr->AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, AuxillaryTraitsTypes::AuxillaryTypes::Cleaner);
-						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, data.Label.value_or(CLEANER));
+						aux_ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTraitsTypes::AuxillaryTypes::Cleaner, data.Label.value_or(CLEANER));
 						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryStatusTrait{}, Kernel::AuxillaryStatuses::Off);
 						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Pool);
 					},
@@ -204,8 +202,7 @@ namespace AqualinkAutomate::Factory
 					{
 						using enum Kernel::BodyOfWaterIds;
 
-						aux_ptr->AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, AuxillaryTraitsTypes::AuxillaryTypes::Heater);
-						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, data.Label.value_or(HEATER));
+						aux_ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTraitsTypes::AuxillaryTypes::Heater, data.Label.value_or(HEATER));
 
 						if (data.Status.has_value())
 						{
@@ -226,8 +223,7 @@ namespace AqualinkAutomate::Factory
 					{
 						using enum Kernel::BodyOfWaterIds;
 
-						aux_ptr->AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, AuxillaryTraitsTypes::AuxillaryTypes::Pump);
-						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, data.Label.value_or(PUMP));
+						aux_ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTraitsTypes::AuxillaryTypes::Pump, data.Label.value_or(PUMP));
 
 						if (data.Status.has_value())
 						{
@@ -246,21 +242,18 @@ namespace AqualinkAutomate::Factory
 					},
 					[&aux_ptr](const SpilloverDevice_Data& data)
 					{
-						aux_ptr->AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, AuxillaryTraitsTypes::AuxillaryTypes::Spillover);
-						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, data.Label.value_or(SPILLOVER));
+						aux_ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTraitsTypes::AuxillaryTypes::Spillover, data.Label.value_or(SPILLOVER));
 						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryStatusTrait{}, Kernel::AuxillaryStatuses::Off);
 						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 					},
 					[&aux_ptr](const SprinklerDevice_Data& data)
 					{
-						aux_ptr->AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, AuxillaryTraitsTypes::AuxillaryTypes::Sprinkler);
-						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, data.Label.value_or(SPRINKLER));
+						aux_ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTraitsTypes::AuxillaryTypes::Sprinkler, data.Label.value_or(SPRINKLER));
 						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryStatusTrait{}, Kernel::AuxillaryStatuses::Off);
 					},
 					[&aux_ptr](const UnknownDevice_Data& data)
 					{
-						aux_ptr->AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, AuxillaryTraitsTypes::AuxillaryTypes::Unknown);
-						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, data.Label.value_or(UNKNOWN));
+						aux_ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTraitsTypes::AuxillaryTypes::Unknown, data.Label.value_or(UNKNOWN));
 					}
 				},
 				device_data

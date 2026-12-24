@@ -1843,6 +1843,7 @@ html.dark .gauge-card { border-color: var(--border); }
 .swg-target .swg-set-btn { flex: 0 0 auto; padding: 6px 12px; font-size: 12px; }
 .swg-slider { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
 .swg-actions { display: flex; align-items: center; gap: 8px; }
+.swg-actions-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .swg-set-btn, .swg-boost-btn {
     padding: 8px 16px; border-radius: 10px; font: 600 12.5px/1 var(--font-ui);
     border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); cursor: pointer;
@@ -2080,7 +2081,7 @@ main input[type="range"] { accent-color: var(--accent); }
 
 /* --- Schedules view ------------------------------------------------------ */
 .sched-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
-.sched-header-actions { display: flex; align-items: center; gap: 12px; }
+.sched-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .sched-view-toggle { display: inline-flex; gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; }
 .sched-view-toggle button { padding: 7px 16px; border: none; background: transparent; color: var(--text-dim); border-radius: 8px; font: 600 12.5px/1 var(--font-ui); cursor: pointer; transition: background .16s, color .16s; }
 .sched-view-toggle button.active { background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-md); }
@@ -2135,6 +2136,8 @@ main input[type="range"] { accent-color: var(--accent); }
     padding: 4px 8px; border-radius: 99px; color: var(--bad); background: color-mix(in oklch, var(--bad) 16%, transparent);
 }
 .sched-meta { color: var(--text-dim); font-size: 13px; margin-top: 5px; }
+.sched-last-run { color: var(--text-dim); font-size: 12px; margin-top: 5px; }
+.sched-last-run-failed { color: var(--bad); }
 .sched-row-conflict-msg { font-size: 12px; color: var(--bad); margin-top: 5px; }
 .sched-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .sched-icon-btn {
@@ -2205,7 +2208,21 @@ main input[type="range"] { accent-color: var(--accent); }
 .sched-form-close:hover { color: var(--text); }
 .sched-form-body { display: flex; flex-direction: column; gap: 18px; }
 .sched-form-row-name { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: end; }
+.sched-form-hint { margin: 0; font-size: 12px; color: var(--text-dim); }
 .sched-form-row-time { display: grid; grid-template-columns: 140px 1fr; gap: 16px; }
+.sched-form-row-half { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.sched-condition { display: grid; grid-template-columns: 2fr 1.2fr 1fr 34px auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.sched-condition .sched-input { min-width: 0; margin-bottom: 0; }
+.sched-action { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+.sched-action .sched-input { flex: 1 1 0; min-width: 0; margin-bottom: 0; }
+.sched-action-buttons { display: flex; gap: 8px; flex: none; }
+.sched-unit { font-size: 13px; color: var(--text-dim); }
+.sched-add-condition {
+    align-self: flex-start; padding: 8px 14px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: 600 13px/1 var(--font-ui);
+}
+.sched-add-condition:hover { border-color: var(--accent); color: var(--accent); }
+.sched-form-row-time.sched-form-row-span { grid-template-columns: 1fr 1fr; }
 .sched-field { display: flex; flex-direction: column; }
 .sched-field-label {
     font: 600 11px/1 var(--font-ui); letter-spacing: .1em; text-transform: uppercase;
@@ -2296,6 +2313,15 @@ main input[type="range"] { accent-color: var(--accent); }
 .trends-range-btn:hover { color: var(--text); }
 .trends-range-btn.active { background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-md); }
 
+.trends-actions .trends-ranges { flex-wrap: wrap; }
+.trends-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+@media (max-width: 640px) { .trends-actions .trends-range-btn { padding: 7px 9px; } }
+.trends-export-btn {
+    padding: 11px 14px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text);
+    border-radius: 13px; font: 600 13px/1 var(--font-ui); cursor: pointer;
+}
+.trends-export-btn:disabled { opacity: .5; cursor: default; }
+
 .trends-error { color: var(--bad); font: 500 13px/1.4 var(--font-ui); }
 
 /* Chart card. */
@@ -2337,6 +2363,33 @@ main input[type="range"] { accent-color: var(--accent); }
 .trends-pickers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: start; }
 @media (max-width: 720px) { .trends-pickers { grid-template-columns: 1fr; } }
 
+/* --- Energy: dashboard summary, Trends chart, Settings tariff windows ----- */
+.energy-summary { display: flex; flex-wrap: wrap; gap: 14px 40px; padding: 18px 22px; color: var(--text); text-decoration: none; }
+.energy-summary:hover { border-color: var(--accent); }
+.energy-summary-item { display: flex; flex-direction: column; gap: 7px; }
+.energy-summary-label { font: 600 12px/1 var(--font-ui); color: var(--text-dim); }
+.energy-summary-value { font: 600 20px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.energy-card { display: flex; flex-direction: column; gap: 14px; }
+.energy-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.energy-chart { background: var(--surface-1); border: 1px solid var(--border); border-radius: 24px; box-shadow: var(--shadow-md); padding: 20px 26px; }
+.energy-chart-max { font: 500 11px/1 var(--font-ui); color: var(--text-faint); margin-bottom: 6px; }
+/* Time runs left to right in every language, as in the canvas chart above. */
+.energy-bars { direction: ltr; display: flex; align-items: stretch; gap: 2px; height: 120px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border-strong); }
+.energy-bar-slot { flex: 1; display: flex; align-items: flex-end; border-radius: 4px 4px 0 0; cursor: pointer; }
+.energy-bar-slot.selected { background: var(--surface-3); }
+.energy-bar { width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); }
+.energy-bar.partial, .energy-legend-swatch { background: repeating-linear-gradient(45deg, var(--accent) 0 3px, var(--accent-soft) 3px 6px); }
+.energy-axis { direction: ltr; display: flex; justify-content: space-between; margin-top: 6px; font: 500 11px/1 var(--font-ui); color: var(--text-faint); }
+.energy-detail { margin-top: 16px; font: 500 13px/1.5 var(--font-ui); color: var(--text); }
+.energy-device { display: grid; grid-template-columns: 2fr 1fr 2fr; gap: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.energy-legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.energy-legend-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.energy-watts-grid { margin: 12px 0 22px; }
+.energy-window { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; padding: 14px 16px; margin: 14px 0; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-2); }
+.energy-window-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.energy-window-fields .settings-input { width: 130px; }
+.energy-window-fields label { display: flex; flex-direction: column; gap: 6px; font: 600 12px/1 var(--font-ui); color: var(--text-dim); }
+
 /* --- Dashboard freshness pill ------------------------------------------- */
 .freshness-wrap { display: flex; justify-content: center; margin-top: 20px; }
 .freshness-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface-2); font: 500 12px/1 var(--font-ui); color: var(--text-dim); }
@@ -2365,6 +2418,28 @@ main input[type="range"] { accent-color: var(--accent); }
     transition: color .15s, border-color .15s;
 }
 .trends-inactive-btn:hover { color: var(--text); }
+
+/* Alert history list. */
+.trends-alerts {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 24px; box-shadow: var(--shadow-md); padding: 24px 26px;
+}
+.trends-alerts-empty { margin: 0; color: var(--text-faint); font: 500 13px/1.4 var(--font-ui); }
+.trends-alerts-list { list-style: none; margin: 0; padding: 0; }
+.trends-alert {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 16px; row-gap: 3px;
+    padding: 12px 0; border-top: 1px solid var(--border);
+}
+.trends-alert:first-child { border-top: none; padding-top: 0; }
+.trends-alert-title { font: 600 14px/1.3 var(--font-ui); color: var(--text); }
+.trends-alert.active .trends-alert-title { color: var(--bad); }
+.trends-alert-detail { grid-column: 1; font: 500 12.5px/1.4 var(--font-ui); color: var(--text-dim); overflow-wrap: anywhere; }
+.trends-alert-when { grid-column: 2; grid-row: 1 / span 2; text-align: end; font: 500 12.5px/1.4 var(--font-ui); color: var(--text-faint); font-variant-numeric: tabular-nums; }
+.trends-alerts .trends-inactive-btn { margin-top: 14px; }
+@media (max-width: 720px) {
+    .trends-alert { grid-template-columns: minmax(0, 1fr); }
+    .trends-alert-when { grid-column: 1; grid-row: auto; text-align: start; }
+}
 
 /* History-disabled / 503 empty state — matches the Schedules empty card. */
 .trends-empty-card {
@@ -2429,6 +2504,9 @@ main input[type="range"] { accent-color: var(--accent); }
 .setpoint-row:last-child { border-bottom: none; }
 .setpoint-row-label { font: 600 14px/1 var(--font-ui); color: var(--text); }
 .setpoint-feedback { margin-inline-start: auto; display: inline-flex; gap: 6px; }
+/* These badges sit in the row of their control, not at the bottom of the card. */
+.setpoint-feedback .cmd-badge,
+.swg-actions .cmd-badge { position: static; transform: none; max-width: 100%; }
 .setpoint-stepper { display: inline-flex; align-items: center; gap: 12px; }
 .setpoint-row-value { font-family: var(--font-display); font-weight: 600; font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; min-width: 74px; text-align: center; }
 
@@ -2903,10 +2981,14 @@ main input[type="range"] { accent-color: var(--accent); }
 .diag-cmd-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .diag-cmd-dot.ok { background: var(--good); }
 .diag-cmd-dot.err { background: var(--bad); }
+.diag-cmd-dot.warn { background: var(--warn); }
+.diag-cmd-dot.wait { background: var(--text-faint); }
 .diag-cmd-desc { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 500; color: var(--text); }
 .diag-cmd-outcome { font: 600 11px/1 var(--font-ui); padding: 4px 9px; border-radius: 99px; }
 .diag-cmd-outcome.ok { background: var(--accent-soft); color: var(--good); }
 .diag-cmd-outcome.err { background: oklch(0.68 0.16 25 / .18); color: var(--bad); }
+.diag-cmd-outcome.warn { background: oklch(0.83 0.11 82 / .18); color: var(--warn); }
+.diag-cmd-outcome.wait { background: var(--surface-2); color: var(--text-dim); }
 .diag-cmd-age { font-size: 11.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; min-width: 58px; text-align: end; }
 
 .diag-screen {
@@ -3282,7 +3364,8 @@ main input[type="range"] { accent-color: var(--accent); }
     .dash-view > .dash-cols { order: 4; }
     .dash-view > .sec-chem { order: 5; }
     .dash-view > .sec-other { order: 6; }
-    .dash-view > .freshness-wrap { order: 7; }
+    .dash-view > .sec-energy { order: 7; }
+    .dash-view > .freshness-wrap { order: 8; }
 
     /* Diagnostics metric grids two-up; schedule rows drop their actions to a
        second line so the name/summary gets the full width. */
@@ -3331,6 +3414,7 @@ main input[type="range"] { accent-color: var(--accent); }
             "equip   equip"
             "heater  circ"
             "other   other"
+            "energy  energy"
             "foot    foot";
     }
     .dash-view > .compact-summary { grid-area: summary; margin: 0; }
@@ -3339,6 +3423,7 @@ main input[type="range"] { accent-color: var(--accent); }
     .dash-view > .sec-heater { grid-area: heater; }
     .dash-view > .dash-cols { grid-area: circ; }
     .dash-view > .sec-other { grid-area: other; }
+    .dash-view > .sec-energy { grid-area: energy; }
     .dash-view > .freshness-wrap { grid-area: foot; }
 
     /* Equipment as a full-width action bar of tap-tiles. */
@@ -3359,4 +3444,14 @@ main input[type="range"] { accent-color: var(--accent); }
     .circ-row { flex-wrap: wrap; }
     .circ-seg { flex-basis: 100%; }
     .circ-seg-btn { flex: 1; }
+    .sched-action { flex-wrap: wrap; }
+    .sched-action > select:first-of-type { flex-basis: 100%; }
+    .sched-condition { grid-template-columns: 1fr 1fr 34px auto; }
+    .sched-condition > :first-child { grid-column: 1 / -1; }
 }
+
+/* Settings: alert webhook test */
+.settings-webhook-actions .settings-reset-btn { border: 1px solid var(--border); }
+.settings-webhook-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; }
+.settings-webhook-actions .settings-hint.is-ok { color: var(--good); }
+.settings-webhook-actions .settings-hint.is-bad { color: var(--bad); }

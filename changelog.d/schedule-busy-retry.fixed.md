@@ -1,0 +1,1 @@
+**A schedule still operates if the controller is busy at first.** Before, the scheduler sent each command one time, and only wrote a busy response to the log. It now tries again every 5 seconds, for a maximum of 5 minutes. It stops if you change the schedule, if a later schedule controls the same equipment, or if the panel is no longer in its usual mode.

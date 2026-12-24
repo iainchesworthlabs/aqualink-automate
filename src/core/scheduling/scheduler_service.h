@@ -12,12 +12,15 @@
 
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/steady_timer.hpp>
+#include <boost/signals2.hpp>
+
+#include <nlohmann/json.hpp>
 
 #include "options/options_scheduling_options.h"
+#include "scheduling/run_result.h"
 #include "scheduling/schedule.h"
 
-namespace AqualinkAutomate::Kernel { class DataHub; class HubLocator; }
-namespace AqualinkAutomate::Interfaces { class ICommandDispatcher; }
+namespace AqualinkAutomate::Kernel { class CommandTracker; class DataHub; class HubLocator; class PreferencesHub; }
 
 namespace AqualinkAutomate::Scheduling
 {
@@ -31,16 +34,47 @@ namespace AqualinkAutomate::Scheduling
 	// just entered.  Recomputing from local time each tick makes DST handling
 	// automatic (a skipped spring-forward minute simply never fires; an ambiguous
 	// fall-back minute fires once).  A per-schedule last-fired-minute guard
-	// prevents a double fire within the same minute.  Service mode suppresses
-	// firing.  The clock is injectable for deterministic tests.
+	// prevents a double fire within the same minute.  Service and time-out mode
+	// suppress firing.  The clock is injectable for deterministic tests.
+	//
+	// A one-off schedule runs up to ONCE_GRACE_PERIOD late (the app may have been
+	// restarting) and is disabled when it runs or is missed.  Sunrise and sunset are
+	// calculated from the location in the preferences; without one, sun schedules
+	// never come due.
+	//
+	// A threshold schedule runs when its reading crosses the value and stays past it for
+	// the hold time, and not again until the reading has gone back by the margin.  The
+	// first reading after a start or an edit only sets the state: a value that is already
+	// past the threshold does not run the schedule.
+	//
+	// A schedule with conditions runs only if all of them are met when it comes due.  A
+	// reading that is missing or stale counts as not met.
+	//
+	// A scene sends its actions in order.  Each one waits until the controller has taken
+	// the one before, and the scene stops at the first that is refused.
+	//
+	// "Taken" does not mean that the equipment has changed state.  The command tracker
+	// reports that later, and the result of the run is then updated.  A result never
+	// causes a retry: a repeated toggle would undo the first.
+	//
+	// When every capable controller is busy the command is retried until
+	// BUSY_RETRY_WINDOW has elapsed.  A retry is dropped if the schedule is edited,
+	// disabled or deleted, if the panel leaves normal mode, if a condition is
+	// no longer met, or if a later schedule commands the same equipment.
 	//
 	// Schedules persist as a JSON array at --schedules-file (atomic
-	// write-temp-then-rename); empty path => scheduler disabled.
+	// write-temp-then-rename); empty path => scheduler disabled.  Entries this
+	// version cannot read are kept and written back unchanged.
 	//=========================================================================
 	class SchedulerService
 	{
 	public:
 		using ClockFn = std::function<std::chrono::system_clock::time_point()>;
+
+		static constexpr std::chrono::seconds TICK_INTERVAL{ 30 };
+		static constexpr std::chrono::seconds BUSY_RETRY_INTERVAL{ 5 };
+		static constexpr std::chrono::minutes BUSY_RETRY_WINDOW{ 5 };
+		static constexpr std::chrono::minutes ONCE_GRACE_PERIOD{ 10 };
 
 		SchedulerService(boost::asio::io_context& io_context, Kernel::HubLocator& hub_locator, const Options::Scheduling::SchedulingSettings& settings);
 		~SchedulerService();
@@ -55,11 +89,30 @@ namespace AqualinkAutomate::Scheduling
 		std::vector<Schedule> List() const;
 		std::optional<Schedule> Get(std::string_view uuid) const;
 		Schedule Create(Schedule schedule);              // assigns a uuid
+		// Add two schedules together. Returns false, and adds neither, unless both reached the disk.
+		bool CreatePair(Schedule& first, Schedule& second);
 		bool Replace(std::string_view uuid, Schedule schedule);
 		bool Remove(const std::string& uuid);
 
-		// Engine tick (public for tests). Evaluates all schedules for the current
-		// local minute and fires the matching, not-yet-fired ones.
+		// The outcome of the schedule's most recent run, if it has ever come due.
+		std::optional<RunResult> LastResult(std::string_view uuid) const;
+
+		// When the schedule next comes due, rounded down to the minute. std::nullopt if
+		// it is disabled, in the past, has no days, or needs a location that is not set.
+		std::optional<std::chrono::system_clock::time_point> NextRun(const Schedule& schedule) const;
+
+		// True for a one-off schedule whose minute has already passed.
+		bool IsInThePast(const Schedule& schedule) const;
+
+		// The file JSON shape: the schedule plus its "last_result" (when any).
+		nlohmann::json DescribeForFile(const Schedule& schedule) const;
+
+		// The API JSON shape: as above plus "next_run_local", the server's local time as
+		// "YYYY-MM-DDTHH:MM" or null.
+		nlohmann::json Describe(const Schedule& schedule) const;
+
+		// Engine tick (public for tests). Retries commands that found the controllers
+		// busy, then fires the not-yet-fired schedules due in the current local minute.
 		void Tick();
 
 		void SetClock(ClockFn clock) { m_Clock = std::move(clock); }
@@ -72,21 +125,54 @@ namespace AqualinkAutomate::Scheduling
 
 	private:
 		void Load();
-		void Save() const;
+		bool Save() const;   // true once the file holds the current schedules
 		void ScheduleTick();
-		void Fire(const Schedule& schedule) const;
+		bool IsDue(const Schedule& schedule, std::chrono::system_clock::time_point now) const;
+		void TickOnce(Schedule& schedule, std::chrono::system_clock::time_point now);
+		std::vector<std::chrono::system_clock::time_point> SunRunsNear(const Schedule& schedule, std::chrono::system_clock::time_point around, int days_ahead) const;
+		bool TickThreshold(const Schedule& schedule, std::chrono::system_clock::time_point now);
+		void Fire(const Schedule& schedule);
+		std::optional<std::string> UnmetCondition(const Schedule& schedule) const;
+		void RetryBusy();
+		void SupersedeRetries(const Schedule& schedule);
+		struct PendingRun
+		{
+			std::chrono::system_clock::time_point deadline;   // stop retrying after this
+			std::size_t next_action{ 0 };                     // the action the controllers were too busy for
+			std::vector<std::string> command_ids{};           // the actions taken so far, in order
+		};
+
+		void Attempt(const Schedule& schedule, PendingRun run);
+		Interfaces::ICommandDispatcher::CommandResult Dispatch(const Action& action) const;
+		void SettleRun(const std::string& uuid);
+		void Record(const Schedule& schedule, RunStatus status, std::string reason = {}, std::size_t action_index = 0);
 
 	private:
 		Options::Scheduling::SchedulingSettings m_Settings;
 		std::shared_ptr<Kernel::DataHub> m_DataHub;
+		std::shared_ptr<Kernel::PreferencesHub> m_PreferencesHub;
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
 
 		std::vector<Schedule> m_Schedules;
 		std::map<std::string, std::int64_t, std::less<>> m_LastFiredMinute;  // uuid -> minute key
+		std::map<std::string, PendingRun, std::less<>> m_BusyRetries;        // uuid -> what is left to do
+		std::map<std::string, std::vector<std::string>, std::less<>> m_AcceptedRuns;  // uuid -> command ids whose results are awaited
+		std::map<std::string, RunResult, std::less<>> m_LastResults;         // uuid -> latest outcome
+		std::vector<nlohmann::json> m_UnreadableEntries;                     // preserved verbatim across saves
+
+		// Whether a threshold schedule can run at its next crossing. No entry: no reading yet.
+		struct ThresholdState
+		{
+			bool armed{ false };
+			std::optional<std::chrono::system_clock::time_point> met_since;   // set while armed and met
+		};
+		std::map<std::string, ThresholdState, std::less<>> m_Thresholds;     // uuid -> state
 
 		ClockFn m_Clock;
 		bool m_Running{ false };
 		boost::asio::steady_timer m_Timer;
+		boost::signals2::scoped_connection m_CommandFinishedConnection;
 	};
 
 }

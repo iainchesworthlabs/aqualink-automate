@@ -1,0 +1,1 @@
+**A serial write that fails no longer causes full CPU use.** Before, the app tried to send the message again and again. It now discards the message and counts a transmission failure. A full network send buffer no longer stops the app.

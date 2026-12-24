@@ -1,4 +1,5 @@
 #include <chrono>
+#include <utility>
 
 #include <boost/asio/error.hpp>
 
@@ -23,11 +24,37 @@ namespace AqualinkAutomate::Serial
 	void SerialPort::open(const std::string& device, boost::system::error_code& ec)
 	{
 		m_SerialPortImpl->open(device, ec);
+		m_LastOpenError = ec;
+	}
+
+	void SerialPort::async_open(const std::string& device, Interfaces::ISerialPortImpl::OpenHandler handler)
+	{
+		// The port drops the handler when it is destroyed, and this object owns the port.
+		m_SerialPortImpl->async_open(device, [this, handler = std::move(handler)](const boost::system::error_code& ec)
+			{
+				m_LastOpenError = ec;
+				handler(ec);
+			});
+	}
+
+	boost::system::error_code SerialPort::LastOpenError() const
+	{
+		return m_LastOpenError;
 	}
 
 	bool SerialPort::is_open() const
 	{
 		return m_SerialPortImpl->is_open();
+	}
+
+	std::optional<std::chrono::steady_clock::time_point> SerialPort::LastReceived() const
+	{
+		return m_StatisticsHub->Serial.LastReceived;
+	}
+
+	void SerialPort::ReportConnected(bool connected)
+	{
+		m_StatisticsHub->Serial.Connected = connected;
 	}
 
 	void SerialPort::cancel()
@@ -143,6 +170,10 @@ namespace AqualinkAutomate::Serial
 		if (!ec)
 		{
 			zone->Value(bytes_read);
+			if (bytes_read > 0)
+			{
+				m_StatisticsHub->Serial.LastReceived = std::chrono::steady_clock::now();
+			}
 			m_StatisticsHub->BandwidthMetrics.Read += bytes_read;
 			m_StatisticsHub->LatencyMetrics.ReadLatency.RecordSince(start_time);
 		}

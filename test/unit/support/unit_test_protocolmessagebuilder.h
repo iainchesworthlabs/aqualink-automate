@@ -113,7 +113,7 @@ namespace AqualinkAutomate::Test
 	// Builds a fully-framed Pentair RS-485 frame WITH a valid 16-bit checksum.
 	//
 	// Wire layout:
-	//   [0xFF][0x00][0xFF][0xA5][FROM][DEST][CMD][LEN][DATA...][CHK_HI][CHK_LO]
+	//   [0xFF][0x00][0xFF][0xA5][VERSION][DEST][FROM][CMD][LEN][DATA...][CHK_HI][CHK_LO]
 	//
 	// The checksum is the 16-bit sum over the checksummed region (the 0xA5 SOF
 	// through the last DATA byte), encoded big-endian.  LEN is set automatically
@@ -134,8 +134,9 @@ namespace AqualinkAutomate::Test
 			// Checksummed region starts at the 0xA5 SOF.
 			const std::size_t region_start = frame.size();
 			frame.push_back(0xA5);
-			frame.push_back(from);
+			frame.push_back(0x00); // VERSION (0x00 for pump traffic)
 			frame.push_back(dest);
+			frame.push_back(from);
 			frame.push_back(command);
 			frame.push_back(static_cast<uint8_t>(payload.size())); // LEN
 

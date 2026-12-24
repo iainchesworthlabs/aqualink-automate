@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <string_view>
 
@@ -53,6 +54,14 @@ namespace AqualinkAutomate::Interfaces
         // with per-resource grain (e.g. a specific aux) additionally refine the
         // decision in their handler where the resource id is parsed.
         virtual AccessRequirement RequiredAccess([[maybe_unused]] boost::beast::http::verb method) const { return {}; }
+
+        // The largest request body this route accepts; a larger one is answered 413.
+        // Raise it only for a route that takes uploads: the body is held in memory.
+        // The routing layer grants a raised limit only to a subject that meets
+        // RequiredAccess, so an anonymous client cannot use it to exhaust memory.
+        static constexpr std::uint64_t DEFAULT_MAX_BODY_BYTES{ 10000 };
+
+        virtual std::uint64_t MaxBodyBytes() const { return DEFAULT_MAX_BODY_BYTES; }
 
         // DEFERRED-RESPONSE routes (docs/auth-redesign.md §6): a handler whose
         // work must leave the kernel thread (argon2 password verification on

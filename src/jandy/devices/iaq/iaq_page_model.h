@@ -38,6 +38,10 @@ namespace AqualinkAutomate::Devices::IAQ
 		// detail). Used to page-GATE the writers so they never issue a row-select/commit off page.
 		uint8_t PageId() const { return m_PageId; }
 
+		// True once the current page has fully arrived (PageEnd seen since its PageStart).
+		bool IsComplete() const { return m_PageComplete; }
+		void OnPageEnd() { m_PageComplete = true; }
+
 		// The page title (from TitleMessage). The Schedule list page's title carries the program
 		// group ("Schedule Group A"/"B" or a custom label).
 		const std::string& Title() const { return m_Title; }
@@ -75,6 +79,7 @@ namespace AqualinkAutomate::Devices::IAQ
 
 	private:
 		uint8_t m_PageId{ 0x00 };
+		bool m_PageComplete{ false };
 		std::string m_Title;
 		std::map<uint8_t, PageButtonInfo> m_Buttons;
 		std::map<uint8_t, std::string> m_ScheduleRows;

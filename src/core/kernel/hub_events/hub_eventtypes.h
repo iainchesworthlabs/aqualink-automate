@@ -9,7 +9,9 @@ namespace AqualinkAutomate::Kernel
 		Temperature,
 		ServiceStatus,
 		ButtonStateChange,
-		Circulation
+		Circulation,
+		HeaterReport,
+		PumpReadings
 	};
 
 }

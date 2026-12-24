@@ -1,9 +1,12 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <nlohmann/json.hpp>
@@ -57,6 +60,10 @@ namespace AqualinkAutomate::Scheduling
 	// FromJson, which shares the (json, error) signature.)
 	std::optional<ControllerSchedule> ControllerScheduleFromJson(const nlohmann::json& json, std::string& error);
 
+	// Do two entries describe the same controller program: same equipment (ignoring case), days and
+	// on/off times? A controller gives its programs no identity beyond these fields.
+	bool IsSameProgram(const ControllerSchedule& a, const ControllerSchedule& b);
+
 	//=========================================================================
 	// ControllerScheduleStore — the latest snapshot of the controller's internal
 	// schedules.
@@ -82,6 +89,10 @@ namespace AqualinkAutomate::Scheduling
 		// schedule page has been parsed).
 		const std::string& ActiveGroup() const { return m_ActiveGroup; }
 
+		// Counts the panel readings published so far, so a client can tell that a requested re-read has
+		// finished even when it found the same programs.
+		std::uint64_t Revision() const { return m_Revision; }
+
 		// Replace the snapshot (called by the page processor after a successful
 		// parse). Setting Available with the parsed spans, or Unsupported when the
 		// present device is known not to expose a schedule menu. active_group names
@@ -91,12 +102,39 @@ namespace AqualinkAutomate::Scheduling
 			m_Status = status;
 			m_Schedules = std::move(schedules);
 			m_ActiveGroup = std::move(active_group);
+			NotifyChanged();
+		}
+
+		// Update one equipment's programs, leaving the rest of the snapshot alone (for a panel that
+		// shows one program at a time). `on_screen` is the program just seen, or nullptr when the
+		// equipment has none; `count` is how many the panel says the equipment has; `known` is every
+		// program the caller has seen for it. If the snapshot already holds `count` programs for the
+		// equipment and `on_screen` is one of them it is kept, so a full list read by another panel
+		// is not replaced by a partial one.
+		void UpdateTarget(const std::string& target, const ControllerSchedule* on_screen, std::size_t count, std::vector<ControllerSchedule> known);
+
+		// Does the controller switch the active program group by date? Empty until a panel has shown
+		// its Program Group page.
+		std::optional<bool> AutoSwitch() const { return m_AutoSwitch; }
+		void SetAutoSwitch(std::optional<bool> enabled) { m_AutoSwitch = enabled; }
+
+		// Called after every snapshot update (Replace / UpdateTarget). One handler; the last one wins.
+		void OnChanged(std::function<void()> handler) { m_OnChanged = std::move(handler); }
+
+	private:
+		void NotifyChanged()
+		{
+			++m_Revision;
+			if (m_OnChanged) { m_OnChanged(); }
 		}
 
 	private:
 		ControllerScheduleStatus m_Status{ ControllerScheduleStatus::PendingCapture };
 		std::vector<ControllerSchedule> m_Schedules;
 		std::string m_ActiveGroup;
+		std::uint64_t m_Revision{ 0 };
+		std::optional<bool> m_AutoSwitch;
+		std::function<void()> m_OnChanged;
 	};
 
 }

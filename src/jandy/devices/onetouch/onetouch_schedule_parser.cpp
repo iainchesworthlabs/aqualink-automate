@@ -1,5 +1,6 @@
 #include "devices/onetouch/onetouch_schedule_parser.h"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <charconv>
@@ -179,6 +180,21 @@ namespace AqualinkAutomate::Devices::OneTouch
 			lines.push_back(page[i].Text);
 		}
 		return ParseProgramDetailLines(lines, out_program_index, out_program_count);
+	}
+
+	bool IsNoProgramsPage(const Utility::ScreenDataPage& page)
+	{
+		constexpr std::size_t FIRST_BODY_ROW{ 1 };
+		constexpr std::size_t FIRST_ACTION_ROW{ 9 };
+
+		for (std::size_t i = FIRST_BODY_ROW; i < std::min(page.Size(), FIRST_ACTION_ROW); ++i)
+		{
+			if (IEquals(Trim(page[i].Text), "No Programs"))
+			{
+				return true;
+			}
+		}
+		return false;
 	}
 
 }

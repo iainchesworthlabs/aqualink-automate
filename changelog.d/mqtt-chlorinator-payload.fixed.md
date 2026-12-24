@@ -1,0 +1,1 @@
+**An incorrect MQTT message no longer changes the chlorinator.** If a percentage was not a number, the app sent 0 % to the panel. If a boost message was not `ON`, the app turned off the boost. The app now rejects these messages.

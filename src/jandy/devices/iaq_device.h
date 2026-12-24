@@ -62,11 +62,16 @@ namespace AqualinkAutomate::Devices
 		inline static const uint8_t IAQ_MESSAGE_TABLE_LINES = 18;
 		inline static const std::chrono::seconds IAQ_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 
+		// Polls to wait for IAQ_ControlReady after the value-submit command. The master normally
+		// raises it straight away; this only has to outlast a slow page render.
+		inline static constexpr uint32_t IAQ_CONTROL_READY_POLL_LIMIT{ 40 };
+
 		// PageStart id of the controller's Schedule list ("Schedule Group A/B"): its
 		// TableMessage (0x26) rows are the controller's internal program entries. RE'd
 		// from a live capture (docs/iaq_schedule_protocol.md); the row parser rejects
 		// non-schedule text, so a same-id page on another model cannot yield garbage.
 		inline static const uint8_t IAQ_SCHEDULE_PAGE_ID = 0x28;
+		inline static const uint8_t IAQ_PROGRAM_GROUP_PAGE_ID = 0x12;
 
 		// PageStart id of the schedule editor's device picker (the scrolling list of equipment a new
 		// program can drive). Its group-0 TableMessage rows are accumulated during a write.
@@ -167,10 +172,19 @@ namespace AqualinkAutomate::Devices
 		// NotSupported when passive / busy; InvalidValue if `desired` is not controller-representable.
 		Capabilities::ActuationResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override;
 
+		// READ the controller's programs: visit the Schedule list, then return home. Also runs once by
+		// itself after the start-up page survey.
+		Capabilities::ActuationResult ReadControllerPrograms() override;
+
 		// Operating-state queries (also exercised by the device tests).
 		bool IsInNormalOperation() const { return m_OpState == OperatingStates::NormalOperation; }
 		bool IsFaulted() const { return m_OpState == OperatingStates::FaultHasOccurred; }
 		bool IsNotPresent() const { return m_OpState == OperatingStates::NotPresent; }
+
+		// Valid data moves the device to NormalOperation from any of these states. A fault or
+		// "not present" only means that the data stopped or had not started when the watchdog
+		// fired, for example because the serial link was down.
+		bool IsAwaitingValidData() const { return m_OpState != OperatingStates::NormalOperation; }
 
 	protected:
 		void ProcessControllerUpdates() override;
@@ -242,6 +256,12 @@ namespace AqualinkAutomate::Devices
 		// armed on top of one, or the two would interleave on the shared panel UI.
 		bool ChannelBusy() const;
 
+		// May a command be accepted: is this panel allowed to transmit AND is the master polling it?
+		bool CanTransmit() const;
+
+		// Per poll: give up on a control-data handshake the master never opens.
+		void ExpireControlReadyWait();
+
 		// The decoded live-page UI state: current page id, title, on-screen PageButton table, and
 		// the schedule / device-picker / spa-switch-picker row accumulators. Written by the IAQ
 		// message slots and read by the actuators + the write state machines. Extracted from this
@@ -263,6 +283,8 @@ namespace AqualinkAutomate::Devices
 		// into ControllerSchedule spans and swap them into the store, tagged with the
 		// active program group. A no-op when the store is absent.
 		void PublishSchedulePage() const;
+		// Program Group page (0x12): publish whether the controller switches groups by date.
+		void PublishProgramGroupPage() const;
 
 		// The spa-switch button-assignment WRITE state machine (extracted; SonarCloud S1820; see
 		// docs/design/iaq_device_decomposition.md). SetSpaSwitchAssignment arms it via Queue();
@@ -280,7 +302,8 @@ namespace AqualinkAutomate::Devices
 		// primes the control-data handshake (value + awaiting flag); IsBusy reports the command channel
 		// occupied so a new write goal is not armed on top of a draining sequence.
 		void IssueCommand(uint8_t command) override { m_PendingCommand = command; }
-		void ArmControlValue(std::string value) override { m_ControlDataValue = std::move(value); m_AwaitingControlReady = true; }
+		void ArmControlValue(std::string value) override { m_ControlDataValue = std::move(value); m_AwaitingControlReady = true; m_ControlReadyWaitPolls = 0; }
+		void GoalFinished(bool ok) override;
 		bool IsBusy() const override { return !m_CommandQueue.empty() || m_AwaitingControlReady; }
 
 	private:
@@ -290,11 +313,13 @@ namespace AqualinkAutomate::Devices
 		uint8_t m_PendingCommand{ 0x00 };
 		std::deque<uint8_t> m_CommandQueue;
 		bool m_AwaitingControlReady{ false };
+		uint32_t m_ControlReadyWaitPolls{ 0 };   // polls since the value-submit sequence was sent
 		std::string m_ControlDataValue;
 
 		// Start-up page-survey state (extracted; SonarCloud S1820). EnablePageSurvey arms it;
 		// MaybeStartPageSurvey (emulated + home established) consumes it once into the command queue.
 		IAQ::PageSurvey m_PageSurvey;
+		bool m_StartupScheduleReadPending{ false };   // read the controller's programs once the survey drains
 
 		Types::ProfilingUnitTypePtr m_ProfilingDomain;
 	};

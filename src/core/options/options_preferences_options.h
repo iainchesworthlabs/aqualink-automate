@@ -34,7 +34,7 @@ namespace AqualinkAutomate::Options::Preferences
 	class OptionsProcessor
 	{
 	private:
-		AppOptionPtr OPTION_PREFERENCES_FILE{ make_appoption("preferences-file", "JSON file persisting user/admin preferences (empty keeps them in-memory only)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_PREFERENCES_FILE{ make_appoption("preferences-file", "JSON file that stores the user and admin preferences (empty keeps them in memory only)", boost::program_options::value<std::string>()) };
 
 		const std::vector<AppOptionPtr> PreferencesOptionsCollection
 		{

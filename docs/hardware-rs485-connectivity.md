@@ -1,16 +1,17 @@
 # RS-485 connectivity and wiring
 
-*For pool owners wiring a server to an Aqualink RS control panel. This covers the physical RS-485 link and the CLI options that select it. Full option detail lives in [Configuration reference](configuration.md).*
+*For pool owners who connect a server to an Aqualink RS control panel. This page tells you about the RS-485 link and the command-line options for it. For all options, see the [Configuration reference](configuration.md).*
 
-Before Aqualink Automate can talk to a pool controller, you need a physical RS-485 connection between the control panel and the server running the software. This document explains the two supported transports, the command-line options that select them, and how to wire the adapter to the panel.
+Aqualink Automate needs a physical RS-485 connection between the control panel and the server. This page describes the two types of connection, the command-line options that select them, and the wiring between the adapter and the panel.
 
-**Note:** Both supported RS-485 protocols — Jandy/Zodiac and Pentair — ride the same physical connection. The transport is protocol-agnostic; the software auto-detects which protocol is on the bus. See the [supported-equipment summary](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md#features) for the equipment covered.
+**Note:** The two RS-485 protocols (Jandy/Zodiac, and Pentair with partial support) use the same physical connection. The software detects the protocol on the bus automatically. For the supported equipment, see the [supported-equipment summary](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md#supported-equipment-and-protocols).
 
 ## Contents
 
 - [Serial connectivity overview](#serial-connectivity-overview)
 - [Connecting a USB-2-RS485 adapter](#connecting-a-usb-2-rs485-adapter)
 - [Connecting a serial-over-ethernet adapter](#connecting-a-serial-over-ethernet-adapter)
+- [When the connection is lost](#when-the-connection-is-lost)
 - [Serial connection guide — the wires](#serial-connection-guide--the-wires)
 - [Wiring and cabling recommendations](#wiring-and-cabling-recommendations)
 
@@ -18,49 +19,49 @@ Before Aqualink Automate can talk to a pool controller, you need a physical RS-4
 
 There are two ways to connect the server to the RS Aqualink panel:
 
-- **USB-RS485 adapter** — the cheapest and most direct option. A USB-to-RS485 adapter plugs into the server over USB and into the panel's RS-485 terminals over wire. The software talks to it through a local serial port (`--serial-port`).
-- **Serial-over-ethernet adapter** — for installations where the server is far from the panel. A serial-to-ethernet adapter sits at the panel, and the server reaches it over the network (`--remote-serial-port`). This is useful when you cannot run a USB cable the full distance.
+- **USB-RS485 adapter.** This is the most direct method, and it has the lowest cost. The adapter connects to a USB port of the server and to the RS-485 terminals of the panel. The software uses it as a local serial port (`--serial-port`).
+- **Serial-over-ethernet adapter.** Use this method when the server is too far from the panel for a USB cable. The adapter is at the panel, and the server connects to it through the network (`--remote-serial-port`).
 
-The two transports map to two implementations in the code: `PhysicalSerialPortImpl` for the local USB serial port, and `NetworkSerialPortImpl` for the TCP/RFC2217 network port (RFC2217 itself is handled by a separate protocol component). You select one or the other on the command line; they are mutually exclusive — passing both `--serial-port` and `--remote-serial-port` is rejected as a conflict.
+You can use only one method. If you set `--serial-port` and `--remote-serial-port` together, the app reports a conflict and does not start. In the code, `PhysicalSerialPortImpl` controls the local port, and `NetworkSerialPortImpl` controls the network port.
 
-In both cases the line is configured at **9600 baud, 8 data bits, no parity, 1 stop bit, no flow control (9600 8N1)**. These settings are fixed in the code to match the Aqualink RS bus and are not user-tunable.
+The two methods use **9600 baud, 8 data bits, no parity, 1 stop bit, and no flow control (9600 8N1)**. The Aqualink RS bus requires these settings, and you cannot change them.
 
-Config-file keys are the option long name without the leading dashes. For example, the CLI flag `--serial-port` is written `serial-port` in a config file, and `--remote-serial-port` is written `remote-serial-port`.
+In a configuration file, the key is the long name of the option without the dashes. For example, `--serial-port` becomes `serial-port`.
 
 ## Connecting a USB-2-RS485 adapter
 
-Use `--serial-port` (short form `-s`) to point the software at the local serial device the adapter enumerates as.
+Use `--serial-port` (short form `-s`) to select the local serial device of the adapter.
 
 | Option | Short | Type | Default | Description |
 |--------|-------|------|---------|-------------|
 | `--serial-port` | `-s` | string | `/dev/ttyS0` (POSIX), `COM1` (Windows) | Local serial device for the RS-485 connection. |
 
-**Note:** The default is a platform value resolved at runtime: `/dev/ttyS0` on Linux and macOS, `COM1` on Windows. These are placeholder defaults — a real USB-RS485 adapter usually enumerates as `/dev/ttyUSB0` on Linux or a `COMn` port (for example `COM3`) on Windows, so you will almost always set this explicitly.
+**Note:** The default is usually not correct for a USB-RS485 adapter, so set this option. The adapter is usually `/dev/ttyUSB0` on Linux, or a `COMn` port (for example, `COM3`) on Windows.
 
-A `--baudrate` option exists but is currently ignored — the bus is always opened at 9600 8N1, no flow control (`serial_initialise.cpp` hardcodes it and never reads the setting). Parity, data bits, stop bits and flow control have no options at all.
+The `--baudrate` option has no effect. The app always opens the bus at 9600 8N1 (see `serial_initialise.cpp`). There are no options for parity, data bits, stop bits, or flow control.
 
 ### Worked examples
 
 Linux:
 
 ```bash
-aqualink-automate --serial-port /dev/ttyUSB0   # typical USB-RS485 device on Linux
+aqualink-automate --serial-port /dev/ttyUSB0   # usual USB-RS485 device on Linux
 ```
 
 Windows:
 
 ```powershell
-aqualink-automate --serial-port COM3   # the COM port your adapter enumerated as
+aqualink-automate --serial-port COM3   # the COM port of your adapter
 ```
 
-The equivalent config file (`examples/config-serial.conf`):
+The equivalent configuration file (`examples/config-serial.conf`):
 
 ```ini
 # Physical RS-485 serial port
 serial-port = /dev/ttyUSB0
 ```
 
-Run it with:
+Start the app with:
 
 ```bash
 aqualink-automate --config config-serial.conf
@@ -68,25 +69,25 @@ aqualink-automate --config config-serial.conf
 
 ## Connecting a serial-over-ethernet adapter
 
-Use `--remote-serial-port` (short form `-r`) with a `host:port` target to reach a serial-to-ethernet adapter over the network. When `--remote-serial-port` is set to a non-empty value, the software uses the network transport instead of a local serial port.
+Use `--remote-serial-port` (short form `-r`) with the `host:port` of the adapter. When you set this option, the software uses the network and not a local serial port.
 
 | Option | Short | Type | Default | Description |
 |--------|-------|------|---------|-------------|
-| `--remote-serial-port` | `-r` | string | _(unset)_ | Remote serial endpoint as `host:port`. Selects the network transport when non-empty. |
+| `--remote-serial-port` | `-r` | string | _(unset)_ | Address of the remote serial port as `host:port`. If you set it, the app uses the network. |
 | `--rfc2217` | | flag | on by default (only applies to remote ports) | Use the RFC2217 telnet serial protocol. |
 | `--no-rfc2217` | | flag | off | Disable RFC2217 and use a plain socket. |
 | `--rawtcp` | | flag | off | Use raw TCP for the remote serial port. |
 
 Behavior:
 
-- A remote port uses **RFC2217 by default**. Many serial-to-ethernet adapters speak RFC2217, which carries serial line settings over the connection.
-- Pass `--no-rfc2217` to fall back to a plain socket if your adapter does not support RFC2217.
-- Pass `--rawtcp` to use raw TCP.
-- These choices conflict with each other. `--rfc2217` cannot be combined with `--rawtcp` or `--no-rfc2217`, and `--no-rfc2217` cannot be combined with `--rawtcp`; the software rejects contradictory combinations at startup.
+- A remote port uses **RFC2217 by default**. Many serial-to-ethernet adapters support RFC2217, which also sends the serial line settings.
+- If your adapter does not support RFC2217, use `--no-rfc2217`. The app then uses a plain socket.
+- To use raw TCP, use `--rawtcp`.
+- Use only one of `--rfc2217`, `--no-rfc2217`, and `--rawtcp`. If you use more than one, the software does not start.
 
 ### Worked examples
 
-RFC2217 (the default — shown explicitly here):
+RFC2217 (the default, shown here as an example):
 
 ```bash
 aqualink-automate --remote-serial-port 192.168.1.50:8899 --rfc2217
@@ -104,7 +105,7 @@ Raw TCP:
 aqualink-automate --remote-serial-port 192.168.1.50:8899 --rawtcp
 ```
 
-The equivalent config file (`examples/config-network.conf`):
+The equivalent configuration file (`examples/config-network.conf`):
 
 ```ini
 # Remote serial (host:port)
@@ -112,46 +113,58 @@ remote-serial-port = 192.168.1.50:8899
 rfc2217 = true
 ```
 
-Run it with:
+Start the app with:
 
 ```bash
 aqualink-automate --config config-network.conf
 ```
 
-To capture traffic from a live network connection for later replay, see [Recording and replay](RECORD_REPLAY.md).
+To record the traffic and replay it later, see [Recording and replay](RECORD_REPLAY.md).
+
+## When the connection is lost
+
+If a serial connection fails, the software closes the port and opens it again. Examples are a USB adapter that you disconnect, or a network adapter that restarts. The first attempt is after approximately one second. If it is not successful, the software waits 1 second, and then doubles the time between attempts to a maximum of 30 seconds. The log shows when the connection stops, each attempt that is not successful, and when the connection operates again.
+
+- If a network adapter loses power, it cannot close its connection. TCP keep-alive messages detect this in approximately one minute.
+- The device at the other end can stay connected but send no data. For example, a serial bridge can lose its own connection to the adapter. A panel polls its bus continuously. Thus, if there is no data for 60 seconds, the software connects again, and repeats this until there is data. It writes this to the log only one time.
+- If there is no data when the software starts, it detects the controller when the first data arrives.
+- In these cases, the `serial` check in `GET /api/health/detailed` shows `disconnected` or `no_data`, and the `serial_comms_loss` alert is active.
+- The software deletes the messages that it did not send, because the panel accepts a reply only immediately after its own message.
+- A USB adapter must get the same device name again. On Linux, use the name in `/dev/serial/by-id/`, which does not change.
+- The software does the same if it cannot open the port at startup. The web UI is then available, so that you can correct the connection. If the web server is disabled, the software stops.
 
 ## Serial connection guide — the wires
 
-**Important:** This section is hardware-installation field guidance based on common RS Aqualink installations. It is not derived from the software and the software cannot verify your wiring. Always consult your pool equipment manual for the labeling specific to your panel.
+**Important:** This section is based on common RS Aqualink installations. The software cannot make sure that your wiring is correct. Always read the manual of your pool equipment for the labels on your panel.
 
-1. **Identifying connections:** The simplest configuration is to connect the Data+ and Data- from a USB-2-RS485 adapter to the Data+ and Data- lines of the RS-485 interface of the RS Aqualink panel.
-2. **Cabling:** Standard RS485 pool equipment cable includes 4 wires — Data+, Data-, Power+, and Ground-. Wire colors may vary depending on your installation, and labeling has evolved over the years. We recommend consulting your pool equipment manual for accurate information.
-3. **Connecting to the control panel:** The control panel usually has a 4-post connector at the top right (some might have 2). This is the RS485 interface. Although the wires will be labeled, they won't indicate their functionality. The most common configuration is Green, Yellow, Black, Red.
+1. **Find the RS-485 connector on the control panel.** It is usually a 4-post connector at the top right. Some panels have two. The labels on the connector do not tell you the function of each wire.
+2. **Identify the wires.** Standard RS-485 cable for pool equipment has four wires: Data+, Data-, Power+, and Ground-. The most common colour sequence is Green, Yellow, Black, Red. The colours and labels can be different on your installation, so read the manual of your equipment.
+3. **Connect the data wires.** Connect Data+ and Data- of the USB-2-RS485 adapter to Data+ and Data- of the panel.
 
-Note that some USB adapters might have 3, 4, or even 6 connections. The third connection is typically used for ground (which can be crucial or problematic depending on your specific setup), and the fourth one is typically used for power and should not be used with USB-2-RS485 adapters.
+Some USB adapters have 3, 4, or 6 connections. The third connection is usually ground. The fourth connection is usually power.
 
-RS Aqualink wiring most commonly uses the Green, Yellow, Black, Red color configuration. These wires are found at the top of the RS Aqualink panel. When following the standard color configuration, the table below shows the typical installation:
+**Caution:** Do not connect the power wire to a USB-2-RS485 adapter.
+
+The table shows the usual installation with the standard colours:
 
 | Wire colour  | USB-2-RS485 pin | Description | Function                  |
 |--------------|-----------------|-------------|---------------------------|
-| Black        | Pin A           | Data+       | Data signaling line (+ve) |
-| Yellow/White | Pin B           | Data-       | Data signaling line (-ve) |
-| Green        | GND             | Ground      | Common/shared ground line |
+| Black        | Pin A           | Data+       | Data signal line (+ve)  |
+| Yellow/White | Pin B           | Data-       | Data signal line (-ve)  |
+| Green        | GND             | Ground      | Common ground line        |
 | Red          | Not Used        | Power       | Not Used                  |
 
-Note that the ground may be considered optional, as RS-485 is a differential signal (no common ground is required). Adding that third wire between the server and panel may still be done to limit the common-mode voltage and help with noise suppression.
+The ground wire is optional, because RS-485 uses a differential signal. A ground wire between the server and the panel can decrease the common-mode voltage and the noise. In some installations, a ground wire can cause problems.
 
 ## Wiring and cabling recommendations
 
-**Important:** This section is hardware-installation field guidance, not derived from the software.
-
-The wiring and connections to the adapter and panel are critical to getting a good signal. Many issues with poor message checksums — that is, lots of rejected messages — usually occur due to wiring problems. The recommended wire is 24AWG twisted pair; below is a paragraph taken from [RS Cable Selection](http://www.bb-elec.com/Learning-Center/All-White-Papers/Serial/Cable-Selection-for-RS422-and-RS485-Systems/Cable-Selection-for-RS-422-and-RS-485-Systems.PDF):
+Good wiring and connections are necessary for a good signal. If the app rejects many messages because of incorrect checksums, the usual cause is a wiring problem. We recommend 24AWG twisted pair cable. This paragraph is from [RS Cable Selection](http://www.bb-elec.com/Learning-Center/All-White-Papers/Serial/Cable-Selection-for-RS422-and-RS485-Systems/Cable-Selection-for-RS-422-and-RS-485-Systems.PDF):
 
 > The RS-422 specification recommends 24AWG twisted pair cable with a shunt capacitance of 16 pF per foot and 100 ohm characteristic impedance. While the RS-485 specification does not specify cabling, these recommendations should be used for RS-485 systems as well.
 
 ## See also
 
-- [Configuration reference](configuration.md) — full detail on every serial and runtime option.
-- [Server and automation host](hardware-server-automation.md) — the host that runs Aqualink Automate.
-- [Recording and replay](RECORD_REPLAY.md) — capture bus traffic from a live connection.
-- [Supported equipment](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md#features) — Jandy/Zodiac and Pentair coverage.
+- [Configuration reference](configuration.md) — all the options.
+- [Server and automation host](hardware-server-automation.md) — the machine that operates Aqualink Automate.
+- [Recording and replay](RECORD_REPLAY.md) — how to record the bus traffic.
+- [Supported equipment](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md#supported-equipment-and-protocols) — the Jandy/Zodiac equipment, and the limits for Pentair.

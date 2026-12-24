@@ -87,7 +87,7 @@ BOOST_AUTO_TEST_SUITE(TestSuite_MqttClientBranches2_TlsEndpointDispatch)
 
 // Start() builds the TLS context and endpoint synchronously and leaves the
 // underlying handshake in flight. Forcing the connected state at that instant
-// means Poll() and Subscribe() dispatch onto the live TLS endpoint: the queue is
+// means SendQueued() and Subscribe() dispatch onto the live TLS endpoint: the queue is
 // drained into async_send, every send fails (no TLS session), so nothing is
 // counted as published and the refused handshake still lands in Reconnecting.
 BOOST_AUTO_TEST_CASE(Test_Tls_PublishAndSubscribeOnLiveTlsEndpoint_SendsFailAndNothingIsCounted)
@@ -103,7 +103,7 @@ BOOST_AUTO_TEST_CASE(Test_Tls_PublishAndSubscribeOnLiveTlsEndpoint_SendsFailAndN
 	client->Publish("pool/other", "off", /*retain=*/false);
 	BOOST_CHECK_EQUAL(client->PublishQueueDepth(), 2u);
 
-	client->Poll();                                        // DoFlush over the TLS endpoint
+	client->SendQueued();                                        // DoFlush over the TLS endpoint
 	BOOST_CHECK_EQUAL(client->PublishQueueDepth(), 0u);    // drained into async_send, not into the broker
 
 	BOOST_CHECK_NO_THROW(client->Subscribe("pool/command/#", 0));   // DoSubscribe over the TLS endpoint
@@ -129,7 +129,7 @@ BOOST_AUTO_TEST_CASE(Test_TlsV5_PublishAndSubscribeOnLiveTlsEndpoint_SendsFailAn
 	Test::MqttClientPacketTest::ForceConnectedState(*client);
 
 	client->Publish("pool/state", "on", /*retain=*/true);
-	client->Poll();
+	client->SendQueued();
 	BOOST_CHECK_EQUAL(client->PublishQueueDepth(), 0u);
 
 	BOOST_CHECK_NO_THROW(client->Subscribe("pool/command/#", 1));
@@ -157,7 +157,7 @@ BOOST_AUTO_TEST_CASE(Test_Tls_PublishAfterEndpointTornDown_StaysQueued)
 	Test::MqttClientPacketTest::ForceConnectedState(*client);   // connected state, no live endpoint
 
 	client->Publish("pool/state", "on");
-	client->Poll();
+	client->SendQueued();
 	BOOST_CHECK_NO_THROW(client->Subscribe("pool/command/#", 0));
 	PumpSlices(ioc, 2);
 

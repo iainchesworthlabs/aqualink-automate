@@ -10,8 +10,8 @@ namespace AqualinkAutomate::Pentair::Messages
 	// PENTAIR RS-485 FRAMING
 	//
 	// Wire layout:
-	//   [0xFF][0x00][0xFF][0xA5][FROM][DEST][CMD][LEN][DATA...][CHK_HI][CHK_LO]
-	//    \-------preamble------/ \---------- header --------/
+	//   [0xFF][0x00][0xFF][0xA5][VERSION][DEST][FROM][CMD][LEN][DATA...][CHK_HI][CHK_LO]
+	//    \-------preamble------/ \-------------- header ------------/
 	//
 	// The frame is preceded by an idle/preamble sequence ending in 0xFF, then a
 	// 0xA5 start-of-frame byte.  A 16-bit big-endian checksum (the running sum of
@@ -24,6 +24,7 @@ namespace AqualinkAutomate::Pentair::Messages
 	constexpr uint8_t PREAMBLE_BYTE_FF = 0xFF;
 	constexpr uint8_t PREAMBLE_BYTE_00 = 0x00;
 	constexpr uint8_t START_OF_FRAME   = 0xA5;
+	constexpr uint8_t PROTOCOL_VERSION = 0x00; // Version byte that follows the SOF; 0x00 on pump traffic.
 
 	// The canonical 4-byte preamble that immediately precedes the 0xA5 SOF.
 	inline constexpr std::array<uint8_t, 4> FRAME_PREAMBLE = {
@@ -36,15 +37,16 @@ namespace AqualinkAutomate::Pentair::Messages
 	//-------------------------------------------------------------------------
 
 	constexpr uint8_t Offset_StartOfFrame = 0;
-	constexpr uint8_t Offset_From         = 1;
+	constexpr uint8_t Offset_Version      = 1;
 	constexpr uint8_t Offset_Dest         = 2;
-	constexpr uint8_t Offset_Command      = 3;
-	constexpr uint8_t Offset_Length       = 4;
-	constexpr uint8_t Offset_DataStart    = 5;
+	constexpr uint8_t Offset_From         = 3;
+	constexpr uint8_t Offset_Command      = 4;
+	constexpr uint8_t Offset_Length       = 5;
+	constexpr uint8_t Offset_DataStart    = 6;
 
 	// Bytes from the 0xA5 SOF up to (and including) the LEN field, i.e. the
 	// fixed header that always precedes the variable-length DATA section.
-	constexpr uint8_t HEADER_LENGTH = 5;
+	constexpr uint8_t HEADER_LENGTH = 6;
 
 	// Two trailing checksum bytes (big-endian: high then low).
 	constexpr uint8_t CHECKSUM_LENGTH = 2;

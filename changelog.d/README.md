@@ -1,15 +1,15 @@
 # Changelog fragments
 
-A pull request that changes behaviour a user can see adds one file here, named
+If a user can see the effect of a pull request, add one file here with the name
 `<slug>.<type>.md`. `<type>` is `added`, `changed`, `deprecated`, `removed`, `fixed` or
-`security`. The content is one paragraph that starts with a bold summary and has no leading dash:
+`security`. The file has one paragraph, which starts with a bold summary and not with a dash:
 
 ```markdown
-**The heater card shows the set point in the unit you chose.** It showed Fahrenheit before.
+**The heater card shows the set point in the unit that you selected.** Before, it showed Fahrenheit.
 ```
 
-Do not edit `CHANGELOG.md`. When a release is prepared, `changelog_tool.py assemble` of
-`icl-common-infra` moves the fragments into a new section and deletes them (`docs/releasing.md`).
+Do not edit `CHANGELOG.md`. Before a release, `changelog_tool.py assemble` from
+`icl-common-infra` moves the fragments into a new section and deletes them (see `docs/releasing.md`).
 
-A pull request that changes only documentation, `.github/` or `tools/` needs no fragment. For any
-other change that a user cannot see, add the `no-changelog` label to the pull request.
+A pull request that changes only documentation, `.github/`, or `tools/` does not need a fragment. For
+other changes that a user cannot see, add the `no-changelog` label to the pull request.

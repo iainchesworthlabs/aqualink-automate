@@ -3,6 +3,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -14,10 +15,12 @@
 #include "interfaces/ihub.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
+#include "kernel/energy_hub.h"
 #include "kernel/statistics_hub.h"
 #include "mqtt/mqtt_client.h"
 #include "mqtt/mqtt_topic_scheme.h"
 #include "options/options_mqtt_options.h"
+#include "utility/callback_timer.h"
 #include "utility/json_serialization_helpers.h"
 
 namespace AqualinkAutomate::Test { class MqttHubReconcileTest; }
@@ -30,11 +33,12 @@ namespace AqualinkAutomate::Mqtt
 	///
 	/// Topic structure:
 	/// - {prefix}/status/availability     - Online/offline status (LWT, retained)
-	/// - {prefix}/system/status           - System online + uptime (retained)
+	/// - {prefix}/system/status           - System online, uptime + start time (retained)
 	/// - {prefix}/system/version          - Application version info (retained, static)
 	/// - {prefix}/system/equipment        - Equipment model/firmware (retained, static)
 	/// - {prefix}/pool/temperatures       - Temperature readings and setpoints (retained)
 	/// - {prefix}/pool/chemistry          - ORP, pH, salt (retained)
+	/// - {prefix}/pool/energy             - estimated power, total energy and cost (retained; only when energy tracking is on)
 	/// - {prefix}/pool/circulation        - Circulation mode, spa mode (retained)
 	/// - {prefix}/pool/configuration      - Pool type, system board, date/time (retained)
 	/// - {prefix}/device/{slug}           - Per-device state (retained)
@@ -69,18 +73,25 @@ namespace AqualinkAutomate::Mqtt
 		/// Stop the MQTT hub.
 		void Stop();
 
-		/// Poll the MQTT hub (advances client state machine and periodic publishing).
-		void Poll();
+		/// Do the reconciliation and publishing whose deadlines have passed, then start the
+		/// timer for the next one. Does nothing while the client is disconnected; the timer
+		/// starts again on the next connection. The timer calls this; a test can call it
+		/// instead of waiting.
+		void PublishWhatIsDue();
 
 		/// Check if the hub is running and connected.
 		bool IsRunning() const;
 
-		/// Test seam: override the monotonic clock backing Poll()'s debounce,
+		/// Test seam: override the monotonic clock backing the debounce,
 		/// startup-reconcile and periodic-publish deadlines, so those timed branches
 		/// can be driven deterministically without real waits. Defaults to
 		/// std::chrono::steady_clock::now.
 		using SteadyClockFn = std::function<std::chrono::steady_clock::time_point()>;
 		void SetSteadyClock(SteadyClockFn clock) { m_SteadyNow = std::move(clock); }
+
+		/// Test seam: override the wall clock used for the published start time.
+		using SystemClockFn = std::function<std::chrono::system_clock::time_point()>;
+		void SetSystemClock(SystemClockFn clock) { m_SystemNow = std::move(clock); }
 
 		//---------------------------------------------------------------------
 		// HUB INTEGRATION
@@ -94,6 +105,9 @@ namespace AqualinkAutomate::Mqtt
 
 		/// Connect to the statistics hub to receive message and bandwidth stats.
 		void ConnectStatisticsHub(const std::shared_ptr<Kernel::StatisticsHub>& statistics_hub);
+
+		/// Connect to the energy hub. Energy is published only while it is enabled.
+		void ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub);
 
 		//---------------------------------------------------------------------
 		// COMMAND HANDLING
@@ -145,10 +159,17 @@ namespace AqualinkAutomate::Mqtt
 		void OnDataHubConfigChanged(const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event);
 		void OnEquipmentStatusChanged(const std::shared_ptr<Kernel::EquipmentHub_SystemEvent>& event);
 
-		/// Mark that a hub change occurred so the next Poll() flushes an on-change
-		/// publish (debounced). Called from the hub-change signal handlers, which fire
-		/// on the protocol-decode hot path; the actual publish is deferred to Poll().
+		/// Schedule an on-change publish (debounced). Called from the hub-change signal
+		/// handlers, which fire on the protocol-decode hot path; the actual publish is
+		/// deferred to PublishWhatIsDue().
 		void RequestOnChangePublish();
+
+		//---------------------------------------------------------------------
+		// DEADLINES
+		//---------------------------------------------------------------------
+
+		/// Start the timer for the earliest deadline.
+		void ScheduleNextDeadline();
 
 		//---------------------------------------------------------------------
 		// PUBLISHING METHODS
@@ -191,11 +212,12 @@ namespace AqualinkAutomate::Mqtt
 		// SERIALIZATION HELPERS
 		//---------------------------------------------------------------------
 
-		nlohmann::json SerializeSystemStatus() const;
+		nlohmann::json SerializeSystemStatus();
 		nlohmann::json SerializeSystemVersion() const;
 		nlohmann::json SerializeSystemEquipment() const;
 		nlohmann::json SerializeTemperatures() const;
 		nlohmann::json SerializeChemistry() const;
+		nlohmann::json SerializeEnergy(const Kernel::EnergyHub& energy_hub) const;
 		nlohmann::json SerializeCirculation() const;
 		nlohmann::json SerializeConfiguration() const;
 		nlohmann::json SerializeStatisticsMessages() const;
@@ -214,6 +236,7 @@ namespace AqualinkAutomate::Mqtt
 		std::weak_ptr<Kernel::DataHub> m_DataHub;
 		std::weak_ptr<Kernel::EquipmentHub> m_EquipmentHub;
 		std::weak_ptr<Kernel::StatisticsHub> m_StatisticsHub;
+		std::weak_ptr<Kernel::EnergyHub> m_EnergyHub;
 
 		// Signal connections
 		boost::signals2::scoped_connection m_DataHubConnection;
@@ -251,14 +274,21 @@ namespace AqualinkAutomate::Mqtt
 		bool m_StaticPublished{ false };
 		std::chrono::steady_clock::time_point m_StartTime;
 
-		// Monotonic clock for the Poll() deadlines; overridable in tests via
+		// Wall-clock start time as published. It is worked out from the uptime and only replaced
+		// when it is wrong by more than the tolerance, so it stays constant between publishes but
+		// is corrected if the system clock was not yet set when the application started.
+		std::optional<std::chrono::system_clock::time_point> m_StartedAt;
+		static constexpr std::chrono::seconds STARTED_AT_TOLERANCE{ 60 };
+
+		// Monotonic clock for the deadlines; overridable in tests via
 		// SetSteadyClock(). Production uses the real steady_clock.
 		SteadyClockFn m_SteadyNow{ [] { return std::chrono::steady_clock::now(); } };
+		SystemClockFn m_SystemNow{ [] { return std::chrono::system_clock::now(); } };
 
 		// Publish scheduling/timing state (using steady_clock comparisons). NextStatusPublish
 		// and NextStatsPublish are the periodic publish deadlines; OnChangePending/OnChangeDeadline
 		// track the debounced on-change publish: a hub-change signal sets OnChangePending and
-		// records the earliest time the deferred publish may fire, and Poll() flushes it.
+		// records the earliest time the deferred publish may fire.
 		struct PublishScheduleState
 		{
 			std::chrono::steady_clock::time_point NextStatusPublish;
@@ -267,6 +297,8 @@ namespace AqualinkAutomate::Mqtt
 			std::chrono::steady_clock::time_point OnChangeDeadline;
 		};
 		PublishScheduleState m_PublishSchedule;
+
+		Utility::CallbackTimer m_DeadlineTimer;
 
 		// Minimum spacing between two on-change publishes, so a burst of hub changes
 		// during protocol decode coalesces into a single publish rather than flooding

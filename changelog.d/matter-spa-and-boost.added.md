@@ -1,0 +1,1 @@
+**Matter has controls for spa mode, chlorinator boost, and the chlorinator output for the spa.** Home apps show a switch for the chlorinator boost. Systems with a pool and a spa also have a switch for spa mode, and a separate level for the spa output. See [docs/MATTER.md](docs/MATTER.md#device-mapping).

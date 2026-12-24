@@ -33,7 +33,7 @@ struct std::formatter<AqualinkAutomate::Utility::TemperatureStringConverter> : s
 		{
 			return std::formatter<AqualinkAutomate::Kernel::Temperature>::format(temperature().value(), ctx);
 		}
-		catch (const std::bad_expected_access<boost::system::error_code>& ex_bea)
+		catch (const std::bad_expected_access<boost::system::error_code>&)
 		{
 			return std::ranges::copy(std::string_view{ "??" }, ctx.out()).out;
 		}

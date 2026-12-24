@@ -17,6 +17,7 @@
   "type": "commonjs",
   "devDependencies": {
     "@playwright/test": "^1.66.0",
-    "aedes": "^2.1.0"
+    "aedes": "^2.1.0",
+    "mqtt-packet": "^9.0.2"
   }
 }

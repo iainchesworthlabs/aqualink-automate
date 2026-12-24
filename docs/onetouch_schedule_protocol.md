@@ -22,7 +22,8 @@ Implementation:
 - **Store population**: the OneTouch shows one program per detail page, so `OneTouchDevice`
   accumulates parsed programs keyed by `(target, program-index)` in `m_ControllerSchedules` and
   `Replace()`s the shared `Scheduling::ControllerScheduleStore` (status `Available`) with the
-  whole snapshot on every detail-page visit. The store is resolved from the HubLocator in the
+  whole snapshot on every detail-page visit. Entries above the page's `of M` count, and all of an
+  equipment's entries on a `No Programs` page, are dropped. The store is resolved from the HubLocator in the
   constructor (`hub_locator.TryFind<Scheduling::ControllerScheduleStore>()`), exactly like the IAQ.
 - **Tests**: `test/unit/devices/test_jandy_onetouch_schedule_parser.cpp` (the captured Filter Pump
   page, single-day + weekdays + midnight/noon variants, "No Programs" → nullopt, malformed →
@@ -220,12 +221,14 @@ capability the dispatcher reached it automatically.
 - **Service step** `ControllerScheduleWrite_ProcessStep` (runs 5th in `NormalOperation`), a
   screen-driven phase machine mirroring the spa-switch writer's shape:
   - **Create/Edit:** `ToProgramMenu` (Navigator → Program equipment list) `→ SelectEquipment`
-    (scroll the list to the target row, cursor onto it, `Select`) `→ ChooseAction` (cursor onto the
+    (scroll the list to the target row, cursor onto it, `Select`) `→ ChooseAction` (check the page shows
+    the right equipment and, for Edit, the program being edited; then cursor onto the
     **Add** row for Create / **Change** row for Edit, `Select` → editor) `→ EnterEditor → SetOnHour →
     SetOnMinute → SetOffHour → SetOffMinute → SetDays` (each field closed-loop) `→ Verify` (re-parse
     the returned detail page via `ParseProgramDetailPage` and confirm target + on/off + days).
   - **Delete:** `ToProgramMenu → SelectEquipment → ChooseAction` (cursor onto the **Delete** row,
-    `Select` — **immediate, no confirm**) `→ VerifyGone` (detail now shows `No Programs`).
+    `Select` — **immediate, no confirm**, so only once the page shows the requested program)
+    `→ VerifyGone` (detail now shows `No Programs`, another program, or a lower `of M`).
 - **Closed-loop field entry (not press-counting):** each field reads the current on-screen value
   (ON = line 3, OFF = line 4, days = line 5 — via `DisplayedTime` / `DisplayedDays`, which reuse the
   read-path `ParseProgramDetailLines` / `ParseDaysRow`), emits ONE `LineUp`/`LineDown` the shorter way
@@ -250,7 +253,8 @@ capability the dispatcher reached it automatically.
 Capture coverage is complete for a single-program add/change/delete on one equipment. **Deferred**
 (unexercised by the capture, so not implemented — see the read-path spidering gap above, which shares
 the same navigation): **multiple programs per equipment** (`Pgm N of M` > 1 — Page Up/Down to pick
-*which* program to Change/Delete; the writer targets the first/only program shown), and the
+*which* program to Change/Delete; until that is decoded the writer refuses unless the program on
+screen is the requested one), and the
 **equipment-list scroll key→row map** for an equipment far down the list (the writer scrolls with
 `LineDown` and positions the cursor by row content, bounded by `ONETOUCH_SCHEDULE_MAX_STEP`, rather
 than a decoded far-row map). Both are tracked here rather than half-wired.

@@ -21,7 +21,7 @@ BOOST_AUTO_TEST_CASE(Seed_SetsRuntimeFields)
 	Options::Preferences::PreferencesSettings settings;   // no file
 	Preferences::PreferencesService service(*this, settings);
 
-	service.Seed(3000, 30, "https://hook.example/x", 45);
+	service.Seed({ .salt_low_ppm = 3000, .webhook_url = "https://hook.example/x", .comms_timeout_seconds = 30 }, 45);
 
 	auto json = service.ToJson();
 	BOOST_CHECK_EQUAL(json["alert"]["salt_low_ppm"], 3000);
@@ -52,6 +52,33 @@ BOOST_AUTO_TEST_CASE(ApplyJson_ValidUpdatesHubLive)
 	BOOST_CHECK_EQUAL(hub->HistoryRetentionDays, 14u);
 	// Opaque UI blob round-trips.
 	BOOST_CHECK_EQUAL(hub->UiPreferences["chemistryBands"]["ph"]["goodMin"], 7.4);
+}
+
+BOOST_AUTO_TEST_CASE(ApplyJson_Location_SetClearAndReject)
+{
+	Options::Preferences::PreferencesSettings settings;
+	Preferences::PreferencesService service(*this, settings);
+	auto hub = Find<Kernel::PreferencesHub>();
+	std::string error;
+
+	BOOST_CHECK(service.ToJson()["location"].is_null());
+
+	BOOST_REQUIRE_MESSAGE(service.ApplyJson(nlohmann::json::parse(R"({"location":{"latitude":-37.5,"longitude":145}})"), error), error);
+	BOOST_REQUIRE(hub->Location.has_value());
+	BOOST_CHECK_EQUAL(hub->Location->latitude, -37.5);
+	BOOST_CHECK_EQUAL(service.ToJson()["location"]["longitude"].get<double>(), 145.0);
+
+	for (const auto* bad : { R"({"location":7})", R"({"location":{}})", R"({"location":{"latitude":1,"longitude":null}})",
+		R"({"location":{"latitude":90.1,"longitude":0}})", R"({"location":{"latitude":0,"longitude":-181}})" })
+	{
+		std::string code;
+		BOOST_CHECK(!service.ApplyJson(nlohmann::json::parse(bad), error, code));
+		BOOST_CHECK_EQUAL(code, "invalid_location");
+	}
+	BOOST_CHECK(hub->Location.has_value());
+
+	BOOST_CHECK(service.ApplyJson(nlohmann::json::parse(R"({"location":null})"), error));
+	BOOST_CHECK(!hub->Location.has_value());
 }
 
 // Regression: a PUT touching one ui.* key must not clobber the others — the
@@ -107,6 +134,30 @@ BOOST_AUTO_TEST_CASE(ApplyJson_UnitsChangeFiresSignal)
 	conn.disconnect();
 }
 
+BOOST_AUTO_TEST_CASE(ApplyJson_EnergyIsAppliedSerialisedAndSignalledOnChange)
+{
+	Options::Preferences::PreferencesSettings settings;
+	Preferences::PreferencesService service(*this, settings);
+	auto hub = Find<Kernel::PreferencesHub>();
+
+	int fired = 0;
+	boost::signals2::scoped_connection conn = hub->EnergySettingsChangedSignal.connect([&fired]() { ++fired; });
+
+	std::string error;
+	const nlohmann::json update = { { "energy", { { "currency", "AUD" }, { "rated_watts", { { "Filter Pump", 1100 } } } } } };
+	BOOST_REQUIRE_MESSAGE(service.ApplyJson(update, error), error);
+	BOOST_REQUIRE_MESSAGE(service.ApplyJson(update, error), error);
+	BOOST_CHECK_EQUAL(fired, 1);
+	BOOST_CHECK_EQUAL(service.ToJson()["energy"]["rated_watts"]["Filter Pump"], 1100);
+
+	// An invalid energy document also blocks the other fields in the request.
+	std::string error_code;
+	BOOST_CHECK(!service.ApplyJson({ { "history", { { "retention_days", 10 } } }, { "energy", { { "currency", "dollars" } } } }, error, error_code));
+	BOOST_CHECK_EQUAL(error_code, "invalid_energy_currency");
+	BOOST_CHECK_EQUAL(hub->HistoryRetentionDays, 90);
+	BOOST_CHECK_EQUAL(fired, 1);
+}
+
 BOOST_AUTO_TEST_CASE(ApplyJson_RejectsBadValues)
 {
 	Options::Preferences::PreferencesSettings settings;
@@ -143,7 +194,7 @@ BOOST_AUTO_TEST_CASE(ApplyJson_RejectionLeavesHubUnchanged)
 {
 	Options::Preferences::PreferencesSettings settings;
 	Preferences::PreferencesService service(*this, settings);
-	service.Seed(2600, 60, "", 90);
+	service.Seed({ .salt_low_ppm = 2600, .webhook_url = "", .comms_timeout_seconds = 60 }, 90);
 
 	std::string error;
 	// salt is valid but comms is invalid -> the whole apply must be rejected.

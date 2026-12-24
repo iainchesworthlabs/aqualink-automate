@@ -66,6 +66,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		constexpr uint8_t IAQ_CMD_DAY_WKENDS{ 0x20 };
 		constexpr uint32_t IAQ_SCHEDULE_SETTLE_POLLS{ 4 };    // polls to let the master render after a command
 		constexpr uint32_t IAQ_SCHEDULE_MAX_SCROLLS{ 12 };    // bound the device-picker scroll search
+		constexpr uint32_t IAQ_SCHEDULE_MAX_UNWIND{ 6 };      // bound the walk back to the home page
 		constexpr uint32_t IAQ_SCHEDULE_POLL_LIMIT{ 400 };    // overall backstop (abandon the goal)
 
 		// Map a controller-expressible day-of-week bitmask (bit0=Mon..bit6=Sun) to the schedule list's
@@ -187,11 +188,40 @@ namespace AqualinkAutomate::Devices::IAQ
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
+		// Edit mode has no device field, so an edit cannot move a program to another equipment.
+		if (!Utility::EqualsCaseInsensitive(existing.target, desired.target))
+		{
+			LogWarning(Channel::Devices, [&device_id, &existing, &desired]() { return std::format("IAQ ({}): EditControllerProgram rejected -- cannot move a program from '{}' to '{}'", device_id, existing.target, desired.target); });
+			return Capabilities::ActuationResult::InvalidValue;
+		}
+
 		Goal goal;
 		goal.op = Op::Edit;
 		goal.program = desired;    // the field phases set from goal.program; Verify matches it
 		goal.match = existing;     // SelectRow locates the current row by matching `match`
 		goal.desc = std::format("edit controller program '{}'", existing.target);
+		Arm(std::move(goal), device_id);
+		return Capabilities::ActuationResult::Accepted;
+	}
+
+	Capabilities::ActuationResult ScheduleWriter::QueueRead(bool emulated, bool channel_busy, const JandyDeviceType& device_id)
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ScheduleWriter::QueueRead", std::source_location::current());
+
+		if (!emulated)
+		{
+			LogDebug(Channel::Devices, [&device_id]() { return std::format("IAQ ({}): ReadControllerPrograms rejected -- device is passive (not emulated)", device_id); });
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		if (m_Pending.has_value() || channel_busy)
+		{
+			LogDebug(Channel::Devices, [&device_id]() { return std::format("IAQ ({}): busy - rejecting controller-schedule read", device_id); });
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		Goal goal;
+		goal.op = Op::Read;
+		goal.desc = "read controller programs";
 		Arm(std::move(goal), device_id);
 		return Capabilities::ActuationResult::Accepted;
 	}
@@ -202,6 +232,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_Phase = Phase::NavigateToList;
 		m_PollCount = 0;
 		m_SettleCount = 0;
+		m_UnwindCount = 0;
 		m_ScrollCount = 0;
 		m_ProgramAdded = false;
 		m_DeviceClicked = false;
@@ -216,6 +247,14 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_SettleCount = IAQ_SCHEDULE_SETTLE_POLLS;
 	}
 
+	void ScheduleWriter::Cancel(ICommandSink& sink, const JandyDeviceType& device_id)
+	{
+		if (m_Pending.has_value())
+		{
+			FinishGoal(sink, device_id, false);
+		}
+	}
+
 	void ScheduleWriter::FinishGoal(ICommandSink& sink, const JandyDeviceType& device_id, bool ok)
 	{
 		const Goal& goal = m_Pending.value();
@@ -223,6 +262,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		else    { LogWarning(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): {} abandoned", device_id, goal.desc); }); }
 		sink.IssueCommand(0x00);
 		m_Pending.reset();
+		sink.GoalFinished(ok);
 		m_Phase = Phase::NavigateToList;
 		m_ProgramAdded = false;
 		m_DeviceClicked = false;
@@ -276,11 +316,7 @@ namespace AqualinkAutomate::Devices::IAQ
 	// program; create is never in a row-locating phase so `match` is unset there)?
 	bool ScheduleWriter::MatchesProgram(const Scheduling::ControllerSchedule& row) const
 	{
-		const Goal& goal = m_Pending.value();
-		return Utility::EqualsCaseInsensitive(row.target, goal.match.target)
-			&& row.days_of_week == goal.match.days_of_week
-			&& row.on_hour == goal.match.on_hour && row.on_minute == goal.match.on_minute
-			&& row.off_hour == goal.match.off_hour && row.off_minute == goal.match.off_minute;
+		return Scheduling::IsSameProgram(row, m_Pending.value().match);
 	}
 
 	void ScheduleWriter::StepNavigateToList(const PageModel& page, ICommandSink& sink, const Goal& goal)
@@ -290,7 +326,13 @@ namespace AqualinkAutomate::Devices::IAQ
 		{
 		case IAQ_SCHEDULE_PAGE_ID:
 			// Arrived on the list: create adds a program; delete/edit find the target row first.
-			m_Phase = (goal.op == Op::Create) ? Phase::AddProgram : Phase::SelectRow;
+			switch (goal.op)
+			{
+			case Op::Create: m_Phase = Phase::AddProgram; break;
+			case Op::Read:   m_Phase = Phase::AwaitList; break;
+			case Op::Edit:
+			case Op::Delete: m_Phase = Phase::SelectRow; break;
+			}
 			return;
 
 		case IAQ_PAGE_MENU:
@@ -302,6 +344,34 @@ namespace AqualinkAutomate::Devices::IAQ
 			IssueAndSettle(sink, IAQ_CMD_BACK);                       // unwind toward the menu
 			return;
 		}
+	}
+
+	void ScheduleWriter::StepAwaitList(const PageModel& page, ICommandSink& sink)
+	{
+		if (page.PageId() != IAQ_SCHEDULE_PAGE_ID)
+		{
+			m_Phase = Phase::NavigateToList;   // lost the page; re-navigate
+			return;
+		}
+		sink.IssueCommand(0x00);
+		if (page.IsComplete())
+		{
+			// The device parses and publishes the list itself when the page completes.
+			m_Phase = Phase::ReturnHome;
+		}
+	}
+
+	void ScheduleWriter::StepReturnHome(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id)
+	{
+		// The device resolves equipment buttons against the page on screen, so a goal must not leave
+		// the panel on the Schedule list or the next equipment toggle fails. The work itself is
+		// already complete, so running out of attempts still counts as success.
+		if ((page.PageId() == IAQ_PAGE_HOME) || (m_UnwindCount++ >= IAQ_SCHEDULE_MAX_UNWIND))
+		{
+			FinishGoal(sink, device_id, true);
+			return;
+		}
+		IssueAndSettle(sink, IAQ_CMD_BACK);
 	}
 
 	void ScheduleWriter::StepAddProgram(const PageModel& page, ICommandSink& sink)
@@ -368,7 +438,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_Phase = Phase::Verify;
 	}
 
-	void ScheduleWriter::StepVerify(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id, const Goal& goal)
+	void ScheduleWriter::StepVerify(const PageModel& page, ICommandSink& sink, const Goal& goal)
 	{
 		// The new program is present once the parsed schedule list carries a row for the target
 		// device on the requested day. (Times are set by a later increment; a freshly-created
@@ -376,13 +446,10 @@ namespace AqualinkAutomate::Devices::IAQ
 		for (const auto& [ordinal, text] : page.ScheduleRows())
 		{
 			if (const auto parsed = IAQ::ParseScheduleRow(text);
-				parsed.has_value()
-				&& Utility::EqualsCaseInsensitive(parsed->target, goal.program.target)
-				&& parsed->days_of_week == goal.program.days_of_week
-				&& parsed->on_hour == goal.program.on_hour && parsed->on_minute == goal.program.on_minute
-				&& parsed->off_hour == goal.program.off_hour && parsed->off_minute == goal.program.off_minute)
+				parsed.has_value() && Scheduling::IsSameProgram(parsed.value(), goal.program))
 			{
-				FinishGoal(sink, device_id, true);
+				sink.IssueCommand(0x00);
+				m_Phase = Phase::ReturnHome;
 				return;
 			}
 		}
@@ -445,9 +512,15 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_Phase = Phase::VerifyGone;
 	}
 
-	void ScheduleWriter::StepVerifyGone(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id)
+	void ScheduleWriter::StepVerifyGone(const PageModel& page, ICommandSink& sink)
 	{
-		// Complete once the target program is no longer present in the parsed list.
+		// Complete once the target program is no longer present in the parsed list. A list that is
+		// still arriving is missing rows for a different reason, so wait for the whole page.
+		if (!page.IsComplete())
+		{
+			sink.IssueCommand(0x00);
+			return;
+		}
 		for (const auto& [ordinal, text] : page.ScheduleRows())
 		{
 			if (const auto parsed = IAQ::ParseScheduleRow(text); parsed.has_value() && MatchesProgram(parsed.value()))
@@ -456,7 +529,8 @@ namespace AqualinkAutomate::Devices::IAQ
 				return;
 			}
 		}
-		FinishGoal(sink, device_id, true);
+		sink.IssueCommand(0x00);
+		m_Phase = Phase::ReturnHome;
 	}
 
 	void ScheduleWriter::ProcessStep(const PageModel& page, const Utility::ScreenDataPage& status_page,
@@ -488,6 +562,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		switch (m_Phase)
 		{
 		case Phase::NavigateToList:  StepNavigateToList(page, sink, goal); return;
+		case Phase::AwaitList:       StepAwaitList(page, sink); return;
 		case Phase::AddProgram:      StepAddProgram(page, sink); return;
 		case Phase::SelectDevice:    StepSelectDevice(page, sink, device_id, goal); return;
 
@@ -500,18 +575,14 @@ namespace AqualinkAutomate::Devices::IAQ
 			return;
 
 		case Phase::SetDay:          StepSetDay(page, sink, goal); return;
-		case Phase::Verify:          StepVerify(page, sink, device_id, goal); return;
+		case Phase::Verify:          StepVerify(page, sink, goal); return;
 		case Phase::SelectRow:       StepSelectRow(page, sink, device_id, goal); return;
 		case Phase::PressEdit:       StepPressEdit(page, sink); return;
 		case Phase::PressDelete:     StepPressDelete(page, sink); return;
 		case Phase::ConfirmDelete:   StepConfirmDelete(sink); return;
-		case Phase::VerifyGone:      StepVerifyGone(page, sink, device_id); return;
+		case Phase::VerifyGone:      StepVerifyGone(page, sink); return;
 
-		case Phase::Done:
-		case Phase::Failed:
-		default:
-			FinishGoal(sink, device_id, m_Phase == Phase::Done);
-			return;
+		case Phase::ReturnHome:      StepReturnHome(page, sink, device_id); return;
 		}
 	}
 

@@ -1,0 +1,1 @@
+**If you turn off a heater through the OneTouch, the heater no longer turns on.** The panel has only one button for on and off. The app always pressed it for "off", also when the heater was already off. A schedule could cause this. The app now reads the state on the panel first, and presses the button only if the state must change.

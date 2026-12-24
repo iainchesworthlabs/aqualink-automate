@@ -390,6 +390,103 @@ BOOST_AUTO_TEST_CASE(Edit_ChangeProgram_StepsOnlyChangedField_AndCompletes)
 	BOOST_CHECK(dev->EditControllerProgram(existing, desired) == Capabilities::ActuationResult::Accepted);
 }
 
+//--- wrong-program guard ----------------------------------------------------
+
+namespace
+{
+	// More than the goal's patience for a page that never shows the requested program.
+	constexpr int GIVE_UP_FRAMES = 20;
+}
+
+BOOST_AUTO_TEST_CASE(Delete_PanelShowsAnotherProgram_PressesNothing_AndGivesUp)
+{
+	auto dev = MakeDevice(/*emulated*/ true);
+	DriveToNormalOperation(*dev);
+	KeyRecorder rec;
+
+	// Asked for the 6 PM program; the panel opens on the equipment's 11 AM one.
+	BOOST_REQUIRE(dev->DeleteControllerProgram(ProgramSpec("Filter Pump", 18, 0, 20, 0, 0x7f)) == Capabilities::ActuationResult::Accepted);
+
+	RenderPage(*dev, ProgramListPage("Filter Pump     ", 2), 2);
+	dev->DeliverStatusFrameForTest();
+	dev->DeliverStatusFrameForTest();
+
+	auto page = DetailPage("  Filter Pump   ", "ON      11:00 AM", "OFF      2:00 PM", "All Days        ");
+	page[1].second = "   Pgm 1 of 2   ";
+	RenderPage(*dev, page, /*highlight*/ 10);
+	for (int i = 0; i < GIVE_UP_FRAMES; ++i) { dev->DeliverStatusFrameForTest(); }
+
+	// Only the list pick was pressed, and the keypad is free again.
+	BOOST_REQUIRE_EQUAL(rec.keys.size(), 1u);
+	BOOST_CHECK(dev->DeleteControllerProgram(ProgramSpec("Filter Pump", 11, 0, 14, 0, 0x7f)) == Capabilities::ActuationResult::Accepted);
+}
+
+BOOST_AUTO_TEST_CASE(Edit_PanelShowsAnotherProgram_PressesNothing_AndGivesUp)
+{
+	auto dev = MakeDevice(/*emulated*/ true);
+	DriveToNormalOperation(*dev);
+	KeyRecorder rec;
+
+	BOOST_REQUIRE(dev->EditControllerProgram(ProgramSpec("Filter Pump", 18, 0, 20, 0, 0x7f), ProgramSpec("Filter Pump", 18, 0, 21, 0, 0x7f)) == Capabilities::ActuationResult::Accepted);
+
+	RenderPage(*dev, ProgramListPage("Filter Pump     ", 2), 2);
+	dev->DeliverStatusFrameForTest();
+	dev->DeliverStatusFrameForTest();
+	RenderPage(*dev, DetailPage("  Filter Pump   ", "ON      11:00 AM", "OFF      2:00 PM", "All Days        "), /*highlight*/ 11);
+	for (int i = 0; i < GIVE_UP_FRAMES; ++i) { dev->DeliverStatusFrameForTest(); }
+
+	BOOST_CHECK_EQUAL(rec.keys.size(), 1u);
+}
+
+BOOST_AUTO_TEST_CASE(Create_WrongEquipmentOpened_PressesNothing_AndGivesUp)
+{
+	auto dev = MakeDevice(/*emulated*/ true);
+	DriveToNormalOperation(*dev);
+	KeyRecorder rec;
+
+	// List rows are found by prefix, so "Spa" can pick "Spa Heat"; the detail page title catches it.
+	BOOST_REQUIRE(dev->CreateControllerProgram(ProgramSpec("Spa", 11, 0, 14, 0, 0x7f)) == Capabilities::ActuationResult::Accepted);
+
+	RenderPage(*dev, ProgramListPage("Spa Heat        ", 2), 2);
+	dev->DeliverStatusFrameForTest();
+	dev->DeliverStatusFrameForTest();
+	RenderPage(*dev, EmptyDetailPage("    Spa Heat    "), /*highlight*/ 9);
+	for (int i = 0; i < GIVE_UP_FRAMES; ++i) { dev->DeliverStatusFrameForTest(); }
+
+	BOOST_CHECK_EQUAL(rec.keys.size(), 1u);
+}
+
+BOOST_AUTO_TEST_CASE(Delete_OneOfSeveral_CompletesWhenAnotherProgramRemains)
+{
+	auto dev = MakeDevice(/*emulated*/ true);
+	DriveToNormalOperation(*dev);
+	KeyRecorder rec;
+
+	const auto target = ProgramSpec("Filter Pump", 11, 0, 14, 0, 0x7f);
+	BOOST_REQUIRE(dev->DeleteControllerProgram(target) == Capabilities::ActuationResult::Accepted);
+
+	RenderPage(*dev, ProgramListPage("Filter Pump     ", 2), 2);
+	dev->DeliverStatusFrameForTest();
+	dev->DeliverStatusFrameForTest();
+
+	auto before = DetailPage("  Filter Pump   ", "ON      11:00 AM", "OFF      2:00 PM", "All Days        ");
+	before[1].second = "   Pgm 1 of 2   ";
+	RenderPage(*dev, before, /*highlight*/ 10);
+	dev->DeliverStatusFrameForTest();   // Select on Delete
+
+	RenderPage(*dev, DetailPage("  Filter Pump   ", "ON       6:00 PM", "OFF      8:00 PM", "All Days        "), 10);
+	dev->DeliverStatusFrameForTest();   // VerifyGone: the other program is showing -> Done
+
+	BOOST_CHECK_EQUAL(rec.keys.size(), 2u);
+	BOOST_CHECK(dev->DeleteControllerProgram(target) == Capabilities::ActuationResult::Accepted);
+}
+
+BOOST_AUTO_TEST_CASE(Edit_DifferentTarget_IsInvalidValue)
+{
+	auto dev = MakeDevice(/*emulated*/ true);
+	BOOST_CHECK(dev->EditControllerProgram(ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), ProgramSpec("Spa Heat", 11, 0, 14, 0, 0x7f)) == Capabilities::ActuationResult::InvalidValue);
+}
+
 //--- day-wheel stepping -----------------------------------------------------
 
 BOOST_AUTO_TEST_CASE(Create_StepsDayWheel_ToWeekdays)

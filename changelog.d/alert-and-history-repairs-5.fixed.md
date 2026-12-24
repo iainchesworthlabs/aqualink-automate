@@ -1,0 +1,1 @@
+**The log now shows when a webhook rejects an alert.** The app ignored all responses other than 2xx. It also decoded the percent-encoded characters in the webhook URL, and now sends them without a change.

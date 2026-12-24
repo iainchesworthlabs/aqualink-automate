@@ -16,6 +16,7 @@
 #include "options/options_option_type.h"
 #include "options/validators/jandy_device_id_validator.h"
 #include "options/validators/jandy_emulated_device_type_validator.h"
+#include "options/validators/jandy_light_relay_validator.h"
 
 using namespace AqualinkAutomate::Options;
 
@@ -39,18 +40,20 @@ namespace AqualinkAutomate::Jandy::Options
 		JandyEmulatedDeviceCollection emulated_devices{};
 		std::string navigation_password{};  // 4-digit password for menu navigation
 		std::uint32_t chlorinator_setpoint_refresh_interval{ 300 };  // seconds between Set-AquaPure menu re-scrapes of the configured chlorinator % (0 = disabled)
+		std::vector<Devices::JandyLightRelay> light_relays{};  // which aux relay switches each colour-light controller
 	};
 
 	class OptionsProcessor
 	{
 	private:
 		AppOptionPtr OPTION_DISABLEEMULATION{ make_appoption("jandy-disable-emulation", "Disable Jandy controller emulation", boost::program_options::bool_switch()->default_value(false)) };
-		AppOptionPtr OPTION_DISABLEPRESENCEGATING{ make_appoption("jandy-disable-presence-gating", "Disable RSSA presence-gating (do not auto-suppress an emulated Serial Adapter when a real one is suspected on the bus)", boost::program_options::bool_switch()->default_value(false)) };
-		AppOptionPtr OPTION_AUTOSTARTUP{ make_appoption("jandy-auto-startup", "Auto-detect the controller type/revision from the bus and choose what to emulate + how to source data (overrides --jandy-device-type)", boost::program_options::bool_switch()->default_value(false)) };
-		AppOptionPtr OPTION_EMULATEDDEVICETYPE{ make_appoption("jandy-device-type", "Space-separated Jandy emulation types (e.g. iaq onetouch)", boost::program_options::value<std::vector<Devices::JandyEmulatedDeviceTypes>>()->multitoken()) };
-		AppOptionPtr OPTION_EMULATEDDEVICEID{ make_appoption("jandy-device-id", "Space-separated hex device IDs (e.g. 0xa1 0x41)", boost::program_options::value<std::vector<Devices::JandyDeviceId>>()->multitoken()) };
-		AppOptionPtr OPTION_NAVPASSWORD{ make_appoption("jandy-nav-password", "4-digit password for navigating Jandy password-protected menus", boost::program_options::value<std::string>()->default_value("")) };
-		AppOptionPtr OPTION_CHLORINATORSETPOINTREFRESH{ make_appoption("chlorinator-setpoint-refresh-interval", "Seconds between Set-AquaPure menu re-scrapes of the configured chlorinator Pool/Spa % (0 disables; requires active OneTouch/iAQ emulation)", boost::program_options::value<std::uint32_t>()->default_value(300)) };
+		AppOptionPtr OPTION_DISABLEPRESENCEGATING{ make_appoption("jandy-disable-presence-gating", "Disable RSSA presence-gating. The app then does not stop its emulated Serial Adapter when there can be a real one on the bus", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_AUTOSTARTUP{ make_appoption("jandy-auto-startup", "Detect the controller type and revision from the bus, then select what to emulate and where to get data (overrides --jandy-device-type)", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_EMULATEDDEVICETYPE{ make_appoption("jandy-device-type", "Jandy emulation types, with a space between them (example: iaq onetouch)", boost::program_options::value<std::vector<Devices::JandyEmulatedDeviceTypes>>()->multitoken()) };
+		AppOptionPtr OPTION_EMULATEDDEVICEID{ make_appoption("jandy-device-id", "Hex device IDs, with a space between them (example: 0xa1 0x41)", boost::program_options::value<std::vector<Devices::JandyDeviceId>>()->multitoken()) };
+		AppOptionPtr OPTION_NAVPASSWORD{ make_appoption("jandy-nav-password", "4-digit password for the Jandy menus that have password protection", boost::program_options::value<std::string>()->default_value("")) };
+		AppOptionPtr OPTION_CHLORINATORSETPOINTREFRESH{ make_appoption("chlorinator-setpoint-refresh-interval", "Seconds between the times when the app reads the chlorinator Pool/Spa % again from the Set AquaPure menu (0 disables). OneTouch or iAQ emulation must be active", boost::program_options::value<std::uint32_t>()->default_value(300)) };
+		AppOptionPtr OPTION_LIGHTRELAYS{ make_appoption("jandy-light-aux-map", "Pairs of a colour-light controller and its aux relay, with a space between them (example: 0xf0=Aux3 0xf1=AuxB1). The app can then switch the lights", boost::program_options::value<std::vector<Devices::JandyLightRelay>>()->multitoken()) };
 
 		const std::vector<AppOptionPtr> JandyOptionsCollection
 		{
@@ -60,7 +63,8 @@ namespace AqualinkAutomate::Jandy::Options
 			OPTION_EMULATEDDEVICETYPE,
 			OPTION_EMULATEDDEVICEID,
 			OPTION_NAVPASSWORD,
-			OPTION_CHLORINATORSETPOINTREFRESH
+			OPTION_CHLORINATORSETPOINTREFRESH,
+			OPTION_LIGHTRELAYS
 		};
 
 	public:

@@ -21,6 +21,7 @@
 #include "navigation/onetouch_menu_model.h"
 #include "navigation/visit_policies.h"
 #include "scheduling/promotion_constraints.h"
+#include "utility/case_insensitive_comparision.h"
 #include "utility/jandy_equipment_validator.h"
 #include "utility/jandy_pool_configuration_decoder.h"
 #include "utility/screen_data_page_processor.h"
@@ -278,6 +279,13 @@ namespace AqualinkAutomate::Devices
 
 		LogWarning(Channel::Devices, std::format("OneTouch({}) : Watchdog timeout occurred: state={}, timeout_duration={}s", DeviceId(), magic_enum::enum_name(m_OpState), ONETOUCH_TIMEOUT_DURATION.count()));
 
+		// A command must not take effect at some arbitrary later time when polling resumes.
+		if (m_Navigator)
+		{
+			m_Runner.Cancel(*m_Navigator, DeviceId());
+		}
+		ReportAllCommandsAbandoned("the panel stopped polling the controller");
+
 		if (m_OpState == Scraping)
 		{
 			// Scraping was in progress when the watchdog fired.  Abandon the
@@ -427,8 +435,12 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::Busy;
 		}
 
-		m_Runner.TryStart(std::make_unique<OneTouch::ToggleGoal>(target_label));
-		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued toggle of '{}'", DeviceId(), target_label));
+		const auto want_on = (action == Capabilities::ActuationAction::Toggle)
+			? std::nullopt
+			: std::optional<bool>{ action == Capabilities::ActuationAction::On };
+
+		m_Runner.TryStart(std::make_unique<OneTouch::ToggleGoal>(target_label, want_on));
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued {} of '{}'", DeviceId(), magic_enum::enum_name(action), target_label));
 		return Capabilities::ActuationResult::Accepted;
 	}
 
@@ -454,6 +466,9 @@ namespace AqualinkAutomate::Devices
 		{
 			return (s.value() == Kernel::AuxillaryStatuses::On);
 		}
+
+		// A heater ends here on purpose. Its recorded state changes only when the panel happens to
+		// show the right page, so ToggleGoal reads the row itself before it presses anything.
 		return std::nullopt;
 	}
 
@@ -470,7 +485,16 @@ namespace AqualinkAutomate::Devices
 		// shared Navigator. The goal drives it and emits at most one key, which we translate into the
 		// wire KeyCommands (actually sent on the next Status message by ProcessControllerUpdates).
 		OneTouch::KeypadContext ctx{ DeviceId(), DisplayedPage(), m_HighlightedLine, *m_Navigator };
-		m_Runner.Service(ctx);
+		const auto finished = m_Runner.Service(ctx);
+		if (OneTouch::GoalStatus::Done == finished)
+		{
+			ReportCommandSent();
+		}
+		else if (OneTouch::GoalStatus::Failed == finished)
+		{
+			ReportCommandAbandoned("the controller could not complete the menu steps");
+		}
+
 		if (ctx.emitted_key.has_value())
 		{
 			m_KeyCommand_ToSend = ConvertNavKeyCommand(ctx.emitted_key.value());
@@ -490,6 +514,14 @@ namespace AqualinkAutomate::Devices
 		if (!IsEmulationActive())
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): Not actively emulating - cannot {}", DeviceId(), what));
+			return Capabilities::ActuationResult::NotSupported;
+		}
+
+		// Key commands only ride the ACK to a master Status poll. When the master is not polling this
+		// address a goal would never be serviced, so refuse it and let the dispatcher fall back.
+		if (!IsRunning())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): master is not polling this address - cannot {}", DeviceId(), what));
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
@@ -706,7 +738,7 @@ namespace AqualinkAutomate::Devices
 	// captures/onetouch_program.cap; see docs/onetouch_schedule_protocol.md.
 	//=========================================================================
 
-	Capabilities::ActuationResult OneTouchDevice::QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& program, std::string desc)
+	Capabilities::ActuationResult OneTouchDevice::QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& program, std::string desc)
 	{
 		// Passive/suppressed or in a dead-end fault state: refuse honestly (a queued goal would be
 		// stranded) so the dispatcher can fall back to another writer.
@@ -723,7 +755,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued {}", DeviceId(), desc));
-		m_Runner.TryStart(std::make_unique<OneTouch::ScheduleWriteGoal>(op, program, std::move(desc)));
+		m_Runner.TryStart(std::make_unique<OneTouch::ScheduleWriteGoal>(op, existing, program, std::move(desc)));
 		return Capabilities::ActuationResult::Accepted;
 	}
 
@@ -744,7 +776,7 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
-		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Create, program, std::format("create controller program '{}'", program.target));
+		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Create, program, program, std::format("create controller program '{}'", program.target));
 	}
 
 	Capabilities::ActuationResult OneTouchDevice::DeleteControllerProgram(const Scheduling::ControllerSchedule& program)
@@ -761,7 +793,7 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
-		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Delete, program, std::format("delete controller program '{}'", program.target));
+		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Delete, program, program, std::format("delete controller program '{}'", program.target));
 	}
 
 	Capabilities::ActuationResult OneTouchDevice::EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired)
@@ -784,8 +816,14 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
-		// The field phases + Verify use the desired program; it locates the same equipment by target.
-		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Edit, desired, std::format("edit controller program '{}'", existing.target));
+		// The panel's Change Program editor has no equipment field, so an edit cannot move a program.
+		if (!Utility::EqualsCaseInsensitive(existing.target, desired.target))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): EditControllerProgram rejected -- cannot move a program from '{}' to '{}'", DeviceId(), existing.target, desired.target));
+			return Capabilities::ActuationResult::InvalidValue;
+		}
+
+		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Edit, existing, desired, std::format("edit controller program '{}'", existing.target));
 	}
 
 

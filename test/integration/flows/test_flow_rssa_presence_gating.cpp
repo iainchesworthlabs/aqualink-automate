@@ -432,8 +432,9 @@ namespace
 
 	constexpr uint8_t RSSA_SCS_OPTIONS = 0x01;
 	constexpr uint8_t CMD_TYPE_QUERY = 0x05;
-	constexpr uint8_t PUMP_CMD_CLEANR = 0x10;
-	constexpr uint8_t PUMP_CMD_SPILLOVER = 0x0F;
+	constexpr uint8_t PUMP_DEVICE_CLEANR = 0x10;
+	constexpr uint8_t PUMP_DEVICE_SPILLOVER = 0x0F;
+	constexpr uint8_t RSSA_SCS_SALT = 0x10;        // Same value as the cleaner's device id
 	constexpr uint8_t AUX1_RAW_DEVICE_ID = 0x15;   // Aux_1 (0x01) + SERIALADAPTER_AUX_ID_OFFSET
 	constexpr uint8_t AUX3_RAW_DEVICE_ID = 0x17;   // Aux_3 (0x03) + SERIALADAPTER_AUX_ID_OFFSET
 
@@ -456,8 +457,11 @@ BOOST_AUTO_TEST_CASE(Options_CleanerAndSpillover_RewriteBothAuxPolls)
 	for (int i = 0; i < FULL_ROTATION_SWEEP_POLLS; ++i) { ReplaySerialAdapterStatus(); }
 
 	// Both rewrites fire...
-	BOOST_CHECK(WireContains(Wire(), ExpectedAckWireBytes(PUMP_CMD_CLEANR, CMD_TYPE_QUERY)));
-	BOOST_CHECK(WireContains(Wire(), ExpectedAckWireBytes(PUMP_CMD_SPILLOVER, CMD_TYPE_QUERY)));
+	BOOST_CHECK(WireContains(Wire(), ExpectedAckWireBytes(0x00, PUMP_DEVICE_CLEANR)));
+	BOOST_CHECK(WireContains(Wire(), ExpectedAckWireBytes(0x00, PUMP_DEVICE_SPILLOVER)));
+
+	// ...by device id. {0x10, 0x05} would read the salt level instead of the cleaner.
+	BOOST_CHECK(!WireContains(Wire(), ExpectedAckWireBytes(RSSA_SCS_SALT, CMD_TYPE_QUERY)));
 
 	// ...and neither relay is ever asked about by raw device id again.
 	BOOST_CHECK(!WireContains(Wire(), ExpectedAckWireBytes(0x00, AUX1_RAW_DEVICE_ID)));
@@ -476,10 +480,10 @@ BOOST_AUTO_TEST_CASE(Options_SpilloverOnly_RewritesAux3AndLeavesAux1Alone)
 	ClearWire();
 	for (int i = 0; i < FULL_ROTATION_SWEEP_POLLS; ++i) { ReplaySerialAdapterStatus(); }
 
-	BOOST_CHECK(WireContains(Wire(), ExpectedAckWireBytes(PUMP_CMD_SPILLOVER, CMD_TYPE_QUERY)));
+	BOOST_CHECK(WireContains(Wire(), ExpectedAckWireBytes(0x00, PUMP_DEVICE_SPILLOVER)));
 	BOOST_CHECK(!WireContains(Wire(), ExpectedAckWireBytes(0x00, AUX3_RAW_DEVICE_ID)));
 
-	BOOST_CHECK(!WireContains(Wire(), ExpectedAckWireBytes(PUMP_CMD_CLEANR, CMD_TYPE_QUERY)));
+	BOOST_CHECK(!WireContains(Wire(), ExpectedAckWireBytes(0x00, PUMP_DEVICE_CLEANR)));
 	BOOST_CHECK(WireContains(Wire(), ExpectedAckWireBytes(0x00, AUX1_RAW_DEVICE_ID)));
 }
 
@@ -495,8 +499,8 @@ BOOST_AUTO_TEST_CASE(Options_NoOptionBitsSet_LeavesBothAuxPollsRaw)
 	BOOST_CHECK(WireContains(Wire(), ExpectedAckWireBytes(0x00, AUX1_RAW_DEVICE_ID)));
 	BOOST_CHECK(WireContains(Wire(), ExpectedAckWireBytes(0x00, AUX3_RAW_DEVICE_ID)));
 
-	BOOST_CHECK(!WireContains(Wire(), ExpectedAckWireBytes(PUMP_CMD_CLEANR, CMD_TYPE_QUERY)));
-	BOOST_CHECK(!WireContains(Wire(), ExpectedAckWireBytes(PUMP_CMD_SPILLOVER, CMD_TYPE_QUERY)));
+	BOOST_CHECK(!WireContains(Wire(), ExpectedAckWireBytes(0x00, PUMP_DEVICE_CLEANR)));
+	BOOST_CHECK(!WireContains(Wire(), ExpectedAckWireBytes(0x00, PUMP_DEVICE_SPILLOVER)));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

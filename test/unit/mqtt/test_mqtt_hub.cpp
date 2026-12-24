@@ -398,7 +398,7 @@ BOOST_AUTO_TEST_CASE(Test_Poll_WhenNotRunning_NoCrash)
 	auto settings = MakeHubTestSettings();
 	Mqtt::MqttHub hub(ioc, settings);
 
-	BOOST_CHECK_NO_THROW(hub.Poll());
+	BOOST_CHECK_NO_THROW(hub.PublishWhatIsDue());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -797,6 +797,59 @@ BOOST_AUTO_TEST_CASE(Test_HandleMessage_DuringReconcileWindow_CollectsRetainedTo
 BOOST_AUTO_TEST_SUITE_END()
 
 //=============================================================================
+// MqttHub chemistry tests
+//
+// The DataHub holds 0 until a chemistry sensor reports, so a value of 0 means "no
+// reading" and must be published as null: Home Assistant would otherwise record a pH
+// of 0. The per-reading objects stay present so templates never see a missing key.
+//=============================================================================
+
+BOOST_AUTO_TEST_SUITE(TestSuite_MqttHub_Chemistry)
+
+BOOST_AUTO_TEST_CASE(Test_Chemistry_NoReadings_PublishedAsNull)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeHubTestSettings();
+	Mqtt::MqttHub hub(ioc, settings);
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	hub.ConnectDataHub(data_hub);
+
+	auto& queue = PublishAllAndGetQueue(hub);
+	auto chemistry = FindPayloadContaining(queue, "/pool/chemistry");
+	BOOST_REQUIRE_MESSAGE(chemistry.has_value(), "pool/chemistry was not published");
+
+	BOOST_CHECK(chemistry->at("orp").at("value_mv").is_null());
+	BOOST_CHECK(chemistry->at("ph").at("value").is_null());
+	BOOST_CHECK(chemistry->at("salt").at("value_ppm").is_null());
+
+	hub.Stop();
+}
+
+BOOST_AUTO_TEST_CASE(Test_Chemistry_EachReadingIsIndependent)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeHubTestSettings();
+	Mqtt::MqttHub hub(ioc, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	data_hub->ORP(Kernel::ORP(705.0));
+	data_hub->pH(Kernel::pH(7.1f));
+	hub.ConnectDataHub(data_hub);
+
+	auto& queue = PublishAllAndGetQueue(hub);
+	auto chemistry = FindPayloadContaining(queue, "/pool/chemistry");
+	BOOST_REQUIRE_MESSAGE(chemistry.has_value(), "pool/chemistry was not published");
+
+	BOOST_CHECK_EQUAL(chemistry->at("orp").at("value_mv").get<double>(), 705.0);
+	BOOST_CHECK_EQUAL(chemistry->at("ph").at("value").get<double>(), 7.1);
+	BOOST_CHECK(chemistry->at("salt").at("value_ppm").is_null());
+
+	hub.Stop();
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
 // Device-status publishing across every device category (auxillary / heater /
 // pump / chlorinator), the no-label skip path, and owned-topic computation.
 //=============================================================================
@@ -1015,7 +1068,7 @@ BOOST_AUTO_TEST_CASE(Test_Statistics_PublishedFromHubMetrics)
 BOOST_AUTO_TEST_SUITE_END()
 
 //=============================================================================
-// Poll()'s connected-path branches: the periodic status + statistics publishes,
+// PublishWhatIsDue()'s connected-path branches: the periodic status + statistics publishes,
 // the one-shot startup retained-reconcile, and the debounced on-change flush.
 // Each needs the hub started AND the client forced connected (so IsConnected()
 // gates open) with the relevant deadline already elapsed.
@@ -1025,7 +1078,7 @@ BOOST_AUTO_TEST_SUITE(TestSuite_MqttHub_PollPublishing)
 
 namespace
 {
-	// A hub whose periodic publish intervals are zero, so the very first Poll() sees
+	// A hub whose periodic publish intervals are zero, so the very first PublishWhatIsDue() sees
 	// now >= m_PublishSchedule.NextStatusPublish / NextStatsPublish and runs both periodic branches.
 	Options::Mqtt::MqttSettings MakeZeroIntervalSettings()
 	{
@@ -1051,8 +1104,8 @@ BOOST_AUTO_TEST_CASE(Test_Poll_WhenConnected_RunsPeriodicPublishes)
 	Test::MqttClientPacketTest::ForceConnectedState(*hub.GetMqttClient());
 
 	// Zero intervals => the periodic status + statistics deadlines are already due on the
-	// first Poll(), so both periodic branches publish their topics.
-	hub.Poll();
+	// first call, so both periodic branches publish their topics.
+	hub.PublishWhatIsDue();
 
 	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
 	BOOST_CHECK(FindPayloadContaining(queue, "/system/status").has_value());
@@ -1079,26 +1132,26 @@ BOOST_AUTO_TEST_CASE(Test_Poll_RunsStartupReconcileOnceDeadlineElapsed)
 	hub.GetMqttClient()->OnConnected();
 	hub.GetMqttClient()->OnMessageReceived("test/device/ghost", R"({"stale":true})");
 
-	// The reconcile deadline is RETAINED_RECONCILE_GRACE (10s) out, so an immediate Poll() does
+	// The reconcile deadline is RETAINED_RECONCILE_GRACE (10s) out, so an immediate call does
 	// NOT reconcile yet - the collected topic is untouched.
 	{
 		auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
 		auto before = LastEntryForTopicEnding(queue, "/device/ghost");
-		hub.Poll();
+		hub.PublishWhatIsDue();
 		auto after = LastEntryForTopicEnding(queue, "/device/ghost");
 		BOOST_CHECK_MESSAGE(before.has_value() == after.has_value(),
 			"reconcile must not fire before its grace deadline");
 	}
 
-	// Force the deadline into the past via the test seam, then Poll() runs the one-shot reconcile,
+	// Force the deadline into the past via the test seam, then the next call runs the one-shot reconcile,
 	// clearing the un-owned collected topic (empty + retained).
 	Test::MqttHubReconcileTest::SeedSeenRetainedTopics(hub, { std::string("test/device/ghost") });
 	Test::MqttHubReconcileTest::ExpireRetainedReconcileDeadline(hub);
-	hub.Poll();
+	hub.PublishWhatIsDue();
 
 	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
 	auto cleared = LastEntryForTopicEnding(queue, "/device/ghost");
-	BOOST_REQUIRE_MESSAGE(cleared.has_value(), "Poll() should have reconciled the collected topic");
+	BOOST_REQUIRE_MESSAGE(cleared.has_value(), "PublishWhatIsDue() should have reconciled the collected topic");
 	BOOST_CHECK(cleared->first.empty());
 	BOOST_CHECK(cleared->second);
 
@@ -1131,10 +1184,10 @@ BOOST_AUTO_TEST_CASE(Test_DataHubConfigChange_ArmsOnChangePublish_FlushedByPoll)
 	// with a deadline of now + ON_CHANGE_DEBOUNCE.
 	data_hub->AirTemp(Celsius(24.0));
 
-	// Advance the clock past the debounce window, then Poll() flushes the coalesced on-change
+	// Advance the clock past the debounce window, then the next call flushes the coalesced on-change
 	// publish (system + pool + device status).
 	fake_now += std::chrono::milliseconds(300);
-	hub.Poll();
+	hub.PublishWhatIsDue();
 
 	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
 	BOOST_CHECK_MESSAGE(FindPayloadContaining(queue, "/system/status").has_value(),

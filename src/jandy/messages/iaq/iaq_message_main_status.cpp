@@ -1,5 +1,8 @@
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <format>
+#include <optional>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -20,8 +23,37 @@ namespace AqualinkAutomate::Messages
 		constexpr uint8_t SENTINEL_BYTE_FIRST{ 0x0e };
 		constexpr uint8_t SENTINEL_BYTE_SECOND{ 0x0f };
 
-		// Current-format water_current reads 0x0000/0x0001 when the pump is off (no
-		// flow past the sensor) — a "no reading" marker, never a real temperature.
+		// The status values a current-format frame can carry, by the ID that announces each one.
+		// Captures from an RS-8 Combo carry 0x00-0x07 always and 0x08 only while the pump runs;
+		// the IDs after these (0x0e, 0x0f, 0x1a) have not been decoded.
+		enum class MainStatusFields : uint8_t
+		{
+			Pump = 0x00,
+			PoolHeater = 0x01,
+			SpaMode = 0x02,
+			SpaHeater = 0x03,
+			SolarHeater = 0x04,
+			PoolSetpoint = 0x05,
+			SpaSetpoint = 0x06,
+			AirTemp = 0x07,
+			WaterTemp = 0x08,
+			WaterTempAlt = 0x09    // HYPOTHESIS: the spa's own reading in spa mode; no capture yet.
+		};
+
+		constexpr std::size_t FIELD_WIDTH_FLAG{ 1 };
+		constexpr std::size_t FIELD_WIDTH_TEMPERATURE{ 2 };
+
+		constexpr std::size_t FieldWidth(MainStatusFields field)
+		{
+			return (MainStatusFields::PoolSetpoint <= field) ? FIELD_WIDTH_TEMPERATURE : FIELD_WIDTH_FLAG;
+		}
+
+		// No field is known to state the units, so they are inferred. A setpoint above 40
+		// (the Celsius maximum, 104F) or a measured temperature above 60 can only be Fahrenheit.
+		constexpr uint16_t MAX_SETPOINT_CELSIUS{ 40 };
+		constexpr uint16_t MAX_MEASURED_CELSIUS{ 60 };
+
+		// A water temperature of 0x0000/0x0001 means "no reading", never a real temperature.
 		constexpr uint16_t WATER_TEMP_NO_READING_MAX{ 0x0001 };
 
 		// Convert raw MainStatus heater byte to HeaterStatuses enum.
@@ -167,7 +199,7 @@ namespace AqualinkAutomate::Messages
 		const size_t payload_size = payload.size();
 		size_t pos = 0;
 
-		// Byte 0: device count — number of device IDs that follow.
+		// Byte 0: number of IDs that follow.
 		if (pos >= payload_size)
 		{
 			LogDebug(Channel::Messages, "IAQMessage_MainStatus payload too short for device count.");
@@ -177,13 +209,19 @@ namespace AqualinkAutomate::Messages
 		const uint8_t device_count = payload[pos++];
 
 		// Read exactly device_count device IDs.
-		// NOTE: 0x0e and 0x0f can be valid device IDs on larger panels (e.g. RS-8 Combo),
-		// so we cannot use them as sentinel markers to find the end of the device list.
+		// NOTE: 0x0e and 0x0f are valid IDs (e.g. RS-8 Combo), so they cannot be used as
+		// sentinel markers to find the end of the list.
 		m_DeviceIds.clear();
 
 		if (pos + device_count > payload_size)
 		{
 			LogDebug(Channel::Messages, [device_count]() { return std::format("IAQMessage_MainStatus payload too short for {} device IDs.", device_count); });
+			return false;
+		}
+
+		if (0 == device_count)
+		{
+			LogDebug(Channel::Messages, "IAQMessage_MainStatus announces no status fields.");
 			return false;
 		}
 
@@ -243,18 +281,11 @@ namespace AqualinkAutomate::Messages
 	{
 		const size_t payload_size = payload.size();
 
-		// Read a big-endian uint16 raw value; conversion to Kernel::Temperature is
-		// separate so the current format can sentinel-check the raw value first.
-		auto read_raw_be = [&payload, &pos]()
+		auto read_temp_be = [&payload, &pos](double scale)
 		{
-			uint16_t raw = (static_cast<uint16_t>(payload[pos]) << 8) | static_cast<uint16_t>(payload[pos + 1]);
+			const uint16_t raw = (static_cast<uint16_t>(payload[pos]) << 8) | static_cast<uint16_t>(payload[pos + 1]);
 			pos += 2;
-			return raw;
-		};
-
-		auto read_temp_be = [&read_raw_be](double scale)
-		{
-			return Kernel::Temperature::ConvertToTemperatureInCelsius(read_raw_be() * scale);
+			return Kernel::Temperature::ConvertToTemperatureInCelsius(raw * scale);
 		};
 
 		// Legacy format (smaller panels with sentinel):
@@ -295,63 +326,73 @@ namespace AqualinkAutomate::Messages
 
 	bool IAQMessage_MainStatus::DeserializeCurrentStatus(const std::vector<uint8_t>& payload, std::size_t& pos)
 	{
-		const size_t payload_size = payload.size();
+		// The IDs name the values that follow, in the same order. The controller omits the IDs
+		// of equipment it does not have (and of a water sensor with no flow), so the position of
+		// a value depends on the ID list and must never be assumed.
+		std::optional<uint16_t> pool_setpoint_raw;
+		std::optional<uint16_t> spa_setpoint_raw;
+		std::optional<uint16_t> air_raw;
+		std::optional<uint16_t> water_raw;
 
-		// Read a big-endian uint16 raw value; conversion to Kernel::Temperature is
-		// separate so the current format can sentinel-check the raw value first.
-		auto read_raw_be = [&payload, &pos]()
+		for (const auto id : m_DeviceIds)
 		{
-			uint16_t raw = (static_cast<uint16_t>(payload[pos]) << 8) | static_cast<uint16_t>(payload[pos + 1]);
-			pos += 2;
-			return raw;
-		};
+			const auto field = magic_enum::enum_cast<MainStatusFields>(id);
+			if (!field.has_value())
+			{
+				// The width of an unrecognised value is not known, so nothing after it can be located.
+				LogTrace(Channel::Messages, [id]() { return std::format("IAQMessage_MainStatus: stopping at unrecognised field 0x{:02x}", id); });
+				break;
+			}
 
-		auto read_temp_be = [&read_raw_be](double scale)
-		{
-			return Kernel::Temperature::ConvertToTemperatureInCelsius(read_raw_be() * scale);
-		};
+			const std::size_t width = FieldWidth(field.value());
+			if (pos + width > payload.size())
+			{
+				LogDebug(Channel::Messages, [id]() { return std::format("IAQMessage_MainStatus payload too short for field 0x{:02x}.", id); });
+				return false;
+			}
 
-		// Current format (larger panels, e.g. RS-8 Combo):
-		//   pump(1), unk(1), spa_mode(1), unk(1), flags(1),
-		//   pool_target(2 BE °C), spa_target(2 BE °C), air(2 BE °C), water_current(2 BE °C)
-		if (pos + 5 > payload_size)
-		{
-			LogDebug(Channel::Messages, "IAQMessage_MainStatus payload too short for status flags.");
-			return false;
+			const uint16_t raw = (FIELD_WIDTH_TEMPERATURE == width)
+				? static_cast<uint16_t>((static_cast<uint16_t>(payload[pos]) << 8) | static_cast<uint16_t>(payload[pos + 1]))
+				: static_cast<uint16_t>(payload[pos]);
+			pos += width;
+
+			switch (field.value())
+			{
+			case MainStatusFields::Pump:         m_PumpOn = (0x00 != raw); break;
+			case MainStatusFields::PoolHeater:   m_PoolHeaterStatus = RawToHeaterStatus(static_cast<uint8_t>(raw)); break;
+			case MainStatusFields::SpaMode:      m_SpaMode = (0x00 != raw); break;
+			case MainStatusFields::SpaHeater:    m_SpaHeaterStatus = RawToHeaterStatus(static_cast<uint8_t>(raw)); break;
+			case MainStatusFields::SolarHeater:  m_SolarHeaterStatus = RawToHeaterStatus(static_cast<uint8_t>(raw)); break;
+			case MainStatusFields::PoolSetpoint: pool_setpoint_raw = raw; break;
+			case MainStatusFields::SpaSetpoint:  spa_setpoint_raw = raw; break;
+			case MainStatusFields::AirTemp:      air_raw = raw; break;
+			case MainStatusFields::WaterTemp:    [[fallthrough]];
+			case MainStatusFields::WaterTempAlt: water_raw = raw; break;
+			}
 		}
 
-		m_PumpOn = (payload[pos++] != 0x00);
-		m_PoolHeaterStatus = RawToHeaterStatus(payload[pos++]);
-		m_SpaMode = (payload[pos++] != 0x00);
-		m_SpaHeaterStatus = RawToHeaterStatus(payload[pos++]);
-		m_SolarHeaterStatus = RawToHeaterStatus(payload[pos++]);
+		// Temperatures are whole degrees in the controller's own display units.
+		const bool is_fahrenheit =
+			(MAX_SETPOINT_CELSIUS < std::max(pool_setpoint_raw.value_or(0), spa_setpoint_raw.value_or(0))) ||
+			(MAX_MEASURED_CELSIUS < std::max(air_raw.value_or(0), water_raw.value_or(0)));
 
-		if (pos + 8 > payload_size)
+		auto to_temperature = [is_fahrenheit](uint16_t raw)
 		{
-			LogDebug(Channel::Messages, "IAQMessage_MainStatus payload too short for temperature data.");
-			return false;
-		}
+			return is_fahrenheit
+				? Kernel::Temperature::ConvertToTemperatureInFahrenheit(static_cast<double>(raw))
+				: Kernel::Temperature::ConvertToTemperatureInCelsius(static_cast<double>(raw));
+		};
 
-		m_PoolSetpoint = read_temp_be(1.0);
-		m_SpaSetpoint = read_temp_be(1.0);
-		m_AirTemp = read_temp_be(1.0);
+		m_PoolSetpoint = pool_setpoint_raw.transform(to_temperature);
+		m_SpaSetpoint = spa_setpoint_raw.transform(to_temperature);
+		m_AirTemp = air_raw.transform(to_temperature);
 
-		// water_current is the ACTUAL temperature of whichever body the pump is
-		// circulating (spa in spa mode, else pool). It is only meaningful while
-		// the pump runs; with the pump off the controller reports the sentinel
-		// (see WATER_TEMP_NO_READING_MAX). The targets above must never be
-		// reported as measured temperatures.
-		if (const uint16_t water_current_raw = read_raw_be(); m_PumpOn && (WATER_TEMP_NO_READING_MAX < water_current_raw))
+		// The water value is the ACTUAL temperature of whichever body the pump is
+		// circulating (spa in spa mode, else pool), so it is only meaningful while the
+		// pump runs. The setpoints must never be reported as measured temperatures.
+		if (water_raw.has_value() && m_PumpOn && (WATER_TEMP_NO_READING_MAX < water_raw.value()))
 		{
-			auto water_current = Kernel::Temperature::ConvertToTemperatureInCelsius(static_cast<double>(water_current_raw));
-			if (m_SpaMode)
-			{
-				m_SpaTemp = water_current;
-			}
-			else
-			{
-				m_PoolTemp = water_current;
-			}
+			(m_SpaMode ? m_SpaTemp : m_PoolTemp) = to_temperature(water_raw.value());
 		}
 
 		m_HeaterSetpoint = m_SpaMode ? m_SpaSetpoint : m_PoolSetpoint;

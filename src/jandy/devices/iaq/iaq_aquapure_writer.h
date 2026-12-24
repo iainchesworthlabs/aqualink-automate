@@ -69,6 +69,9 @@ namespace AqualinkAutomate::Devices::IAQ
 
 		bool HasPendingGoal() const { return m_Pending.has_value(); }
 
+		// Abandon the in-flight goal, if any (the master stopped polling this id).
+		void Cancel(ICommandSink& sink, const JandyDeviceType& device_id);
+
 		// Has a goal positively established that this panel's menu does NOT open an AquaPure page?
 		// Until one has, we cannot know without navigating, so the first attempt tries the fast
 		// path; once we DO know, the actuator refuses up-front so the dispatcher falls back to a

@@ -1,0 +1,1 @@
+**With a OneTouch and an AqualinkTouch, one panel no longer replaces the list of controller programs from the other.** A OneTouch shows one program at a time, and its incomplete list replaced the full one.

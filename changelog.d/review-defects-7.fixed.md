@@ -1,0 +1,1 @@
+**A pump or heater that stops no longer shows as on with a OneTouch.** The Equipment Status pages list only equipment that is on, and the app did not notice when a line went away. It now shows the equipment as off after about one minute without its line.

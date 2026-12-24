@@ -11,6 +11,7 @@
 
 #include "interfaces/imessage.h"
 #include "interfaces/iserializable.h"
+#include "messages/pentair_message_constants.h"
 #include "messages/pentair_message_ids.h"
 
 namespace AqualinkAutomate::Pentair::Messages
@@ -28,7 +29,7 @@ namespace AqualinkAutomate::Pentair::Messages
 
 	// Base class for every Pentair RS-485 message.
 	//
-	// A PentairMessage owns the decoded frame header (FROM / DEST / CMD / LEN) and
+	// A PentairMessage owns the decoded frame header (VERSION / DEST / FROM / CMD / LEN) and
 	// delegates payload decode/encode to the concrete subclass via
 	// (De)SerializeContents.  The 16-bit checksum is validated (not retained) by
 	// whichever layer owns verification — the generator on the hot path, or the
@@ -80,6 +81,7 @@ namespace AqualinkAutomate::Pentair::Messages
 		bool FrameChecksumIsValid(std::span<const uint8_t> message_bytes) const;
 
 	protected:
+		uint8_t m_Version{PROTOCOL_VERSION};
 		uint8_t m_From{0};
 		uint8_t m_Destination{0};
 		uint8_t m_RawCommand{0};

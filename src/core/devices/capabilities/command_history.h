@@ -3,9 +3,12 @@
 #include <chrono>
 #include <cstddef>
 #include <deque>
+#include <memory>
 #include <string>
 
 #include <nlohmann/json_fwd.hpp>
+
+namespace AqualinkAutomate::Kernel { class CommandTracker; }
 
 namespace AqualinkAutomate::Devices::Capabilities
 {
@@ -32,21 +35,35 @@ namespace AqualinkAutomate::Devices::Capabilities
 			std::chrono::system_clock::time_point timestamp;
 			std::string description;   // e.g. "toggle 'Pool Light'"
 			std::string outcome;       // CommandResult enumerator name, e.g. "Success"
+			std::string command_id;    // CommandTracker id; empty for a command that was not accepted
 		};
 
 		// Append a command to the history (FIFO eviction once MAX_ENTRIES is exceeded).
 		void RecordCommand(std::string description, std::string outcome);
 
+		// Append an ACCEPTED command that `tracker` follows to its final state.
+		void RecordTrackedCommand(std::string description, std::string outcome, std::shared_ptr<Kernel::CommandTracker> tracker, std::string command_id);
+
 		// JSON array (oldest first) of { ts, age_seconds, description, outcome }, where
 		// ts is Unix epoch seconds and age_seconds is measured against the current time.
+		// A tracked command also carries { command_id, state, detail }, read live from the tracker.
 		nlohmann::json DescribeRecentCommands() const;
 
 	protected:
+		// The controller calls these as its commands leave, or fail to leave, for the wire. Commands
+		// leave in the order they were accepted, so each report is about the oldest unsent one.
+		void ReportCommandSent();
+		void ReportCommandAbandoned(const std::string& reason);
+		void ReportAllCommandsAbandoned(const std::string& reason);
+
 		// Only ever destroyed as part of the owning device, never through this base.
 		~CommandHistory() = default;
 
 	private:
+		const Entry* OldestUnsent() const;
+
 		std::deque<Entry> m_Entries;
+		std::shared_ptr<Kernel::CommandTracker> m_Tracker;
 	};
 
 }

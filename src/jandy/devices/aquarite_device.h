@@ -11,6 +11,7 @@
 
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_types.h"
+#include "devices/capabilities/comms_reporting.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/chlorinator_setpoint_stale_detector.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
@@ -48,7 +49,7 @@ namespace AqualinkAutomate::Devices
 		}
 	};
 
-	class AquariteDevice : public JandyDevice, public Capabilities::Restartable
+	class AquariteDevice : public JandyDevice, public Capabilities::Restartable, public Capabilities::CommsReporting
 	{
 		inline static const std::chrono::seconds AQUARITE_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 		inline static const uint32_t AQUARITE_PERCENT_DEBOUNCE_THRESHOLD{ 10 };

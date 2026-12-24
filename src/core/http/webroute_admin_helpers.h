@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include <boost/url/parse.hpp>
+#include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
 #include "auth/audit_log.h"
@@ -105,6 +106,8 @@ namespace AqualinkAutomate::HTTP
 			{ "id", user.Id },
 			{ "username", user.Username },
 			{ "groups", user.Groups },
+			{ "provider", magic_enum::enum_name(user.External.has_value() ? user.External->Provider : Auth::SubjectProvider::Local) },
+			{ "provider_groups", user.ProviderGroups },
 			{ "direct_entitlements", user.DirectEntitlements.ToStrings() },
 			{ "disabled", user.Disabled },
 			{ "tokver", user.TokenVersion }

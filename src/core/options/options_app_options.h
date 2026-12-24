@@ -21,9 +21,7 @@ namespace AqualinkAutomate::Options::App
 			return AREA_NAME;
 		}
 
-		tagAppSettings()
-		{
-		}
+		tagAppSettings() = default;
 
 		std::string config_file;
 	}
@@ -33,19 +31,21 @@ namespace AqualinkAutomate::Options::App
 	{
 	private:
 		AppOptionPtr OPTION_CONFIG{ make_appoption("config", "c", "Path to configuration file", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_SETTINGSFILE{ make_appoption("settings-file", "File for the settings that the app saves (default: settings.conf in the state directory of the user; empty: do not save settings)", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_DEBUG{ make_appoption("debug", "d", "Enable debug logging") };
-		AppOptionPtr OPTION_HELP{ make_appoption("help", "h", "Displays the help information") };
+		AppOptionPtr OPTION_HELP{ make_appoption("help", "h", "Show the help information") };
 		AppOptionPtr OPTION_TRACE{ make_appoption("trace", "Enable trace logging") };
-		AppOptionPtr OPTION_VERSION{ make_appoption("version", "v", "Displays the version information") };
-		AppOptionPtr OPTION_VERSIONDETAILS{ make_appoption("version-detail", "Displays detailed version information (including git commit)") };
-		AppOptionPtr OPTION_REGISTERLOGSOURCE{ make_appoption("register-log-source", "Register the Windows Event Log source (one-time, requires elevation), then exit. Windows only") };
+		AppOptionPtr OPTION_VERSION{ make_appoption("version", "v", "Show the version information") };
+		AppOptionPtr OPTION_VERSIONDETAILS{ make_appoption("version-detail", "Show detailed version information (includes the git commit)") };
+		AppOptionPtr OPTION_REGISTERLOGSOURCE{ make_appoption("register-log-source", "Register the Windows Event Log source, then exit. Do this one time only. Administrator rights are necessary. Windows only") };
 		AppOptionPtr OPTION_UNREGISTERLOGSOURCE{ make_appoption("unregister-log-source", "Remove the Windows Event Log source registration, then exit. Windows only") };
-		AppOptionPtr OPTION_INSTALLSERVICE{ make_appoption("install-service", "Install the application as an auto-starting Windows service (LocalService) and register its Event Log source, then exit. Any --config and other flags given alongside are baked into the service. Requires elevation. Windows only") };
-		AppOptionPtr OPTION_UNINSTALLSERVICE{ make_appoption("uninstall-service", "Stop and remove the Windows service and its Event Log source, then exit. Requires elevation. Windows only") };
+		AppOptionPtr OPTION_INSTALLSERVICE{ make_appoption("install-service", "Install the app as a Windows service (LocalService) that starts automatically, and register its Event Log source, then exit. The service keeps --config and all other flags that you give with this flag. Administrator rights are necessary. Windows only") };
+		AppOptionPtr OPTION_UNINSTALLSERVICE{ make_appoption("uninstall-service", "Stop and remove the Windows service and its Event Log source, then exit. Administrator rights are necessary. Windows only") };
 
 		const std::vector<AppOptionPtr> AppOptionsCollection
 		{
 			OPTION_CONFIG,
+			OPTION_SETTINGSFILE,
 			OPTION_DEBUG,
 			OPTION_HELP,
 			OPTION_TRACE,

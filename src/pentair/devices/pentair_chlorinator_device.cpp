@@ -36,6 +36,7 @@ namespace AqualinkAutomate::Pentair::Devices
 	PentairChlorinatorDevice::PentairChlorinatorDevice(const std::shared_ptr<PentairDeviceId>& device_id, Kernel::HubLocator& hub_locator) :
 		PentairDevice(device_id),
 		Capabilities::Restartable(CHLORINATOR_TIMEOUT_DURATION),
+		Capabilities::CommsReporting(Capabilities::CommsDeviceKind::Chlorinator, (nullptr != device_id) ? (*device_id)() : static_cast<uint8_t>(0)),
 		m_Address((nullptr != device_id) ? (*device_id)() : static_cast<uint8_t>(0)),
 		m_DataHub(hub_locator.Find<Kernel::DataHub>())
 	{
@@ -67,6 +68,8 @@ namespace AqualinkAutomate::Pentair::Devices
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairChlorinatorDevice::WatchdogTimeoutOccurred", std::source_location::current());
 
 		LogWarning(Channel::Devices, [this] { return std::format("Pentair IntelliChlor (0x{:02x}) watchdog expired", m_Address); });
+
+		ReportCommsLost();
 	}
 
 	void PentairChlorinatorDevice::Slot_Chlorinator_Status(const Messages::PentairChlorinatorMessage_Status& msg)
@@ -88,6 +91,7 @@ namespace AqualinkAutomate::Pentair::Devices
 		PushStatusToDataHub(msg);
 
 		Capabilities::Restartable::Kick();
+		ReportCommsActive();
 	}
 
 	void PentairChlorinatorDevice::EnsureChlorinatorDeviceExists() const
@@ -97,9 +101,7 @@ namespace AqualinkAutomate::Pentair::Devices
 			return;
 		}
 
-		auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-		ptr->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Chlorinator);
-		ptr->AuxillaryTraits.Set(LabelTrait{}, std::string{ CHLORINATOR_LABEL });
+		auto ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Chlorinator, std::string{ CHLORINATOR_LABEL });
 		ptr->AuxillaryTraits.Set(ChlorinatorStatusTrait{}, Kernel::ChlorinatorStatuses::Off);
 
 		m_DataHub->Devices.Add(std::move(ptr));
