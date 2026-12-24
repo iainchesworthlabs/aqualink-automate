@@ -256,6 +256,19 @@ BOOST_FIXTURE_TEST_CASE(Test_KioskService_LockoutAfterMaxFailures, KioskFixture)
 	BOOST_CHECK(ok.Success);
 }
 
+BOOST_FIXTURE_TEST_CASE(Test_KioskService_OldFailuresDoNotAddUpToALockout, KioskFixture)
+{
+	BOOST_REQUIRE(SetPin("2468", "Household").Success);
+
+	for (int i = 0; i < 4; ++i)   // MaxFailures == 3.
+	{
+		BOOST_CHECK(!LoginWithPin("0000").Success);
+		Now += 16min;
+	}
+
+	BOOST_CHECK(LoginWithPin("2468").Success);
+}
+
 BOOST_FIXTURE_TEST_CASE(Test_KioskService_ClearPinDisablesAndRevokesSessions, KioskFixture)
 {
 	BOOST_REQUIRE(SetPin("2468", "Household").Success);

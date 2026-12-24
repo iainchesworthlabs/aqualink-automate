@@ -234,6 +234,27 @@ BOOST_FIXTURE_TEST_CASE(Test_SessionService_LockoutAfterRepeatedFailures, Servic
 	BOOST_CHECK(Login("alice", "correct-horse-battery").Success);
 }
 
+BOOST_FIXTURE_TEST_CASE(Test_SessionService_OldFailuresDoNotAddUpToALockout, ServiceFixture)
+{
+	for (int i = 0; i < 5; ++i)
+	{
+		BOOST_CHECK(!Login("alice", "wrong-password").Success);
+		Now += 16min;
+	}
+
+	BOOST_CHECK(Login("alice", "correct-horse-battery").Success);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_SessionService_SignInRemovesExpiredSessions, ServiceFixture)
+{
+	BOOST_REQUIRE(Login("alice", "correct-horse-battery").Success);
+
+	Now += std::chrono::hours{ 24 * 365 };
+	BOOST_REQUIRE(Login("alice", "correct-horse-battery").Success);
+
+	BOOST_CHECK_EQUAL(Sessions->All().size(), 1u);
+}
+
 //-----------------------------------------------------------------------------
 // SESSION SERVICE — REFRESH / LOGOUT / REVOCATION (D15)
 //-----------------------------------------------------------------------------

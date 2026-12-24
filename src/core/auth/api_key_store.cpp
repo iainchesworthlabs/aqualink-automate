@@ -154,6 +154,17 @@ namespace AqualinkAutomate::Auth
 		Save();
 	}
 
+	bool ApiKeyStore::RemoveBootstrapKey()
+	{
+		if (0 == std::erase_if(m_Keys, [](const auto& key) { return key.Id == BOOTSTRAP_KEY_ID; }))
+		{
+			return false;
+		}
+
+		Save();
+		return true;
+	}
+
 	std::optional<ApiKeyRecord> ApiKeyStore::Authenticate(std::string_view presented_secret, std::int64_t now_unix)
 	{
 		if (presented_secret.empty())

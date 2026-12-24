@@ -362,4 +362,25 @@ BOOST_FIXTURE_TEST_CASE(Test_ApiKeyStore_BootstrapLegacyTokenFoldIn, TempDirFixt
 	BOOST_CHECK_EQUAL(reloaded.All().size(), 1u);
 }
 
+BOOST_FIXTURE_TEST_CASE(Test_ApiKeyStore_BootstrapKeyEndsWithTheOption, TempDirFixture)
+{
+	const auto file = Dir / "api-keys.json";
+	std::string key_id;
+	std::string other_secret;
+
+	{
+		auto store = Auth::ApiKeyStore::Load(file);
+		store.SeedBootstrapKey("my-legacy-operator-token");
+		other_secret = store.Create("home-assistant", Auth::EntitlementSet::Parse({ "equipment.view" }), 0, key_id);
+
+		BOOST_CHECK(store.RemoveBootstrapKey());
+		BOOST_CHECK(!store.RemoveBootstrapKey());  // Nothing left to remove.
+	}
+
+	// The removal is saved, and the keys that an administrator created are untouched.
+	auto reloaded = Auth::ApiKeyStore::Load(file);
+	BOOST_CHECK(!reloaded.Authenticate("my-legacy-operator-token", 42).has_value());
+	BOOST_CHECK(reloaded.Authenticate(other_secret, 42).has_value());
+}
+
 BOOST_AUTO_TEST_SUITE_END()

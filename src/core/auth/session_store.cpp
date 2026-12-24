@@ -82,6 +82,9 @@ namespace AqualinkAutomate::Auth
 
 	std::string SessionStore::Create(std::string user_id, std::int64_t expiry_unix, std::string user_agent, std::string peer_ip, std::int64_t now_unix, std::string& out_session_id, SubjectProvider provider)
 	{
+		// Every sign-in opens a session here, so this is where the expired ones are cleared out.
+		PruneExpired(now_unix);
+
 		const auto secret = GenerateSecret();
 
 		SessionRecord session;
