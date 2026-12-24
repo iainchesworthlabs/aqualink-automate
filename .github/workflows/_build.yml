@@ -353,6 +353,19 @@ jobs:
             --benchmark_out=perf-results/benchmarks.json \
             --benchmark_out_format=json
 
+      # The whole application: CPU time and peak memory while it replays two recorded
+      # sessions, and while the bus is silent.
+      - name: Measure the application (arm64)
+        if: ${{ !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir -p perf-results
+          python3 scripts/perf/measure_app.py \
+            --exe build/config-linux-gcc-arm64/src/aqualink-automate \
+            --out perf-results/application.json
+
       - name: Upload benchmark results (arm64)
         if: ${{ !cancelled() && !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
         continue-on-error: true
