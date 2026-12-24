@@ -538,6 +538,7 @@ BOOST_AUTO_TEST_CASE(Test_DisplayUnitsChanged_RepublishesDiscoveryConfig)
 	const auto before = CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC);
 	BOOST_REQUIRE_GE(before, 1u);   // the device-publish pass already published discovery once
 
+	prefs->Temperature_DisplayUnits = Kernel::TemperatureUnits::Fahrenheit;
 	prefs->DisplayUnitsChangedSignal();
 
 	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), before + 1);
