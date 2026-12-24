@@ -141,6 +141,7 @@ The smoke run gives each benchmark about 1 ms, to prove that it works. The messa
 |------|----------|
 | `benchmarks.json` | Google Benchmark JSON output for every benchmark. |
 | `application.json` | CPU time, peak memory and allocated (anonymous) memory of the application in three scenarios, three samples each. |
+| `comparison.md`, `comparison.json` | Pull requests into `develop` only: the comparison below, and every sample behind it. |
 | `environment.txt` | Commit, runner image, compiler path, kernel and CPU. |
 
 `scripts/perf/measure_app.py` makes the application figures. It runs the real binary for a few seconds per sample: twice as a replay of a recorded session (iAqualink and OneTouch) at ten times bus speed, and once with a serial connection that never sends a byte. The idle figure is mostly the cost of the main loop. To run it on a Linux Release build:
@@ -150,6 +151,23 @@ python3 scripts/perf/measure_app.py --exe build/config-linux-gcc/src/aqualink-au
 ```
 
 Only this row records timings, because it has the same architecture as a Raspberry Pi and, unless `RUNNER_LINUX_ARM` is set, runs on a GitHub-hosted machine. The hosted machine is faster than a Pi, so use the figures to compare builds, not to predict speed on a Pi. The steps are `continue-on-error`: they report and never fail the build.
+
+### Comparison with develop
+
+A push to `develop` saves its arm64 binaries and their libraries as the `perf-baseline-linux-arm64` artifact, kept for 90 days. A pull request into `develop` downloads the newest one, and `scripts/perf/compare_builds.py` runs the old and the new build alternately on the same machine, for five rounds. The table is in the job summary of the **Linux GCC (arm64)** job.
+
+- The table has five benchmarks, and the CPU time and allocated memory of the application in the three scenarios. Lower is better.
+- **Clear change** is filled in only when the change is at least 2% and every sample of one build is above every sample of the other. Treat any other difference as noise.
+- The baseline is the newest `develop` build, which can be older or newer than the commit the pull request started from. The table names both commits.
+- If there is no baseline, the summary says so and the job continues.
+
+To compare two local Linux Release builds, stage each one, then compare the two directories:
+
+```bash
+scripts/perf/stage_build.sh build/config-linux-gcc x64-linux-gcc /tmp/perf/old "$(git rev-parse HEAD)"
+# change the code, build again, and stage into /tmp/perf/new
+python3 scripts/perf/compare_builds.py --base /tmp/perf/old --head /tmp/perf/new --summary comparison.md --json comparison.json
+```
 
 ### Packaging (release path only)
 
