@@ -25,7 +25,7 @@ The product pages (home, Support, Privacy) use the stylesheet `/assets/v1/icl.cs
 
 ## The shared header, footer and palette
 
-`overrides/partials/icl/header.html` and `footer.html` are exact copies from the site kit of icl-site, version **1.1.5**. Do not change them here. When the kit changes, copy the new files and change the version in this paragraph.
+`overrides/partials/icl/header.html` and `footer.html` are exact copies from the site kit of icl-site, version **1.2.1**. Do not change them here. When the kit changes, copy the new files and change the version in this paragraph.
 
 `docs/theme.css` has the colours of the product for light and dark. The company site reads the same file for the product's card. After you change a colour, do the contrast check in a checkout of icl-site: `node site/assets/v1/kit/check-palette.mjs <path to docs/theme.css>`.
 

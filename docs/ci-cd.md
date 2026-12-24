@@ -371,10 +371,9 @@ Do these steps one time. Until the secrets are set, the deploy job gives a warni
 2. Set the OIDC subject claim of this repository to the keys `repo`, `context` and `event_name`:
    `gh api -X PUT repos/iainchesworthlabs/aqualink-automate/actions/oidc/customization/sub -F use_default=false -f 'include_claim_keys[]=repo' -f 'include_claim_keys[]=context' -f 'include_claim_keys[]=event_name'`
 3. Set the repository secrets `DOCS_ROLE_ARN`, `DOCS_PREVIEW_ROLE_ARN`, `DOCS_BUCKET` and `DOCS_DISTRIBUTION_ID` from the outputs of the icl-site stack.
-4. Make sure that the secrets `RELEASE_BOT_APP_ID` and `RELEASE_BOT_PRIVATE_KEY` are available to this repository.
-5. Add a ruleset that lets only the release bot create or move the branch `site`.
-6. Create the branch `site` from `develop` to publish immediately. As an alternative, the next release creates it.
-7. Run `site-deploy` in icl-site again, so that the tile on the company site links to the new pages.
+4. Create the branch `site` from `develop` to publish immediately. As an alternative, the next release creates it. The secrets `RELEASE_BOT_APP_ID` and `RELEASE_BOT_PRIVATE_KEY`, which the workflows use to move the branch, come from the organisation.
+5. Add the ruleset `site-publish-only`, the same as in the other product repositories: only the release bot can create, move or delete the branch `site`. Do this after step 4, because the ruleset prevents it.
+6. Run `site-deploy` in icl-site again, so that the tile on the company site links to the new pages.
 
 ## Home Assistant add-on validation (homeassistant-addon.yml)
 
