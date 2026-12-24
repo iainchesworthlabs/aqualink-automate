@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <boost/asio/any_io_executor.hpp>
 
@@ -15,6 +16,7 @@
 #include "auth/group_store.h"
 #include "auth/jwt_codec.h"
 #include "auth/password_hasher.h"
+#include "auth/proxy_identity.h"
 #include "auth/session_store.h"
 #include "auth/user_store.h"
 #include "utility/offload_pool.h"
@@ -50,6 +52,11 @@ namespace AqualinkAutomate::Auth
 		struct Config
 		{
 			std::chrono::seconds RefreshTtl{ std::chrono::hours{ 24 * 14 } };
+
+			// Sessions opened through an identity provider end sooner: disabling a
+			// user at the provider does not reach a session already open here.
+			std::chrono::seconds ExternalSessionTtl{ std::chrono::hours{ 24 } };
+
 			unsigned MaxFailuresPerAccount{ 5 };
 			std::chrono::seconds AccountLockout{ std::chrono::minutes{ 15 } };
 			PasswordHasher::Params HashParams{};   // Tests: PasswordHasher::TestParams().
@@ -93,6 +100,17 @@ namespace AqualinkAutomate::Auth
 		// to `executor` (the kernel io_context in production).
 		void Login(std::string username, std::string password, std::string peer_ip, std::string user_agent, boost::asio::any_io_executor executor, LoginCompletion completion);
 
+		// Enable sign-in through an identity provider.  Sessions of a provider that
+		// is not enabled can neither be opened nor refreshed, so turning one off
+		// ends its sessions.
+		void EnableProvider(SubjectProvider provider);
+
+		// Open a session for a user the provider has ALREADY authenticated, creating
+		// the account on first sign-in and replacing its provider groups.  A
+		// username held by another account gets a suffix; accounts are never linked
+		// by name.
+		LoginResult LoginExternal(const ExternalProfile& profile, std::string peer_ip, std::string user_agent);
+
 		RefreshResult Refresh(const std::string& refresh_token, std::string_view peer_ip);
 
 		// Kiosk sessions live in the same SessionStore but have no user record, so
@@ -117,6 +135,8 @@ namespace AqualinkAutomate::Auth
 	private:
 		std::optional<std::string> MintForRotation(const SessionStore::RotateResult& rotation) const;
 
+		std::optional<UserRecord> FindOrCreateExternal(const ExternalProfile& profile, std::string& error);
+
 		void FinishLogin(bool verified, const UserRecord& user, const std::string& peer_ip, std::string user_agent, const LoginCompletion& completion);
 
 		void RecordFailure(const std::string& username_key);
@@ -133,6 +153,7 @@ namespace AqualinkAutomate::Auth
 		AuditLog& m_Audit;
 		Config m_Config;
 		AccessTokenMinter m_KioskMinter{};
+		std::unordered_set<SubjectProvider> m_EnabledProviders{ SubjectProvider::Local };
 
 		std::string m_DecoyHash;   // Timing-equalising hash for unknown users.
 

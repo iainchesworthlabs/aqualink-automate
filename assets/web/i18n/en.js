@@ -794,6 +794,8 @@
         'auth.remember_me': 'Remember me on this device',
         'auth.sign_in': 'Sign in',
         'auth.signing_in': 'Signing in…',
+        'auth.or': 'or',
+        'auth.sign_in_sso': 'Sign in with single sign-on',
         'auth.or_use_pin': 'or use a PIN',
         'auth.kiosk_pin': 'Kiosk PIN',
         'auth.enter_pin': 'Enter PIN',
@@ -811,6 +813,7 @@
         'auth.error_rate_limited_later': 'Too many attempts. Please try again later.',
         'auth.error_bad_credentials': 'Incorrect username or password.',
         'auth.error_bad_pin': 'Incorrect PIN.',
+        'auth.error_sso_refused': 'Your account is disabled or could not be set up. Contact an administrator.',
         'auth.error_network': 'Network error — please try again.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -867,6 +870,8 @@
         'admin.new_user': 'New user',
         'admin.username': 'Username',
         'admin.password': 'Password',
+        'admin.single_sign_on': 'Single sign-on',
+        'admin.provider_group_title': 'Given by the sign-in provider',
         'admin.password_min': 'Password (min {min})',
         'admin.confirm_password': 'Confirm password',
         'admin.direct_entitlements': 'Direct entitlements',

@@ -69,6 +69,7 @@ namespace AqualinkAutomate::HTTP::Routing
 		SubjectResolver subject_resolver{};
 		Auth::Subject current_subject{ Auth::Subject::Anonymous() };
 		std::string current_peer_ip{};
+		bool current_peer_is_trusted_proxy{ false };
 		WebSocketRevalidator current_ws_revalidator{};
 
 		Auth::Subject ResolveSubject(const HTTP::Request& req, bool is_websocket_upgrade)
@@ -568,6 +569,7 @@ namespace AqualinkAutomate::HTTP::Routing
 		auth_rate_limiter.Reset();
 		subject_resolver = SubjectResolver{};
 		current_subject = Auth::Subject::Anonymous();
+		current_peer_is_trusted_proxy = false;
 	}
 
 	void SetSubjectResolver(SubjectResolver resolver)
@@ -621,6 +623,11 @@ namespace AqualinkAutomate::HTTP::Routing
 	std::string_view CurrentPeerIp()
 	{
 		return current_peer_ip;
+	}
+
+	bool CurrentPeerIsTrustedProxy()
+	{
+		return current_peer_is_trusted_proxy;
 	}
 
 	WebSocketRevalidator CurrentWebSocketRevalidator()
@@ -705,6 +712,9 @@ namespace AqualinkAutomate::HTTP::Routing
 		const std::string effective_ip = EffectiveClientIp(req, raw_peer_ip);
 		const std::string_view peer_ip{ effective_ip };
 		current_peer_ip = effective_ip;
+
+		const auto peer_address = ParseClientAddress(raw_peer_ip);
+		current_peer_is_trusted_proxy = peer_address.has_value() && IsTrustedProxy(*peer_address);
 
 		try
 		{

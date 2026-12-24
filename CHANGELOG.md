@@ -10,6 +10,10 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ## [Unreleased]
 
+### Added
+
+- **Sign-in through a reverse proxy.** With `--auth-provider-proxy`, the web UI signs users in from the headers of a trusted proxy such as Authelia or authentik. The proxy's address (`--auth-proxy-trusted-cidr`) must be listed, and provider groups grant only what `--auth-proxy-group-map` maps them to. `X-Forwarded-For` is now honoured from the listed addresses, for rate limits and the audit trail. Off by default. See [docs/configuration.md](docs/configuration.md#authentication-and-identity-options) and [docs/SECURITY.md](docs/SECURITY.md#sign-in-through-a-reverse-proxy).
+
 ### Fixed
 
 - **A kiosk signed in with the PIN stays signed in.** The session could not be refreshed, so the kiosk dropped back to the Guest scope when its first access token expired (15 minutes by default, `--jwt-access-ttl`). Changing or disabling the PIN still ends kiosk sessions immediately. See [docs/SECURITY.md](docs/SECURITY.md).

@@ -786,6 +786,8 @@
         'auth.remember_me': 'تذكّرني على هذا الجهاز',
         'auth.sign_in': 'تسجيل الدخول',
         'auth.signing_in': 'جارٍ تسجيل الدخول…',
+        'auth.or': 'أو',
+        'auth.sign_in_sso': 'تسجيل الدخول الموحّد',
         'auth.or_use_pin': 'أو استخدم رمز PIN',
         'auth.kiosk_pin': 'رمز PIN للكشك',
         'auth.enter_pin': 'أدخل رمز PIN',
@@ -803,6 +805,7 @@
         'auth.error_rate_limited_later': 'محاولات كثيرة جدًا. يرجى المحاولة لاحقًا.',
         'auth.error_bad_credentials': 'اسم المستخدم أو كلمة المرور غير صحيحة.',
         'auth.error_bad_pin': 'رمز PIN غير صحيح.',
+        'auth.error_sso_refused': 'حسابك معطّل أو تعذّر إعداده. يرجى الاتصال بأحد المسؤولين.',
         'auth.error_network': 'خطأ في الشبكة — يرجى المحاولة مرة أخرى.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -859,6 +862,8 @@
         'admin.new_user': 'مستخدم جديد',
         'admin.username': 'اسم المستخدم',
         'admin.password': 'كلمة المرور',
+        'admin.single_sign_on': 'تسجيل دخول موحّد',
+        'admin.provider_group_title': 'ممنوحة من موفّر تسجيل الدخول',
         'admin.password_min': 'كلمة المرور ({min} كحد أدنى)',
         'admin.confirm_password': 'تأكيد كلمة المرور',
         'admin.direct_entitlements': 'صلاحيات مباشرة',

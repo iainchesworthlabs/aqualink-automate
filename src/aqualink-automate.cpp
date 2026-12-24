@@ -55,6 +55,7 @@
 #include "auth/jwt_key_store.h"
 #include "auth/kiosk_service.h"
 #include "auth/kiosk_store.h"
+#include "auth/proxy_identity.h"
 #include "auth/session_service.h"
 #include "auth/session_store.h"
 #include "auth/subject_resolver.h"
@@ -72,6 +73,7 @@
 #include "http/webroute_auth_logout.h"
 #include "http/webroute_auth_me.h"
 #include "http/webroute_auth_pin.h"
+#include "http/webroute_auth_proxy.h"
 #include "http/webroute_auth_refresh.h"
 #include "http/webroute_auth_setup.h"
 #include "http/webroute_diagnostics_actualdevices.h"
@@ -794,6 +796,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		std::shared_ptr<AqualinkAutomate::Auth::SessionService> auth_session_service{};
 		std::shared_ptr<AqualinkAutomate::Auth::KioskStore> auth_kiosk{};
 		std::shared_ptr<AqualinkAutomate::Auth::KioskService> auth_kiosk_service{};
+		std::optional<AqualinkAutomate::Auth::ProxyIdentityConfig> auth_proxy_identity{};   // Set when proxy sign-in is on.
 
 		if (web_settings_result)
 		{
@@ -834,6 +837,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			if (auto auth_settings_result = settings.Get<Options::Auth::AuthSettings>(); auth_settings_result)
 			{
 				const auto& auth_settings = auth_settings_result.value().get();
+
+				security_config.TrustedProxyCidrs = auth_settings.proxy_trusted_cidrs;
 
 				if (auth_settings.auth_mode_enabled)
 				{
@@ -904,6 +909,35 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 					// Kiosk sessions refresh through the shared /api/auth/refresh.
 					auth_session_service->SetKioskMinter([kiosk_service = auth_kiosk_service]() { return kiosk_service->MintForRefresh(); });
+
+					if (auth_settings.auth_provider_proxy)
+					{
+						auth_session_service->EnableProvider(Auth::SubjectProvider::Proxy);
+
+						auth_proxy_identity = Auth::ProxyIdentityConfig{
+							.UserHeader = auth_settings.proxy_user_header,
+							.IdHeader = auth_settings.proxy_id_header,
+							.GroupsHeader = auth_settings.proxy_groups_header,
+							.GroupSeparator = auth_settings.proxy_group_separator,
+							.GroupMap = auth_settings.proxy_group_map,
+							.DefaultGroup = auth_settings.proxy_default_group };
+
+						// An unknown group grants nothing, so a typo fails safe but silent.
+						const auto warn_if_unknown = [&auth_group_store](const std::string& group)
+						{
+							if (!group.empty() && !auth_group_store->Registry().Find(group).has_value())
+							{
+								LogWarning(Channel::Main, [&] { return std::format("Proxy sign-in refers to the group '{}', which does not exist; it grants nothing until it is created", group); });
+							}
+						};
+
+						warn_if_unknown(auth_settings.proxy_default_group);
+
+						for (const auto& [provider_group, app_group] : auth_settings.proxy_group_map)
+						{
+							warn_if_unknown(app_group);
+						}
+					}
 
 					HTTP::Routing::SetSubjectResolver(Auth::MakeSubjectResolver(Auth::SubjectResolverDeps{
 						.Groups = auth_group_store->SharedRegistry(),
@@ -1004,7 +1038,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthCheck>());
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthMe>(
 				[users = auth_users]() { return (nullptr != users) && users->Empty(); },
-				[kiosk = auth_kiosk]() { return (nullptr != kiosk) && kiosk->Enabled(); }));
+				[kiosk = auth_kiosk]() { return (nullptr != kiosk) && kiosk->Enabled(); },
+				[proxy = auth_proxy_identity](const HTTP::Request& req) { return proxy.has_value() && HTTP::CanSignInByProxy(req, *proxy); }));
 
 			// Session flows exist only under the identity system: with auth-mode
 			// disabled there are no accounts to log into and the routes would
@@ -1020,6 +1055,12 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				// Kiosk PIN elevation (guest mode, D16): the public PIN-login
 				// endpoint and the system.admin config surface.
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthPin>(*auth_kiosk_service, io_context.get_executor()));
+
+				if (auth_proxy_identity.has_value())
+				{
+					HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthProxy>(*auth_session_service, *auth_proxy_identity));
+				}
+
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Kiosk>(*auth_kiosk_service, io_context.get_executor()));
 
 				// The admin/user-management surface (docs/auth-redesign.md §6-§7):

@@ -96,6 +96,12 @@ namespace AqualinkAutomate::HTTP::Routing
 	/// CurrentSubject.  Used for audit identity on auth flows.
 	std::string_view CurrentPeerIp();
 
+	/// True when the connecting peer of the request being dispatched is inside
+	/// SecurityConfig::TrustedProxyCidrs.  Judged on the socket's address, never on
+	/// X-Forwarded-For.  The precondition for believing any identity header; same
+	/// validity rules as CurrentSubject.
+	bool CurrentPeerIsTrustedProxy();
+
 	void Clear();
 
 	void Add(std::unique_ptr<Interfaces::IWebRouteBase>&& handler);

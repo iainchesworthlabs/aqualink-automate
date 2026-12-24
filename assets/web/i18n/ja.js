@@ -786,6 +786,8 @@
         'auth.remember_me': 'このデバイスに記憶する',
         'auth.sign_in': 'サインイン',
         'auth.signing_in': 'サインイン中…',
+        'auth.or': 'または',
+        'auth.sign_in_sso': 'シングルサインオンでサインイン',
         'auth.or_use_pin': 'または PIN を使用',
         'auth.kiosk_pin': 'キオスク PIN',
         'auth.enter_pin': 'PIN を入力',
@@ -803,6 +805,7 @@
         'auth.error_rate_limited_later': '試行回数が多すぎます。しばらくしてからもう一度お試しください。',
         'auth.error_bad_credentials': 'ユーザー名またはパスワードが正しくありません。',
         'auth.error_bad_pin': 'PIN が正しくありません。',
+        'auth.error_sso_refused': 'アカウントが無効になっているか、設定できませんでした。管理者に連絡してください。',
         'auth.error_network': 'ネットワークエラーです — もう一度お試しください。',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -859,6 +862,8 @@
         'admin.new_user': '新規ユーザー',
         'admin.username': 'ユーザー名',
         'admin.password': 'パスワード',
+        'admin.single_sign_on': 'シングルサインオン',
+        'admin.provider_group_title': 'サインインプロバイダーから付与',
         'admin.password_min': 'パスワード（{min} 文字以上）',
         'admin.confirm_password': 'パスワード（確認）',
         'admin.direct_entitlements': '直接付与の権限',

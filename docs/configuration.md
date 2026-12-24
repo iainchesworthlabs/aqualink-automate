@@ -164,7 +164,7 @@ Conflicts: `--disable-http` vs `--http-port`; `--disable-https` vs each of `--ht
 
 ## Authentication and identity options
 
-The opt-in identity system — subjects, entitlements, and the policy engine (see [SECURITY.md](SECURITY.md) for the enforcement model and [auth-redesign.md](auth-redesign.md) for the design). Lives in the `Authentication` settings area. Slice 1 ships the framework only: login and user management arrive in a later slice, so the app cannot yet issue tokens itself.
+The opt-in identity system — subjects, entitlements, and the policy engine (see [SECURITY.md](SECURITY.md) for the enforcement model and [auth-redesign.md](auth-redesign.md) for the design). Lives in the `Authentication` settings area.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -173,10 +173,36 @@ The opt-in identity system — subjects, entitlements, and the policy engine (se
 | `--jwt-access-ttl` | | uint32 | `15` | Access-token lifetime in minutes. Must be at least 1. |
 | `--bootstrap-admin` | | string | none | Username of a first administrator to create at startup. Only fires when `--auth-mode enabled` **and** the user store is empty; idempotent (a no-op once any user exists). The password comes from `--bootstrap-admin-password-file` or `AQUALINK_BOOTSTRAP_ADMIN_PASSWORD` — never a CLI argument. |
 | `--bootstrap-admin-password-file` | | string | none | File whose first line (newline-terminated) is the bootstrap administrator's password. Used only with `--bootstrap-admin`. |
+| `--auth-proxy-trusted-cidr` | | string (repeatable) | none | Address block of a trusted reverse proxy, such as `10.0.0.5/32`. `X-Forwarded-For` is honoured only from these addresses, and so are the identity headers when `--auth-provider-proxy` is set. A prefix length of 0 is refused. |
+| `--auth-provider-proxy` | | switch | off | Sign users in from the identity headers of a trusted reverse proxy. Requires `--auth-mode enabled` and at least one `--auth-proxy-trusted-cidr`. |
+| `--auth-proxy-header` | | string | `Remote-User` | Header that holds the username. |
+| `--auth-proxy-id-header` | | string | none | Header that holds a stable user id. When unset, the username is the id, so a user renamed at the provider gets a new account here. |
+| `--auth-proxy-groups-header` | | string | `Remote-Groups` | Header that holds the user's groups at the provider. |
+| `--auth-proxy-group-separator` | | character | `,` | Character between groups in that header. |
+| `--auth-proxy-group-map` | | string (repeatable) | none | Gives an app group to the members of a provider group, as `provider-group=App Group`. The last `=` splits the two. A provider group that is not mapped grants nothing, even if an app group has the same name. |
+| `--auth-proxy-default-group` | | string | none | App group given to every user the proxy signs in. |
 
 An `--auth-mode` value other than `disabled`/`enabled`, or a `--jwt-access-ttl` of `0`, fails validation and stops startup.
 
 **Headless first-admin bootstrap.** `--bootstrap-admin <username>` creates the first administrator without the interactive setup screen — useful for containers and unattended installs. It only acts when `--auth-mode enabled` and no users exist yet; with any user already on file it is silently a no-op (so a stale flag can never mint a second admin). The password is **never** passed on the command line, where it would be visible in the process table. Instead it is read from the first line of the file named by `--bootstrap-admin-password-file`, or, if that is unset, from the `AQUALINK_BOOTSTRAP_ADMIN_PASSWORD` environment variable. If `--bootstrap-admin` is given but no password can be found from either source, no administrator is created and a startup warning is logged. The password must satisfy the same policy as everywhere else (at least 12 characters).
+
+**Sign-in through a reverse proxy.** Put the app behind a proxy that signs users in, such as Authelia or authentik, and tell the app where the proxy is and what it calls its headers. The proxy must remove any copy of these headers that the client sends, and clients must not be able to reach the app from the proxy's address by another route. Read [SECURITY.md](SECURITY.md#sign-in-through-a-reverse-proxy) before you turn this on. Create the first administrator before the first proxy sign-in; until then no proxy account can be created.
+
+| Provider | Settings |
+| --- | --- |
+| Authelia | The defaults (`Remote-User`, `Remote-Groups`, comma). |
+| authentik | `--auth-proxy-header X-authentik-username --auth-proxy-id-header X-authentik-uid --auth-proxy-groups-header X-authentik-groups --auth-proxy-group-separator "\|"` |
+
+For example, in the config file, with Authelia at `10.0.0.5` and its group `pool-admins` as administrators:
+
+```ini
+auth-mode=enabled
+auth-provider-proxy=true
+auth-proxy-trusted-cidr=10.0.0.5/32
+auth-proxy-group-map=pool-admins=Administrators
+```
+
+A change to the group mapping applies to each user at their next sign-in. A mapping to an app group that does not exist logs a warning at startup and grants nothing until the group is created.
 
 ## MQTT and Home Assistant options
 

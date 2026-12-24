@@ -788,6 +788,8 @@
         'auth.remember_me': '在此设备上记住我',
         'auth.sign_in': '登录',
         'auth.signing_in': '正在登录…',
+        'auth.or': '或',
+        'auth.sign_in_sso': '使用单点登录',
         'auth.or_use_pin': '或使用 PIN',
         'auth.kiosk_pin': '自助终端 PIN',
         'auth.enter_pin': '输入 PIN',
@@ -805,6 +807,7 @@
         'auth.error_rate_limited_later': '尝试次数过多。请稍后重试。',
         'auth.error_bad_credentials': '用户名或密码错误。',
         'auth.error_bad_pin': 'PIN 错误。',
+        'auth.error_sso_refused': '您的账户已被停用或无法创建。请联系管理员。',
         'auth.error_network': '网络错误 — 请重试。',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -861,6 +864,8 @@
         'admin.new_user': '新建用户',
         'admin.username': '用户名',
         'admin.password': '密码',
+        'admin.single_sign_on': '单点登录',
+        'admin.provider_group_title': '由登录提供方授予',
         'admin.password_min': '密码（至少 {min} 个字符）',
         'admin.confirm_password': '确认密码',
         'admin.direct_entitlements': '直接权限',

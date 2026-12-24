@@ -787,6 +787,8 @@
         'auth.remember_me': 'געדענקען מיך אויף דעם דעם געצייג',
         'auth.sign_in': 'אַרײַנלאָגירן',
         'auth.signing_in': 'לאָגירט אַרײַן…',
+        'auth.or': 'אָדער',
+        'auth.sign_in_sso': 'אַרײַנלאָגירן מיט איין־מאָליקן אַרײַנלאָגיר',
         'auth.or_use_pin': 'אָדער נוצט אַ PIN',
         'auth.kiosk_pin': 'קיאָסק-PIN',
         'auth.enter_pin': 'גיט אַרײַן PIN',
@@ -804,6 +806,7 @@
         'auth.error_rate_limited_later': 'צו פֿיל פּרוּוון. ביטע פּרוּווירט שפּעטער.',
         'auth.error_bad_credentials': 'פֿאַלשער באַניצער-נאָמען אָדער פּאַראָל.',
         'auth.error_bad_pin': 'פֿאַלשער PIN.',
+        'auth.error_sso_refused': 'אײַער קאָנטע איז אויסגעשאַלטן אָדער האָט ניט געקענט אויפֿגעשטעלט ווערן. פֿאַרבינדט זיך מיט אַן אַדמיניסטראַטאָר.',
         'auth.error_network': 'נעץ-גרייז — פּרוּווירט נאָך אַ מאָל.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -860,6 +863,8 @@
         'admin.new_user': 'נײַער באַניצער',
         'admin.username': 'באַניצער-נאָמען',
         'admin.password': 'פּאַראָל',
+        'admin.single_sign_on': 'איין־מאָליקער אַרײַנלאָגיר',
+        'admin.provider_group_title': 'געגעבן פֿון דעם אַרײַנלאָגיר־צושטעלער',
         'admin.password_min': 'פּאַראָל (מין {min})',
         'admin.confirm_password': 'באַשטעטיקט פּאַראָל',
         'admin.direct_entitlements': 'דירעקטע רעכטן',

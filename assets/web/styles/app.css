@@ -420,8 +420,9 @@ nav .nav-controls {
 }
 .login-close:hover { color: var(--text-primary); background: var(--surface-3, rgba(255,255,255,0.06)); }
 
-/* Kiosk PIN entry on the login card. */
-.login-pin { margin-top: 0.5rem; }
+/* Single sign-on and kiosk PIN entry on the login card. */
+.login-pin,
+.login-sso { margin-top: 0.5rem; }
 .login-divider {
     display: flex;
     align-items: center;
@@ -437,7 +438,8 @@ nav .nav-controls {
     height: 1px;
     background: var(--border-color);
 }
-.login-pin-submit {
+.login-pin-submit,
+.login-sso-submit {
     background: var(--surface-3, rgba(255,255,255,0.06));
     color: var(--text-primary);
 }
@@ -522,7 +524,8 @@ nav .nav-controls {
 }
 
 .login-submit,
-.login-pin-submit {
+.login-pin-submit,
+.login-sso-submit {
     width: 100%;
     padding: 0.6rem;
     background: var(--accent);
@@ -535,7 +538,8 @@ nav .nav-controls {
 }
 
 .login-submit:disabled,
-.login-pin-submit:disabled { opacity: 0.6; cursor: default; }
+.login-pin-submit:disabled,
+.login-sso-submit:disabled { opacity: 0.6; cursor: default; }
 .login-error { color: #ef4444; font-size: 0.8rem; margin-top: 0.75rem; }
 .login-hint {
     color: var(--text-muted, #94a3b8);

@@ -209,6 +209,8 @@
 })();
 
 document.addEventListener('alpine:init', () => {
+    const SIGNED_OUT_KEY = 'aqualink_signed_out';
+
     Alpine.store('auth', {
         // Posture + lifecycle
         posture: 'disabled',   // 'enabled' | 'disabled'
@@ -216,6 +218,7 @@ document.addEventListener('alpine:init', () => {
         authenticated: false,  // a valid credential was presented
         setupRequired: false,  // posture enabled AND the user store is empty
         kioskEnabled: false,   // kiosk PIN elevation is configured (offer PIN entry)
+        proxySignIn: false,    // a trusted proxy has already signed this visitor in
 
         // Resolved identity (from /api/auth/me)
         id: '',
@@ -231,6 +234,9 @@ document.addEventListener('alpine:init', () => {
 
         // Convenience for markup gating.
         get isEnabled() { return this.posture === 'enabled'; },
+
+        // The account's password lives at an identity provider, not here.
+        get isExternalAccount() { return this.provider === 'Proxy' || this.provider === 'Oidc'; },
 
         // True when an anonymous visitor is browsing under the Guest scope:
         // identity system on, no session, past first-run setup, and the app has
@@ -280,11 +286,53 @@ document.addEventListener('alpine:init', () => {
             this.authenticated = !!me.authenticated;
             this.setupRequired = !!me.setup_required;
             this.kioskEnabled = !!me.kiosk_enabled;
+            this.proxySignIn = !!me.proxy_sign_in;
             this.id = me.id || '';
             this.username = me.username || '';
             this.provider = me.provider || '';
             this.groups = Array.isArray(me.groups) ? me.groups : [];
             this.entitlements = Array.isArray(me.entitlements) ? me.entitlements : [];
+        },
+
+        // Get a session without asking the user, if there is a way to. Resolves
+        // true when new tokens are stored.
+        async _obtainSession() {
+            // /me never answers 401, so an expired (or, after a browser restart,
+            // missing) access token looks like a guest. Renew it first.
+            if (window.AqualinkAuth.refreshToken()) {
+                const outcome = await window.AqualinkAuth.tryRefresh();
+                if (outcome === window.AqualinkAuth.REFRESHED) { return true; }
+                if (outcome === window.AqualinkAuth.REFRESH_UNAVAILABLE) { return false; }
+                window.AqualinkAuth.clearTokens();
+            }
+
+            return this.proxySignIn && !this._signedOut() && await this._requestProxySession();
+        },
+
+        // Exchange the identity the proxy adds to our requests for a session. The
+        // proxy signs the user in again on every visit, so it is not "remembered".
+        async _requestProxySession() {
+            const resp = await window.fetch('/api/auth/proxy', { method: 'POST' });
+            if (resp.status !== 200) {
+                this.error = window.AquaI18n.t(resp.status === 403 ? 'auth.error_sso_refused' : 'auth.error_signin_failed');
+                return false;
+            }
+            const data = await resp.json();
+            window.AqualinkAuth.setTokens(data.access_token, data.refresh_token, false);
+            this.error = '';
+            return true;
+        },
+
+        // The proxy keeps vouching for the user after they sign out here, so
+        // without this marker signing out would sign them straight back in.
+        _signedOut() {
+            try { return sessionStorage.getItem(SIGNED_OUT_KEY) === '1'; } catch (_) { return false; }
+        },
+        _setSignedOut(signedOut) {
+            try {
+                if (signedOut) { sessionStorage.setItem(SIGNED_OUT_KEY, '1'); }
+                else { sessionStorage.removeItem(SIGNED_OUT_KEY); }
+            } catch (_) { /* storage unavailable */ }
         },
 
         // Probe who-am-I and decide what to show.  Returns true when the app may
@@ -303,18 +351,10 @@ document.addEventListener('alpine:init', () => {
                 }
                 this._applyMe(await resp.json());
 
-                // /me never answers 401, so an expired (or, after a browser
-                // restart, missing) access token looks like a guest here. Renew it
-                // from the stored refresh token before settling for that.
                 if (this.posture === 'enabled' && !this.authenticated && !this.setupRequired
-                    && window.AqualinkAuth.refreshToken()) {
-                    const outcome = await window.AqualinkAuth.tryRefresh();
-                    if (outcome === window.AqualinkAuth.REFRESHED) {
-                        resp = await window.fetch('/api/auth/me');
-                        if (resp.ok) { this._applyMe(await resp.json()); }
-                    } else if (outcome === window.AqualinkAuth.REFRESH_REFUSED) {
-                        window.AqualinkAuth.clearTokens();
-                    }
+                    && await this._obtainSession()) {
+                    resp = await window.fetch('/api/auth/me');
+                    if (resp.ok) { this._applyMe(await resp.json()); }
                 }
 
                 if (this.posture !== 'enabled') {
@@ -482,6 +522,14 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        // The sign-in button for a visitor the proxy vouches for: shown after they
+        // signed out, or when the automatic attempt failed.
+        async loginWithProxy() {
+            this.error = '';
+            this._setSignedOut(false);
+            return this.check();
+        },
+
         // Sign out THIS session: best-effort revoke server-side, then drop tokens
         // and return to the login card.
         async logout() {
@@ -495,6 +543,7 @@ document.addEventListener('alpine:init', () => {
                     });
                 }
             } catch (_) { /* revoke is best-effort; we drop tokens regardless */ }
+            this._setSignedOut(true);
             this._localSignOut();
         },
 
@@ -509,6 +558,7 @@ document.addEventListener('alpine:init', () => {
                     body: JSON.stringify({ refresh_token: refresh, everywhere: true }),
                 });
             } catch (_) { /* best-effort */ }
+            this._setSignedOut(true);
             this._localSignOut();
         },
 

@@ -76,7 +76,7 @@ To require TLS for the API itself and pick certificates, see the `--cert`, `--ce
 
 ### Identity system (`--auth-mode`)
 
-The shared-token gate above is superseded by a full identity system (design: [auth-redesign.md](auth-redesign.md)). **The identity system is fully operational as a production login flow**: the substrate (subject resolution, the entitlement vocabulary and default-deny policy engine, JWT signing-key management, the `GET /api/auth/me` probe, and the audit channel — Slice 1), local accounts with sessions, an in-app administration surface (users, groups, entitlements, API keys), and headless bootstrap (Slice 2), and anonymous Guest scope with kiosk PIN elevation (Slice 3). In-app OIDC and reverse-proxy forward-auth are designed but **not yet implemented** — see [auth-redesign.md](auth-redesign.md).
+The shared-token gate above is superseded by a full identity system (design: [auth-redesign.md](auth-redesign.md)). **The identity system is fully operational as a production login flow**: the substrate (subject resolution, the entitlement vocabulary and default-deny policy engine, JWT signing-key management, the `GET /api/auth/me` probe, and the audit channel — Slice 1), local accounts with sessions, an in-app administration surface (users, groups, entitlements, API keys), and headless bootstrap (Slice 2), and anonymous Guest scope with kiosk PIN elevation (Slice 3). [Sign-in through a reverse proxy](#sign-in-through-a-reverse-proxy) is also available. In-app OIDC is designed but **not yet implemented** — see [auth-redesign.md](auth-redesign.md).
 
 With `--auth-mode enabled` and an empty user store, the web UI walks you through creating the first administrator:
 
@@ -99,7 +99,7 @@ Enforcement semantics with `--auth-mode enabled`:
 
 Supporting infrastructure shipped with Slice 1:
 
-- **Trusted-proxy client identity.** `X-Forwarded-For` is honoured **only** when the connecting peer is inside a configured trusted-proxy CIDR (`SecurityConfig::TrustedProxyCidrs` in the routing layer); from any other source the header is ignored, so an untrusted client can neither spoof its way out of a rate-limit bucket nor put someone else into one. The client address is the **last** hop in the header that is not itself a trusted proxy, because each proxy appends the address it saw and everything further left was supplied by the client. The CLI flag to configure the trusted CIDRs arrives with the forwarded-auth (proxy) slice; until then the list is empty and `X-Forwarded-For` is always ignored.
+- **Trusted-proxy client identity.** `X-Forwarded-For` is honoured **only** when the connecting peer is inside a configured trusted-proxy CIDR (`--auth-proxy-trusted-cidr`); from any other source the header is ignored, so an untrusted client can neither spoof its way out of a rate-limit bucket nor put someone else into one. The client address is the **last** hop in the header that is not itself a trusted proxy, because each proxy appends the address it saw and everything further left was supplied by the client. The list is empty by default, and `X-Forwarded-For` is then always ignored.
 - **JWT signing keys.** Session tokens are signed with keys held in `jwt-signing.key` inside the auth state directory — `--auth-state-dir`, or by default an `auth/` subdirectory of the platform's secure state directory (the same owner-only `0700` fallback chain as the generated TLS key). The key file itself is written `0600`. Each key carries a `kid` stamped into the token header; rotation installs a fresh active key while keeping the previous one valid, so tokens issued just before a rotation still verify during their lifetime.
 - **Audit trail.** The security audit trail is a **separate subsystem, not an operational log channel** (there is no `--loglevel-audit`), so audit events never mix into — or leak onto — the general logs. It reaches two destinations: (1) an **OS-native, forward-capable** sink — syslog with the **`LOG_AUTHPRIV`** facility on POSIX (so distros route it to a restricted-mode auth log, and rsyslog/journald can forward it off-box by facility), or a dedicated Windows Event Log source — which is the **authoritative** copy, because integrity comes from off-box forwarding the app cannot rescind; and (2) a structured JSONL file in the state directory (owner-only, size-rotated) that feeds the future in-app audit viewer and is the **local convenience/fallback** when no forwarder is configured — explicitly *not* the integrity anchor, since the app's own uid can rewrite it. Denials are recorded at a higher syslog priority (`warning`) than permits (`notice`). On Windows the true Security event log requires LSA registration and is out of reach for an ordinary service, so a dedicated **Application-log** source is used instead — separation and queryability, but not the privileged Security log. Auditable events flow whenever `--auth-mode` is enabled: control actions with their policy decision, login success/failure, lockouts, token/key issuance and revocation, and entitlement/group changes. See [Logging sinks](logging-sinks-redesign.md) for the full design.
 
@@ -132,6 +132,25 @@ Slice 3 covers anonymous visitors and shared terminals:
 - **Kiosk PIN elevation.** For a poolside tablet or wall panel, an administrator can configure a short numeric PIN (`PUT /api/kiosk`, min 4 digits, argon2id-hashed off-thread) that elevates the terminal into an admin-chosen target group without exposing a real account's password. Kiosk sessions are ordinary revocable JWT sessions that refresh like any other, but carry no per-user preferences; disabling the kiosk or replacing the PIN immediately drops outstanding kiosk sessions back to the Guest scope. Wrong-PIN attempts share the account-lockout treatment (`429` with `Retry-After`).
 
 The route-level detail (including `GET /api/auth/me`'s `kiosk_enabled` flag the login screen keys off) is in [Usage and API](usage-and-api.md).
+
+### Sign-in through a reverse proxy
+
+With `--auth-provider-proxy`, a reverse proxy signs the user in and names them in request headers (settings: [Configuration reference](configuration.md#authentication-and-identity-options)). The web UI exchanges those headers for an ordinary session at `POST /api/auth/proxy`. No other route reads them.
+
+**What you must make sure of.** The headers are only as good as the network around them:
+
+- The proxy must remove the identity headers a client sends, and add its own. A request with two copies of a header is refused, but one forged copy that the proxy passes on cannot be detected.
+- Trust the proxy's own address (`/32` or `/128`), not a whole network. Everything that can connect from a trusted address can sign in as anyone. If you trust `127.0.0.1`, that includes every program on the machine.
+- Do not publish the app's own port to clients, so that the proxy is the only way in.
+
+**What the app does.**
+
+- It checks the address of the connection itself, never `X-Forwarded-For`.
+- The first sign-in creates an account. It has no password, and it is never joined to an existing account by name: if the username is taken, the new account is called `name (Proxy)`.
+- Provider groups grant only what `--auth-proxy-group-map` says. They are replaced at each sign-in. Groups and entitlements that an administrator gives the account in this app are kept.
+- No account can be created this way until the first administrator exists, and proxy accounts do not count for last-administrator protection. You can therefore always sign in with a local account if the proxy is down.
+- A session lasts at most 24 hours. Disabling or demoting a user at the provider takes effect here at their next sign-in, so to cut access at once, disable the account or revoke its sessions in the Administration overlay. If you turn the provider off, its sessions can no longer be refreshed.
+- Signing out ends the session in this app only. The user stays signed in at the provider, so the web UI then waits for them to choose single sign-on again.
 
 ## Container hardening (AppArmor)
 

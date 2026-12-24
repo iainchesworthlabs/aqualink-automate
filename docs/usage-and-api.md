@@ -278,7 +278,7 @@ web UI merges both sources into one timeline. See
 
 #### Sessions (Slice 2)
 
-These routes exist only when `--auth-mode enabled`. They are the local-account login flow; all four declare **no entitlement requirement** (they are how a subject acquires or drops a credential), so the router gate is open — enforcement is by the credential in the body.
+These routes exist only when `--auth-mode enabled`. They open, renew and end sessions; all of them declare **no entitlement requirement** (they are how a subject acquires or drops a credential), so the router gate is open — enforcement is by the credential in the body.
 
 | Method | Path | Entitlement | Behaviour |
 |---|---|---|---|
@@ -287,10 +287,11 @@ These routes exist only when `--auth-mode enabled`. They are the local-account l
 | POST | `/api/auth/logout` | open (`everywhere` needs auth) | Revoke the session for `{refresh_token}`; always answers `204` (never discloses whether the token was live). With `{"everywhere":true}` it revokes **every** session for the caller and bumps `tokver` — this variant requires an authenticated subject (`401` otherwise). |
 | POST | `/api/auth/setup` | open | First-run only: create the first administrator from `{username, password}` when the user store is empty. `201` on success; `403` once setup has already been completed (self-sealing); `400` on a weak password (min 12) or missing fields. |
 | POST | `/api/auth/pin` | open | **Kiosk PIN elevation** (guest mode): verify `{pin}` and, on success, return a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session in the admin-configured target group. `401` on a wrong/disabled PIN (one indistinguishable error); `429` (`Retry-After: 900`) when the PIN endpoint is locked out. Argon2id runs off the kernel thread. |
+| POST | `/api/auth/proxy` | open | **Sign-in through a reverse proxy.** Exists only with `--auth-provider-proxy`. No body: exchanges the identity headers added by a trusted proxy for a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session. `401` when the request does not come from a trusted proxy, or the user header is missing, repeated or longer than 256 characters; `403` when the account is disabled or cannot be created (no administrator exists yet). See [SECURITY.md](SECURITY.md#sign-in-through-a-reverse-proxy). |
 
 ### Guest mode
 
-`/api/auth/me` additionally reports `kiosk_enabled` so the login screen can offer PIN entry. Guest browsing is governed entirely by the built-in **Guest** group's entitlements (edit it via `POST /api/groups`): grant it `equipment.view` to let anonymous visitors reach the dashboard (login-to-elevate stays available); leave it empty for a login wall. Kiosk PIN elevation is configured here:
+`/api/auth/me` additionally reports `kiosk_enabled` so the login screen can offer PIN entry, and `proxy_sign_in`, which is true when `POST /api/auth/proxy` would accept this request's headers. Guest browsing is governed entirely by the built-in **Guest** group's entitlements (edit it via `POST /api/groups`): grant it `equipment.view` to let anonymous visitors reach the dashboard (login-to-elevate stays available); leave it empty for a login wall. Kiosk PIN elevation is configured here:
 
 | Method | Path | Entitlement | Behaviour |
 |---|---|---|---|
@@ -306,12 +307,12 @@ These routes exist only when `--auth-mode enabled`. Most require the `system.adm
 
 | Method | Path | Entitlement | Behaviour |
 |---|---|---|---|
-| GET | `/api/users` | `system.admin` | List local accounts (id, username, groups, direct entitlements, disabled, tokver; never the password hash). |
+| GET | `/api/users` | `system.admin` | List accounts (id, username, groups, `provider` (`Local`/`Proxy`), `provider_groups` (groups given by the provider, already mapped), direct entitlements, disabled, tokver; never the password hash). |
 | POST | `/api/users` | `system.admin` | Create an account from `{username, password, groups?, direct_entitlements?}`. `400` weak password / unknown entitlements; `409` duplicate username. |
 | GET | `/api/users/{user_id}` | `system.admin` | Fetch one account record. `404` unknown. |
 | PUT | `/api/users/{user_id}` | `system.admin` | Partial update of `username`/`groups`/`direct_entitlements`/`disabled`. A grant change bumps `tokver`; `disabled:true` also revokes every session. `409` on duplicate username or last-admin protection. |
 | DELETE | `/api/users/{user_id}` | `system.admin` | Delete the account, revoke its sessions, forget its per-user prefs (audit retained). `409` for the last enabled admin. |
-| PUT | `/api/users/{user_id}/password` | `prefs.self` | Set a password. An admin may set anyone's; any other subject only their own (`403` otherwise). On success bumps `tokver` and revokes every session. `400` if under 12 chars. |
+| PUT | `/api/users/{user_id}/password` | `prefs.self` | Set a password. An admin may set anyone's; any other subject only their own (`403` otherwise). On success bumps `tokver` and revokes every session. `400` if under 12 chars; `409` for an account that signs in through a provider. |
 | GET | `/api/groups` | `system.admin` | List groups (name, entitlements, `built_in`). |
 | POST | `/api/groups` | `system.admin` | Upsert a group by name from `{name, entitlements}`. A change bumps every member's `tokver`. `400` on unknown/malformed entitlements. |
 | DELETE | `/api/groups/{group_name}` | `system.admin` | Delete a non-built-in group (members' `tokver` bumped). `404` unknown; `409` built-in. |
