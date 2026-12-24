@@ -214,6 +214,21 @@ if bashio::config.true 'enable_auth'; then
     args+=("--bootstrap-admin" "$(bashio::config 'auth_username')")
     export AQUALINK_BOOTSTRAP_ADMIN_PASSWORD="${auth_password}"
     bashio::log.info "Web UI authentication enabled (admin: $(bashio::config 'auth_username'))."
+
+    # Sign in through ingress. The Supervisor names the signed-in Home Assistant user in
+    # X-Remote-User-* and removes any copy the browser sent. 172.30.32.2 is its fixed
+    # address on the add-on network, the only one ingress connects from; the direct LAN
+    # port arrives from another address, so these headers are ignored there.
+    if bashio::config.true 'home_assistant_sign_in'; then
+        args+=("--auth-provider-proxy" "--auth-proxy-trusted-cidr" "172.30.32.2/32")
+        args+=("--auth-proxy-header" "X-Remote-User-Name" "--auth-proxy-id-header" "X-Remote-User-Id")
+        if bashio::config.has_value 'home_assistant_sign_in_group'; then
+            args+=("--auth-proxy-default-group" "$(bashio::config 'home_assistant_sign_in_group')")
+        fi
+        bashio::log.info "Home Assistant users are signed in automatically through the sidebar."
+    fi
+elif bashio::config.true 'home_assistant_sign_in'; then
+    bashio::log.warning "home_assistant_sign_in has no effect because enable_auth is off."
 fi
 
 # ── Log level ──────────────────────────────────────────────────────────────────

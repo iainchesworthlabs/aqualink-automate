@@ -47,8 +47,20 @@ it, or turn on **Require web UI login** (below) so the app enforces its own logi
 |---|---|
 | `enable_auth` | Off by default (ingress provides login). Turn on to require an app login — mainly for a published direct LAN port, or if you want app-level users. |
 | `auth_username` / `auth_password` | The administrator created the first time login is enabled. **Set a password of at least 12 characters** (required when `enable_auth` is on — a shorter one is rejected at startup). Users are stored under `/data`, so this account survives restarts; changing `auth_password` here later does **not** change the existing account — manage it from the app instead. |
+| `home_assistant_sign_in` | Off by default. With `enable_auth` on, signs people in with their Home Assistant user when they open the UI from the sidebar. |
+| `home_assistant_sign_in_group` | App group given to everyone who signs in that way, for example `Administrators`. Blank grants nothing by default. |
 
-With login enabled, the UI requires signing in over **both** ingress and the direct port.
+With login enabled, the UI requires signing in over **both** ingress and the direct port,
+unless you turn on `home_assistant_sign_in`. The direct port always asks for a password.
+
+**Sign in with Home Assistant.** The first time a Home Assistant user opens the UI from the
+sidebar, the app creates an account for them. Home Assistant does not say who is an
+administrator, so everyone gets the same `home_assistant_sign_in_group`. To give people
+different access, leave it blank, sign in as the `auth_username` administrator, and set each
+user's groups under **Administration**. To do that from the sidebar, sign out first and
+then use the username and password. A change to the group applies at each user's next
+sign-in, at the latest after 24 hours.
+
 The `/api/health` liveness endpoint stays open, so the add-on watchdog keeps working.
 
 ## Configuration

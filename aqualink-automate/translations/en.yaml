@@ -78,6 +78,18 @@ configuration:
       Password for that administrator (required when login is enabled; at least 12
       characters). The app stores it hashed; changing it here later does NOT change an
       already-created account.
+  home_assistant_sign_in:
+    name: Sign in with Home Assistant
+    description: >-
+      Needs "Require web UI login". People who open the web UI from the Home Assistant
+      sidebar are signed in with their Home Assistant user and do not see a second
+      login. The direct LAN port still asks for a username and password.
+  home_assistant_sign_in_group:
+    name: Group for Home Assistant users
+    description: >-
+      App group given to everyone who signs in with Home Assistant, for example
+      Administrators for full control. Leave blank to grant nothing by default; an
+      administrator then gives each user access in the web UI.
   log_level:
     name: Log level
     description: >-
