@@ -33,7 +33,8 @@ async function fakeController(page: Page, status = 'available') {
     const body = req.postDataJSON();
     state.requests.push({ method: req.method(), path, body });
     state.revision += 1;
-    if (req.method() === 'POST' && !path.endsWith('/refresh')) { state.programs.push({ ...pump, ...body, name: body.target, id: `iaq-A-${state.programs.length + 1}` }); }
+    if (path.endsWith('/adopt')) { state.programs = []; state.app = [{ uuid: 'a1', name: 'Filter Pump', enabled: true, days_of_week: 127, time_local: '08:00', action: { type: 'button_on', target: 'Filter Pump' } }]; }
+    else if (req.method() === 'POST' && !path.endsWith('/refresh')) { state.programs.push({ ...pump, ...body, name: body.target, id: `iaq-A-${state.programs.length + 1}` }); }
     else if (req.method() === 'PUT') { state.programs[0] = { ...state.programs[0], ...body }; }
     else if (req.method() === 'DELETE') { state.programs = []; }
     await route.fulfill({ json: { status: 'queued' } });
@@ -84,7 +85,7 @@ test('editing keeps the device fixed and sends only a real change', async ({ pag
   expect(state.requests).toEqual([{ method: 'PUT', path: '/api/controller/schedules/iaq-A-1', body: { target: 'Filter Pump', on_local: '08:00', off_local: '18:00', days_of_week: 127 } }]);
 });
 
-test('delete asks first', async ({ page }) => {
+test('delete and move to app ask first', async ({ page }) => {
   const state = await fakeController(page);
   const row = page.locator('.sched-row', { hasText: 'Filter Pump' });
 
@@ -93,9 +94,10 @@ test('delete asks first', async ({ page }) => {
   expect(state.requests).toEqual([]);
 
   page.once('dialog', (dialog) => dialog.accept());
-  await row.getByRole('button', { name: 'Delete' }).click();
-  await expect(row).toHaveCount(0, CONFIRM);
-  expect(state.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['DELETE /api/controller/schedules/iaq-A-1']);
+  await row.getByRole('button', { name: 'Move to app' }).click();
+  await expect(row.locator('.tag-app')).toBeVisible(CONFIRM);
+  await expect(row.locator('.tag-controller')).toHaveCount(0);
+  expect(state.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /api/controller/schedules/iaq-A-1/adopt']);
 });
 
 test('programs can be read again, and the page says when no panel can', async ({ page }) => {

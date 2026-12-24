@@ -117,6 +117,8 @@ target_sources(
 	http/webroute_history.cpp
 	http/webroute_metrics.cpp
 	http/webroute_preferences.cpp
+	http/schedule_save_authorization.cpp
+	http/webroute_controller_schedule_adopt.cpp
 	http/webroute_schedule_promote.cpp
 	http/webroute_schedules.cpp
 	http/webroute_session.cpp
@@ -288,6 +290,7 @@ target_sources(
 	scheduling/promotion_constraints.cpp
 	scheduling/schedule.cpp
 	scheduling/schedule_authorization.cpp
+	scheduling/schedule_handover.cpp
 	scheduling/scheduler_service.cpp
 	serial/serial_initialise.cpp
 	serial/serial_port.cpp	

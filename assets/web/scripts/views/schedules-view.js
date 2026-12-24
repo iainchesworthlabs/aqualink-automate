@@ -83,6 +83,14 @@ function _schedFmtMin(min) {
     return `${n(Math.floor(m / 60), { minimumIntegerDigits: 2 })}:${n(m % 60, { minimumIntegerDigits: 2 })}`;
 }
 
+// The days on which a span that starts with `on` ends: the following days for an overnight span.
+// Mirrors Scheduling::SpanOffDays on the server.
+function _schedSpanOffDays(on, off) {
+    const days = (on.days_of_week || 0) & 0x7f;
+    if (_schedHm(off.time_local) >= _schedHm(on.time_local)) { return days; }
+    return ((days << 1) | (days >> 6)) & 0x7f;
+}
+
 function _schedToForm(s) {
     const f = _schedDefaultForm();
     f.name = s.name || '';
@@ -187,21 +195,23 @@ function schedulesView() {
         // An app schedule can be promoted to a controller program only when it is
         // one edge (button_on OR button_off) of a pair the backend can fold into
         // an on→off span: a complementary app schedule must exist that toggles the
-        // SAME target the opposite way on the SAME days. (button_toggle and
+        // SAME target the opposite way on the day the span ends. (button_toggle and
         // value/mode actions have no span form and are never promotable.)
         promotableApp(s) {
             const a = (s && s.action) || {};
             if (a.type !== 'button_on' && a.type !== 'button_off') { return false; }
             const want = (a.type === 'button_on') ? 'button_off' : 'button_on';
             const target = a.target || '';
-            const days = s.days_of_week || 0;
-            if (!target) { return false; }
+            if (!target || s.enabled === false) { return false; }
             return (this.schedules || []).some((o) => {
                 if (o === s || o.uuid === s.uuid) { return false; }
                 const oa = o.action || {};
-                return oa.type === want
+                const on = (want === 'button_off') ? s : o;
+                const off = (want === 'button_off') ? o : s;
+                return o.enabled !== false
+                    && oa.type === want
                     && (oa.target || '') === target
-                    && (o.days_of_week || 0) === days;
+                    && (off.days_of_week || 0) === _schedSpanOffDays(on, off);
             });
         },
 
@@ -434,7 +444,7 @@ function schedulesView() {
         },
 
         // Send one program request, then wait for the controller's own list to show the result.
-        async _sendProgram(url, method, payload, isDone) {
+        async _sendProgram(url, method, payload, isDone, errors = {}) {
             const t = window.AquaI18n.t;
             this.error = '';
             let resp = null;
@@ -446,7 +456,8 @@ function schedulesView() {
                 });
             } catch (_) { /* reported below */ }
             if (!resp || !resp.ok) {
-                this.error = this._panelError(resp ? resp.status : 0);
+                const status = resp ? resp.status : 0;
+                this.error = errors[status] || this._panelError(status);
                 return false;
             }
 
@@ -485,6 +496,16 @@ function schedulesView() {
             await this._sendProgram(`/api/controller/schedules/${encodeURIComponent(c.id)}`, 'DELETE', null, () => count() < before);
         },
 
+        // Move a controller program into the app as an ON and an OFF schedule. The server deletes the
+        // controller's copy only after the app's copy is saved.
+        async adopt(c) {
+            if (!window.confirm(window.AquaI18n.t('sched.adopt_confirm', { target: c.target }))) { return; }
+            const count = () => this.controller.schedules.filter((x) => _schedSameProgram(x, c)).length;
+            const before = count();
+            const errors = { 422: window.AquaI18n.t('sched.adopt_no_span') };
+            await this._sendProgram(`/api/controller/schedules/${encodeURIComponent(c.id)}/adopt`, 'POST', null, () => count() < before, errors);
+        },
+
         async refreshController() {
             this.error = '';
             let status = 0;
@@ -521,9 +542,11 @@ function schedulesView() {
             }
             if (resp.ok) {
                 Alpine.store('toast').show(window.AquaI18n.t('sched.promote_queued'), 'info');
-                // The controller program appears once the write is applied and the
-                // programs are re-read; refresh shortly to pick it up.
-                setTimeout(() => { this.load(); }, 1500);
+                // The server removes the app schedules once the controller lists the program.
+                this._awaitPanel(() => !this.schedules.some((o) => o.uuid === s.uuid)).then((done) => {
+                    if (done) { Alpine.store('toast').show(window.AquaI18n.t('sched.program_done'), 'info'); }
+                    else { this.error = window.AquaI18n.t('sched.program_unconfirmed'); }
+                });
                 return;
             }
             if (resp.status === 400) {
@@ -535,6 +558,14 @@ function schedulesView() {
             }
             if (resp.status === 422) {
                 this.error = window.AquaI18n.t('sched.promote_no_span');
+                return;
+            }
+            if (resp.status === 409) {
+                let reason = '';
+                try { reason = (await resp.json()).reason || ''; } catch (_) { /* ignore */ }
+                if (reason === 'already_on_controller') { this.error = window.AquaI18n.t('sched.promote_on_controller'); }
+                else if (reason === 'promotion_pending') { this.error = window.AquaI18n.t('sched.promote_pending'); }
+                else { this.error = this._panelError(resp.status); }
                 return;
             }
             this.error = window.AquaI18n.t('sched.promote_failed');

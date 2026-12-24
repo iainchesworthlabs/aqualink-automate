@@ -12,8 +12,13 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ### Added
 
+- **Move a controller program into the app.** Each controller row has **Move to app** (`POST /api/controller/schedules/{id}/adopt`). The program becomes an on and an off schedule in the app, and the controller's copy is deleted only once those are saved. A program that turns on and off at the same time cannot be moved.
 - **Controller programs can be created, edited and deleted on the Schedules page.** Each controller row has Edit and Delete, and **New controller program** opens a form with only the day choices the controller accepts (every day, weekdays, weekends or one day). A delete asks first. The page says when the controller has confirmed a change, and when it has not. The device of an existing program cannot be changed.
 - **Controller programs are read without anyone opening the panel's schedule page.** With an emulated AqualinkTouch, the app reads the controller's programs once at start-up, and again when you press **Read programs** on the Schedules page (`POST /api/controller/schedules/refresh`). A OneTouch cannot do this yet, so its programs are still listed as the panel shows them. When no connected panel can read the programs, the page now says so instead of "not captured yet". `GET /api/controller/schedules` gains `revision`, which goes up with each reading.
+
+### Changed
+
+- **Promote now finishes the move.** The two app schedules stay active until the controller lists the new program, and are then removed. Before, they stayed active beside it. If the controller does not confirm within 10 minutes, they are kept. With several on/off pairs for one device, Promote uses the pair that belongs together, not the first match. A disabled schedule, a schedule that is already being promoted, and a program the controller already has are refused. An overnight pair needs its off schedule on the following day.
 
 ### Fixed
 

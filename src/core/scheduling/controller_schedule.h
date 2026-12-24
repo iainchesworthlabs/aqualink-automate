@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -101,7 +102,7 @@ namespace AqualinkAutomate::Scheduling
 			m_Status = status;
 			m_Schedules = std::move(schedules);
 			m_ActiveGroup = std::move(active_group);
-			++m_Revision;
+			NotifyChanged();
 		}
 
 		// Update one equipment's programs, leaving the rest of the snapshot alone (for a panel that
@@ -112,11 +113,22 @@ namespace AqualinkAutomate::Scheduling
 		// is not replaced by a partial one.
 		void UpdateTarget(const std::string& target, const ControllerSchedule* on_screen, std::size_t count, std::vector<ControllerSchedule> known);
 
+		// Called after every snapshot update (Replace / UpdateTarget). One handler; the last one wins.
+		void OnChanged(std::function<void()> handler) { m_OnChanged = std::move(handler); }
+
+	private:
+		void NotifyChanged()
+		{
+			++m_Revision;
+			if (m_OnChanged) { m_OnChanged(); }
+		}
+
 	private:
 		ControllerScheduleStatus m_Status{ ControllerScheduleStatus::PendingCapture };
 		std::vector<ControllerSchedule> m_Schedules;
 		std::string m_ActiveGroup;
 		std::uint64_t m_Revision{ 0 };
+		std::function<void()> m_OnChanged;
 	};
 
 }

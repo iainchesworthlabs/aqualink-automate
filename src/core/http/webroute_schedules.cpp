@@ -5,16 +5,15 @@
 #include <boost/url/parse.hpp>
 #include <nlohmann/json.hpp>
 
+#include "http/schedule_save_authorization.h"
 #include "http/server/make_response.h"
 #include "http/server/responses/response_405.h"
 #include "http/server/responses/response_503.h"
 #include "http/server/server_fields.h"
-#include "http/server/routing/routing.h"
 #include "http/server/server_types.h"
 #include "http/webroute_schedules.h"
 #include "kernel/data_hub.h"
 #include "profiling/factories/profiling_unit_factory.h"
-#include "scheduling/schedule_authorization.h"
 #include "scheduling/scheduler_service.h"
 
 namespace AqualinkAutomate::HTTP
@@ -46,27 +45,6 @@ namespace AqualinkAutomate::HTTP
 				return std::nullopt;
 			}
 			return Scheduling::FromJson(json, error);
-		}
-
-		// D14 anti-escalation: the saving subject must be entitled to the
-		// action the schedule performs.  Returns a 403 response on denial (or
-		// nullopt to proceed).  A null DataHub / auth-off posture makes this a
-		// no-op.  See scheduling/schedule_authorization.h.
-		std::optional<HTTP::Response> AuthorizeSave(const HTTP::Request& req, const Scheduling::Schedule& schedule, const Kernel::DataHub* data_hub)
-		{
-			const bool auth_enabled = HTTP::Routing::GetSecurityConfig().AuthModeEnabled;
-
-			if (!auth_enabled || (nullptr == data_hub))
-			{
-				return std::nullopt;
-			}
-
-			if (std::string auth_error; !Scheduling::AuthorizeScheduleAction(HTTP::Routing::CurrentSubject(), schedule, *data_hub, auth_enabled, auth_error))
-			{
-				return MakeResponse(req, HTTP::Status::forbidden, ContentTypes::TEXT_PLAIN, auth_error);
-			}
-
-			return std::nullopt;
 		}
 	}
 	// unnamed namespace
@@ -109,7 +87,7 @@ namespace AqualinkAutomate::HTTP
 			{
 				return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, error);
 			}
-			if (auto denial = AuthorizeSave(req, *schedule, m_DataHub.get()); denial.has_value())
+			if (auto denial = AuthorizeScheduleSave(req, *schedule, m_DataHub.get()); denial.has_value())
 			{
 				return std::move(*denial);
 			}
@@ -165,7 +143,7 @@ namespace AqualinkAutomate::HTTP
 			{
 				return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, error);
 			}
-			if (auto denial = AuthorizeSave(req, *schedule, m_DataHub.get()); denial.has_value())
+			if (auto denial = AuthorizeScheduleSave(req, *schedule, m_DataHub.get()); denial.has_value())
 			{
 				return std::move(*denial);
 			}

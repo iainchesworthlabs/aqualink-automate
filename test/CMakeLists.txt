@@ -63,6 +63,7 @@ target_sources(
 	unit/http/test_http_circulation.cpp
 	unit/http/test_http_controller_schedules.cpp
 	unit/http/test_http_heater.cpp
+	unit/http/test_http_controller_schedule_adopt.cpp
 	unit/http/test_http_schedule_promote.cpp
 	unit/http/test_http_diagnostics_devices.cpp
 	unit/http/test_http_diagnostics_captures.cpp
@@ -120,6 +121,7 @@ target_sources(
 	unit/scheduling/test_controller_schedule.cpp
 	unit/scheduling/test_promotion_constraints.cpp
 	unit/scheduling/test_schedule_authorization.cpp
+	unit/scheduling/test_schedule_handover.cpp
 	unit/scheduling/test_schedule.cpp
 	unit/scheduling/test_scheduler_service.cpp
 	unit/scheduling/test_scheduler_service_branches.cpp

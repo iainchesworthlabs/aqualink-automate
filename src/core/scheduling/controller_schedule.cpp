@@ -120,12 +120,12 @@ namespace AqualinkAutomate::Scheduling
 		const auto is_target = [&target](const ControllerSchedule& entry) { return Utility::EqualsCaseInsensitive(entry.target, target); };
 
 		m_Status = ControllerScheduleStatus::Available;
-		++m_Revision;
 
 		if ((nullptr != on_screen)
 			&& (static_cast<std::size_t>(std::ranges::count_if(m_Schedules, is_target)) == count)
 			&& std::ranges::any_of(m_Schedules, [on_screen](const ControllerSchedule& entry) { return IsSameProgram(entry, *on_screen); }))
 		{
+			NotifyChanged();
 			return;
 		}
 
@@ -134,6 +134,7 @@ namespace AqualinkAutomate::Scheduling
 		std::erase_if(m_Schedules, is_target);
 		m_Schedules.insert(m_Schedules.begin() + std::min<std::ptrdiff_t>(position, std::ssize(m_Schedules)),
 			std::make_move_iterator(known.begin()), std::make_move_iterator(known.end()));
+		NotifyChanged();
 	}
 
 }

@@ -87,6 +87,52 @@ namespace AqualinkAutomate::Scheduling
 		return type == ActionType::ButtonOn || type == ActionType::ButtonOff;
 	}
 
+	std::uint8_t NextDay(std::uint8_t days_of_week)
+	{
+		constexpr unsigned ALL_DAYS{ 0x7f };
+		constexpr unsigned SUNDAY_BIT{ 6 };
+		const unsigned days = days_of_week & ALL_DAYS;
+		return static_cast<std::uint8_t>(((days << 1) | (days >> SUNDAY_BIT)) & ALL_DAYS);
+	}
+
+	std::uint8_t SpanOffDays(std::uint8_t on_days, int on_minute_of_day, int off_minute_of_day)
+	{
+		return (off_minute_of_day < on_minute_of_day) ? NextDay(on_days) : on_days;
+	}
+
+	std::optional<SchedulePair> SplitProgram(const ControllerSchedule& program, std::string& error)
+	{
+		if (program.target.empty() || (0 == program.days_of_week))
+		{
+			error = "the program has no equipment or no days";
+			return std::nullopt;
+		}
+
+		const int on_minute_of_day = (program.on_hour * 60) + program.on_minute;
+		const int off_minute_of_day = (program.off_hour * 60) + program.off_minute;
+		if (on_minute_of_day == off_minute_of_day)
+		{
+			error = "the program turns on and off at the same time";
+			return std::nullopt;
+		}
+
+		SchedulePair pair;
+		pair.on.name = program.name.empty() ? program.target : program.name;
+		pair.on.enabled = true;
+		pair.on.days_of_week = program.days_of_week;
+		pair.on.hour = program.on_hour;
+		pair.on.minute = program.on_minute;
+		pair.on.action.type = ActionType::ButtonOn;
+		pair.on.action.target = program.target;
+
+		pair.off = pair.on;
+		pair.off.days_of_week = SpanOffDays(program.days_of_week, on_minute_of_day, off_minute_of_day);
+		pair.off.hour = program.off_hour;
+		pair.off.minute = program.off_minute;
+		pair.off.action.type = ActionType::ButtonOff;
+		return pair;
+	}
+
 	std::optional<ControllerSchedule> BuildPromotionCandidate(const Schedule& on_schedule, const Schedule& off_schedule, std::string& error)
 	{
 		if (on_schedule.action.type != ActionType::ButtonOn)
@@ -104,9 +150,17 @@ namespace AqualinkAutomate::Scheduling
 			error = "the ON and OFF schedules must drive the same target device";
 			return std::nullopt;
 		}
-		if (on_schedule.days_of_week != off_schedule.days_of_week)
+
+		const int on_minute_of_day = (on_schedule.hour * 60) + on_schedule.minute;
+		const int off_minute_of_day = (off_schedule.hour * 60) + off_schedule.minute;
+		if (on_minute_of_day == off_minute_of_day)
 		{
-			error = "the ON and OFF schedules must run on the same days";
+			error = "the ON and OFF schedules must run at different times";
+			return std::nullopt;
+		}
+		if (off_schedule.days_of_week != SpanOffDays(on_schedule.days_of_week, on_minute_of_day, off_minute_of_day))
+		{
+			error = "the OFF schedule must run on the day the span ends (the next day for an overnight span)";
 			return std::nullopt;
 		}
 

@@ -55,6 +55,8 @@ namespace AqualinkAutomate::Scheduling
 		std::vector<Schedule> List() const;
 		std::optional<Schedule> Get(std::string_view uuid) const;
 		Schedule Create(Schedule schedule);              // assigns a uuid
+		// Add two schedules together. Returns false, and adds neither, unless both reached the disk.
+		bool CreatePair(Schedule& first, Schedule& second);
 		bool Replace(std::string_view uuid, Schedule schedule);
 		bool Remove(const std::string& uuid);
 
@@ -72,7 +74,7 @@ namespace AqualinkAutomate::Scheduling
 
 	private:
 		void Load();
-		void Save() const;
+		bool Save() const;   // true once the file holds the current schedules
 		void ScheduleTick();
 		void Fire(const Schedule& schedule) const;
 
