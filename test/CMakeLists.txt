@@ -18,6 +18,7 @@ target_sources(
 	unit/auth/test_bootstrap.cpp
 	unit/backup/test_backup_command.cpp
 	unit/backup/test_backup_crypto.cpp
+	unit/backup/test_backup_pending_restore.cpp
 	unit/backup/test_backup_service.cpp
 	unit/auth/test_kiosk.cpp
 	unit/http/test_access_enforcement.cpp
@@ -292,6 +293,7 @@ target_sources(
 	unit/http/test_http_apikeys_branches.cpp
 	unit/http/test_http_auth_branches.cpp
 	unit/http/test_http_auxslots.cpp
+	unit/http/test_http_backup.cpp
 	unit/http/test_http_chlorinator_branches.cpp
 	unit/http/test_http_controller_schedules_branches.cpp
 	unit/http/test_http_diagnostics_branches.cpp

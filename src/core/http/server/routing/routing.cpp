@@ -26,6 +26,7 @@
 #include "exceptions/exception_http_duplicateroute.h"
 #include "formatters/beast_stringview_formatter.h"
 #include "formatters/url_segments_encoded_view_formatter.h"
+#include "http/server/make_response.h"
 #include "http/server/server_fields.h"
 #include "http/server/static_file_handler.h"
 #include "http/server/responses/response_staticfile.h"
@@ -783,6 +784,47 @@ namespace AqualinkAutomate::HTTP::Routing
 		}
 
 		return std::move(*result);
+	}
+
+	BodyDecision EvaluateRequestBody(const HTTP::Request& header, std::optional<std::uint64_t> content_length)
+	{
+		BodyDecision decision;
+
+		HTTP::Routing::matches m;
+		std::string_view* matches_it = m.matches();
+		std::string_view* ids_it = m.ids();
+
+		if (const auto target_url = boost::urls::parse_origin_form(header.target()); target_url.has_value())
+		{
+			const auto* route = http_routes.find_impl(target_url->encoded_segments(), matches_it, ids_it, m.matches() + m.size(), m.ids() + m.size());
+
+			if ((nullptr != route) && (route->MaxBodyBytes() > decision.MaxBytes))
+			{
+				current_subject = ResolveSubject(header, false);
+
+				if (auto denial = EvaluateAccess(header, route->RequiredAccess(header.method())); !denial.has_value())
+				{
+					decision.MaxBytes = std::min(route->MaxBodyBytes(), MAX_BODY_BYTES);
+				}
+				else if (content_length.value_or(0) > decision.MaxBytes)
+				{
+					// Say that access is the problem, not the size.
+					decision.Refusal = std::move(denial);
+				}
+			}
+		}
+
+		if (!decision.Refusal.has_value() && (content_length.value_or(0) > decision.MaxBytes))
+		{
+			decision.Refusal = MakeErrorResponse(header, HTTP::Status::payload_too_large, "request_too_large", "The request body is too large.", { { "max_bytes", decision.MaxBytes } });
+		}
+
+		if (decision.Refusal.has_value())
+		{
+			// The unread body would be taken for the next request.
+			decision.Refusal->keep_alive(false);
+		}
+		return decision;
 	}
 
 	Interfaces::IWebSocketBase* WS_OnAccept(const std::string_view target)

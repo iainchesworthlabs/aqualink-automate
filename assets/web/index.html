@@ -827,6 +827,83 @@
                     </div>
                 </section>
 
+                <!-- ===== BACKUP TAB ===== -->
+                <section role="tabpanel" x-show="tab === 'backup'" x-data="adminBackupView()"
+                         x-effect="if (open && tab === 'backup') ensureLoaded()">
+                    <div class="admin-section-head">
+                        <h3 class="admin-subhead" x-text="$t('admin.backup_and_restore')"></h3>
+                        <div class="admin-section-actions">
+                            <button class="account-btn admin-btn-inline" @click="refresh()" :disabled="loading" x-text="$t('admin.refresh')"></button>
+                        </div>
+                    </div>
+                    <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+
+                    <!-- Restore that waits for a restart -->
+                    <div class="admin-panel" id="backup-pending" x-show="pending" x-cloak>
+                        <h4 class="admin-panel-title" x-text="$t('admin.restore_pending_title')"></h4>
+                        <p x-text="$t('admin.restore_pending', { time: formatTime(pending && pending.created_unix) })"></p>
+                        <div class="admin-panel-actions">
+                            <button class="account-btn account-btn-secondary" @click="cancelPending()" :disabled="restoring" x-text="$t('admin.restore_cancel')"></button>
+                        </div>
+                    </div>
+                    <p class="admin-guest-note" style="display:block" x-show="lastRestore" x-cloak x-text="lastRestoreText()"></p>
+
+                    <!-- Create -->
+                    <div class="admin-panel" id="backup-create">
+                        <h4 class="admin-panel-title" x-text="$t('admin.backup_create')"></h4>
+                        <p class="account-muted" x-text="$t('admin.backup_explainer')"></p>
+                        <label class="admin-field">
+                            <span class="admin-field-label" x-text="$t('admin.backup_passphrase', { min: minPassphrase })"></span>
+                            <input class="login-input" type="password" autocomplete="new-password" x-model="passphrase">
+                        </label>
+                        <label class="admin-field">
+                            <span class="admin-field-label" x-text="$t('admin.backup_confirm_passphrase')"></span>
+                            <input class="login-input" type="password" autocomplete="new-password" x-model="confirmPassphrase">
+                        </label>
+                        <p class="login-hint" x-show="passphraseTooShort" x-cloak x-text="$t('error.backup_passphrase_weak')"></p>
+                        <p class="login-hint" x-show="confirmPassphrase.length > 0 && passphrase !== confirmPassphrase" x-cloak x-text="$t('admin.backup_passphrases_no_match')"></p>
+                        <div class="admin-section-actions">
+                            <button class="account-btn admin-btn-inline" @click="create()" :disabled="!canCreate" x-text="$t('admin.backup_download')"></button>
+                        </div>
+                        <p class="login-error" x-show="createError" x-cloak x-text="createError" role="alert"></p>
+                    </div>
+
+                    <!-- Restore -->
+                    <div class="admin-panel" id="backup-restore">
+                        <h4 class="admin-panel-title" x-text="$t('admin.restore_title')"></h4>
+                        <p class="account-muted" x-text="$t('admin.restore_explainer')"></p>
+                        <label class="admin-field">
+                            <span class="admin-field-label" x-text="$t('admin.restore_file')"></span>
+                            <input class="login-input" type="file" accept=".json,application/json" x-ref="backupFile" @change="chooseFile($event)">
+                        </label>
+                        <label class="admin-field" x-show="fileEncrypted" x-cloak>
+                            <span class="admin-field-label" x-text="$t('admin.restore_passphrase')"></span>
+                            <input class="login-input" type="password" autocomplete="off" x-model="restorePassphrase" @input="checked = null">
+                        </label>
+                        <div class="admin-section-actions" x-show="!checked">
+                            <button class="account-btn admin-btn-inline" @click="check()" :disabled="!canCheck" x-text="$t('admin.restore_check')"></button>
+                        </div>
+
+                        <div class="admin-panel admin-panel-inline admin-panel-danger" id="backup-restore-confirm" x-show="checked" x-cloak>
+                            <p class="admin-confirm-text" x-text="$t('admin.restore_replaces', { time: formatTime(checked && checked.created_unix) })"></p>
+                            <ul>
+                                <template x-for="name in sectionNames(checked && checked.sections)" :key="name">
+                                    <li x-text="name"></li>
+                                </template>
+                            </ul>
+                            <label class="admin-check-chip">
+                                <input type="checkbox" x-model="keepSchedules">
+                                <span x-text="$t('admin.restore_keep_schedules')"></span>
+                            </label>
+                            <div class="admin-panel-actions">
+                                <button class="account-btn account-btn-secondary" @click="clearRestore()" x-text="$t('common.cancel')"></button>
+                                <button class="account-btn account-btn-danger" @click="confirmRestore()" :disabled="restoring" x-text="$t('admin.restore_confirm')"></button>
+                            </div>
+                        </div>
+                        <p class="login-error" x-show="restoreError" x-cloak x-text="restoreError" role="alert"></p>
+                    </div>
+                </section>
+
             </div>
         </div>
     </div>
@@ -3206,6 +3283,7 @@
     <script src="scripts/views/admin-groups-view.js"></script>
     <script src="scripts/views/admin-apikeys-view.js"></script>
     <script src="scripts/views/admin-kiosk-view.js"></script>
+    <script src="scripts/views/admin-backup-view.js"></script>
     <!-- App init -->
     <script src="scripts/app.js"></script>
     <!-- Progressive Web App: register the service worker -->
