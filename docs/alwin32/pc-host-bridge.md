@@ -184,8 +184,17 @@ The adapter at `0x48` sends its query in the two data bytes of its ACK. The pane
 | `<type> 05` | `<type> <hi> <lo> 00` | value of a status type (temperature, setpoint, `OPMODE`, ...) |
 | `10 05` | `10 0B 54 00`, `10 0F A0 00` | **salt**, 2900 and 4000 ppm; matches the chlorinator's `0x16` frames |
 | `00 <device>` | `03 00 <state> <device>` | on/off state of a device, seen for relays from `0x14` up |
+| `00 14` | `03 00 <state> 14` | **solar heat**: `00` when off, `01` when enabled (`ENA`), also while the pump is off |
 | `00 <device>` | `02 00 11 <device>` | error: relay not installed |
 | `11 05` to `14 05` | `02 ...` | error: the heaters do not answer in this form |
+
+The solar heat states match the solar field of the iAqualink `0x70` page: `0` in the two fixtures, and
+`3` (enabled) in a live recording from December 2026. The app also uses device `0x14` for the relay
+that it calls Extra Aux. On this panel, that entry shows whether solar heat is enabled, not whether a
+relay is on.
+
+For the water temperatures, `<hi>` is `01` with a reading and `02` with none. With the pump off, the
+panel answered `08 02 00 00` and `0B 02 00 00`. The app ignores a reading of zero.
 
 A status type and a device id can share a value. `0x10` is salt as a type and the cleaner as a
 device, so the app queries the cleaner and spillover as devices (`00 10`, `00 0F`). That form is

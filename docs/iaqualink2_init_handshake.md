@@ -2,14 +2,14 @@
 
 ## Status & caveats
 
-Reverse-engineered from a **single** live controller power-cycle capture
+Reverse-engineered from a live controller power-cycle capture
 (`test/fixtures/iaq_boot_sequence.cap`). It is **undocumented** in the Jandy RS-485 spec and
 in AqualinkD — and AqualinkD is itself a reverse-engineering project that logs these same
 commands as `Unknown`, so it is **not** an authority for their meaning.
 
 > **Read this table as: byte STRUCTURE = observed fact; semantic LABEL = working hypothesis.**
-> The meanings below are inferred only from what is visible on the wire in one capture, on one
-> unit. Confirm against more captures / a second iAqualink2 before trusting any label.
+> The meanings below are inferred only from what is visible on the wire of one
+> controller. Confirm against a second iAqualink2 before trusting any label.
 
 ## Discovery: configured, not range-probed
 
@@ -38,8 +38,13 @@ after the master had already booted.)
 | 0x50 | `20 20 20 20 20 20 20 20 20 00`  | 10-byte NUL-terminated ASCII (blank) | a name/label field, empty here — *tentative* |
 | 0x51 | `"1BA62825B7C69A4C" 00`          | NUL-terminated ASCII, 16 hex chars | device serial / identity — *tentative* |
 | 0x59 | `01`                             | 1 byte                            | flag — **UNKNOWN**                   |
-| 0x52 | `..`                             | 1 byte                            | flag — **UNKNOWN**                   |
+| 0x52 | `03`                             | 1 byte                            | flag — **UNKNOWN**                   |
 | 0x53 | …                                | heartbeat (repeats ~1/sec)        | poll / keepalive (master → device)   |
+
+A live recording in December 2026, from the same controller, has this sequence three more times: after
+each of two controller restarts, and once with no restart and no new probe of `0xa3`. The order and
+the bytes were the same as in the first capture. So the values are constant for this unit, and the
+sequence is not limited to a boot. Constant values do not show what `0x61`, `0x59` and `0x52` mean.
 
 ## Heartbeat (steady state)
 
@@ -54,6 +59,12 @@ from the master to `0xa3`. The device answers with command `0x24` and the payloa
 the ASCII text `4.0.6-e`. The panel shows the same text on a OneTouch page as `FW Rev. 4.0.6-e`, so
 this is the module's firmware version. The app does not decode it. The simulator's command-name
 table calls `0x55` `ENCRYPT`, which does not fit this traffic.
+
+## Command `0x58`
+
+Seen once, in the December 2026 recording, with no payload. The device answered with command `0x24`
+and the payload `58` followed by zeros, which is the form of the `0x55` answer. Its meaning is
+**UNKNOWN**. The controller restarted 11 seconds later, but one example does not show a connection.
 
 ## Decoded in code so far
 
