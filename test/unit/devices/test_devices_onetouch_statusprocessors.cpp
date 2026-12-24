@@ -107,9 +107,43 @@ BOOST_FIXTURE_TEST_SUITE(TestSuite_OneTouch_StatusProcessors, StatusFixture)
 
 //=============================================================================
 // Turning off. Equipment Status lists only running equipment, so "off" has to come from
-// the Equipment ON/OFF page, whose rows used to be dropped for a pump or heater that was
+// the Equipment ON/OFF page, or from several rounds of status pages without the line. The ON/OFF rows used to be dropped for a pump or heater that was
 // already in the device graph: on a OneTouch-only system the pump then read Running forever.
 //=============================================================================
+
+// The panel shows its Equipment Status pages in turn, so a running pump is missing from most
+// pages. Only several rounds without it mean that it is off (page texts from a recording).
+BOOST_AUTO_TEST_CASE(EquipmentStatus_TurnsOffWhatHasLeftEveryPage)
+{
+	const std::vector<std::string> running{ "Filter Pump     ", "Pool Heat       ", "Spillway        " };
+	const std::vector<std::string> stopped{ "Solar Heat   ENA" };
+	const std::vector<std::string> chlorinator{ "AquaPure     40%", "Salt    2900 PPM" };
+
+	for (int round = 0; round < 10; ++round)
+	{
+		ShowEquipmentStatus(running);
+		ShowEquipmentStatus(chlorinator);
+		BOOST_REQUIRE(data_hub->AnyFilterPumpRunning() == true);
+		BOOST_REQUIRE(HeaterStatusOf("Pool Heat") == Kernel::HeaterStatuses::Heating);
+	}
+
+	ShowEquipmentStatus(stopped);
+	ShowEquipmentStatus({});
+	BOOST_CHECK(data_hub->AnyFilterPumpRunning() == true);   // One round could be a lost line.
+
+	for (int round = 0; round < 2; ++round)
+	{
+		ShowEquipmentStatus(stopped);
+		ShowEquipmentStatus({});
+	}
+	BOOST_CHECK(data_hub->AnyFilterPumpRunning() == false);
+	BOOST_CHECK(HeaterStatusOf("Pool Heat") == Kernel::HeaterStatuses::Off);
+	BOOST_CHECK(HeaterStatusOf("Solar Heat") == Kernel::HeaterStatuses::Enabled);
+
+	ShowEquipmentStatus(running);
+	BOOST_CHECK(data_hub->AnyFilterPumpRunning() == true);
+	BOOST_CHECK(HeaterStatusOf("Pool Heat") == Kernel::HeaterStatuses::Heating);
+}
 
 BOOST_AUTO_TEST_CASE(EquipmentOnOff_UpdatesAPumpThatIsAlreadyKnown)
 {

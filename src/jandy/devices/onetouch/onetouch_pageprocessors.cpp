@@ -273,13 +273,19 @@ namespace AqualinkAutomate::Devices
 	{
 		using namespace Kernel::AuxillaryTraitsTypes;
 
-		// The Equipment Status page lists only what is running, so it can turn a device on
-		// but never off. This page is the only OneTouch source for "off".
+		// This page states "off" outright. Equipment Status lists only what is on, so there it takes
+		// a few rounds of its pages to tell (TurnOffUnlistedEquipment).
 		const auto type = new_device->AuxillaryTraits.TryGet(AuxillaryTypeTrait{});
 		const auto label = new_device->AuxillaryTraits.TryGet(LabelTrait{});
 		if (!type.has_value() || !label.has_value() || (AuxillaryTypes::Pump != type.value() && AuxillaryTypes::Heater != type.value()))
 		{
 			return false;
+		}
+
+		// This row is newer than the pages counted so far.
+		if (const auto listing = m_ListedEquipment.find(label.value()); m_ListedEquipment.end() != listing)
+		{
+			listing->second.PagesWithoutIt.clear();
 		}
 
 		bool found = false;
@@ -373,6 +379,8 @@ namespace AqualinkAutomate::Devices
 				}
 			}
 		}
+
+		TurnOffUnlistedEquipment(page);
 	}
 
 	void OneTouchScraper::PageProcessor_SelectSpeed([[maybe_unused]] const Utility::ScreenDataPage& page)

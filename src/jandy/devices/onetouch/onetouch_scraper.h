@@ -110,6 +110,10 @@ namespace AqualinkAutomate::Devices
 		void StatusProcessor_SaltLevelPPM(const Utility::ScreenDataPage& page, const uint8_t line_id);
 		void StatusProcessor_CheckAquaPure(const Utility::ScreenDataPage& page, const uint8_t line_id);
 
+		// Turn off the pump and heaters that have left the Equipment Status pages. Run after the
+		// line processors, which mark what the page does list.
+		void TurnOffUnlistedEquipment(const Utility::ScreenDataPage& page);
+
 		// Shared decode for the two pages carrying the panel identity + pool configuration (the
 		// cold-start splash and the REV page); builds the bodies of water via
 		// DataHub::ApplyPoolConfiguration so both call sites stay consistent.
@@ -151,6 +155,21 @@ namespace AqualinkAutomate::Devices
 		// Accumulator keyed by (target, program-index): the OneTouch shows one program per detail
 		// page, so each visit adds/updates its entry and that equipment's entries are republished.
 		std::map<std::pair<std::string, int>, Scheduling::ControllerSchedule> m_ControllerSchedules;
+
+		// Equipment Status lists only what is on, and the panel spreads the list over pages that it
+		// shows in turn. One page without a line therefore says nothing; the same page coming round
+		// this many times, with the line on none of the pages between, means the equipment is off.
+		// (While the pump ran in our recordings, no page without it came round even twice.)
+		static constexpr uint32_t UNLISTED_PAGE_REPEATS{ 3 };
+
+		struct EquipmentListing
+		{
+			bool OnThisPage{ false };
+			std::map<std::string, uint32_t> PagesWithoutIt{};    // Page text -> times shown since last listed.
+		};
+
+		// Pump and heaters that Equipment Status currently lists, by device label.
+		std::map<std::string, EquipmentListing> m_ListedEquipment;
 	};
 
 }
