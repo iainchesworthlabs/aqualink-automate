@@ -1,6 +1,6 @@
 ---
 name: kernel-architecture
-description: Kernel architecture for the Aqualink-Automate project — the HubLocator dependency-injection container, the DataHub/EquipmentHub/StatisticsHub/PreferencesHub state hubs, hub events, boost::signals2 status propagation, and the single-threaded cooperative execution model. Use when adding a hub, resolving hubs in a constructor, publishing a status/event out to WebSocket/MQTT consumers, or reasoning about thread-safety and the main poll() loop. Relevant to src/core/kernel, src/core/interfaces (ihub/istatus/istatuspublisher), and src/aqualink-automate.cpp.
+description: Kernel architecture for the Aqualink-Automate project — the HubLocator dependency-injection container, the DataHub/EquipmentHub/StatisticsHub/PreferencesHub state hubs, hub events, boost::signals2 status propagation, and the single-threaded cooperative execution model. Use when adding a hub, resolving hubs in a constructor, publishing a status/event out to WebSocket/MQTT consumers, or reasoning about thread-safety and the main event loop. Relevant to src/core/kernel, src/core/interfaces (ihub/istatus/istatuspublisher), and src/aqualink-automate.cpp.
 ---
 
 # Kernel Architecture
@@ -49,17 +49,15 @@ The signals are `mutable` so `const` hub refs can still emit/connect — keep th
 
 ## 4. Threading — single-threaded cooperative
 
-**All application state is used on one thread.** One `boost::asio::io_context` (a `main` local). The only other threads are `Utility::OffloadPool` (password hashing), the Matter status poller in `WebRoute_Diagnostics_Matter`, and the Windows service control handler; none of them touches a hub, and the pool and the handler `post()` their results to the `io_context`. The frame loop in `src/aqualink-automate.cpp`:
+**All application state is used on one thread.** One `boost::asio::io_context` (a `main` local). The only other threads are `Utility::OffloadPool` (password hashing), the Matter status poller in `WebRoute_Diagnostics_Matter`, and the Windows service control handler; none of them touches a hub; the pool `post()`s its results to the `io_context`, and the service control handler only calls `io_context.stop()`. The loop in `src/aqualink-automate.cpp`:
 
 ```cpp
-while (!shutdown) {
-    bool had_work = protocol_task->Poll();  // read the serial port, handle messages, send replies
-    had_work |= io_context.poll() > 0;      // NON-blocking: run ready Asio handlers
-    if (!had_work) std::this_thread::sleep_until(frame_start + 1ms);  // adaptive idle sleep
+while (io_context.run_one() > 0) {              // sleeps until there is a handler to run
+    profiler.Get()->EmitFrameMark("MainLoop");
 }
 ```
 
-It uses `io_context.poll()` (returns immediately) — **not** `run()`. The loop only reads the serial port. Deadlines run from timers (`Utility::CallbackTimer`), and serial, WebSocket and MQTT messages are sent when they are queued. Because every hub mutation (protocol task) and read (HTTP/MQTT) happens on this one thread, **the hubs carry no locks** — documented over `EquipmentHub::ForEachDevice`. Signal slots execute inline before the emitting setter returns.
+Nothing polls. `ProtocolTask::StartReading()` waits for serial data and handles it when it arrives; `SerialReconnector::OnReopened()` starts it again after a lost connection; a capture file is read from a timer (`StartReplay()`). A shutdown request calls `io_context.stop()`. Deadlines run from timers (`Utility::CallbackTimer`), and serial, WebSocket and MQTT messages are sent when they are queued. Because every hub mutation (protocol task) and read (HTTP/MQTT) happens on this one thread, **the hubs carry no locks** — documented over `EquipmentHub::ForEachDevice`. Signal slots execute inline before the emitting setter returns.
 
 **Debug check:** `Utility::ThreadChecker` (`src/core/utility/thread_checker.h`) stops a debug build when the hubs, `HubLocator`, `DevicesGraph`, `ProtocolTask`, `WebSocket_Equipment` or `MqttClient` publishing are used on a thread other than the one that created them. `IHub` provides `m_ThreadChecker`; call `m_ThreadChecker.Check()` first in every member function of a new hub. Public data members of a hub cannot be checked.
 

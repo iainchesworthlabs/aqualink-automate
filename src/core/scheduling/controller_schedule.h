@@ -73,7 +73,7 @@ namespace AqualinkAutomate::Scheduling
 	// /api/controller/schedules route. The store always exists so the route can
 	// report a status; before any parse it holds PendingCapture and an empty list.
 	//
-	// Lives on the single cooperative poll() thread — unsynchronised by design.
+	// Lives on the single application thread — unsynchronised by design.
 	//=========================================================================
 	class ControllerScheduleStore
 	{

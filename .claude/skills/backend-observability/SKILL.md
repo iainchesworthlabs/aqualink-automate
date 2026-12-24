@@ -27,7 +27,7 @@ zone->Value(resp.body().size());   // attach a scalar metric (size/count — nev
 - `CreateZone(name, src_loc, colour = UnitColours::NotSpecified)` — **`src_loc` has no default** (unlike `CreateDomain`/`CreateFrame`); always pass `std::source_location::current()`. Forgetting it is a compile error.
 - Name as `"Type::Method"`; for sub-phases use a nested `zone` in an inner `{ }` scope named `"Type::Method -> phase"` (model: `Screen::ProcessScreenUpdates` in `screen.cpp`).
 - `zone->Value(uint64_t)` / `zone->Text(string_view)` annotate the open zone. **No-ops outside Tracy** (base `IProfilingUnit` does nothing; only `TracyZone` forwards) — safe but don't assume the metric was recorded in a non-Tracy build.
-- Per-iteration loop boundaries use the *process* API instead: `profiler.Get()->EmitFrameMark("MainLoop")` (once per main-loop iteration in `aqualink-automate.cpp`).
+- Per-iteration loop boundaries use the *process* API instead: `profiler.Get()->EmitFrameMark("MainLoop")` (once per event handler in `aqualink-automate.cpp`).
 
 **Gating / no-op:** `ENABLE_PROFILING` (build option) defines `TRACY_ENABLE` and links `Tracy::TracyClient`; `VTUNE_SUPPORT_ENABLED` / `UProf_SUPPORT_ENABLED` (+ `UProf_ACTIVITY_LOGGER_ENABLED`) are added when those SDKs are found (see `cmake-build-system`). When off, the factories return no-op generators and every `CreateZone` compiles to a do-nothing — call sites are unchanged. **No default preset enables profiling** — use a `config-<platform>-profiling` preset (or `-DENABLE_PROFILING=ON`). **`ENABLE_PROFILING` and `ENABLE_SANITIZERS` are mutually exclusive** (configure-time `FATAL_ERROR`); to run sanitizers, reconfigure with profiling off.
 

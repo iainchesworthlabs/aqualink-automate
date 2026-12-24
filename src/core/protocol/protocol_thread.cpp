@@ -28,6 +28,9 @@ namespace AqualinkAutomate::Protocol
 		// as slow.  Lifted from a bare literal so the threshold has one named home.
 		constexpr long long SLOW_MESSAGE_THRESHOLD_US = 2000;
 
+		// How long to wait before the rest of a partly accepted message is offered again.
+		constexpr std::chrono::milliseconds WRITE_RETRY_DELAY{ 5 };
+
 		// A frame starts with DLE STX.  Bytes between frames (padding) do not count.
 		constexpr std::array<uint8_t, 2> FRAME_START{ 0x10, 0x02 };
 
@@ -36,6 +39,15 @@ namespace AqualinkAutomate::Protocol
 			return buffer.end() != std::search(buffer.begin(), buffer.end(), FRAME_START.begin(), FRAME_START.end());
 		}
 	}
+
+	struct ProtocolTask::PendingRead
+	{
+		explicit PendingRead(ProtocolTask& task) : owner(&task) {}
+
+		ProtocolTask* owner;
+		bool waiting{ false };
+		std::array<uint8_t, Constants::SERIAL_READ_CHUNK_SIZE> buffer{};
+	};
 
 	ProtocolTask::ProtocolTask(std::shared_ptr<Serial::SerialPort> serial_port,
 							   std::shared_ptr<Kernel::StatisticsHub> statistics_hub,
@@ -50,6 +62,78 @@ namespace AqualinkAutomate::Protocol
 	ProtocolTask::~ProtocolTask()
 	{
 		m_WriteSignalConnections.clear();
+
+		if (m_PendingRead)
+		{
+			m_PendingRead->owner = nullptr;
+		}
+	}
+
+	void ProtocolTask::StartReading(const boost::asio::any_io_executor& executor)
+	{
+		m_ThreadChecker.Check();
+
+		if (!m_PendingRead)
+		{
+			m_PendingRead = std::make_shared<PendingRead>(*this);
+			m_WriteRetryTimer.emplace(executor, [this]
+				{
+					DrainWrites();
+					DiscardBuffersIfClosed();
+				});
+		}
+
+		WaitForData();
+	}
+
+	void ProtocolTask::StartReplay(const boost::asio::any_io_executor& executor, std::chrono::steady_clock::duration period)
+	{
+		m_ReplayTimer.emplace(executor, [this] { (void)Poll(); });
+		m_ReplayTimer->StartRepeating(period);
+	}
+
+	void ProtocolTask::WaitForData()
+	{
+		if (m_PendingRead->waiting || !m_SerialPort->is_open())
+		{
+			return;
+		}
+
+		m_PendingRead->waiting = true;
+		m_SerialPort->async_read_some(boost::asio::buffer(m_PendingRead->buffer),
+			[read = m_PendingRead](const boost::system::error_code& ec, std::size_t bytes_read)
+			{
+				if (nullptr != read->owner)
+				{
+					read->owner->OnDataArrived(ec, bytes_read);
+				}
+			});
+	}
+
+	void ProtocolTask::OnDataArrived(const boost::system::error_code& ec, std::size_t bytes_read)
+	{
+		m_ThreadChecker.Check();
+
+		m_PendingRead->waiting = false;
+
+		if (!ec)
+		{
+			AppendReceivedBytes(std::span{ m_PendingRead->buffer }.first(bytes_read));
+		}
+
+		// Poll() also reads what has arrived since, which tells it whether the bus has moved on,
+		// and notices a port that has closed.
+		(void)Poll();
+
+		// Go on after a cancelled read, because the port is still usable.  A port that fails
+		// closes itself, so any other error here means that it cannot wait for data.
+		if (ec && (ec != boost::asio::error::operation_aborted) && m_SerialPort->is_open())
+		{
+			LogError(Channel::Serial, [&ec] { return std::format("Cannot wait for serial data: {}", ec.message()); });
+			return;
+		}
+
+		WaitForData();
 	}
 
 	std::size_t ProtocolTask::DrainWrites()
@@ -96,7 +180,11 @@ namespace AqualinkAutomate::Protocol
 			if (!failed && (m_WriteOffset < buffer.size()))
 			{
 				LogDebug(Channel::Serial, [this, &buffer] { return std::format("Write incomplete: wrote {} of {} bytes", m_WriteOffset, buffer.size()); });
-				break;  // Retry the remainder on the next poll
+				if (m_WriteRetryTimer)
+				{
+					m_WriteRetryTimer->StartOnce(WRITE_RETRY_DELAY);
+				}
+				break;
 			}
 
 			if (!failed)
@@ -166,9 +254,9 @@ namespace AqualinkAutomate::Protocol
 			total_bytes_read += bytes_read;
 			AppendReceivedBytes(std::span{ m_ReadBuffer }.first(bytes_read));
 
-			// Capture-replay pacing: deliver only one chunk per Poll() so the
-			// application's frame loop (which steps at a fixed processing period)
-			// spaces frame delivery at the bus rate.  Without this bound a replayed
+			// Capture-replay pacing: deliver only one chunk per Poll() so that
+			// StartReplay(), which polls at a fixed period, spaces frame delivery
+			// at the bus rate.  Without this bound a replayed
 			// file is consumed in a single frame — defeating pacing AND overflowing
 			// the circular buffer, since nothing is parsed/consumed between
 			// back-to-back reads.  A real serial port self-paces (read_some reports
@@ -279,9 +367,7 @@ namespace AqualinkAutomate::Protocol
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::Poll", std::source_location::current());
 
 		// Tight loop: read → process → write, so responses are sent in
-		// the same frame as the message that triggered them.  Pacing (if any) is
-		// owned by the caller's frame loop — never inside read_some, which would
-		// break the async read / frame-sync and decode zero frames.
+		// the same call as the message that triggered them.
 
 		// Nothing can be read or sent until the port has been reopened.
 		if (!m_SerialPort->is_open())
@@ -344,7 +430,7 @@ namespace AqualinkAutomate::Protocol
 		// device/status-processor slot via boost::signals2, and the default combiner
 		// does NOT swallow exceptions.  A single throwing slot (out_of_range,
 		// bad_variant_access, length_error, bad_alloc from an attacker-influenced
-		// reserve, …) would otherwise propagate out of the poll loop and terminate
+		// reserve, …) would otherwise propagate out of the event loop and terminate
 		// the whole daemon — a remote DoS over the RS-485 / remote-serial transport.
 		// Mirror the protection the HTTP router already has (routing.cpp): log,
 		// count, and keep polling.  A bus frame must never be able to kill the process.

@@ -20,16 +20,14 @@ using namespace AqualinkAutomate;
 // no bound the ProtocolTask drains the ENTIRE capture in a single Poll() — that
 // overruns the fixed-size circular buffer (only the tail survives, so frames in
 // the middle of a long capture are silently lost) and there is nothing left for
-// the application's frame loop to pace.
+// StartReplay() to pace.
 //
-// Pacing is owned by the application frame loop (it steps at a fixed processing
-// period; see src/aqualink-automate.cpp); the ProtocolTask's part is to read at
-// most ONE serial chunk per Poll() so each frame advances the capture by a
-// bounded amount.  These tests drive the REAL ProtocolTask via MockReplayHarness
+// ProtocolTask::StartReplay() polls at a fixed period, and Poll() reads at most ONE
+// serial chunk, so each period advances the capture by a bounded amount.  These tests drive the REAL ProtocolTask via MockReplayHarness
 // and assert that per-frame read bound and the no-overflow guarantee it gives —
 // both deterministic.  The harness defaults to the unbounded (drain-per-poll)
-// behaviour, so the rest of the suite is unaffected; the per-frame sleep itself
-// lives in the main loop and is covered by manual capture replay, not here.
+// behaviour, so the rest of the suite is unaffected; the
+// period itself is covered by test_protocol_task_reading.cpp.
 //=============================================================================
 
 namespace

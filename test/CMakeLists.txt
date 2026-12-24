@@ -192,6 +192,7 @@ target_sources(
 	unit/protocol/test_mock_replay_validation.cpp
 	unit/protocol/test_replay_pacing.cpp
 	unit/protocol/test_protocol_task_faults.cpp
+	unit/protocol/test_protocol_task_reading.cpp
 	unit/protocol/test_protocol_task_receive.cpp
 	unit/protocol/test_record_replay_roundtrip.cpp
 	unit/protocol/test_record_runtime_toggle.cpp

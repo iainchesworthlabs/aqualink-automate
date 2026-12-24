@@ -516,7 +516,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// the same dispatcher instance. It is constructed and registered in that block.
 		std::shared_ptr<Devices::CommandDispatcher> command_dispatcher;
 
-		// Follows each accepted command to a final state; polled from the main loop.
+		// Follows each accepted command to a final state; polled from a timer.
 		auto command_tracker = std::make_shared<Kernel::CommandTracker>();
 
 		{
@@ -723,9 +723,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		Pentair::Protocol::RegisterMessageGenerator();
 
 		// Capture-replay pacing: when replaying a capture file in developer mode the
-		// application's frame loop (below) steps at a fixed processing period
-		// (replay_frame_period_ms, scaled by replay_speed) and the protocol task
-		// reads one serial chunk per frame, so frames are delivered at roughly the
+		// protocol task reads one serial chunk at a fixed period (replay_frame_period_ms,
+		// scaled by replay_speed), so frames are delivered at roughly the
 		// bus's natural inter-frame rate instead of as fast as the parser will accept
 		// them.  Stays unpaced (free-running, as for real ports) when not replaying
 		// or when --replay-frame-period is 0.
@@ -952,7 +951,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// The identity-system stack MUST be declared at this (server) scope, NOT
 		// inside the web-settings block below: the web routes registered there
 		// hold these by REFERENCE (SessionService&, OffloadPool&, the stores),
-		// and they have to outlive the frame loop that services requests.  A
+		// and they have to outlive the event handling that services requests.  A
 		// tighter scope would free them at the block's end, leaving the routes
 		// with dangling references (a use-after-free the moment a login/setup
 		// request is served).  Fully-qualified to sidestep the block-scope
@@ -1005,7 +1004,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			namespace Auth = AqualinkAutomate::Auth;
 
 			// The identity-system stack (user_preferences_store + auth_*) is
-			// declared at the SERVER scope above so it outlives the frame loop;
+			// declared at the SERVER scope above so it outlives the event handling;
 			// here we only assign into it.  See the note at its declaration.
 			if (auto auth_settings_result = settings.Get<Options::Auth::AuthSettings>(); auth_settings_result)
 			{
@@ -1452,7 +1451,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		}
 
 		//---------------------------------------------------------------------
-		// FRAME LOOP
+		// RUN APPLICATION
 		//---------------------------------------------------------------------
 
 		// ----- Alert monitor (fault detection + alerting) --------------------
@@ -1519,12 +1518,6 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		LogInfo(Channel::Main, "Starting AqualinkAutomate...");
 		profiler.Get()->Message("Application starting", static_cast<uint32_t>(Profiling::UnitColours::Green));
 
-		using clock = std::chrono::steady_clock;
-		// One application frame/step.  Real-time operation steps at ~1 ms with an
-		// adaptive skip (see below) for low response latency; capture replay steps
-		// at the fixed processing period so playback runs at the bus's natural rate.
-		const auto frame_period = replay_paced ? replay_frame_period : std::chrono::microseconds(1000);
-
 		// Mark devices that have gone quiet as not operating.
 		Utility::CallbackTimer watchdog_timer(io_context.get_executor(), []()
 		{
@@ -1553,20 +1546,18 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		});
 		command_outcomes_timer.StartRepeating(std::chrono::milliseconds(250));
 
-		bool shutdown = false;
 		boost::asio::signal_set shutdown_signals(io_context, SIGINT, SIGTERM);
-		shutdown_signals.async_wait([&shutdown](const boost::system::error_code&, int signum)
+		shutdown_signals.async_wait([&io_context](const boost::system::error_code&, int signum)
 		{
 			LogInfo(Channel::Main, std::format("Received shutdown signal ({})", signum));
-			shutdown = true;
+			io_context.stop();
 		});
 
 		// Bridge an OS service-manager stop (the Windows SCM control handler, which runs
-		// on a different thread) into the SAME ordered shutdown as SIGINT/SIGTERM: it
-		// posts the shutdown flag onto the io_context so the write happens on this thread
-		// at the next poll(), mirroring the signal_set handler exactly. The RAII guard
+		// on a different thread) into the SAME ordered shutdown as SIGINT/SIGTERM.
+		// io_context::stop() may be called from any thread. The RAII guard
 		// clears the published requester on EVERY exit path (normal return and exception
-		// unwind) BEFORE io_context is destroyed, so a late stop can never post into a
+		// unwind) BEFORE io_context is destroyed, so a late stop can never reach a
 		// dead io_context. No-op in console mode (PublishStopRequester is empty).
 		struct StopRequesterGuard
 		{
@@ -1576,10 +1567,25 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		if (hooks.PublishStopRequester)
 		{
-			hooks.PublishStopRequester([&io_context, &shutdown]()
+			hooks.PublishStopRequester([&io_context]() { io_context.stop(); });
+		}
+
+		// Read the bus from now on.
+		if (serial_reconnector)
+		{
+			protocol_task->StartReading(io_context.get_executor());
+			serial_reconnector->OnReopened([weak_task = std::weak_ptr(protocol_task), executor = io_context.get_executor()]()
 			{
-				boost::asio::post(io_context, [&shutdown]() { shutdown = true; });
+				if (auto task = weak_task.lock())
+				{
+					task->StartReading(executor);
+				}
 			});
+		}
+		else
+		{
+			// Without a fixed period, the whole capture is read at once.
+			protocol_task->StartReplay(io_context.get_executor(), replay_paced ? replay_frame_period : std::chrono::milliseconds(1));
 		}
 
 		profiler.Get()->EmitFrameMark("MainLoop");
@@ -1591,48 +1597,10 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			hooks.OnRunning();
 		}
 
-		while (!shutdown)
+		// Run every event handler on this thread, and sleep while there is none: serial data,
+		// timers, HTTP, WebSocket and MQTT.  Each handler is one frame for the profiler.
+		while (io_context.run_one() > 0)
 		{
-			auto frame_start = clock::now();
-
-			// Each per-iteration subsystem step below is wrapped in its own named
-			// profiling zone so a "MainLoop" frame can be decomposed by subsystem
-			// (protocol / io) in the profiler.
-
-			// Read the serial port and handle what arrived.
-			bool had_work = false;
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> protocol_poll", std::source_location::current());
-				had_work = protocol_task->Poll();
-			}
-
-			// Run the Asio handlers that are ready: signals, timers, HTTP, WebSocket and
-			// MQTT.  This follows the protocol step so that anything it published is sent
-			// in the same frame.  poll() returns the number of handlers it ran.
-			std::size_t handlers_run = 0;
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> io_poll", std::source_location::current());
-				handlers_run = io_context.poll();
-			}
-
-			// Any Asio handler that ran (HTTP/WebSocket/MQTT activity) counts as
-			// work for pacing, so network activity keeps the loop hot rather than
-			// being throttled to one frame period per message.
-			had_work = had_work || (handlers_run > 0);
-
-			// Pace the frame.  Capture replay always sleeps to the processing
-			// period (a fixed step, so playback runs at the bus rate).  Real-time
-			// operation sleeps only when fully idle — when the protocol task or any
-			// subsystem had work we loop straight back for near-zero response
-			// latency under load.
-			if (replay_paced || !had_work)
-			{
-				std::this_thread::sleep_until(frame_start + frame_period);
-			}
-
-			// Plot the per-frame Asio handler count so idle vs busy frames are
-			// visible alongside the MainLoop frame marker on the profiler timeline.
-			profiler.Get()->PlotValue("Main Loop Handlers", static_cast<int64_t>(handlers_run));
 			profiler.Get()->EmitFrameMark("MainLoop");
 		}
 
@@ -1654,7 +1622,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		chlorinator_push_timer.Stop();
 		command_outcomes_timer.Stop();
 
-		// 1. Stop reconnecting, then cancel serial port to unblock the protocol task read loop.
+		// 1. Stop reconnecting, then cancel the read that waits for serial data.
 		if (serial_reconnector)
 		{
 			serial_reconnector->Stop();

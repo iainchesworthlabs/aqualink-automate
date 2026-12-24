@@ -32,7 +32,7 @@ namespace AqualinkAutomate::Kernel
 	/// Handles are stored type-erased as shared_ptr<void> keyed by the registering
 	/// type's std::type_index, giving O(1) Register / Find / TryFind / Unregister.
 	/// The container is unsynchronised; it is constructed and consumed on the single
-	/// cooperative poll() thread.
+	/// application thread.
 	class HubLocator
 	{
 	public:
