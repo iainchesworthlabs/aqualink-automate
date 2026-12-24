@@ -12,14 +12,15 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ### Added
 
+- **History export and longer Trends ranges.** Trends shows 90 days and one year, and **Export CSV** downloads the selected series. The new `GET /api/history/export` returns the stored samples as CSV. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apihistoryexport).
 - **Alerts on a phone.** The alert webhook can send phone notifications through [ntfy](https://ntfy.sh/), can add an `Authorization` header, and repeats an alert every 24 hours while it stays active (`--alert-webhook-format`, `--alert-webhook-authorization`, `--alert-webhook-repeat-hours`, or the Settings page). **Save and send test** in Settings shows whether the server accepted a test notification. See [docs/configuration.md](docs/configuration.md#alerts-on-a-phone).
 - **An alert history.** With a history database (`--history-db`), each alert is stored with the time it was raised and cleared. The Trends page lists them, and the new `GET /api/alerts` returns the active and recorded alerts. An alert that is still raised after a restart continues its entry. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apialerts).
 - **An alert for a single device that stops replying.** The new `device_lost_comms` alert ("Device not responding") names a chlorinator, heater, chemistry controller, light, or Pentair pump or controller that used to reply on the RS-485 bus and has been silent for more than five minutes. It appears in the web UI, in the webhook and as a Home Assistant problem sensor. It does not raise for addresses that never replied, for equipment that loses power with the filter pump while that pump is off, or when the whole bus is quiet. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#alert-binary-sensors).
 
 ### Fixed
 
+- **Trends shows equipment runtime correctly over long ranges.** On and off samples were averaged, which blurred short runs, and equipment that ran through the whole range was hidden as inactive. The minimum and maximum of a reading are now exact as well.
 - **A Jandy chlorinator that stops replying is now noticed.** The controller's own polls to the cell counted as signs of life, so the app showed the last state of a dead cell for as long as the controller kept polling it.
-
 - **Alerts raised before a page was opened now appear on it.** The web UI received alert changes only, so a page opened during a fault showed no alert, and a page that reconnected could keep one that had cleared. The `SystemStateUpdate` frame sent on connect now lists the active alerts in `alerts`. See [docs/usage-and-api.md](docs/usage-and-api.md).
 - **Saving in Settings no longer resets stored preferences when sign-in is off.** The page showed default values instead of the stored ones, so **Save** replaced them and removed the alert webhook URL.
 - **A serial outage is no longer recorded as normal readings.** The five-minute history sample repeated the last known values while the bus was silent. History now has a gap instead.

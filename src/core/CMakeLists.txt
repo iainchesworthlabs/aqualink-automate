@@ -119,6 +119,7 @@ target_sources(
 	http/webroute_health.cpp
 	http/webroute_health_detailed.cpp
 	http/webroute_history.cpp
+	http/webroute_history_export.cpp
 	http/webroute_metrics.cpp
 	http/webroute_preferences.cpp
 	http/webroute_schedule_promote.cpp

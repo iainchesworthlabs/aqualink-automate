@@ -18,7 +18,9 @@
  * reactive proxy — a proxied canvas/RAF state recurses badly.
  */
 
-const _trends = { data: {}, geom: null, hoverIdx: null, bound: false };
+// `data` holds the points of each series and `info` the figures the server computed for
+// the window: `summary` (readings), or `initial` and `onSeconds` (on/off states).
+const _trends = { data: {}, info: {}, geom: null, hoverIdx: null, bound: false };
 
 // Canvas <ctx.font> can't read CSS custom properties, so the reskin UI font is
 // spelled out here as a literal stack (matches --font-ui, including the
@@ -33,6 +35,8 @@ const TREND_RANGES = [
     { n: 24, unitKey: 'time.abbr_hours', seconds: 86400 },
     { n: 7, unitKey: 'time.abbr_days', seconds: 604800 },
     { n: 30, unitKey: 'time.abbr_days', seconds: 2592000 },
+    { n: 90, unitKey: 'time.abbr_days', seconds: 7776000 },
+    { n: 1, unitKey: 'time.abbr_years', seconds: 31536000 },
 ];
 
 // Stable colours for the well-known analog series, tied to the reskin design
@@ -147,6 +151,7 @@ function trendsView() {
         showInactive: false,
         selected: {},        // key -> bool
         rangeSeconds: 86400,
+        exporting: false,
         get ranges() {
             return TREND_RANGES.map((r) => ({ ...r, label: window.AquaI18n.t(r.unitKey, { n: r.n }) }));
         },
@@ -198,6 +203,7 @@ function trendsView() {
                     unit: s.unit || '',
                     label: s.label || '',
                     last_ts: s.last_ts || 0,
+                    lastOn: (s.last_value || 0) >= 0.5,
                     group: _groupOf(s.key),
                     name: _displayName(s),
                 }));
@@ -245,27 +251,33 @@ function trendsView() {
             const from = to - this.rangeSeconds;
             _trends.from = from; _trends.to = to;
 
-            // Classify device series for this window from metadata: one whose last
-            // sample predates the window has no in-window transitions to chart, so
-            // it is "inactive" (a stale legacy alias or removed equipment) and is
-            // tucked behind the "show inactive" reveal.
+            // Classify device series for this window from metadata: one that was already
+            // off before the window and did not change in it has nothing to chart, so it
+            // is "inactive" (often a stale legacy alias or removed equipment) and is
+            // tucked behind the "show inactive" reveal. One that was switched on earlier
+            // and is still on ran for the whole window.
             this._model.forEach((s) => {
-                s.inactive = s.group === 'device' && !s.dup && (s.last_ts || 0) < from;
+                s.inactive = s.group === 'device' && !s.dup && (s.last_ts || 0) < from && !s.lastOn;
             });
             this.inactiveCount = this._model.filter((s) => s.inactive).length;
 
             const targets = this._model.filter((s) => this.selected[s.key] && !s.inactive);
             await Promise.all(targets.map(async (s) => {
                 try {
-                    // State series want near-raw points so the step reconstructs
-                    // cleanly; analog series downsample to ~500 buckets.
+                    // For a state series this is the most state changes to return; analog
+                    // series downsample to ~500 buckets.
                     const mp = s.group === 'device' ? 2000 : 500;
                     const resp = await fetch(
                         `/api/history/series?key=${encodeURIComponent(s.key)}&from=${from}&to=${to}&max_points=${mp}`);
-                    if (!resp.ok) { _trends.data[s.key] = []; return; }
+                    if (!resp.ok) { _trends.data[s.key] = []; _trends.info[s.key] = {}; return; }
                     const body = await resp.json();
                     _trends.data[s.key] = (body.points || []).map((p) => ({ t: p.ts, v: p.value }));
-                } catch (_) { _trends.data[s.key] = []; }
+                    _trends.info[s.key] = {
+                        summary: body.summary || null,
+                        initial: (body.initial ?? null) === null ? null : body.initial >= 0.5,
+                        onSeconds: body.on_seconds ?? 0,
+                    };
+                } catch (_) { _trends.data[s.key] = []; _trends.info[s.key] = {}; }
             }));
 
             this.series = this._model.filter((s) => {
@@ -456,7 +468,7 @@ function trendsView() {
                     ctx.fillStyle = muted; ctx.font = `11px ${TREND_FONT}`;
                     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
                     ctx.fillText(s.name, GL + 2, ry - 9);
-                    this._timeline(ctx, _trends.data[s.key] || [], ry, _resolveColor(s.color), xAt, from, to);
+                    this._timeline(ctx, _trends.data[s.key] || [], !!(_trends.info[s.key] || {}).initial, ry, _resolveColor(s.color), xAt, from, to);
                 });
             } else this._empty(ctx, GL, plotW, eqY + 10, EH - 10, muted);
 
@@ -503,15 +515,12 @@ function trendsView() {
             }
         },
 
-        // Reconstruct an on/off step from transition samples and draw "on" runs.
-        // A transition to value v implies the state was !v immediately before, so
-        // the lead-in before the first in-window sample is its inverse; the last
-        // sample's state extends to the window end.
-        _timeline(ctx, pts, ry, color, xAt, from, to) {
-            if (!pts.length) return;
+        // Reconstruct an on/off step from the state changes and draw the "on" runs. The
+        // last state extends to the window end.
+        _timeline(ctx, pts, initialOn, ry, color, xAt, from, to) {
             const on = (v) => v >= 0.5;
             const segs = [];
-            let prevT = from, prevState = !on(pts[0].v);
+            let prevT = from, prevState = initialOn;
             pts.forEach((p) => { if (prevState) segs.push([prevT, p.t]); prevT = p.t; prevState = on(p.v); });
             if (prevState) segs.push([prevT, to]);
             ctx.fillStyle = color; ctx.globalAlpha = 0.85;
@@ -539,11 +548,10 @@ function trendsView() {
             return best;
         },
 
-        // State of a transition series at time t (last sample at/before t; if none,
-        // the inverse of the first sample, matching the lead-in reconstruction).
-        _stateAt(pts, t) {
-            if (!pts.length) return null;
-            let state = !(pts[0].v >= 0.5);
+        // State of a transition series at time t: the last change at or before t, or the
+        // state at the start of the window.
+        _stateAt(pts, initialOn, t) {
+            let state = initialOn;
             for (const p of pts) { if (p.t <= t) state = p.v >= 0.5; else break; }
             return state;
         },
@@ -562,6 +570,8 @@ function trendsView() {
                 86400: [h(24), h(18), h(12), h(6), now],
                 604800: [d(7), d(5), d(3), d(1), now],
                 2592000: [d(30), d(21), d(14), d(7), now],
+                7776000: [d(90), d(60), d(30), now],
+                31536000: [d(365), d(270), d(180), d(90), now],
             };
             return map[this.rangeSeconds] || ['', '', now];
         },
@@ -581,7 +591,7 @@ function trendsView() {
                 });
             });
             this.selectedGroup('device').forEach((s) => {
-                const st = this._stateAt(_trends.data[s.key] || [], ht);
+                const st = this._stateAt(_trends.data[s.key] || [], !!(_trends.info[s.key] || {}).initial, ht);
                 rows += this._roRow(s.color, s.name,
                     window.AquaI18n.t(st ? 'common.on' : 'common.off'), st ? 'on' : 'off');
             });
@@ -615,24 +625,26 @@ function trendsView() {
             ['temp', 'chem'].forEach((grp) => {
                 this.selectedGroup(grp).forEach((s) => {
                     const pts = _trends.data[s.key] || []; if (!pts.length) return;
-                    let mn = Infinity, mx = -Infinity, sum = 0;
-                    pts.forEach((p) => { mn = Math.min(mn, p.v); mx = Math.max(mx, p.v); sum += p.v; });
+                    // The points are averages, so take the extremes from the server.
+                    const { min, max, avg } = (_trends.info[s.key] || {}).summary || {};
                     cards.push({
                         key: s.key, color: s.color, name: s.name,
                         now: _fmt(s.key, s.unit, pts[pts.length - 1].v),
                         sub: window.AquaI18n.t('trends.min_max_avg', {
-                            min: _fmt(s.key, s.unit, mn),
-                            max: _fmt(s.key, s.unit, mx),
-                            avg: _fmt(s.key, s.unit, sum / pts.length),
+                            min: _fmt(s.key, s.unit, min),
+                            max: _fmt(s.key, s.unit, max),
+                            avg: _fmt(s.key, s.unit, avg),
                         }),
                     });
                 });
             });
             this.selectedGroup('device').forEach((s) => {
-                const pts = _trends.data[s.key] || []; if (!pts.length) return;
+                const { initial, onSeconds } = _trends.info[s.key] || {};
+                if (!(_trends.data[s.key] || []).length && !initial) return;
+                const share = Math.min(1, (onSeconds || 0) / this.rangeSeconds);
                 cards.push({
                     key: s.key, color: s.color, name: s.name,
-                    now: window.AquaI18n.formatNumber(Math.round(this._runtimeFraction(pts) * 100)) + '%',
+                    now: window.AquaI18n.formatNumber(Math.round(share * 100)) + '%',
                     sub: window.AquaI18n.t('trends.runtime_in_window'),
                 });
             });
@@ -640,13 +652,36 @@ function trendsView() {
         },
         statCards: [],
 
-        _runtimeFraction(pts) {
-            const from = _trends.from, to = _trends.to, span = (to - from) || 1;
-            const on = (v) => v >= 0.5;
-            let onTime = 0, prevT = from, prevState = !on(pts[0].v);
-            pts.forEach((p) => { if (prevState) onTime += (p.t - prevT); prevT = p.t; prevState = on(p.v); });
-            if (prevState) onTime += (to - prevT);
-            return Math.max(0, Math.min(1, onTime / span));
+        // --- export -------------------------------------------------------
+
+        get canExport() { return !this.exporting && this.series.some((s) => this.selected[s.key]); },
+
+        // Download the stored samples of the selected series for the range on the page.
+        async exportCsv() {
+            const t = window.AquaI18n.t;
+            const query = new URLSearchParams({ from: _trends.from, to: _trends.to });
+            this.series.filter((s) => this.selected[s.key]).forEach((s) => query.append('key', s.key));
+            this.exporting = true;
+            this.error = '';
+            try {
+                const resp = await fetch(`/api/history/export?${query}`);
+                if (!resp.ok) {
+                    let data = null;
+                    try { data = await resp.json(); } catch (_) { /* non-JSON body */ }
+                    this.error = window.AquaI18n.apiError(data, t('trends.export_failed'));
+                    return;
+                }
+                const url = URL.createObjectURL(await resp.blob());
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = `aqualink-history-${new Date(_trends.to * 1000).toISOString().slice(0, 10)}.csv`;
+                link.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (_) {
+                this.error = t('trends.export_failed');
+            } finally {
+                this.exporting = false;
+            }
         },
     };
 }

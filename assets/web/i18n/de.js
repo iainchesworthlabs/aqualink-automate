@@ -421,6 +421,9 @@
         'trends.show_inactive': 'Inaktive anzeigen ({count})',
         'trends.no_series': 'Noch keine Datenreihen aufgezeichnet.',
         'trends.load_failed': 'Verlaufsdaten konnten nicht geladen werden.',
+        'trends.export_csv': 'CSV exportieren',
+        'trends.export_csv_title': 'Ausgewählte Reihen dieses Zeitraums als CSV-Datei herunterladen',
+        'trends.export_failed': 'Der Export ist fehlgeschlagen.',
         'trends.panel_temperature': 'Temperatur  °C',
         'trends.autoscaled_note': 'automatisch skaliert zum Formvergleich',
         'trends.no_series_selected': 'Keine Datenreihe ausgewählt',
@@ -637,6 +640,7 @@
         'time.abbr_minutes': '{n} min',
         'time.abbr_hours': '{n} h',
         'time.abbr_days': '{n} d',
+        'time.abbr_years': '{n} J.',
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'Chlorinator-Fehler',
@@ -755,6 +759,7 @@
         'error.invalid_webhook_authorization': 'Die Webhook-Autorisierung darf nur druckbare ASCII-Zeichen enthalten.',
         'error.invalid_webhook_repeat_hours': 'Das Wiederholungsintervall muss zwischen 0 und 720 Stunden liegen.',
         'error.webhook_not_configured': 'Geben Sie zuerst eine Webhook-URL ein.',
+        'error.export_too_large': 'Der Export hat {rows} Zeilen; das Limit ist {max}. Wählen Sie einen kürzeren Zeitraum oder weniger Reihen.',
         'error.invalid_retention_days': 'Die Aufbewahrungsdauer muss größer als 0 sein.',
         'error.invalid_label_overrides': 'Gerätenamen-Überschreibungen müssen Namen auf Text abbilden.',
         'error.invalid_aux_presence_overrides': "Aux-Anwesenheits-Überschreibungen müssen Aux-IDs auf 'present' oder 'absent' abbilden.",

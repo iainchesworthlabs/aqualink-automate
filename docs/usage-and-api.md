@@ -228,6 +228,7 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | GET | `/api/alerts/webhook` | `200` JSON | Result of the latest webhook delivery: `pending` and `last_delivery` (`ts`, `ok`, `http_status`, `error`). Requires `system.admin`. |
 | POST | `/api/alerts/webhook` | `202` | Sends a test notification. `409` when no webhook URL is set. Requires `system.admin`. |
 | GET | `/api/history/series` | `200` JSON | `503` when history is disabled; `404` unknown key; `400` if `to` < `from`. |
+| GET | `/api/history/export` | `200` CSV | As above; `400` without a `key`; `413` for more than 200,000 rows. |
 
 ### Schedules
 
@@ -600,8 +601,8 @@ curl http://127.0.0.1:8080/api/history/series
 
 ```json
 [
-  { "key": "temp/pool", "unit": "C", "label": "", "first_ts": 1700000000, "last_ts": 1700090000, "count": 900 },
-  { "key": "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90", "unit": "state", "label": "Pool Light", "first_ts": 1700000000, "last_ts": 1700090000, "count": 18 }
+  { "key": "temp/pool", "unit": "C", "label": "", "first_ts": 1700000000, "last_ts": 1700090000, "count": 900, "last_value": 28.1 },
+  { "key": "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90", "unit": "state", "label": "Pool Light", "first_ts": 1700000000, "last_ts": 1700090000, "count": 18, "last_value": 0.0 }
 ]
 ```
 
@@ -616,10 +617,30 @@ curl 'http://127.0.0.1:8080/api/history/series?key=temp/pool&from=1700000000&to=
 
 ```json
 { "key": "temp/pool", "from": 1700000000, "to": 1700090000, "max_points": 500,
-  "points": [ { "ts": 1700000000, "value": 28.1 } ] }
+  "points": [ { "ts": 1700000000, "value": 28.1 } ],
+  "summary": { "min": 26.4, "max": 29.0, "avg": 27.9 } }
 ```
 
+For a reading, each point is the average of the samples in its part of the window, and `summary` gives the exact minimum, maximum and average of the window. `summary` is absent when the window has no samples.
+
+For a device (`unit` is `state`), the points are the changes between on (`1`) and off (`0`). `initial` is the state at `from`, or `null` when nothing was recorded before it, and `on_seconds` is the exact time on in the window. When there are more than `max_points` changes, short pauses are joined into the runs around them; `on_seconds` does not change.
+
 Query parameters: `key` selects a series; an unknown key returns `404`. `from` defaults to `0`, `to` defaults to "now", and `to < from` returns `400`. `max_points` defaults to `500`, clamped to `1 .. 2000`.
+
+### GET /api/history/export
+
+Downloads the stored samples, without averaging, as CSV. Repeat `key` for more series; `from` and `to` work as above. **Export CSV** on the Trends page uses this route.
+
+```bash
+curl -o history.csv 'http://127.0.0.1:8080/api/history/export?key=temp/pool&key=chem/salt_ppm&from=1700000000'
+```
+
+```csv
+time_utc,series,name,value,unit
+2023-11-14 22:13:20,"temp/pool","",28.1,"C"
+```
+
+Times are UTC and temperatures are °C, whatever the display preferences. An export of more than 200,000 rows returns `413` with code `export_too_large`: use a shorter range or fewer series.
 
 ## WebSocket protocol
 

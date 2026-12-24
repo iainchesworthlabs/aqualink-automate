@@ -41,6 +41,11 @@ namespace AqualinkAutomate::History
 			for (const char c : status) { lower.push_back(static_cast<char>(std::tolower(static_cast<unsigned char>(c)))); }
 			return (lower == "on" || lower == "running" || lower == "enabled" || lower == "heating") ? 1.0 : 0.0;
 		}
+
+		bool IsOn(double state)
+		{
+			return state >= 0.5;
+		}
 	}
 	// unnamed namespace
 
@@ -357,7 +362,7 @@ namespace AqualinkAutomate::History
 
 		try
 		{
-			const std::int64_t series_id = EnsureSeries(key, "state");
+			const std::int64_t series_id = EnsureSeries(key, std::string{ STATE_UNIT });
 			m_Buffer.emplace_back(series_id, m_Clock(), value);
 			m_LastSampleTs[key] = m_Clock();
 		}
@@ -376,7 +381,7 @@ namespace AqualinkAutomate::History
 
 		try
 		{
-			const std::int64_t series_id = EnsureSeries(key, "state", label);
+			const std::int64_t series_id = EnsureSeries(key, std::string{ STATE_UNIT }, label);
 
 			// One-time fold of any legacy label-keyed series (`device/<slug>/state`,
 			// the pre-UUID scheme) into this canonical series. Runs at most once per
@@ -498,7 +503,8 @@ namespace AqualinkAutomate::History
 		Flush();
 
 		SqliteStmt stmt(*m_Db,
-			"SELECT s.key, s.unit, s.label, MIN(sm.ts), MAX(sm.ts), COUNT(*) "
+			"SELECT s.key, s.unit, s.label, MIN(sm.ts), MAX(sm.ts), COUNT(*), "
+			"(SELECT value FROM samples WHERE series_id = s.id ORDER BY ts DESC, rowid DESC LIMIT 1) "
 			"FROM series s JOIN samples sm ON sm.series_id = s.id "
 			"GROUP BY s.id ORDER BY s.key");
 		while (stmt.Step())
@@ -510,6 +516,7 @@ namespace AqualinkAutomate::History
 			info.first_ts = stmt.ColumnInt64(3);
 			info.last_ts = stmt.ColumnInt64(4);
 			info.count = stmt.ColumnInt64(5);
+			info.last_value = stmt.ColumnDouble(6);
 			result.push_back(std::move(info));
 		}
 		return result;
@@ -558,6 +565,166 @@ namespace AqualinkAutomate::History
 			result.push_back(Point{ stmt.ColumnInt64(0), stmt.ColumnDouble(1) });
 		}
 		return result;
+	}
+
+	std::optional<HistoryService::Summary> HistoryService::SummariseSeries(const std::string& key, std::int64_t from, std::int64_t to)
+	{
+		if (!m_Db)
+		{
+			return std::nullopt;
+		}
+
+		Flush();
+
+		SqliteStmt stmt(*m_Db,
+			"SELECT COUNT(*), MIN(sm.value), MAX(sm.value), AVG(sm.value) "
+			"FROM samples sm JOIN series s ON s.id = sm.series_id "
+			"WHERE s.key = ? AND sm.ts >= ? AND sm.ts <= ?");
+		stmt.Bind(1, key);
+		stmt.Bind(2, from);
+		stmt.Bind(3, to);
+		if (!stmt.Step() || 0 == stmt.ColumnInt64(0))
+		{
+			return std::nullopt;
+		}
+		return Summary{ .min = stmt.ColumnDouble(1), .max = stmt.ColumnDouble(2), .avg = stmt.ColumnDouble(3) };
+	}
+
+	HistoryService::StateWindow HistoryService::QueryStates(const std::string& key, std::int64_t from, std::int64_t to, int max_points)
+	{
+		StateWindow window;
+		if (!m_Db || max_points <= 0 || to < from)
+		{
+			return window;
+		}
+
+		Flush();
+
+		{
+			SqliteStmt before(*m_Db,
+				"SELECT sm.value FROM samples sm JOIN series s ON s.id = sm.series_id "
+				"WHERE s.key = ? AND sm.ts < ? ORDER BY sm.ts DESC, sm.rowid DESC LIMIT 1");
+			before.Bind(1, key);
+			before.Bind(2, from);
+			if (before.Step())
+			{
+				window.initial = before.ColumnDouble(0);
+			}
+		}
+
+		// The state can be recorded again without a change (after a restart, for example),
+		// so keep only the samples that differ from the one before.
+		std::optional<double> current = window.initial;
+		std::int64_t current_since = from;
+		{
+			SqliteStmt stmt(*m_Db,
+				"SELECT sm.ts, sm.value FROM samples sm JOIN series s ON s.id = sm.series_id "
+				"WHERE s.key = ? AND sm.ts >= ? AND sm.ts <= ? ORDER BY sm.ts, sm.rowid");
+			stmt.Bind(1, key);
+			stmt.Bind(2, from);
+			stmt.Bind(3, to);
+			while (stmt.Step())
+			{
+				const Point point{ stmt.ColumnInt64(0), stmt.ColumnDouble(1) };
+				if (current.has_value() && (IsOn(current.value()) == IsOn(point.value)))
+				{
+					continue;
+				}
+				if (current.has_value() && IsOn(current.value()))
+				{
+					window.on_seconds += (point.ts - current_since);
+				}
+				current = point.value;
+				current_since = point.ts;
+				window.transitions.push_back(point);
+			}
+		}
+		if (current.has_value() && IsOn(current.value()))
+		{
+			// The state holds until the end of the window, but the future is not known yet.
+			window.on_seconds += std::max<std::int64_t>(0, std::min(to, m_Clock()) - current_since);
+		}
+
+		if (std::cmp_greater(window.transitions.size(), max_points))
+		{
+			// Every pause that stays is at least this long, and each accounts for two
+			// transitions, so the result fits in max_points.
+			const std::int64_t shortest_pause = ((2 * (to - from)) / max_points) + 1;
+			std::vector<Point> merged;
+			for (const auto& point : window.transitions)
+			{
+				if (IsOn(point.value) && !merged.empty() && ((point.ts - merged.back().ts) < shortest_pause))
+				{
+					merged.pop_back();
+				}
+				else
+				{
+					merged.push_back(point);
+				}
+			}
+			window.transitions = std::move(merged);
+		}
+		return window;
+	}
+
+	std::optional<HistoryService::SeriesInfo> HistoryService::FindSeries(const std::string& key)
+	{
+		if (!m_Db)
+		{
+			return std::nullopt;
+		}
+
+		SqliteStmt stmt(*m_Db, "SELECT unit, label FROM series WHERE key = ?");
+		stmt.Bind(1, key);
+		if (!stmt.Step())
+		{
+			return std::nullopt;
+		}
+
+		SeriesInfo info;
+		info.key = key;
+		info.unit = stmt.ColumnText(0);
+		info.label = stmt.ColumnText(1);
+		return info;
+	}
+
+	std::int64_t HistoryService::CountSamples(const std::string& key, std::int64_t from, std::int64_t to)
+	{
+		if (!m_Db)
+		{
+			return 0;
+		}
+
+		Flush();
+
+		SqliteStmt stmt(*m_Db,
+			"SELECT COUNT(*) FROM samples sm JOIN series s ON s.id = sm.series_id "
+			"WHERE s.key = ? AND sm.ts >= ? AND sm.ts <= ?");
+		stmt.Bind(1, key);
+		stmt.Bind(2, from);
+		stmt.Bind(3, to);
+		return stmt.Step() ? stmt.ColumnInt64(0) : 0;
+	}
+
+	void HistoryService::VisitSamples(const std::string& key, std::int64_t from, std::int64_t to, const std::function<void(const Point&)>& visit)
+	{
+		if (!m_Db)
+		{
+			return;
+		}
+
+		Flush();
+
+		SqliteStmt stmt(*m_Db,
+			"SELECT sm.ts, sm.value FROM samples sm JOIN series s ON s.id = sm.series_id "
+			"WHERE s.key = ? AND sm.ts >= ? AND sm.ts <= ? ORDER BY sm.ts, sm.rowid");
+		stmt.Bind(1, key);
+		stmt.Bind(2, from);
+		stmt.Bind(3, to);
+		while (stmt.Step())
+		{
+			visit(Point{ stmt.ColumnInt64(0), stmt.ColumnDouble(1) });
+		}
 	}
 
 	void HistoryService::LoadInterruptedAlerts()

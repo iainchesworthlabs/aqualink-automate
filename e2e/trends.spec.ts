@@ -37,7 +37,7 @@ test('Trends temperatures follow the Fahrenheit display-units preference', async
     }
     await route.fulfill({ json: { points: [
       { ts: now - 600, value: 26 }, { ts: now - 300, value: 27 }, { ts: now, value: 28 },
-    ] } });
+    ], summary: { min: 26, max: 28, avg: 27 } } });
   });
 
   const put = await request.put('/api/preferences', { data: { temperature_units: 'Fahrenheit' } });
@@ -54,6 +54,49 @@ test('Trends temperatures follow the Fahrenheit display-units preference', async
   } finally {
     await request.put('/api/preferences', { data: { temperature_units: 'Celsius' } });
   }
+});
+
+test('Trends shows a year of runtime and exports the selected series', async ({ page }) => {
+  const now = Math.floor(Date.now() / 1000);
+  const day = 86_400;
+  let exported: URL | null = null;
+  await page.route('**/api/history/series*', async (route) => {
+    const url = new URL(route.request().url());
+    if (!url.searchParams.get('key')) {
+      await route.fulfill({ json: [
+        { key: 'temp/pool', unit: 'C', label: '', count: 2, first_ts: now - 300 * day, last_ts: now, last_value: 28 },
+        // Switched on two days ago and still on, so it has no change in the last 24 hours.
+        { key: 'device/pump', unit: 'state', label: 'Filter Pump', count: 1, first_ts: now - 2 * day, last_ts: now - 2 * day, last_value: 1 },
+      ] });
+      return;
+    }
+    const from = Number(url.searchParams.get('from'));
+    await route.fulfill({ json: url.searchParams.get('key') === 'device/pump'
+      ? { points: from < now - 2 * day ? [{ ts: now - 2 * day, value: 1 }] : [], initial: from < now - 2 * day ? null : 1, on_seconds: Math.min(now - from, 2 * day) }
+      : { points: [{ ts: now - 60, value: 27 }], summary: { min: 11, max: 34, avg: 26 } } });
+  });
+  await page.route('**/api/history/export*', async (route) => {
+    exported = new URL(route.request().url());
+    await route.fulfill({ contentType: 'text/csv', body: 'time_utc,series,name,value,unit\r\n' });
+  });
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Trends' }).click();
+  await page.locator('.trends-chip', { hasText: 'Filter Pump' }).click();
+
+  const pump = page.locator('.trends-stat', { hasText: 'Filter Pump' });
+  await expect(pump.locator('.trends-stat-value')).toHaveText('100%');
+
+  await page.locator('.trends-range-btn', { hasText: '1y' }).click();
+  await expect(pump.locator('.trends-stat-value')).toHaveText('1%');
+  // The extremes come from the server, not from the averaged points.
+  await expect(page.locator('.trends-stat', { hasText: 'Pool' }).locator('.trends-stat-sub')).toContainText('34');
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export CSV' }).click();
+  expect((await download).suggestedFilename()).toMatch(/^aqualink-history-\d{4}-\d\d-\d\d\.csv$/);
+  expect(exported!.searchParams.getAll('key')).toEqual(['temp/pool', 'device/pump']);
+  expect(Number(exported!.searchParams.get('to')) - Number(exported!.searchParams.get('from'))).toBe(365 * day);
 });
 
 test('Trends lists the recorded alerts and loads older ones', async ({ page }) => {

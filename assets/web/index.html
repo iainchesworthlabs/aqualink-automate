@@ -2393,10 +2393,13 @@
         <div class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; $store.alerts.active; if (route === 'trends') onShown()">
             <div class="trends-head">
                 <div class="section-title" style="margin:0" x-text="$t('trends.title')"></div>
-                <div class="trends-ranges" x-show="available">
-                    <template x-for="r in ranges" :key="r.label">
-                        <button class="trends-range-btn" :class="{ active: rangeSeconds === r.seconds }" @click="setRange(r.seconds)" x-text="r.label"></button>
-                    </template>
+                <div class="trends-actions" x-show="available">
+                    <div class="trends-ranges">
+                        <template x-for="r in ranges" :key="r.label">
+                            <button class="trends-range-btn" :class="{ active: rangeSeconds === r.seconds }" @click="setRange(r.seconds)" x-text="r.label"></button>
+                        </template>
+                    </div>
+                    <button class="trends-export-btn" :disabled="!canExport" @click="exportCsv()" x-text="$t('trends.export_csv')" :title="$t('trends.export_csv_title')"></button>
                 </div>
             </div>
 

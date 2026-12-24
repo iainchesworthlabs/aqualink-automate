@@ -425,6 +425,9 @@
         'trends.show_inactive': 'Show inactive ({count})',
         'trends.no_series': 'No series recorded yet.',
         'trends.load_failed': 'Failed to load history series.',
+        'trends.export_csv': 'Export CSV',
+        'trends.export_csv_title': 'Download the selected series for this range as a CSV file',
+        'trends.export_failed': 'The export failed.',
         'trends.panel_temperature': 'Temperature  °C',
         'trends.autoscaled_note': 'auto-scaled to compare shapes',
         'trends.no_series_selected': 'No series selected',
@@ -641,6 +644,7 @@
         'time.abbr_minutes': '{n}m',
         'time.abbr_hours': '{n}h',
         'time.abbr_days': '{n}d',
+        'time.abbr_years': '{n}y',
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'Chlorinator fault',
@@ -759,6 +763,7 @@
         'error.invalid_webhook_authorization': 'The webhook authorization can contain only printable ASCII characters.',
         'error.invalid_webhook_repeat_hours': 'The repeat interval must be from 0 to 720 hours.',
         'error.webhook_not_configured': 'Enter a webhook URL first.',
+        'error.export_too_large': 'The export has {rows} rows; the limit is {max}. Choose a shorter range or fewer series.',
         'error.invalid_retention_days': 'Retention days must be greater than 0.',
         'error.invalid_label_overrides': 'Device name overrides must map names to text values.',
         'error.invalid_aux_presence_overrides': "Aux presence overrides must map aux ids to 'present' or 'absent'.",

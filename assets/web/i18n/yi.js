@@ -418,6 +418,9 @@
         'trends.show_inactive': 'ווײַזן אינאַקטיווע ({count})',
         'trends.no_series': 'קיין סעריע ניט רעקאָרדירט נאָך.',
         'trends.load_failed': 'ניט געלונגען לאָדן די געשיכטע-סעריע.',
+        'trends.export_csv': 'עקספּאָרטירן CSV',
+        'trends.export_csv_title': 'אַראָפּלאָדן די אויסגעקליבענע סעריעס פֿון דער תּקופֿה ווי אַ CSV-טעקע',
+        'trends.export_failed': 'דער עקספּאָרט איז ניט געלונגען.',
         'trends.panel_temperature': 'טעמפּעראַטור  °C',
         'trends.autoscaled_note': 'אויטאָ-סקאַלירט צו פֿאַרגלײַכן פֿורעמען',
         'trends.no_series_selected': 'קיין סעריע ניט אויסגעקליבן',
@@ -634,6 +637,7 @@
         'time.abbr_minutes': '{n}מ',
         'time.abbr_hours': '{n}שט',
         'time.abbr_days': '{n}ט',
+        'time.abbr_years': '{n} י׳',
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'כלאָרינאַטאָר-דעפֿעקט',
@@ -752,6 +756,7 @@
         'error.invalid_webhook_authorization': 'די וועב-הוק אויטאָריזאַציע קען האָבן נאָר דרוקבאַרע ASCII-צייכנס.',
         'error.invalid_webhook_repeat_hours': 'דער איבערחזר-אינטערוואַל מוז זײַן פֿון 0 ביז 720 שעה.',
         'error.webhook_not_configured': 'גיט פֿריִער אַרײַן אַ וועב-הוק URL.',
+        'error.export_too_large': 'דער עקספּאָרט האָט {rows} שורות; דער לימיט איז {max}. קלײַבט אַ קירצערע תּקופֿה אָדער ווייניקער סעריעס.',
         'error.invalid_retention_days': 'אויפֿהאַלטונג-טעג מוזן זײַן גרעסער פֿון 0.',
         'error.invalid_label_overrides': 'אַפּאַראַט-נאָמען-איבערשרײַבונגען מוזן מאַפּירן נעמען צו טעקסט-ווערטן.',
         'error.invalid_aux_presence_overrides': "הילפֿס-אָנוועזנהייט-איבערשרײַבונגען מוזן מאַפּירן הילפֿס-IDs צו 'present' אָדער 'absent'.",

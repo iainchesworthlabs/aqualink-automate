@@ -420,6 +420,9 @@
         'trends.show_inactive': 'הצגת לא פעילים ({count})',
         'trends.no_series': 'טרם נרשמו סדרות.',
         'trends.load_failed': 'טעינת סדרות ההיסטוריה נכשלה.',
+        'trends.export_csv': 'ייצוא CSV',
+        'trends.export_csv_title': 'הורדת הסדרות שנבחרו לטווח זה כקובץ CSV',
+        'trends.export_failed': 'הייצוא נכשל.',
         'trends.panel_temperature': 'טמפרטורה  °C',
         'trends.autoscaled_note': 'קנה מידה אוטומטי להשוואת צורות',
         'trends.no_series_selected': 'לא נבחרה סדרה',
@@ -636,6 +639,7 @@
         'time.abbr_minutes': '{n} דק׳',
         'time.abbr_hours': '{n} שע׳',
         'time.abbr_days': '{n} ימ׳',
+        'time.abbr_years': '{n} שנה',
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'תקלת מכשיר הכלרה',
@@ -754,6 +758,7 @@
         'error.invalid_webhook_authorization': 'הרשאת ה-webhook יכולה להכיל רק תווי ASCII הניתנים להדפסה.',
         'error.invalid_webhook_repeat_hours': 'מרווח החזרה חייב להיות בין 0 ל-720 שעות.',
         'error.webhook_not_configured': 'יש להזין תחילה כתובת webhook.',
+        'error.export_too_large': 'הייצוא מכיל {rows} שורות; המגבלה היא {max}. יש לבחור טווח קצר יותר או פחות סדרות.',
         'error.invalid_retention_days': 'מספר ימי השמירה חייב להיות גדול מ-0.',
         'error.invalid_label_overrides': 'עקיפות שמות התקנים חייבות למפות שמות לערכי טקסט.',
         'error.invalid_aux_presence_overrides': "עקיפות נוכחות עזר חייבות למפות מזהי עזר ל-'present' או 'absent'.",
