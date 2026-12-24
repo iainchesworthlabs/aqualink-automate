@@ -19,8 +19,7 @@ namespace AqualinkAutomate::Utility
 	}
 
 	AuxillaryStateStringConverter::AuxillaryStateStringConverter(const std::string& auxillary_status_string) noexcept :
-		m_State(Kernel::AuxillaryStatuses::Unknown),
-		m_ErrorOccurred(std::nullopt)
+		m_State(Kernel::AuxillaryStatuses::Unknown)
 	{
 		ConvertStringToStatus(auxillary_status_string);
 	}
@@ -88,10 +87,7 @@ namespace AqualinkAutomate::Utility
 	{
 		m_ErrorOccurred = std::nullopt;
 
-		const auto auxillary_status_data = ValidateAndExtractData(auxillary_status_string);
-
-		const auto name = std::get<0>(auxillary_status_data);
-		const auto status = std::get<1>(auxillary_status_data);
+		const auto [name, status] = ValidateAndExtractData(auxillary_status_string);
 
 		if (name && status)
 		{
@@ -126,7 +122,7 @@ namespace AqualinkAutomate::Utility
 		}
 	}
 
-	std::tuple<std::optional<std::string>, std::optional<std::string>> AuxillaryStateStringConverter::ValidateAndExtractData(const std::string& auxillary_status_string) noexcept
+	std::tuple<std::optional<std::string>, std::optional<std::string>> AuxillaryStateStringConverter::ValidateAndExtractData(const std::string& auxillary_status_string) const noexcept
 	{
 		boost::smatch match_results;
 

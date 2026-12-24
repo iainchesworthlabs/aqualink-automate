@@ -21,30 +21,11 @@ namespace AqualinkAutomate::Utility
 
 	TimeoutDurationStringConverter::TimeoutDurationStringConverter(const TimeoutDurationStringConverter& other) noexcept = default;
 
-	TimeoutDurationStringConverter::TimeoutDurationStringConverter(TimeoutDurationStringConverter&& other) noexcept :
-		m_TimeoutDuration(std::move(other.m_TimeoutDuration))
-	{
-	}
+	TimeoutDurationStringConverter::TimeoutDurationStringConverter(TimeoutDurationStringConverter&& other) noexcept = default;
 
-	TimeoutDurationStringConverter& TimeoutDurationStringConverter::operator=(const TimeoutDurationStringConverter& other) noexcept
-	{
-		if (this != &other)
-		{
-			m_TimeoutDuration = other.m_TimeoutDuration;
-		}
+	TimeoutDurationStringConverter& TimeoutDurationStringConverter::operator=(const TimeoutDurationStringConverter& other) noexcept = default;
 
-		return *this;
-	}
-
-	TimeoutDurationStringConverter& TimeoutDurationStringConverter::operator=(TimeoutDurationStringConverter&& other) noexcept
-	{
-		if (this != &other)
-		{
-			m_TimeoutDuration = std::move(other.m_TimeoutDuration);
-		}
-
-		return *this;
-	}
+	TimeoutDurationStringConverter& TimeoutDurationStringConverter::operator=(TimeoutDurationStringConverter&& other) noexcept = default;
 
 	TimeoutDurationStringConverter& TimeoutDurationStringConverter::operator=(const std::string& timeout_string) noexcept
 	{
@@ -59,7 +40,9 @@ namespace AqualinkAutomate::Utility
 
 	void TimeoutDurationStringConverter::ConvertStringToTimeoutDuration(const std::string& timeout_string) noexcept
 	{
-		int8_t hours{ 0 }, minutes{ 0 }, seconds{ 0 };
+		int8_t hours{ 0 };
+		int8_t minutes{ 0 };
+		int8_t seconds{ 0 };
 
 		// Any parse failure leaves the duration at zero rather than silently retaining a
 		// previously-set value (which would happen when reassigning an invalid string).

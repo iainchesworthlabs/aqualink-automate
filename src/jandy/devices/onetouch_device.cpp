@@ -43,7 +43,7 @@ namespace AqualinkAutomate::Devices
 		m_MenuModel(Navigation::CreateOneTouchMenuModel()),
 		m_Navigator(std::make_unique<Navigation::Navigator>(m_MenuModel)),
 		m_SpiderEngine(std::make_unique<Navigation::SpiderEngine>(m_MenuModel, *m_Navigator)),
-		m_ProfilingDomain(std::move(Factory::ProfilingUnitFactory::Instance().CreateDomain("OneTouchDevice")))
+		m_ProfilingDomain(Factory::ProfilingUnitFactory::Instance().CreateDomain("OneTouchDevice"))
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::OneTouchDevice", std::source_location::current());
 
@@ -60,20 +60,20 @@ namespace AqualinkAutomate::Devices
 		LogTrace(Channel::Devices, std::format("OneTouch ({}): Registered {} page processors for OneTouchDevice", DeviceId(), PageProcessors().size()));
 
 		LogDebug(Channel::Devices, std::format("OneTouch ({}): Registering OneTouchDevice message slot handlers", DeviceId()));
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_MessageLong>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_MessageLong, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Probe>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Probe, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Status>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Status, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Clear>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Clear, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Highlight>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Highlight, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_HighlightChars>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_HighlightChars, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_ShiftLines>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_ShiftLines, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_DisplayUpdate>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_DisplayUpdate, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Unknown>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Unknown, &m_Router, std::placeholders::_1), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_MessageLong>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_MessageLong, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Probe>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Probe, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Status>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Status, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Clear>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Clear, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Highlight>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Highlight, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_HighlightChars>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_HighlightChars, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_ShiftLines>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_ShiftLines, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_DisplayUpdate>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_DisplayUpdate, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Unknown>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Unknown, &m_Router), (*device_id)());
 
 		if (!IsEmulated())
 		{
 			LogTrace(Channel::Devices, std::format("OneTouch ({}): Registering ACK handler for non-emulated device", DeviceId()));
-			m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Ack>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Ack, &m_Router, std::placeholders::_1), (*device_id)());
+			m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Ack>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Ack, &m_Router), (*device_id)());
 		}
 
 		// NOTE: this device does NOT self-register as an IEquipmentDiscoveryController -- the
@@ -137,7 +137,7 @@ namespace AqualinkAutomate::Devices
 		auto policy = std::make_unique<Navigation::FullDiscoveryVisitPolicy>(
 			[this](Navigation::PageId page, [[maybe_unused]] const Utility::ScreenDataPage& content)
 			{
-				LogDebug(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine visited page {}", DeviceId(), static_cast<uint32_t>(page)));
+				LogDebug(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine visited page {}", DeviceId(), std::to_underlying(page)));
 			},
 			[this]()
 			{
@@ -857,7 +857,7 @@ namespace AqualinkAutomate::Devices
 				[this](Navigation::PageId page, [[maybe_unused]] const Utility::ScreenDataPage& content)
 				{
 					LogDebug(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine visited page {}",
-						DeviceId(), static_cast<uint32_t>(page)));
+						DeviceId(), std::to_underlying(page)));
 				},
 				[this]()
 				{

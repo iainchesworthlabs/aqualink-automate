@@ -559,30 +559,31 @@ namespace AqualinkAutomate::Devices::IAQ
 			return;
 		}
 
+		using enum Phase;
 		switch (m_Phase)
 		{
-		case Phase::NavigateToList:  StepNavigateToList(page, sink, goal); return;
-		case Phase::AwaitList:       StepAwaitList(page, sink); return;
-		case Phase::AddProgram:      StepAddProgram(page, sink); return;
-		case Phase::SelectDevice:    StepSelectDevice(page, sink, device_id, goal); return;
+		case NavigateToList:  StepNavigateToList(page, sink, goal); return;
+		case AwaitList:       StepAwaitList(page, sink); return;
+		case AddProgram:      StepAddProgram(page, sink); return;
+		case SelectDevice:    StepSelectDevice(page, sink, device_id, goal); return;
 
-		case Phase::SetOnTime:
+		case SetOnTime:
 			SetTimeField(page, status_page, sink, IAQ_CMD_OPEN_ON_FIELD, goal.program.on_hour, goal.program.on_minute, Phase::SetOffTime);
 			return;
 
-		case Phase::SetOffTime:
+		case SetOffTime:
 			SetTimeField(page, status_page, sink, IAQ_CMD_OPEN_OFF_FIELD, goal.program.off_hour, goal.program.off_minute, Phase::SetDay);
 			return;
 
-		case Phase::SetDay:          StepSetDay(page, sink, goal); return;
-		case Phase::Verify:          StepVerify(page, sink, goal); return;
-		case Phase::SelectRow:       StepSelectRow(page, sink, device_id, goal); return;
-		case Phase::PressEdit:       StepPressEdit(page, sink); return;
-		case Phase::PressDelete:     StepPressDelete(page, sink); return;
-		case Phase::ConfirmDelete:   StepConfirmDelete(sink); return;
-		case Phase::VerifyGone:      StepVerifyGone(page, sink); return;
+		case SetDay:          StepSetDay(page, sink, goal); return;
+		case Verify:          StepVerify(page, sink, goal); return;
+		case SelectRow:       StepSelectRow(page, sink, device_id, goal); return;
+		case PressEdit:       StepPressEdit(page, sink); return;
+		case PressDelete:     StepPressDelete(page, sink); return;
+		case ConfirmDelete:   StepConfirmDelete(sink); return;
+		case VerifyGone:      StepVerifyGone(page, sink); return;
 
-		case Phase::ReturnHome:      StepReturnHome(page, sink, device_id); return;
+		case ReturnHome:      StepReturnHome(page, sink, device_id); return;
 		}
 	}
 

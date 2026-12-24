@@ -1,5 +1,6 @@
 #include "developer/recording_serial_port_impl.h"
 
+#include <array>
 #include <filesystem>
 #include <format>
 #include <iomanip>
@@ -36,7 +37,7 @@ namespace AqualinkAutomate::Developer
 		// not let any of that escape (cpp:S1048), so the teardown is guarded.
 		try
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			CloseRecordingFile();
 		}
 		catch (...)   // NOSONAR(cpp:S1181) — destructor boundary: nothing may escape a dtor (S1048)
@@ -47,7 +48,7 @@ namespace AqualinkAutomate::Developer
 
 	bool RecordingSerialPortImpl::StartRecording(const std::string& filename)
 	{
-		std::lock_guard<std::mutex> lock(m_FileMutex);
+		std::scoped_lock lock(m_FileMutex);
 
 		if (m_RecordingEnabled.load())
 		{
@@ -60,7 +61,7 @@ namespace AqualinkAutomate::Developer
 
 	bool RecordingSerialPortImpl::StopRecording()
 	{
-		std::lock_guard<std::mutex> lock(m_FileMutex);
+		std::scoped_lock lock(m_FileMutex);
 
 		if (!m_RecordingEnabled.load())
 		{
@@ -80,7 +81,7 @@ namespace AqualinkAutomate::Developer
 
 	Interfaces::IRecordingController::Status RecordingSerialPortImpl::RecordingStatus() const
 	{
-		std::lock_guard<std::mutex> lock(m_FileMutex);
+		std::scoped_lock lock(m_FileMutex);
 
 		Interfaces::IRecordingController::Status status;
 		status.recording = m_RecordingEnabled.load();
@@ -142,9 +143,9 @@ namespace AqualinkAutomate::Developer
 		// Write header with timestamp.
 		auto now = std::chrono::system_clock::now();
 		auto time_t_now = std::chrono::system_clock::to_time_t(now);
-		char time_buf[26]{};
-		Platform::SafeCtime(&time_t_now, time_buf, sizeof(time_buf));
-		m_RecordingFile << "# Serial recording started at: " << time_buf;
+		std::array<char, 26> time_buf{};
+		Platform::SafeCtime(&time_t_now, time_buf.data(), time_buf.size());
+		m_RecordingFile << "# Serial recording started at: " << time_buf.data();
 		m_RecordingFile << "# Format: [timestamp_ms] direction byte|byte|byte|...\n";
 		m_RecordingFile << "# Direction: R=read (from device), W=write (to device)\n";
 		m_RecordingFile << "#\n";
@@ -214,7 +215,7 @@ namespace AqualinkAutomate::Developer
 			return;
 		}
 
-		std::lock_guard<std::mutex> lock(m_FileMutex);
+		std::scoped_lock lock(m_FileMutex);
 		if (m_RecordingFile.is_open())
 		{
 			WriteTimestamp();
@@ -244,7 +245,7 @@ namespace AqualinkAutomate::Developer
 
 		if (m_RecordingEnabled.load())
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			if (m_RecordingFile.is_open())
 			{
 				WriteTimestamp();
@@ -260,7 +261,7 @@ namespace AqualinkAutomate::Developer
 
 		if (m_RecordingEnabled.load() && !ec)
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			if (m_RecordingFile.is_open())
 			{
 				WriteTimestamp();
@@ -276,7 +277,7 @@ namespace AqualinkAutomate::Developer
 
 		if (m_RecordingEnabled.load() && !ec)
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			if (m_RecordingFile.is_open())
 			{
 				WriteTimestamp();
@@ -292,7 +293,7 @@ namespace AqualinkAutomate::Developer
 
 		if (m_RecordingEnabled.load() && !ec)
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			if (m_RecordingFile.is_open())
 			{
 				WriteTimestamp();
@@ -384,7 +385,7 @@ namespace AqualinkAutomate::Developer
 		// it is reached. 256 MiB is far larger than any legitimate diagnostic capture.
 		constexpr std::size_t MAX_RECORDING_BYTES = static_cast<std::size_t>(256) * 1024 * 1024;
 
-		std::lock_guard<std::mutex> lock(m_FileMutex);
+		std::scoped_lock lock(m_FileMutex);
 
 		// Recording may have been stopped between the fast-path gate check and
 		// acquiring the lock; re-check the open file before writing.

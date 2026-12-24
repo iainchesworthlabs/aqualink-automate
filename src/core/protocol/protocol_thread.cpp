@@ -319,7 +319,7 @@ namespace AqualinkAutomate::Protocol
 
 	void ProtocolTask::HandleParsedMessage(const ProtocolMessagePtr& message,
 										   std::chrono::steady_clock::time_point msg_processing_start,
-										   const Types::ProfilerTypePtr& profiler)
+										   const Types::ProfilerTypePtr& profiler) const
 	{
 		if (m_StatisticsHub) { ++m_StatisticsHub->Serial.MessagesReceived; }
 
@@ -365,7 +365,7 @@ namespace AqualinkAutomate::Protocol
 
 	bool ProtocolTask::HandleGenerationError(const ProtocolErrorCode& error,
 											 const ReadOps_SerialBufferType& circular_buffer,
-											 std::size_t size_before)
+											 std::size_t size_before) const
 	{
 		ProtocolHandler_ReadOp_ErrorHandler(error, m_StatisticsHub);
 

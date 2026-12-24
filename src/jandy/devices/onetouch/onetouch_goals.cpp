@@ -501,29 +501,30 @@ namespace AqualinkAutomate::Devices::OneTouch
 			return GoalStatus::Failed;
 		}
 
+		using enum Phase;
 		switch (m_Phase)
 		{
-		case Phase::ToSystemSetup:
+		case ToSystemSetup:
 			if (auto s = HandleToSystemSetup(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::SelectSpaSwitch:
+		case SelectSpaSwitch:
 			if (auto s = HandleSelectSpaSwitch(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::PassNumberPage:
+		case PassNumberPage:
 			if (auto s = HandlePassNumberPage(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::ToRow:
+		case ToRow:
 			if (auto s = HandleToRow(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::CyclePicker:
+		case CyclePicker:
 			if (auto s = HandleCyclePicker(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::Commit:
+		case Commit:
 		{
 			// Select writes the chosen function and leaves the picker (back to the Button Setup
 			// list, which then shows "S:B  <function>").
@@ -573,7 +574,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		// Reuse the read-path parser: hand the line to ParseProgramDetailLines shaped as a minimal
 		// detail page and read back the field we asked for (ONE 12h->24h decode, no duplicate here).
-		std::vector<std::string> lines(6, std::string{});
+		std::vector lines(6, std::string{});
 		lines[0] = "X";              // non-empty target so the parse is not rejected
 		lines[3] = "ON  1:00 AM";    // placeholder for the row we are NOT reading
 		lines[4] = "OFF 1:00 AM";
@@ -826,21 +827,22 @@ namespace AqualinkAutomate::Devices::OneTouch
 			return GoalStatus::Failed;
 		}
 
+		using enum Phase;
 		switch (m_Phase)
 		{
-		case Phase::ToProgramMenu:
+		case ToProgramMenu:
 			if (auto s = HandleToProgramMenu(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::SelectEquipment:
+		case SelectEquipment:
 			if (auto s = HandleSelectEquipment(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::ChooseAction:
+		case ChooseAction:
 			if (auto s = HandleChooseAction(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::EnterEditor:
+		case EnterEditor:
 		{
 			// Wait for the Add/Change editor to render, then begin field entry at ON-hour. The panel
 			// reports NO field highlight, so the active field is tracked purely by phase progression.

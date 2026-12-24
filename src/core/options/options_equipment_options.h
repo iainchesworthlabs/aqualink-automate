@@ -15,7 +15,7 @@
 namespace AqualinkAutomate::Options::Equipment
 {
 
-	typedef struct tagEquipmentSettings
+	struct tagEquipmentSettings
 	{
 		static const std::string& AreaName()
 		{
@@ -40,8 +40,8 @@ namespace AqualinkAutomate::Options::Equipment
 		/// list with stable UUIDs). Loaded at boot for an instant dashboard, then
 		/// corrected by live discovery. EMPTY (default) disables caching.
 		std::string equipment_cache_file;
-	}
-	EquipmentSettings;
+	};
+	using EquipmentSettings = tagEquipmentSettings;
 
 	class OptionsProcessor
 	{

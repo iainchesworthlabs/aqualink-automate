@@ -5,7 +5,6 @@
 #include <optional>
 #include <string>
 #include <tuple>
-#include <unordered_set>
 #include <vector>
 
 #include <magic_enum/magic_enum.hpp>
@@ -18,6 +17,7 @@
 #include "mqtt/ha_discovery.h"
 #include "mqtt/mqtt_topic_scheme.h"
 #include "utility/slugify.h"
+#include "utility/transparent_string_hash.h"
 #include "version/version_cmake.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -89,7 +89,7 @@ namespace AqualinkAutomate::Mqtt
 			// ({"p": platform}) as a removal; this covers a relabelled/removed device (its slug-keyed
 			// component vanishes) and config-gated entities (e.g. the Spa sensors on a pool-only
 			// system). Record this cycle's live keys first so the tombstones themselves aren't tracked.
-			std::unordered_map<std::string, std::string> current_keys;
+			Utility::StringMap<std::string> current_keys;
 			for (const auto& [key, component] : cmps.items())
 			{
 				if (component.contains("p") && component["p"].is_string())
@@ -135,7 +135,7 @@ namespace AqualinkAutomate::Mqtt
 		}
 	}
 
-	void HomeAssistantDiscovery::PublishOnline()
+	void HomeAssistantDiscovery::PublishOnline() const
 	{
 		m_Client->Publish(AvailabilityTopic(), "online", /*retain=*/true);
 		LogDebug(Channel::Mqtt, "Published HA availability: online");
@@ -167,7 +167,7 @@ namespace AqualinkAutomate::Mqtt
 			std::size_t device_count = 0;
 
 			// State topics published this cycle; diffed below to clear any that vanished.
-			std::unordered_set<std::string> current_state_topics;
+			Utility::StringSet current_state_topics;
 
 			auto publish_device_state = [&](TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& device)
 			{
@@ -293,7 +293,7 @@ namespace AqualinkAutomate::Mqtt
 	// Component builders
 	//=========================================================================
 
-	void HomeAssistantDiscovery::AddTemperatureSensorComponents(nlohmann::json& cmps)
+	void HomeAssistantDiscovery::AddTemperatureSensorComponents(nlohmann::json& cmps) const
 	{
 		auto temperatures_topic = TemperaturesTopic();
 
@@ -319,12 +319,12 @@ namespace AqualinkAutomate::Mqtt
 		//
 		// A missing reading renders as none, not '': HA ignores an empty string from an MQTT
 		// sensor or number and keeps the previous value, but shows none as "unknown".
-		const TempSensor sensors[] = {
+		const auto sensors = std::to_array<TempSensor>({
 			{ "Pool Temperature",           "pool_temp",           "{{ value_json.pool.celsius if value_json.pool else none }}",                     has_pool },
 			{ "Spa Temperature",            "spa_temp",            "{{ value_json.spa.celsius if value_json.spa else none }}",                       has_spa },
 			{ "Air Temperature",            "air_temp",            "{{ value_json.air.celsius if value_json.air else none }}",                       true },
 			{ "Freeze Protect Temperature", "freeze_protect_temp", "{{ value_json.freeze_protect.celsius if value_json.freeze_protect else none }}", true },
-		};
+		});
 
 		for (const auto& sensor : sensors)
 		{
@@ -432,7 +432,7 @@ namespace AqualinkAutomate::Mqtt
 			: SetpointUnits{ .field = "celsius", .symbol = "°C", .letter = "C", .min = 15.0, .max = 41.0, .step = 0.5 };
 	}
 
-	void HomeAssistantDiscovery::AddSetpointComponents(nlohmann::json& cmps)
+	void HomeAssistantDiscovery::AddSetpointComponents(nlohmann::json& cmps) const
 	{
 		auto temperatures_topic = TemperaturesTopic();
 
@@ -447,10 +447,10 @@ namespace AqualinkAutomate::Mqtt
 			bool emit;
 		};
 
-		const SetpointEntity entities[] = {
+		const auto entities = std::to_array<SetpointEntity>({
 			{ "Pool Setpoint", "pool_setpoint", "pool", has_pool },
 			{ "Spa Setpoint",  "spa_setpoint",  "spa",  has_spa },
-		};
+		});
 
 		const auto units = ResolveSetpointUnits();
 
@@ -505,7 +505,7 @@ namespace AqualinkAutomate::Mqtt
 		};
 	}
 
-	void HomeAssistantDiscovery::AddChemistrySensorComponents(nlohmann::json& cmps)
+	void HomeAssistantDiscovery::AddChemistrySensorComponents(nlohmann::json& cmps) const
 	{
 		auto chemistry_topic = ChemistryTopic();
 
@@ -591,7 +591,7 @@ namespace AqualinkAutomate::Mqtt
 		}
 	}
 
-	void HomeAssistantDiscovery::AddCirculationComponents(nlohmann::json& cmps)
+	void HomeAssistantDiscovery::AddCirculationComponents(nlohmann::json& cmps) const
 	{
 		auto circulation_topic = CirculationTopic();
 
@@ -675,7 +675,7 @@ namespace AqualinkAutomate::Mqtt
 		}
 	}
 
-	void HomeAssistantDiscovery::AddSystemComponents(nlohmann::json& cmps)
+	void HomeAssistantDiscovery::AddSystemComponents(nlohmann::json& cmps) const
 	{
 		auto system_topic = SystemStatusTopic();
 
@@ -716,7 +716,7 @@ namespace AqualinkAutomate::Mqtt
 
 	void HomeAssistantDiscovery::AddDeviceSwitch(nlohmann::json& cmps, TopicScheme::DeviceCategory category,
 		const std::shared_ptr<Kernel::AuxillaryDevice>& dev,
-		const std::string& state_on, const std::string& state_off)
+		const std::string& state_on, const std::string& state_off) const
 	{
 		auto label = DeviceLabel(dev);
 		if (!label.has_value())
@@ -1285,13 +1285,13 @@ namespace AqualinkAutomate::Mqtt
 		{
 			std::string identifier;
 			std::string name;
-			std::unordered_set<std::string> keys;
+			Utility::StringSet keys;
 		};
 		std::vector<ChildDevice> child_devices;
 
 		auto heater_keys = [this](Kernel::BodyOfWaterIds body)
 		{
-			std::unordered_set<std::string> keys;
+			Utility::StringSet keys;
 			if (auto data_hub = m_DataHub.lock(); data_hub)
 			{
 				for (const auto& heater : data_hub->Heaters())
@@ -1333,7 +1333,7 @@ namespace AqualinkAutomate::Mqtt
 					nlohmann::json own_components = nlohmann::json::object();
 					AddChlorinatorComponents(own_components, chlorinator);
 
-					std::unordered_set<std::string> keys{ switch_key };
+					Utility::StringSet keys{ switch_key };
 					for (const auto& [key, component] : own_components.items())
 					{
 						keys.insert(key);

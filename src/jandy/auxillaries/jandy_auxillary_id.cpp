@@ -82,7 +82,7 @@ namespace AqualinkAutomate::Auxillaries
 		const int number = rest.front() - '0';
 
 		const auto value = BankValue(bank, number);
-		if (!value) { return std::nullopt; }
+		if (!value.has_value()) { return std::nullopt; }
 
 		return magic_enum::enum_cast<JandyAuxillaryIds>(*value);
 	}

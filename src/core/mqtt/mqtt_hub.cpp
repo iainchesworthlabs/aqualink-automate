@@ -14,6 +14,7 @@
 #include "profiling/factories/profiling_unit_factory.h"
 #include "utility/json_serialization_helpers.h"
 #include "utility/slugify.h"
+#include "utility/transparent_string_hash.h"
 #include "version/version.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -254,7 +255,7 @@ namespace AqualinkAutomate::Mqtt
 
 	bool MqttHub::HasCommand(const std::string& command) const
 	{
-		return m_CommandHandlers.find(command) != m_CommandHandlers.end();
+		return m_CommandHandlers.contains(command);
 	}
 
 	std::size_t MqttHub::CommandCount() const noexcept
@@ -278,7 +279,7 @@ namespace AqualinkAutomate::Mqtt
 		PublishStatistics();
 	}
 
-	void MqttHub::PublishCustom(const std::string& subtopic, const nlohmann::json& payload)
+	void MqttHub::PublishCustom(const std::string& subtopic, const nlohmann::json& payload) const
 	{
 		if (!IsRunning())
 		{
@@ -370,7 +371,7 @@ namespace AqualinkAutomate::Mqtt
 		}
 	}
 
-	void MqttHub::PublishPoolStatus()
+	void MqttHub::PublishPoolStatus() const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttHub::PublishPoolStatus", std::source_location::current());
 
@@ -399,7 +400,7 @@ namespace AqualinkAutomate::Mqtt
 				for (const auto& body : data_hub->Bodies())
 				{
 					auto body_name = std::string{ magic_enum::enum_name(body.Id()) };
-					std::transform(body_name.begin(), body_name.end(), body_name.begin(),
+					std::ranges::transform(body_name, body_name.begin(),
 						[](unsigned char c) { return std::tolower(c); });
 
 					// Resolve freshness for this body's current temperature from the matching channel
@@ -454,7 +455,7 @@ namespace AqualinkAutomate::Mqtt
 
 			// Topics published this sweep; diffed against the previous sweep below to clear any
 			// that vanished (device removed, or relabelled so its slug changed).
-			std::unordered_set<std::string> current_topics;
+			Utility::StringSet current_topics;
 
 			if (auto data_hub = m_DataHub.lock())
 			{
@@ -519,7 +520,7 @@ namespace AqualinkAutomate::Mqtt
 	}
 
 	void MqttHub::PublishOneDevice(TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& device,
-		std::size_t& total_size, std::size_t& device_count, std::unordered_set<std::string>& current_topics)
+		std::size_t& total_size, std::size_t& device_count, Utility::StringSet& current_topics) const
 	{
 		if (!device)
 		{
@@ -580,9 +581,9 @@ namespace AqualinkAutomate::Mqtt
 		++device_count;
 	}
 
-	std::unordered_set<std::string> MqttHub::ComputeOwnedDeviceTopics() const
+	Utility::StringSet MqttHub::ComputeOwnedDeviceTopics() const
 	{
-		std::unordered_set<std::string> owned;
+		Utility::StringSet owned;
 
 		auto data_hub = m_DataHub.lock();
 		if (!data_hub)
@@ -643,7 +644,7 @@ namespace AqualinkAutomate::Mqtt
 		m_RetainedReconcile.SeenTopics.clear();
 	}
 
-	void MqttHub::PublishStatistics()
+	void MqttHub::PublishStatistics() const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttHub::PublishStatistics", std::source_location::current());
 
@@ -965,17 +966,17 @@ namespace AqualinkAutomate::Mqtt
 		return m_Client->BuildTopic(std::format("{}/{}", COMMAND_PREFIX, action));
 	}
 
-	bool MqttHub::IsCommandTopic(const std::string& topic) const
+	bool MqttHub::IsCommandTopic(std::string_view topic) const
 	{
 		std::string prefix = m_Client->BuildTopic(std::format("{}/", COMMAND_PREFIX));
-		return topic.find(prefix) == 0;
+		return topic.starts_with(prefix);
 	}
 
-	std::string MqttHub::ExtractCommand(const std::string& topic) const
+	std::string MqttHub::ExtractCommand(std::string_view topic) const
 	{
-		if (std::string prefix = m_Client->BuildTopic(std::format("{}/", COMMAND_PREFIX)); topic.find(prefix) == 0)
+		if (std::string prefix = m_Client->BuildTopic(std::format("{}/", COMMAND_PREFIX)); topic.starts_with(prefix))
 		{
-			return topic.substr(prefix.length());
+			return std::string{ topic.substr(prefix.length()) };
 		}
 
 		return "";

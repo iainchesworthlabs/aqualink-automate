@@ -25,7 +25,7 @@ namespace AqualinkAutomate::HTTP
 			return resp;
 		}
 
-		void CompletePinLogin(unsigned version, bool keep_alive, WebRoute_AuthPin::AsyncCompletion& complete, Auth::KioskService::LoginResult result)
+		void CompletePinLogin(unsigned version, bool keep_alive, const WebRoute_AuthPin::AsyncCompletion& complete, Auth::KioskService::LoginResult result)
 		{
 			if (result.LockedOut)
 			{

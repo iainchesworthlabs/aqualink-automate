@@ -22,7 +22,7 @@ namespace AqualinkAutomate::Devices
 
 		// Appends a RemoteState for a device IF it is a SpasideRemoteDevice (otherwise no-op). Extracted
 		// verbatim from the ForEachDevice lambda in Remotes() to keep that lambda within the line budget.
-		void AppendSpasideRemoteState(Interfaces::IDevice& device, std::vector<Interfaces::ISpasideRemoteController::RemoteState>& remotes)
+		void AppendSpasideRemoteState(const Interfaces::IDevice& device, std::vector<Interfaces::ISpasideRemoteController::RemoteState>& remotes)
 		{
 			const auto* spaside = dynamic_cast<const SpasideRemoteDevice*>(&device);
 			if (nullptr == spaside)

@@ -144,7 +144,7 @@ namespace AqualinkAutomate::Devices
 		Restartable::Kick();
 	}
 
-	void PDADevice::Slot_PDA_Unknown_PDA_1B(const Messages::JandyMessage_Unknown& msg)
+	void PDADevice::Slot_PDA_Unknown_PDA_1B(const Messages::JandyMessage_Unknown& msg) const
 	{
 		LogDebug(Channel::Devices, std::format("PDA device received a JandyMessage_Unknown signal: type -> 0x{:02x}", msg.RawId()));
 	}

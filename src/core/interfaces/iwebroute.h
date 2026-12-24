@@ -90,7 +90,7 @@ namespace AqualinkAutomate::Interfaces
         IWebRoute() = default;
         virtual ~IWebRoute() = default;
 
-        virtual std::string_view Route() const final
+        std::string_view Route() const final
 		{
             return ROUTE_URL;
 		}

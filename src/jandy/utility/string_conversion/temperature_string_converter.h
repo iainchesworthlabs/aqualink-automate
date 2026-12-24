@@ -36,7 +36,7 @@ namespace AqualinkAutomate::Utility
 
 	private:
 		void ConvertStringToTemperature(const std::string& temperature_string) noexcept;
-		std::tuple<std::optional<std::string>, std::optional<std::string>, std::optional<std::string>> ValidateAndExtractData(const std::string& temperature_string) noexcept;
+		std::tuple<std::optional<std::string>, std::optional<std::string>, std::optional<std::string>> ValidateAndExtractData(const std::string& temperature_string) const noexcept;
 
 	private:
 		Kernel::Temperature m_Temperature{ Kernel::Temperature::ConvertToTemperatureInCelsius(0) };

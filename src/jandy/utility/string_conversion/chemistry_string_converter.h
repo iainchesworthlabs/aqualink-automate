@@ -41,13 +41,12 @@ namespace AqualinkAutomate::Utility
 
 	private:
 		void ConvertStringToChemistry(const std::string& chemistry_string) noexcept;
-		std::tuple<std::optional<std::string>, std::optional<std::string>> ValidateAndExtractData(const std::string& chemistry_string) noexcept;
+		std::tuple<std::optional<std::string>, std::optional<std::string>> ValidateAndExtractData(const std::string& chemistry_string) const noexcept;
 
 	private:
 		Kernel::ORP m_ORP{ 0 };
 		Kernel::pH m_PH{ 0.0f };
 
-	private:
 		std::optional<ErrorCodes::StringConversion_ErrorCodes> m_ErrorOccurred;
 	};
 

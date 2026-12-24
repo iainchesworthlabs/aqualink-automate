@@ -6,11 +6,11 @@
 #include <functional>
 #include <string>
 #include <typeinfo>
-#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include "concepts/is_option_processor.h"
+#include "utility/transparent_string_hash.h"
 
 namespace AqualinkAutomate::Options
 {
@@ -67,7 +67,7 @@ namespace AqualinkAutomate::Options
 		}
 
 	private:
-		std::unordered_map<std::string, std::any> m_Data;
+		Utility::StringMap<std::any> m_Data;
 	};
 
 }

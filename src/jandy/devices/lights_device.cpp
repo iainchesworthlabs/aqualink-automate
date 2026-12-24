@@ -39,11 +39,10 @@ namespace AqualinkAutomate::Devices
 		JandyDevice(device_id),
 		Capabilities::Restartable(LIGHTS_TIMEOUT_DURATION),
 		Capabilities::CommsReporting(Capabilities::CommsDeviceKind::Light, device_id->Id()()),
+		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
 		m_DrivingRelay(driving_relay)
 	{
-		m_DataHub = hub_locator.Find<Kernel::DataHub>();
-
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::LightMessage_Status>([this](auto&& PH1) { Slot_Light_Status(std::forward<decltype(PH1)>(PH1)); }, (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::LightMessage_Status>(std::bind_front(&LightsDevice::Slot_Light_Status, this), (*device_id)());
 	}
 
 	void LightsDevice::WatchdogTimeoutOccurred()
@@ -139,7 +138,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void LightsDevice::PushStateToDataHub(const Messages::LightMessage_Status& msg)
+	void LightsDevice::PushStateToDataHub(const Messages::LightMessage_Status& msg) const
 	{
 		if (!m_DataHub)
 		{

@@ -244,7 +244,7 @@ namespace AqualinkAutomate::Serial::RFC2217
 		}
 	}
 
-	void ProtocolHandler::HandleCommand(uint8_t command, std::span<const uint8_t> params)
+	void ProtocolHandler::HandleCommand(uint8_t command, std::span<const uint8_t> params) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("RFC2217_ProtocolHandler::HandleCommand", std::source_location::current());
 

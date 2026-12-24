@@ -13,7 +13,7 @@
 namespace AqualinkAutomate::Options::App
 {
 
-	typedef struct tagAppSettings
+	struct tagAppSettings
 	{
 		static const std::string& AreaName()
 		{
@@ -24,8 +24,8 @@ namespace AqualinkAutomate::Options::App
 		tagAppSettings() = default;
 
 		std::string config_file;
-	}
-	AppSettings;
+	};
+	using AppSettings = tagAppSettings;
 
 	class OptionsProcessor
 	{
@@ -68,8 +68,8 @@ namespace AqualinkAutomate::Options::App
 		std::expected<SettingsType, ErrorCodes::Options_ErrorCodes> Process(boost::program_options::variables_map& vm) const;
 	};
 
-	void HandleHelp(boost::program_options::variables_map& vm, boost::program_options::options_description& options);
-	void HandleVersion(boost::program_options::variables_map& vm);
-	void HandleHelpAndVersion(boost::program_options::variables_map& vm, boost::program_options::options_description& options);
+	void HandleHelp(const boost::program_options::variables_map& vm, const boost::program_options::options_description& options);
+	void HandleVersion(const boost::program_options::variables_map& vm);
+	void HandleHelpAndVersion(const boost::program_options::variables_map& vm, const boost::program_options::options_description& options);
 }
 // namespace AqualinkAutomate::Options::App

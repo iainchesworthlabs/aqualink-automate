@@ -1,4 +1,5 @@
 #include <format>
+#include <utility>
 
 #include "errors/message_errors.h"
 #include "errors/protocol_errors.h"
@@ -34,19 +35,19 @@ namespace AqualinkAutomate::Protocol
 		else if (error_code == make_error_code(ErrorCodes::Message_ErrorCodes::Error_FailedToDeserialize))
 		{
 			LogDebug(Channel::Protocol, "Protocol error while processing messages -> failed to deserialize bytes");
-			Factory::ProfilerFactory::Instance().Get()->Message("Protocol: Deserialization failure", static_cast<uint32_t>(UnitColours::Red));
+			Factory::ProfilerFactory::Instance().Get()->Message("Protocol: Deserialization failure", std::to_underlying(UnitColours::Red));
 			if (statistics_hub) { ++statistics_hub->MessageErrors.DeserializationFailures; }
 		}
 		else if (error_code == make_error_code(ErrorCodes::Protocol_ErrorCodes::InvalidPacketFormat))
 		{
 			LogDebug(Channel::Protocol, "Protocol error while processing messages -> invalid packet format");
-			Factory::ProfilerFactory::Instance().Get()->Message("Protocol: Invalid packet format", static_cast<uint32_t>(UnitColours::Red));
+			Factory::ProfilerFactory::Instance().Get()->Message("Protocol: Invalid packet format", std::to_underlying(UnitColours::Red));
 			if (statistics_hub) { ++statistics_hub->MessageErrors.InvalidPacketFormat; }
 		}
 		else if (error_code == make_error_code(ErrorCodes::Protocol_ErrorCodes::ChecksumFailure))
 		{
 			LogDebug(Channel::Protocol, "Protocol error while processing messages -> checksum failure");
-			Factory::ProfilerFactory::Instance().Get()->Message("Protocol: Checksum failure", static_cast<uint32_t>(UnitColours::Red));
+			Factory::ProfilerFactory::Instance().Get()->Message("Protocol: Checksum failure", std::to_underlying(UnitColours::Red));
 			if (statistics_hub) { ++statistics_hub->MessageErrors.ChecksumFailures; }
 		}
 		else if (error_code == make_error_code(ErrorCodes::Protocol_ErrorCodes::OverlappingPackets))

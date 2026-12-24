@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <format>
 
 #include "utility/screen_data_page_processor.h"
@@ -31,11 +32,11 @@ namespace AqualinkAutomate::Utility
 			auto& haystack = page[m_MenuMatcher.first].Text;
 			auto& needle = m_MenuMatcher.second;
 
-			auto it = std::search(haystack.begin(), haystack.end(), needle.begin(), needle.end(), [](unsigned char ch1, unsigned char ch2)
+			auto it = std::ranges::search(haystack, needle, [](unsigned char ch1, unsigned char ch2)
 				{
 					return std::toupper(ch1) == std::toupper(ch2);
 				}
-			);
+			).begin();
 
 			return (it != haystack.end());
 		}

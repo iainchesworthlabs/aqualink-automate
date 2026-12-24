@@ -61,7 +61,7 @@ namespace AqualinkAutomate::HTTP
 		}
 	}
 
-	HTTP::Response WebRoute_Equipment_Setpoints::HandleGet(const HTTP::Request& req)
+	HTTP::Response WebRoute_Equipment_Setpoints::HandleGet(const HTTP::Request& req) const
 	{
 		nlohmann::json body;
 

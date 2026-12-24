@@ -53,7 +53,7 @@ namespace AqualinkAutomate::HTTP
 		});
 	}
 
-	HTTP::Response WebRoute_Equipment_Heater::HandleHeaterCommand(const HTTP::Request& req, const nlohmann::json& payload)
+	HTTP::Response WebRoute_Equipment_Heater::HandleHeaterCommand(const HTTP::Request& req, const nlohmann::json& payload) const
 	{
 		try
 		{

@@ -202,7 +202,7 @@ namespace AqualinkAutomate::Jandy::Options
 			// No explicit device types specified — use default set.
 			// OneTouch for menu scraping, IAQ for status data, SerialAdapter for commands.
 			using enum JandyEmulatedDeviceTypes;
-			static const std::vector<JandyEmulatedDeviceTypes> DEFAULT_DEVICE_TYPES
+			static const std::vector DEFAULT_DEVICE_TYPES
 			{
 				OneTouch,
 				IAQ,

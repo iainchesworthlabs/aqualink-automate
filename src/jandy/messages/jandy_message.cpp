@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <format>
 #include <span>
@@ -26,7 +27,7 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 	}
 
 
-	const Devices::JandyDeviceType JandyMessage::Destination() const
+	Devices::JandyDeviceType JandyMessage::Destination() const
 	{
 		return m_Destination;
 	}
@@ -116,7 +117,7 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 			"std::byte Deserialize stack buffer must be at least MAXIMUM_PACKET_LENGTH bytes to hold any packet PacketSizeIsValid() admits");
 
 		ByteBuffer byte_buffer{};
-		std::transform(message_bytes.begin(), message_bytes.end(), byte_buffer.begin(),
+		std::ranges::transform(message_bytes, byte_buffer.begin(),
 			[](std::byte b)
 			{
 				return std::to_underlying(b);

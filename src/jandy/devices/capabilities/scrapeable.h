@@ -96,7 +96,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 		// Validation helpers
 		bool ValidatePreCommand(Utility::ScreenDataPageTypes current_page) const;
-		bool ValidatePostCommand(Utility::ScreenDataPageTypes current_page);
+		bool ValidatePostCommand(Utility::ScreenDataPageTypes current_page) const;
 
 		// Recovery
 		void InitiateRecovery();

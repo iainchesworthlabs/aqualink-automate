@@ -224,7 +224,7 @@ namespace AqualinkAutomate::HTTP
 		return Report_SystemIsInactive(req);
 	}
 
-	HTTP::Response WebRoute_Equipment_Button::Report_ButtonDoesntExist(const HTTP::Request& req, const std::string& button_id)
+	HTTP::Response WebRoute_Equipment_Button::Report_ButtonDoesntExist(const HTTP::Request& req, const std::string& button_id) const
 	{
 		LogInfo(Channel::Web, std::format("Received an invalid button id ('{}'); rejecting button request", button_id));
 
@@ -234,7 +234,7 @@ namespace AqualinkAutomate::HTTP
 		return resp;
 	}
 
-	HTTP::Response WebRoute_Equipment_Button::Report_SystemIsInactive(const HTTP::Request& req)
+	HTTP::Response WebRoute_Equipment_Button::Report_SystemIsInactive(const HTTP::Request& req) const
 	{
 		LogInfo(Channel::Web, "Aqualink Automate has not yet initialised (PoolConfiguration == Unknown); rejecting button action request");
 
@@ -244,7 +244,7 @@ namespace AqualinkAutomate::HTTP
 		return resp;
 	}
 
-	HTTP::Response WebRoute_Equipment_Button::Report_ControllerBusy(const HTTP::Request& req, const std::string& button_id)
+	HTTP::Response WebRoute_Equipment_Button::Report_ControllerBusy(const HTTP::Request& req, const std::string& button_id) const
 	{
 		LogInfo(Channel::Web, std::format("Controller busy applying an earlier command; deferring toggle of '{}'", button_id));
 

@@ -7,13 +7,13 @@
 namespace AqualinkAutomate::HTTP
 {
 
-	const std::string_view ServerFields::RetryAfter()
+	std::string_view ServerFields::RetryAfter()
 	{
 		static const std::string_view DEFAULT_RETRY_AFTER{ "30" };
 		return DEFAULT_RETRY_AFTER;
 	}
 
-	const std::string_view ServerFields::Server()
+	std::string_view ServerFields::Server()
 	{
 		static const std::string SERVER_VERSION_STRING
 		{

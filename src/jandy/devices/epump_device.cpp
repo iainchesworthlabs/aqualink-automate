@@ -17,9 +17,9 @@ namespace AqualinkAutomate::Devices
 		m_RPM(std::make_pair(0, std::chrono::system_clock::now())),
 		m_Watts(std::make_pair(0, std::chrono::system_clock::now()))
 	{
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::EPumpMessage_Status>([this](auto&& PH1) { Slot_EPump_Status(std::forward<decltype(PH1)>(PH1)); }, (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::EPumpMessage_RPM>([this](auto&& PH1) { Slot_EPump_RPM(std::forward<decltype(PH1)>(PH1)); }, (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::EPumpMessage_Watts>([this](auto&& PH1) { Slot_EPump_Watts(std::forward<decltype(PH1)>(PH1)); }, (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::EPumpMessage_Status>(std::bind_front(&EPumpDevice::Slot_EPump_Status, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::EPumpMessage_RPM>(std::bind_front(&EPumpDevice::Slot_EPump_RPM, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::EPumpMessage_Watts>(std::bind_front(&EPumpDevice::Slot_EPump_Watts, this), (*device_id)());
 	}
 
 	void EPumpDevice::WatchdogTimeoutOccurred()

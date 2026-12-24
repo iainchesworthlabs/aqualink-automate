@@ -51,7 +51,7 @@ namespace AqualinkAutomate::HTTP
 		});
 	}
 
-	HTTP::Response WebRoute_Equipment_Circulation::HandleCirculationCommand(const HTTP::Request& req, const nlohmann::json& payload)
+	HTTP::Response WebRoute_Equipment_Circulation::HandleCirculationCommand(const HTTP::Request& req, const nlohmann::json& payload) const
 	{
 		try
 		{

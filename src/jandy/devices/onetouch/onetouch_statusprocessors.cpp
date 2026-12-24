@@ -20,7 +20,7 @@ using namespace AqualinkAutomate::Logging;
 namespace AqualinkAutomate::Devices
 {
 
-	bool OneTouchScraper::StatusProcessor_ShouldSkipLineProcessing(const HintArrayType& hint_array, const std::string_view line_to_process) const
+	bool OneTouchScraper::StatusProcessor_ShouldSkipLineProcessing(const HintArrayType& hint_array, const std::string_view line_to_process)
 	{
 		// ASSUMPTIONS:
 		//
@@ -129,7 +129,7 @@ namespace AqualinkAutomate::Devices
 				m_DataHub->Devices.Add(std::move(ptr));
 			}
 
-			for (auto& pump : m_DataHub->FilterPumps())
+			for (const auto& pump : m_DataHub->FilterPumps())
 			{
 				// AquaLink RS Equipment Status shows a single "Filter Pump" line;
 				// individual pump identification requires Intelliflo-specific messages.

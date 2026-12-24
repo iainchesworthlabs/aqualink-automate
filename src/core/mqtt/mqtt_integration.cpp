@@ -4,7 +4,6 @@
 #include <cstdint>
 #include <format>
 #include <string_view>
-#include <unordered_map>
 #include <utility>
 
 #include <boost/uuid/string_generator.hpp>
@@ -20,6 +19,7 @@
 #include "mqtt/mqtt_integration.h"
 #include "mqtt/mqtt_payload_parsing.h"
 #include "utility/slugify.h"
+#include "utility/transparent_string_hash.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -339,7 +339,7 @@ namespace AqualinkAutomate::Mqtt
 				auto result = dispatcher->CommandByLabel(label, action);
 
 				LogDebug(Channel::Mqtt, std::format("Device command for '{}': action={}, result={}",
-					label, action_str, static_cast<int>(result)));
+					label, action_str, std::to_underlying(result)));
 				responder.Respond("device", CommandResultToString(result), {{"device_id", label}, {"action", action_str}});
 			}
 			catch (const std::exception& ex)
@@ -902,7 +902,7 @@ namespace AqualinkAutomate::Mqtt
 		// Track which device label claimed each command slug this pass so a collision
 		// (two distinct labels that Slugify to the same key) is detected rather than
 		// silently shadowing the second device.
-		std::unordered_map<std::string, std::string> claimed_slugs;
+		Utility::StringMap<std::string> claimed_slugs;
 
 		auto register_device = [&](const std::shared_ptr<Kernel::AuxillaryDevice>& dev)
 		{
@@ -996,8 +996,8 @@ namespace AqualinkAutomate::Mqtt
 				return;
 			}
 
-			auto label = label_opt.value();
-			auto body_id = body_opt.value();
+			const auto& label = label_opt.value();
+			const auto body_id = body_opt.value();
 			auto command_key = std::format("heater/{}", Utility::Slugify(label));
 
 			if (m_Hub->HasCommand(command_key))
@@ -1095,7 +1095,7 @@ namespace AqualinkAutomate::Mqtt
 						const bool enable = (action_str == "ON");
 
 						auto result = dispatcher->SetChlorinatorBoost(enable);
-						LogDebug(Channel::Mqtt, std::format("Chlorinator boost command: {}, result={}", enable ? "ON" : "OFF", static_cast<int>(result)));
+						LogDebug(Channel::Mqtt, std::format("Chlorinator boost command: {}, result={}", enable ? "ON" : "OFF", std::to_underlying(result)));
 						responder.Respond("chlorinator", CommandResultToString(result), {{"boost", enable}});
 					}
 					catch (const std::exception& ex)
@@ -1145,7 +1145,7 @@ namespace AqualinkAutomate::Mqtt
 						}
 
 						auto result = dispatcher->SetCirculationMode(mode);
-						LogDebug(Channel::Mqtt, std::format("Circulation mode command: {}, result={}", mode_str, static_cast<int>(result)));
+						LogDebug(Channel::Mqtt, std::format("Circulation mode command: {}, result={}", mode_str, std::to_underlying(result)));
 						responder.Respond("circulation", CommandResultToString(result), {{"mode", mode_str}});
 					}
 					catch (const std::exception& ex)

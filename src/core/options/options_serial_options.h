@@ -15,7 +15,7 @@
 namespace AqualinkAutomate::Options::Serial
 {
 
-	typedef struct tagSerialSettings
+	struct tagSerialSettings
 	{
 		static const std::string& AreaName()
 		{
@@ -40,8 +40,8 @@ namespace AqualinkAutomate::Options::Serial
 			return !remote_serial_port.empty();
 		}
 
-	}
-	SerialSettings;
+	};
+	using SerialSettings = tagSerialSettings;
 
 	class OptionsProcessor
 	{

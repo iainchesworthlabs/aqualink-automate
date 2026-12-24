@@ -1,5 +1,6 @@
 #include "navigation/spider_engine.h"
 
+#include <algorithm>
 #include <source_location>
 #include <utility>
 
@@ -251,7 +252,7 @@ namespace AqualinkAutomate::Navigation
 			}
 
 			// Normal pages: skip if already visited
-			if (m_Visited.count(id) > 0)
+			if (m_Visited.contains(id))
 			{
 				continue;
 			}
@@ -280,7 +281,12 @@ namespace AqualinkAutomate::Navigation
 				{
 					auto path = m_Model.FindPath(current, next_edge.value()->source);
 					// Path to parent + 1 step to select item
-					size_t total = path.empty() ? (current == next_edge.value()->source ? 1 : SIZE_MAX) : path.size() + 1;
+					std::size_t total = path.size() + 1;
+					if (path.empty() && (current != next_edge.value()->source))
+					{
+						total = SIZE_MAX;
+					}
+
 					if (total < shortest_path)
 					{
 						shortest_path = total;
@@ -382,15 +388,7 @@ namespace AqualinkAutomate::Navigation
 		}
 
 		const auto& visited = it->second;
-		for (const auto* edge : incoming)
-		{
-			if (visited.count({ edge->source, edge->trigger_line }) == 0)
-			{
-				return true;
-			}
-		}
-
-		return false;
+		return std::ranges::any_of(incoming, [&visited](const auto* edge) { return !visited.contains({ edge->source, edge->trigger_line }); });
 	}
 
 	std::optional<const MenuEdge*> SpiderEngine::GetNextUnvisitedMultiEdge(PageId page) const
@@ -402,7 +400,7 @@ namespace AqualinkAutomate::Navigation
 
 		for (const auto* edge : incoming)
 		{
-			if (!visited || visited->count({ edge->source, edge->trigger_line }) == 0)
+			if (!visited || !visited->contains({ edge->source, edge->trigger_line }))
 			{
 				return edge;
 			}

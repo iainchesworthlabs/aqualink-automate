@@ -95,7 +95,7 @@ namespace AqualinkAutomate::Protocol
 		// per-message processing latency.
 		void HandleParsedMessage(const ProtocolMessagePtr& message,
 								 std::chrono::steady_clock::time_point msg_processing_start,
-								 const Types::ProfilerTypePtr& profiler);
+								 const Types::ProfilerTypePtr& profiler) const;
 
 		// Error-branch body of the ProcessMessages loop.  Dispatches the error
 		// and applies the consume-or-defer invariant.  Returns true if the loop
@@ -103,7 +103,7 @@ namespace AqualinkAutomate::Protocol
 		// false if it should BREAK (need more data or a contract violation).
 		[[nodiscard]] bool HandleGenerationError(const ProtocolErrorCode& error,
 												 const ReadOps_SerialBufferType& circular_buffer,
-												 std::size_t size_before);
+												 std::size_t size_before) const;
 
 	private:
 		std::shared_ptr<Serial::SerialPort> m_SerialPort;

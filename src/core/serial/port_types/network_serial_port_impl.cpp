@@ -94,7 +94,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		boost::system::error_code ec;
 
-		if (open(endpoint_name, ec); ec)
+		open(endpoint_name, ec);
+		if (ec)
 		{
 			LogFatal(Channel::Serial, std::format("Failed to open network serial port '{}': {}", endpoint_name, ec.message()));
 			throw boost::system::system_error(ec);
@@ -126,7 +127,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 			LogDebug(Channel::Serial, std::format("Resolving endpoint: {}:{}", host, service));
 			boost::asio::ip::tcp::resolver resolver(m_Executor);
 
-			if (auto results = resolver.resolve(host, service, ec); ec)
+			auto results = resolver.resolve(host, service, ec);
+			if (ec)
 			{
 				LogWarning(Channel::Serial, std::format("Failed to resolve endpoint '{}:{}': {}", host, service, ec.message()));
 			}
@@ -134,7 +136,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 			{
 				auto connect_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("NetworkSerialPortImpl::open -> connect", std::source_location::current());
 
-				if (boost::asio::connect(m_Socket, results, ec); ec)
+				boost::asio::connect(m_Socket, results, ec);
+				if (ec)
 				{
 					LogWarning(Channel::Serial, std::format("Failed to connect to '{}:{}': {}", host, service, ec.message()));
 				}
@@ -282,7 +285,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		// The bus can be silent for long periods, so without keep-alive probes a peer that
 		// lost power (and never closed the connection) would look like an idle bus for ever.
-		if (Platform::EnableTcpKeepAlive(m_Socket.native_handle(), ec); ec)
+		Platform::EnableTcpKeepAlive(m_Socket.native_handle(), ec);
+		if (ec)
 		{
 			LogWarning(Channel::Serial, std::format("Failed to enable TCP keep-alive on '{}': {}", endpoint_name, ec.message()));
 			ec = {};
@@ -312,7 +316,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		boost::system::error_code ec;
 
-		if (close(ec); ec)
+		close(ec);
+		if (ec)
 		{
 			LogWarning(Channel::Serial, std::format("Error during network serial port close: {}", ec.message()));
 			throw boost::system::system_error(ec);
@@ -364,7 +369,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		boost::system::error_code ec;
 
-		if (cancel(ec); ec)
+		cancel(ec);
+		if (ec)
 		{
 			LogWarning(Channel::Serial, std::format("Error during cancel operation: {}", ec.message()));
 			throw boost::system::system_error(ec);

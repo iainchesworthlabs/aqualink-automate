@@ -107,7 +107,7 @@ namespace AqualinkAutomate::Pentair::Devices
 		m_DataHub->Devices.Add(std::move(ptr));
 	}
 
-	void PentairChlorinatorDevice::PushStatusToDataHub(const Messages::PentairChlorinatorMessage_Status& msg)
+	void PentairChlorinatorDevice::PushStatusToDataHub(const Messages::PentairChlorinatorMessage_Status& msg) const
 	{
 		if (!m_DataHub)
 		{

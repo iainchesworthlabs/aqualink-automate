@@ -1,3 +1,4 @@
+#include <array>
 #include <format>
 #include <fstream>
 #include <stdexcept>
@@ -58,11 +59,11 @@ namespace AqualinkAutomate::Auth
 	{
 		static constexpr std::string_view HEX_DIGITS = "0123456789abcdef";
 
-		std::uint8_t digest[SHA256_DIGEST_LENGTH];
-		SHA256(reinterpret_cast<const std::uint8_t*>(data.data()), data.size(), digest);
+		std::array<std::uint8_t, SHA256_DIGEST_LENGTH> digest;
+		SHA256(reinterpret_cast<const std::uint8_t*>(data.data()), data.size(), digest.data());
 
 		std::string hex;
-		hex.reserve(sizeof(digest) * 2);
+		hex.reserve(digest.size() * 2);
 
 		for (const auto byte : digest)
 		{

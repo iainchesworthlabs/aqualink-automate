@@ -47,7 +47,7 @@ namespace AqualinkAutomate::Serial::RFC2217
 	private:
 		void InitiateNegotiation();
 		void SendCommand(uint8_t command, std::span<const uint8_t> data = {});
-		void HandleCommand(uint8_t command, std::span<const uint8_t> params);
+		void HandleCommand(uint8_t command, std::span<const uint8_t> params) const;
 
 		[[nodiscard]] static constexpr std::array<uint8_t, 4> EncodeBaudRate(uint32_t baud_rate) noexcept;
 

@@ -95,11 +95,6 @@ namespace AqualinkAutomate::Kernel
 		}
 	}
 
-	bool AuxillaryDevice::operator!=(const AuxillaryDevice& other) const
-	{
-		return !operator==(other);
-	}
-
 	AuxillaryHealthStates AuxillaryDevice::Health() const
 	{
 		using AuxillaryTraitsTypes::ErrorCodesTrait;

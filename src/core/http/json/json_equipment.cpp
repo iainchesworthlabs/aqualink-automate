@@ -103,7 +103,8 @@ namespace AqualinkAutomate::HTTP::JSON
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JSON::GenerateJson_Equipment_Stats", std::source_location::current());
 		LogTrace(Channel::Web, "Generating equipment statistics JSON");
-		nlohmann::json je_stats, message_counts;
+		nlohmann::json je_stats;
+		nlohmann::json message_counts;
 
 		std::size_t msg_count_entries{ 0 };
 		for (const auto& [msg_id, msg_count] : statistics_hub->MessageCounts)

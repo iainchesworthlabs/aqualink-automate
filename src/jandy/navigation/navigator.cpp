@@ -161,12 +161,9 @@ namespace AqualinkAutomate::Navigation
 		}
 
 		// Check for special blocking pages (Service, Timeout)
-		if (IsBlockingPage(m_CurrentPage))
+		if (IsBlockingPage(m_CurrentPage) && !HandleSpecialPage(m_CurrentPage))
 		{
-			if (!HandleSpecialPage(m_CurrentPage))
-			{
-				return std::nullopt;
-			}
+			return std::nullopt;
 		}
 
 		// Check for password prompt page

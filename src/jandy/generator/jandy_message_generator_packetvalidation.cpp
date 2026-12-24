@@ -43,7 +43,7 @@ namespace AqualinkAutomate::Generators
 			boost::circular_buffer<uint8_t>::iterator stuffed_checksum_it = start_it + static_cast<std::ptrdiff_t>(length - 4);
 			if ((Messages::HEADER_BYTE_DLE == *stuffed_checksum_it) && (0x00 == *std::next(stuffed_checksum_it)))
 			{
-				const uint8_t original_checksum = static_cast<uint8_t>(*stuffed_checksum_it);
+				const auto original_checksum = static_cast<uint8_t>(*stuffed_checksum_it);
 				const auto calculated_checksum = Utility::JandyPacket_CalculateChecksum(start_it, stuffed_checksum_it);
 				const auto checksum_is_valid = (original_checksum == calculated_checksum);
 
@@ -54,7 +54,7 @@ namespace AqualinkAutomate::Generators
 		}
 
 		boost::circular_buffer<uint8_t>::iterator checksum_it = start_it + static_cast<std::ptrdiff_t>(length - 3);
-		const uint8_t original_checksum = static_cast<uint8_t>(*checksum_it);
+		const auto original_checksum = static_cast<uint8_t>(*checksum_it);
 		const auto calculated_checksum = Utility::JandyPacket_CalculateChecksum(start_it, checksum_it);
 		const auto checksum_is_valid = (original_checksum == calculated_checksum);
 

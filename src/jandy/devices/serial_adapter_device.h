@@ -141,15 +141,15 @@ namespace AqualinkAutomate::Devices
 		void Slot_SerialAdapter_Status(const Messages::JandyMessage_Status& msg);
 		void Slot_SerialAdapter_Unknown(const Messages::JandyMessage_Unknown& msg);
 
-		void Command_SerialAdapter_Model(const uint16_t model_type);
-		void Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode);
-		void Command_SerialAdapter_Options(const Messages::SerialAdapter_SCS_Options& options);
-		void Command_SerialAdapter_BatteryCondition(const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition);
-		void Command_SerialAdapter_AirTemperature(const Kernel::Temperature& temperature);
-		void Command_SerialAdapter_PoolTemperature(const Kernel::Temperature& temperature);
-		void Command_SerialAdapter_SpaTemperature(const Kernel::Temperature& temperature);
-		void Command_SerialAdapter_SolarTemperature(const Kernel::Temperature& temperature);
-		void Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status);
+		void Command_SerialAdapter_Model(const uint16_t model_type) const;
+		void Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode) const;
+		void Command_SerialAdapter_Options(const Messages::SerialAdapter_SCS_Options& options) const;
+		void Command_SerialAdapter_BatteryCondition(const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition) const;
+		void Command_SerialAdapter_AirTemperature(const Kernel::Temperature& temperature) const;
+		void Command_SerialAdapter_PoolTemperature(const Kernel::Temperature& temperature) const;
+		void Command_SerialAdapter_SpaTemperature(const Kernel::Temperature& temperature) const;
+		void Command_SerialAdapter_SolarTemperature(const Kernel::Temperature& temperature) const;
+		void Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status) const;
 
 		// Presence gating: called when a real Serial Adapter is observed answering
 		// the master at this device's address. Latches emulation off permanently so

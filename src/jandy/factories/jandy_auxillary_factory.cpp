@@ -126,12 +126,12 @@ namespace AqualinkAutomate::Factory
 		return Auxillaries::ParseAuxId(label).has_value();
 	}
 
-	bool JandyAuxillaryFactory::IsChlorinatorDevice(const std::string& label) const
+	bool JandyAuxillaryFactory::IsChlorinatorDevice(std::string_view label) const
 	{
 		return ((CHLORINATOR == label) || (AQUAPURE == label));
 	}
 
-	bool JandyAuxillaryFactory::IsCleanerDevice(const std::string& label) const
+	bool JandyAuxillaryFactory::IsCleanerDevice(std::string_view label) const
 	{
 		return (CLEANER == label);
 	}
@@ -146,7 +146,7 @@ namespace AqualinkAutomate::Factory
 		return boost::algorithm::contains(label, PUMP);
 	}
 
-	bool JandyAuxillaryFactory::IsSpilloverDevice(const std::string& label) const
+	bool JandyAuxillaryFactory::IsSpilloverDevice(std::string_view label) const
 	{
 		return (SPILLOVER == label);
 	}
@@ -211,11 +211,11 @@ namespace AqualinkAutomate::Factory
 
 						auto label = data.Label.value_or(HEATER);
 						auto body_id = Unknown;
-						if (label.find("Pool") != std::string::npos)
+						if (label.contains("Pool"))
 							body_id = Pool;
-						else if (label.find("Spa") != std::string::npos)
+						else if (label.contains("Spa"))
 							body_id = Spa;
-						else if (label.find("Solar") != std::string::npos)
+						else if (label.contains("Solar"))
 							body_id = Shared;
 						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, body_id);
 					},
@@ -232,11 +232,11 @@ namespace AqualinkAutomate::Factory
 
 						auto label = data.Label.value_or(PUMP);
 						auto body_id = Unknown;
-						if (label.find("Filter") != std::string::npos)
+						if (label.contains("Filter"))
 							body_id = Shared;
-						else if (label.find("Pool") != std::string::npos)
+						else if (label.contains("Pool"))
 							body_id = Pool;
-						else if (label.find("Spa") != std::string::npos)
+						else if (label.contains("Spa"))
 							body_id = Spa;
 						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, body_id);
 					},

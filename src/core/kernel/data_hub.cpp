@@ -203,14 +203,15 @@ namespace AqualinkAutomate::Kernel
 			return; // Bodies already populated
 		}
 
+		using enum PoolConfigurations;
 		switch (config)
 		{
-		case PoolConfigurations::DualBody_SharedEquipment:
-		case PoolConfigurations::DualBody_DualEquipment:
+		case DualBody_SharedEquipment:
+		case DualBody_DualEquipment:
 			AddBody(BodyOfWater{ BodyOfWaterIds::Pool, "Pool" });
 			AddBody(BodyOfWater{ BodyOfWaterIds::Spa, "Spa" });
 			break;
-		case PoolConfigurations::SingleBody:
+		case SingleBody:
 			// Pool-only (default) or spa-only - the single body is whichever the user configured.
 			if (single_body_kind == BodyOfWaterIds::Spa)
 			{

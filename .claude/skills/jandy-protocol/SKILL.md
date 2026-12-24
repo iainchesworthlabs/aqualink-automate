@@ -70,7 +70,7 @@ Multi-protocol seam: `MessageGeneratorRegistry` (`src/core/protocol/message_gene
 ## 7. Wiring (`src/jandy/equipment/jandy_equipment.cpp`)
 
 - **Discovery**: the `JandyEquipment` ctor connects every message type's signal to `IdentifyAndAddDevice`, which `switch`es on `Destination().Class()` and `AddDevice()`s the matching device (real devices created with `is_emulated = false`; emulated ones come from `src/jandy/jandy.cpp` with `true`).
-- **Per-device handling**: each device ctor calls `m_SlotManager.RegisterSlot_FilterByDeviceId<MsgT>(std::bind(&Dev::Slot_X, this, _1), DeviceId().Id())`. Emulated send goes through the `Emulated` capability (`devices/capabilities/emulated.h`), which builds an `Ack` and calls `Signal_MessageToSend()` — but only when `IsEmulated()`.
+- **Per-device handling**: each device ctor calls `m_SlotManager.RegisterSlot_FilterByDeviceId<MsgT>(std::bind_front(&Dev::Slot_X, this), DeviceId().Id())`. Emulated send goes through the `Emulated` capability (`devices/capabilities/emulated.h`), which builds an `Ack` and calls `Signal_MessageToSend()` — but only when `IsEmulated()`.
 
 ## 8. Checklist — add a new message type end-to-end
 

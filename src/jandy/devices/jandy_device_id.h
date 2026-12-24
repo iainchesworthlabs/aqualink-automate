@@ -17,8 +17,7 @@ namespace AqualinkAutomate::Devices
 
 		constexpr value_type operator()() const { return m_DeviceId; }
 
-		constexpr bool operator==(const JandyDeviceId& other) const { return (m_DeviceId == other.m_DeviceId); }
-		constexpr bool operator!=(const JandyDeviceId& other) const { return !operator==(other); }
+		constexpr bool operator==(const JandyDeviceId& other) const = default;
 
 	private:
 		value_type m_DeviceId;

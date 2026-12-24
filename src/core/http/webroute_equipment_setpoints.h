@@ -39,7 +39,7 @@ namespace AqualinkAutomate::HTTP
 		}
 
 	private:
-		HTTP::Response HandleGet(const HTTP::Request& req);
+		HTTP::Response HandleGet(const HTTP::Request& req) const;
 		HTTP::Response HandlePost(const HTTP::Request& req);
 
 		// Converts a single Celsius setpoint field to a wire value and dispatches it.
