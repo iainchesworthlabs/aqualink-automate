@@ -31,8 +31,31 @@ const SCHED_ACTION_TYPES = [
     { value: 'pool_setpoint', labelKey: 'sched_action.pool_setpoint' },
     { value: 'spa_setpoint', labelKey: 'sched_action.spa_setpoint' },
     { value: 'chlorinator_percent', labelKey: 'sched_action.chlorinator_percent' },
+    { value: 'spa_chlorinator_percent', labelKey: 'sched_action.spa_chlorinator_percent' },
+    { value: 'chlorinator_boost_on', labelKey: 'sched_action.chlorinator_boost_on' },
+    { value: 'chlorinator_boost_off', labelKey: 'sched_action.chlorinator_boost_off' },
+    { value: 'heater_on', labelKey: 'sched_action.heater_on' },
+    { value: 'heater_off', labelKey: 'sched_action.heater_off' },
     { value: 'circulation_mode', labelKey: 'sched_action.circulation_mode' },
 ];
+
+const SCHED_HEATERS = [
+    { value: 'pool', labelKey: 'sched_heater.pool' },
+    { value: 'spa', labelKey: 'sched_heater.spa' },
+    { value: 'solar', labelKey: 'sched_heater.solar' },
+];
+
+const SCHED_MAX_ACTIONS = 10;
+
+function _schedDefaultAction() {
+    return { type: 'button_toggle', target: '', value: 0 };
+}
+
+// The actions of a schedule in the order they are sent: "actions" for a scene,
+// otherwise the single "action".
+function _schedActions(s) {
+    return Array.isArray(s.actions) ? s.actions : [s.action || {}];
+}
 
 const SCHED_TRIGGER_TYPES = [
     { value: 'weekly', labelKey: 'sched_trigger.weekly' },
@@ -70,7 +93,7 @@ function _schedDefaultForm() {
         name: '', enabled: true,
         triggerType: 'weekly', days: 0b0011111, time: '08:00', date: '', sunEvent: 'sunset', offset: 0,
         threshold: _schedDefaultCondition(), margin: 1, hold: 5, conditions: [],
-        actionType: 'button_toggle', target: '', value: 0,
+        actions: [_schedDefaultAction()],
     };
 }
 
@@ -97,7 +120,10 @@ function _schedIsButton(type) {
     return type === 'button_on' || type === 'button_off' || type === 'button_toggle';
 }
 function _schedIsValue(type) {
-    return type === 'pool_setpoint' || type === 'spa_setpoint' || type === 'chlorinator_percent';
+    return type === 'pool_setpoint' || type === 'spa_setpoint' || type === 'chlorinator_percent' || type === 'spa_chlorinator_percent';
+}
+function _schedIsHeater(type) {
+    return type === 'heater_on' || type === 'heater_off';
 }
 
 // "HH:MM" -> minutes from local midnight (0..1439). Tolerant of bad input.
@@ -138,21 +164,20 @@ function _schedToForm(s) {
         f.hold = trigger.hold_minutes;
     }
     f.conditions = (s.conditions || []).map((c) => ({ ...c }));
-    f.actionType = (s.action && s.action.type) || 'button_toggle';
-    f.target = (s.action && s.action.target) || '';
-    f.value = (s.action && typeof s.action.value === 'number') ? s.action.value : 0;
+    f.actions = _schedActions(s).map((a) => ({ ..._schedDefaultAction(), ...a }));
     return f;
 }
 
 function _schedFormToPayload(f) {
-    const action = { type: f.actionType };
-    if (_schedIsButton(f.actionType) || f.actionType === 'circulation_mode') {
-        action.target = f.target;
-    } else {
-        action.value = Number(f.value);
-    }
+    const actions = f.actions.map((a) => {
+        const action = { type: a.type };
+        if (_schedIsButton(a.type) || _schedIsHeater(a.type) || a.type === 'circulation_mode') { action.target = a.target; }
+        if (_schedIsValue(a.type)) { action.value = Number(a.value); }
+        return action;
+    });
     const condition = (c) => ({ reading: c.reading, op: c.op, value: Number(c.value), unit: c.unit });
-    const payload = { name: f.name, enabled: f.enabled, action, conditions: f.conditions.map(condition) };
+    const payload = { name: f.name, enabled: f.enabled, conditions: f.conditions.map(condition) };
+    if (actions.length === 1) { payload.action = actions[0]; } else { payload.actions = actions; }
     if (f.triggerType === 'once') {
         payload.trigger = { type: 'once', date: f.date, time_local: f.time };
     } else if (f.triggerType === 'sun') {
@@ -189,6 +214,18 @@ function schedulesView() {
             return SCHED_READINGS.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
         },
         get hasTime() { return this.form.triggerType === 'weekly' || this.form.triggerType === 'once'; },
+        get heaters() {
+            return SCHED_HEATERS.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
+        },
+        get canAddAction() { return this.form.actions.length < SCHED_MAX_ACTIONS; },
+        addAction() { this.form.actions.push(_schedDefaultAction()); },
+        removeAction(index) { this.form.actions.splice(index, 1); },
+        moveActionUp(index) { this.form.actions.splice(index - 1, 0, this.form.actions.splice(index, 1)[0]); },
+        // A target only makes sense for the kind of action it was chosen for.
+        actionTypeChanged(a) { a.target = _schedIsHeater(a.type) ? 'pool' : ''; },
+        get needsSerialAdapter() {
+            return this.form.actions.some((a) => _schedIsHeater(a.type) || a.type === 'circulation_mode');
+        },
         get canAddCondition() { return this.form.conditions.length < SCHED_MAX_CONDITIONS; },
         addCondition() { this.form.conditions.push(_schedDefaultCondition()); },
         removeCondition(index) { this.form.conditions.splice(index, 1); },
@@ -280,6 +317,7 @@ function schedulesView() {
 
         isButtonAction(t) { return _schedIsButton(t); },
         isValueAction(t) { return _schedIsValue(t); },
+        isHeaterAction(t) { return _schedIsHeater(t); },
 
         // An app schedule can be promoted to a controller program only when it is
         // one edge (button_on OR button_off) of a pair the backend can fold into
@@ -292,7 +330,7 @@ function schedulesView() {
             const want = (a.type === 'button_on') ? 'button_off' : 'button_on';
             const target = a.target || '';
             const days = s.days_of_week || 0;
-            const plainWeekly = (x) => _schedTriggerType(x) === 'weekly' && !(x.conditions || []).length;
+            const plainWeekly = (x) => _schedTriggerType(x) === 'weekly' && !(x.conditions || []).length && !x.actions;
             if (!target || !plainWeekly(s)) { return false; }
             return (this.schedules || []).some((o) => {
                 if (o === s || o.uuid === s.uuid) { return false; }
@@ -306,10 +344,14 @@ function schedulesView() {
 
         actionSummary(s) {
             const t = window.AquaI18n.t;
-            const a = s.action || {};
-            if (_schedIsButton(a.type)) { return `${t('sched.act_' + a.type.replace('button_', ''))} ${a.target}`; }
-            if (a.type === 'circulation_mode') { return t('sched.summary_circulation', { target: a.target }); }
-            return `${a.type} ${a.value}`;
+            const summary = (a) => {
+                if (_schedIsButton(a.type)) { return `${t('sched.act_' + a.type.replace('button_', ''))} ${a.target}`; }
+                if (a.type === 'circulation_mode') { return t('sched.summary_circulation', { target: a.target }); }
+                const label = t('sched_action.' + a.type);
+                if (_schedIsHeater(a.type)) { return `${label}: ${t('sched_heater.' + a.target)}`; }
+                return _schedIsValue(a.type) ? `${label}: ${window.AquaI18n.formatNumber(a.value)}` : label;
+            };
+            return _schedActions(s).map(summary).join(', ');
         },
 
         // One line on the latest run, or '' if the schedule has not come due yet.
@@ -318,10 +360,12 @@ function schedulesView() {
             const r = s && s.last_result;
             if (!r || !r.status) { return ''; }
             const i18n = window.AquaI18n;
-            return i18n.t('sched.last_run', {
-                time: i18n.formatDateTime(new Date(r.at * 1000)),
-                result: i18n.t(r.reason === 'reading_unavailable' ? 'sched.result_skipped_no_reading' : 'sched.result_' + r.status),
-            });
+            let result = i18n.t(r.reason === 'reading_unavailable' ? 'sched.result_skipped_no_reading' : 'sched.result_' + r.status);
+            if (r.action) {
+                const n = i18n.formatNumber;
+                result = i18n.t('sched.result_action', { result, action: n(r.action), total: n(_schedActions(s).length) });
+            }
+            return i18n.t('sched.last_run', { time: i18n.formatDateTime(new Date(r.at * 1000)), result });
         },
         lastRunFailed(s) {
             const status = s && s.last_result && s.last_result.status;
@@ -362,13 +406,17 @@ function schedulesView() {
 
         // The device/circuit an app action drives, for conflict-matching and
         // timeline grouping. Setpoint/chlorinator/circulation map to friendly
-        // synthetic targets so they get their own timeline rows.
+        // synthetic targets so they get their own timeline rows. A scene has no single
+        // target: it gets a row under its own name.
         _appTarget(s) {
-            const a = s.action || {};
+            return Array.isArray(s.actions) ? '' : this._actionTarget(s.action || {});
+        },
+        _actionTarget(a) {
             if (_schedIsButton(a.type)) { return a.target || ''; }
-            if (a.type === 'chlorinator_percent') { return 'Chlorinator'; }
+            if (a.type.includes('chlorinator')) { return 'Chlorinator'; }
             if (a.type === 'pool_setpoint') { return 'Pool heater'; }
             if (a.type === 'spa_setpoint') { return 'Spa heater'; }
+            if (_schedIsHeater(a.type)) { return { pool: 'Pool heater', spa: 'Spa heater', solar: 'Solar heater' }[a.target] || ''; }
             if (a.type === 'circulation_mode') { return 'Circulation'; }
             return '';
         },
@@ -386,17 +434,17 @@ function schedulesView() {
             const spans = entries.filter((e) => e.owner === 'controller' && e.kind === 'span' && e.enabled);
             for (const e of entries) {
                 if (e.owner !== 'app' || !e.enabled) { continue; }
-                const type = (e.raw.action || {}).type;
-                if (type !== 'button_off' && type !== 'button_toggle') { continue; }
+                const switching = _schedActions(e.raw).filter((a) => a.type === 'button_off' || a.type === 'button_toggle');
                 for (const sp of spans) {
-                    if (!sp.target || !e.target || sp.target.toLowerCase() !== e.target.toLowerCase()) { continue; }
+                    const action = switching.find((a) => a.target && sp.target && a.target.toLowerCase() === sp.target.toLowerCase());
+                    if (!action) { continue; }
                     if ((sp.days & e.days) === 0) { continue; }
                     if (this._within(e.start, sp.start, sp.end)) {
                         e.conflict = true;
                         sp.conflict = true;
                         e.conflictMsg = window.AquaI18n.t('sched.conflict_msg', {
-                            target: e.target,
-                            how: window.AquaI18n.t(type === 'button_off' ? 'sched.conflict_how_off' : 'sched.conflict_how_toggle'),
+                            target: action.target,
+                            how: window.AquaI18n.t(action.type === 'button_off' ? 'sched.conflict_how_off' : 'sched.conflict_how_toggle'),
                             start: _schedFmtMin(sp.start),
                             end: _schedFmtMin(sp.end),
                         });

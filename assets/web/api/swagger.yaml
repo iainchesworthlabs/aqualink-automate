@@ -1158,7 +1158,12 @@ paths:
         Creates a schedule; the server assigns the uuid. The action variant
         mirrors ICommandDispatcher: button_on/button_off/button_toggle
         (target = device label), pool_setpoint/spa_setpoint (value 1..104),
-        chlorinator_percent (value 0..100), circulation_mode (target = mode).
+        chlorinator_percent and spa_chlorinator_percent (value 0..100),
+        chlorinator_boost_on/off, heater_on/off (target = pool, spa or solar),
+        circulation_mode (target = mode). A scene has `actions`, an array of up
+        to 10 actions, instead of `action`. They are sent in order, each after
+        the controller has accepted the one before; the scene stops at the first
+        that is refused.
         days_of_week is a bitmask (bit0=Mon..bit6=Sun); time_local is "HH:MM".
         A schedule without `trigger` is weekly. For any other kind, send
         `trigger` (see the ScheduleTrigger schema) and leave the top-level
@@ -1192,6 +1197,16 @@ paths:
                   conditions:
                     - { reading: "air_temp", op: "above", value: 30, unit: "C" }
                   action: { type: "button_on", target: "Waterfall" }
+              scene:
+                value:
+                  name: "Spa evening"
+                  enabled: true
+                  days_of_week: 32
+                  time_local: "18:00"
+                  actions:
+                    - { type: "circulation_mode", target: "Spa" }
+                    - { type: "spa_setpoint", value: 38 }
+                    - { type: "heater_on", target: "spa" }
       responses:
         '201': { description: Created (returns the schedule with its uuid) }
         '400': { description: Validation error (bad time/trigger/action/value, or an enabled one-off whose time has passed) }
@@ -3088,6 +3103,10 @@ components:
           type: string
           enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value, condition_not_met, reading_unavailable]
           description: Present only when `status` is `failed` or `skipped`
+        action:
+          type: integer
+          minimum: 1
+          description: For a scene that has not completed, the position of the action the status is about
     ApiError:
       type: object
       description: >

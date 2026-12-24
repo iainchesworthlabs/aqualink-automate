@@ -71,7 +71,7 @@ test('One-off and sunset schedules can be created in the form', async ({ page, r
     await page.locator('#sched-trigger').selectOption(trigger);
     // A setpoint needs no device, which keeps the test independent of the fixture.
     await page.locator('.sched-form-card select').filter({ hasText: 'Pool setpoint' }).selectOption('pool_setpoint');
-    await page.locator('#sched-action-value').fill('80');
+    await page.locator('.sched-action-value').fill('80');
   };
   const row = (name: string) => page.locator('.sched-row', { hasText: name });
 
@@ -121,7 +121,7 @@ test('Conditions and thresholds can be created in the form', async ({ page, requ
   await page.getByRole('button', { name: 'Add condition' }).click();
   await page.locator('#sched-conditions input').fill('18');
   await page.locator('.sched-form-card select').filter({ hasText: 'Pool setpoint' }).selectOption('pool_setpoint');
-  await page.locator('#sched-action-value').fill('80');
+  await page.locator('.sched-action-value').fill('80');
   await page.getByRole('button', { name: 'Save schedule' }).click();
 
   const row = page.locator('.sched-row', { hasText: 'E2E threshold' });
@@ -138,6 +138,36 @@ test('Conditions and thresholds can be created in the form', async ({ page, requ
   const list: { uuid: string; trigger: object; conditions: object[] }[] = await (await request.get('/api/schedules')).json();
   expect(list[0].trigger).toMatchObject({ type: 'threshold', reading: 'salt', op: 'below', value: 2700, unit: 'ppm', margin: 100, hold_minutes: 5 });
   expect(list[0].conditions).toHaveLength(1);
+  for (const s of list) { await request.delete(`/api/schedules/${s.uuid}`); }
+});
+
+test('A scene keeps the order of its actions', async ({ page, request }) => {
+  test.skip(!SCHEDULER_ENABLED, 'scheduler is disabled in this run');
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+  await page.getByRole('button', { name: 'New schedule' }).click();
+  await page.getByPlaceholder('e.g. Morning filtration').fill('E2E scene');
+  await page.getByRole('button', { name: 'Add action' }).click();
+
+  const actions = page.locator('.sched-action');
+  await actions.nth(0).locator('select').first().selectOption('heater_on');
+  await actions.nth(0).locator('.sched-action-heater').selectOption('spa');
+  await actions.nth(1).locator('select').first().selectOption('spa_setpoint');
+  await actions.nth(1).locator('.sched-action-value').fill('38');
+  await actions.nth(1).getByRole('button', { name: 'Move up' }).click();
+  await expect(actions.nth(1).locator('.sched-action-heater')).toHaveValue('spa');
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+
+  const row = page.locator('.sched-row', { hasText: 'E2E scene' });
+  await expect(row).toContainText('Spa setpoint: 38, Turn heater ON: Spa heater');
+
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(row).toBeVisible();
+
+  const list: { uuid: string; actions: object[] }[] = await (await request.get('/api/schedules')).json();
+  expect(list[0].actions).toEqual([{ type: 'spa_setpoint', value: 38 }, { type: 'heater_on', target: 'spa' }]);
   for (const s of list) { await request.delete(`/api/schedules/${s.uuid}`); }
 });
 

@@ -2731,34 +2731,43 @@
                             </template>
                         </div>
                     </div>
-                    <div :class="hasTime ? 'sched-form-row-time' : ''">
-                        <div class="sched-field" x-show="hasTime">
+                    <div class="sched-form-row-time" x-show="hasTime">
+                        <div class="sched-field">
                             <span class="sched-field-label" x-text="$t('sched.time')"></span>
                             <input type="time" x-model="form.time" class="sched-input">
                         </div>
-                        <div class="sched-field">
-                            <span class="sched-field-label" x-text="$t('sched.action')"></span>
-                            <select x-model="form.actionType" class="sched-input">
-                                <template x-for="a in actionTypes" :key="a.value">
-                                    <option :value="a.value" x-text="a.label"></option>
-                                </template>
-                            </select>
-                        </div>
                     </div>
-                    <div class="sched-field" x-show="isButtonAction(form.actionType)">
-                        <span class="sched-field-label" x-text="$t('sched.target_device')"></span>
-                        <select x-model="form.target" class="sched-input">
-                            <template x-for="b in buttons" :key="b"><option :value="b" x-text="b"></option></template>
-                        </select>
+                    <div class="sched-field" id="sched-actions">
+                        <span class="sched-field-label" x-text="$t('sched.action')"></span>
+                        <template x-for="(a, index) in form.actions" :key="index">
+                            <div class="sched-action">
+                                <select x-model="a.type" @change="actionTypeChanged(a)" class="sched-input" :aria-label="$t('sched.action')">
+                                    <template x-for="x in actionTypes" :key="x.value">
+                                        <option :value="x.value" x-text="x.label" :selected="x.value === a.type"></option>
+                                    </template>
+                                </select>
+                                <select x-show="isButtonAction(a.type)" x-model="a.target" class="sched-input" :aria-label="$t('sched.target_device')">
+                                    <template x-for="b in buttons" :key="b"><option :value="b" x-text="b" :selected="b === a.target"></option></template>
+                                </select>
+                                <select x-show="isHeaterAction(a.type)" x-model="a.target" class="sched-input sched-action-heater" :aria-label="$t('sched.target_device')">
+                                    <template x-for="x in heaters" :key="x.value"><option :value="x.value" x-text="x.label" :selected="x.value === a.target"></option></template>
+                                </select>
+                                <input x-show="a.type === 'circulation_mode'" type="text" x-model="a.target" class="sched-input" :placeholder="$t('sched.mode_placeholder')" :aria-label="$t('sched.mode')">
+                                <input x-show="isValueAction(a.type)" type="number" x-model.number="a.value" class="sched-input sched-action-value" :aria-label="$t('sched.value')">
+                                <span class="sched-action-buttons" x-show="form.actions.length > 1">
+                                    <button type="button" class="sched-icon-btn" @click="moveActionUp(index)" :disabled="index === 0" :title="$t('sched.move_action_up')" :aria-label="$t('sched.move_action_up')">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+                                    </button>
+                                    <button type="button" class="sched-icon-btn" @click="removeAction(index)" :title="$t('sched.remove_action')" :aria-label="$t('sched.remove_action')">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                    </button>
+                                </span>
+                            </div>
+                        </template>
+                        <button type="button" class="sched-add-condition" x-show="canAddAction" @click="addAction()" x-text="$t('sched.add_action')"></button>
                     </div>
-                    <div class="sched-field" x-show="form.actionType === 'circulation_mode'">
-                        <span class="sched-field-label" x-text="$t('sched.mode')"></span>
-                        <input type="text" x-model="form.target" class="sched-input" :placeholder="$t('sched.mode_placeholder')">
-                    </div>
-                    <div class="sched-field" x-show="isValueAction(form.actionType)">
-                        <span class="sched-field-label" x-text="$t('sched.value')"></span>
-                        <input id="sched-action-value" type="number" x-model.number="form.value" class="sched-input">
-                    </div>
+                    <p class="sched-form-hint" x-show="form.actions.length > 1" x-text="$t('sched.scene_hint')"></p>
+                    <p class="sched-form-hint" x-show="needsSerialAdapter" x-text="$t('sched.serial_adapter_hint')"></p>
                     <div class="sched-field" id="sched-conditions">
                         <span class="sched-field-label" x-text="$t('sched.conditions')"></span>
                         <template x-for="(c, index) in form.conditions" :key="index">
