@@ -55,6 +55,8 @@ function settingsView() {
             comms_timeout_seconds: 60,
             webhook_url: '',
             retention_days: 90,
+            latitude: '',
+            longitude: '',
         },
         prefsError: '',
         savedFlash: false,
@@ -124,6 +126,8 @@ function settingsView() {
                 this.prefs.comms_timeout_seconds = (p.alert && p.alert.comms_timeout_seconds) ?? 60;
                 this.prefs.webhook_url = (p.alert && p.alert.webhook_url) || '';
                 this.prefs.retention_days = (p.history && p.history.retention_days) ?? 90;
+                this.prefs.latitude = p.location ? p.location.latitude : '';
+                this.prefs.longitude = p.location ? p.location.longitude : '';
                 this.labelOverrides = (p.label_overrides && typeof p.label_overrides === 'object') ? p.label_overrides : {};
                 this.showAuxIdInLabel = (typeof p.show_aux_id_in_label === 'boolean') ? p.show_aux_id_in_label : false;
 
@@ -343,6 +347,10 @@ function settingsView() {
 
         // ---- Server-backed preferences ----
         async saveServerPrefs() {
+            // Both empty clears the location; one empty is sent as null and refused by the server.
+            const coordinate = (v) => ((v === '' || v === null) ? null : Number(v));
+            const latitude = coordinate(this.prefs.latitude);
+            const longitude = coordinate(this.prefs.longitude);
             await this._putPrefs({
                 alert: {
                     salt_low_ppm: Number(this.prefs.salt_low_ppm),
@@ -350,6 +358,7 @@ function settingsView() {
                     webhook_url: this.prefs.webhook_url || '',
                 },
                 history: { retention_days: Number(this.prefs.retention_days) },
+                location: (latitude === null && longitude === null) ? null : { latitude, longitude },
             });
         },
 

@@ -290,6 +290,7 @@ target_sources(
 	scheduling/schedule.cpp
 	scheduling/schedule_authorization.cpp
 	scheduling/scheduler_service.cpp
+	scheduling/sun_times.cpp
 	serial/serial_initialise.cpp
 	serial/serial_port.cpp	
 	serial/serial_port_config.cpp	

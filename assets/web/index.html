@@ -2531,7 +2531,7 @@
                     <template x-for="e in unifiedEntries" :key="e.key">
                         <div class="sched-row" :class="{ 'sched-row-conflict': e.conflict, 'sched-row-disabled': !e.enabled }">
                             <div class="sched-time-col">
-                                <div class="sched-time" :class="{ 'sched-time-controller': e.owner === 'controller' }" x-text="fmtMin(e.start)"></div>
+                                <div class="sched-time" :class="{ 'sched-time-controller': e.owner === 'controller' }" x-text="e.start === null ? '—' : fmtMin(e.start)"></div>
                                 <div class="sched-time-end" x-show="e.owner === 'controller' && e.end !== null" x-text="$t('sched.to_time', { time: fmtMin(e.end) })"></div>
                             </div>
                             <div class="sched-divider"></div>
@@ -2543,8 +2543,9 @@
                                     <span class="sched-conflict-flag" x-show="e.conflict" :title="e.conflictMsg" x-text="$t('sched.conflict')"></span>
                                 </div>
                                 <div class="sched-meta">
-                                    <span x-text="daySummary(e.days)"></span> · <span x-text="e.summary"></span>
+                                    <span x-text="whenSummary(e)"></span> · <span x-text="e.summary"></span>
                                 </div>
+                                <div class="sched-last-run sched-last-run-failed" x-show="needsLocation(e)" x-cloak x-text="$t('sched.location_needed')"></div>
                                 <div class="sched-last-run" :class="{ 'sched-last-run-failed': lastRunFailed(e.raw) }" x-show="e.owner === 'app' && lastRunSummary(e.raw)" x-cloak x-text="lastRunSummary(e.raw)"></div>
                                 <div class="sched-row-conflict-msg" x-show="e.conflict && e.conflictMsg" x-cloak x-text="e.conflictMsg"></div>
                             </div>
@@ -2669,6 +2670,33 @@
                         </label>
                     </div>
                     <div class="sched-field">
+                        <label class="sched-field-label" for="sched-trigger" x-text="$t('sched.trigger')"></label>
+                        <select id="sched-trigger" x-model="form.triggerType" class="sched-input">
+                            <template x-for="x in triggerTypes" :key="x.value">
+                                <option :value="x.value" x-text="x.label" :selected="x.value === form.triggerType"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div class="sched-form-row-time" x-show="form.triggerType === 'sun'">
+                        <div class="sched-field">
+                            <label class="sched-field-label" for="sched-offset" x-text="$t('sched.offset')"></label>
+                            <input id="sched-offset" type="number" min="-360" max="360" step="5" x-model.number="form.offset" class="sched-input">
+                        </div>
+                        <div class="sched-field">
+                            <label class="sched-field-label" for="sched-sun-event" x-text="$t('sched.sun_event')"></label>
+                            <select id="sched-sun-event" x-model="form.sunEvent" class="sched-input">
+                                <template x-for="x in sunEvents" :key="x.value">
+                                    <option :value="x.value" x-text="x.label" :selected="x.value === form.sunEvent"></option>
+                                </template>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="sched-form-hint" x-show="form.triggerType === 'sun'" x-text="locationSet ? $t('sched.offset_hint') : $t('sched.location_needed')"></p>
+                    <div class="sched-field" x-show="form.triggerType === 'once'">
+                        <label class="sched-field-label" for="sched-date" x-text="$t('sched.date')"></label>
+                        <input id="sched-date" type="date" x-model="form.date" class="sched-input">
+                    </div>
+                    <div class="sched-field" x-show="form.triggerType !== 'once'">
                         <span class="sched-field-label" x-text="$t('sched.days')"></span>
                         <div class="sched-days">
                             <template x-for="d in days" :key="d.bit">
@@ -2676,8 +2704,8 @@
                             </template>
                         </div>
                     </div>
-                    <div class="sched-form-row-time">
-                        <div class="sched-field">
+                    <div :class="form.triggerType === 'sun' ? '' : 'sched-form-row-time'">
+                        <div class="sched-field" x-show="form.triggerType !== 'sun'">
                             <span class="sched-field-label" x-text="$t('sched.time')"></span>
                             <input type="time" x-model="form.time" class="sched-input">
                         </div>
@@ -2794,6 +2822,16 @@
                                 <label for="pref-comms"><span x-text="$t('settings.comms_timeout')"></span> <span class="settings-unit" x-text="$t('settings.seconds_unit')"></span></label>
                                 <input id="pref-comms" type="number" min="1" x-model.number="prefs.comms_timeout_seconds" class="settings-input">
                                 <span class="settings-hint" x-text="$t('settings.comms_timeout_hint')"></span>
+                            </div>
+                            <div class="settings-field">
+                                <label for="pref-latitude"><span x-text="$t('settings.latitude')"></span> <span class="settings-unit" x-text="$t('settings.optional')"></span></label>
+                                <input id="pref-latitude" type="number" min="-90" max="90" step="any" x-model="prefs.latitude" class="settings-input">
+                                <span class="settings-hint" x-text="$t('settings.location_hint')"></span>
+                            </div>
+                            <div class="settings-field">
+                                <label for="pref-longitude"><span x-text="$t('settings.longitude')"></span> <span class="settings-unit" x-text="$t('settings.optional')"></span></label>
+                                <input id="pref-longitude" type="number" min="-180" max="180" step="any" x-model="prefs.longitude" class="settings-input">
+                                <span class="settings-hint" x-text="$t('settings.longitude_hint')"></span>
                             </div>
                             <div class="settings-field settings-field-full">
                                 <label for="pref-webhook"><span x-text="$t('settings.webhook')"></span> <span class="settings-unit" x-text="$t('settings.optional')"></span></label>

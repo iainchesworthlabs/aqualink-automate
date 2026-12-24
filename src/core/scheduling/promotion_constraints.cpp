@@ -99,6 +99,11 @@ namespace AqualinkAutomate::Scheduling
 			error = "the OFF schedule must be a button_off action";
 			return std::nullopt;
 		}
+		if (on_schedule.trigger != TriggerType::Weekly || off_schedule.trigger != TriggerType::Weekly)
+		{
+			error = "only weekly schedules can be stored on the controller";
+			return std::nullopt;
+		}
 		if (on_schedule.action.target.empty() || on_schedule.action.target != off_schedule.action.target)
 		{
 			error = "the ON and OFF schedules must drive the same target device";

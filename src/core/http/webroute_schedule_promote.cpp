@@ -81,6 +81,13 @@ namespace AqualinkAutomate::HTTP
 				"only button_on / button_off schedules can be promoted to the controller");
 		}
 
+		// The controller only has weekly programs.
+		if (primary->trigger != Scheduling::TriggerType::Weekly)
+		{
+			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN,
+				"only weekly schedules can be promoted to the controller");
+		}
+
 		// Find the complementary edge: the opposite on/off action on the same target and days.
 		const auto want = (primary->action.type == Scheduling::ActionType::ButtonOn)
 			? Scheduling::ActionType::ButtonOff
@@ -91,7 +98,8 @@ namespace AqualinkAutomate::HTTP
 		for (const auto& candidate : all)
 		{
 			if (candidate.uuid == primary->uuid) { continue; }
-			if (candidate.action.type == want
+			if (candidate.trigger == Scheduling::TriggerType::Weekly
+				&& candidate.action.type == want
 				&& candidate.action.target == primary->action.target
 				&& candidate.days_of_week == primary->days_of_week)
 			{

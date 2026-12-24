@@ -248,6 +248,18 @@
         }
     };
 
+    // Format a Date (or epoch/ISO input) as a locale-correct date without a time.
+    api.formatDate = function (value) {
+        const d = (value instanceof Date) ? value : new Date(value);
+        if (isNaN(d.getTime())) return String(value);
+        const locale = activeFormatLocale();
+        try {
+            return cachedFormat('dd', locale, null, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })).format(d);
+        } catch (_) {
+            return d.toLocaleDateString();
+        }
+    };
+
     api.formatDateTime = function (value) {
         const d = (value instanceof Date) ? value : new Date(value);
         if (isNaN(d.getTime())) return String(value);

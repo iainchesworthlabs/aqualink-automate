@@ -48,6 +48,25 @@ namespace AqualinkAutomate::HTTP
 			return Scheduling::FromJson(json, error);
 		}
 
+		// Problems that need the clock or the schedule being replaced, which the parser
+		// does not have. Returns a 400 response, or nullopt to proceed.
+		std::optional<HTTP::Response> CheckTrigger(const HTTP::Request& req, const Scheduling::SchedulerService& service, const Scheduling::Schedule& schedule, const std::optional<Scheduling::Schedule>& existing)
+		{
+			// A client that predates triggers rebuilds the schedule without one. Accepting
+			// that would silently turn a one-off or sun schedule into a weekly schedule.
+			if (existing.has_value() && existing->trigger != Scheduling::TriggerType::Weekly && !nlohmann::json::parse(req.body()).contains("trigger"))
+			{
+				return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, "trigger is required to replace a schedule that has one");
+			}
+
+			if (schedule.enabled && service.IsInThePast(schedule))
+			{
+				return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, "the date and time of a one-off schedule must be in the future");
+			}
+
+			return std::nullopt;
+		}
+
 		// D14 anti-escalation: the saving subject must be entitled to the
 		// action the schedule performs.  Returns a 403 response on denial (or
 		// nullopt to proceed).  A null DataHub / auth-off posture makes this a
@@ -113,6 +132,10 @@ namespace AqualinkAutomate::HTTP
 			{
 				return std::move(*denial);
 			}
+			if (auto rejection = CheckTrigger(req, *m_Service, *schedule, std::nullopt); rejection.has_value())
+			{
+				return std::move(*rejection);
+			}
 			auto created = m_Service->Create(std::move(*schedule));
 			return MakeJsonResponse(req, HTTP::Status::created, m_Service->Describe(created).dump());
 		}
@@ -168,6 +191,10 @@ namespace AqualinkAutomate::HTTP
 			if (auto denial = AuthorizeSave(req, *schedule, m_DataHub.get()); denial.has_value())
 			{
 				return std::move(*denial);
+			}
+			if (auto rejection = CheckTrigger(req, *m_Service, *schedule, m_Service->Get(*uuid)); rejection.has_value())
+			{
+				return std::move(*rejection);
 			}
 			if (!m_Service->Replace(*uuid, std::move(*schedule)))
 			{

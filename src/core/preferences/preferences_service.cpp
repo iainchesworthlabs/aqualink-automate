@@ -119,6 +119,34 @@ namespace AqualinkAutomate::Preferences
 			return true;
 		}
 
+		bool ValidateLocation(const nlohmann::json& json, std::optional<Scheduling::GeoLocation>& location, std::string& error, std::string& error_code)
+		{
+			if (!json.contains("location"))
+			{
+				return true;
+			}
+
+			const auto& l = json["location"];
+			if (l.is_null())
+			{
+				location.reset();
+				return true;
+			}
+
+			const auto in_range = [&l](const char* key, double limit)
+			{
+				return l.contains(key) && l[key].is_number() && l[key].get<double>() >= -limit && l[key].get<double>() <= limit;
+			};
+			if (!l.is_object() || !in_range("latitude", 90.0) || !in_range("longitude", 180.0))
+			{
+				error = "location must be null or have a latitude of -90..90 and a longitude of -180..180";
+				error_code = "invalid_location";
+				return false;
+			}
+			location = Scheduling::GeoLocation{ .latitude = l["latitude"].get<double>(), .longitude = l["longitude"].get<double>() };
+			return true;
+		}
+
 		bool ValidateLabelOverrides(const nlohmann::json& json, nlohmann::json& label_overrides, std::string& error, std::string& error_code)
 		{
 			if (!json.contains("label_overrides"))
@@ -281,6 +309,11 @@ namespace AqualinkAutomate::Preferences
 			{ "webhook_url", m_Hub->AlertWebhookUrl },
 		};
 		json["history"] = { { "retention_days", m_Hub->HistoryRetentionDays } };
+		json["location"] = nullptr;
+		if (m_Hub->Location.has_value())
+		{
+			json["location"] = { { "latitude", m_Hub->Location->latitude }, { "longitude", m_Hub->Location->longitude } };
+		}
 		json["label_overrides"] = m_Hub->LabelOverrides;
 		json["aux_presence_overrides"] = m_Hub->AuxPresenceOverrides;
 		json["show_aux_id_in_label"] = m_Hub->ShowAuxIdInLabel;
@@ -316,6 +349,7 @@ namespace AqualinkAutomate::Preferences
 		auto comms = m_Hub->AlertCommsTimeoutSeconds;
 		auto webhook = m_Hub->AlertWebhookUrl;
 		auto retention = m_Hub->HistoryRetentionDays;
+		auto location = m_Hub->Location;
 		auto label_overrides = m_Hub->LabelOverrides;
 		auto aux_presence_overrides = m_Hub->AuxPresenceOverrides;
 		auto show_aux_id = m_Hub->ShowAuxIdInLabel;
@@ -325,6 +359,7 @@ namespace AqualinkAutomate::Preferences
 		if (!ValidateTemperatureUnits(json, units, error, error_code)) { return false; }
 		if (!ValidateAlert(json, salt, comms, webhook, error, error_code)) { return false; }
 		if (!ValidateHistory(json, retention, error, error_code)) { return false; }
+		if (!ValidateLocation(json, location, error, error_code)) { return false; }
 		if (!ValidateLabelOverrides(json, label_overrides, error, error_code)) { return false; }
 		if (!ValidateAuxPresenceOverrides(json, aux_presence_overrides, error, error_code)) { return false; }
 		if (!ValidateShowAuxId(json, show_aux_id, error, error_code)) { return false; }
@@ -338,6 +373,7 @@ namespace AqualinkAutomate::Preferences
 		m_Hub->AlertCommsTimeoutSeconds = comms;
 		m_Hub->AlertWebhookUrl = std::move(webhook);
 		m_Hub->HistoryRetentionDays = retention;
+		m_Hub->Location = location;
 		m_Hub->LabelOverrides = std::move(label_overrides);
 		m_Hub->AuxPresenceOverrides = std::move(aux_presence_overrides);
 		m_Hub->ShowAuxIdInLabel = show_aux_id;
