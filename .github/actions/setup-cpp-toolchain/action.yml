@@ -1,28 +1,33 @@
 name: Setup C++ toolchain
-description: Install platform-appropriate C++ compiler and build tools
+description: >-
+  Install the C++ compiler and build tools on a GitHub-hosted runner. The compiler versions are
+  the pins in .github/toolchain-versions.json. macOS uses the LLVM that Homebrew carries.
 
 inputs:
   compiler:
-    description: Compiler identifier (e.g. "gcc-13", "llvm", "msvc")
+    description: Compiler family, "gcc", "llvm" or "msvc"
     required: true
 
 runs:
   using: composite
   steps:
-    - name: Setup C++ toolchain (Linux)
-      if: runner.os == 'Linux'
+    - name: Setup build tools (Linux, Windows)
+      if: runner.os != 'macOS'
       uses: aminya/setup-cpp@8170d66c458f4a045220b7b0966c10940bb2a15d # v1.8.1
       with:
-        compiler: ${{ inputs.compiler }}
         cmake: true
         ninja: true
 
-    - name: Setup build tools (Windows)
-      if: runner.os == 'Windows'
-      uses: aminya/setup-cpp@8170d66c458f4a045220b7b0966c10940bb2a15d # v1.8.1
+    # Clang uses the newest libstdc++ on the machine, so the LLVM build needs GCC too.
+    - name: Setup GCC (Linux)
+      if: runner.os == 'Linux'
+      uses: iainchesworthlabs/icl-common-infra/actions/setup-gcc@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
       with:
-        cmake: true
-        ninja: true
+        export-compiler: ${{ inputs.compiler == 'gcc' }}
+
+    - name: Setup LLVM (Linux)
+      if: runner.os == 'Linux' && inputs.compiler == 'llvm'
+      uses: iainchesworthlabs/icl-common-infra/actions/setup-llvm@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
 
     - name: Install macOS build tools
       if: runner.os == 'macOS'

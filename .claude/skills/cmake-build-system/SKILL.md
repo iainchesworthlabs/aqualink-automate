@@ -41,8 +41,8 @@ Selected via `VCPKG_CHAINLOAD_TOOLCHAIN_FILE` in each configure preset; mirrored
 
 | Toolchain | Compiler discovery | Notable flags / specifics |
 |---|---|---|
-| `linux.gcc` | `find_program` gcc/g++ `gcc-15…10`, REQUIRED | `-m64`, coloured diagnostics, `add_link_options(-pthread)` |
-| `linux.llvm` | `find_program` clang `clang-21…15`; finds `ld.lld-*` | `-fuse-ld=lld` if found |
+| `linux.gcc` | `find_program` gcc/g++ `gcc-16…10`, REQUIRED | `-m64`, coloured diagnostics, `add_link_options(-pthread)` |
+| `linux.llvm` | `find_program` clang `clang-23…15`; finds `ld.lld-*` | `-fuse-ld=lld` if found |
 | `macos.llvm` | `find_program` clang (Homebrew/MacPorts) | `-arch arm64/x86_64`; **uses LLVM's own libc++** (`-nostdinc++ -isystem`), `CMAKE_OSX_DEPLOYMENT_TARGET 13.3` (for `std::to_chars`); LLD intentionally avoided |
 | `windows.msvc` | **none** — lets vcpkg do standard MSVC detection | only `/utf-8` and `/bigobj`. "Minimal customization" by design — relies on an active VS environment |
 | `windows.llvm` | `find_program clang-cl.exe`, REQUIRED | uses MSVC **`link.exe`** (not lld-link) found via `$ENV{VCToolsInstallDir}`; forces `/MD` (release CRT) for **all** configs incl. Debug, because ASan needs `/MD` not `/MDd` |

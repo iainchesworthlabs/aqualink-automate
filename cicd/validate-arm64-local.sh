@@ -55,16 +55,16 @@ tar -C "$REPO" \
     -e VCPKG_SHA="$VCPKG_SHA" \
     "$IMAGE" bash -euo pipefail -c '
         export DEBIAN_FRONTEND=noninteractive
-        echo "::: installing toolchain (matches CI: gcc-15) :::"
+        echo "::: installing toolchain (matches CI: gcc-16) :::"
         apt-get update -qq
         apt-get install -y -qq --no-install-recommends \
-            build-essential gcc-15 g++-15 make cmake ninja-build git ca-certificates \
+            build-essential gcc-16 g++-16 make cmake ninja-build git ca-certificates \
             autoconf autoconf-archive automake libtool pkg-config \
             curl zip unzip tar rpm fakeroot file
-        # Point the default gcc/g++ at 15 so the toolchain (and every vcpkg port
+        # Point the default gcc/g++ at 16 so the toolchain (and every vcpkg port
         # build) uses it rather than the image default.
-        update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-15 100
-        update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-15 100
+        update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-16 100
+        update-alternatives --install /usr/bin/g++ g++ /usr/bin/g++-16 100
 
         echo "::: unpacking streamed source :::"
         mkdir -p /work && tar -C /work -xpf -
