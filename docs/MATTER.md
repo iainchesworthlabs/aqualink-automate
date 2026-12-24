@@ -13,9 +13,9 @@ Matter is implemented as a **sidecar bridge** ([`matter-bridge/`](https://github
 a separate Node.js process that consumes the existing HTTP/WebSocket equipment API and
 presents the equipment as a Matter *Aggregator*. It does **not** link into the C++
 build — keeping the C++/MSVC build untouched and the image small. The sidecar depends
-on [`@matter/main`](https://www.npmjs.com/package/@matter/main) `^0.12.0` and `ws`, and
-requires **Node.js ≥ 20** (the published Docker image ships Node 24, which satisfies
-that floor).
+on [`@matter/main`](https://www.npmjs.com/package/@matter/main) and `ws`; the versions and
+the lowest supported Node.js version are in `matter-bridge/package.json`. Only the Docker
+image includes and starts the sidecar. With any other install, build and run it yourself.
 
 ```
  Apple Home / Google / Alexa / SmartThings
@@ -71,10 +71,15 @@ leading dashes (so `matter = false`). See the
 [Configuration reference](configuration.md) for the full option semantics.
 
 - App flag: `--matter false` (or `matter = false` in the config file).
-- Docker: `-e MATTER_ENABLED=false` (read by the container entrypoint).
+- Docker: `-e MATTER_ENABLED=false`. Either setting stops the sidecar.
 - Tunables: `--matter-storage-path` (default `/data/matter`), `--matter-status-port`
   (default `8099`, localhost only), `--matter-passcode`, `--matter-discriminator`
   (passcode/discriminator `0` ⇒ the sidecar generates and persists random values).
+  The container entrypoint passes these options to the sidecar, from the command line or the
+  config file. An option that is set wins over the matching `MATTER_*` environment variable.
+- API access: if the app requires authentication, set `AQUALINK_API_TOKEN` to the shared
+  token or to an API key that can read and control equipment. If the app does not serve
+  plain HTTP on port 80, set `AQUALINK_API_URL`.
 
 ## Networking requirement (Docker)
 
@@ -105,7 +110,10 @@ networking is Linux-only; on Docker Desktop (macOS/Windows) disable Matter with
 3. **One other ecosystem** (pick one):
    - **Alexa:** Alexa app → *Devices* → **+** → *Add Device* → *Other* → *Matter* →
      scan the QR / enter the code.
-   - **Google Home:** Home app → **+** → *Set up device* → *Matter-enabled device*.
+   - **Google Home:** first register the bridge's test vendor id `0xFFF1` and product id
+     `0x8000` in Google's Developer Console (see
+     [Pair a Matter device](https://developers.home.google.com/matter/integration/pair)).
+     Then Home app → **+** → *Set up device* → *Matter-enabled device*.
    - **SmartThings:** app → **+** → *Add device* → *Partner devices / Matter* →
      scan the QR.
 4. Each ecosystem joins its own fabric; the **Matter** panel's "Paired fabrics"

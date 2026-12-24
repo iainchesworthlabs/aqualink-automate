@@ -282,7 +282,7 @@ The Matter (smart-home) bridge sidecar. Lives in the `Matter` settings area.
 - Absent, or bare `--matter`, leaves the bridge **on** (the default).
 - `--matter false` (command line) or `matter = false` (config) turns it **off**.
 
-The C++ app does not host the Matter stack itself; it launches a Node.js sidecar. For commissioning and the Docker host-networking requirement, see [MATTER.md](MATTER.md).
+The C++ app does not host the Matter stack itself. In the Docker image, the entrypoint starts a Node.js sidecar and passes it these options; other installs do not include the sidecar. For commissioning and the Docker host-networking requirement, see [MATTER.md](MATTER.md).
 
 ## Jandy emulation options
 

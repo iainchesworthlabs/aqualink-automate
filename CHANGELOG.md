@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Fixed
+
+- **The `--matter*` options now reach the Matter bridge.** In the Docker image, `--matter false` (or `matter = false` in the config file) left the bridge running and open to pairing; only `MATTER_ENABLED=false` stopped it. The storage path, status port, passcode and discriminator options were ignored too. The entrypoint now passes all of them to the bridge. An option that is set wins over the matching `MATTER_*` variable.
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added
