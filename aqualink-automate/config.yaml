@@ -126,6 +126,7 @@ options:
   mqtt_tls: false
   mqtt_tls_skip_verify: false
   home_assistant_discovery: true
+  ha_device_id: ""
   enable_auth: false
   auth_username: admin
   log_level: info
@@ -168,6 +169,10 @@ schema:
   mqtt_client_cert: str?
   mqtt_client_key: str?
   home_assistant_discovery: bool
+  # Overrides the generated Home Assistant device ID (blank = generated, see run.sh), so a
+  # reinstall or a channel change can take over the entities of the earlier installation.
+  # The characters are the ones Home Assistant accepts in a discovery topic.
+  ha_device_id: match(^[A-Za-z0-9_-]*$)
   # Web UI login. Off by default — ingress fronts the UI with Home Assistant's own
   # login. Turn ON (and set auth_password) if you publish the direct LAN port above,
   # so that path is not left unauthenticated; the admin is created on first start.

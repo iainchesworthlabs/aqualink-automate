@@ -139,17 +139,24 @@ fi
 # Home Assistant MQTT discovery rides on top of MQTT (never valid when disabled).
 if [ "${mqtt_mode}" != "disabled" ] && bashio::config.true 'home_assistant_discovery'; then
     # Stable, unique device identity. HA groups all discovered entities under one
-    # device keyed by --ha-device-id. Persist a random id to /data on first boot so it
-    # stays constant across restarts AND add-on updates (unlike anything derived from
-    # the serial endpoint or container state, which would orphan the device on change),
-    # and is unique per install so two add-on instances on one broker never collide.
-    # Regenerates only if /data is wiped (a full uninstall).
-    ha_device_id_file="${DATA}/ha-device-id"
-    if [ ! -s "${ha_device_id_file}" ]; then
-        printf 'aqualink_%s\n' "$(tr -d '-' < /proc/sys/kernel/random/uuid | cut -c1-12)" > "${ha_device_id_file}"
-        bashio::log.warning "Generating a new Home Assistant device identity (no ${ha_device_id_file} found). If this is a fresh install, ignore this. If you're re-adding this add-on after a reinstall, host migration, or switching between the stable and edge channels, your previous Aqualink entities are now orphaned in Home Assistant — remove the old 'aqualink-automate' device(s) under Settings -> Devices & Services -> Devices to stop stale 'offline' entities."
+    # device keyed by --ha-device-id, and builds every entity's unique ID from it. Use the
+    # ID from the options if there is one. Otherwise persist a random ID to /data on first
+    # boot so it stays constant across restarts AND add-on updates (unlike anything derived
+    # from the serial endpoint or container state, which would orphan the device on change),
+    # and is unique per install so two add-on instances on one broker never collide. The
+    # generated ID is lost if /data is wiped (a full uninstall), and each channel has its own.
+    if bashio::config.has_value 'ha_device_id'; then
+        ha_device_id="$(bashio::config 'ha_device_id')"
+    else
+        ha_device_id_file="${DATA}/ha-device-id"
+        if [ ! -s "${ha_device_id_file}" ]; then
+            printf 'aqualink_%s\n' "$(tr -d '-' < /proc/sys/kernel/random/uuid | cut -c1-12)" > "${ha_device_id_file}"
+            bashio::log.warning "Generated a new Home Assistant device ID. If this is a first installation, ignore this message. If you reinstalled, moved to another host, or changed between the stable and edge channels, set 'Home Assistant device ID' in the add-on configuration to the ID of the earlier installation to keep its entities and history. See the add-on documentation."
+        fi
+        ha_device_id="$(cat "${ha_device_id_file}")"
     fi
-    args+=("--home-assistant" "--ha-device-id" "$(cat "${ha_device_id_file}")")
+    bashio::log.info "Home Assistant device ID: ${ha_device_id}"
+    args+=("--home-assistant" "--ha-device-id" "${ha_device_id}")
 fi
 
 # ── Home Assistant companion package (opt-in) ────────────────────────────────

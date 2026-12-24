@@ -202,7 +202,7 @@ Publishing pool state to an MQTT broker, optionally with Home Assistant auto-dis
 | `--mqtt-on-change` | | flag | on | Publish immediately when data changes (in addition to the periodic interval). |
 | `--home-assistant` | | flag | off | Enable Home Assistant MQTT discovery. Requires `--mqtt`. |
 | `--ha-discovery-prefix` | | string | `homeassistant` | Home Assistant discovery topic prefix. |
-| `--ha-device-id` | | string | none (derived from prefix) | Device identifier for HA discovery. Requires `--home-assistant`. |
+| `--ha-device-id` | | string | none (derived from prefix) | Device identifier for HA discovery: letters, digits, `_` and `-`. Requires `--home-assistant`. |
 
 **Security:** Without `--mqtt-tls`, MQTT credentials (`--mqtt-username` / `--mqtt-password`) travel in cleartext. `--mqtt-tls-skip-verify` disables certificate validation and is not for production — it defeats the point of TLS.
 

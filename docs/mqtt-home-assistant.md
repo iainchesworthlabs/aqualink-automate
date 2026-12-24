@@ -65,7 +65,7 @@ These are enforced at startup; violating one is a configuration error that stops
 
 - `--mqtt-client-cert` and `--mqtt-client-key` are mutually required — set both or neither.
 - `--home-assistant` requires `--mqtt`.
-- `--ha-device-id` requires `--home-assistant`.
+- `--ha-device-id` requires `--home-assistant`, and can contain only letters, digits, `_` and `-`.
 
 ### Auth and password handling
 
@@ -225,6 +225,12 @@ The `dev` object identifies the single Home Assistant device:
 - `model` and `hw_version`: filled from the panel's equipment model and firmware when known.
 
 Each entity's `unique_id` follows the pattern `<ha-device-id>_<suffix>`.
+
+### Device ID and reinstalls
+
+Home Assistant recognises the device and its entities by the device ID. If the ID changes, Home Assistant creates a second set of entities, and adds `_2` to their entity IDs while the first set exists. To keep the entity IDs and the history, give the new installation the ID of the old one with `--ha-device-id` (`ha_device_id` in the add-on). The ID can contain letters, digits, `_` and `-`.
+
+At each broker connection the application looks for the discovery configs of other Aqualink Automate devices, and writes a warning with the device ID of each one to the log.
 
 ### Static entity types
 

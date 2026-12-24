@@ -74,6 +74,7 @@ USB adapters are mapped into the container automatically (`uart`).
 | `mqtt_mode` | `auto` (recommended): use the broker Home Assistant already knows about — nothing else to fill in. `manual`: enter the broker details below. `disabled`: no MQTT. |
 | `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`, `mqtt_tls` | Only used when `mqtt_mode` is `manual` (`auto` gets them from the Supervisor). |
 | `home_assistant_discovery` | Publish auto-discovery so your pool devices appear in Home Assistant automatically. |
+| `ha_device_id` | Leave blank for the ID that is generated for this installation. See [Keep your entities after a reinstall](#keep-your-entities-after-a-reinstall). |
 
 With `mqtt_mode: auto` and the Mosquitto add-on running, the add-on discovers the
 broker through the Supervisor — you do **not** enter any MQTT credentials.
@@ -90,6 +91,24 @@ Assistant's **`/ssl`** share (via Samba / the File editor) and give just the **f
 | `mqtt_tls_skip_verify` | Skip broker certificate verification. Quick for a self-signed broker, but insecure — prefer a CA below. |
 | `mqtt_ca_cert` | Filename in `/ssl` of a CA cert that signs the broker (for a private/self-signed broker). |
 | `mqtt_client_cert` / `mqtt_client_key` | Filenames in `/ssl` for mutual TLS — set **both or neither**. |
+
+#### Keep your entities after a reinstall
+
+Home Assistant recognises your pool device by a device ID that the add-on generates at its
+first start. Uninstalling the add-on deletes the ID, and the stable and edge channels each
+have their own. With a new ID, Home Assistant creates a second set of entities with `_2` in
+their IDs, and the history stays with the first set.
+
+To keep the first set:
+
+1. Find the earlier ID. Before you uninstall, copy it from the add-on log, which shows it at
+   each start. After a reinstall, start the new add-on and look in its log for a warning
+   that names another Aqualink Automate device.
+2. Set `ha_device_id` to the earlier ID and restart the add-on.
+3. If a second device was already created, delete it in Home Assistant (**Settings** >
+   **Devices & services** > **MQTT**).
+
+Do not give two add-ons that run at the same time the same ID.
 
 ### App features that default to Home Assistant's
 
