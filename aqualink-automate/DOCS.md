@@ -1,6 +1,6 @@
 # Aqualink Automate
 
-Control and monitor your Jandy/Zodiac (and Pentair) pool equipment over RS-485, and
+Control and monitor your Jandy/Zodiac pool equipment over RS-485, and
 surface it in Home Assistant automatically through MQTT discovery — no Docker, no
 command line. The Supervisor runs and manages the container for you.
 

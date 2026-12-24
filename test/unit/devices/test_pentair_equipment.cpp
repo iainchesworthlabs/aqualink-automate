@@ -135,6 +135,60 @@ BOOST_AUTO_TEST_CASE(Discovery_ControllerFromWrongAddress_IsRejected)
 }
 
 //-----------------------------------------------------------------------------
+// A genuine controller broadcast must create NO device: the status layout is not
+// confirmed, and a controller device would publish wrong temperatures.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Discovery_ControllerFromCorrectAddress_IsWithheld)
+{
+	Test::MockReplayHarness harness;
+
+	auto equipment = std::make_unique<Pentair::Equipment::PentairEquipment>(harness.HubLocatorRef());
+	harness.EquipmentHub()->AddEquipment(std::move(equipment));
+
+	std::vector<uint8_t> data = { 12, 0, CtrlMsg::CIRCUIT_POOL, 80, 72, 0 };
+	harness.Replay(Test::PentairMessageBuilder::CreateValidChecksummedFrame(
+		CONTROLLER, BROADCAST, CMD_CTRL_STATUS, data));
+
+	BOOST_TEST(harness.StatisticsHub()->MessageErrors.ChecksumFailures == 0u);
+
+	Pentair::Devices::PentairDeviceId controller_id(CONTROLLER);
+	BOOST_CHECK(!harness.EquipmentHub()->DeviceExists(controller_id));
+	BOOST_CHECK(!harness.DataHub()->PoolTemp().has_value());
+	BOOST_CHECK(!harness.DataHub()->AirTemp().has_value());
+}
+
+//-----------------------------------------------------------------------------
+// End to end with a frame NOT built by this repository: a status frame published
+// by an IntelliFlo owner (see Replay_CapturedIntelliFloStatus_Decodes) registers
+// the pump and surfaces it as running.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Discovery_CapturedPumpStatus_SurfacesRunningPump)
+{
+	Test::MockReplayHarness harness;
+
+	auto equipment = std::make_unique<Pentair::Equipment::PentairEquipment>(harness.HubLocatorRef());
+	harness.EquipmentHub()->AddEquipment(std::move(equipment));
+
+	const std::vector<uint8_t> frame{
+		0xFF, 0x00, 0xFF, 0xA5, 0x00, 0x10, 0x60, 0x07, 0x0F,
+		0x0A, 0x00, 0x00, 0x02, 0x52, 0x08, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x09, 0x36,
+		0x01, 0xD3 };
+
+	// The first status creates the device; the next one is the first it handles.
+	harness.Replay(frame);
+	harness.Replay(frame);
+
+	Pentair::Devices::PentairDeviceId pump_id(PUMP_60);
+	BOOST_CHECK(harness.EquipmentHub()->DeviceExists(pump_id));
+
+	auto pumps = harness.DataHub()->Pumps();
+	BOOST_REQUIRE_EQUAL(pumps.size(), 1u);
+	auto status = pumps.front()->AuxillaryTraits.TryGet(PumpStatusTrait{});
+	BOOST_REQUIRE(status.has_value());
+	BOOST_CHECK(status.value() == Kernel::PumpStatuses::Running);
+}
+
+//-----------------------------------------------------------------------------
 // Watchdog reset: after a status frame populates live RPM/Watts/GPM and the
 // DataHub flow rate, a watchdog timeout clears them all back to zero.
 //-----------------------------------------------------------------------------

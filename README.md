@@ -32,7 +32,7 @@ Aqualink Automate is a C++ service that talks to your pool equipment over an RS-
 ## Features
 
 - Local control of your pool system over RS-485, with no cloud service required.
-- Two RS-485 protocols supported: Jandy/Zodiac (Fluidra) Aqualink RS and Pentair. The active protocol is auto-detected from the wire traffic.
+- Two RS-485 protocols recognised on the wire: Jandy/Zodiac (Fluidra) Aqualink RS, with full control, and Pentair, currently limited to reading IntelliFlo pumps. See [supported equipment](#supported-equipment-and-protocols).
 - A built-in web user interface for control and monitoring, responsive from phone to desktop (bottom tab bar on phones, hamburger drawer on tablets, full inline navigation on desktop) with a light and dark theme.
 - The web UI speaks nine languages (English, German, Spanish, French, Arabic, Hebrew, Japanese, Simplified Chinese, Yiddish) with full right-to-left support and locale-aware formatting — and [community translations are easy to add](docs/CONTRIBUTING.md#contributing-translations).
 - HTTP and WebSocket API for custom integrations.
@@ -96,7 +96,12 @@ See [SECURITY.md > Verifying build authenticity](docs/SECURITY.md#verifying-buil
 Aqualink Automate decodes two RS-485 wire protocols and selects the right one automatically from the traffic on the bus:
 
 - **Jandy/Zodiac (Fluidra) Aqualink RS** — the primary target: control panels, OneTouch interfaces, equipment, and the AquaPure/AquaRite salt-water chlorinator.
-- **Pentair** — a full implemented stack covering the VSP/IntelliFlo pump, IntelliChlor salt-water generator, and the IntelliCenter/EasyTouch controller. Pentair frames are recognized by their `0xFF 0x00 0xFF 0xA5` preamble, and the Pentair message generator is registered ahead of the Jandy one so it can lift a Pentair frame out of the buffer before Jandy processing runs.
+- **Pentair** — partial support, read-only:
+  - **IntelliFlo variable-speed pumps** are detected, and their running state is reported. RPM, watts and flow are decoded, checked against a status frame published by an IntelliFlo owner; a recording from a live system is still needed.
+  - **IntelliChlor chlorinators and IntelliCenter/EasyTouch controllers** do not work yet. Code exists for both, but it does not match the published message layouts, so controller readings are withheld rather than shown wrong.
+  - **Control** of Pentair equipment is not available.
+
+  If you have Pentair equipment, a [serial recording](docs/RECORD_REPLAY.md) attached to an issue helps complete this. Pentair frames are recognised by their `0xFF 0x00 0xFF 0xA5` preamble, and the Pentair message generator is registered ahead of the Jandy one so it can lift a Pentair frame out of the buffer before Jandy processing runs.
 
 Connect the panel to the host through a physical USB-to-RS485 adapter or a remote serial port. Remote ports default to RFC2217 and can also use raw TCP. For wiring details and adapter options, see [docs/hardware-rs485-connectivity.md](docs/hardware-rs485-connectivity.md).
 

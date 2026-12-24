@@ -321,7 +321,7 @@ Conflicts and dependencies: `--jandy-device-id` requires `--jandy-device-type`; 
 
 ## Pentair options
 
-The `Pentair` settings area is registered but **contributes no command-line options**. Pentair protocol support is auto-detected from the wire; there is nothing to configure here.
+The `Pentair` settings area is registered but **contributes no command-line options**. Pentair traffic is auto-detected from the wire; there is nothing to configure here. Support is partial: see the [supported equipment list](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md#supported-equipment-and-protocols) for what works.
 
 ## Developer and replay options
 

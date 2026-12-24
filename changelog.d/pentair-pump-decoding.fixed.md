@@ -1,0 +1,1 @@
+**Pentair IntelliFlo pumps are now detected.** The app left out one byte of the Pentair message header, so it rejected messages from real pumps and counted them as checksum errors. Pentair controllers are no longer shown, because the app would read their temperatures incorrectly. IntelliChlor chlorinators and control of Pentair equipment do not work yet.

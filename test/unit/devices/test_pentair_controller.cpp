@@ -9,7 +9,6 @@
 
 #include "pentair/devices/pentair_controller_device.h"
 #include "pentair/devices/pentair_device_id.h"
-#include "pentair/equipment/pentair_equipment.h"
 #include "pentair/messages/controller/pentair_controller_message_status.h"
 #include "pentair/messages/pentair_message_ids.h"
 
@@ -105,26 +104,6 @@ BOOST_AUTO_TEST_CASE(Replay_ControllerStatus_SpaMode_RoutesWaterToSpa)
 	BOOST_CHECK(device.SpaHeaterOn());
 	BOOST_CHECK(!device.PoolHeaterOn());
 	BOOST_CHECK(harness.DataHub()->CirculationMode == Kernel::CirculationModes::Spa);
-}
-
-//-----------------------------------------------------------------------------
-// Equipment discovery: a controller status frame auto-registers a controller
-// device in the EquipmentHub.
-//-----------------------------------------------------------------------------
-BOOST_AUTO_TEST_CASE(Discovery_ControllerStatus_AddsControllerDevice)
-{
-	Test::MockReplayHarness harness;
-
-	// No device added up-front; PentairEquipment should discover it.
-	auto equipment = std::make_unique<Pentair::Equipment::PentairEquipment>(harness.HubLocatorRef());
-	harness.EquipmentHub()->AddEquipment(std::move(equipment));
-
-	std::vector<uint8_t> data = { 12, 0, CtrlMsg::CIRCUIT_POOL, 80, 72, 0 };
-	auto frame = Test::PentairMessageBuilder::CreateValidChecksummedFrame(CONTROLLER, BROADCAST, CMD_STATUS, data);
-	harness.Replay(frame);
-
-	Pentair::Devices::PentairDeviceId controller_id(CONTROLLER);
-	BOOST_CHECK(harness.EquipmentHub()->DeviceExists(controller_id));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

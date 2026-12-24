@@ -2,7 +2,6 @@
 #include <functional>
 
 #include "devices/pentair_chlorinator_device.h"
-#include "devices/pentair_controller_device.h"
 #include "devices/pentair_device_id.h"
 #include "devices/pentair_vsp_pump_device.h"
 #include "equipment/equipment_status.h"
@@ -69,11 +68,22 @@ namespace AqualinkAutomate::Pentair::Equipment
 	void PentairEquipment::IdentifyAndAddController(const Messages::PentairControllerMessage_Status& message)
 	{
 		// The controller (IntelliCenter / EasyTouch) broadcasts from the fixed
-		// controller/master address; reject any other FROM for the same reason.
-		IdentifyAndAdd<Devices::PentairControllerDevice>(
-			message.From(),
-			"controller device",
-			[](uint8_t address) { return address == Messages::CONTROLLER_ADDRESS; });
+		// controller/master address; ignore any other FROM.
+		if (Messages::CONTROLLER_ADDRESS != message.From())
+		{
+			return;
+		}
+
+		// CAPTURE-GATED: the field offsets in PentairControllerMessage_Status do not
+		// match the published status layout (water temperature at DATA[14], air at
+		// DATA[18]), so a PentairControllerDevice would publish wrong temperatures
+		// and circulation state.  Report the controller once and create no device
+		// until the layout is confirmed against a real recording.
+		if (!m_ControllerSeen)
+		{
+			m_ControllerSeen = true;
+			LogWarning(Channel::Equipment, "Pentair controller detected; its status is not decoded yet, so no readings are shown for it");
+		}
 	}
 
 }
