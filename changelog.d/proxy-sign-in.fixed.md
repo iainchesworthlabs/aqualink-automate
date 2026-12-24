@@ -1,1 +1,0 @@
-**A kiosk signed in with the PIN stays signed in.** The session could not be refreshed, so the kiosk dropped back to the Guest scope when its first access token expired (15 minutes by default, `--jwt-access-ttl`). Changing or disabling the PIN still ends kiosk sessions immediately. See [docs/SECURITY.md](docs/SECURITY.md).
