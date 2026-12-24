@@ -13,6 +13,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 ### Changed
 
 - **The documentation has a new address: <https://iainchesworthlabs.com/aqualink-automate/>.** The site also has new product, support and privacy pages. The pages at the old address redirect to the new ones. The APT and DNF package repositories do not move, so installed systems continue to get updates and you do not have to do anything.
+- **The APT and DNF package repositories keep the newest five versions.** To get an older version, download its package from the [releases page](https://github.com/iainchesworthlabs/aqualink-automate/releases).
 
 ## [0.17.0-beta.2] - 2026-10-13
 
