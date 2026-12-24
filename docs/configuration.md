@@ -1,92 +1,91 @@
 # Configuration and CLI reference
 
-*For pool owners and operators running a release build of Aqualink Automate. This is the authoritative reference for every command-line flag and config-file key. Building from source lives in [INSTALL.md](INSTALL.md).*
+*For pool owners and operators who use a release of Aqualink Automate. This page is the reference for all command-line flags and configuration-file keys. To build from source, see [INSTALL.md](INSTALL.md).*
 
-Aqualink Automate is configured entirely at startup, through command-line flags and an optional configuration file. There is no runtime settings file that the app writes back to; what you pass at launch is what it runs with.
+Aqualink Automate reads its options at startup, from command-line flags and an optional configuration file. The app does not change this file.
 
-This page documents:
+This page has these sections:
 
 - [How options are provided](#how-options-are-provided)
 - [Config file format and example](#config-file-format-and-example)
-- The 13 option areas, one section each
+- One section for each option area
 - [Non-obvious behaviors and gotchas](#non-obvious-behaviors-and-gotchas)
 - [Conflict and dependency matrix](#conflict-and-dependency-matrix)
 - [Worked examples](#worked-examples)
 
 ## How options are provided
 
-You can set every option two ways: on the command line, or as a key in a configuration file. The two are merged at startup.
+You can set each option on the command line, or as a key in a configuration file. The app uses the two sources together.
 
 ### Command line vs config file
 
-- **Command line:** options use their long name with a leading `--` (for example `--mqtt-host 192.168.1.100`). Six options also have a short form: `-c -d -h -v -s -r`.
-- **Config file:** select a file with `--config <path>` (or `-c <path>`). Keys are the option **long name without dashes** (for example `mqtt-host`, not `--mqtt-host`). This long-name-equals-config-key equivalence holds for every option in this document.
+- **Command line:** type `--` before the long name of the option (for example, `--mqtt-host 192.168.1.100`). Six options also have a short form: `-c -d -h -v -s -r`.
+- **Config file:** select a file with `--config <path>` (or `-c <path>`). The key is the **long name of the option without the dashes** (for example, `mqtt-host`). This applies to all the options on this page.
 
 ### Precedence: the command line wins
 
-Command-line arguments are parsed first; the config file is read second and merged into the same option set. Merging is **first-write-wins** — a value already set on the command line is never overwritten by the config file. So if an option appears in both places, the command-line value is used.
+If you set an option on the command line and in the configuration file, the app uses the value from the command line.
 
 ### Flat-INI config format
 
-The config file is a flat INI file: one `key = value` per line, no `[sections]`. See [Config file format and example](#config-file-format-and-example) for the exact rules.
+The configuration file is an INI file without `[sections]`. Each line has one `key = value` pair. For the rules, see [Config file format and example](#config-file-format-and-example).
 
 ### Flag truthiness
 
-Some options are *flags* — they take no value on the command line (for example `--debug`, `--mqtt`, `--disable-https`). In a config file, write them as `key = <truthy-or-falsy>`:
+Some options are *flags*. They have no value on the command line (for example, `--debug`, `--mqtt`, `--disable-https`). In a configuration file, give them a value:
 
-- **Truthy** (`true`, `yes`, `on`, `1`, case-insensitive) enables the flag.
-- **Anything else** (including `false`, `no`, `0`, or an empty value) omits the flag entirely, leaving it at its default.
+- `true`, `yes`, `on`, or `1` enables the flag. You can use uppercase or lowercase letters.
+- **All other values** (for example, `false`, `no`, `0`, or an empty value) have no effect. The flag keeps its default.
 
-Non-flag options always take a value in the config file (`mqtt-host = 192.168.1.100`).
+All other options must have a value (`mqtt-host = 192.168.1.100`).
 
 ### Unknown arguments vs unknown keys
 
-The two input paths treat unrecognized entries differently:
+If an option name is not correct, the result is different for each source:
 
-- **An unknown command-line argument is fatal.** The app logs the unrecognized argument and exits without starting.
-- **An unknown config-file key only produces a warning.** The app logs `Config file: unrecognized option '<key>'` and continues. This means a typo in a config key silently has no effect — check the log if a setting does not take.
+- **Unknown argument on the command line:** the app writes an error in the log and does not start.
+- **Unknown key in the configuration file:** the app writes the warning `Config file: unrecognized option '<key>'` and starts. The key has no effect. If a setting does not operate, look for this warning in the log.
 
-**Important:** If you pass `--config <path>` but the file does not exist, parsing fails and the app exits. A *missing* `--config` flag is fine (the app just runs with defaults and command-line flags).
+**Important:** If you use `--config <path>` and the file does not exist, the app does not start. The `--config` flag is optional.
 
 ### Inspecting the live option set
 
-Every registered option, with its long name, short name, and description, is exposed at runtime as JSON at `GET /api/diagnostics/options`. Use it to confirm exactly which options a given build accepts.
+To see all the options of your version, use `GET /api/diagnostics/options`. It returns the long name, short name, and description of each option as JSON.
 
 ## Config file format and example
 
-Rules, as parsed:
+Rules:
 
-- One `key = value` pair per line. Whitespace around the key and value is trimmed.
-- Blank lines are ignored.
-- Lines beginning with `#` are comments and are ignored.
-- A line with no `=`, or with an empty key, is skipped with a warning.
-- Keys are option long names without the leading dashes. There are no sections.
-- Flag keys follow the [truthiness](#flag-truthiness) rule above.
+- One `key = value` pair per line. The app ignores spaces around the key and the value.
+- The app ignores empty lines.
+- A line that starts with `#` is a comment.
+- If a line has no `=` or no key, the app ignores it and writes a warning.
+- For flags, see [Flag truthiness](#flag-truthiness) above.
 
-Four ready-to-copy example files ship in the repo. Start from the one that matches your wiring, or from the complete reference if you want to see every option in one place:
+The repository has four example files. Copy the file that agrees with your wiring, or the file that has all the options:
 
 | File | Use case |
 | --- | --- |
-| [examples/config-full.conf](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/examples/config-full.conf) | **Complete reference** — every option, grouped and commented with its default. Copy it and uncomment what you need. |
+| [examples/config-full.conf](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/examples/config-full.conf) | **All options**, with their defaults, as comments. Copy the file and remove the comment marks from the options that you need. |
 | [examples/config-serial.conf](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/examples/config-serial.conf) | A physical RS-485 serial port on the host. |
 | [examples/config-network.conf](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/examples/config-network.conf) | A remote serial port over a serial-to-Ethernet adapter (RFC2217). |
-| [examples/config-docker.conf](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/examples/config-docker.conf) | Running inside a Docker container (includes Matter and host-networking notes). |
+| [examples/config-docker.conf](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/examples/config-docker.conf) | A Docker container (includes notes about Matter and the host network). |
 
-A minimal physical-serial config looks like this:
+This is a small example for a physical serial port:
 
 ```ini
-# config.conf — physical RS-485 on the host
+# config.conf: physical RS-485 on the host
 serial-port = /dev/ttyUSB0
 baudrate = 9600
 
 jandy-device-type = onetouch
 jandy-device-id = 0x41
 
-address = 0.0.0.0       # bind the web UI on all interfaces (see the security note below)
-disable-https = true    # serve plain HTTP only
+address = 0.0.0.0       # make the web UI available on all interfaces (see the security note below)
+disable-https = true    # use HTTP only
 ```
 
-Run it with:
+Start the app with:
 
 ```bash
 aqualink-automate --config config.conf
@@ -94,100 +93,104 @@ aqualink-automate --config config.conf
 
 ## App options
 
-General application options. Lives in the `Application` settings area.
+General options.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--config` | `-c` | string | none | Path to the configuration file. If supplied and missing, startup fails. |
+| `--config` | `-c` | string | none | Path to the configuration file. If the file does not exist, the app does not start. |
 | `--debug` | `-d` | flag | off | Enable debug-level logging. Conflicts with `--trace`. |
 | `--trace` | | flag | off | Enable trace-level logging (more verbose than debug). Conflicts with `--debug`. |
-| `--help` | `-h` | flag | off | Print help and exit. |
-| `--version` | `-v` | flag | off | Print the version and exit. |
-| `--version-detail` | | flag | off | Print detailed version info, including the git commit, and exit. |
+| `--help` | `-h` | flag | off | Show the help and exit. |
+| `--version` | `-v` | flag | off | Show the version and exit. |
+| `--version-detail` | | flag | off | Show detailed version data, including the git commit, and exit. |
 
-`--help`, `--version`, and `--version-detail` print and exit immediately. They are checked *before* option validation, so `--help` still works even if the rest of the command line has a conflict (for example `--debug --trace --help`).
+`--help`, `--version`, and `--version-detail` operate even if other options on the command line are not correct.
 
 ## Serial and connectivity options
 
-How the app reaches the RS-485 bus — a physical port or a network bridge. Lives in the `Serial` settings area.
+These options select how the app connects to the RS-485 bus: a physical port or a network adapter. For the wiring, see [RS-485 connectivity](hardware-rs485-connectivity.md).
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--serial-port` | `-s` | string | platform-specific (see below) | Physical serial port for the Aqualink connection. |
-| `--baudrate` | | uint16 | `9600` | Serial port baud rate. |
-| `--remote-serial-port` | `-r` | string | none | Remote serial port as `host:port` (a serial-to-Ethernet bridge). |
-| `--rfc2217` | | flag | on | Use the RFC2217 transport on the remote port (the default for remote ports). |
-| `--no-rfc2217` | | flag | off | Disable RFC2217 on the remote port; use a plain socket instead. |
+| `--baudrate` | | uint16 | `9600` | No effect. The app always uses 9600 baud. |
+| `--remote-serial-port` | `-r` | string | none | Remote serial port as `host:port` (a serial-to-ethernet adapter). |
+| `--rfc2217` | | flag | on | Use RFC2217 on the remote port. |
+| `--no-rfc2217` | | flag | off | Do not use RFC2217 on the remote port. Use a plain socket. |
 | `--rawtcp` | | flag | off | Use raw TCP for the remote port. |
 
-**Default serial port is platform-specific:** `/dev/ttyS0` on Linux/macOS, `COM1` on Windows.
+**The default serial port is different on each platform:** `/dev/ttyS0` on Linux and macOS, `COM1` on Windows.
 
-Use a *physical* port unless `--remote-serial-port` is set; any non-empty `--remote-serial-port` switches the app to the network transport. RFC2217 is on by default for remote ports — pass `--no-rfc2217` for a plain socket, or `--rawtcp` for raw TCP.
+The app uses the physical port unless you set `--remote-serial-port`. For a remote port, RFC2217 is the default. Use `--no-rfc2217` for a plain socket, or `--rawtcp` for raw TCP.
 
-**Note:** The physical serial line is fixed at 9600 baud, no parity, 8 data bits, 1 stop bit, no flow control (9600 8N1). `--baudrate` exists for completeness; standard Aqualink hardware runs at 9600.
+**Note:** The serial line always uses 9600 baud, no parity, 8 data bits, 1 stop bit, and no flow control (9600 8N1).
 
-Conflicts (each pair is mutually exclusive): `--serial-port` vs `--remote-serial-port`; `--rfc2217` vs `--rawtcp`; `--rfc2217` vs `--no-rfc2217`; `--no-rfc2217` vs `--rawtcp`.
+For the options that you cannot use together, see the [Conflict and dependency matrix](#conflict-and-dependency-matrix).
 
 ## Web server and security options
 
-The built-in HTTP/HTTPS server that hosts the web UI and the REST/WebSocket API. Lives in the `Web` settings area.
+These options are for the HTTP/HTTPS server, which supplies the web UI and the REST/WebSocket API.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--address` | | string | `127.0.0.1` | Network interface to bind. Use `0.0.0.0` to expose on all interfaces. |
-| `--http-port` | | uint16 | `80` | HTTP listen port. |
-| `--https-port` | | uint16 | `443` | HTTPS listen port. |
-| `--disable-content` | | flag | off | Disable serving rendered content; expose APIs only. |
+| `--address` | | string | `127.0.0.1` | Network interface to bind to. To use all interfaces, set `0.0.0.0`. |
+| `--http-port` | | uint16 | `80` | HTTP port. |
+| `--https-port` | | uint16 | `443` | HTTPS port. |
+| `--disable-content` | | flag | off | Do not serve the web pages. Enable the APIs only. |
 | `--disable-http` | | flag | off | Disable the HTTP server. |
 | `--disable-https` | | flag | off | Disable the HTTPS server. |
-| `--cert` | | string | exe-relative `ssl/cert.pem` | TLS certificate (PEM). If absent at the default path, a unique self-signed cert is generated on first boot. |
-| `--cert-key` | | string | exe-relative `ssl/key.pem` | TLS certificate private key (PEM). Auto-generated (key written `0600`) when absent at the default path; no key is shipped in the package. |
+| `--cert` | | string | exe-relative `ssl/cert.pem` | TLS certificate (PEM). If there is no file at the default path, the app makes a unique self-signed certificate at the first start. |
+| `--cert-key` | | string | exe-relative `ssl/key.pem` | Private key of the certificate (PEM). If there is no file at the default path, the app makes one with the permission `0600`. The package does not include a key. |
 | `--cachain-cert` | | string | none | CA chain certificate (PEM). |
-| `--doc-root` | | string | exe-relative `web` asset dir | Directory from which the web UI is served. |
-| `--api-auth-token` | | string | none (no auth) | Require a bearer token on every API request and the WebSocket upgrade. Use a long random value (32+ chars); a token under 16 chars triggers a startup warning. |
-| `--api-allowed-origin` | | string (repeatable) | none (check off) | Allowed `Origin` for the API/WebSocket. When set, a request/upgrade with a non-listed `Origin` is rejected with HTTP 403. |
-| `--api-require-csrf-header` | | flag | off | Require the `X-Requested-With` header on state-changing API requests (CSRF mitigation). |
-| `--insecure-no-auth` | | flag | off | Acknowledge an intentionally unauthenticated API on a non-loopback bind; downgrades the open-control-plane startup warning to an informational note. |
+| `--doc-root` | | string | exe-relative `web` asset dir | Directory that contains the web UI. |
+| `--api-auth-token` | | string | none (no auth) | Require a bearer token on all API requests and the WebSocket upgrade. Use a random value with a minimum of 32 characters. If the token has fewer than 16 characters, the app writes a warning at startup. |
+| `--api-allowed-origin` | | string (repeatable) | none (check off) | Allowed `Origin` for the API and the WebSocket. If you set it, the app rejects all other origins with HTTP 403. |
+| `--api-require-csrf-header` | | flag | off | Require the `X-Requested-With` header on API requests that change state (protection against CSRF). |
+| `--insecure-no-auth` | | flag | off | Accept an API without authentication on a non-loopback address. The startup warning then becomes an information message. |
 
-**Security:** `--address` defaults to `127.0.0.1` (loopback only) so a fresh install is not exposed to the network. Set `--address 0.0.0.0` deliberately when you want LAN access.
+**Security:** By default, the app binds to `127.0.0.1`, and the network cannot connect to it. Set `--address 0.0.0.0` only when you want access from the LAN. Before you do this, enable authentication.
 
-**Default paths are resolved at runtime, relative to the executable**, not printed as a literal string:
+**Some defaults have no fixed value.** The app finds the default `--cert`, `--cert-key`, and `--doc-root` paths from the location of the executable. If you do not set the ports, the app uses 80 and 443.
 
-- `--cert`, `--cert-key`, and `--doc-root` default to assets bundled next to (or near) the installed binary.
-- `--http-port` and `--https-port` have no fixed boost default; the app falls back to 80 and 443 respectively when you do not set them.
+**API authentication is off by default.** If you set `--api-auth-token`, all API requests and the WebSocket upgrade must have `Authorization: Bearer <token>`. If not, the server returns `HTTP 401`. See [usage-and-api.md](usage-and-api.md).
 
-**API authentication is off by default** (`--api-auth-token` unset). When you set a token, every API request and the WebSocket upgrade must carry `Authorization: Bearer <token>` or the server answers `HTTP 401`. See [usage-and-api.md](usage-and-api.md) for how the token is sent on the wire.
+Set `--cert` and `--cert-key` together, or set neither.
 
-`--cert` and `--cert-key` are mutually required: set both or neither.
-
-Conflicts: `--disable-http` vs `--http-port`; `--disable-https` vs each of `--https-port`, `--cert`, `--cert-key`, `--cachain-cert`. Because the conflict checker [ignores defaulted options](#conflict-and-dependency-matrix), `--disable-https` is accepted even though `--cert`/`--cert-key` carry default values — only an *explicit* `--cert` collides with it.
+You can use `--disable-https` with the default certificate paths. If you set `--cert` or `--cert-key` yourself, there is a conflict (see the [matrix](#conflict-and-dependency-matrix)).
 
 ## Authentication and identity options
 
-The opt-in identity system — subjects, entitlements, and the policy engine (see [SECURITY.md](SECURITY.md) for the enforcement model and [auth-redesign.md](auth-redesign.md) for the design). Lives in the `Authentication` settings area. Slice 1 ships the framework only: login and user management arrive in a later slice, so the app cannot yet issue tokens itself.
+These options are for the identity system (users, groups, and entitlements), which is off by default. For the security model, see [SECURITY.md](SECURITY.md). For the design, see [auth-redesign.md](auth-redesign.md).
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--auth-mode` | | enum | `disabled` | Identity-system posture: `disabled` (historical behaviour — no identity resolution, every policy decision is Permit) or `enabled` (every request resolves to a subject and routes are gated by entitlements; anonymous callers get the deny-by-default Guest group). When `enabled`, the legacy `--api-auth-token` shared-token check is superseded — bearer credentials are interpreted by the subject resolver instead. |
-| `--auth-state-dir` | | string | none (platform secure state dir) | Directory for authentication state (JWT signing keys and the user/group/API-key/session/kiosk stores). When unset, an `auth/` subdirectory of the platform's secure state directory is used (the same fallback chain as the generated TLS key). The directory is prepared owner-only; startup fails if no usable secure directory can be prepared. |
-| `--jwt-access-ttl` | | uint32 | `15` | Access-token lifetime in minutes. Must be at least 1. |
-| `--bootstrap-admin` | | string | none | Username of a first administrator to create at startup. Only fires when `--auth-mode enabled` **and** the user store is empty; idempotent (a no-op once any user exists). The password comes from `--bootstrap-admin-password-file` or `AQUALINK_BOOTSTRAP_ADMIN_PASSWORD` — never a CLI argument. |
-| `--bootstrap-admin-password-file` | | string | none | File whose first line (newline-terminated) is the bootstrap administrator's password. Used only with `--bootstrap-admin`. |
+| `--auth-mode` | | enum | `disabled` | Mode of the identity system. `disabled`: there are no users, and the app permits all requests (but `--api-auth-token` applies). `enabled`: each request must have the correct entitlement. Requests without a login get the entitlements of the Guest group, which has none by default. The identity system then replaces the `--api-auth-token` check. |
+| `--auth-state-dir` | | string | none (platform secure state dir) | Directory for the authentication data (signing keys, users, groups, API keys, sessions, kiosk). The default is an `auth/` directory in the secure state directory of the platform. Only the owner can read the directory. If the app cannot make a secure directory, it does not start. |
+| `--jwt-access-ttl` | | uint32 | `15` | Lifetime of an access token, in minutes. The minimum is 1. |
+| `--bootstrap-admin` | | string | none | Username of the first administrator. The app creates it at startup only if `--auth-mode` is `enabled` **and** there are no users. The password comes from `--bootstrap-admin-password-file` or `AQUALINK_BOOTSTRAP_ADMIN_PASSWORD`. |
+| `--bootstrap-admin-password-file` | | string | none | File that has the password of the first administrator on its first line. The line must end with a newline. Used only with `--bootstrap-admin`. |
 
-An `--auth-mode` value other than `disabled`/`enabled`, or a `--jwt-access-ttl` of `0`, fails validation and stops startup.
+If `--auth-mode` or `--jwt-access-ttl` has an incorrect value, the app does not start.
 
-**Headless first-admin bootstrap.** `--bootstrap-admin <username>` creates the first administrator without the interactive setup screen — useful for containers and unattended installs. It only acts when `--auth-mode enabled` and no users exist yet; with any user already on file it is silently a no-op (so a stale flag can never mint a second admin). The password is **never** passed on the command line, where it would be visible in the process table. Instead it is read from the first line of the file named by `--bootstrap-admin-password-file`, or, if that is unset, from the `AQUALINK_BOOTSTRAP_ADMIN_PASSWORD` environment variable. If `--bootstrap-admin` is given but no password can be found from either source, no administrator is created and a startup warning is logged. The password must satisfy the same policy as everywhere else (at least 12 characters).
+**Create the first administrator without the setup screen.** Use `--bootstrap-admin <username>` for containers and automatic installations. If a user already exists, this option has no effect.
+
+You cannot type the password on the command line, because other users of the machine can see it in the process table. The app reads the password from these sources, in this sequence:
+
+1. the first line of the `--bootstrap-admin-password-file` file
+2. the `AQUALINK_BOOTSTRAP_ADMIN_PASSWORD` environment variable.
+
+The password must have a minimum of 12 characters. If there is no password, the app writes a warning and does not create the administrator.
 
 ## MQTT and Home Assistant options
 
-Publishing pool state to an MQTT broker, optionally with Home Assistant auto-discovery. Lives in the `MQTT` settings area. This is a summary — for the full topic layout, entity types, and discovery payloads, see the [MQTT and Home Assistant guide](mqtt-home-assistant.md).
+These options publish the pool data to an MQTT broker, with optional Home Assistant discovery. For the topics and entities, see the [MQTT and Home Assistant guide](mqtt-home-assistant.md).
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--mqtt` | | flag | off | Enable the MQTT client. |
-| `--mqtt-protocol-version` | | enum | `3.1.1` | MQTT wire-protocol version the client speaks: `3.1.1` or `5.0`. |
-| `--mqtt-host` | | string | `localhost` | Broker hostname or IP. |
-| `--mqtt-port` | | uint16 | `1883` | Broker port (auto-switches to `8883` with `--mqtt-tls` if you do not set a port). |
+| `--mqtt-protocol-version` | | enum | `3.1.1` | MQTT protocol version that the client uses: `3.1.1` or `5.0`. |
+| `--mqtt-host` | | string | `localhost` | Host name or IP address of the broker. |
+| `--mqtt-port` | | uint16 | `1883` | Broker port. If you use `--mqtt-tls` and do not set a port, the app uses `8883`. |
 | `--mqtt-tls` | | flag | off | Enable TLS for the broker connection. |
 | `--mqtt-ca-cert` | | string | none | TLS CA certificate path. |
 | `--mqtt-client-cert` | | string | none | TLS client certificate path. Requires `--mqtt-client-key`. |
@@ -197,54 +200,50 @@ Publishing pool state to an MQTT broker, optionally with Home Assistant auto-dis
 | `--mqtt-username` | | string | none | Broker username. |
 | `--mqtt-password` | | string | none | Broker password. |
 | `--mqtt-prefix` | | string | `aqualink` | Base topic prefix for all published topics. |
-| `--mqtt-status-interval` | | uint32 | `5` | Status publish interval (seconds). |
-| `--mqtt-stats-interval` | | uint32 | `10` | Statistics publish interval (seconds). |
-| `--mqtt-on-change` | | flag | on | Publish immediately when data changes (in addition to the periodic interval). |
+| `--mqtt-status-interval` | | uint32 | `5` | Status interval between publications, in seconds. |
+| `--mqtt-stats-interval` | | uint32 | `10` | Statistics interval between publications, in seconds. |
+| `--mqtt-on-change` | | flag | on | Publish immediately when data changes, and also at each interval. |
 | `--home-assistant` | | flag | off | Enable Home Assistant MQTT discovery. Requires `--mqtt`. |
 | `--ha-discovery-prefix` | | string | `homeassistant` | Home Assistant discovery topic prefix. |
 | `--ha-device-id` | | string | none (derived from prefix) | Device identifier for HA discovery. Requires `--home-assistant`. |
 
-**Security:** Without `--mqtt-tls`, MQTT credentials (`--mqtt-username` / `--mqtt-password`) travel in cleartext. `--mqtt-tls-skip-verify` disables certificate validation and is not for production — it defeats the point of TLS.
-
-When you enable `--mqtt-tls` and do not also set `--mqtt-port` explicitly, the port switches from 1883 to 8883 automatically.
-
-Dependencies: `--mqtt-client-cert` and `--mqtt-client-key` are mutually required; `--home-assistant` requires `--mqtt`; `--ha-device-id` requires `--home-assistant`.
+**Security:** Without `--mqtt-tls`, the app sends the MQTT username and password without encryption. Use `--mqtt-tls-skip-verify` only for tests, because the app then does not make sure that the broker is the correct one.
 
 ## Alerting options
 
-Fault detection and notifications. Lives in the `Alerting` settings area.
+These options are for fault detection and notifications.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--alert-salt-low-ppm` | | uint32 | `2600` | Salt PPM threshold for the salt-low alert. `0` disables the check. Valid range 0–6000. |
-| `--alert-webhook-url` | | string | none | Webhook URL POSTed on every alert transition. Must be an absolute `http://` or `https://` URL. |
-| `--alert-comms-timeout-seconds` | | uint32 | `60` | Seconds without a decoded message before the app raises the serial-comms-loss alert. Must be greater than 0. |
+| `--alert-salt-low-ppm` | | uint32 | `2600` | Salt level, in ppm, below which the app raises the salt-low alert. `0` disables the alert. The range is 0–6000. |
+| `--alert-webhook-url` | | string | none | The app sends a POST request to this URL each time an alert changes. Use a full `http://` or `https://` URL. |
+| `--alert-comms-timeout-seconds` | | uint32 | `60` | Seconds without a decoded message before the app raises the serial-comms-loss alert. The value must be more than 0. |
 
-`--alert-salt-low-ppm` outside 0–6000, an `--alert-webhook-url` that is not an absolute http(s) URL, or `--alert-comms-timeout-seconds` of 0 each fail validation and stop startup.
+If one of these values is not correct, the app does not start.
 
 ## History options
 
-Time-series persistence for trends. Lives in the `History` settings area.
+These options are for the history that the Trends view shows.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--history-db` | | string | none | SQLite database path. Empty (the default) disables history; the read API returns `503`. |
-| `--history-retention-days` | | uint32 | `90` | Days of samples to keep before a daily purge. Must be greater than 0. |
-| `--history-flush-seconds` | | uint32 | `10` | Interval at which buffered samples flush to disk. Must be greater than 0. |
+| `--history-db` | | string | none | Path of the SQLite database. If it is empty, the history is off. |
+| `--history-retention-days` | | uint32 | `90` | Number of days that the app keeps the samples. It deletes older samples each day. The value must be more than 0. |
+| `--history-flush-seconds` | | uint32 | `10` | Interval, in seconds, at which the app writes the samples to disk. The value must be more than 0. |
 
-History is **off until you set `--history-db`**. With no database path, the history read API returns `503` and nothing is recorded.
+The history is **off until you set `--history-db`**. Until then, the app records no samples, and the history API returns `503`.
 
 ## Equipment options
 
-Pool topology and the discovered-equipment cache. Lives in the `Equipment` settings area.
+These options are for the type of pool and the equipment cache.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--pool-configuration` | | enum | `auto` | Installation type. Accepted: `pool-only`, `spa-only`, `combo`, `dual`, `auto`. |
-| `--equipment-cache-file` | | string | none | JSON cache of discovered equipment for an instant dashboard on restart. Empty disables caching. Besides the device list it keeps the chlorinator's last known Pool/Spa targets, which a restart restores flagged as "last known" (`setpoints_cached`) until the panel confirms them. |
-| `--temperature-staleness-threshold` | | uint | `600` | Age in seconds after which a reported temperature is flagged stale. |
+| `--equipment-cache-file` | | string | none | JSON cache of the discovered equipment, so that the dashboard shows immediately after a restart. If it is empty, there is no cache. The cache also keeps the last known chlorinator targets. After a restart, these have the mark "last known" (`setpoints_cached`) until the panel confirms them. |
+| `--temperature-staleness-threshold` | | uint | `600` | Age in seconds after which the app marks a temperature as stale. |
 
-`--pool-configuration` maps to the internal body model:
+The `--pool-configuration` values have these meanings:
 
 | Value | Meaning |
 | --- | --- |
@@ -252,60 +251,58 @@ Pool topology and the discovered-equipment cache. Lives in the `Equipment` setti
 | `spa-only` | Single body (same model as `pool-only`). |
 | `combo` | Dual body, shared equipment. |
 | `dual` | Dual body, separate equipment. |
-| `auto` | Autodetect from the bus (the default; the configuration is treated as not user-specified). |
+| `auto` | The app detects the type from the bus (the default). |
 
 ## Scheduling and preferences options
 
-Persistence for schedules and user preferences. These are two separate areas (`Scheduling` and `Preferences`).
+These options set where the app stores the schedules and the preferences.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--schedules-file` | | string | none | JSON file persisting schedules. Empty disables the scheduler; its CRUD routes return `503`. |
-| `--preferences-file` | | string | none | JSON file persisting user/admin preferences. Empty keeps preferences in-memory only. |
-
-With no `--schedules-file`, the scheduler is disabled and the schedule CRUD routes return `503`. With no `--preferences-file`, preferences stay in memory and reset on restart — the preferences API still works for the session.
+| `--schedules-file` | | string | none | JSON file that stores the schedules. If it is empty, the scheduler is off, and its API routes return `503`. |
+| `--preferences-file` | | string | none | JSON file that stores the user and admin preferences. If it is empty, the app keeps the preferences in memory, and they are lost at a restart. |
 
 ## Matter options
 
-The Matter (smart-home) bridge sidecar. Lives in the `Matter` settings area.
+These options are for the Matter (smart-home) bridge sidecar.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--matter` | | bool | on | Enable the Matter bridge sidecar. Opt-out: `--matter false` (or `matter = false`) turns it off. |
-| `--matter-storage-path` | | string | `/data/matter` | Directory the sidecar persists fabric/commissioning state to. |
-| `--matter-status-port` | | uint16 | `8099` | Port the sidecar's status/QR server listens on. |
-| `--matter-passcode` | | uint32 | `0` | Commissioning passcode (8 digits). `0` lets the sidecar generate and persist one. |
-| `--matter-discriminator` | | uint16 | `0` | Commissioning discriminator (0–4095). `0` lets the sidecar generate and persist one. |
+| `--matter` | | bool | on | Enable the Matter bridge sidecar. To disable it, use `--matter false`. |
+| `--matter-storage-path` | | string | `/data/matter` | Directory where the sidecar stores the pairing data. |
+| `--matter-status-port` | | uint16 | `8099` | Port of the status and QR server of the sidecar. |
+| `--matter-passcode` | | uint32 | `0` | Commissioning passcode (8 digits). If it is `0`, the sidecar makes one and stores it. |
+| `--matter-discriminator` | | uint16 | `0` | Commissioning discriminator (0–4095). If it is `0`, the sidecar makes one and stores it. |
 
-**Note:** `--matter` is an opt-out flag, and it behaves unlike the other on/off flags. It takes a value:
+**Note:** `--matter` is different from the other flags, because it can have a value:
 
-- Absent, or bare `--matter`, leaves the bridge **on** (the default).
-- `--matter false` (command line) or `matter = false` (config) turns it **off**.
+- Without the flag, or with `--matter` and no value, the bridge is **on**.
+- With `--matter false` (or `matter = false` in the file), the bridge is **off**.
 
-The C++ app does not host the Matter stack itself; it launches a Node.js sidecar. For commissioning and the Docker host-networking requirement, see [MATTER.md](MATTER.md).
+The bridge is a separate Node.js process. For the pairing procedure and the Docker network requirement, see [MATTER.md](MATTER.md).
 
 ## Jandy emulation options
 
-Which Jandy/Zodiac devices the app emulates on the bus. Lives in the `Jandy` settings area.
+These options select the Jandy/Zodiac devices that the app emulates on the bus.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--jandy-disable-emulation` | | flag | off | Disable Jandy controller emulation entirely. |
+| `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. |
 | `--jandy-disable-presence-gating` | | flag | off | Disable RSSA presence-gating. The app then does not stop its emulated Serial Adapter when there can be a real one on the bus. |
-| `--jandy-auto-startup` | | flag | off | Auto-detect the controller from the bus and choose what to emulate (overrides `--jandy-device-type`). |
-| `--jandy-device-type` | | enum list | `onetouch iaq serialadapter` | Space-separated emulation types. Accepted: `rs_keypad`, `onetouch`, `iaq`, `pda`, `serialadapter`, `spasideremote`, `unknown` (case-insensitive). |
-| `--jandy-device-id` | | hex list | per-type (see below) | Space-separated hex device IDs (`0xNN`), one per `--jandy-device-type` in order. |
-| `--jandy-nav-password` | | string | `""` | 4-digit password for navigating password-protected Jandy menus. |
-| `--chlorinator-setpoint-refresh-interval` | | seconds | `300` | Seconds between Set AquaPure menu re-scrapes that refresh the configured chlorinator Pool/Spa %. `0` disables every proactive re-scrape, including the triggers described below. Only runs while OneTouch or IAQ emulation is active and the menu is free of any other goal. |
+| `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
+| `--jandy-device-type` | | enum list | `onetouch iaq serialadapter` | Emulation types, with a space between them: `rs_keypad`, `onetouch`, `iaq`, `pda`, `serialadapter`, `spasideremote`, `unknown`. |
+| `--jandy-device-id` | | hex list | per-type (see below) | Hex device IDs (`0xNN`), with a space between them. Use the same sequence as `--jandy-device-type`. |
+| `--jandy-nav-password` | | string | `""` | 4-digit password for the Jandy menus that have password protection. |
+| `--chlorinator-setpoint-refresh-interval` | | seconds | `300` | Seconds between the times when the app reads the chlorinator Pool/Spa % again from the Set AquaPure menu. `0` disables this, and also the conditions below. OneTouch or IAQ emulation must be active, and the menu must be free. |
 
-The configured chlorinator Pool/Spa % can only be read by visiting the Set AquaPure menu page (the RS-485 protocol has no "get setpoint" query), so a target changed at the panel or in iAqualink is invisible until the page is next visited. Besides the interval above, a re-scrape is requested as soon as the menu is free when:
+The app can read the chlorinator Pool/Spa % only from the Set AquaPure menu page, because the RS-485 protocol has no command for it. If you change the target at the panel or in iAqualink, the app sees the change the next time that it reads the page. The app reads the page at each interval, and also in these conditions:
 
-- the chlorinator comes back online after a loss of comms; or
-- the output the panel is commanding (the live percent frame, about every 0.4 s) disagrees with the target the app is showing for several consecutive frames and the app did not just set it itself. This is requested once per distinct disagreement and at most once a minute, so a panel serving the spa while the app shows the pool does not turn into a menu walk every minute. The wire value is only the signal to go and look; the scrape remains the single source of the configured target.
+- The chlorinator is online again after a loss of communication.
+- The output that the panel commands is different from the target in the app for several frames, and the app did not change the target itself. The app reads the page one time for each difference, and a maximum of one time each minute.
 
-When `--jandy-device-type` is not given, the app emulates **OneTouch, IAQ, and SerialAdapter** (OneTouch for menu scraping, IAQ for status data, SerialAdapter for commands).
+If you do not set `--jandy-device-type`, the app emulates three devices: **OneTouch** to read the menus, **IAQ** for the status data, and **SerialAdapter** for commands.
 
-Default device IDs, assigned per type when you do not give an explicit `--jandy-device-id`:
+If you do not set `--jandy-device-id`, the app uses these IDs:
 
 | Type | Default ID |
 | --- | --- |
@@ -315,31 +312,29 @@ Default device IDs, assigned per type when you do not give an explicit `--jandy-
 | `pda` | `0x61` |
 | `serialadapter` | `0x48` |
 
-Both `--jandy-device-type` and `--jandy-device-id` are multi-value: list types space-separated, then list IDs in the same order. Any type without a matching ID gets its default from the table above.
-
-Conflicts and dependencies: `--jandy-device-id` requires `--jandy-device-type`; `--jandy-disable-emulation` conflicts with both `--jandy-device-type` and `--jandy-device-id`.
+If you give more types than IDs, the other types get their default ID from the table.
 
 ## Pentair options
 
-The `Pentair` settings area is registered but **contributes no command-line options**. Pentair protocol support is auto-detected from the wire; there is nothing to configure here.
+There are **no Pentair options**. The app detects the Pentair protocol from the bus automatically.
 
 ## Developer and replay options
 
-Diagnostics, capture recording, and deterministic replay. Lives in the `Developer` settings area. The full record/replay workflow is in [RECORD_REPLAY.md](RECORD_REPLAY.md).
+These options are for diagnostics, and to record and replay bus traffic. For the procedures, see [RECORD_REPLAY.md](RECORD_REPLAY.md).
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--dev-mode` | | flag | off | Enable developer mode. Required to gate `--replay-filename`. |
-| `--replay-filename` | | string | none | Replay file to source test data from. |
-| `--record-serial` | | string | none | Record serial port data to a file for later replay. The path is taken as given (relative to the working directory) and is **not** confined to `--capture-directory`. |
-| `--capture-directory` | | string | `captures` | Directory that **on-demand** captures (started from the web UI's Diagnostics page or `POST /api/diagnostics/recording`) are written to and downloaded from. Relative paths resolve against the working directory; it is created on the first recording. |
-| `--decode-to-master` | | flag | off | Decode and log RS-485 frames addressed to the master (`0x00`); observe-only. |
-| `--replay-frame-period` | | uint32 | `15` | Capture-replay inter-frame period in milliseconds. `0` = unpaced (as fast as possible). |
-| `--replay-speed` | | double | `1.0` | Replay speed factor scaling `--replay-frame-period` (>1 faster, <1 slower). |
-| `--profiler` | | enum | none | Profiling tool. Accepted: `tracy`, `uprof`, `vtune` (case-insensitive). |
-| `--loglevel-<channel>` | | enum | none | Set the log level for one logging channel. One option per channel (see below). |
+| `--dev-mode` | | flag | off | Enable developer mode. `--replay-filename` requires it. |
+| `--replay-filename` | | string | none | Replay file that supplies the test data. |
+| `--record-serial` | | string | none | Record the serial port data to a file, so that you can replay it later. A relative path starts from the working directory. `--capture-directory` does **not** apply. |
+| `--capture-directory` | | string | `captures` | Directory for the captures that you start from the Diagnostics page or `POST /api/diagnostics/recording`. A relative path starts from the working directory. The app makes the directory at the first recording. |
+| `--decode-to-master` | | flag | off | Decode and log the RS-485 frames that go to the master (`0x00`). This only observes the bus. |
+| `--replay-frame-period` | | uint32 | `15` | Time between frames in a replay, in milliseconds. `0` = as fast as possible. |
+| `--replay-speed` | | double | `1.0` | Speed factor of a replay, applied to `--replay-frame-period` (>1 faster, <1 slower). |
+| `--profiler` | | enum | none | Profiling tool: `tracy`, `uprof`, or `vtune`. |
+| `--loglevel-<channel>` | | enum | none | Log level of one logging channel (see below). |
 
-There is one `--loglevel-<channel>` option per logging channel. The 18 channels are:
+Each logging channel has a `--loglevel-<channel>` option. There are 18 channels:
 
 ```
 certificates  coroutines  developer   devices     equipment  exceptions
@@ -347,114 +342,111 @@ main          messages    mqtt        navigation  options     platform
 profiling     protocol    scraping    serial      signals     web
 ```
 
-Each takes a severity (case-insensitive): `Trace`, `Debug`, `Info`, `Notify`, `Warning`, `Error`, `Fatal`. For example `--loglevel-protocol Debug`.
+The levels are `Trace`, `Debug`, `Info`, `Notify`, `Warning`, `Error`, `Fatal`. Example: `--loglevel-protocol Debug`.
 
-> **Audit is not a log channel.** The security audit trail (auth decisions,
-> privileged actions) is a separate subsystem, not an operational log channel, so
-> there is deliberately no `--loglevel-audit`. See
-> [Security → Audit trail](SECURITY.md) for where audit events are routed.
+> **The audit trail is not a log channel.** The security audit trail is a separate
+> system, so there is no `--loglevel-audit`. See
+> [Security → Audit trail](SECURITY.md).
 
 ### Where on-demand captures are written
 
-`--capture-directory` is the one directory the runtime recording feature is allowed to touch. The filename supplied by `POST /api/diagnostics/recording` is jailed into it as a bare `*.cap` basename — path separators, drive letters, leading separators, `..`, control characters, and quotes are all rejected — and `GET /api/diagnostics/recording/captures/{filename}` serves back out of that same jail, so neither endpoint can reach a file elsewhere on the host.
+The app writes the captures that you start from the web UI or the API only to `--capture-directory`. The file name in `POST /api/diagnostics/recording` must be a `*.cap` name without a path. The app rejects path separators, drive letters, `..`, control characters, and quotes. `GET /api/diagnostics/recording/captures/{filename}` uses the same rules. These endpoints thus cannot read or write other files on the machine.
 
-The default (`captures`, relative to the working directory) keeps existing installs unchanged. Point it somewhere the operator can actually reach when the app runs somewhere they cannot get a shell — this is exactly what the Home Assistant add-on does, mapping it onto its user-browsable `app_config` share (see [Home Assistant add-on](homeassistant-addon.md)).
+The default is `captures` in the working directory. If you cannot easily open that directory, select a different one. For example, the [Home Assistant add-on](homeassistant-addon.md) uses its `app_config` folder.
 
-`--record-serial` is unaffected: it is an operator-supplied path on the command line, so it is used as given.
+These rules do not apply to `--record-serial`.
 
 ### Logging sinks
 
-Where operational log records are delivered is configured by the **Logging**
-options. By default (`--log-sinks auto`) the destination is derived from the run
-environment: an interactive terminal or a container gets the console; under
-systemd the console additionally carries sd-daemon `<N>` priority prefixes so
-`journalctl -u aqualink-automate -p warning` works.
+These options select where the app writes its log. By default (`--log-sinks auto`), the app
+selects the destination from its environment. In a terminal or a container, it writes to
+the console. With systemd, it also gives each record a priority, so that you can use
+`journalctl -u aqualink-automate -p warning`.
 
 | Option | Type | Default | Notes |
 |---|---|---|---|
-| `--log-sinks` | string | `auto` | `auto` (environment-derived) or a comma-separated list of `console`, `native`, `file`, `journald`. `native` adds the OS-native operational sink (syslog on POSIX, the Windows Event Log); `file` requires `--log-file`; `journald` is the structured native journal sink on Linux when libsystemd is present at runtime (elsewhere it falls back to console with priority prefixes). Under `auto`: `--log-file` implies the file sink, and under systemd (stderr is the journal) with libsystemd available, `journald` is used automatically. |
-| `--log-syslog-facility` | enum | `daemon` | POSIX syslog facility for the general `native` sink: `daemon`, `user`, `local0`–`local7` (case-insensitive). Ignored on Windows. The audit sink always uses `authpriv` regardless. |
-| `--log-format` | enum | `text` | Record format for the **console and file** sinks: `text` (human) or `json` (one JSON object per line, for container / SIEM pipelines). The native/syslog sink is always message-only. |
-| `--log-file-format` | enum | *(follows `--log-format`)* | Record format for the **file** sink only: `text` or `json`. Unset, the file uses `--log-format`, so existing setups are unchanged. Set it to `json` to keep a readable text console while the file carries one timestamped (`ts`) JSON object per line — the text format has no wall-clock time, only a sequence number. Invalid values fail validation at startup. |
-| `--log-file` | path | *(unset)* | Write logs to this file (enables the file sink). Rotated and size-bounded; on shutdown the active file is rotated into the kept set. |
+| `--log-sinks` | string | `auto` | `auto`, or a comma-separated list of `console`, `native`, `file`, `journald`. `native` is the log of the operating system (syslog on POSIX, the Event Log on Windows). `file` requires `--log-file`. `journald` is the systemd journal on Linux, and requires libsystemd. If libsystemd is not available, the app uses the console with priority prefixes. `auto` adds the file sink when you set `--log-file`, and uses `journald` with systemd if libsystemd is available. |
+| `--log-syslog-facility` | enum | `daemon` | Syslog facility of the `native` sink on POSIX: `daemon`, `user`, `local0`–`local7`. It has no effect on Windows. The audit trail always uses `authpriv`. |
+| `--log-format` | enum | `text` | Record format of the **console and file** sinks: `text`, or `json` (one JSON object on each line, for log systems). The native sink always writes only the message. |
+| `--log-file-format` | enum | *(follows `--log-format`)* | Record format of the **file** sink only: `text` or `json`. The default is the value of `--log-format`. The `json` format has a timestamp (`ts`) in each record. The `text` format has only a sequence number. |
+| `--log-file` | path | *(unset)* | Write the log to this file. This enables the file sink. The app rotates the file when it is full, and also when the app stops. |
 | `--log-file-max-size` | bytes | `10485760` (10 MiB) | Maximum size of the log file, in bytes. The app rotates the file before it becomes larger. |
 | `--log-file-max-files` | count | `5` | Maximum number of rotated log files to keep. The app deletes the oldest file. |
 
-Examples: `--log-sinks console,native --log-syslog-facility local0` (console plus
-a syslog `local0` operational sink); `--log-file /var/log/aqualink/app.log
---log-format json` (console **and** a rotating JSON file, since `auto` adds the
-file sink when a path is given); `--log-file /var/log/aqualink/app.log
---log-file-format json` (readable text console **plus** a timestamped JSON file —
-what the Home Assistant add-on's `log_to_file` option does);
-`--log-sinks console --log-format json` (JSON to the console only, ideal behind a
-container log driver).
+Examples:
 
-**Platform-native sinks.** On Linux, when `libsystemd.so.0` is present (it is on any
-systemd host), `journald` delivers records to the journal with structured fields
-(query with e.g. `journalctl AA_CHANNEL=Web`), and `auto` selects it when running
-under systemd. libsystemd is loaded at runtime (`dlopen`), so it is neither a build
-nor a hard runtime dependency — if it is absent, logging falls back to the console. On macOS the
-native sink uses the unified logging system (`os_log`; view with Console.app or
-`log show`). On **Windows**, the Event Log source is registered once, elevated,
-with `--register-log-source` (and removed with `--unregister-log-source`); the
-running service never needs elevation because the sink itself does not write the
-registry. `--install-service` performs this registration too, so a service install is
-clean in one step. The executable embeds a message-table resource matching the sink's
-event IDs, so once the source is registered Event Viewer renders each entry verbatim;
-until that one-time registration, events still appear in the Application log, just
-wrapped in a generic description.
+- `--log-sinks console,native --log-syslog-facility local0` writes to the console and to
+  syslog.
+- `--log-file /var/log/aqualink/app.log --log-format json` writes JSON to the console and
+  to a file.
+- `--log-file /var/log/aqualink/app.log --log-file-format json` writes text to the console
+  and JSON to a file. The `log_to_file` option of the Home Assistant add-on does this.
+- `--log-sinks console --log-format json` writes JSON only to the console. Use this with
+  the log driver of a container.
+
+**Sinks of the operating system:**
+
+- **Linux:** `journald` writes records with fields, so you can use, for example,
+  `journalctl AA_CHANNEL=Web`. The app loads `libsystemd.so.0` when it starts. If the file
+  is not there, the app uses the console.
+- **macOS:** The native sink is the unified log (`os_log`). To see it, use Console.app or
+  `log show`.
+- **Windows:** Register the Event Log source one time, with administrator rights and
+  `--register-log-source`. To remove it, use `--unregister-log-source`.
+  `--install-service` also registers the source. Without this registration, the events
+  still show in the Application log, but with a general description.
 
 ### Running as a Windows service
 
-On Windows the application can run as a managed service (the analogue of the Linux
-systemd unit): auto-start at boot, survives logoff, restarts on failure, and logs to the
-Windows Event Log. Install it from an **elevated** prompt:
+On Windows, the app can operate as a service. It then starts at boot, starts again after a
+failure, and writes to the Windows Event Log. To install the service, open a prompt with
+**administrator rights** and type:
 
 ```
 aqualink-automate.exe --install-service --config "C:\ProgramData\Aqualink Automate\aqualink-automate.conf"
 ```
 
-`--install-service` registers an auto-starting (delayed) service running as the built-in
-least-privilege `NT AUTHORITY\LocalService` account, sets restart-on-failure recovery,
-and registers the Event Log source. Any flags you pass alongside `--install-service`
-(`--config`, ports, `--mqtt-*`, …) are **baked into the service command line**, mirroring
-the systemd unit's `ExecStart` — so that is where the service reads its configuration
-from. If you omit `--config`, it defaults to
-`%ProgramData%\Aqualink Automate\aqualink-automate.conf`, creating that folder and a
-starter file. Use **absolute** paths: a service's working directory is `System32`.
+The service uses the `NT AUTHORITY\LocalService` account, which has few rights. The service
+keeps all the flags that you give with `--install-service` (`--config`, ports,
+`--mqtt-*`, …). If you do not set `--config`, the app uses
+`%ProgramData%\Aqualink Automate\aqualink-automate.conf`, and makes the folder and a first
+file. Always use **full** paths, because the working directory of a service is `System32`.
 
-Manage it with the standard tools — `sc start Aqualink-Automate` /
-`Start-Service Aqualink-Automate`, `Stop-Service`, `Get-Service`, `sc qc Aqualink-Automate`
-(shows the baked-in command line) — and remove it with an elevated
-`aqualink-automate.exe --uninstall-service` (which also removes the Event Log source).
-Run from a normal console (no `--install-service`) the application behaves exactly as
-before — a foreground process that shuts down cleanly on Ctrl-C.
+To control the service, use the standard tools:
 
-**Important — the big replay gotcha:** `--replay-filename` has hard dependencies. A bare `--dev-mode --replay-filename file.cap` **fails validation**. `--replay-filename` requires *all* of:
+- `Start-Service Aqualink-Automate` and `Stop-Service Aqualink-Automate`
+- `Get-Service Aqualink-Automate`
+- `sc qc Aqualink-Automate`, which shows the flags of the service.
+
+To remove the service and its Event Log source, use
+`aqualink-automate.exe --uninstall-service` with administrator rights.
+
+### Replay requirements
+
+**Important:** `--replay-filename` operates only if you also use *all* of these options:
 
 - `--dev-mode`
 - `--profiler <tool>`
-- *every* `--loglevel-<channel>` option (all 18 must be present)
+- *each* `--loglevel-<channel>` option (all 18).
 
-It also conflicts with `--record-serial`. A complete, validation-passing replay invocation is in the [Worked examples](#developer-replay).
+You cannot use it with `--record-serial`. For a full command, see [Developer replay](#developer-replay).
 
 ## Non-obvious behaviors and gotchas
 
-- **The command line wins over the config file.** Merging is first-write-wins, and the command line is parsed first. A flag on the command line cannot be overridden by the config file.
-- **A missing `--config` file is fatal; a missing `--config` flag is fine.** If you point `--config` at a path that does not exist, the app exits.
-- **Unknown config keys are silently warned, not fatal.** A typo'd key has no effect and only shows up in the log. Unknown *command-line* arguments, by contrast, stop startup.
-- **The real default is the settings-struct default, not always the boost default.** Each option is only written into settings when it is present on the command line or in the config; otherwise the value initialized in the settings struct's constructor applies. For most options these match, but `--serial-port` is a known case: the struct initializes `/dev/ttyUSB0`, yet the option carries a platform default (`/dev/ttyS0` / `COM1`) that wins because the option is always present via its default value.
-- **`--matter` is opt-out and value-bearing.** Unlike the on/off flags, it takes a value; use `--matter false` to disable.
-- **Disable flags invert their setting.** `--disable-http` and `--disable-https` turn the respective server off; both servers are on by default.
-- **Empty-string settings disable subsystems.** `--history-db`, `--schedules-file`, and `--equipment-cache-file` each disable their feature when left empty (the default). History and scheduling routes then return `503`.
-- **Defaulted options never trigger conflict or dependency checks.** See the matrix below — a check fires only when the relevant option is explicitly set, not when it is sitting at its default.
+- **The command line overrides the configuration file.** The file cannot change an option that is on the command line.
+- **The app does not start if the `--config` file does not exist.** The `--config` flag itself is optional.
+- **An unknown key in the configuration file has no effect.** The app only writes a warning. An unknown *command-line* argument stops the startup.
+- **`--matter` can have a value.** To disable Matter, use `--matter false`.
+- **The two web servers are on by default.** `--disable-http` and `--disable-https` set them to off.
+- **An empty value disables some functions.** These are `--history-db`, `--schedules-file`, and `--equipment-cache-file`, and they are empty by default. The history and schedule routes then return `503`.
+- **Default values do not cause conflicts.** The checks below apply only to options that you set.
 
 ## Conflict and dependency matrix
 
-Two validation rules run after parsing:
+The app checks two rules at startup. If your options break a rule, the app does not start.
 
-- **Conflict:** two options that cannot be set together. The check fires only when **both** are present **and neither is defaulted** — so two defaulted options, or one explicit plus one defaulted, never conflict.
-- **Dependency:** option A requires option B. The check fires when A is present-and-not-defaulted while B is absent or sitting at its default.
+- **Conflict:** you cannot set the two options together.
+- **Dependency:** if you set the first option, you must also set the second option.
 
 | Area | Type | Options |
 | --- | --- | --- |
@@ -484,7 +476,7 @@ Two validation rules run after parsing:
 
 ### Remote serial over RFC2217
 
-Connect to an Aqualink RS controller through a serial-to-Ethernet bridge, emulating a OneTouch device, with the web UI on all interfaces over plain HTTP:
+This example connects through a serial-to-ethernet adapter and emulates a OneTouch device. The web UI is on all interfaces with HTTP:
 
 ```bash
 aqualink-automate \
@@ -495,7 +487,7 @@ aqualink-automate \
   --disable-https
 ```
 
-The same thing as a config file:
+The same example as a configuration file:
 
 ```ini
 remote-serial-port = 192.168.1.50:8899
@@ -512,7 +504,7 @@ aqualink-automate --config config-network.conf
 
 ### MQTT with Home Assistant discovery
 
-Publish to a broker and advertise entities to Home Assistant:
+This example publishes to a broker, and Home Assistant discovers the entities:
 
 ```bash
 aqualink-automate \
@@ -522,11 +514,11 @@ aqualink-automate \
   --home-assistant --ha-discovery-prefix homeassistant
 ```
 
-**Security:** without `--mqtt-tls`, those credentials cross the network in cleartext. For the full topic and entity reference, see [mqtt-home-assistant.md](mqtt-home-assistant.md).
+**Security:** Without `--mqtt-tls`, the app sends the username and password without encryption. For the topics and entities, see [mqtt-home-assistant.md](mqtt-home-assistant.md).
 
 ### Developer replay
 
-`--replay-filename` requires `--dev-mode`, `--profiler`, and every `--loglevel-<channel>`. This invocation passes validation (it mirrors the one the UI end-to-end tests boot with):
+This command has all the necessary options. The UI tests use a similar command:
 
 ```bash
 aqualink-automate \
@@ -547,4 +539,4 @@ aqualink-automate \
   --loglevel-signals info --loglevel-web info
 ```
 
-Dropping any one `--loglevel-<channel>`, `--profiler`, or `--dev-mode` makes the command fail validation at startup. See [RECORD_REPLAY.md](RECORD_REPLAY.md) for recording fixtures and the replay workflow.
+To record a file and replay it, see [RECORD_REPLAY.md](RECORD_REPLAY.md).
