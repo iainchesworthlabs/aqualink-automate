@@ -678,6 +678,26 @@ namespace AqualinkAutomate::Mqtt
 		}
 	}
 
+	void MqttIntegration::ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub)
+	{
+		if (!m_Hub || !energy_hub)
+		{
+			return;
+		}
+
+		m_Hub->ConnectEnergyHub(energy_hub);
+
+		if (m_HaDiscovery)
+		{
+			m_HaDiscovery->ConnectEnergyHub(energy_hub);
+			m_EnergyConnection = energy_hub->AvailabilityChangedSignal.connect([this]()
+			{
+				LogInfo(Channel::Mqtt, "Energy settings changed; republishing Home Assistant discovery configs");
+				m_HaDiscovery->PublishDiscoveryConfigs();
+			});
+		}
+	}
+
 	std::shared_ptr<MqttHub> MqttIntegration::GetMqttHub() const
 	{
 		return m_Hub;

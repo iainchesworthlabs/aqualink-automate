@@ -8,6 +8,7 @@
 #include <nlohmann/json.hpp>
 
 #include "alerting/webhook_config.h"
+#include "energy/energy_settings.h"
 #include "interfaces/ihub.h"
 #include "kernel/temperature.h"
 #include "scheduling/sun_times.h"
@@ -54,6 +55,12 @@ namespace AqualinkAutomate::Kernel
 
 		// Where the pool is, for sunrise and sunset schedules. Unset until configured.
 		std::optional<Scheduling::GeoLocation> Location;
+
+		// Rated power per device and the electricity tariff. Read live by EnergyService.
+		AqualinkAutomate::Energy::EnergySettings Energy;
+
+		// Fired by PreferencesService when Energy changes.
+		mutable boost::signals2::signal<void()> EnergySettingsChangedSignal;
 
 		// When true, the backend appends the protocol-native id to a device's display_label,
 		// e.g. "Pool Light (Aux5)". Default off (plain friendly name). Affects UI/display only

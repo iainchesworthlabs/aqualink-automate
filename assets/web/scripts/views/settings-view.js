@@ -67,6 +67,13 @@ function settingsView() {
         prefsError: '',
         savedFlash: false,
 
+        // Energy card. `energy` is the form; `energyDevices` the devices to list.
+        energy: { currency: '', default_rate: 0, windows: [], rated_watts: {} },
+        energyDevices: [],
+        energyAvailable: true,
+        energyError: '',
+        energySaved: false,
+
         // Friendly display-name overrides keyed by canonical device label.
         labelOverrides: {},
 
@@ -119,6 +126,7 @@ function settingsView() {
             // Aux slots are EQUIPMENT_VIEW-gated (same tier as the dashboard buttons), not tied
             // to the per-user preferences session below, so a guest can still see them.
             this.fetchAuxSlots();
+            this.fetchEnergyDevices();
             // Per-user server preferences require a session (prefs.self). A guest
             // has none, so keep the localStorage first-paint values (D7) and skip
             // the server round-trip entirely.
@@ -142,6 +150,11 @@ function settingsView() {
                 this.prefs.longitude = p.location ? p.location.longitude : '';
                 this.labelOverrides = (p.label_overrides && typeof p.label_overrides === 'object') ? p.label_overrides : {};
                 this.showAuxIdInLabel = (typeof p.show_aux_id_in_label === 'boolean') ? p.show_aux_id_in_label : false;
+
+                if (p.energy && typeof p.energy === 'object') {
+                    this.energy = { currency: '', default_rate: 0, windows: [], rated_watts: {}, ...p.energy };
+                    this._mergeEnergyDevices();
+                }
 
                 // Server-stored chemistry bands take precedence (cross-device).
                 if (p.ui && p.ui.chemistryBands) {
@@ -423,8 +436,10 @@ function settingsView() {
         },
 
         // Returns the saved preferences, or null when the save failed.
-        async _putPrefs(payload, { flash = true } = {}) {
-            this.prefsError = '';
+        // Returns true when the server accepted the change; otherwise the message is
+        // left in `errorField`, which belongs to the card that saved.
+        async _putPrefs(payload, { flash = true, errorField = 'prefsError' } = {}) {
+            this[errorField] = '';
             try {
                 const resp = await fetch('/api/preferences', {
                     method: 'PUT',
@@ -439,7 +454,7 @@ function settingsView() {
                         const data = await resp.json();
                         detail = window.AquaI18n.apiError(data, '');
                     } catch (_) { /* non-JSON body */ }
-                    this.prefsError = window.AquaI18n.t('settings.save_failed_status', { status: resp.status }) + (detail ? ': ' + detail : '');
+                    this[errorField] = window.AquaI18n.t('settings.save_failed_status', { status: resp.status }) + (detail ? ': ' + detail : '');
                     return null;
                 }
                 if (flash) {
@@ -448,7 +463,56 @@ function settingsView() {
                 }
                 return await resp.json();
             } catch (e) {
-                this.prefsError = window.AquaI18n.t('settings.save_failed_network');
+                this[errorField] = window.AquaI18n.t('settings.save_failed_network');
+                return false;
+            }
+        },
+
+        // ---- Energy (rated watts + tariff) ----
+        async fetchEnergyDevices() {
+            try {
+                const resp = await fetch('/api/energy');
+                // 503: no history database, so there is nowhere to keep the totals.
+                if (resp.status === 503) { this.energyAvailable = false; return; }
+                if (!resp.ok) return;
+                this.energyDevices = (await resp.json()).devices || [];
+                this._mergeEnergyDevices();
+            } catch (_) { /* offline: keep empty */ }
+        },
+
+        // Keep a row for a device that has a rating but that the panel has not
+        // reported since the last restart, so saving does not lose it unseen.
+        _mergeEnergyDevices() {
+            const known = new Set(this.energyDevices.map((d) => d.key));
+            const missing = Object.keys(this.energy.rated_watts).filter((key) => !known.has(key));
+            if (missing.length) { this.energyDevices = [...this.energyDevices, ...missing.map((key) => ({ key, label: key }))]; }
+        },
+
+        energyDeviceName(device) {
+            return (this.labelOverrides[device.label] || '').trim() || device.label;
+        },
+
+        get energyDays() {
+            return SCHED_DAYS.map((d) => ({ bit: d.bit, label: window.AquaI18n.t(d.labelKey) }));
+        },
+        hasEnergyDay(tariff, bit) { return (tariff.days_of_week & (1 << bit)) !== 0; },
+        toggleEnergyDay(tariff, bit) { tariff.days_of_week ^= (1 << bit); },
+        addEnergyWindow() { this.energy.windows.push({ days_of_week: 127, start: '15:00', end: '21:00', rate: this.energy.default_rate }); },
+        removeEnergyWindow(index) { this.energy.windows.splice(index, 1); },
+
+        // The server validates; this only turns the form's text into the wire types.
+        async saveEnergy() {
+            const saved = await this._putPrefs({
+                energy: {
+                    currency: String(this.energy.currency || '').trim().toUpperCase(),
+                    default_rate: Number(this.energy.default_rate),
+                    windows: this.energy.windows.map((w) => ({ days_of_week: w.days_of_week, start: w.start, end: w.end, rate: Number(w.rate) })),
+                    rated_watts: Object.fromEntries(Object.entries(this.energy.rated_watts).map(([key, watts]) => [key, Number(watts)])),
+                },
+            }, { flash: false, errorField: 'energyError' });
+            if (saved) {
+                this.energySaved = true;
+                setTimeout(() => { this.energySaved = false; }, 1500);
                 return null;
             }
         },

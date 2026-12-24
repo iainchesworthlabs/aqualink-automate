@@ -15,6 +15,7 @@
 #include "interfaces/ihub.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
+#include "kernel/energy_hub.h"
 #include "kernel/statistics_hub.h"
 #include "mqtt/mqtt_client.h"
 #include "mqtt/mqtt_topic_scheme.h"
@@ -36,6 +37,7 @@ namespace AqualinkAutomate::Mqtt
 	/// - {prefix}/system/equipment        - Equipment model/firmware (retained, static)
 	/// - {prefix}/pool/temperatures       - Temperature readings and setpoints (retained)
 	/// - {prefix}/pool/chemistry          - ORP, pH, salt (retained)
+	/// - {prefix}/pool/energy             - estimated power, total energy and cost (retained; only when energy tracking is on)
 	/// - {prefix}/pool/circulation        - Circulation mode, spa mode (retained)
 	/// - {prefix}/pool/configuration      - Pool type, system board, date/time (retained)
 	/// - {prefix}/device/{slug}           - Per-device state (retained)
@@ -99,6 +101,9 @@ namespace AqualinkAutomate::Mqtt
 
 		/// Connect to the statistics hub to receive message and bandwidth stats.
 		void ConnectStatisticsHub(const std::shared_ptr<Kernel::StatisticsHub>& statistics_hub);
+
+		/// Connect to the energy hub. Energy is published only while it is enabled.
+		void ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub);
 
 		//---------------------------------------------------------------------
 		// COMMAND HANDLING
@@ -201,6 +206,7 @@ namespace AqualinkAutomate::Mqtt
 		nlohmann::json SerializeSystemEquipment() const;
 		nlohmann::json SerializeTemperatures() const;
 		nlohmann::json SerializeChemistry() const;
+		nlohmann::json SerializeEnergy(const Kernel::EnergyHub& energy_hub) const;
 		nlohmann::json SerializeCirculation() const;
 		nlohmann::json SerializeConfiguration() const;
 		nlohmann::json SerializeStatisticsMessages() const;
@@ -219,6 +225,7 @@ namespace AqualinkAutomate::Mqtt
 		std::weak_ptr<Kernel::DataHub> m_DataHub;
 		std::weak_ptr<Kernel::EquipmentHub> m_EquipmentHub;
 		std::weak_ptr<Kernel::StatisticsHub> m_StatisticsHub;
+		std::weak_ptr<Kernel::EnergyHub> m_EnergyHub;
 
 		// Signal connections
 		boost::signals2::scoped_connection m_DataHubConnection;

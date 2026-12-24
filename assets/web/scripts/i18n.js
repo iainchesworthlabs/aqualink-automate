@@ -271,6 +271,30 @@
         }
     };
 
+    // Money in the active locale. `currency` is an ISO 4217 code; one that the
+    // browser does not know is shown as the plain number and the code.
+    api.formatCurrency = function (value, currency) {
+        const locale = activeFormatLocale();
+        try {
+            return cachedFormat('c', locale, { currency }, () => new Intl.NumberFormat(locale, { style: 'currency', currency })).format(value);
+        } catch (_) {
+            return api.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + currency;
+        }
+    };
+
+    // Day and month of a calendar date written as YYYY-MM-DD. The date has no
+    // time zone, so it is formatted in UTC to stay on the same day everywhere.
+    api.formatDay = function (date) {
+        const d = new Date(date + 'T00:00:00Z');
+        if (isNaN(d.getTime())) return String(date);
+        const locale = activeFormatLocale();
+        try {
+            return cachedFormat('day', locale, null, () => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' })).format(d);
+        } catch (_) {
+            return String(date);
+        }
+    };
+
     // Apply lang/dir as early as possible (pre-Alpine) so fonts/UA behaviour
     // match the resolved locale from the first paint.
     const initialLocale = savedLocale() || browserLocale();

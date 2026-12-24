@@ -33,7 +33,7 @@
  * (defaults to this repo's assets/web). Playwright browsers must be
  * installed (`npx playwright install chromium`).
  *
- * Shots: hero, mobile (phone + tablet dashboard), trends, schedules,
+ * Shots: hero, mobile (phone + tablet dashboard), trends, energy, schedules,
  * settings, about (language card, licence/copyright rows, licences card), rtl,
  * auth (wizard + admin + account menu + login), setup (connection test).
  */
@@ -292,6 +292,37 @@ async function captureAnonymous(browser) {
       ],
     } }));
 
+    // A month of energy totals on fixed dates, so that the picture does not
+    // change with the day it is taken: longer pump runs at the weekend, one day
+    // that was only partly observed.
+    const energyDays = Array.from({ length: 30 }, (_, i) => {
+      const date = new Date(Date.UTC(2026, 0, 1 + i));
+      const weekend = [0, 6].includes(date.getUTCDay());
+      const device = (key, label, watts, hours) => ({
+        key, label, kwh: (watts * hours) / 1000, cost: (watts * hours * 0.31) / 1000, runtime_seconds: hours * 3600,
+      });
+      const devices = [
+        device('Filter Pump', 'Filter Pump', 1100, i === 29 ? 3 : (weekend ? 9 : 7)),
+        ...(weekend ? [device('Aux1', 'Cleaner', 750, 2)] : []),
+        device('Aux5', 'Pool Light', 60, i === 29 ? 0 : 3),
+      ];
+      const sum = (field) => devices.reduce((total, d) => total + d[field], 0);
+      return {
+        date: date.toISOString().slice(0, 10), kwh: sum('kwh'), cost: sum('cost'),
+        observed_seconds: i === 12 ? 40000 : 86400, complete: i !== 12, devices,
+      };
+    });
+    await page.route('**/api/energy*', (route) => route.fulfill({ json: {
+      enabled: true, currency: 'AUD', estimated_watts: 1100, total_kwh: 1204.5, total_cost: 373.4,
+      today: '2026-01-30', from: '2026-01-01', to: '2026-01-30',
+      devices: [
+        { key: 'Filter Pump', label: 'Filter Pump', rated_watts: 1100, active: true },
+        { key: 'Aux1', label: 'Cleaner', rated_watts: 750, active: false },
+        { key: 'Aux5', label: 'Pool Light', rated_watts: 60, active: false },
+      ],
+      days: energyDays,
+    } }));
+
     // Schedules that read like a real pool day, addressed at real buttons.
     const buttons = (await (await ctx.request.get(`${base}/api/equipment/buttons`)).json()).buttons ?? [];
     const target = (re, fallback) => (buttons.find((b) => re.test(b.label ?? ''))?.label) ?? fallback;
@@ -320,6 +351,16 @@ async function captureAnonymous(browser) {
       }
       await page.waitForTimeout(1500);
       await page.screenshot(png('webui-trends.png'));
+    });
+
+    if (want('energy')) await shot('webui-energy.png', async () => {
+      await page.locator('.nav-link', { hasText: 'Trends' }).click();
+      const card = page.locator('.energy-card');
+      await card.locator('.energy-bar-slot').first().waitFor({ timeout: 10_000 });
+      await card.locator('.energy-bar-slot').nth(26).click();
+      await page.waitForTimeout(500);
+      await card.screenshot(png('webui-energy.png'));
+      await page.evaluate(() => window.scrollTo(0, 0));   // the element shot scrolled the page
     });
 
     if (want('schedules')) await shot('webui-schedules.png', async () => {
@@ -544,7 +585,7 @@ async function captureSetup(browser) {
   try {
     if (want('hero')) await captureHero(browser);
     if (want('mobile')) await captureMobile(browser);
-    if (['trends', 'schedules', 'settings', 'about', 'rtl'].some(want)) await captureAnonymous(browser);
+    if (['trends', 'energy', 'schedules', 'settings', 'about', 'rtl'].some(want)) await captureAnonymous(browser);
     if (want('auth')) await captureAuth(browser);
     if (want('setup')) await captureSetup(browser);
   } finally {

@@ -185,3 +185,18 @@ test('Trends lists series and renders the chart when history is on', async ({ pa
   await expect(page.locator('.trends-chip').first()).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.trends-chart-card canvas')).toBeVisible();
 });
+
+test('the energy API answers with the known devices when history is on', async ({ request }) => {
+  test.skip(!HISTORY_ENABLED, 'history is disabled in this run');
+
+  const resp = await request.get('/api/energy');
+  expect(resp.ok()).toBeTruthy();
+  const body = await resp.json();
+  expect(body.enabled).toBe(false);
+  expect(body.today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  expect(Array.isArray(body.devices)).toBe(true);
+
+  const bad = await request.get('/api/energy?from=2026-02-30');
+  expect(bad.status()).toBe(400);
+  expect((await bad.json()).code).toBe('invalid_date_range');
+});

@@ -134,6 +134,30 @@ BOOST_AUTO_TEST_CASE(ApplyJson_UnitsChangeFiresSignal)
 	conn.disconnect();
 }
 
+BOOST_AUTO_TEST_CASE(ApplyJson_EnergyIsAppliedSerialisedAndSignalledOnChange)
+{
+	Options::Preferences::PreferencesSettings settings;
+	Preferences::PreferencesService service(*this, settings);
+	auto hub = Find<Kernel::PreferencesHub>();
+
+	int fired = 0;
+	boost::signals2::scoped_connection conn = hub->EnergySettingsChangedSignal.connect([&fired]() { ++fired; });
+
+	std::string error;
+	const nlohmann::json update = { { "energy", { { "currency", "AUD" }, { "rated_watts", { { "Filter Pump", 1100 } } } } } };
+	BOOST_REQUIRE_MESSAGE(service.ApplyJson(update, error), error);
+	BOOST_REQUIRE_MESSAGE(service.ApplyJson(update, error), error);
+	BOOST_CHECK_EQUAL(fired, 1);
+	BOOST_CHECK_EQUAL(service.ToJson()["energy"]["rated_watts"]["Filter Pump"], 1100);
+
+	// An invalid energy document also blocks the other fields in the request.
+	std::string error_code;
+	BOOST_CHECK(!service.ApplyJson({ { "history", { { "retention_days", 10 } } }, { "energy", { { "currency", "dollars" } } } }, error, error_code));
+	BOOST_CHECK_EQUAL(error_code, "invalid_energy_currency");
+	BOOST_CHECK_EQUAL(hub->HistoryRetentionDays, 90);
+	BOOST_CHECK_EQUAL(fired, 1);
+}
+
 BOOST_AUTO_TEST_CASE(ApplyJson_RejectsBadValues)
 {
 	Options::Preferences::PreferencesSettings settings;

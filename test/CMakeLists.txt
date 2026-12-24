@@ -106,6 +106,8 @@ target_sources(
 	unit/alerting/test_webhook_tls.cpp
 	unit/alerting/test_webhook_sink.cpp
 	unit/alerting/test_alert_monitor_branches.cpp
+	unit/energy/test_energy_service.cpp
+	unit/energy/test_energy_settings.cpp
 	unit/history/test_history_service.cpp
 	unit/history/test_history_service_branches.cpp
 	unit/options/test_option_metadata.cpp

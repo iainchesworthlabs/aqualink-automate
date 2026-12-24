@@ -1,5 +1,5 @@
 {
-  "$comment": "Static Home Assistant entity contract published by aqualink-automate's MQTT discovery (src/core/mqtt/ha_discovery.cpp). Entity ids derive as <platform>.<slug(device name)>_<slug(component name)>; the device name is the fixed literal 'aqualink-automate', so these ids are identical on every install. 'condition' says when the component is emitted: always | pool (pool body present) | spa (spa body present) | dual_body (combo/dual system). Kept in lock-step with the code by TestSuite_HaDiscovery_CompanionManifest in test/unit/mqtt/test_mqtt_ha_discovery.cpp; companion YAML references are validated against this file by scripts/check-ha-companion-entities.ps1.",
+  "$comment": "Static Home Assistant entity contract published by aqualink-automate's MQTT discovery (src/core/mqtt/ha_discovery.cpp). Entity ids derive as <platform>.<slug(device name)>_<slug(component name)>; the device name is the fixed literal 'aqualink-automate', so these ids are identical on every install. 'condition' says when the component is emitted: always | pool (pool body present) | spa (spa body present) | dual_body (combo/dual system) | energy (at least one device has a rated wattage) | energy_price (energy, and a currency is set). Kept in lock-step with the code by TestSuite_HaDiscovery_CompanionManifest in test/unit/mqtt/test_mqtt_ha_discovery.cpp; companion YAML references are validated against this file by scripts/check-ha-companion-entities.ps1.",
   "device_slug": "aqualink_automate",
   "static_entities": [
     { "entity_id": "sensor.aqualink_automate_pool_temperature", "platform": "sensor", "name": "Pool Temperature", "cmps_key": "pool_temp", "condition": "pool" },
@@ -19,6 +19,9 @@
     { "entity_id": "sensor.aqualink_automate_orp", "platform": "sensor", "name": "ORP", "cmps_key": "orp", "condition": "always" },
     { "entity_id": "sensor.aqualink_automate_ph", "platform": "sensor", "name": "pH", "cmps_key": "ph", "condition": "always" },
     { "entity_id": "sensor.aqualink_automate_salt_level", "platform": "sensor", "name": "Salt Level", "cmps_key": "salt_level", "condition": "always" },
+    { "entity_id": "sensor.aqualink_automate_estimated_power", "platform": "sensor", "name": "Estimated Power", "cmps_key": "estimated_power", "condition": "energy" },
+    { "entity_id": "sensor.aqualink_automate_estimated_energy", "platform": "sensor", "name": "Estimated Energy", "cmps_key": "estimated_energy", "condition": "energy" },
+    { "entity_id": "sensor.aqualink_automate_estimated_energy_cost", "platform": "sensor", "name": "Estimated Energy Cost", "cmps_key": "estimated_energy_cost", "condition": "energy_price" },
     { "entity_id": "sensor.aqualink_automate_circulation_mode", "platform": "sensor", "name": "Circulation Mode", "cmps_key": "circulation_mode", "condition": "always" },
     { "entity_id": "sensor.aqualink_automate_equipment_mode", "platform": "sensor", "name": "Equipment Mode", "cmps_key": "equipment_mode", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_spa_mode", "platform": "binary_sensor", "name": "Spa Mode", "cmps_key": "spa_mode", "condition": "always" },

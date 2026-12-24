@@ -216,6 +216,12 @@ namespace AqualinkAutomate::Mqtt
 		LogDebug(Channel::Mqtt, "MQTT Hub connected to Statistics Hub");
 	}
 
+	void MqttHub::ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub)
+	{
+		m_EnergyHub = energy_hub;
+		LogDebug(Channel::Mqtt, "MQTT Hub connected to Energy Hub");
+	}
+
 	void MqttHub::RegisterCommand(const std::string& command, CommandHandler handler)
 	{
 		m_CommandHandlers[command] = std::move(handler);
@@ -358,6 +364,11 @@ namespace AqualinkAutomate::Mqtt
 
 			auto chemistry_payload = SerializeChemistry().dump();
 			m_Client->Publish(m_Client->BuildTopic("pool/chemistry"), chemistry_payload, /*retain=*/true);
+
+			if (auto energy_hub = m_EnergyHub.lock(); energy_hub && energy_hub->Enabled)
+			{
+				m_Client->Publish(m_Client->BuildTopic("pool/energy"), SerializeEnergy(*energy_hub).dump(), /*retain=*/true);
+			}
 
 			auto circulation_payload = SerializeCirculation().dump();
 			m_Client->Publish(m_Client->BuildTopic("pool/circulation"), circulation_payload, /*retain=*/true);
@@ -793,6 +804,16 @@ namespace AqualinkAutomate::Mqtt
 		}
 
 		return chemistry;
+	}
+
+	nlohmann::json MqttHub::SerializeEnergy(const Kernel::EnergyHub& energy_hub) const
+	{
+		return {
+			{"power_w", energy_hub.EstimatedWatts},
+			{"total_kwh", Utility::RoundToDecimalPlaces(energy_hub.TotalKwh, 3)},
+			{"total_cost", Utility::RoundToDecimalPlaces(energy_hub.TotalCost, 2)},
+			{"currency", energy_hub.Currency}
+		};
 	}
 
 	nlohmann::json MqttHub::SerializeCirculation() const

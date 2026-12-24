@@ -323,7 +323,7 @@ Time-series persistence for trends. Lives in the `History` settings area.
 | `--history-summary-retention-days` | | uint32 | `1826` | Days of hourly summaries to keep (five years). They are never purged before the samples. Must be greater than 0. |
 | `--history-flush-seconds` | | uint32 | `10` | Interval at which buffered samples flush to disk. Must be greater than 0. |
 
-History is **off until you set `--history-db`**. With no database path, the history read API returns `503` and nothing is recorded. Alerts still raise, but only the active ones can be listed.
+History is **off until you set `--history-db`**. With no database path, the history read API returns `503` and nothing is recorded. Alerts still raise, but only the active ones can be listed. The same database holds the daily [energy totals](usage-and-api.md#energy), which the retention purge does not remove.
 
 Each complete hour is also stored as a summary: the minimum, maximum, average and number of samples of a reading, and the time on of a device. Summaries are small, so they are kept for years. The Trends page reads them for ranges longer than 30 days and for samples that were purged. The first start after an upgrade summarises the samples already in the database.
 

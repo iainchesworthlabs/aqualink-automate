@@ -552,6 +552,36 @@ BOOST_AUTO_TEST_CASE(Test_DisplayUnitsChanged_RepublishesDiscoveryConfig)
 	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), before + 1);
 }
 
+BOOST_AUTO_TEST_CASE(Test_EnergyHub_PublishesItsTopicAndRepublishesDiscoveryOnChange)
+{
+	auto& hub = ConnectAndPublish(Wiring::Full);
+	auto energy_hub = std::make_shared<Kernel::EnergyHub>();
+	integration.ConnectEnergyHub(energy_hub);
+	const auto energy_topic = hub.GetMqttClient()->BuildTopic("pool/energy");
+
+	hub.PublishAllStatus();
+	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), energy_topic), 0u);   // energy tracking is off
+	const auto before = CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC);
+
+	energy_hub->Enabled = true;
+	energy_hub->EstimatedWatts = 1100.0;
+	energy_hub->TotalKwh = 12.34567;
+	energy_hub->AvailabilityChangedSignal();
+	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), before + 1);
+
+	hub.PublishAllStatus();
+	BOOST_REQUIRE_EQUAL(CountOnExactTopic(Queue(hub), energy_topic), 1u);
+	for (const auto& message : Queue(hub))
+	{
+		if (message.topic == energy_topic)
+		{
+			const auto payload = nlohmann::json::parse(message.payload);
+			BOOST_CHECK_EQUAL(payload["power_w"], 1100.0);
+			BOOST_CHECK_EQUAL(payload["total_kwh"], 12.346);
+		}
+	}
+}
+
 BOOST_AUTO_TEST_CASE(Test_DisplayUnitsChanged_WithoutPreferencesHub_NotSubscribed)
 {
 	auto& hub = ConnectAndPublish(Wiring::Full);   // prefs never registered
