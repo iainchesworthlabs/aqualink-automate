@@ -329,8 +329,9 @@ namespace AqualinkAutomate::Messages
 						// 0x20=Heat Pump, 0x80=Spillover). That byte is PowerCenter-internal shared
 						// memory that the same doc states does not appear on the RS-485 wire, and its
 						// own notes warn the simulator's layout does not mirror the physical switch
-						// order -- so the manual's DIP numbering is used here. Confirm against a live
-						// capture from a panel with a known S1 configuration.
+						// order -- so the manual's DIP numbering is used here. A live panel supports it for
+						// bit 7: an RS-8 Combo with a heat pump, and no spillover on AUX 3, reports 0x80.
+						// The other bits still need a panel with a known S1 configuration.
 						SerialAdapter_SCS_Options options{};
 
 						options.HasCleaner                     = (0U != (options_byte & 0x01U));
