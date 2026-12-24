@@ -15,7 +15,7 @@ slug: aqualink_automate
 # (aqualink-automate-edge, tracks the newest prerelease) stays `experimental`.
 stage: experimental
 description: >-
-  Control and monitor Jandy/Zodiac & Pentair pool systems over RS-485, with
+  Control and monitor Jandy/Zodiac pool systems over RS-485, with
   native Home Assistant MQTT discovery.
 url: https://github.com/iainchesworthlabs/aqualink-automate
 # Prebuilt image: the Supervisor PULLS the per-arch wrapper image published by

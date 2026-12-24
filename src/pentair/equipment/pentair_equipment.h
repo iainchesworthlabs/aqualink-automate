@@ -72,6 +72,9 @@ namespace AqualinkAutomate::Pentair::Equipment
 	private:
 		std::vector<boost::signals2::connection> m_MessageConnections;
 
+		// Limits the "controller detected but not decoded" warning to one per run.
+		bool m_ControllerSeen{ false };
+
 		Kernel::HubLocator& m_HubLocator;
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };
 		// Raw (non-owning) pointer, NOT a shared_ptr: the EquipmentHub OWNS this

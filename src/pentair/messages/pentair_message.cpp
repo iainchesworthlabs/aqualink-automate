@@ -79,8 +79,9 @@ namespace AqualinkAutomate::Pentair::Messages
 		const std::size_t checksum_region_start = message_bytes.size();
 
 		message_bytes.emplace_back(START_OF_FRAME);
-		message_bytes.emplace_back(m_From);
+		message_bytes.emplace_back(m_Version);
 		message_bytes.emplace_back(m_Destination);
+		message_bytes.emplace_back(m_From);
 		message_bytes.emplace_back(magic_enum::enum_integer(IMessage::Id()));
 
 		// LEN + DATA are produced by the concrete subclass.
@@ -148,6 +149,7 @@ namespace AqualinkAutomate::Pentair::Messages
 		}
 		else
 		{
+			m_Version = contiguous_data[Offset_Version];
 			m_From = contiguous_data[Offset_From];
 			m_Destination = contiguous_data[Offset_Dest];
 			m_RawCommand = contiguous_data[Offset_Command];
@@ -169,7 +171,7 @@ namespace AqualinkAutomate::Pentair::Messages
 		if (is_valid)
 		{
 			// The advertised DATA length must be consistent with the region size:
-			// HEADER (5) + LEN bytes of data + CHECKSUM (2).
+			// HEADER (6) + LEN bytes of data + CHECKSUM (2).
 			const uint8_t advertised_len = message_bytes[Offset_Length];
 			const std::size_t expected_size = static_cast<std::size_t>(HEADER_LENGTH) + advertised_len + CHECKSUM_LENGTH;
 			is_valid &= (expected_size == message_bytes.size());
