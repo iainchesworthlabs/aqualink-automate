@@ -58,9 +58,14 @@ Before creating a release:
 1. CI is green on `main` (all platforms pass).
 2. All intended changes are merged to `main`. Real releases must be **cut from main**: the release commit has to be an ancestor of `origin/main`. The `resolve-version` job enforces this with `git merge-base --is-ancestor` and hard-fails any non-dry-run release whose commit is not contained in `main` (merge `develop` → `main` first, then tag `main`). Dry runs are exempt, so you can validate the pipeline from `develop`.
 3. Example configs in `examples/` are current.
-4. Release notes are reviewed. The `github-release` job seeds the release body with `gh release create --generate-notes` (a flat list of merged PRs / commits since the previous tag) — treat that as a **first draft only**. Make sure [CHANGELOG.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md) and the PR titles read well (they feed the draft), then **curate the published body to the project's established pattern** — this is a required step, described under [Post-release](#post-release).
-5. Run a local build to verify version output: `./aqualink-automate --version`.
-6. Decide the version tag. You don't have to compute the SemVer bump by hand: the `develop` → `main` release PR gets an automatic **suggested next tag** comment (the `Suggest Version` workflow runs `scripts/next-version.sh`, which classifies the Conventional Commits being published and applies the 0.x policy below). Run the same script locally any time with `scripts/next-version.sh` (or `--markdown` / `--tag`). The suggestion is **advisory** — you still choose the tag and push it; nothing is auto-tagged.
+4. The changelog is assembled. On a branch from `develop`, with a checkout of `icl-common-infra` beside this repository, run the command below. It moves every fragment in `changelog.d/` into a new section of `CHANGELOG.md`. Open the result as a pull request with the `no-changelog` label.
+
+   ```bash
+   python3 ../icl-common-infra/scripts/changelog_tool.py assemble --version X.Y.Z --date YYYY-MM-DD
+   ```
+5. Release notes are reviewed. The `github-release` job seeds the release body with `gh release create --generate-notes` (a flat list of merged PRs / commits since the previous tag) — treat that as a **first draft only**. Make sure [CHANGELOG.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md) and the PR titles read well (they feed the draft), then **curate the published body to the project's established pattern** — this is a required step, described under [Post-release](#post-release).
+6. Run a local build to verify version output: `./aqualink-automate --version`.
+7. Decide the version tag. You don't have to compute the SemVer bump by hand: the `develop` → `main` release PR gets an automatic **suggested next tag** comment (the `Suggest Version` workflow runs `scripts/next-version.sh`, which classifies the Conventional Commits being published and applies the 0.x policy below). Run the same script locally any time with `scripts/next-version.sh` (or `--markdown` / `--tag`). The suggestion is **advisory** — you still choose the tag and push it; nothing is auto-tagged.
 
    | Highest-impact change | Bump (while 0.x) |
    |-----------------------|------------------|

@@ -37,6 +37,13 @@ on:
         required: false
         default: false
         type: boolean
+    secrets:
+      REPO_GPG_PRIVATE_KEY:
+        description: "ASCII-armoured signing key. Unset -> the publish is skipped with a warning."
+        required: false
+      REPO_GPG_PASSPHRASE:
+        description: "Passphrase of the signing key, if it has one."
+        required: false
   workflow_dispatch:
     inputs:
       tag:
@@ -80,11 +87,14 @@ jobs:
       - name: Checkout (work tree)
         if: env.HAVE_GPG_KEY == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Checkout gh-pages (existing repo state)
         if: env.HAVE_GPG_KEY == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: gh-pages
           path: pages
         continue-on-error: true   # first run: branch doesn't exist yet

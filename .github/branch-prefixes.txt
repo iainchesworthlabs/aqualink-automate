@@ -1,0 +1,10 @@
+# Branch prefixes this repository allows besides those of icl-common-infra (feature, bugfix,
+# docs, chore, agent). One lower-case word per line. The Branch Name and Policy checks read it.
+feat
+fix
+ci
+test
+refactor
+build
+perf
+icl-wt  # work branches of the project threads

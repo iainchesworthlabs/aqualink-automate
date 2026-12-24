@@ -44,7 +44,7 @@ So a worktree for a feature called `labels-cache` is the directory `<worktrees-r
 
 ## Branch namespaces
 
-Worktree branches follow the same naming as any other branch — see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming) for the authoritative rules. In short, `<type>/<name>` where `<type>` is an allowed commit type (`feat/`, `fix/`, `docs/`, `ci/`, `test/`, `refactor/`, `chore/`, `build/`, `perf/`). That naming is checked by a **Branch Name** CI job on every pull request, so name the branch correctly when you create the worktree — a misnamed branch fails CI.
+Worktree branches follow the same naming as any other branch — see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming) for the authoritative rules. In short, `<prefix>/<name>`, for example `feat/labels-cache`. That naming is checked by a **Branch Name** CI job on every pull request, so name the branch correctly when you create the worktree — a misnamed branch fails CI.
 
 One namespace is worktree-specific:
 

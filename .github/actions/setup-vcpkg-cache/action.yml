@@ -21,7 +21,7 @@ runs:
 
     - name: Set up vcpkg cache directories
       shell: bash
-      run: |
+      run: | # zizmor: ignore[github-env] the value is a fixed local path, not workflow input
         BINARY_DIR="$HOME/.cache/vcpkg/archives"
         DOWNLOADS_DIR="$HOME/.cache/vcpkg/downloads"
         mkdir -p "$BINARY_DIR" "$DOWNLOADS_DIR"
