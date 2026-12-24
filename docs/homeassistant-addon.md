@@ -61,7 +61,10 @@ The options form maps directly onto the application's settings (full reference:
   `home_assistant_discovery` publishes auto-discovery so your equipment appears as
   Home Assistant entities. A stable, unique device identifier is generated automatically
   on first start and persisted under `/data`, so your equipment stays the **same** Home
-  Assistant device across restarts and add-on updates (no `ha-device-id` to set).
+  Assistant device across restarts and add-on updates. Uninstalling the add-on deletes the
+  identifier, and the stable and edge channels each have their own. To keep the entities of
+  an earlier installation, set `ha_device_id` to its identifier
+  ([steps](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/aqualink-automate/DOCS.md#keep-your-entities-after-a-reinstall)).
 - **Web UI** — served through Home Assistant **ingress**: it appears in the sidebar and
   via **Open Web UI**, secured by your Home Assistant login and **not exposed on the
   LAN**. Because ingress provides authentication, the app's own auth is left off. For

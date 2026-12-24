@@ -1012,7 +1012,7 @@ namespace AqualinkAutomate::Mqtt
 	nlohmann::json HomeAssistantDiscovery::BuildOriginObject() const
 	{
 		return {
-			{"name", "aqualink-automate"},
+			{"name", ORIGIN_NAME},
 			{"sw_version", Version::VersionInfo::ProjectVersionFull()},
 			{"support_url", Version::VersionInfo::ProjectHomepageURL()}
 		};

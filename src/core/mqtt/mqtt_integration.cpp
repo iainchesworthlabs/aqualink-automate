@@ -433,6 +433,10 @@ namespace AqualinkAutomate::Mqtt
 						m_HaSeedPending = false;
 						ha->PublishDiscoveryConfigs();
 					}
+					else
+					{
+						WarnAboutOtherDevice(topic, payload);
+					}
 				});
 
 				m_HaConnectedConnection = m_Hub->GetMqttClient()->OnConnected.connect([this, ha]()
@@ -447,6 +451,7 @@ namespace AqualinkAutomate::Mqtt
 					m_HaSeedPending = true;
 					m_HaSeedDeadline = m_SteadyNow() + HA_SEED_GRACE;
 					m_Hub->GetMqttClient()->Subscribe(m_HaConfigTopic, 0);
+					m_Hub->GetMqttClient()->Subscribe(std::format("{}/device/+/config", m_Settings.ha_discovery_prefix), 0);
 
 					ha->PublishDeviceStates();
 				});
@@ -516,6 +521,36 @@ namespace AqualinkAutomate::Mqtt
 			m_HaSeedPending = false;
 			m_HaDiscovery->PublishDiscoveryConfigs();
 		}
+	}
+
+	void MqttIntegration::WarnAboutOtherDevice(std::string_view topic, const std::string& payload)
+	{
+		const auto prefix = std::format("{}/device/", m_Settings.ha_discovery_prefix);
+		constexpr std::string_view suffix{ "/config" };
+		if (topic == m_HaConfigTopic || !topic.starts_with(prefix) || !topic.ends_with(suffix) || topic.size() <= prefix.size() + suffix.size())
+		{
+			return;
+		}
+
+		// Any device on the broker can publish here, so parse without exceptions and check types.
+		const auto config = nlohmann::json::parse(payload, nullptr, /*allow_exceptions=*/false);
+		const auto origin_name = nlohmann::json::json_pointer("/o/name");
+		if (!config.is_object() || !config.contains(origin_name) || config.at(origin_name) != HomeAssistantDiscovery::ORIGIN_NAME)
+		{
+			return;
+		}
+
+		const std::string device_id{ topic.substr(prefix.size(), topic.size() - prefix.size() - suffix.size()) };
+		if (!m_OtherDevicesReported.insert(device_id).second)
+		{
+			return;
+		}
+
+		LogWarning(Channel::Mqtt, std::format(
+			"Another Aqualink Automate device, '{}', is registered for Home Assistant discovery on this broker; this one is '{}'. "
+			"If it is left over from an earlier installation, set the Home Assistant device ID to '{}' to take over its entities and their history, "
+			"or delete the old device in Home Assistant. If you run two installations, ignore this message.",
+			PayloadParsing::SanitiseForLog(device_id), m_Settings.ha_device_id, PayloadParsing::SanitiseForLog(device_id)));
 	}
 
 	void MqttIntegration::PublishPanelAvailabilityIfChanged()

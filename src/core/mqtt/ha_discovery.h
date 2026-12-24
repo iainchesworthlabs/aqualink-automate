@@ -34,6 +34,9 @@ namespace AqualinkAutomate::Mqtt
 	class HomeAssistantDiscovery
 	{
 	public:
+		/// The origin name in the discovery payload. It identifies the configs of this application.
+		static constexpr const char* ORIGIN_NAME{ "aqualink-automate" };
+
 		HomeAssistantDiscovery(std::shared_ptr<MqttClient> client, const Options::Mqtt::MqttSettings& settings);
 
 		/// Store a weak reference to the data hub for reading device info.

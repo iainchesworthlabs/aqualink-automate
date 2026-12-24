@@ -62,6 +62,13 @@ configuration:
     description: >-
       Publish MQTT auto-discovery so your pool equipment appears in Home Assistant
       automatically. Requires MQTT to be enabled.
+  ha_device_id:
+    name: Home Assistant device ID
+    description: >-
+      Leave blank to use the ID that is generated for this installation. After a
+      reinstall, a move to another host, or a change between the stable and edge
+      channels, enter the ID of the earlier installation to keep its entities and
+      history. The add-on log shows the current ID at each start.
   enable_auth:
     name: Require web UI login
     description: >-

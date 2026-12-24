@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cctype>
 #include <format>
 #include <string>
@@ -5,6 +6,7 @@
 #include <boost/program_options/errors.hpp>
 #include <boost/program_options/value_semantic.hpp>
 
+#include "exceptions/exception_optionparsingfailed.h"
 #include "logging/logging.h"
 #include "options/options_mqtt_options.h"
 #include "options/helpers/option_dependency_helper.h"
@@ -80,6 +82,18 @@ namespace AqualinkAutomate::Options::Mqtt
 
 		// HA device ID requires Home Assistant to be enabled
 		Helper_ValidateOptionDependencies(vm, OPTION_HA_DEVICE_ID, OPTION_HOME_ASSISTANT);
+
+		// Home Assistant ignores a discovery topic whose device ID has any other character
+		auto vm_local = vm;  // AppOption::IsPresent() and As() take a non-const map
+		if (OPTION_HA_DEVICE_ID->IsPresent(vm_local))
+		{
+			const auto device_id = OPTION_HA_DEVICE_ID->As<std::string>(vm_local);
+			const auto is_allowed = [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '-'; };
+			if (!std::ranges::all_of(device_id, is_allowed))
+			{
+				throw Exceptions::OptionParsingFailed("ha-device-id may contain only letters, digits, '_' and '-'");
+			}
+		}
 	}
 
 	std::expected<OptionsProcessor::SettingsType, ErrorCodes::Options_ErrorCodes> OptionsProcessor::Process(boost::program_options::variables_map& vm) const

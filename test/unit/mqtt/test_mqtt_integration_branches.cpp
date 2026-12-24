@@ -3,12 +3,15 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <boost/asio.hpp>
+#include <boost/log/core.hpp>
+#include <boost/smart_ptr/make_shared_object.hpp>
 #include <boost/uuid/uuid.hpp>
 #include <nlohmann/json.hpp>
 
@@ -21,6 +24,9 @@
 #include "kernel/hub_locator.h"
 #include "kernel/preferences_hub.h"
 #include "kernel/statistics_hub.h"
+#include "logging/logging.h"
+#include "logging/logging_severity_filter.h"
+#include "logging/sinks/sink_console.h"
 #include "mqtt/mqtt_client.h"
 #include "mqtt/mqtt_hub.h"
 #include "mqtt/mqtt_integration.h"
@@ -656,6 +662,57 @@ BOOST_AUTO_TEST_CASE(Test_PanelAvailability_PublishedOnConnectAndOnChange)
 	// A reconnect publishes the current value again.
 	hub.GetMqttClient()->OnConnected();
 	BOOST_TEST(queued() == online, boost::test_tools::per_element());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// Other Aqualink Automate devices on the broker
+//=============================================================================
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_MqttIntegrationBranches_OtherDevice, BranchFixture)
+
+BOOST_AUTO_TEST_CASE(Test_OtherDevice_WarnsOncePerAqualinkDevice)
+{
+	auto& hub = ConnectAndPublish();
+	hub.GetMqttClient()->OnConnected();
+
+	auto log = boost::make_shared<std::ostringstream>();
+	Logging::Sinks::ConsoleSinkConfig log_config;
+	log_config.Stream = log;
+	const auto sink = Logging::Sinks::MakeConsoleSink(log_config);
+	const auto previous_level = Logging::SeverityFiltering::GetChannelFilterLevel(Logging::Channel::Mqtt);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Mqtt, Logging::Severity::Warning);
+	boost::log::core::get()->add_sink(sink);
+	auto occurrences = [&](const std::string& text)
+	{
+		sink->flush();
+		const std::string output = log->str();
+		std::size_t count{ 0 };
+		for (auto at = output.find(text); at != std::string::npos; at = output.find(text, at + text.size()))
+		{
+			++count;
+		}
+		return count;
+	};
+
+	const std::string ours = R"({"o":{"name":"aqualink-automate"},"cmps":{}})";
+	auto send = [&hub](const std::string& topic, const std::string& payload) { hub.GetMqttClient()->OnMessageReceived(topic, payload); };
+
+	// Not an Aqualink config, not a config, cleared, or our own: no warning.
+	send("homeassistant/device/zigbee_1/config", R"({"o":{"name":"zigbee2mqtt"},"cmps":{}})");
+	send("homeassistant/device/odd_1/config", R"({"o":"aqualink-automate"})");
+	send("homeassistant/device/odd_2/config", "not json");
+	send("homeassistant/device/aqualink_old/config", "");
+	send(HA_CONFIG_TOPIC, ours);
+	BOOST_CHECK_EQUAL(occurrences("Another Aqualink Automate device"), 0u);
+
+	send("homeassistant/device/aqualink_old/config", ours);
+	send("homeassistant/device/aqualink_old/config", ours);
+	BOOST_CHECK_EQUAL(occurrences("Another Aqualink Automate device, 'aqualink_old'"), 1u);
+
+	boost::log::core::get()->remove_sink(sink);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Mqtt, previous_level);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

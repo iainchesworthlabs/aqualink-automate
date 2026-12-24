@@ -165,6 +165,8 @@ section](homeassistant-addon.md#configuration) for details.
   to match.
 - **Multiple installs**: a second aqualink-automate instance gets `_2`-suffixed
   entity ids from Home Assistant; point a second copy of the content at those.
+  The same suffix after a reinstall means the old device is still in Home Assistant; see
+  [MQTT and Home Assistant integration](mqtt-home-assistant.md#device-id-and-reinstalls).
 - The full machine-readable list of the app's fixed entity ids is
   [`entity-manifest.json`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/homeassistant/companion/entity-manifest.json)
   — CI validates the companion content against it, and a unit test keeps it in

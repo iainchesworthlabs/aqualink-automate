@@ -5,6 +5,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <unordered_set>
 
 #include <boost/asio/io_context.hpp>
 #include <nlohmann/json.hpp>
@@ -105,6 +107,11 @@ namespace AqualinkAutomate::Mqtt
 		void RegisterSetpointCommand();
 		void RegisterDynamicDeviceCommands();
 
+		/// Warn once for each other Aqualink Automate device that has a discovery config on the
+		/// broker. It is usually left over from an earlier installation, whose entities make
+		/// Home Assistant add "_2" to the entity IDs of this one.
+		void WarnAboutOtherDevice(std::string_view topic, const std::string& payload);
+
 		/// Publish the panel availability when it differs from the last published value.
 		void PublishPanelAvailabilityIfChanged();
 
@@ -125,6 +132,7 @@ namespace AqualinkAutomate::Mqtt
 		bool m_HaSeedPending{ false };
 		std::chrono::steady_clock::time_point m_HaSeedDeadline;
 		std::string m_HaConfigTopic;
+		std::unordered_set<std::string> m_OtherDevicesReported;
 		static constexpr std::chrono::seconds HA_SEED_GRACE{ 3 };
 
 		// Monotonic clock for the HA seed-grace deadline; overridable in tests via
