@@ -8,6 +8,8 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -93,7 +95,7 @@ BOOST_AUTO_TEST_CASE(PrefsBranches_FieldRejectionsCarryStableErrorCodes)
 	Preferences::PreferencesService service(*this, settings);
 
 	auto hub = Find<Kernel::PreferencesHub>();
-	service.Seed(2800, 25, "https://hook.example/ok", 60);
+	service.Seed({ .salt_low_ppm = 2800, .webhook_url = "https://hook.example/ok", .comms_timeout_seconds = 25 }, 60);
 
 	const auto salt_before = hub->AlertSaltLowPpm;
 	const auto timeout_before = hub->AlertCommsTimeoutSeconds;
@@ -169,7 +171,7 @@ BOOST_AUTO_TEST_CASE(PrefsBranches_NonObjectSectionsAreIgnored)
 	Preferences::PreferencesService service(*this, settings);
 
 	auto hub = Find<Kernel::PreferencesHub>();
-	service.Seed(2800, 25, "https://hook.example/ok", 60);
+	service.Seed({ .salt_low_ppm = 2800, .webhook_url = "https://hook.example/ok", .comms_timeout_seconds = 25 }, 60);
 
 	std::string error;
 	BOOST_CHECK(service.ApplyJson(nlohmann::json{ { "alert", 42 }, { "history", "nope" } }, error));
@@ -191,7 +193,7 @@ BOOST_AUTO_TEST_CASE(PrefsBranches_MissingFileLeavesSeededValues)
 	settings.preferences_file = (dir / "does-not-exist.json").string();
 
 	Preferences::PreferencesService service(*this, settings);
-	service.Seed(2900, 45, "", 30);
+	service.Seed({ .salt_low_ppm = 2900, .webhook_url = "", .comms_timeout_seconds = 45 }, 30);
 
 	BOOST_CHECK_NO_THROW(service.Start());
 
@@ -216,7 +218,7 @@ BOOST_AUTO_TEST_CASE(PrefsBranches_InvalidFileContentFallsBackToSeed)
 	settings.preferences_file = file.string();
 
 	Preferences::PreferencesService service(*this, settings);
-	service.Seed(2900, 45, "", 30);
+	service.Seed({ .salt_low_ppm = 2900, .webhook_url = "", .comms_timeout_seconds = 45 }, 30);
 
 	BOOST_CHECK_NO_THROW(service.Start());
 
@@ -241,7 +243,7 @@ BOOST_AUTO_TEST_CASE(PrefsBranches_UnparseableFileIsSurvived)
 	settings.preferences_file = file.string();
 
 	Preferences::PreferencesService service(*this, settings);
-	service.Seed(2900, 45, "", 30);
+	service.Seed({ .salt_low_ppm = 2900, .webhook_url = "", .comms_timeout_seconds = 45 }, 30);
 
 	BOOST_CHECK_NO_THROW(service.Start());
 
@@ -442,6 +444,88 @@ BOOST_AUTO_TEST_CASE(UserPrefsBranches_MalformedUsersMapLoadsEmpty)
 
 	std::error_code ec;
 	fs::remove_all(dir, ec);
+}
+
+// The webhook authorization is a secret: the API says only whether one is stored, but it
+// has to survive a restart, so the owner-only preferences file holds it.
+BOOST_AUTO_TEST_CASE(WebhookAuthorization_IsStoredButNotReturned)
+{
+	const fs::path dir = FreshPrefsDir("webhookauth");
+	Options::Preferences::PreferencesSettings settings;
+	settings.preferences_file = (dir / "prefs.json").string();
+
+	Test::HubLocatorInjector hub_locator;
+	Preferences::PreferencesService service(hub_locator, settings);
+	std::string error;
+	BOOST_REQUIRE(service.ApplyJson(nlohmann::json{ { "alert", {
+		{ "webhook_url", "https://ntfy.example/pool" }, { "webhook_format", "ntfy" },
+		{ "webhook_authorization", "Bearer tk_secret" }, { "webhook_repeat_hours", 6 } } } }, error));
+
+	const auto json = service.ToJson();
+	BOOST_CHECK_EQUAL(json.dump().find("tk_secret"), std::string::npos);
+	BOOST_CHECK_EQUAL(json["alert"]["webhook_authorization_set"].get<bool>(), true);
+	BOOST_CHECK_EQUAL(json["alert"]["webhook_format"].get<std::string>(), "ntfy");
+	BOOST_CHECK_EQUAL(json["alert"]["webhook_repeat_hours"].get<int>(), 6);
+
+	Test::HubLocatorInjector restarted_locator;
+	Preferences::PreferencesService restarted(restarted_locator, settings);
+	restarted.Start();
+	const auto hub = restarted_locator.Find<Kernel::PreferencesHub>();
+	BOOST_CHECK_EQUAL(hub->AlertWebhookAuthorization, "Bearer tk_secret");
+	BOOST_CHECK(Alerting::WebhookFormat::Ntfy == hub->AlertWebhookFormat);
+	BOOST_CHECK_EQUAL(hub->AlertWebhookRepeatHours, 6u);
+
+	std::error_code ec;
+	fs::remove_all(dir, ec);
+}
+
+BOOST_AUTO_TEST_CASE(WebhookAuthorization_IsDroppedWhenTheServerChanges)
+{
+	Test::HubLocatorInjector hub_locator;
+	Preferences::PreferencesService service(hub_locator, {});
+	const auto hub = hub_locator.Find<Kernel::PreferencesHub>();
+	const auto apply = [&service](const nlohmann::json& alert)
+		{
+			std::string error;
+			BOOST_REQUIRE_MESSAGE(service.ApplyJson(nlohmann::json{ { "alert", alert } }, error), error);
+		};
+
+	apply({ { "webhook_url", "https://ntfy.example/pool" }, { "webhook_authorization", "Bearer a" } });
+
+	// The same server, another topic: kept.
+	apply({ { "webhook_url", "https://ntfy.example/spa" } });
+	BOOST_CHECK_EQUAL(hub->AlertWebhookAuthorization, "Bearer a");
+
+	// Another server: dropped, unless a value comes with it.
+	apply({ { "webhook_url", "https://other.example/spa" } });
+	BOOST_CHECK(hub->AlertWebhookAuthorization.empty());
+	apply({ { "webhook_url", "https://ntfy.example/pool" }, { "webhook_authorization", "Bearer b" } });
+	BOOST_CHECK_EQUAL(hub->AlertWebhookAuthorization, "Bearer b");
+
+	apply({ { "webhook_authorization", "" } });
+	BOOST_CHECK(hub->AlertWebhookAuthorization.empty());
+}
+
+BOOST_AUTO_TEST_CASE(WebhookDelivery_InvalidValuesAreRejected)
+{
+	Test::HubLocatorInjector hub_locator;
+	Preferences::PreferencesService service(hub_locator, {});
+
+	const std::vector<std::pair<nlohmann::json, std::string>> cases{
+		{ { { "webhook_format", "xml" } }, "invalid_webhook_format" },
+		{ { { "webhook_format", 1 } }, "invalid_webhook_format" },
+		{ { { "webhook_authorization", "a\r\nX: 1" } }, "invalid_webhook_authorization" },
+		{ { { "webhook_authorization", nullptr } }, "invalid_webhook_authorization" },
+		{ { { "webhook_repeat_hours", -1 } }, "invalid_webhook_repeat_hours" },
+		{ { { "webhook_repeat_hours", 721 } }, "invalid_webhook_repeat_hours" },
+	};
+	for (const auto& [alert, expected_code] : cases)
+	{
+		std::string error;
+		std::string error_code;
+		BOOST_CHECK(!service.ApplyJson(nlohmann::json{ { "alert", alert } }, error, error_code));
+		BOOST_CHECK_EQUAL(error_code, expected_code);
+	}
 }
 
 BOOST_AUTO_TEST_SUITE_END()

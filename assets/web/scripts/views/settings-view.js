@@ -54,10 +54,16 @@ function settingsView() {
             salt_low_ppm: 2600,
             comms_timeout_seconds: 60,
             webhook_url: '',
+            webhook_format: 'json',
+            webhook_repeat_hours: 24,
             retention_days: 90,
             latitude: '',
             longitude: '',
         },
+        // The server never returns the stored webhook authorization, only whether one is set.
+        webhookAuthorization: '',
+        webhookAuthorizationSet: false,
+        webhookTest: { busy: false, ok: false, text: '' },
         prefsError: '',
         savedFlash: false,
 
@@ -128,6 +134,9 @@ function settingsView() {
                 this.prefs.salt_low_ppm = (p.alert && p.alert.salt_low_ppm) ?? 2600;
                 this.prefs.comms_timeout_seconds = (p.alert && p.alert.comms_timeout_seconds) ?? 60;
                 this.prefs.webhook_url = (p.alert && p.alert.webhook_url) || '';
+                this.prefs.webhook_format = (p.alert && p.alert.webhook_format) || 'json';
+                this.prefs.webhook_repeat_hours = (p.alert && p.alert.webhook_repeat_hours) ?? 24;
+                this.webhookAuthorizationSet = !!(p.alert && p.alert.webhook_authorization_set);
                 this.prefs.retention_days = (p.history && p.history.retention_days) ?? 90;
                 this.prefs.latitude = p.location ? p.location.latitude : '';
                 this.prefs.longitude = p.location ? p.location.longitude : '';
@@ -354,17 +363,66 @@ function settingsView() {
             const coordinate = (v) => ((v === '' || v === null) ? null : Number(v));
             const latitude = coordinate(this.prefs.latitude);
             const longitude = coordinate(this.prefs.longitude);
-            await this._putPrefs({
-                alert: {
-                    salt_low_ppm: Number(this.prefs.salt_low_ppm),
-                    comms_timeout_seconds: Number(this.prefs.comms_timeout_seconds),
-                    webhook_url: this.prefs.webhook_url || '',
-                },
+            const alert = {
+                salt_low_ppm: Number(this.prefs.salt_low_ppm),
+                comms_timeout_seconds: Number(this.prefs.comms_timeout_seconds),
+                webhook_url: this.prefs.webhook_url || '',
+                webhook_format: this.prefs.webhook_format,
+                webhook_repeat_hours: Number(this.prefs.webhook_repeat_hours),
+            };
+            // An empty field means "no change", because the stored value cannot be shown.
+            if (this.webhookAuthorization) { alert.webhook_authorization = this.webhookAuthorization; }
+            this._webhookSaved(await this._putPrefs({
+                alert,
                 history: { retention_days: Number(this.prefs.retention_days) },
                 location: (latitude === null && longitude === null) ? null : { latitude, longitude },
-            });
+            }));
         },
 
+        async clearWebhookAuthorization() {
+            this._webhookSaved(await this._putPrefs({ alert: { webhook_authorization: '' } }));
+        },
+
+        _webhookSaved(saved) {
+            if (!saved || !saved.alert) return;
+            this.webhookAuthorization = '';
+            this.webhookAuthorizationSet = !!saved.alert.webhook_authorization_set;
+        },
+
+        // Save, so that the test uses what is on the screen, then send a test notification
+        // and wait for the answer of the webhook server.
+        async testWebhook() {
+            const t = window.AquaI18n.t;
+            this.webhookTest = { busy: true, ok: false, text: t('settings.webhook_test_sending') };
+            const finish = (ok, text) => { this.webhookTest = { busy: false, ok, text }; };
+            await this.saveServerPrefs();
+            if (this.prefsError) { finish(false, ''); return; }
+            try {
+                const resp = await fetch('/api/alerts/webhook', { method: 'POST' });
+                if (!resp.ok) {
+                    let data = null;
+                    try { data = await resp.json(); } catch (_) { /* non-JSON body */ }
+                    finish(false, window.AquaI18n.apiError(data, t('settings.webhook_test_failed', { reason: resp.status })));
+                    return;
+                }
+                // Two attempts of up to 10 s for each step are possible, so give up later.
+                for (let waited = 0; waited < 60; waited += 1) {
+                    await new Promise((resolve) => setTimeout(resolve, 1000));
+                    const status = await (await fetch('/api/alerts/webhook')).json();
+                    if (status.pending || !status.last_delivery) continue;
+                    const last = status.last_delivery;
+                    if (last.ok) { finish(true, t('settings.webhook_test_ok')); }
+                    else if (last.http_status) { finish(false, t('settings.webhook_test_rejected', { status: String(last.http_status) })); }
+                    else { finish(false, t('settings.webhook_test_failed', { reason: last.error || '' })); }
+                    return;
+                }
+                finish(false, t('settings.webhook_test_failed', { reason: '' }));
+            } catch (_) {
+                finish(false, t('settings.save_failed_network'));
+            }
+        },
+
+        // Returns the saved preferences, or null when the save failed.
         async _putPrefs(payload, { flash = true } = {}) {
             this.prefsError = '';
             try {
@@ -382,14 +440,16 @@ function settingsView() {
                         detail = window.AquaI18n.apiError(data, '');
                     } catch (_) { /* non-JSON body */ }
                     this.prefsError = window.AquaI18n.t('settings.save_failed_status', { status: resp.status }) + (detail ? ': ' + detail : '');
-                    return;
+                    return null;
                 }
                 if (flash) {
                     this.savedFlash = true;
                     setTimeout(() => { this.savedFlash = false; }, 1500);
                 }
+                return await resp.json();
             } catch (e) {
                 this.prefsError = window.AquaI18n.t('settings.save_failed_network');
+                return null;
             }
         },
 

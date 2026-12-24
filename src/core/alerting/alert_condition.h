@@ -50,6 +50,19 @@ namespace AqualinkAutomate::Alerting
 		{ ConditionKeys::DeviceLostComms,    "Device Not Responding" },
 	} };
 
+	// The display name of a condition, or the key itself when it is not in the catalogue.
+	constexpr std::string_view AlertConditionName(std::string_view key)
+	{
+		for (const auto& condition : AlertConditions)
+		{
+			if (condition.key == key)
+			{
+				return condition.friendly_name;
+			}
+		}
+		return key;
+	}
+
 	// Subtopic (appended to the MQTT topic prefix via MqttClient::BuildTopic)
 	// carrying the consolidated alert state document that the HA binary_sensors
 	// read.  Both the publisher (AlertMonitor's MQTT sink) and the discovery
@@ -68,6 +81,9 @@ namespace AqualinkAutomate::Alerting
 		// — the web UI's translated alerts, webhook automations — can act on the
 		// data without parsing prose. Empty object when a transition carries none.
 		nlohmann::json params = nlohmann::json::object();
+		// True when the transition repeats a raise that was already sent, because the
+		// alert is still active.
+		bool reminder{ false };
 	};
 
 }

@@ -145,6 +145,14 @@ namespace AqualinkAutomate::Alerting
 		}
 	}
 
+	void AlertMonitor::AddReminderSink(Sink sink)
+	{
+		if (sink)
+		{
+			m_ReminderSinks.push_back(std::move(sink));
+		}
+	}
+
 	void AlertMonitor::Start()
 	{
 		if (m_Running)
@@ -224,6 +232,7 @@ namespace AqualinkAutomate::Alerting
 		EvaluateSerialCommsLoss();
 		EvaluateTemperatureStale();
 		EvaluateDeviceLostComms();
+		EvaluateReminders();
 	}
 
 	void AlertMonitor::EvaluateSaltLow()
@@ -606,9 +615,44 @@ namespace AqualinkAutomate::Alerting
 
 		LogInfo(Channel::Equipment, [&transition, &raised] { return std::format("Alert {} {}: {}", transition.condition, raised ? "RAISED" : "cleared", transition.detail); });
 
+		if (raised)
+		{
+			m_RaisedAlerts.insert_or_assign(transition.condition, RaisedAlert{ transition, transition.ts });
+		}
+		else
+		{
+			m_RaisedAlerts.erase(transition.condition);
+		}
+
 		for (const auto& sink : m_Sinks)
 		{
 			sink(transition);
+		}
+	}
+
+	void AlertMonitor::EvaluateReminders()
+	{
+		const std::int64_t repeat_seconds = static_cast<std::int64_t>(m_PreferencesHub ? m_PreferencesHub->AlertWebhookRepeatHours : m_Settings.webhook_repeat_hours) * 3600;
+		if (0 == repeat_seconds)
+		{
+			return;
+		}
+
+		const std::int64_t now = m_Clock();
+		for (auto& [condition, alert] : m_RaisedAlerts)
+		{
+			if ((now - alert.last_sent) < repeat_seconds)
+			{
+				continue;
+			}
+			alert.last_sent = now;
+
+			AlertTransition reminder = alert.transition;
+			reminder.reminder = true;
+			for (const auto& sink : m_ReminderSinks)
+			{
+				sink(reminder);
+			}
 		}
 	}
 

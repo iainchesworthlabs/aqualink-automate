@@ -3,9 +3,9 @@
 #include <format>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <boost/asio/co_spawn.hpp>
-#include <boost/asio/detached.hpp>
 #include <boost/asio/ip/tcp.hpp>
 #include <boost/asio/redirect_error.hpp>
 #include <boost/asio/ssl.hpp>
@@ -37,13 +37,30 @@ namespace AqualinkAutomate::Alerting
 	{
 		constexpr std::chrono::seconds WEBHOOK_TIMEOUT{ 10 };
 
-		http::request<http::string_body> BuildRequest(std::string_view host, std::string_view target, std::string_view body)
+		// Everything needed for one POST.
+		struct OutboundRequest
 		{
-			http::request<http::string_body> req{ http::verb::post, target.empty() ? "/" : target, 11 };
-			req.set(http::field::host, host);
+			bool use_tls{ false };
+			std::string host;
+			std::string port;
+			std::string host_header;   // with the port when the URL names one
+			std::string target;
+			std::string content_type;
+			std::string body;
+			std::vector<std::pair<std::string, std::string>> headers;
+		};
+
+		http::request<http::string_body> BuildRequest(const OutboundRequest& outbound)
+		{
+			http::request<http::string_body> req{ http::verb::post, outbound.target, 11 };
+			req.set(http::field::host, outbound.host_header);
 			req.set(http::field::user_agent, "aqualink-automate");
-			req.set(http::field::content_type, "application/json");
-			req.body() = body;
+			req.set(http::field::content_type, outbound.content_type);
+			for (const auto& [name, value] : outbound.headers)
+			{
+				req.set(name, value);
+			}
+			req.body() = outbound.body;
 			req.prepare_payload();
 			return req;
 		}
@@ -59,32 +76,34 @@ namespace AqualinkAutomate::Alerting
 			}
 		}
 
-		// One HTTP attempt over a plain TCP stream.  Throws on any failure.
-		asio::awaitable<void> AttemptHttp(std::string host, std::string port, std::string target, std::string body)
+		// One HTTP attempt over a plain TCP stream.  Returns the HTTP status; throws on
+		// any transport failure.
+		asio::awaitable<unsigned int> AttemptHttp(OutboundRequest outbound)
 		{
 			auto executor = co_await asio::this_coro::executor;
 			tcp::resolver resolver(executor);
 			beast::tcp_stream stream(executor);
 
-			auto results = co_await resolver.async_resolve(host, port, asio::use_awaitable);
+			auto results = co_await resolver.async_resolve(outbound.host, outbound.port, asio::use_awaitable);
 			stream.expires_after(WEBHOOK_TIMEOUT);
 			co_await stream.async_connect(results, asio::use_awaitable);
 
-			auto req = BuildRequest(host, target, body);
+			auto req = BuildRequest(outbound);
 			stream.expires_after(WEBHOOK_TIMEOUT);
 			co_await http::async_write(stream, req, asio::use_awaitable);
 
 			beast::flat_buffer buffer;
 			http::response<http::string_body> res;
 			co_await http::async_read(stream, buffer, res, asio::use_awaitable);
-			LogIfRejected(host, res.result_int());
+			LogIfRejected(outbound.host, res.result_int());
 
 			beast::error_code ec;
 			stream.socket().shutdown(tcp::socket::shutdown_both, ec);
+			co_return res.result_int();
 		}
 
-		// One HTTPS attempt over a TLS stream.  Throws on any failure.
-		asio::awaitable<void> AttemptHttps(std::string host, std::string port, std::string target, std::string body)
+		// One HTTPS attempt over a TLS stream.  As AttemptHttp().
+		asio::awaitable<unsigned int> AttemptHttps(OutboundRequest outbound)
 		{
 			auto executor = co_await asio::this_coro::executor;
 			tcp::resolver resolver(executor);
@@ -101,60 +120,68 @@ namespace AqualinkAutomate::Alerting
 			ApplyClientTlsVerification(ctx);
 
 			beast::ssl_stream<beast::tcp_stream> stream(executor, ctx);
-			stream.set_verify_callback(ssl::host_name_verification(host));
+			stream.set_verify_callback(ssl::host_name_verification(outbound.host));
 
 			// SNI is mandatory for most modern TLS servers.
-			if (!SSL_set_tlsext_host_name(stream.native_handle(), host.c_str()))
+			if (!SSL_set_tlsext_host_name(stream.native_handle(), outbound.host.c_str()))
 			{
 				throw beast::system_error{ beast::error_code{ static_cast<int>(::ERR_get_error()), asio::error::get_ssl_category() } };
 			}
 
-			auto results = co_await resolver.async_resolve(host, port, asio::use_awaitable);
+			auto results = co_await resolver.async_resolve(outbound.host, outbound.port, asio::use_awaitable);
 			beast::get_lowest_layer(stream).expires_after(WEBHOOK_TIMEOUT);
 			co_await beast::get_lowest_layer(stream).async_connect(results, asio::use_awaitable);
 
 			co_await stream.async_handshake(ssl::stream_base::client, asio::use_awaitable);
 
-			auto req = BuildRequest(host, target, body);
+			auto req = BuildRequest(outbound);
 			beast::get_lowest_layer(stream).expires_after(WEBHOOK_TIMEOUT);
 			co_await http::async_write(stream, req, asio::use_awaitable);
 
 			beast::flat_buffer buffer;
 			http::response<http::string_body> res;
 			co_await http::async_read(stream, buffer, res, asio::use_awaitable);
-			LogIfRejected(host, res.result_int());
+			LogIfRejected(outbound.host, res.result_int());
 
 			beast::error_code ec;
 			co_await stream.async_shutdown(asio::redirect_error(asio::use_awaitable, ec));
+			co_return res.result_int();
 		}
 
 		// Run the POST with a single retry; on final failure, log and drop so the
 		// main loop is never affected by an unreachable webhook.
-		asio::awaitable<void> RunWithRetry(bool tls, std::string host, std::string port, std::string target, std::string body)
+		asio::awaitable<WebhookSink::Delivery> RunWithRetry(OutboundRequest outbound)
 		{
+			WebhookSink::Delivery delivery;
 			for (int attempt = 1; attempt <= 2; ++attempt)
 			{
 				try
 				{
-					if (tls)
+					if (outbound.use_tls)
 					{
-						co_await AttemptHttps(host, port, target, body);
+						delivery.http_status = co_await AttemptHttps(outbound);
 					}
 					else
 					{
-						co_await AttemptHttp(host, port, target, body);
+						delivery.http_status = co_await AttemptHttp(outbound);
 					}
-					co_return;
+					delivery.ok = (delivery.http_status >= 200) && (delivery.http_status < 300);
+					delivery.error.clear();
+					break;
 				}
-				catch (const std::exception& ex)   // NOSONAR(cpp:S1181) — boundary: runs in a detached co_spawn coroutine; ANY escaping exception would reach asio::detached and terminate. Retries, then logs and drops so an unreachable webhook never affects the main loop.
+				catch (const std::exception& ex)   // NOSONAR(cpp:S1181) — boundary: runs in a co_spawn coroutine; ANY escaping exception would skip the bookkeeping in the completion handler. Retries, then logs and drops so an unreachable webhook never affects the main loop.
 				{
-					if (attempt == 2)
-					{
-						LogWarning(Channel::Web, [host, ex_what = std::string{ ex.what() }] { return std::format("Alert webhook POST to {} failed (dropped): {}", host, ex_what); });
-					}
+					delivery.error = ex.what();
 				}
 			}
-			co_return;
+
+			if (!delivery.error.empty())
+			{
+				LogWarning(Channel::Web, [&outbound, &delivery] { return std::format("Alert webhook POST to {} failed (dropped): {}", outbound.host, delivery.error); });
+			}
+
+			delivery.ts = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+			co_return delivery;
 		}
 	}
 	// unnamed namespace
@@ -162,8 +189,8 @@ namespace AqualinkAutomate::Alerting
 	namespace
 	{
 		// Parse an http/https URL into connection components. Returns false (and
-		// leaves the out-params unspecified) for an empty or non-http(s) URL.
-		bool ParseWebhookUrl(const std::string& url, bool& use_tls, std::string& host, std::string& port, std::string& target)
+		// leaves `outbound` unspecified) for an empty or non-http(s) URL.
+		bool ParseWebhookUrl(const std::string& url, OutboundRequest& outbound)
 		{
 			if (url.empty()) { return false; }
 
@@ -173,28 +200,61 @@ namespace AqualinkAutomate::Alerting
 			const auto scheme = parsed->scheme();
 			if (scheme != "http" && scheme != "https") { return false; }
 
-			use_tls = (scheme == "https");
-			host = parsed->host();
-			if (host.empty()) { return false; }
+			outbound.use_tls = (scheme == "https");
+			outbound.host = parsed->host();
+			if (outbound.host.empty()) { return false; }
 
-			const char* const default_port = use_tls ? "443" : "80";
-			port = parsed->has_port() ? std::string{ parsed->port() } : std::string{ default_port };
+			const char* const default_port = outbound.use_tls ? "443" : "80";
+			outbound.port = parsed->has_port() ? std::string{ parsed->port() } : std::string{ default_port };
+			outbound.host_header = parsed->has_port() ? std::format("{}:{}", outbound.host, outbound.port) : outbound.host;
 
 			// The request target goes on the wire as written, so keep the percent-escapes:
 			// path() and query() decode them, which corrupts the request line.
 			std::string t{ parsed->encoded_path() };
 			if (t.empty()) { t = "/"; }
 			if (parsed->has_query()) { t += "?"; t += parsed->encoded_query(); }
-			target = std::move(t);
+			outbound.target = std::move(t);
 			return true;
+		}
+
+		// https://docs.ntfy.sh/publish/ : the body is the message, and the title, the
+		// priority and the tags (shown as emoji) are headers.
+		void WriteNtfy(const AlertTransition& transition, OutboundRequest& outbound)
+		{
+			std::string title{ AlertConditionName(transition.condition) };
+			if (!transition.raised)
+			{
+				title += " cleared";
+			}
+			else if (transition.reminder)
+			{
+				title += " (still active)";
+			}
+
+			outbound.content_type = "text/plain; charset=utf-8";
+			outbound.body = transition.detail;
+			outbound.headers.emplace_back("Title", std::move(title));
+			outbound.headers.emplace_back("Priority", transition.raised ? "high" : "default");
+			outbound.headers.emplace_back("Tags", transition.raised ? "warning" : "white_check_mark");
 		}
 	}
 	// unnamed namespace
 
-	WebhookSink::WebhookSink(boost::asio::io_context& io_context, UrlProvider url_provider) :
+	WebhookSink::WebhookSink(boost::asio::io_context& io_context, ConfigProvider config_provider) :
 		m_IoContext(io_context),
-		m_UrlProvider(std::move(url_provider))
+		m_ConfigProvider(std::move(config_provider)),
+		m_Deliveries(std::make_shared<DeliveryState>())
 	{
+	}
+
+	bool WebhookSink::IsPending() const
+	{
+		return m_Deliveries->pending > 0;
+	}
+
+	std::optional<WebhookSink::Delivery> WebhookSink::LastDelivery() const
+	{
+		return m_Deliveries->last;
 	}
 
 	std::string WebhookSink::BuildPayload(const AlertTransition& transition)
@@ -213,30 +273,73 @@ namespace AqualinkAutomate::Alerting
 			payload["params"] = transition.params;
 		}
 
+		if (transition.reminder)
+		{
+			payload["reminder"] = true;
+		}
+
 		return payload.dump();
 	}
 
 	void WebhookSink::Post(const AlertTransition& transition)
 	{
-		if (!m_UrlProvider)
+		Send(transition);
+	}
+
+	bool WebhookSink::PostTest()
+	{
+		AlertTransition transition;
+		transition.condition = "test";
+		transition.raised = true;
+		transition.ts = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+		transition.detail = "This is a test notification from Aqualink Automate.";
+		return Send(transition);
+	}
+
+	bool WebhookSink::Send(const AlertTransition& transition)
+	{
+		if (!m_ConfigProvider)
 		{
-			return;
+			return false;
 		}
 
-		// Read the URL fresh so a runtime preference change takes effect.
-		bool use_tls = false;
-		std::string host;
-		std::string port;
-		std::string target;
-		if (!ParseWebhookUrl(m_UrlProvider(), use_tls, host, port, target))
+		// Read the configuration fresh so a runtime preference change takes effect.
+		const WebhookConfig config = m_ConfigProvider();
+
+		OutboundRequest outbound;
+		if (!ParseWebhookUrl(config.url, outbound))
 		{
-			return;
+			return false;
 		}
 
+		if (WebhookFormat::Ntfy == config.format)
+		{
+			WriteNtfy(transition, outbound);
+		}
+		else
+		{
+			outbound.content_type = "application/json";
+			outbound.body = BuildPayload(transition);
+		}
+
+		if (!config.authorization.empty())
+		{
+			outbound.headers.emplace_back("Authorization", config.authorization);
+		}
+
+		++m_Deliveries->pending;
 		boost::asio::co_spawn(
 			m_IoContext,
-			RunWithRetry(use_tls, host, port, target, BuildPayload(transition)),
-			boost::asio::detached);
+			RunWithRetry(std::move(outbound)),
+			[deliveries = m_Deliveries](std::exception_ptr error, Delivery delivery)
+			{
+				--deliveries->pending;
+				if (!error)
+				{
+					deliveries->last = std::move(delivery);
+				}
+			});
+		return true;
 	}
 
 }

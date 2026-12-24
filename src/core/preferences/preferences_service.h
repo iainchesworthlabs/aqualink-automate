@@ -6,6 +6,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "options/options_alerting_options.h"
 #include "options/options_preferences_options.h"
 
 namespace AqualinkAutomate::Kernel { class PreferencesHub; class HubLocator; }
@@ -30,12 +31,13 @@ namespace AqualinkAutomate::Preferences
 
 		// Seed the runtime-editable fields from the effective CLI/config values so
 		// existing deployments behave identically until a preference is changed.
-		void Seed(std::uint32_t salt_low_ppm, std::uint32_t comms_timeout_seconds, const std::string& webhook_url, std::uint32_t retention_days) const;
+		void Seed(const Options::Alerting::AlertingSettings& alerting, std::uint32_t retention_days) const;
 
 		// Load the persisted file (overriding the seed) when a path is configured.
 		void Start();
 
-		// Serialise the current preferences (used by GET /api/preferences).
+		// Serialise the current preferences (used by GET /api/preferences). Secrets are
+		// left out: `alert.webhook_authorization_set` only says whether one is stored.
 		nlohmann::json ToJson() const;
 
 		// Validate + apply a (partial) preferences document, then persist. On any
@@ -56,6 +58,11 @@ namespace AqualinkAutomate::Preferences
 	private:
 		void Load();
 		void Save() const;
+
+		// The document written to the preferences file: ToJson() plus the secrets.
+		nlohmann::json ToStoredJson() const;
+
+		bool Apply(const nlohmann::json& json, bool from_file, std::string& error, std::string& error_code);
 
 	private:
 		std::shared_ptr<Kernel::PreferencesHub> m_Hub;

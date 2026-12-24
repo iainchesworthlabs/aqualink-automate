@@ -75,7 +75,8 @@ info:
     `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for the
     chlorinator conditions — so consumers (the web UI's translated alerts,
     automations) can act on the data without parsing prose. The same shape is
-    POSTed by the alert webhook. `chlorinator_warning` covers the cell warnings
+    POSTed by the alert webhook when its format is `json`; a repeat of an alert that
+    is still active also has `"reminder": true`. `chlorinator_warning` covers the cell warnings
     (no flow, low/high salt, clean cell, low/high voltage/current, low
     temperature); `chlorinator_fault`/`chlorinator_warning` can both be raised
     at once, since the cell's status byte is a bitfield and can report a hard
@@ -1366,6 +1367,48 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/alerts/webhook:
+    get:
+      tags:
+        - History
+      summary: Result of the latest alert webhook delivery
+      description: Requires `system.admin`.
+      operationId: getAlertWebhookStatus
+      responses:
+        '200':
+          description: Delivery status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pending: { type: boolean, description: A request is in progress }
+                  last_delivery:
+                    type: object
+                    nullable: true
+                    description: Null when nothing has been sent since the application started.
+                    properties:
+                      ts: { type: integer, format: int64, description: When it finished, unix seconds }
+                      ok: { type: boolean, description: The server answered 2xx }
+                      http_status: { type: integer, nullable: true, description: Null when the server did not answer }
+                      error: { type: string, nullable: true, description: Why the server could not be reached }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - History
+      summary: Send a test notification to the alert webhook
+      description: >
+        Sends a test with the saved webhook settings. The request to the webhook server
+        is asynchronous: read its result with GET until `pending` is false. Requires
+        `system.admin`.
+      operationId: testAlertWebhook
+      responses:
+        '202': { description: Test queued }
+        '409': { description: No webhook URL is configured (code `webhook_not_configured`) }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/history/series:
     get:
       tags:
@@ -1882,7 +1925,7 @@ paths:
             application/json:
               example:
                 temperature_units: "Celsius"
-                alert: { salt_low_ppm: 2600, comms_timeout_seconds: 60, webhook_url: "" }
+                alert: { salt_low_ppm: 2600, comms_timeout_seconds: 60, webhook_url: "", webhook_format: "json", webhook_authorization_set: false, webhook_repeat_hours: 24 }
                 history: { retention_days: 90 }
                 location: { latitude: -37.81, longitude: 144.96 }
                 label_overrides: { "Aux1": "Pool Light", "Aux2": "Waterfall" }
@@ -1899,7 +1942,11 @@ paths:
         Validates and applies a partial preferences document, then persists it
         (when --preferences-file is set). Ranges enforced: salt_low_ppm 0..6000
         (0 disables), comms_timeout_seconds > 0, retention_days > 0, webhook_url
-        empty or absolute http/https, temperature_units Celsius|Fahrenheit,
+        empty or absolute http/https, webhook_format `json`|`ntfy`,
+        webhook_authorization printable ASCII (write-only: a GET returns only
+        `webhook_authorization_set`; an empty string removes it, and so does a
+        webhook_url on a different server without a new value),
+        webhook_repeat_hours 0..720 (0 disables reminders), temperature_units Celsius|Fahrenheit,
         location null or an object with latitude -90..90 and longitude -180..180,
         label_overrides an object of canonical-label -> friendly-name strings,
         aux_presence_overrides an object of aux-id -> "present"/"absent" (an

@@ -3402,3 +3402,9 @@ main input[type="range"] { accent-color: var(--accent); }
     .sched-condition { grid-template-columns: 1fr 1fr 34px auto; }
     .sched-condition > :first-child { grid-column: 1 / -1; }
 }
+
+/* Settings: alert webhook test */
+.settings-webhook-actions .settings-reset-btn { border: 1px solid var(--border); }
+.settings-webhook-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; }
+.settings-webhook-actions .settings-hint.is-ok { color: var(--good); }
+.settings-webhook-actions .settings-hint.is-bad { color: var(--bad); }
