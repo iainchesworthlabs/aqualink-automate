@@ -105,6 +105,31 @@ resumed-vs-paused. Pause/resume map to each backend's native gating
 (`__itt_pause`/`__itt_resume` for VTune, `amdProfilePause`/`amdProfileResume` for
 uProf); Tracy is client-driven so they are no-ops for it.
 
+## Measuring reply time and idle cost
+
+`scripts/measure-runtime.py` measures the application from outside, so it needs a
+release build but no profiler. It starts the application against a simulated bus on the
+loopback interface and sends status messages to an emulated OneTouch. It never uses a
+real bus. A run takes about 30 seconds.
+
+```sh
+python3 scripts/measure-runtime.py build/config-linux-llvm/src/aqualink-automate
+```
+
+It reports the time from each message to its acknowledgement, and the CPU use and
+wake-ups per second while the bus is silent. Add `--json` for machine-readable output. On
+Windows and macOS, the idle figures need the `psutil` package.
+
+Figures before the move to an event-driven main loop (2026-12-24, Linux release build,
+4-core virtual machine, mean of two runs):
+
+| Figure | Value |
+|--------|-------|
+| Reply time, median | 0.7 ms |
+| Reply time, 99th percentile | 1.3 ms |
+| Idle CPU, one core | 1.4 % |
+| Idle wake-ups per second | 910 |
+
 ## What is instrumented
 
 - **Main loop** — one `MainLoop` frame mark per iteration, with the iteration
