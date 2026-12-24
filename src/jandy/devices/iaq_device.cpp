@@ -157,12 +157,12 @@ namespace AqualinkAutomate::Devices
 		// the ABSOLUTE value -- the fast path, versus the OneTouch writer's 5%-per-keypress
 		// stepping. The command channel's busy state (a draining sequence or an in-flight
 		// control-data handshake) gates a fresh goal, mirroring the writer's one-goal-at-a-time rule.
-		return m_AquaPureWriter.QueuePercentage(percentage, body, IsEmulationActive(), ChannelBusy(), DeviceId());
+		return m_AquaPureWriter.QueuePercentage(percentage, body, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	Capabilities::ActuationResult IAQDevice::SetChlorinatorBoost(bool enable)
 	{
-		return m_AquaPureWriter.QueueBoost(enable, IsEmulationActive(), ChannelBusy(), DeviceId());
+		return m_AquaPureWriter.QueueBoost(enable, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	bool IAQDevice::ChannelBusy() const
@@ -170,15 +170,34 @@ namespace AqualinkAutomate::Devices
 		// ONE poll-ACK command channel serves every writer, so a goal in any of them blocks the
 		// rest -- otherwise two page-gated walks would interleave their key presses and could
 		// commit a value on whichever screen happened to be showing. IsBusy() covers the legacy
-		// command queue and an open control-data handshake.
+		// command queue and an open control-data handshake; m_PendingCommand is a button press
+		// still waiting for its poll.
 		return m_AquaPureWriter.HasPendingGoal()
 			|| m_SpaSwitchWriter.HasPendingGoal()
 			|| m_ScheduleWriter.HasPendingGoal()
+			|| (0x00 != m_PendingCommand)
 			|| IsBusy();
+	}
+
+	bool IAQDevice::CanTransmit() const
+	{
+		return IsEmulationActive() && IsRunning();
 	}
 
 	Capabilities::ActuationResult IAQDevice::ActuatePageButton(uint8_t button_index)
 	{
+		if (!CanTransmit())
+		{
+			LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Not actively emulating or not being polled - cannot press a page button", DeviceId()); });
+			return Capabilities::ActuationResult::NotSupported;
+		}
+
+		if (ChannelBusy())
+		{
+			LogWarning(Channel::Devices, [this, button_index]() { return std::format("IAQ ({}): Busy - rejecting press of page button {}", DeviceId(), button_index); });
+			return Capabilities::ActuationResult::Busy;
+		}
+
 		SelectPageButton(button_index);
 		return Capabilities::ActuationResult::Accepted;
 	}
@@ -193,10 +212,11 @@ namespace AqualinkAutomate::Devices
 		// A passive IAQ never transmits, so it cannot actuate. This is true both for a
 		// non-emulated instance AND for an emulated one that has been presence-suppressed
 		// (a real device answered at its address), so gate on IsEmulationActive() rather
-		// than IsEmulated(). Report NotSupported so the dispatcher can fall back.
-		if (!IsEmulationActive())
+		// than IsEmulated(). Nor can one the master is not polling: commands ride the poll ACK.
+		// Report NotSupported so the dispatcher can fall back.
+		if (!CanTransmit())
 		{
-			LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Not actively emulating - cannot actuate equipment", DeviceId()); });
+			LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Not actively emulating or not being polled - cannot actuate equipment", DeviceId()); });
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
@@ -207,6 +227,14 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::MappingFailed;
 		}
 		const std::string target_label{ Utility::TrimWhitespace(label.value()) };
+
+		// Mid-sequence the panel may be showing any page, so neither the button lookup below nor a
+		// press would be reliable -- and a press would overwrite the sequence's next command.
+		if (ChannelBusy())
+		{
+			LogWarning(Channel::Devices, [this, &target_label]() { return std::format("IAQ ({}): Busy - rejecting request for '{}'", DeviceId(), target_label); });
+			return Capabilities::ActuationResult::Busy;
+		}
 
 		// LIMITATION (capture-gated follow-up): the IAQ can only actuate a device whose
 		// button is on the CURRENTLY-rendered page. If the target isn't visible we report
@@ -248,10 +276,16 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDevice::QueueSetpoint(uint8_t select_field_command, uint8_t temperature, const char* body_name)
 	{
-		if (!IsEmulationActive())
+		if (!CanTransmit())
 		{
-			LogWarning(Channel::Devices, [this, body_name]() { return std::format("IAQ ({}): Not actively emulating - cannot set {} setpoint", DeviceId(), body_name); });
+			LogWarning(Channel::Devices, [this, body_name]() { return std::format("IAQ ({}): Not actively emulating or not being polled - cannot set {} setpoint", DeviceId(), body_name); });
 			return Capabilities::ActuationResult::NotSupported;
+		}
+
+		if (ChannelBusy())
+		{
+			LogWarning(Channel::Devices, [this, body_name]() { return std::format("IAQ ({}): Busy - rejecting {} setpoint request", DeviceId(), body_name); });
+			return Capabilities::ActuationResult::Busy;
 		}
 
 		LogInfo(Channel::Devices, [this, body_name, temperature]() { return std::format("IAQ ({}): Set {} setpoint -> {} - queuing value-submit sequence", DeviceId(), body_name, static_cast<int>(temperature)); });
@@ -265,8 +299,7 @@ namespace AqualinkAutomate::Devices
 		m_CommandQueue.push_back(select_field_command);
 		m_CommandQueue.push_back(IAQ_CMD_SUBMIT_VALUE);
 
-		m_AwaitingControlReady = true;
-		m_ControlDataValue = std::format("{}{}", IAQ_BUTTON_INDEX_POOL, temperature);
+		ArmControlValue(std::format("{}{}", IAQ_BUTTON_INDEX_POOL, temperature));
 
 		return Capabilities::ActuationResult::Accepted;
 	}
@@ -286,7 +319,7 @@ namespace AqualinkAutomate::Devices
 		// Delegate to the extracted spa-switch write state machine. The command channel's busy state
 		// (a draining sequence or an in-flight control-data handshake) gates a fresh goal, mirroring
 		// the writer's own one-goal-at-a-time rule.
-		return m_SpaSwitchWriter.Queue(switch_number, button_number, function, IsEmulationActive(), ChannelBusy(), DeviceId());
+		return m_SpaSwitchWriter.Queue(switch_number, button_number, function, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	std::vector<std::string> IAQDevice::AvailableFunctions() const
@@ -302,21 +335,21 @@ namespace AqualinkAutomate::Devices
 
 		// Delegate to the extracted controller-schedule write state machine. Busy = another writer or
 		// the command channel is occupied; the writer applies its own passive / feasibility gates.
-		return m_ScheduleWriter.QueueCreate(program, IsEmulated(), ChannelBusy(), DeviceId());
+		return m_ScheduleWriter.QueueCreate(program, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	Capabilities::ActuationResult IAQDevice::DeleteControllerProgram(const Scheduling::ControllerSchedule& program)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::DeleteControllerProgram", std::source_location::current());
 
-		return m_ScheduleWriter.QueueDelete(program, IsEmulated(), ChannelBusy(), DeviceId());
+		return m_ScheduleWriter.QueueDelete(program, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	Capabilities::ActuationResult IAQDevice::EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::EditControllerProgram", std::source_location::current());
 
-		return m_ScheduleWriter.QueueEdit(existing, desired, IsEmulated(), ChannelBusy(), DeviceId());
+		return m_ScheduleWriter.QueueEdit(existing, desired, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	void IAQDevice::ProcessControllerUpdates()
@@ -402,6 +435,11 @@ namespace AqualinkAutomate::Devices
 			m_ScheduleWriter.ProcessStep(m_PageModel, m_StatusPage, *this, DeviceId());
 		}
 
+		if (is_poll_message)
+		{
+			ExpireControlReadyWait();
+		}
+
 		// Commands can only be sent in response to IAQ_Poll messages.
 		if (is_poll_message && !m_CommandQueue.empty())
 		{
@@ -423,9 +461,44 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
+	void IAQDevice::ExpireControlReadyWait()
+	{
+		// Only time the wait once the sequence has been sent: until then the master has not been
+		// asked for anything.
+		if (!m_AwaitingControlReady || !m_CommandQueue.empty())
+		{
+			return;
+		}
+
+		if (++m_ControlReadyWaitPolls <= IAQ_CONTROL_READY_POLL_LIMIT)
+		{
+			return;
+		}
+
+		// The master never opened the handshake. Holding the value would leave the command channel
+		// busy for good, and would submit a stale value into whichever handshake opened next.
+		LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): No ControlReady within {} polls - discarding undelivered value '{}'", DeviceId(), IAQ_CONTROL_READY_POLL_LIMIT, m_ControlDataValue); });
+		m_AwaitingControlReady = false;
+		m_ControlDataValue.clear();
+	}
+
 	void IAQDevice::WatchdogTimeoutOccurred()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::WatchdogTimeoutOccurred", std::source_location::current());
+
+		// Drop everything still in flight: the master stopped polling this id, and a command must
+		// not take effect at some arbitrary later time when polling resumes.
+		m_AquaPureWriter.Cancel(*this, DeviceId());
+		m_SpaSwitchWriter.Cancel(*this, DeviceId());
+		m_ScheduleWriter.Cancel(*this, DeviceId());
+		if ((0x00 != m_PendingCommand) || IsBusy())
+		{
+			LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Master stopped polling - discarding undelivered command(s)", DeviceId()); });
+			m_PendingCommand = 0x00;
+			m_CommandQueue.clear();
+			m_AwaitingControlReady = false;
+			m_ControlDataValue.clear();
+		}
 
 		if (m_OpState == OperatingStates::NotPresent)
 		{

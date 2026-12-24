@@ -216,6 +216,14 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_SettleCount = IAQ_SCHEDULE_SETTLE_POLLS;
 	}
 
+	void ScheduleWriter::Cancel(ICommandSink& sink, const JandyDeviceType& device_id)
+	{
+		if (m_Pending.has_value())
+		{
+			FinishGoal(sink, device_id, false);
+		}
+	}
+
 	void ScheduleWriter::FinishGoal(ICommandSink& sink, const JandyDeviceType& device_id, bool ok)
 	{
 		const Goal& goal = m_Pending.value();

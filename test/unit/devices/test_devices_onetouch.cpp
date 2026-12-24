@@ -198,6 +198,35 @@ namespace
 	}
 }
 
+BOOST_AUTO_TEST_CASE(TestActuate_PollingStopped_RefusedAndGoalAbandoned)
+{
+	// Key presses only ride the ACK to a master poll. With no polling a goal would sit unserviced
+	// while the caller was told it had been accepted.
+	auto aux = MakeLabelledAux();
+
+	FaultableOneTouchDevice device(device_type, *this, true);
+	RenderRecognisedPage(device);
+	BOOST_REQUIRE(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
+	BOOST_REQUIRE(device.SetPoolSetpoint(84) == Capabilities::ActuationResult::Busy);
+
+	device.FireWatchdogTimeoutForTest();
+	BOOST_CHECK(device.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(!device.DescribeDiagnostics()["is_running"].get<bool>());
+
+	// Polling resumes: the abandoned goal does not hold the keypad. The device faulted because the
+	// silence came during start-up, so it must first see recognised pages again.
+	device.ResumePollingForTest();
+	BOOST_CHECK(device.DescribeDiagnostics()["is_running"].get<bool>());
+	for (int i = 0; i < 20 && !device.IsInNormalOperationForTest(); ++i)
+	{
+		RenderRecognisedPage(device);
+		device.DeliverStatusFrameForTest();
+	}
+	BOOST_REQUIRE(device.IsInNormalOperationForTest());
+	BOOST_CHECK(device.SetPoolSetpoint(84) == Capabilities::ActuationResult::Accepted);
+}
+
 BOOST_AUTO_TEST_CASE(TestActuate_FaultState_Refused)
 {
 	using namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes;

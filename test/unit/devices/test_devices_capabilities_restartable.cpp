@@ -104,6 +104,54 @@ BOOST_AUTO_TEST_CASE(Watchdog_StoppedDoesNotFire)
 	BOOST_CHECK_EQUAL(0, wd.TimeoutFiredCount());
 }
 
+BOOST_AUTO_TEST_CASE(Watchdog_KickAfterExpiry_RearmsAndCanFireAgain)
+{
+	// Regression: Kick() ignored an expired watchdog and nothing else restarted it, so one
+	// silence left IsRunning() false until the application was restarted.
+	TestRestartable wd(TIMEOUT);
+	wd.SetNow(T0);
+	wd.Start();
+
+	wd.SetNow(T0 + std::chrono::seconds{ 31 });
+	wd.CheckWatchdogNow();
+	BOOST_REQUIRE(!wd.IsRunning());
+	BOOST_REQUIRE_EQUAL(1, wd.TimeoutFiredCount());
+
+	// Traffic resumes: running again, with a full timeout measured from the resumption.
+	wd.SetNow(T0 + std::chrono::seconds{ 100 });
+	wd.Kick();
+	BOOST_CHECK(wd.IsRunning());
+
+	wd.SetNow(T0 + std::chrono::seconds{ 129 });
+	wd.CheckWatchdogNow();
+	BOOST_CHECK(wd.IsRunning());
+	BOOST_CHECK_EQUAL(1, wd.TimeoutFiredCount());
+
+	// A second silence is reported as well.
+	wd.SetNow(T0 + std::chrono::seconds{ 131 });
+	wd.CheckWatchdogNow();
+	BOOST_CHECK(!wd.IsRunning());
+	BOOST_CHECK_EQUAL(2, wd.TimeoutFiredCount());
+}
+
+BOOST_AUTO_TEST_CASE(Watchdog_KickAfterStop_StaysStopped)
+{
+	TestRestartable wd(TIMEOUT);
+	wd.SetNow(T0);
+
+	// Never started: activity alone does not arm it.
+	wd.Kick();
+	BOOST_CHECK(!wd.IsRunning());
+
+	// Deliberately stopped, including after an earlier expiry.
+	wd.Start();
+	wd.SetNow(T0 + std::chrono::seconds{ 31 });
+	wd.CheckWatchdogNow();
+	wd.Stop();
+	wd.Kick();
+	BOOST_CHECK(!wd.IsRunning());
+}
+
 BOOST_AUTO_TEST_CASE(Watchdog_PollAllSweepsLiveInstancesWithSharedClock)
 {
 	// PollAll() reads the real steady_clock once and shares it across every live instance.

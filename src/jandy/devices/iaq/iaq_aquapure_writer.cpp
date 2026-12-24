@@ -216,6 +216,15 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_SettleCount = IAQ_AQUAPURE_SETTLE_POLLS;
 	}
 
+	void AquaPureWriter::Cancel(ICommandSink& sink, const JandyDeviceType& device_id)
+	{
+		if (m_Pending.has_value())
+		{
+			const Goal goal = m_Pending.value();
+			FinishGoal(sink, false, goal, device_id);
+		}
+	}
+
 	void AquaPureWriter::FinishGoal(ICommandSink& sink, bool ok, const Goal& goal, const JandyDeviceType& device_id)
 	{
 		if (ok) { LogInfo(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): {} completed", device_id, goal.desc); }); }

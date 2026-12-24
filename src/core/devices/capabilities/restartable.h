@@ -30,7 +30,12 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 	protected:
 		void Start();
+
+		// Records activity. A watchdog that EXPIRED is re-armed: traffic after a silence means the
+		// device is back, so IsRunning() must recover and a second silence must fire again. A
+		// watchdog that was deliberately Stop()-ped (or never started) stays stopped.
 		void Kick();
+
 		void Stop();
 
 		std::chrono::seconds GetTimeout() const;
@@ -55,6 +60,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 	private:
 		const std::chrono::seconds m_TimeoutDuration;
 		bool m_IsRunning{ false };
+		bool m_HasExpired{ false };   // not running because the deadline elapsed (vs. never started / Stop()-ped)
 		std::chrono::steady_clock::time_point m_LastKick;
 
 		static std::vector<Restartable*> s_Instances;

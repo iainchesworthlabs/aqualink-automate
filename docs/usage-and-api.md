@@ -462,6 +462,8 @@ curl -X POST http://127.0.0.1:8080/api/equipment/setpoints \
 
 With no command dispatcher available the whole request returns `503` (`text/plain` "Command dispatcher not available"). If any accepted field's dispatch fails, the overall status follows the WORST per-field result -- `409` when a capable controller is still applying an earlier setpoint command (the body additionally carries a top-level `error`/`code: "setpoint_busy"`), `503` when no commandable controller exists, `500` otherwise -- while the per-field JSON still reports each field's individual `status`.
 
+An emulated Serial Adapter queues commands for different targets, so `pool` and `spa` in one request are both sent. An emulated AqualinkTouch takes one command at a time. When it is the only controller available, a request with both fields applies `pool` and reports `409` for `spa`; send `spa` again after a short wait.
+
 ### POST /api/equipment/chlorinator
 
 Set the chlorinator generating percentage and/or its boost mode.

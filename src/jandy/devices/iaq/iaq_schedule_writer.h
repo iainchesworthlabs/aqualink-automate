@@ -40,6 +40,9 @@ namespace AqualinkAutomate::Devices::IAQ
 		// Is a goal currently in flight?
 		bool HasPendingGoal() const { return m_Pending.has_value(); }
 
+		// Abandon the in-flight goal, if any (the master stopped polling this id).
+		void Cancel(ICommandSink& sink, const JandyDeviceType& device_id);
+
 		// Service the pending goal: inspect the current page + decoded rows and emit at most one
 		// command into `sink` this poll, page-gated on `page`. `status_page` supplies the time
 		// picker's AM/PM line (the meridiem the writer matches before submitting a time).

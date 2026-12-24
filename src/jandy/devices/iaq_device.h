@@ -62,6 +62,10 @@ namespace AqualinkAutomate::Devices
 		inline static const uint8_t IAQ_MESSAGE_TABLE_LINES = 18;
 		inline static const std::chrono::seconds IAQ_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 
+		// Polls to wait for IAQ_ControlReady after the value-submit command. The master normally
+		// raises it straight away; this only has to outlast a slow page render.
+		inline static constexpr uint32_t IAQ_CONTROL_READY_POLL_LIMIT{ 40 };
+
 		// PageStart id of the controller's Schedule list ("Schedule Group A/B"): its
 		// TableMessage (0x26) rows are the controller's internal program entries. RE'd
 		// from a live capture (docs/iaq_schedule_protocol.md); the row parser rejects
@@ -242,6 +246,12 @@ namespace AqualinkAutomate::Devices
 		// armed on top of one, or the two would interleave on the shared panel UI.
 		bool ChannelBusy() const;
 
+		// May a command be accepted: is this panel allowed to transmit AND is the master polling it?
+		bool CanTransmit() const;
+
+		// Per poll: give up on a control-data handshake the master never opens.
+		void ExpireControlReadyWait();
+
 		// The decoded live-page UI state: current page id, title, on-screen PageButton table, and
 		// the schedule / device-picker / spa-switch-picker row accumulators. Written by the IAQ
 		// message slots and read by the actuators + the write state machines. Extracted from this
@@ -280,7 +290,7 @@ namespace AqualinkAutomate::Devices
 		// primes the control-data handshake (value + awaiting flag); IsBusy reports the command channel
 		// occupied so a new write goal is not armed on top of a draining sequence.
 		void IssueCommand(uint8_t command) override { m_PendingCommand = command; }
-		void ArmControlValue(std::string value) override { m_ControlDataValue = std::move(value); m_AwaitingControlReady = true; }
+		void ArmControlValue(std::string value) override { m_ControlDataValue = std::move(value); m_AwaitingControlReady = true; m_ControlReadyWaitPolls = 0; }
 		bool IsBusy() const override { return !m_CommandQueue.empty() || m_AwaitingControlReady; }
 
 	private:
@@ -290,6 +300,7 @@ namespace AqualinkAutomate::Devices
 		uint8_t m_PendingCommand{ 0x00 };
 		std::deque<uint8_t> m_CommandQueue;
 		bool m_AwaitingControlReady{ false };
+		uint32_t m_ControlReadyWaitPolls{ 0 };   // polls since the value-submit sequence was sent
 		std::string m_ControlDataValue;
 
 		// Start-up page-survey state (extracted; SonarCloud S1820). EnablePageSurvey arms it;

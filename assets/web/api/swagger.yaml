@@ -2143,7 +2143,8 @@ paths:
             A capable controller exists but is still applying an earlier setpoint command
             (e.g. an overlapping request landed mid menu-walk); retry shortly. The body
             additionally carries a top-level `error`/`code: "setpoint_busy"` alongside the
-            usual per-field envelope.
+            usual per-field envelope. Check each field: when only one command can be in
+            flight, `pool` can succeed while `spa` is busy. Retry only the field that failed.
           content:
             application/json:
               schema:

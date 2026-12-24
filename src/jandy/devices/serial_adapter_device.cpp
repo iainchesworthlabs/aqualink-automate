@@ -232,10 +232,9 @@ namespace AqualinkAutomate::Devices
 		// to THIS poll. ProcessControllerUpdates() (CMD_STATUS path) only drains the
 		// queue on a fresh status message, so the setSP would otherwise miss the
 		// DEV_READY window and be sent out of context on the next CMD_STATUS, where the
-		// controller ignores it. Draining the queue here is safe because the controller
-		// sends DEV_READY only as the second half of this handshake -- never as routine
-		// traffic -- so no single-step command can be drained prematurely.
-		if (!m_PendingCommands.empty())
+		// controller ignores it. Only a setSP step may answer here: any other queued command
+		// would be read by the controller as the setpoint value.
+		if (!m_PendingCommands.empty() && m_PendingCommands.front().is_setpoint_value)
 		{
 			const PendingCommand pending = m_PendingCommands.front();
 			m_PendingCommands.pop_front();
@@ -265,13 +264,25 @@ namespace AqualinkAutomate::Devices
 			return;
 		}
 
-		// Single-command semantics: a freshly issued command supersedes any earlier
-		// still-pending command (last-write-wins), so we clear before queuing. The
-		// multi-step write path appends its follow-up step inline (see
-		// QueueSetpointWrite_TwoStep) to avoid clobbering the first step.
+		// The setDev family is {state, devID}; every other frame leads with the code it addresses.
+		const bool is_set_device = (ack_type == magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::SetOn))
+			|| (ack_type == magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::SetOff));
+
 		LogDebug(Channel::Devices, std::format("SerialAdapterDevice: Queuing command (ack_type=0x{:02x}, ack_data_value=0x{:02x})", ack_type, ack_data_value));
-		m_PendingCommands.clear();
-		m_PendingCommands.emplace_back(PendingCommand{ ack_type, ack_data_value });
+		EnqueuePending(PendingCommand{ ack_type, ack_data_value, is_set_device ? ack_data_value : ack_type, false });
+	}
+
+	void SerialAdapterDevice::EnqueuePending(const PendingCommand& command)
+	{
+		// Last-write-wins PER TARGET: a newer command replaces a still-queued one for the same
+		// device or setpoint (on-then-off must not replay both), but never one for a different
+		// target, whose caller has already been told it was accepted.
+		if (const auto superseded = std::erase_if(m_PendingCommands, [&command](const PendingCommand& queued) { return queued.target == command.target; }); 0 != superseded)
+		{
+			LogInfo(Channel::Devices, std::format("SerialAdapterDevice: A newer command replaced a queued command for target 0x{:02x}", command.target));
+		}
+
+		m_PendingCommands.push_back(command);
 	}
 
 	void SerialAdapterDevice::QueuePumpCommand(Messages::SerialAdapter_SystemPumpCommands pump, Messages::SerialAdapter_CommandTypes action)
@@ -333,17 +344,17 @@ namespace AqualinkAutomate::Devices
 		return action;
 	}
 
-	Capabilities::ActuationResult SerialAdapterDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction requested_action)
+	bool SerialAdapterDevice::CanTransmit(std::string_view what) const
 	{
 		// Honest actuation: only an actively-emulating adapter (emulated AND not
 		// presence-suppressed) can put command bytes on the wire. A real or suppressed
 		// adapter would have its ACK silently dropped downstream (see emulated.h
-		// Signal_AckMessage_Impl), so report NotSupported and let the dispatcher fall
-		// back to another controller rather than swallowing the command.
+		// Signal_AckMessage_Impl), so the caller must report NotSupported and let the
+		// dispatcher fall back to another controller rather than swallowing the command.
 		if (!IsEmulationActive())
 		{
-			LogWarning(Channel::Devices, "SerialAdapterDevice: Not actively emulating - cannot actuate equipment");
-			return Capabilities::ActuationResult::NotSupported;
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): Not actively emulating - cannot {}", DeviceId(), what));
+			return false;
 		}
 
 		// Deliverability gate: an emulated adapter can only put command bytes on the wire when
@@ -351,12 +362,20 @@ namespace AqualinkAutomate::Devices
 		// drives ProcessControllerUpdates, which is what drains the pending-command queue. Once no
 		// poll has arrived within the watchdog window IsRunning() is false (the RS Serial Adapter
 		// is an optional add-on many systems never poll), so a queued command would sit forever,
-		// never transmitted, while the caller is told it succeeded. Report NotSupported so the
-		// CommandDispatcher falls back to a controller the master IS polling (e.g. an emulated
-		// OneTouch), instead of this adapter silently swallowing the command.
+		// never transmitted, while the caller is told it succeeded.
 		if (!IsRunning())
 		{
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): master is not polling this adapter's address - cannot actuate; deferring to another controller", DeviceId()));
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): master is not polling this adapter's address - cannot {}; deferring to another controller", DeviceId(), what));
+			return false;
+		}
+
+		return true;
+	}
+
+	Capabilities::ActuationResult SerialAdapterDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction requested_action)
+	{
+		if (!CanTransmit("actuate equipment"))
+		{
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
@@ -434,11 +453,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::SetPoolSetpoint(uint8_t temperature)
 	{
-		// Only an actively-emulating adapter can transmit; otherwise the queued command
-		// is silently dropped. Report NotSupported so the dispatcher can fall back.
-		if (!IsEmulationActive())
+		if (!CanTransmit("set pool setpoint"))
 		{
-			LogWarning(Channel::Devices, "SerialAdapterDevice: Not actively emulating - cannot set pool setpoint");
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
@@ -452,11 +468,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::SetSpaSetpoint(uint8_t temperature)
 	{
-		// Only an actively-emulating adapter can transmit; otherwise the queued command
-		// is silently dropped. Report NotSupported so the dispatcher can fall back.
-		if (!IsEmulationActive())
+		if (!CanTransmit("set spa setpoint"))
 		{
-			LogWarning(Channel::Devices, "SerialAdapterDevice: Not actively emulating - cannot set spa setpoint");
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
@@ -468,11 +481,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::SetCirculationMode(Kernel::CirculationModes mode)
 	{
-		// Only an actively-emulating adapter can transmit; otherwise the queued command
-		// is silently dropped. Report NotSupported so the dispatcher can fall back.
-		if (!IsEmulationActive())
+		if (!CanTransmit("set circulation mode"))
 		{
-			LogWarning(Channel::Devices, "SerialAdapterDevice: Not actively emulating - cannot set circulation mode");
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
@@ -530,11 +540,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable)
 	{
-		// Only an actively-emulating adapter can transmit; otherwise the queued command is silently
-		// dropped. Report NotSupported so the dispatcher can fall back.
-		if (!IsEmulationActive())
+		if (!CanTransmit("set heater mode"))
 		{
-			LogWarning(Channel::Devices, "SerialAdapterDevice: Not actively emulating - cannot set heater mode");
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
@@ -579,22 +586,28 @@ namespace AqualinkAutomate::Devices
 		// CMD_STATUS poll instead (the original behaviour) is ignored by the controller.
 		LogNotify(Channel::Devices, std::format("SerialAdapterDevice: Queuing two-step setpoint write ({}, temperature={}) -- readySP then setSP", magic_enum::enum_name(setpoint), temperature));
 
-		// Supersede any earlier pending command, then append both steps in order so the
-		// readySP drains on the CMD_STATUS poll and the setSP on the DEV_READY poll. The
-		// second step is APPENDED inline (a second QueueCommand must NOT be used -- it would
-		// clear the first step).
-		QueueCommand(magic_enum::enum_integer(setpoint), magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::ReadySetpoint));
-
 		if (IsEmulated() && IsEmulationSuppressed())
 		{
 			// Presence gating: a real adapter owns this address; stay passive.
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring enqueued command (ack_type=0x{:02x}, ack_data_value=0x{:02x}) -- emulation is suppressed (a real adapter is present).", 0x00, temperature));
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring setpoint write ({}, temperature={}) -- emulation is suppressed (a real adapter is present).", magic_enum::enum_name(setpoint), temperature));
 			return;
 		}
 
-		// Append (FIFO) the setSP step without discarding the readySP queued just above.
-		LogDebug(Channel::Devices, std::format("SerialAdapterDevice: Enqueuing command (ack_type=0x{:02x}, ack_data_value=0x{:02x})", 0x00, temperature));
-		m_PendingCommands.emplace_back(PendingCommand{ 0x00, temperature });
+		const uint8_t target{ static_cast<uint8_t>(magic_enum::enum_integer(setpoint)) };
+
+		// The readySP for this setpoint is already on the wire and the controller is about to ask
+		// for the value: only the value still changes, so answer that request with the new one.
+		if (!m_PendingCommands.empty() && m_PendingCommands.front().is_setpoint_value && (m_PendingCommands.front().target == target))
+		{
+			m_PendingCommands.front().ack_data_value = temperature;
+			return;
+		}
+
+		// readySP drains on the CMD_STATUS poll and setSP on the DEV_READY poll that follows it.
+		// The second step is APPENDED directly: EnqueuePending() would treat it as a newer command
+		// for the same target and discard the first.
+		EnqueuePending(PendingCommand{ target, magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::ReadySetpoint), target, false });
+		m_PendingCommands.push_back(PendingCommand{ 0x00, temperature, target, true });
 	}
 
 	void SerialAdapterDevice::QueueAuxToggleWrite(Auxillaries::JandyAuxillaryIds aux_id, bool turn_on)
@@ -634,8 +647,13 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::WatchdogTimeoutOccurred()
 	{
-		// Intentionally empty: the Serial Adapter is an emulated controller that owns the bus
-		// conversation, so a watchdog timeout requires no device-side state change here.
+		// Drop anything still queued: the master stopped polling this address, and a command must
+		// not take effect at some arbitrary later time when polling resumes.
+		if (!m_PendingCommands.empty())
+		{
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): master stopped polling this adapter's address - discarding {} undelivered command frame(s)", DeviceId(), m_PendingCommands.size()));
+			m_PendingCommands.clear();
+		}
 	}
 
 	nlohmann::json SerialAdapterDevice::DescribeDiagnostics() const
