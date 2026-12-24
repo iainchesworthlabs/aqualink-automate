@@ -19,7 +19,7 @@ BOOST_AUTO_TEST_CASE(Status_RoundTripsThroughItsWireName)
 		BOOST_CHECK(status == *parsed);
 	}
 
-	BOOST_CHECK(!RunStatusFromString("applied").has_value());
+	BOOST_CHECK(!RunStatusFromString("finished").has_value());
 }
 
 BOOST_AUTO_TEST_CASE(Json_RoundTrips_AndOmitsAnEmptyReason)

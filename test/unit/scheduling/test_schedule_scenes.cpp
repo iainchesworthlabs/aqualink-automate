@@ -18,6 +18,7 @@
 #include "auth/entitlement.h"
 #include "auth/subject.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/temperature.h"
 #include "options/options_scheduling_options.h"
@@ -44,11 +45,17 @@ namespace
 		std::vector<std::string> sent;
 		std::map<std::string, CommandResult> replies;
 
+		// When set, accepted commands are tracked, as the real dispatcher does.
+		std::shared_ptr<Kernel::CommandTracker> tracker;
+		std::vector<std::string> ids;
+
 		CommandResult Record(std::string command)
 		{
 			sent.push_back(command);
 			const auto reply = replies.find(command);
-			return (reply == replies.end()) ? CommandResult::Success : reply->second;
+			const auto result = (reply == replies.end()) ? CommandResult::Success : reply->second;
+			if (tracker && (CommandResult::Success == result)) { ids.push_back(tracker->Track({ .description = command })); }
+			return result;
 		}
 
 		CommandResult ToggleByUuid(const boost::uuids::uuid&) override { return Record("toggle"); }
@@ -301,6 +308,122 @@ BOOST_AUTO_TEST_CASE(Promotion_RefusesScenes)
 	BOOST_CHECK(!BuildPromotionCandidate(on, off, error).has_value());
 	on.further_actions.clear();
 	BOOST_CHECK(BuildPromotionCandidate(on, off, error).has_value());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// The result of a run after its commands were accepted.
+//=============================================================================
+
+struct OutcomeFixture : SceneFixture
+{
+	OutcomeFixture()
+	{
+		this->Register(tracker);
+		mock->tracker = tracker;
+		service = std::make_unique<SchedulerService>(io, *this, settings);
+		service->SetClock([this] { return now; });
+	}
+
+	RunResult Result(const Schedule& schedule) const
+	{
+		const auto result = service->LastResult(schedule.uuid);
+		BOOST_REQUIRE(result.has_value());
+		return *result;
+	}
+
+	// A command without evidence ends as Unconfirmed as soon as it is sent.
+	void EndUnconfirmed(std::size_t index) { tracker->NotifySent(mock->ids.at(index)); }
+	void EndFailed(std::size_t index) { tracker->NotifyAbandoned(mock->ids.at(index), "why"); }
+
+	std::shared_ptr<Kernel::CommandTracker> tracker{ std::make_shared<Kernel::CommandTracker>() };
+};
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_ScheduleOutcomes, OutcomeFixture)
+
+BOOST_AUTO_TEST_CASE(Accepted_BecomesTheReportedResult_AndIsSaved)
+{
+	const auto schedule = service->Create(DueNow({ SPA_TO_38 }));
+	service->Tick();
+	BOOST_CHECK(RunStatus::Accepted == Result(schedule).status);
+
+	EndUnconfirmed(0);
+	BOOST_CHECK(RunStatus::Unconfirmed == Result(schedule).status);
+	BOOST_CHECK_EQUAL(0u, Result(schedule).action);
+	BOOST_CHECK_EQUAL(1u, mock->sent.size());   // a result never causes a retry
+
+	SchedulerService reloaded(io, *this, settings);
+	reloaded.Start();
+	const auto saved = reloaded.LastResult(schedule.uuid);
+	BOOST_REQUIRE(saved.has_value());
+	BOOST_CHECK(RunStatus::Unconfirmed == saved->status);
+}
+
+BOOST_AUTO_TEST_CASE(Applied_WhenThePanelReportsTheState)
+{
+	struct ConfirmingDispatcher : RecordingDispatcher
+	{
+		CommandResult SetSpaSetpoint(std::uint8_t) override
+		{
+			ids.push_back(tracker->Track({ .description = "spa", .evidence = [](auto) { return true; } }));
+			return CommandResult::Success;
+		}
+	};
+	const auto confirming = std::make_shared<ConfirmingDispatcher>();
+	confirming->tracker = tracker;
+	this->Register<Interfaces::ICommandDispatcher>(confirming);
+
+	SchedulerService other(io, *this, settings);
+	other.SetClock([this] { return now; });
+	const auto tracked = other.Create(DueNow({ SPA_TO_38 }));
+	other.Tick();
+	tracker->Poll();
+	BOOST_REQUIRE(other.LastResult(tracked.uuid).has_value());
+	BOOST_CHECK(RunStatus::Applied == other.LastResult(tracked.uuid)->status);
+}
+
+BOOST_AUTO_TEST_CASE(Scene_WaitsForEveryAction_AndReportsTheWorst)
+{
+	const auto schedule = service->Create(DueNow({ SPA_MODE, SPA_TO_38, SPA_HEATER_ON }));
+	service->Tick();
+	BOOST_REQUIRE_EQUAL(3u, mock->ids.size());
+
+	EndUnconfirmed(0);
+	EndFailed(2);
+	BOOST_CHECK(RunStatus::Accepted == Result(schedule).status);
+
+	EndUnconfirmed(1);
+	BOOST_CHECK(RunStatus::Failed == Result(schedule).status);
+	BOOST_CHECK_EQUAL("not_sent", Result(schedule).reason);
+	BOOST_CHECK_EQUAL(3u, Result(schedule).action);
+}
+
+BOOST_AUTO_TEST_CASE(Scene_ActionSentOnARetry_IsIncluded)
+{
+	mock->replies["Spa heater true"] = CommandResult::Busy;
+	const auto schedule = service->Create(DueNow({ SPA_MODE, SPA_HEATER_ON }));
+	service->Tick();
+	BOOST_CHECK(RunStatus::Retrying == Result(schedule).status);
+
+	EndFailed(0);
+	BOOST_CHECK(RunStatus::Retrying == Result(schedule).status);
+
+	mock->replies.clear();
+	Retry();
+	EndUnconfirmed(1);
+	BOOST_CHECK(RunStatus::Failed == Result(schedule).status);
+	BOOST_CHECK_EQUAL(1u, Result(schedule).action);
+}
+
+BOOST_AUTO_TEST_CASE(EditedSchedule_IgnoresTheResultOfItsOldRun)
+{
+	const auto schedule = service->Create(DueNow({ SPA_TO_38 }));
+	service->Tick();
+	BOOST_REQUIRE(service->Replace(schedule.uuid, DueNow({ SPA_MODE })));
+
+	EndFailed(0);
+	BOOST_CHECK(RunStatus::Accepted == Result(schedule).status);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

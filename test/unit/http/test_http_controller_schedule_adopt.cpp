@@ -19,6 +19,7 @@
 #include "http/server/server_types.h"
 #include "http/webroute_controller_schedule_adopt.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "options/options_scheduling_options.h"
 #include "scheduling/controller_schedule.h"
 #include "scheduling/schedule.h"
@@ -62,6 +63,7 @@ namespace
 		boost::asio::io_context io;
 		std::shared_ptr<Scheduling::SchedulerService> service;
 		std::shared_ptr<StubDispatcher> dispatcher{ std::make_shared<StubDispatcher>() };
+		std::shared_ptr<Kernel::CommandTracker> tracker{ std::make_shared<Kernel::CommandTracker>() };
 		std::shared_ptr<Scheduling::ControllerScheduleStore> store{ std::make_shared<Scheduling::ControllerScheduleStore>() };
 
 		Fixture()
@@ -88,7 +90,7 @@ namespace
 
 		HTTP::Response Adopt(const std::string& id)
 		{
-			HTTP::WebRoute_ControllerScheduleAdopt route(store, service, dispatcher);
+			HTTP::WebRoute_ControllerScheduleAdopt route(store, service, dispatcher, nullptr, tracker);
 
 			HTTP::Request req;
 			req.version(11);
@@ -122,6 +124,13 @@ namespace
 }
 
 BOOST_FIXTURE_TEST_SUITE(TestSuite_HttpRoutes_ControllerScheduleAdopt, Fixture)
+
+BOOST_AUTO_TEST_CASE(Adopt_ReturnsTheIdOfTheDeleteCommand)
+{
+	ControllerLists(9, 17);
+	const auto id = tracker->Track({ .description = "delete" });   // the real dispatcher does this
+	BOOST_CHECK_EQUAL(id, nlohmann::json::parse(Adopt("iaq-A-1").body()).value("command_id", ""));
+}
 
 BOOST_AUTO_TEST_CASE(Adopt_CreatesTheAppPairThenDeletesTheProgram)
 {

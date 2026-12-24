@@ -93,7 +93,8 @@ namespace AqualinkAutomate::HTTP
 	class WebRoute_ControllerSchedulesRefresh : public Interfaces::IWebRoute<CONTROLLER_SCHEDULES_REFRESH_ROUTE_URL>
 	{
 	public:
-		explicit WebRoute_ControllerSchedulesRefresh(std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {});
+		explicit WebRoute_ControllerSchedulesRefresh(std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {},
+			std::shared_ptr<Kernel::CommandTracker> command_tracker = {});
 		~WebRoute_ControllerSchedulesRefresh() override = default;
 
 		HTTP::Response OnRequest(const HTTP::Request& req) final;
@@ -105,6 +106,7 @@ namespace AqualinkAutomate::HTTP
 
 	private:
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
 	};
 
 }

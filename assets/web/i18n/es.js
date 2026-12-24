@@ -572,6 +572,8 @@
         'sched.result_missed': 'perdida, la aplicación no estaba en ejecución',
         'sched.last_run': 'Última ejecución {time}: {result}',
         'sched.result_accepted': 'aceptada por el controlador',
+        'sched.result_applied': 'aplicada',
+        'sched.result_unconfirmed': 'enviada, pero sin confirmar por el panel',
         'sched.result_retrying': 'controlador ocupado, reintentando',
         'sched.result_busy': 'no enviada, el controlador siguió ocupado',
         'sched.result_suppressed': 'omitida, el controlador estaba en modo de servicio o de pausa',

@@ -571,6 +571,8 @@
         'sched.result_missed': 'アプリが動作していなかったため実行されませんでした',
         'sched.last_run': '前回の実行 {time}: {result}',
         'sched.result_accepted': 'コントローラーが受け付けました',
+        'sched.result_applied': '適用されました',
+        'sched.result_unconfirmed': '送信しましたが、パネルで確認できませんでした',
         'sched.result_retrying': 'コントローラーがビジーのため再試行中',
         'sched.result_busy': 'コントローラーがビジーのままで送信できませんでした',
         'sched.result_suppressed': 'コントローラーがサービスモードまたはタイムアウトモードのためスキップしました',

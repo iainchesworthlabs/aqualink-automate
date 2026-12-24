@@ -2102,7 +2102,7 @@ paths:
           description: Read queued
           content:
             application/json:
-              example: { status: "queued" }
+              example: { status: "queued", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
         '409': { description: The panel is still working on an earlier request; retry shortly }
         '503': { description: No connected panel can read the programs }
         '401':
@@ -2220,6 +2220,7 @@ paths:
             application/json:
               example:
                 status: "queued"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
                 schedules:
                   - { uuid: "4b0c1d2e", name: "Filter Pump", enabled: true, days_of_week: 127, time_local: "09:00", action: { type: "button_on", target: "Filter Pump" } }
                   - { uuid: "9d1e3f4a", name: "Filter Pump", enabled: true, days_of_week: 127, time_local: "17:00", action: { type: "button_off", target: "Filter Pump" } }
@@ -3971,7 +3972,9 @@ components:
       readOnly: true
       description: >
         Outcome of a schedule's latest run. `accepted` means a controller
-        accepted the command, not that the equipment changed state. While every
+        accepted the command and the result is not known yet; `applied` or
+        `unconfirmed` then says whether the panel reported the requested state,
+        and `failed` with the reason `not_sent` that the command was not sent. While every
         capable controller is busy the status is `retrying`; after 5 minutes it
         becomes `busy`. `suppressed` means the panel was in service or time-out
         mode. `superseded` means a later schedule commanded the same equipment
@@ -3982,43 +3985,19 @@ components:
       properties:
         status:
           type: string
-          enum: [accepted, retrying, busy, suppressed, superseded, missed, skipped, failed]
+          enum: [accepted, applied, unconfirmed, retrying, busy, suppressed, superseded, missed, skipped, failed]
         at:
           type: integer
           format: int64
           description: Unix seconds (UTC) at which the status was set
         reason:
           type: string
-          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value, condition_not_met, reading_unavailable]
+          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value, not_sent, condition_not_met, reading_unavailable]
           description: Present only when `status` is `failed` or `skipped`
         action:
           type: integer
           minimum: 1
-          description: For a scene that has not completed, the position of the action the status is about
-    SignInProvider:
-      type: object
-      required: [enabled, options, groups]
-      properties:
-        enabled: { type: boolean }
-        options:
-          type: array
-          description: Startup options that have a value, by long name.
-          items:
-            type: object
-            properties:
-              name: { type: string, example: oidc-issuer }
-              value: { type: string }
-        groups:
-          type: array
-          items:
-            type: object
-            properties:
-              provider_group: { type: string }
-              app_group: { type: string }
-              exists:
-                type: boolean
-                description: False when the app group has not been created, so the mapping grants nothing.
-
+          description: For a scene, the position of the action the status is about; absent when it is about the whole scene
     ApiError:
       type: object
       description: >

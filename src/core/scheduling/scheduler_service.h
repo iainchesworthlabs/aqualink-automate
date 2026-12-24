@@ -12,6 +12,7 @@
 
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/steady_timer.hpp>
+#include <boost/signals2.hpp>
 
 #include <nlohmann/json.hpp>
 
@@ -19,7 +20,7 @@
 #include "scheduling/run_result.h"
 #include "scheduling/schedule.h"
 
-namespace AqualinkAutomate::Kernel { class DataHub; class HubLocator; class PreferencesHub; }
+namespace AqualinkAutomate::Kernel { class CommandTracker; class DataHub; class HubLocator; class PreferencesHub; }
 
 namespace AqualinkAutomate::Scheduling
 {
@@ -50,8 +51,11 @@ namespace AqualinkAutomate::Scheduling
 	// reading that is missing or stale counts as not met.
 	//
 	// A scene sends its actions in order.  Each one waits until the controller has taken
-	// the one before, and the scene stops at the first that is refused.  "Taken" does not
-	// mean that the equipment has changed state.
+	// the one before, and the scene stops at the first that is refused.
+	//
+	// "Taken" does not mean that the equipment has changed state.  The command tracker
+	// reports that later, and the result of the run is then updated.  A result never
+	// causes a retry: a repeated toggle would undo the first.
 	//
 	// When every capable controller is busy the command is retried until
 	// BUSY_RETRY_WINDOW has elapsed.  A retry is dropped if the schedule is edited,
@@ -135,10 +139,12 @@ namespace AqualinkAutomate::Scheduling
 		{
 			std::chrono::system_clock::time_point deadline;   // stop retrying after this
 			std::size_t next_action{ 0 };                     // the action the controllers were too busy for
+			std::vector<std::string> command_ids{};           // the actions taken so far, in order
 		};
 
 		void Attempt(const Schedule& schedule, PendingRun run);
 		Interfaces::ICommandDispatcher::CommandResult Dispatch(const Action& action) const;
+		void SettleRun(const std::string& uuid);
 		void Record(const Schedule& schedule, RunStatus status, std::string reason = {}, std::size_t action_index = 0);
 
 	private:
@@ -146,10 +152,12 @@ namespace AqualinkAutomate::Scheduling
 		std::shared_ptr<Kernel::DataHub> m_DataHub;
 		std::shared_ptr<Kernel::PreferencesHub> m_PreferencesHub;
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
 
 		std::vector<Schedule> m_Schedules;
 		std::map<std::string, std::int64_t, std::less<>> m_LastFiredMinute;  // uuid -> minute key
 		std::map<std::string, PendingRun, std::less<>> m_BusyRetries;        // uuid -> what is left to do
+		std::map<std::string, std::vector<std::string>, std::less<>> m_AcceptedRuns;  // uuid -> command ids whose results are awaited
 		std::map<std::string, RunResult, std::less<>> m_LastResults;         // uuid -> latest outcome
 		std::vector<nlohmann::json> m_UnreadableEntries;                     // preserved verbatim across saves
 
@@ -164,6 +172,7 @@ namespace AqualinkAutomate::Scheduling
 		ClockFn m_Clock;
 		bool m_Running{ false };
 		boost::asio::steady_timer m_Timer;
+		boost::signals2::scoped_connection m_CommandFinishedConnection;
 	};
 
 }

@@ -571,6 +571,8 @@
         'sched.result_missed': 'הוחמצה, היישום לא פעל',
         'sched.last_run': 'הפעלה אחרונה {time}: {result}',
         'sched.result_accepted': 'התקבלה על ידי הבקר',
+        'sched.result_applied': 'הוחלה',
+        'sched.result_unconfirmed': 'נשלחה, אך לא אושרה על ידי הלוח',
         'sched.result_retrying': 'הבקר עסוק, מתבצע ניסיון נוסף',
         'sched.result_busy': 'לא נשלחה, הבקר נשאר עסוק',
         'sched.result_suppressed': 'דולגה, הבקר היה במצב שירות או פסק זמן',
