@@ -35,9 +35,7 @@ namespace AqualinkAutomate::Utility
 		using EdgeType = boost::graph_traits<GraphType>::edge_descriptor;
 
 	public:
-		ScreenDataPageGraph()
-		{
-		}
+		ScreenDataPageGraph() = default;
 
 		ScreenDataPageGraph(std::initializer_list<ScreenDataPageGraphImpl::Vertex> vertices, std::initializer_list<std::tuple<ScreenDataPageGraphImpl::VertexId, ScreenDataPageGraphImpl::VertexId, ScreenDataPageGraphImpl::Edge>> edges)
 		{

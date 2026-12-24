@@ -131,7 +131,7 @@ namespace AqualinkAutomate::Devices
 		LogDebug(Channel::Devices, "PDA device received a PDAMessage_ShiftLines signal.");
 
 		auto direction = (0 > msg.LineShift()) ? Utility::ScreenDataPage::ShiftDirections::Up : Utility::ScreenDataPage::ShiftDirections::Down;
-		auto lines_to_shift = std::abs(msg.LineShift());
+		auto lines_to_shift = static_cast<uint8_t>(std::abs(msg.LineShift()));
 
 		ScreenMode(Capabilities::ScreenModes::Updating);
 		ProcessScreenEvent(Utility::ScreenDataPageUpdaterImpl::evShift(direction, msg.FirstLineId(), msg.LastLineId(), lines_to_shift));

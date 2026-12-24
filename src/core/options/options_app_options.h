@@ -21,9 +21,7 @@ namespace AqualinkAutomate::Options::App
 			return AREA_NAME;
 		}
 
-		tagAppSettings()
-		{
-		}
+		tagAppSettings() = default;
 
 		std::string config_file;
 	}

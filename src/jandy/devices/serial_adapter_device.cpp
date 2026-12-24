@@ -138,7 +138,7 @@ namespace AqualinkAutomate::Devices
 						{
 							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_jai), magic_enum::enum_integer(sa_jai) + SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET));
 							ack_type = 0x00;
-							ack_data_value = magic_enum::enum_integer(sa_jai) + SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET;
+							ack_data_value = static_cast<uint8_t>(magic_enum::enum_integer(sa_jai) + SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET);
 						},
 						[]([[maybe_unused]] SerialAdapter_UnknownCommands sa_uc)
 						{
@@ -291,7 +291,7 @@ namespace AqualinkAutomate::Devices
 		// QueueAuxToggleWrite() which emits AqualinkD's {state, devID} setDev frame. Retained only
 		// for the lower-level queue/sequencing unit tests; do not use for new actuation paths.
 		LogDebug(Channel::Devices, std::format("SerialAdapterDevice: Queuing aux command ({}, action=0x{:02x})", magic_enum::enum_name(aux_id), magic_enum::enum_integer(action)));
-		QueueCommand(magic_enum::enum_integer(aux_id) + Messages::SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET, magic_enum::enum_integer(action));
+		QueueCommand(static_cast<uint8_t>(magic_enum::enum_integer(aux_id) + Messages::SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET), magic_enum::enum_integer(action));
 	}
 
 	void SerialAdapterDevice::QueueSetpointCommand(Messages::SerialAdapter_SystemTemperatureCommands setpoint, uint8_t temperature)

@@ -176,7 +176,7 @@ namespace AqualinkAutomate::Messages
 				[&message_bytes](Auxillaries::JandyAuxillaryIds sa_jai)
 				{
 					message_bytes[4] = 0x00;
-					message_bytes[5] = magic_enum::enum_integer(sa_jai) + SERIALADAPTER_AUX_ID_OFFSET;
+					message_bytes[5] = static_cast<uint8_t>(magic_enum::enum_integer(sa_jai) + SERIALADAPTER_AUX_ID_OFFSET);
 				},
 				[&message_bytes](SerialAdapter_UnknownCommands sa_uc)
 				{
@@ -205,8 +205,6 @@ namespace AqualinkAutomate::Messages
 
 		auto HandleResponseAboutDevice = [](const auto& message_bytes) -> SerialAdapter_StatusTypes
 		{
-			SerialAdapter_StatusTypes return_status_type;
-
 			if (auto status_type = magic_enum::enum_cast<SerialAdapter_SystemPumpCommands>(static_cast<uint8_t>(message_bytes[Index_DeviceId])); status_type.has_value())
 			{
 				LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: StatusType -> SerialAdapter_SystemPumpCommands: {}", magic_enum::enum_name(status_type.value())));
@@ -270,7 +268,7 @@ namespace AqualinkAutomate::Messages
 				{
 					LogWarning(Channel::Messages, "SerialAdapterMessage_DevStatus: Invalid Status Type");
 				},
-				[this, &message_bytes](SerialAdapter_ConfigControlCommands)
+				[](SerialAdapter_ConfigControlCommands)
 				{
 					// Intentionally empty: config-control command responses carry no decodable payload here.
 				},
@@ -478,7 +476,7 @@ namespace AqualinkAutomate::Messages
 
 					LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: {} Status -> {}", magic_enum::enum_name(sa_jai), magic_enum::enum_name(status)));
 				},
-				[this, &message_bytes](SerialAdapter_UnknownCommands)
+				[&message_bytes](SerialAdapter_UnknownCommands)
 				{
 					LogDebug(Channel::Messages, "SerialAdapterMessage_DevStatus: Unknown, error, and/or unhandled status type");
 					LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: Unknown/Error -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));

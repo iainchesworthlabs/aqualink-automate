@@ -67,7 +67,7 @@ namespace AqualinkAutomate::Devices
 			// PumpTypeTrait, so FilterPumps() cannot see it. Adopt it BEFORE concluding there is
 			// none: otherwise the replacement built below is rejected by the device graph as a
 			// duplicate (same type + label) and the status is silently never written.
-			if (0 == m_DataHub->FilterPumps().size() && 0 == m_DataHub->AdoptUntypedFilterPumps())
+			if (m_DataHub->FilterPumps().empty() && 0 == m_DataHub->AdoptUntypedFilterPumps())
 			{
 				// No primary filter pump...add it
 				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
@@ -127,7 +127,7 @@ namespace AqualinkAutomate::Devices
 
 			const std::string pool_heater_label{ "Pool Heat" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(pool_heater_label).size())
+			if (m_DataHub->Devices.FindByLabel(pool_heater_label).empty())
 			{
 				// Check for installed pool heating.  If it doesn't exist, add it.
 				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
@@ -185,7 +185,7 @@ namespace AqualinkAutomate::Devices
 
 			const std::string spa_heater_label{ "Spa Heat" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(spa_heater_label).size())
+			if (m_DataHub->Devices.FindByLabel(spa_heater_label).empty())
 			{
 				// Check for installed spa heating.  If it doesn't exist, add it.
 				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
@@ -243,7 +243,7 @@ namespace AqualinkAutomate::Devices
 
 			const std::string solar_heater_label{ "Solar Heat" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(solar_heater_label).size())
+			if (m_DataHub->Devices.FindByLabel(solar_heater_label).empty())
 			{
 				// Check for installed solar heating.  If it doesn't exist, add it.
 				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
@@ -301,7 +301,7 @@ namespace AqualinkAutomate::Devices
 
 			const std::string heat_pump_label{ "Heat Pump" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(heat_pump_label).size())
+			if (m_DataHub->Devices.FindByLabel(heat_pump_label).empty())
 			{
 				// Check for installed heat pump heating.  If it doesn't exist, add it.
 				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
@@ -359,7 +359,7 @@ namespace AqualinkAutomate::Devices
 
 			const std::string chiller_label{ "ChillerCooling" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(chiller_label).size())
+			if (m_DataHub->Devices.FindByLabel(chiller_label).empty())
 			{
 				// Check for installed chiller cooling.  If it doesn't exist, add it.
 				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
@@ -428,7 +428,7 @@ namespace AqualinkAutomate::Devices
 
 			const std::string chlorinator_label{"AquaPure"};
 
-			if (0 == m_DataHub->Devices.FindByLabel(chlorinator_label).size())
+			if (m_DataHub->Devices.FindByLabel(chlorinator_label).empty())
 			{
 				// Check for an installed chlorinator.  If one doesn't exist, add one.
 				// Default to Off; actual status comes from AquaRite RS-485 messages.
@@ -506,7 +506,7 @@ namespace AqualinkAutomate::Devices
 		{
 			const std::string chlorinator_label{"AquaPure"};
 
-			if (0 == m_DataHub->Devices.FindByLabel(chlorinator_label).size())
+			if (m_DataHub->Devices.FindByLabel(chlorinator_label).empty())
 			{
 				// Check for an installed chlorinator.  If one doesn't exist, add one.
 				// Default to Off; actual status comes from AquaRite RS-485 messages.

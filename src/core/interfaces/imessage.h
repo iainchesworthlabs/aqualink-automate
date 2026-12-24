@@ -30,7 +30,7 @@ namespace AqualinkAutomate::Interfaces
 		{
 			bool is_equal = true;
 
-			is_equal &= (std::is_same<decltype(*this), decltype(other)>::value);
+			is_equal &= (std::is_same_v<decltype(*this), decltype(other)>);
 			is_equal &= (m_Id == other.m_Id);
 
 			return is_equal;

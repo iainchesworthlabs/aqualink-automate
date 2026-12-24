@@ -21,7 +21,7 @@ namespace AqualinkAutomate::Kernel
 		auto insert_device_in_graph = [&](auto& devices_graph, auto& source_vertex, auto& ptr) -> void
 		{
 			auto target_vertex = boost::add_vertex(ptr, devices_graph);
-			auto edge = boost::add_edge(source_vertex, target_vertex, devices_graph);
+			boost::add_edge(source_vertex, target_vertex, devices_graph);
 		};
 
 		if (nullptr == device)
