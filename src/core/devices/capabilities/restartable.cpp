@@ -46,10 +46,15 @@ namespace AqualinkAutomate::Devices::Capabilities
 		// each instance re-read steady_clock::now() during its own deadline evaluation.
 		const std::chrono::steady_clock::time_point now{ std::chrono::steady_clock::now() };
 
-		// A copy is not required: CheckWatchdog() never adds or removes instances.
-		for (auto* instance : s_Instances)
+		// Sweep a copy: a timeout handler may create or destroy devices, which changes
+		// s_Instances.  Skip any instance that an earlier handler destroyed.
+		const auto instances = s_Instances;
+		for (auto* instance : instances)
 		{
-			instance->CheckWatchdog(now);
+			if (std::ranges::contains(s_Instances, instance))
+			{
+				instance->CheckWatchdog(now);
+			}
 		}
 	}
 

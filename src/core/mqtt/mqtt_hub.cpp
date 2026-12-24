@@ -27,6 +27,7 @@ namespace AqualinkAutomate::Mqtt
 	MqttHub::MqttHub(boost::asio::io_context& io_context, const Options::Mqtt::MqttSettings& settings)
 		: m_Settings(settings)
 		, m_Client(std::make_shared<MqttClient>(io_context, settings))
+		, m_DeadlineTimer(io_context.get_executor(), [this] { PublishWhatIsDue(); })
 	{
 		LogInfo(Channel::Mqtt, "MQTT Hub initialized");
 	}
@@ -75,6 +76,8 @@ namespace AqualinkAutomate::Mqtt
 
 			// Publish initial status on connect
 			PublishAllStatus();
+
+			ScheduleNextDeadline();
 		});
 
 		m_ClientMessageConnection = m_Client->OnMessageReceived.connect(
@@ -106,6 +109,7 @@ namespace AqualinkAutomate::Mqtt
 		LogInfo(Channel::Mqtt, "Stopping MQTT Hub");
 
 		m_Running = false;
+		m_DeadlineTimer.Stop();
 
 		m_ClientConnectedConnection.disconnect();
 		m_ClientMessageConnection.disconnect();
@@ -127,8 +131,12 @@ namespace AqualinkAutomate::Mqtt
 		// Advance the MQTT client state machine
 		m_Client->Poll();
 
-		// Handle periodic publishing only when connected
-		if (!m_Client->IsConnected())
+		PublishWhatIsDue();
+	}
+
+	void MqttHub::PublishWhatIsDue()
+	{
+		if (!IsRunning())
 		{
 			return;
 		}
@@ -171,6 +179,27 @@ namespace AqualinkAutomate::Mqtt
 			PublishStatistics();
 			m_PublishSchedule.NextStatsPublish = now + m_Settings.statistics_publish_interval;
 		}
+
+		ScheduleNextDeadline();
+	}
+
+	void MqttHub::ScheduleNextDeadline()
+	{
+		auto next = std::min(m_PublishSchedule.NextStatusPublish, m_PublishSchedule.NextStatsPublish);
+
+		if (m_PublishSchedule.OnChangePending)
+		{
+			next = std::min(next, m_PublishSchedule.OnChangeDeadline);
+		}
+
+		if (m_RetainedReconcile.Pending)
+		{
+			next = std::min(next, m_RetainedReconcile.Deadline);
+		}
+
+		// A publish interval of zero is accepted, so the delay needs a lower limit.
+		constexpr std::chrono::steady_clock::duration MINIMUM_DELAY = std::chrono::milliseconds(1);
+		m_DeadlineTimer.StartOnce(std::max(next - m_SteadyNow(), MINIMUM_DELAY));
 	}
 
 	bool MqttHub::IsRunning() const
@@ -296,11 +325,12 @@ namespace AqualinkAutomate::Mqtt
 	{
 		// Debounce: the first change in a quiet window arms the deadline; subsequent
 		// changes within the window keep the existing (earlier) deadline so a burst
-		// coalesces into a single deferred publish flushed by Poll().
+		// coalesces into a single deferred publish.
 		if (!m_PublishSchedule.OnChangePending)
 		{
 			m_PublishSchedule.OnChangePending = true;
 			m_PublishSchedule.OnChangeDeadline = m_SteadyNow() + ON_CHANGE_DEBOUNCE;
+			ScheduleNextDeadline();
 		}
 	}
 

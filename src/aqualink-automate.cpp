@@ -148,6 +148,7 @@
 #include "serial/serial_initialise.h"
 #include "serial/serial_port.h"
 #include "serial/serial_reconnector.h"
+#include "utility/callback_timer.h"
 
 // Shared device capabilities
 #include "devices/capabilities/restartable.h"
@@ -1258,13 +1259,25 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// at the fixed processing period so playback runs at the bus's natural rate.
 		const auto frame_period = replay_paced ? replay_frame_period : std::chrono::microseconds(1000);
 
+		// Mark devices that have gone quiet as not operating.
+		Utility::CallbackTimer watchdog_timer(io_context.get_executor(), []()
+		{
+			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> watchdogs", std::source_location::current());
+			Devices::Capabilities::Restartable::PollAll();
+		});
+		watchdog_timer.StartRepeating(std::chrono::seconds(1));
+
 		// The chlorinator's state is written straight into per-device traits by several paths
 		// (AquaRite wire frames, the menu scrape, command write-through), none of which announces
 		// a change. Sweep it once a second and push one event when it actually differs, so the web
 		// UI and MQTT/Home Assistant learn of it without a REST re-fetch (change-guarded: an
 		// unchanged state emits nothing).
-		constexpr auto chlorinator_push_period = std::chrono::seconds(1);
-		auto next_chlorinator_push = clock::now();
+		Utility::CallbackTimer chlorinator_push_timer(io_context.get_executor(), [&data_hub]()
+		{
+			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> chlorinator_push", std::source_location::current());
+			data_hub->PublishChlorinatorStateIfChanged();
+		});
+		chlorinator_push_timer.StartRepeating(std::chrono::seconds(1));
 
 		bool shutdown = false;
 		boost::asio::signal_set shutdown_signals(io_context, SIGINT, SIGTERM);
@@ -1310,7 +1323,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 			// Each per-iteration subsystem step below is wrapped in its own named
 			// profiling zone so a "MainLoop" frame can be decomposed by subsystem
-			// (io / protocol / watchdogs / http / https / mqtt) in the profiler.
+			// (io / protocol / http / https / mqtt) in the profiler.
 
 			// Process any Asio handlers already pending at frame start (signal_set,
 			// inbound HTTP/WS reads, MQTT socket completions, etc.).  io_context::poll
@@ -1326,20 +1339,6 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			{
 				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> protocol_poll", std::source_location::current());
 				had_work = protocol_task->Poll();
-			}
-
-			// Drive per-device watchdog deadline checks.
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> watchdogs", std::source_location::current());
-				Devices::Capabilities::Restartable::PollAll();
-			}
-
-			// Publish any chlorinator change to WebSocket/MQTT clients (at most once a second).
-			if (frame_start >= next_chlorinator_push)
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> chlorinator_push", std::source_location::current());
-				data_hub->PublishChlorinatorStateIfChanged();
-				next_chlorinator_push = frame_start + chlorinator_push_period;
 			}
 
 			// The HTTP/WS/MQTT Poll() calls queue fresh async work (notably
@@ -1361,7 +1360,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			if (mqtt_integration)
 			{
 				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> mqtt_poll", std::source_location::current());
-				mqtt_integration->Poll();
+				mqtt_integration->GetMqttHub()->GetMqttClient()->Poll();
 			}
 
 			{
@@ -1403,6 +1402,9 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		LogInfo(Channel::Main, "Stopping AqualinkAutomate...");
 		profiler.Get()->Message("Application shutting down", static_cast<uint32_t>(Profiling::UnitColours::Orange));
+
+		watchdog_timer.Stop();
+		chlorinator_push_timer.Stop();
 
 		// 1. Stop reconnecting, then cancel serial port to unblock the protocol task read loop.
 		if (serial_reconnector)

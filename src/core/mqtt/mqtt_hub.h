@@ -18,6 +18,7 @@
 #include "mqtt/mqtt_client.h"
 #include "mqtt/mqtt_topic_scheme.h"
 #include "options/options_mqtt_options.h"
+#include "utility/callback_timer.h"
 #include "utility/json_serialization_helpers.h"
 
 namespace AqualinkAutomate::Test { class MqttHubReconcileTest; }
@@ -69,13 +70,14 @@ namespace AqualinkAutomate::Mqtt
 		/// Stop the MQTT hub.
 		void Stop();
 
-		/// Poll the MQTT hub (advances client state machine and periodic publishing).
+		/// Send queued messages and do any publishing that is due.  The hub does its due
+		/// publishing from a timer; a test calls this instead of waiting for the timer.
 		void Poll();
 
 		/// Check if the hub is running and connected.
 		bool IsRunning() const;
 
-		/// Test seam: override the monotonic clock backing Poll()'s debounce,
+		/// Test seam: override the monotonic clock backing the debounce,
 		/// startup-reconcile and periodic-publish deadlines, so those timed branches
 		/// can be driven deterministically without real waits. Defaults to
 		/// std::chrono::steady_clock::now.
@@ -145,10 +147,22 @@ namespace AqualinkAutomate::Mqtt
 		void OnDataHubConfigChanged(const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event);
 		void OnEquipmentStatusChanged(const std::shared_ptr<Kernel::EquipmentHub_SystemEvent>& event);
 
-		/// Mark that a hub change occurred so the next Poll() flushes an on-change
-		/// publish (debounced). Called from the hub-change signal handlers, which fire
-		/// on the protocol-decode hot path; the actual publish is deferred to Poll().
+		/// Schedule an on-change publish (debounced). Called from the hub-change signal
+		/// handlers, which fire on the protocol-decode hot path; the actual publish is
+		/// deferred to PublishWhatIsDue().
 		void RequestOnChangePublish();
+
+		//---------------------------------------------------------------------
+		// DEADLINES
+		//---------------------------------------------------------------------
+
+		/// Do the reconciliation and publishing whose deadlines have passed, then start the
+		/// timer for the next one. Does nothing while the client is disconnected; the timer
+		/// starts again on the next connection.
+		void PublishWhatIsDue();
+
+		/// Start the timer for the earliest deadline.
+		void ScheduleNextDeadline();
 
 		//---------------------------------------------------------------------
 		// PUBLISHING METHODS
@@ -251,14 +265,14 @@ namespace AqualinkAutomate::Mqtt
 		bool m_StaticPublished{ false };
 		std::chrono::steady_clock::time_point m_StartTime;
 
-		// Monotonic clock for the Poll() deadlines; overridable in tests via
+		// Monotonic clock for the deadlines; overridable in tests via
 		// SetSteadyClock(). Production uses the real steady_clock.
 		SteadyClockFn m_SteadyNow{ [] { return std::chrono::steady_clock::now(); } };
 
 		// Publish scheduling/timing state (using steady_clock comparisons). NextStatusPublish
 		// and NextStatsPublish are the periodic publish deadlines; OnChangePending/OnChangeDeadline
 		// track the debounced on-change publish: a hub-change signal sets OnChangePending and
-		// records the earliest time the deferred publish may fire, and Poll() flushes it.
+		// records the earliest time the deferred publish may fire.
 		struct PublishScheduleState
 		{
 			std::chrono::steady_clock::time_point NextStatusPublish;
@@ -267,6 +281,8 @@ namespace AqualinkAutomate::Mqtt
 			std::chrono::steady_clock::time_point OnChangeDeadline;
 		};
 		PublishScheduleState m_PublishSchedule;
+
+		Utility::CallbackTimer m_DeadlineTimer;
 
 		// Minimum spacing between two on-change publishes, so a burst of hub changes
 		// during protocol decode coalesces into a single publish rather than flooding

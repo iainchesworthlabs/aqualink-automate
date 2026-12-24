@@ -19,6 +19,7 @@
 #include "mqtt/ha_discovery.h"
 #include "mqtt/mqtt_hub.h"
 #include "options/options_mqtt_options.h"
+#include "utility/callback_timer.h"
 
 namespace AqualinkAutomate::Mqtt
 {
@@ -48,11 +49,12 @@ namespace AqualinkAutomate::Mqtt
 		/// Stop the MQTT integration.
 		void Stop();
 
-		/// Poll the MQTT integration (forwards to hub).
+		/// Send queued messages and do any publishing that is due.  The integration does its
+		/// due publishing from timers; a test calls this instead of waiting for them.
 		void Poll();
 
 		/// Test seam: override the monotonic clock backing the HA-discovery seed-grace
-		/// deadline so that timed Poll() branch can be driven deterministically without
+		/// deadline so that it can be driven deterministically without
 		/// a real wait. Defaults to std::chrono::steady_clock::now.
 		using SteadyClockFn = std::function<std::chrono::steady_clock::time_point()>;
 		void SetSteadyClock(SteadyClockFn clock) { m_SteadyNow = std::move(clock); }
@@ -95,6 +97,9 @@ namespace AqualinkAutomate::Mqtt
 		void RegisterSetpointCommand();
 		void RegisterDynamicDeviceCommands();
 
+		// Publish the deferred discovery config once the seed grace window has elapsed.
+		void PublishDiscoveryIfSeedExpired();
+
 	private:
 		const Options::Mqtt::MqttSettings m_Settings;
 		std::shared_ptr<MqttHub> m_Hub;
@@ -113,6 +118,7 @@ namespace AqualinkAutomate::Mqtt
 		std::chrono::steady_clock::time_point m_HaSeedDeadline;
 		std::string m_HaConfigTopic;
 		static constexpr std::chrono::seconds HA_SEED_GRACE{ 3 };
+		Utility::CallbackTimer m_HaSeedTimer;
 
 		// Monotonic clock for the HA seed-grace deadline; overridable in tests via
 		// SetSteadyClock(). Production uses the real steady_clock.

@@ -21,6 +21,7 @@
 #include "http/server/routing/routing.h"
 #include "http/server/server_types.h"
 #include "interfaces/iwebsocket.h"
+#include "utility/callback_timer.h"
 
 namespace AqualinkAutomate::HTTP
 {
@@ -38,6 +39,12 @@ namespace AqualinkAutomate::HTTP
 
 		void Start();
 		void Poll();   // Kick WebSocket outbound writes
+
+		// Close a WebSocket connection whose credential has expired or been revoked
+		// (tokver bump / account disable / entitlement loss), so that the client
+		// reconnects with a fresh one.  Does nothing when auth-mode is off.
+		void CheckCredential();
+
 		bool IsDone() const;
 		void Close();  // Force-close for shutdown
 
@@ -119,15 +126,9 @@ namespace AqualinkAutomate::HTTP
 		std::string m_WsWriteBuffer;
 
 		// Re-checks whether this WebSocket connection's credential is still
-		// authorised (empty => auth-mode off, no revalidation); polled every
-		// WS_REVALIDATE_INTERVAL frames. See Poll() and Routing::CurrentWebSocketRevalidator.
+		// authorised (empty => auth-mode off, no revalidation).
+		// See CheckCredential() and Routing::CurrentWebSocketRevalidator.
 		Routing::WebSocketRevalidator m_WsRevalidator{};
-		unsigned m_WsRevalidateTick{ 0 };
-
-		// The poll loop runs at frame cadence (~10ms); re-validating every frame
-		// would re-verify a JWT hundreds of times a second for no benefit, since
-		// revocation/expiry move on the order of seconds. Check ~every 5s.
-		static constexpr unsigned WS_REVALIDATE_INTERVAL = 500;
 
 		static constexpr auto SESSION_TIMEOUT = std::chrono::seconds(30);
 
@@ -160,6 +161,10 @@ namespace AqualinkAutomate::HTTP
 		void Poll();
 		void Stop() noexcept;
 
+		/// Close every WebSocket connection whose credential is no longer authorised.
+		/// The server calls this itself every CREDENTIAL_CHECK_INTERVAL.
+		void CheckCredentials();
+
 	private:
 		void DoAccept();
 		void OnAccept(boost::system::error_code ec, TcpSocket socket);
@@ -176,6 +181,10 @@ namespace AqualinkAutomate::HTTP
 
 		std::vector<std::shared_ptr<HttpSessionState>> m_Sessions;
 		bool m_Running{ false };
+
+		// Token state changes on the order of seconds, and each check verifies a token.
+		static constexpr std::chrono::seconds CREDENTIAL_CHECK_INTERVAL{ 5 };
+		Utility::CallbackTimer m_CredentialCheckTimer;
 
 		// Security: Maximum concurrent connections to prevent resource exhaustion
 		static constexpr std::size_t MAX_CONCURRENT_CONNECTIONS = 1000;

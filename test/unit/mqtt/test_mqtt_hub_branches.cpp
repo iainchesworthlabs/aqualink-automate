@@ -170,6 +170,34 @@ BOOST_AUTO_TEST_CASE(Test_Poll_OnChangePending_BeforeDebounceDeadline_DoesNotPub
 	hub.Stop();
 }
 
+// The hub publishes from its own timer: nothing calls Poll() here.
+BOOST_AUTO_TEST_CASE(Test_OnChangePublish_HappensWithoutPoll)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeQuietPeriodicSettings();
+	settings.publish_on_change = true;
+	Mqtt::MqttHub hub(ioc, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	hub.ConnectDataHub(data_hub);
+	StartConnected(hub);
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
+	data_hub->AirTemp(Celsius(24.0));
+	BOOST_CHECK_EQUAL(CountTopicEnding(queue, "/system/status"), 0u);
+
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+	while ((0u == CountTopicEnding(queue, "/system/status")) && (std::chrono::steady_clock::now() < deadline))
+	{
+		// There is no broker, so the client's own connection attempt fails meanwhile.
+		Test::MqttClientPacketTest::ForceConnectedState(*hub.GetMqttClient());
+		ioc.run_one_for(std::chrono::milliseconds(50));
+	}
+	BOOST_CHECK_EQUAL(CountTopicEnding(queue, "/system/status"), 1u);
+
+	hub.Stop();
+}
+
 BOOST_AUTO_TEST_CASE(Test_EquipmentStatusChange_ArmsOnChangePublish_FlushedByPoll)
 {
 	boost::asio::io_context ioc;

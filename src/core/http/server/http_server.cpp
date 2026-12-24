@@ -92,38 +92,27 @@ namespace AqualinkAutomate::HTTP
 	{
 		if (m_Done) return;
 
-		// Periodically re-validate the live connection's credential: a token
-		// that has expired or been revoked (tokver bump / account disable /
-		// entitlement loss) closes the socket, so the client reconnects with a
-		// fresh credential.  Throttled — token state changes on the order of
-		// seconds, not frames.  No revalidator (auth-mode off) => never closes.
-		if (m_WsActive && m_WsRevalidator)
-		{
-			++m_WsRevalidateTick;
-		}
-
-		if (m_WsActive && m_WsRevalidator && (m_WsRevalidateTick >= WS_REVALIDATE_INTERVAL))
-		{
-			m_WsRevalidateTick = 0;
-
-			if (!m_WsRevalidator())
-			{
-				LogInfo(Channel::Web, [this] { return std::format("Closing WebSocket connection {}: credential no longer authorised", m_WsConnectionId); });
-
-				if (m_WsHandler)
-				{
-					m_WsHandler->OnClose(m_WsConnectionId);
-				}
-
-				Close();
-				return;
-			}
-		}
-
 		if (m_WsActive && !m_WsWriting)
 		{
 			TryWsWrite();
 		}
+	}
+
+	void HttpSessionState::CheckCredential()
+	{
+		if (!m_WsActive || !m_WsRevalidator || m_WsRevalidator())
+		{
+			return;
+		}
+
+		LogInfo(Channel::Web, [this] { return std::format("Closing WebSocket connection {}: credential no longer authorised", m_WsConnectionId); });
+
+		if (m_WsHandler)
+		{
+			m_WsHandler->OnClose(m_WsConnectionId);
+		}
+
+		Close();
 	}
 
 	bool HttpSessionState::IsDone() const
@@ -291,9 +280,9 @@ namespace AqualinkAutomate::HTTP
 			}
 
 			// Capture the connection's revalidator NOW (valid only right after a
-			// successful AuthorizeWebSocketUpgrade): Poll() re-checks it so a
+			// successful AuthorizeWebSocketUpgrade): CheckCredential() re-checks it so a
 			// revoked/expired credential closes the live socket (D15/D2). Empty
-			// when auth-mode is off — then Poll performs no revalidation.
+			// when auth-mode is off — then no revalidation is performed.
 			m_WsRevalidator = Routing::CurrentWebSocketRevalidator();
 
 			m_WsHandler = Routing::WS_OnAccept(req.target());
@@ -626,6 +615,7 @@ namespace AqualinkAutomate::HTTP
 		, m_Endpoint(std::move(endpoint))
 		, m_SslContext(ssl_context)
 		, m_SecurityConfig(std::move(security_config))
+		, m_CredentialCheckTimer(io_context.get_executor(), [this] { CheckCredentials(); })
 	{
 	}
 
@@ -671,6 +661,7 @@ namespace AqualinkAutomate::HTTP
 		m_Running = true;
 		LogInfo(Channel::Web, [this] { return std::format("HTTP server listening on {}:{}", m_Endpoint.address().to_string(), m_Endpoint.port()); });
 
+		m_CredentialCheckTimer.StartRepeating(CREDENTIAL_CHECK_INTERVAL);
 		DoAccept();
 
 		return true;
@@ -806,9 +797,20 @@ namespace AqualinkAutomate::HTTP
 		}
 	}
 
+	void HttpServer::CheckCredentials()
+	{
+		for (auto& session : m_Sessions)
+		{
+			session->CheckCredential();
+		}
+
+		std::erase_if(m_Sessions, [](const auto& s) { return s->IsDone(); });
+	}
+
 	void HttpServer::Stop() noexcept
 	{
 		m_Running = false;
+		m_CredentialCheckTimer.Stop();
 
 		if (m_Acceptor && m_Acceptor->is_open())
 		{

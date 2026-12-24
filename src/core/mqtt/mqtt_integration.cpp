@@ -368,6 +368,7 @@ namespace AqualinkAutomate::Mqtt
 
 	MqttIntegration::MqttIntegration(boost::asio::io_context& io_context, const Options::Mqtt::MqttSettings& settings)
 		: m_Settings(settings)
+		, m_HaSeedTimer(io_context.get_executor(), [this] { PublishDiscoveryIfSeedExpired(); })
 	{
 		if (m_Settings.enabled)
 		{
@@ -431,6 +432,7 @@ namespace AqualinkAutomate::Mqtt
 					{
 						ha->AdoptRetainedComponents(payload);
 						m_HaSeedPending = false;
+						m_HaSeedTimer.Stop();
 						ha->PublishDiscoveryConfigs();
 					}
 				});
@@ -443,6 +445,7 @@ namespace AqualinkAutomate::Mqtt
 					// back (so removed entities can be tombstoned). Subscribe + arm the grace window.
 					m_HaSeedPending = true;
 					m_HaSeedDeadline = m_SteadyNow() + HA_SEED_GRACE;
+					m_HaSeedTimer.StartOnce(HA_SEED_GRACE);
 					m_Hub->GetMqttClient()->Subscribe(m_HaConfigTopic, 0);
 
 					ha->PublishDeviceStates();
@@ -484,6 +487,7 @@ namespace AqualinkAutomate::Mqtt
 			m_HaConnectedConnection.disconnect();
 			m_HaDevicesConnection.disconnect();
 			m_HaConfigSeedConnection.disconnect();
+			m_HaSeedTimer.Stop();
 
 			m_Hub->Stop();
 			LogInfo(Channel::Mqtt, "MQTT Integration stopped");
@@ -501,6 +505,11 @@ namespace AqualinkAutomate::Mqtt
 			m_Hub->Poll();
 		}
 
+		PublishDiscoveryIfSeedExpired();
+	}
+
+	void MqttIntegration::PublishDiscoveryIfSeedExpired()
+	{
 		// No retained discovery config arrived within the grace window (fresh broker / first run):
 		// publish discovery now so HA entities are not held back indefinitely.
 		if (m_HaDiscovery && m_HaSeedPending && m_SteadyNow() >= m_HaSeedDeadline)

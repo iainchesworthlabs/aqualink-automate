@@ -1,4 +1,5 @@
 #include <chrono>
+#include <memory>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
@@ -123,6 +124,28 @@ BOOST_AUTO_TEST_CASE(Watchdog_PollAllSweepsLiveInstancesWithSharedClock)
 	// A second sweep must not re-fire once the instance has been marked not running.
 	Restartable::PollAll();
 	BOOST_CHECK_EQUAL(1, wd.TimeoutFiredCount());
+}
+
+BOOST_AUTO_TEST_CASE(Watchdog_TimeoutHandlerMayDestroyAnotherInstance)
+{
+	struct DestroyingRestartable : TestRestartable
+	{
+		using TestRestartable::TestRestartable;
+		void WatchdogTimeoutOccurred() override { victim.reset(); }
+		std::unique_ptr<TestRestartable> victim;
+	};
+
+	DestroyingRestartable first(std::chrono::seconds{ 0 });
+	first.victim = std::make_unique<TestRestartable>(std::chrono::seconds{ 0 });
+	TestRestartable last(std::chrono::seconds{ 0 });
+	first.Start();
+	first.victim->Start();
+	last.Start();
+
+	Restartable::PollAll();
+
+	BOOST_CHECK(!first.victim);
+	BOOST_CHECK_EQUAL(1, last.TimeoutFiredCount());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

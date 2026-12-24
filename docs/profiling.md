@@ -108,8 +108,9 @@ uProf); Tracy is client-driven so they are no-ops for it.
 ## What is instrumented
 
 - **Main loop** — one `MainLoop` frame mark per iteration, with the iteration
-  decomposed into zones: `main -> io_poll`, `-> protocol_poll`, `-> watchdogs`,
-  `-> http_poll`, `-> https_poll`, `-> mqtt_poll`, `-> io_poll_drain`. The
+  decomposed into zones: `main -> io_poll`, `-> protocol_poll`, `-> http_poll`,
+  `-> https_poll`, `-> mqtt_poll`, `-> io_poll_drain`. The timer callbacks have
+  the zones `main -> watchdogs` and `main -> chlorinator_push`. The
   per-frame Asio handler count is plotted as `Main Loop Handlers`.
 - **Protocol / serial** — `ProtocolTask::Poll`, read/write primitives, the Jandy
   message generator phases, and many serial-port operations; plots for serial
