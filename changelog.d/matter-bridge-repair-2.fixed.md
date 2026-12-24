@@ -1,0 +1,1 @@
+**Matter controls that did nothing now work.** Turning a heater or the chlorinator off reaches the panel. "On" followed quickly by "off" sends both commands. A refused command restores the real state in the home app.

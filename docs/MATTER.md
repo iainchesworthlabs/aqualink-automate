@@ -56,11 +56,23 @@ with *any* controller can be controlled, and the most direct channel present win
 | --------------------------------------- | ----------------------- | ---------------------------------------- |
 | Pump (single/two-speed)                 | On/Off Plug-in Unit     | on/off (VSP speed not a command yet)     |
 | Aux / Cleaner / Spillover / Sprinkler   | On/Off Plug-in Unit     | toggle                                   |
-| Light                                   | On/Off Plug-in Unit (v1)| on/off only; dimmable/colour is **planned**, not yet shipped |
-| Heater                                  | Thermostat (heat)       | setpoint per body (pool/spa)             |
-| Chlorinator (SWG)                       | On/Off + Level Control  | level = generating %; boost = 101        |
-| Pool / Spa / Air temperature            | Temperature Sensor      | read-only                                |
-| pH / ORP / salt ppm                     | (omitted in v1)         | no faithful Matter type                  |
+| Light relay                             | On/Off Plug-in Unit     | on/off only                              |
+| Colour-light controller (`0xF0`–`0xF4`) | (omitted)               | the API refuses its commands; use the relay that switches the light |
+| Heater                                  | Thermostat (heat)       | water temperature, setpoint and heat/off for its body; 2–40 °C |
+| Chlorinator (SWG)                       | Dimmable Plug-in Unit   | level = pool output target; off = 0 %    |
+| Pool / Spa / Air temperature            | Temperature Sensor      | read-only; last known value while the pump is off |
+| pH / ORP / salt ppm                     | (omitted)               | no faithful Matter type                  |
+
+Devices use the display name set in the web UI. The heat/off control works for heaters whose
+label contains *Pool*, *Spa* or *Solar*, and needs a controller that supports
+`POST /api/equipment/heater`.
+
+If a command is refused, the home app returns to the real state. The bridge marks devices as
+unreachable while the app does not answer. It also marks a device as unreachable when the
+device leaves the equipment list, and removes it after five minutes.
+
+Turning the chlorinator on restores its previous output. If the bridge does not know a
+previous output, it refuses the command, so set the level instead.
 
 ## Enabling / disabling
 
@@ -126,7 +138,7 @@ current state.
 | OneTouch setpoint edit model vs `onetouch_setpoint_edit.cap` hardware    | ✅ Select-enter → arrow-step ±1 → Select-commit; Pool=line2/Spa=line3; on-screen units |
 | AqualinkTouch (IAQ) aux + setpoint vs `iaq_aux_setpoint.cap` hardware    | ✅ toggle = 0x11+index by name (Pool Light 0x1a, Spillway 0x1c); setpoint = value-submit '1'+value |
 | OneTouch chlorinator (% + boost) vs `onetouch_chlorinator.cap` hardware  | ✅ % = Set AquaPure 5% value-steps (Pool=line3); boost start/stop via Boost Pool page |
-| Sidecar unit tests (device-map, API client)                             | ✅ green (11 cases) |
+| Sidecar unit tests, including the Matter endpoints offline               | ✅ run in CI (`matter-bridge` job) |
 | Sidecar typecheck + build (matter.js bridge)                            | ✅ `tsc` clean |
 | Sidecar boots → emits a valid commissioning QR + manual code            | ✅ verified |
 | `/api/diagnostics/matter` (enabled / opt-out / unreachable-sidecar)     | ✅ verified live on a replay fixture |

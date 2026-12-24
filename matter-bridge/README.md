@@ -22,10 +22,12 @@ keeps the MSVC/C++ build untouched and the runtime image small.
  └──────────────────────┘                 └─────────────────────────┘
 ```
 
-- `src/aqualink-client.ts` — REST (`GET /api/equipment`, `/api/equipment/devices`) for
-  discovery + initial state; `/ws/equipment` for live updates; commands via
-  `POST /api/equipment/buttons/{uuid}`, `/setpoints`, `/chlorinator`. Reconnects with
+- `src/aqualink-client.ts` — REST (`GET /api/equipment`, `/api/equipment/buttons`) for
+  discovery + state; `/ws/equipment` for live updates; commands via
+  `POST /api/equipment/buttons/{uuid}`, `/setpoints`, `/heater`, `/chlorinator`. Reconnects with
   backoff and degrades gracefully while the controller reports "starting".
+- `src/command-channel.ts` — sends one command at a time per control, retries while the
+  controller is busy, and ignores out-of-date reports until the panel catches up.
 - `src/device-map.ts` — pure mapping from the equipment JSON onto Matter device kinds.
 - `src/bridge.ts` — the matter.js `ServerNode` + `Aggregator`, one bridged endpoint per
   device, cluster command handlers → command API, and persistence of fabric state.
@@ -35,14 +37,7 @@ keeps the MSVC/C++ build untouched and the runtime image small.
 
 ## Device mapping
 
-| Aqualink device            | Matter device type        | Notes                                    |
-| -------------------------- | ------------------------- | ---------------------------------------- |
-| Pump                       | On/Off Plug-in Unit       | on/off only (VSP speed not a command yet)|
-| Aux / Cleaner / Spillover / Sprinkler | On/Off Plug-in Unit | toggle                                 |
-| Light                      | On/Off Plug-in Unit (v1)  | dimmable/colour pending JSON enhancement |
-| Heater                     | Thermostat (heat)         | setpoint per body (pool/spa)             |
-| Chlorinator (SWG)          | On/Off + Level Control    | level = generating %; boost = 101        |
-| Pool / Spa / Air temp      | Temperature Sensor        | read-only                                |
+See [docs/MATTER.md](../docs/MATTER.md#device-mapping).
 
 ## Configuration (environment)
 
@@ -93,10 +88,10 @@ persistent volume so pairing survives restarts.
 ```bash
 npm ci
 npm run build       # tsc -> dist/
-npm test            # node:test over the pure logic (device-map + client)
+npm test            # node:test
 npm run typecheck   # tsc --noEmit
 npm start           # run dist/index.js
 ```
 
-The `device-map` and `aqualink-client` unit tests have no matter.js dependency, so they
-run fast and in CI without a Matter stack.
+`test/bridge.test.ts` runs the real matter.js endpoints offline, with a recorder in place of
+the API. The other tests have no matter.js runtime dependency.

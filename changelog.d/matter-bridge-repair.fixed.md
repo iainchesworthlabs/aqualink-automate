@@ -1,0 +1,1 @@
+**Matter temperature sensors and thermostats show real values.** The bridge misread the API's temperature format, so no temperature sensor ever appeared, and thermostats had no reading and always started at 28 °C. Thermostats now show the water temperature, setpoint and heat/off state of their body, and accept setpoints up to 40 °C instead of 30 °C.
