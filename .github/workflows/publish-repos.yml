@@ -220,9 +220,9 @@ jobs:
           gpg --batch --yes --detach-sign --armor "$OUT/rpm/repodata/repomd.xml"
 
           # ---- Shared: public key + install scripts ---------------------------
-          # The Pages landing page (index.html) is the docs home, published
-          # to the root by docs.yml — do NOT write index.html here or a release
-          # would clobber the docs home with the old package landing.
+          # The other pages on this branch, index.html included, redirect to
+          # https://iainchesworthlabs.com/aqualink-automate/ and belong to
+          # docs.yml (job `redirects`). Do NOT write index.html here.
           cp public-key.asc "$OUT/key.gpg"
           cp cicd/repo/install-apt.sh "$OUT/install-apt.sh"
           cp cicd/repo/install-dnf.sh "$OUT/install-dnf.sh"

@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "name": "Aqualink Automate",
+  "family": "pool",
+  "summary": "Control a Jandy AquaLink RS pool from your own network. No cloud account is necessary.",
+  "tags": ["Linux", "Raspberry Pi", "Windows", "macOS"],
+  "status": "beta",
+  "price": "Free, open source",
+  "link": "https://github.com/iainchesworthlabs/aqualink-automate",
+  "picture": "assets/aqualink-automate-dashboard.png",
+  "icon": "icon.svg",
+  "order": 100
+}

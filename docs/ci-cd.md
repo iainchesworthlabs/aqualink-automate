@@ -23,7 +23,8 @@ The table below is the complete inventory of everything under `.github/` — the
 | `.github/workflows/fuzzing.yml` | Workflow | Bounded libFuzzer run over the untrusted-input parsers (RS-485 decoders plus the JSON/config/web/auth inputs) on a weekly cron + parser-touching PRs. Feeds Scorecard's Fuzzing check. See [fuzzing.md](fuzzing.md). |
 | `.github/workflows/dependabot-auto-merge.yml` | Workflow | Flags non-major Dependabot PRs for GitHub auto-merge; they land on `develop` once the required checks pass. |
 | `.github/workflows/strip-footers.yml` | Workflow | Removes tool attribution footers from pull request bodies, issues, comments and reviews. |
-| `.github/workflows/docs.yml` | Workflow | Build the docs site (`zensical build --strict`) on docs-affecting pull requests (build-only) and on pushes to `main`, which also publish it to the root of `gh-pages`. |
+| `.github/workflows/docs.yml` | Workflow | Build and check the site on pull requests that change it, with a preview. A push to the branch `site` publishes it to `https://iainchesworthlabs.com/aqualink-automate/`. See [Docs site](#docs-site-docsyml). |
+| `.github/workflows/publish-site.yml` | Workflow | Copy a change to the product pages from `develop` to the branch `site`, so that it goes live between releases. |
 | `.github/workflows/homeassistant-addon.yml` | Workflow | Validate the Home Assistant add-on wrapper (YAML, shellcheck, translation coverage, generated-Edge-channel drift, version lock-step) on add-on-touching pushes and PRs. |
 | `.github/workflows/ha-companion.yml` | Workflow | Validate the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity references vs `entity-manifest.json`, and blueprint/package schema via `check_config` in the official Home Assistant container. |
 | `.github/actions/setup-cpp-toolchain` | Composite action | Install the platform-appropriate compiler and build tools. |
@@ -67,7 +68,7 @@ Concurrency is keyed on the PR head branch (or the ref for branch pushes) with `
 
 | Job | Runs on | What it does |
 |-----|---------|--------------|
-| `changes` | `ubuntu-latest` | Classifies the change via the GitHub API: `docs/**`, `mkdocs.yml`, `docs.yml`, `LICENSE`, and `*.md` never affect the binary. The heavy jobs below run only when it reports `code == 'true'`; anything not clearly docs counts as code. |
+| `changes` | `ubuntu-latest` | Classifies the change via the GitHub API: `docs/**`, `overrides/**`, `tools/docs/**`, `mkdocs.yml`, `docs.yml`, `publish-site.yml`, `LICENSE`, and `*.md` never affect the binary. The heavy jobs below run only when it reports `code == 'true'`; anything not clearly docs counts as code. |
 | `branch-name` | `ubuntu-latest` | PR only. Checks that the head branch is `<type>/<name>` with an allowed commit type. `develop`, `main` and `dependabot/**` heads are accepted (see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming)). A **required** status check on `develop`/`main`. |
 | `policy` | `ubuntu-24.04` | PRs into `develop` only. Static checks from `icl-common-infra`: branch name, commit and pull request text, pinned actions, and the changelog fragment. It reads the pull request body from the API, so after an edit of the body, re-run the job. Not run on the `develop` -> `main` promotion, whose commits were checked on their way into `develop`. |
 | `zizmor` | `ubuntu-24.04` | Security analysis of the workflows and composite actions. Fails on findings of medium severity and above. |
@@ -167,7 +168,7 @@ There is **no `push` to `main` trigger** — pushing to `main` does not release.
 
 ```
 resolve-version ──> build-packages (_build.yml) ──> docker-publish ──┬─> homeassistant-addon-publish
-                                                                     └─> github-release ──> publish-repos (publish-repos.yml)
+                                                                     └─> github-release ──> publish-repos (publish-repos.yml) ──> site
 ```
 
 Every job after `build-packages` is skipped on a dry run (`is_dry_run == 'true'`); `build-packages` still runs so the pipeline can be validated end to end without publishing. A `cleanup-failed-prerelease` job additionally watches the graph with `if: always()` (below).
@@ -180,6 +181,7 @@ Every job after `build-packages` is skipped on a dry run (`is_dry_run == 'true'`
 | `homeassistant-addon-publish` | Builds and pushes the per-arch Home Assistant add-on wrapper images (`homeassistant-amd64` / `homeassistant-aarch64`) on top of the just-published app image, attests them, and smoke-tests the pulled wrapper (bashio + `run.sh` present). |
 | `github-release` | Pushes the tag for dispatch builds, downloads the package artifacts, and creates the GitHub release. |
 | `publish-repos` | Calls `publish-repos.yml` (with `contents: write` and `secrets: inherit`) to sign and publish the APT/DNF repos from the just-created release — see [Release helpers](#release-helpers-auto-tagyml-suggest-versionyml-publish-reposyml). |
+| `site` | On a tag event only, moves the branch `site` to the tag, which publishes the site for this release — see [Docs site](#docs-site-docsyml). A failure of `publish-repos` does not stop it. |
 | `cleanup-failed-prerelease` | If a non-dry-run **prerelease** fails after its tag exists, deletes the orphaned tag — never a stable tag, and never one that already has a published release — so the same version can be re-tagged cleanly. |
 
 ### resolve-version guards
@@ -238,7 +240,7 @@ The job runs on `ubuntu-latest`, so its toolchain moves with the runner image (2
 
 To reproduce the signing step without a release, run it in a container of the runner's OS (`docker run --rm -it ubuntu:26.04`), install `rpm gnupg`, generate a throwaway key, write the same `~/.rpmmacros`, and `rpm --addsign` a locally built `.rpm`; or, against the real runner and the real gh-pages state, dispatch a **dry run**: `gh workflow run publish-repos.yml -f tag=<an existing release tag> -f dry_run=true` runs every step (key import, `.rpm` signing, `reprepro`/`createrepo_c` on top of the current gh-pages tree, signature verification) except the final push, and reports "nothing was pushed" in the job summary. Run one after a runner-image change, or before cutting a release, so tooling breakage shows up ahead of release day. `release.yml` never sets `dry_run`, so a release always publishes.
 
-`docs.yml` shares the `gh-pages` branch with this workflow: the rendered docs site owns the root `index.html` and page tree, the package machinery owns `apt/`, `rpm/`, `key.gpg`, and the `install-*.sh` scripts. The filename sets are disjoint and both publish with `keep_files: true`, so neither clobbers the other (see [Docs site](#docs-site-docsyml)).
+`docs.yml` also writes to the `gh-pages` branch. The package files (`apt/`, `rpm/`, `key.gpg` and the `install-*.sh` scripts) belong to this workflow. All other pages there redirect to the new site and belong to the `redirects` job of `docs.yml`. The two use the same concurrency group, `publish-repos`, because this workflow writes a full checkout of the branch back (see [Docs site](#docs-site-docsyml)).
 
 ## automated-codescanning.yml
 
@@ -369,14 +371,32 @@ Claude Code web sessions add an attribution footer to each pull request body, is
 
 ## Docs site (docs.yml)
 
-The documentation site is built with **Zensical** — the Rust-core successor to MkDocs + Material (which entered maintenance mode ahead of its 2026-11-05 EOL); Zensical reads the same `mkdocs.yml`, including the `nav` that selects the published subset. It is built from the in-repo Markdown and published to the **root** of the `gh-pages` branch, so the docs home is the GitHub Pages landing page.
+The site <https://iainchesworthlabs.com/aqualink-automate/> has the product pages (home, Support, Privacy) and the documentation. **Zensical** builds it from the Markdown in `docs/`. It reads `mkdocs.yml`, where `nav` selects the pages. The site is one of the product sites of [icl-site](https://github.com/iainchesworthlabs/icl-site), which has the bucket, the CloudFront distribution, the deploy roles, and the shared header, footer and stylesheet.
 
-- **Triggers:** push to `main`, **and pull requests into `develop`/`main`**, touching `docs/**`, `overrides/**`, `mkdocs.yml`, `scripts/zensical-prune-excluded.py`, `README.md`, or the workflow itself; plus `workflow_dispatch`. A pull request runs the strict build only — the **Publish** step is skipped for it — so a broken cross-link fails the PR that introduced it. (Until this was added, `--strict` first ran at the `develop` → `main` promotion, which is how a bad link reached a release PR before anything could reject it.)
+
+- **Pull requests** into `develop` or `main` that change the site build it, check it, and publish a preview at `https://iainchesworthlabs.com/_preview/aqualink-automate/pr-<n>/`. The preview goes when the pull request closes. A pull request from a fork or from Dependabot gets no preview.
+- **Production** is the branch `site`. A push to it builds the site and publishes it. Two workflows move the branch, with the App token of the release bot:
+  - `release.yml` moves it to the tag of each release, betas included. This needs a tag event: a release that you start by hand with `workflow_dispatch` does not move `site`.
+  - `publish-site.yml` copies the files in `tools/docs/site_paths.json` from `develop` when they change. These are the product pages and the theme. The guides are not in the list, because a guide describes the behaviour of a release and goes live with it.
+- **The `guard` job** refuses a push to `site` that changes other files, unless the push moves the branch to a release.
+- **Old address.** The documentation was at `https://iainchesworthlabs.github.io/aqualink-automate/`. After each deploy, the `redirects` job makes sure that the new site is available, and then replaces the old pages with redirects to the same path (`tools/docs/build_redirects.py`). The signed APT/DNF repositories stay at the old address, because each installed system has it in its package manager.
+- **Checks.** `tools/docs/check_site.py` checks the links in the built HTML, the canonical addresses, and that no page loads a resource from another site. See [tools/docs/README.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/tools/docs/README.md).
 - **Build:** `pip install --require-hashes -r scripts/requirements-docs.txt` — the Zensical pin plus its whole dependency closure, every file hash-pinned (OpenSSF Scorecard's Pinned-Dependencies check, and pip refuses any artefact whose digest is not listed). An unpinned install let a Zensical release change link-resolution behaviour between the PR that last touched the docs and the promotion that published them, so bump it deliberately: edit the pin in `scripts/requirements-docs.in`, regenerate `requirements-docs.txt` with the `uv pip compile … --generate-hashes` command in its header, and run `zensical build --strict` locally. Then `zensical build --strict` — broken internal links/anchors and other warnings **fail the build** instead of shipping a broken page. `theme.variant: classic` in `mkdocs.yml` keeps the Material appearance the brand skin (`overrides/`, `docs/stylesheets/aqualink.css`) is built for; Zensical's own default is a different, newer theme.
 - **`exclude_docs` and Zensical.** As of 0.0.60 Zensical did not honour `exclude_docs`: it built every page under `docs_dir`, so `design/`, `refactoring/`, `alwin32/` and the other entries in `mkdocs.yml`'s `exclude_docs` block were built as real, unlinked pages, and the **Prune docs excluded from the published site** step (`scripts/zensical-prune-excluded.py`) deleted them from `site/` afterwards. **As of 0.0.70 (the pinned version) Zensical honours `exclude_docs` natively**, so the prune step reports `Pruned 0/N` and is a defensive no-op; it can be dropped (with the script and its `paths` entry) once the pin is known to stay on a version with native support.
 - **Linking to files outside `docs/`, or into excluded content.** `--strict` resolves every relative link against the *documentation* tree, not the repository. A link into content held back by `exclude_docs` (for example `design/ha-companion-package.md`) fails the build with `page does not exist`, because the excluded page is not part of the build — this is exactly what failed the first publish after the Zensical migration (#216). A link to a repository file outside `docs/` (such as `../docker-compose.yml`) likewise cannot resolve on the published site even though it resolves on GitHub. Use an absolute `https://github.com/iainchesworthlabs/aqualink-automate/blob/main/…` URL for both. With the strict build now running on pull requests, the PR fails instead of the release.
 - **No social-preview cards.** The old `social` plugin (Open-Graph/Twitter card generation) isn't supported by Zensical yet; it was dropped along with the MkDocs Material dependency rather than kept as dead config. Revisit if Zensical adds native support.
-- **Publish:** `peaceiris/actions-gh-pages` with `keep_files: true`, preserving the APT/DNF package tree that `publish-repos.yml` owns on the same branch (`apt/`, `rpm/`, `key.gpg`, `install-*.sh`); the filename sets are disjoint, so neither workflow deletes the other's files. Its `publish-docs` concurrency group is separate from `publish-repos`, so a docs build and a package publish can run at the same time.
+
+### Set up the site
+
+Do these steps one time. Until the secrets are set, the deploy job gives a warning and publishes nothing, and the old pages stay.
+
+1. In icl-site, run `deploy-infra` after `aqualink-automate` is in `infra/lib/apps.ts`. This makes the deploy roles.
+2. Set the OIDC subject claim of this repository to the keys `repo`, `context` and `event_name`:
+   `gh api -X PUT repos/iainchesworthlabs/aqualink-automate/actions/oidc/customization/sub -F use_default=false -f 'include_claim_keys[]=repo' -f 'include_claim_keys[]=context' -f 'include_claim_keys[]=event_name'`
+3. Set the repository secrets `DOCS_ROLE_ARN`, `DOCS_PREVIEW_ROLE_ARN`, `DOCS_BUCKET` and `DOCS_DISTRIBUTION_ID` from the outputs of the icl-site stack.
+4. Create the branch `site` from `develop` to publish immediately. As an alternative, the next release creates it. The secrets `RELEASE_BOT_APP_ID` and `RELEASE_BOT_PRIVATE_KEY`, which the workflows use to move the branch, come from the organisation.
+5. Add the ruleset `site-publish-only`, the same as in the other product repositories: only the release bot can create, move or delete the branch `site`. Do this after step 4, because the ruleset prevents it.
+6. Run `site-deploy` in icl-site again, so that the tile on the company site links to the new pages.
 
 ## Home Assistant add-on validation (homeassistant-addon.yml)
 

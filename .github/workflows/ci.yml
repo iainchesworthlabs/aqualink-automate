@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           # Paths that NEVER affect the build/test matrix.
-          docs_re='^(docs/|mkdocs\.yml$|\.github/workflows/docs\.yml$|LICENSE|.*\.md$)'
+          docs_re='^(docs/|overrides/|tools/docs/|mkdocs\.yml$|\.github/workflows/(docs|publish-site)\.yml$|LICENSE|.*\.md$)'
 
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             files=$(gh api --paginate "repos/$REPO/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename')

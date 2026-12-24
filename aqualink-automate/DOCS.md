@@ -119,7 +119,7 @@ are always persisted under `/data` — no configuration needed.
 
 The add-on ships with a set of ready-made Home Assistant blueprints, a helpers
 package, and a dashboard — see the [companion package
-docs](https://iainchesworthlabs.github.io/aqualink-automate/homeassistant-companion/)
+docs](https://iainchesworthlabs.com/aqualink-automate/homeassistant-companion/)
 for what's in it. There are three ways to get them, and only the last needs the
 add-on's own settings:
 

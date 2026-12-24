@@ -246,7 +246,8 @@ merge first. One-time setup:
    `REPO_GPG_PASSPHRASE`. Then delete the local private-key file.
 3. **Enable GitHub Pages** (Settings → Pages) serving from the `gh-pages` branch
    (the first publish creates it). The repo base URL is
-   `https://<owner>.github.io/aqualink-automate/`.
+   `https://<owner>.github.io/aqualink-automate/`. The documentation is not there: see
+   [Docs site](ci-cd.md#docs-site-docsyml).
 
 To (re)publish an existing release into the repos, run the workflow manually with its
 tag (`workflow_dispatch`). The publish job preserves previously-published packages

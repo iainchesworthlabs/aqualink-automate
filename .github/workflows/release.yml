@@ -670,6 +670,22 @@ jobs:
       REPO_GPG_PRIVATE_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY }}
       REPO_GPG_PASSPHRASE: ${{ secrets.REPO_GPG_PASSPHRASE }}
 
+  # The site describes the latest release. This moves the branch `site` to the tag, and docs.yml publishes the site on that push
+  # (docs/ci-cd.md, "Docs site"). It waits for publish-repos, because both write to gh-pages, but a failure there does not stop
+  # it. The shared workflow needs a tag event, so a release that is started by hand (workflow_dispatch) does not move `site`.
+  site:
+    name: Move the site branch
+    needs: [resolve-version, github-release, publish-repos]
+    if: >-
+      !cancelled() && github.ref_type == 'tag'
+      && needs.resolve-version.outputs.is_dry_run != 'true'
+      && needs.github-release.result == 'success'
+    permissions: {}
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/site-move.yml@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+    secrets:
+      RELEASE_BOT_APP_ID: ${{ secrets.RELEASE_BOT_APP_ID }}
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+
   # If a real PRERELEASE run did not complete, delete its orphaned tag so a re-tag
   # can retry cleanly (automates the by-hand beta.2/beta.3 cleanup). Never touches a
   # stable tag, a dry-run, or a tag that already has a published release.
