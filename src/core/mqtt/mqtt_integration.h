@@ -63,11 +63,15 @@ namespace AqualinkAutomate::Mqtt
 		using SteadyClockFn = std::function<std::chrono::steady_clock::time_point()>;
 		void SetSteadyClock(SteadyClockFn clock) { m_SteadyNow = std::move(clock); }
 
-		/// Supply the check for "is the pool controller sending data?". Poll() calls it and
-		/// publishes changes to the Home Assistant panel availability topic. Until it is set,
+		/// Supply the check for "is the pool controller sending data?". A timer calls it
+		/// every second and publishes changes to the Home Assistant panel availability topic. Until it is set,
 		/// the panel is reported as connected.
 		using PanelConnectedFn = std::function<bool()>;
 		void SetPanelConnectedCheck(PanelConnectedFn check) { m_PanelConnected = std::move(check); }
+
+		/// Publish the panel availability if it differs from the last published value.  A timer
+		/// calls this; a test can call it instead of waiting.
+		void PublishPanelAvailabilityIfChanged();
 
 		/// Check if MQTT is enabled in settings.
 		bool IsEnabled() const;
@@ -120,7 +124,6 @@ namespace AqualinkAutomate::Mqtt
 		void WarnAboutOtherDevice(std::string_view topic, const std::string& payload);
 
 		/// Publish the panel availability when it differs from the last published value.
-		void PublishPanelAvailabilityIfChanged();
 
 	private:
 		const Options::Mqtt::MqttSettings m_Settings;
@@ -151,6 +154,8 @@ namespace AqualinkAutomate::Mqtt
 		// on this broker connection (empty until the first publish after a connect).
 		PanelConnectedFn m_PanelConnected;
 		std::optional<bool> m_PublishedPanelConnected;
+		static constexpr std::chrono::seconds PANEL_CHECK_INTERVAL{ 1 };
+		Utility::CallbackTimer m_PanelCheckTimer;
 
 		// Weak references to connected hubs
 		std::weak_ptr<Kernel::DataHub> m_DataHub;

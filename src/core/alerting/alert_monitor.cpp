@@ -667,7 +667,7 @@ namespace AqualinkAutomate::Alerting
 		// Latched, so the counters are only summed until the first message arrives.
 		if (!m_HaveSeenTraffic)
 		{
-			m_HaveSeenTraffic = m_StatisticsHub && TotalMessageCount(*m_StatisticsHub) > 0;
+			m_HaveSeenTraffic = m_StatisticsHub && m_StatisticsHub->TotalMessageCount() > 0;
 		}
 
 		return m_HaveSeenTraffic && !IsRaised(ConditionKeys::SerialCommsLoss);

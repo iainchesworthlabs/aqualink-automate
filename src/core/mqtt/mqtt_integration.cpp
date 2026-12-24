@@ -369,6 +369,13 @@ namespace AqualinkAutomate::Mqtt
 	MqttIntegration::MqttIntegration(boost::asio::io_context& io_context, const Options::Mqtt::MqttSettings& settings)
 		: m_Settings(settings)
 		, m_HaSeedTimer(io_context.get_executor(), [this] { PublishDiscoveryIfSeedExpired(); })
+		, m_PanelCheckTimer(io_context.get_executor(), [this]
+			{
+				if (IsRunning())
+				{
+					PublishPanelAvailabilityIfChanged();
+				}
+			})
 	{
 		if (m_Settings.enabled)
 		{
@@ -446,6 +453,7 @@ namespace AqualinkAutomate::Mqtt
 					ha->PublishOnline();
 					m_PublishedPanelConnected.reset();
 					PublishPanelAvailabilityIfChanged();
+					m_PanelCheckTimer.StartRepeating(PANEL_CHECK_INTERVAL);
 					ha->ForgetPublishedConfig();
 
 					// Defer the first discovery publish until the existing retained config is read
@@ -496,6 +504,7 @@ namespace AqualinkAutomate::Mqtt
 			m_HaDevicesConnection.disconnect();
 			m_HaConfigSeedConnection.disconnect();
 			m_HaSeedTimer.Stop();
+			m_PanelCheckTimer.Stop();
 
 			m_Hub->Stop();
 			LogInfo(Channel::Mqtt, "MQTT Integration stopped");
@@ -508,11 +517,6 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttIntegration::PublishDiscoveryIfSeedExpired()
 	{
-		if (IsRunning())
-		{
-			PublishPanelAvailabilityIfChanged();
-		}
-
 		// No retained discovery config arrived within the grace window (fresh broker / first run):
 		// publish discovery now so HA entities are not held back indefinitely.
 		if (m_HaDiscovery && m_HaSeedPending && m_SteadyNow() >= m_HaSeedDeadline)

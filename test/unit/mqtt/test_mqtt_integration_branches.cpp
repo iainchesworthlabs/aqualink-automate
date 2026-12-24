@@ -672,26 +672,26 @@ BOOST_AUTO_TEST_CASE(Test_PanelAvailability_PublishedOnConnectAndOnChange)
 		}
 		return payloads;
 	};
-	const std::vector<std::string> nothing;
 	const std::vector<std::string> offline{ "offline" };
-	const std::vector<std::string> online{ "online" };
+	const std::vector<std::string> then_online{ "offline", "online" };
+	const std::vector<std::string> online_again{ "offline", "online", "online" };
 
 	hub.GetMqttClient()->OnConnected();
 	BOOST_TEST(queued() == offline, boost::test_tools::per_element());
 
-	// Poll() first drains what was queued before it, so only new publishes are seen here.
-	integration.Poll();
-	BOOST_TEST(queued() == nothing, boost::test_tools::per_element());
+	// Nothing changed, so nothing is published.
+	integration.PublishPanelAvailabilityIfChanged();
+	BOOST_TEST(queued() == offline, boost::test_tools::per_element());
 
 	panel_connected = true;
-	integration.Poll();
-	BOOST_TEST(queued() == online, boost::test_tools::per_element());
-	integration.Poll();
-	BOOST_TEST(queued() == nothing, boost::test_tools::per_element());
+	integration.PublishPanelAvailabilityIfChanged();
+	BOOST_TEST(queued() == then_online, boost::test_tools::per_element());
+	integration.PublishPanelAvailabilityIfChanged();
+	BOOST_TEST(queued() == then_online, boost::test_tools::per_element());
 
 	// A reconnect publishes the current value again.
 	hub.GetMqttClient()->OnConnected();
-	BOOST_TEST(queued() == online, boost::test_tools::per_element());
+	BOOST_TEST(queued() == online_again, boost::test_tools::per_element());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
