@@ -49,6 +49,10 @@ namespace AqualinkAutomate::Scheduling
 	// A schedule with conditions runs only if all of them are met when it comes due.  A
 	// reading that is missing or stale counts as not met.
 	//
+	// A scene sends its actions in order.  Each one waits until the controller has taken
+	// the one before, and the scene stops at the first that is refused.  "Taken" does not
+	// mean that the equipment has changed state.
+	//
 	// When every capable controller is busy the command is retried until
 	// BUSY_RETRY_WINDOW has elapsed.  A retry is dropped if the schedule is edited,
 	// disabled or deleted, if the panel leaves normal mode, if a condition is
@@ -125,9 +129,15 @@ namespace AqualinkAutomate::Scheduling
 		std::optional<std::string> UnmetCondition(const Schedule& schedule) const;
 		void RetryBusy();
 		void SupersedeRetries(const Schedule& schedule);
-		void Attempt(const Schedule& schedule, std::chrono::system_clock::time_point deadline);
+		struct PendingRun
+		{
+			std::chrono::system_clock::time_point deadline;   // stop retrying after this
+			std::size_t next_action{ 0 };                     // the action the controllers were too busy for
+		};
+
+		void Attempt(const Schedule& schedule, PendingRun run);
 		Interfaces::ICommandDispatcher::CommandResult Dispatch(const Action& action) const;
-		void Record(const Schedule& schedule, RunStatus status, std::string reason = {});
+		void Record(const Schedule& schedule, RunStatus status, std::string reason = {}, std::size_t action_index = 0);
 
 	private:
 		Options::Scheduling::SchedulingSettings m_Settings;
@@ -137,7 +147,7 @@ namespace AqualinkAutomate::Scheduling
 
 		std::vector<Schedule> m_Schedules;
 		std::map<std::string, std::int64_t, std::less<>> m_LastFiredMinute;  // uuid -> minute key
-		std::map<std::string, std::chrono::system_clock::time_point, std::less<>> m_BusyRetries;  // uuid -> retry deadline
+		std::map<std::string, PendingRun, std::less<>> m_BusyRetries;        // uuid -> what is left to do
 		std::map<std::string, RunResult, std::less<>> m_LastResults;         // uuid -> latest outcome
 		std::vector<nlohmann::json> m_UnreadableEntries;                     // preserved verbatim across saves
 

@@ -284,7 +284,7 @@ async function captureAnonymous(browser) {
       { name: 'Fountain on hot days', enabled: true, trigger: { type: 'weekly', days_of_week: 127, time_local: '14:00' }, conditions: [{ reading: 'air_temp', op: 'above', value: 30, unit: 'C' }], action: { type: 'button_on', target: target(/fountain|waterfall|aux/i, 'Aux1') } },
       { name: 'Morning filtration', enabled: true, days_of_week: 127, time_local: '06:30', action: { type: 'button_toggle', target: target(/pump/i, 'Pool Pump') } },
       { name: 'Evening filtration', enabled: true, days_of_week: 127, time_local: '18:00', action: { type: 'button_toggle', target: target(/pump/i, 'Pool Pump') } },
-      { name: 'Weekend spa warm-up', enabled: true, days_of_week: 65, time_local: '16:00', action: { type: 'button_toggle', target: target(/spa/i, 'Spa') } },
+      { name: 'Weekend spa warm-up', enabled: true, days_of_week: 96, time_local: '16:00', actions: [{ type: 'circulation_mode', target: 'Spa' }, { type: 'spa_setpoint', value: 38 }, { type: 'heater_on', target: 'spa' }] },
     ]) {
       const r = await ctx.request.post(`${base}/api/schedules`, { data: s });
       if (!r.ok()) console.log(`  (schedule seed "${s.name}" -> ${r.status()})`);

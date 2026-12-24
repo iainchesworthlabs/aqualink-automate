@@ -27,14 +27,26 @@ namespace AqualinkAutomate::Scheduling
 				return Auth::Vocabulary::EQUIPMENT_CONTROL_SETPOINTS;
 
 			case ChlorinatorPercent:
+			case SpaChlorinatorPercent:
+			case ChlorinatorBoostOn:
+			case ChlorinatorBoostOff:
 				return Auth::Vocabulary::EQUIPMENT_CONTROL_CHLORINATOR;
 
 			case CirculationMode:
 				return Auth::Vocabulary::EQUIPMENT_CONTROL_CIRCULATION;
 
-			default:
+			case HeaterOn:
+			case HeaterOff:
+				return Auth::Vocabulary::EQUIPMENT_CONTROL_HEATER;
+
+			case ButtonOn:
+			case ButtonOff:
+			case ButtonToggle:
 				return Auth::Vocabulary::EQUIPMENT_CONTROL_AUX;
 			}
+
+			// No default case above, so the compiler reports an action type that is not mapped.
+			return Auth::Vocabulary::EQUIPMENT_CONTROL_AUX;
 		}
 
 		constexpr bool IsButtonAction(ActionType type)
@@ -43,58 +55,70 @@ namespace AqualinkAutomate::Scheduling
 
 			return (ButtonOn == type) || (ButtonOff == type) || (ButtonToggle == type);
 		}
+
+		bool AuthorizeAction(const Auth::Subject& subject, const Action& action, const Kernel::DataHub& data_hub, bool auth_enabled, std::string& error)
+		{
+			const Auth::Environment environment{ .AuthEnabled = auth_enabled };
+
+			const auto entitlement = ActionEntitlement(action.type);
+
+			if (IsButtonAction(action.type))
+			{
+				// Resolve the target label to the device id(s) it names — the same
+				// identifier the live button route gates on — and require the
+				// subject to be entitled for EVERY match.  An unresolved label is a
+				// schedule targeting an unknown device: fail closed.
+				const auto devices = data_hub.Devices.FindByLabel(action.target);
+
+				if (devices.empty())
+				{
+					// Posture off still means "no gate"; only reject under auth-mode.
+					if (!auth_enabled)
+					{
+						return true;
+					}
+
+					error = std::format("schedule targets an unknown device '{}'", action.target);
+					return false;
+				}
+
+				for (const auto& device : devices)
+				{
+					const auto device_id = boost::uuids::to_string(device->Id());
+					const Auth::ResourceRef resource{ .Kind = "aux", .Id = device_id };
+
+					if (Auth::Decision::Permit != Auth::PolicyEngine::Decide(subject, entitlement, resource, environment))
+					{
+						error = std::format("not entitled to control '{}' — a schedule may only perform actions you can perform directly", action.target);
+						return false;
+					}
+				}
+
+				return true;
+			}
+
+			// Non-button actions carry no per-resource grain in v1.
+			if (Auth::Decision::Permit != Auth::PolicyEngine::Decide(subject, entitlement, {}, environment))
+			{
+				error = std::format("not entitled to '{}' — a schedule may only perform actions you can perform directly", entitlement);
+				return false;
+			}
+
+			return true;
+		}
 	}
 	// anonymous namespace
 
 	bool AuthorizeScheduleAction(const Auth::Subject& subject, const Schedule& schedule, const Kernel::DataHub& data_hub, bool auth_enabled, std::string& error)
 	{
-		const Auth::Environment environment{ .AuthEnabled = auth_enabled };
-
-		const auto& action = schedule.action;
-		const auto entitlement = ActionEntitlement(action.type);
-
-		if (IsButtonAction(action.type))
+		// Every action of a scene must be permitted, not only the first.
+		for (std::size_t index = 0; index < schedule.ActionCount(); ++index)
 		{
-			// Resolve the target label to the device id(s) it names — the same
-			// identifier the live button route gates on — and require the
-			// subject to be entitled for EVERY match.  An unresolved label is a
-			// schedule targeting an unknown device: fail closed.
-			const auto devices = data_hub.Devices.FindByLabel(action.target);
-
-			if (devices.empty())
+			if (!AuthorizeAction(subject, schedule.ActionAt(index), data_hub, auth_enabled, error))
 			{
-				// Posture off still means "no gate"; only reject under auth-mode.
-				if (!auth_enabled)
-				{
-					return true;
-				}
-
-				error = std::format("schedule targets an unknown device '{}'", action.target);
 				return false;
 			}
-
-			for (const auto& device : devices)
-			{
-				const auto device_id = boost::uuids::to_string(device->Id());
-				const Auth::ResourceRef resource{ .Kind = "aux", .Id = device_id };
-
-				if (Auth::Decision::Permit != Auth::PolicyEngine::Decide(subject, entitlement, resource, environment))
-				{
-					error = std::format("not entitled to control '{}' — a schedule may only perform actions you can perform directly", action.target);
-					return false;
-				}
-			}
-
-			return true;
 		}
-
-		// Non-button actions carry no per-resource grain in v1.
-		if (Auth::Decision::Permit != Auth::PolicyEngine::Decide(subject, entitlement, {}, environment))
-		{
-			error = std::format("not entitled to '{}' — a schedule may only perform actions you can perform directly", entitlement);
-			return false;
-		}
-
 		return true;
 	}
 

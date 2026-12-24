@@ -16,7 +16,7 @@ namespace AqualinkAutomate::Scheduling
 	{
 		struct ActionNamePair { ActionType type; std::string_view name; };
 
-		constexpr std::array<ActionNamePair, 7> ACTION_NAMES
+		constexpr std::array<ActionNamePair, 12> ACTION_NAMES
 		{ {
 			{ ActionType::ButtonOn, "button_on" },
 			{ ActionType::ButtonOff, "button_off" },
@@ -24,6 +24,11 @@ namespace AqualinkAutomate::Scheduling
 			{ ActionType::PoolSetpoint, "pool_setpoint" },
 			{ ActionType::SpaSetpoint, "spa_setpoint" },
 			{ ActionType::ChlorinatorPercent, "chlorinator_percent" },
+			{ ActionType::SpaChlorinatorPercent, "spa_chlorinator_percent" },
+			{ ActionType::ChlorinatorBoostOn, "chlorinator_boost_on" },
+			{ ActionType::ChlorinatorBoostOff, "chlorinator_boost_off" },
+			{ ActionType::HeaterOn, "heater_on" },
+			{ ActionType::HeaterOff, "heater_off" },
 			{ ActionType::CirculationMode, "circulation_mode" },
 		} };
 
@@ -31,6 +36,26 @@ namespace AqualinkAutomate::Scheduling
 		{
 			using enum ActionType;
 			return type == ButtonOn || type == ButtonOff || type == ButtonToggle;
+		}
+
+		constexpr bool IsHeaterAction(ActionType type)
+		{
+			return type == ActionType::HeaterOn || type == ActionType::HeaterOff;
+		}
+
+		constexpr bool IsBoostAction(ActionType type)
+		{
+			return type == ActionType::ChlorinatorBoostOn || type == ActionType::ChlorinatorBoostOff;
+		}
+
+		constexpr bool HasTarget(ActionType type)
+		{
+			return IsButtonAction(type) || IsHeaterAction(type) || type == ActionType::CirculationMode;
+		}
+
+		constexpr bool HasValue(ActionType type)
+		{
+			return !HasTarget(type) && !IsBoostAction(type);
 		}
 
 		constexpr bool IsSetpointAction(ActionType type)
@@ -262,21 +287,27 @@ namespace AqualinkAutomate::Scheduling
 			return false;
 		}
 
-		// Parse and validate the "action" object into schedule.action. Returns false and sets error on failure.
-		bool ParseAction(const nlohmann::json& action_json, Schedule& schedule, std::string& error)
+		// Parse and validate one action object into `action`. Returns false and sets error on failure.
+		bool ParseAction(const nlohmann::json& action_json, Action& action, std::string& error)
 		{
+			if (!action_json.is_object())
+			{
+				error = "action must be a JSON object";
+				return false;
+			}
+
 			auto type = ActionTypeFromString(JsonStringOr(action_json, "type"));
 			if (!type.has_value())
 			{
 				error = "action.type is unknown";
 				return false;
 			}
-			schedule.action.type = type.value();
+			action.type = type.value();
 
 			if (IsButtonAction(*type))
 			{
-				schedule.action.target = JsonStringOr(action_json, "target");
-				if (schedule.action.target.empty())
+				action.target = JsonStringOr(action_json, "target");
+				if (action.target.empty())
 				{
 					error = "action.target (device label) is required for button actions";
 					return false;
@@ -284,35 +315,87 @@ namespace AqualinkAutomate::Scheduling
 			}
 			else if (*type == ActionType::CirculationMode)
 			{
-				schedule.action.target = JsonStringOr(action_json, "target");
-				if (!magic_enum::enum_cast<Kernel::CirculationModes>(schedule.action.target).has_value())
+				action.target = JsonStringOr(action_json, "target");
+				if (!magic_enum::enum_cast<Kernel::CirculationModes>(action.target).has_value())
 				{
 					error = "action.target is not a valid circulation mode";
 					return false;
 				}
 			}
-			else
+			else if (IsHeaterAction(*type))
+			{
+				action.target = JsonStringOr(action_json, "target");
+				if (!HeaterFromTarget(action.target).has_value())
+				{
+					error = "action.target must be \"pool\", \"spa\" or \"solar\" for heater actions";
+					return false;
+				}
+			}
+			else if (HasValue(*type))
 			{
 				if (!action_json.contains("value") || !action_json["value"].is_number_integer())
 				{
 					error = "action.value (integer) is required";
 					return false;
 				}
-				schedule.action.value = action_json["value"].get<int>();
+				action.value = action_json["value"].get<int>();
 
-				if (IsSetpointAction(*type) && (schedule.action.value < 1 || schedule.action.value > 104))
+				if (IsSetpointAction(*type) && (action.value < 1 || action.value > 104))
 				{
 					error = "setpoint value must be 1..104";
 					return false;
 				}
-				if (*type == ActionType::ChlorinatorPercent && (schedule.action.value < 0 || schedule.action.value > 100))
+				if (!IsSetpointAction(*type) && (action.value < 0 || action.value > 100))
 				{
-					error = "chlorinator_percent value must be 0..100";
+					error = "chlorinator percentage value must be 0..100";
 					return false;
 				}
 			}
 
 			return true;
+		}
+
+		// "action" holds a single action, "actions" a scene.
+		bool ParseActions(const nlohmann::json& json, Schedule& schedule, std::string& error)
+		{
+			if (!json.contains("actions"))
+			{
+				if (!json.contains("action") || !json["action"].is_object())
+				{
+					error = "action object is required";
+					return false;
+				}
+				return ParseAction(json["action"], schedule.action, error);
+			}
+
+			const auto& actions = json["actions"];
+			if (json.contains("action") || !actions.is_array() || actions.empty() || actions.size() > MAX_ACTIONS)
+			{
+				error = std::format("actions must be an array of 1 to {} actions, without action", MAX_ACTIONS);
+				return false;
+			}
+
+			for (std::size_t index = 0; index < actions.size(); ++index)
+			{
+				Action action;
+				if (!ParseAction(actions[index], action, error))
+				{
+					error = std::format("actions[{}]: {}", index, error);
+					return false;
+				}
+
+				if (0 == index) { schedule.action = std::move(action); }
+				else { schedule.further_actions.push_back(std::move(action)); }
+			}
+			return true;
+		}
+
+		nlohmann::json ActionToJson(const Action& action)
+		{
+			nlohmann::json json{ { "type", std::string{ ActionTypeToString(action.type) } } };
+			if (HasTarget(action.type)) { json["target"] = action.target; }
+			if (HasValue(action.type)) { json["value"] = action.value; }
+			return json;
 		}
 	}
 	// unnamed namespace
@@ -335,34 +418,48 @@ namespace AqualinkAutomate::Scheduling
 		return std::nullopt;
 	}
 
+	std::optional<Kernel::BodyOfWaterIds> HeaterFromTarget(std::string_view target)
+	{
+		// The same names as POST /api/equipment/heater.
+		if (target == "pool") { return Kernel::BodyOfWaterIds::Pool; }
+		if (target == "spa") { return Kernel::BodyOfWaterIds::Spa; }
+		if (target == "solar") { return Kernel::BodyOfWaterIds::Shared; }
+		return std::nullopt;
+	}
+
 	bool ControlsSameEquipment(const Action& lhs, const Action& rhs)
 	{
-		if (IsButtonAction(lhs.type) && IsButtonAction(rhs.type))
+		if ((IsButtonAction(lhs.type) && IsButtonAction(rhs.type)) || (IsHeaterAction(lhs.type) && IsHeaterAction(rhs.type)))
 		{
 			return lhs.target == rhs.target;
+		}
+		if (IsBoostAction(lhs.type) && IsBoostAction(rhs.type))
+		{
+			return true;
 		}
 		return lhs.type == rhs.type;
 	}
 
 	nlohmann::json ToJson(const Schedule& schedule)
 	{
-		nlohmann::json action;
-		action["type"] = std::string{ ActionTypeToString(schedule.action.type) };
-		if (IsButtonAction(schedule.action.type) || schedule.action.type == ActionType::CirculationMode)
-		{
-			action["target"] = schedule.action.target;
-		}
-		else
-		{
-			action["value"] = schedule.action.value;
-		}
-
 		nlohmann::json json{
 			{ "uuid", schedule.uuid },
 			{ "name", schedule.name },
 			{ "enabled", schedule.enabled },
-			{ "action", std::move(action) },
 		};
+
+		if (schedule.IsScene())
+		{
+			json["actions"] = nlohmann::json::array();
+			for (std::size_t index = 0; index < schedule.ActionCount(); ++index)
+			{
+				json["actions"].push_back(ActionToJson(schedule.ActionAt(index)));
+			}
+		}
+		else
+		{
+			json["action"] = ActionToJson(schedule.action);
+		}
 
 		auto time_local = std::format("{:02d}:{:02d}", schedule.hour, schedule.minute);
 
@@ -444,13 +541,7 @@ namespace AqualinkAutomate::Scheduling
 			return std::nullopt;
 		}
 
-		if (!json.contains("action") || !json["action"].is_object())
-		{
-			error = "action object is required";
-			return std::nullopt;
-		}
-
-		if (!ParseAction(json["action"], schedule, error))
+		if (!ParseActions(json, schedule, error))
 		{
 			return std::nullopt;
 		}

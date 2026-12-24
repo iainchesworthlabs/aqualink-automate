@@ -89,7 +89,7 @@ namespace AqualinkAutomate::Scheduling
 
 	bool FitsControllerProgram(const Schedule& schedule)
 	{
-		return TriggerType::Weekly == schedule.trigger && schedule.conditions.empty();
+		return TriggerType::Weekly == schedule.trigger && schedule.conditions.empty() && !schedule.IsScene();
 	}
 
 	std::optional<ControllerSchedule> BuildPromotionCandidate(const Schedule& on_schedule, const Schedule& off_schedule, std::string& error)
@@ -106,7 +106,7 @@ namespace AqualinkAutomate::Scheduling
 		}
 		if (!FitsControllerProgram(on_schedule) || !FitsControllerProgram(off_schedule))
 		{
-			error = "only weekly schedules without conditions can be stored on the controller";
+			error = "only weekly schedules with one action and no conditions can be stored on the controller";
 			return std::nullopt;
 		}
 		if (on_schedule.action.target.empty() || on_schedule.action.target != off_schedule.action.target)

@@ -265,6 +265,23 @@ When a reading is missing, stale, or from a body of water that is not circulatin
 a threshold does not run. The first reading after the app starts, or after an edit, never runs a threshold schedule. Salt has
 no age check: the app keeps using the last level the chlorinator reported.
 
+A schedule has one `action`, or is a scene with up to 10 `actions`. Action types:
+
+| Type | Field |
+|---|---|
+| `button_on`, `button_off`, `button_toggle` | `target`: device label |
+| `pool_setpoint`, `spa_setpoint` | `value`: 1 to 104 |
+| `chlorinator_percent` (pool), `spa_chlorinator_percent` | `value`: 0 to 100 |
+| `chlorinator_boost_on`, `chlorinator_boost_off` | none |
+| `heater_on`, `heater_off` | `target`: `pool`, `spa` or `solar` |
+| `circulation_mode` | `target`: circulation mode |
+
+Heater and circulation actions need the RS serial adapter connection; without it the result is `no_controller`.
+
+A scene sends its actions in order. Each action waits until the controller has accepted the one before, and has its own
+5 minute retry period. If the controller refuses an action, the scene stops there, and nothing already sent is undone.
+Conditions are checked before the first action only.
+
 Sunrise and sunset need the pool's `location` (`{latitude, longitude}`) in the preferences, or **Settings →
 System preferences** in the web UI. The app calculates the times itself, to within about a minute, and sends the
 location to no other service. Anyone who can read `/api/preferences` can read the location.
@@ -272,8 +289,8 @@ location to no other service. Anyone who can read `/api/preferences` can read th
 `next_run_local` is the next time a schedule comes due, in the server's local time. It is null when the schedule
 is disabled or has no next time. All schedule times use the server's time zone, so set the time zone of a container.
 
-A schedule that has come due carries a read-only `last_result`: `{status, at, reason?}`, where `at` is
-unix seconds. The schedule list in the web UI shows it as the last run.
+A schedule that has come due carries a read-only `last_result`: `{status, at, reason?, action?}`, where `at` is
+unix seconds and `action` is the position of the action that a scene stopped at. The schedule list in the web UI shows it as the last run.
 
 | `status` | Meaning |
 |---|---|

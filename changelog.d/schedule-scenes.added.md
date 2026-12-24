@@ -1,0 +1,1 @@
+**A schedule can send several actions in order.** For example, switch to spa mode, set the temperature and turn the heater on. New actions turn the pool, spa or solar heater on or off, start or stop the chlorinator boost, and set the spa chlorinator output. A scene stops if the controller refuses an action. See [docs/usage-and-api.md](docs/usage-and-api.md#schedules).
