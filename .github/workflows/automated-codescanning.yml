@@ -797,7 +797,7 @@ jobs:
     # Runs on hosted runners too: run-cmake loads this environment only for its own
     # steps, and the analysis step below needs INCLUDE itself.
     - name: Setup MSVC environment
-      uses: iainchesworthlabs/icl-common-infra/actions/setup-msvc-env@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+      uses: iainchesworthlabs/icl-common-infra/actions/setup-msvc-env@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
 
     - name: Setup vcpkg cache (self-hosted)
       if: contains(needs.check-runners.outputs.windows_runner_big, 'self-hosted')

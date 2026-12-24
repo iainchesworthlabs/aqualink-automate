@@ -1,6 +1,6 @@
 # Adoption of icl-common-infra
 
-*For maintainers. A dated snapshot (2026-12-24) of where this repository stands against the C++23 project standard, `docs/standard.md` in [icl-common-infra](https://github.com/iainchesworthlabs/icl-common-infra) at v0.1.48.*
+*For maintainers. A dated snapshot (2026-12-24) of where this repository stands against the C++23 project standard, `docs/standard.md` in [icl-common-infra](https://github.com/iainchesworthlabs/icl-common-infra) at v0.1.49.*
 
 This repository is older than the standard and is adopted in steps, one pull request each. Update the tables when a step lands.
 
