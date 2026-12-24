@@ -1,11 +1,11 @@
 blueprint:
   name: "AquaLink Automate: Freeze advisory"
   description: >-
-    Advises you when the air temperature at the equipment pad drops to a
-    freeze-risk threshold, so you can confirm the panel's freeze protection is
-    doing its job (the app also publishes the panel's own freeze-protect
-    setpoint as sensor.aqualink_automate_freeze_protect_temperature). Includes
-    quiet-hours-aware delivery and a repeat interval.
+    Sends a message when the air temperature near the equipment is almost at freezing.
+    You can then make sure that the freeze protection of the panel operates. The app
+    supplies the freeze protection setpoint of the panel as
+    sensor.aqualink_automate_freeze_protect_temperature. The quiet hours do not apply
+    to this message. You can set the minimum time between messages.
   domain: automation
   author: aqualink-automate
   source_url: https://github.com/iainchesworthlabs/aqualink-automate/blob/main/homeassistant/companion/blueprints/automation/aqualink-automate/freeze-advisory.yaml
@@ -20,7 +20,9 @@ blueprint:
             - device_class: temperature
     freeze_temperature:
       name: Advisory threshold
-      description: Notify at or below this temperature, in the unit your Home Assistant displays (°C or °F).
+      description: >-
+        You get a message at or below this temperature. Use the unit that Home Assistant
+        shows (°C or °F).
       default: 2
       selector:
         number:
@@ -29,7 +31,7 @@ blueprint:
           step: 0.5
     notify_service:
       name: Notification action
-      description: "The notify action to call (e.g. notify.mobile_app_your_phone)."
+      description: "The notify action to use (example: notify.mobile_app_your_phone)."
       default: notify.notify
       selector:
         text: {}
@@ -69,9 +71,9 @@ actions:
     data:
       title: "Pool freeze advisory"
       message: >-
-        Air temperature at the pool equipment is {{ states(air_entity) }}° —
-        check that freeze protection is circulating water
+        Air temperature at the pool equipment is {{ states(air_entity) }}°.
+        Make sure that the freeze protection of the panel operates
         {%- if states('sensor.aqualink_automate_freeze_protect_temperature') not in ['unknown', 'unavailable'] %}
-        (panel freeze-protect setpoint:
+        (freeze protection setpoint:
         {{ states('sensor.aqualink_automate_freeze_protect_temperature') }}°)
         {%- endif %}.
