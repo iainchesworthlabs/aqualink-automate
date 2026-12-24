@@ -82,6 +82,10 @@ namespace AqualinkAutomate::Alerting
 		// Current latched state of a condition (false if unknown).
 		bool IsRaised(std::string_view condition) const;
 
+		// True while the pool controller is sending data: at least one message has been
+		// decoded since the start, and serial_comms_loss is not raised.
+		bool IsPanelConnected();
+
 		// Consolidated state document: { "<condition>": "true"|"false", ... } for
 		// every catalogue condition.  This is what the HA binary_sensors read.
 		nlohmann::json BuildStateJson() const;
@@ -112,6 +116,7 @@ namespace AqualinkAutomate::Alerting
 		std::uint64_t m_LastMessageCount{ 0 };
 		std::int64_t m_LastMessageChangeTs{ 0 };
 		bool m_HaveCommsBaseline{ false };
+		bool m_HaveSeenTraffic{ false };
 
 		boost::signals2::scoped_connection m_DataHubConn;
 		boost::signals2::scoped_connection m_EquipmentConn;

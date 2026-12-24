@@ -677,7 +677,8 @@ namespace AqualinkAutomate::Mqtt
 			}
 			catch (const nlohmann::json::parse_error& ex)
 			{
-				LogWarning(Channel::Mqtt, std::format("Failed to parse command payload as JSON: {}", ex.what()));
+				// Expected: Home Assistant switches and selects send plain text such as "ON".
+				LogDebug(Channel::Mqtt, [&ex] { return std::format("Command payload is not JSON, using it as plain text: {}", ex.what()); });
 				json_payload = { {"raw", payload} };
 			}
 		}
@@ -708,14 +709,21 @@ namespace AqualinkAutomate::Mqtt
 	// Serialization helpers
 	//=========================================================================
 
-	nlohmann::json MqttHub::SerializeSystemStatus() const
+	nlohmann::json MqttHub::SerializeSystemStatus()
 	{
 		auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
 			m_SteadyNow() - m_StartTime);
 
+		const auto started_at = m_SystemNow() - uptime;
+		if (!m_StartedAt.has_value() || std::chrono::abs(started_at - *m_StartedAt) > STARTED_AT_TOLERANCE)
+		{
+			m_StartedAt = started_at;
+		}
+
 		return {
 			{"online", true},
-			{"uptime_seconds", uptime.count()}
+			{"uptime_seconds", uptime.count()},
+			{"started_at", std::chrono::duration_cast<std::chrono::seconds>(m_StartedAt->time_since_epoch()).count()}
 		};
 	}
 

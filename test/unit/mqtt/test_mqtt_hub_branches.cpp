@@ -170,6 +170,50 @@ BOOST_AUTO_TEST_CASE(Test_Poll_OnChangePending_BeforeDebounceDeadline_DoesNotPub
 	hub.Stop();
 }
 
+// The start time must not move between publishes, or Home Assistant records a state change
+// each time; it must still be corrected when the system clock is set after the start.
+BOOST_AUTO_TEST_CASE(Test_SystemStatus_StartedAt_IsConstantUntilTheClockIsCorrected)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeQuietPeriodicSettings();
+	Mqtt::MqttHub hub(ioc, settings);
+
+	auto steady_now = std::chrono::steady_clock::time_point{} + std::chrono::hours(1);
+	auto system_now = std::chrono::system_clock::time_point{} + std::chrono::hours(1);
+	hub.SetSteadyClock([&] { return steady_now; });
+	hub.SetSystemClock([&] { return system_now; });
+	StartConnected(hub);
+
+	auto started_at = [&]
+	{
+		hub.PublishAllStatus();
+		auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
+		std::int64_t value = 0;
+		for (const auto& pending : queue)
+		{
+			if (pending.topic == "test/system/status")
+			{
+				value = nlohmann::json::parse(pending.payload).at("started_at").get<std::int64_t>();
+			}
+		}
+		return value;
+	};
+
+	const auto first = started_at();
+	BOOST_CHECK_EQUAL(first, 3600);
+
+	// Two seconds of drift between the clocks over ten minutes: no change.
+	steady_now += std::chrono::minutes(10);
+	system_now += std::chrono::minutes(10) + std::chrono::seconds(2);
+	BOOST_CHECK_EQUAL(started_at(), first);
+
+	// The clock jumps forward by a day (time synchronisation): the start time follows.
+	system_now += std::chrono::hours(24);
+	BOOST_CHECK_EQUAL(started_at(), first + 2 + 86400);
+
+	hub.Stop();
+}
+
 BOOST_AUTO_TEST_CASE(Test_EquipmentStatusChange_ArmsOnChangePublish_FlushedByPoll)
 {
 	boost::asio::io_context ioc;

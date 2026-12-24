@@ -3,6 +3,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <boost/asio/io_context.hpp>
@@ -57,6 +58,12 @@ namespace AqualinkAutomate::Mqtt
 		using SteadyClockFn = std::function<std::chrono::steady_clock::time_point()>;
 		void SetSteadyClock(SteadyClockFn clock) { m_SteadyNow = std::move(clock); }
 
+		/// Supply the check for "is the pool controller sending data?". Poll() calls it and
+		/// publishes changes to the Home Assistant panel availability topic. Until it is set,
+		/// the panel is reported as connected.
+		using PanelConnectedFn = std::function<bool()>;
+		void SetPanelConnectedCheck(PanelConnectedFn check) { m_PanelConnected = std::move(check); }
+
 		/// Check if MQTT is enabled in settings.
 		bool IsEnabled() const;
 
@@ -70,13 +77,16 @@ namespace AqualinkAutomate::Mqtt
 		/// Connect to all hubs using the hub locator.
 		void ConnectHubs(Kernel::HubLocator& hub_locator);
 
-		/// Connect to individual hubs. The preferences hub is optional (may be
-		/// nullptr): without it the HA setpoint number entities stay Celsius.
+		/// Connect to individual hubs. Any of them may be nullptr, with that part degraded:
+		/// without the dispatcher every inbound command is rejected, and without the preferences
+		/// hub the HA setpoint number entities stay Celsius. Neither has a default, so a caller
+		/// cannot leave them out by accident.
 		void ConnectHubs(
 			const std::shared_ptr<Kernel::DataHub>& data_hub,
 			const std::shared_ptr<Kernel::EquipmentHub>& equipment_hub,
 			const std::shared_ptr<Kernel::StatisticsHub>& statistics_hub,
-			const std::shared_ptr<Kernel::PreferencesHub>& preferences_hub = nullptr);
+			const std::shared_ptr<Kernel::PreferencesHub>& preferences_hub,
+			const std::shared_ptr<Interfaces::ICommandDispatcher>& command_dispatcher);
 
 		//---------------------------------------------------------------------
 		// ACCESS
@@ -94,6 +104,9 @@ namespace AqualinkAutomate::Mqtt
 		void RegisterDeviceCommand();
 		void RegisterSetpointCommand();
 		void RegisterDynamicDeviceCommands();
+
+		/// Publish the panel availability when it differs from the last published value.
+		void PublishPanelAvailabilityIfChanged();
 
 	private:
 		const Options::Mqtt::MqttSettings m_Settings;
@@ -117,6 +130,11 @@ namespace AqualinkAutomate::Mqtt
 		// Monotonic clock for the HA seed-grace deadline; overridable in tests via
 		// SetSteadyClock(). Production uses the real steady_clock.
 		SteadyClockFn m_SteadyNow{ [] { return std::chrono::steady_clock::now(); } };
+
+		// Panel availability: the check supplied by the application, and the value last published
+		// on this broker connection (empty until the first publish after a connect).
+		PanelConnectedFn m_PanelConnected;
+		std::optional<bool> m_PublishedPanelConnected;
 
 		// Weak references to connected hubs
 		std::weak_ptr<Kernel::DataHub> m_DataHub;

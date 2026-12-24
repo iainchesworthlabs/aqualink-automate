@@ -1157,7 +1157,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				LogInfo(Channel::Main, "Starting AqualinkAutomate::MqttService...");
 
 				mqtt_integration = std::make_shared<AqualinkAutomate::Mqtt::MqttIntegration>(io_context, mqtt_settings);
-				mqtt_integration->ConnectHubs(data_hub, equipment_hub, statistics_hub);
+				mqtt_integration->ConnectHubs(hub_locator);
 				mqtt_integration->Start();
 
 				// Expose to the HTTP layer so /api/diagnostics/mqtt can read live status.
@@ -1217,6 +1217,10 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// active; the binary_sensor discovery itself is emitted by HA discovery.
 		if (mqtt_integration)
 		{
+			// Lets Home Assistant show the pool entities as unavailable while the controller is
+			// silent, instead of the last values it reported.
+			mqtt_integration->SetPanelConnectedCheck([&alert_monitor] { return alert_monitor.IsPanelConnected(); });
+
 			if (auto mqtt_hub = mqtt_integration->GetMqttHub(); mqtt_hub)
 			{
 				if (auto mqtt_client = mqtt_hub->GetMqttClient(); mqtt_client)

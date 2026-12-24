@@ -99,7 +99,7 @@ These carry current state and are published **retained**, so a subscriber that c
 
 | Topic | Contents |
 | --- | --- |
-| `aqualink/system/status` | `{ "online": true, "uptime_seconds": ... }` |
+| `aqualink/system/status` | `{ "online": true, "uptime_seconds": ..., "started_at": ... }`. `started_at` is the application start time in Unix seconds. |
 | `aqualink/system/version` | Application version and build date. |
 | `aqualink/system/equipment` | `model_number`, `firmware_revision`. |
 | `aqualink/pool/temperatures` | `air`, `pool`, `spa`, `freeze_protect`, `pool_setpoint`, `pool_setpoint_2`, `spa_setpoint`, `pool_heater_2_enabled`. Each temperature is an object with `celsius`/`fahrenheit` (null when not reported); all except `pool_setpoint_2` add a `last_updated` timestamp and a `stale` flag, which is only ever true for the live readings (`air`, `pool`, `spa`). |
@@ -110,6 +110,7 @@ These carry current state and are published **retained**, so a subscriber that c
 | `aqualink/device/{slug}` | Full JSON status blob for one device (see below). |
 | `aqualink/ha/{category}_{slug}` | Short single-string state for one device (see below). *(only when `--home-assistant` is enabled)* |
 | `aqualink/status/availability` | `online` / `offline` availability. Retained, and used as the Last Will (see below). *(only when `--home-assistant` is enabled)* |
+| `aqualink/status/panel` | `online` while the pool controller is sending data, otherwise `offline` (see below). *(only when `--home-assistant` is enabled)* |
 | `aqualink/alert/state` | Consolidated alert document with a boolean per alert condition. |
 
 ### Statistics topics (not retained)
@@ -125,9 +126,13 @@ Statistics are published on the `--mqtt-stats-interval` cadence and are **not re
 
 ### Availability and Last Will
 
-The availability topic and the MQTT Last Will are only set up when Home Assistant discovery is enabled (`--home-assistant`). With `--mqtt` alone there is no Last Will registered and the availability topic is never published.
+The availability topics and the MQTT Last Will are only set up when Home Assistant discovery is enabled (`--home-assistant`). With `--mqtt` alone there is no Last Will registered and neither availability topic is published.
 
 When `--home-assistant` is enabled, `aqualink/status/availability` is retained and carries `online` or `offline`. It doubles as the MQTT Last Will: the broker is told to publish `offline` (retained) if the connection drops ungracefully. The application publishes `online` on every successful connect, so the device shows available in Home Assistant as soon as it connects and unavailable if it disappears.
+
+`aqualink/status/panel` says whether the pool controller itself is sending data. It is `offline` from the start until the first message is decoded, and again when no message has been decoded for `--alert-comms-timeout-seconds` (the condition that raises the Serial Comms Loss alert). It returns to `online` within about 10 seconds of the data returning.
+
+Home Assistant shows an entity as available only when both topics are `online`. During a serial outage the pool entities are therefore unavailable, not frozen at their last values. Uptime and the alert entities use only `aqualink/status/availability`, because they report on the application and must stay readable during an outage.
 
 ### Per-device JSON blob and short-string state
 
@@ -204,8 +209,10 @@ With defaults this is `homeassistant/device/aqualink_aqualink/config`. This is t
 
 - `dev` — the device object.
 - `o` — the origin (this application).
-- `availability` — points at `aqualink/status/availability` with `online` / `offline`.
+- `availability` and `availability_mode: all` — point at `aqualink/status/availability` and `aqualink/status/panel` with `online` / `offline`. Uptime and the alerts override this (see [Availability and Last Will](#availability-and-last-will)).
 - `cmps` — the components map; each member is one entity carrying a `p` (platform) field.
+
+The payload is published once after each broker connection, and then only when it changes (for example, when a device is discovered or relabelled).
 
 ### Device object
 
@@ -221,6 +228,8 @@ Each entity's `unique_id` follows the pattern `<ha-device-id>_<suffix>`.
 
 ### Static entity types
 
+A reading that the controller has not reported, or no longer reports (such as the temperature of the inactive body on a combo system), shows as `unknown`.
+
 These entities are always published (pool-/spa-specific rows are omitted on systems without that body; before the pool configuration is detected, both bodies' entities are emitted):
 
 | Entity | Platform | Notes |
@@ -229,7 +238,7 @@ These entities are always published (pool-/spa-specific rows are omitted on syst
 | Pool / Spa / Air Temperature Last Updated | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. Freshness companion for each live temperature, reading its `last_updated` field. |
 | Pool / Spa / Air Temperature Stale | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. On when the reading is older than `--temperature-staleness-threshold` (a never-seen reading is null, not stale). Lets you see a reading has gone old without the value disappearing — the controller only reports temperatures while the filter pump runs. |
 | Pool / Spa setpoint | `number` | Follows the `temperature_units` preference: min 15, max 41, step 0.5, °C (default), or min 59, max 106, step 1, °F. Command on `command/setpoint/{pool,spa}`, interpreted in the declared unit. Changing the preference republishes discovery so HA picks up the new unit/range. (Temperature *sensors* stay declared °C — their payload is Celsius and HA converts sensors to its own unit system.) |
-| Pool Setpoint 2 | `sensor` | The POOLSP2 / panel "TEMP2" maintenance setpoint (reported only on single-body systems). Read-only — a `sensor`, not a writable `number` — because the POOLSP2 write path is not yet validated on live hardware. Shows a value only when the panel reports it. |
+| Pool Setpoint 2 | `sensor` | The POOLSP2 / panel "TEMP2" maintenance setpoint (reported only on single-body systems). Read-only — a `sensor`, not a writable `number` — because the POOLSP2 write path is not yet validated on live hardware. Shows `unknown` until the panel reports it. |
 | Pool Heater 2 (TEMP2) | `binary_sensor` | Whether TEMP2 maintenance heating is enabled. Read-only, `payload_on: true` / `payload_off: false`. |
 | Spa Mode (switch) | `switch` | Dual-body systems only. Convenient pool↔spa toggle: on sends `spa`, off sends `pool` on `command/circulation/mode` (the same handler as the select below). |
 | ORP | `sensor` | `device_class: voltage`, unit mV. |
@@ -240,7 +249,7 @@ These entities are always published (pool-/spa-specific rows are omitted on syst
 | Spa Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Clean Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Circulation Mode (select) | `select` | Dual-body systems only. Options `Pool`, `Spa`, `Spillover`. Command on `command/circulation/mode`. |
-| Uptime | `sensor` | `device_class: duration`, `entity_category: diagnostic`. |
+| Uptime | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. The application start time, from `started_at`; Home Assistant shows it as a relative time. |
 | Alerts (6) | `binary_sensor` | `device_class: problem`. See below. |
 
 ### Alert binary sensors

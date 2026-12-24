@@ -44,12 +44,11 @@ namespace AqualinkAutomate::Mqtt
 		// in Home Assistant as silent/unavailable entities with no diagnostic trail.
 		try
 		{
-			LogDebug(Channel::Mqtt, "Publishing Home Assistant device discovery payload");
-
 			nlohmann::json payload;
 			payload["dev"] = BuildDeviceObject();
 			payload["o"] = BuildOriginObject();
 			payload["availability"] = BuildAvailability();
+			payload["availability_mode"] = "all";
 
 			nlohmann::json cmps = nlohmann::json::object();
 			AddTemperatureSensorComponents(cmps);
@@ -83,11 +82,21 @@ namespace AqualinkAutomate::Mqtt
 
 			payload["cmps"] = std::move(cmps);
 
+			m_PublishedComponentKeys = std::move(current_keys);
+
+			// The payload is retained, so sending it again tells Home Assistant nothing new, but
+			// makes it parse and compare every component. A cycle that carried tombstones differs
+			// from the next one, so the retained copy still ends up without them.
+			auto config = payload.dump();
+			if (config == m_PublishedConfig)
+			{
+				return;
+			}
+
 			auto topic = std::format("{}/device/{}/config",
 				m_Settings.ha_discovery_prefix, m_Settings.ha_device_id);
-			m_Client->Publish(topic, payload.dump(), /*retain=*/true);
-
-			m_PublishedComponentKeys = std::move(current_keys);
+			m_Client->Publish(topic, config, /*retain=*/true);
+			m_PublishedConfig = std::move(config);
 
 			LogDebug(Channel::Mqtt, "Home Assistant device discovery payload published");
 		}
@@ -101,6 +110,17 @@ namespace AqualinkAutomate::Mqtt
 	{
 		m_Client->Publish(AvailabilityTopic(), "online", /*retain=*/true);
 		LogDebug(Channel::Mqtt, "Published HA availability: online");
+	}
+
+	void HomeAssistantDiscovery::ForgetPublishedConfig()
+	{
+		m_PublishedConfig.clear();
+	}
+
+	void HomeAssistantDiscovery::PublishPanelAvailability(bool connected)
+	{
+		m_Client->Publish(PanelAvailabilityTopic(), connected ? "online" : "offline", /*retain=*/true);
+		LogDebug(Channel::Mqtt, [connected] { return std::format("Published HA panel availability: {}", connected ? "online" : "offline"); });
 	}
 
 	void HomeAssistantDiscovery::PublishDeviceStates()
@@ -251,11 +271,14 @@ namespace AqualinkAutomate::Mqtt
 		// and HA converts device_class=temperature SENSORS to its own configured
 		// unit system for display. (Number entities are different — see
 		// AddSetpointComponents.)
+		//
+		// A missing reading renders as none, not '': HA ignores an empty string from an MQTT
+		// sensor or number and keeps the previous value, but shows none as "unknown".
 		const TempSensor sensors[] = {
-			{ "Pool Temperature",           "pool_temp",           "{{ value_json.pool.celsius if value_json.pool else '' }}",                     has_pool },
-			{ "Spa Temperature",            "spa_temp",            "{{ value_json.spa.celsius if value_json.spa else '' }}",                       has_spa },
-			{ "Air Temperature",            "air_temp",            "{{ value_json.air.celsius if value_json.air else '' }}",                       true },
-			{ "Freeze Protect Temperature", "freeze_protect_temp", "{{ value_json.freeze_protect.celsius if value_json.freeze_protect else '' }}", true },
+			{ "Pool Temperature",           "pool_temp",           "{{ value_json.pool.celsius if value_json.pool else none }}",                     has_pool },
+			{ "Spa Temperature",            "spa_temp",            "{{ value_json.spa.celsius if value_json.spa else none }}",                       has_spa },
+			{ "Air Temperature",            "air_temp",            "{{ value_json.air.celsius if value_json.air else none }}",                       true },
+			{ "Freeze Protect Temperature", "freeze_protect_temp", "{{ value_json.freeze_protect.celsius if value_json.freeze_protect else none }}", true },
 		};
 
 		for (const auto& sensor : sensors)
@@ -390,7 +413,7 @@ namespace AqualinkAutomate::Mqtt
 				{"name", entity.name},
 				{"unique_id", UniqueId(entity.key)},
 				{"state_topic", temperatures_topic},
-				{"value_template", std::format("{{{{ value_json.{0}.{1} if value_json.{0} else '' }}}}", entity.key, setpoint_unit_field)},
+				{"value_template", std::format("{{{{ value_json.{0}.{1} if value_json.{0} else none }}}}", entity.key, setpoint_unit_field)},
 				{"command_topic", SetpointCommandTopic(entity.target)},
 				{"min", setpoint_min},
 				{"max", setpoint_max},
@@ -403,14 +426,14 @@ namespace AqualinkAutomate::Mqtt
 
 		// POOLSP2 / panel "TEMP2" maintenance setpoint -- reported only on single-body systems.
 		// Exposed read-only (a sensor, not a writable number) because the POOLSP2 write path is not
-		// yet validated on live hardware. The template yields '' when absent, so HA shows it only
-		// when the panel reports it.
+		// yet validated on live hardware. The template yields none when absent, so HA shows "unknown"
+		// until the panel reports it.
 		cmps["pool_setpoint_2"] = {
 			{"p", "sensor"},
 			{"name", "Pool Setpoint 2"},
 			{"unique_id", UniqueId("pool_setpoint_2")},
 			{"state_topic", temperatures_topic},
-			{"value_template", "{{ value_json.pool_setpoint_2.celsius if value_json.pool_setpoint_2 else '' }}"},
+			{"value_template", "{{ value_json.pool_setpoint_2.celsius if value_json.pool_setpoint_2 else none }}"},
 			{"unit_of_measurement", "°C"},
 			{"device_class", "temperature"},
 			{"state_class", "measurement"}
@@ -548,16 +571,17 @@ namespace AqualinkAutomate::Mqtt
 	{
 		auto system_topic = SystemStatusTopic();
 
+		// The start time, not a running count: a count changes state on every status publish and
+		// fills the Home Assistant recorder. Home Assistant shows a timestamp as "x days ago".
 		cmps["uptime"] = {
 			{"p", "sensor"},
 			{"name", "Uptime"},
 			{"unique_id", UniqueId("uptime")},
 			{"state_topic", system_topic},
-			{"value_template", "{{ value_json.uptime_seconds }}"},
-			{"device_class", "duration"},
-			{"unit_of_measurement", "s"},
-			{"state_class", "total_increasing"},
-			{"entity_category", "diagnostic"}
+			{"value_template", "{{ as_datetime(value_json.started_at) if value_json.started_at else none }}"},
+			{"device_class", "timestamp"},
+			{"entity_category", "diagnostic"},
+			{"availability", BuildAppAvailability()}
 		};
 	}
 
@@ -908,6 +932,13 @@ namespace AqualinkAutomate::Mqtt
 
 	nlohmann::json HomeAssistantDiscovery::BuildAvailability() const
 	{
+		auto availability = BuildAppAvailability();
+		availability.push_back({{"topic", PanelAvailabilityTopic()}, {"payload_available", "online"}, {"payload_not_available", "offline"}});
+		return availability;
+	}
+
+	nlohmann::json HomeAssistantDiscovery::BuildAppAvailability() const
+	{
 		return nlohmann::json::array({
 			{{"topic", AvailabilityTopic()}, {"payload_available", "online"}, {"payload_not_available", "offline"}}
 		});
@@ -926,6 +957,11 @@ namespace AqualinkAutomate::Mqtt
 	std::string HomeAssistantDiscovery::AvailabilityTopic() const
 	{
 		return m_Client->BuildTopic("status/availability");
+	}
+
+	std::string HomeAssistantDiscovery::PanelAvailabilityTopic() const
+	{
+		return m_Client->BuildTopic("status/panel");
 	}
 
 	std::string HomeAssistantDiscovery::TemperaturesTopic() const
@@ -978,7 +1014,8 @@ namespace AqualinkAutomate::Mqtt
 				{ "value_template", std::format("{{{{ value_json.{} }}}}", key) },
 				{ "device_class", "problem" },
 				{ "payload_on", "true" },
-				{ "payload_off", "false" }
+				{ "payload_off", "false" },
+				{ "availability", BuildAppAvailability() }
 			};
 		}
 	}

@@ -1,0 +1,1 @@
+**Home Assistant and MQTT controls reach the pool controller.** The application started its MQTT service without the command dispatcher, so every switch, setpoint, chlorinator, heater and circulation command was rejected with "Command dispatcher not available". The setpoint entities now also follow the display unit preference.
