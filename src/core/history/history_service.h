@@ -14,7 +14,9 @@
 #include <boost/asio/steady_timer.hpp>
 #include <boost/signals2.hpp>
 #include <nlohmann/json.hpp>
+#include <boost/uuid/uuid.hpp>
 
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "options/options_history_options.h"
 
 namespace AqualinkAutomate::Kernel
@@ -35,7 +37,7 @@ namespace AqualinkAutomate::History
 	// HistoryService — an embedded SQLite time-series recorder.
 	//
 	// Subscribes to the DataHub config events and samples temperatures,
-	// chemistry (salt/pH/ORP) and SWG %, plus device button-state transitions.
+	// chemistry (salt/pH/ORP), SWG % and pump speed/power/flow, plus device button-state transitions.
 	// Sampling policy: change-driven with a per-series minimum interval to bound
 	// the row rate, PLUS a periodic heartbeat so charts have points during steady
 	// state.  Numeric series store value rows; state series store transitions
@@ -65,7 +67,7 @@ namespace AqualinkAutomate::History
 		{
 			std::string key;
 			std::string unit;
-			std::string label;   // friendly display name (device series); empty for analog
+			std::string label;   // friendly display name (device and pump series); empty for the others
 			std::int64_t first_ts{ 0 };
 			std::int64_t last_ts{ 0 };
 			std::int64_t count{ 0 };
@@ -171,7 +173,7 @@ namespace AqualinkAutomate::History
 		void Heartbeat();
 
 		// Record a numeric sample (throttled unless is_heartbeat). Public for tests.
-		void RecordNumeric(const std::string& key, const std::string& unit, double value, bool is_heartbeat = false);
+		void RecordNumeric(const std::string& key, const std::string& unit, double value, bool is_heartbeat = false, const std::string& label = {});
 		// Record a device-state transition (never throttled, no heartbeat).
 		void RecordState(const std::string& key, double value);
 		// Record a device-state transition keyed by the button's stable identity,
@@ -185,6 +187,8 @@ namespace AqualinkAutomate::History
 	private:
 		void OnConfigEvent(const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event);
 		void SampleCurrentState(bool is_heartbeat);
+		// Record the speed, power and flow a pump reported, one series each.
+		void RecordPumpReadings(const boost::uuids::uuid& device_id, const std::string& label, const std::optional<Kernel::PumpReadings>& readings, bool is_heartbeat = false);
 		std::int64_t EnsureSeries(const std::string& key, const std::string& unit, const std::string& label = {});
 		// Add the `label` column to pre-existing databases (idempotent).
 		void MigrateSchema();

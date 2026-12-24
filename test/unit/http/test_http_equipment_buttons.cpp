@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -28,6 +29,7 @@
 #include "interfaces/icommanddispatcher.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/auxillary_status.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
@@ -536,6 +538,28 @@ BOOST_AUTO_TEST_CASE(Buttons_Get_HardwareIdAndControllabilityPerDeviceType)
 	const auto unknown = FindButton(body["buttons"], "Mystery");
 	BOOST_REQUIRE(!unknown.is_null());
 	BOOST_CHECK(!unknown["controllable"].get<bool>());
+}
+
+BOOST_AUTO_TEST_CASE(Buttons_Get_VariableSpeedPumpCarriesReadings)
+{
+	auto pump = SeedDevice("Main Pump", Traits::AuxillaryTypes::Pump, false);
+	pump->AuxillaryTraits.Set(Traits::PumpSpeedTrait{}, Kernel::PumpSpeeds::VariableSpeed);
+	pump->AuxillaryTraits.Set(Traits::PumpReadingsTrait{}, Kernel::PumpReadings{
+		.RPM = uint16_t{ 2750 }, .PowerWatts = uint16_t{ 1456 }, .Flow = std::nullopt, .UpdatedAt = std::chrono::system_clock::now() });
+	SeedDevice("Old Pump", Traits::AuxillaryTypes::Pump, false);
+
+	auto resp = SendButtons(boost::beast::http::verb::get);
+	const auto body = nlohmann::json::parse(resp.body());
+
+	const auto variable_speed = FindButton(body["buttons"], "Main Pump");
+	BOOST_REQUIRE(!variable_speed.is_null());
+	BOOST_CHECK_EQUAL(variable_speed.at("rpm").get<int>(), 2750);
+	BOOST_CHECK_EQUAL(variable_speed.at("power_watts").get<int>(), 1456);
+	BOOST_CHECK(variable_speed.at("flow_gpm").is_null());
+
+	const auto single_speed = FindButton(body["buttons"], "Old Pump");
+	BOOST_REQUIRE(!single_speed.is_null());
+	BOOST_CHECK(!single_speed.contains("rpm"));
 }
 
 BOOST_AUTO_TEST_CASE(Buttons_Post_ReturnsEmptyOk)

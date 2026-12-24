@@ -49,6 +49,10 @@ namespace AqualinkAutomate::HTTP
 				SetFromEvent(WebSocket_EventTypes::CirculationUpdate, std::dynamic_pointer_cast<Kernel::DataHub_ConfigEvent_Circulation>(config_event));
 				break;
 
+			case Kernel::Hub_EventTypes::PumpReadings:
+				SetFromEvent(WebSocket_EventTypes::PumpUpdate, std::dynamic_pointer_cast<Kernel::DataHub_ConfigEvent_PumpReadings>(config_event));
+				break;
+
 			default:
 				LogDebug(Channel::Web, "Unknown event type; cannot process DataHub_ConfigEvent type and payload.");
 			}

@@ -296,6 +296,7 @@ target_sources(
 	unit/kernel/test_kernel_equipment_versions.cpp
 	unit/kernel/test_kernel_body_of_water.cpp
 	unit/kernel/test_kernel_data_hub_circulation.cpp
+	unit/kernel/test_kernel_data_hub_pump_readings.cpp
 	unit/kernel/test_kernel_data_hub_telemetry.cpp
 	unit/kernel/test_kernel_status_conversions.cpp
 	unit/kernel/test_kernel_system_boards.cpp

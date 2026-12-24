@@ -4,6 +4,9 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/pump_readings.h"
+#include "kernel/auxillary_devices/stable_id.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/data_hub.h"
 
@@ -27,7 +30,7 @@ using namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes;
 //=============================================================================
 // WU-PENTAIR-EQUIPMENT regression tests:
 //   - device discovery validates the wire FROM address (no phantom devices)
-//   - the VSP pump watchdog clears stale RPM/Watts/GPM + DataHub flow
+//   - the VSP pump watchdog clears stale RPM/Watts/GPM, here and in the DataHub
 //   - the controller treats a 0F reading as sensor-unavailable
 //=============================================================================
 
@@ -193,9 +196,10 @@ BOOST_AUTO_TEST_CASE(Discovery_CapturedPumpStatus_SurfacesRunningPump)
 
 //-----------------------------------------------------------------------------
 // Watchdog reset: after a status frame populates live RPM/Watts/GPM and the
-// DataHub flow rate, a watchdog timeout clears them all back to zero.
+// DataHub readings, a watchdog timeout resets the device and removes the DataHub
+// readings: a pump that is not reporting has no speed, which is not a speed of 0.
 //-----------------------------------------------------------------------------
-BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadingsAndFlow)
+BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadings)
 {
 	Test::MockReplayHarness harness;
 
@@ -216,6 +220,7 @@ BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadingsAndFlow)
 		auto status = pumps_before.front()->AuxillaryTraits.TryGet(PumpStatusTrait{});
 		BOOST_REQUIRE(status.has_value());
 		BOOST_CHECK(status.value() == Kernel::PumpStatuses::Running);
+		BOOST_CHECK(pumps_before.front()->AuxillaryTraits.Has(PumpReadingsTrait{}));
 	}
 
 	// Fire the watchdog (as the per-frame PollAll() would on a stopped pump).
@@ -227,7 +232,7 @@ BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadingsAndFlow)
 	BOOST_CHECK_EQUAL(device.ReportedGPM().first, 0u);
 	BOOST_CHECK(!device.IsPumpRunning());
 
-	// DataHub pump reflects Off + zero flow (no NEW device was created).
+	// DataHub pump reflects Off with no readings (no NEW device was created).
 	auto pumps_after = harness.DataHub()->Pumps();
 	BOOST_REQUIRE_EQUAL(pumps_after.size(), 1u);
 
@@ -235,9 +240,29 @@ BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadingsAndFlow)
 	BOOST_REQUIRE(status.has_value());
 	BOOST_CHECK(status.value() == Kernel::PumpStatuses::Off);
 
-	auto flow = pumps_after.front()->AuxillaryTraits.TryGet(FlowRateTrait{});
-	BOOST_REQUIRE(flow.has_value());
-	BOOST_CHECK_CLOSE(flow.value().InGPM().value(), 0.0, 0.01);
+	BOOST_CHECK(!pumps_after.front()->AuxillaryTraits.Has(PumpReadingsTrait{}));
+}
+
+//-----------------------------------------------------------------------------
+// The pump's id comes from its bus address, so an entry restored from the equipment
+// cache is reused, and history keyed on the id continues after a restart.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Status_ReusesPumpRestoredFromCache)
+{
+	Test::MockReplayHarness harness;
+
+	auto restored = std::make_shared<Kernel::AuxillaryDevice>(Kernel::DeriveStableUuid("pentair:pump:60"));
+	restored->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Pump);
+	restored->AuxillaryTraits.Set(LabelTrait{}, std::string{ "Pentair Pump 0x60" });
+	harness.DataHub()->Devices.Add(restored);
+
+	harness.AddDevice<Pentair::Devices::PentairVSPPumpDevice>(std::make_shared<Pentair::Devices::PentairDeviceId>(PUMP_60));
+	harness.Replay(Test::PentairMessageBuilder::CreateValidChecksummedFrame(
+		PUMP_60, CONTROLLER, CMD_PUMP_STATUS, MakePumpPayload(2000, 1000, 40, true)));
+
+	BOOST_CHECK_EQUAL(harness.DataHub()->Pumps().size(), 1u);
+	BOOST_CHECK(Kernel::IsVariableSpeedPump(*restored));
+	BOOST_CHECK(restored->AuxillaryTraits.Has(PumpReadingsTrait{}));
 }
 
 //-----------------------------------------------------------------------------

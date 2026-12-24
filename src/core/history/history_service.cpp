@@ -14,6 +14,7 @@
 #include "kernel/hub_events/data_hub_config_event.h"
 #include "kernel/hub_events/data_hub_config_event_button_state_change.h"
 #include "kernel/hub_events/data_hub_config_event_chemistry.h"
+#include "kernel/hub_events/data_hub_config_event_pump_readings.h"
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/hub_locator.h"
 #include "kernel/preferences_hub.h"
@@ -200,6 +201,10 @@ namespace AqualinkAutomate::History
 				const std::string key = std::format("device/{}", boost::uuids::to_string(button->ButtonId()));
 				RecordDeviceState(key, std::string{ button->Label() }, StateToValue(button->Status()));
 			}
+			else if (auto pump = std::dynamic_pointer_cast<Kernel::DataHub_ConfigEvent_PumpReadings>(event))
+			{
+				RecordPumpReadings(pump->DeviceId(), std::string{ pump->Label() }, pump->Readings());
+			}
 		}
 		catch (const std::exception& ex)  // NOSONAR(cpp:S1181) — boundary: invoked as a boost::signals2 slot from DataHub emit on the main loop; must swallow all storage/alloc errors
 		{
@@ -231,6 +236,28 @@ namespace AqualinkAutomate::History
 				RecordNumeric("swg/percent", "%", static_cast<double>(duty.value()), is_heartbeat);
 			}
 		}
+
+		for (const auto& pump : m_DataHub->Pumps())
+		{
+			const std::string label = pump->AuxillaryTraits.TryGet(LabelTrait{}).value_or(std::string{});
+			RecordPumpReadings(pump->Id(), label, pump->AuxillaryTraits.TryGet(PumpReadingsTrait{}), is_heartbeat);
+		}
+	}
+
+	void HistoryService::RecordPumpReadings(const boost::uuids::uuid& device_id, const std::string& label, const std::optional<Kernel::PumpReadings>& readings, bool is_heartbeat)
+	{
+		// No readings means the pump is not reporting; leave a gap instead of recording zeros.
+		if (!readings.has_value())
+		{
+			return;
+		}
+
+		// Keyed on the device's UUID, like the runtime series, so a relabelled pump keeps its history.
+		const std::string prefix = std::format("pump/{}", boost::uuids::to_string(device_id));
+
+		if (readings->RPM.has_value()) { RecordNumeric(prefix + "/rpm", "rpm", static_cast<double>(readings->RPM.value()), is_heartbeat, label); }
+		if (readings->PowerWatts.has_value()) { RecordNumeric(prefix + "/power", "W", static_cast<double>(readings->PowerWatts.value()), is_heartbeat, label); }
+		if (readings->Flow.has_value()) { RecordNumeric(prefix + "/flow", "gpm", readings->Flow->InGPM().value(), is_heartbeat, label); }
 	}
 
 	std::int64_t HistoryService::EnsureSeries(const std::string& key, const std::string& unit, const std::string& label)
@@ -357,7 +384,7 @@ namespace AqualinkAutomate::History
 		LogInfo(Channel::Main, [&legacy_key] { return std::format("History merged legacy device series '{}' into the UUID-keyed series", legacy_key); });
 	}
 
-	void HistoryService::RecordNumeric(const std::string& key, const std::string& unit, double value, bool is_heartbeat)
+	void HistoryService::RecordNumeric(const std::string& key, const std::string& unit, double value, bool is_heartbeat, const std::string& label)
 	{
 		if (!m_Running || !m_Db)
 		{
@@ -378,7 +405,7 @@ namespace AqualinkAutomate::History
 
 		try
 		{
-			const std::int64_t series_id = EnsureSeries(key, unit);
+			const std::int64_t series_id = EnsureSeries(key, unit, label);
 			m_Buffer.emplace_back(series_id, now, value);
 			m_LastSampleTs[key] = now;
 		}

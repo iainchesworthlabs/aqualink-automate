@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <format>
 #include <limits>
+#include <map>
 #include <memory>
 #include <string>
 #include <system_error>
@@ -12,6 +13,7 @@
 #include <boost/asio/io_context.hpp>
 #include <boost/uuid/string_generator.hpp>
 #include <boost/uuid/uuid.hpp>
+#include <boost/uuid/uuid_io.hpp>
 
 #include "exceptions/exception_history_databaseerror.h"
 #include "history/history_service.h"
@@ -859,6 +861,56 @@ BOOST_AUTO_TEST_CASE(OnConfigEvent_ButtonStateChange_RecordsDeviceStateWithState
 	BOOST_REQUIRE_EQUAL(points.size(), 2u);
 	BOOST_CHECK_EQUAL(points.front().value, 1.0);
 	BOOST_CHECK_EQUAL(points.back().value, 0.0);
+}
+
+//=============================================================================
+// Pump readings: one labelled series per quantity, and a gap (not zeros) while the
+// pump is not reporting.
+//=============================================================================
+
+BOOST_AUTO_TEST_CASE(PumpReadings_RecordOneSeriesPerQuantity_AndNothingWhenLost)
+{
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, MemorySettings());
+	std::int64_t now = 7'500;
+	service.SetClock([&now] { return now; });
+	service.Start();
+
+	using namespace Kernel::AuxillaryTraitsTypes;
+	auto data_hub = Find<Kernel::DataHub>();
+
+	auto pump = std::make_shared<Kernel::AuxillaryDevice>();
+	pump->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Pump);
+	pump->AuxillaryTraits.Set(LabelTrait{}, std::string{ "Main Pump" });
+	pump->AuxillaryTraits.Set(PumpSpeedTrait{}, Kernel::PumpSpeeds::VariableSpeed);
+	data_hub->Devices.Add(pump);
+
+	data_hub->UpdatePumpReadings(pump, Kernel::PumpReadings{
+		.RPM = uint16_t{ 2750 }, .PowerWatts = uint16_t{ 1456 }, .Flow = Kernel::FlowRate(60.0 * Units::gpm), .UpdatedAt = {} });
+	now += 300;
+	service.Heartbeat();
+
+	// Not reporting: neither the event nor the heartbeat records anything.
+	now += 300;
+	data_hub->UpdatePumpReadings(pump, std::nullopt);
+	service.Heartbeat();
+
+	const auto series = service.ListSeries();
+	BOOST_REQUIRE_EQUAL(series.size(), 3u);
+
+	const std::string prefix = "pump/" + boost::uuids::to_string(pump->Id());
+	const std::map<std::string, std::string> expected_units{ { prefix + "/rpm", "rpm" }, { prefix + "/power", "W" }, { prefix + "/flow", "gpm" } };
+	for (const auto& entry : series)
+	{
+		BOOST_REQUIRE_MESSAGE(expected_units.contains(entry.key), "unexpected series " + entry.key);
+		BOOST_CHECK_EQUAL(entry.unit, expected_units.at(entry.key));
+		BOOST_CHECK_EQUAL(entry.label, "Main Pump");
+		BOOST_CHECK_EQUAL(entry.count, 2);
+	}
+
+	const auto points = service.QuerySeries(prefix + "/rpm", 0, now, 100);
+	BOOST_REQUIRE(!points.empty());
+	BOOST_CHECK_EQUAL(points.front().value, 2750.0);
 }
 
 //=============================================================================

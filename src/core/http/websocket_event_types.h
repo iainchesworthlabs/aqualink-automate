@@ -9,6 +9,7 @@ namespace AqualinkAutomate::HTTP
 		StatisticsUpdate,
 		TemperatureUpdate,
 		CirculationUpdate,
+		PumpUpdate,
 
 		SystemStatusChange,
 		SystemStateUpdate,

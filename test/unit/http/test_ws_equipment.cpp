@@ -1,3 +1,7 @@
+#include <chrono>
+#include <cstdint>
+#include <memory>
+
 #include <boost/test/unit_test.hpp>
 
 #include <nlohmann/json.hpp>
@@ -5,10 +9,13 @@
 #include "http/websocket_event.h"
 #include "http/websocket_equipment.h"
 #include "http/server/routing/routing.h"
+#include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_events/data_hub_config_event.h"
 #include "kernel/hub_events/data_hub_config_event_chemistry.h"
 #include "kernel/hub_events/data_hub_config_event_circulation.h"
+#include "kernel/hub_events/data_hub_config_event_pump_readings.h"
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/orp.h"
 
@@ -182,6 +189,30 @@ BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_CirculationEvent
 		BOOST_CHECK_EQUAL("Spa", wse2_json["payload"]["bodies"][1]["id"]);
 		BOOST_CHECK_EQUAL(true, wse2_json["payload"]["bodies"][1]["is_active"]);
 	}
+}
+
+BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_PumpEventConversion)
+{
+	const Kernel::AuxillaryDevice pump;
+	const Kernel::PumpReadings readings
+	{
+		.RPM = uint16_t{ 2750 },
+		.PowerWatts = uint16_t{ 1456 },
+		.Flow = Kernel::FlowRate(60.0 * Units::gpm),
+		.UpdatedAt = std::chrono::system_clock::time_point{ std::chrono::seconds(1'700'000'000) }
+	};
+	const std::shared_ptr<Kernel::DataHub_ConfigEvent> config_event = std::make_shared<Kernel::DataHub_ConfigEvent_PumpReadings>(pump.Id(), "Main Pump", readings);
+
+	const HTTP::WebSocket_Event ws_event(config_event);
+	BOOST_CHECK_EQUAL(HTTP::WebSocket_EventTypes::PumpUpdate, ws_event.Type());
+
+	const auto json = nlohmann::json::parse(ws_event.Payload());
+	BOOST_CHECK_EQUAL("PumpUpdate", json["type"]);
+	BOOST_CHECK_EQUAL("Main Pump", json["payload"]["label"]);
+	BOOST_CHECK(json["payload"].contains("device_id"));
+	BOOST_CHECK_EQUAL(2750, json["payload"]["rpm"]);
+	BOOST_CHECK_EQUAL(1456, json["payload"]["power_watts"]);
+	BOOST_CHECK_EQUAL(60.0, json["payload"]["flow_gpm"]);
 }
 
 BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_PublishChemistryUpdate)

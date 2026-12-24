@@ -562,6 +562,9 @@ BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_BooleanBinarySensorsCoerceLowe
 	}
 }
 
+// pool/chemistry carries null for a reading that has not been taken. Home Assistant treats
+// the "None" a bare template renders from null as unknown, so the sensors must stay
+// announced and must not default the value to a number.
 BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_ChemistrySensorsPassNullThrough)
 {
 	boost::asio::io_context ioc;
@@ -578,6 +581,58 @@ BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_ChemistrySensorsPassNullThroug
 	BOOST_CHECK_EQUAL(cmps.at("orp").at("value_template"), "{{ value_json.orp.value_mv }}");
 	BOOST_CHECK_EQUAL(cmps.at("ph").at("value_template"), "{{ value_json.ph.value }}");
 	BOOST_CHECK_EQUAL(cmps.at("salt_level").at("value_template"), "{{ value_json.salt.value_ppm }}");
+}
+
+BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_VariableSpeedPumpHasReadingSensors)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	ha.ConnectDataHub(data_hub);
+
+	auto add_pump = [&data_hub](const std::string& label, Kernel::PumpSpeeds speed)
+	{
+		auto pump = std::make_shared<Kernel::AuxillaryDevice>();
+		pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Pump);
+		pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+		pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpSpeedTrait{}, speed);
+		data_hub->Devices.Add(pump);
+	};
+	add_pump("Main Pump", Kernel::PumpSpeeds::VariableSpeed);
+	add_pump("Old Pump", Kernel::PumpSpeeds::Unknown);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	const auto cmps = nlohmann::json::parse(queue[0].payload).at("cmps");
+
+	// The switch keeps its key.
+	BOOST_REQUIRE(cmps.contains("pump_main_pump"));
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump"]["p"], "switch");
+
+	BOOST_REQUIRE(cmps.contains("pump_main_pump_speed"));
+	const auto& speed = cmps["pump_main_pump_speed"];
+	BOOST_CHECK_EQUAL(speed["p"], "sensor");
+	BOOST_CHECK_EQUAL(speed["name"], "Main Pump Speed");
+	BOOST_CHECK_EQUAL(speed["state_topic"], "aqualink/device/main_pump");
+	BOOST_CHECK_EQUAL(speed["value_template"], "{{ value_json.rpm }}");
+	BOOST_CHECK_EQUAL(speed["unit_of_measurement"], "rpm");
+	BOOST_CHECK(!speed.contains("device_class"));
+
+	BOOST_REQUIRE(cmps.contains("pump_main_pump_power"));
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump_power"]["device_class"], "power");
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump_power"]["unit_of_measurement"], "W");
+
+	BOOST_REQUIRE(cmps.contains("pump_main_pump_flow"));
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump_flow"]["device_class"], "volume_flow_rate");
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump_flow"]["unit_of_measurement"], "gal/min");
+
+	BOOST_CHECK(cmps.contains("pump_old_pump"));
+	BOOST_CHECK(!cmps.contains("pump_old_pump_speed"));
 }
 
 BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_SwitchEntitiesHaveCommandTopic)

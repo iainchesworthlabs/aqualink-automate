@@ -1,0 +1,39 @@
+import { test, expect } from '@playwright/test';
+
+/**
+ * E2E — live equipment readings in the Detailed view.
+ *
+ * The replay fixture has no variable-speed pump, so the button list is stubbed and the
+ * WebSocket frames are handed to the pool store directly.
+ */
+
+// Playwright cannot route requests that go through the service worker.
+test.use({ serviceWorkers: 'block' });
+
+const PUMP_ID = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90';
+
+test('variable-speed pump readings follow PumpUpdate events', async ({ page }) => {
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
+    { id: PUMP_ID, label: 'Main Pump', display_label: 'Main Pump', device_type: 'Pump', status: 'Running', controllable: true,
+      rpm: 2750, power_watts: 1456, flow_gpm: 60, readings_last_updated: 1782600000 },
+    { id: '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b91', label: 'Old Pump', display_label: 'Old Pump', device_type: 'Pump', status: 'Off', controllable: true },
+  ] } }));
+
+  await page.goto('/#detailed');
+  const readings = page.getByTestId('pump-readings');
+  await expect(readings).toHaveCount(1);
+  await expect(readings).toContainText('2,750 rpm');
+  await expect(readings).toContainText('1,456 W');
+  await expect(readings).toContainText('60 gpm');
+
+  const send = (payload: object) => page.evaluate((p) => {
+    (window as any).Alpine.store('pool').handleEvent({ type: 'PumpUpdate', payload: p });
+  }, { device_id: PUMP_ID, label: 'Main Pump', ...payload });
+
+  await send({ rpm: 0, power_watts: 0, flow_gpm: 0, readings_last_updated: 1782600060 });
+  await expect(readings).toContainText('0 rpm');
+
+  // The pump stopped reporting.
+  await send({ rpm: null, power_watts: null, flow_gpm: null, readings_last_updated: null });
+  await expect(readings.locator('.kv-v')).toHaveText(['--', '--', '--']);
+});

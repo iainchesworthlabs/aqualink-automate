@@ -166,6 +166,10 @@ namespace AqualinkAutomate::Mqtt
 			const std::shared_ptr<Kernel::AuxillaryDevice>& dev,
 			const std::string& state_on, const std::string& state_off);
 
+		/// Add a variable-speed pump's speed, power and flow sensors, which read the device's
+		/// JSON status blob. Adds nothing for any other pump.
+		void AddPumpReadingComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
+
 		/// Add the chlorinator's extra entities (generating %, boost, health, setpoint,
 		/// boost switch) that read the device's JSON status blob.
 		void AddChlorinatorComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
