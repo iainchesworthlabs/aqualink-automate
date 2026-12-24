@@ -12,6 +12,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ### Added
 
+- **Home Assistant add-on: sign in with Home Assistant.** With `enable_auth` on, the new `home_assistant_sign_in` option signs people in with their Home Assistant user when they open the web UI from the sidebar. `home_assistant_sign_in_group` sets what they may do; blank grants nothing by default. The direct LAN port still asks for a password. See [docs/homeassistant-addon.md](docs/homeassistant-addon.md).
 - **Sign-in through a reverse proxy.** With `--auth-provider-proxy`, the web UI signs users in from the headers of a trusted proxy such as Authelia or authentik. The proxy's address (`--auth-proxy-trusted-cidr`) must be listed, and provider groups grant only what `--auth-proxy-group-map` maps them to. `X-Forwarded-For` is now honoured from the listed addresses, for rate limits and the audit trail. Off by default. See [docs/configuration.md](docs/configuration.md#authentication-and-identity-options) and [docs/SECURITY.md](docs/SECURITY.md#sign-in-through-a-reverse-proxy).
 
 ### Fixed

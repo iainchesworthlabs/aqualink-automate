@@ -68,7 +68,11 @@ The options form maps directly onto the application's settings (full reference:
   direct LAN access (e.g. a wall tablet), assign a host port to `8099/tcp` in the add-on's
   **Network** panel — that port is unauthenticated by default, so firewall it **or** turn
   on `enable_auth` (with `auth_username`/`auth_password`) to make the app enforce its own
-  login there. The admin is bootstrapped on first enable; `/api/health` stays open so the
+  login there. With `home_assistant_sign_in` also on, people who open the UI from the
+  sidebar are signed in with their Home Assistant user: `run.sh` turns on
+  [proxy sign-in](SECURITY.md#sign-in-through-a-reverse-proxy) for the Supervisor's ingress
+  address (`172.30.32.2`) only, so the direct port still asks for a password. Home Assistant
+  sends no groups; `home_assistant_sign_in_group` gives everyone the same app group. The admin is bootstrapped on first enable; `/api/health` stays open so the
   watchdog keeps working.
 - **Deferring to Home Assistant** — the app's own auth, history, and scheduler are
   **off by default**: Home Assistant provides login (via ingress), Recorder/History,
