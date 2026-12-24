@@ -70,7 +70,7 @@ There is one concurrency group for each pull request branch, with `cancel-in-pro
 |-----|---------|--------------|
 | `changes` | `ubuntu-latest` | Examines the changed files with the GitHub API. These have no effect on the binary: `docs/**`, `overrides/**`, `tools/docs/**`, `mkdocs.yml`, `docs.yml`, `publish-site.yml`, `LICENSE`, and `*.md`. All other files are code. The large jobs below run only if `code == 'true'`. |
 | `branch-name` | `ubuntu-latest` | Only for pull requests. The branch must have the name `<type>/<name>` with a permitted commit type. The job also accepts `develop`, `main`, and `dependabot/**` (see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming)). A **required** status check on `develop` and `main`. |
-| `policy` | `ubuntu-24.04` | Only for pull requests into `develop`. Static checks from `icl-common-infra`: branch name, text of commits and pull requests, pinned actions, and the changelog fragment. The job reads the text of the pull request from the API. If you edit that text, run the job again. It does not run for `develop` -> `main`, because it already examined those commits. |
+| `policy` | `ubuntu-24.04` | Only for pull requests into `develop`. Static checks from `icl-common-infra`: branch name, text of commits and pull requests, pinned actions, the preprocessor rule (see [platform-isolation.md](platform-isolation.md#enforcement)), and the changelog fragment. The job reads the text of the pull request from the API. If you edit that text, run the job again. It does not run for `develop` -> `main`, because it already examined those commits. |
 | `zizmor` | `ubuntu-24.04` | Security analysis of the workflows and composite actions. Fails if there is a problem of medium severity or higher. |
 | `dependency-scan` | `ubuntu-latest` | Only for pull requests. Fails if the change adds a dependency with a known vulnerability of moderate severity or higher. |
 | `build-and-test` | Matrix of operating systems (see [_build.yml](#_buildyml)) | Uses `_build.yml` without packages. Configures, builds, and runs the full test suite on Linux, Windows, and macOS. |
@@ -352,6 +352,14 @@ The artifacts (`e2e-coverage-xml`, `sarif-results`, and `sarif-file`) have the s
 | equipment cache in a file | `AQUALINK_EQUIPMENT_CACHE=<file>` | load and write the equipment cache |
 | preferences in a file | `AQUALINK_PREFERENCES_FILE=<file>` | load and write the preferences |
 
+### Failure reports
+
+If a scheduled run fails, the job `report-failures` opens an issue with the label `nightly-analysis`. There is one issue for each scanner. If that issue is already open, the job adds a comment with a link to the new run. It uses the action `report-nightly-failure` from `icl-common-infra`. Close the issue after you correct the problem.
+
+A failure is a job that did not complete, for example a build error. New results of a scan do not cause a job to fail, and are only in the Security tab or in SonarCloud. A manual run opens no issue. `fuzzing.yml` does the same for its weekly run, with the job `report-failure`.
+
+GitHub runs scheduled workflows from the default branch, so a change to these jobs has an effect only after it is in `main`.
+
 ### MSVC code analysis driver
 
 `CodeScanning_MSVCCodeAnalysis` uses the script `scripts/run-msvc-code-analysis.ps1`. It does not use `microsoft/msvc-code-analysis-action`, because the last release of that action was in July 2023, and it uses an old Node version and commands that are deprecated.
@@ -412,6 +420,7 @@ The workflow builds the `config-linux-llvm-fuzzing` preset (Clang with `-fsaniti
 
 - **Triggers:** each week (`47 22 * * 1`), and pull requests that change a parser (`src/jandy/**`, `src/pentair/**`, and the related parts of `src/core/`) or the fuzz code (`fuzz/**`, `cmake/Fuzzing.cmake`). You can also start it manually with the `max_total_time` input. It is **not** a required check, but a crash is always a real bug.
 - **Matrix:** one job for each of the ten harnesses, from `fuzz-jandy-message` to `fuzz-replay-line` (see [fuzzing.md](fuzzing.md)). The limits for forks are the same as for the build jobs.
+- **Failure reports:** if the weekly run fails, the workflow opens a `nightly-analysis` issue, or adds a comment to the open one (see [Failure reports](#failure-reports)).
 - **After a crash:** correct the decoder and add a regression test. Do not make the parser less strict. See [fuzzing.md](fuzzing.md).
 
 ## cache-prune.yml

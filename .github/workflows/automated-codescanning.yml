@@ -880,3 +880,61 @@ jobs:
       with:
         name: sarif-file-${{ matrix.branch }}
         path: ${{ steps.run-analysis.outputs.sarif }}
+
+  ##
+  ## FAILURE REPORT
+  ##
+  ## Opens one `nightly-analysis` issue for each scanner that failed, or adds a comment
+  ## to the open one. The jobs above run on a schedule, so nobody watches them. A manual
+  ## run reports nothing, because the person who started it reads the result. One job for
+  ## all scanners, so that no job that builds project code can write issues.
+  ##
+
+  report-failures:
+    name: Report failures
+    needs:
+      - CodeScanning_CodeQL
+      - CodeScanning_CodeQL_JS
+      - CodeScanning_E2ECoverage
+      - CodeScanning_SonarCloud
+      - CodeScanning_MSVCCodeAnalysis
+    if: ${{ !cancelled() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write # open the issue, or add a comment to it
+    steps:
+    - name: Report CodeQL C++
+      if: ${{ !cancelled() && needs.CodeScanning_CodeQL.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: CodeQL C++
+        detail: The CodeQL C++ job failed for main, develop or both. A failed build looks the same as a failed scan, so read the job log first.
+
+    - name: Report CodeQL JavaScript
+      if: ${{ !cancelled() && needs.CodeScanning_CodeQL_JS.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: CodeQL JavaScript
+        detail: The CodeQL JavaScript job failed for main, develop or both. Read the job log.
+
+    - name: Report End-to-end coverage
+      if: ${{ !cancelled() && needs.CodeScanning_E2ECoverage.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: End-to-end coverage
+        detail: The end-to-end coverage job failed for main, develop or both, so SonarCloud reports lower coverage. Read the job log.
+
+    - name: Report SonarCloud
+      if: ${{ !cancelled() && needs.CodeScanning_SonarCloud.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: SonarCloud
+        detail: The SonarCloud job failed for main, develop or both. Read the job log, then the SonarCloud project.
+
+    - name: Report PREfast
+      if: ${{ !cancelled() && needs.CodeScanning_MSVCCodeAnalysis.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: PREfast
+        detail: The MSVC code analysis job failed for main, develop or both. Read the job log.

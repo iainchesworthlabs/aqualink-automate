@@ -2,24 +2,12 @@
 // This file intentionally uses malloc/free/aligned_alloc to implement global
 // operator new/delete replacements for Tracy memory profiling.
 
-// PREfast C28251: Our global operator new/delete replacements intentionally
-// lack the SAL annotations present on the CRT declarations.  These are
-// legitimate replacements for Tracy memory profiling; suppress the noise.
-#if defined(_MSC_VER)
-#pragma warning(disable: 28251)
-#endif
-
 #if defined(TRACY_ENABLE)
 
 #include <atomic>   // std::atomic_flag
 #include <cstdlib>
 #include <new>
-
-#if defined(_MSC_VER)
-#include <intrin.h>
-#elif defined(__x86_64__) || defined(__i386__)
-#include <immintrin.h>
-#endif
+#include <thread>   // std::this_thread::yield
 
 #include <tracy/Tracy.hpp>
 #include <client/TracyProfiler.hpp>
@@ -215,9 +203,8 @@ private:
 		{
 			while (flag.test_and_set(std::memory_order_acquire))
 			{
-#if defined(_MSC_VER) || defined(__x86_64__) || defined(__i386__)
-				_mm_pause();
-#endif
+				// Does not allocate, so it is safe inside operator new.
+				std::this_thread::yield();
 			}
 		}
 		~SpinLockGuard() { flag.clear(std::memory_order_release); }

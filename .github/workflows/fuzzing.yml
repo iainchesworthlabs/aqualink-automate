@@ -225,3 +225,20 @@ jobs:
           if-no-files-found: ignore
           path: artifacts/
           retention-days: 30
+
+  # Opens a `nightly-analysis` issue when the weekly run fails, or adds a comment to the
+  # open one. Pull requests and manual runs show their own result.
+  report-failure:
+    name: Report failure
+    needs: fuzz
+    if: ${{ !cancelled() && github.event_name == 'schedule' && needs.fuzz.result == 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write # open the issue, or add a comment to it
+    steps:
+      - name: Report fuzzing
+        uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+        with:
+          engine: Fuzzing
+          detail: The weekly fuzzing run failed. If a harness crashed, the run has the input that caused it as an artifact.

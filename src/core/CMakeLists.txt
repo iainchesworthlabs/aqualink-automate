@@ -413,6 +413,10 @@ target_link_libraries(
 	advapi32   # Service Control Manager + Event Log registry (OpenSCManager/CreateService/SetServiceStatus)
 	shell32    # CommandLineToArgvW (compose the service binary path from the process command line)
 )
+
+# PREfast C28251: the replacement operator new/delete do not repeat the SAL
+# annotations of the CRT declarations.
+set_source_files_properties(profiling/memory/tracy_memory.cpp PROPERTIES COMPILE_OPTIONS "/wd28251")
 endif(WIN32)
 
 if(LINUX)

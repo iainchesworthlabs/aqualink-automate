@@ -215,7 +215,7 @@ The RS-485 message decoders read data that is not trusted. They are in `src/jand
 
 CMake selects the code for each operating system, and not the preprocessor. Put code that is different for each OS in `src/core/platform/<os>/`, with a shared header. The `if(WIN32)/if(LINUX)/if(APPLE)` blocks in `src/core/CMakeLists.txt` select the files. Do not use `#ifdef _WIN32` or `#elif !defined(__APPLE__)` in shared code.
 
-For the full rules, the procedure, and the exceptions, see [docs/platform-isolation.md](platform-isolation.md). The **Platform Macros** check (`scripts/check-os-macros.ps1`) fails if a pull request adds an OS macro to shared code.
+For the full rules, the procedure, and the exceptions, see [docs/platform-isolation.md](platform-isolation.md). The **Platform Macros** check (`scripts/check-os-macros.ps1`) fails if a pull request adds an OS macro to shared code. The **Policy** check also fails for a condition on the compiler or the architecture, and for more directives in a file than `tools/preprocessor-baseline.json` permits.
 
 ## Keeping documentation in sync
 
