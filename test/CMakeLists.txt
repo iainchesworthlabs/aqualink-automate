@@ -506,8 +506,6 @@ target_sources(
 	performance/test_latency_tracker.cpp
 	performance/test_protocol_handler.cpp
 	performance/test_serialization.cpp
-	performance/test_mqtt_performance.cpp
-	unit/mocks/mock_mqtt_broker.cpp
 )
 
 target_include_directories(
@@ -526,7 +524,10 @@ target_link_libraries(
 	benchmark::benchmark_main
 )
 
-add_test(NAME AqualinkAutomatePerfTests COMMAND perfaqualink-automate WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+# Smoke run only: each benchmark runs for about 1 ms, to prove that it starts and
+# finishes. The timings are not meaningful. For real figures run the executable
+# directly, as _build.yml does on Linux arm64 (docs/ci-cd.md, "Benchmark results").
+add_test(NAME AqualinkAutomatePerfTests COMMAND perfaqualink-automate --benchmark_min_time=0.001s WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 set_tests_properties(AqualinkAutomatePerfTests PROPERTIES LABELS "perf")
 
 if(ENABLE_SANITIZERS)

@@ -30,7 +30,7 @@ The normal flow is `develop` -> `main`: features land on `develop`, and when a r
 
 ### Branch naming
 
-Create one branch per change, named `<type>/<name>`, where `<type>` is one of the [allowed commit types](#allowed-types-and-scopes) — `feat`, `fix`, `docs`, `ci`, `test`, `refactor`, `chore`, `build`, or `perf` — and `<name>` is a short lowercase, hyphen-separated description.
+Create one branch per change, named `<type>/<name>`, where `<type>` is one of the [allowed commit types](#allowed-types-and-scopes) — `feat`, `fix`, `docs`, `ci`, `test`, `refactor`, `chore`, `build`, or `perf` — and `<name>` is lowercase words joined by hyphens (no dots or underscores).
 
 ```bash
 git switch develop
@@ -38,10 +38,7 @@ git switch -c feat/spaside-led-map        # a new feature
 git switch -c fix/heater-setpoint-decode  # a bug fix
 ```
 
-This convention is checked automatically:
-
-- A **Branch Name** check runs on every pull request and fails a non-conforming head branch (`.github/workflows/ci.yml`). `develop` and `main` are accepted as heads so the `develop` -> `main` release-promotion PR is never blocked, and `dependabot/**` heads are accepted because Dependabot's branch names are not configurable. It is a [required status check](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging) on `develop` and `main`, so a non-conforming branch cannot merge.
-- Push/creation-time enforcement (a server-side branch-name **ruleset**) is a GitHub organization feature and is not available on this user-owned repository, so a misnamed branch can exist locally — it just fails CI and, once the check is required, cannot merge.
+The **Branch Name** check runs on every pull request and is a [required status check](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging) on `develop` and `main`, so a branch with another name cannot merge. `develop`, `main`, and `dependabot/**` heads are accepted. The **Policy** check also refuses dots and underscores in the name.
 
 Continuous integration builds on a `push` only to the long-lived branches `main` and `develop`. Feature branches build via their **pull request** into `develop`/`main` instead — so a work-in-progress push to a branch that has no open PR runs no CI (see `.github/workflows/ci.yml`).
 
@@ -67,8 +64,10 @@ For a **non-hotfix** change:
 1. Branch off `develop` (for example `feat/my-new-feature`).
 2. Make your change, **including appropriate test cases**, and **update any documentation the change affects** (see [Keeping documentation in sync](#keeping-documentation-in-sync)).
 3. Run the full test suite and confirm it passes — see [Building and testing before you push](#building-and-testing-before-you-push).
-4. Commit using the [Conventional Commits format](#commit-message-format).
-5. Open a pull request targeting `develop` and address any review feedback.
+4. Add a [changelog fragment](#changelog-fragments) if a user can see the change.
+5. Commit using the [Conventional Commits format](#commit-message-format).
+6. Run the static checks: `python3 tools/ci/precheck.py`. It needs a checkout of `icl-common-infra` beside this repository, or its path in `ICL_COMMON_INFRA`.
+7. Open a pull request targeting `develop` and address any review feedback.
 
 For a **hotfix** change:
 
@@ -77,6 +76,10 @@ For a **hotfix** change:
 3. After it merges to `main`, also merge the fix into `develop`.
 
 Every pull request must include test coverage for the change and must pass the full suite. CI runs the C++ build and tests, the Playwright UI end-to-end specs, the Matter bridge checks, and a Docker image verification on each pull request. See [docs/ci-cd.md](ci-cd.md) for the catalogue of what runs and where, and [`.github/workflows/ci.yml`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/.github/workflows/ci.yml) for the authoritative list of PR checks.
+
+## Changelog fragments
+
+A pull request that changes behaviour a user can see adds one file to `changelog.d/`, named `<slug>.<type>.md`. The rules are in [`changelog.d/README.md`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/changelog.d/README.md). Do not edit `CHANGELOG.md`: it is assembled from the fragments when a release is prepared. The **Policy** check fails a pull request that changes code and has no fragment. If a user cannot see the change, add the `no-changelog` label to the pull request instead, then re-run the check.
 
 ## Merging
 
@@ -176,7 +179,7 @@ Use one of these types. Put the area of the code in the **scope**, not the type.
 
 ## No attribution trailers
 
-Do not add attribution or co-authorship trailers to commit messages, pull request descriptions, or any generated text. This includes co-author trailers and any equivalent "co-authored" or attribution statement. This is a hard project rule — keep commits and pull request bodies free of attribution trailers. `.claude/settings.json` turns the trailers off for Claude Code, and the [`strip-footers.yml`](ci-cd.md#attribution-footers-strip-footersyml) workflow removes footers from pull requests, issues, comments and reviews.
+Do not add attribution or co-authorship trailers to commit messages, pull request descriptions, or any generated text. This includes co-author trailers and any equivalent attribution statement. The **Policy** check enforces this on every commit and pull request body: the only trailers it allows are `Signed-off-by`, `Changelog`, and `Checks`. `.claude/settings.json` turns the trailers off for Claude Code, and the [`strip-footers.yml`](ci-cd.md#attribution-footers-strip-footersyml) workflow removes footers from pull requests, issues, comments and reviews.
 
 ## Release tagging
 

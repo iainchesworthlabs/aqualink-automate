@@ -1,0 +1,12 @@
+/* The Aqualink Automate palette for iainchesworthlabs.com: exactly 8 roles, each light-dark(light, dark). The company site
+   reads this file for the product's card. Check a change with the site kit: tools/docs/README.md. */
+[data-app="aqualink-automate"] {
+  --app-primary:       light-dark(#0973aa, #0da4f2);
+  --app-on-primary:    light-dark(#ffffff, #0a181f);
+  --app-accent:        light-dark(#0b90d5, #25adf4);
+  --app-link:          light-dark(#0970a5, #3db6f5);
+  --app-tint:          light-dark(#eef7fc, #111c22);
+  --app-gradient-from: light-dark(#07557e, #042e44);
+  --app-gradient-to:   light-dark(#0973aa, #086391);
+  --app-on-gradient:   light-dark(#ffffff, #eff7fb);
+}

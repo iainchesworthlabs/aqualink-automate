@@ -48,18 +48,23 @@ jobs:
       # Needed for the "cut from main" guard below (merge-base ancestry check).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
 
       - name: Resolve version from trigger
         id: resolve
         shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
         run: |
-          if [[ "${{ github.event_name }}" == "push" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             TAG="${GITHUB_REF_NAME}"
             IS_DRY_RUN="false"
           else
-            TAG="${{ inputs.version }}"
-            IS_DRY_RUN="${{ inputs.dry_run }}"
+            TAG="$INPUT_VERSION"
+            IS_DRY_RUN="$INPUT_DRY_RUN"
           fi
 
           # Validate tag format: v<M>.<M>.<P>[-(alpha|beta|rc).<N>]
@@ -72,14 +77,14 @@ jobs:
           VERSION="${TAG#v}"
 
           # Detect prerelease from tag name or manual input
-          if [[ "${{ github.event_name }}" == "push" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
             if [[ "$TAG" =~ -(alpha|beta|rc)\. ]]; then
               IS_PRERELEASE="true"
             else
               IS_PRERELEASE="false"
             fi
           else
-            IS_PRERELEASE="${{ inputs.prerelease }}"
+            IS_PRERELEASE="$INPUT_PRERELEASE"
             # Auto-detect if the tag itself has a prerelease suffix
             if [[ "$TAG" =~ -(alpha|beta|rc)\. ]]; then
               IS_PRERELEASE="true"
@@ -155,7 +160,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-    secrets: inherit
+    secrets:
+      ORG_RUNNERS_TOKEN: ${{ secrets.ORG_RUNNERS_TOKEN }}
 
   # Build + test + package on every platform via the same reusable workflow CI
   # uses, so the suites can never diverge between CI and release. do_package adds
@@ -169,7 +175,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-    secrets: inherit
+    secrets:
+      ORG_RUNNERS_TOKEN: ${{ secrets.ORG_RUNNERS_TOKEN }}
     with:
       do_package: true
       version_tag: ${{ needs.resolve-version.outputs.version_tag }}
@@ -198,6 +205,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: recursive
 
       # QEMU lets buildx assemble the linux/arm64 image on the x64 runner. The
@@ -407,6 +415,8 @@ jobs:
           - { ha_arch: aarch64, platform: linux/arm64 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # QEMU lets buildx assemble the linux/arm64 wrapper on the x64 runner. The layer
       # is just apt (jq) + a bashio tarball + run.sh, so the emulated work is light.
@@ -508,6 +518,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true # zizmor: ignore[artipacked] this job pushes the tag
 
       - name: Push tag for dispatch builds
         if: github.event_name == 'workflow_dispatch'
@@ -654,7 +666,25 @@ jobs:
     uses: ./.github/workflows/publish-repos.yml
     with:
       tag: ${{ needs.resolve-version.outputs.version_tag }}
-    secrets: inherit
+    secrets:
+      REPO_GPG_PRIVATE_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY }}
+      REPO_GPG_PASSPHRASE: ${{ secrets.REPO_GPG_PASSPHRASE }}
+
+  # The site describes the latest release. This moves the branch `site` to the tag, and docs.yml publishes the site on that push
+  # (docs/ci-cd.md, "Docs site"). It waits for publish-repos, because both write to gh-pages, but a failure there does not stop
+  # it. The shared workflow needs a tag event, so a release that is started by hand (workflow_dispatch) does not move `site`.
+  site:
+    name: Move the site branch
+    needs: [resolve-version, github-release, publish-repos]
+    if: >-
+      !cancelled() && github.ref_type == 'tag'
+      && needs.resolve-version.outputs.is_dry_run != 'true'
+      && needs.github-release.result == 'success'
+    permissions: {}
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/site-move.yml@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+    secrets:
+      RELEASE_BOT_APP_ID: ${{ secrets.RELEASE_BOT_APP_ID }}
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
 
   # If a real PRERELEASE run did not complete, delete its orphaned tag so a re-tag
   # can retry cleanly (automates the by-hand beta.2/beta.3 cleanup). Never touches a

@@ -1,86 +1,74 @@
-# Aqualink Automate
+---
+template: landing.html
+title: Aqualink Automate
+title_tag: "Aqualink Automate: control your pool from your own network"
+description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to your own network. It has a web UI, Home Assistant, MQTT and Matter. No cloud account is necessary."
+---
+<section class="icl-hero icl-hero--app"><div class="icl-wrap"><div class="icl-hero__grid">
+<div>
+<p class="icl-eyebrow">Linux, Raspberry Pi, Windows and macOS</p>
+<h1>Control your pool from your own network</h1>
+<p class="icl-lead">Aqualink Automate connects to a Jandy AquaLink RS pool controller. It shows the condition of the pool and controls the equipment. No cloud account is necessary.</p>
+<div class="icl-actions">
+<a class="icl-button" href="#install">Install</a>
+<a class="icl-button icl-button--ghost" href="https://github.com/iainchesworthlabs/aqualink-automate">Source on GitHub</a>
+</div>
+<p class="icl-hero__meta">Free and open source. The current releases are beta versions.</p>
+</div>
+<figure class="aa-shot"><img src="assets/aqualink-automate-dashboard.png" width="2560" height="3000" alt="The dashboard on a computer. It shows the pool, spa and air temperatures, the temperature setpoints and the water chemistry."></figure>
+</div></div></section>
 
-Local control of Jandy/Zodiac (Fluidra) Aqualink RS and Pentair pool controllers
-over RS-485 — Web UI, HTTP API, MQTT, and a Matter bridge, with **no cloud
-service required**.
+<section class="icl-section" id="features"><div class="icl-wrap">
+<h2>Functions</h2>
+<ul class="icl-points">
+<li><h3>Web UI</h3><p>See the temperatures and the water chemistry. Control the pumps, heaters, lights and chlorinator. The web UI operates on phones, tablets and computers, in nine languages.</p></li>
+<li><h3>Home Assistant</h3><p>Home Assistant finds the pool equipment through MQTT. There is also an <a href="homeassistant-addon/">add-on</a> and a <a href="homeassistant-companion/">package of automations and dashboards</a>.</p></li>
+<li><h3>Matter</h3><p>Scan a QR code to add the pool to Apple Home, Google Home, Alexa or SmartThings. <a href="MATTER/">Read about Matter</a>.</p></li>
+<li><h3>Schedules and trends</h3><p>Start and stop equipment at set times. Keep a history of temperatures, chemistry and equipment operation, and show it as graphs.</p></li>
+<li><h3>API</h3><p>Use the HTTP and WebSocket API to connect your own software. <a href="usage-and-api/">Read the API reference</a>.</p></li>
+<li><h3>User accounts</h3><p>Give each person or program only the access that is necessary. Accounts are off until you <a href="SECURITY/">enable them</a>.</p></li>
+</ul>
+</div></section>
 
-<!-- Build & code health -->
-[![CI](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/ci.yml/badge.svg)](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/ci.yml)
-[![Code Scanning](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/automated-codescanning.yml/badge.svg)](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/automated-codescanning.yml)
-[![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate)
-[![Coverage](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&metric=coverage)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate)
-[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate)
-[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate)
-<!-- Supply chain & project meta -->
-[![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/iainchesworthlabs/aqualink-automate/badge)](https://scorecard.dev/viewer/?uri=github.com/iainchesworthlabs/aqualink-automate)
-[![Latest release](https://img.shields.io/github/v/release/iainchesworthlabs/aqualink-automate?include_prereleases&sort=semver)](https://github.com/iainchesworthlabs/aqualink-automate/releases/latest)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/LICENSE.txt)
+<section class="icl-section icl-section--tint" id="screens"><div class="icl-wrap">
+<h2>Screens</h2>
+<div class="aa-shots">
+<figure class="aa-shot"><img src="assets/webui-trends.png" width="2560" height="1600" loading="lazy" alt="The Trends page. Graphs show the pool and air temperatures, the salt level and the times that the filter pump and pool light operated."><figcaption>Trends shows up to 30 days of data.</figcaption></figure>
+<figure class="aa-shot"><img src="assets/webui-schedules.png" width="2560" height="1600" loading="lazy" alt="The Schedules page, with a list of schedules for the pool equipment."><figcaption>Schedules start and stop equipment.</figcaption></figure>
+</div>
+</div></section>
 
-Aqualink Automate is a C++ service that talks to your pool equipment over an
-RS-485 serial link and exposes it on your own network. It reads status from the
-panel and lets you control it through a built-in Web UI, an HTTP and WebSocket
-API, MQTT (with Home Assistant discovery), and a Matter bridge for Apple Home,
-Google Home, Alexa, and SmartThings. The web UI is available in nine languages
-(with full right-to-left support), and [community translations are easy to
-add](CONTRIBUTING.md#contributing-translations). Everything runs on hardware
-you own; nothing is sent to a vendor cloud.
+<section class="icl-section" id="equipment"><div class="icl-wrap">
+<h2>Pool equipment</h2>
+<ul class="aa-cards">
+<li><h3>Jandy AquaLink RS</h3><p>AquaLink RS control panels, OneTouch remotes, and AquaPure salt water chlorinators.</p></li>
+<li><h3>Pentair</h3><p>Pentair support is in development. The first step is to read data from IntelliFlo pumps. The software cannot control Pentair equipment.</p></li>
+<li><h3>Connection</h3><p>Use a USB to RS-485 adapter, or a serial port on the network. The software identifies the type of controller automatically. <a href="hardware-rs485-connectivity/">Read about the wiring</a>.</p></li>
+</ul>
+<p>Jandy, Zodiac, Fluidra and Pentair do not make or endorse Aqualink Automate.</p>
+</div></section>
 
-![The Aqualink Automate web dashboard](assets/aqualink-automate-dashboard.png)
+<section class="icl-section icl-section--tint" id="install"><div class="icl-wrap">
+<h2>Install</h2>
+<h3>Debian, Ubuntu and Raspberry Pi OS (64-bit)</h3>
+<pre class="icl-install" tabindex="0"><code>curl -fsSL https://iainchesworthlabs.github.io/aqualink-automate/install-apt.sh | sh</code></pre>
+<h3>Fedora, RHEL and openSUSE</h3>
+<pre class="icl-install" tabindex="0"><code>curl -fsSL https://iainchesworthlabs.github.io/aqualink-automate/install-dnf.sh | sh</code></pre>
+<p>Each command adds the package repository and installs the software. Your package manager then installs the updates. The packages have a signature from <a href="https://iainchesworthlabs.github.io/aqualink-automate/key.gpg">this key</a>.</p>
+<h3>Other systems</h3>
+<p>There are downloads for Windows and macOS on the <a href="https://github.com/iainchesworthlabs/aqualink-automate/releases">releases page</a>. You can also use Docker, the <a href="homeassistant-addon/">Home Assistant add-on</a>, or the source code. <a href="INSTALL/">Read the install guide</a>.</p>
+<div class="icl-callout"><strong>Before you open it to your network</strong>
+<p>By default, the web server accepts connections only from the same computer, and user accounts are off. Read the <a href="SECURITY/">security guide</a> before you change this.</p></div>
+</div></section>
 
-## Install
-
-The quickest path is the signed package repositories — install and stay current
-with your system package manager:
-
-=== "Debian / Ubuntu / Raspberry Pi OS"
-
-    ```bash
-    curl -fsSL https://iainchesworthlabs.github.io/aqualink-automate/install-apt.sh | sh
-    sudo apt install aqualink-automate
-    ```
-
-=== "Fedora / RHEL / openSUSE"
-
-    ```bash
-    curl -fsSL https://iainchesworthlabs.github.io/aqualink-automate/install-dnf.sh | sh
-    sudo dnf install aqualink-automate
-    ```
-
-Then `sudo apt upgrade` / `sudo dnf upgrade` keeps it current. Builds are provided
-for `amd64` and `arm64` (Raspberry Pi). The repositories are GPG-signed with
-[this key](https://iainchesworthlabs.github.io/aqualink-automate/key.gpg).
-
-For pre-built binaries, dev containers, Docker, and building from source, see the
-[Install guide](INSTALL.md).
-
-!!! warning "Before exposing it on your network"
-
-    By default the web server binds to `127.0.0.1` (localhost only) and
-    authentication is off. Enable the built-in identity system with
-    `--auth-mode enabled` (first-run wizard, users/groups, API keys, guest and
-    kiosk access), and review the [Security guide](SECURITY.md) and the
-    [Configuration reference](configuration.md) first.
-
-## Where to next
-
-- **[Install](INSTALL.md)** — releases, Docker, dev container, build from source.
-- **[Configuration](configuration.md)** — every CLI flag and config-file key.
-- **[Usage, HTTP API & WebSocket](usage-and-api.md)** — drive it programmatically.
-- **[MQTT & Home Assistant](mqtt-home-assistant.md)** — auto-discovery and topics.
-- **[Matter](MATTER.md)** — pair the pool into Apple Home, Google Home, Alexa, SmartThings.
-- **[Raspberry Pi](raspberry-pi.md)** — run it on a Pi.
-- **[RS-485 wiring](hardware-rs485-connectivity.md)** — adapters and physical connection.
-
-Contributors should start with the [Development](CONTRIBUTING.md) section.
-
-## Supported equipment
-
-Two RS-485 protocols are supported and auto-detected from the wire traffic:
-**Jandy/Zodiac (Fluidra) Aqualink RS** and **Pentair**. The
-[GitHub repository](https://github.com/iainchesworthlabs/aqualink-automate) has the
-full source, issue tracker, and changelog.
-
-## Questions and support
-
-- **Bugs and feature requests** — open an [issue](https://github.com/iainchesworthlabs/aqualink-automate/issues).
-- **Questions, ideas, and help** — start a [GitHub Discussion](https://github.com/iainchesworthlabs/aqualink-automate/discussions).
+<section class="icl-section" id="docs"><div class="icl-wrap">
+<h2>Documentation</h2>
+<ul class="aa-cards">
+<li><h3><a href="INSTALL/">Install</a></h3><p>Packages, Docker, and the build from source.</p></li>
+<li><h3><a href="configuration/">Configuration</a></h3><p>All the command line options and settings.</p></li>
+<li><h3><a href="usage-and-api/">Usage and API</a></h3><p>The web UI, the HTTP API and the WebSocket.</p></li>
+<li><h3><a href="mqtt-home-assistant/">MQTT and Home Assistant</a></h3><p>Topics, commands and automatic discovery.</p></li>
+<li><h3><a href="raspberry-pi/">Raspberry Pi</a></h3><p>Which model to use, and how to set it up.</p></li>
+<li><h3><a href="CONTRIBUTING/">Development</a></h3><p>How to build, test and change the software.</p></li>
+</ul>
+</div></section>

@@ -203,7 +203,11 @@ ENV DEBIAN_FRONTEND=noninteractive
 # needed to import the key, so it is purged afterwards; curl is intentionally kept
 # (a few hundred KB) so the HEALTHCHECK and compose examples can use the standard
 # `curl --fail` probe.
+#
+# `apt-get upgrade` takes the security fixes that Ubuntu published after the pinned
+# base image was built. The digest alone can lag behind the archive by weeks.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates curl gnupg tini gosu \
     && mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \

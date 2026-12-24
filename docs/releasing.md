@@ -58,9 +58,14 @@ Before creating a release:
 1. CI is green on `main` (all platforms pass).
 2. All intended changes are merged to `main`. Real releases must be **cut from main**: the release commit has to be an ancestor of `origin/main`. The `resolve-version` job enforces this with `git merge-base --is-ancestor` and hard-fails any non-dry-run release whose commit is not contained in `main` (merge `develop` → `main` first, then tag `main`). Dry runs are exempt, so you can validate the pipeline from `develop`.
 3. Example configs in `examples/` are current.
-4. Release notes are reviewed. The `github-release` job seeds the release body with `gh release create --generate-notes` (a flat list of merged PRs / commits since the previous tag) — treat that as a **first draft only**. Make sure [CHANGELOG.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md) and the PR titles read well (they feed the draft), then **curate the published body to the project's established pattern** — this is a required step, described under [Post-release](#post-release).
-5. Run a local build to verify version output: `./aqualink-automate --version`.
-6. Decide the version tag. You don't have to compute the SemVer bump by hand: the `develop` → `main` release PR gets an automatic **suggested next tag** comment (the `Suggest Version` workflow runs `scripts/next-version.sh`, which classifies the Conventional Commits being published and applies the 0.x policy below). Run the same script locally any time with `scripts/next-version.sh` (or `--markdown` / `--tag`). The suggestion is **advisory** — you still choose the tag and push it; nothing is auto-tagged.
+4. The changelog is assembled. On a branch from `develop`, with a checkout of `icl-common-infra` beside this repository, run the command below. It moves every fragment in `changelog.d/` into a new section of `CHANGELOG.md`. Open the result as a pull request with the `no-changelog` label.
+
+   ```bash
+   python3 ../icl-common-infra/scripts/changelog_tool.py assemble --version X.Y.Z --date YYYY-MM-DD
+   ```
+5. Release notes are reviewed. The `github-release` job seeds the release body with `gh release create --generate-notes` (a flat list of merged PRs / commits since the previous tag) — treat that as a **first draft only**. Make sure [CHANGELOG.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md) and the PR titles read well (they feed the draft), then **curate the published body to the project's established pattern** — this is a required step, described under [Post-release](#post-release).
+6. Run a local build to verify version output: `./aqualink-automate --version`.
+7. Decide the version tag. You don't have to compute the SemVer bump by hand: the `develop` → `main` release PR gets an automatic **suggested next tag** comment (the `Suggest Version` workflow runs `scripts/next-version.sh`, which classifies the Conventional Commits being published and applies the 0.x policy below). Run the same script locally any time with `scripts/next-version.sh` (or `--markdown` / `--tag`). The suggestion is **advisory** — you still choose the tag and push it; nothing is auto-tagged.
 
    | Highest-impact change | Bump (while 0.x) |
    |-----------------------|------------------|
@@ -81,7 +86,7 @@ CTest tags each suite with a label (`unit`, `integration`, `perf`), so you can g
 ```bash
 ctest --preset test-windows-msvc-debug -L unit          # fast suite — local / PR gate
 ctest --preset test-windows-msvc-debug -L integration   # slower fixture-replay suite
-ctest --preset test-windows-msvc-debug -L perf          # Google Benchmark performance tests
+ctest --preset test-windows-msvc-debug -L perf          # benchmark smoke run (no useful timings)
 ```
 
 CTest `--preset` only accepts a **test** preset, so use the `test-*` preset that matches the configure preset you built with — swap the `config-` prefix for `test-` (see [INSTALL.md](INSTALL.md)). Omit `-L` to run every registered suite.
@@ -241,11 +246,13 @@ merge first. One-time setup:
    `REPO_GPG_PASSPHRASE`. Then delete the local private-key file.
 3. **Enable GitHub Pages** (Settings → Pages) serving from the `gh-pages` branch
    (the first publish creates it). The repo base URL is
-   `https://<owner>.github.io/aqualink-automate/`.
+   `https://<owner>.github.io/aqualink-automate/`. The documentation is not there: see
+   [Docs site](ci-cd.md#docs-site-docsyml).
 
 To (re)publish an existing release into the repos, run the workflow manually with its
-tag (`workflow_dispatch`). The publish job preserves previously-published packages
-(`keep_files: true`), so the repo accumulates the full version history.
+tag (`workflow_dispatch`). The repositories keep the newest five versions. Older versions
+stay on the [releases page](https://github.com/iainchesworthlabs/aqualink-automate/releases):
+the job removes a package only when its GitHub release has it.
 
 ```bash
 gh workflow run publish-repos.yml -f tag=v0.17.0-beta.2

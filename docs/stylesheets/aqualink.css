@@ -3,7 +3,7 @@
    --------------------------------------------------------------------------
    Retints the stock Material "slate" (dark) and "default" (light) schemes with
    the web-UI's calm-premium OKLCH palette, self-hosts the Bricolage Grotesque
-   + Hanken Grotesk brand faces, and styles the landing hero. The web UI is the
+   + Hanken Grotesk brand faces, and styles the site bar. The web UI is the
    source of truth for these tokens (assets/web/styles/app.css); keep them in
    sync when the app palette changes.
    ========================================================================== */
@@ -181,117 +181,11 @@
 .md-typeset .admonition.danger, .md-typeset details.danger { border-color: var(--aa-bad); }
 
 /* --------------------------------------------------------------------------
-   6. Landing hero (rendered by overrides/main.html on the homepage only).
+   6. Site bar (overrides/main.html): the links back to the product pages and
+   to the company site, above the documentation header.
    -------------------------------------------------------------------------- */
-.aa-hero {
-  position: relative;
-  margin: 0 0 2.5rem;
-  padding: 2.5rem 0 0.5rem;
-  overflow: hidden;
-}
-/* Soft radial glow behind the hero, echoing the app's --bg-glow. */
-.aa-hero::before {
-  content: "";
-  position: absolute;
-  inset: -40% -20% auto -20%;
-  height: 130%;
-  background: radial-gradient(60% 70% at 70% 25%, var(--aa-bg-glow) 0%, transparent 70%);
-  opacity: 0.5;
-  pointer-events: none;
-  z-index: 0;
-}
-.aa-hero__inner {
-  position: relative;
-  z-index: 1;
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 1.75rem;
-  align-items: center;
-}
-@media screen and (min-width: 60em) {
-  .aa-hero__inner { grid-template-columns: 1.05fr 0.95fr; gap: 2.5rem; }
-}
-.aa-hero__eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--aa-accent);
-}
-.aa-hero__eyebrow::before {
-  content: "";
-  width: 0.5rem; height: 0.5rem;
-  border-radius: 50%;
-  background: var(--aa-good);
-  box-shadow: 0 0 0.5rem var(--aa-good);
-}
-.md-typeset .aa-hero__title {
-  margin: 0.6rem 0 0.4rem;
-  font-family: var(--aa-font-display);
-  font-weight: 700;
-  font-size: 2.4rem;
-  line-height: 1.08;
-  letter-spacing: -0.02em;
-}
-.aa-hero__tagline {
-  margin: 0 0 1.4rem;
-  max-width: 34ch;
-  color: var(--md-default-fg-color--light);
-  font-size: 0.95rem;
-  line-height: 1.55;
-}
-.aa-hero__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-/* Scoped under .md-typeset so these win over Material's `.md-typeset a` colour
-   and underline rules (the hero lives inside the content article). */
-.md-typeset .aa-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.6rem 1.1rem;
-  border-radius: 0.7rem;
-  border: 1px solid var(--aa-border);
-  background: var(--aa-surface-1);
-  color: var(--md-default-fg-color);
-  font-weight: 600;
-  font-size: 0.85rem;
-  text-decoration: none;
-  transition: background 0.16s ease, border-color 0.16s ease, transform 0.16s ease;
-}
-.md-typeset .aa-btn:hover { transform: translateY(-1px); border-color: var(--aa-accent); }
-.md-typeset .aa-btn--primary {
-  background: var(--aa-accent);
-  border-color: var(--aa-accent);
-  color: oklch(0.16 0.02 250);
-}
-.md-typeset .aa-btn--primary:hover { filter: brightness(1.06); }
-/* Cap + centre the illustration so it never dominates the hero (it would
-   otherwise stretch to full content width whenever the layout is single-column). */
-.aa-hero__art {
-  position: relative;
-  width: 100%;
-  max-width: 340px;
-  margin-inline: auto;
-}
-@media screen and (min-width: 60em) {
-  .aa-hero__art { max-width: 420px; }
-}
-.aa-hero__art svg { width: 100%; height: auto; display: block; }
-
-/* Hide the homepage's duplicate H1 + intro paragraph (the hero carries them)
-   and the edit pencil (which would overlap the hero). Scoped via :has() to the
-   article that contains the hero, so it only ever affects the landing page.
-   Browsers without :has() simply keep the original heading — graceful. */
-.md-content__inner:has(> .aa-hero) > h1:first-of-type,
-.md-content__inner:has(> .aa-hero) > h1:first-of-type + p {
-  display: none;
-}
-.md-content__inner:has(> .aa-hero) > .md-content__button {
-  display: none;
-}
+.md-banner { background: var(--aa-surface-3); color: var(--md-default-fg-color); }
+.md-banner__inner { margin-block: 0; padding-block: 0.3rem; }
+.aa-sitebar { display: flex; flex-wrap: wrap; gap: 0.1rem 1.1rem; font-size: 0.7rem; }
+.md-typeset .aa-sitebar a { color: inherit; }
+.md-typeset .aa-sitebar a:hover { text-decoration: underline; }

@@ -9,6 +9,7 @@
 
 #include <benchmark/benchmark.h>
 
+#include "benchmark_seed.h"
 #include "jandy/factories/jandy_message_factory.h"
 #include "jandy/factories/jandy_message_factory_registration.h"
 #include "jandy/messages/jandy_message.h"
@@ -223,7 +224,7 @@ public:
         std::string content;
         content.reserve(static_cast<size_t>(content_size));
 
-        std::mt19937 gen(std::random_device{}());
+        std::mt19937 gen(AqualinkAutomate::Performance::BENCHMARK_SEED);
         std::uniform_int_distribution<> dist(32, 126);
 
         for (int64_t i = 0; i < content_size; ++i)
@@ -318,8 +319,7 @@ public:
         // 70% hot path (Ack, Status, Probe)
         // 30% cold path (Message, others)
 
-        std::random_device rd;
-        std::mt19937 gen(rd());
+        std::mt19937 gen(AqualinkAutomate::Performance::BENCHMARK_SEED);
         std::uniform_int_distribution<> dist(0, 99);
 
         int64_t stream_size = (state.range(0) > 0) ? state.range(0) : 100;

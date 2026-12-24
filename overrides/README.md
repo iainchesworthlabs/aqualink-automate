@@ -11,9 +11,12 @@ bump**. Everything degrades to the plain theme if a file here is removed.
 
 | Path | Role |
 |------|------|
-| `main.html` | Extends `base.html`. Injects the landing **hero** on the homepage only and adds brand `theme-color` meta. Homepage detection falls back to `nav.homepage` because Zensical's classic variant leaves `page.is_homepage` falsy — see the comment in the file. |
-| `partials/hero-graphic.svg` | Self-contained pool/spa/water-drop illustration for the hero. Inherits the `--aa-*` palette vars from the page, so it recolours with the light/dark toggle. |
-| `../docs/stylesheets/aqualink.css` | The skin: self-hosted brand fonts, the custom OKLCH colour schemes, header/admonition polish, and hero styles. Linked via `extra_css`. |
+| `main.html` | The documentation pages. Extends `base.html`, adds the brand `theme-color` meta, and adds the bar with the links to the company site, Support and Privacy. |
+| `landing.html` | The product pages (home, Support, Privacy): the pages with `template: landing.html` in their front matter. It does not extend the theme and has no script. It uses the shared stylesheet, header and footer of iainchesworthlabs.com. |
+| `partials/icl/` | Exact copies of the shared header and footer. See [tools/docs/README.md](../tools/docs/README.md). |
+| `partials/source.html` | The repository link in the header, without the request to `api.github.com` that the theme makes for the star count. |
+| `../docs/theme.css`, `../docs/stylesheets/landing.css` | The product palette and the styles of the product pages. |
+| `../docs/stylesheets/aqualink.css` | The skin: self-hosted brand fonts, the custom OKLCH colour schemes, header/admonition polish, and the site bar. Linked via `extra_css`. |
 | `../docs/assets/fonts/*.woff2` | Vendored Bricolage Grotesque + Hanken Grotesk + Noto Sans Arabic/Hebrew (copied from `assets/web/vendor/fonts/`). `theme.font: false` disables Google Fonts. |
 | `../docs/assets/brand/favicon.svg` | The water-drop mark (copied from `assets/web/favicon.svg`); used as both `logo` and `favicon`. |
 
@@ -45,6 +48,4 @@ Zensical doesn't honour `exclude_docs` — but stay unlinked from `nav`. Run
 `python scripts/zensical-prune-excluded.py` after the build to see the site
 exactly as it publishes.
 
-The published site (built by `docs.yml` → `gh-pages`) is unaffected structurally:
-this is a presentation layer only, and it shares `gh-pages` with the signed
-APT/DNF repos exactly as before (disjoint paths under `site/`).
+How the site is checked and published: [docs/ci-cd.md, "Docs site"](../docs/ci-cd.md#docs-site-docsyml).

@@ -16,14 +16,15 @@ The table below is the complete inventory of everything under `.github/` — the
 | `.github/workflows/auto-tag.yml` | Workflow | Opt-in (repo variable `AUTO_TAG_ENABLED`): advances the prerelease counter tag on a code push to `main`, firing `release.yml`. Off by default — tags are pushed by hand. |
 | `.github/workflows/suggest-version.yml` | Workflow | Advisory next-version suggestion on the `develop` → `main` release PR (sticky comment). Never creates a tag. |
 | `.github/workflows/automated-codescanning.yml` | Workflow | CodeQL (C/C++ and JavaScript/TypeScript), SonarCloud, and MSVC static analysis, nightly against `main` and `develop` (not on PRs). |
-| `.github/workflows/cleanup-branch-caches.yml` | Workflow | Delete a PR's branch caches when it closes. |
+| `.github/workflows/cache-prune.yml` | Workflow | Delete the Actions caches that nothing can restore. |
 | `.github/workflows/trivy.yml` | Workflow | Trivy scan of the runtime container image (OS packages + Node deps) → Security tab. |
 | `.github/workflows/osv-scanner.yml` | Workflow | OSV-Scanner CVE check of declared dependencies, incl. the vcpkg C++ manifest → Security tab. |
 | `.github/workflows/scorecard.yml` | Workflow | OpenSSF Scorecard supply-chain posture grade → Security tab. |
 | `.github/workflows/fuzzing.yml` | Workflow | Bounded libFuzzer run over the untrusted-input parsers (RS-485 decoders plus the JSON/config/web/auth inputs) on a weekly cron + parser-touching PRs. Feeds Scorecard's Fuzzing check. See [fuzzing.md](fuzzing.md). |
 | `.github/workflows/dependabot-auto-merge.yml` | Workflow | Flags non-major Dependabot PRs for GitHub auto-merge; they land on `develop` once the required checks pass. |
 | `.github/workflows/strip-footers.yml` | Workflow | Removes tool attribution footers from pull request bodies, issues, comments and reviews. |
-| `.github/workflows/docs.yml` | Workflow | Build the docs site (`zensical build --strict`) on docs-affecting pull requests (build-only) and on pushes to `main`, which also publish it to the root of `gh-pages`. |
+| `.github/workflows/docs.yml` | Workflow | Build and check the site on pull requests that change it, with a preview. A push to the branch `site` publishes it to `https://iainchesworthlabs.com/aqualink-automate/`. See [Docs site](#docs-site-docsyml). |
+| `.github/workflows/publish-site.yml` | Workflow | Copy a change to the product pages from `develop` to the branch `site`, so that it goes live between releases. |
 | `.github/workflows/homeassistant-addon.yml` | Workflow | Validate the Home Assistant add-on wrapper (YAML, shellcheck, translation coverage, generated-Edge-channel drift, version lock-step) on add-on-touching pushes and PRs. |
 | `.github/workflows/ha-companion.yml` | Workflow | Validate the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity references vs `entity-manifest.json`, and blueprint/package schema via `check_config` in the official Home Assistant container. |
 | `.github/actions/setup-cpp-toolchain` | Composite action | Install the platform-appropriate compiler and build tools. |
@@ -34,6 +35,16 @@ The table below is the complete inventory of everything under `.github/` — the
 | `.github/actions/ensure-gcovr` | Composite action | Put `gcovr` on `PATH`, installing it only if the runner image lacks it. Must run **before** any coverage-preset CMake configure: `ENABLE_COVERAGE` makes `test/CMakeLists.txt` call `setup_target_for_coverage_gcovr_*`, and `CodeCoverage.cmake` raises `FATAL_ERROR "gcovr not found!"` at *configure* time, not at report time. |
 
 `ci.yml` and `release.yml` share one build definition (`_build.yml`), so the suites that run on a PR and the suites that gate a release can never drift.
+
+### Shared infrastructure (icl-common-infra)
+
+Some jobs call reusable workflows and actions of [icl-common-infra](https://github.com/iainchesworthlabs/icl-common-infra), the infrastructure all the labs' repositories share. Each `uses:` line is pinned to a commit, with the tag in a comment. To move every pin to a new tag, check that tag out and run:
+
+```bash
+python3 tools/ci/repin.py --infra ../icl-common-infra --version v0.1.N
+```
+
+What this repository uses, and what it does not use yet, is in [docs/design/icl-template-adoption.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/icl-template-adoption.md).
 
 ## ci.yml
 
@@ -57,8 +68,11 @@ Concurrency is keyed on the PR head branch (or the ref for branch pushes) with `
 
 | Job | Runs on | What it does |
 |-----|---------|--------------|
-| `changes` | `ubuntu-latest` | Classifies the change via the GitHub API: `docs/**`, `mkdocs.yml`, `docs.yml`, `LICENSE`, and `*.md` never affect the binary. The heavy jobs below run only when it reports `code == 'true'`; anything not clearly docs counts as code. |
-| `branch-name` | `ubuntu-latest` | PR only. Validates the PR head branch matches `<type>/<name>` with an allowed commit type, failing a non-conforming name. `develop`/`main` heads are accepted so the `develop` -> `main` release-promotion PR passes, and `dependabot/**` heads are accepted because Dependabot's branch names are not configurable (see [Dependabot auto-merge](#dependabot-auto-merge-dependabot-auto-mergeyml)). A **required** status check on `develop`/`main`, so a misnamed branch cannot merge. |
+| `changes` | `ubuntu-latest` | Classifies the change via the GitHub API: `docs/**`, `overrides/**`, `tools/docs/**`, `mkdocs.yml`, `docs.yml`, `publish-site.yml`, `LICENSE`, and `*.md` never affect the binary. The heavy jobs below run only when it reports `code == 'true'`; anything not clearly docs counts as code. |
+| `branch-name` | `ubuntu-latest` | PR only. Checks that the head branch is `<type>/<name>` with an allowed commit type. `develop`, `main` and `dependabot/**` heads are accepted (see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming)). A **required** status check on `develop`/`main`. |
+| `policy` | `ubuntu-24.04` | PRs into `develop` only. Static checks from `icl-common-infra`: branch name, commit and pull request text, pinned actions, and the changelog fragment. It reads the pull request body from the API, so after an edit of the body, re-run the job. Not run on the `develop` -> `main` promotion, whose commits were checked on their way into `develop`. |
+| `zizmor` | `ubuntu-24.04` | Security analysis of the workflows and composite actions. Fails on findings of medium severity and above. |
+| `dependency-scan` | `ubuntu-latest` | PR only. Fails when the change adds a dependency with a known vulnerability of moderate severity or above. |
 | `build-and-test` | Per-OS matrix (see [_build.yml](#_buildyml)) | Calls `_build.yml` with no packaging. Configures, builds, and runs the full test suite on Linux, Windows, and macOS. |
 | `e2e-ui` | Linux | Downloads the install tree uploaded by `build-and-test` (no recompile), then runs the Playwright UI suite once per mode (see the mode table below). |
 | `matter-bridge` | Linux | Node job in `matter-bridge/`: `npm ci`, typecheck (including the matter.js bridge), build, and unit tests. |
@@ -66,9 +80,9 @@ Concurrency is keyed on the PR head branch (or the ref for branch pushes) with `
 | `platform-macros` | `ubuntu-latest` | Runs `scripts/check-os-macros.ps1`: no OS preprocessor macro may gate shared, non-platform source (see [platform-isolation.md](platform-isolation.md)). Part of the `ci-status` aggregate. |
 | `version-check` | `ubuntu-latest` | PR-into-`main` only. Compares what `git describe` resolves on the PR head versus the base. **Blocking at the job level** — when the resolved version is unchanged it emits `::error::` and `exit 1`, failing the job. It is, however, intentionally excluded from the `ci-status` aggregator's `needs` list, so a failed `version-check` does not by itself fail the aggregated `ci-status` required check. |
 | `docker-verify` | Linux | Builds the `ci` and `runtime` Docker targets, smoke-tests the runtime image with `--version`, asserts the Matter sidecar is bundled, and asserts the HA companion package (`blueprints/`, `packages/`, `dashboards/`, `entity-manifest.json` under `share/aqualink-automate/web/homeassistant/`) is present and non-empty — a regression guard for the class of bug where a stale `.dockerignore` rule silently dropped that content from the image (see [docs/design/ha-companion-package.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/ha-companion-package.md)). |
-| `ci-status` | `ubuntu-latest` | The aggregated **required** status check (alongside `branch-name`). Runs `if: always()` over every job above except `branch-name` and `version-check`, and fails only when one of them reported `failure`/`cancelled` — skipped jobs (docs-only changes, fork-gated jobs) count as OK, so a required check is never left pending. |
+| `ci-status` | `ubuntu-latest` | The aggregated **required** status check (alongside `branch-name`). Runs `if: always()` over every job above except `branch-name` and `version-check`. It fails when one of them failed or was cancelled, or was skipped although this change needed it. Jobs that a docs-only change or a fork PR does not run may be skipped, so a required check is never left pending. |
 
-**Docs-only gating.** `build-and-test`, `e2e-ui`, `matter-bridge`, `version-check`, and `docker-verify` are all gated on `changes` reporting `code == 'true'`, so a docs-only change skips the whole build/test matrix while `ci-status` still reports success. `branch-name`, `i18n-catalogs`, and `platform-macros` run regardless (cheap, source-only checks).
+**Docs-only gating.** `build-and-test`, `e2e-ui`, `matter-bridge`, `version-check`, and `docker-verify` are all gated on `changes` reporting `code == 'true'`, so a docs-only change skips the whole build/test matrix while `ci-status` still reports success. `branch-name`, `policy`, `zizmor`, `dependency-scan`, `i18n-catalogs`, and `platform-macros` run regardless (cheap, source-only checks).
 
 **e2e-ui modes.** The Playwright runs mirror the modes encoded in `playwright.config.ts`, selected by environment variable. The three identity specs each run in their own step because they have incompatible auth-store preconditions (auth.spec needs an empty store for the first-run wizard; admin.spec self-seeds an admin; guest.spec configures the Guest scope), so each must boot against a fresh `--auth-state-dir`:
 
@@ -117,7 +131,43 @@ Runner selection per row is `vars.RUNNER_LINUX` / `vars.RUNNER_LINUX_ARM` / `var
 
 ### Test scope
 
-The `Test` step runs the full test preset with **no `-L` label filter**, so unit and integration tests run together in one pass. There is no separate fast/slow split in CI.
+The `Test` step runs the full test preset with **no `-L` label filter**, so the unit tests, the integration tests and a benchmark smoke run execute in one pass. There is no separate fast/slow split in CI.
+
+### Benchmark results
+
+The smoke run gives each benchmark about 1 ms, to prove that it works. The message-decoding benchmarks also check that they decode what they claim to time, and the smoke run fails when they do not. On CI builds (not releases), the Linux arm64 row then runs the full suite, measures the application, and uploads the `benchmark-results-linux-arm64` artifact, kept for 90 days:
+
+| File | Contents |
+|------|----------|
+| `benchmarks.json` | Google Benchmark JSON output for every benchmark. |
+| `application.json` | CPU time, peak memory and allocated (anonymous) memory of the application in three scenarios, three samples each. |
+| `comparison.md`, `comparison.json` | Pull requests into `develop` only: the comparison below, and every sample behind it. |
+| `environment.txt` | Commit, runner image, compiler path, kernel and CPU. |
+
+`scripts/perf/measure_app.py` makes the application figures. It runs the real binary for a few seconds per sample: twice as a replay of a recorded session (iAqualink and OneTouch) at ten times bus speed, and once with a serial connection that never sends a byte. The idle figure is mostly the cost of the main loop. To run it on a Linux Release build:
+
+```bash
+python3 scripts/perf/measure_app.py --exe build/config-linux-gcc/src/aqualink-automate --out application.json
+```
+
+Only this row records timings, because it has the same architecture as a Raspberry Pi and, unless `RUNNER_LINUX_ARM` is set, runs on a GitHub-hosted machine. The hosted machine is faster than a Pi, so use the figures to compare builds, not to predict speed on a Pi. The steps are `continue-on-error`: they report and never fail the build.
+
+### Comparison with develop
+
+A push to `develop` saves its arm64 binaries and their libraries as the `perf-baseline-linux-arm64` artifact, kept for 90 days. A pull request into `develop` downloads the newest one, and `scripts/perf/compare_builds.py` runs the old and the new build alternately on the same machine, for five rounds. The table is in the job summary of the **Linux GCC (arm64)** job.
+
+- The table has five benchmarks, and the CPU time and allocated memory of the application in the three scenarios. Lower is better.
+- **Clear change** is filled in only when the change is at least 2% and every sample of one build is above every sample of the other. Treat any other difference as noise.
+- The baseline is the newest `develop` build, which can be older or newer than the commit the pull request started from. The table names both commits.
+- If there is no baseline, the summary says so and the job continues.
+
+To compare two local Linux Release builds, stage each one, then compare the two directories:
+
+```bash
+scripts/perf/stage_build.sh build/config-linux-gcc x64-linux-gcc /tmp/perf/old "$(git rev-parse HEAD)"
+# change the code, build again, and stage into /tmp/perf/new
+python3 scripts/perf/compare_builds.py --base /tmp/perf/old --head /tmp/perf/new --summary comparison.md --json comparison.json
+```
 
 ### Packaging (release path only)
 
@@ -154,7 +204,7 @@ There is **no `push` to `main` trigger** — pushing to `main` does not release.
 
 ```
 resolve-version ──> build-packages (_build.yml) ──> docker-publish ──┬─> homeassistant-addon-publish
-                                                                     └─> github-release ──> publish-repos (publish-repos.yml)
+                                                                     └─> github-release ──> publish-repos (publish-repos.yml) ──> site
 ```
 
 Every job after `build-packages` is skipped on a dry run (`is_dry_run == 'true'`); `build-packages` still runs so the pipeline can be validated end to end without publishing. A `cleanup-failed-prerelease` job additionally watches the graph with `if: always()` (below).
@@ -167,6 +217,7 @@ Every job after `build-packages` is skipped on a dry run (`is_dry_run == 'true'`
 | `homeassistant-addon-publish` | Builds and pushes the per-arch Home Assistant add-on wrapper images (`homeassistant-amd64` / `homeassistant-aarch64`) on top of the just-published app image, attests them, and smoke-tests the pulled wrapper (bashio + `run.sh` present). |
 | `github-release` | Pushes the tag for dispatch builds, downloads the package artifacts, and creates the GitHub release. |
 | `publish-repos` | Calls `publish-repos.yml` (with `contents: write` and `secrets: inherit`) to sign and publish the APT/DNF repos from the just-created release — see [Release helpers](#release-helpers-auto-tagyml-suggest-versionyml-publish-reposyml). |
+| `site` | On a tag event only, moves the branch `site` to the tag, which publishes the site for this release — see [Docs site](#docs-site-docsyml). A failure of `publish-repos` does not stop it. |
 | `cleanup-failed-prerelease` | If a non-dry-run **prerelease** fails after its tag exists, deletes the orphaned tag — never a stable tag, and never one that already has a published release — so the same version can be re-tagged cleanly. |
 
 ### resolve-version guards
@@ -215,7 +266,7 @@ Opt-in tag advancement. It triggers on every push to `main`, but the single job 
 
 ### publish-repos.yml
 
-Publishes the GPG-signed **APT** (reprepro) and **DNF** (createrepo_c) package repositories to the `gh-pages` branch, so users can `apt install` / `dnf install` and receive upgrades. It is a reusable workflow invoked by `release.yml`'s `publish-repos` job right after the GitHub release is created — a `release: published` trigger would never fire, because GitHub suppresses events for actions performed with the default `GITHUB_TOKEN` — and it is also dispatchable with a `tag` input to (re)publish an existing release. It downloads the release's `.deb`/`.rpm` assets, signs each `.rpm` in place (`rpm --addsign`; the DNF repo advertises `gpgcheck=1`, a per-package check), builds both repos, signs the repo metadata, and publishes with `keep_files: true` so previously published versions accumulate. **It no-ops until the `REPO_GPG_PRIVATE_KEY` secret is configured** — the one-time setup and operator walkthrough live in [releasing.md](releasing.md).
+Publishes the GPG-signed **APT** (reprepro) and **DNF** (createrepo_c) package repositories to the `gh-pages` branch, so users can `apt install` / `dnf install` and receive upgrades. It is a reusable workflow invoked by `release.yml`'s `publish-repos` job right after the GitHub release is created — a `release: published` trigger would never fire, because GitHub suppresses events for actions performed with the default `GITHUB_TOKEN` — and it is also dispatchable with a `tag` input to (re)publish an existing release. It downloads the release's `.deb`/`.rpm` assets, signs each `.rpm` in place (`rpm --addsign`; the DNF repo advertises `gpgcheck=1`, a per-package check), builds both repos, removes old versions, signs the repo metadata, and publishes the full content of the branch. **It no-ops until the `REPO_GPG_PRIVATE_KEY` secret is configured** — the one-time setup and operator walkthrough live in [releasing.md](releasing.md).
 
 The job runs on `ubuntu-latest`, so its toolchain moves with the runner image (26.04 ships rpm 6.0.1, GnuPG 2.4.8, createrepo_c 1.2.1, reprepro 5.3.x; 24.04 had rpm 4.18, createrepo_c 0.17). Because the signing path only runs at release time, three things are deliberately written so an image bump cannot change behaviour:
 
@@ -223,9 +274,11 @@ The job runs on `ubuntu-latest`, so its toolchain moves with the runner image (2
 - **The post-sign `rpm --checksig` runs against a private throwaway rpm database** (`--dbpath "$(mktemp -d)"`). rpm 6 defaults to the root-owned `/var/lib/rpm`, so a plain `rpm --import` as the runner user fails there (rpm 4.x fell back to `~/.rpmdb`). An unsigned package still reports only `digests OK` and fails the publish.
 - **`createrepo_c` is run with `--general-compress-type gz`.** createrepo_c ≥ 1.0 defaults to zstd metadata (and no longer writes the sqlite databases), which `yum`/older `zypper` clients cannot read, while the repo has always been served as `.xml.gz`. (`--compress-type` is the wrong flag — it only covers comps/updateinfo.)
 
+**Old versions.** GitHub Pages has a limit of 1 GB and each version adds about 54 MB, so the job keeps the newest five versions (`KEEP_VERSIONS`). `cicd/repo/prune-packages.py` removes an older package file only when the GitHub release of that version has the same package, so each version stays available on the releases page. A package that is not there stays, with a warning. The job replaces the content of the branch with its checkout (`keep_files: false`), because with `keep_files: true` the removed files would come back. For this reason, a checkout that fails stops the job.
+
 To reproduce the signing step without a release, run it in a container of the runner's OS (`docker run --rm -it ubuntu:26.04`), install `rpm gnupg`, generate a throwaway key, write the same `~/.rpmmacros`, and `rpm --addsign` a locally built `.rpm`; or, against the real runner and the real gh-pages state, dispatch a **dry run**: `gh workflow run publish-repos.yml -f tag=<an existing release tag> -f dry_run=true` runs every step (key import, `.rpm` signing, `reprepro`/`createrepo_c` on top of the current gh-pages tree, signature verification) except the final push, and reports "nothing was pushed" in the job summary. Run one after a runner-image change, or before cutting a release, so tooling breakage shows up ahead of release day. `release.yml` never sets `dry_run`, so a release always publishes.
 
-`docs.yml` shares the `gh-pages` branch with this workflow: the rendered docs site owns the root `index.html` and page tree, the package machinery owns `apt/`, `rpm/`, `key.gpg`, and the `install-*.sh` scripts. The filename sets are disjoint and both publish with `keep_files: true`, so neither clobbers the other (see [Docs site](#docs-site-docsyml)).
+`docs.yml` also writes to the `gh-pages` branch. The package files (`apt/`, `rpm/`, `key.gpg` and the `install-*.sh` scripts) belong to this workflow. All other pages there redirect to the new site and belong to the `redirects` job of `docs.yml`. The two use the same concurrency group, `publish-repos`, because this workflow writes a full checkout of the branch back (see [Docs site](#docs-site-docsyml)).
 
 ## automated-codescanning.yml
 
@@ -306,7 +359,7 @@ Three lightweight workflows cover the supply-chain surfaces the compile-heavy `a
 
 | Workflow | Scanner | Covers | Triggers |
 |----------|---------|--------|----------|
-| `trivy.yml` | [Trivy](https://github.com/aquasecurity/trivy-action) | The runtime **container image**: Ubuntu base packages + NodeSource Node + the Matter sidecar's `node_modules`. Builds only the `runtime-base` Docker stage (no C++ `ci` compile), which is exactly that OS/Node surface. Reports fixable HIGH/CRITICAL. | PR/push touching `Dockerfile`, `matter-bridge/**`, etc.; weekly cron; dispatch |
+| `trivy.yml` | [Trivy](https://github.com/aquasecurity/trivy-action) | The runtime **container image**: Ubuntu base packages + NodeSource Node + the Matter sidecar's `node_modules`. Builds only the `runtime-base` Docker stage (no C++ `ci` compile), which is exactly that OS/Node surface. Reports fixable HIGH/CRITICAL. `runtime-base` runs `apt-get upgrade`, so a finding in an Ubuntu package normally clears when the image is next built. | PR/push touching `Dockerfile`, `matter-bridge/**`, etc.; weekly cron; dispatch |
 | `osv-scanner.yml` | [OSV-Scanner](https://github.com/google/osv-scanner-action) | Declared **dependencies** vs. the OSV database. The only scanner that reads the **vcpkg C++ manifest** (`vcpkg.json`) — Dependabot has no vcpkg ecosystem — plus the npm lockfiles. Uses the upstream reusable workflow, which uploads its own SARIF. | PR/push touching `vcpkg.json`, `**/package-lock.json`, etc.; weekly cron; dispatch |
 | `scorecard.yml` | [OpenSSF Scorecard](https://github.com/ossf/scorecard-action) | **Supply-chain posture**: Action SHA-pinning, branch protection, token permissions, dangerous-workflow patterns, dependency tooling. `publish_results: true` feeds the public Scorecard badge/API. | `branch_protection_rule`; push to `main`; weekly cron; dispatch |
 
@@ -329,18 +382,18 @@ Two Scorecard checks are satisfied structurally rather than per-finding:
 - **Matrix:** one job per harness — ten of them, `fuzz-jandy-message` through `fuzz-replay-line` (the full list lives in [fuzzing.md](fuzzing.md)) — on the GitHub-hosted `ubuntu-latest` (or `vars.RUNNER_LINUX`), with the same fork-PR gating as the build jobs.
 - A crash is handled per the bug-fix discipline: fix the decoder + add a regression test, never weaken the parser. Full harness/corpus/run docs: [fuzzing.md](fuzzing.md).
 
-## cleanup-branch-caches.yml
+## cache-prune.yml
 
-This workflow keeps the Actions cache from filling up with stale per-PR entries.
+This workflow keeps the Actions cache inside its 10 GB quota with the `prune-actions-cache` action of `icl-common-infra`.
 
-- **Trigger:** `pull_request` with `types: [closed]`.
-- **Action:** On `ubuntu-latest` with `actions: write`, it installs the `gh-actions-cache` extension and deletes every cache key scoped to the closed PR's merge ref (`refs/pull/<number>/merge`). Deletion failures do not fail the workflow.
+- **Triggers:** a pull request closes; every six hours; `workflow_dispatch`, with a `dry-run` input and a `purge` input (a key prefix to delete on every ref).
+- **Action:** Deletes the entries of refs that no longer exist, and the older generations of each cache family on a ref. The newest entry of each family stays, and so does an entry read in the last 20 minutes.
 
 ## Dependabot auto-merge (dependabot-auto-merge.yml)
 
-Routine dependency bumps merge themselves. `.github/dependabot.yml` raises one grouped weekly PR per ecosystem (GitHub Actions, npm root, npm `matter-bridge/`, Docker digests) against `develop`; `dependabot-auto-merge.yml` runs on each Dependabot PR and — for non-major updates — enables GitHub **auto-merge** (squash) via `gh pr merge --auto`. GitHub then performs the merge only once every **required** status check passes ("Branch Name", which exempts `dependabot/**` heads, and the aggregated "CI Status"), so nothing lands without the full build/test matrix going green.
+Routine dependency bumps merge themselves. `.github/dependabot.yml` raises one grouped weekly PR per ecosystem (GitHub Actions, npm root, npm `matter-bridge/`, Docker digests) against `develop`; A new release waits seven days (`cooldown`) before it is proposed. `dependabot-auto-merge.yml` runs on each Dependabot PR and — for non-major updates — enables GitHub **auto-merge** (squash) via `gh pr merge --auto`. GitHub then performs the merge only once every **required** status check passes ("Branch Name", which exempts `dependabot/**` heads, and the aggregated "CI Status"), so nothing lands without the full build/test matrix going green.
 
-- **Major bumps stay manual.** `dependabot/fetch-metadata` reports the *highest* update type in a grouped PR, so any group containing a semver-major update is left open for review. Digest-only bumps (the Docker group) carry no semver level and auto-merge.
+- **Major bumps stay manual.** `dependabot/fetch-metadata` reports the *highest* update type in a grouped PR, so any group containing a semver-major update is left open for review. A major update of a GitHub Action comes in a PR of its own, so it does not hold up the grouped minor and patch updates. Digest-only bumps (the Docker group) carry no semver level and auto-merge.
 - **SonarCloud is expected to fail on Dependabot PRs** (Dependabot-triggered runs receive Dependabot secrets, not repo secrets such as `SONAR_TOKEN`). It is not a required check, so it does not hold up the merge.
 - The squash commit takes the PR title, which Dependabot already emits in Conventional Commit form (`ci:`/`build:` prefixes configured in `.github/dependabot.yml`).
 - Requires the repository setting **Allow auto-merge** (Settings > General > Pull Requests), which is enabled on this repo.
@@ -356,14 +409,32 @@ Claude Code web sessions add an attribution footer to each pull request body, is
 
 ## Docs site (docs.yml)
 
-The documentation site is built with **Zensical** — the Rust-core successor to MkDocs + Material (which entered maintenance mode ahead of its 2026-11-05 EOL); Zensical reads the same `mkdocs.yml`, including the `nav` that selects the published subset. It is built from the in-repo Markdown and published to the **root** of the `gh-pages` branch, so the docs home is the GitHub Pages landing page.
+The site <https://iainchesworthlabs.com/aqualink-automate/> has the product pages (home, Support, Privacy) and the documentation. **Zensical** builds it from the Markdown in `docs/`. It reads `mkdocs.yml`, where `nav` selects the pages. The site is one of the product sites of [icl-site](https://github.com/iainchesworthlabs/icl-site), which has the bucket, the CloudFront distribution, the deploy roles, and the shared header, footer and stylesheet.
 
-- **Triggers:** push to `main`, **and pull requests into `develop`/`main`**, touching `docs/**`, `overrides/**`, `mkdocs.yml`, `scripts/zensical-prune-excluded.py`, `README.md`, or the workflow itself; plus `workflow_dispatch`. A pull request runs the strict build only — the **Publish** step is skipped for it — so a broken cross-link fails the PR that introduced it. (Until this was added, `--strict` first ran at the `develop` → `main` promotion, which is how a bad link reached a release PR before anything could reject it.)
+
+- **Pull requests** into `develop` or `main` that change the site build it, check it, and publish a preview at `https://iainchesworthlabs.com/_preview/aqualink-automate/pr-<n>/`. The preview goes when the pull request closes. A pull request from a fork or from Dependabot gets no preview.
+- **Production** is the branch `site`. A push to it builds the site and publishes it. Two workflows move the branch, with the App token of the release bot:
+  - `release.yml` moves it to the tag of each release, betas included. This needs a tag event: a release that you start by hand with `workflow_dispatch` does not move `site`.
+  - `publish-site.yml` copies the files in `tools/docs/site_paths.json` from `develop` when they change. These are the product pages and the theme. The guides are not in the list, because a guide describes the behaviour of a release and goes live with it.
+- **The `guard` job** refuses a push to `site` that changes other files, unless the push moves the branch to a release.
+- **Old address.** The documentation was at `https://iainchesworthlabs.github.io/aqualink-automate/`. After each deploy, the `redirects` job makes sure that the new site is available, and then replaces the old pages with redirects to the same path (`tools/docs/build_redirects.py`). The signed APT/DNF repositories stay at the old address, because each installed system has it in its package manager.
+- **Checks.** `tools/docs/check_site.py` checks the links in the built HTML, the canonical addresses, and that no page loads a resource from another site. See [tools/docs/README.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/tools/docs/README.md).
 - **Build:** `pip install --require-hashes -r scripts/requirements-docs.txt` — the Zensical pin plus its whole dependency closure, every file hash-pinned (OpenSSF Scorecard's Pinned-Dependencies check, and pip refuses any artefact whose digest is not listed). An unpinned install let a Zensical release change link-resolution behaviour between the PR that last touched the docs and the promotion that published them, so bump it deliberately: edit the pin in `scripts/requirements-docs.in`, regenerate `requirements-docs.txt` with the `uv pip compile … --generate-hashes` command in its header, and run `zensical build --strict` locally. Then `zensical build --strict` — broken internal links/anchors and other warnings **fail the build** instead of shipping a broken page. `theme.variant: classic` in `mkdocs.yml` keeps the Material appearance the brand skin (`overrides/`, `docs/stylesheets/aqualink.css`) is built for; Zensical's own default is a different, newer theme.
 - **`exclude_docs` and Zensical.** As of 0.0.60 Zensical did not honour `exclude_docs`: it built every page under `docs_dir`, so `design/`, `refactoring/`, `alwin32/` and the other entries in `mkdocs.yml`'s `exclude_docs` block were built as real, unlinked pages, and the **Prune docs excluded from the published site** step (`scripts/zensical-prune-excluded.py`) deleted them from `site/` afterwards. **As of 0.0.70 (the pinned version) Zensical honours `exclude_docs` natively**, so the prune step reports `Pruned 0/N` and is a defensive no-op; it can be dropped (with the script and its `paths` entry) once the pin is known to stay on a version with native support.
 - **Linking to files outside `docs/`, or into excluded content.** `--strict` resolves every relative link against the *documentation* tree, not the repository. A link into content held back by `exclude_docs` (for example `design/ha-companion-package.md`) fails the build with `page does not exist`, because the excluded page is not part of the build — this is exactly what failed the first publish after the Zensical migration (#216). A link to a repository file outside `docs/` (such as `../docker-compose.yml`) likewise cannot resolve on the published site even though it resolves on GitHub. Use an absolute `https://github.com/iainchesworthlabs/aqualink-automate/blob/main/…` URL for both. With the strict build now running on pull requests, the PR fails instead of the release.
 - **No social-preview cards.** The old `social` plugin (Open-Graph/Twitter card generation) isn't supported by Zensical yet; it was dropped along with the MkDocs Material dependency rather than kept as dead config. Revisit if Zensical adds native support.
-- **Publish:** `peaceiris/actions-gh-pages` with `keep_files: true`, preserving the APT/DNF package tree that `publish-repos.yml` owns on the same branch (`apt/`, `rpm/`, `key.gpg`, `install-*.sh`); the filename sets are disjoint, so neither workflow deletes the other's files. Its `publish-docs` concurrency group is separate from `publish-repos`, so a docs build and a package publish can run at the same time.
+
+### Set up the site
+
+Do these steps one time. Until the secrets are set, the deploy job gives a warning and publishes nothing, and the old pages stay.
+
+1. In icl-site, run `deploy-infra` after `aqualink-automate` is in `infra/lib/apps.ts`. This makes the deploy roles.
+2. Set the OIDC subject claim of this repository to the keys `repo`, `context` and `event_name`:
+   `gh api -X PUT repos/iainchesworthlabs/aqualink-automate/actions/oidc/customization/sub -F use_default=false -f 'include_claim_keys[]=repo' -f 'include_claim_keys[]=context' -f 'include_claim_keys[]=event_name'`
+3. Set the repository secrets `DOCS_ROLE_ARN`, `DOCS_PREVIEW_ROLE_ARN`, `DOCS_BUCKET` and `DOCS_DISTRIBUTION_ID` from the outputs of the icl-site stack.
+4. Create the branch `site` from `develop` to publish immediately. As an alternative, the next release creates it. The secrets `RELEASE_BOT_APP_ID` and `RELEASE_BOT_PRIVATE_KEY`, which the workflows use to move the branch, come from the organisation.
+5. Add the ruleset `site-publish-only`, the same as in the other product repositories: only the release bot can create, move or delete the branch `site`. Do this after step 4, because the ruleset prevents it.
+6. Run `site-deploy` in icl-site again, so that the tile on the company site links to the new pages.
 
 ## Home Assistant add-on validation (homeassistant-addon.yml)
 

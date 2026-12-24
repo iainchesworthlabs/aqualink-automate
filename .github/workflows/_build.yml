@@ -58,7 +58,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-    secrets: inherit
+    secrets:
+      ORG_RUNNERS_TOKEN: ${{ secrets.ORG_RUNNERS_TOKEN }}
 
   build:
     name: ${{ matrix.name }}
@@ -71,6 +72,9 @@ jobs:
     # unaffected; same-repo PRs from ci.yml continue to run normally.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ fromJSON(matrix.runner) }}
+    permissions:
+      contents: read
+      actions: read   # download the performance baseline that a develop run uploaded
     strategy:
       fail-fast: false
       matrix:
@@ -165,6 +169,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: recursive
           fetch-depth: ${{ inputs.fetch_depth }}
 
@@ -328,6 +333,105 @@ jobs:
           testPreset: ${{ matrix.test_preset }}
         env:
           VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
+
+      # The Test step above only smoke-runs the benchmarks. Real timings come from this
+      # one leg: it is the Raspberry Pi's architecture, and by default it runs on the same
+      # class of GitHub-hosted machine. Report only, so it can never fail the build.
+      # See docs/ci-cd.md, "Benchmark results".
+      - name: Run benchmarks (arm64)
+        if: ${{ !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          mkdir -p perf-results
+          {
+            echo "commit: ${GITHUB_SHA}"
+            echo "runner: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            grep -E '^CMAKE_CXX_COMPILER:' build/config-linux-gcc-arm64/CMakeCache.txt
+            uname -srm
+            lscpu
+          } > perf-results/environment.txt
+          build/config-linux-gcc-arm64/test/perfaqualink-automate \
+            --benchmark_out=perf-results/benchmarks.json \
+            --benchmark_out_format=json
+
+      # The whole application: CPU time and peak memory while it replays two recorded
+      # sessions, and while the bus is silent.
+      - name: Measure the application (arm64)
+        if: ${{ !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir -p perf-results
+          python3 scripts/perf/measure_app.py \
+            --exe build/config-linux-gcc-arm64/src/aqualink-automate \
+            --out perf-results/application.json
+
+      # Comparison with develop. A develop push keeps its binaries as the baseline; a
+      # pull request into develop downloads the newest one and runs old and new
+      # alternately on this machine, so no second build is needed and the two builds
+      # never run on different hardware. See docs/ci-cd.md, "Comparison with develop".
+      - name: Stage the build for comparison (arm64)
+        id: perf-stage
+        if: >-
+          ${{ !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' &&
+          (github.ref == 'refs/heads/develop' || github.base_ref == 'develop') }}
+        continue-on-error: true
+        shell: bash
+        env:
+          BUILT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          scripts/perf/stage_build.sh build/config-linux-gcc-arm64 arm64-linux-gcc perf-head "$BUILT_COMMIT"
+          tar czf perf-baseline.tar.gz -C perf-head .
+
+      - name: Upload the performance baseline (arm64, develop)
+        if: ${{ steps.perf-stage.outcome == 'success' && github.event_name == 'push' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-baseline-linux-arm64
+          path: perf-baseline.tar.gz
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Compare performance with develop (arm64, pull request)
+        if: ${{ steps.perf-stage.outcome == 'success' && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Only an artifact from this repository's own develop branch, never from a fork.
+          artifact_id=$(gh api "repos/$REPO/actions/artifacts?name=perf-baseline-linux-arm64&per_page=100" --jq '
+            [.artifacts[]
+             | select(.expired | not)
+             | select(.workflow_run.head_branch == "develop"
+                      and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+            | sort_by(.created_at) | last | .id // empty')
+          if [ -z "$artifact_id" ]; then
+            echo "No performance comparison: develop has no saved baseline yet." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api "repos/$REPO/actions/artifacts/$artifact_id/zip" > perf-baseline.zip
+          mkdir -p perf-base perf-results
+          unzip -p perf-baseline.zip perf-baseline.tar.gz | tar xz -C perf-base
+          python3 scripts/perf/compare_builds.py --base perf-base --head perf-head \
+            --summary perf-results/comparison.md --json perf-results/comparison.json
+          cat perf-results/comparison.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark results (arm64)
+        if: ${{ !cancelled() && !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-results-linux-arm64
+          path: perf-results/
+          if-no-files-found: warn
+          retention-days: 90
 
       # Persist the glibc-2.36 container's vcpkg binary cache. On self-hosted runners
       # $HOME/.cache survives across runs already; this restores it for the

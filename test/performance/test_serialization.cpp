@@ -6,6 +6,7 @@
 
 #include <benchmark/benchmark.h>
 
+#include "benchmark_seed.h"
 #include "jandy/messages/jandy_message.h"
 #include "jandy/messages/jandy_message_constants.h"
 #include "jandy/messages/jandy_message_ids.h"
@@ -27,8 +28,7 @@ public:
 		data.emplace_back(std::byte(0x01)); // LINE ID
 
 		{
-			std::random_device rd;
-			std::mt19937 generator(rd());
+			std::mt19937 generator(AqualinkAutomate::Performance::BENCHMARK_SEED);
 			std::uniform_int_distribution<> distribution(32, 126);
 
 			for (auto i = 0; i < state.range(0); i++)
