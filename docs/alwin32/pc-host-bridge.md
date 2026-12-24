@@ -169,7 +169,9 @@ device id.
 >   only as a raw value), so it is not a cross-check here.
 > * One captured panel (RS-8 Combo, Rev T; `test/fixtures/iaq_onetouch_startup.cap`) reports
 >   `0x80`. The two maps read bit 7 differently (heat pump or spillover), so the state of that
->   panel's S1 DIP #8 decides between them. Bits 5 and 6 are clear and stay unconfirmed.
+>   panel's S1 DIP #8 decides between them. Its spillway is a plain relay on AUX 7, and AUX 3
+>   answers normally by relay id, which counts against the spillover reading. Bits 5 and 6 are
+>   clear and stay unconfirmed.
 
 #### 1.4.2 RS-485 query forms seen on a real panel `[CAPTURED]`
 
