@@ -11,6 +11,7 @@ Before Aqualink Automate can talk to a pool controller, you need a physical RS-4
 - [Serial connectivity overview](#serial-connectivity-overview)
 - [Connecting a USB-2-RS485 adapter](#connecting-a-usb-2-rs485-adapter)
 - [Connecting a serial-over-ethernet adapter](#connecting-a-serial-over-ethernet-adapter)
+- [When the connection is lost](#when-the-connection-is-lost)
 - [Serial connection guide — the wires](#serial-connection-guide--the-wires)
 - [Wiring and cabling recommendations](#wiring-and-cabling-recommendations)
 
@@ -119,6 +120,15 @@ aqualink-automate --config config-network.conf
 ```
 
 To capture traffic from a live network connection for later replay, see [Recording and replay](RECORD_REPLAY.md).
+
+## When the connection is lost
+
+If an open serial connection fails, for example because the USB adapter is unplugged or the network adapter restarts, the software closes the port and reopens it. The first attempt is made within about a second. If it fails, the software waits 1 second before the next attempt, then doubles the wait each time, up to 30 seconds. The log shows when the connection is lost, each failed attempt, and when the connection is restored.
+
+- A network adapter that loses power cannot close its connection. TCP keep-alive probes detect this in about a minute.
+- Messages that were waiting to be sent are discarded, because the panel only expects a reply directly after its own message.
+- A USB adapter must come back with the same device name. On Linux, use the stable name under `/dev/serial/by-id/`.
+- This applies after a successful start. If the port cannot be opened when the software starts, the software exits.
 
 ## Serial connection guide — the wires
 

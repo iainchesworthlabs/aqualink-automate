@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <string>
+#include <string_view>
 
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/buffer.hpp>
@@ -49,6 +50,16 @@ namespace AqualinkAutomate::Serial::PortTypes
 		std::size_t write_some(const boost::asio::const_buffer& buffer, boost::system::error_code& ec) override;
 
 	private:
+		// True when a read would make progress (data or a hang-up is waiting).  False means
+		// the line is idle.  Implemented per OS: an idle POSIX tty read is reported as
+		// end-of-file, which cannot be told apart from an unplugged device after the read.
+		bool IsReadReady(boost::system::error_code& ec);
+
+		// Close the port after an unrecoverable read or write error, logging it once.
+		void CloseAfterFailure(std::string_view operation, const boost::system::error_code& ec);
+
+	private:
+		std::string m_DeviceName;
 		boost::asio::any_io_executor m_Executor;
 		boost::asio::serial_port m_SerialPort;
 		Profiling::DomainPtr m_ProfilingDomain;

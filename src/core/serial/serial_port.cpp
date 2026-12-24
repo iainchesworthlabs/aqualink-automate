@@ -1,4 +1,5 @@
 #include <chrono>
+#include <utility>
 
 #include <boost/asio/error.hpp>
 
@@ -23,6 +24,11 @@ namespace AqualinkAutomate::Serial
 	void SerialPort::open(const std::string& device, boost::system::error_code& ec)
 	{
 		m_SerialPortImpl->open(device, ec);
+	}
+
+	void SerialPort::async_open(const std::string& device, Interfaces::ISerialPortImpl::OpenHandler handler)
+	{
+		m_SerialPortImpl->async_open(device, std::move(handler));
 	}
 
 	bool SerialPort::is_open() const
