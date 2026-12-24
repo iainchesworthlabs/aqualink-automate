@@ -22,6 +22,7 @@ The table below is the complete inventory of everything under `.github/` — the
 | `.github/workflows/scorecard.yml` | Workflow | OpenSSF Scorecard supply-chain posture grade → Security tab. |
 | `.github/workflows/fuzzing.yml` | Workflow | Bounded libFuzzer run over the untrusted-input parsers (RS-485 decoders plus the JSON/config/web/auth inputs) on a weekly cron + parser-touching PRs. Feeds Scorecard's Fuzzing check. See [fuzzing.md](fuzzing.md). |
 | `.github/workflows/dependabot-auto-merge.yml` | Workflow | Flags non-major Dependabot PRs for GitHub auto-merge; they land on `develop` once the required checks pass. |
+| `.github/workflows/strip-footers.yml` | Workflow | Removes tool attribution footers from pull request bodies, issues, comments and reviews. |
 | `.github/workflows/docs.yml` | Workflow | Build the docs site (`zensical build --strict`) on docs-affecting pull requests (build-only) and on pushes to `main`, which also publish it to the root of `gh-pages`. |
 | `.github/workflows/homeassistant-addon.yml` | Workflow | Validate the Home Assistant add-on wrapper (YAML, shellcheck, translation coverage, generated-Edge-channel drift, version lock-step) on add-on-touching pushes and PRs. |
 | `.github/workflows/ha-companion.yml` | Workflow | Validate the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity references vs `entity-manifest.json`, and blueprint/package schema via `check_config` in the official Home Assistant container. |
@@ -356,6 +357,15 @@ Routine dependency bumps merge themselves. `.github/dependabot.yml` raises one g
 - **SonarCloud is expected to fail on Dependabot PRs** (Dependabot-triggered runs receive Dependabot secrets, not repo secrets such as `SONAR_TOKEN`). It is not a required check, so it does not hold up the merge.
 - The squash commit takes the PR title, which Dependabot already emits in Conventional Commit form (`ci:`/`build:` prefixes configured in `.github/dependabot.yml`).
 - Requires the repository setting **Allow auto-merge** (Settings > General > Pull Requests), which is enabled on this repo.
+
+## Attribution footers (strip-footers.yml)
+
+Claude Code web sessions add an attribution footer to each pull request body, issue, comment and review they save, whatever the repository settings say. `strip-footers.yml` calls the reusable `strip-footers.yml` workflow of [`icl-common-infra`](https://github.com/iainchesworthlabs/icl-common-infra), which edits the text and removes the footer just after it is saved.
+
+- Only whole lines that are attribution are removed. The same words inside a sentence or a fenced code block stay. A comment that holds nothing else is deleted.
+- GitHub runs the `issues` and `issue_comment` events from the default branch only, so a change to the triggers for those takes effect once it reaches `main`.
+- Pull requests from a fork or from Dependabot keep their body, because the token is read-only there.
+- Commits are not touched. `.claude/settings.json` turns off the commit and pull request attribution of a session that reads it; the rule itself is in [CONTRIBUTING.md](CONTRIBUTING.md#no-attribution-trailers).
 
 ## Docs site (docs.yml)
 

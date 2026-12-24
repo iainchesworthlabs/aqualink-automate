@@ -182,7 +182,7 @@ Use one of these types. Put the area of the code in the **scope**, not the type.
 
 ## No attribution trailers
 
-Do not add attribution or co-authorship trailers to commit messages, pull request descriptions, or any generated text. This includes co-author trailers and any equivalent attribution statement. The **Policy** check enforces this on every commit and pull request body: the only trailers it allows are `Signed-off-by`, `Changelog`, and `Checks`.
+Do not add attribution or co-authorship trailers to commit messages, pull request descriptions, or any generated text. This includes co-author trailers and any equivalent attribution statement. The **Policy** check enforces this on every commit and pull request body: the only trailers it allows are `Signed-off-by`, `Changelog`, and `Checks`. `.claude/settings.json` turns the trailers off for Claude Code, and the [`strip-footers.yml`](ci-cd.md#attribution-footers-strip-footersyml) workflow removes footers from pull requests, issues, comments and reviews.
 
 ## Release tagging
 
