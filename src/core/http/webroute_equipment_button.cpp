@@ -5,6 +5,7 @@
 #include <boost/uuid/uuid_io.hpp>
 #include <magic_enum/magic_enum.hpp>
 
+#include "http/webroute_command_helpers.h"
 #include "http/webroute_equipment_button.h"
 #include "http/server/make_response.h"
 #include "http/server/parse_query_string.h"
@@ -58,7 +59,8 @@ namespace AqualinkAutomate::HTTP
 
 	WebRoute_Equipment_Button::WebRoute_Equipment_Button(Kernel::HubLocator& hub_locator) :
 		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
-		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>())
+		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>()),
+		m_CommandTracker(hub_locator.TryFind<Kernel::CommandTracker>())
 	{
 	}
 
@@ -188,6 +190,7 @@ namespace AqualinkAutomate::HTTP
 			}
 
 			button["command"] = "toggled";
+			NoteCommandId(button, result, m_CommandTracker);
 
 			return MakeJsonResponse(req, HTTP::Status::ok, button.dump());
 		}

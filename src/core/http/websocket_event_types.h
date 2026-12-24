@@ -18,6 +18,8 @@ namespace AqualinkAutomate::HTTP
 
 		AlertTransition,
 
+		CommandOutcome,
+
 		Unknown
 	};
 

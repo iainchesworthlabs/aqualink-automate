@@ -1552,7 +1552,7 @@
                         <div class="circ-feedback">
                             <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('circulation') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                             <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('circulation') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
-                            <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('circulation') === 'timedout'" x-transition.opacity x-text="$t('cmd.timedout')"></span>
+                            <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('circulation') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                             <span class="cmd-badge cmd-blocked" x-show="$store.pool.getCommandState('circulation') === 'blocked'" x-transition.opacity x-text="$store.system.disableReason || $t('cmd.blocked')"></span>
                         </div>
                     </div>
@@ -1572,6 +1572,8 @@
                         <span class="setpoint-feedback">
                             <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('setpoint:pool') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                             <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('setpoint:pool') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
+                            <span class="cmd-badge cmd-pending" x-show="$store.pool.getCommandState('setpoint:pool') === 'sending'" x-cloak x-text="$t('cmd.applying')"></span>
+                            <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:pool') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         </span>
                         <div class="setpoint-stepper">
                             <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -0.5)">&minus;</button>
@@ -1585,6 +1587,8 @@
                         <span class="setpoint-feedback">
                             <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('setpoint:spa') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                             <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('setpoint:spa') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
+                            <span class="cmd-badge cmd-pending" x-show="$store.pool.getCommandState('setpoint:spa') === 'sending'" x-cloak x-text="$t('cmd.applying')"></span>
+                            <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:spa') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         </span>
                         <div class="setpoint-stepper">
                             <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -0.5)">&minus;</button>
@@ -1671,9 +1675,9 @@
                                 <button class="swg-boost-btn" :class="{ active: boost }" @click="toggleBoost()"
                                         :disabled="locked" :aria-pressed="boost" x-text="$t('dash.boost')"></button>
                                 <span class="cmd-badge cmd-applied" x-show="feedback === 'applied'" x-transition.opacity x-text="$t('cmd.set_ok')"></span>
-                                <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected'" x-transition.opacity x-text="$t('cmd.failed')"></span>
+                                <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected' && !reason" x-transition.opacity x-text="$t('cmd.failed')"></span>
                                 <span class="cmd-badge cmd-pending" x-show="isPending" x-cloak x-text="$t('cmd.applying')"></span>
-                                <span class="cmd-badge cmd-timedout" x-show="feedback === 'sent'" x-transition.opacity x-text="$t('cmd.sent')"></span>
+                                <span class="cmd-badge cmd-timedout" x-show="feedback === 'unconfirmed'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 <span class="cmd-badge cmd-rejected cmd-reason" x-show="reason" x-cloak x-text="reason"></span>
                             </div>
                         </template>
@@ -1721,9 +1725,9 @@
                                     <button class="swg-boost-btn" :class="{ active: boost }" @click="toggleBoost()"
                                             :disabled="locked" :aria-pressed="boost" x-text="$t('dash.boost')"></button>
                                     <span class="cmd-badge cmd-applied" x-show="feedback === 'applied'" x-transition.opacity x-text="$t('cmd.set_ok')"></span>
-                                    <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected'" x-transition.opacity x-text="$t('cmd.failed')"></span>
+                                    <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected' && !reason" x-transition.opacity x-text="$t('cmd.failed')"></span>
                                     <span class="cmd-badge cmd-pending" x-show="isPending" x-cloak x-text="$t('cmd.applying')"></span>
-                                    <span class="cmd-badge cmd-timedout" x-show="feedback === 'sent'" x-transition.opacity x-text="$t('cmd.sent')"></span>
+                                    <span class="cmd-badge cmd-timedout" x-show="feedback === 'unconfirmed'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                     <span class="cmd-badge cmd-rejected cmd-reason" x-show="reason" x-cloak x-text="reason"></span>
                                 </div>
                             </template>
@@ -1782,7 +1786,7 @@
                                 <!-- Command feedback -->
                                 <span class="cmd-badge cmd-applied" x-show="cmdState(button) === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                                 <span class="cmd-badge cmd-rejected" x-show="cmdState(button) === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
-                                <span class="cmd-badge cmd-timedout" x-show="cmdState(button) === 'timedout'" x-transition.opacity x-text="$t('cmd.timedout')"></span>
+                                <span class="cmd-badge cmd-timedout" x-show="cmdState(button) === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                             </div>
                         </template>
                     </div>
@@ -1797,6 +1801,8 @@
                                 <span class="setpoint-feedback">
                                     <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('setpoint:pool') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                                     <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('setpoint:pool') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
+                                    <span class="cmd-badge cmd-pending" x-show="$store.pool.getCommandState('setpoint:pool') === 'sending'" x-cloak x-text="$t('cmd.applying')"></span>
+                                    <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:pool') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 </span>
                                 <div class="setpoint-stepper">
                                     <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -0.5)">&minus;</button>
@@ -1809,6 +1815,8 @@
                                 <span class="setpoint-feedback">
                                     <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('setpoint:spa') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                                     <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('setpoint:spa') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
+                                    <span class="cmd-badge cmd-pending" x-show="$store.pool.getCommandState('setpoint:spa') === 'sending'" x-cloak x-text="$t('cmd.applying')"></span>
+                                    <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:spa') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 </span>
                                 <div class="setpoint-stepper">
                                     <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -0.5)">&minus;</button>
@@ -1854,7 +1862,7 @@
                         <!-- Command feedback -->
                         <span class="cmd-badge cmd-applied" x-show="cmdState(button) === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                         <span class="cmd-badge cmd-rejected" x-show="cmdState(button) === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
-                        <span class="cmd-badge cmd-timedout" x-show="cmdState(button) === 'timedout'" x-transition.opacity x-text="$t('cmd.timedout')"></span>
+                        <span class="cmd-badge cmd-timedout" x-show="cmdState(button) === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         <span class="cmd-badge cmd-blocked" x-show="cmdState(button) === 'blocked'" x-transition.opacity x-text="$store.system.disableReason || $t('cmd.blocked')"></span>
                         <span class="cmd-spinner-overlay" x-show="cmdState(button) === 'sending'" aria-hidden="true">
                             <span class="cmd-spinner"></span>
@@ -2578,9 +2586,9 @@
                                     <div class="diag-cmd-list">
                                         <template x-for="(cmd, ci) in recentCommands(selectedDevice())" :key="ci">
                                             <div class="diag-cmd-row">
-                                                <span class="diag-cmd-dot" :class="cmdOutcomeClass(cmd.outcome)"></span>
+                                                <span class="diag-cmd-dot" :class="cmdOutcomeClass(cmd)"></span>
                                                 <span class="diag-cmd-desc" x-text="cmd.description"></span>
-                                                <span class="diag-cmd-outcome" :class="cmdOutcomeClass(cmd.outcome)" x-text="cmd.outcome"></span>
+                                                <span class="diag-cmd-outcome" :class="cmdOutcomeClass(cmd)" x-text="cmdOutcomeLabel(cmd)" :title="cmd.detail"></span>
                                                 <span class="diag-cmd-age" x-text="fmtAge(cmd.age_seconds)"></span>
                                             </div>
                                         </template>

@@ -39,7 +39,8 @@ namespace AqualinkAutomate::HTTP
 
 	WebRoute_Equipment_Setpoints::WebRoute_Equipment_Setpoints(Kernel::HubLocator& hub_locator) :
 		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
-		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>())
+		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>()),
+		m_CommandTracker(hub_locator.TryFind<Kernel::CommandTracker>())
 	{
 	}
 
@@ -195,6 +196,7 @@ namespace AqualinkAutomate::HTTP
 			{"status", succeeded ? "success" : "error"},
 			{"celsius", celsius}
 		};
+		NoteCommandId(result[key], cmd_result, m_CommandTracker);
 
 		return std::nullopt;
 	}

@@ -100,12 +100,11 @@
         // ---- Command feedback badges -----------------------------------------
         'cmd.applied': 'Appliqué',
         'cmd.rejected': 'Rejeté',
-        'cmd.timedout': 'Expiré',
+        'cmd.unconfirmed': 'Non confirmé',
         'cmd.blocked': 'Bloqué',
         'cmd.failed': 'Échec',
         'cmd.set_ok': 'Réglé ✓',
         'cmd.applying': 'Application…',
-        'cmd.sent': 'Envoyé — en attente du panneau',
 
         // ---- Navigation -------------------------------------------------------
         'nav.dashboard': 'Tableau de bord',
@@ -810,6 +809,7 @@
         'toast.load_controls_failed': 'Échec du chargement des commandes d’équipement',
         'toast.load_version_failed': 'Échec du chargement des informations de version',
         'toast.command_timeout': 'Commande expirée — aucune confirmation reçue du contrôleur',
+        'toast.command_not_sent': 'Le contrôleur n’a pas envoyé la commande au panneau',
         'toast.setpoint_failed_reason': 'Échec du changement de consigne — {reason}',
         'toast.setpoint_not_applied': 'Le changement de consigne n’a pas été appliqué par le contrôleur',
         'toast.setpoint_failed_conn': 'Échec du changement de consigne — vérifiez la connexion',
@@ -914,6 +914,7 @@
         'error.invalid_location': 'Saisissez une latitude de -90 à 90 et une longitude de -180 à 180, ou laissez les deux vides.',
         'error.invalid_label_overrides': 'Les redéfinitions de noms d’appareils doivent associer des noms à des valeurs textuelles.',
         'error.invalid_aux_presence_overrides': "Les redéfinitions de présence des aux doivent associer des ids d’aux à 'present' ou 'absent'.",
+        'error.unknown_command': 'Aucune commande avec cet identifiant n’est mémorisée',
         'error.invalid_show_aux_id': "'Afficher l’ID aux' doit être un booléen.",
         'error.invalid_ui': 'Les préférences d’interface doivent être un objet.',
         'error.invalid_energy': 'Les réglages d’énergie doivent être un objet.',

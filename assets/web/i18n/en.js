@@ -104,12 +104,11 @@
         // ---- Command feedback badges -----------------------------------------
         'cmd.applied': 'Applied',
         'cmd.rejected': 'Rejected',
-        'cmd.timedout': 'Timed out',
+        'cmd.unconfirmed': 'Not confirmed',
         'cmd.blocked': 'Blocked',
         'cmd.failed': 'Failed',
         'cmd.set_ok': 'Set ✓',
         'cmd.applying': 'Applying…',
-        'cmd.sent': 'Sent — awaiting panel',
 
         // ---- Navigation -------------------------------------------------------
         'nav.dashboard': 'Dashboard',
@@ -814,6 +813,7 @@
         'toast.load_controls_failed': 'Failed to load equipment controls',
         'toast.load_version_failed': 'Failed to load version info',
         'toast.command_timeout': 'Command timed out — no confirmation received from the controller',
+        'toast.command_not_sent': 'The controller did not send the command to the panel',
         'toast.setpoint_failed_reason': 'Setpoint change failed — {reason}',
         'toast.setpoint_not_applied': 'Setpoint change was not applied by the controller',
         'toast.setpoint_failed_conn': 'Setpoint change failed — check connection',
@@ -918,6 +918,7 @@
         'error.invalid_location': 'Enter a latitude from -90 to 90 and a longitude from -180 to 180, or leave both empty.',
         'error.invalid_label_overrides': 'Device name overrides must map names to text values.',
         'error.invalid_aux_presence_overrides': "Aux presence overrides must map aux ids to 'present' or 'absent'.",
+        'error.unknown_command': 'No command with this id is remembered',
         'error.invalid_show_aux_id': "'Show aux id' must be a boolean.",
         'error.invalid_ui': 'UI preferences must be an object.',
         'error.invalid_energy': 'Energy settings must be an object.',

@@ -11,6 +11,7 @@
 
 #include "auth/entitlement_vocabulary.h"
 #include "interfaces/iwebsocket.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
@@ -41,11 +42,13 @@ namespace AqualinkAutomate::HTTP
 
 	private:
 		void Broadcast(const std::shared_ptr<const std::string>& payload);
+		void BroadcastCommandOutcome(const Kernel::TrackedCommand& command);
 		void BroadcastAlert(const std::string& condition, bool raised, std::int64_t ts, const std::string& detail, const nlohmann::json& params);
 
 	private:
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };
 		std::shared_ptr<Kernel::EquipmentHub> m_EquipmentHub{ nullptr };
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker{ nullptr };
 
 		// scoped_connection guarantees the hub-signal slots (which capture raw `this`)
 		// are disconnected when this handler is destroyed, preventing a use-after-free
@@ -53,6 +56,7 @@ namespace AqualinkAutomate::HTTP
 		boost::signals2::scoped_connection m_ConfigChangeSlot;
 		boost::signals2::scoped_connection m_StatusChangeSlot;
 		boost::signals2::scoped_connection m_AlertSlot;
+		boost::signals2::scoped_connection m_CommandFinishedSlot;
 
 		// NOTE: The connection/message-queue map is intentionally unsynchronised.
 		// Signal-driven broadcasts, connection lifecycle, and message dequeuing

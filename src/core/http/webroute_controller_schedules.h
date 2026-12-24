@@ -17,6 +17,8 @@ namespace AqualinkAutomate::Interfaces
 	class ICommandDispatcher;
 }
 
+namespace AqualinkAutomate::Kernel { class CommandTracker; }
+
 namespace AqualinkAutomate::HTTP
 {
 	inline constexpr char CONTROLLER_SCHEDULES_ROUTE_URL[] = "/api/controller/schedules";
@@ -33,7 +35,8 @@ namespace AqualinkAutomate::HTTP
 	{
 	public:
 		explicit WebRoute_ControllerSchedules(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
-			std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {});
+			std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {},
+			std::shared_ptr<Kernel::CommandTracker> command_tracker = {});
 		~WebRoute_ControllerSchedules() override = default;
 
 		HTTP::Response OnRequest(const HTTP::Request& req) final;
@@ -50,6 +53,7 @@ namespace AqualinkAutomate::HTTP
 	private:
 		std::shared_ptr<Scheduling::ControllerScheduleStore> m_Store;
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
 	};
 
 	// Item route: DELETE /api/controller/schedules/{id} removes the program whose id matches a
@@ -62,7 +66,8 @@ namespace AqualinkAutomate::HTTP
 	{
 	public:
 		explicit WebRoute_ControllerSchedule(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
-			std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {});
+			std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {},
+			std::shared_ptr<Kernel::CommandTracker> command_tracker = {});
 		~WebRoute_ControllerSchedule() override = default;
 
 		HTTP::Response OnRequest(const HTTP::Request& req) final;
@@ -79,6 +84,7 @@ namespace AqualinkAutomate::HTTP
 	private:
 		std::shared_ptr<Scheduling::ControllerScheduleStore> m_Store;
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
 	};
 
 	// POST /api/controller/schedules/refresh -- re-read the controller's programs by visiting a panel's

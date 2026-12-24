@@ -192,6 +192,7 @@ All routes below are registered in a single block when the web server is enabled
 | GET | `/api/equipment/devices` | `200` JSON | Devices grouped as `auxillaries`, `heaters`, `pumps`. |
 | GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`. |
 | POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (a capable controller is still applying an earlier command -- retry shortly), `503` (no dispatcher / no commandable controller). POST-only; non-`POST` returns a bare `405`. |
+| GET | `/api/equipment/commands/{command_id}` | `200` JSON | What became of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. GET-only; other methods return a bare `405`. |
 | POST | `/api/equipment/heater` | `200` JSON | Enable/disable a heater by body of water (`pool`/`spa`/`solar`). `400` (bad value), `409` (controller busy -- retry shortly), `503` (no dispatcher / no commandable controller). POST-only; non-`POST` returns a bare `405`. |
 
 ### Buttons
@@ -555,7 +556,7 @@ curl -X POST http://127.0.0.1:8080/api/equipment/buttons/1f3c-...-uuid
 ```
 
 ```json
-{ "id": "1f3c-...-uuid", "label": "Filter Pump", "status": "Off", "command": "toggled" }
+{ "id": "1f3c-...-uuid", "label": "Filter Pump", "status": "Off", "command": "toggled", "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
 ```
 
 Status mapping (from the command dispatcher result):
@@ -573,7 +574,26 @@ Status mapping (from the command dispatcher result):
 
 ### What happened to an accepted command
 
-A `200` from a command route means that a controller accepted the command, not that the panel acted on it. The app follows each accepted command to a final state, which the `recent_commands` list of a controller shows (`GET /api/diagnostics/emulated-devices`):
+A `200` from a command route means that a controller accepted the command, not that the panel acted on it. The app follows each accepted command to a final state. The response to an accepted command has a `command_id`. For a route that takes more than one field (`setpoints`, `chlorinator`, `iaq`), it is in the object of each accepted field. The controller schedule routes and `POST /api/schedules/{uuid}/promote` return it as well.
+
+Use the id in one of these ways:
+
+- Wait for the `CommandOutcome` event with that `command_id` on `/ws/equipment`. It is sent once, when the command reaches a final state, and can arrive before the HTTP response.
+- Request `GET /api/equipment/commands/{command_id}`. The app remembers at least the last 64 commands, until it restarts.
+
+```json
+{
+  "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11",
+  "description": "toggle 'Pool Light'",
+  "state": "Applied",
+  "detail": "",
+  "queued_at": 1798099200,
+  "sent_at": 1798099201,
+  "finished_at": 1798099203
+}
+```
+
+The times are Unix epoch seconds; `sent_at` and `finished_at` are `null` until they are known. The `recent_commands` list of a controller (`GET /api/diagnostics/emulated-devices`) shows the same states:
 
 | `state` | Meaning |
 |---|---|
@@ -596,8 +616,8 @@ curl -X POST http://127.0.0.1:8080/api/equipment/setpoints \
 
 ```json
 {
-  "pool": { "status": "success", "celsius": 28.0 },
-  "spa":  { "status": "success", "celsius": 38.0 }
+  "pool": { "status": "success", "celsius": 28.0, "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" },
+  "spa":  { "status": "success", "celsius": 38.0, "command_id": "0b6f8f0a-52c3-4c7e-8b0d-2f4f0f7f9a3e" }
 }
 ```
 
@@ -623,8 +643,8 @@ curl -X POST http://127.0.0.1:8080/api/equipment/chlorinator \
 
 ```json
 {
-  "percentage": { "status": "success", "value": 60 },
-  "boost":      { "status": "success", "value": false }
+  "percentage": { "status": "success", "value": 60, "body": "Pool", "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" },
+  "boost":      { "status": "success", "value": false, "command_id": "0b6f8f0a-52c3-4c7e-8b0d-2f4f0f7f9a3e" }
 }
 ```
 
@@ -643,7 +663,7 @@ curl -X POST http://127.0.0.1:8080/api/equipment/circulation \
 `mode` is a string and must be one of `pool`, `spa`, or `spillover`.
 
 ```json
-{ "mode": "spa", "status": "success" }
+{ "mode": "spa", "status": "success", "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
 ```
 
 POST-only: any non-`POST` method returns a bare `405`. A missing/non-string `mode`, or a value outside the allowed set, returns `400` (`text/plain`). With no command dispatcher available the request returns `503` (`text/plain` "Command dispatcher not available"). The HTTP status otherwise follows the command-dispatch result (`400` invalid value, `409` a capable controller is still applying an earlier command -- retry shortly, `503` no serial adapter / device not found, `422` unknown equipment type, `500` otherwise).
@@ -662,7 +682,7 @@ curl -X POST http://127.0.0.1:8080/api/equipment/heater \
 - `enable` is a boolean.
 
 ```json
-{ "body": "spa", "enable": true, "status": "success" }
+{ "body": "spa", "enable": true, "status": "success", "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
 ```
 
 POST-only: any non-`POST` method returns a bare `405`. A missing/non-string `body` (or a value outside the allowed set) or a missing/non-boolean `enable` returns `400` (`text/plain`). With no command dispatcher available the request returns `503` (`text/plain` "Command dispatcher not available"). The HTTP status otherwise follows the command-dispatch result (as for circulation, above), including `409` when a capable controller is still applying an earlier command.
@@ -675,7 +695,7 @@ curl -X POST http://127.0.0.1:8080/api/equipment/iaq \
   -d '{ "select_button": 3 }'
 ```
 
-`select_button` is an integer in `0 .. 255`. Response: `200 {"select_button":{"status":"success","value":3}}`. A missing dispatcher (or no commandable device) returns `503`; a capable controller still applying an earlier command returns `409` (retry shortly); a bad value returns `400`.
+`select_button` is an integer in `0 .. 255`. Response: `200 {"select_button":{"status":"success","value":3,"command_id":"..."}}`. A missing dispatcher (or no commandable device) returns `503`; a capable controller still applying an earlier command returns `409` (retry shortly); a bad value returns `400`.
 
 ### POST /api/equipment/spaside-remotes
 
@@ -824,7 +844,7 @@ Every frame is a JSON object with two fields:
 { "type": "<EventType>", "payload": { } }
 ```
 
-`type` is the name of a `WebSocket_EventTypes` value: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, or `Unknown`.
+`type` is the name of a `WebSocket_EventTypes` value: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, `CommandOutcome`, or `Unknown`.
 
 ### What each endpoint sends
 
@@ -838,6 +858,7 @@ Every frame is a JSON object with two fields:
 - `ButtonStateChange`
 - `SystemStatusChange`
 - `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description; `params` carries the structured values behind it (e.g. `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translated UI text / automations (docs/i18n.md). Conditions: `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `serial_comms_loss`, `device_lost_comms` (a device that used to reply has been silent for more than five minutes; `params.devices` lists each one as `{ "kind", "id" }`, and the alert is sent as `raised` again when that list changes), and `temperature_stale` (pump running but the active body's water temperature has outlived `--temperature-staleness-threshold`; pump-off staleness is expected and never raises — the UI just ages the reading)
+- `CommandOutcome` — an accepted command reached a final state
 
 On connect, `/ws/equipment` enqueues exactly one `SystemStateUpdate` so a freshly connected client knows the current state immediately:
 
@@ -870,6 +891,7 @@ These are the fields the UI consumes from each frame's `payload`:
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |
 | `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode` |
 | `SystemStatusChange` | `status_type`, `source_name`, `source_type` |
+| `CommandOutcome` | `command_id`, `description`, `state` (`Applied`, `Unconfirmed` or `Failed`), `detail`, `queued_at`, `sent_at`, `finished_at` — the same object as `GET /api/equipment/commands/{command_id}` |
 
 ### Connection limits
 

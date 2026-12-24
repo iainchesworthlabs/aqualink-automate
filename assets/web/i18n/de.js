@@ -100,12 +100,11 @@
         // ---- Command feedback badges -----------------------------------------
         'cmd.applied': 'Übernommen',
         'cmd.rejected': 'Abgelehnt',
-        'cmd.timedout': 'Zeitüberschreitung',
+        'cmd.unconfirmed': 'Nicht bestätigt',
         'cmd.blocked': 'Blockiert',
         'cmd.failed': 'Fehlgeschlagen',
         'cmd.set_ok': 'Gesetzt ✓',
         'cmd.applying': 'Wird angewendet…',
-        'cmd.sent': 'Gesendet — warte auf die Steuerung',
 
         // ---- Navigation -------------------------------------------------------
         'nav.dashboard': 'Dashboard',
@@ -810,6 +809,7 @@
         'toast.load_controls_failed': 'Gerätesteuerung konnte nicht geladen werden',
         'toast.load_version_failed': 'Versionsinfo konnte nicht geladen werden',
         'toast.command_timeout': 'Zeitüberschreitung — keine Bestätigung vom Controller erhalten',
+        'toast.command_not_sent': 'Der Controller hat den Befehl nicht an die Steuerung gesendet',
         'toast.setpoint_failed_reason': 'Sollwertänderung fehlgeschlagen — {reason}',
         'toast.setpoint_not_applied': 'Sollwertänderung wurde vom Controller nicht übernommen',
         'toast.setpoint_failed_conn': 'Sollwertänderung fehlgeschlagen — Verbindung prüfen',
@@ -914,6 +914,7 @@
         'error.invalid_location': 'Geben Sie einen Breitengrad von -90 bis 90 und einen Längengrad von -180 bis 180 ein, oder lassen Sie beide leer.',
         'error.invalid_label_overrides': 'Gerätenamen-Überschreibungen müssen Namen auf Text abbilden.',
         'error.invalid_aux_presence_overrides': "Aux-Anwesenheits-Überschreibungen müssen Aux-IDs auf 'present' oder 'absent' abbilden.",
+        'error.unknown_command': 'Kein Befehl mit dieser ID ist gespeichert',
         'error.invalid_show_aux_id': "'Aux-ID anzeigen' muss ein Wahrheitswert sein.",
         'error.invalid_ui': 'UI-Einstellungen müssen ein Objekt sein.',
         'error.invalid_energy': 'Energieeinstellungen müssen ein Objekt sein.',

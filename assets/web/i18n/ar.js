@@ -99,12 +99,11 @@
         // ---- Command feedback badges -----------------------------------------
         'cmd.applied': 'تم التطبيق',
         'cmd.rejected': 'مرفوض',
-        'cmd.timedout': 'انتهت المهلة',
+        'cmd.unconfirmed': 'غير مؤكد',
         'cmd.blocked': 'محظور',
         'cmd.failed': 'فشل',
         'cmd.set_ok': 'تم الضبط ✓',
         'cmd.applying': 'جارٍ التطبيق…',
-        'cmd.sent': 'تم الإرسال — بانتظار اللوحة',
 
         // ---- Navigation -------------------------------------------------------
         'nav.dashboard': 'لوحة التحكم',
@@ -809,6 +808,7 @@
         'toast.load_controls_failed': 'فشل تحميل عناصر تحكم المعدات',
         'toast.load_version_failed': 'فشل تحميل معلومات الإصدار',
         'toast.command_timeout': 'انتهت مهلة الأمر — لم يصل تأكيد من وحدة التحكم',
+        'toast.command_not_sent': 'لم ترسل وحدة التحكم الأمر إلى اللوحة',
         'toast.setpoint_failed_reason': 'فشل تغيير نقطة الضبط — {reason}',
         'toast.setpoint_not_applied': 'لم تطبّق وحدة التحكم تغيير نقطة الضبط',
         'toast.setpoint_failed_conn': 'فشل تغيير نقطة الضبط — تحقق من الاتصال',
@@ -913,6 +913,7 @@
         'error.invalid_location': 'أدخل خط عرض من -90 إلى 90 وخط طول من -180 إلى 180، أو اترك كليهما فارغًا.',
         'error.invalid_label_overrides': 'يجب أن تربط أسماء الأجهزة المخصصة الأسماء بنصوص.',
         'error.invalid_aux_presence_overrides': "يجب أن تربط تجاوزات حضور الملحقات معرفات الملحقات بـ 'present' أو 'absent'.",
+        'error.unknown_command': 'لا يوجد أمر محفوظ بهذا المعرّف',
         'error.invalid_show_aux_id': "يجب أن يكون 'إظهار معرف aux' قيمة منطقية.",
         'error.invalid_ui': 'يجب أن تكون تفضيلات الواجهة كائنًا.',
         'error.invalid_energy': 'يجب أن تكون إعدادات الطاقة كائنًا.',

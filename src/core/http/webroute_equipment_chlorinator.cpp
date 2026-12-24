@@ -10,6 +10,7 @@
 #include "http/server/responses/response_405.h"
 #include "http/server/server_fields.h"
 #include "http/server/server_types.h"
+#include "http/webroute_command_helpers.h"
 #include "http/webroute_equipment_chlorinator.h"
 #include "logging/logging.h"
 #include "profiling/factories/profiling_unit_factory.h"
@@ -44,7 +45,8 @@ namespace AqualinkAutomate::HTTP
 	// unnamed namespace
 
 	WebRoute_Equipment_Chlorinator::WebRoute_Equipment_Chlorinator(Kernel::HubLocator& hub_locator) :
-		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>())
+		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>()),
+		m_CommandTracker(hub_locator.TryFind<Kernel::CommandTracker>())
 	{
 	}
 
@@ -128,6 +130,7 @@ namespace AqualinkAutomate::HTTP
 					{ "value", value },
 					{ "body", std::string{ magic_enum::enum_name(body) } }
 				};
+				NoteCommandId(result["percentage"], r, m_CommandTracker);
 			}
 
 			if (payload.contains("boost"))
@@ -141,6 +144,7 @@ namespace AqualinkAutomate::HTTP
 				const auto r = m_CommandDispatcher->SetChlorinatorBoost(enable);
 				note_failure(r);
 				result["boost"] = { { "status", r == CommandResult::Success ? "success" : "error" }, { "value", enable } };
+				NoteCommandId(result["boost"], r, m_CommandTracker);
 			}
 		}
 		catch (const nlohmann::json::exception& ex)

@@ -52,7 +52,7 @@ info:
     WebSocket frames are JSON objects `{ "type": <string>, "payload": <object> }`.
     Message types on `/ws/equipment` include `ChemistryUpdate`, `TemperatureUpdate`,
     `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `ButtonStateChange`, `SystemStatusChange`,
-    `SystemStateUpdate`, and `AlertTransition`. The `ChemistryUpdate` payload carries
+    `SystemStateUpdate`, `AlertTransition`, and `CommandOutcome`. The `ChemistryUpdate` payload carries
     `ph`, `orp` and `salt_level`, plus a `chlorinator` object (the same shape as
     `chemistry.chlorinator` in `GET /api/equipment`) whenever the chlorinator's setpoints,
     output or health change; `chlorinator` may be `null` (chlorinator gone) and must be
@@ -74,6 +74,9 @@ info:
     "heater_running": <bool|null>, "heater_faults": <string[]|null> }`, with the same
     values as the HeaterReport schema. It is sent when a heater's own report changes, and
     once with nulls when the heater goes silent.
+    The `CommandOutcome` payload is a `TrackedCommand` (see Schemas). It is sent once for
+    each accepted command, when the command reaches a final state, and can arrive before
+    the HTTP response that carries its `command_id`.
     The `AlertTransition` payload (fault-detection alerts) is
     `{ "condition": <string>, "state": "raised"|"cleared", "ts": <unix-seconds>,
     "detail": <string>, "params": <object, optional> }`, where `condition` is one
@@ -1965,6 +1968,7 @@ paths:
             application/json:
               example:
                 status: "queued"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
                 schedule: { target: "Filter Pump", days_of_week: 127, on_local: "09:00", off_local: "17:00" }
         '400':
           description: The paired span is not representable on the controller
@@ -2061,6 +2065,7 @@ paths:
             application/json:
               example:
                 status: "queued"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
                 schedule: { target: "Filter Pump", days_of_week: 127, on_local: "09:00", off_local: "17:00" }
         '400':
           description: Invalid body, or not representable on the controller
@@ -2141,6 +2146,7 @@ paths:
             application/json:
               example:
                 status: "queued"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
                 schedule: { target: "Filter Pump", days_of_week: 127, on_local: "09:00", off_local: "18:00" }
         '400':
           description: Invalid body, not representable on the controller, or a changed `target`
@@ -2176,7 +2182,7 @@ paths:
           description: Delete queued
           content:
             application/json:
-              example: { status: "queued" }
+              example: { status: "queued", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
         '404': { description: Unknown program id }
         '409': { description: A capable writer is still applying an earlier program change; retry shortly }
         '503': { description: No controller schedule store / no capable writer present }
@@ -2435,6 +2441,7 @@ paths:
                 label: "Pool Light"
                 status: "On"
                 command: "toggled"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -2639,7 +2646,7 @@ paths:
           content:
             application/json:
               example:
-                percentage: { status: "success", value: 60, body: "Spa" }
+                percentage: { status: "success", value: 60, body: "Spa", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
         '400': { description: Invalid value (percentage out of 0..100, body not Pool/Spa, or wrong type) }
         '409':
           description: >
@@ -2681,7 +2688,7 @@ paths:
           content:
             application/json:
               example:
-                select_button: { status: "success", value: 2 }
+                select_button: { status: "success", value: 2, command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
         '400': { description: Invalid value (select_button out of 0..255, or wrong type) }
         '409': { description: 'A capable controller is still applying an earlier command; retry shortly. Body additionally carries `error`/`code: "iaq_busy"`.' }
         '503': { description: No commandable IAQ/AqualinkTouch device / dispatcher available }
@@ -2727,6 +2734,7 @@ paths:
                 body: spa
                 enable: true
                 status: "success"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
         '400': { description: Invalid value (bad/missing body or enable) }
         '409': { description: 'A capable controller is still applying an earlier command; retry shortly. Body additionally carries `error`/`code: "heater_busy"`.' }
         '503': { description: No commandable controller / dispatcher available }
@@ -2765,11 +2773,45 @@ paths:
               example:
                 mode: spa
                 status: "success"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
         '400': { description: Invalid value (bad/missing mode) }
         '409': { description: 'A capable controller is still applying an earlier command; retry shortly. Body additionally carries `error`/`code: "circulation_busy"`.' }
         '503': { description: No commandable controller / dispatcher available }
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /api/equipment/commands/{command_id}:
+    get:
+      tags:
+        - Equipment
+      summary: Get the outcome of a command
+      description: >
+        Reports what became of an accepted command. A `200` from a command route means only
+        that a controller accepted the command; its response carries the `command_id` to use
+        here. The `CommandOutcome` event on `/ws/equipment` announces the final state. At
+        least the last 64 commands are remembered, until the app restarts.
+      operationId: getCommand
+      parameters:
+        - name: command_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The command and its current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackedCommand'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: No command with this id is remembered
+          content:
+            application/json:
+              example:
+                error: "No command with this id is remembered"
+                code: unknown_command
 
   /api/equipment/spaside-remotes:
     get:
@@ -2953,9 +2995,11 @@ paths:
                 pool:
                   status: "success"
                   celsius: 26.5
+                  command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
                 spa:
                   status: "success"
                   celsius: 38.0
+                  command_id: "0b6f8f0a-52c3-4c7e-8b0d-2f4f0f7f9a3e"
         '400':
           description: |
             Invalid request. Returned for malformed JSON, a setpoint field that is
@@ -4351,6 +4395,10 @@ components:
               type: string
               description: The command that was executed
               example: "toggled"
+            command_id:
+              type: string
+              format: uuid
+              description: Use with `GET /api/equipment/commands/{command_id}`
 
     ButtonsResponse:
       type: object
@@ -4877,6 +4925,24 @@ components:
           description: Spa temperature setpoint in Celsius
           example: 38.0
 
+    TrackedCommand:
+      type: object
+      description: An accepted command and what became of it
+      properties:
+        command_id: { type: string, format: uuid }
+        description: { type: string, example: "toggle 'Pool Light'" }
+        state:
+          type: string
+          enum: [Queued, Applied, Unconfirmed, Failed]
+          description: >-
+            `Queued`: accepted, result not known yet. The other states are final. `Applied`:
+            the panel reported the requested state. `Unconfirmed`: sent, but the panel did
+            not report the requested state in time, or cannot report it. `Failed`: not sent.
+        detail: { type: string, description: 'Reason for `Unconfirmed` or `Failed`; empty otherwise' }
+        queued_at: { type: integer, description: Unix epoch seconds }
+        sent_at: { type: integer, nullable: true, description: Unix epoch seconds; null until the command is sent }
+        finished_at: { type: integer, nullable: true, description: Unix epoch seconds; null until the state is final }
+
     SetpointsPostResponse:
       type: object
       description: Per-field result of the setpoint update
@@ -4890,6 +4956,10 @@ components:
             celsius:
               type: number
               format: double
+            command_id:
+              type: string
+              format: uuid
+              description: Present when `status` is `success`
         spa:
           type: object
           properties:
@@ -4899,6 +4969,10 @@ components:
             celsius:
               type: number
               format: double
+            command_id:
+              type: string
+              format: uuid
+              description: Present when `status` is `success`
 
     LoggingGetResponse:
       type: object

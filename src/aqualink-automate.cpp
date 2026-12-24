@@ -106,6 +106,7 @@
 #include "http/webroute_equipment_iaq.h"
 #include "http/webroute_equipment_heater.h"
 #include "http/webroute_equipment_circulation.h"
+#include "http/webroute_equipment_command.h"
 #include "http/webroute_equipment_setpoints.h"
 #include "http/webroute_equipment_version.h"
 #include "http/webroute_entitlements.h"
@@ -519,7 +520,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		{
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> hub_initialisation", std::source_location::current());
-			hub_locator.Register(data_hub).Register(energy_hub).Register(equipment_hub).Register(preferences_hub).Register(statistics_hub);
+			hub_locator.Register(data_hub).Register(energy_hub).Register(equipment_hub).Register(preferences_hub).Register(statistics_hub).Register(command_tracker);
 
 			command_dispatcher = std::make_shared<Devices::CommandDispatcher>(data_hub, equipment_hub, command_tracker);
 			hub_locator.Register<Interfaces::ICommandDispatcher>(command_dispatcher);
@@ -1338,6 +1339,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Chlorinator>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_IAQ>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Heater>(hub_locator));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Command>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Circulation>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Devices>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Setpoints>(hub_locator));
@@ -1354,10 +1356,10 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Preferences>(preferences_service, user_preferences_store));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Schedule>(scheduler_service, data_hub));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Schedules>(scheduler_service, data_hub));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SchedulePromote>(scheduler_service, command_dispatcher, controller_schedule_store, schedule_handover));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SchedulePromote>(scheduler_service, command_dispatcher, controller_schedule_store, schedule_handover, command_tracker));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerScheduleAdopt>(controller_schedule_store, scheduler_service, command_dispatcher, data_hub));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedules>(controller_schedule_store, command_dispatcher));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedule>(controller_schedule_store, command_dispatcher));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedules>(controller_schedule_store, command_dispatcher, command_tracker));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedule>(controller_schedule_store, command_dispatcher, command_tracker));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedulesRefresh>(command_dispatcher));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Version>());
 

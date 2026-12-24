@@ -10,6 +10,8 @@
 namespace AqualinkAutomate::Scheduling { class ControllerScheduleStore; class ScheduleHandover; class SchedulerService; }
 namespace AqualinkAutomate::Interfaces { class ICommandDispatcher; }
 
+namespace AqualinkAutomate::Kernel { class CommandTracker; }
+
 namespace AqualinkAutomate::HTTP
 {
 	inline constexpr char SCHEDULE_PROMOTE_ROUTE_URL[] = "/api/schedules/{uuid}/promote";
@@ -29,7 +31,8 @@ namespace AqualinkAutomate::HTTP
 		explicit WebRoute_SchedulePromote(std::shared_ptr<Scheduling::SchedulerService> service,
 			std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {},
 			std::shared_ptr<Scheduling::ControllerScheduleStore> store = {},
-			std::shared_ptr<Scheduling::ScheduleHandover> handover = {});
+			std::shared_ptr<Scheduling::ScheduleHandover> handover = {},
+			std::shared_ptr<Kernel::CommandTracker> command_tracker = {});
 		~WebRoute_SchedulePromote() override = default;
 
 		HTTP::Response OnRequest(const HTTP::Request& req) final;
@@ -44,6 +47,7 @@ namespace AqualinkAutomate::HTTP
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
 		std::shared_ptr<Scheduling::ControllerScheduleStore> m_Store;
 		std::shared_ptr<Scheduling::ScheduleHandover> m_Handover;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
 	};
 
 }

@@ -98,12 +98,11 @@
         // ---- Command feedback badges -----------------------------------------
         'cmd.applied': '已应用',
         'cmd.rejected': '已拒绝',
-        'cmd.timedout': '已超时',
+        'cmd.unconfirmed': '未确认',
         'cmd.blocked': '已阻止',
         'cmd.failed': '失败',
         'cmd.set_ok': '已设置 ✓',
         'cmd.applying': '正在应用…',
-        'cmd.sent': '已发送 — 等待控制面板',
 
         // ---- Navigation -------------------------------------------------------
         'nav.dashboard': '仪表盘',
@@ -808,6 +807,7 @@
         'toast.load_controls_failed': '加载设备控制信息失败',
         'toast.load_version_failed': '加载版本信息失败',
         'toast.command_timeout': '命令超时 — 未收到控制器的确认',
+        'toast.command_not_sent': '控制器未将命令发送到控制面板',
         'toast.setpoint_failed_reason': '设定值修改失败 — {reason}',
         'toast.setpoint_not_applied': '控制器未应用设定值修改',
         'toast.setpoint_failed_conn': '设定值修改失败 — 请检查连接',
@@ -912,6 +912,7 @@
         'error.invalid_location': '请输入 -90 到 90 的纬度和 -180 到 180 的经度，或将两者都留空。',
         'error.invalid_label_overrides': '设备名称覆盖必须将名称映射为文本值。',
         'error.invalid_aux_presence_overrides': "辅助设备在位覆盖必须将辅助设备 ID 映射为 'present' 或 'absent'。",
+        'error.unknown_command': '没有保存具有此 ID 的命令',
         'error.invalid_show_aux_id': "'显示 Aux ID' 必须是布尔值。",
         'error.invalid_ui': 'UI 偏好设置必须是对象。',
         'error.invalid_energy': '能耗设置必须是对象。',
