@@ -96,7 +96,7 @@ namespace AqualinkAutomate::HTTP
 			nlohmann::json arr = nlohmann::json::array();
 			for (const auto& schedule : m_Service->List())
 			{
-				arr.push_back(Scheduling::ToJson(schedule));
+				arr.push_back(m_Service->Describe(schedule));
 			}
 			return MakeJsonResponse(req, HTTP::Status::ok, arr.dump());
 		}
@@ -114,7 +114,7 @@ namespace AqualinkAutomate::HTTP
 				return std::move(*denial);
 			}
 			auto created = m_Service->Create(std::move(*schedule));
-			return MakeJsonResponse(req, HTTP::Status::created, Scheduling::ToJson(created).dump());
+			return MakeJsonResponse(req, HTTP::Status::created, m_Service->Describe(created).dump());
 		}
 
 		default:
@@ -152,7 +152,7 @@ namespace AqualinkAutomate::HTTP
 		{
 			if (auto schedule = m_Service->Get(*uuid); schedule.has_value())
 			{
-				return MakeJsonResponse(req, HTTP::Status::ok, Scheduling::ToJson(*schedule).dump());
+				return MakeJsonResponse(req, HTTP::Status::ok, m_Service->Describe(*schedule).dump());
 			}
 			return MakeResponse(req, HTTP::Status::not_found, ContentTypes::TEXT_PLAIN, "unknown schedule");
 		}
@@ -174,7 +174,7 @@ namespace AqualinkAutomate::HTTP
 				return MakeResponse(req, HTTP::Status::not_found, ContentTypes::TEXT_PLAIN, "unknown schedule");
 			}
 			auto updated = m_Service->Get(*uuid);
-			return MakeJsonResponse(req, HTTP::Status::ok, Scheduling::ToJson(*updated).dump());
+			return MakeJsonResponse(req, HTTP::Status::ok, m_Service->Describe(*updated).dump());
 		}
 
 		case HTTP::Verbs::delete_:

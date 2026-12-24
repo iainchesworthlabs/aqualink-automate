@@ -4,6 +4,7 @@
 #include <format>
 #include <fstream>
 #include <sstream>
+#include <system_error>
 #include <utility>
 
 #include <boost/uuid/random_generator.hpp>
@@ -127,6 +128,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void SchedulerService::Tick()
 	{
+		RetryBusy();
+
 		const auto lm = DecomposeLocal(m_Clock());
 
 		for (const auto& schedule : m_Schedules)
@@ -152,60 +155,161 @@ namespace AqualinkAutomate::Scheduling
 		}
 	}
 
-	void SchedulerService::Fire(const Schedule& schedule) const
+	void SchedulerService::RetryBusy()
 	{
-		// Service mode suppresses automation.
-		if (m_DataHub && m_DataHub->Mode == Kernel::EquipmentMode::Service)
+		// Attempt() edits m_BusyRetries, so walk a copy.
+		const auto retries = m_BusyRetries;
+
+		for (const auto& [uuid, deadline] : retries)
 		{
-			LogWarning(Channel::Main, [&schedule] { return std::format("Scheduler: skipping '{}' — controller is in Service mode", schedule.name); });
+			if (const auto schedule = Get(uuid); schedule.has_value())
+			{
+				Attempt(*schedule, deadline);
+			}
+			else
+			{
+				m_BusyRetries.erase(uuid);
+			}
+		}
+	}
+
+	void SchedulerService::SupersedeRetries(const Schedule& schedule)
+	{
+		// The newest instruction for a piece of equipment wins: without this, an ON
+		// still waiting for a busy controller could land after the OFF that follows it.
+		for (const auto& other : m_Schedules)
+		{
+			if (other.uuid != schedule.uuid && m_BusyRetries.contains(other.uuid) && ControlsSameEquipment(other.action, schedule.action))
+			{
+				m_BusyRetries.erase(other.uuid);
+				Record(other, RunStatus::Superseded);
+			}
+		}
+	}
+
+	void SchedulerService::Fire(const Schedule& schedule)
+	{
+		SupersedeRetries(schedule);
+		Attempt(schedule, m_Clock() + BUSY_RETRY_WINDOW);
+	}
+
+	void SchedulerService::Attempt(const Schedule& schedule, std::chrono::system_clock::time_point deadline)
+	{
+		using enum Interfaces::ICommandDispatcher::CommandResult;
+
+		// Someone is working at the panel: automation must not run the equipment.
+		if (m_DataHub && m_DataHub->Mode != Kernel::EquipmentMode::Normal)
+		{
+			LogWarning(Channel::Main, [this, &schedule] { return std::format("Scheduler: skipping '{}' — controller is in {} mode", schedule.name, magic_enum::enum_name(m_DataHub->Mode)); });
+			m_BusyRetries.erase(schedule.uuid);
+			Record(schedule, RunStatus::Suppressed);
 			return;
 		}
 
 		if (!m_Dispatcher)
 		{
 			LogWarning(Channel::Main, [&schedule] { return std::format("Scheduler: cannot fire '{}' — no command dispatcher available", schedule.name); });
+			m_BusyRetries.erase(schedule.uuid);
+			Record(schedule, RunStatus::Failed, std::string{ CommandResultToReason(NoSerialAdapter) });
 			return;
 		}
 
-		using DA = Interfaces::ICommandDispatcher::DeviceAction;
-		Interfaces::ICommandDispatcher::CommandResult result{ Interfaces::ICommandDispatcher::CommandResult::InvalidValue };
+		const auto result = Dispatch(schedule.action);
+		LogInfo(Channel::Main, [&schedule, &result] { return std::format("Scheduler fired '{}' ({}) -> {}", schedule.name, ActionTypeToString(schedule.action.type), magic_enum::enum_name(result)); });
 
-		switch (schedule.action.type)
+		if (Busy == result && m_Clock() < deadline)
+		{
+			m_BusyRetries[schedule.uuid] = deadline;
+			Record(schedule, RunStatus::Retrying);
+			return;
+		}
+
+		m_BusyRetries.erase(schedule.uuid);
+
+		if (Success == result)
+		{
+			Record(schedule, RunStatus::Accepted);
+		}
+		else if (Busy == result)
+		{
+			LogWarning(Channel::Main, [&schedule] { return std::format("Scheduler: gave up on '{}' — the controller stayed busy", schedule.name); });
+			Record(schedule, RunStatus::Busy);
+		}
+		else
+		{
+			Record(schedule, RunStatus::Failed, std::string{ CommandResultToReason(result) });
+		}
+	}
+
+	Interfaces::ICommandDispatcher::CommandResult SchedulerService::Dispatch(const Action& action) const
+	{
+		using DA = Interfaces::ICommandDispatcher::DeviceAction;
+
+		switch (action.type)
 		{
 		case ActionType::ButtonOn:
-			result = m_Dispatcher->CommandByLabel(schedule.action.target, DA::On);
-			break;
+			return m_Dispatcher->CommandByLabel(action.target, DA::On);
 		case ActionType::ButtonOff:
-			result = m_Dispatcher->CommandByLabel(schedule.action.target, DA::Off);
-			break;
+			return m_Dispatcher->CommandByLabel(action.target, DA::Off);
 		case ActionType::ButtonToggle:
-			result = m_Dispatcher->CommandByLabel(schedule.action.target, DA::Toggle);
-			break;
+			return m_Dispatcher->CommandByLabel(action.target, DA::Toggle);
 		case ActionType::PoolSetpoint:
-			result = m_Dispatcher->SetPoolSetpoint(static_cast<std::uint8_t>(schedule.action.value));
-			break;
+			return m_Dispatcher->SetPoolSetpoint(static_cast<std::uint8_t>(action.value));
 		case ActionType::SpaSetpoint:
-			result = m_Dispatcher->SetSpaSetpoint(static_cast<std::uint8_t>(schedule.action.value));
-			break;
+			return m_Dispatcher->SetSpaSetpoint(static_cast<std::uint8_t>(action.value));
 		case ActionType::ChlorinatorPercent:
 			// Scheduled chlorinator actions target the pool -- the schedule action carries a single
 			// value with no body, and the pool is what that has always meant.
-			result = m_Dispatcher->SetChlorinatorPercentage(static_cast<std::uint8_t>(schedule.action.value), Kernel::BodyOfWaterIds::Pool);
-			break;
+			return m_Dispatcher->SetChlorinatorPercentage(static_cast<std::uint8_t>(action.value), Kernel::BodyOfWaterIds::Pool);
 		case ActionType::CirculationMode:
-			if (auto mode = magic_enum::enum_cast<Kernel::CirculationModes>(schedule.action.target); mode.has_value())
+			if (auto mode = magic_enum::enum_cast<Kernel::CirculationModes>(action.target); mode.has_value())
 			{
-				result = m_Dispatcher->SetCirculationMode(mode.value());
+				return m_Dispatcher->SetCirculationMode(mode.value());
 			}
 			break;
 		}
 
-		LogInfo(Channel::Main, [&schedule, &result] { return std::format("Scheduler fired '{}' ({}) -> {}", schedule.name, ActionTypeToString(schedule.action.type), magic_enum::enum_name(result)); });
+		return Interfaces::ICommandDispatcher::CommandResult::InvalidValue;
+	}
+
+	void SchedulerService::Record(const Schedule& schedule, RunStatus status, std::string reason)
+	{
+		// A retry that is still waiting keeps its first timestamp and is not written to
+		// disk: only a settled outcome is worth a file write.
+		if (auto it = m_LastResults.find(schedule.uuid); RunStatus::Retrying == status && it != m_LastResults.end() && RunStatus::Retrying == it->second.status)
+		{
+			return;
+		}
+
+		m_LastResults[schedule.uuid] = RunResult{ .status = status, .at = std::chrono::system_clock::to_time_t(m_Clock()), .reason = std::move(reason) };
+
+		if (RunStatus::Retrying != status)
+		{
+			Save();
+		}
+	}
+
+	std::optional<RunResult> SchedulerService::LastResult(std::string_view uuid) const
+	{
+		if (auto it = m_LastResults.find(uuid); it != m_LastResults.end()) { return it->second; }
+		return std::nullopt;
+	}
+
+	nlohmann::json SchedulerService::Describe(const Schedule& schedule) const
+	{
+		auto json = ToJson(schedule);
+		if (const auto result = LastResult(schedule.uuid); result.has_value())
+		{
+			json["last_result"] = ToJson(*result);
+		}
+		return json;
 	}
 
 	void SchedulerService::Load()
 	{
 		m_Schedules.clear();
+		m_UnreadableEntries.clear();
+		m_LastResults.clear();
 
 		if (!std::filesystem::exists(m_Settings.schedules_file))
 		{
@@ -223,7 +327,6 @@ namespace AqualinkAutomate::Scheduling
 				return;
 			}
 
-			bool skipped_an_entry{ false };
 
 			for (const auto& entry : json)
 			{
@@ -231,20 +334,21 @@ namespace AqualinkAutomate::Scheduling
 				if (auto schedule = FromJson(entry, error); schedule.has_value())
 				{
 					if (schedule->uuid.empty()) { schedule->uuid = NewUuid(); }
+					if (entry.contains("last_result"))
+					{
+						if (auto result = RunResultFromJson(entry["last_result"]); result.has_value() && RunStatus::Retrying != result->status) { m_LastResults[schedule->uuid] = std::move(*result); }
+					}
 					m_Schedules.push_back(std::move(*schedule));
 				}
 				else
 				{
-					// Tolerate one bad entry rather than rejecting the whole file.
-					LogWarning(Channel::Main, [&error] { return std::format("Scheduler: skipping invalid schedule entry: {}", error); });
-					skipped_an_entry = true;
+					// Tolerate one bad entry rather than rejecting the whole file, and keep it:
+					// it may have been written by a newer version.
+					LogWarning(Channel::Main, [&error] { return std::format("Scheduler: skipping invalid schedule entry (kept in the file): {}", error); });
+					m_UnreadableEntries.push_back(entry);
 				}
 			}
 
-			if (skipped_an_entry)
-			{
-				KeepCopyOfDamagedFile(m_Settings.schedules_file);
-			}
 		}
 		catch (const nlohmann::json::exception& ex)
 		{
@@ -268,7 +372,11 @@ namespace AqualinkAutomate::Scheduling
 			nlohmann::json array = nlohmann::json::array();
 			for (const auto& schedule : m_Schedules)
 			{
-				array.push_back(ToJson(schedule));
+				array.push_back(Describe(schedule));
+			}
+			for (const auto& entry : m_UnreadableEntries)
+			{
+				array.push_back(entry);
 			}
 
 			if (const auto written = Utility::WriteFileAtomically(m_Settings.schedules_file, array.dump(2)); !written.has_value())
@@ -312,6 +420,11 @@ namespace AqualinkAutomate::Scheduling
 			if (existing.uuid == uuid)
 			{
 				schedule.uuid = uuid;
+				m_BusyRetries.erase(schedule.uuid);
+				if (const auto it = m_LastResults.find(uuid); it != m_LastResults.end() && RunStatus::Retrying == it->second.status)
+				{
+					m_LastResults.erase(it);
+				}
 				existing = std::move(schedule);
 				Save();
 				return true;
@@ -328,6 +441,8 @@ namespace AqualinkAutomate::Scheduling
 			{
 				m_Schedules.erase(it);
 				m_LastFiredMinute.erase(uuid);
+				m_BusyRetries.erase(uuid);
+				m_LastResults.erase(uuid);
 				Save();
 				return true;
 			}
@@ -343,8 +458,9 @@ namespace AqualinkAutomate::Scheduling
 		}
 
 		// Tick every 30s so the matching minute is never missed by more than that;
-		// the per-minute double-fire guard makes the sub-minute cadence safe.
-		m_Timer.expires_after(std::chrono::seconds(30));
+		// the per-minute double-fire guard makes the sub-minute cadence safe. Tick
+		// faster while a command is waiting for a busy controller.
+		m_Timer.expires_after(m_BusyRetries.empty() ? TICK_INTERVAL : BUSY_RETRY_INTERVAL);
 		m_Timer.async_wait([this](const boost::system::error_code& ec)
 		{
 			if (ec || !m_Running) { return; }

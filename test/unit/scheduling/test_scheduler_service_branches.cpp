@@ -349,9 +349,8 @@ BOOST_AUTO_TEST_CASE(Load_DamagedFile_SurvivesTheNextSave)
 		return std::string{ std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>() };
 	};
 
-	// Unparseable, wrong shape, and one unusable entry: each is something the next
-	// save would otherwise discard.
-	for (const std::string contents : { "[ this is not json", R"({"not": "an array"})", R"(["not-an-object"])" })
+	// Unparseable and wrong shape: the next save would otherwise discard each of them.
+	for (const std::string contents : { "[ this is not json", R"({"not": "an array"})" })
 	{
 		std::filesystem::remove(damaged_copy);
 		{

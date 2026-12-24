@@ -1,0 +1,93 @@
+#include <array>
+#include <utility>
+
+#include "scheduling/run_result.h"
+
+namespace AqualinkAutomate::Scheduling
+{
+	namespace
+	{
+		constexpr std::array<std::pair<RunStatus, std::string_view>, 6> RUN_STATUS_NAMES
+		{ {
+			{ RunStatus::Accepted, "accepted" },
+			{ RunStatus::Retrying, "retrying" },
+			{ RunStatus::Busy, "busy" },
+			{ RunStatus::Suppressed, "suppressed" },
+			{ RunStatus::Superseded, "superseded" },
+			{ RunStatus::Failed, "failed" },
+		} };
+	}
+	// unnamed namespace
+
+	std::string_view RunStatusToString(RunStatus status)
+	{
+		for (const auto& [value, name] : RUN_STATUS_NAMES)
+		{
+			if (value == status) { return name; }
+		}
+		return "failed";
+	}
+
+	std::optional<RunStatus> RunStatusFromString(std::string_view text)
+	{
+		for (const auto& [value, name] : RUN_STATUS_NAMES)
+		{
+			if (name == text) { return value; }
+		}
+		return std::nullopt;
+	}
+
+	std::string_view CommandResultToReason(Interfaces::ICommandDispatcher::CommandResult result)
+	{
+		using enum Interfaces::ICommandDispatcher::CommandResult;
+
+		switch (result)
+		{
+		case Success:              return "";
+		case DeviceNotFound:       return "device_not_found";
+		case NoSerialAdapter:      return "no_controller";
+		case UnknownEquipmentType: return "unknown_equipment_type";
+		case InvalidValue:         return "invalid_value";
+		case Busy:                 return "busy";
+		}
+		return "unknown";
+	}
+
+	nlohmann::json ToJson(const RunResult& result)
+	{
+		nlohmann::json json{
+			{ "status", std::string{ RunStatusToString(result.status) } },
+			{ "at", result.at },
+		};
+		if (!result.reason.empty())
+		{
+			json["reason"] = result.reason;
+		}
+		return json;
+	}
+
+	std::optional<RunResult> RunResultFromJson(const nlohmann::json& json)
+	{
+		if (!json.is_object()
+			|| !json.contains("status") || !json["status"].is_string()
+			|| !json.contains("at") || !json["at"].is_number_integer())
+		{
+			return std::nullopt;
+		}
+
+		const auto status = RunStatusFromString(json["status"].get<std::string>());
+		if (!status.has_value())
+		{
+			return std::nullopt;
+		}
+
+		RunResult result{ .status = *status, .at = json["at"].get<std::int64_t>(), .reason = {} };
+		if (json.contains("reason") && json["reason"].is_string())
+		{
+			result.reason = json["reason"].get<std::string>();
+		}
+		return result;
+	}
+
+}
+// namespace AqualinkAutomate::Scheduling

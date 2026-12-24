@@ -150,6 +150,15 @@ namespace AqualinkAutomate::Scheduling
 		return std::nullopt;
 	}
 
+	bool ControlsSameEquipment(const Action& lhs, const Action& rhs)
+	{
+		if (IsButtonAction(lhs.type) && IsButtonAction(rhs.type))
+		{
+			return lhs.target == rhs.target;
+		}
+		return lhs.type == rhs.type;
+	}
+
 	nlohmann::json ToJson(const Schedule& schedule)
 	{
 		nlohmann::json action;

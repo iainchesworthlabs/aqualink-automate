@@ -1,0 +1,1 @@
+**The Schedules list shows the last run of each app schedule.** Each entry shows when it last ran and whether a controller accepted the command, refused it or was busy. `GET /api/schedules` returns the same data as `last_result`. See [docs/usage-and-api.md](docs/usage-and-api.md#schedules).
