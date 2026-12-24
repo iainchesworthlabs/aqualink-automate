@@ -38,7 +38,6 @@ namespace AqualinkAutomate::Utility::ScreenDataPageGraphImpl
         ForwardIterator::pointer operator->() const;
 
         bool operator==(const ForwardIterator& other) const;
-        bool operator!=(const ForwardIterator& other) const;
 
         static ForwardIterator begin(ScreenDataPageGraph& graph, VertexId start_id);
         static ForwardIterator end(ScreenDataPageGraph& graph);

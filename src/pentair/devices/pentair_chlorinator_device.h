@@ -40,7 +40,7 @@ namespace AqualinkAutomate::Pentair::Devices
 		void Slot_Chlorinator_Status(const Messages::PentairChlorinatorMessage_Status& msg);
 
 		void EnsureChlorinatorDeviceExists() const;
-		void PushStatusToDataHub(const Messages::PentairChlorinatorMessage_Status& msg);
+		void PushStatusToDataHub(const Messages::PentairChlorinatorMessage_Status& msg) const;
 
 	private:
 		uint8_t m_Address;

@@ -23,8 +23,7 @@ namespace AqualinkAutomate::Utility
 
 	ChemistryStringConverter::ChemistryStringConverter(const std::string& chemistry_string) noexcept :
 		m_ORP(0),
-		m_PH(0.0f),
-		m_ErrorOccurred(std::nullopt)
+		m_PH(0.0f)
 	{
 		ConvertStringToChemistry(TrimWhitespace(chemistry_string));
 	}
@@ -92,10 +91,7 @@ namespace AqualinkAutomate::Utility
 	{
 		m_ErrorOccurred = std::nullopt;
 
-		const auto chemistry_data = ValidateAndExtractData(chemistry_string);
-
-		const auto orp = std::get<0>(chemistry_data);
-		const auto ph = std::get<1>(chemistry_data);
+		const auto [orp, ph] = ValidateAndExtractData(chemistry_string);
 
 		if (orp && ph)
 		{
@@ -125,7 +121,7 @@ namespace AqualinkAutomate::Utility
 		}
 	}
 
-	std::tuple<std::optional<std::string>, std::optional<std::string>> ChemistryStringConverter::ValidateAndExtractData(const std::string& chemistry_string) noexcept
+	std::tuple<std::optional<std::string>, std::optional<std::string>> ChemistryStringConverter::ValidateAndExtractData(const std::string& chemistry_string) const noexcept
 	{
 		boost::smatch match_results;
 

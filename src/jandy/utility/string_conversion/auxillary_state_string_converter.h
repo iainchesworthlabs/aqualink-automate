@@ -40,12 +40,11 @@ namespace AqualinkAutomate::Utility
 
 	private:
 		void ConvertStringToStatus(const std::string& auxillary_status_string) noexcept;
-		std::tuple<std::optional<std::string>, std::optional<std::string>> ValidateAndExtractData(const std::string& auxillary_status_string) noexcept;
+		std::tuple<std::optional<std::string>, std::optional<std::string>> ValidateAndExtractData(const std::string& auxillary_status_string) const noexcept;
 
 		std::string m_Label;
 		Kernel::AuxillaryStatuses m_State{ Kernel::AuxillaryStatuses::Unknown };
 
-	private:
 		std::optional<ErrorCodes::StringConversion_ErrorCodes> m_ErrorOccurred;
 	};
 

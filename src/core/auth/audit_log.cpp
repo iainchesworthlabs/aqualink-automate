@@ -102,7 +102,7 @@ namespace AqualinkAutomate::Auth
 		}
 	}
 
-	void AuditLog::AppendJsonl(const AuditEvent& event)
+	void AuditLog::AppendJsonl(const AuditEvent& event) const
 	{
 		namespace fs = std::filesystem;
 

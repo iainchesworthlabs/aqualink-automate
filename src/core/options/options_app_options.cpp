@@ -56,7 +56,7 @@ namespace AqualinkAutomate::Options::App
 		return settings;
 	}
 
-	void HandleHelp(boost::program_options::variables_map& vm, boost::program_options::options_description& options)
+	void HandleHelp(const boost::program_options::variables_map& vm, const boost::program_options::options_description& options)
 	{
 		// Query the variables_map directly by the declared option long name
 		// rather than reconstructing a throwaway AppOption from string literals.
@@ -74,7 +74,7 @@ namespace AqualinkAutomate::Options::App
 		}
 	}
 
-	void HandleVersion(boost::program_options::variables_map& vm)
+	void HandleVersion(const boost::program_options::variables_map& vm)
 	{
 		if (0 < vm.count("version-detail"))
 		{
@@ -186,7 +186,7 @@ namespace AqualinkAutomate::Options::App
 		throw Exceptions::OptionsHelpOrVersion();
 	}
 
-	void HandleHelpAndVersion(boost::program_options::variables_map& vm, boost::program_options::options_description& options)
+	void HandleHelpAndVersion(const boost::program_options::variables_map& vm, const boost::program_options::options_description& options)
 	{
 		HandleHelp(vm, options);
 		HandleVersion(vm);

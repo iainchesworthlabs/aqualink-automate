@@ -47,7 +47,7 @@ namespace AqualinkAutomate::Equipment
 				...);
 		}
 
-		void DisplayUnknownMessages(const Messages::JandyMessage& message);
+		void DisplayUnknownMessages(const Messages::JandyMessage& message) const;
 
 		std::vector<boost::signals2::connection> m_MessageConnections;
 

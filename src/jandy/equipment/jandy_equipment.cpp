@@ -128,12 +128,12 @@ namespace AqualinkAutomate::Equipment
 			Messages::SerialAdapterMessage_DevStatus
 		>();
 
-		m_MessageConnections.push_back(Messages::JandyMessage_Unknown::GetSignal()->connect(std::bind(&JandyEquipment::DisplayUnknownMessages, this, std::placeholders::_1)));
+		m_MessageConnections.push_back(Messages::JandyMessage_Unknown::GetSignal()->connect(std::bind_front(&JandyEquipment::DisplayUnknownMessages, this)));
 	}
 
 	JandyEquipment::~JandyEquipment()
 	{
-		for (auto& connection : m_MessageConnections)
+		for (const auto& connection : m_MessageConnections)
 		{
 			connection.disconnect();
 		}
@@ -294,7 +294,7 @@ namespace AqualinkAutomate::Equipment
 		LogTrace(Channel::Equipment, [&message_counter, &message_id] { return std::format("Stats: {} messages of type {} received", message_counter, magic_enum::enum_name(message_id)); });
 	}
 
-	void JandyEquipment::DisplayUnknownMessages(const Messages::JandyMessage& message)
+	void JandyEquipment::DisplayUnknownMessages(const Messages::JandyMessage& message) const
 	{
 		LogDebug(
 			Channel::Equipment,

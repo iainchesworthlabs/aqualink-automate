@@ -73,6 +73,55 @@ BOOST_AUTO_TEST_CASE(ReplyQueuedByAHandler_IsSentAfterTheHandlersFinish)
 	BOOST_CHECK_EQUAL(SerialImpl().GetTotalBytesWritten(), reply.size());
 }
 
+// The controller waits only a short time for a reply. If the next message is already here, a
+// reply to the first would be taken as the answer of the address polled next.
+BOOST_AUTO_TEST_CASE(ReplyToAMessageThatAnotherFollowed_IsDropped)
+{
+	const std::vector<std::uint8_t> reply{ 0x01, 0x02, 0x03 };
+	SerialImpl().QueueWriteResponse(reply.size());
+
+	const boost::signals2::scoped_connection connection = Messages::AquariteMessage_Percent::GetSignal()->connect(
+		[&](const Messages::AquariteMessage_Percent&) { ProtocolTask().EnqueueWrite(reply); });
+
+	auto bytes = PercentFrame();
+	const auto second = PercentFrame();
+	bytes.insert(bytes.end(), second.begin(), second.end());
+
+	BOOST_CHECK(ProtocolTask().Receive(bytes));
+	BOOST_CHECK_EQUAL(StatisticsHub()->LatencyMetrics.MessageProcessingLatency.TotalSampleCount(), 2u);
+	BOOST_CHECK_EQUAL(SerialImpl().GetTotalBytesWritten(), reply.size());
+}
+
+// The start of the next message is enough: the controller has already begun to send it.
+BOOST_AUTO_TEST_CASE(ReplyToAMessageThatAPartialOneFollowed_IsDropped)
+{
+	const boost::signals2::scoped_connection connection = Messages::AquariteMessage_Percent::GetSignal()->connect(
+		[&](const Messages::AquariteMessage_Percent&) { ProtocolTask().EnqueueWrite({ 0x01, 0x02, 0x03 }); });
+
+	auto bytes = PercentFrame();
+	const auto second = PercentFrame();
+	bytes.insert(bytes.end(), second.begin(), second.begin() + 4);
+
+	BOOST_CHECK(ProtocolTask().Receive(bytes));
+	BOOST_CHECK_EQUAL(SerialImpl().GetWriteCallCount(), 0u);
+}
+
+// The bus carries zero bytes between messages; they do not mean that the controller moved on.
+BOOST_AUTO_TEST_CASE(ReplyToAMessageThatPaddingFollowed_IsSent)
+{
+	const std::vector<std::uint8_t> reply{ 0x01, 0x02, 0x03 };
+	SerialImpl().QueueWriteResponse(reply.size());
+
+	const boost::signals2::scoped_connection connection = Messages::AquariteMessage_Percent::GetSignal()->connect(
+		[&](const Messages::AquariteMessage_Percent&) { ProtocolTask().EnqueueWrite(reply); });
+
+	auto bytes = PercentFrame();
+	bytes.insert(bytes.end(), 2, 0x00);
+
+	BOOST_CHECK(ProtocolTask().Receive(bytes));
+	BOOST_CHECK_EQUAL(SerialImpl().GetTotalBytesWritten(), reply.size());
+}
+
 BOOST_AUTO_TEST_CASE(MessageQueuedOutsideAHandler_IsSentStraightAway)
 {
 	const std::vector<std::uint8_t> message{ 0x01, 0x02, 0x03 };

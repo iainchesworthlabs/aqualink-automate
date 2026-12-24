@@ -61,18 +61,18 @@ namespace AqualinkAutomate::Devices
 		void Slot_PDA_Probe(const Messages::JandyMessage_Probe& msg);
 		void Slot_PDA_Status(const Messages::JandyMessage_Status& msg);
 		void Slot_PDA_ShiftLines(const Messages::PDAMessage_ShiftLines& msg);
-		void Slot_PDA_Unknown_PDA_1B(const Messages::JandyMessage_Unknown& msg);
+		void Slot_PDA_Unknown_PDA_1B(const Messages::JandyMessage_Unknown& msg) const;
 
-		void PageProcessor_System(const Utility::ScreenDataPage& page);
-		void PageProcessor_SetTemperature(const Utility::ScreenDataPage& page);
-		void PageProcessor_SetTime(const Utility::ScreenDataPage& page);
-		void PageProcessor_PoolHeat(const Utility::ScreenDataPage& page);
-		void PageProcessor_SpaHeat(const Utility::ScreenDataPage& page);
-		void PageProcessor_AquaPure(const Utility::ScreenDataPage& page);
-		void PageProcessor_FreezeProtect(const Utility::ScreenDataPage& page);
-		void PageProcessor_EquipmentStatus(const Utility::ScreenDataPage& page);
-		void PageProcessor_Boost(const Utility::ScreenDataPage& page);
-		void PageProcessor_FirmwareVersion(const Utility::ScreenDataPage& page);
+		void PageProcessor_System(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SetTemperature(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SetTime(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_PoolHeat(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SpaHeat(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_AquaPure(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_FreezeProtect(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_EquipmentStatus(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_Boost(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_FirmwareVersion(const Utility::ScreenDataPage& page) const;
 	};
 
 }

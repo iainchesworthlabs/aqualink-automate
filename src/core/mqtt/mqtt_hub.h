@@ -5,8 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
+#include <string_view>
 
 #include <boost/asio/io_context.hpp>
 #include <boost/signals2.hpp>
@@ -22,6 +21,7 @@
 #include "options/options_mqtt_options.h"
 #include "utility/callback_timer.h"
 #include "utility/json_serialization_helpers.h"
+#include "utility/transparent_string_hash.h"
 
 namespace AqualinkAutomate::Test { class MqttHubReconcileTest; }
 
@@ -53,7 +53,6 @@ namespace AqualinkAutomate::Mqtt
 	public:
 		using CommandHandler = std::function<void(const std::string& topic, const nlohmann::json& payload)>;
 
-	public:
 		explicit MqttHub(boost::asio::io_context& io_context, const Options::Mqtt::MqttSettings& settings);
 		~MqttHub();
 
@@ -133,7 +132,7 @@ namespace AqualinkAutomate::Mqtt
 		void PublishAllStatus();
 
 		/// Publish a custom JSON payload to a subtopic.
-		void PublishCustom(const std::string& subtopic, const nlohmann::json& payload);
+		void PublishCustom(const std::string& subtopic, const nlohmann::json& payload) const;
 
 		/// Get the underlying MQTT client (for use by HA discovery and similar layers).
 		std::shared_ptr<MqttClient> GetMqttClient() const { return m_Client; }
@@ -148,8 +147,8 @@ namespace AqualinkAutomate::Mqtt
 		std::string StatusTopic(const std::string& subtopic) const;
 		std::string EventTopic(const std::string& event_type) const;
 		std::string CommandTopic(const std::string& action) const;
-		bool IsCommandTopic(const std::string& topic) const;
-		std::string ExtractCommand(const std::string& topic) const;
+		bool IsCommandTopic(std::string_view topic) const;
+		std::string ExtractCommand(std::string_view topic) const;
 
 	private:
 		//---------------------------------------------------------------------
@@ -177,15 +176,15 @@ namespace AqualinkAutomate::Mqtt
 
 		void PublishStaticTopics();
 		void PublishSystemStatus();
-		void PublishPoolStatus();
+		void PublishPoolStatus() const;
 		void PublishDeviceStatus();
-		void PublishStatistics();
+		void PublishStatistics() const;
 
 		/// Publish a single device's retained JSON topic, accumulating its size/count and
 		/// recording its topic. Extracted from PublishDeviceStatus()'s per-device sweep; a
 		/// null device or one with no label trait is skipped (matching the prior lambda).
 		void PublishOneDevice(TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& device,
-			std::size_t& total_size, std::size_t& device_count, std::unordered_set<std::string>& current_topics);
+			std::size_t& total_size, std::size_t& device_count, Utility::StringSet& current_topics) const;
 
 		//---------------------------------------------------------------------
 		// RETAINED-TOPIC RECONCILIATION
@@ -194,7 +193,7 @@ namespace AqualinkAutomate::Mqtt
 		/// The full set of per-device retained topics the current device set owns: the JSON
 		/// topic for every device plus (when HA is enabled) its HA short-state topic. Computed
 		/// with the same Slugify + TopicScheme the publishers use, so it matches them exactly.
-		std::unordered_set<std::string> ComputeOwnedDeviceTopics() const;
+		Utility::StringSet ComputeOwnedDeviceTopics() const;
 
 		/// One-shot, post-connect sweep: clear (empty retained) every retained device/HA-state
 		/// topic the broker is serving that the current device set no longer owns - removing
@@ -245,13 +244,13 @@ namespace AqualinkAutomate::Mqtt
 		boost::signals2::scoped_connection m_ClientMessageConnection;
 
 		// Command handlers
-		std::unordered_map<std::string, CommandHandler> m_CommandHandlers;
+		Utility::StringMap<CommandHandler> m_CommandHandlers;
 
 		// Device JSON topics published on the previous PublishDeviceStatus() sweep. A device
 		// that drops out (removed, or relabelled so its slug changes) leaves a retained topic
 		// behind; the next sweep clears it with an empty retained payload so consumers (and the
 		// broker) do not keep serving a stale/duplicate device. See PublishDeviceStatus().
-		std::unordered_set<std::string> m_PublishedDeviceTopics;
+		Utility::StringSet m_PublishedDeviceTopics;
 
 		// Startup broker reconciliation: on connect we subscribe to the device/HA-state topic
 		// wildcards and collect every retained topic the broker is already serving, then once the
@@ -262,7 +261,7 @@ namespace AqualinkAutomate::Mqtt
 		{
 			bool Pending{ false };
 			std::chrono::steady_clock::time_point Deadline;
-			std::unordered_set<std::string> SeenTopics;
+			Utility::StringSet SeenTopics;
 		};
 		RetainedReconcileState m_RetainedReconcile;
 		std::string m_DeviceTopicPrefix;   // "{prefix}/device/"

@@ -37,7 +37,7 @@ namespace AqualinkAutomate::HTTP
 		}
 
 	private:
-		HTTP::Response HandleCirculationCommand(const HTTP::Request& req, const nlohmann::json& payload);
+		HTTP::Response HandleCirculationCommand(const HTTP::Request& req, const nlohmann::json& payload) const;
 
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_CommandDispatcher{ nullptr };
 		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker{ nullptr };

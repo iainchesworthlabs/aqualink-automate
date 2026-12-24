@@ -1,6 +1,8 @@
 #include <algorithm>
+#include <array>
 #include <iterator>
 #include <stdexcept>
+#include <string_view>
 
 #include <boost/uuid/random_generator.hpp>
 #include <boost/uuid/uuid_io.hpp>
@@ -229,17 +231,17 @@ namespace AqualinkAutomate::Auth
 
 	std::string SessionStore::GenerateSecret()
 	{
-		static constexpr char HEX_DIGITS[] = "0123456789abcdef";
+		static constexpr std::string_view HEX_DIGITS = "0123456789abcdef";
 
-		std::uint8_t random_bytes[REFRESH_RANDOM_BYTES];
+		std::array<std::uint8_t, REFRESH_RANDOM_BYTES> random_bytes;
 
-		if (1 != RAND_bytes(random_bytes, static_cast<int>(sizeof(random_bytes))))
+		if (1 != RAND_bytes(random_bytes.data(), static_cast<int>(random_bytes.size())))
 		{
 			throw Exceptions::Auth_StoreError("OpenSSL RAND_bytes failed while generating a refresh token");
 		}
 
 		std::string secret{ REFRESH_PREFIX };
-		secret.reserve(secret.size() + (sizeof(random_bytes) * 2));
+		secret.reserve(secret.size() + (random_bytes.size() * 2));
 
 		for (const auto byte : random_bytes)
 		{

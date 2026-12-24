@@ -71,7 +71,7 @@ namespace AqualinkAutomate::Logging::Sinks
 				::closelog();
 			}
 
-			void consume(boost::log::record_view const& rec, string_type const& formatted_message)
+			void consume(boost::log::record_view const& rec, string_type const& formatted_message) const
 			{
 				const auto record_severity = rec[severity].get<Severity>();
 				// SyslogPriorityValue() is the syslog level 0..7 (== LOG_EMERG..LOG_DEBUG);

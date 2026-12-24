@@ -75,7 +75,7 @@ namespace AqualinkAutomate::HTTP
 			{
 				const bool is_alnum = ((c >= '0') && (c <= '9')) || ((c >= 'A') && (c <= 'Z')) || ((c >= 'a') && (c <= 'z'));
 
-				if (is_alnum || (UNRESERVED.find(static_cast<char>(c)) != std::string_view::npos))
+				if (is_alnum || (UNRESERVED.contains(static_cast<char>(c))))
 				{
 					encoded.push_back(static_cast<char>(c));
 				}

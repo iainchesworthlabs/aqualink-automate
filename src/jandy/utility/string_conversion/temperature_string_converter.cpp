@@ -24,8 +24,7 @@ namespace AqualinkAutomate::Utility
 	TemperatureStringConverter::TemperatureStringConverter() noexcept = default;
 
 	TemperatureStringConverter::TemperatureStringConverter(const std::string& temperature_string) noexcept :
-		m_Temperature(Kernel::Temperature::ConvertToTemperatureInCelsius(0)),
-		m_ErrorOccurred(std::nullopt)
+		m_Temperature(Kernel::Temperature::ConvertToTemperatureInCelsius(0))
 	{
 		ConvertStringToTemperature(TrimWhitespace(temperature_string));
 	}
@@ -58,11 +57,7 @@ namespace AqualinkAutomate::Utility
 
 	void TemperatureStringConverter::ConvertStringToTemperature(const std::string& temperature_string) noexcept
 	{
-		const auto temperature_data = ValidateAndExtractData(temperature_string);
-
-		const auto temperature_area = std::get<0>(temperature_data);
-		const auto temperature = std::get<1>(temperature_data);
-		const auto temperature_units = std::get<2>(temperature_data);
+		const auto [temperature_area, temperature, temperature_units] = ValidateAndExtractData(temperature_string);
 
 		if (temperature_area && temperature && temperature_units)
 		{
@@ -99,7 +94,7 @@ namespace AqualinkAutomate::Utility
 		}
 	}
 
-	std::tuple<std::optional<std::string>, std::optional<std::string>, std::optional<std::string>> TemperatureStringConverter::ValidateAndExtractData(const std::string& temperature_string)  noexcept
+	std::tuple<std::optional<std::string>, std::optional<std::string>, std::optional<std::string>> TemperatureStringConverter::ValidateAndExtractData(const std::string& temperature_string) const noexcept
 	{
 		boost::smatch match_results;
 

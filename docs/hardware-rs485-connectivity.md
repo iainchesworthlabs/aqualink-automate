@@ -130,6 +130,7 @@ If a serial connection fails, the software closes the port and opens it again. E
 - If there is no data when the software starts, it detects the controller when the first data arrives.
 - In these cases, the `serial` check in `GET /api/health/detailed` shows `disconnected` or `no_data`, and the `serial_comms_loss` alert is active.
 - The software deletes the messages that it did not send, because the panel accepts a reply only immediately after its own message.
+- If the data arrives late and in groups, the software does not reply to a message that another message already follows. The panel no longer waits for that reply, and can use it as the reply of the next address that it polls.
 - A USB adapter must get the same device name again. On Linux, use the name in `/dev/serial/by-id/`, which does not change.
 - The software does the same if it cannot open the port at startup. The web UI is then available, so that you can correct the connection. If the web server is disabled, the software stops.
 

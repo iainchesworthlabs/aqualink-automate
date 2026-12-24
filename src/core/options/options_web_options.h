@@ -17,14 +17,13 @@
 namespace AqualinkAutomate::Options::Web
 {
 
-	typedef struct
+	struct SslCertificate
 	{
 		std::filesystem::path certificate;
 		std::filesystem::path private_key;
-	}
-	SslCertificate;
+	};
 
-	typedef struct tagWebSettings
+	struct tagWebSettings
 	{
 		static const std::string& AreaName()
 		{
@@ -67,8 +66,8 @@ namespace AqualinkAutomate::Options::Web
 		// proxy). Does NOT change behaviour; it only downgrades the prominent
 		// open-control-plane startup warning to an informational note.
 		bool InsecureNoAuthAck{ false };
-	}
-	WebSettings;
+	};
+	using WebSettings = tagWebSettings;
 
 	class OptionsProcessor
 	{

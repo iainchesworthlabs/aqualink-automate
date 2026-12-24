@@ -58,7 +58,7 @@ namespace AqualinkAutomate::Devices
 
 		void EnsureLightDeviceExists() const;
 		void LinkToDrivingRelay(const std::shared_ptr<Kernel::AuxillaryDevice>& light) const;
-		void PushStateToDataHub(const Messages::LightMessage_Status& msg);
+		void PushStateToDataHub(const Messages::LightMessage_Status& msg) const;
 	};
 
 }

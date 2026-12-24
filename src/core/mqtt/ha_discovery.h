@@ -2,8 +2,6 @@
 
 #include <memory>
 #include <string>
-#include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -16,6 +14,7 @@
 #include "mqtt/mqtt_client.h"
 #include "mqtt/mqtt_topic_scheme.h"
 #include "options/options_mqtt_options.h"
+#include "utility/transparent_string_hash.h"
 
 
 namespace AqualinkAutomate::Mqtt
@@ -60,7 +59,7 @@ namespace AqualinkAutomate::Mqtt
 		void PublishDiscoveryConfigs();
 
 		/// Publish "online" (retained) to the availability topic.
-		void PublishOnline();
+		void PublishOnline() const;
 
 		/// Make the next PublishDiscoveryConfigs() publish even if nothing changed. Call on every
 		/// broker connect: the broker may have lost its retained messages.
@@ -135,12 +134,12 @@ namespace AqualinkAutomate::Mqtt
 		// COMPONENT BUILDERS (populate cmps JSON object)
 		//---------------------------------------------------------------------
 
-		void AddTemperatureSensorComponents(nlohmann::json& cmps);
-		void AddSetpointComponents(nlohmann::json& cmps);
-		void AddChemistrySensorComponents(nlohmann::json& cmps);
+		void AddTemperatureSensorComponents(nlohmann::json& cmps) const;
+		void AddSetpointComponents(nlohmann::json& cmps) const;
+		void AddChemistrySensorComponents(nlohmann::json& cmps) const;
 		void AddEnergySensorComponents(nlohmann::json& cmps);
-		void AddCirculationComponents(nlohmann::json& cmps);
-		void AddSystemComponents(nlohmann::json& cmps);
+		void AddCirculationComponents(nlohmann::json& cmps) const;
+		void AddSystemComponents(nlohmann::json& cmps) const;
 
 		/// Add one `binary_sensor` (device_class: problem) per AlertMonitor
 		/// condition, all reading the consolidated AlertStateTopic().
@@ -172,7 +171,7 @@ namespace AqualinkAutomate::Mqtt
 		/// mapping its live state string to state_on/state_off. No-op for null/unlabelled devices.
 		void AddDeviceSwitch(nlohmann::json& cmps, TopicScheme::DeviceCategory category,
 			const std::shared_ptr<Kernel::AuxillaryDevice>& dev,
-			const std::string& state_on, const std::string& state_off);
+			const std::string& state_on, const std::string& state_off) const;
 
 		/// Add a variable-speed pump's speed, power and flow sensors, which read the device's
 		/// JSON status blob. Adds nothing for any other pump.
@@ -210,14 +209,14 @@ namespace AqualinkAutomate::Mqtt
 		// disappears - a removed/relabelled device, or a config-gated entity (e.g. the Spa sensor
 		// on a pool-only system) - is tombstoned in the next bundled config (an empty component
 		// {"p": platform}) so Home Assistant drops the entity. See PublishDiscoveryConfigs().
-		std::unordered_map<std::string, std::string> m_PublishedComponentKeys;
+		Utility::StringMap<std::string> m_PublishedComponentKeys;
 
 		// The discovery payload last published, so an unchanged one is not sent again.
 		std::string m_PublishedConfig;
 
 		// HA per-device state topics published last cycle; cleared with an empty retained payload
 		// when a device drops out so its state topic does not linger. See PublishDeviceStates().
-		std::unordered_set<std::string> m_PublishedStateTopics;
+		Utility::StringSet m_PublishedStateTopics;
 	};
 
 }

@@ -212,12 +212,12 @@ namespace AqualinkAutomate::Devices
 		void Slot_IAQ_TitleMessage(const Messages::IAQMessage_TitleMessage& msg);
 
 		void ProcessMainStatus(const Messages::IAQMessage_MainStatus& msg);
-		void ProcessAuxStatus(const Messages::IAQMessage_AuxStatus& msg);
+		void ProcessAuxStatus(const Messages::IAQMessage_AuxStatus& msg) const;
 
 		// Create (if missing) and update a heater device in the DataHub, then emit a
 		// button-state change.  Factored out of ProcessMainStatus so the three heater
 		// updates share one code path.
-		void UpdateHeaterDevice(const std::string& label, Kernel::HeaterStatuses status, Kernel::BodyOfWaterIds body_id);
+		void UpdateHeaterDevice(const std::string& label, Kernel::HeaterStatuses status, Kernel::BodyOfWaterIds body_id) const;
 
 		// Once home is established, queue the page-survey navigation sequence (built from the
 		// registry) so it drains one command per poll. Emulated + survey-enabled + not-run only.
@@ -244,7 +244,7 @@ namespace AqualinkAutomate::Devices
 		Utility::ScreenDataPageUpdater<Utility::ScreenDataPage> m_SM_TableUpdate;
 
 	private:
-		void Signal_ControlDataResponse(const std::string& ascii_data);
+		void Signal_ControlDataResponse(const std::string& ascii_data) const;
 
 		// Queue the value-submit sequence for a heater setpoint: BACK -> open Set Temperature
 		// page -> select the given field button -> submit; the absolute value rides in the

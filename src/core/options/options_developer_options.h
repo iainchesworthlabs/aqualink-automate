@@ -28,7 +28,7 @@ namespace AqualinkAutomate::Options::Developer
 	// add-on points it at its user-browsable app_config share.
 	inline constexpr std::string_view DEFAULT_CAPTURE_DIRECTORY{ "captures" };
 
-	typedef struct tagDeveloperSettings
+	struct tagDeveloperSettings
 	{
 		static const std::string& AreaName()
 		{
@@ -55,8 +55,8 @@ namespace AqualinkAutomate::Options::Developer
 		// replay_speed scales that period (>1 faster, <1 slower).
 		std::uint32_t replay_frame_period_ms{ 15 };
 		double replay_speed{ 1.0 };
-	}
-	DeveloperSettings;
+	};
+	using DeveloperSettings = tagDeveloperSettings;
 
 	class OptionsProcessor
 	{

@@ -67,7 +67,6 @@ namespace AqualinkAutomate::HTTP
 		/// or unreadable directory yields an empty list, not an error.
 		std::vector<Entry> List() const;
 
-	public:
 		/// @brief True when @p filename is a self-contained, jailable capture basename.
 		///
 		/// Rejects path separators (either platform's), drive letters, leading

@@ -42,7 +42,7 @@ namespace AqualinkAutomate::Profiling
 
 	Interfaces::IProfilingController::Status ProfilingController::ProfilingStatus() const
 	{
-		auto& factory = Factory::ProfilerFactory::Instance();
+		const auto& factory = Factory::ProfilerFactory::Instance();
 
 		Status status;
 

@@ -55,14 +55,7 @@ namespace AqualinkAutomate::Navigation
 
 	bool MenuPage::SupportsKey(EdgeTrigger trigger) const
 	{
-		for (const auto& edge : edges)
-		{
-			if (edge.trigger == trigger)
-			{
-				return true;
-			}
-		}
-		return false;
+		return std::ranges::any_of(edges, [trigger](const auto& edge) { return edge.trigger == trigger; });
 	}
 
 	// =========================================================================
@@ -127,7 +120,7 @@ namespace AqualinkAutomate::Navigation
 				[&content](const auto& detector)
 				{
 					return detector.line < content.Size() &&
-						content[detector.line].Text.find(detector.pattern) != std::string::npos;
+						content[detector.line].Text.contains(detector.pattern);
 				});
 
 			if (all_match)

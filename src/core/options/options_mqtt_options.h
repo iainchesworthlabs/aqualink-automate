@@ -56,7 +56,7 @@ namespace AqualinkAutomate::Options::Mqtt
 	void validate(boost::any& v, const std::vector<std::string>& values, ProtocolVersion*, int);
 
 	/// MQTT connection and publishing settings
-	typedef struct tagMqttSettings
+	struct tagMqttSettings
 	{
 		static const std::string& AreaName()
 		{
@@ -173,8 +173,8 @@ namespace AqualinkAutomate::Options::Mqtt
 		/// Group the pool, spa and chlorinator entities into child devices (Home Assistant 2026.11 or later)
 		bool ha_child_devices{ false };
 
-	}
-	MqttSettings;
+	};
+	using MqttSettings = tagMqttSettings;
 
 	class OptionsProcessor
 	{

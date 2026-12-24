@@ -23,7 +23,7 @@ namespace AqualinkAutomate::Devices
 		m_PHFeederRunning(std::make_pair(false, std::chrono::system_clock::now())),
 		m_ORPFeederRunning(std::make_pair(false, std::chrono::system_clock::now()))
 	{
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::ChemlinkMessage_Response>([this](auto&& PH1) { Slot_Chemlink_Response(std::forward<decltype(PH1)>(PH1)); }, (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::ChemlinkMessage_Response>(std::bind_front(&ChemlinkDevice::Slot_Chemlink_Response, this), (*device_id)());
 	}
 
 	void ChemlinkDevice::WatchdogTimeoutOccurred()

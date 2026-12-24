@@ -187,7 +187,7 @@ namespace AqualinkAutomate::Devices
 		RenderStatusScreen(msg);
 	}
 
-	void IAQDevice::UpdateHeaterDevice(const std::string& label, Kernel::HeaterStatuses status, Kernel::BodyOfWaterIds body_id)
+	void IAQDevice::UpdateHeaterDevice(const std::string& label, Kernel::HeaterStatuses status, Kernel::BodyOfWaterIds body_id) const
 	{
 		// Query the label view once; only re-query after creating a new heater (the
 		// Add invalidates the first snapshot).  Previously FindByLabel() ran a full
@@ -342,7 +342,7 @@ namespace AqualinkAutomate::Devices
 		LogTrace(Channel::Devices, [this]() { return std::format("IAQ ({}): Rendered Cloud Link screen ({} lines)", DeviceId(), DisplayedPage().Size()); });
 	}
 
-	void IAQDevice::ProcessAuxStatus(const Messages::IAQMessage_AuxStatus& msg)
+	void IAQDevice::ProcessAuxStatus(const Messages::IAQMessage_AuxStatus& msg) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::ProcessAuxStatus", std::source_location::current());
 
@@ -424,11 +424,11 @@ namespace AqualinkAutomate::Devices
 				if (!aux_ptr->AuxillaryTraits.Has(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}))
 				{
 					auto body_id = Kernel::BodyOfWaterIds::Unknown;
-					if (info.name.find("Spa") != std::string::npos)
+					if (info.name.contains("Spa"))
 					{
 						body_id = Kernel::BodyOfWaterIds::Spa;
 					}
-					else if (info.name.find("Pool") != std::string::npos)
+					else if (info.name.contains("Pool"))
 					{
 						body_id = Kernel::BodyOfWaterIds::Pool;
 					}

@@ -47,7 +47,7 @@ namespace AqualinkAutomate::Options
 		return this->shared_from_this();
 	}
 
-	bool AppOption::IsPresent(boost::program_options::variables_map& vm) const
+	bool AppOption::IsPresent(const boost::program_options::variables_map& vm) const
 	{
 		return (0 < vm.count(m_LongName));
 	}

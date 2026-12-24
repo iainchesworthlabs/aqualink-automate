@@ -27,6 +27,14 @@ namespace AqualinkAutomate::Protocol
 		// A single message taking longer than this to parse + dispatch is flagged
 		// as slow.  Lifted from a bare literal so the threshold has one named home.
 		constexpr long long SLOW_MESSAGE_THRESHOLD_US = 2000;
+
+		// A frame starts with DLE STX.  Bytes between frames (padding) do not count.
+		constexpr std::array<uint8_t, 2> FRAME_START{ 0x10, 0x02 };
+
+		bool ContainsFrameStart(const ReadOps_SerialBufferType& buffer)
+		{
+			return buffer.end() != std::search(buffer.begin(), buffer.end(), FRAME_START.begin(), FRAME_START.end());
+		}
 	}
 
 	ProtocolTask::ProtocolTask(std::shared_ptr<Serial::SerialPort> serial_port,
@@ -308,6 +316,13 @@ namespace AqualinkAutomate::Protocol
 	void ProtocolTask::EnqueueWrite(std::vector<uint8_t> buffer)
 	{
 		m_ThreadChecker.Check();
+
+		if (m_IsReplyTooLate)
+		{
+			LogDebug(Channel::Protocol, [&buffer] { return std::format("Dropping a {}-byte reply; the bus has already moved on to another message", buffer.size()); });
+			return;
+		}
+
 		m_WriteQueue.push_back(std::move(buffer));
 
 		if (!m_IsDispatching)
@@ -319,7 +334,7 @@ namespace AqualinkAutomate::Protocol
 
 	void ProtocolTask::HandleParsedMessage(const ProtocolMessagePtr& message,
 										   std::chrono::steady_clock::time_point msg_processing_start,
-										   const Types::ProfilerTypePtr& profiler)
+										   const Types::ProfilerTypePtr& profiler) const
 	{
 		if (m_StatisticsHub) { ++m_StatisticsHub->Serial.MessagesReceived; }
 
@@ -365,7 +380,7 @@ namespace AqualinkAutomate::Protocol
 
 	bool ProtocolTask::HandleGenerationError(const ProtocolErrorCode& error,
 											 const ReadOps_SerialBufferType& circular_buffer,
-											 std::size_t size_before)
+											 std::size_t size_before) const
 	{
 		ProtocolHandler_ReadOp_ErrorHandler(error, m_StatisticsHub);
 
@@ -431,7 +446,9 @@ namespace AqualinkAutomate::Protocol
 			if (message)
 			{
 				++messages_parsed;
+				m_IsReplyTooLate = ContainsFrameStart(circular_buffer);
 				HandleParsedMessage(*message, msg_processing_start, profiler);
+				m_IsReplyTooLate = false;
 			}
 			else if (HandleGenerationError(message.error(), circular_buffer, size_before))
 			{

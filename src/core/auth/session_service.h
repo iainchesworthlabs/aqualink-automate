@@ -7,7 +7,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <unordered_set>
 
 #include <boost/asio/any_io_executor.hpp>
@@ -20,6 +19,7 @@
 #include "auth/session_store.h"
 #include "auth/user_store.h"
 #include "utility/offload_pool.h"
+#include "utility/transparent_string_hash.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -167,7 +167,7 @@ namespace AqualinkAutomate::Auth
 			std::chrono::system_clock::time_point LockedUntil{};
 		};
 
-		std::unordered_map<std::string, FailureEntry> m_Failures;
+		Utility::StringMap<FailureEntry> m_Failures;
 	};
 
 }

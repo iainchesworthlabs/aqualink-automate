@@ -1,3 +1,4 @@
+#include <array>
 #include <chrono>
 #include <format>
 #include <fstream>
@@ -74,8 +75,8 @@ namespace AqualinkAutomate::Auth
 
 		std::string DeriveKid(const std::vector<std::uint8_t>& secret)
 		{
-			std::uint8_t digest[SHA256_DIGEST_LENGTH];
-			SHA256(secret.data(), secret.size(), digest);
+			std::array<std::uint8_t, SHA256_DIGEST_LENGTH> digest;
+			SHA256(secret.data(), secret.size(), digest.data());
 
 			return ToHex(digest).substr(0, KID_HEX_CHARS);
 		}

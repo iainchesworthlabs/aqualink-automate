@@ -34,7 +34,7 @@ using namespace AqualinkAutomate::Logging;
 namespace AqualinkAutomate::Devices
 {
 
-	void OneTouchScraper::PageProcessor_System(const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_System(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_System", std::source_location::current());
 
@@ -78,7 +78,7 @@ namespace AqualinkAutomate::Devices
 			}
 
 			auto area_lower = area.value();
-			std::transform(area_lower.begin(), area_lower.end(), area_lower.begin(), [](unsigned char c){ return std::tolower(c); });
+			std::ranges::transform(area_lower, area_lower.begin(), [](unsigned char c){ return std::tolower(c); });
 
 			if (area_lower.contains("air"))
 			{
@@ -95,7 +95,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void OneTouchScraper::PageProcessor_Service([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_Service([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_Service", std::source_location::current());
 
@@ -119,7 +119,7 @@ namespace AqualinkAutomate::Devices
 		m_DataHub->Mode = Kernel::EquipmentMode::Service;
 	}
 
-	void OneTouchScraper::PageProcessor_TimeOut(const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_TimeOut(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_TimeOut", std::source_location::current());
 
@@ -144,7 +144,7 @@ namespace AqualinkAutomate::Devices
 		m_DataHub->TimeoutRemaining = Utility::TimeoutDurationStringConverter(Utility::TrimWhitespace(page[10].Text));
 	}
 
-	void OneTouchScraper::PageProcessor_OneTouch([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_OneTouch([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_OneTouch", std::source_location::current());
 
@@ -240,7 +240,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	bool OneTouchScraper::ReconcileExistingEquipmentAux(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device)
+	bool OneTouchScraper::ReconcileExistingEquipmentAux(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const
 	{
 		// Only aux devices carrying the deterministic stable id can be reconciled by id; a
 		// device without it is always treated as new (added by the caller).
@@ -383,21 +383,21 @@ namespace AqualinkAutomate::Devices
 		TurnOffUnlistedEquipment(page);
 	}
 
-	void OneTouchScraper::PageProcessor_SelectSpeed([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_SelectSpeed([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_SelectSpeed", std::source_location::current());
 
 		LogDebug(Channel::Devices, [this]() { return std::format("OneTouch ({}): OneTouch device is processing a PageProcessor_SelectSpeed page.", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_MenuHelp([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_MenuHelp([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_MenuHelp", std::source_location::current());
 
 		LogDebug(Channel::Devices, [this]() { return std::format("OneTouch ({}): OneTouch device is processing a PageProcessor_MenuHelp page.", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_SetTemperature(const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_SetTemperature(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_SetTemperature", std::source_location::current());
 
@@ -453,7 +453,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void OneTouchScraper::PageProcessor_SpaSwitch(const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_SpaSwitch(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_SpaSwitch", std::source_location::current());
 
@@ -483,21 +483,21 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void OneTouchScraper::PageProcessor_SetTime([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_SetTime([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_SetTime", std::source_location::current());
 
 		LogDebug(Channel::Devices, [this]() { return std::format("OneTouch ({}): OneTouch device is processing a PageProcessor_SetTime page.", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_SystemSetup([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_SystemSetup([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_SystemSetup", std::source_location::current());
 
 		LogDebug(Channel::Devices, [this]() { return std::format("OneTouch ({}): OneTouch device is processing a PageProcessor_SystemSetup page.", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_FreezeProtect(const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_FreezeProtect(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_FreezeProtect", std::source_location::current());
 
@@ -524,14 +524,14 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void OneTouchScraper::PageProcessor_Boost([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_Boost([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_Boost", std::source_location::current());
 
 		LogDebug(Channel::Devices, [this]() { return std::format("OneTouch ({}): OneTouch device is processing a PageProcessor_Boost page.", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_SetAquapure(const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_SetAquapure(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_SetAquapure", std::source_location::current());
 
@@ -650,7 +650,7 @@ namespace AqualinkAutomate::Devices
 		DecodePanelConfiguration(page);
 	}
 
-	void OneTouchScraper::DecodePanelConfiguration(const Utility::ScreenDataPage& page)
+	void OneTouchScraper::DecodePanelConfiguration(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::DecodePanelConfiguration", std::source_location::current());
 
@@ -705,7 +705,7 @@ namespace AqualinkAutomate::Devices
 		LogInfo(Channel::Devices, [&model_number, &panel_type, &fw_revision]() { return std::format("Aqualink Power Center - Model: {}, Type: {}, Rev: {}", model_number, panel_type, fw_revision); });
 	}
 
-	void OneTouchScraper::PageProcessor_DiagnosticsSensors([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_DiagnosticsSensors([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_DiagnosticsSensors", std::source_location::current());
 
@@ -727,7 +727,7 @@ namespace AqualinkAutomate::Devices
 		*/
 	}
 
-	void OneTouchScraper::PageProcessor_DiagnosticsRemotes([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_DiagnosticsRemotes([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_DiagnosticsRemotes", std::source_location::current());
 
@@ -749,7 +749,7 @@ namespace AqualinkAutomate::Devices
 		*/
 	}
 
-	void OneTouchScraper::PageProcessor_DiagnosticsErrors([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_DiagnosticsErrors([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_DiagnosticsErrors", std::source_location::current());
 
@@ -771,7 +771,7 @@ namespace AqualinkAutomate::Devices
 		*/
 	}
 
-	void OneTouchScraper::PageProcessor_LabelAuxList([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_LabelAuxList([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_LabelAuxList", std::source_location::current());
 
@@ -793,7 +793,7 @@ namespace AqualinkAutomate::Devices
 		*/
 	}
 
-	void OneTouchScraper::PageProcessor_LabelAux(const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_LabelAux(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_LabelAux", std::source_location::current());
 
@@ -901,17 +901,17 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void OneTouchScraper::PageProcessor_MoreOneTouch([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_MoreOneTouch([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_MoreOneTouch invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_SetPoolHeat([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_SetPoolHeat([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_SetPoolHeat invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_SetSpaHeat([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_SetSpaHeat([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_SetSpaHeat invoked", DeviceId()); });
 	}
@@ -1015,52 +1015,52 @@ namespace AqualinkAutomate::Devices
 		m_ControllerScheduleStore->UpdateTarget(target, on_screen, static_cast<std::size_t>(std::max(count, 0)), std::move(known));
 	}
 
-	void OneTouchScraper::PageProcessor_DisplayLight([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_DisplayLight([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_DisplayLight invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_Lockouts([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_Lockouts([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_Lockouts invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_PasswordSettings([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_PasswordSettings([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_PasswordSettings invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_ProgramGroup([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_ProgramGroup([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_ProgramGroup invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_GeneralLabels([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_GeneralLabels([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_GeneralLabels invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_LightLabels([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_LightLabels([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_LightLabels invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_WaterfallLabels([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_WaterfallLabels([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_WaterfallLabels invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_CustomLabel([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_CustomLabel([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_CustomLabel invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_EnterPassword([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_EnterPassword([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_EnterPassword invoked", DeviceId()); });
 	}
 
-	void OneTouchScraper::PageProcessor_HelpKeys([[maybe_unused]] const Utility::ScreenDataPage& page)
+	void OneTouchScraper::PageProcessor_HelpKeys([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): PageProcessor_HelpKeys invoked", DeviceId()); });
 	}

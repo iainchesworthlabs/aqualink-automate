@@ -58,48 +58,48 @@ namespace AqualinkAutomate::Devices
 
 		// Page processors (screen -> DataHub). One per navigable page; several are log-only stubs
 		// kept so the page stays registered and therefore detectable/navigable.
-		void PageProcessor_System(const Utility::ScreenDataPage& page);
-		void PageProcessor_Service(const Utility::ScreenDataPage& page);
-		void PageProcessor_TimeOut(const Utility::ScreenDataPage& page);
-		void PageProcessor_OneTouch(const Utility::ScreenDataPage& page);
+		void PageProcessor_System(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_Service(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_TimeOut(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_OneTouch(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_EquipmentOnOff(const Utility::ScreenDataPage& page);
 		void PageProcessor_EquipmentStatus(const Utility::ScreenDataPage& page);
-		void PageProcessor_SelectSpeed(const Utility::ScreenDataPage& page);
-		void PageProcessor_MenuHelp(const Utility::ScreenDataPage& page);
-		void PageProcessor_HelpSubmenu(const Utility::ScreenDataPage& page);
-		void PageProcessor_SetTemperature(const Utility::ScreenDataPage& page);
-		void PageProcessor_SetTime(const Utility::ScreenDataPage& page);
-		void PageProcessor_SystemSetup(const Utility::ScreenDataPage& page);
-		void PageProcessor_FreezeProtect(const Utility::ScreenDataPage& page);
-		void PageProcessor_Boost(const Utility::ScreenDataPage& page);
-		void PageProcessor_SetAquapure(const Utility::ScreenDataPage& page);
+		void PageProcessor_SelectSpeed(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_MenuHelp(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_HelpSubmenu(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SetTemperature(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SetTime(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SystemSetup(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_FreezeProtect(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_Boost(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SetAquapure(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_Version(const Utility::ScreenDataPage& page);
-		void PageProcessor_DiagnosticsSensors(const Utility::ScreenDataPage& page);
-		void PageProcessor_DiagnosticsRemotes(const Utility::ScreenDataPage& page);
-		void PageProcessor_DiagnosticsErrors(const Utility::ScreenDataPage& page);
-		void PageProcessor_LabelAuxList(const Utility::ScreenDataPage& page);
-		void PageProcessor_LabelAux(const Utility::ScreenDataPage& page);
-		void PageProcessor_MoreOneTouch(const Utility::ScreenDataPage& page);
-		void PageProcessor_SetPoolHeat(const Utility::ScreenDataPage& page);
-		void PageProcessor_SetSpaHeat(const Utility::ScreenDataPage& page);
+		void PageProcessor_DiagnosticsSensors(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_DiagnosticsRemotes(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_DiagnosticsErrors(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_LabelAuxList(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_LabelAux(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_MoreOneTouch(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SetPoolHeat(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SetSpaHeat(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_Program(const Utility::ScreenDataPage& page);
-		void PageProcessor_DisplayLight(const Utility::ScreenDataPage& page);
-		void PageProcessor_Lockouts(const Utility::ScreenDataPage& page);
-		void PageProcessor_PasswordSettings(const Utility::ScreenDataPage& page);
-		void PageProcessor_ProgramGroup(const Utility::ScreenDataPage& page);
-		void PageProcessor_GeneralLabels(const Utility::ScreenDataPage& page);
-		void PageProcessor_LightLabels(const Utility::ScreenDataPage& page);
-		void PageProcessor_WaterfallLabels(const Utility::ScreenDataPage& page);
-		void PageProcessor_CustomLabel(const Utility::ScreenDataPage& page);
-		void PageProcessor_EnterPassword(const Utility::ScreenDataPage& page);
-		void PageProcessor_HelpKeys(const Utility::ScreenDataPage& page);
-		void PageProcessor_SpaSwitch(const Utility::ScreenDataPage& page);
+		void PageProcessor_DisplayLight(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_Lockouts(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_PasswordSettings(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_ProgramGroup(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_GeneralLabels(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_LightLabels(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_WaterfallLabels(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_CustomLabel(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_EnterPassword(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_HelpKeys(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SpaSwitch(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_StartUp(const Utility::ScreenDataPage& page);
 
 		static constexpr uint32_t HINT_COUNT{ 2 };
 		using HintArrayType = std::array<unsigned char, HINT_COUNT>;
 
-		bool StatusProcessor_ShouldSkipLineProcessing(const HintArrayType& hint_array, const std::string_view line_to_process) const;
+		bool StatusProcessor_ShouldSkipLineProcessing(const HintArrayType& hint_array, const std::string_view line_to_process);
 		void StatusProcessor_FilterPump(const Utility::ScreenDataPage& page, const uint8_t line_id);
 		void StatusProcessor_PoolHeat(const Utility::ScreenDataPage& page, const uint8_t line_id);
 		void StatusProcessor_SpaHeat(const Utility::ScreenDataPage& page, const uint8_t line_id);
@@ -117,7 +117,7 @@ namespace AqualinkAutomate::Devices
 		// Shared decode for the two pages carrying the panel identity + pool configuration (the
 		// cold-start splash and the REV page); builds the bodies of water via
 		// DataHub::ApplyPoolConfiguration so both call sites stay consistent.
-		void DecodePanelConfiguration(const Utility::ScreenDataPage& page);
+		void DecodePanelConfiguration(const Utility::ScreenDataPage& page) const;
 
 		// Fold a just-completed Program detail page into m_ControllerSchedules and republish the
 		// snapshot. The page also says how many programs the equipment has, so entries beyond that
@@ -134,7 +134,7 @@ namespace AqualinkAutomate::Devices
 		// that id already exists in the graph, reconcile onto the existing device in place
 		// (grant identity, copy status, prune legacy placeholders) and return true so the caller
 		// skips adding a duplicate. Returns false when there is no existing device to reconcile.
-		bool ReconcileExistingEquipmentAux(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device);
+		bool ReconcileExistingEquipmentAux(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const;
 
 		// Update a pump or heater that is already in the device graph from its row on the
 		// Equipment ON/OFF page. Returns false when it is not in the graph yet.

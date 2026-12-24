@@ -78,8 +78,8 @@ namespace AqualinkAutomate::Devices::IAQ
 			}
 
 			const auto ascii_tolower = [](char c) -> char { return ((c >= 'A') && (c <= 'Z')) ? static_cast<char>(c - 'A' + 'a') : c; };
-			const auto it = std::search(name.begin(), name.end(), needle.begin(), needle.end(),
-				[&ascii_tolower](char lhs, char rhs) { return ascii_tolower(lhs) == ascii_tolower(rhs); });
+			const auto it = std::ranges::search(name, needle,
+				[&ascii_tolower](char lhs, char rhs) { return ascii_tolower(lhs) == ascii_tolower(rhs); }).begin();
 
 			return it != name.end();
 		}
@@ -402,29 +402,30 @@ namespace AqualinkAutomate::Devices::IAQ
 
 		const Goal goal = m_Pending.value();
 
+		using enum Phase;
 		switch (m_Phase)
 		{
-		case Phase::Navigate:
+		case Navigate:
 			StepNavigate(page, sink, device_id);
 			break;
 
-		case Phase::SelectField:
+		case SelectField:
 			StepSelectField(page, sink, goal, device_id);
 			break;
 
-		case Phase::Submit:
+		case Submit:
 			StepSubmit(page, sink, goal);
 			break;
 
-		case Phase::ReturnHome:
+		case ReturnHome:
 			StepReturnHome(page, sink, goal, device_id);
 			break;
 
-		case Phase::Done:
+		case Done:
 			FinishGoal(sink, /*ok=*/true, goal, device_id);
 			break;
 
-		case Phase::Failed:
+		case Failed:
 		default:
 			FinishGoal(sink, /*ok=*/false, goal, device_id);
 			break;

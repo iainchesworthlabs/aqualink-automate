@@ -43,7 +43,7 @@ namespace AqualinkAutomate::HTTP
 		}
 
 	private:
-		HTTP::Response HandlePut(const HTTP::Request& req);
+		HTTP::Response HandlePut(const HTTP::Request& req) const;
 
 	private:
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };

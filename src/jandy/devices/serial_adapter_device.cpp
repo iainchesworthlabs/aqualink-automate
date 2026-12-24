@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <format>
 #include <functional>
+#include <utility>
 
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
@@ -25,7 +27,7 @@ namespace AqualinkAutomate::Devices
 		JandyController(device_id, hub_locator),
 		Capabilities::Restartable(SERIALADAPTER_TIMEOUT_DURATION),
 		Capabilities::Emulated(is_emulated),
-		m_ProfilingDomain(std::move(Factory::ProfilingUnitFactory::Instance().CreateDomain("SerialAdapterDevice")))
+		m_ProfilingDomain(Factory::ProfilingUnitFactory::Instance().CreateDomain("SerialAdapterDevice"))
 	{
 		m_ProfilingDomain->Start();
 
@@ -48,7 +50,7 @@ namespace AqualinkAutomate::Devices
 
 		// Move UNITS to the start of the STC section so temperature unit configuration is
 		// known before any temperature/setpoint values are decoded in the first poll cycle.
-		auto stc_begin = std::find_if(m_StatusTypesCollection.begin(), m_StatusTypesCollection.end(),
+		auto stc_begin = std::ranges::find_if(m_StatusTypesCollection,
 			[](const auto& v) { return std::holds_alternative<SerialAdapter_SystemTemperatureCommands>(v); });
 		if (auto units_it = std::find_if(stc_begin, m_StatusTypesCollection.end(),
 			[](const auto& v)
@@ -62,15 +64,15 @@ namespace AqualinkAutomate::Devices
 
 		m_StatusTypesCollectionIter = m_StatusTypesCollection.cbegin();
 
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Probe>(std::bind(&SerialAdapterDevice::Slot_SerialAdapter_Probe, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<SerialAdapterMessage_DevReady>(std::bind(&SerialAdapterDevice::Slot_SerialAdapter_DevReady, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<SerialAdapterMessage_DevStatus>(std::bind(&SerialAdapterDevice::Slot_SerialAdapter_DevStatus, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Status>(std::bind(&SerialAdapterDevice::Slot_SerialAdapter_Status, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Unknown>(std::bind(&SerialAdapterDevice::Slot_SerialAdapter_Unknown, this, std::placeholders::_1), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Probe>(std::bind_front(&SerialAdapterDevice::Slot_SerialAdapter_Probe, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<SerialAdapterMessage_DevReady>(std::bind_front(&SerialAdapterDevice::Slot_SerialAdapter_DevReady, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<SerialAdapterMessage_DevStatus>(std::bind_front(&SerialAdapterDevice::Slot_SerialAdapter_DevStatus, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Status>(std::bind_front(&SerialAdapterDevice::Slot_SerialAdapter_Status, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Unknown>(std::bind_front(&SerialAdapterDevice::Slot_SerialAdapter_Unknown, this), (*device_id)());
 
 		if (!IsEmulated())
 		{
-			m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Ack>(std::bind(&SerialAdapterDevice::Slot_SerialAdapter_Ack, this, std::placeholders::_1), (*device_id)());
+			m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Ack>(std::bind_front(&SerialAdapterDevice::Slot_SerialAdapter_Ack, this), (*device_id)());
 		}
 
 		Status(Devices::DeviceStatus_Initializing{});
@@ -127,13 +129,13 @@ namespace AqualinkAutomate::Devices
 						{
 							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} ({:02x})", magic_enum::enum_name(sa_ccc), magic_enum::enum_integer(sa_ccc)));
 							ack_type = magic_enum::enum_integer(sa_ccc);
-							ack_data_value = static_cast<uint8_t>(Messages::SerialAdapter_CommandTypes::Query);
+							ack_data_value = std::to_underlying(Messages::SerialAdapter_CommandTypes::Query);
 						},
 						[&ack_type, &ack_data_value](SerialAdapter_SystemConfigurationStatuses sa_scs)
 						{
 							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_scs), magic_enum::enum_integer(sa_scs)));
 							ack_type = magic_enum::enum_integer(sa_scs);
-							ack_data_value = static_cast<uint8_t>(Messages::SerialAdapter_CommandTypes::Query);
+							ack_data_value = std::to_underlying(Messages::SerialAdapter_CommandTypes::Query);
 						},
 						[&ack_type, &ack_data_value](SerialAdapter_SystemPumpCommands sa_spc)
 						{
@@ -147,7 +149,7 @@ namespace AqualinkAutomate::Devices
 						{
 							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_stc), magic_enum::enum_integer(sa_stc)));
 							ack_type = magic_enum::enum_integer(sa_stc);
-							ack_data_value = static_cast<uint8_t>(Messages::SerialAdapter_CommandTypes::Query);
+							ack_data_value = std::to_underlying(Messages::SerialAdapter_CommandTypes::Query);
 						},
 						[&ack_type, &ack_data_value](Auxillaries::JandyAuxillaryIds sa_jai)
 						{
@@ -524,9 +526,10 @@ namespace AqualinkAutomate::Devices
 		const bool known_single_body = (nullptr != m_DataHub) &&
 			(Kernel::PoolConfigurations::SingleBody == m_DataHub->PoolConfiguration);
 
+		using enum Kernel::CirculationModes;
 		switch (mode)
 		{
-		case Kernel::CirculationModes::Spa:
+		case Spa:
 			if (known_single_body)
 			{
 				LogWarning(Channel::Devices, "SerialAdapterDevice: Spa circulation is not available on a single-body (pool-only/spa-only) system");
@@ -536,7 +539,7 @@ namespace AqualinkAutomate::Devices
 			QueuePumpCommand(SerialAdapter_SystemPumpCommands::SPA, SerialAdapter_CommandTypes::SetOn);
 			return Capabilities::ActuationResult::Accepted;
 
-		case Kernel::CirculationModes::Pool:
+		case Pool:
 			LogInfo(Channel::Devices, "SerialAdapterDevice: Setting circulation mode to Pool");
 			QueuePumpCommand(SerialAdapter_SystemPumpCommands::SPA, SerialAdapter_CommandTypes::SetOff);
 			if (!known_single_body)
@@ -546,7 +549,7 @@ namespace AqualinkAutomate::Devices
 			}
 			return Capabilities::ActuationResult::Accepted;
 
-		case Kernel::CirculationModes::Spillover:
+		case Spillover:
 			if (known_single_body)
 			{
 				LogWarning(Channel::Devices, "SerialAdapterDevice: Spillover is not available on a single-body (pool-only/spa-only) system");
@@ -556,8 +559,8 @@ namespace AqualinkAutomate::Devices
 			QueuePumpCommand(SerialAdapter_SystemPumpCommands::SPILLOVER, SerialAdapter_CommandTypes::SetOn);
 			return Capabilities::ActuationResult::Accepted;
 
-		case Kernel::CirculationModes::SpaFill:
-		case Kernel::CirculationModes::SpaDrain:
+		case SpaFill:
+		case SpaDrain:
 			// Spa Fill / Spa Drain are valve-sequencing / service operations: the Jandy RS
 			// protocol has no single command for them (the RS Serial Adapter exposes only the
 			// SPA and SPILLOVER pump commands), so they cannot be driven remotely. Report
@@ -581,15 +584,16 @@ namespace AqualinkAutomate::Devices
 
 		// Map the heater's body of water to its RSSA heater command. Shared == the solar heater.
 		SerialAdapter_SystemTemperatureCommands heater_cmd{};
+		using enum Kernel::BodyOfWaterIds;
 		switch (heater_body)
 		{
-		case Kernel::BodyOfWaterIds::Pool:
+		case Pool:
 			heater_cmd = SerialAdapter_SystemTemperatureCommands::POOLHT;
 			break;
-		case Kernel::BodyOfWaterIds::Spa:
+		case Spa:
 			heater_cmd = SerialAdapter_SystemTemperatureCommands::SPAHT;
 			break;
-		case Kernel::BodyOfWaterIds::Shared:
+		case Shared:
 			heater_cmd = SerialAdapter_SystemTemperatureCommands::SOLHT;
 			break;
 		default:
@@ -657,7 +661,7 @@ namespace AqualinkAutomate::Devices
 		// data = devID}). The legacy order is not recognised by the master as a set command.
 		// This {state, devID} order is AqualinkD-derived; it is being confirmed on a live bus
 		// (2026-06-17) -- if that test refutes it, revert ActuateDevice to the other order.
-		const uint8_t state{ static_cast<uint8_t>(turn_on ? Messages::SerialAdapter_CommandTypes::SetOn : Messages::SerialAdapter_CommandTypes::SetOff) };
+		const uint8_t state{ std::to_underlying(turn_on ? Messages::SerialAdapter_CommandTypes::SetOn : Messages::SerialAdapter_CommandTypes::SetOff) };
 		const uint8_t dev_id{ static_cast<uint8_t>(magic_enum::enum_integer(aux_id) + Messages::SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET) };
 
 		LogNotify(Channel::Devices, std::format("SerialAdapterDevice: [CAPTURE-GATED] Queuing aux toggle write ({}, {}) -> setDev state=0x{:02x} devID=0x{:02x}", magic_enum::enum_name(aux_id), turn_on ? "ON" : "OFF", state, dev_id));
@@ -672,7 +676,7 @@ namespace AqualinkAutomate::Devices
 		// (SetOn 0x81 / SetOff 0x80) first, heater device code second -- exactly like the validated
 		// aux/pump toggle order (AqualinkD serialadapter.c rssadapter_device_state). The earlier
 		// {devID, state} order was not recognised by the master.
-		const uint8_t state{ static_cast<uint8_t>(enable ? Messages::SerialAdapter_CommandTypes::SetOn : Messages::SerialAdapter_CommandTypes::SetOff) };
+		const uint8_t state{ std::to_underlying(enable ? Messages::SerialAdapter_CommandTypes::SetOn : Messages::SerialAdapter_CommandTypes::SetOff) };
 
 		LogNotify(Channel::Devices, std::format("SerialAdapterDevice: Queuing heater write ({}, {}) -> state=0x{:02x} devID=0x{:02x}", magic_enum::enum_name(heater), enable ? "ON" : "OFF", state, magic_enum::enum_integer(heater)));
 

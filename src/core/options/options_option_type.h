@@ -44,7 +44,7 @@ namespace AqualinkAutomate::Options
 	public:
 		boost::shared_ptr<boost::program_options::option_description> operator()();
 
-		bool IsPresent(boost::program_options::variables_map& vm) const;
+		bool IsPresent(const boost::program_options::variables_map& vm) const;
 		bool IsPresentAndNotJustDefaulted(boost::program_options::variables_map& vm) const;
 
 		const std::string& LongName() const { return m_LongName; }
@@ -91,7 +91,7 @@ namespace AqualinkAutomate::Options
 		friend auto make_appoption(Args&&... args);
 	};
 
-	typedef boost::shared_ptr<AppOption> AppOptionPtr;
+	using AppOptionPtr = boost::shared_ptr<AppOption>;
 
 	template<typename...Args>
 	auto make_appoption(Args&&... args)

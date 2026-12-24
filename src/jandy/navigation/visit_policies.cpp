@@ -105,7 +105,7 @@ namespace AqualinkAutomate::Navigation
 
 	bool TargetedVisitPolicy::ShouldVisit(PageId page, const MenuPage& info) const
 	{
-		return m_TargetPages.count(page) > 0;
+		return m_TargetPages.contains(page);
 	}
 
 	void TargetedVisitPolicy::OnPageReached(PageId page, const Utility::ScreenDataPage& content)

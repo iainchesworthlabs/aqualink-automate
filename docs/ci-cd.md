@@ -29,7 +29,7 @@ This table has all the workflows and composite actions in `.github/`, and the re
 | `.github/workflows/ha-companion.yml` | Workflow | Examines the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity names in `entity-manifest.json`, and `check_config` in the official Home Assistant container. |
 | `.github/actions/setup-cpp-toolchain` | Composite action | Installs the compiler and the build tools for the platform. |
 | `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. |
-| `.github/actions/setup-msvc-env` | Composite action | Loads the MSVC environment on self-hosted Windows runners, and on all runners for the MSVC code analysis. It runs `vcvars64.bat` and writes the changes to `$GITHUB_ENV`. |
+| `.github/toolchain-versions.json` | Version pins | The major versions of GCC and LLVM, and the minimum MSVC toolset. See [setup-cpp-toolchain behavior](#setup-cpp-toolchain-behavior). |
 | `scripts/run-msvc-code-analysis.ps1` | Script (nightly `CodeScanning_MSVCCodeAnalysis` job) | Runs MSVC C++ Code Analysis (`cl.exe /analyze`) for each source file in `compile_commands.json` of the Release build. It then makes one SARIF file. See [MSVC code analysis driver](#msvc-code-analysis-driver). |
 | `scripts/check-vcpkg-cleanup.ps1` | Script (CI job *vcpkg Disk Hygiene*) | Fails if `VCPKG_INSTALL_OPTIONS` is not in the `core` preset, if a preset does not inherit `core`, or if a workflow uses the option as a `-D` argument. See [vcpkg disk hygiene](#vcpkg-disk-hygiene). |
 | `.github/actions/ensure-gcovr` | Composite action | Makes `gcovr` available on `PATH`, and installs it if necessary. Run it **before** the configure step of a coverage preset. With `ENABLE_COVERAGE`, `CodeCoverage.cmake` stops at *configure* time with `gcovr not found!` if there is no `gcovr`. |
@@ -125,8 +125,8 @@ The matrix has four rows. With `fail-fast: false`, a failure on one platform doe
 
 | Name | Compiler | Configure preset | Build preset | Test preset | Package preset |
 |------|----------|------------------|--------------|-------------|----------------|
-| Linux GCC | `gcc-15` | `config-linux-gcc` | `build-linux-gcc` | `test-linux-gcc` | `pack-linux-gcc` |
-| Linux GCC (arm64) | `gcc-15` | `config-linux-gcc-arm64` | `build-linux-gcc-arm64` | `test-linux-gcc-arm64` | `pack-linux-gcc-arm64` |
+| Linux GCC | `gcc` | `config-linux-gcc` | `build-linux-gcc` | `test-linux-gcc` | `pack-linux-gcc` |
+| Linux GCC (arm64) | `gcc` | `config-linux-gcc-arm64` | `build-linux-gcc-arm64` | `test-linux-gcc-arm64` | `pack-linux-gcc-arm64` |
 | Windows MSVC | `msvc` | `config-windows-msvc` | `build-windows-msvc` | `test-windows-msvc` | `pack-windows-msvc` |
 | macOS Clang | `llvm` | `config-macos-llvm` | `build-macos-llvm` | `test-macos-llvm` | `pack-macos-llvm` |
 
@@ -134,7 +134,7 @@ You can use the same presets locally (see [INSTALL.md](INSTALL.md)).
 
 The arm64 row builds on an aarch64 runner, without a cross-compiler or QEMU. The packages thus have the correct architecture (`arm64` or `aarch64`) for a Raspberry Pi and other arm64 machines. The two Linux rows can upload their installation (`installtree-linux-gcc` and `installtree-linux-gcc-arm64`), if `upload_installtree` is `true`. CI uploads only the x64 one, for `e2e-ui`. A release uploads the two, and `docker-publish` makes the image from them.
 
-`check-runners` selects the runner for the Linux x64 and Windows rows. The arm64 row uses `vars.RUNNER_LINUX_ARM`, or `ubuntu-24.04-arm` if there is no value. macOS always uses `macos-latest`. See [Self-hosted runners](#self-hosted-runners).
+`check-runners` selects the runner for the Linux x64 and Windows rows. The arm64 row uses `vars.RUNNER_LINUX_ARM`, or `ubuntu-26.04-arm` if there is no value. macOS always uses `macos-latest`. See [Self-hosted runners](#self-hosted-runners).
 
 ### Test scope
 
@@ -159,6 +159,8 @@ python3 scripts/perf/measure_app.py --exe build/config-linux-gcc/src/aqualink-au
 
 Only this row records times, because it has the same architecture as a Raspberry Pi. It runs on a GitHub-hosted machine if `RUNNER_LINUX_ARM` has no value. That machine is faster than a Pi. Use the values to compare builds, and not to calculate the speed on a Pi. These steps have `continue-on-error`, so they never cause the build to fail.
 
+GitHub supplies more than one type of arm64 machine, and CPU figures can differ by 1.7 times between them. Do not compare figures from two runs unless `environment.txt` shows the same CPU. Use the comparison below, which runs both builds on one machine. The application runs without transparent huge pages, because they make its allocated memory change in 2 MiB steps.
+
 ### Comparison with develop
 
 A push to `develop` saves its arm64 binaries and libraries as `perf-baseline-linux-arm64`, for 90 days. A pull request into `develop` downloads the newest one. `scripts/perf/compare_builds.py` then runs the old build and the new build one after the other on the same machine, five times. The result is a table in the job summary of the **Linux GCC (arm64)** job.
@@ -180,7 +182,7 @@ python3 scripts/perf/compare_builds.py --base /tmp/perf/old --head /tmp/perf/new
 
 If `do_package` is `true`, the job does these steps:
 
-1. **Make the packages.** On Linux, all the steps run **in a `gcc:15-bookworm` container** for each architecture. This container has glibc 2.36, the same as Debian Bookworm and Raspberry Pi OS. The packages thus operate on a Pi and on newer distributions. They include the libstdc++ and libgcc of gcc-15. On Windows and macOS, `cpack --preset=<package_preset>` runs on the host.
+1. **Make the packages.** On Linux, all the steps run **in a `gcc:15-bookworm` container** for each architecture. This container has glibc 2.36, the same as Debian Bookworm and Raspberry Pi OS. The packages thus operate on a Pi and on newer distributions. They include the libstdc++ and libgcc of GCC 15. The container does not use GCC 16, because no `gcc:16` image has glibc 2.36. On Windows and macOS, `cpack --preset=<package_preset>` runs on the host.
 2. **Do a smoke test of the package on a clean system.** On Linux, this installs the `.deb` in a new `debian:bookworm` container. On Windows, it extracts the ZIP, and on macOS the TGZ. In each case, `aqualink-automate --version` must be successful. The Linux test uses `debian:bookworm` to find a missing dependency, or a glibc or libstdc++ that is too new.
 3. **Upload the packages** as `packages-<configure_preset>` (for example `packages-config-linux-gcc`), with `retention-days: 30`.
 
@@ -604,10 +606,14 @@ measured approximately **1.09 GiB** of memory for each compiler process (10 `cc1
 Linux runner with 12 GB has **11.7 GiB available**, so only approximately 7% is free. The largest source files use more
 than that, and the runner then stops during the build (`runner shutdown` / `exit 143`).
 
-All the Linux builds thus have `CMAKE_BUILD_PARALLEL_LEVEL: 6`. This applies to `_build.yml` (also for the packages in the
-container), `fuzzing.yml`, and the coverage builds in `automated-codescanning.yml`. It applies **only to CI**. On your own
-machine, Ninja uses its default. On the other platforms, the variable is empty, and CMake then uses the default of the
-build tool.
+The runners do not all have the same memory. The overflow runners on AWS (`c5a.xlarge`) have 4 vCPUs and 8 GB, and a
+limit of 6 jobs is too high for them. The Docker check stopped on them two times, with the message `The self-hosted runner
+lost communication with the server` and no log.
+
+The Linux builds thus get their limit from `scripts/ci-build-jobs.sh`. It allows 1.7 GiB for each job, up to 6 jobs: 4 jobs
+with 8 GB, and 6 jobs with 12 GB or more. This applies to `_build.yml` (also for the packages in the container), `ci.yml`,
+`release.yml`, `fuzzing.yml`, and the coverage builds in `automated-codescanning.yml`. It applies **only to CI**. On your
+own machine, Ninja uses its default. On the other platforms, CI does not set a limit.
 
 For `CodeScanning_CodeQL`, the number depends on the runner:
 
@@ -649,7 +655,7 @@ Set these in **Settings > Variables > Actions**.
 |----------|--------|------------|
 | `RUNNER_LINUX_MODE` | `auto` (default), `self-hosted`, `github-hosted` | All the Linux jobs with `check-runners` |
 | `RUNNER_WINDOWS_MODE` | `auto` (default), `self-hosted`, `github-hosted` | All the Windows jobs with `check-runners` (`_build.yml`, MSVC code analysis) |
-| `RUNNER_LINUX_ARM` | JSON array of labels, for example `["self-hosted","linux","arm64"]` | Only the arm64 Linux row of `_build.yml`. The default is the GitHub-hosted `ubuntu-24.04-arm` (free for public repositories). |
+| `RUNNER_LINUX_ARM` | JSON array of labels, for example `["self-hosted","linux","arm64"]` | Only the arm64 Linux row of `_build.yml`. The default is the GitHub-hosted `ubuntu-26.04-arm` (free for public repositories). |
 
 The two `_MODE` variables also apply to the `_big` outputs. If you set `github-hosted`, the CodeQL `c-cpp` job also uses a
 GitHub-hosted runner, where it stopped during the build in the past.
@@ -666,7 +672,7 @@ read". With it, `check-runners` can see the runners of the organisation in
 [iainchesworthlabs/ci-runners](https://github.com/iainchesworthlabs/ci-runners). Without it, the job sees only the runners
 of this repository.
 
-A job on a self-hosted runner has more steps than on a GitHub-hosted one. It cleans the workspace, uses the vcpkg cache in `~/.cache/vcpkg`, and (on Windows) loads the MSVC environment with `./.github/actions/setup-msvc-env`.
+A job on a self-hosted runner has more steps than on a GitHub-hosted one. It cleans the workspace, uses the vcpkg cache in `~/.cache/vcpkg`, and (on Windows) loads the MSVC environment with `setup-msvc-env` from `icl-common-infra`.
 
 ### Provisioning
 
@@ -700,8 +706,10 @@ The Docker builds use ccache, so a second attempt is faster. The self-hosted ima
 
 The action installs only the tools that each platform needs:
 
-- **Linux:** the compiler (`gcc-15` in CI), CMake, and Ninja, with `aminya/setup-cpp`.
+- **Linux:** CMake and Ninja with `aminya/setup-cpp`, and GCC with `setup-gcc` from `icl-common-infra`. If the input is `llvm`, `setup-llvm` also installs Clang.
 - **Windows:** CMake and Ninja. The runner image already includes MSVC.
 - **macOS:** `brew install llvm cmake ninja`. The action puts the `llvm` of Homebrew first on the `PATH`.
 
 This action does not run on self-hosted runners, because their image already includes the tools.
+
+`.github/toolchain-versions.json` sets the versions: GCC 16, Clang 23, and a minimum MSVC toolset of 14.51. The `setup-msvc-env` action fails if the toolset is older. The Dockerfile has its own `GCC_VERSION`. Keep the two the same.

@@ -112,7 +112,8 @@ namespace AqualinkAutomate::HTTP
 
 	HTTP::Response WebRoute_Equipment_Buttons::ButtonCollection_GetHandler(const HTTP::Request& req)
 	{
-		nlohmann::json buttons, all_buttons;
+		nlohmann::json buttons;
+		nlohmann::json all_buttons;
 
 		// User-friendly display names keyed by canonical label (empty if none).
 		const nlohmann::json label_overrides = m_PreferencesHub ? m_PreferencesHub->LabelOverrides : nlohmann::json::object();
@@ -138,7 +139,7 @@ namespace AqualinkAutomate::HTTP
         return resp;
 	}
 
-	HTTP::Response WebRoute_Equipment_Buttons::ButtonCollection_PostHandler(const HTTP::Request& req)
+	HTTP::Response WebRoute_Equipment_Buttons::ButtonCollection_PostHandler(const HTTP::Request& req) const
     {
         HTTP::Response resp{HTTP::Status::ok, req.version()};
 

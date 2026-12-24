@@ -33,8 +33,6 @@ namespace AqualinkAutomate::Kernel
 		bool operator==(const boost::uuids::uuid id) const;
 		bool operator==(const std::string& id) const;
 
-		bool operator!=(const AuxillaryDevice& other) const;
-
 		Traits AuxillaryTraits{};
 
 	public:

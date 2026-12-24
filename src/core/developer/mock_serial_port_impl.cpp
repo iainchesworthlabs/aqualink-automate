@@ -197,7 +197,7 @@ namespace AqualinkAutomate::Developer
 		}
 		else if (!m_MockData)
 		{
-			if (auto result = HandleFileRead(buffer); result)
+			if (auto result = HandleFileRead(buffer); result.has_value())
 			{
 				bytes_transferred = *result;
 			}
@@ -208,7 +208,7 @@ namespace AqualinkAutomate::Developer
 		}
 		else
 		{
-			if (auto result = HandleMockRead(buffer); result)
+			if (auto result = HandleMockRead(buffer); result.has_value())
 			{
 				bytes_transferred = *result;
 			}
@@ -245,7 +245,7 @@ namespace AqualinkAutomate::Developer
 		}
 		else if (!m_MockData)
 		{
-			if (auto result = HandleFileWrite(buffer); result)
+			if (auto result = HandleFileWrite(buffer); result.has_value())
 			{
 				bytes_transferred = *result;
 			}
@@ -256,7 +256,7 @@ namespace AqualinkAutomate::Developer
 		}
 		else
 		{
-			if (auto result = HandleMockWrite(buffer); result)
+			if (auto result = HandleMockWrite(buffer); result.has_value())
 			{
 				bytes_transferred = *result;
 			}

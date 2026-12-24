@@ -9,7 +9,7 @@ namespace AqualinkAutomate::Utility::ScreenDataPageGraphImpl
         m_Graph(graph),
         m_CurrentStep(Vertex{ start_id }, Edge{})
     {
-        if (m_Graph.m_VertexMap.end() != m_Graph.m_VertexMap.find(start_id))
+        if (m_Graph.m_VertexMap.contains(start_id))
         {
             // The provided start_id exists so map the vertex into the value_type.
             const auto& vertex_desc = m_Graph.m_VertexMap.at(start_id);
@@ -38,7 +38,7 @@ namespace AqualinkAutomate::Utility::ScreenDataPageGraphImpl
             auto target_vertex = boost::target(edge, m_Graph.m_Graph);
             auto target_id = m_Graph.m_Graph[target_vertex].id;
 
-            if (m_Visited.find(target_id) == m_Visited.end())
+            if (!m_Visited.contains(target_id))
             {
                 Edge edge_data = boost::get(boost::edge_bundle, m_Graph.m_Graph, edge);
                 m_Visited.insert(target_id);
@@ -75,11 +75,6 @@ namespace AqualinkAutomate::Utility::ScreenDataPageGraphImpl
     bool ForwardIterator::operator==(const ForwardIterator& other) const
     {
         return std::get<Vertex>(m_CurrentStep).id == std::get<Vertex>(other.m_CurrentStep).id;
-    }
-
-    bool ForwardIterator::operator!=(const ForwardIterator& other) const
-    {
-        return !(*this == other);
     }
 
     ForwardIterator ForwardIterator::begin(ScreenDataPageGraph& graph, VertexId start_id)

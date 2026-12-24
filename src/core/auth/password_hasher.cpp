@@ -1,3 +1,4 @@
+#include <array>
 #include <stdexcept>
 
 #include <sodium.h>
@@ -36,14 +37,14 @@ namespace AqualinkAutomate::Auth
 		const auto ops = (0 != params.OpsLimit) ? params.OpsLimit : crypto_pwhash_OPSLIMIT_INTERACTIVE;
 		const auto mem = (0 != params.MemLimit) ? params.MemLimit : crypto_pwhash_MEMLIMIT_INTERACTIVE;
 
-		char encoded[crypto_pwhash_STRBYTES];
+		std::array<char, crypto_pwhash_STRBYTES> encoded;
 
-		if (0 != crypto_pwhash_str(encoded, password.data(), password.size(), ops, mem))
+		if (0 != crypto_pwhash_str(encoded.data(), password.data(), password.size(), ops, mem))
 		{
 			throw Exceptions::Auth_StoreError("argon2id password hashing failed (out of memory?)");
 		}
 
-		return std::string{ encoded };
+		return std::string{ encoded.data() };
 	}
 
 	bool PasswordHasher::Verify(std::string_view password, std::string_view stored_hash)

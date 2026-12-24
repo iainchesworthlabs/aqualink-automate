@@ -28,7 +28,7 @@ namespace AqualinkAutomate::Generators
 		loc.HasSecondPacketStart = false;
 
 		// Single pass: find p1_start, p1_end, and p2_start
-		loc.p1_start = std::search(serial_data.begin(), serial_data.end(), PACKET_START_SEQUENCE.begin(), PACKET_START_SEQUENCE.end());
+		loc.p1_start = std::ranges::search(serial_data, PACKET_START_SEQUENCE).begin();
 
 		if (serial_data.end() == loc.p1_start)
 		{

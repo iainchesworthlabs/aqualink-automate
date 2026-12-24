@@ -706,25 +706,29 @@ namespace AqualinkAutomate::HTTP
 
 		m_Acceptor.emplace(m_IoContext);
 
-		if (m_Acceptor->open(m_Endpoint.protocol(), ec); ec)
+		m_Acceptor->open(m_Endpoint.protocol(), ec);
+		if (ec)
 		{
 			LogWarning(Channel::Web, [&ec] { return std::format("Failed to open HTTP acceptor: {}", ec.message()); });
 			return false;
 		}
 
-		if (m_Acceptor->set_option(boost::asio::socket_base::reuse_address(true), ec); ec)
+		m_Acceptor->set_option(boost::asio::socket_base::reuse_address(true), ec);
+		if (ec)
 		{
 			LogWarning(Channel::Web, [&ec] { return std::format("Failed to set reuse_address: {}", ec.message()); });
 			return false;
 		}
 
-		if (m_Acceptor->bind(m_Endpoint, ec); ec)
+		m_Acceptor->bind(m_Endpoint, ec);
+		if (ec)
 		{
 			LogWarning(Channel::Web, [&ec] { return std::format("Failed to bind to endpoint: {}", ec.message()); });
 			return false;
 		}
 
-		if (m_Acceptor->listen(boost::asio::socket_base::max_listen_connections, ec); ec)
+		m_Acceptor->listen(boost::asio::socket_base::max_listen_connections, ec);
+		if (ec)
 		{
 			LogWarning(Channel::Web, [&ec] { return std::format("Failed to listen: {}", ec.message()); });
 			return false;
@@ -843,7 +847,7 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpServer::CheckCredentials()
 	{
-		for (auto& session : m_Sessions)
+		for (const auto& session : m_Sessions)
 		{
 			session->CheckCredential();
 		}
@@ -860,7 +864,7 @@ namespace AqualinkAutomate::HTTP
 			m_Acceptor->close(ec);
 		}
 
-		for (auto& session : m_Sessions)
+		for (const auto& session : m_Sessions)
 		{
 			if (session) session->Close();
 		}

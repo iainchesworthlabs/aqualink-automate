@@ -20,7 +20,7 @@ namespace AqualinkAutomate
 template<>
 struct std::formatter<boost::urls::segments_encoded_view>
 {
-	constexpr auto parse(format_parse_context& ctx)
+	constexpr auto parse(format_parse_context& ctx) const
 	{
 		return ctx.begin();
 	}

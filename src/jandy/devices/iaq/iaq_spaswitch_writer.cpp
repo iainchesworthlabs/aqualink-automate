@@ -279,26 +279,27 @@ namespace AqualinkAutomate::Devices::IAQ
 			return;
 		}
 
+		using enum Phase;
 		switch (m_Phase)
 		{
-		case Phase::Navigate:
+		case Navigate:
 			StepNavigate(page, sink, device_id);
 			return;
 
-		case Phase::SelectRow:
+		case SelectRow:
 			StepSelectRow(page, sink, goal);
 			return;
 
-		case Phase::FindFunction:
+		case FindFunction:
 			StepFindFunction(page, sink, goal, device_id);
 			return;
 
-		case Phase::Verify:
+		case Verify:
 			StepVerify(page, sink, data_hub, goal, device_id);
 			return;
 
-		case Phase::Done:
-		case Phase::Failed:
+		case Done:
+		case Failed:
 		default:
 			FinishGoal(sink, m_Phase == Phase::Done, goal, device_id);
 			return;

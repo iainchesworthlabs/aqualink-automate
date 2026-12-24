@@ -107,7 +107,7 @@ jobs:
     - uses: ./.github/actions/setup-cpp-toolchain
       if: ${{ !contains(needs.check-runners.outputs.linux_runner_big, 'self-hosted') }}
       with:
-        compiler: gcc-15
+        compiler: gcc
 
     - name: Initialize CodeQL
       uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
@@ -318,7 +318,7 @@ jobs:
     - uses: ./.github/actions/setup-cpp-toolchain
       if: ${{ !contains(needs.check-runners.outputs.linux_runner, 'self-hosted') }}
       with:
-        compiler: gcc-15
+        compiler: gcc
 
     - name: Setup vcpkg cache (self-hosted)
       if: contains(needs.check-runners.outputs.linux_runner, 'self-hosted')
@@ -382,10 +382,8 @@ jobs:
       id: build_app
       shell: bash
       run: |
-        # -j6, not 8: this is a gcov-instrumented build on a 12 GB SHARED guest.
-        # See _build.yml CMAKE_BUILD_PARALLEL_LEVEL for the arithmetic.
         cmake --build "${{ github.workspace }}/build/config-linux-gcc-coverage" \
-          --target aqualink-automate --parallel 6
+          --target aqualink-automate --parallel "$(scripts/ci-build-jobs.sh)"
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
@@ -619,7 +617,7 @@ jobs:
 
     - uses: ./.github/actions/setup-cpp-toolchain
       with:
-        compiler: gcc-15
+        compiler: gcc
 
     - name: Install build-wrapper
       uses: SonarSource/sonarqube-scan-action/install-build-wrapper@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
@@ -662,13 +660,12 @@ jobs:
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
-    # build-wrapper wraps every compilation, so per-TU RSS is higher than a plain
-    # build - and this leg was the only uncapped one, running at Ninja's -j10 on a
-    # 12 GB shared guest. It died at object 305/725 with a shutdown signal.
+    # build-wrapper wraps every compilation, so each one needs more memory than in a
+    # plain build. Without a limit, the runner stopped at object 305/725.
     - name: Build with build-wrapper
-      env:
-        CMAKE_BUILD_PARALLEL_LEVEL: 6
       run: |
+        CMAKE_BUILD_PARALLEL_LEVEL="$(scripts/ci-build-jobs.sh)"
+        export CMAKE_BUILD_PARALLEL_LEVEL
         build-wrapper-linux-x86-64 --out-dir ${{ env.BUILD_WRAPPER_OUT_DIR }} cmake --build --preset=build-linux-gcc-coverage
 
     # Pull the e2e coverage report produced by CodeScanning_E2ECoverage (same
@@ -795,13 +792,12 @@ jobs:
       with:
         compiler: msvc
 
-    # Pure-PowerShell local composite (no Node) — replaces ilammy/msvc-dev-cmd,
-    # which only ships a deprecated Node 20 runtime.
+    # Fails when the toolset is older than the pin in .github/toolchain-versions.json.
     #
     # Runs on hosted runners too: run-cmake loads this environment only for its own
     # steps, and the analysis step below needs INCLUDE itself.
     - name: Setup MSVC environment
-      uses: ./.github/actions/setup-msvc-env
+      uses: iainchesworthlabs/icl-common-infra/actions/setup-msvc-env@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
 
     - name: Setup vcpkg cache (self-hosted)
       if: contains(needs.check-runners.outputs.windows_runner_big, 'self-hosted')

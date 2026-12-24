@@ -81,7 +81,7 @@ jobs:
         include:
           - name: "Linux GCC"
             runner: ${{ needs.check-runners.outputs.linux_runner }}
-            compiler: gcc-15
+            compiler: gcc
             configure_preset: config-linux-gcc
             build_preset: build-linux-gcc
             test_preset: test-linux-gcc
@@ -93,12 +93,12 @@ jobs:
             # image). The x64 name is unsuffixed for back-compat with the e2e-ui job.
             installtree_name: installtree-linux-gcc
           # Native arm64 build so the .deb/.rpm/.tgz install on a Raspberry Pi and
-          # other aarch64 hosts. ubuntu-24.04-arm is a GitHub-hosted arm64 runner
+          # other aarch64 hosts. ubuntu-26.04-arm is a GitHub-hosted arm64 runner
           # (free for public repos); override RUNNER_LINUX_ARM to use a self-hosted
           # arm runner. The triplet/toolchain target aarch64, so no cross-compile.
           - name: "Linux GCC (arm64)"
-            runner: ${{ vars.RUNNER_LINUX_ARM || '["ubuntu-24.04-arm"]' }}
-            compiler: gcc-15
+            runner: ${{ vars.RUNNER_LINUX_ARM || '["ubuntu-26.04-arm"]' }}
+            compiler: gcc
             configure_preset: config-linux-gcc-arm64
             build_preset: build-linux-gcc-arm64
             test_preset: test-linux-gcc-arm64
@@ -180,13 +180,13 @@ jobs:
 
       # Self-hosted Windows images bake in the VS Build Tools but do not expose the
       # MSVC environment (cl.exe, INCLUDE/LIB) on the default PATH; load it so the
-      # Configure step can find the compiler. Pure-PowerShell local composite (no
-      # Node) — replaces ilammy/msvc-dev-cmd, which only ships a deprecated Node 20
-      # runtime. (vcvars also leaks VCPKG_ROOT -> the VS-bundled vcpkg, same as the
-      # old action; the Configure/Build/Test steps override it per-step.)
+      # Configure step can find the compiler. The action fails when the toolset
+      # is older than the pin in .github/toolchain-versions.json. (vcvars also leaks
+      # VCPKG_ROOT -> the VS-bundled vcpkg; the Configure/Build/Test steps override it
+      # per-step.)
       - name: Setup MSVC environment (self-hosted)
         if: contains(matrix.runner, 'self-hosted') && runner.os == 'Windows'
-        uses: ./.github/actions/setup-msvc-env
+        uses: iainchesworthlabs/icl-common-infra/actions/setup-msvc-env@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
 
       - name: Install NSIS (Windows packaging)
         if: inputs.do_package && runner.os == 'Windows' && !contains(matrix.runner, 'self-hosted')
@@ -298,6 +298,13 @@ jobs:
         env:
           VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
+      # Ninja's default does not look at the memory, and stops the smaller self-hosted
+      # runners. CI only: no preset sets `jobs`, so developer machines keep the default.
+      - name: Limit the build jobs to the memory (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: echo "CMAKE_BUILD_PARALLEL_LEVEL=$(scripts/ci-build-jobs.sh)" >> "$GITHUB_ENV"
+
       - name: Build
         if: ${{ !(inputs.do_package && runner.os == 'Linux') }}
         uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
@@ -305,16 +312,6 @@ jobs:
           buildPreset: ${{ matrix.build_preset }}
         env:
           VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
-          # Ninja defaults to nproc+2 and no preset sets `jobs`, so an 8-vCPU
-          # shared guest builds at -j10. At ~1.09 GiB per cc1plus (measured from an
-          # oom-killer dump: 10 concurrent cc1plus, 10.9 GiB anon RSS) that is
-          # 10.9 GiB against 11.7 GiB usable on the 12 GB Linux guests — ~7%
-          # headroom, which the heaviest Boost/C++23 TUs consume. Note the fleet's
-          # RAM:vCPU ratio is unchanged across the 2026-08-27 right-size (1.5 GB per
-          # vCPU either way); what broke is that Ninja's `+2` is ADDITIVE, so it
-          # overshoots 25% at 8 cores against 6% at 32. Cap CI only — no preset
-          # change, so developer machines keep the default.
-          CMAKE_BUILD_PARALLEL_LEVEL: ${{ runner.os == 'Linux' && '6' || '' }}
 
       - name: Show build errors on failure
         if: ${{ failure() && !(inputs.do_package && runner.os == 'Linux') }}
@@ -323,8 +320,6 @@ jobs:
           echo "::group::CMake build retry (verbose)"
           cmake --build --preset ${{ matrix.build_preset }} -- -k 1 2>&1 | tail -200 || true
           echo "::endgroup::"
-        env:
-          CMAKE_BUILD_PARALLEL_LEVEL: ${{ runner.os == 'Linux' && '6' || '' }}
 
       - name: Test
         if: ${{ !(inputs.do_package && runner.os == 'Linux') }}
@@ -451,7 +446,8 @@ jobs:
       # Raspberry Pi OS baseline) so the .deb/.rpm/.tgz run on a stock Pi and every
       # newer distro. Native per-arch (linux/amd64 on the x64 runner, linux/arm64 on
       # the arm runner — no QEMU). The job stays on the host, so the deb smoke test
-      # below still has Docker. The bundled gcc-15 libstdc++/libgcc (see
+      # below still has Docker. It uses GCC 15, not the pinned GCC 16, because no gcc:16
+      # image has a Bookworm base. The bundled gcc-15 libstdc++/libgcc (see
       # cmake/CPackConfig.cmake) make the older-glibc base safe for the C++23 code.
       # ---------------------------------------------------------------------------
       - name: Build, test & package (glibc-2.36 container)
@@ -518,10 +514,9 @@ jobs:
               git config --global --add safe.directory /work
               git config --global --add safe.directory /work/deps/vcpkg
               export VCPKG_DEFAULT_BINARY_CACHE=/vcpkgcache
-              # Same Ninja nproc+2 cap as the host Linux legs above — the container
-              # sees the guest 8 vCPU, so it would otherwise build at -j10 on a
-              # 12 GB box.
-              export CMAKE_BUILD_PARALLEL_LEVEL=6
+              # The container sees the CPUs and the memory of the host.
+              CMAKE_BUILD_PARALLEL_LEVEL="$(scripts/ci-build-jobs.sh)"
+              export CMAKE_BUILD_PARALLEL_LEVEL
               ./deps/vcpkg/bootstrap-vcpkg.sh -disableMetrics >/dev/null
               cmake --preset "$CONFIGURE_PRESET" -DDERIVED_VERSION_OVERRIDE="$VERSION_OVERRIDE"
               cmake --build --preset "$BUILD_PRESET"

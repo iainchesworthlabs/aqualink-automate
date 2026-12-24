@@ -8,7 +8,6 @@
 #include <ranges>
 #include <string>
 #include <string_view>
-#include <unordered_map>
 #include <vector>
 
 #include <boost/asio/ip/address.hpp>
@@ -43,6 +42,7 @@
 #include "logging/logging.h"
 #include "profiling/factories/profiler_factory.h"
 #include "profiling/factories/profiling_unit_factory.h"
+#include "utility/transparent_string_hash.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -140,7 +140,7 @@ namespace AqualinkAutomate::HTTP::Routing
 			static constexpr auto BAN_WINDOW = std::chrono::seconds(60);
 			static constexpr std::size_t MAX_TRACKED_IPS = 8192;
 
-			std::unordered_map<std::string, Entry> m_Entries;
+			Utility::StringMap<Entry> m_Entries;
 		};
 
 		AuthRateLimiter auth_rate_limiter{};
@@ -261,12 +261,9 @@ namespace AqualinkAutomate::HTTP::Routing
 				while (!entry.empty() && (entry.front() == ' ' || entry.front() == '\t')) { entry.remove_prefix(1); }
 				while (!entry.empty() && (entry.back() == ' ' || entry.back() == '\t')) { entry.remove_suffix(1); }
 
-				if (entry.starts_with(BEARER_ENTRY_PREFIX))
+				if (entry.starts_with(BEARER_ENTRY_PREFIX) && ConstantTimeEquals(entry.substr(BEARER_ENTRY_PREFIX.size()), expected_token))
 				{
-					if (ConstantTimeEquals(entry.substr(BEARER_ENTRY_PREFIX.size()), expected_token))
-					{
-						return true;
-					}
+					return true;
 				}
 
 				if (comma == std::string_view::npos) { break; }
@@ -660,7 +657,7 @@ namespace AqualinkAutomate::HTTP::Routing
 
 	void Add(std::unique_ptr<Interfaces::IWebRouteBase>&& handler)
 	{
-		auto& handler_ref = http_routes_vec.emplace_back(std::move(handler));
+		const auto& handler_ref = http_routes_vec.emplace_back(std::move(handler));
 
 		LogTrace(Channel::Web, [&handler_ref] { return std::format("Adding HTTP handler for route '{}'", handler_ref->Route()); });
 
@@ -669,7 +666,7 @@ namespace AqualinkAutomate::HTTP::Routing
 
 	void Add(std::unique_ptr<Interfaces::IWebSocketBase>&& handler)
 	{
-		auto& handler_ref = ws_routes_vec.emplace_back(std::move(handler));
+		const auto& handler_ref = ws_routes_vec.emplace_back(std::move(handler));
 
 		LogTrace(Channel::Web, [&handler_ref] { return std::format("Adding WebSocket handler for route '{}'", handler_ref->Route()); });
 

@@ -56,6 +56,10 @@ namespace AqualinkAutomate::Protocol
 		/// Send a message.  A reply queued by a message handler is sent once every message
 		/// already received has been handled; any other message is sent straight away.  Bytes
 		/// that the port does not accept are sent by the next Poll().
+		///
+		/// A reply is dropped if another message arrived after the one it answers.  The
+		/// controller has stopped waiting by then, and takes whatever it hears next as the
+		/// answer of the address it is polling now.
 		void EnqueueWrite(std::vector<uint8_t> buffer);
 
 		template<typename MESSAGE_PUBLISHER>
@@ -95,7 +99,7 @@ namespace AqualinkAutomate::Protocol
 		// per-message processing latency.
 		void HandleParsedMessage(const ProtocolMessagePtr& message,
 								 std::chrono::steady_clock::time_point msg_processing_start,
-								 const Types::ProfilerTypePtr& profiler);
+								 const Types::ProfilerTypePtr& profiler) const;
 
 		// Error-branch body of the ProcessMessages loop.  Dispatches the error
 		// and applies the consume-or-defer invariant.  Returns true if the loop
@@ -103,7 +107,7 @@ namespace AqualinkAutomate::Protocol
 		// false if it should BREAK (need more data or a contract violation).
 		[[nodiscard]] bool HandleGenerationError(const ProtocolErrorCode& error,
 												 const ReadOps_SerialBufferType& circular_buffer,
-												 std::size_t size_before);
+												 std::size_t size_before) const;
 
 	private:
 		std::shared_ptr<Serial::SerialPort> m_SerialPort;
@@ -117,6 +121,9 @@ namespace AqualinkAutomate::Protocol
 
 		// True while received messages are being passed to their handlers.
 		bool m_IsDispatching{ false };
+
+		// True while handling a message that a later one has already followed.
+		bool m_IsReplyTooLate{ false };
 
 		// Set while reads are failing, so a persistent condition (such as the end of a
 		// replay file) is logged once rather than on every poll.
