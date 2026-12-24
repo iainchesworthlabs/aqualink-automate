@@ -47,6 +47,12 @@ aqualink-automate --serial-port /dev/ttyUSB0 --address 0.0.0.0 --http-port 8080
 
 **Security:** The bind address defaults to `127.0.0.1` and authentication is off by default. Binding to `0.0.0.0` exposes an unauthenticated control surface to your whole network. Turn on a bearer token (see [Security model](#security-model)) before exposing the server, and prefer HTTPS. See the [Configuration reference](configuration.md) for `--address`, `--http-port`, and TLS options.
 
+**Set up in the web UI.** You can also start the application without a serial option, and open the web UI. If there is no connection to a controller, the setup opens by itself. It lists the serial ports, listens on a port to find out if the controller is there, and saves the connection, control, MQTT, history and schedules. The test only listens. The application sends messages to the controller only if you select **Monitor and control**. Restart the application to use the saved setup. You can open the setup again from the Settings page.
+
+![The setup, after a successful connection test](assets/webui-setup.png)
+
+Options on the command line win over the setup, and the setup shows them as read-only. In the Home Assistant add-on, change the connection in the add-on options. See [Saved settings](configuration.md#saved-settings) and the [Setup routes](#setup).
+
 CLI flags and the optional config file share names: a config-file key is the option's long name without the leading dashes (for example the flag `--http-port` is the key `http-port`).
 
 ## The web UI

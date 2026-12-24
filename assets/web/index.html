@@ -1146,6 +1146,175 @@
         </div>
     </div>
 
+    <!-- ====== SETUP BANNER + OVERLAY (connection to the controller) ====== -->
+    <div x-data="setupView()" @setup:open.window="show()">
+        <div class="service-banner" id="setup-banner" x-show="bannerVisible" x-cloak role="status">
+            <div class="service-banner-inner setup-banner-inner">
+                <span x-text="status && status.restart_required ? $t('setup.restart_needed') : $t('setup.no_controller')"></span>
+                <button class="admin-mini-btn" @click="show()" x-text="$t('setup.open')"></button>
+            </div>
+        </div>
+
+        <div class="admin-overlay" x-show="open" x-cloak @keydown.escape.window="open && hide()">
+            <div class="setup-card" id="setup-overlay" role="dialog" aria-modal="true" :aria-label="$t('setup.title')">
+                <div class="admin-head">
+                    <h2 class="admin-title" x-text="$t('setup.title')"></h2>
+                    <button class="account-close" @click="hide()" :aria-label="$t('common.close')">&times;</button>
+                </div>
+
+                <div class="admin-body">
+                    <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+                    <p class="admin-guest-note" x-show="status && status.change_blocked" x-cloak
+                       x-text="status && status.change_blocked ? $t('error.' + status.change_blocked) : ''"></p>
+
+                    <template x-if="form && !saved">
+                    <fieldset class="setup-form" :disabled="!canChange">
+                        <p class="account-muted" x-text="$t('setup.step', { number: stepNumber, total: steps.length })"></p>
+
+                        <!-- 1. Connection -->
+                        <section x-show="step === 'connection'">
+                            <h3 class="admin-subhead" x-text="$t('setup.connection')"></h3>
+                            <p class="admin-guest-note" x-show="status.connection_error" x-cloak x-text="$t('setup.connection_error', { reason: status.connection_error })"></p>
+                            <p class="account-muted" x-show="locked('connection')" x-text="$t('setup.locked')"></p>
+                            <fieldset class="setup-form" :disabled="locked('connection')">
+                                <div class="admin-chip-set" role="radiogroup" :aria-label="$t('setup.connection')">
+                                    <label class="admin-check-chip" :class="{ on: form.connection.type === 'local' }">
+                                        <input type="radio" name="setup-connection" value="local" x-model="form.connection.type" @change="_clearTest()">
+                                        <span x-text="$t('setup.connection_local')"></span>
+                                    </label>
+                                    <label class="admin-check-chip" :class="{ on: form.connection.type === 'network' }">
+                                        <input type="radio" name="setup-connection" value="network" x-model="form.connection.type" @change="_clearTest()">
+                                        <span x-text="$t('setup.connection_network')"></span>
+                                    </label>
+                                </div>
+
+                                <div x-show="form.connection.type === 'local'">
+                                    <label class="admin-field" x-show="ports.length > 0">
+                                        <span class="admin-field-label" x-text="$t('setup.port')"></span>
+                                        <select class="login-input" id="setup-port" @change="choosePort($event.target.value)">
+                                            <template x-for="port in ports" :key="port.name">
+                                                <option data-i18n-exempt :value="port.name" :selected="!otherPort && port.name === form.connection.serial_port" x-text="portLabel(port)"></option>
+                                            </template>
+                                            <option value="" :selected="otherPort" x-text="$t('setup.port_other')"></option>
+                                        </select>
+                                    </label>
+                                    <p class="login-hint" x-show="ports.length === 0" x-text="$t('setup.no_ports')"></p>
+                                    <label class="admin-field" x-show="otherPort || ports.length === 0">
+                                        <span class="admin-field-label" x-text="$t('setup.port_name')"></span>
+                                        <input class="login-input" id="setup-port-name" type="text" autocomplete="off" spellcheck="false" x-model="form.connection.serial_port" @input="_clearTest()">
+                                    </label>
+                                </div>
+
+                                <div x-show="form.connection.type === 'network'">
+                                    <label class="admin-field">
+                                        <span class="admin-field-label" x-text="$t('setup.address')"></span>
+                                        <input class="login-input" id="setup-address" type="text" autocomplete="off" spellcheck="false" x-model="form.connection.remote_serial_port" @input="_clearTest()">
+                                    </label>
+                                    <label class="admin-field">
+                                        <span class="admin-field-label" x-text="$t('setup.transport')"></span>
+                                        <select class="login-input" id="setup-transport" x-model="form.connection.transport" @change="_clearTest()">
+                                            <option value="rfc2217" x-text="$t('setup.transport_rfc2217')"></option>
+                                            <option value="raw" x-text="$t('setup.transport_raw')"></option>
+                                        </select>
+                                    </label>
+                                </div>
+
+                                <p class="account-muted" x-text="$t('setup.test_explainer')"></p>
+                                <button class="account-btn admin-btn-inline" id="setup-test" type="button" @click="test()" :disabled="!canTest"
+                                        x-text="testing ? $t('setup.testing') : $t('setup.test')"></button>
+                                <p class="setup-test-result" :class="{ 'is-good': testResult && testResult.outcome === 'messages' }"
+                                   x-show="testResult" x-cloak x-text="testText()" role="status"></p>
+                                <p class="login-error" x-show="testError" x-cloak x-text="testError" role="alert"></p>
+                            </fieldset>
+                        </section>
+
+                        <!-- 2. Control -->
+                        <section x-show="step === 'control'" x-cloak>
+                            <h3 class="admin-subhead" x-text="$t('setup.control')"></h3>
+                            <p class="account-muted" x-show="locked('emulation')" x-text="$t('setup.locked')"></p>
+                            <fieldset class="setup-form setup-choices" :disabled="locked('emulation')">
+                                <label class="setup-choice">
+                                    <input type="radio" name="setup-control" :checked="!form.emulation.enabled" @change="form.emulation.enabled = false">
+                                    <span><strong x-text="$t('setup.control_monitor')"></strong><small x-text="$t('setup.control_monitor_hint')"></small></span>
+                                </label>
+                                <label class="setup-choice">
+                                    <input type="radio" name="setup-control" id="setup-control-on" :checked="form.emulation.enabled" @change="form.emulation.enabled = true">
+                                    <span><strong x-text="$t('setup.control_on')"></strong><small x-text="$t('setup.control_on_hint')"></small></span>
+                                </label>
+                            </fieldset>
+                        </section>
+
+                        <!-- 3. Services -->
+                        <section x-show="step === 'services'" x-cloak>
+                            <h3 class="admin-subhead" x-text="$t('setup.services')"></h3>
+                            <fieldset class="setup-form" :disabled="locked('mqtt')">
+                                <label class="setup-choice">
+                                    <input type="checkbox" id="setup-mqtt" x-model="form.mqtt.enabled">
+                                    <span><strong x-text="$t('setup.mqtt')"></strong><small x-text="locked('mqtt') ? $t('setup.locked') : $t('setup.mqtt_hint')"></small></span>
+                                </label>
+                                <div class="admin-form-grid setup-mqtt" x-show="form.mqtt.enabled">
+                                    <label class="admin-field"><span x-text="$t('setup.mqtt_host')"></span>
+                                        <input class="login-input" id="setup-mqtt-host" type="text" autocomplete="off" spellcheck="false" x-model="form.mqtt.host">
+                                    </label>
+                                    <label class="admin-field"><span x-text="$t('setup.mqtt_port')"></span>
+                                        <input class="login-input" type="number" min="1" max="65535" x-model.number="form.mqtt.port">
+                                    </label>
+                                    <label class="admin-field"><span x-text="$t('setup.mqtt_username')"></span>
+                                        <input class="login-input" type="text" autocomplete="off" x-model="form.mqtt.username">
+                                    </label>
+                                    <label class="admin-field"><span x-text="form.mqtt.password_set ? $t('setup.mqtt_password_keep') : $t('setup.mqtt_password')"></span>
+                                        <input class="login-input" type="password" autocomplete="new-password" x-model="password">
+                                    </label>
+                                    <label class="admin-check-chip"><input type="checkbox" x-model="form.mqtt.tls"><span x-text="$t('setup.mqtt_tls')"></span></label>
+                                    <label class="admin-check-chip"><input type="checkbox" x-model="form.mqtt.home_assistant"><span x-text="$t('setup.mqtt_home_assistant')"></span></label>
+                                </div>
+                            </fieldset>
+                            <label class="setup-choice">
+                                <input type="checkbox" x-model="form.history.enabled" :disabled="locked('history')">
+                                <span><strong x-text="$t('setup.history')"></strong><small x-text="locked('history') ? $t('setup.locked') : $t('setup.history_hint')"></small></span>
+                            </label>
+                            <label class="setup-choice">
+                                <input type="checkbox" x-model="form.schedules.enabled" :disabled="locked('schedules')">
+                                <span><strong x-text="$t('setup.schedules')"></strong><small x-text="locked('schedules') ? $t('setup.locked') : $t('setup.schedules_hint')"></small></span>
+                            </label>
+                        </section>
+
+                        <!-- 4. Finish -->
+                        <section x-show="step === 'finish'" x-cloak>
+                            <h3 class="admin-subhead" x-text="$t('setup.finish')"></h3>
+                            <dl class="setup-summary">
+                                <dt x-text="$t('setup.connection')"></dt>
+                                <dd data-i18n-exempt x-text="form.connection.type === 'network' ? form.connection.remote_serial_port : form.connection.serial_port"></dd>
+                                <dt x-text="$t('setup.control')"></dt>
+                                <dd x-text="form.emulation.enabled ? $t('setup.control_on') : $t('setup.control_monitor')"></dd>
+                                <dt x-text="$t('setup.mqtt')"></dt>
+                                <dd x-text="form.mqtt.enabled ? $t('common.on') : $t('common.off')"></dd>
+                                <dt x-text="$t('setup.history')"></dt>
+                                <dd x-text="form.history.enabled ? $t('common.on') : $t('common.off')"></dd>
+                                <dt x-text="$t('setup.schedules')"></dt>
+                                <dd x-text="form.schedules.enabled ? $t('common.on') : $t('common.off')"></dd>
+                            </dl>
+                            <p class="account-muted" x-text="$t('setup.finish_hint')"></p>
+                        </section>
+                    </fieldset>
+                    </template>
+
+                    <!-- Saved -->
+                    <div x-show="saved" x-cloak id="setup-saved" role="status">
+                        <h3 class="admin-subhead" x-text="$t('setup.saved')"></h3>
+                        <p x-text="$t('setup.saved_hint')"></p>
+                    </div>
+
+                    <div class="admin-panel-actions" x-show="form && !saved" x-cloak>
+                        <button class="account-btn account-btn-secondary" type="button" x-show="stepNumber > 1" @click="go(-1)" x-text="$t('setup.back')"></button>
+                        <button class="account-btn" id="setup-next" type="button" x-show="step !== 'finish'" @click="go(1)" x-text="$t('setup.next')"></button>
+                        <button class="account-btn" id="setup-save" type="button" x-show="step === 'finish'" @click="save()" :disabled="!canSave" x-text="$t('common.save')"></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ====== SERVICE MODE MODAL ====== -->
     <div class="modal-overlay" x-show="$store.system.showServiceModal" x-cloak x-transition.opacity
          role="dialog" aria-modal="true" aria-labelledby="service-modal-title"
@@ -2880,6 +3049,19 @@
                         <p class="trends-error" x-show="prefsError" x-cloak x-text="prefsError"></p>
                     </div>
                 </div>
+
+                <!-- Setup of the connection and services -->
+                <div class="card mb-2 settings-card" x-show="$store.auth.can('system.admin')">
+                    <div class="card-header card-header-split">
+                        <span x-text="$t('setup.title')"></span>
+                        <div class="settings-card-actions">
+                            <button class="sched-new-btn" id="settings-open-setup" @click="window.dispatchEvent(new CustomEvent('setup:open'))" x-text="$t('setup.open')"></button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p class="settings-card-desc" x-text="$t('setup.settings_hint')"></p>
+                    </div>
+                </div>
             </div>
 
             <!-- Device Names -->
@@ -3284,6 +3466,7 @@
     <script src="scripts/views/admin-apikeys-view.js"></script>
     <script src="scripts/views/admin-kiosk-view.js"></script>
     <script src="scripts/views/admin-backup-view.js"></script>
+    <script src="scripts/views/setup-view.js"></script>
     <!-- App init -->
     <script src="scripts/app.js"></script>
     <!-- Progressive Web App: register the service worker -->
