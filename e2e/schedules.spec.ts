@@ -104,6 +104,43 @@ test('One-off and sunset schedules can be created in the form', async ({ page, r
   await request.put('/api/preferences', { data: { location: null } });
 });
 
+test('Conditions and thresholds can be created in the form', async ({ page, request }) => {
+  test.skip(!SCHEDULER_ENABLED, 'scheduler is disabled in this run');
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+
+  await page.getByRole('button', { name: 'New schedule' }).click();
+  await page.getByPlaceholder('e.g. Morning filtration').fill('E2E threshold');
+  await page.locator('#sched-trigger').selectOption('threshold');
+  const threshold = page.locator('#sched-threshold');
+  await threshold.locator('select').first().selectOption('salt');
+  await expect(threshold.locator('.sched-unit')).toHaveText('ppm');
+  await threshold.locator('select').nth(1).selectOption('below');
+  await threshold.locator('input').fill('2700');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.locator('#sched-conditions input').fill('18');
+  await page.locator('.sched-form-card select').filter({ hasText: 'Pool setpoint' }).selectOption('pool_setpoint');
+  await page.locator('#sched-action-value').fill('80');
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+
+  const row = page.locator('.sched-row', { hasText: 'E2E threshold' });
+  await expect(row).toContainText('When Salt below 2,700 ppm');
+  await expect(row).toContainText('only if Air temperature above 18');
+
+  // Toggling and re-saving must keep both.
+  await row.getByRole('switch').click();
+  await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(row).toContainText('only if Air temperature above 18');
+
+  const list: { uuid: string; trigger: object; conditions: object[] }[] = await (await request.get('/api/schedules')).json();
+  expect(list[0].trigger).toMatchObject({ type: 'threshold', reading: 'salt', op: 'below', value: 2700, unit: 'ppm', margin: 100, hold_minutes: 5 });
+  expect(list[0].conditions).toHaveLength(1);
+  for (const s of list) { await request.delete(`/api/schedules/${s.uuid}`); }
+});
+
 test('Controller-schedule write route is wired with the command dispatcher', async ({ request }) => {
   // Regression (app wiring, aqualink-automate.cpp): RunApplication must hand the
   // /api/controller/schedules write handler the app's live ICommandDispatcher. A wiring

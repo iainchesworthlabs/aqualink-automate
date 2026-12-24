@@ -1,0 +1,1 @@
+**Schedules can depend on air, pool and spa temperature and on the salt level.** Any schedule can have conditions that must be met when it comes due, and a new kind of schedule runs when a reading passes a value. If a reading is missing or out of date, the schedule does not run. See [docs/usage-and-api.md](docs/usage-and-api.md#schedules).

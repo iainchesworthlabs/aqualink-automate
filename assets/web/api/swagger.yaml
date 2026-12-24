@@ -1162,7 +1162,9 @@ paths:
         days_of_week is a bitmask (bit0=Mon..bit6=Sun); time_local is "HH:MM".
         A schedule without `trigger` is weekly. For any other kind, send
         `trigger` (see the ScheduleTrigger schema) and leave the top-level
-        days_of_week and time_local out.
+        days_of_week and time_local out. `conditions` is an optional array of up
+        to 8 ScheduleCondition objects, all of which must be met when the
+        schedule comes due.
       operationId: createSchedule
       requestBody:
         required: true
@@ -1182,6 +1184,14 @@ paths:
                   enabled: true
                   trigger: { type: "once", date: "2026-12-31", time_local: "20:00" }
                   action: { type: "button_on", target: "Pool Light" }
+              conditional:
+                value:
+                  name: "Waterfall on hot days"
+                  enabled: true
+                  trigger: { type: "weekly", days_of_week: 127, time_local: "14:00" }
+                  conditions:
+                    - { reading: "air_temp", op: "above", value: 30, unit: "C" }
+                  action: { type: "button_on", target: "Waterfall" }
       responses:
         '201': { description: Created (returns the schedule with its uuid) }
         '400': { description: Validation error (bad time/trigger/action/value, or an enabled one-off whose time has passed) }
@@ -1214,7 +1224,7 @@ paths:
           application/json: {}
       responses:
         '200': { description: Updated schedule }
-        '400': { description: 'Validation error, including a body without `trigger` for a one-off or sun schedule (send `trigger: {type: "weekly"}` to make it weekly)' }
+        '400': { description: 'Validation error, including a body without `trigger` for a one-off or sun schedule (send a `weekly` trigger to make it weekly), or without `conditions` for a schedule that has them (send an empty array to remove them)' }
         '404': { description: Unknown schedule }
         '503': { description: Scheduler is disabled }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -3003,13 +3013,19 @@ components:
         What makes a schedule come due. `once` runs at a local date and time and
         is then disabled. `sun` runs at sunrise or sunset plus an offset, on the
         days selected for the sunrise or sunset itself; it needs `location` in
-        the preferences. `weekly` is the default and uses the schedule's
-        top-level days_of_week and time_local.
+        the preferences. `threshold` runs once when a reading passes the value
+        and stays there for hold_minutes, and again only after the reading has
+        gone back by the margin; the first reading after a start or an edit
+        never runs it. `weekly` is the default; its days_of_week and time_local
+        may be here or at the top level of the schedule. A weekly schedule is
+        returned with them here only when it has conditions.
       oneOf:
         - type: object
           required: [type]
           properties:
             type: { type: string, enum: [weekly] }
+            days_of_week: { type: integer, minimum: 0, maximum: 127 }
+            time_local: { type: string, example: "14:00" }
         - type: object
           required: [type, date, time_local]
           properties:
@@ -3023,6 +3039,30 @@ components:
             event: { type: string, enum: [sunrise, sunset] }
             offset_minutes: { type: integer, minimum: -360, maximum: 360, default: 0 }
             days_of_week: { type: integer, minimum: 0, maximum: 127 }
+        - allOf:
+            - $ref: '#/components/schemas/ScheduleCondition'
+            - type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [threshold] }
+                margin:
+                  type: number
+                  exclusiveMinimum: true
+                  minimum: 0
+                  description: At most 20 degrees (default 1) or 1000 ppm (default 100)
+                hold_minutes: { type: integer, minimum: 0, maximum: 1440, default: 5 }
+    ScheduleCondition:
+      type: object
+      description: >
+        A comparison of a live reading with a value. A reading that was never
+        received, is stale, or comes from a body of water that is not circulating
+        counts as not met.
+      required: [reading, op, value, unit]
+      properties:
+        reading: { type: string, enum: [air_temp, pool_temp, spa_temp, salt] }
+        op: { type: string, enum: [above, below] }
+        value: { type: number, description: "-40 to 60 °C, -40 to 140 °F, or 0 to 10000 ppm" }
+        unit: { type: string, enum: [C, F, ppm], description: C or F for a temperature, ppm for salt }
     ScheduleRunResult:
       type: object
       readOnly: true
@@ -3033,20 +3073,21 @@ components:
         becomes `busy`. `suppressed` means the panel was in service or time-out
         mode. `superseded` means a later schedule commanded the same equipment
         during the retry period. `missed` means a one-off schedule was more than
-        10 minutes late, because the app was not running.
+        10 minutes late, because the app was not running. `skipped` means a
+        condition was not met.
       required: [status, at]
       properties:
         status:
           type: string
-          enum: [accepted, retrying, busy, suppressed, superseded, missed, failed]
+          enum: [accepted, retrying, busy, suppressed, superseded, missed, skipped, failed]
         at:
           type: integer
           format: int64
           description: Unix seconds (UTC) at which the status was set
         reason:
           type: string
-          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value]
-          description: Present only when `status` is `failed`
+          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value, condition_not_met, reading_unavailable]
+          description: Present only when `status` is `failed` or `skipped`
     ApiError:
       type: object
       description: >

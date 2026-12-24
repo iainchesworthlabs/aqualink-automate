@@ -2543,7 +2543,7 @@
                                     <span class="sched-conflict-flag" x-show="e.conflict" :title="e.conflictMsg" x-text="$t('sched.conflict')"></span>
                                 </div>
                                 <div class="sched-meta">
-                                    <span x-text="whenSummary(e)"></span> · <span x-text="e.summary"></span>
+                                    <span x-text="whenSummary(e)"></span> · <span x-text="e.summary"></span><span x-show="conditionsSummary(e.raw)" x-text="' · ' + conditionsSummary(e.raw)"></span>
                                 </div>
                                 <div class="sched-last-run sched-last-run-failed" x-show="needsLocation(e)" x-cloak x-text="$t('sched.location_needed')"></div>
                                 <div class="sched-last-run" :class="{ 'sched-last-run-failed': lastRunFailed(e.raw) }" x-show="e.owner === 'app' && lastRunSummary(e.raw)" x-cloak x-text="lastRunSummary(e.raw)"></div>
@@ -2696,7 +2696,34 @@
                         <label class="sched-field-label" for="sched-date" x-text="$t('sched.date')"></label>
                         <input id="sched-date" type="date" x-model="form.date" class="sched-input">
                     </div>
-                    <div class="sched-field" x-show="form.triggerType !== 'once'">
+                    <div class="sched-field" x-show="form.triggerType === 'threshold'" id="sched-threshold">
+                        <span class="sched-field-label" x-text="$t('sched.reading')"></span>
+                        <div class="sched-condition">
+                            <select class="sched-input" x-model="form.threshold.reading" @change="readingChanged(form.threshold)" :aria-label="$t('sched.reading')">
+                                <template x-for="x in readings" :key="x.value">
+                                    <option :value="x.value" x-text="x.label" :selected="x.value === form.threshold.reading"></option>
+                                </template>
+                            </select>
+                            <select class="sched-input" x-model="form.threshold.op" :aria-label="$t('sched.comparison')">
+                                <option value="above" x-text="$t('sched_op.above')" :selected="form.threshold.op === 'above'"></option>
+                                <option value="below" x-text="$t('sched_op.below')" :selected="form.threshold.op === 'below'"></option>
+                            </select>
+                            <input type="number" step="any" class="sched-input" x-model.number="form.threshold.value" :aria-label="$t('sched.value')">
+                            <span class="sched-unit" x-text="unitLabel(form.threshold)"></span>
+                        </div>
+                    </div>
+                    <div class="sched-form-row-half" x-show="form.triggerType === 'threshold'">
+                        <div class="sched-field">
+                            <label class="sched-field-label" for="sched-margin" x-text="$t('sched.margin')"></label>
+                            <input id="sched-margin" type="number" min="0" step="any" x-model.number="form.margin" class="sched-input">
+                        </div>
+                        <div class="sched-field">
+                            <label class="sched-field-label" for="sched-hold" x-text="$t('sched.hold')"></label>
+                            <input id="sched-hold" type="number" min="0" max="1440" x-model.number="form.hold" class="sched-input">
+                        </div>
+                    </div>
+                    <p class="sched-form-hint" x-show="form.triggerType === 'threshold'" x-text="$t('sched.threshold_hint')"></p>
+                    <div class="sched-field" x-show="form.triggerType === 'weekly' || form.triggerType === 'sun'">
                         <span class="sched-field-label" x-text="$t('sched.days')"></span>
                         <div class="sched-days">
                             <template x-for="d in days" :key="d.bit">
@@ -2704,8 +2731,8 @@
                             </template>
                         </div>
                     </div>
-                    <div :class="form.triggerType === 'sun' ? '' : 'sched-form-row-time'">
-                        <div class="sched-field" x-show="form.triggerType !== 'sun'">
+                    <div :class="hasTime ? 'sched-form-row-time' : ''">
+                        <div class="sched-field" x-show="hasTime">
                             <span class="sched-field-label" x-text="$t('sched.time')"></span>
                             <input type="time" x-model="form.time" class="sched-input">
                         </div>
@@ -2732,6 +2759,29 @@
                         <span class="sched-field-label" x-text="$t('sched.value')"></span>
                         <input id="sched-action-value" type="number" x-model.number="form.value" class="sched-input">
                     </div>
+                    <div class="sched-field" id="sched-conditions">
+                        <span class="sched-field-label" x-text="$t('sched.conditions')"></span>
+                        <template x-for="(c, index) in form.conditions" :key="index">
+                            <div class="sched-condition">
+                                <select class="sched-input" x-model="c.reading" @change="readingChanged(c)" :aria-label="$t('sched.reading')">
+                                    <template x-for="x in readings" :key="x.value">
+                                        <option :value="x.value" x-text="x.label" :selected="x.value === c.reading"></option>
+                                    </template>
+                                </select>
+                                <select class="sched-input" x-model="c.op" :aria-label="$t('sched.comparison')">
+                                    <option value="above" x-text="$t('sched_op.above')" :selected="c.op === 'above'"></option>
+                                    <option value="below" x-text="$t('sched_op.below')" :selected="c.op === 'below'"></option>
+                                </select>
+                                <input type="number" step="any" class="sched-input" x-model.number="c.value" :aria-label="$t('sched.value')">
+                                <span class="sched-unit" x-text="unitLabel(c)"></span>
+                                <button type="button" class="sched-icon-btn" @click="removeCondition(index)" :title="$t('sched.remove_condition')" :aria-label="$t('sched.remove_condition')">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                </button>
+                            </div>
+                        </template>
+                        <button type="button" class="sched-add-condition" x-show="canAddCondition" @click="addCondition()" x-text="$t('sched.add_condition')"></button>
+                    </div>
+                    <p class="sched-form-hint" x-show="form.conditions.length > 0 || form.triggerType === 'threshold'" x-text="$t('sched.conditions_hint')"></p>
                     <div class="sched-form-actions">
                         <button type="button" class="sched-form-cancel" @click="cancel()" x-text="$t('common.cancel')"></button>
                         <button type="button" class="sched-form-save" @click="save()" :disabled="monitorOnly" x-text="$t('sched.save')"></button>
