@@ -2,7 +2,7 @@
 template: landing.html
 title: Aqualink Automate
 title_tag: "Aqualink Automate: control your pool from your own network"
-description: "Aqualink Automate connects a Jandy AquaLink RS or Pentair pool controller to your own network. It has a web page, Home Assistant, MQTT and Matter. No cloud account is necessary."
+description: "Aqualink Automate connects a Jandy AquaLink RS or Pentair pool controller to your own network. It has a web UI, Home Assistant, MQTT and Matter. No cloud account is necessary."
 ---
 <section class="icl-hero icl-hero--app"><div class="icl-wrap"><div class="icl-hero__grid">
 <div>
@@ -21,12 +21,12 @@ description: "Aqualink Automate connects a Jandy AquaLink RS or Pentair pool con
 <section class="icl-section" id="features"><div class="icl-wrap">
 <h2>Functions</h2>
 <ul class="icl-points">
-<li><h3>Web page</h3><p>See the temperatures and the water chemistry. Control the pumps, heaters, lights and chlorinator. The page operates on phones, tablets and computers, in nine languages.</p></li>
+<li><h3>Web UI</h3><p>See the temperatures and the water chemistry. Control the pumps, heaters, lights and chlorinator. The web UI operates on phones, tablets and computers, in nine languages.</p></li>
 <li><h3>Home Assistant</h3><p>Home Assistant finds the pool equipment through MQTT. There is also an <a href="homeassistant-addon/">add-on</a> and a <a href="homeassistant-companion/">package of automations and dashboards</a>.</p></li>
 <li><h3>Matter</h3><p>Scan a QR code to add the pool to Apple Home, Google Home, Alexa or SmartThings. <a href="MATTER/">Read about Matter</a>.</p></li>
 <li><h3>Schedules and trends</h3><p>Start and stop equipment at set times. Keep a history of temperatures, chemistry and equipment operation, and show it as graphs.</p></li>
 <li><h3>API</h3><p>Use the HTTP and WebSocket API to connect your own software. <a href="usage-and-api/">Read the API reference</a>.</p></li>
-<li><h3>User accounts</h3><p>Give each person or program only the access that is necessary. Accounts are off until you <a href="SECURITY/">set them up</a>.</p></li>
+<li><h3>User accounts</h3><p>Give each person or program only the access that is necessary. Accounts are off until you <a href="SECURITY/">enable them</a>.</p></li>
 </ul>
 </div></section>
 
@@ -45,7 +45,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS or Pentair pool con
 <li><h3>Pentair</h3><p>IntelliCenter and EasyTouch controllers, IntelliFlo pumps, and IntelliChlor salt water chlorinators.</p></li>
 <li><h3>Connection</h3><p>Use a USB to RS-485 adapter, or a serial port on the network. The software identifies the type of controller automatically. <a href="hardware-rs485-connectivity/">Read about the wiring</a>.</p></li>
 </ul>
-<p>Aqualink Automate is not made or endorsed by Jandy, Zodiac, Fluidra or Pentair.</p>
+<p>Jandy, Zodiac, Fluidra and Pentair do not make or endorse Aqualink Automate.</p>
 </div></section>
 
 <section class="icl-section icl-section--tint" id="install"><div class="icl-wrap">
@@ -58,7 +58,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS or Pentair pool con
 <h3>Other systems</h3>
 <p>There are downloads for Windows and macOS on the <a href="https://github.com/iainchesworthlabs/aqualink-automate/releases">releases page</a>. You can also use Docker, the <a href="homeassistant-addon/">Home Assistant add-on</a>, or the source code. <a href="INSTALL/">Read the install guide</a>.</p>
 <div class="icl-callout"><strong>Before you open it to your network</strong>
-<p>The web server first accepts connections only from the same computer, and user accounts are off. Read the <a href="SECURITY/">security guide</a> before you change this.</p></div>
+<p>By default, the web server accepts connections only from the same computer, and user accounts are off. Read the <a href="SECURITY/">security guide</a> before you change this.</p></div>
 </div></section>
 
 <section class="icl-section" id="docs"><div class="icl-wrap">
@@ -66,7 +66,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS or Pentair pool con
 <ul class="aa-cards">
 <li><h3><a href="INSTALL/">Install</a></h3><p>Packages, Docker, and the build from source.</p></li>
 <li><h3><a href="configuration/">Configuration</a></h3><p>All the command line options and settings.</p></li>
-<li><h3><a href="usage-and-api/">Usage and API</a></h3><p>The web page, the HTTP API and the WebSocket.</p></li>
+<li><h3><a href="usage-and-api/">Usage and API</a></h3><p>The web UI, the HTTP API and the WebSocket.</p></li>
 <li><h3><a href="mqtt-home-assistant/">MQTT and Home Assistant</a></h3><p>Topics, commands and automatic discovery.</p></li>
 <li><h3><a href="raspberry-pi/">Raspberry Pi</a></h3><p>Which model to use, and how to set it up.</p></li>
 <li><h3><a href="CONTRIBUTING/">Development</a></h3><p>How to build, test and change the software.</p></li>

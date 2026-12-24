@@ -30,7 +30,7 @@ GitHub account is necessary.
 - the model of your pool controller
 - the type of RS-485 adapter
 - what you did, what occurred, and what you expected
-- the related part of the log
+- the applicable part of the log
 
 Remove passwords, tokens and network addresses from the log before you attach it. An issue is public.
 

@@ -17,9 +17,9 @@ All of this data stays on the computer that runs the software. The settings cont
 - **Pool data.** The software can keep a history of temperatures, water chemistry and equipment operation. The history is off
   until you give it a file. The software then keeps 90 days, unless you change the number.
 - **Schedules, preferences and the equipment list.** The software keeps these in files that you select.
-- **User accounts.** If you turn on user accounts, the software keeps the user names and a protected form of each password.
-- **Logs.** The logs can show the network address of a device that connects, and the user name of a person who signs in.
-- **In your browser.** The web page keeps your theme, your language and your sign-in condition in the browser.
+- **User accounts.** If you enable user accounts, the software keeps the usernames and a protected form of each password.
+- **Logs.** The logs can show the network address of a device that connects, and the username of a person who signs in.
+- **In your browser.** The web UI keeps your theme, your language and your sign-in status in the browser.
 
 [Configuration](configuration.md) gives the setting for each file. [Security](SECURITY.md) describes the accounts and the logs.
 
@@ -27,7 +27,7 @@ All of this data stays on the computer that runs the software. The settings cont
 
 The software can send data to these systems:
 
-- **MQTT.** It sends the condition of the pool to the MQTT server that you select.
+- **MQTT.** It sends the condition of the pool to the MQTT broker that you select.
 - **Matter.** The Matter bridge is on when it is installed with the software. It gives the condition of the pool to the smart
   home systems that you pair with it. Their makers have their own privacy policies.
 - **Alerts.** It sends each alert to the web address that you select.
@@ -35,7 +35,7 @@ The software can send data to these systems:
 ## Downloads
 
 The packages and downloads come from GitHub. GitHub receives your network address when you download a file or when your package
-manager looks for updates. Refer to the
+manager looks for updates. See the
 [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## This website
