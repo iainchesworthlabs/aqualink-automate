@@ -60,6 +60,9 @@ with *any* controller can be controlled, and the most direct channel present win
 | Colour-light controller (`0xF0`–`0xF4`) | (omitted)               | the API refuses its commands; use the relay that switches the light |
 | Heater                                  | Thermostat (heat)       | water temperature, setpoint and heat/off for its body; 2–40 °C |
 | Chlorinator (SWG)                       | Dimmable Plug-in Unit   | level = pool output target; off = 0 %    |
+| Chlorinator, spa output                 | Dimmable Plug-in Unit   | pool and spa systems only; level = spa output target |
+| Chlorinator boost                       | On/Off Plug-in Unit     | starts and stops boost                   |
+| Spa mode                                | On/Off Plug-in Unit     | pool and spa systems only; on = spa, off = pool |
 | Pool / Spa / Air temperature            | Temperature Sensor      | read-only; last known value while the pump is off |
 | pH / ORP / salt ppm                     | (omitted)               | no faithful Matter type                  |
 
@@ -70,6 +73,9 @@ label contains *Pool*, *Spa* or *Solar*, and needs a controller that supports
 If a command is refused, the home app returns to the real state. The bridge marks devices as
 unreachable while the app does not answer. It also marks a device as unreachable when the
 device leaves the equipment list, and removes it after five minutes.
+
+The boost switch follows the output the cell reports. If the cell is idle, for example because
+the filter pump is off, the switch returns to off although the panel accepted the command.
 
 Turning the chlorinator on restores its previous output. If the bridge does not know a
 previous output, it refuses the command, so set the level instead.

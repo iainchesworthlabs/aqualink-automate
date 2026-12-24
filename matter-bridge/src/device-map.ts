@@ -32,8 +32,12 @@ export interface BridgedDevice {
   readonly bucket: DeviceBucket;
   readonly kind: MatterKind;
   readonly on: boolean;
-  /** Chlorinator output target for the pool (0-100 %), when known. */
-  readonly level?: number;
+  /** Switch: what it controls. */
+  readonly switches?: SwitchTarget;
+  /** Chlorinator: the body whose output target it controls. */
+  readonly outputBody?: OutputBody;
+  /** Chlorinator output target for that body (0-100 %), when known. */
+  readonly level?: number | undefined;
   /** "Pool" | "Spa" | "Shared" | ... when known. */
   readonly bodyOfWater?: string;
   /** Heater: which heater the API must switch. Undefined when it cannot be switched. */
@@ -43,6 +47,12 @@ export interface BridgedDevice {
   /** Heater: target water temperature, when known. */
   readonly setpointCelsius?: number;
 }
+
+/** What a switch controls: a relay or pump by uuid, or a whole-system function. */
+export type SwitchTarget = "button" | "boost" | "spaMode";
+
+/** The `body` values POST /api/equipment/chlorinator accepts. */
+export type OutputBody = "pool" | "spa";
 
 /** The `body` values POST /api/equipment/heater accepts. */
 export type HeaterBody = "pool" | "spa" | "solar";
@@ -62,6 +72,8 @@ export interface RawDevice {
   display_label?: string;
   state?: string;
   generating_percentage?: number;
+  /** Chlorinator: "Off" | "Boost". */
+  boost_mode?: string;
   body_of_water?: string;
 }
 
@@ -85,6 +97,7 @@ export interface EquipmentSnapshot {
       setpoint_percent?: number | null;
     } | null;
   };
+  configuration?: { bodies?: Array<{ id?: string; is_active?: boolean }> | null };
   devices?: RawDevices;
 }
 
@@ -175,7 +188,10 @@ function poolOutputPercent(snapshot: EquipmentSnapshot): number | undefined {
 /** Map every device the bridge should expose from one equipment snapshot. */
 export function parseDevices(snapshot: EquipmentSnapshot, hidden: ReadonlySet<string> = new Set()): BridgedDevice[] {
   const devices = snapshot.devices ?? {};
-  const poolOutput = poolOutputPercent(snapshot);
+  const bodies = snapshot.configuration?.bodies ?? [];
+  const spa = bodies.find((b) => b.id === "Spa");
+  // Only a system with both bodies has a spa mode and separate chlorinator targets.
+  const sharedSpa = bodies.some((b) => b.id === "Pool") ? spa : undefined;
 
   const mapBucket = (bucket: DeviceBucket, raws: RawDevice[] | null | undefined): BridgedDevice[] =>
     (Array.isArray(raws) ? raws : [])
@@ -189,16 +205,72 @@ export function parseDevices(snapshot: EquipmentSnapshot, hidden: ReadonlySet<st
           kind,
           on: stateIsOn(d.state),
           ...(d.body_of_water ? { bodyOfWater: d.body_of_water } : {}),
-          ...(kind === MatterKind.OnOffLevelChlorinator && poolOutput !== undefined ? { level: poolOutput } : {}),
+          ...(kind === MatterKind.OnOffPlugInUnit ? { switches: "button" as const } : {}),
+          ...(kind === MatterKind.OnOffLevelChlorinator ? outputFields("pool", poolOutputPercent(snapshot)) : {}),
           ...(kind === MatterKind.Thermostat ? heaterFields(d, snapshot.temperatures ?? {}) : {}),
         };
       });
 
+  const auxillaries = mapBucket("auxillary", devices.auxillaries);
+  const chlorinators = auxillaries
+    .filter((d) => d.kind === MatterKind.OnOffLevelChlorinator)
+    .flatMap((d) => {
+      const raw = devices.auxillaries?.find((r) => r.id === d.uuid);
+      return chlorinatorExtras(d, raw?.boost_mode === "Boost", snapshot, sharedSpa !== undefined);
+    });
+
   return [
-    ...mapBucket("auxillary", devices.auxillaries),
+    ...auxillaries,
+    ...chlorinators,
     ...mapBucket("heater", devices.heaters),
     ...mapBucket("pump", devices.pumps),
+    ...(sharedSpa ? [spaModeSwitch(sharedSpa.is_active === true)] : []),
   ];
+}
+
+function outputFields(outputBody: OutputBody, level: number | null | undefined): Partial<BridgedDevice> {
+  return { outputBody, ...(typeof level === "number" ? { level } : {}) };
+}
+
+/**
+ * The accessories that go with a chlorinator: its boost switch, and the spa output target
+ * where the spa has its own. Their ids start with a prefix so that they stay unique when
+ * the bridge shortens them.
+ */
+function chlorinatorExtras(
+  device: BridgedDevice,
+  boosting: boolean,
+  snapshot: EquipmentSnapshot,
+  hasSpa: boolean,
+): BridgedDevice[] {
+  const boost: BridgedDevice = {
+    uuid: `boost-${device.uuid}`,
+    label: `${device.label} Boost`,
+    bucket: device.bucket,
+    kind: MatterKind.OnOffPlugInUnit,
+    switches: "boost",
+    on: boosting,
+  };
+  const spa: BridgedDevice = {
+    ...device,
+    uuid: `spa-${device.uuid}`,
+    label: `${device.label} Spa`,
+    level: undefined,
+    ...outputFields("spa", snapshot.chemistry?.chlorinator?.spa_setpoint_percent),
+  };
+  return hasSpa ? [boost, spa] : [boost];
+}
+
+/** Spa mode circulates and heats the spa instead of the pool. */
+function spaModeSwitch(on: boolean): BridgedDevice {
+  return {
+    uuid: "spa-mode",
+    label: "Spa Mode",
+    bucket: "pump",
+    kind: MatterKind.OnOffPlugInUnit,
+    switches: "spaMode",
+    on,
+  };
 }
 
 /**

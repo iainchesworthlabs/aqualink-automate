@@ -60,6 +60,11 @@ test("setHeater names the heater, and commands carry the CSRF header", async () 
   assert.equal(captured[0]!.url, "http://h/api/equipment/heater");
   assert.deepEqual(JSON.parse(captured[0]!.body!), { body: "solar", enable: true });
   assert.ok(captured[0]!.headers["X-Requested-With"]);
+
+  await client.setSpaMode(true);
+  await client.setSpaMode(false);
+  assert.equal(captured[1]!.url, "http://h/api/equipment/circulation");
+  assert.deepEqual(captured.slice(1).map((c) => JSON.parse(c.body!)), [{ mode: "spa" }, { mode: "pool" }]);
 });
 
 test("toggleButton POSTs to the uuid path", async () => {

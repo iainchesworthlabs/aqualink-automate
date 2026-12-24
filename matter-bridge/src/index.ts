@@ -88,6 +88,7 @@ async function main(): Promise<void> {
   const onEvent = (event: WsEvent) => {
     switch (event.type) {
       case "TemperatureUpdate":
+      case "CirculationUpdate":
       case "ButtonStateChange":
       case "SystemStatusChange":
       case "ChemistryUpdate":

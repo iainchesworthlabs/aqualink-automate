@@ -24,7 +24,8 @@ keeps the MSVC/C++ build untouched and the runtime image small.
 
 - `src/aqualink-client.ts` — REST (`GET /api/equipment`, `/api/equipment/buttons`) for
   discovery + state; `/ws/equipment` for live updates; commands via
-  `POST /api/equipment/buttons/{uuid}`, `/setpoints`, `/heater`, `/chlorinator`. Reconnects with
+  `POST /api/equipment/buttons/{uuid}`, `/setpoints`, `/heater`, `/circulation`,
+  `/chlorinator`. Reconnects with
   backoff and degrades gracefully while the controller reports "starting".
 - `src/command-channel.ts` — sends one command at a time per control, retries while the
   controller is busy, and ignores out-of-date reports until the panel catches up.

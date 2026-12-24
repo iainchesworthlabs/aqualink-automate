@@ -32,6 +32,7 @@ const client = {
   setSetpoints: record("setpoints"),
   setHeater: record("heater"),
   setChlorinator: record("chlorinator"),
+  setSpaMode: record("spaMode"),
 } as unknown as AqualinkClient;
 
 const config: BridgeConfig = {
@@ -55,10 +56,11 @@ function snapshot(over: { aux?: string; heater?: string; poolOutput?: number } =
   return {
     temperatures: { pool: t(26.5), spa: null, air: t(21), pool_setpoint: t(29), spa_setpoint: t(38) },
     chemistry: { chlorinator: { pool_setpoint_percent: over.poolOutput ?? 50, spa_setpoint_percent: 20 } },
+    configuration: { bodies: [{ id: "Pool", is_active: true }, { id: "Spa", is_active: false }] },
     devices: {
       auxillaries: [
         { id: "aux1", label: "Aux1", display_label: "Waterfall", state: over.aux ?? "Off" },
-        { id: "swg1", label: "AquaPure", state: "On", generating_percentage: 0 },
+        { id: "a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d", label: "AquaPure", state: "On", generating_percentage: 0 },
       ],
       heaters: [
         { id: "heat1", label: "Pool Heat", state: over.heater ?? "Off", body_of_water: "Pool" },
@@ -168,29 +170,42 @@ test("a refused command restores the real state", async () => {
 });
 
 test("the chlorinator level is the output target as a share of full scale", () => {
-  const { onOff, levelControl } = endpoint("swg1").state;
+  const { onOff, levelControl } = endpoint("a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d").state;
   assert.equal(onOff.onOff, true);
   assert.equal(levelControl.currentLevel, 127);
 });
 
 test("chlorinator off sends 0 and on restores the previous output", async () => {
-  await endpoint("swg1").act((a: any) => a.onOff.off());
+  await endpoint("a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d").act((a: any) => a.onOff.off());
   await settle(SLIDER);
   await bridge.syncDevices(parseDevices(snapshot({ poolOutput: 0 })));
-  await endpoint("swg1").act((a: any) => a.onOff.on());
+  await endpoint("a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d").act((a: any) => a.onOff.on());
   await settle(SLIDER);
   assert.deepEqual(calls, [
-    ["chlorinator", { percentage: 0 }],
-    ["chlorinator", { percentage: 50 }],
+    ["chlorinator", { percentage: 0, body: "pool" }],
+    ["chlorinator", { percentage: 50, body: "pool" }],
+  ]);
+});
+
+test("spa mode, boost and the spa output each send their own command", async () => {
+  // Real ids are 36 characters long: the shortened endpoint ids must still differ.
+  await endpoint("spa-mode").act((a: any) => a.onOff.on());
+  await endpoint("boost-a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d").act((a: any) => a.onOff.on());
+  await endpoint("spa-a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d").set({ levelControl: { currentLevel: percentToLevel(35) } });
+  await settle(SLIDER);
+  assert.deepEqual(calls, [
+    ["spaMode", true],
+    ["chlorinator", { boost: true }],
+    ["chlorinator", { percentage: 35, body: "spa" }],
   ]);
 });
 
 test("a moving chlorinator slider sends only the last value", async () => {
   for (const percent of [60, 70, 80]) {
-    await endpoint("swg1").set({ levelControl: { currentLevel: percentToLevel(percent) } });
+    await endpoint("a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d").set({ levelControl: { currentLevel: percentToLevel(percent) } });
   }
   await settle(SLIDER);
-  assert.deepEqual(calls, [["chlorinator", { percentage: 80 }]]);
+  assert.deepEqual(calls, [["chlorinator", { percentage: 80, body: "pool" }]]);
 });
 
 test("switching on a chlorinator with no known output is refused, not guessed", async () => {
@@ -198,10 +213,10 @@ test("switching on a chlorinator with no known output is refused, not guessed", 
   rmSync(storagePath, { recursive: true, force: true });
   bridge = await startBridge();
   await bridge.syncDevices(parseDevices(snapshot({ poolOutput: 0 })));
-  await endpoint("swg1").act((a: any) => a.onOff.on());
+  await endpoint("a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d").act((a: any) => a.onOff.on());
   await settle(SLIDER);
   assert.deepEqual(calls, []);
-  assert.equal(endpoint("swg1").state.onOff.onOff, false);
+  assert.equal(endpoint("a4f5c2e1-9b3d-5f8a-bc12-7e0d1a2b3c4d").state.onOff.onOff, false);
 });
 
 test("an absent device is unreachable at once and removed later", async (t) => {
