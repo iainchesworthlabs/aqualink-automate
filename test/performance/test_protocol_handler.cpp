@@ -5,6 +5,7 @@
 #include <benchmark/benchmark.h>
 #include <boost/circular_buffer.hpp>
 
+#include "benchmark_failure.h"
 #include "benchmark_seed.h"
 #include "errors/protocol_errors.h"
 #include "jandy/factories/jandy_message_factory_registration.h"
@@ -168,7 +169,7 @@ public:
 
 		// Fix checksum
 		uint8_t checksum = 0;
-		for (size_t i = 2; i < buffer.size() - 3; ++i)
+		for (size_t i = 0; i < buffer.size() - 3; ++i)  // the checksum covers DLE and STX
 		{
 			checksum += buffer[i];
 		}
@@ -182,8 +183,8 @@ public:
 		buffer.push_back(0x00); // Destination
 		buffer.push_back(0x04); // Command (MessageLong)
 		buffer.push_back(0x00); // Line ID
-		// 128 bytes of text data
-		for (int i = 0; i < 128; ++i)
+		// 120 bytes of text data, which makes the longest packet the generator accepts
+		for (int i = 0; i < 120; ++i)
 		{
 			char c = static_cast<char>('A' + (i % 26));
 			buffer.push_back(static_cast<uint8_t>(c));
@@ -194,7 +195,7 @@ public:
 
 		// Fix checksum
 		uint8_t checksum = 0;
-		for (size_t i = 2; i < buffer.size() - 3; ++i)
+		for (size_t i = 0; i < buffer.size() - 3; ++i)  // the checksum covers DLE and STX
 		{
 			checksum += buffer[i];
 		}
@@ -212,10 +213,15 @@ BENCHMARK_DEFINE_F(MessageGenerator_Fixture, ParseMessage_Ack)(benchmark::State&
 	{
 		// Restore buffer state for next iteration
 		state.PauseTiming();
-		BuildAckMessage();
+		BuildTestMessage(static_cast<int>(state.range(0)));
 		state.ResumeTiming();
 
 		auto result = Generators::GenerateMessageFromRawData(buffer);
+		if (!result)
+		{
+			Performance::FailBenchmark(state, "The message was not decoded");
+			break;
+		}
 		benchmark::DoNotOptimize(result);
 		benchmark::ClobberMemory();
 	}
@@ -231,10 +237,15 @@ BENCHMARK_DEFINE_F(MessageGenerator_Fixture, ParseMessage_Status)(benchmark::Sta
 	for ([[maybe_unused]] auto _ : state)
 	{
 		state.PauseTiming();
-		BuildStatusMessage();
+		BuildTestMessage(static_cast<int>(state.range(0)));
 		state.ResumeTiming();
 
 		auto result = Generators::GenerateMessageFromRawData(buffer);
+		if (!result)
+		{
+			Performance::FailBenchmark(state, "The message was not decoded");
+			break;
+		}
 		benchmark::DoNotOptimize(result);
 		benchmark::ClobberMemory();
 	}
@@ -250,16 +261,21 @@ BENCHMARK_DEFINE_F(MessageGenerator_Fixture, ParseMessage_Long)(benchmark::State
 	for ([[maybe_unused]] auto _ : state)
 	{
 		state.PauseTiming();
-		BuildMessageLong();
+		BuildTestMessage(static_cast<int>(state.range(0)));
 		state.ResumeTiming();
 
 		auto result = Generators::GenerateMessageFromRawData(buffer);
+		if (!result)
+		{
+			Performance::FailBenchmark(state, "The message was not decoded");
+			break;
+		}
 		benchmark::DoNotOptimize(result);
 		benchmark::ClobberMemory();
 	}
 
 	state.SetItemsProcessed(state.iterations());
-	state.SetBytesProcessed(state.iterations() * 138); // MessageLong is ~138 bytes
+	state.SetBytesProcessed(state.iterations() * 128); // MessageLong is 128 bytes
 }
 BENCHMARK_REGISTER_F(MessageGenerator_Fixture, ParseMessage_Long)->Arg(3)->Unit(benchmark::kMicrosecond);
 
@@ -387,6 +403,11 @@ BENCHMARK_DEFINE_F(GeneratorRegistry_Fixture, RegistryGenerateMessage)(benchmark
 		state.ResumeTiming();
 
 		auto result = Protocol::MessageGeneratorRegistry::Instance().GenerateMessage(buffer);
+		if (!result)
+		{
+			Performance::FailBenchmark(state, "The message was not decoded");
+			break;
+		}
 		benchmark::DoNotOptimize(result);
 		benchmark::ClobberMemory();
 	}
@@ -410,7 +431,7 @@ namespace
 	void AppendChecksumAndTrailer(std::vector<uint8_t>& packet, std::size_t header_start)
 	{
 		uint8_t checksum = 0;
-		for (std::size_t i = header_start + 2; i < packet.size(); ++i)  // skip DLE, STX
+		for (std::size_t i = header_start; i < packet.size(); ++i)  // the checksum covers DLE and STX
 		{
 			checksum += packet[i];
 		}
@@ -566,6 +587,11 @@ BENCHMARK_DEFINE_F(ProcessMessages_Fixture, ConsecutiveValid_Ack)(benchmark::Sta
 		state.ResumeTiming();
 
 		auto parsed = RunProcessMessagesLoop(buffer);
+		if (parsed != count)
+		{
+			Performance::FailBenchmark(state, "The number of decoded messages is wrong");
+			break;
+		}
 		benchmark::DoNotOptimize(parsed);
 		benchmark::ClobberMemory();
 	}
@@ -595,6 +621,11 @@ BENCHMARK_DEFINE_F(ProcessMessages_Fixture, ConsecutiveValid_Status)(benchmark::
 		state.ResumeTiming();
 
 		auto parsed = RunProcessMessagesLoop(buffer);
+		if (parsed != count)
+		{
+			Performance::FailBenchmark(state, "The number of decoded messages is wrong");
+			break;
+		}
 		benchmark::DoNotOptimize(parsed);
 		benchmark::ClobberMemory();
 	}
@@ -631,6 +662,11 @@ BENCHMARK_DEFINE_F(ProcessMessages_Fixture, ChecksumRecovery)(benchmark::State& 
 		state.ResumeTiming();
 
 		auto parsed = RunProcessMessagesLoop(buffer);
+		if (parsed != 1)
+		{
+			Performance::FailBenchmark(state, "The number of decoded messages is wrong");
+			break;
+		}
 		benchmark::DoNotOptimize(parsed);
 		benchmark::ClobberMemory();
 	}
@@ -657,6 +693,11 @@ BENCHMARK_DEFINE_F(ProcessMessages_Fixture, OverlappingRecovery)(benchmark::Stat
 		state.ResumeTiming();
 
 		auto parsed = RunProcessMessagesLoop(buffer);
+		if (parsed != 1)
+		{
+			Performance::FailBenchmark(state, "The number of decoded messages is wrong");
+			break;
+		}
 		benchmark::DoNotOptimize(parsed);
 		benchmark::ClobberMemory();
 	}
@@ -699,6 +740,11 @@ BENCHMARK_DEFINE_F(ProcessMessages_Fixture, MixedWorkload)(benchmark::State& sta
 		state.ResumeTiming();
 
 		auto parsed = RunProcessMessagesLoop(buffer);
+		if (parsed != batches * 9)
+		{
+			Performance::FailBenchmark(state, "The number of decoded messages is wrong");
+			break;
+		}
 		benchmark::DoNotOptimize(parsed);
 		benchmark::ClobberMemory();
 	}

@@ -120,7 +120,7 @@ The `Test` step runs the full test preset with **no `-L` label filter**, so the 
 
 ### Benchmark results
 
-The smoke run gives each benchmark about 1 ms, to prove that it works. On CI builds (not releases), the Linux arm64 row then runs the full suite and uploads the `benchmark-results-linux-arm64` artifact, kept for 90 days:
+The smoke run gives each benchmark about 1 ms, to prove that it works. The message-decoding benchmarks also check that they decode what they claim to time, and the smoke run fails when they do not. On CI builds (not releases), the Linux arm64 row then runs the full suite and uploads the `benchmark-results-linux-arm64` artifact, kept for 90 days:
 
 | File | Contents |
 |------|----------|
