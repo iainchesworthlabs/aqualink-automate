@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "Aqualink Automate",
+  "family": "pool",
+  "summary": "Control a Jandy AquaLink RS or Pentair pool from your own network. No cloud account is necessary.",
+  "tags": ["Linux", "Raspberry Pi", "Windows", "macOS"],
+  "status": "available",
+  "icon": "icon.svg",
+  "order": 100
+}

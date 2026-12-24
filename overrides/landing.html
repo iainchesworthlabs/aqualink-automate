@@ -1,0 +1,61 @@
+{#- The template of the product pages (home, Support, Privacy). It does not extend the documentation theme and ships no
+    script. The stylesheet /assets/v1/icl.css, the header and the footer are the shared ones of iainchesworthlabs.com
+    (tools/docs/README.md). Links to pages of this site are relative, so the pages also work under a preview address. -#}
+{%- set title = page.meta.title_tag or (page.title ~ ": " ~ config.site_name) -%}
+{%- set description = page.meta.description or config.site_description -%}
+{%- set home = page.canonical_url == config.site_url -%}
+<!doctype html>
+<html lang="en" data-app="aqualink-automate">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}</title>
+<meta name="description" content="{{ description }}">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1217" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="{{ page.canonical_url }}">
+<meta property="og:url" content="{{ page.canonical_url }}">
+<meta property="og:site_name" content="Iain Chesworth Labs">
+<meta property="og:type" content="website">
+<meta property="og:title" content="{{ title }}">
+<meta property="og:description" content="{{ description }}">
+<meta name="twitter:card" content="summary">
+<link rel="icon" href="{{ 'icon.svg' | url }}" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/v1/icl.css">
+<link rel="stylesheet" href="/audio/theme.css">
+<link rel="stylesheet" href="/games/theme.css">
+<link rel="stylesheet" href="/test-equipment/theme.css">
+<link rel="stylesheet" href="/pool/theme.css">
+<link rel="stylesheet" href="{{ 'theme.css' | url }}">
+<link rel="stylesheet" href="{{ 'stylesheets/landing.css' | url }}">
+{%- if home %}
+<script type="application/ld+json">
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Aqualink Automate","description":"{{ description }}","applicationCategory":"UtilitiesApplication","url":"{{ config.site_url }}","operatingSystem":"Linux, Windows, macOS","license":"https://www.gnu.org/licenses/gpl-3.0.html","publisher":{"@type":"Organization","name":"Iain Chesworth Labs","url":"https://iainchesworthlabs.com/"}}
+</script>
+{%- endif %}
+</head>
+<body>
+<a class="icl-skip" href="#main">Skip to content</a>
+{% include "partials/icl/header.html" %}
+{%- set links = [("INSTALL/", "Install"), ("configuration/", "Configuration"), ("usage-and-api/", "Usage and API"), ("mqtt-home-assistant/", "Home Assistant"), ("support/", "Support"), ("privacy/", "Privacy")] %}
+<div class="icl-appbar"><div class="icl-wrap">
+  <a class="icl-appbar__name" href="{{ '.' | url }}"{% if home %} aria-current="page"{% endif %}><img class="icl-appbar__icon" src="{{ 'icon.svg' | url }}" width="32" height="32" alt="">Aqualink Automate</a>
+  <nav aria-label="Aqualink Automate">{% for path, label in links %}<a href="{{ path | url }}"{% if page.url == path %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+  <details class="aa-menu">
+    <summary>Menu</summary>
+    <ul>{% for path, label in links %}<li><a href="{{ path | url }}"{% if page.url == path %} aria-current="page"{% endif %}>{{ label }}</a></li>{% endfor %}</ul>
+  </details>
+</div></div>
+<main id="main">
+{%- if page.meta.layout == "prose" %}
+<div class="icl-prose">
+{{ page.content }}
+</div>
+{%- else %}
+{{ page.content }}
+{%- endif %}
+</main>
+{% include "partials/icl/footer.html" %}
+</body>
+</html>
