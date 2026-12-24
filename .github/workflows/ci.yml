@@ -74,26 +74,41 @@ jobs:
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Build/test matrix needed: $code"
 
-  # The branch naming rule of icl-common-infra: a standard prefix, or one of the extra
-  # prefixes in .github/branch-prefixes.txt (see CONTRIBUTING.md). The Policy job makes the
-  # same check, but this job stays because "Branch Name" is a required status check by name.
+  # Enforce the branch naming convention on every PR. Branches must be
+  # <type>/<name> with an allowed Conventional Commit type (see CONTRIBUTING.md).
+  # develop/main are accepted as PR heads so the develop->main release-promotion
+  # PR (head_ref == develop) is never blocked, and dependabot/** is accepted
+  # because Dependabot's branch names are not configurable (and this check being
+  # required would otherwise permanently block every Dependabot PR — see the
+  # dependabot-auto-merge workflow). This "Branch Name" check is a required
+  # status check on develop/main, so a misnamed branch cannot merge. (A
+  # server-side branch-name ruleset would also block at push/creation time, but
+  # that rule type needs a GitHub organization plan — unavailable on a user repo.)
   branch-name:
     name: Branch Name
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Check out the shared scripts
-        uses: iainchesworthlabs/icl-common-infra/actions/checkout-infra@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
       - name: Validate head branch name
         shell: bash
         env:
           HEAD_REF: ${{ github.head_ref }}
-        run: python3 .icl-infra/scripts/check_branch_name.py "$HEAD_REF"
+        run: |
+          if [[ "$HEAD_REF" == "develop" || "$HEAD_REF" == "main" ]]; then
+            echo "Core branch '$HEAD_REF' — allowed (release promotion)."
+            exit 0
+          fi
+          if [[ "$HEAD_REF" == dependabot/* ]]; then
+            echo "Dependabot branch '$HEAD_REF' — allowed (branch names are not configurable)."
+            exit 0
+          fi
+          pattern='^(feat|fix|docs|ci|test|refactor|chore|build|perf)/[a-z0-9._-]+$'
+          if [[ "$HEAD_REF" =~ $pattern ]]; then
+            echo "Branch '$HEAD_REF' conforms to <type>/<name>."
+          else
+            echo "::error title=Invalid branch name::'$HEAD_REF' must be <type>/<name> where <type> is one of: feat, fix, docs, ci, test, refactor, chore, build, perf (for example feat/spaside-led-map). See CONTRIBUTING.md."
+            exit 1
+          fi
 
   # Static checks that need no build: branch name, commit and pull request text, action
   # pinning and the changelog fragment. Skipped for the develop -> main promotion, whose

@@ -67,7 +67,7 @@ Concurrency is keyed on the PR head branch (or the ref for branch pushes) with `
 | Job | Runs on | What it does |
 |-----|---------|--------------|
 | `changes` | `ubuntu-latest` | Classifies the change via the GitHub API: `docs/**`, `mkdocs.yml`, `docs.yml`, `LICENSE`, and `*.md` never affect the binary. The heavy jobs below run only when it reports `code == 'true'`; anything not clearly docs counts as code. |
-| `branch-name` | `ubuntu-latest` | PR only. Checks the head branch name with the script of `icl-common-infra` and the extra prefixes in `.github/branch-prefixes.txt` (see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming)). A **required** status check on `develop`/`main`. |
+| `branch-name` | `ubuntu-latest` | PR only. Checks that the head branch is `<type>/<name>` with an allowed commit type. `develop`, `main` and `dependabot/**` heads are accepted (see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming)). A **required** status check on `develop`/`main`. |
 | `policy` | `ubuntu-24.04` | PRs into `develop` only. Static checks from `icl-common-infra`: branch name, commit and pull request text, pinned actions, and the changelog fragment. It reads the pull request body from the API, so after an edit of the body, re-run the job. Not run on the `develop` -> `main` promotion, whose commits were checked on their way into `develop`. |
 | `zizmor` | `ubuntu-24.04` | Security analysis of the workflows and composite actions. Fails on findings of medium severity and above. |
 | `dependency-scan` | `ubuntu-latest` | PR only. Fails when the change adds a dependency with a known vulnerability of moderate severity or above. |

@@ -30,10 +30,7 @@ The normal flow is `develop` -> `main`: features land on `develop`, and when a r
 
 ### Branch naming
 
-Create one branch per change, named `<prefix>/<name>`, where `<name>` is lowercase words joined by hyphens (no dots or underscores). Two sets of prefixes are allowed:
-
-- The standard set of [icl-common-infra](https://github.com/iainchesworthlabs/icl-common-infra), which all the labs' repositories share: `feature`, `bugfix`, `docs`, `chore`, and `agent`.
-- This repository's own additions, listed in [`.github/branch-prefixes.txt`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/.github/branch-prefixes.txt): the other [commit types](#allowed-types-and-scopes) (`feat`, `fix`, `ci`, `test`, `refactor`, `build`, `perf`).
+Create one branch per change, named `<type>/<name>`, where `<type>` is one of the [allowed commit types](#allowed-types-and-scopes) — `feat`, `fix`, `docs`, `ci`, `test`, `refactor`, `chore`, `build`, or `perf` — and `<name>` is lowercase words joined by hyphens (no dots or underscores).
 
 ```bash
 git switch develop
@@ -41,7 +38,7 @@ git switch -c feat/spaside-led-map        # a new feature
 git switch -c fix/heater-setpoint-decode  # a bug fix
 ```
 
-The **Branch Name** check runs on every pull request and is a [required status check](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging) on `develop` and `main`, so a branch with another name cannot merge. `develop`, `main`, `release/x.y`, and `dependabot/**` heads are accepted.
+The **Branch Name** check runs on every pull request and is a [required status check](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging) on `develop` and `main`, so a branch with another name cannot merge. `develop`, `main`, and `dependabot/**` heads are accepted. The **Policy** check also refuses dots and underscores in the name.
 
 Continuous integration builds on a `push` only to the long-lived branches `main` and `develop`. Feature branches build via their **pull request** into `develop`/`main` instead — so a work-in-progress push to a branch that has no open PR runs no CI (see `.github/workflows/ci.yml`).
 

@@ -8,7 +8,7 @@ This repository is older than the standard and is adopted in steps, one pull req
 
 | Part | Where |
 |---|---|
-| Branch names, commit and pull request text, pinned actions, changelog fragments | `policy` and `branch-name` jobs of `ci.yml`, `.github/branch-prefixes.txt`, `changelog.d/` |
+| Branch names, commit and pull request text, pinned actions, changelog fragments | `policy` job of `ci.yml`, `.github/branch-prefixes.txt`, `changelog.d/`. The `branch-name` job keeps this repository's own prefixes, so `feature`, `bugfix` and `agent` are not accepted |
 | Workflow analysis (zizmor) with no medium or high findings | `zizmor` job of `ci.yml` |
 | Dependency review | `dependency-scan` job of `ci.yml` |
 | Required-check aggregator | `ci-status` job of `ci.yml` |
