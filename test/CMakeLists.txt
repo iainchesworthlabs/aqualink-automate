@@ -305,6 +305,7 @@ target_sources(
 	unit/profiling/test_profiling_controller.cpp
 	unit/options/test_options_settings.cpp
 	unit/options/test_options_registry_branches.cpp
+	unit/options/test_options_saved_settings.cpp
 	unit/platform/test_aligned_alloc.cpp
 	unit/serial/test_mock_serial_port_impl.cpp
 	unit/serial/test_mock_serial_replay_format.cpp

@@ -16,6 +16,7 @@
 #include "options/options_history_options.h"
 #include "options/options_preferences_options.h"
 #include "options/options_scheduling_options.h"
+#include "options/saved_settings.h"
 #include "utility/atomic_file.h"
 
 namespace AqualinkAutomate::Backup
@@ -180,6 +181,7 @@ namespace AqualinkAutomate::Backup
 		StatePaths paths;
 
 		if (const auto app = settings.Get<Options::App::AppSettings>(); app.has_value()) { paths.ConfigFile = app->get().config_file; }
+		if (const auto saved = settings.Get<Options::SavedSettings>(); saved.has_value()) { paths.SettingsFile = saved->get().File; }
 		if (const auto scheduling = settings.Get<Options::Scheduling::SchedulingSettings>(); scheduling.has_value()) { paths.SchedulesFile = scheduling->get().schedules_file; }
 		if (const auto preferences = settings.Get<Options::Preferences::PreferencesSettings>(); preferences.has_value()) { paths.PreferencesFile = preferences->get().preferences_file; }
 		if (const auto equipment = settings.Get<Options::Equipment::EquipmentSettings>(); equipment.has_value()) { paths.EquipmentCacheFile = equipment->get().equipment_cache_file; }

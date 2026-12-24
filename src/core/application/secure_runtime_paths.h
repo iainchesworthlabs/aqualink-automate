@@ -21,6 +21,11 @@ namespace AqualinkAutomate::Application
 	//   Windows : %LOCALAPPDATA% (per-user, ACL-restricted) -> %USERPROFILE%\AppData\Local.
 	std::vector<std::filesystem::path> SecureRuntimeStateDirectories();
 
+	// The per-user directory for state that must survive a restart of the host: as
+	// above, without the temporary runtime directory. Empty when there is none. The
+	// directory may not exist yet.
+	std::filesystem::path PersistentStateDirectory();
+
 	// Create `dir` and any missing parents, restrict it to the current user only
 	// (0700 on POSIX; the inherited per-user ACL on Windows), and verify the result
 	// is a real directory that is NOT a symlink / reparse point and is owned by the

@@ -3105,7 +3105,7 @@ components:
       properties:
         name:
           type: string
-          enum: [schedules, preferences, equipment_cache, groups, user_preferences, users, api_keys, kiosk, configuration]
+          enum: [schedules, preferences, equipment_cache, groups, user_preferences, users, api_keys, kiosk, saved_settings, configuration]
         outcome:
           type: string
           enum: [done, not_configured, not_present, needs_passphrase]

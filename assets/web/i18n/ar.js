@@ -989,6 +989,7 @@
         'admin.restore_cancel': 'إلغاء الاستعادة',
         'admin.restore_applied': 'استُعيدت النسخة الاحتياطية في {time}. الملفات السابقة موجودة في {folder}.',
         'admin.restore_failed': 'فشلت الاستعادة في {time} ولم يتغير شيء: {reason}',
+        'admin.backup_section.saved_settings': 'الإعدادات المحفوظة في واجهة الويب',
         'admin.backup_section.configuration': 'الإعدادات (تُحفظ في ملف منفصل؛ ولا تتغير الإعدادات المستخدمة)',
         'admin.backup_section.schedules': 'الجداول',
         'admin.backup_section.preferences': 'التفضيلات',

@@ -113,6 +113,10 @@ const MQTT_PORT = Number(process.env.AQUALINK_MQTT_PORT ?? 11883);
 const EQUIPMENT_CACHE = process.env.AQUALINK_EQUIPMENT_CACHE;
 const PREFERENCES_FILE = process.env.AQUALINK_PREFERENCES_FILE;
 
+// The app reads the settings that it saved itself at each start. Give it a file of its
+// own, so that a run never picks up the settings of the person who runs the tests.
+const SETTINGS_FILE = process.env.AQUALINK_SETTINGS_FILE ?? join(mkdtempSync(join(tmpdir(), 'aqualink-settings-')), 'settings.conf');
+
 const ROOT = __dirname;
 
 // Resolve the built application binary.  The `wt` CMake preset emits it under
@@ -213,6 +217,7 @@ export default defineConfig({
       `--address ${BIND_ADDRESS}`,
       ...(OPEN_BIND === 'ack' ? ['--insecure-no-auth'] : []),
       `--doc-root "${DOC_ROOT}"`,
+      `--settings-file "${SETTINGS_FILE}"`,
       '--jandy-disable-emulation',
       '--profiler tracy',
       ...LOG_CHANNELS.map((ch) => `--loglevel-${ch} info`),

@@ -990,6 +990,7 @@
         'admin.restore_cancel': 'אָפּרופֿן די צוריקשטעלונג',
         'admin.restore_applied': 'דער באַקאַפּ איז צוריקגעשטעלט געוואָרן {time}. די פֿריִערדיקע טעקעס זענען אין {folder}.',
         'admin.restore_failed': 'די צוריקשטעלונג {time} איז נישט געלונגען און האָט גאָרנישט געביטן: {reason}',
+        'admin.backup_section.saved_settings': 'סעטינגס אויפֿגעהיט אין דער וועב-צובינד',
         'admin.backup_section.configuration': 'קאָנפֿיגוראַציע (אויפֿגעהיט אין אַ באַזונדערער טעקע; די געניצטע בײַט זיך נישט)',
         'admin.backup_section.schedules': 'צײַטפּלענער',
         'admin.backup_section.preferences': 'פּרעפֿערענצן',

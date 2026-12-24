@@ -991,6 +991,7 @@
         'admin.restore_cancel': '取消恢复',
         'admin.restore_applied': '备份已于 {time} 恢复。之前的文件位于 {folder}。',
         'admin.restore_failed': '{time} 的恢复失败，未作任何更改：{reason}',
+        'admin.backup_section.saved_settings': '在网页界面中保存的设置',
         'admin.backup_section.configuration': '配置（另存为单独的文件；正在使用的配置不变）',
         'admin.backup_section.schedules': '计划',
         'admin.backup_section.preferences': '偏好设置',

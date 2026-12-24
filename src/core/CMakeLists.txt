@@ -255,6 +255,8 @@ target_sources(
 	options/options_serial_options.cpp
 	options/options_settings.cpp
 	options/options_web_options.cpp
+	options/saved_settings.cpp
+	options/helpers/config_file_helper.cpp
 	options/helpers/conflicting_options_helper.cpp 
 	options/helpers/option_dependency_helper.cpp 
 	options/validators/profiler_type_validator.cpp

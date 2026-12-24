@@ -20,6 +20,7 @@
 #include "kernel/preferences_hub.h"
 #include "logging/logging.h"
 #include "options/options_preferences_options.h"
+#include "options/saved_settings.h"
 #include "options/secret_options.h"
 #include "preferences/preferences_service.h"
 #include "preferences/user_preferences_store.h"
@@ -38,6 +39,7 @@ namespace AqualinkAutomate::Backup
 
 		// Section names: these are the wire format, so they must not change.
 		constexpr std::string_view SECTION_CONFIGURATION{ "configuration" };
+		constexpr std::string_view SECTION_SAVED_SETTINGS{ "saved_settings" };
 		constexpr std::string_view SECTION_SCHEDULES{ "schedules" };
 		constexpr std::string_view SECTION_PREFERENCES{ "preferences" };
 		constexpr std::string_view SECTION_EQUIPMENT_CACHE{ "equipment_cache" };
@@ -207,6 +209,30 @@ namespace AqualinkAutomate::Backup
 				return std::unexpected(InvalidSection(SECTION_EQUIPMENT_CACHE, "it is not an equipment cache"));
 			}
 			return section;
+		}
+
+		// Returns the text of the settings file.
+		std::expected<std::string, std::string> CheckSavedSettings(const nlohmann::json& section, const fs::path& current_file)
+		{
+			if (!section.is_object() || std::ranges::any_of(section, [](const nlohmann::json& value) { return !value.is_string(); }))
+			{
+				return std::unexpected(InvalidSection(SECTION_SAVED_SETTINGS, "it is not a list of settings"));
+			}
+			auto entries = section.get<Options::SettingsEntries>();
+
+			// A backup without secrets has no broker password: keep the one in use, but
+			// only for the same broker.
+			constexpr std::string_view PASSWORD{ "mqtt-password" };
+			constexpr std::string_view HOST{ "mqtt-host" };
+			if (const auto host = entries.find(HOST); !entries.contains(PASSWORD) && (entries.end() != host))
+			{
+				if (const auto current = Options::ReadSavedSettings(current_file); current.has_value() && current->contains(PASSWORD) && current->contains(HOST) && (current->find(HOST)->second == host->second))
+				{
+					entries.emplace(PASSWORD, current->find(PASSWORD)->second);
+				}
+			}
+
+			return Options::FormatSavedSettings(entries).transform_error([](const std::string& reason) { return InvalidSection(SECTION_SAVED_SETTINGS, reason); });
 		}
 
 		struct StagedFile
@@ -449,6 +475,25 @@ namespace AqualinkAutomate::Backup
 				result.Sections.push_back({ std::string{ section.Name }, SectionOutcome::Done });
 			}
 
+			auto saved_settings_outcome = SectionOutcome::NotPresent;
+			if (sections.contains(SECTION_SAVED_SETTINGS))
+			{
+				saved_settings_outcome = paths.SettingsFile.empty() ? SectionOutcome::NotConfigured : SectionOutcome::Done;
+			}
+			if (SectionOutcome::Done == saved_settings_outcome)
+			{
+				const auto text = CheckSavedSettings(sections[SECTION_SAVED_SETTINGS], paths.SettingsFile);
+				if (!text.has_value())
+				{
+					return Fail("restore_invalid_section", text.error());
+				}
+				if (const auto staged = staging.Add(SECTION_SAVED_SETTINGS, paths.SettingsFile, *text, Utility::FileAccess::OwnerOnly); !staged.has_value())
+				{
+					return Fail("restore_write_failed", staged.error());
+				}
+			}
+			result.Sections.push_back({ std::string{ SECTION_SAVED_SETTINGS }, saved_settings_outcome });
+
 			if (const auto valid = CheckAuthentication(staging, paths.AuthDirectory); !valid.has_value())
 			{
 				return Fail("restore_invalid_section", valid.error());
@@ -477,7 +522,7 @@ namespace AqualinkAutomate::Backup
 
 	fs::path StateDirectory(const StatePaths& paths)
 	{
-		for (const auto& file : { paths.PreferencesFile, paths.SchedulesFile, paths.EquipmentCacheFile, paths.HistoryDatabase })
+		for (const auto& file : { paths.PreferencesFile, paths.SchedulesFile, paths.EquipmentCacheFile, paths.HistoryDatabase, paths.SettingsFile })
 		{
 			if (!file.empty())
 			{
@@ -526,6 +571,27 @@ namespace AqualinkAutomate::Backup
 
 			contents.Sections.push_back({ std::string{ section.Name }, outcome });
 		}
+
+		auto saved_settings_outcome = SectionOutcome::NotConfigured;
+		if (Exists(paths.SettingsFile))
+		{
+			auto entries = Options::ReadSavedSettings(paths.SettingsFile);
+			if (!entries.has_value())
+			{
+				return Fail("backup_source_unreadable", entries.error());
+			}
+			if (!include_secrets)
+			{
+				std::erase_if(*entries, [](const auto& entry) { return Options::IsSecretOption(entry.first); });
+			}
+			sections[SECTION_SAVED_SETTINGS] = *entries;
+			saved_settings_outcome = SectionOutcome::Done;
+		}
+		else if (!paths.SettingsFile.empty())
+		{
+			saved_settings_outcome = SectionOutcome::NotPresent;
+		}
+		contents.Sections.push_back({ std::string{ SECTION_SAVED_SETTINGS }, saved_settings_outcome });
 
 		auto configuration_outcome = SectionOutcome::NotConfigured;
 		if (!paths.ConfigFile.empty())

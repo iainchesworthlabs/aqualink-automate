@@ -2,7 +2,7 @@
 
 *For pool owners and operators running a release build of Aqualink Automate. This is the authoritative reference for every command-line flag and config-file key. Building from source lives in [INSTALL.md](INSTALL.md).*
 
-Aqualink Automate is configured entirely at startup, through command-line flags and an optional configuration file. There is no runtime settings file that the app writes back to; what you pass at launch is what it runs with.
+Aqualink Automate is configured at startup, through command-line flags, an optional configuration file, and [settings that the application saved itself](#saved-settings). A change takes effect at the next start.
 
 This page documents:
 
@@ -15,7 +15,7 @@ This page documents:
 
 ## How options are provided
 
-You can set every option two ways: on the command line, or as a key in a configuration file. The two are merged at startup.
+You can set every option two ways: on the command line, or as a key in a configuration file. The two are merged at startup, together with the saved settings.
 
 ### Command line vs config file
 
@@ -25,6 +25,22 @@ You can set every option two ways: on the command line, or as a key in a configu
 ### Precedence: the command line wins
 
 Command-line arguments are parsed first; the config file is read second and merged into the same option set. Merging is **first-write-wins** — a value already set on the command line is never overwritten by the config file. So if an option appears in both places, the command-line value is used.
+
+### Saved settings
+
+The application keeps the settings that it saves itself in a separate file, `--settings-file`, so that it never changes your configuration file. The default is `settings.conf` in the persistent state directory: `/var/lib/aqualink-automate` for the Linux service, `~/.local/state/aqualink-automate` for a Linux or macOS user, and `%LOCALAPPDATA%\aqualink-automate` on Windows.
+
+The order of precedence is the command line, then the saved settings, then the configuration file. Some options only make sense together. If a source sets one option of a group, the same group is ignored in every source below it:
+
+| Group | Options |
+| --- | --- |
+| Connection | `--serial-port`, `--remote-serial-port`, `--baudrate`, `--rfc2217`, `--no-rfc2217`, `--rawtcp` |
+| Emulation | `--jandy-disable-emulation`, `--jandy-device-type`, `--jandy-device-id`, `--jandy-auto-startup` |
+| MQTT | `--mqtt`, `--mqtt-host`, `--mqtt-port`, `--mqtt-username`, `--mqtt-password`, `--mqtt-tls`, `--home-assistant` |
+
+`--history-db` and `--schedules-file` can also be saved. No other option can.
+
+The file has the format of the configuration file and is readable by its owner only. If it has a value that is not valid, the application logs an error and starts without it.
 
 ### Flat-INI config format
 
@@ -99,6 +115,7 @@ General application options. Lives in the `Application` settings area.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--config` | `-c` | string | none | Path to the configuration file. If supplied and missing, startup fails. |
+| `--settings-file` | | string | in the state directory | File for the [settings that the application saves](#saved-settings). Empty turns saving off. |
 | `--debug` | `-d` | flag | off | Enable debug-level logging. Conflicts with `--trace`. |
 | `--trace` | | flag | off | Enable trace-level logging (more verbose than debug). Conflicts with `--debug`. |
 | `--help` | `-h` | flag | off | Print help and exit. |
@@ -290,6 +307,7 @@ Use these options together with the `--config` file (or the same options) that t
 | --- | --- | --- |
 | Schedules, equipment cache, groups, per-user preferences | Yes | Yes |
 | Preferences | Yes, without the alert webhook URL | Yes |
+| Saved settings | Yes, without the MQTT password | Yes |
 | Configuration file | Settings only: no comments, passwords or tokens | Complete |
 | Users, API keys, kiosk PIN | No | Yes |
 
@@ -499,6 +517,7 @@ It also conflicts with `--record-serial`. A complete, validation-passing replay 
 
 ## Non-obvious behaviors and gotchas
 
+- **Saved settings win over the config file.** If a change to the config file has no effect, look for the option, or its group, in the [saved settings](#saved-settings).
 - **The command line wins over the config file.** Merging is first-write-wins, and the command line is parsed first. A flag on the command line cannot be overridden by the config file.
 - **A missing `--config` file is fatal; a missing `--config` flag is fine.** If you point `--config` at a path that does not exist, the app exits.
 - **Unknown config keys are silently warned, not fatal.** A typo'd key has no effect and only shows up in the log. Unknown *command-line* arguments, by contrast, stop startup.

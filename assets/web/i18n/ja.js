@@ -989,6 +989,7 @@
         'admin.restore_cancel': '復元をキャンセル',
         'admin.restore_applied': '{time} にバックアップを復元しました。以前のファイルは {folder} にあります。',
         'admin.restore_failed': '{time} の復元は失敗し、何も変更されませんでした: {reason}',
+        'admin.backup_section.saved_settings': 'Web UI で保存した設定',
         'admin.backup_section.configuration': '構成（別のファイルとして保存され、使用中の構成は変わりません）',
         'admin.backup_section.schedules': 'スケジュール',
         'admin.backup_section.preferences': '環境設定',
