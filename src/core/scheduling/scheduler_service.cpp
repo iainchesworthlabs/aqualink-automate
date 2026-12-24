@@ -361,21 +361,22 @@ namespace AqualinkAutomate::Scheduling
 		// Attempt() edits m_BusyRetries, so walk a copy.
 		const auto retries = m_BusyRetries;
 
-		for (const auto& [uuid, deadline] : retries)
+		for (const auto& [uuid, run] : retries)
 		{
 			const auto schedule = Get(uuid);
 			if (!schedule.has_value())
 			{
 				m_BusyRetries.erase(uuid);
 			}
-			else if (auto reason = UnmetCondition(*schedule); reason.has_value())
+			else if (auto reason = UnmetCondition(*schedule); 0 == run.next_action && reason.has_value())
 			{
+				// Not once a scene has started: its own actions can change the readings.
 				m_BusyRetries.erase(uuid);
 				Record(*schedule, RunStatus::Skipped, std::move(*reason));
 			}
 			else
 			{
-				Attempt(*schedule, deadline);
+				Attempt(*schedule, run);
 			}
 		}
 	}
@@ -386,10 +387,27 @@ namespace AqualinkAutomate::Scheduling
 		// still waiting for a busy controller could land after the OFF that follows it.
 		for (const auto& other : m_Schedules)
 		{
-			if (other.uuid != schedule.uuid && m_BusyRetries.contains(other.uuid) && ControlsSameEquipment(other.action, schedule.action))
+			const auto waiting = m_BusyRetries.find(other.uuid);
+			if (other.uuid == schedule.uuid || waiting == m_BusyRetries.end())
 			{
-				m_BusyRetries.erase(other.uuid);
-				Record(other, RunStatus::Superseded);
+				continue;
+			}
+
+			// Only the actions that are still to be sent matter.
+			const auto next_action = waiting->second.next_action;
+			bool is_superseded = false;
+			for (std::size_t theirs = next_action; theirs < other.ActionCount(); ++theirs)
+			{
+				for (std::size_t ours = 0; ours < schedule.ActionCount(); ++ours)
+				{
+					is_superseded = is_superseded || ControlsSameEquipment(other.ActionAt(theirs), schedule.ActionAt(ours));
+				}
+			}
+
+			if (is_superseded)
+			{
+				m_BusyRetries.erase(waiting);
+				Record(other, RunStatus::Superseded, {}, next_action);
 			}
 		}
 	}
@@ -417,10 +435,10 @@ namespace AqualinkAutomate::Scheduling
 		}
 
 		SupersedeRetries(schedule);
-		Attempt(schedule, m_Clock() + BUSY_RETRY_WINDOW);
+		Attempt(schedule, PendingRun{ .deadline = m_Clock() + BUSY_RETRY_WINDOW, .next_action = 0 });
 	}
 
-	void SchedulerService::Attempt(const Schedule& schedule, std::chrono::system_clock::time_point deadline)
+	void SchedulerService::Attempt(const Schedule& schedule, PendingRun run)
 	{
 		using enum Interfaces::ICommandDispatcher::CommandResult;
 
@@ -429,7 +447,7 @@ namespace AqualinkAutomate::Scheduling
 		{
 			LogWarning(Channel::Main, [this, &schedule] { return std::format("Scheduler: skipping '{}' — controller is in {} mode", schedule.name, magic_enum::enum_name(m_DataHub->Mode)); });
 			m_BusyRetries.erase(schedule.uuid);
-			Record(schedule, RunStatus::Suppressed);
+			Record(schedule, RunStatus::Suppressed, {}, run.next_action);
 			return;
 		}
 
@@ -437,35 +455,47 @@ namespace AqualinkAutomate::Scheduling
 		{
 			LogWarning(Channel::Main, [&schedule] { return std::format("Scheduler: cannot fire '{}' — no command dispatcher available", schedule.name); });
 			m_BusyRetries.erase(schedule.uuid);
-			Record(schedule, RunStatus::Failed, std::string{ CommandResultToReason(NoSerialAdapter) });
+			Record(schedule, RunStatus::Failed, std::string{ CommandResultToReason(NoSerialAdapter) }, run.next_action);
 			return;
 		}
 
-		const auto result = Dispatch(schedule.action);
-		LogInfo(Channel::Main, [&schedule, &result] { return std::format("Scheduler fired '{}' ({}) -> {}", schedule.name, ActionTypeToString(schedule.action.type), magic_enum::enum_name(result)); });
-
-		if (Busy == result && m_Clock() < deadline)
+		while (run.next_action < schedule.ActionCount())
 		{
-			m_BusyRetries[schedule.uuid] = deadline;
-			Record(schedule, RunStatus::Retrying);
+			const auto& action = schedule.ActionAt(run.next_action);
+			const auto result = Dispatch(action);
+			LogInfo(Channel::Main, [&schedule, &action, &result] { return std::format("Scheduler fired '{}' ({}) -> {}", schedule.name, ActionTypeToString(action.type), magic_enum::enum_name(result)); });
+
+			if (Success == result)
+			{
+				// Each action of a scene gets the full retry window.
+				++run.next_action;
+				run.deadline = m_Clock() + BUSY_RETRY_WINDOW;
+				continue;
+			}
+
+			if (Busy == result && m_Clock() < run.deadline)
+			{
+				m_BusyRetries[schedule.uuid] = run;
+				Record(schedule, RunStatus::Retrying, {}, run.next_action);
+				return;
+			}
+
+			m_BusyRetries.erase(schedule.uuid);
+
+			if (Busy == result)
+			{
+				LogWarning(Channel::Main, [&schedule] { return std::format("Scheduler: gave up on '{}' — the controller stayed busy", schedule.name); });
+				Record(schedule, RunStatus::Busy, {}, run.next_action);
+			}
+			else
+			{
+				Record(schedule, RunStatus::Failed, std::string{ CommandResultToReason(result) }, run.next_action);
+			}
 			return;
 		}
 
 		m_BusyRetries.erase(schedule.uuid);
-
-		if (Success == result)
-		{
-			Record(schedule, RunStatus::Accepted);
-		}
-		else if (Busy == result)
-		{
-			LogWarning(Channel::Main, [&schedule] { return std::format("Scheduler: gave up on '{}' — the controller stayed busy", schedule.name); });
-			Record(schedule, RunStatus::Busy);
-		}
-		else
-		{
-			Record(schedule, RunStatus::Failed, std::string{ CommandResultToReason(result) });
-		}
+		Record(schedule, RunStatus::Accepted);
 	}
 
 	Interfaces::ICommandDispatcher::CommandResult SchedulerService::Dispatch(const Action& action) const
@@ -485,9 +515,21 @@ namespace AqualinkAutomate::Scheduling
 		case ActionType::SpaSetpoint:
 			return m_Dispatcher->SetSpaSetpoint(static_cast<std::uint8_t>(action.value));
 		case ActionType::ChlorinatorPercent:
-			// Scheduled chlorinator actions target the pool -- the schedule action carries a single
-			// value with no body, and the pool is what that has always meant.
+			// Without a body in its name this action has always meant the pool.
 			return m_Dispatcher->SetChlorinatorPercentage(static_cast<std::uint8_t>(action.value), Kernel::BodyOfWaterIds::Pool);
+		case ActionType::SpaChlorinatorPercent:
+			return m_Dispatcher->SetChlorinatorPercentage(static_cast<std::uint8_t>(action.value), Kernel::BodyOfWaterIds::Spa);
+		case ActionType::ChlorinatorBoostOn:
+			return m_Dispatcher->SetChlorinatorBoost(true);
+		case ActionType::ChlorinatorBoostOff:
+			return m_Dispatcher->SetChlorinatorBoost(false);
+		case ActionType::HeaterOn:
+		case ActionType::HeaterOff:
+			if (const auto heater = HeaterFromTarget(action.target); heater.has_value())
+			{
+				return m_Dispatcher->SetHeaterMode(*heater, ActionType::HeaterOn == action.type);
+			}
+			break;
 		case ActionType::CirculationMode:
 			if (auto mode = magic_enum::enum_cast<Kernel::CirculationModes>(action.target); mode.has_value())
 			{
@@ -499,16 +541,19 @@ namespace AqualinkAutomate::Scheduling
 		return Interfaces::ICommandDispatcher::CommandResult::InvalidValue;
 	}
 
-	void SchedulerService::Record(const Schedule& schedule, RunStatus status, std::string reason)
+	void SchedulerService::Record(const Schedule& schedule, RunStatus status, std::string reason, std::size_t action_index)
 	{
 		// A retry that is still waiting keeps its first timestamp and is not written to
 		// disk: only a settled outcome is worth a file write.
+		const std::size_t action = schedule.IsScene() && RunStatus::Accepted != status && RunStatus::Skipped != status ? action_index + 1 : 0;
+
 		if (auto it = m_LastResults.find(schedule.uuid); RunStatus::Retrying == status && it != m_LastResults.end() && RunStatus::Retrying == it->second.status)
 		{
+			it->second.action = action;
 			return;
 		}
 
-		m_LastResults[schedule.uuid] = RunResult{ .status = status, .at = std::chrono::system_clock::to_time_t(m_Clock()), .reason = std::move(reason) };
+		m_LastResults[schedule.uuid] = RunResult{ .status = status, .at = std::chrono::system_clock::to_time_t(m_Clock()), .reason = std::move(reason), .action = action };
 
 		if (RunStatus::Retrying != status)
 		{

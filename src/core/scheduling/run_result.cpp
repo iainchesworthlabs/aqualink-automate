@@ -65,6 +65,10 @@ namespace AqualinkAutomate::Scheduling
 		{
 			json["reason"] = result.reason;
 		}
+		if (0 != result.action)
+		{
+			json["action"] = result.action;
+		}
 		return json;
 	}
 
@@ -83,10 +87,14 @@ namespace AqualinkAutomate::Scheduling
 			return std::nullopt;
 		}
 
-		RunResult result{ .status = *status, .at = json["at"].get<std::int64_t>(), .reason = {} };
+		RunResult result{ .status = *status, .at = json["at"].get<std::int64_t>(), .reason = {}, .action = 0 };
 		if (json.contains("reason") && json["reason"].is_string())
 		{
 			result.reason = json["reason"].get<std::string>();
+		}
+		if (json.contains("action") && json["action"].is_number_unsigned())
+		{
+			result.action = json["action"].get<std::size_t>();
 		}
 		return result;
 	}

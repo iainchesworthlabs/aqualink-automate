@@ -37,6 +37,7 @@ namespace AqualinkAutomate::Scheduling
 		RunStatus status{ RunStatus::Accepted };
 		std::int64_t at{ 0 };     // unix seconds (UTC) at which the status was set
 		std::string reason;       // set only for Skipped and Failed
+		std::size_t action{ 0 };  // scenes: the action (from 1) the status is about; 0 = the whole schedule
 
 		friend bool operator==(const RunResult&, const RunResult&) = default;
 	};

@@ -24,8 +24,11 @@ namespace AqualinkAutomate::Scheduling
 	//                           DataHub, matching /api/equipment/buttons/{id});
 	//                           an unresolvable label fails CLOSED
 	//   pool/spa setpoint     -> equipment.control.setpoints
-	//   chlorinator percent   -> equipment.control.chlorinator
+	//   chlorinator %, boost  -> equipment.control.chlorinator
+	//   heater on/off         -> equipment.control.heater
 	//   circulation mode      -> equipment.control.circulation
+	//
+	// Every action of a scene is checked.
 	//
 	// `auth_enabled` mirrors the routing posture: with the identity system off
 	// the PolicyEngine permits everything, so this is a no-op (historical

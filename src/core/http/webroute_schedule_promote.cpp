@@ -81,11 +81,11 @@ namespace AqualinkAutomate::HTTP
 				"only button_on / button_off schedules can be promoted to the controller");
 		}
 
-		// The controller only has weekly programs, with no conditions.
+		// The controller only has weekly programs, with no conditions and one action.
 		if (!Scheduling::FitsControllerProgram(*primary))
 		{
 			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN,
-				"only weekly schedules without conditions can be promoted to the controller");
+				"only weekly schedules with one action and no conditions can be promoted to the controller");
 		}
 
 		// Find the complementary edge: the opposite on/off action on the same target and days.
