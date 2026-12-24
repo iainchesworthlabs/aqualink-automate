@@ -1,6 +1,12 @@
+#include <format>
 #include <utility>
 
+#include <boost/asio/error.hpp>
+
+#include "logging/logging.h"
 #include "serial/port_types/physical_serial_port_impl.h"
+
+using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Serial::PortTypes
 {
@@ -27,6 +33,7 @@ namespace AqualinkAutomate::Serial::PortTypes
     void PhysicalSerialPortImpl::open(const std::string& device_name)
     {
         auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PhysicalSerialPortImpl::open", std::source_location::current());
+        m_DeviceName = device_name;
         m_SerialPort.open(device_name);
         // Set a minimal read timeout so read_some returns immediately
         // when no data is available instead of blocking the frame loop.
@@ -38,6 +45,7 @@ namespace AqualinkAutomate::Serial::PortTypes
     void PhysicalSerialPortImpl::open(const std::string& device_name, boost::system::error_code& ec)
     {
         auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PhysicalSerialPortImpl::open", std::source_location::current());
+        m_DeviceName = device_name;
         m_SerialPort.open(device_name, ec);
         if (!ec)
         {
@@ -109,28 +117,84 @@ namespace AqualinkAutomate::Serial::PortTypes
             static_cast<boost::asio::serial_port_base::stop_bits::type>(std::to_underlying(sb))), ec);
     }
 
+    void PhysicalSerialPortImpl::CloseAfterFailure(std::string_view operation, const boost::system::error_code& ec)
+    {
+        LogWarning(Channel::Serial, [this, operation, &ec] { return std::format("Serial port '{}' failed during {}: {}", m_DeviceName, operation, ec.message()); });
+
+        boost::system::error_code ignored;
+        m_SerialPort.close(ignored);
+    }
+
     std::size_t PhysicalSerialPortImpl::read_some(const boost::asio::mutable_buffer& buffer)
     {
-        auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PhysicalSerialPortImpl::read_some", std::source_location::current());
-        return m_SerialPort.read_some(boost::asio::buffer(buffer));
+        boost::system::error_code ec;
+        const auto bytes_read = read_some(buffer, ec);
+        if (ec) throw boost::system::system_error(ec, "PhysicalSerialPortImpl::read_some");
+        return bytes_read;
     }
 
     std::size_t PhysicalSerialPortImpl::read_some(const boost::asio::mutable_buffer& buffer, boost::system::error_code& ec)
     {
         auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PhysicalSerialPortImpl::read_some", std::source_location::current());
-        return m_SerialPort.read_some(boost::asio::buffer(buffer), ec);
+
+        ec = {};
+
+        if (!is_open())
+        {
+            ec = boost::asio::error::bad_descriptor;
+            return 0;
+        }
+
+        // An idle line is not an error: report "no bytes", as the network port does.
+        if (const bool ready = IsReadReady(ec); !ec && !ready)
+        {
+            return 0;
+        }
+
+        std::size_t bytes_read = 0;
+        if (!ec)
+        {
+            bytes_read = m_SerialPort.read_some(boost::asio::buffer(buffer), ec);
+        }
+
+        if (ec && (ec != boost::asio::error::operation_aborted))
+        {
+            CloseAfterFailure("read", ec);
+            return 0;
+        }
+
+        return bytes_read;
     }
 
     std::size_t PhysicalSerialPortImpl::write_some(const boost::asio::const_buffer& buffer)
     {
-        auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PhysicalSerialPortImpl::write_some", std::source_location::current());
-        return m_SerialPort.write_some(boost::asio::buffer(buffer));
+        boost::system::error_code ec;
+        const auto bytes_written = write_some(buffer, ec);
+        if (ec) throw boost::system::system_error(ec, "PhysicalSerialPortImpl::write_some");
+        return bytes_written;
     }
 
     std::size_t PhysicalSerialPortImpl::write_some(const boost::asio::const_buffer& buffer, boost::system::error_code& ec)
     {
         auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PhysicalSerialPortImpl::write_some", std::source_location::current());
-        return m_SerialPort.write_some(boost::asio::buffer(buffer), ec);
+
+        ec = {};
+
+        if (!is_open())
+        {
+            ec = boost::asio::error::bad_descriptor;
+            return 0;
+        }
+
+        const auto bytes_written = m_SerialPort.write_some(boost::asio::buffer(buffer), ec);
+
+        if (ec && (ec != boost::asio::error::operation_aborted))
+        {
+            CloseAfterFailure("write", ec);
+            return 0;
+        }
+
+        return bytes_written;
     }
 
 }

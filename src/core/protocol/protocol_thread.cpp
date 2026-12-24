@@ -43,29 +43,35 @@ namespace AqualinkAutomate::Protocol
 		m_WriteSignalConnections.clear();
 	}
 
-	void ProtocolTask::DrainWrites()
+	std::size_t ProtocolTask::DrainWrites()
 	{
+		std::size_t total_bytes_written = 0;
+
 		while (!m_WriteQueue.empty())
 		{
 			auto& buffer = m_WriteQueue.front();
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolThread::write_some", std::source_location::current());
 
 			std::size_t bytes_written_this_call = 0;
+			bool failed = false;
 
 			while (m_WriteOffset < buffer.size())
 			{
 				boost::system::error_code ec;
-				auto bytes_written = m_SerialPort->write_some(
+				const auto bytes_written = m_SerialPort->write_some(
 					boost::asio::buffer(buffer.data() + m_WriteOffset, buffer.size() - m_WriteOffset), ec);
 
-				if (ec)
+				if (ec && (ec != boost::asio::error::would_block) && (ec != boost::asio::error::try_again))
 				{
-					if (ec == boost::asio::error::would_block || ec == boost::asio::error::try_again)
-					{
-						break;  // Try again next iteration
-					}
-					LogWarning(Channel::Serial, [&ec] { return std::format("Serial write error: {}", ec.message()); });
+					LogWarning(Channel::Serial, [&ec] { return std::format("Serial write error; dropping the message: {}", ec.message()); });
 					if (m_StatisticsHub) { ++m_StatisticsHub->Serial.TransmissionFailures; }
+					failed = true;
+					break;
+				}
+
+				// The ports report a full send buffer as zero bytes without an error.
+				if (ec || (0 == bytes_written))
+				{
 					break;
 				}
 
@@ -73,25 +79,41 @@ namespace AqualinkAutomate::Protocol
 				m_WriteOffset += bytes_written;
 			}
 
+			total_bytes_written += bytes_written_this_call;
+
 			zone->Value(bytes_written_this_call);
 			Factory::ProfilerFactory::Instance().Get()->PlotValue("Serial Bytes Written", static_cast<int64_t>(bytes_written_this_call));
 
-			if (m_WriteOffset >= buffer.size())
-			{
-				LogTrace(Channel::Serial, [&buffer] { return std::format("Successfully wrote all {} bytes to serial port", buffer.size()); });
-				m_WriteQueue.pop_front();
-				m_WriteOffset = 0;
-			}
-			else if (bytes_written_this_call > 0)
+			if (!failed && (m_WriteOffset < buffer.size()))
 			{
 				LogDebug(Channel::Serial, [this, &buffer] { return std::format("Write incomplete: wrote {} of {} bytes", m_WriteOffset, buffer.size()); });
-				break;  // Partial write; retry remainder next iteration
+				break;  // Retry the remainder on the next poll
 			}
-			else
+
+			if (!failed)
 			{
-				break;  // No progress; retry next iteration
+				LogTrace(Channel::Serial, [&buffer] { return std::format("Successfully wrote all {} bytes to serial port", buffer.size()); });
 			}
+
+			m_WriteQueue.pop_front();
+			m_WriteOffset = 0;
 		}
+
+		return total_bytes_written;
+	}
+
+	void ProtocolTask::DiscardBuffersIfClosed()
+	{
+		if (m_SerialPort->is_open() || (m_WriteQueue.empty() && m_SerialBuffer.empty()))
+		{
+			return;
+		}
+
+		LogDebug(Channel::Serial, [this] { return std::format("Serial port closed; discarding {} unsent message(s) and {} unparsed byte(s)", m_WriteQueue.size(), m_SerialBuffer.size()); });
+
+		m_WriteQueue.clear();
+		m_WriteOffset = 0;
+		m_SerialBuffer.clear();
 	}
 
 	void ProtocolTask::DrainReads()
@@ -117,13 +139,10 @@ namespace AqualinkAutomate::Protocol
 				{
 					LogTrace(Channel::Serial, "Serial read cancelled (shutdown)");
 				}
-				else if (ec == boost::asio::error::eof)
+				else if (!m_ReadFailureLogged && m_SerialPort->is_open())  // A port that closes itself logs why.
 				{
-					LogWarning(Channel::Serial, "Serial port connection closed by peer");
-				}
-				else
-				{
-					LogTrace(Channel::Serial, [&ec] { return std::format("Serial read returned: {}", ec.message()); });
+					m_ReadFailureLogged = true;
+					LogWarning(Channel::Serial, [&ec] { return std::format("Serial read failed: {}", ec.message()); });
 				}
 				break;
 			}
@@ -132,6 +151,8 @@ namespace AqualinkAutomate::Protocol
 			{
 				break;
 			}
+
+			m_ReadFailureLogged = false;
 
 			// Bound the copy to the space that actually fits.  The circular buffer
 			// would otherwise EVICT bytes from its FRONT — i.e. the in-flight packet
@@ -190,8 +211,15 @@ namespace AqualinkAutomate::Protocol
 		// owned by the caller's frame loop — never inside read_some, which would
 		// break the async read / frame-sync and decode zero frames.
 
+		// Nothing can be read or sent until the port has been reopened.
+		if (!m_SerialPort->is_open())
+		{
+			DiscardBuffersIfClosed();
+			return false;
+		}
+
 		// 1. Drain any writes queued from the previous frame first.
-		DrainWrites();
+		std::size_t bytes_written = DrainWrites();
 
 		// 2. Read → Process → Write loop.
 		DrainReads();
@@ -209,8 +237,11 @@ namespace AqualinkAutomate::Protocol
 			messages_parsed = ProcessMessages(m_SerialBuffer);
 
 			// Immediately drain any responses that were queued by message handlers.
-			DrainWrites();
+			bytes_written += DrainWrites();
 		}
+
+		// The port may have closed during this poll, and can be reopened before the next.
+		DiscardBuffersIfClosed();
 
 		// 3. Sample per-frame metrics for profiler and statistics.
 		auto profiler = Factory::ProfilerFactory::Instance().Get();
@@ -230,7 +261,7 @@ namespace AqualinkAutomate::Protocol
 			profiler->PlotValue("Buffer Overflows", static_cast<int64_t>(m_StatisticsHub->MessageErrors.BufferOverflows));
 		}
 
-		return (messages_parsed > 0) || !m_WriteQueue.empty();
+		return (messages_parsed > 0) || (bytes_written > 0);
 	}
 
 	void ProtocolTask::EnqueueWrite(std::vector<uint8_t> buffer)

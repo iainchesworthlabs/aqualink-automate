@@ -291,6 +291,7 @@ target_sources(
 	scheduling/scheduler_service.cpp
 	serial/serial_initialise.cpp
 	serial/serial_port.cpp	
+	serial/serial_reconnector.cpp
 	serial/serial_port_config.cpp	
 	serial/port_types/network_serial_port_impl.cpp
 	serial/port_types/physical_serial_port_impl.cpp
@@ -332,7 +333,9 @@ target_sources(
 	platform/windows/get_terminal_column_width.cpp
 	platform/windows/uac_elevation.cpp
 	platform/windows/physical_serial_port_timeout.cpp
+	platform/windows/physical_serial_port_readiness.cpp
 	platform/windows/network_serial_port_timeout.cpp
+	platform/windows/tcp_keep_alive.cpp
 	platform/windows/safe_ctime.cpp
 	platform/windows/log_source_registration.cpp
 	platform/windows/native_log_sink.cpp
@@ -382,7 +385,9 @@ target_sources(
 	platform/posix/aligned_alloc.cpp
 	platform/posix/log_source_registration.cpp
 	platform/posix/service_host.cpp
+	platform/posix/physical_serial_port_readiness.cpp
 	platform/linux/physical_serial_port_timeout.cpp
+	platform/linux/tcp_keep_alive.cpp
 	platform/linux/native_log_sink.cpp
 	platform/linux/journald_log_sink.cpp
 	platform/linux/get_terminal_column_width_prefix.cpp
@@ -403,7 +408,9 @@ target_sources(
 	platform/posix/aligned_alloc.cpp
 	platform/posix/log_source_registration.cpp
 	platform/posix/service_host.cpp
+	platform/posix/physical_serial_port_readiness.cpp
 	platform/macos/physical_serial_port_timeout.cpp
+	platform/macos/tcp_keep_alive.cpp
 	platform/macos/native_log_sink.cpp
 	platform/macos/journald_log_sink.cpp
 	platform/macos/get_terminal_column_width_prefix.cpp

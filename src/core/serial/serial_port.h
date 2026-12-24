@@ -25,6 +25,7 @@ namespace AqualinkAutomate::Serial
 
 		void open(const std::string& device);
 		void open(const std::string& device, boost::system::error_code& ec);
+		void async_open(const std::string& device, Interfaces::ISerialPortImpl::OpenHandler handler);
 		bool is_open() const;
 		void cancel();
 		void cancel(boost::system::error_code& ec);

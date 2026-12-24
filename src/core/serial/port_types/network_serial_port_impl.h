@@ -39,6 +39,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		void open(const std::string& endpoint_name) override;
 		void open(const std::string& endpoint_name, boost::system::error_code& ec) override;
+		void async_open(const std::string& endpoint_name, OpenHandler handler) override;
 		bool is_open() const override;
 		void close() override;
 		void close(boost::system::error_code& ec) override;
@@ -74,6 +75,13 @@ namespace AqualinkAutomate::Serial::PortTypes
 		// initialise the protocol handler.  Extracted from open() so the connect
 		// success path does not nest control flow too deeply.
 		void InitialiseConnectedSocket(const std::string& endpoint_name, boost::system::error_code& ec);
+
+		// State of one async_open().  The connecting socket lives here, not in m_Socket, so
+		// the operation can outlive this object safely: abandoning it clears `owner`.
+		struct PendingOpen;
+		void FinishOpen(const std::shared_ptr<PendingOpen>& pending, boost::system::error_code ec);
+		void AbandonPendingOpen();
+		std::shared_ptr<PendingOpen> m_PendingOpen;
 
 		Profiling::DomainPtr m_ProfilingDomain;
 	};

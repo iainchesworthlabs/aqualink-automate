@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 
 #include <boost/asio/buffer.hpp>
@@ -26,6 +27,20 @@ namespace AqualinkAutomate::Interfaces
 
         virtual void open(const std::string& device) = 0;
         virtual void open(const std::string& device, boost::system::error_code& ec) = 0;
+
+        // Open the device without blocking the calling thread for longer than a local
+        // device open takes.  The default suits local devices: it opens synchronously and
+        // calls the handler before returning.  Transports whose open can wait on a remote
+        // host override it and call the handler later, from the executor.  The handler is
+        // not called if the port is closed or destroyed first.
+        using OpenHandler = std::function<void(const boost::system::error_code&)>;
+        virtual void async_open(const std::string& device, OpenHandler handler)
+        {
+            boost::system::error_code ec;
+            open(device, ec);
+            handler(ec);
+        }
+
         virtual bool is_open() const = 0;
         virtual void cancel() = 0;
         virtual void cancel(boost::system::error_code& ec) = 0;

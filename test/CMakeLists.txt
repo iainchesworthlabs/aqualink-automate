@@ -167,6 +167,7 @@ target_sources(
 	unit/protocol/test_protocol_handler.cpp
 	unit/protocol/test_mock_replay_validation.cpp
 	unit/protocol/test_replay_pacing.cpp
+	unit/protocol/test_protocol_task_faults.cpp
 	unit/protocol/test_record_replay_roundtrip.cpp
 	unit/protocol/test_record_runtime_toggle.cpp
 	unit/protocol/test_pentair_message_generator.cpp
@@ -305,8 +306,18 @@ target_sources(
 	unit/serial/test_test_serial_port_impl.cpp
 	unit/serial/test_mock_serial_port_impl_branches.cpp
 	unit/serial/test_network_serial_port_impl.cpp
+	unit/serial/test_serial_reconnector.cpp
 	unit/serial/test_recording_serial_port_impl.cpp
 )
+
+# Drives a pseudo-terminal, which Windows does not have.
+if(LINUX OR APPLE)
+target_sources(
+	testaqualink-automate
+	PRIVATE
+	unit/serial/test_physical_serial_port_posix.cpp
+)
+endif(LINUX OR APPLE)
 
 target_compile_definitions(
 	testaqualink-automate 
