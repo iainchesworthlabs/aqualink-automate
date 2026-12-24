@@ -172,6 +172,11 @@ namespace AqualinkAutomate::Devices
 		bool IsFaulted() const { return m_OpState == OperatingStates::FaultHasOccurred; }
 		bool IsNotPresent() const { return m_OpState == OperatingStates::NotPresent; }
 
+		// Valid data moves the device to NormalOperation from any of these states. A fault or
+		// "not present" only means that the data stopped or had not started when the watchdog
+		// fired, for example because the serial link was down.
+		bool IsAwaitingValidData() const { return m_OpState != OperatingStates::NormalOperation; }
+
 	protected:
 		void ProcessControllerUpdates() override;
 		void ProcessControllerUpdates(bool is_poll_message);

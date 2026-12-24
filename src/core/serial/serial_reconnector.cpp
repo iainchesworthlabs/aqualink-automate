@@ -30,6 +30,8 @@ namespace AqualinkAutomate::Serial
 		if (!m_Running)
 		{
 			m_Running = true;
+			m_OpenedAt = std::chrono::steady_clock::now();
+			m_SerialPort->ReportConnected(m_SerialPort->is_open());
 			ScheduleCheck(m_Timing.check_interval);
 		}
 	}
@@ -56,6 +58,9 @@ namespace AqualinkAutomate::Serial
 	{
 		if (m_SerialPort->is_open())
 		{
+			// A port that is closed here is reopened at the next check, after the protocol
+			// task has discarded what it held for the old connection.
+			CheckForSilence();
 			ScheduleCheck(m_Timing.check_interval);
 			return;
 		}
@@ -63,7 +68,11 @@ namespace AqualinkAutomate::Serial
 		if (!m_Disconnected)
 		{
 			m_Disconnected = true;
-			LogWarning(Channel::Serial, [this] { return std::format("Serial connection '{}' was lost; reconnecting", m_Device); });
+			if (!m_Silent)
+			{
+				m_SerialPort->ReportConnected(false);
+				LogWarning(Channel::Serial, [this] { return std::format("Serial connection '{}' was lost; reconnecting", m_Device); });
+			}
 		}
 
 		m_SerialPort->async_open(m_Device, [weak_self = weak_from_this()](const boost::system::error_code& ec)
@@ -73,6 +82,36 @@ namespace AqualinkAutomate::Serial
 					self->OnOpened(ec);
 				}
 			});
+	}
+
+	void SerialReconnector::CheckForSilence()
+	{
+		if (!m_Timing.silence_timeout)
+		{
+			return;
+		}
+
+		const auto last_received = m_SerialPort->LastReceived().value_or(std::chrono::steady_clock::time_point::min());
+		if (m_Silent && (last_received > m_OpenedAt))
+		{
+			m_Silent = false;
+			LogInfo(Channel::Serial, [this] { return std::format("Receiving data from '{}' again", m_Device); });
+		}
+
+		if ((std::chrono::steady_clock::now() - std::max(last_received, m_OpenedAt)) < *m_Timing.silence_timeout)
+		{
+			return;
+		}
+
+		if (!m_Silent)
+		{
+			m_Silent = true;
+			LogWarning(Channel::Serial, [this] { return std::format("No data received from '{}' for {} seconds; reconnecting until data arrives",
+				m_Device, std::chrono::duration_cast<std::chrono::seconds>(*m_Timing.silence_timeout).count()); });
+		}
+
+		boost::system::error_code ignored;
+		m_SerialPort->close(ignored);
 	}
 
 	void SerialReconnector::OnOpened(boost::system::error_code ec)
@@ -89,7 +128,12 @@ namespace AqualinkAutomate::Serial
 
 		if (!ec)
 		{
-			LogInfo(Channel::Serial, [this] { return std::format("Serial connection '{}' restored after {} failed attempt(s)", m_Device, m_FailedAttempts); });
+			m_OpenedAt = std::chrono::steady_clock::now();
+			m_SerialPort->ReportConnected(true);
+			if (!m_Silent || (m_FailedAttempts > 0))
+			{
+				LogInfo(Channel::Serial, [this] { return std::format("Serial connection '{}' restored after {} failed attempt(s)", m_Device, m_FailedAttempts); });
+			}
 			m_Disconnected = false;
 			m_FailedAttempts = 0;
 			m_Backoff = m_Timing.initial_backoff;
@@ -97,6 +141,7 @@ namespace AqualinkAutomate::Serial
 			return;
 		}
 
+		m_SerialPort->ReportConnected(false);
 		++m_FailedAttempts;
 		LogWarning(Channel::Serial, [this, &ec] { return std::format("Could not reconnect to '{}' (attempt {}): {}; next attempt in {} ms",
 			m_Device, m_FailedAttempts, ec.message(), m_Backoff.count()); });

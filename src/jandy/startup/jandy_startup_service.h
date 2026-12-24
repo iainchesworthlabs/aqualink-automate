@@ -6,7 +6,7 @@
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/steady_timer.hpp>
 
-namespace AqualinkAutomate::Kernel { class HubLocator; }
+namespace AqualinkAutomate::Kernel { class HubLocator; class StatisticsHub; }
 
 namespace AqualinkAutomate::Jandy::Startup
 {
@@ -34,7 +34,8 @@ namespace AqualinkAutomate::Jandy::Startup
 		boost::asio::steady_timer m_Timer;
 		std::unique_ptr<JandyStartupEnvironment> m_Environment;
 		std::unique_ptr<StartupCoordinator> m_Coordinator;
-		unsigned m_TicksElapsed{ 0 };
+		std::shared_ptr<Kernel::StatisticsHub> m_StatisticsHub;
+		unsigned m_TicksElapsed{ 0 };   // counted from the first data received
 		bool m_Stopped{ false };
 
 		static constexpr std::chrono::seconds TICK_INTERVAL{ 1 };

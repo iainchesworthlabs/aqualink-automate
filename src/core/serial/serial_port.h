@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <boost/asio/buffer.hpp>
@@ -49,6 +50,12 @@ namespace AqualinkAutomate::Serial
 		std::size_t read_some(const boost::asio::mutable_buffer& buffers, boost::system::error_code& ec);
 		std::size_t write_some(const boost::asio::const_buffer& buffers);
 		std::size_t write_some(const boost::asio::const_buffer& buffers, boost::system::error_code& ec);
+
+		/// When data was last read from the port; not set if it never was.
+		std::optional<std::chrono::steady_clock::time_point> LastReceived() const;
+
+		/// Record for the health report whether the port has a working connection.
+		void ReportConnected(bool connected);
 
 	private:
 		std::unique_ptr<Interfaces::ISerialPortImpl> m_SerialPortImpl;

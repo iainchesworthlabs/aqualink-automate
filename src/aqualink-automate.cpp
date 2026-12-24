@@ -582,7 +582,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 						return EXIT_FAILURE;
 					}
 
-					serial_reconnector = std::make_shared<AqualinkAutomate::Serial::SerialReconnector>(executor, serial_port, serial_settings.remote_serial_port);
+					serial_reconnector = std::make_shared<AqualinkAutomate::Serial::SerialReconnector>(executor, serial_port, serial_settings.remote_serial_port,
+						AqualinkAutomate::Serial::SerialReconnector::Timing{ .silence_timeout = std::chrono::seconds(60) });
 				}
 				else
 				{

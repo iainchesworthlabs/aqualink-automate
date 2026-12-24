@@ -36,6 +36,16 @@ namespace AqualinkAutomate::Serial
 		return m_SerialPortImpl->is_open();
 	}
 
+	std::optional<std::chrono::steady_clock::time_point> SerialPort::LastReceived() const
+	{
+		return m_StatisticsHub->Serial.LastReceived;
+	}
+
+	void SerialPort::ReportConnected(bool connected)
+	{
+		m_StatisticsHub->Serial.Connected = connected;
+	}
+
 	void SerialPort::cancel()
 	{
 		boost::system::error_code ec;
@@ -149,6 +159,10 @@ namespace AqualinkAutomate::Serial
 		if (!ec)
 		{
 			zone->Value(bytes_read);
+			if (bytes_read > 0)
+			{
+				m_StatisticsHub->Serial.LastReceived = std::chrono::steady_clock::now();
+			}
 			m_StatisticsHub->BandwidthMetrics.Read += bytes_read;
 			m_StatisticsHub->LatencyMetrics.ReadLatency.RecordSince(start_time);
 		}

@@ -336,7 +336,7 @@ namespace AqualinkAutomate::Devices
 		m_HasReceivedData = true;
 
 		// Non-emulated devices skip straight to NormalOperation on the first update.
-		if (!IsEmulated() && m_OpState == OperatingStates::StartUp)
+		if (!IsEmulated() && IsAwaitingValidData())
 		{
 			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): Non-emulated device detected - entering NormalOperation", DeviceId()); });
 			m_OpState = OperatingStates::NormalOperation;
