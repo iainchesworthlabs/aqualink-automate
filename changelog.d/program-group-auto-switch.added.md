@@ -1,0 +1,1 @@
+**The Schedules page shows whether the controller switches program groups by date.** The app learns this when an AqualinkTouch shows its Program Group page; until then the page says nothing. `GET /api/controller/schedules` gains `auto_switch` (`true`, `false`, or `null` when not known).

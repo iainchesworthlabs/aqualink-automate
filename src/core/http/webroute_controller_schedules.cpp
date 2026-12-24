@@ -92,6 +92,7 @@ namespace AqualinkAutomate::HTTP
 				{ "status", std::string{ Scheduling::ControllerScheduleStatusToString(status) } },
 				{ "active_group", m_Store->ActiveGroup() },
 				{ "revision", m_Store->Revision() },
+				{ "auto_switch", m_Store->AutoSwitch().has_value() ? nlohmann::json(*m_Store->AutoSwitch()) : nlohmann::json(nullptr) },
 				{ "schedules", std::move(arr) },
 			};
 			return MakeJsonResponse(req, HTTP::Status::ok, body.dump());

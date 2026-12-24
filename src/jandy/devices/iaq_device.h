@@ -71,6 +71,7 @@ namespace AqualinkAutomate::Devices
 		// from a live capture (docs/iaq_schedule_protocol.md); the row parser rejects
 		// non-schedule text, so a same-id page on another model cannot yield garbage.
 		inline static const uint8_t IAQ_SCHEDULE_PAGE_ID = 0x28;
+		inline static const uint8_t IAQ_PROGRAM_GROUP_PAGE_ID = 0x12;
 
 		// PageStart id of the schedule editor's device picker (the scrolling list of equipment a new
 		// program can drive). Its group-0 TableMessage rows are accumulated during a write.
@@ -277,6 +278,8 @@ namespace AqualinkAutomate::Devices
 		// into ControllerSchedule spans and swap them into the store, tagged with the
 		// active program group. A no-op when the store is absent.
 		void PublishSchedulePage() const;
+		// Program Group page (0x12): publish whether the controller switches groups by date.
+		void PublishProgramGroupPage() const;
 
 		// The spa-switch button-assignment WRITE state machine (extracted; SonarCloud S1820; see
 		// docs/design/iaq_device_decomposition.md). SetSpaSwitchAssignment arms it via Queue();

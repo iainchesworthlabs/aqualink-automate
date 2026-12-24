@@ -463,6 +463,8 @@
         'sched.owner_app': 'App',
         'sched.group_label': 'Grupo {group}',
         'sched.active_group_note': 'Mostrando el grupo de programas activo del controlador ({group}). El controlador puede almacenar un segundo grupo; cambia de grupo en el controlador para verlo.',
+        'sched.auto_switch_on': 'El cambio automático está activado. El controlador cambia de grupo según la fecha.',
+        'sched.auto_switch_off': 'El cambio automático está desactivado.',
         'sched.conflict': 'Conflicto',
         'sched.none_yet_title': 'Aún no hay programaciones',
         'sched.none_yet_text': 'Automatice la calefacción, la filtración y la iluminación según la hora del día. Cree su primera programación para comenzar.',

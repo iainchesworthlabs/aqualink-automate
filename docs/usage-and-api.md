@@ -242,7 +242,7 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | PUT | `/api/schedules/{uuid}` | `200` JSON | `400`, `404`, `503`. |
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
 | POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (retry shortly), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
-| GET | `/api/controller/schedules` | `200` `{status, active_group, revision, schedules[]}` | `503` when the store is unavailable. |
+| GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, schedules[]}` | `503` when the store is unavailable. |
 | POST | `/api/controller/schedules/refresh` | `200` `{status:"queued"}`: a panel reads the programs again; poll `GET` until `revision` goes up | `409` panel busy (retry shortly); `503` no panel can read them. |
 | POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` writer busy (retry shortly); `503` no writer. |
@@ -313,7 +313,8 @@ connected panel can read them). An emulated AqualinkTouch reads them once at
 start-up and on request (`/refresh`); a OneTouch lists each program when its
 screen shows it. `revision` goes up with each reading. The controller keeps
 two program groups (A/B) with only one active; `active_group` names it and each
-entry carries its `group`. Only the active group's schedules are observable on
+entry carries its `group`. `auto_switch` says whether the controller changes the
+active group by date (`null` until a panel has shown its Program Group page). Only the active group's schedules are observable on
 the wire. **Writing** a controller program (POST create / DELETE) drives a capable
 panel's Program menu over RS-485 and is **asynchronous** — a `200` means the write
 was *queued*, so poll GET to observe the result. An edit cannot move a program to

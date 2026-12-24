@@ -1572,7 +1572,9 @@ paths:
         the app-side /api/schedules entries in a unified view. The controller
         stores two program groups (A/B); only the currently-active group's
         schedules are observable, so `active_group` names the group the listed
-        entries belong to and each entry carries its `group`.
+        entries belong to and each entry carries its `group`. `auto_switch` says
+        whether the controller changes the active group by date; it is `null` until
+        a panel has shown its Program Group page.
       operationId: listControllerSchedules
       responses:
         '200':
@@ -1582,6 +1584,7 @@ paths:
               example:
                 status: "available"
                 active_group: "A"
+                auto_switch: false
                 revision: 3
                 schedules:
                   - id: "iaq-A-1"
