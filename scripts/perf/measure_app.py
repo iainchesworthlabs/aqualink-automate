@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure the CPU time and peak memory of the whole application (Linux only).
+"""Measure the CPU time and memory of the whole application (Linux only).
 
 Three scenarios run the real binary for a fixed time:
 
@@ -8,13 +8,14 @@ Three scenarios run the real binary for a fixed time:
   idle       connected to a serial server that never sends a byte
 
 Each scenario reports the CPU time that the process used after a warm-up, as
-milliseconds per second, and its peak resident memory, which includes start-up.
-Both figures come from the kernel's own accounting for the process, so nothing
+milliseconds per second, its peak resident memory, which includes start-up, and the
+anonymous memory that it holds at the end. The figures come from the kernel's own accounting for the process, so nothing
 runs inside the application while it is being measured.
 
 The results are written as JSON:
 
-  {"iaqualink": [{"cpu_ms_per_s": 12.3, "peak_rss_mib": 34.5}, ...], ...}
+  {"iaqualink": [{"cpu_ms_per_s": 12.3, "peak_rss_mib": 34.5,
+                  "anonymous_mib": 6.7}, ...], ...}
 """
 
 import argparse
@@ -85,13 +86,24 @@ def cpu_nanoseconds(pid):
     return total
 
 
-def peak_rss_mib(pid):
-    """Return the peak resident memory. The ru_maxrss figure of wait4 is no use here: it
-    also counts the memory of this script, inherited between fork and exec."""
-    for line in pathlib.Path(f"/proc/{pid}/status").read_text().splitlines():
-        if line.startswith("VmHWM:"):
-            return int(line.split()[1]) / 1024.0
-    raise MeasurementError(f"/proc/{pid}/status has no VmHWM line")
+def memory_figures(pid):
+    """Return the peak resident memory and the current anonymous memory, in MiB.
+
+    Peak resident memory is what a small machine must have free. It includes mapped
+    program files, and how much of those the kernel maps varies by about 0.5 MiB for
+    identical builds. Anonymous memory is what the application itself allocated, so
+    it is the figure to compare between builds.
+
+    The ru_maxrss figure of wait4 is no use here: it also counts the memory of this
+    script, inherited between fork and exec.
+    """
+    fields = dict(
+        line.split(":", 1)
+        for line in pathlib.Path(f"/proc/{pid}/status").read_text().splitlines())
+    return {
+        "peak_rss_mib": int(fields["VmHWM"].split()[0]) / 1024.0,
+        "anonymous_mib": int(fields["RssAnon"].split()[0]) / 1024.0,
+    }
 
 
 def wait_for_exit(pid, timeout_seconds):
@@ -132,7 +144,7 @@ def run_once(exe, source_arguments, seconds, environment):
         if ran_to_the_end:
             cpu_used = cpu_nanoseconds(process.pid) - cpu_start
             figures["cpu_ms_per_s"] = cpu_used / 1e6 / (time.monotonic() - window_start)
-            figures["peak_rss_mib"] = peak_rss_mib(process.pid)
+            figures.update(memory_figures(process.pid))
 
             process.send_signal(signal.SIGTERM)
             finished = wait_for_exit(process.pid, SHUTDOWN_TIMEOUT_SECONDS)
@@ -192,7 +204,8 @@ def main():
                 for _ in range(arguments.samples)]
             for sample in results[scenario]:
                 print(f"{scenario:<10} {sample['cpu_ms_per_s']:8.2f} ms CPU/s "
-                      f"{sample['peak_rss_mib']:8.1f} MiB peak", flush=True)
+                      f"{sample['peak_rss_mib']:8.1f} MiB peak "
+                      f"{sample['anonymous_mib']:8.2f} MiB anonymous", flush=True)
     except MeasurementError as error:
         print(error, file=sys.stderr)
         return 1

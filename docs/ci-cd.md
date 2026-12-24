@@ -125,7 +125,7 @@ The smoke run gives each benchmark about 1 ms, to prove that it works. The messa
 | File | Contents |
 |------|----------|
 | `benchmarks.json` | Google Benchmark JSON output for every benchmark. |
-| `application.json` | CPU time and peak memory of the application in three scenarios, three samples each. |
+| `application.json` | CPU time, peak memory and allocated (anonymous) memory of the application in three scenarios, three samples each. |
 | `environment.txt` | Commit, runner image, compiler path, kernel and CPU. |
 
 `scripts/perf/measure_app.py` makes the application figures. It runs the real binary for a few seconds per sample: twice as a replay of a recorded session (iAqualink and OneTouch) at ten times bus speed, and once with a serial connection that never sends a byte. The idle figure is mostly the cost of the main loop. To run it on a Linux Release build:
