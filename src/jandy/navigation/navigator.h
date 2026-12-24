@@ -192,7 +192,6 @@ namespace AqualinkAutomate::Navigation
 		uint8_t m_PreviousCursorLine{ 0 };
 		uint32_t m_CursorStuckCount{ 0 };
 		static constexpr uint32_t MAX_CURSOR_STUCK_COUNT{ 5 };
-		bool m_SkipCursorCheck{ false };  // Skip cursor check after accepting stuck position
 
 		// Content-based cursor targeting
 		const Utility::ScreenDataPage* m_pCurrentContent{ nullptr };  // Screen content during OnPageUpdate

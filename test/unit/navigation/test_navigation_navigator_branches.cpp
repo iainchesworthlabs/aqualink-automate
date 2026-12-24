@@ -8,6 +8,7 @@
 
 #include "navigation/menu_model.h"
 #include "navigation/navigator.h"
+#include "navigation/onetouch_menu_model.h"
 #include "utility/screen_data_page.h"
 
 using namespace AqualinkAutomate::Navigation;
@@ -19,7 +20,7 @@ using namespace AqualinkAutomate::Utility;
 // The edge-case suite covers sync, transient pages, passwords and the stuck-
 // recompute detector. These cases drive the remaining state-machine arms: a
 // cursor that never reaches its row (wrap detection with and without a label
-// retarget), a cursor pinned at a screen boundary (accepted for a page walk,
+// retarget), a cursor pinned at a screen boundary (fails a page walk,
 // fatal for an item walk), the wait-cycle timeout that kicks off recovery, and
 // the two recovery strategies (Back presses, or a Select link to System on a
 // page without Back).
@@ -175,7 +176,7 @@ BOOST_AUTO_TEST_CASE(CursorStuck_InItemMode_FailsAfterMaxAttempts)
 	BOOST_CHECK(!nav.IsSuccess());
 }
 
-BOOST_AUTO_TEST_CASE(CursorStuck_InPageWalk_AcceptsBoundaryAndSelects)
+BOOST_AUTO_TEST_CASE(CursorStuck_InPageWalk_FailsWithoutSelecting)
 {
 	auto model = BuildModel();
 	Navigator nav(model);
@@ -194,11 +195,10 @@ BOOST_AUTO_TEST_CASE(CursorStuck_InPageWalk_AcceptsBoundaryAndSelects)
 		nav.OnStatusMessageReceived();
 	}
 
-	// A page walk assumes it is as close as it can get and proceeds with the Select.
+	// Select on the row the cursor happens to be on could switch equipment, so the walk ends.
 	auto cmd = nav.OnPageUpdate(system, 0);
-	BOOST_REQUIRE(cmd.has_value());
-	BOOST_CHECK_EQUAL(AsInt(cmd.value()), AsInt(NavKeyCommand::Select));
-	BOOST_CHECK_EQUAL(AsInt(nav.GetState()), AsInt(Navigator::State::WaitingForPage));
+	BOOST_CHECK(!cmd.has_value());
+	BOOST_CHECK_EQUAL(AsInt(nav.GetState()), AsInt(Navigator::State::Failed));
 }
 
 //-----------------------------------------------------------------------------
@@ -243,7 +243,7 @@ BOOST_AUTO_TEST_CASE(CursorWrap_WithLabelOnScreen_RetargetsAndSelects)
 	BOOST_CHECK_EQUAL(AsInt(nav.GetState()), AsInt(Navigator::State::WaitingForPage));
 }
 
-BOOST_AUTO_TEST_CASE(CursorWrap_WithoutLabelOnScreen_AcceptsPositionAndSelects)
+BOOST_AUTO_TEST_CASE(CursorWrap_WithoutLabelOnScreen_FailsWithoutSelecting)
 {
 	auto model = BuildModel();
 	Navigator nav(model);
@@ -254,11 +254,10 @@ BOOST_AUTO_TEST_CASE(CursorWrap_WithoutLabelOnScreen_AcceptsPositionAndSelects)
 	nav.NavigateTo(PageId::MenuHelp);
 	WalkWithoutArriving(nav, system);
 
-	// No label to retarget by: give up the move, accept the current row, and proceed.
+	// No label to retarget by: give up rather than Select a row that was not asked for.
 	auto cmd = nav.OnPageUpdate(system, 2);
-	BOOST_REQUIRE(cmd.has_value());
-	BOOST_CHECK_EQUAL(AsInt(cmd.value()), AsInt(NavKeyCommand::Select));
-	BOOST_CHECK_EQUAL(AsInt(nav.GetState()), AsInt(Navigator::State::WaitingForPage));
+	BOOST_CHECK(!cmd.has_value());
+	BOOST_CHECK_EQUAL(AsInt(nav.GetState()), AsInt(Navigator::State::Failed));
 }
 
 BOOST_AUTO_TEST_CASE(CursorWrap_InItemMode_FailsNavigation)
@@ -479,6 +478,21 @@ BOOST_AUTO_TEST_CASE(NavigateToItem_EmptyLabelWithSelectTarget_SelectsAndArrives
 	BOOST_CHECK(!cmd.has_value());
 	BOOST_CHECK(nav.IsSuccess());
 	BOOST_CHECK(nav.GetCurrentPage() == PageId::MenuHelp);
+}
+
+BOOST_AUTO_TEST_CASE(CursorStuck_OnEquipmentPage_NeverSelectsAnEquipmentRow)
+{
+	auto model = CreateOneTouchMenuModel();
+	Navigator nav(model);
+	auto equip = MakePage({{0, "Filter Pump  OFF"}, {1, "Spa          OFF"}, {2, "Pool Heat    OFF"}, {3, "Spa Heat     OFF"}, {11, "   ^^ More vv   "}});
+	SyncOn(nav, equip, 3);
+	nav.NavigateTo(PageId::System);
+	for (int i = 0; i < 12; ++i)
+	{
+		auto cmd = nav.OnPageUpdate(equip, 3);   // cursor stays on "Spa Heat"
+		if (cmd.has_value()) { BOOST_CHECK_NE(AsInt(cmd.value()), AsInt(NavKeyCommand::Select)); }
+		nav.OnStatusMessageReceived(); nav.OnStatusMessageReceived();
+	}
 }
 
 BOOST_AUTO_TEST_SUITE_END()

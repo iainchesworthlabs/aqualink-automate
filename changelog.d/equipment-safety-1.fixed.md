@@ -1,0 +1,1 @@
+**Turning a heater off through the OneTouch no longer turns it on.** The panel only has a toggle, and an "off" for a heater was always sent as a press, even when the heater was already off. A schedule could trigger this. An explicit on or off now reads the row on the panel first, and presses only when the state must change.

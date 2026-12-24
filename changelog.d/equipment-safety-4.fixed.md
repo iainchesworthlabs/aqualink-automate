@@ -1,0 +1,1 @@
+**Turning chlorinator boost off no longer starts a boost.** On an iAqualink panel, boost is a toggle that was pressed even when boost was not running. The press is now sent only when the state must change. If the state is not known, the OneTouch handles "off", because its boost page shows the state. Without an emulated OneTouch, "off" is refused while the state is not known.

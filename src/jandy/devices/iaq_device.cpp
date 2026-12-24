@@ -166,6 +166,30 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDevice::SetChlorinatorBoost(bool enable)
 	{
+		// Quick Boost is a toggle and the AquaPure page does not say whether boost is running, so
+		// take the state from the chlorinator's own frames.
+		if (CanTransmit())
+		{
+			std::optional<Kernel::ChlorinatorBoostModes> mode;
+			if (const auto chlorinators = (nullptr != m_DataHub) ? m_DataHub->Chlorinators() : std::vector<std::shared_ptr<Kernel::AuxillaryDevice>>{}; !chlorinators.empty())
+			{
+				mode = chlorinators.front()->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::BoostModeTrait{});
+			}
+
+			if (mode.has_value() && ((Kernel::ChlorinatorBoostModes::Boost == mode.value()) == enable))
+			{
+				LogInfo(Channel::Devices, [this, enable]() { return std::format("IAQ ({}): Chlorinator boost is already {} - nothing to do", DeviceId(), enable ? "on" : "off"); });
+				return Capabilities::ActuationResult::Accepted;
+			}
+
+			if (!mode.has_value() && !enable)
+			{
+				// Pressing could START boost. The OneTouch reads its own boost page, so let it try.
+				LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Cannot tell whether boost is running - not pressing Quick Boost to stop it", DeviceId()); });
+				return Capabilities::ActuationResult::NotSupported;
+			}
+		}
+
 		return m_AquaPureWriter.QueueBoost(enable, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 

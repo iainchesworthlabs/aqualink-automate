@@ -435,8 +435,12 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::Busy;
 		}
 
-		m_Runner.TryStart(std::make_unique<OneTouch::ToggleGoal>(target_label));
-		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued toggle of '{}'", DeviceId(), target_label));
+		const auto want_on = (action == Capabilities::ActuationAction::Toggle)
+			? std::nullopt
+			: std::optional<bool>{ action == Capabilities::ActuationAction::On };
+
+		m_Runner.TryStart(std::make_unique<OneTouch::ToggleGoal>(target_label, want_on));
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued {} of '{}'", DeviceId(), magic_enum::enum_name(action), target_label));
 		return Capabilities::ActuationResult::Accepted;
 	}
 
@@ -462,6 +466,9 @@ namespace AqualinkAutomate::Devices
 		{
 			return (s.value() == Kernel::AuxillaryStatuses::On);
 		}
+
+		// A heater ends here on purpose. Its recorded state changes only when the panel happens to
+		// show the right page, so ToggleGoal reads the row itself before it presses anything.
 		return std::nullopt;
 	}
 

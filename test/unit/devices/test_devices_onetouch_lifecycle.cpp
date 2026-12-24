@@ -1,8 +1,10 @@
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
+#include <boost/signals2.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <nlohmann/json.hpp>
@@ -12,6 +14,7 @@
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/auxillaries/jandy_auxillary_id.h"
 #include "jandy/auxillaries/jandy_auxillary_traits_types.h"
+#include "jandy/messages/jandy_message_ack.h"
 
 #include "kernel/data_hub.h"
 #include "kernel/preferences_hub.h"
@@ -86,6 +89,51 @@ namespace
 		std::shared_ptr<JandyDeviceType> device_type;
 		std::shared_ptr<Kernel::DataHub> data_hub;
 		std::shared_ptr<Kernel::PreferencesHub> preferences_hub;
+	};
+
+	// Counts the Select presses that reach the wire while an actuation runs on the Equipment ON/OFF
+	// page, with the cursor already on the only row under test.
+	struct ActuationFixture : public LifecycleFixture
+	{
+		static constexpr uint8_t ROW{ 2 };
+
+		ActuationFixture()
+			: ack_connection(Messages::JandyMessage_Ack::GetPublisher()->connect(
+				[this](std::reference_wrapper<const Messages::JandyMessage_Ack> ack)
+				{
+					if (ack.get().Command() == static_cast<uint8_t>(OneTouchDevice::KeyCommands::Select)) { ++selects; }
+				}))
+		{
+		}
+
+		std::shared_ptr<TestDevice> StartActuation(const std::string& label, const std::string& row, Capabilities::ActuationAction action)
+		{
+			auto device = std::make_shared<TestDevice>(device_type, *this, /*emulated*/ true);
+			RecoverToNormalOperation(*device);
+			for (uint8_t line = 0; line < 11; ++line) { device->RenderScreenLineForTest(line, std::string(16, ' ')); }
+			device->RenderScreenLineForTest(0, "Filter Pump   ON");
+			device->RenderScreenLineForTest(ROW, row);
+			device->RenderScreenLineForTest(11, "   ^^ More vv   ");
+			device->SetHighlightedLineForTest(ROW);
+
+			auto equipment = std::make_shared<Kernel::AuxillaryDevice>();
+			equipment->AuxillaryTraits.Set(ATT::LabelTrait{}, label);
+			equipment->AuxillaryTraits.Set(ATT::AuxillaryTypeTrait{}, ATT::AuxillaryTypes::Heater);
+
+			selects = 0;
+			BOOST_REQUIRE(device->ActuateDevice(equipment, action) == Capabilities::ActuationResult::Accepted);
+			return device;
+		}
+
+		int SelectsPressed(const std::string& label, const std::string& row, Capabilities::ActuationAction action)
+		{
+			auto device = StartActuation(label, row, action);
+			for (int i = 0; i < 12; ++i) { device->DeliverStatusFrameForTest(); }
+			return selects;
+		}
+
+		int selects{ 0 };
+		boost::signals2::scoped_connection ack_connection;
 	};
 }
 
@@ -418,6 +466,45 @@ BOOST_AUTO_TEST_CASE(Watchdog_DuringNormalOperation_LeavesStateAlone)
 
 	device.FireWatchdogTimeoutForTest();
 	BOOST_CHECK_EQUAL(OperatingStateOf(device), "NormalOperation");
+}
+
+//=============================================================================
+// Explicit On/Off reads the row on the panel before it presses Select
+//=============================================================================
+
+BOOST_FIXTURE_TEST_CASE(Actuate_ExplicitOnOff_SelectsOnlyWhenThePanelRowDiffers, ActuationFixture)
+{
+	using Action = Capabilities::ActuationAction;
+
+	// A heater that is already off must not be toggled ON by an Off (a schedule sends these).
+	BOOST_CHECK_EQUAL(SelectsPressed("Pool Heat", "Pool Heat    OFF", Action::Off), 0);
+	BOOST_CHECK_EQUAL(SelectsPressed("Pool Heat", "Pool Heat    ENA", Action::Off), 1);
+	BOOST_CHECK_EQUAL(SelectsPressed("Pool Heat", "Pool Heat     ON", Action::Off), 1);
+	BOOST_CHECK_EQUAL(SelectsPressed("Pool Heat", "Pool Heat    ENA", Action::On), 0);
+	BOOST_CHECK_EQUAL(SelectsPressed("Pool Heat", "Pool Heat    OFF", Action::On), 1);
+
+	// A plain toggle still presses, whatever the row shows.
+	BOOST_CHECK_EQUAL(SelectsPressed("Pool Heat", "Pool Heat    OFF", Action::Toggle), 1);
+}
+
+BOOST_FIXTURE_TEST_CASE(Actuate_ExplicitOff_UnreadableOrOtherRow_PressesNothing, ActuationFixture)
+{
+	using Action = Capabilities::ActuationAction;
+
+	BOOST_CHECK_EQUAL(SelectsPressed("Pool Heat", "Pool Heat       ", Action::Off), 0);
+	// "Spa" is a prefix of "Spa Heat", but it is not the same equipment.
+	BOOST_CHECK_EQUAL(SelectsPressed("Spa", "Spa Heat     ENA", Action::Off), 0);
+}
+
+BOOST_FIXTURE_TEST_CASE(Actuate_ExplicitOff_WaitsForAChangingRowToSettle, ActuationFixture)
+{
+	auto device = StartActuation("Pool Heat", "Pool Heat    ***", Capabilities::ActuationAction::Off);
+	for (int i = 0; i < 10; ++i) { device->DeliverStatusFrameForTest(); }
+	BOOST_CHECK_EQUAL(selects, 0);
+
+	device->RenderScreenLineForTest(ROW, "Pool Heat    ENA");
+	for (int i = 0; i < 10; ++i) { device->DeliverStatusFrameForTest(); }
+	BOOST_CHECK_EQUAL(selects, 1);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

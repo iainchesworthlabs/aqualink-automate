@@ -755,4 +755,34 @@ BOOST_AUTO_TEST_CASE(DescribeDiagnostics_ReportsQueueAndEmulationState)
 	BOOST_CHECK(j["emulation_suppressed"].get<bool>());
 }
 
+BOOST_AUTO_TEST_CASE(ActuateDevice_HeaterAndSpaPump_SendNothing)
+{
+	// "Spa Heat" used to match the word "Spa" and drive spa mode; "Spa Pump" drove the filter pump.
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), true);
+	for (const auto& [type, label] : { std::pair{ Traits::AuxillaryTypes::Heater, "Spa Heat" }, std::pair{ Traits::AuxillaryTypes::Heater, "Pool Heat" }, std::pair{ Traits::AuxillaryTypes::Pump, "Spa Pump" } })
+	{
+		BOOST_CHECK(device.ActuateDevice(MakeTypedDevice(type, label), Capabilities::ActuationAction::Off) == Capabilities::ActuationResult::MappingFailed);
+	}
+
+	harness.Replay(StatusPoll());
+	for (const auto& ack : recorder.acks)
+	{
+		BOOST_CHECK_NE(static_cast<int>(ack.second), static_cast<int>(SerialAdapter_SystemPumpCommands::SPA));
+		BOOST_CHECK_NE(static_cast<int>(ack.second), static_cast<int>(SerialAdapter_SystemPumpCommands::PUMP));
+	}
+}
+
+BOOST_AUTO_TEST_CASE(SetCirculationMode_SpilloverToPool_TurnsSpilloverOff)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), true);
+	device.SetCirculationMode(Kernel::CirculationModes::Spillover);
+	for (int i = 0; i < 3; ++i) { harness.Replay(StatusPoll()); }
+	recorder.acks.clear();
+	device.SetCirculationMode(Kernel::CirculationModes::Pool);
+	for (int i = 0; i < 3; ++i) { harness.Replay(StatusPoll()); }
+	bool off = false;
+	for (const auto& a : recorder.acks) { off = off || (a.first == CMD_TYPE_SET_OFF && a.second == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::SPILLOVER)); }
+	BOOST_CHECK(off);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
