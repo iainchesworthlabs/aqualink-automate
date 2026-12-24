@@ -430,6 +430,12 @@
         'trends.no_series_selected': 'No series selected',
         'trends.runtime_in_window': 'runtime in window',
         'trends.min_max_avg': 'min {min} · max {max} · avg {avg}',
+        'trends.alert_history': 'Alert history',
+        'trends.no_alerts': 'No alerts recorded yet.',
+        'trends.alert_active': 'Active since {time}',
+        'trends.alert_cleared': '{time} · lasted {duration}',
+        'trends.alert_unknown_end': '{time} · end not recorded (the app stopped)',
+        'trends.older_alerts': 'Show older alerts',
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------

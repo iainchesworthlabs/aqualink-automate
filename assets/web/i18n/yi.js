@@ -423,6 +423,12 @@
         'trends.no_series_selected': 'קיין סעריע ניט אויסגעקליבן',
         'trends.runtime_in_window': 'לויף-צײַט אין פֿענצטער',
         'trends.min_max_avg': 'מין {min} · מאַקס {max} · דורכשניט {avg}',
+        'trends.alert_history': 'אַלאַרם-געשיכטע',
+        'trends.no_alerts': 'נאָך קיין אַלאַרמען ניט פֿאַרשריבן.',
+        'trends.alert_active': 'אַקטיוו זינט {time}',
+        'trends.alert_cleared': '{time} · געדויערט {duration}',
+        'trends.alert_unknown_end': '{time} · דער סוף איז ניט פֿאַרשריבן (די אַפּ האָט זיך אָפּגעשטעלט)',
+        'trends.older_alerts': 'ווײַז עלטערע אַלאַרמען',
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------

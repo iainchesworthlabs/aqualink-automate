@@ -248,10 +248,10 @@ Time-series persistence for trends. Lives in the `History` settings area.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--history-db` | | string | none | SQLite database path. Empty (the default) disables history; the read API returns `503`. |
-| `--history-retention-days` | | uint32 | `90` | Days of samples to keep. Older samples are purged at startup and then daily. Must be greater than 0. |
+| `--history-retention-days` | | uint32 | `90` | Days of samples and cleared alerts to keep. Older ones are purged at startup and then daily. Must be greater than 0. |
 | `--history-flush-seconds` | | uint32 | `10` | Interval at which buffered samples flush to disk. Must be greater than 0. |
 
-History is **off until you set `--history-db`**. With no database path, the history read API returns `503` and nothing is recorded.
+History is **off until you set `--history-db`**. With no database path, the history read API returns `503` and nothing is recorded. Alerts still raise, but only the active ones can be listed.
 
 Readings are not recorded while no message is decoded from the bus, so a serial outage shows as a gap.
 

@@ -424,6 +424,12 @@
         'trends.no_series_selected': '未选择序列',
         'trends.runtime_in_window': '时间窗内的运行时长',
         'trends.min_max_avg': '最低 {min} · 最高 {max} · 平均 {avg}',
+        'trends.alert_history': '警报历史',
+        'trends.no_alerts': '尚未记录任何警报。',
+        'trends.alert_active': '自 {time} 起持续',
+        'trends.alert_cleared': '{time} · 持续 {duration}',
+        'trends.alert_unknown_end': '{time} · 未记录结束时间（应用已停止）',
+        'trends.older_alerts': '显示更早的警报',
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------

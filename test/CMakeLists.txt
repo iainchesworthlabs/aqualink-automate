@@ -76,6 +76,7 @@ target_sources(
 	unit/http/test_http_diagnostics_recording.cpp
 	unit/http/test_html_escape.cpp
 	unit/http/test_http_error_responses.cpp
+	unit/http/test_http_alerts.cpp
 	unit/http/test_http_health_detailed.cpp
 	unit/http/test_http_security.cpp
 	unit/http/test_http_make_response.cpp

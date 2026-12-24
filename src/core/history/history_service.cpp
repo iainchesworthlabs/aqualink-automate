@@ -87,10 +87,21 @@ namespace AqualinkAutomate::History
 			"  series_id INTEGER NOT NULL REFERENCES series(id),"
 			"  ts INTEGER NOT NULL,"
 			"  value REAL NOT NULL);"
-			"CREATE INDEX IF NOT EXISTS idx_samples_series_ts ON samples(series_id, ts);");
+			"CREATE INDEX IF NOT EXISTS idx_samples_series_ts ON samples(series_id, ts);"
+			"CREATE TABLE IF NOT EXISTS alert_events ("
+			"  id INTEGER PRIMARY KEY,"
+			"  condition TEXT NOT NULL,"
+			"  raised_ts INTEGER NOT NULL,"
+			"  cleared_ts INTEGER,"
+			"  detail TEXT NOT NULL,"
+			"  params TEXT NOT NULL);"
+			"CREATE INDEX IF NOT EXISTS idx_alert_events_raised_ts ON alert_events(raised_ts);");
 
 		// Bring a pre-existing database (created before the `label` column) up to date.
 		MigrateSchema();
+
+		m_StartTs = m_Clock();
+		LoadInterruptedAlerts();
 
 		m_Running = true;
 
@@ -432,6 +443,25 @@ namespace AqualinkAutomate::History
 			SqliteStmt del(*m_Db, "DELETE FROM samples WHERE ts < ?");
 			del.Bind(1, cutoff);
 			del.Step();
+
+			// An alert that is still raised stays, however old it is. So does one that can
+			// still continue after a restart.
+			std::string open_ids;
+			const auto keep = [&open_ids](const auto& alerts)
+				{
+					for (const auto& [condition, id] : alerts)
+					{
+						open_ids += std::format("{}{}", open_ids.empty() ? "" : ",", id);
+					}
+				};
+			keep(m_OpenAlerts);
+			if ((m_Clock() - m_StartTs) <= ALERT_RESUME_SECONDS)
+			{
+				keep(m_InterruptedAlerts);
+			}
+			SqliteStmt del_alerts(*m_Db, std::format("DELETE FROM alert_events WHERE COALESCE(cleared_ts, raised_ts) < ? AND id NOT IN ({})", open_ids));
+			del_alerts.Bind(1, cutoff);
+			del_alerts.Step();
 		}
 		catch (const std::exception& ex)  // NOSONAR(cpp:S1181) — boundary: invoked from the asio purge-timer completion handler; a storage/alloc error must never propagate into the main loop
 		{
@@ -526,6 +556,124 @@ namespace AqualinkAutomate::History
 		while (stmt.Step())
 		{
 			result.push_back(Point{ stmt.ColumnInt64(0), stmt.ColumnDouble(1) });
+		}
+		return result;
+	}
+
+	void HistoryService::LoadInterruptedAlerts()
+	{
+		m_OpenAlerts.clear();
+		m_InterruptedAlerts.clear();
+
+		// Only the newest row of a condition can continue. An older open row is from an
+		// earlier restart after which the condition was not raised again.
+		SqliteStmt stmt(*m_Db,
+			"SELECT condition, id FROM alert_events WHERE cleared_ts IS NULL "
+			"AND id IN (SELECT MAX(id) FROM alert_events GROUP BY condition)");
+		while (stmt.Step())
+		{
+			m_InterruptedAlerts.insert_or_assign(stmt.ColumnText(0), stmt.ColumnInt64(1));
+		}
+	}
+
+	void HistoryService::RecordAlert(const std::string& condition, bool raised, std::int64_t ts, const std::string& detail, const nlohmann::json& params)
+	{
+		if (!m_Running || !m_Db)
+		{
+			return;
+		}
+
+		try
+		{
+			const auto open = m_OpenAlerts.find(condition);
+
+			if (!raised)
+			{
+				if (open != m_OpenAlerts.end())
+				{
+					SqliteStmt update(*m_Db, "UPDATE alert_events SET cleared_ts = ? WHERE id = ?");
+					update.Bind(1, ts);
+					update.Bind(2, open->second);
+					update.Step();
+					m_OpenAlerts.erase(open);
+				}
+				return;
+			}
+
+			std::optional<std::int64_t> row_id;
+			if (open != m_OpenAlerts.end())
+			{
+				row_id = open->second;
+			}
+			else if (auto interrupted = m_InterruptedAlerts.extract(condition); !interrupted.empty() && ((ts - m_StartTs) <= ALERT_RESUME_SECONDS))
+			{
+				row_id = interrupted.mapped();
+			}
+
+			if (row_id.has_value())
+			{
+				SqliteStmt update(*m_Db, "UPDATE alert_events SET detail = ?, params = ? WHERE id = ?");
+				update.Bind(1, detail);
+				update.Bind(2, params.dump());
+				update.Bind(3, row_id.value());
+				update.Step();
+			}
+			else
+			{
+				SqliteStmt insert(*m_Db, "INSERT INTO alert_events(condition, raised_ts, detail, params) VALUES(?, ?, ?, ?)");
+				insert.Bind(1, condition);
+				insert.Bind(2, ts);
+				insert.Bind(3, detail);
+				insert.Bind(4, params.dump());
+				insert.Step();
+				row_id = m_Db->LastInsertRowId();
+			}
+
+			m_OpenAlerts.insert_or_assign(condition, row_id.value());
+		}
+		catch (const std::exception& ex)  // NOSONAR(cpp:S1181) — boundary: called from the alert sinks on the main loop; a storage/alloc error must not stop the other sinks
+		{
+			LogWarning(Channel::Main, [&condition, &ex] { return std::format("History RecordAlert('{}') failed: {}", condition, ex.what()); });
+		}
+	}
+
+	std::vector<HistoryService::AlertEvent> HistoryService::ListAlerts(std::int64_t before, int limit)
+	{
+		std::vector<AlertEvent> result;
+		if (!m_Db || limit <= 0)
+		{
+			return result;
+		}
+
+		SqliteStmt stmt(*m_Db,
+			"SELECT id, condition, raised_ts, cleared_ts IS NOT NULL, cleared_ts, detail, params "
+			"FROM alert_events WHERE raised_ts < ? ORDER BY raised_ts DESC, id DESC LIMIT ?");
+		stmt.Bind(1, before);
+		stmt.Bind(2, static_cast<std::int64_t>(limit));
+
+		while (stmt.Step())
+		{
+			AlertEvent event;
+			event.condition = stmt.ColumnText(1);
+			event.raised_ts = stmt.ColumnInt64(2);
+			if (0 != stmt.ColumnInt64(3))
+			{
+				event.cleared_ts = stmt.ColumnInt64(4);
+				event.state = AlertState::Cleared;
+			}
+			else
+			{
+				const auto open = m_OpenAlerts.find(event.condition);
+				const bool is_open = (open != m_OpenAlerts.end()) && (open->second == stmt.ColumnInt64(0));
+				event.state = is_open ? AlertState::Raised : AlertState::Unknown;
+			}
+			event.detail = stmt.ColumnText(5);
+			event.params = nlohmann::json::parse(stmt.ColumnText(6), nullptr, /*allow_exceptions=*/false);
+			if (!event.params.is_object())
+			{
+				event.params = nlohmann::json::object();
+			}
+			result.push_back(std::move(event));
 		}
 		return result;
 	}

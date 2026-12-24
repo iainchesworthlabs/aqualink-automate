@@ -230,6 +230,7 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 
 | Method | Path | Success | Other codes |
 |---|---|---|---|
+| GET | `/api/alerts` | `200` JSON | `405` if not `GET`. |
 | GET | `/api/history/series` | `200` JSON | `503` when history is disabled; `404` unknown key; `400` if `to` < `from`. |
 
 ### Schedules
@@ -681,6 +682,24 @@ curl -X POST http://127.0.0.1:8080/api/equipment/spaside-remotes \
 | No controller can program assignments | `503` |
 
 **Note:** Two distinct `503` bodies exist. A null controller (dev/replay mode) returns `{"error":"Spa-side remote control is not available in this mode"}`. An `assign` with no capable controller returns `{"error":"No controller can program spa-switch assignments on this system"}`. A missing or unknown `action` returns `400`.
+
+### GET /api/alerts
+
+List the alerts that are raised now and the recorded ones, newest first. Alerts are recorded only with a history database (`--history-db`); without one, `history_enabled` is `false` and `events` is empty.
+
+```bash
+curl 'http://127.0.0.1:8080/api/alerts?limit=20'
+```
+
+```json
+{ "active": [ { "condition": "salt_low", "ts": 1700086400, "detail": "Salt 2400 ppm below threshold 2700 ppm", "params": { "salt_ppm": 2400.0, "threshold_ppm": 2700.0 } } ],
+  "history_enabled": true,
+  "events": [
+    { "condition": "salt_low", "state": "raised", "raised_ts": 1700086400, "cleared_ts": null, "detail": "Salt 2400 ppm below threshold 2700 ppm", "params": { "salt_ppm": 2400.0, "threshold_ppm": 2700.0 } },
+    { "condition": "service_mode", "state": "cleared", "raised_ts": 1700000000, "cleared_ts": 1700000900, "detail": "Controller is in Service mode", "params": { "mode": "Service" } } ] }
+```
+
+One event covers the whole life of an alert. `state` is `raised`, `cleared`, or `unknown` when the app stopped while the alert was raised and did not raise it again after the restart. `limit` defaults to `50`, clamped to `1 .. 200`. To read older events, pass the last `raised_ts` as `before`.
 
 ### GET /api/history/series
 

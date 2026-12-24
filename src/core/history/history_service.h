@@ -12,6 +12,7 @@
 #include <boost/asio/io_context.hpp>
 #include <boost/asio/steady_timer.hpp>
 #include <boost/signals2.hpp>
+#include <nlohmann/json.hpp>
 
 #include "options/options_history_options.h"
 
@@ -75,6 +76,33 @@ namespace AqualinkAutomate::History
 			double value{ 0.0 };
 		};
 
+		enum class AlertState
+		{
+			Raised,    // still raised
+			Cleared,
+			Unknown    // the application stopped while it was raised, so its end was not seen
+		};
+
+		struct AlertEvent
+		{
+			std::string condition;
+			AlertState state{ AlertState::Raised };
+			std::int64_t raised_ts{ 0 };
+			std::optional<std::int64_t> cleared_ts;
+			std::string detail;                                   // ENGLISH text given when it was raised
+			nlohmann::json params = nlohmann::json::object();
+		};
+
+		// Record an alert transition. One row holds the whole life of an alert: a clear
+		// closes the row, and a repeated raise of an open alert (its details changed)
+		// updates it. After a restart the conditions are evaluated again, so an alert
+		// raised within ALERT_RESUME_SECONDS of Start() that was open at shutdown
+		// continues its row instead of starting a new one.
+		void RecordAlert(const std::string& condition, bool raised, std::int64_t ts, const std::string& detail, const nlohmann::json& params);
+
+		// Alerts raised before `before` (unix seconds), newest first.
+		std::vector<AlertEvent> ListAlerts(std::int64_t before, int limit);
+
 		// Read API (used by WebRoute_History). Each flushes pending samples first.
 		std::vector<SeriesInfo> ListSeries();
 		bool SeriesExists(const std::string& key);
@@ -107,6 +135,7 @@ namespace AqualinkAutomate::History
 		// Fold a legacy label-keyed device series into the UUID-keyed series, then
 		// drop the legacy row. No-op when the legacy series does not exist.
 		void MergeLegacyDeviceSeries(const std::string& legacy_key, std::int64_t target_id);
+		void LoadInterruptedAlerts();
 		void ScheduleFlush();
 		void ScheduleHeartbeat();
 		void SchedulePurge();
@@ -140,6 +169,13 @@ namespace AqualinkAutomate::History
 		struct Buffered { std::int64_t series_id; std::int64_t ts; double value; };
 		std::vector<Buffered> m_Buffer;
 
+		// condition -> alert_events row that is open in this process.
+		std::map<std::string, std::int64_t, std::less<>> m_OpenAlerts;
+
+		// condition -> alert_events row that was still open when the previous process ended.
+		std::map<std::string, std::int64_t, std::less<>> m_InterruptedAlerts;
+		std::int64_t m_StartTs{ 0 };
+
 		boost::asio::steady_timer m_FlushTimer;
 		boost::asio::steady_timer m_HeartbeatTimer;
 		boost::asio::steady_timer m_PurgeTimer;
@@ -150,6 +186,10 @@ namespace AqualinkAutomate::History
 		static constexpr std::int64_t MIN_SAMPLE_INTERVAL_SECONDS = 60;
 		// Heartbeat cadence.
 		static constexpr int HEARTBEAT_SECONDS = 300;
+
+	public:
+		// Long enough for the slowest condition (a silent device) to be raised again.
+		static constexpr std::int64_t ALERT_RESUME_SECONDS = 900;
 	};
 
 }

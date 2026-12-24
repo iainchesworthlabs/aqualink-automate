@@ -425,6 +425,12 @@
         'trends.no_series_selected': 'لم تُحدَّد أي سلسلة',
         'trends.runtime_in_window': 'مدة التشغيل ضمن النافذة',
         'trends.min_max_avg': 'الأدنى {min} · الأقصى {max} · المتوسط {avg}',
+        'trends.alert_history': 'سجل التنبيهات',
+        'trends.no_alerts': 'لم تُسجَّل أي تنبيهات بعد.',
+        'trends.alert_active': 'نشط منذ {time}',
+        'trends.alert_cleared': '{time} · استمر {duration}',
+        'trends.alert_unknown_end': '{time} · لم تُسجَّل النهاية (توقف التطبيق)',
+        'trends.older_alerts': 'عرض التنبيهات الأقدم',
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------

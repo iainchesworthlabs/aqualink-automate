@@ -2,8 +2,10 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <limits>
 #include <memory>
 #include <string>
+#include <system_error>
 
 #include <boost/test/unit_test.hpp>
 
@@ -732,6 +734,156 @@ BOOST_AUTO_TEST_CASE(Start_MigratesLegacyDbWithoutLabelColumn)
 	}
 
 	std::filesystem::remove(db_path);   // cleanup
+}
+
+//=============================================================================
+// Alert history: one row for the whole life of an alert.
+//=============================================================================
+
+namespace
+{
+	constexpr auto NO_UPPER_BOUND = std::numeric_limits<std::int64_t>::max();
+	using AlertState = History::HistoryService::AlertState;
+
+	// A database file that outlives one HistoryService, for the restart tests.
+	class TemporaryDb
+	{
+	public:
+		TemporaryDb() :
+			m_Path((std::filesystem::temp_directory_path() / std::format("aqualink_alerts_{}.db", std::chrono::steady_clock::now().time_since_epoch().count())).string())
+		{
+		}
+
+		~TemporaryDb()
+		{
+			std::error_code ec;
+			for (const char* suffix : { "", "-wal", "-shm" })
+			{
+				std::filesystem::remove(m_Path + suffix, ec);
+			}
+		}
+
+		Options::History::HistorySettings Settings() const
+		{
+			auto settings = MemorySettings();
+			settings.db_path = m_Path;
+			return settings;
+		}
+
+	private:
+		std::string m_Path;
+	};
+}
+
+BOOST_AUTO_TEST_CASE(Alerts_RaiseUpdateAndClear_AreOneEvent)
+{
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, MemorySettings());
+	service.Start();
+
+	service.RecordAlert("device_lost_comms", true, 1000, "No reply from: Light (0xf0)", { { "n", 1 } });
+	service.RecordAlert("device_lost_comms", true, 1100, "No reply from: Light (0xf0), Pump (0x60)", { { "n", 2 } });
+
+	auto events = service.ListAlerts(NO_UPPER_BOUND, 10);
+	BOOST_REQUIRE_EQUAL(events.size(), 1u);
+	BOOST_CHECK(AlertState::Raised == events[0].state);
+	BOOST_CHECK_EQUAL(events[0].raised_ts, 1000);
+	BOOST_CHECK(!events[0].cleared_ts.has_value());
+	BOOST_CHECK_EQUAL(events[0].detail, "No reply from: Light (0xf0), Pump (0x60)");
+	BOOST_CHECK_EQUAL(events[0].params.at("n").get<int>(), 2);
+
+	service.RecordAlert("device_lost_comms", false, 1500, "All devices are responding", nlohmann::json::object());
+
+	events = service.ListAlerts(NO_UPPER_BOUND, 10);
+	BOOST_REQUIRE_EQUAL(events.size(), 1u);
+	BOOST_CHECK(AlertState::Cleared == events[0].state);
+	BOOST_CHECK_EQUAL(events[0].cleared_ts.value_or(0), 1500);
+	// The text says why the alert was raised, so clearing it does not replace it.
+	BOOST_CHECK_EQUAL(events[0].detail, "No reply from: Light (0xf0), Pump (0x60)");
+}
+
+BOOST_AUTO_TEST_CASE(Alerts_AreListedNewestFirstInPages)
+{
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, MemorySettings());
+	service.Start();
+
+	for (std::int64_t ts = 1000; ts < 1005; ++ts)
+	{
+		service.RecordAlert("salt_low", true, ts, "low", nlohmann::json::object());
+		service.RecordAlert("salt_low", false, ts, "ok", nlohmann::json::object());
+	}
+
+	auto page = service.ListAlerts(NO_UPPER_BOUND, 2);
+	BOOST_REQUIRE_EQUAL(page.size(), 2u);
+	BOOST_CHECK_EQUAL(page[0].raised_ts, 1004);
+	BOOST_CHECK_EQUAL(page[1].raised_ts, 1003);
+
+	page = service.ListAlerts(1003, 10);
+	BOOST_REQUIRE_EQUAL(page.size(), 3u);
+	BOOST_CHECK_EQUAL(page[0].raised_ts, 1002);
+}
+
+// The monitor evaluates every condition again after a restart. A fault that is still
+// present continues its event; one that has gone has an end that nobody saw.
+BOOST_AUTO_TEST_CASE(Alerts_OpenAtShutdown_ContinueOrEndUnknownAfterRestart)
+{
+	TemporaryDb db;
+	boost::asio::io_context io;
+	std::int64_t now = 10'000;
+
+	{
+		History::HistoryService service(io, *this, db.Settings());
+		service.SetClock([&now] { return now; });
+		service.Start();
+		service.RecordAlert("salt_low", true, 9'000, "low", nlohmann::json::object());
+		service.RecordAlert("service_mode", true, 9'500, "service", nlohmann::json::object());
+	}
+
+	now = 20'000;
+	{
+		History::HistoryService service(io, *this, db.Settings());
+		service.SetClock([&now] { return now; });
+		service.Start();
+		service.RecordAlert("salt_low", true, 20'060, "still low", nlohmann::json::object());
+
+		auto events = service.ListAlerts(NO_UPPER_BOUND, 10);
+		BOOST_REQUIRE_EQUAL(events.size(), 2u);
+		BOOST_CHECK_EQUAL(events[0].condition, "service_mode");
+		BOOST_CHECK(AlertState::Unknown == events[0].state);
+		BOOST_CHECK_EQUAL(events[1].condition, "salt_low");
+		BOOST_CHECK(AlertState::Raised == events[1].state);
+		BOOST_CHECK_EQUAL(events[1].raised_ts, 9'000);
+
+		// Raised again long after the restart: a new fault, not the old one.
+		service.RecordAlert("service_mode", true, 20'000 + History::HistoryService::ALERT_RESUME_SECONDS + 1, "service", nlohmann::json::object());
+		events = service.ListAlerts(NO_UPPER_BOUND, 10);
+		BOOST_REQUIRE_EQUAL(events.size(), 3u);
+		BOOST_CHECK(AlertState::Raised == events[0].state);
+		BOOST_CHECK(AlertState::Unknown == events[1].state);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(Alerts_PurgeRemovesOldEventsButKeepsOpenOnes)
+{
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, MemorySettings());
+	Find<Kernel::PreferencesHub>()->HistoryRetentionDays = 1;
+
+	std::int64_t now = 1'000'000;
+	service.SetClock([&now] { return now; });
+	service.Start();
+
+	service.RecordAlert("salt_low", true, now, "low", nlohmann::json::object());
+	service.RecordAlert("service_mode", true, now, "service", nlohmann::json::object());
+	service.RecordAlert("service_mode", false, now + 60, "left", nlohmann::json::object());
+
+	now += 3 * 86400;
+	service.PurgeOld();
+
+	const auto events = service.ListAlerts(NO_UPPER_BOUND, 10);
+	BOOST_REQUIRE_EQUAL(events.size(), 1u);
+	BOOST_CHECK_EQUAL(events[0].condition, "salt_low");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -1,0 +1,1 @@
+**An alert history.** With a history database (`--history-db`), each alert is stored with the time it was raised and cleared. The Trends page lists them, and the new `GET /api/alerts` returns the active and recorded alerts. An alert that is still raised after a restart continues its entry. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apialerts).
