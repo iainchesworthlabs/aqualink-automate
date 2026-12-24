@@ -659,7 +659,7 @@ namespace AqualinkAutomate::Backup
 	{
 		const auto check_header = [](const nlohmann::json& candidate) -> std::optional<BackupError>
 		{
-			if (!candidate.is_object() || !candidate.contains("format") || (candidate["format"] != BACKUP_FORMAT)
+			if (!candidate.is_object() || !candidate.contains("format") || (candidate["format"] != nlohmann::json(BACKUP_FORMAT))
 				|| !candidate.contains("format_version") || !candidate["format_version"].is_number_unsigned())
 			{
 				return BackupError{ "backup_invalid", "the file is not an Aqualink Automate backup" };
