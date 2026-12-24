@@ -231,15 +231,30 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | Method | Path | Success | Other codes |
 |---|---|---|---|
 | GET | `/api/schedules` | `200` array | `503` when scheduler disabled. |
-| POST | `/api/schedules` | `201` JSON | `400` invalid body; `503` disabled. |
+| POST | `/api/schedules` | `201` JSON | `400` invalid body, or an enabled one-off whose time has passed; `503` disabled. |
 | GET | `/api/schedules/{uuid}` | `200` JSON | `404` unknown; `503`; `400` missing uuid. |
 | PUT | `/api/schedules/{uuid}` | `200` JSON | `400`, `404`, `503`. |
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
-| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` a capable writer is busy applying an earlier program change (retry shortly); `422` no on/off complement or non-button action; `400` not representable (`blockers[]`); `503`. |
+| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` a capable writer is busy applying an earlier program change (retry shortly); `422` no on/off complement, a non-button action or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
 | GET | `/api/controller/schedules` | `200` `{status, active_group, schedules[]}` | `503` when the store is unavailable. |
 | POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` writer busy (retry shortly); `503` no writer. |
+
+A schedule comes due in one of three ways:
+
+| Kind | Fields |
+|---|---|
+| Weekly | `days_of_week` and `time_local` at the top level, no `trigger`. |
+| One-off | `trigger: {type: "once", date, time_local}`. It is disabled when it runs. If the app was not running, it still runs up to 10 minutes late. |
+| Sunrise or sunset | `trigger: {type: "sun", event, offset_minutes, days_of_week}`. `event` is `sunrise` or `sunset`, and `offset_minutes` is -360 to 360. |
+
+Sunrise and sunset need the pool's `location` (`{latitude, longitude}`) in the preferences, or **Settings →
+System preferences** in the web UI. The app calculates the times itself, to within about a minute, and sends the
+location to no other service. Anyone who can read `/api/preferences` can read the location.
+
+`next_run_local` is the next time a schedule comes due, in the server's local time. It is null when the schedule
+is disabled or has no next time. All schedule times use the server's time zone, so set the time zone of a container.
 
 A schedule that has come due carries a read-only `last_result`: `{status, at, reason?}`, where `at` is
 unix seconds. The schedule list in the web UI shows it as the last run.
@@ -251,6 +266,7 @@ unix seconds. The schedule list in the web UI shows it as the last run.
 | `busy` | The controllers stayed busy for the full 5 minutes, so the command was not sent. |
 | `suppressed` | The panel was in service or time-out mode. The run is skipped, not postponed. |
 | `superseded` | A later schedule commanded the same equipment while this one was still waiting. |
+| `missed` | A one-off schedule was more than 10 minutes late, because the app was not running. |
 | `failed` | The command was refused; `reason` is one of `device_not_found`, `no_controller`, `unknown_equipment_type`, `invalid_value`. |
 
 App-side schedules (`/api/schedules`) are point actions the app fires; controller

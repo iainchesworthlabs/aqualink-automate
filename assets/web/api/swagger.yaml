@@ -1121,8 +1121,11 @@ paths:
         Note on DST: recomputing local time each tick means a spring-forward
         02:30 simply never fires; an ambiguous fall-back time fires once.
         A schedule that has come due carries `last_result`, the outcome of its
-        latest run (see the ScheduleRunResult schema). It is read-only: a value
-        sent in a request body is ignored.
+        latest run (see the ScheduleRunResult schema). `next_run_local` is the
+        next time it comes due as "YYYY-MM-DDTHH:MM" in the server's local time,
+        or null (disabled, already run, or a sun schedule without a location in
+        the preferences). Both are read-only: values sent in a request body are
+        ignored.
       operationId: listSchedules
       responses:
         '200':
@@ -1137,6 +1140,13 @@ paths:
                   time_local: "08:00"
                   action: { type: "button_on", target: "Pool Pump" }
                   last_result: { status: "accepted", at: 1766563200 }
+                  next_run_local: "2026-12-28T08:00"
+                - uuid: "b7c4..."
+                  name: "Pool lights at dusk"
+                  enabled: true
+                  trigger: { type: "sun", event: "sunset", offset_minutes: -15, days_of_week: 127 }
+                  action: { type: "button_on", target: "Pool Light" }
+                  next_run_local: "2026-12-26T20:28"
         '503': { description: Scheduler is disabled }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1150,20 +1160,31 @@ paths:
         (target = device label), pool_setpoint/spa_setpoint (value 1..104),
         chlorinator_percent (value 0..100), circulation_mode (target = mode).
         days_of_week is a bitmask (bit0=Mon..bit6=Sun); time_local is "HH:MM".
+        A schedule without `trigger` is weekly. For any other kind, send
+        `trigger` (see the ScheduleTrigger schema) and leave the top-level
+        days_of_week and time_local out.
       operationId: createSchedule
       requestBody:
         required: true
         content:
           application/json:
-            example:
-              name: "Spa warm"
-              enabled: true
-              days_of_week: 64
-              time_local: "17:00"
-              action: { type: "spa_setpoint", value: 38 }
+            examples:
+              weekly:
+                value:
+                  name: "Spa warm"
+                  enabled: true
+                  days_of_week: 64
+                  time_local: "17:00"
+                  action: { type: "spa_setpoint", value: 38 }
+              once:
+                value:
+                  name: "Party lights"
+                  enabled: true
+                  trigger: { type: "once", date: "2026-12-31", time_local: "20:00" }
+                  action: { type: "button_on", target: "Pool Light" }
       responses:
         '201': { description: Created (returns the schedule with its uuid) }
-        '400': { description: Validation error (bad time/action/value) }
+        '400': { description: Validation error (bad time/trigger/action/value, or an enabled one-off whose time has passed) }
         '503': { description: Scheduler is disabled }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1193,7 +1214,7 @@ paths:
           application/json: {}
       responses:
         '200': { description: Updated schedule }
-        '400': { description: Validation error }
+        '400': { description: 'Validation error, including a body without `trigger` for a one-off or sun schedule (send `trigger: {type: "weekly"}` to make it weekly)' }
         '404': { description: Unknown schedule }
         '503': { description: Scheduler is disabled }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1239,7 +1260,7 @@ paths:
               example: { error: "the paired span is not representable on the controller", blockers: ["day_selection_not_expressible"] }
         '404': { description: Unknown schedule }
         '409': { description: A capable writer is still applying an earlier program change; retry shortly }
-        '422': { description: Non-button action, or no complementary on/off schedule to form a span }
+        '422': { description: Non-button action, a schedule that is not weekly, or no complementary on/off schedule to form a span }
         '503': { description: Scheduler disabled / no capable writer }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -1426,6 +1447,7 @@ paths:
                 temperature_units: "Celsius"
                 alert: { salt_low_ppm: 2600, comms_timeout_seconds: 60, webhook_url: "" }
                 history: { retention_days: 90 }
+                location: { latitude: -37.81, longitude: 144.96 }
                 label_overrides: { "Aux1": "Pool Light", "Aux2": "Waterfall" }
                 aux_presence_overrides: { "Aux5": "present" }
                 show_aux_id_in_label: false
@@ -1441,6 +1463,7 @@ paths:
         (when --preferences-file is set). Ranges enforced: salt_low_ppm 0..6000
         (0 disables), comms_timeout_seconds > 0, retention_days > 0, webhook_url
         empty or absolute http/https, temperature_units Celsius|Fahrenheit,
+        location null or an object with latitude -90..90 and longitude -180..180,
         label_overrides an object of canonical-label -> friendly-name strings,
         aux_presence_overrides an object of aux-id -> "present"/"absent" (an
         operator override of live aux-presence detection; applying it also
@@ -2975,6 +2998,31 @@ paths:
 
 components:
   schemas:
+    ScheduleTrigger:
+      description: >
+        What makes a schedule come due. `once` runs at a local date and time and
+        is then disabled. `sun` runs at sunrise or sunset plus an offset, on the
+        days selected for the sunrise or sunset itself; it needs `location` in
+        the preferences. `weekly` is the default and uses the schedule's
+        top-level days_of_week and time_local.
+      oneOf:
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [weekly] }
+        - type: object
+          required: [type, date, time_local]
+          properties:
+            type: { type: string, enum: [once] }
+            date: { type: string, format: date }
+            time_local: { type: string, example: "20:00" }
+        - type: object
+          required: [type, event, days_of_week]
+          properties:
+            type: { type: string, enum: [sun] }
+            event: { type: string, enum: [sunrise, sunset] }
+            offset_minutes: { type: integer, minimum: -360, maximum: 360, default: 0 }
+            days_of_week: { type: integer, minimum: 0, maximum: 127 }
     ScheduleRunResult:
       type: object
       readOnly: true
@@ -2984,12 +3032,13 @@ components:
         capable controller is busy the status is `retrying`; after 5 minutes it
         becomes `busy`. `suppressed` means the panel was in service or time-out
         mode. `superseded` means a later schedule commanded the same equipment
-        during the retry period.
+        during the retry period. `missed` means a one-off schedule was more than
+        10 minutes late, because the app was not running.
       required: [status, at]
       properties:
         status:
           type: string
-          enum: [accepted, retrying, busy, suppressed, superseded, failed]
+          enum: [accepted, retrying, busy, suppressed, superseded, missed, failed]
         at:
           type: integer
           format: int64

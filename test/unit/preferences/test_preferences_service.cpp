@@ -54,6 +54,33 @@ BOOST_AUTO_TEST_CASE(ApplyJson_ValidUpdatesHubLive)
 	BOOST_CHECK_EQUAL(hub->UiPreferences["chemistryBands"]["ph"]["goodMin"], 7.4);
 }
 
+BOOST_AUTO_TEST_CASE(ApplyJson_Location_SetClearAndReject)
+{
+	Options::Preferences::PreferencesSettings settings;
+	Preferences::PreferencesService service(*this, settings);
+	auto hub = Find<Kernel::PreferencesHub>();
+	std::string error;
+
+	BOOST_CHECK(service.ToJson()["location"].is_null());
+
+	BOOST_REQUIRE_MESSAGE(service.ApplyJson(nlohmann::json::parse(R"({"location":{"latitude":-37.5,"longitude":145}})"), error), error);
+	BOOST_REQUIRE(hub->Location.has_value());
+	BOOST_CHECK_EQUAL(hub->Location->latitude, -37.5);
+	BOOST_CHECK_EQUAL(service.ToJson()["location"]["longitude"].get<double>(), 145.0);
+
+	for (const auto* bad : { R"({"location":7})", R"({"location":{}})", R"({"location":{"latitude":1,"longitude":null}})",
+		R"({"location":{"latitude":90.1,"longitude":0}})", R"({"location":{"latitude":0,"longitude":-181}})" })
+	{
+		std::string code;
+		BOOST_CHECK(!service.ApplyJson(nlohmann::json::parse(bad), error, code));
+		BOOST_CHECK_EQUAL(code, "invalid_location");
+	}
+	BOOST_CHECK(hub->Location.has_value());
+
+	BOOST_CHECK(service.ApplyJson(nlohmann::json::parse(R"({"location":null})"), error));
+	BOOST_CHECK(!hub->Location.has_value());
+}
+
 // Regression: a PUT touching one ui.* key must not clobber the others — the
 // blob merges shallowly at its top level (ui.chemistryBands and ui.locale are
 // written by independent frontend features), and a null value deletes a key.

@@ -265,7 +265,7 @@ Persistence for schedules and user preferences. These are two separate areas (`S
 
 The scheduler keeps schedule entries that it cannot read, such as entries written by a newer version, and writes them back unchanged. If the whole file cannot be read, the scheduler starts empty and keeps a copy of the file as `<schedules-file>.unreadable`.
 
-With no `--schedules-file`, the scheduler is disabled and the schedule CRUD routes return `503`. With no `--preferences-file`, preferences stay in memory and reset on restart — the preferences API still works for the session.
+With no `--schedules-file`, the scheduler is disabled and the schedule CRUD routes return `503`. With no `--preferences-file`, preferences (including the location that sunrise and sunset schedules use) stay in memory and reset on restart — the preferences API still works for the session.
 
 ## Matter options
 
