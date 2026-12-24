@@ -4,7 +4,8 @@
  * Shows two complementary schedule sources on one surface:
  *   - App schedules  (/api/schedules)            — point actions the app fires; editable.
  *   - Controller schedules (/api/controller/...)  — the controller's own built-in
- *                                                   on→off programs; read-only span.
+ *                                                   on→off programs, changed through a
+ *                                                   panel's menus, so slowly.
  *
  * Both are merged into one model and rendered two ways: a chronological list
  * (the editing surface) and a read-only 24-hour timeline "day view" for
@@ -87,6 +88,24 @@ function _schedDefaultCondition() {
     const unit = _schedTempUnit();
     return { reading: 'air_temp', op: 'above', value: unit === 'F' ? 68 : 20, unit };
 }
+// The day selections a controller program can hold; it cannot combine days freely.
+const SCHED_PROGRAM_DAYS = [
+    { mask: 0x7f, labelKey: 'sched.every_day' },
+    { mask: 0x1f, labelKey: 'sched.weekdays' },
+    { mask: 0x60, labelKey: 'sched.weekends' },
+    ...SCHED_DAYS.map((d) => ({ mask: 1 << d.bit, labelKey: d.labelKey })),
+];
+
+function _schedDefaultProgram() {
+    return { target: '', on: '08:00', off: '17:00', days: 0x7f };
+}
+
+// A controller gives a program no identity beyond its fields, so compare those.
+function _schedSameProgram(c, p) {
+    return (c.target || '').toLowerCase() === p.target.toLowerCase()
+        && c.on_local === p.on_local && c.off_local === p.off_local && c.days_of_week === p.days_of_week;
+}
+
 // How long to watch for the result of a panel request: a panel walks its menus one key at a time.
 const SCHED_PANEL_POLL_MS = 3000;
 const SCHED_PANEL_POLLS = 40;
@@ -259,6 +278,8 @@ function schedulesView() {
         },
         view: 'list',                // 'list' | 'timeline'
         timelineDay: 0,              // bit 0..6 (Mon..Sun) shown in the timeline
+        editingProgram: null,        // null | 'new' | the controller program being edited
+        program: _schedDefaultProgram(),
         panelBusy: false,            // a panel request we sent is not finished yet
         _loaded: false,
 
@@ -554,11 +575,11 @@ function schedulesView() {
         setView(v) { this.view = v; },
         setTimelineDay(bit) { this.timelineDay = bit; },
 
-        // --- CRUD (app schedules only) -------------------------------------
+        // --- CRUD (app schedules) -------------------------------------
 
-        newSchedule() { this.form = _schedDefaultForm(); this.editing = 'new'; this.error = ''; this.view = 'list'; },
-        editSchedule(s) { this.form = _schedToForm(s); this.editing = s.uuid; this.error = ''; this.view = 'list'; },
-        cancel() { this.editing = null; },
+        newSchedule() { this.editingProgram = null; this.form = _schedDefaultForm(); this.editing = 'new'; this.error = ''; this.view = 'list'; },
+        editSchedule(s) { this.editingProgram = null; this.form = _schedToForm(s); this.editing = s.uuid; this.error = ''; this.view = 'list'; },
+        cancel() { this.editing = null; this.editingProgram = null; },
 
         toggleDay(bit) { this.form.days = this.form.days ^ (1 << bit); },
         hasDay(bit) { return (this.form.days & (1 << bit)) !== 0; },
@@ -575,7 +596,7 @@ function schedulesView() {
             if (!resp.ok) {
                 let detail = '';
                 try { detail = await resp.text(); } catch (_) { /* ignore */ }
-                this.error = `Save failed (${resp.status})${detail ? ': ' + detail : ''}`;
+                this.error = window.AquaI18n.t('sched.save_failed', { status: resp.status, detail });
                 return;
             }
             this.editing = null;
@@ -602,7 +623,7 @@ function schedulesView() {
         },
 
         async remove(s) {
-            if (!window.confirm(`Delete schedule "${s.name || s.uuid}"?`)) { return; }
+            if (!window.confirm(window.AquaI18n.t('sched.delete_confirm', { name: s.name || s.uuid }))) { return; }
             await fetch(`/api/schedules/${s.uuid}`, { method: 'DELETE' });
             await this.load();
         },
@@ -631,6 +652,83 @@ function schedulesView() {
             } finally {
                 this.panelBusy = false;
             }
+        },
+
+        get programDays() {
+            return SCHED_PROGRAM_DAYS.map((d) => ({ mask: d.mask, label: window.AquaI18n.t(d.labelKey) }));
+        },
+        // The panel's own name for a device is not always in the button list, so keep the current one.
+        get programTargets() {
+            const target = this.program.target;
+            return (!target || this.buttons.includes(target)) ? this.buttons : [target, ...this.buttons];
+        },
+        get formOpen() { return this.editing !== null || this.editingProgram !== null; },
+        get canWritePrograms() { return !this.monitorOnly && !this.panelBusy; },
+
+        newProgram() {
+            this.program = _schedDefaultProgram();
+            this.program.target = this.buttons[0] || '';
+            this.editingProgram = 'new';
+            this.error = '';
+            this.view = 'list';
+        },
+        editProgram(c) {
+            this.program = { target: c.target, on: c.on_local, off: c.off_local, days: c.days_of_week };
+            this.editingProgram = c;
+            this.error = '';
+            this.view = 'list';
+        },
+
+        // Send one program request, then wait for the controller's own list to show the result.
+        async _sendProgram(url, method, payload, isDone) {
+            const t = window.AquaI18n.t;
+            this.error = '';
+            let resp = null;
+            try {
+                resp = await fetch(url, {
+                    method,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: payload ? JSON.stringify(payload) : undefined,
+                });
+            } catch (_) { /* reported below */ }
+            if (!resp || !resp.ok) {
+                this.error = this._panelError(resp ? resp.status : 0);
+                return false;
+            }
+
+            this.editingProgram = null;
+            Alpine.store('toast').show(t('sched.program_sent'), 'info');
+            this._awaitPanel(isDone).then((done) => {
+                if (done) { Alpine.store('toast').show(t('sched.program_done'), 'info'); }
+                else { this.error = t('sched.program_unconfirmed'); }
+            });
+            return true;
+        },
+
+        async saveProgram() {
+            const p = this.program;
+            if (!p.target || !p.on || !p.off || p.on === p.off) {
+                this.error = window.AquaI18n.t('sched.program_incomplete');
+                return;
+            }
+            const payload = { target: p.target, on_local: p.on, off_local: p.off, days_of_week: Number(p.days) };
+            const count = () => this.controller.schedules.filter((c) => _schedSameProgram(c, payload)).length;
+            const before = count();
+            const existing = this.editingProgram;
+            if (existing === 'new') {
+                await this._sendProgram('/api/controller/schedules', 'POST', payload, () => count() > before);
+                return;
+            }
+            if (_schedSameProgram(existing, payload)) { this.editingProgram = null; return; }   // nothing changed
+            await this._sendProgram(`/api/controller/schedules/${encodeURIComponent(existing.id)}`, 'PUT', payload, () => count() > before);
+        },
+
+        async removeProgram(c) {
+            const ask = window.AquaI18n.t('sched.program_delete_confirm', { target: c.target, on: c.on_local, off: c.off_local });
+            if (!window.confirm(ask)) { return; }
+            const count = () => this.controller.schedules.filter((x) => _schedSameProgram(x, c)).length;
+            const before = count();
+            await this._sendProgram(`/api/controller/schedules/${encodeURIComponent(c.id)}`, 'DELETE', null, () => count() < before);
         },
 
         async refreshController() {

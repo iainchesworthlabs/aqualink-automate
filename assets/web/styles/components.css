@@ -2080,7 +2080,7 @@ main input[type="range"] { accent-color: var(--accent); }
 
 /* --- Schedules view ------------------------------------------------------ */
 .sched-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin-bottom: 22px; }
-.sched-header-actions { display: flex; align-items: center; gap: 12px; }
+.sched-header-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .sched-view-toggle { display: inline-flex; gap: 4px; padding: 4px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; }
 .sched-view-toggle button { padding: 7px 16px; border: none; background: transparent; color: var(--text-dim); border-radius: 8px; font: 600 12.5px/1 var(--font-ui); cursor: pointer; transition: background .16s, color .16s; }
 .sched-view-toggle button.active { background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-md); }
@@ -2221,6 +2221,7 @@ main input[type="range"] { accent-color: var(--accent); }
     border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font: 600 13px/1 var(--font-ui);
 }
 .sched-add-condition:hover { border-color: var(--accent); color: var(--accent); }
+.sched-form-row-time.sched-form-row-span { grid-template-columns: 1fr 1fr; }
 .sched-field { display: flex; flex-direction: column; }
 .sched-field-label {
     font: 600 11px/1 var(--font-ui); letter-spacing: .1em; text-transform: uppercase;
