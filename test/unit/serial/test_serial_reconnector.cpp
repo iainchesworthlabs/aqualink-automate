@@ -87,12 +87,17 @@ namespace
 		bool RunUntil(PREDICATE predicate, std::chrono::milliseconds limit = 5000ms)
 		{
 			const auto deadline = std::chrono::steady_clock::now() + limit;
-			while (!predicate() && (std::chrono::steady_clock::now() < deadline))
+			// A predicate may read or write, so its successful call must be the last one.
+			while (!predicate())
 			{
+				if (std::chrono::steady_clock::now() >= deadline)
+				{
+					return false;
+				}
 				io.run_one_for(5ms);
 				io.restart();
 			}
-			return predicate();
+			return true;
 		}
 	};
 }
