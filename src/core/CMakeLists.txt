@@ -15,6 +15,7 @@ target_sources(
 	application/application_defaults.cpp
 	auth/api_key_store.cpp
 	auth/audit_log.cpp
+	auth/auth_state_directory.cpp
 	auth/auth_store_file.cpp
 	auth/bootstrap.cpp
 	auth/entitlement.cpp
@@ -36,6 +37,9 @@ target_sources(
 	devices/capabilities/command_history.cpp
 	devices/capabilities/restartable.cpp
 	utility/slot_connection_manager.cpp
+	backup/backup_command.cpp
+	backup/backup_crypto.cpp
+	backup/backup_service.cpp
 	$<$<BOOL:${ENABLE_ASIO_TRACKING}>:developer/asio_tracking.cpp>
 	developer/mock_serial_port_impl.cpp
 	developer/recording_serial_port_impl.cpp
@@ -242,6 +246,7 @@ target_sources(
 	options/options_mqtt_options.cpp
 	options/options_option_type.cpp
 	options/options_auth_options.cpp
+	options/options_backup_options.cpp
 	options/options_preferences_options.cpp
 	options/options_registry.cpp
 	options/options_scheduling_options.cpp

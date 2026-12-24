@@ -269,23 +269,58 @@ The `.deb`, `.rpm` and tarball installs set both files, and the equipment cache,
 
 If either file cannot be read at startup, the app continues without its contents and copies the file to `<file>.damaged` before anything overwrites it. Repair the copy, stop the app, and put it back under the original name. A new damaged file replaces an earlier copy.
 
-## Backing up saved state
+## Backup and restore options
 
-Stop the app before you copy these files, so that the copy is consistent. Then restart it.
+Commands that save or replace the application's state files, then exit. The application does not start. Lives in the `Backup` settings area.
 
-| State | Location |
-| --- | --- |
-| Configuration | The `--config` file. It can contain passwords and tokens. |
-| Schedules | `--schedules-file` |
-| Preferences | `--preferences-file` |
-| Equipment cache | `--equipment-cache-file`. It holds the device IDs that links and integrations use. |
-| History | `--history-db`. If files with the same name and the suffix `-wal` or `-shm` are present, copy them too. |
-| Users, groups, API keys, kiosk PIN, per-user preferences | `--auth-state-dir`, or the `auth` folder in the platform state directory. It contains secrets. |
-| Matter pairing | `--matter-storage-path` (in the container image, the volume mounted at `/data/matter`). It contains secrets. |
+| Option | Short | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `--backup-to` | | string | none | Write a backup to this file. |
+| `--backup-history-to` | | string | none | Write a copy of the history database to this file. |
+| `--restore-from` | | string | none | Restore a backup from this file. |
+| `--restore-history-from` | | string | none | Replace the history database with this copy. |
+| `--backup-passphrase-file` | | string | none | File whose first line encrypts or decrypts the backup. The `AQUALINK_BACKUP_PASSPHRASE` environment variable is the alternative. At least 12 characters for a new backup. |
+| `--restore-schedules-enabled` | | flag | off | Keep restored schedules enabled if they were enabled in the backup. |
 
-For the Linux packages, `/etc/aqualink-automate` and `/var/lib/aqualink-automate` hold all of this unless you changed the paths. For the Home Assistant add-on, a Home Assistant backup that includes the add-on contains its `/data` folder.
+Use these options together with the `--config` file (or the same options) that the application normally runs with, because they select the state files.
 
-To restore, stop the app, put the files back in the same locations with the same owner, and start the app. Restored schedules start to operate equipment as soon as the app runs.
+**What a backup contains.**
+
+| State | Without a passphrase | With a passphrase |
+| --- | --- | --- |
+| Schedules, equipment cache, groups, per-user preferences | Yes | Yes |
+| Preferences | Yes, without the alert webhook URL | Yes |
+| Configuration file | Settings only: no comments, passwords or tokens | Complete |
+| Users, API keys, kiosk PIN | No | Yes |
+
+A backup never contains history (use `--backup-history-to`), signed-in sessions, signing keys, TLS keys, the audit log, serial captures or Matter pairing data. To keep Matter pairing, stop the application and copy the `--matter-storage-path` folder (in the container image, the volume mounted at `/data/matter`).
+
+**What a restore does.** The whole backup is checked first, and any error leaves the installation as it was. The files that it replaces are copied to a `before-restore-<time>` folder next to the state files; delete that folder when you no longer need it, because it can contain secrets.
+
+- Restored schedules are disabled, because they operate equipment. Check them, then enable them on the Schedules page.
+- The configuration file in use is not changed. The one from the backup is saved as `restored-configuration.conf` next to the state files.
+- If the backup contains users, everyone must sign in again.
+- State that has no file configured on this installation is skipped, and the command says so.
+
+A backup can be made while the application runs. **Stop the application before you restore**, or it will overwrite the restored files.
+
+On a Linux package install, run the commands as the service account and with its state directory, so that the authentication files are found and the restored files stay readable:
+
+```bash
+sudo -u aqualink env STATE_DIRECTORY=/var/lib/aqualink-automate aqualink-automate \
+  --config /etc/aqualink-automate/aqualink-automate.conf \
+  --backup-to /var/lib/aqualink-automate/backup.json \
+  --backup-passphrase-file /path/to/passphrase
+
+sudo systemctl stop aqualink-automate
+sudo -u aqualink env STATE_DIRECTORY=/var/lib/aqualink-automate aqualink-automate \
+  --config /etc/aqualink-automate/aqualink-automate.conf \
+  --restore-from /var/lib/aqualink-automate/backup.json \
+  --backup-passphrase-file /path/to/passphrase
+sudo systemctl start aqualink-automate
+```
+
+The Home Assistant add-on keeps its state in `/data`, which a Home Assistant backup that includes the add-on already contains.
 
 ## Matter options
 
@@ -494,6 +529,7 @@ Two validation rules run after parsing:
 | MQTT | dependency | `--mqtt-client-cert` requires `--mqtt-client-key` (and vice versa) |
 | MQTT | dependency | `--home-assistant` requires `--mqtt` |
 | MQTT | dependency | `--ha-device-id` requires `--home-assistant` |
+| Backup | conflict | `--backup-to`, `--backup-history-to` ↔ `--restore-from`, `--restore-history-from` |
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-type` |
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-id` |
 | Jandy | dependency | `--jandy-device-id` requires `--jandy-device-type` |

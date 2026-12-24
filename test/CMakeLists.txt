@@ -16,6 +16,9 @@ target_sources(
 	unit/auth/test_audit_log.cpp
 	unit/auth/test_auth_stores.cpp
 	unit/auth/test_bootstrap.cpp
+	unit/backup/test_backup_command.cpp
+	unit/backup/test_backup_crypto.cpp
+	unit/backup/test_backup_service.cpp
 	unit/auth/test_kiosk.cpp
 	unit/http/test_access_enforcement.cpp
 	unit/http/test_http_admin_routes.cpp
@@ -103,6 +106,7 @@ target_sources(
 	unit/options/test_options_app.cpp
 	unit/options/test_options_alerting.cpp
 	unit/options/test_options_auth.cpp
+	unit/options/test_options_backup.cpp
 	unit/options/test_options_config_file.cpp
 	unit/options/test_options_developer.cpp
 	unit/options/test_options_equipment.cpp

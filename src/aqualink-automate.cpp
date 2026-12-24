@@ -44,10 +44,10 @@
 #include "developer/recording_serial_port_impl.h"
 
 // Core — authentication / authorization substrate
-#include "application/secure_runtime_paths.h"
 #include "application/service_host.h"
 #include "auth/api_key_store.h"
 #include "auth/audit_log.h"
+#include "auth/auth_state_directory.h"
 #include "auth/bootstrap.h"
 #include "auth/group.h"
 #include "auth/group_store.h"
@@ -59,6 +59,7 @@
 #include "auth/session_store.h"
 #include "auth/subject_resolver.h"
 #include "auth/user_store.h"
+#include "backup/backup_command.h"
 #include "utility/offload_pool.h"
 
 // Core — HTTP server and routes
@@ -252,6 +253,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				| Add(Options::Alerting::OptionsProcessor{})
 				| Add(Options::App::OptionsProcessor{})
 				| Add(Options::Auth::OptionsProcessor{})
+				| Add(Options::Backup::OptionsProcessor{})
 				| Add(Options::Developer::OptionsProcessor{})
 				| Add(Options::Equipment::OptionsProcessor{})
 				| Add(Options::History::OptionsProcessor{})
@@ -276,6 +278,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					Options::Alerting::OptionsProcessor{},
 					Options::App::OptionsProcessor{},
 					Options::Auth::OptionsProcessor{},
+					Options::Backup::OptionsProcessor{},
 					Options::Developer::OptionsProcessor{},
 					Options::Equipment::OptionsProcessor{},
 					Options::History::OptionsProcessor{},
@@ -359,6 +362,17 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			}
 
 			Logging::Reconfigure(log_runtime_config);
+		}
+
+		//---------------------------------------------------------------------
+		// BACKUP / RESTORE COMMANDS
+		//---------------------------------------------------------------------
+		// One-shot commands: they work on the state files, so they run before any
+		// service loads one, and the application exits afterwards.
+
+		if (const auto exit_code = AqualinkAutomate::Backup::RunRequestedCommand(settings); exit_code.has_value())
+		{
+			return *exit_code;
 		}
 
 		//---------------------------------------------------------------------
@@ -842,24 +856,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					// Resolve (and harden) the auth state directory: an explicit
 					// --auth-state-dir wins, otherwise the platform's secure state
 					// directory candidates (same posture as the TLS private key).
-					std::filesystem::path auth_state_dir;
-
-					if (!auth_settings.auth_state_dir.empty())
-					{
-						auth_state_dir = auth_settings.auth_state_dir;
-						Application::PrepareSecureDirectory(auth_state_dir);
-					}
-					else
-					{
-						for (const auto& candidate : Application::SecureRuntimeStateDirectories())
-						{
-							if (Application::PrepareSecureDirectory(candidate / "auth"))
-							{
-								auth_state_dir = candidate / "auth";
-								break;
-							}
-						}
-					}
+					const std::filesystem::path auth_state_dir = Auth::PrepareAuthStateDirectory(auth_settings.auth_state_dir);
 
 					if (auth_state_dir.empty())
 					{
