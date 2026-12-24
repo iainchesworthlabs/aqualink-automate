@@ -29,6 +29,15 @@ to expect one at that address. The master does not auto-discover one by scanning
 `0xA0–0xA3` range. (The earlier `iaq_onetouch_startup.cap` capture missed this because it began
 after the master had already booted.)
 
+## One iAqualink, two addresses
+
+Recordings from December 2026 show that the controller treats `0x30+n` and `0xA0+n` as one unit. It
+probed `0xA0`, `0xA1` or `0xA2` only a few seconds after it started an exchange with `0x30`, `0x31`
+or `0x32`. The real unit in those recordings uses `0x33` and `0xA3`. The controller also sent polls
+to `0x30`, `0x31` and `0x32`, where there is no device, but no ACK followed one of them. The app
+uses this to find a real iAqualink: after three polls (`0x30`) or heartbeats (`0x53`) with an ACK, it
+stops its own emulated IAQ.
+
 ## Init sequence (master → 0xa3, once at boot, before heartbeats)
 
 | cmd  | payload (observed)               | structure (FACT)                  | meaning (HYPOTHESIS)                 |
