@@ -7,4 +7,3 @@ test
 refactor
 build
 perf
-icl-wt  # work branches of the project threads

@@ -33,7 +33,7 @@ The normal flow is `develop` -> `main`: features land on `develop`, and when a r
 Create one branch per change, named `<prefix>/<name>`, where `<name>` is lowercase words joined by hyphens (no dots or underscores). Two sets of prefixes are allowed:
 
 - The standard set of [icl-common-infra](https://github.com/iainchesworthlabs/icl-common-infra), which all the labs' repositories share: `feature`, `bugfix`, `docs`, `chore`, and `agent`.
-- This repository's own additions, listed in [`.github/branch-prefixes.txt`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/.github/branch-prefixes.txt): the other [commit types](#allowed-types-and-scopes) (`feat`, `fix`, `ci`, `test`, `refactor`, `build`, `perf`) and `icl-wt`.
+- This repository's own additions, listed in [`.github/branch-prefixes.txt`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/.github/branch-prefixes.txt): the other [commit types](#allowed-types-and-scopes) (`feat`, `fix`, `ci`, `test`, `refactor`, `build`, `perf`).
 
 ```bash
 git switch develop
