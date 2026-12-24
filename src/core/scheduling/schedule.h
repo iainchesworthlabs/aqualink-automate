@@ -5,9 +5,11 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
+#include "scheduling/condition.h"
 #include "scheduling/sun_times.h"
 
 namespace AqualinkAutomate::Scheduling
@@ -46,9 +48,23 @@ namespace AqualinkAutomate::Scheduling
 		Weekly,   // weekly   days_of_week at hour:minute
 		Once,     // once     date at hour:minute; the schedule is disabled when it runs
 		Sun,      // sun      days_of_week at sunrise/sunset plus sun_offset_minutes
+		Threshold, // threshold a reading crosses a value and stays past it for a time
 	};
 
 	inline constexpr int MAX_SUN_OFFSET_MINUTES{ 360 };
+
+	// Threshold trigger settings. The margin keeps a reading that hovers around the value
+	// from running the schedule repeatedly; the hold time ignores short spikes.
+	struct Threshold
+	{
+		Condition condition;
+		double margin{ 1.0 };        // how far back the reading must go before the next run
+		int hold_minutes{ 5 };       // how long the condition must stay met
+	};
+
+	inline constexpr double MAX_TEMPERATURE_MARGIN{ 20.0 };
+	inline constexpr double MAX_SALT_MARGIN{ 1000.0 };
+	inline constexpr int MAX_HOLD_MINUTES{ 1440 };
 
 	struct Schedule
 	{
@@ -62,13 +78,16 @@ namespace AqualinkAutomate::Scheduling
 		std::chrono::year_month_day date{};              // once: local calendar date
 		SunEvent sun_event{ SunEvent::Sunset };          // sun
 		int sun_offset_minutes{ 0 };                     // sun: negative = before the event
+		Threshold threshold{};                           // threshold
+		std::vector<Condition> conditions;               // all must be met when the schedule comes due
 		Action action;
 	};
 
 	// Serialise to the wire/file JSON shape (time as "HH:MM", date as "YYYY-MM-DD").
 	// A weekly schedule has its days and time at the top level and no "trigger".  The
-	// other kinds put everything in "trigger" and leave the top-level fields out, so
-	// an app version that predates triggers rejects them instead of running them weekly.
+	// other kinds, and a weekly schedule with conditions, put everything in "trigger" and
+	// leave the top-level fields out, so an app version that predates triggers rejects
+	// them instead of running them weekly or without their conditions.
 	nlohmann::json ToJson(const Schedule& schedule);
 
 	// Parse + validate. Returns std::nullopt and sets `error` on any invalid

@@ -154,6 +154,72 @@ namespace AqualinkAutomate::Scheduling
 			return ParseDaysOfWeek(trigger, schedule, error);
 		}
 
+		bool ParseThresholdTrigger(const nlohmann::json& trigger, Schedule& schedule, std::string& error)
+		{
+			const auto condition = ConditionFromJson(trigger, error);
+			if (!condition.has_value())
+			{
+				error = "trigger: " + error;
+				return false;
+			}
+
+			const bool is_salt = (Reading::Salt == condition->reading);
+			schedule.threshold.condition = *condition;
+			schedule.threshold.margin = is_salt ? 100.0 : 1.0;
+
+			if (trigger.contains("margin"))
+			{
+				const double max_margin = is_salt ? MAX_SALT_MARGIN : MAX_TEMPERATURE_MARGIN;
+				if (!trigger["margin"].is_number() || !(trigger["margin"].get<double>() > 0.0) || trigger["margin"].get<double>() > max_margin)
+				{
+					error = std::format("trigger.margin must be more than 0 and at most {}", max_margin);
+					return false;
+				}
+				schedule.threshold.margin = trigger["margin"].get<double>();
+			}
+
+			if (trigger.contains("hold_minutes"))
+			{
+				if (!trigger["hold_minutes"].is_number_integer()
+					|| trigger["hold_minutes"].get<std::int64_t>() < 0
+					|| trigger["hold_minutes"].get<std::int64_t>() > MAX_HOLD_MINUTES)
+				{
+					error = std::format("trigger.hold_minutes must be an integer from 0 to {}", MAX_HOLD_MINUTES);
+					return false;
+				}
+				schedule.threshold.hold_minutes = trigger["hold_minutes"].get<int>();
+			}
+
+			return true;
+		}
+
+		bool ParseConditions(const nlohmann::json& json, Schedule& schedule, std::string& error)
+		{
+			if (!json.contains("conditions"))
+			{
+				return true;
+			}
+
+			const auto& conditions = json["conditions"];
+			if (!conditions.is_array() || conditions.size() > MAX_CONDITIONS)
+			{
+				error = std::format("conditions must be an array of at most {} conditions", MAX_CONDITIONS);
+				return false;
+			}
+
+			for (const auto& entry : conditions)
+			{
+				const auto condition = ConditionFromJson(entry, error);
+				if (!condition.has_value())
+				{
+					error = "conditions: " + error;
+					return false;
+				}
+				schedule.conditions.push_back(*condition);
+			}
+			return true;
+		}
+
 		// Parse whatever makes the schedule come due. No "trigger" means weekly.
 		bool ParseTrigger(const nlohmann::json& json, Schedule& schedule, std::string& error)
 		{
@@ -167,7 +233,14 @@ namespace AqualinkAutomate::Scheduling
 
 			if (type == "weekly")
 			{
-				return ParseDaysOfWeek(json, schedule, error) && ParseTimeLocal(json, schedule, error);
+				// The days and time may be in the trigger or at the top level.
+				const auto& source = trigger.contains("time_local") ? trigger : json;
+				return ParseDaysOfWeek(source, schedule, error) && ParseTimeLocal(source, schedule, error);
+			}
+			if (type == "threshold")
+			{
+				schedule.trigger = TriggerType::Threshold;
+				return ParseThresholdTrigger(trigger, schedule, error);
 			}
 			if (type == "once")
 			{
@@ -185,7 +258,7 @@ namespace AqualinkAutomate::Scheduling
 				return ParseSunTrigger(trigger, schedule, error);
 			}
 
-			error = "trigger.type must be \"weekly\", \"once\" or \"sun\"";
+			error = "trigger.type must be \"weekly\", \"once\", \"sun\" or \"threshold\"";
 			return false;
 		}
 
@@ -296,8 +369,19 @@ namespace AqualinkAutomate::Scheduling
 		switch (schedule.trigger)
 		{
 		case TriggerType::Weekly:
-			json["days_of_week"] = schedule.days_of_week;
-			json["time_local"] = std::move(time_local);
+			if (schedule.conditions.empty())
+			{
+				json["days_of_week"] = schedule.days_of_week;
+				json["time_local"] = std::move(time_local);
+			}
+			else
+			{
+				json["trigger"] = {
+					{ "type", "weekly" },
+					{ "days_of_week", schedule.days_of_week },
+					{ "time_local", std::move(time_local) },
+				};
+			}
 			break;
 
 		case TriggerType::Once:
@@ -316,6 +400,22 @@ namespace AqualinkAutomate::Scheduling
 				{ "days_of_week", schedule.days_of_week },
 			};
 			break;
+
+		case TriggerType::Threshold:
+			json["trigger"] = ToJson(schedule.threshold.condition);
+			json["trigger"]["type"] = "threshold";
+			json["trigger"]["margin"] = schedule.threshold.margin;
+			json["trigger"]["hold_minutes"] = schedule.threshold.hold_minutes;
+			break;
+		}
+
+		if (!schedule.conditions.empty())
+		{
+			json["conditions"] = nlohmann::json::array();
+			for (const auto& condition : schedule.conditions)
+			{
+				json["conditions"].push_back(ToJson(condition));
+			}
 		}
 
 		return json;
@@ -339,7 +439,7 @@ namespace AqualinkAutomate::Scheduling
 		schedule.name = JsonStringOr(json, "name");
 		schedule.enabled = JsonBoolOr(json, "enabled", true);
 
-		if (!ParseTrigger(json, schedule, error))
+		if (!ParseTrigger(json, schedule, error) || !ParseConditions(json, schedule, error))
 		{
 			return std::nullopt;
 		}

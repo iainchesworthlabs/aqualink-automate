@@ -173,6 +173,12 @@ namespace AqualinkAutomate::Scheduling
 				continue;
 			}
 
+			if (TriggerType::Threshold == schedule.trigger)
+			{
+				if (TickThreshold(schedule, now)) { Fire(schedule); }
+				continue;
+			}
+
 			if (TriggerType::Once == schedule.trigger)
 			{
 				TickOnce(schedule, now);
@@ -193,6 +199,51 @@ namespace AqualinkAutomate::Scheduling
 			m_LastFiredMinute[schedule.uuid] = minute_key;
 			Fire(schedule);
 		}
+	}
+
+	bool SchedulerService::TickThreshold(const Schedule& schedule, TimePoint now)
+	{
+		const auto& [condition, margin, hold_minutes] = schedule.threshold;
+		const auto known = m_Thresholds.find(schedule.uuid);
+
+		const auto reading = m_DataHub ? CurrentReading(condition, *m_DataHub) : std::nullopt;
+		if (!reading.has_value())
+		{
+			// Time without a reading does not count towards the hold time.
+			if (known != m_Thresholds.end()) { known->second.met_since.reset(); }
+			return false;
+		}
+
+		if (known == m_Thresholds.end())
+		{
+			m_Thresholds[schedule.uuid] = ThresholdState{ .armed = IsClearedBy(condition, *reading, margin), .met_since = std::nullopt };
+			return false;
+		}
+
+		auto& state = known->second;
+		if (!state.armed)
+		{
+			state.armed = IsClearedBy(condition, *reading, margin);
+			return false;
+		}
+
+		if (!IsMet(condition, *reading))
+		{
+			state.met_since.reset();
+			return false;
+		}
+
+		if (!state.met_since.has_value())
+		{
+			state.met_since = now;
+		}
+		if (now - *state.met_since < std::chrono::minutes{ hold_minutes })
+		{
+			return false;
+		}
+
+		state = ThresholdState{};
+		return true;
 	}
 
 	bool SchedulerService::IsDue(const Schedule& schedule, TimePoint now) const
@@ -287,6 +338,9 @@ namespace AqualinkAutomate::Scheduling
 			}
 			break;
 
+		case TriggerType::Threshold:
+			break;   // depends on a reading, so the time cannot be known
+
 		case TriggerType::Weekly:
 			{
 				const auto today = LocalTime(now);
@@ -309,13 +363,19 @@ namespace AqualinkAutomate::Scheduling
 
 		for (const auto& [uuid, deadline] : retries)
 		{
-			if (const auto schedule = Get(uuid); schedule.has_value())
+			const auto schedule = Get(uuid);
+			if (!schedule.has_value())
 			{
-				Attempt(*schedule, deadline);
+				m_BusyRetries.erase(uuid);
+			}
+			else if (auto reason = UnmetCondition(*schedule); reason.has_value())
+			{
+				m_BusyRetries.erase(uuid);
+				Record(*schedule, RunStatus::Skipped, std::move(*reason));
 			}
 			else
 			{
-				m_BusyRetries.erase(uuid);
+				Attempt(*schedule, deadline);
 			}
 		}
 	}
@@ -334,8 +394,28 @@ namespace AqualinkAutomate::Scheduling
 		}
 	}
 
+	std::optional<std::string> SchedulerService::UnmetCondition(const Schedule& schedule) const
+	{
+		for (const auto& condition : schedule.conditions)
+		{
+			const auto reading = m_DataHub ? CurrentReading(condition, *m_DataHub) : std::nullopt;
+			if (!reading.has_value()) { return "reading_unavailable"; }
+			if (!IsMet(condition, *reading)) { return "condition_not_met"; }
+		}
+		return std::nullopt;
+	}
+
 	void SchedulerService::Fire(const Schedule& schedule)
 	{
+		// Checked before anything else: a schedule that does not run must not replace an
+		// earlier command that is still waiting.
+		if (auto reason = UnmetCondition(schedule); reason.has_value())
+		{
+			LogInfo(Channel::Main, [&schedule, &reason] { return std::format("Scheduler: skipping '{}' ({})", schedule.name, *reason); });
+			Record(schedule, RunStatus::Skipped, std::move(*reason));
+			return;
+		}
+
 		SupersedeRetries(schedule);
 		Attempt(schedule, m_Clock() + BUSY_RETRY_WINDOW);
 	}
@@ -588,6 +668,7 @@ namespace AqualinkAutomate::Scheduling
 			{
 				schedule.uuid = uuid;
 				m_BusyRetries.erase(schedule.uuid);
+				m_Thresholds.erase(schedule.uuid);
 				if (const auto it = m_LastResults.find(uuid); it != m_LastResults.end() && RunStatus::Retrying == it->second.status)
 				{
 					m_LastResults.erase(it);
@@ -609,6 +690,7 @@ namespace AqualinkAutomate::Scheduling
 				m_Schedules.erase(it);
 				m_LastFiredMinute.erase(uuid);
 				m_BusyRetries.erase(uuid);
+				m_Thresholds.erase(uuid);
 				m_LastResults.erase(uuid);
 				Save();
 				return true;

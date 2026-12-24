@@ -52,11 +52,20 @@ namespace AqualinkAutomate::HTTP
 		// does not have. Returns a 400 response, or nullopt to proceed.
 		std::optional<HTTP::Response> CheckTrigger(const HTTP::Request& req, const Scheduling::SchedulerService& service, const Scheduling::Schedule& schedule, const std::optional<Scheduling::Schedule>& existing)
 		{
-			// A client that predates triggers rebuilds the schedule without one. Accepting
-			// that would silently turn a one-off or sun schedule into a weekly schedule.
-			if (existing.has_value() && existing->trigger != Scheduling::TriggerType::Weekly && !nlohmann::json::parse(req.body()).contains("trigger"))
+			// A client that predates triggers or conditions rebuilds the schedule without
+			// them. Accepting that would silently turn it into a weekly schedule, or make
+			// it run unconditionally.
+			if (existing.has_value())
 			{
-				return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, "trigger is required to replace a schedule that has one");
+				const auto json = nlohmann::json::parse(req.body());
+				if (existing->trigger != Scheduling::TriggerType::Weekly && !json.contains("trigger"))
+				{
+					return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, "trigger is required to replace a schedule that has one");
+				}
+				if (!existing->conditions.empty() && !json.contains("conditions"))
+				{
+					return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, "conditions is required to replace a schedule that has them; send an empty array to remove them");
+				}
 			}
 
 			if (schedule.enabled && service.IsInThePast(schedule))

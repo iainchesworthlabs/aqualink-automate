@@ -284,6 +284,7 @@ target_sources(
 	protocol/protocol_handler_read_handler_messages.cpp
 	protocol/protocol_handler_types.cpp
 	protocol/protocol_thread.cpp
+	scheduling/condition.cpp
 	scheduling/controller_schedule.cpp
 	scheduling/promotion_constraints.cpp
 	scheduling/run_result.cpp

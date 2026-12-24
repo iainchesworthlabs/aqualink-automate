@@ -29,7 +29,7 @@ using namespace AqualinkAutomate;
 
 //=============================================================================
 // /api/schedules and /api/schedules/{uuid}: the rules the routes add on top of
-// schedule parsing for one-off and sunrise/sunset triggers.
+// schedule parsing for triggers and conditions.
 //=============================================================================
 
 namespace
@@ -151,6 +151,21 @@ BOOST_AUTO_TEST_CASE(Put_WithoutATrigger_CannotTurnAOneOffIntoAWeeklySchedule)
 	weekly["trigger"] = { { "type", "weekly" } };
 	BOOST_CHECK(Status::ok == Send(Verb::put, uuid, weekly).result());
 	BOOST_CHECK(Scheduling::TriggerType::Weekly == service->Get(uuid)->trigger);
+}
+
+BOOST_AUTO_TEST_CASE(Put_WithoutConditions_CannotMakeAScheduleUnconditional)
+{
+	const nlohmann::json weekly{ { "type", "weekly" }, { "days_of_week", 127 }, { "time_local", "08:00" } };
+	auto body = Body(weekly);
+	body["conditions"] = nlohmann::json::array({ { { "reading", "air_temp" }, { "op", "above" }, { "value", 18 }, { "unit", "C" } } });
+	const auto uuid = nlohmann::json::parse(Send(Verb::post, "", body).body())["uuid"].get<std::string>();
+
+	BOOST_CHECK(Status::bad_request == Send(Verb::put, uuid, Body(weekly)).result());
+	BOOST_CHECK_EQUAL(service->Get(uuid)->conditions.size(), 1u);
+
+	body["conditions"] = nlohmann::json::array();
+	BOOST_CHECK(Status::ok == Send(Verb::put, uuid, body).result());
+	BOOST_CHECK(service->Get(uuid)->conditions.empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
