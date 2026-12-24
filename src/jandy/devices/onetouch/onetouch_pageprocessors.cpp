@@ -19,6 +19,7 @@
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "factories/jandy_auxillary_factory.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
@@ -223,6 +224,11 @@ namespace AqualinkAutomate::Devices
 					continue;
 				}
 
+				if (UpdateExistingPumpOrHeater(new_device))
+				{
+					continue;
+				}
+
 				m_DataHub->Devices.Add(new_device);
 
 				// Collapse any legacy random-id placeholder for this aux onto the device just added.
@@ -261,6 +267,54 @@ namespace AqualinkAutomate::Devices
 		existing->AuxillaryTraits.Set(Auxillaries::SynthesizedTrait{}, false);
 		Auxillaries::RemoveOrphanAuxPlaceholders(m_DataHub->Devices, aux_id, existing);
 		return true;
+	}
+
+	bool OneTouchScraper::UpdateExistingPumpOrHeater(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device)
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		// The Equipment Status page lists only what is running, so it can turn a device on
+		// but never off. This page is the only OneTouch source for "off".
+		const auto type = new_device->AuxillaryTraits.TryGet(AuxillaryTypeTrait{});
+		const auto label = new_device->AuxillaryTraits.TryGet(LabelTrait{});
+		if (!type.has_value() || !label.has_value() || (AuxillaryTypes::Pump != type.value() && AuxillaryTypes::Heater != type.value()))
+		{
+			return false;
+		}
+
+		bool found = false;
+		for (const auto& existing : m_DataHub->DevicesOfType(type.value()))
+		{
+			if (existing->AuxillaryTraits.TryGet(LabelTrait{}) != label)
+			{
+				continue;
+			}
+			found = true;
+
+			if (AuxillaryTypes::Pump == type.value())
+			{
+				// A row in transition ("***") decodes as Unknown: keep the last real state.
+				const auto status = new_device->AuxillaryTraits.TryGet(PumpStatusTrait{});
+				if (!status.has_value() || Kernel::PumpStatuses::Unknown == status.value())
+				{
+					continue;
+				}
+				existing->AuxillaryTraits.Set(PumpStatusTrait{}, status.value());
+			}
+			else
+			{
+				// Only "off" is taken from here. An enabled heater reads the same on this page
+				// whether or not it is firing; Equipment Status tells the two apart.
+				if (new_device->AuxillaryTraits.TryGet(HeaterStatusTrait{}) != Kernel::HeaterStatuses::Off)
+				{
+					continue;
+				}
+				existing->AuxillaryTraits.Set(HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
+			}
+
+			m_DataHub->EmitButtonStateChange(existing->Id(), ConvertStatusToString(existing), label.value());
+		}
+		return found;
 	}
 
 	void OneTouchScraper::PageProcessor_EquipmentStatus(const Utility::ScreenDataPage& page)
