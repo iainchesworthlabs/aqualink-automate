@@ -178,12 +178,19 @@ namespace AqualinkAutomate::Auth
 
 	void KioskService::RecordFailure()
 	{
+		const auto now = m_Config.Now();
 		auto& entry = m_Failure;
+
+		if ((now - entry.LastFailure) > m_Config.FailureWindow)
+		{
+			entry.Count = 0;
+		}
+		entry.LastFailure = now;
 		++entry.Count;
 
 		if (entry.Count >= m_Config.MaxFailures)
 		{
-			entry.LockedUntil = m_Config.Now() + m_Config.Lockout;
+			entry.LockedUntil = now + m_Config.Lockout;
 		}
 	}
 

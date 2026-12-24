@@ -1036,9 +1036,14 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					auth_kiosk = std::make_shared<Auth::KioskStore>(Auth::KioskStore::Load(auth_state_dir / "kiosk.json"));
 
 					// Legacy shared token keeps working as a system.admin machine key.
-					if (web_settings.ApiAuthToken.has_value())
+					// Without the option, a key seeded by an earlier run must not outlive it.
+					if (web_settings.ApiAuthToken.has_value() && !web_settings.ApiAuthToken->empty())
 					{
 						auth_api_keys->SeedBootstrapKey(*web_settings.ApiAuthToken);
+					}
+					else if (auth_api_keys->RemoveBootstrapKey())
+					{
+						LogInfo(Channel::Main, "--api-auth-token is no longer set: the key it created was removed, so the old token stops working");
 					}
 
 					auto key_store = std::make_shared<Auth::JwtKeyStore>(Auth::JwtKeyStore::LoadOrCreate(auth_state_dir / "jwt-signing.key"));

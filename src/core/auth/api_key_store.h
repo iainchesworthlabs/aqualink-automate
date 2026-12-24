@@ -59,6 +59,11 @@ namespace AqualinkAutomate::Auth
 		// (system.admin scope, no expiry) so it keeps working under auth-mode.
 		void SeedBootstrapKey(std::string_view legacy_token);
 
+		// Forget the bootstrap key once --api-auth-token is no longer configured;
+		// the stored digest would otherwise keep the old token valid for good.
+		// Returns true when there was one to remove.
+		bool RemoveBootstrapKey();
+
 		// Resolve a presented secret to its ACTIVE record (not revoked, not
 		// expired at `now_unix`), stamping last-used.  nullopt otherwise.
 		std::optional<ApiKeyRecord> Authenticate(std::string_view presented_secret, std::int64_t now_unix);

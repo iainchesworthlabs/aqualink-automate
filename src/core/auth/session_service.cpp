@@ -160,9 +160,6 @@ namespace AqualinkAutomate::Auth
 
 		const auto now_unix = NowUnix();
 
-		// Each browser tab opens its own session, so clear out the old ones here.
-		m_Sessions->PruneExpired(now_unix);
-
 		LoginResult result;
 		result.Success = true;
 		result.AccessToken = MintAccessToken(*user, provider);
@@ -364,11 +361,18 @@ namespace AqualinkAutomate::Auth
 
 	void SessionService::RecordFailure(const std::string& username_key)
 	{
+		const auto now = m_Config.Now();
 		auto& entry = m_Failures[username_key];
+
+		if ((now - entry.LastFailure) > m_Config.FailureWindow)
+		{
+			entry.Count = 0;
+		}
+		entry.LastFailure = now;
 
 		if (++entry.Count >= m_Config.MaxFailuresPerAccount)
 		{
-			entry.LockedUntil = m_Config.Now() + m_Config.AccountLockout;
+			entry.LockedUntil = now + m_Config.AccountLockout;
 			entry.Count = 0;
 
 			m_Audit.Record(MakeAuthEvent("auth.lockout", username_key, "failure", "", std::format("account locked for {}s after repeated failures", m_Config.AccountLockout.count())));

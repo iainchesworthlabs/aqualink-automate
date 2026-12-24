@@ -59,6 +59,9 @@ namespace AqualinkAutomate::Auth
 
 			unsigned MaxFailuresPerAccount{ 5 };
 			std::chrono::seconds AccountLockout{ std::chrono::minutes{ 15 } };
+
+			// Failures this far apart do not add up to a lockout.
+			std::chrono::seconds FailureWindow{ std::chrono::minutes{ 15 } };
 			PasswordHasher::Params HashParams{};   // Tests: PasswordHasher::TestParams().
 			JwtCodec::NowFn Now{ []() { return std::chrono::system_clock::now(); } };
 		};
@@ -160,6 +163,7 @@ namespace AqualinkAutomate::Auth
 		struct FailureEntry
 		{
 			unsigned Count{ 0 };
+			std::chrono::system_clock::time_point LastFailure{};
 			std::chrono::system_clock::time_point LockedUntil{};
 		};
 

@@ -162,7 +162,7 @@ These options are for the HTTP/HTTPS server, which supplies the web UI and the R
 | `--cert-key` | | string | exe-relative `ssl/key.pem` | Private key of the certificate (PEM). If there is no file at the default path, the app makes one with the permission `0600`. The package does not include a key. |
 | `--cachain-cert` | | string | none | CA chain certificate (PEM). |
 | `--doc-root` | | string | exe-relative `web` asset dir | Directory that contains the web UI. |
-| `--api-auth-token` | | string | none (no auth) | Require a bearer token on all API requests and the WebSocket upgrade. Use a random value with a minimum of 32 characters. If the token has fewer than 16 characters, the app writes a warning at startup. |
+| `--api-auth-token` | | string | none (no auth) | Require a bearer token on all API requests and the WebSocket upgrade. Use a random value with a minimum of 32 characters. If the token has fewer than 16 characters, the app writes a warning at startup. With `--auth-mode enabled`, the token stops working at the first start without this option. |
 | `--api-allowed-origin` | | string (repeatable) | none (check off) | Allowed `Origin` for the API and the WebSocket. If you set it, the app rejects all other origins with HTTP 403. |
 | `--api-require-csrf-header` | | flag | off | Require the `X-Requested-With` header on API requests that change state (protection against CSRF). |
 | `--insecure-no-auth` | | flag | off | Accept an API without authentication on a non-loopback address. The startup warning then becomes an information message. |
