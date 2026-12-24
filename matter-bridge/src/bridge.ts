@@ -261,7 +261,16 @@ export class MatterBridge {
 
     const power = new CommandChannel<boolean>({
       initial: device.on,
-      send: (on, settled) => this.client.setButton(device.uuid, on, settled),
+      send: (on, settled) => {
+        switch (device.switches) {
+          case "boost":
+            return this.client.setChlorinator({ boost: on });
+          case "spaMode":
+            return this.client.setSpaMode(on);
+          default:
+            return this.client.setButton(device.uuid, on, settled);
+        }
+      },
       onRejected: (on, status) => {
         this.logRejected(device, status);
         return show(on);
@@ -275,6 +284,7 @@ export class MatterBridge {
   private async addChlorinator(device: BridgedDevice): Promise<void> {
     // The switch and the level are one value to the panel: the output target, where 0 is off.
     const initial = device.level ?? 0;
+    const body = device.outputBody ?? "pool";
     const endpoint = new Endpoint(DimmablePlugInUnitDevice.with(BridgedDeviceBasicInformationServer, AqualinkIdentifyServer), {
       id: MatterBridge.endpointId("swg", device.uuid),
       bridgedDeviceBasicInformation: this.bridgedBasicInfo(device),
@@ -293,7 +303,7 @@ export class MatterBridge {
       initial,
       debounceMs: SLIDER_DEBOUNCE_MS,
       confirms: (a, b) => a > 0 === b > 0 && Math.abs(a - b) <= OUTPUT_ROUNDING_PERCENT,
-      send: (percentage) => this.client.setChlorinator({ percentage }),
+      send: (percentage) => this.client.setChlorinator({ percentage, body }),
       onRejected: (percent, status) => {
         this.logRejected(device, status);
         return show(percent);

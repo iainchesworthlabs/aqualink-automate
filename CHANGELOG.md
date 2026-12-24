@@ -10,6 +10,10 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ## [Unreleased]
 
+### Added
+
+- **Spa mode, chlorinator boost and the spa's chlorinator output over Matter.** Home apps show a switch for chlorinator boost. Pool and spa systems also get a switch for spa mode, and a separate level for the spa's chlorinator output. See [docs/MATTER.md](docs/MATTER.md#device-mapping).
+
 ### Changed
 
 - **The chlorinator level in Matter home apps is now a share of full scale.** 50 % output shows as 50 %, not 20 %. Automations that set a level through Matter must be checked, because the same level now requests a different output. The level is the pool output target, not the momentary output.

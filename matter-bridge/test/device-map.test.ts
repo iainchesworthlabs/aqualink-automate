@@ -54,9 +54,9 @@ test("parseDevices flattens buckets, maps state and skips id-less entries", () =
   });
   const byId = Object.fromEntries(devices.map((d) => [d.uuid, d]));
 
-  assert.deepEqual(Object.keys(byId), ["a1", "a2", "h1", "p1"]);
+  assert.deepEqual(Object.keys(byId), ["a1", "a2", "boost-a2", "h1", "p1"]);
   assert.deepEqual(byId.a1, {
-    uuid: "a1", label: "Spillway", bucket: "auxillary", kind: MatterKind.OnOffPlugInUnit, on: true, bodyOfWater: "Shared",
+    uuid: "a1", label: "Spillway", bucket: "auxillary", kind: MatterKind.OnOffPlugInUnit, switches: "button", on: true, bodyOfWater: "Shared",
   });
   assert.equal(byId.a2!.kind, MatterKind.OnOffLevelChlorinator);
   assert.equal(byId.a2!.level, 75); // the pool target, not the momentary output
@@ -75,6 +75,24 @@ test("the active target stands in for the pool target only when no target was re
     })[0]!.level;
   assert.equal(level({ pool_setpoint_percent: null, spa_setpoint_percent: null, setpoint_percent: 40 }), 40);
   assert.equal(level({ pool_setpoint_percent: null, spa_setpoint_percent: 20, setpoint_percent: 20 }), undefined);
+});
+
+test("a pool and spa system adds spa mode, chlorinator boost and a spa output", () => {
+  const snapshot = {
+    configuration: { bodies: [{ id: "Pool", is_active: false }, { id: "Spa", is_active: true }] },
+    chemistry: { chlorinator: { pool_setpoint_percent: 60, spa_setpoint_percent: 15 } },
+    devices: { auxillaries: [{ id: "swg", label: "AquaPure", generating_percentage: 101, boost_mode: "Boost" }] },
+  };
+  const summary = parseDevices(snapshot).map((d) => [d.uuid, d.label, d.switches ?? d.outputBody, d.level ?? d.on]);
+  assert.deepEqual(summary, [
+    ["swg", "AquaPure", "pool", 60],
+    ["boost-swg", "AquaPure Boost", "boost", true],
+    ["spa-swg", "AquaPure Spa", "spa", 15],
+    ["spa-mode", "Spa Mode", "spaMode", true],
+  ]);
+
+  const poolOnly = { ...snapshot, configuration: { bodies: [{ id: "Pool", is_active: true }] } };
+  assert.deepEqual(parseDevices(poolOnly).map((d) => d.uuid), ["swg", "boost-swg"]);
 });
 
 test("colour-light controllers are hidden, because the API refuses their commands", () => {

@@ -9,7 +9,7 @@
 
 import WebSocket from "ws";
 
-import { stateIsOn, type EquipmentSnapshot, type HeaterBody, type RawButton } from "./device-map.js";
+import { stateIsOn, type EquipmentSnapshot, type HeaterBody, type OutputBody, type RawButton } from "./device-map.js";
 
 /** A request that takes longer than this counts as failed. */
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -119,8 +119,13 @@ export class AqualinkClient {
     return this.post("/api/equipment/heater", { body, enable });
   }
 
-  /** POST /api/equipment/chlorinator - { percentage?, boost? }. */
-  async setChlorinator(body: { percentage?: number; boost?: boolean }): Promise<CommandOutcome> {
+  /** POST /api/equipment/circulation - make the spa or the pool the active body. */
+  async setSpaMode(on: boolean): Promise<CommandOutcome> {
+    return this.post("/api/equipment/circulation", { mode: on ? "spa" : "pool" });
+  }
+
+  /** POST /api/equipment/chlorinator - { percentage?, body?, boost? }. */
+  async setChlorinator(body: { percentage?: number; body?: OutputBody; boost?: boolean }): Promise<CommandOutcome> {
     return this.post("/api/equipment/chlorinator", body);
   }
 
