@@ -382,10 +382,8 @@ jobs:
       id: build_app
       shell: bash
       run: |
-        # -j6, not 8: this is a gcov-instrumented build on a 12 GB SHARED guest.
-        # See _build.yml CMAKE_BUILD_PARALLEL_LEVEL for the arithmetic.
         cmake --build "${{ github.workspace }}/build/config-linux-gcc-coverage" \
-          --target aqualink-automate --parallel 6
+          --target aqualink-automate --parallel "$(scripts/ci-build-jobs.sh)"
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
@@ -662,13 +660,12 @@ jobs:
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
-    # build-wrapper wraps every compilation, so per-TU RSS is higher than a plain
-    # build - and this leg was the only uncapped one, running at Ninja's -j10 on a
-    # 12 GB shared guest. It died at object 305/725 with a shutdown signal.
+    # build-wrapper wraps every compilation, so each one needs more memory than in a
+    # plain build. Without a limit, the runner stopped at object 305/725.
     - name: Build with build-wrapper
-      env:
-        CMAKE_BUILD_PARALLEL_LEVEL: 6
       run: |
+        CMAKE_BUILD_PARALLEL_LEVEL="$(scripts/ci-build-jobs.sh)"
+        export CMAKE_BUILD_PARALLEL_LEVEL
         build-wrapper-linux-x86-64 --out-dir ${{ env.BUILD_WRAPPER_OUT_DIR }} cmake --build --preset=build-linux-gcc-coverage
 
     # Pull the e2e coverage report produced by CodeScanning_E2ECoverage (same

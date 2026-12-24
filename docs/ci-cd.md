@@ -604,10 +604,14 @@ measured approximately **1.09 GiB** of memory for each compiler process (10 `cc1
 Linux runner with 12 GB has **11.7 GiB available**, so only approximately 7% is free. The largest source files use more
 than that, and the runner then stops during the build (`runner shutdown` / `exit 143`).
 
-All the Linux builds thus have `CMAKE_BUILD_PARALLEL_LEVEL: 6`. This applies to `_build.yml` (also for the packages in the
-container), `fuzzing.yml`, and the coverage builds in `automated-codescanning.yml`. It applies **only to CI**. On your own
-machine, Ninja uses its default. On the other platforms, the variable is empty, and CMake then uses the default of the
-build tool.
+The runners do not all have the same memory. The overflow runners on AWS (`c5a.xlarge`) have 4 vCPUs and 8 GB, and a
+limit of 6 jobs is too high for them. The Docker check stopped on them two times, with the message `The self-hosted runner
+lost communication with the server` and no log.
+
+The Linux builds thus get their limit from `scripts/ci-build-jobs.sh`. It allows 1.7 GiB for each job, up to 6 jobs: 4 jobs
+with 8 GB, and 6 jobs with 12 GB or more. This applies to `_build.yml` (also for the packages in the container), `ci.yml`,
+`release.yml`, `fuzzing.yml`, and the coverage builds in `automated-codescanning.yml`. It applies **only to CI**. On your
+own machine, Ninja uses its default. On the other platforms, CI does not set a limit.
 
 For `CodeScanning_CodeQL`, the number depends on the runner:
 

@@ -184,16 +184,15 @@ jobs:
         env:
           VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
+      - name: Limit the build jobs to the memory
+        run: echo "CMAKE_BUILD_PARALLEL_LEVEL=$(scripts/ci-build-jobs.sh)" >> "$GITHUB_ENV"
+
       - name: Build fuzz harness
         uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
         with:
           buildPreset: build-linux-llvm-fuzzing
         env:
           VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
-          # Same Ninja nproc+2 cap as _build.yml: 11 harnesses all land on the
-          # 12 GB shared Linux guests, and a sanitiser+fuzzer build is not cheaper
-          # per TU than a plain one.
-          CMAKE_BUILD_PARALLEL_LEVEL: 6
 
       - name: Seed corpus from capture fixtures
         shell: bash
