@@ -84,7 +84,7 @@ function startApp(port, fixture, extraArgs, logName) {
     '--profiler', 'tracy',
     ...LOG_CHANNELS.flatMap((ch) => [`--loglevel-${ch}`, 'info']),
     ...extraArgs,
-  ], { cwd: path.dirname(EXE), stdio: ['ignore', 'pipe', 'pipe'] });
+  ], { cwd: path.dirname(EXE), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TZ: 'Australia/Melbourne' } });
   child.stdout.pipe(log);
   child.stderr.pipe(log);
   return child;

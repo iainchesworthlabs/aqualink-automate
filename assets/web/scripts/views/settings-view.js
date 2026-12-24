@@ -113,10 +113,11 @@ function settingsView() {
             // Aux slots are EQUIPMENT_VIEW-gated (same tier as the dashboard buttons), not tied
             // to the per-user preferences session below, so a guest can still see them.
             this.fetchAuxSlots();
-            // Per-user server preferences require a session (prefs.self). A guest
-            // has none, so keep the localStorage first-paint values (D7) and skip
-            // the server round-trip entirely.
-            if (auth && !auth.authenticated) { return; }
+            // Per-user server preferences require prefs.self. A guest under an enabled
+            // posture does not have it, so keep the localStorage first-paint values (D7)
+            // and skip the server round-trip. can() permits everyone when auth is off;
+            // without this load, Save would overwrite the stored preferences with defaults.
+            if (auth && !auth.can('prefs.self')) { return; }
             try {
                 const resp = await fetch('/api/preferences');
                 if (!resp.ok) { return; }

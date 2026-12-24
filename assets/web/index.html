@@ -2730,7 +2730,7 @@
                     </div>
                     <div class="sched-field" x-show="isValueAction(form.actionType)">
                         <span class="sched-field-label" x-text="$t('sched.value')"></span>
-                        <input type="number" x-model.number="form.value" class="sched-input">
+                        <input id="sched-action-value" type="number" x-model.number="form.value" class="sched-input">
                     </div>
                     <div class="sched-form-actions">
                         <button type="button" class="sched-form-cancel" @click="cancel()" x-text="$t('common.cancel')"></button>

@@ -71,7 +71,7 @@ test('One-off and sunset schedules can be created in the form', async ({ page, r
     await page.locator('#sched-trigger').selectOption(trigger);
     // A setpoint needs no device, which keeps the test independent of the fixture.
     await page.locator('.sched-form-card select').filter({ hasText: 'Pool setpoint' }).selectOption('pool_setpoint');
-    await page.locator('.sched-form-card input[type="number"]:visible').last().fill('80');
+    await page.locator('#sched-action-value').fill('80');
   };
   const row = (name: string) => page.locator('.sched-row', { hasText: name });
 
@@ -93,6 +93,10 @@ test('One-off and sunset schedules can be created in the form', async ({ page, r
   await expect(row('E2E dusk').locator('.sched-time')).toHaveText(/^\d\d:\d\d$/);
   await row('E2E dusk').getByRole('switch').click();
   await expect(row('E2E dusk').getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+
+  // Settings must show the stored location, or saving there would clear it.
+  await page.locator('.nav-link', { hasText: 'Settings' }).click();
+  await expect(page.locator('#pref-latitude')).toHaveValue('-37.81');
 
   const list: { uuid: string; name: string; trigger?: { type: string } }[] = await (await request.get('/api/schedules')).json();
   expect(list.find((s) => s.name === 'E2E dusk')?.trigger?.type).toBe('sun');
