@@ -1,0 +1,45 @@
+# Keeps the Actions cache inside its 10 GB quota. It deletes the entries that nothing can
+# restore: those of a ref that no longer exists (a closed pull request, a deleted branch) and
+# the older generations of each cache family on a ref, newest kept. An entry read in the last
+# 20 minutes stays. The rules are in scripts/prune_actions_cache.sh of icl-common-infra.
+name: Cache Prune
+
+on:
+  pull_request:
+    types: [closed]
+  schedule:
+    - cron: "23 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: List what would be deleted and delete nothing
+        type: boolean
+        default: false
+      purge:
+        description: Also delete every entry whose key starts with this (empty for none)
+        type: string
+        default: ""
+
+permissions: {}
+
+concurrency:
+  group: cache-prune
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    name: Prune
+    # The token of a fork's pull request cannot delete a cache.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write # delete cache entries
+      contents: read # list the branches and tags that still exist
+      pull-requests: read # list the open pull requests, whose merge refs still exist
+    steps:
+      - name: Prune the Actions cache
+        uses: iainchesworthlabs/icl-common-infra/actions/prune-actions-cache@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+        with:
+          dry-run: ${{ inputs.dry-run && 'true' || 'false' }}
+          purge: ${{ inputs.purge }}

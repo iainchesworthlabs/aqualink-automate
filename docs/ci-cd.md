@@ -16,7 +16,7 @@ The table below is the complete inventory of everything under `.github/` — the
 | `.github/workflows/auto-tag.yml` | Workflow | Opt-in (repo variable `AUTO_TAG_ENABLED`): advances the prerelease counter tag on a code push to `main`, firing `release.yml`. Off by default — tags are pushed by hand. |
 | `.github/workflows/suggest-version.yml` | Workflow | Advisory next-version suggestion on the `develop` → `main` release PR (sticky comment). Never creates a tag. |
 | `.github/workflows/automated-codescanning.yml` | Workflow | CodeQL (C/C++ and JavaScript/TypeScript), SonarCloud, and MSVC static analysis, nightly against `main` and `develop` (not on PRs). |
-| `.github/workflows/cleanup-branch-caches.yml` | Workflow | Delete a PR's branch caches when it closes. |
+| `.github/workflows/cache-prune.yml` | Workflow | Delete the Actions caches that nothing can restore. |
 | `.github/workflows/trivy.yml` | Workflow | Trivy scan of the runtime container image (OS packages + Node deps) → Security tab. |
 | `.github/workflows/osv-scanner.yml` | Workflow | OSV-Scanner CVE check of declared dependencies, incl. the vcpkg C++ manifest → Security tab. |
 | `.github/workflows/scorecard.yml` | Workflow | OpenSSF Scorecard supply-chain posture grade → Security tab. |
@@ -33,6 +33,16 @@ The table below is the complete inventory of everything under `.github/` — the
 | `.github/actions/ensure-gcovr` | Composite action | Put `gcovr` on `PATH`, installing it only if the runner image lacks it. Must run **before** any coverage-preset CMake configure: `ENABLE_COVERAGE` makes `test/CMakeLists.txt` call `setup_target_for_coverage_gcovr_*`, and `CodeCoverage.cmake` raises `FATAL_ERROR "gcovr not found!"` at *configure* time, not at report time. |
 
 `ci.yml` and `release.yml` share one build definition (`_build.yml`), so the suites that run on a PR and the suites that gate a release can never drift.
+
+### Shared infrastructure (icl-common-infra)
+
+Some jobs call reusable workflows and actions of [icl-common-infra](https://github.com/iainchesworthlabs/icl-common-infra), the infrastructure all the labs' repositories share. Each `uses:` line is pinned to a commit, with the tag in a comment. To move every pin to a new tag, check that tag out and run:
+
+```bash
+python3 tools/ci/repin.py --infra ../icl-common-infra --version v0.1.N
+```
+
+What this repository uses, and what it does not use yet, is in [docs/design/icl-template-adoption.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/icl-template-adoption.md).
 
 ## ci.yml
 
@@ -57,7 +67,10 @@ Concurrency is keyed on the PR head branch (or the ref for branch pushes) with `
 | Job | Runs on | What it does |
 |-----|---------|--------------|
 | `changes` | `ubuntu-latest` | Classifies the change via the GitHub API: `docs/**`, `mkdocs.yml`, `docs.yml`, `LICENSE`, and `*.md` never affect the binary. The heavy jobs below run only when it reports `code == 'true'`; anything not clearly docs counts as code. |
-| `branch-name` | `ubuntu-latest` | PR only. Validates the PR head branch matches `<type>/<name>` with an allowed commit type, failing a non-conforming name. `develop`/`main` heads are accepted so the `develop` -> `main` release-promotion PR passes, and `dependabot/**` heads are accepted because Dependabot's branch names are not configurable (see [Dependabot auto-merge](#dependabot-auto-merge-dependabot-auto-mergeyml)). A **required** status check on `develop`/`main`, so a misnamed branch cannot merge. |
+| `branch-name` | `ubuntu-latest` | PR only. Checks the head branch name with the script of `icl-common-infra` and the extra prefixes in `.github/branch-prefixes.txt` (see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming)). A **required** status check on `develop`/`main`. |
+| `policy` | `ubuntu-24.04` | PRs into `develop` only. Static checks from `icl-common-infra`: branch name, commit and pull request text, pinned actions, and the changelog fragment. It reads the pull request body from the API, so after an edit of the body, re-run the job. Not run on the `develop` -> `main` promotion, whose commits were checked on their way into `develop`. |
+| `zizmor` | `ubuntu-24.04` | Security analysis of the workflows and composite actions. Fails on findings of medium severity and above. |
+| `dependency-scan` | `ubuntu-latest` | PR only. Fails when the change adds a dependency with a known vulnerability of moderate severity or above. |
 | `build-and-test` | Per-OS matrix (see [_build.yml](#_buildyml)) | Calls `_build.yml` with no packaging. Configures, builds, and runs the full test suite on Linux, Windows, and macOS. |
 | `e2e-ui` | Linux | Downloads the install tree uploaded by `build-and-test` (no recompile), then runs the Playwright UI suite once per mode (see the mode table below). |
 | `matter-bridge` | Linux | Node job in `matter-bridge/`: `npm ci`, typecheck (including the matter.js bridge), build, and unit tests. |
@@ -65,9 +78,9 @@ Concurrency is keyed on the PR head branch (or the ref for branch pushes) with `
 | `platform-macros` | `ubuntu-latest` | Runs `scripts/check-os-macros.ps1`: no OS preprocessor macro may gate shared, non-platform source (see [platform-isolation.md](platform-isolation.md)). Part of the `ci-status` aggregate. |
 | `version-check` | `ubuntu-latest` | PR-into-`main` only. Compares what `git describe` resolves on the PR head versus the base. **Blocking at the job level** — when the resolved version is unchanged it emits `::error::` and `exit 1`, failing the job. It is, however, intentionally excluded from the `ci-status` aggregator's `needs` list, so a failed `version-check` does not by itself fail the aggregated `ci-status` required check. |
 | `docker-verify` | Linux | Builds the `ci` and `runtime` Docker targets, smoke-tests the runtime image with `--version`, asserts the Matter sidecar is bundled, and asserts the HA companion package (`blueprints/`, `packages/`, `dashboards/`, `entity-manifest.json` under `share/aqualink-automate/web/homeassistant/`) is present and non-empty — a regression guard for the class of bug where a stale `.dockerignore` rule silently dropped that content from the image (see [docs/design/ha-companion-package.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/ha-companion-package.md)). |
-| `ci-status` | `ubuntu-latest` | The aggregated **required** status check (alongside `branch-name`). Runs `if: always()` over every job above except `branch-name` and `version-check`, and fails only when one of them reported `failure`/`cancelled` — skipped jobs (docs-only changes, fork-gated jobs) count as OK, so a required check is never left pending. |
+| `ci-status` | `ubuntu-latest` | The aggregated **required** status check (alongside `branch-name`). Runs `if: always()` over every job above except `branch-name` and `version-check`. It fails when one of them failed or was cancelled, or was skipped although this change needed it. Jobs that a docs-only change or a fork PR does not run may be skipped, so a required check is never left pending. |
 
-**Docs-only gating.** `build-and-test`, `e2e-ui`, `matter-bridge`, `version-check`, and `docker-verify` are all gated on `changes` reporting `code == 'true'`, so a docs-only change skips the whole build/test matrix while `ci-status` still reports success. `branch-name`, `i18n-catalogs`, and `platform-macros` run regardless (cheap, source-only checks).
+**Docs-only gating.** `build-and-test`, `e2e-ui`, `matter-bridge`, `version-check`, and `docker-verify` are all gated on `changes` reporting `code == 'true'`, so a docs-only change skips the whole build/test matrix while `ci-status` still reports success. `branch-name`, `policy`, `zizmor`, `dependency-scan`, `i18n-catalogs`, and `platform-macros` run regardless (cheap, source-only checks).
 
 **e2e-ui modes.** The Playwright runs mirror the modes encoded in `playwright.config.ts`, selected by environment variable. The three identity specs each run in their own step because they have incompatible auth-store preconditions (auth.spec needs an empty store for the first-run wizard; admin.spec self-seeds an admin; guest.spec configures the Guest scope), so each must boot against a fresh `--auth-state-dir`:
 
@@ -328,18 +341,18 @@ Two Scorecard checks are satisfied structurally rather than per-finding:
 - **Matrix:** one job per harness — ten of them, `fuzz-jandy-message` through `fuzz-replay-line` (the full list lives in [fuzzing.md](fuzzing.md)) — on the GitHub-hosted `ubuntu-latest` (or `vars.RUNNER_LINUX`), with the same fork-PR gating as the build jobs.
 - A crash is handled per the bug-fix discipline: fix the decoder + add a regression test, never weaken the parser. Full harness/corpus/run docs: [fuzzing.md](fuzzing.md).
 
-## cleanup-branch-caches.yml
+## cache-prune.yml
 
-This workflow keeps the Actions cache from filling up with stale per-PR entries.
+This workflow keeps the Actions cache inside its 10 GB quota with the `prune-actions-cache` action of `icl-common-infra`.
 
-- **Trigger:** `pull_request` with `types: [closed]`.
-- **Action:** On `ubuntu-latest` with `actions: write`, it installs the `gh-actions-cache` extension and deletes every cache key scoped to the closed PR's merge ref (`refs/pull/<number>/merge`). Deletion failures do not fail the workflow.
+- **Triggers:** a pull request closes; every six hours; `workflow_dispatch`, with a `dry-run` input and a `purge` input (a key prefix to delete on every ref).
+- **Action:** Deletes the entries of refs that no longer exist, and the older generations of each cache family on a ref. The newest entry of each family stays, and so does an entry read in the last 20 minutes.
 
 ## Dependabot auto-merge (dependabot-auto-merge.yml)
 
-Routine dependency bumps merge themselves. `.github/dependabot.yml` raises one grouped weekly PR per ecosystem (GitHub Actions, npm root, npm `matter-bridge/`, Docker digests) against `develop`; `dependabot-auto-merge.yml` runs on each Dependabot PR and — for non-major updates — enables GitHub **auto-merge** (squash) via `gh pr merge --auto`. GitHub then performs the merge only once every **required** status check passes ("Branch Name", which exempts `dependabot/**` heads, and the aggregated "CI Status"), so nothing lands without the full build/test matrix going green.
+Routine dependency bumps merge themselves. `.github/dependabot.yml` raises one grouped weekly PR per ecosystem (GitHub Actions, npm root, npm `matter-bridge/`, Docker digests) against `develop`; A new release waits seven days (`cooldown`) before it is proposed. `dependabot-auto-merge.yml` runs on each Dependabot PR and — for non-major updates — enables GitHub **auto-merge** (squash) via `gh pr merge --auto`. GitHub then performs the merge only once every **required** status check passes ("Branch Name", which exempts `dependabot/**` heads, and the aggregated "CI Status"), so nothing lands without the full build/test matrix going green.
 
-- **Major bumps stay manual.** `dependabot/fetch-metadata` reports the *highest* update type in a grouped PR, so any group containing a semver-major update is left open for review. Digest-only bumps (the Docker group) carry no semver level and auto-merge.
+- **Major bumps stay manual.** `dependabot/fetch-metadata` reports the *highest* update type in a grouped PR, so any group containing a semver-major update is left open for review. A major update of a GitHub Action comes in a PR of its own, so it does not hold up the grouped minor and patch updates. Digest-only bumps (the Docker group) carry no semver level and auto-merge.
 - **SonarCloud is expected to fail on Dependabot PRs** (Dependabot-triggered runs receive Dependabot secrets, not repo secrets such as `SONAR_TOKEN`). It is not a required check, so it does not hold up the merge.
 - The squash commit takes the PR title, which Dependabot already emits in Conventional Commit form (`ci:`/`build:` prefixes configured in `.github/dependabot.yml`).
 - Requires the repository setting **Allow auto-merge** (Settings > General > Pull Requests), which is enabled on this repo.

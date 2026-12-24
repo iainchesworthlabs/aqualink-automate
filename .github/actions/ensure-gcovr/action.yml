@@ -24,7 +24,7 @@ runs:
   steps:
     - name: Install gcovr if absent
       shell: bash
-      run: |
+      run: | # zizmor: ignore[github-env] the value is a fixed local path, not workflow input
         set -euo pipefail
         if command -v gcovr >/dev/null 2>&1; then
           echo "gcovr already present: $(command -v gcovr)"

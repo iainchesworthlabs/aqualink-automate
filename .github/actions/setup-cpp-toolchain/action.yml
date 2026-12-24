@@ -27,6 +27,6 @@ runs:
     - name: Install macOS build tools
       if: runner.os == 'macOS'
       shell: bash
-      run: |
+      run: | # zizmor: ignore[github-env] the value is a fixed local path, not workflow input
         brew install llvm cmake ninja autoconf automake libtool
         echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
