@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Fixed
+
+- **A network error or a busy server no longer signs the user out of the web UI.** When the access token expired and the refresh failed for either reason, the UI discarded the session and the "Remember me on this device" choice. It now does so only when the server refuses the refresh token, and otherwise keeps the session and tries again. "Remember me" also works after the browser restarts; before, the sign-in card appeared even though the stored session was still valid.
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added

@@ -199,8 +199,10 @@ document.addEventListener('alpine:init', () => {
          * Reconnect after a close, refreshing the access token first when the
          * close might be an auth rejection (#20). No token / posture-off => the
          * ordinary backoff reconnect. Holding a token => try one silent refresh;
-         * on success the scheduled reconnect naturally uses the rotated token, on
-         * failure the auth store shows the login card and we stop retrying.
+         * on success the scheduled reconnect naturally uses the rotated token; if
+         * the server refuses, the auth store shows the login card and we stop
+         * retrying. A refresh that could not be completed (server down or busy)
+         * keeps the session and retries with backoff.
          */
         _reconnectWithAuth(name, event) {
             const auth = window.AqualinkAuth;
@@ -221,9 +223,8 @@ document.addEventListener('alpine:init', () => {
                 return;
             }
 
-            auth.tryRefresh().then((ok) => {
-                if (ok) {
-                    // Fresh token in hand — reconnect promptly with it.
+            auth.tryRefresh().then((outcome) => {
+                if (outcome !== auth.REFRESH_REFUSED) {
                     this._scheduleReconnect(name);
                 } else {
                     // Session is dead: drop tokens and surface login; do not loop.

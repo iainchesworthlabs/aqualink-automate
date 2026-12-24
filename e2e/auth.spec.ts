@@ -54,6 +54,9 @@ async function loginViaCard(page: Page, user: string, pass: string, remember = f
 }
 
 test.describe.serial('UI authentication (identity system)', () => {
+  // page.route() cannot see requests that pass through the service worker.
+  test.use({ serviceWorkers: 'block' });
+
   test('first-run setup wizard creates the admin and lands on the live dashboard', async ({ page }) => {
     // Guard: no protected endpoint should be fetched (and 401) before the
     // session is ready. Eager view init() calls that fire pre-login are the
@@ -173,6 +176,48 @@ test.describe.serial('UI authentication (identity system)', () => {
     await expect(sessions).toHaveCount(before - 1);
 
     await second.close();
+  });
+
+  test('a refresh that cannot be completed keeps the session; a refused one ends it', async ({ page }) => {
+    await page.goto('/');
+    await loginViaCard(page, ADMIN_USER, ADMIN_PASS, true);
+    await expectLiveDashboard(page);
+
+    const storedRefresh = () => page.evaluate(() => localStorage.getItem('aqualink_refresh'));
+    const callApi = () => page.evaluate(() => fetch('/api/equipment').then((resp) => resp.status));
+
+    // Every /api/equipment call now looks like an expired access token.
+    await page.route('**/api/equipment', (route) => route.fulfill({ status: 401 }));
+
+    // Server busy, then unreachable: still signed in, "remember me" intact.
+    await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 503 }));
+    expect(await callApi()).toBe(401);
+    expect(await storedRefresh()).toBeTruthy();
+
+    await page.unroute('**/api/auth/refresh');
+    await page.route('**/api/auth/refresh', (route) => route.abort());
+    expect(await callApi()).toBe(401);
+    expect(await storedRefresh()).toBeTruthy();
+    expect(await page.evaluate(() => localStorage.getItem('aqualink_remember'))).toBe('1');
+    await expect(page.locator('.login-overlay')).toBeHidden();
+
+    // The server refuses the refresh token: the session is over.
+    await page.unroute('**/api/auth/refresh');
+    await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 401 }));
+    expect(await callApi()).toBe(401);
+    await expect(page.locator('.login-overlay')).toBeVisible();
+    expect(await storedRefresh()).toBeNull();
+  });
+
+  test('"remember me" survives a browser restart', async ({ page }) => {
+    await page.goto('/');
+    await loginViaCard(page, ADMIN_USER, ADMIN_PASS, true);
+    await expectLiveDashboard(page);
+
+    // A restart drops sessionStorage (the access token) and keeps localStorage.
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await expectLiveDashboard(page);
   });
 
   test('password change requires min-12 + confirm and reflects the session cull', async ({ page }) => {
