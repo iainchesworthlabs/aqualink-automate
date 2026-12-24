@@ -200,3 +200,52 @@ test('the energy API answers with the known devices when history is on', async (
   expect(bad.status()).toBe(400);
   expect((await bad.json()).code).toBe('invalid_date_range');
 });
+
+test('Trends time labels sit at the times they name', async ({ page }) => {
+  const now = Math.floor(Date.now() / 1000);
+  await page.route('**/api/history/series*', async (route) => {
+    const key = new URL(route.request().url()).searchParams.get('key');
+    await route.fulfill({ json: key
+      ? { points: [{ ts: now - 60, value: 27 }], summary: { min: 27, max: 27, avg: 27 } }
+      : [{ key: 'temp/pool', unit: 'C', label: '', count: 1, first_ts: now - 60, last_ts: now, last_value: 27 }] });
+  });
+  // Record where the chart writes each label.
+  await page.addInitScript(() => {
+    const drawn: Array<[string, number]> = [];
+    (window as any).__drawn = drawn;
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (text: string, x: number, y: number, ...rest: any[]) {
+      drawn.push([String(text), x]);
+      return (fillText as any).call(this, text, x, y, ...rest);
+    };
+  });
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Trends' }).click();
+  await expect(page.locator('.trends-chip-val').first()).toHaveText(/27/, { timeout: 15_000 });
+
+  const day = 86_400;
+  const ranges: Array<[number, Array<[string, number]>]> = [
+    [21_600, [['4h', 14_400], ['2h', 7_200]]],
+    [7 * day, [['5d', 5 * day], ['3d', 3 * day], ['1d', day]]],
+    [30 * day, [['21d', 21 * day], ['14d', 14 * day], ['7d', 7 * day]]],
+    [365 * day, [['270d', 270 * day], ['180d', 180 * day], ['90d', 90 * day]]],
+  ];
+  const buttons = page.locator('.trends-range-btn');
+  for (const [seconds, labels] of ranges) {
+    const first = labels[0][0];
+    // Clear the record, then choose the range whose axis carries these labels.
+    await page.evaluate(() => { (window as any).__drawn.length = 0; });
+    await buttons.nth([3_600, 21_600, day, 7 * day, 30 * day, 90 * day, 365 * day].indexOf(seconds)).click();
+    await expect.poll(() => page.evaluate((l) => (window as any).__drawn.some((d: [string, number]) => d[0] === l), first)).toBe(true);
+
+    const drawn: Array<[string, number]> = await page.evaluate(() => (window as any).__drawn);
+    const at = (label: string) => drawn.findLast((d) => d[0] === label)![1];
+    const right = at('now');
+    const perSecond = (right - at(first)) / labels[0][1];
+    // The left edge is the start of the range, so the scale comes from its own label.
+    const left = at(seconds >= day ? `${seconds / day}d` : `${seconds / 3600}h`);
+    expect(perSecond).toBeCloseTo((right - left) / seconds, 6);
+    for (const [label, ago] of labels) expect(at(label)).toBeCloseTo(right - ago * perSecond, 0);
+  }
+});

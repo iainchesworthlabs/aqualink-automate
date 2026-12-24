@@ -485,8 +485,8 @@ function trendsView() {
             ctx.beginPath(); ctx.moveTo(GL, eqY + EH + 1); ctx.lineTo(cssW - GR, eqY + EH + 1); ctx.stroke();
             ctx.fillStyle = muted; ctx.font = `11px ${TREND_FONT}`; ctx.textBaseline = 'top';
             const ticks = this._timeTicks();
-            ticks.forEach((lab, i) => {
-                const x = GL + (i / (ticks.length - 1)) * plotW;
+            ticks.forEach(([ago, lab], i) => {
+                const x = GL + (1 - ago / this.rangeSeconds) * plotW;
                 ctx.textAlign = i === 0 ? 'left' : i === ticks.length - 1 ? 'right' : 'center';
                 ctx.fillText(lab, x, eqY + EH + 6);
             });
@@ -581,24 +581,25 @@ function trendsView() {
             return state;
         },
 
-        // Axis tick labels through the catalog: duration abbreviations differ
-        // per language, and number-typed params localize the digits too.
+        // Axis ticks as [seconds before now, label]; the axis places each one by its time.
+        // Labels go through the catalog: duration abbreviations differ per language, and
+        // number-typed params localize the digits too.
         _timeTicks() {
             const t = window.AquaI18n.t;
-            const now = t('time.now');
-            const m = (n) => t('time.abbr_minutes', { n });
-            const h = (n) => t('time.abbr_hours', { n });
-            const d = (n) => t('time.abbr_days', { n });
+            const now = [0, t('time.now')];
+            const m = (n) => [n * 60, t('time.abbr_minutes', { n })];
+            const h = (n) => [n * 3600, t('time.abbr_hours', { n })];
+            const d = (n) => [n * 86400, t('time.abbr_days', { n })];
             const map = {
                 3600: [m(60), m(45), m(30), m(15), now],
-                21600: [h(6), h(4), h(2), h(1), now],
+                21600: [h(6), h(4), h(2), now],
                 86400: [h(24), h(18), h(12), h(6), now],
                 604800: [d(7), d(5), d(3), d(1), now],
                 2592000: [d(30), d(21), d(14), d(7), now],
                 7776000: [d(90), d(60), d(30), now],
                 31536000: [d(365), d(270), d(180), d(90), now],
             };
-            return map[this.rangeSeconds] || ['', '', now];
+            return map[this.rangeSeconds] || [now];
         },
 
         updateReadout(mx) {
