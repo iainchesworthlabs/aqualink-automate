@@ -2545,6 +2545,7 @@
                                 <div class="sched-meta">
                                     <span x-text="daySummary(e.days)"></span> · <span x-text="e.summary"></span>
                                 </div>
+                                <div class="sched-last-run" :class="{ 'sched-last-run-failed': lastRunFailed(e.raw) }" x-show="e.owner === 'app' && lastRunSummary(e.raw)" x-cloak x-text="lastRunSummary(e.raw)"></div>
                                 <div class="sched-row-conflict-msg" x-show="e.conflict && e.conflictMsg" x-cloak x-text="e.conflictMsg"></div>
                             </div>
                             <div class="sched-actions" x-show="e.owner === 'app'">

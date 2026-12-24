@@ -119,10 +119,12 @@ target_sources(
 	unit/preferences/test_preferences_branches.cpp
 	unit/scheduling/test_controller_schedule.cpp
 	unit/scheduling/test_promotion_constraints.cpp
+	unit/scheduling/test_run_result.cpp
 	unit/scheduling/test_schedule_authorization.cpp
 	unit/scheduling/test_schedule.cpp
 	unit/scheduling/test_scheduler_service.cpp
 	unit/scheduling/test_scheduler_service_branches.cpp
+	unit/scheduling/test_scheduler_service_results.cpp
 	unit/startup/test_jandy_revision_capabilities.cpp
 	unit/startup/test_jandy_startup_planner.cpp
 	unit/startup/test_jandy_startup_coordinator.cpp

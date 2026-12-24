@@ -186,6 +186,22 @@ function schedulesView() {
             return `${a.type} ${a.value}`;
         },
 
+        // One line on the latest run, or '' if the schedule has not come due yet.
+        // "accepted" is all the app knows: the controller took the command.
+        lastRunSummary(s) {
+            const r = s && s.last_result;
+            if (!r || !r.status) { return ''; }
+            const i18n = window.AquaI18n;
+            return i18n.t('sched.last_run', {
+                time: i18n.formatDateTime(new Date(r.at * 1000)),
+                result: i18n.t('sched.result_' + r.status),
+            });
+        },
+        lastRunFailed(s) {
+            const status = s && s.last_result && s.last_result.status;
+            return !!status && status !== 'accepted' && status !== 'retrying';
+        },
+
         daySummary(mask) {
             if ((mask & 0x7f) === 0x7f) { return window.AquaI18n.t('sched.every_day'); }
             return SCHED_DAYS.filter((d) => (mask & (1 << d.bit)) !== 0).map((d) => window.AquaI18n.t(d.labelKey)).join(' ') || '—';

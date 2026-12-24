@@ -33,6 +33,10 @@ namespace AqualinkAutomate::Scheduling
 		int value{ 0 };       // setpoint / chlorinator percentage
 	};
 
+	// Do two actions command the same piece of equipment (same device label, or the
+	// same setpoint / chlorinator / circulation control)?
+	bool ControlsSameEquipment(const Action& lhs, const Action& rhs);
+
 	struct Schedule
 	{
 		std::string uuid;

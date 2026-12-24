@@ -1,0 +1,1 @@
+**A schedule is no longer lost when the controller is busy.** The scheduler sent each command once and only logged a busy reply. It now tries again every 5 seconds for up to 5 minutes. It stops if the schedule is changed, if a later schedule commands the same equipment, or if the panel leaves normal mode.

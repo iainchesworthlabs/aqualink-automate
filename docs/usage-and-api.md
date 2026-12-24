@@ -241,6 +241,18 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` writer busy (retry shortly); `503` no writer. |
 
+A schedule that has come due carries a read-only `last_result`: `{status, at, reason?}`, where `at` is
+unix seconds. The schedule list in the web UI shows it as the last run.
+
+| `status` | Meaning |
+|---|---|
+| `accepted` | A controller accepted the command. This does not confirm that the equipment changed state. |
+| `retrying` | Every capable controller was busy. The app tries again every 5 seconds for up to 5 minutes. |
+| `busy` | The controllers stayed busy for the full 5 minutes, so the command was not sent. |
+| `suppressed` | The panel was in service or time-out mode. The run is skipped, not postponed. |
+| `superseded` | A later schedule commanded the same equipment while this one was still waiting. |
+| `failed` | The command was refused; `reason` is one of `device_not_found`, `no_controller`, `unknown_equipment_type`, `invalid_value`. |
+
 App-side schedules (`/api/schedules`) are point actions the app fires; controller
 schedules (`/api/controller/schedules`) are the controller's own built-in
 on→off programs, reported as spans. `status` is `available`,

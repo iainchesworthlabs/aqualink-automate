@@ -286,6 +286,7 @@ target_sources(
 	protocol/protocol_thread.cpp
 	scheduling/controller_schedule.cpp
 	scheduling/promotion_constraints.cpp
+	scheduling/run_result.cpp
 	scheduling/schedule.cpp
 	scheduling/schedule_authorization.cpp
 	scheduling/scheduler_service.cpp

@@ -1120,6 +1120,9 @@ paths:
         days. Returns 503 when the scheduler is disabled (no --schedules-file).
         Note on DST: recomputing local time each tick means a spring-forward
         02:30 simply never fires; an ambiguous fall-back time fires once.
+        A schedule that has come due carries `last_result`, the outcome of its
+        latest run (see the ScheduleRunResult schema). It is read-only: a value
+        sent in a request body is ignored.
       operationId: listSchedules
       responses:
         '200':
@@ -1133,6 +1136,7 @@ paths:
                   days_of_week: 31
                   time_local: "08:00"
                   action: { type: "button_on", target: "Pool Pump" }
+                  last_result: { status: "accepted", at: 1766563200 }
         '503': { description: Scheduler is disabled }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2971,6 +2975,29 @@ paths:
 
 components:
   schemas:
+    ScheduleRunResult:
+      type: object
+      readOnly: true
+      description: >
+        Outcome of a schedule's latest run. `accepted` means a controller
+        accepted the command, not that the equipment changed state. While every
+        capable controller is busy the status is `retrying`; after 5 minutes it
+        becomes `busy`. `suppressed` means the panel was in service or time-out
+        mode. `superseded` means a later schedule commanded the same equipment
+        during the retry period.
+      required: [status, at]
+      properties:
+        status:
+          type: string
+          enum: [accepted, retrying, busy, suppressed, superseded, failed]
+        at:
+          type: integer
+          format: int64
+          description: Unix seconds (UTC) at which the status was set
+        reason:
+          type: string
+          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value]
+          description: Present only when `status` is `failed`
     ApiError:
       type: object
       description: >

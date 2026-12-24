@@ -1,0 +1,1 @@
+**Schedule entries that the app cannot read are no longer deleted.** The next save removed them from the schedules file. They are now written back unchanged, and a file that cannot be read at all is copied to `<schedules-file>.unreadable`.

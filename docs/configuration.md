@@ -263,6 +263,8 @@ Persistence for schedules and user preferences. These are two separate areas (`S
 | `--schedules-file` | | string | none | JSON file persisting schedules. Empty disables the scheduler; its CRUD routes return `503`. |
 | `--preferences-file` | | string | none | JSON file persisting user/admin preferences. Empty keeps preferences in-memory only. |
 
+The scheduler keeps schedule entries that it cannot read, such as entries written by a newer version, and writes them back unchanged. If the whole file cannot be read, the scheduler starts empty and keeps a copy of the file as `<schedules-file>.unreadable`.
+
 With no `--schedules-file`, the scheduler is disabled and the schedule CRUD routes return `503`. With no `--preferences-file`, preferences stay in memory and reset on restart — the preferences API still works for the session.
 
 ## Matter options
