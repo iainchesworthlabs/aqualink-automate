@@ -116,7 +116,18 @@ Runner selection per row is `vars.RUNNER_LINUX` / `vars.RUNNER_LINUX_ARM` / `var
 
 ### Test scope
 
-The `Test` step runs the full test preset with **no `-L` label filter**, so unit and integration tests run together in one pass. There is no separate fast/slow split in CI.
+The `Test` step runs the full test preset with **no `-L` label filter**, so the unit tests, the integration tests and a benchmark smoke run execute in one pass. There is no separate fast/slow split in CI.
+
+### Benchmark results
+
+The smoke run gives each benchmark about 1 ms, to prove that it works. On CI builds (not releases), the Linux arm64 row then runs the full suite and uploads the `benchmark-results-linux-arm64` artifact, kept for 90 days:
+
+| File | Contents |
+|------|----------|
+| `benchmarks.json` | Google Benchmark JSON output for every benchmark. |
+| `environment.txt` | Commit, runner image, compiler path, kernel and CPU. |
+
+Only this row records timings, because it has the same architecture as a Raspberry Pi and, unless `RUNNER_LINUX_ARM` is set, runs on a GitHub-hosted machine. The hosted machine is faster than a Pi, so use the figures to compare builds, not to predict speed on a Pi. The steps are `continue-on-error`: they report and never fail the build.
 
 ### Packaging (release path only)
 

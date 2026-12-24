@@ -329,6 +329,38 @@ jobs:
         env:
           VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
+      # The Test step above only smoke-runs the benchmarks. Real timings come from this
+      # one leg: it is the Raspberry Pi's architecture, and by default it runs on the same
+      # class of GitHub-hosted machine. Report only, so it can never fail the build.
+      # See docs/ci-cd.md, "Benchmark results".
+      - name: Run benchmarks (arm64)
+        if: ${{ !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          mkdir -p perf-results
+          {
+            echo "commit: ${GITHUB_SHA}"
+            echo "runner: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            grep -E '^CMAKE_CXX_COMPILER:' build/config-linux-gcc-arm64/CMakeCache.txt
+            uname -srm
+            lscpu
+          } > perf-results/environment.txt
+          build/config-linux-gcc-arm64/test/perfaqualink-automate \
+            --benchmark_out=perf-results/benchmarks.json \
+            --benchmark_out_format=json
+
+      - name: Upload benchmark results (arm64)
+        if: ${{ !cancelled() && !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-results-linux-arm64
+          path: perf-results/
+          if-no-files-found: warn
+          retention-days: 90
+
       # Persist the glibc-2.36 container's vcpkg binary cache. On self-hosted runners
       # $HOME/.cache survives across runs already; this restores it for the
       # GitHub-hosted arm64 runner. Keyed separately from the host (Ubuntu-26.04)

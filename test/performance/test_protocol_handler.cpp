@@ -5,6 +5,7 @@
 #include <benchmark/benchmark.h>
 #include <boost/circular_buffer.hpp>
 
+#include "benchmark_seed.h"
 #include "errors/protocol_errors.h"
 #include "jandy/factories/jandy_message_factory_registration.h"
 #include "jandy/generator/jandy_message_generator.h"
@@ -274,8 +275,7 @@ public:
 		buffer.set_capacity(static_cast<size_t>(state.range(0)));
 
 		// Pre-fill with random data
-		std::random_device rd;
-		std::mt19937 gen(rd());
+		std::mt19937 gen(AqualinkAutomate::Performance::BENCHMARK_SEED);
 		std::uniform_int_distribution<int> dist(0, 255);
 
 		test_data.resize(256);
