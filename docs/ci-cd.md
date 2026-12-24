@@ -120,12 +120,19 @@ The `Test` step runs the full test preset with **no `-L` label filter**, so the 
 
 ### Benchmark results
 
-The smoke run gives each benchmark about 1 ms, to prove that it works. The message-decoding benchmarks also check that they decode what they claim to time, and the smoke run fails when they do not. On CI builds (not releases), the Linux arm64 row then runs the full suite and uploads the `benchmark-results-linux-arm64` artifact, kept for 90 days:
+The smoke run gives each benchmark about 1 ms, to prove that it works. The message-decoding benchmarks also check that they decode what they claim to time, and the smoke run fails when they do not. On CI builds (not releases), the Linux arm64 row then runs the full suite, measures the application, and uploads the `benchmark-results-linux-arm64` artifact, kept for 90 days:
 
 | File | Contents |
 |------|----------|
 | `benchmarks.json` | Google Benchmark JSON output for every benchmark. |
+| `application.json` | CPU time and peak memory of the application in three scenarios, three samples each. |
 | `environment.txt` | Commit, runner image, compiler path, kernel and CPU. |
+
+`scripts/perf/measure_app.py` makes the application figures. It runs the real binary for a few seconds per sample: twice as a replay of a recorded session (iAqualink and OneTouch) at ten times bus speed, and once with a serial connection that never sends a byte. The idle figure is mostly the cost of the main loop. To run it on a Linux Release build:
+
+```bash
+python3 scripts/perf/measure_app.py --exe build/config-linux-gcc/src/aqualink-automate --out application.json
+```
 
 Only this row records timings, because it has the same architecture as a Raspberry Pi and, unless `RUNNER_LINUX_ARM` is set, runs on a GitHub-hosted machine. The hosted machine is faster than a Pi, so use the figures to compare builds, not to predict speed on a Pi. The steps are `continue-on-error`: they report and never fail the build.
 
