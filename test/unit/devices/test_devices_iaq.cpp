@@ -185,6 +185,31 @@ namespace
 
 BOOST_AUTO_TEST_SUITE(IAQDevice_StatusScreen_TestSuite)
 
+// Regression: a drop-out during start-up left an emulated device faulted, or marked as not
+// present, until the application was restarted, even after its data returned.
+BOOST_AUTO_TEST_CASE(MainStatus_RecoversFromFaultAndNotPresent)
+{
+	const uint8_t cmd_main_status = static_cast<uint8_t>(AqualinkAutomate::Messages::JandyMessageIds::IAQ_MainStatus);
+	const auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, cmd_main_status, MakeMainStatusPayload_CurrentFormat());
+
+	for (const bool was_addressed : { true, false })
+	{
+		Test::MockReplayHarness harness;
+		TestIAQDevice device(std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID)), harness.HubLocatorRef(), /*is_emulated=*/true);
+
+		if (was_addressed)
+		{
+			device.SimulateAddressedTraffic();
+		}
+		device.TriggerWatchdogTimeout();
+		BOOST_REQUIRE_EQUAL(device.IsFaulted(), was_addressed);
+		BOOST_REQUIRE_EQUAL(device.IsNotPresent(), !was_addressed);
+
+		harness.Replay(frame);
+		BOOST_CHECK(device.IsInNormalOperation());
+	}
+}
+
 BOOST_AUTO_TEST_CASE(MainStatus_RendersKnownSystemStatusPage)
 {
 	Test::MockReplayHarness harness;

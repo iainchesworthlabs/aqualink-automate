@@ -57,9 +57,9 @@ namespace AqualinkAutomate::Devices
 
 		ProcessMainStatus(msg);
 
-		if (m_OpState == OperatingStates::StartUp)
+		if (IsAwaitingValidData())
 		{
-			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): MainStatus received during StartUp -> entering NormalOperation", DeviceId()); });
+			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): MainStatus received during {} -> entering NormalOperation", DeviceId(), magic_enum::enum_name(m_OpState)); });
 			m_OpState = OperatingStates::NormalOperation;
 			Status(Devices::DeviceStatus_Normal{});
 		}
@@ -77,9 +77,9 @@ namespace AqualinkAutomate::Devices
 
 		ProcessAuxStatus(msg);
 
-		if (m_OpState == OperatingStates::StartUp)
+		if (IsAwaitingValidData())
 		{
-			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): AuxStatus received during StartUp -> entering NormalOperation", DeviceId()); });
+			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): AuxStatus received during {} -> entering NormalOperation", DeviceId(), magic_enum::enum_name(m_OpState)); });
 			m_OpState = OperatingStates::NormalOperation;
 			Status(Devices::DeviceStatus_Normal{});
 		}
@@ -427,9 +427,9 @@ namespace AqualinkAutomate::Devices
 		// reaches NormalOperation instead of sitting in StartUp until the watchdog
 		// eventually faults it (which is exactly the "IAQ didn't start up properly"
 		// symptom on a system with a real iAqualink2).
-		if (!IsEmulated() && (m_OpState == OperatingStates::StartUp))
+		if (!IsEmulated() && IsAwaitingValidData())
 		{
-			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): Heartbeat received during StartUp -> entering NormalOperation", DeviceId()); });
+			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): Heartbeat received during {} -> entering NormalOperation", DeviceId(), magic_enum::enum_name(m_OpState)); });
 			m_OpState = OperatingStates::NormalOperation;
 			Status(Devices::DeviceStatus_Normal{});
 		}

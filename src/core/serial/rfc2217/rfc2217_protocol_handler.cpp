@@ -171,14 +171,15 @@ namespace AqualinkAutomate::Serial::RFC2217
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("RFC2217_ProtocolHandler::set_flow_control", std::source_location::current());
 
+		// RFC 2217 SET-CONTROL values. 0 asks for the current setting and changes nothing.
 		constexpr auto to_rfc2217_flow = [](Serial::FlowControl f) -> uint8_t
 			{
 				using enum Serial::FlowControl;
 				switch (f)
 				{
-				case None:      return 0;
-				case Software:  return 1;
-				case Hardware:  return 2;
+				case None:      return 1;
+				case Software:  return 2;
+				case Hardware:  return 3;
 				}
 				std::unreachable();
 			};

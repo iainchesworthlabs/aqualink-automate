@@ -407,7 +407,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set baud rate but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set baud rate but protocol handler is null");
 		}
 
 		ec = {};
@@ -426,7 +426,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set character size but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set character size but protocol handler is null");
 		}
 
 		ec = {};
@@ -445,7 +445,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set flow control but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set flow control but protocol handler is null");
 		}
 
 		ec = {};
@@ -464,7 +464,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set parity but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set parity but protocol handler is null");
 		}
 
 		ec = {};
@@ -483,7 +483,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set stop bits but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set stop bits but protocol handler is null");
 		}
 
 		ec = {};

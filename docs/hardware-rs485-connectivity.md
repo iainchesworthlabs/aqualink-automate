@@ -126,6 +126,9 @@ To capture traffic from a live network connection for later replay, see [Recordi
 If an open serial connection fails, for example because the USB adapter is unplugged or the network adapter restarts, the software closes the port and reopens it. The first attempt is made within about a second. If it fails, the software waits 1 second before the next attempt, then doubles the wait each time, up to 30 seconds. The log shows when the connection is lost, each failed attempt, and when the connection is restored.
 
 - A network adapter that loses power cannot close its connection. TCP keep-alive probes detect this in about a minute.
+- The program or adapter at the other end of a network connection can stay connected but send nothing, for example a serial bridge whose own link to the adapter is down. A working panel polls its bus continuously, so the software reconnects when it receives nothing for 60 seconds, and repeats this until data arrives. The log reports the silence once.
+- If the software starts while the link is silent, it detects the controller when the first data arrives.
+- The `serial` check in `GET /api/health/detailed` shows `disconnected` or `no_data`, and the `serial_comms_loss` alert is raised in both cases.
 - Messages that were waiting to be sent are discarded, because the panel only expects a reply directly after its own message.
 - A USB adapter must come back with the same device name. On Linux, use the stable name under `/dev/serial/by-id/`.
 - The same applies if the port cannot be opened when the software starts. The web UI is then available, so that you can correct the connection. If the web server is disabled, the software exits.

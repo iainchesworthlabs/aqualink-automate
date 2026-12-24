@@ -13,6 +13,7 @@
 #include "interfaces/idevice.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
+#include "kernel/statistics_hub.h"
 #include "mqtt/mqtt_client.h"
 #include "mqtt/mqtt_hub.h"
 #include "mqtt/mqtt_integration.h"
@@ -86,6 +87,33 @@ namespace AqualinkAutomate::HTTP
 			e["device_count"] = device_count;
 		}
 
+		// Serial link summary. A bridge can accept the connection and pass on no data, so a
+		// connected port that is quiet is reported separately from a lost one.
+		void CollectSerial(Kernel::HubLocator& hub_locator, nlohmann::json& checks)
+		{
+			// A working panel polls its bus several times a second.
+			constexpr std::chrono::seconds NO_DATA_THRESHOLD{ 30 };
+
+			auto statistics_hub = hub_locator.TryFind<Kernel::StatisticsHub>();
+			if (!statistics_hub || !statistics_hub->Serial.Connected.has_value())
+			{
+				checks["serial"]["status"] = "unavailable";
+				return;
+			}
+
+			const bool connected = *statistics_hub->Serial.Connected;
+			const auto& last_received = statistics_hub->Serial.LastReceived;
+			const auto now = std::chrono::steady_clock::now();
+			const bool receiving = last_received.has_value() && ((now - *last_received) < NO_DATA_THRESHOLD);
+
+			auto& s = checks["serial"];
+			s["status"] = !connected ? "disconnected" : (receiving ? "ok" : "no_data");
+			s["connected"] = connected;
+			s["seconds_since_data"] = last_received.has_value()
+				? nlohmann::json(std::chrono::duration_cast<std::chrono::seconds>(now - *last_received).count())
+				: nlohmann::json(nullptr);
+		}
+
 		// MQTT connectivity summary. Intentionally limited to booleans — broker host,
 		// credentials, and counters live behind the gated /api/diagnostics/mqtt.
 		void CollectMqtt(Kernel::HubLocator& hub_locator, nlohmann::json& checks)
@@ -141,6 +169,7 @@ namespace AqualinkAutomate::HTTP
 		nlohmann::json checks = nlohmann::json::object();
 		const bool ready = CollectConfiguration(m_HubLocator, checks);
 		CollectEquipment(m_HubLocator, checks);
+		CollectSerial(m_HubLocator, checks);
 		CollectMqtt(m_HubLocator, checks);
 
 		body["ready"] = ready;

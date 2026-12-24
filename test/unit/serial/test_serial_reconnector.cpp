@@ -1,6 +1,7 @@
 #include <chrono>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -98,6 +99,60 @@ namespace
 // anonymous namespace
 
 BOOST_FIXTURE_TEST_SUITE(TestSuite_SerialReconnector, ReconnectFixture)
+
+// Regression: a serial bridge that accepts the connection but has lost its own link to the
+// adapter left the application connected and without data.
+BOOST_AUTO_TEST_CASE(SilentConnection_IsReopenedUntilDataArrives)
+{
+	auto timing = FAST_TIMING;
+	timing.silence_timeout = 40ms;
+	auto reconnector = std::make_shared<Serial::SerialReconnector>(io.get_executor(), serial_port, Endpoint(), timing);
+
+	serial_port->open(Endpoint());
+	auto first = Accept();
+	reconnector->Start();
+
+	std::optional<tcp::socket> latest;
+	int accepted = 0;
+	std::function<void()> accept_next = [&]
+		{
+			acceptor->async_accept([&](const boost::system::error_code& ec, tcp::socket socket)
+				{
+					if (!ec)
+					{
+						++accepted;
+						latest.emplace(std::move(socket));
+						accept_next();
+					}
+				});
+		};
+	accept_next();
+	BOOST_REQUIRE(RunUntil([&] { return accepted >= 2; }));
+
+	// With data arriving, the connection is kept.
+	std::uint8_t byte{ 0x10 };
+	BOOST_REQUIRE(RunUntil([&] { return serial_port->is_open(); }));
+	BOOST_REQUIRE(RunUntil([&]
+		{
+			boost::system::error_code ec;
+			latest->write_some(asio::buffer(&byte, 1), ec);
+			return serial_port->read_some(asio::buffer(&byte, 1), ec) > 0;
+		}));
+	const auto accepted_before = accepted;
+	(void)RunUntil([&]
+		{
+			boost::system::error_code ec;
+			latest->write_some(asio::buffer(&byte, 1), ec);
+			(void)serial_port->read_some(asio::buffer(&byte, 1), ec);
+			return false;
+		}, 200ms);
+	BOOST_CHECK_EQUAL(accepted, accepted_before);
+	BOOST_CHECK(serial_port->is_open());
+
+	reconnector->Stop();
+	acceptor->close();
+	io.poll();
+}
 
 BOOST_AUTO_TEST_CASE(AsyncOpen_ConnectsWithoutBlocking)
 {

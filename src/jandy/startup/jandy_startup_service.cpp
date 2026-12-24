@@ -3,6 +3,8 @@
 #include <format>
 #include <utility>
 
+#include "kernel/hub_locator.h"
+#include "kernel/statistics_hub.h"
 #include "logging/logging.h"
 #include "startup/jandy_startup_coordinator.h"
 #include "startup/jandy_startup_environment.h"
@@ -17,6 +19,7 @@ namespace AqualinkAutomate::Jandy::Startup
 		, m_Environment(std::make_unique<JandyStartupEnvironment>(hub_locator, chlorinator_setpoint_refresh_interval))
 		, m_Coordinator(std::make_unique<StartupCoordinator>(*m_Environment))
 		, m_IsConnected(std::move(is_connected))
+		, m_StatisticsHub(hub_locator.Find<Kernel::StatisticsHub>())
 	{
 	}
 
@@ -53,7 +56,12 @@ namespace AqualinkAutomate::Jandy::Startup
 			m_Coordinator->Begin();
 		}
 
-		++m_TicksElapsed;
+		// The window starts with the first data. On a silent link there is nothing to classify, and
+		// giving up here would leave the application without a controller until it is restarted.
+		if (m_StatisticsHub->Serial.LastReceived.has_value())
+		{
+			++m_TicksElapsed;
+		}
 
 		if (const bool window_elapsed = (m_TicksElapsed >= DETECTION_WINDOW_TICKS); m_Coordinator->Advance(window_elapsed) == StartupCoordinator::Phase::Running)
 		{

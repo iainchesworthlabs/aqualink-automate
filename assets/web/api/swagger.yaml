@@ -1378,7 +1378,8 @@ paths:
         Richer health view for operators and monitoring, complementing the bare
         liveness probe at `GET /api/health`. Reports overall readiness plus a
         per-subsystem breakdown (configuration + equipment validation, discovered
-        equipment count, and MQTT connectivity).
+        equipment count, the serial link, and MQTT connectivity).
+        The serial link does not change the status code.
 
         **Readiness drives the status code:** `200` once the system has determined
         its pool configuration (the same gate the command endpoints use), `503`
@@ -1423,6 +1424,10 @@ paths:
                   equipment:
                     status: ok
                     device_count: 7
+                  serial:
+                    status: ok
+                    connected: true
+                    seconds_since_data: 0
                   mqtt:
                     enabled: true
                     running: true
@@ -4197,6 +4202,25 @@ components:
                 device_count:
                   type: integer
                   example: 7
+            serial:
+              type: object
+              properties:
+                status:
+                  type: string
+                  description: >
+                    "disconnected" when the port or network connection is lost, "no_data" when it
+                    is connected but nothing was received for 30 seconds, "unavailable" when
+                    no real port is in use (capture replay).
+                  enum: [ok, no_data, disconnected, unavailable]
+                connected:
+                  type: boolean
+                  description: Absent when the status is "unavailable".
+                seconds_since_data:
+                  type: integer
+                  nullable: true
+                  description: >
+                    Seconds since data was last received; null if none was received since startup.
+                    Absent when the status is "unavailable".
             mqtt:
               type: object
               properties:

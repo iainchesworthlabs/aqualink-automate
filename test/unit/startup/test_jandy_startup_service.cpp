@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstdint>
 
 #include <boost/asio/io_context.hpp>
@@ -7,6 +8,7 @@
 #include "jandy/startup/jandy_startup_service.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
+#include "kernel/statistics_hub.h"
 #include "interfaces/idevice.h"
 
 #include "support/unit_test_mockreplayharness.h"
@@ -82,6 +84,34 @@ BOOST_AUTO_TEST_CASE(Start_WithoutAConnection_WaitsBeforeItClassifies)
 	connected = true;
 	io_context.run();   // The next tick classifies, and then there is no more work.
 	BOOST_CHECK(has_device());
+}
+
+// Regression: when the application started while the serial link was silent, it stopped looking
+// for a controller after five seconds and needed a restart once the data returned.
+BOOST_AUTO_TEST_CASE(SilentLink_KeepsDetectingUntilDataArrives)
+{
+	Test::MockReplayHarness harness;
+	const auto statistics_hub = harness.HubLocatorRef().Find<Kernel::StatisticsHub>();
+	statistics_hub->Serial.LastReceived.reset();
+
+	boost::asio::io_context io_context;
+	JandyStartupService service(io_context, harness.HubLocatorRef());
+	service.Start();
+
+	// The window is five ticks of one second.
+	io_context.run_for(std::chrono::milliseconds(5500));
+	BOOST_CHECK(!io_context.stopped());
+
+	// The controller is classified when the link delivers data.
+	harness.DataHub()->EquipmentVersions.Set("Revision", "REV T.0.1");
+	statistics_hub->Serial.LastReceived = std::chrono::steady_clock::now();
+	io_context.run_for(std::chrono::milliseconds(1500));
+	BOOST_CHECK(io_context.stopped());
+	BOOST_CHECK(harness.EquipmentHub()->FindDevice([](const Interfaces::IDevice& device)
+	{
+		const auto* jandy_type = dynamic_cast<const Devices::JandyDeviceType*>(&device.DeviceId());
+		return (jandy_type != nullptr) && (jandy_type->Id()() == 0x33);
+	}) != nullptr);
 }
 
 BOOST_AUTO_TEST_CASE(Stop_CancelsThePendingTick_NoHandlersRun)

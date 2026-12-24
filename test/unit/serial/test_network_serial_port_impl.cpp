@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
@@ -401,6 +402,17 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_Open_SendsNegotiation_AndFiltersInboundIAC
 	ec = asio::error::fault;
 	port.set_flow_control(Serial::FlowControl::None, ec);
 	BOOST_CHECK(!ec);
+
+	// Regression: "no flow control" was sent as 0, which only asks for the current setting.
+	std::vector<uint8_t> commands;
+	const std::array<uint8_t, 7> no_flow_control{ 0xFF, 0xFA, 0x2C, 0x05, 0x01, 0xFF, 0xF0 };
+	while (std::ranges::search(commands, no_flow_control).empty())
+	{
+		const auto chunk = ServerRead(server);
+		BOOST_REQUIRE(!chunk.empty());
+		commands.insert(commands.end(), chunk.begin(), chunk.end());
+		BOOST_REQUIRE_LT(commands.size(), 200u);
+	}
 
 	// Inbound: an escaped IAC (FF FF) decodes to a single 0xFF data byte and a
 	// telnet command sequence (IAC WILL COM-PORT-OPTION) is consumed entirely.

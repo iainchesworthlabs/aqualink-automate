@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 #include "interfaces/ihub.h"
 #include "utility/bandwidth_utilisation.h"
@@ -42,6 +43,12 @@ namespace AqualinkAutomate::Kernel
 			uint64_t TransmissionFailures{ 0 };
 			uint64_t SerialWriteQueueDepth{ 0 };
 			uint64_t MessagesReceived{ 0 };   // Correct messages of any protocol.
+
+			// Not set when the application does not watch a real port (capture replay).
+			std::optional<bool> Connected{};
+
+			// When data was last received; not set if it never was.
+			std::optional<std::chrono::steady_clock::time_point> LastReceived{};
 		};
 
 		SerialMetrics Serial;
