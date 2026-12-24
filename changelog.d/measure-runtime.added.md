@@ -1,0 +1,1 @@
+**A script measures reply time and idle cost.** `scripts/measure-runtime.py` runs the application against a simulated bus and reports how quickly it answers the panel, and its CPU use and wake-ups while idle.
