@@ -234,7 +234,7 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | GET | `/api/alerts/webhook` | `200` JSON | Result of the latest webhook delivery: `pending` and `last_delivery` (`ts`, `ok`, `http_status`, `error`). Requires `system.admin`. |
 | POST | `/api/alerts/webhook` | `202` | Sends a test notification. `409` when no webhook URL is set. Requires `system.admin`. |
 | GET | `/api/history/series` | `200` JSON | `503` when history is disabled; `404` unknown key; `400` if `to` < `from`. |
-| GET | `/api/history/export` | `200` CSV | As above; `400` without a `key`; `413` for more than 200,000 rows. |
+| GET | `/api/history/export` | `200` CSV | As above; `400` without a `key` or with an unknown `resolution`; `413` for more than 200,000 rows. |
 
 ### Schedules
 
@@ -739,6 +739,8 @@ For a reading, each point is the average of the samples in its part of the windo
 
 For a device (`unit` is `state`), the points are the changes between on (`1`) and off (`0`). `initial` is the state at `from`, or `null` when nothing was recorded before it, and `on_seconds` is the exact time on in the window. When there are more than `max_points` changes, short pauses are joined into the runs around them; `on_seconds` does not change.
 
+Windows longer than 30 days, and samples older than `--history-retention-days`, are read from hourly summaries. The resolution is then one hour at best, and `from` is rounded down to the hour for a reading.
+
 Query parameters: `key` selects a series; an unknown key returns `404`. `from` defaults to `0`, `to` defaults to "now", and `to < from` returns `400`. `max_points` defaults to `500`, clamped to `1 .. 2000`.
 
 ### GET /api/history/export
@@ -753,6 +755,16 @@ curl -o history.csv 'http://127.0.0.1:8080/api/history/export?key=temp/pool&key=
 time_utc,series,name,value,unit
 2023-11-14 22:13:20,"temp/pool","",28.1,"C"
 ```
+
+With `resolution=hour` the export contains the hourly summaries instead, which are kept for longer (`--history-summary-retention-days`). The Trends page uses it for ranges longer than 30 days.
+
+```csv
+time_utc,series,name,min,max,avg,count,on_seconds,unit
+2023-11-14 22:00:00,"temp/pool","",27.9,28.4,28.1000,14,,"C"
+2023-11-14 22:00:00,"device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90","Pool Light",,,,1,1800,"state"
+```
+
+`count` is the number of samples, or of changes for a device. An hour without samples, or in which a device stayed off, has no row.
 
 Times are UTC and temperatures are °C, whatever the display preferences. An export of more than 200,000 rows returns `413` with code `export_too_large`: use a shorter range or fewer series.
 

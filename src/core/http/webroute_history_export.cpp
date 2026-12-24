@@ -72,7 +72,9 @@ namespace AqualinkAutomate::HTTP
 		const std::int64_t from = HTTP::ParseQueryInt64(req, "from").value_or(0);
 		const std::int64_t to = HTTP::ParseQueryInt64(req, "to").value_or(now);
 		const auto keys = HTTP::ParseQueryStrings(req, "key");
-		if (keys.empty() || (to < from))
+		const std::string resolution = HTTP::ParseQueryString(req, "resolution").value_or("sample");
+		const bool is_hourly = ("hour" == resolution);
+		if (keys.empty() || (to < from) || (!is_hourly && ("sample" != resolution)))
 		{
 			return HTTP::Responses::Response_400(req);
 		}
@@ -86,7 +88,7 @@ namespace AqualinkAutomate::HTTP
 			{
 				return HTTP::Responses::Response_404(req);
 			}
-			row_count += m_Service->CountSamples(key, from, to);
+			row_count += is_hourly ? m_Service->CountHours(key, from, to) : m_Service->CountSamples(key, from, to);
 			series.push_back(std::move(info.value()));
 		}
 
@@ -97,17 +99,33 @@ namespace AqualinkAutomate::HTTP
 				{ { "rows", row_count }, { "max", m_MaxRows } });
 		}
 
-		std::string body = "time_utc,series,name,value,unit\r\n";
+		// This date format, unlike ISO 8601 with "T" and "Z", is read as a date by
+		// spreadsheets.
+		const auto time_field = [](std::int64_t ts)
+			{
+				return std::format("{:%Y-%m-%d %H:%M:%S}", std::chrono::sys_seconds{ std::chrono::seconds{ ts } });
+			};
+
+		std::string body = is_hourly ? "time_utc,series,name,min,max,avg,count,on_seconds,unit\r\n" : "time_utc,series,name,value,unit\r\n";
 		for (const auto& info : series)
 		{
 			const std::string series_fields = std::format("{},{}", CsvText(info.key), CsvText(info.label));
 			const std::string unit_field = CsvText(info.unit);
-			m_Service->VisitSamples(info.key, from, to, [&](const History::HistoryService::Point& point)
+			if (!is_hourly)
+			{
+				m_Service->VisitSamples(info.key, from, to, [&](const History::HistoryService::Point& point)
+					{
+						std::format_to(std::back_inserter(body), "{},{},{},{}\r\n", time_field(point.ts), series_fields, point.value, unit_field);
+					});
+				continue;
+			}
+			m_Service->VisitHours(info.key, from, to, [&](const History::HistoryService::HourlySummary& hour)
 				{
-					// This date format, unlike ISO 8601 with "T" and "Z", is read as a date by
-					// spreadsheets.
-					std::format_to(std::back_inserter(body), "{:%Y-%m-%d %H:%M:%S},{},{},{}\r\n",
-						std::chrono::sys_seconds{ std::chrono::seconds{ point.ts } }, series_fields, point.value, unit_field);
+					const std::string reading_fields = hour.reading.has_value()
+						? std::format("{},{},{:.4f}", hour.reading->min, hour.reading->max, hour.reading->avg)
+						: ",,";
+					const std::string on_field = hour.on_seconds.has_value() ? std::format("{}", hour.on_seconds.value()) : "";
+					std::format_to(std::back_inserter(body), "{},{},{},{},{},{}\r\n", time_field(hour.hour), series_fields, reading_fields, hour.count, on_field, unit_field);
 				});
 		}
 

@@ -624,7 +624,7 @@
         'settings.fahrenheit': '華氏',
         'settings.retention': '保持期間',
         'settings.days_unit': '日',
-        'settings.retention_hint': '記録されたトレンドを削除するまで保持する期間です。',
+        'settings.retention_hint': '個々のサンプルを保持する期間です。1 時間ごとの集計はより長く保持されます。',
         'settings.latitude': '緯度',
         'settings.longitude': '経度',
         'settings.location_hint': '10 進度数、南緯は負の値。日の出と日の入りの計算にのみ使用します。',

@@ -295,6 +295,143 @@ BOOST_AUTO_TEST_CASE(PurgeOld_DropsSamplesBeyondRetention)
 	BOOST_CHECK_EQUAL(series.front().count, 1);
 }
 
+BOOST_AUTO_TEST_CASE(HourlySummaries_OutliveTheSamples)
+{
+	boost::asio::io_context io;
+	auto settings = MemorySettings();
+	settings.summary_retention_days = 1000;
+	History::HistoryService service(io, *this, settings);
+	Find<Kernel::PreferencesHub>()->HistoryRetentionDays = 90;
+
+	constexpr std::int64_t DAY = 86400;
+	constexpr std::int64_t T0 = 20'000 * DAY;
+	std::int64_t now = T0;
+	service.SetClock([&now] { return now; });
+	service.Start();
+
+	const auto reading = [&](std::int64_t ts, double value) { now = ts; service.RecordNumeric("temp/pool", "C", value, /*is_heartbeat=*/true); };
+	reading(T0 + 60, 10.0);
+	reading(T0 + 120, 20.0);
+	reading(T0 + 180, 60.0);
+	reading(T0 + 3600, 40.0);
+	now = T0 + (200 * DAY);
+	reading(now, 5.0);
+
+	service.PurgeOld();
+	BOOST_CHECK_EQUAL(service.CountSamples("temp/pool", 0, now), 1);
+
+	// A long window: summaries, then the sample of the current hour.
+	const auto summary = service.SummariseSeries("temp/pool", T0, now);
+	BOOST_REQUIRE(summary.has_value());
+	BOOST_CHECK_EQUAL(summary->min, 5.0);
+	BOOST_CHECK_EQUAL(summary->max, 60.0);
+	BOOST_CHECK_CLOSE(summary->avg, 27.0, 0.001);   // weighted by the number of samples
+
+	const auto points = service.QuerySeries("temp/pool", T0, now, 200);
+	BOOST_REQUIRE_EQUAL(points.size(), 2u);
+	BOOST_CHECK_CLOSE(points[0].value, 32.5, 0.001);
+	BOOST_CHECK_EQUAL(points[1].value, 5.0);
+
+	// A short window in the purged period also reads the summaries.
+	BOOST_CHECK_EQUAL(service.QuerySeries("temp/pool", T0, T0 + DAY, 500).size(), 2u);
+
+	std::vector<History::HistoryService::HourlySummary> hours;
+	service.VisitHours("temp/pool", T0, T0 + DAY, [&hours](const auto& hour) { hours.push_back(hour); });
+	BOOST_REQUIRE_EQUAL(hours.size(), 2u);
+	BOOST_CHECK_EQUAL(hours[0].hour, T0);
+	BOOST_CHECK_EQUAL(hours[0].count, 3);
+	BOOST_CHECK_CLOSE(hours[0].reading->avg, 30.0, 0.001);
+	BOOST_CHECK(!hours[0].on_seconds.has_value());
+
+	const auto series = service.ListSeries();
+	BOOST_REQUIRE_EQUAL(series.size(), 1u);
+	BOOST_CHECK_EQUAL(series.front().first_ts, T0);
+	BOOST_CHECK_EQUAL(series.front().last_ts, now);
+
+	// Past their own retention period the summaries go too.
+	now += 1000 * DAY;
+	service.PurgeOld();
+	BOOST_CHECK_EQUAL(service.CountHours("temp/pool", T0, T0 + DAY), 0);
+}
+
+BOOST_AUTO_TEST_CASE(HourlySummaries_KeepTheTimeOnOfADevice)
+{
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, MemorySettings());
+	Find<Kernel::PreferencesHub>()->HistoryRetentionDays = 90;
+
+	constexpr std::int64_t DAY = 86400;
+	constexpr std::int64_t HOUR = 3600;
+	constexpr std::int64_t T0 = 20'000 * DAY;
+	std::int64_t now = T0;
+	service.SetClock([&now] { return now; });
+	service.Start();
+
+	// On from 00:30 to 03:15, then on again from day 50 without a further change.
+	const auto record = [&](std::int64_t ts, double value) { now = ts; service.RecordState("device/pump", value); };
+	record(T0 + (HOUR / 2), 1.0);
+	record(T0 + (3 * HOUR) + 900, 0.0);
+	record(T0 + (50 * DAY), 1.0);
+	now = T0 + (200 * DAY);
+	service.PurgeOld();
+
+	std::vector<std::int64_t> on_seconds;
+	service.VisitHours("device/pump", T0, T0 + DAY, [&on_seconds](const auto& hour) { on_seconds.push_back(hour.on_seconds.value()); });
+	const std::vector<std::int64_t> expected{ 1800, 3600, 3600, 900 };
+	BOOST_CHECK_EQUAL_COLLECTIONS(on_seconds.begin(), on_seconds.end(), expected.begin(), expected.end());
+
+	const auto window = service.QueryStates("device/pump", T0, now, 2000);
+	BOOST_REQUIRE_EQUAL(window.transitions.size(), 3u);
+	BOOST_CHECK_EQUAL(window.transitions[0].ts, T0 + (HOUR / 2));
+	BOOST_CHECK_EQUAL(window.transitions[1].ts, T0 + (3 * HOUR) + 900);
+	BOOST_CHECK_EQUAL(window.transitions[2].ts, T0 + (50 * DAY));
+	BOOST_CHECK_EQUAL(window.on_seconds, 9900 + (150 * DAY));
+
+	// The change that switched it on was purged with its hour, but the state is still known.
+	const auto recent = service.QueryStates("device/pump", now - DAY, now, 2000);
+	BOOST_REQUIRE(recent.initial.has_value());
+	BOOST_CHECK_EQUAL(recent.on_seconds, DAY);
+	BOOST_REQUIRE_EQUAL(service.ListSeries().size(), 1u);
+	BOOST_CHECK_EQUAL(service.ListSeries().front().last_value, 1.0);
+}
+
+BOOST_AUTO_TEST_CASE(HourlySummaries_ContinueAfterARestart)
+{
+	const auto path = std::filesystem::temp_directory_path() / "aqualink_history_hourly.db";
+	std::error_code ec;
+	std::filesystem::remove(path, ec);
+	auto settings = MemorySettings();
+	settings.db_path = path.string();
+
+	constexpr std::int64_t T0 = 20'000 * 86400;
+	std::int64_t now = T0;
+	const auto run = [&](std::int64_t ts, double value)
+		{
+			boost::asio::io_context io;
+			History::HistoryService service(io, *this, settings);
+			now = ts;
+			service.SetClock([&now] { return now; });
+			service.Start();
+			service.RecordNumeric("temp/pool", "C", value, /*is_heartbeat=*/true);
+			service.Stop();
+		};
+	run(T0 + 10, 10.0);
+	run(T0 + 20, 30.0);     // the same hour, before it was summarised
+	run(T0 + 3700, 50.0);
+	run(T0 + 7300, 70.0);
+
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, settings);
+	service.SetClock([&now] { return now; });
+	service.Start();
+	std::vector<double> averages;
+	service.VisitHours("temp/pool", 0, now, [&averages](const auto& hour) { averages.push_back(hour.reading->avg); });
+	service.Stop();
+	const std::vector<double> expected{ 20.0, 50.0 };
+	BOOST_CHECK_EQUAL_COLLECTIONS(averages.begin(), averages.end(), expected.begin(), expected.end());
+	std::filesystem::remove(path, ec);
+}
+
 BOOST_AUTO_TEST_CASE(RecordState_StoresTransitionsAsStateSeries)
 {
 	boost::asio::io_context io;
@@ -503,7 +640,7 @@ BOOST_AUTO_TEST_CASE(Start_PurgesSamplesBeyondRetention)
 		History::HistoryService service(io, *this, settings);
 		service.SetClock([&now] { return now; });
 		service.Start();
-		BOOST_CHECK(service.ListSeries().empty());
+		BOOST_CHECK_EQUAL(service.CountSamples("temp/pool", 0, now), 0);
 	}
 
 	std::filesystem::remove(settings.db_path);

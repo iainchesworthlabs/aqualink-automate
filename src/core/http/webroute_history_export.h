@@ -17,9 +17,10 @@ namespace AqualinkAutomate::HTTP
 {
 	inline constexpr char HISTORY_EXPORT_ROUTE_URL[] = "/api/history/export";
 
-	// GET /api/history/export?key=<k>[&key=<k>...]&from&to -> the stored samples as CSV.
-	// Returns 503 when history is disabled, 404 for an unknown key, 400 for a missing key
-	// or a bad range, and 413 when the export would have more than max_rows rows: the
+	// GET /api/history/export?key=<k>[&key=<k>...]&from&to[&resolution=hour] -> the stored
+	// samples, or the hourly summaries, as CSV.
+	// Returns 503 when history is disabled, 404 for an unknown key, 400 for a missing key,
+	// a bad range or an unknown resolution, and 413 when the export would have more than max_rows rows: the
 	// request runs on the main loop, so its duration has to be bounded.
 	class WebRoute_HistoryExport : public Interfaces::IWebRoute<HISTORY_EXPORT_ROUTE_URL>
 	{

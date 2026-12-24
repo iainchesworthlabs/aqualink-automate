@@ -625,7 +625,7 @@
         'settings.fahrenheit': 'Fahrenheit',
         'settings.retention': 'Rétention',
         'settings.days_unit': 'jours',
-        'settings.retention_hint': 'Durée de conservation des tendances enregistrées avant purge.',
+        'settings.retention_hint': 'Durée de conservation des échantillons individuels. Les résumés horaires sont conservés plus longtemps.',
         'settings.latitude': 'Latitude',
         'settings.longitude': 'Longitude',
         'settings.location_hint': 'Degrés décimaux, négatifs pour le sud. Sert uniquement à calculer le lever et le coucher du soleil.',

@@ -623,7 +623,7 @@
         'settings.fahrenheit': '华氏度',
         'settings.retention': '保留期限',
         'settings.days_unit': '天',
-        'settings.retention_hint': '记录的趋势数据在清除前保留的时长。',
+        'settings.retention_hint': '单个采样数据的保留时长。每小时汇总会保留更长时间。',
         'settings.latitude': '纬度',
         'settings.longitude': '经度',
         'settings.location_hint': '十进制度数，南纬为负。仅用于计算日出和日落。',

@@ -629,7 +629,7 @@
         'settings.fahrenheit': 'Fahrenheit',
         'settings.retention': 'Retention',
         'settings.days_unit': 'days',
-        'settings.retention_hint': 'How long recorded trends are kept before purging.',
+        'settings.retention_hint': 'How long individual samples are kept. Hourly summaries are kept for longer.',
         'settings.latitude': 'Latitude',
         'settings.longitude': 'Longitude',
         'settings.location_hint': 'Decimal degrees, negative for south. Used only to calculate sunrise and sunset.',

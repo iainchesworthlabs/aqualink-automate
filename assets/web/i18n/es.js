@@ -625,7 +625,7 @@
         'settings.fahrenheit': 'Fahrenheit',
         'settings.retention': 'Retención',
         'settings.days_unit': 'días',
-        'settings.retention_hint': 'Cuánto tiempo se conservan las tendencias registradas antes de purgarlas.',
+        'settings.retention_hint': 'Cuánto tiempo se conservan las muestras individuales. Los resúmenes por hora se conservan más tiempo.',
         'settings.latitude': 'Latitud',
         'settings.longitude': 'Longitud',
         'settings.location_hint': 'Grados decimales, negativos para el sur. Solo se usa para calcular el amanecer y el atardecer.',

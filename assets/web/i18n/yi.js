@@ -622,7 +622,7 @@
         'settings.fahrenheit': 'פֿאַרענהייט',
         'settings.retention': 'אויפֿהאַלטונג',
         'settings.days_unit': 'טעג',
-        'settings.retention_hint': 'ווי לאַנג רעקאָרדירטע טענדענצן ווערן געהאַלטן איידער זיי ווערן אויסגעמעקט.',
+        'settings.retention_hint': 'ווי לאַנג יעדע מעסטונג ווערט געהאַלטן. שעהיִקע סך-הכּלען ווערן געהאַלטן לענגער.',
         'settings.latitude': 'ברייט-גראַד',
         'settings.longitude': 'לענג-גראַד',
         'settings.location_hint': 'דעצימאַלע גראַדן, נעגאַטיוו פֿאַר דרום. נאָר צו רעכענען זונאויפֿגאַנג און זונפֿאַרגאַנג.',

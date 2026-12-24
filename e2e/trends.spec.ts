@@ -97,6 +97,8 @@ test('Trends shows a year of runtime and exports the selected series', async ({ 
   expect((await download).suggestedFilename()).toMatch(/^aqualink-history-\d{4}-\d\d-\d\d\.csv$/);
   expect(exported!.searchParams.getAll('key')).toEqual(['temp/pool', 'device/pump']);
   expect(Number(exported!.searchParams.get('to')) - Number(exported!.searchParams.get('from'))).toBe(365 * day);
+  // Samples are not kept for a year; hourly summaries are.
+  expect(exported!.searchParams.get('resolution')).toBe('hour');
 });
 
 test('Trends lists the recorded alerts and loads older ones', async ({ page }) => {

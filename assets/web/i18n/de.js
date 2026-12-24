@@ -625,7 +625,7 @@
         'settings.fahrenheit': 'Fahrenheit',
         'settings.retention': 'Aufbewahrung',
         'settings.days_unit': 'Tage',
-        'settings.retention_hint': 'Wie lange aufgezeichnete Trends vor dem Löschen aufbewahrt werden.',
+        'settings.retention_hint': 'Wie lange einzelne Messwerte aufbewahrt werden. Stündliche Zusammenfassungen werden länger aufbewahrt.',
         'settings.latitude': 'Breitengrad',
         'settings.longitude': 'Längengrad',
         'settings.location_hint': 'Dezimalgrad, negativ für Süden. Wird nur zur Berechnung von Sonnenauf- und -untergang verwendet.',

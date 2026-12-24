@@ -1,0 +1,1 @@
+**Hourly history summaries, kept for five years.** Each hour of a reading or device is summarised, so Trends can show a year without keeping every sample. The new `--history-summary-retention-days` sets how long they are kept. See [docs/configuration.md](docs/configuration.md#history-options).

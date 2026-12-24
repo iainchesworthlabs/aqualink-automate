@@ -36,6 +36,7 @@ BOOST_AUTO_TEST_CASE(Test_HistoryOptions_DefaultsDisabled)
 	const auto& settings = result.value();
 	BOOST_CHECK(settings.db_path.empty()); // empty == history disabled
 	BOOST_CHECK_EQUAL(settings.retention_days, 90u);
+	BOOST_CHECK_EQUAL(settings.summary_retention_days, 1826u);
 	BOOST_CHECK_EQUAL(settings.flush_seconds, 10u);
 }
 
@@ -45,6 +46,7 @@ BOOST_AUTO_TEST_CASE(Test_HistoryOptions_CustomValues)
 	auto vm = ParseHistoryOptions(processor, { "program",
 		"--history-db", "/var/lib/aqualink/history.db",
 		"--history-retention-days", "30",
+		"--history-summary-retention-days", "365",
 		"--history-flush-seconds", "5" });
 
 	BOOST_CHECK_NO_THROW(processor.Validate(vm));
@@ -54,6 +56,7 @@ BOOST_AUTO_TEST_CASE(Test_HistoryOptions_CustomValues)
 	const auto& settings = result.value();
 	BOOST_CHECK_EQUAL(settings.db_path, "/var/lib/aqualink/history.db");
 	BOOST_CHECK_EQUAL(settings.retention_days, 30u);
+	BOOST_CHECK_EQUAL(settings.summary_retention_days, 365u);
 	BOOST_CHECK_EQUAL(settings.flush_seconds, 5u);
 }
 
@@ -61,6 +64,13 @@ BOOST_AUTO_TEST_CASE(Test_HistoryOptions_ZeroRetentionRejected)
 {
 	Options::History::OptionsProcessor processor;
 	auto vm = ParseHistoryOptions(processor, { "program", "--history-retention-days", "0" });
+	BOOST_CHECK_THROW(processor.Validate(vm), Exceptions::OptionParsingFailed);
+}
+
+BOOST_AUTO_TEST_CASE(Test_HistoryOptions_ZeroSummaryRetentionRejected)
+{
+	Options::History::OptionsProcessor processor;
+	auto vm = ParseHistoryOptions(processor, { "program", "--history-summary-retention-days", "0" });
 	BOOST_CHECK_THROW(processor.Validate(vm), Exceptions::OptionParsingFailed);
 }
 

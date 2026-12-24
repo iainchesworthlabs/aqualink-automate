@@ -624,7 +624,7 @@
         'settings.fahrenheit': 'פרנהייט',
         'settings.retention': 'שמירת נתונים',
         'settings.days_unit': 'ימים',
-        'settings.retention_hint': 'משך שמירת המגמות המוקלטות לפני מחיקתן.',
+        'settings.retention_hint': 'משך שמירת הדגימות הבודדות. סיכומים שעתיים נשמרים זמן רב יותר.',
         'settings.latitude': 'קו רוחב',
         'settings.longitude': 'קו אורך',
         'settings.location_hint': 'מעלות עשרוניות, שלילי לדרום. משמש רק לחישוב הזריחה והשקיעה.',

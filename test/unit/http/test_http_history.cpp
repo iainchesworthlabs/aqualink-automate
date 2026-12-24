@@ -93,12 +93,25 @@ BOOST_AUTO_TEST_CASE(Export_WritesTheSelectedSeriesAsCsv)
 		"2023-11-14 22:14:20,\"device/pump\",\"'=Pump \"\"A\"\"\",0,\"state\"\r\n");
 }
 
+BOOST_AUTO_TEST_CASE(Export_HourlySummaries)
+{
+	now += 3600;
+	HTTP::WebRoute_HistoryExport route(history);
+	const auto resp = route.OnRequest(MakeRequest("/api/history/export?key=temp/pool&key=device/pump&resolution=hour"));
+	BOOST_REQUIRE_EQUAL(boost::beast::http::status::ok, resp.result());
+	BOOST_CHECK_EQUAL(resp.body(),
+		"time_utc,series,name,min,max,avg,count,on_seconds,unit\r\n"
+		"2023-11-14 22:00:00,\"temp/pool\",\"\",28.5,28.5,28.5000,1,,\"C\"\r\n"
+		"2023-11-14 22:00:00,\"device/pump\",\"'=Pump \"\"A\"\"\",,,,2,60,\"state\"\r\n");
+}
+
 BOOST_AUTO_TEST_CASE(Export_Refusals)
 {
 	HTTP::WebRoute_HistoryExport route(history);
 	const auto status = [&route](const std::string& query) { return route.OnRequest(MakeRequest("/api/history/export" + query)).result(); };
 	BOOST_CHECK_EQUAL(boost::beast::http::status::bad_request, status(""));
 	BOOST_CHECK_EQUAL(boost::beast::http::status::bad_request, status("?key=temp/pool&from=10&to=5"));
+	BOOST_CHECK_EQUAL(boost::beast::http::status::bad_request, status("?key=temp/pool&resolution=day"));
 	BOOST_CHECK_EQUAL(boost::beast::http::status::not_found, status("?key=temp/pool&key=nope"));
 	BOOST_CHECK_EQUAL(boost::beast::http::status::method_not_allowed, route.OnRequest(MakeRequest("/api/history/export?key=temp/pool", boost::beast::http::verb::post)).result());
 

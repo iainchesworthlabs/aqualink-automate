@@ -624,7 +624,7 @@
         'settings.fahrenheit': 'فهرنهايت',
         'settings.retention': 'مدة الاحتفاظ',
         'settings.days_unit': 'أيام',
-        'settings.retention_hint': 'مدة الاحتفاظ بالاتجاهات المسجلة قبل حذفها.',
+        'settings.retention_hint': 'مدة الاحتفاظ بالعينات الفردية. تُحفظ الملخصات الساعية لمدة أطول.',
         'settings.latitude': 'خط العرض',
         'settings.longitude': 'خط الطول',
         'settings.location_hint': 'درجات عشرية، سالبة للجنوب. تُستخدم فقط لحساب الشروق والغروب.',
