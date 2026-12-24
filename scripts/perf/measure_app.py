@@ -20,6 +20,7 @@ The results are written as JSON:
 
 import argparse
 import contextlib
+import ctypes
 import json
 import os
 import pathlib
@@ -57,6 +58,9 @@ MAXIMUM_SECONDS = 20.0
 
 WARM_UP_SECONDS = 2.0
 SHUTDOWN_TIMEOUT_SECONDS = 15
+
+PR_SET_THP_DISABLE = 41  # linux/prctl.h
+LIBC = ctypes.CDLL(None, use_errno=True)
 
 
 class MeasurementError(RuntimeError):
@@ -106,6 +110,16 @@ def memory_figures(pid):
     }
 
 
+def disable_huge_pages():
+    """Turn off transparent huge pages for this process and the program that it starts.
+
+    From glibc 2.43, malloc asks for 2 MiB pages on arm64. Allocated memory then moves
+    in 2 MiB steps, which hides the difference between two builds.
+    """
+    if LIBC.prctl(PR_SET_THP_DISABLE, 1, 0, 0, 0) != 0:
+        raise OSError(ctypes.get_errno(), "prctl(PR_SET_THP_DISABLE) failed")
+
+
 def wait_for_exit(pid, timeout_seconds):
     """Reap the process and return its wait status, or None on timeout."""
     deadline = time.monotonic() + timeout_seconds
@@ -133,7 +147,8 @@ def run_once(exe, source_arguments, seconds, environment):
 
     with tempfile.TemporaryDirectory() as work_dir, tempfile.TemporaryFile() as output:
         process = subprocess.Popen(
-            command, cwd=work_dir, env=environment, stdout=output, stderr=subprocess.STDOUT)
+            command, cwd=work_dir, env=environment, stdout=output, stderr=subprocess.STDOUT,
+            preexec_fn=disable_huge_pages)
 
         figures = {}
         finished = wait_for_exit(process.pid, WARM_UP_SECONDS)
