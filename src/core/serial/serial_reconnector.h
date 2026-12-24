@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -49,6 +50,9 @@ namespace AqualinkAutomate::Serial
 		SerialReconnector(SerialReconnector&&) = delete;
 		SerialReconnector& operator=(SerialReconnector&&) = delete;
 
+		/// Called after each successful reopening, when the port is ready to be read.
+		void OnReopened(std::function<void()> callback);
+
 		void Start();
 		void Stop();
 
@@ -62,6 +66,7 @@ namespace AqualinkAutomate::Serial
 		std::shared_ptr<SerialPort> m_SerialPort;
 		std::string m_Device;
 		Timing m_Timing;
+		std::function<void()> m_ReopenedCallback;
 		boost::asio::steady_timer m_Timer;
 
 		bool m_Running{ false };

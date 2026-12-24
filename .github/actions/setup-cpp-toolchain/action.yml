@@ -21,13 +21,13 @@ runs:
     # Clang uses the newest libstdc++ on the machine, so the LLVM build needs GCC too.
     - name: Setup GCC (Linux)
       if: runner.os == 'Linux'
-      uses: iainchesworthlabs/icl-common-infra/actions/setup-gcc@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+      uses: iainchesworthlabs/icl-common-infra/actions/setup-gcc@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
       with:
         export-compiler: ${{ inputs.compiler == 'gcc' }}
 
     - name: Setup LLVM (Linux)
       if: runner.os == 'Linux' && inputs.compiler == 'llvm'
-      uses: iainchesworthlabs/icl-common-infra/actions/setup-llvm@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+      uses: iainchesworthlabs/icl-common-infra/actions/setup-llvm@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
 
     - name: Install macOS build tools
       if: runner.os == 'macOS'

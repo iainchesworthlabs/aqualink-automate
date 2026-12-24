@@ -159,7 +159,7 @@ namespace AqualinkAutomate::Kernel
 		// NOTE: The device graph is intentionally unsynchronised. Device
 		// registration (from the protocol task) and queries (from the
 		// HTTP/diagnostics handlers) both run on the single application thread
-		// driven by the main poll() loop, so no locking is required. If a
+		// driven by the main event loop, so no locking is required. If a
 		// multi-threaded execution model is ever reintroduced, this container
 		// must be guarded before concurrent iteration/mutation.
 

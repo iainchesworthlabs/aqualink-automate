@@ -12,8 +12,9 @@
 CI examines this rule (see [Enforcement](#enforcement)). If you add an OS `#if` to shared code, the
 build fails.
 
-Macros for the compiler, the CPU architecture, and build features are permitted in some conditions
-(see [Allowed exceptions](#allowed-exceptions)). But a method without a macro is better. The
+Macros for the compiler, the CPU architecture, and the version of the standard library are also not
+permitted. Macros for build features are permitted in some conditions (see
+[Allowed exceptions](#allowed-exceptions)). But a method without a macro is better. The
 [next section](#the-preprocessor-is-the-last-resort) tells you how to select one.
 
 ## The preprocessor is the last resort
@@ -127,7 +128,8 @@ lists its own files.
 The settings for the compiler, the linker, the standard library, and the CPU architecture are in
 `cmake/toolchains/{platform}.{compiler}.toolchain.cmake`, and in the vcpkg triplets in
 `cmake/vcpkg/triplets/`. Do **not** put them in the `CMakeLists.txt` files in `src/`. The only
-exception is the defines and libraries for an OS function, *inside* the `if(WIN32)` block.
+exceptions are the defines and libraries for an OS function, and a warning option for one source file.
+Put them *inside* the `if(WIN32)` block.
 
 ---
 
@@ -179,20 +181,48 @@ files, and **none of them contains an `#if`**:
 
 ## Allowed exceptions
 
-These macros do **not** select an OS. They are permitted in the conditions below, and the CI check
-ignores them.
+Only one type of condition is permitted in a source file:
 
 | Type | Examples | Conditions |
 |---|---|---|
-| **Compiler** | `_MSC_VER`, `__GNUC__`, `__clang__` | Only for a diagnostic, a pragma, or an intrinsic function that depends on the compiler. Example: `#pragma warning(disable: 26449)` in `routing/node.h`. Do not use them to select an OS, because clang-cl also defines `_MSC_VER`. A small shared header is better than many conditions. |
-| **Architecture** | `__x86_64__`, `__i386__`, `__aarch64__` | Only to select CPU intrinsics. Example: `<intrin.h>` or `<immintrin.h>`, and `_mm_pause()`, in `tracy_memory.cpp`. A shared function (example: `CpuPause()`) is better. |
-| **Build feature** | `TRACY_ENABLE`, `TRACY_ON_DEMAND`, `ENABLE_PROFILING`, the sanitizer and coverage options | For an option that CMake sets. An `#if defined(TRACY_ENABLE)` around a full file is permitted. If you move code from such a file to a platform file, also use the condition there. |
+| **Build feature** | `TRACY_ENABLE`, `TRACY_ON_DEMAND`, `ENABLE_PROFILING`, the sanitizer and coverage options | For an option that CMake sets. An `#if defined(TRACY_ENABLE)` around a full file is permitted. If you move code from such a file to a platform file, also use the condition there. The number of directives in each file has a limit (see [Enforcement](#enforcement)). |
+
+For the compiler and the architecture, use these methods:
+
+| Condition | Method |
+|---|---|
+| A warning of one compiler | Change the code so that the warning does not occur. If this is not possible, set the warning option for that file in CMake. Example: `/wd28251` for `tracy_memory.cpp`. |
+| An intrinsic function of one architecture | Use a function of the standard library. Example: `std::this_thread::yield()`, and not `_mm_pause()`. If this is not possible, use one `.cpp` file for each architecture, and let CMake select it. |
+| A test that only some platforms can run | Put it in a file with the suffix `_posix.cpp`, and add the file in the `if(LINUX OR APPLE)` block of `test/CMakeLists.txt`. |
 
 ---
 
 ## Enforcement
 
-The CI job *Platform Macros* runs `scripts/check-os-macros.ps1`. It fails if there is an OS macro in a
+Two CI checks examine the source files.
+
+**The preprocessor check** is `check_no_preprocessor.py` from `icl-common-infra`. The *Policy* job runs
+it for pull requests to `develop`. It examines all the C and C++ files, which include the tests and
+`src/core/platform/**`. It has two rules:
+
+- A condition that tests the OS, the compiler, the architecture, or the version of the standard
+  library is an error. There is no list of exceptions.
+- The number of other directives (`#if`, `#define`, and so on) in a file must not be more than the number
+  in `tools/preprocessor-baseline.json`. For a file that is not in the list, the number is zero.
+  `#include`, `#pragma`, and `#error` do not count.
+
+`tools/preprocessor-exclude.txt` lists the directories that it ignores (`deps/`, `build/`). To run it
+locally, get `icl-common-infra` and use this command:
+
+```bash
+python3 ../icl-common-infra/scripts/check_no_preprocessor.py
+```
+
+If you remove directives, add `--update-baseline` to write the smaller numbers. The script does not
+increase a number. If a new feature condition is necessary, increase the number in the file, and give
+the reason in the pull request.
+
+**The OS macro check** is the CI job *Platform Macros*, which runs `scripts/check-os-macros.ps1`. It fails if there is an OS macro in a
 preprocessor line (`#if`, `#ifdef`, `#ifndef`, `#elif`) of a shared source file. You can also run the
 script locally. This command does an equivalent search:
 
@@ -205,9 +235,9 @@ rg -n --pcre2 \
   src/
 ```
 
-Each result is an error. The check is mandatory for pull requests to `main` and `develop`.
+Each result is an error. This check is mandatory for pull requests to `main` and `develop`.
 
-**The check does not examine** `src/core/platform/**`, `cmake/toolchains/**`, `deps/**`,
+**The OS macro check does not examine** `src/core/platform/**`, `cmake/toolchains/**`, `deps/**`,
 `third_party/**`, `**/vcpkg_installed/**`, and `build*/**`. But also in `src/core/platform/**`, code
 without OS macros is better.
 
@@ -229,8 +259,12 @@ All the OS macros in shared code are now removed. This list shows how, and gives
   `platform/windows/` and `platform/posix/`.
 - [x] **`src/core/profiling/memory/tracy_memory.cpp`**: aligned memory functions →
   `Platform::AlignedMalloc` and `AlignedFree` in `platform/aligned_alloc.h`, with files in
-  `platform/windows/` and `platform/posix/`. The `_MSC_VER` and architecture conditions in this file
-  are permitted.
+  `platform/windows/` and `platform/posix/`. The `_mm_pause()` conditions → `std::this_thread::yield()`.
+  The `_MSC_VER` condition for warning C28251 → `/wd28251` in `src/core/CMakeLists.txt`.
+- [x] **`src/core/http/server/routing/node.h`**: the `_MSC_VER` conditions for warning C26449 → a named
+  `pct_string_view`, so that no `std::string_view` comes from a temporary object.
+- [x] **Unit tests**: six `_WIN32` conditions → `test_secure_runtime_paths_posix.cpp`,
+  `test_certificate_generation_posix.cpp`, and `test_options_app_posix.cpp`.
 - [x] **`src/core/options/options_app_options.cpp`**: the registration of the Windows log source →
   `LogSourceRegistrationResult`. On Unix, `platform/posix/log_source_registration.cpp` returns
   `Unsupported`, and the shared code uses this result.

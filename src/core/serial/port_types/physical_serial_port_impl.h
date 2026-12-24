@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <memory>
 #include <string>
 #include <string_view>
 
@@ -46,13 +47,13 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		std::size_t read_some(const boost::asio::mutable_buffer& b) override;
 		std::size_t read_some(const boost::asio::mutable_buffer& buffer, boost::system::error_code& ec) override;
+		void async_read_some(const boost::asio::mutable_buffer& buffer, ReadHandler handler) override;
 		std::size_t write_some(const boost::asio::const_buffer& buffer) override;
 		std::size_t write_some(const boost::asio::const_buffer& buffer, boost::system::error_code& ec) override;
 
 	private:
 		// True when a read would make progress (data or a hang-up is waiting).  False means
-		// the line is idle.  Implemented per OS: an idle POSIX tty read is reported as
-		// end-of-file, which cannot be told apart from an unplugged device after the read.
+		// the line is idle: a read would wait for data.  Implemented per OS.
 		bool IsReadReady(boost::system::error_code& ec);
 
 		// Close the port after an unrecoverable read or write error, logging it once.
@@ -63,6 +64,9 @@ namespace AqualinkAutomate::Serial::PortTypes
 		boost::asio::any_io_executor m_Executor;
 		boost::asio::serial_port m_SerialPort;
 		Profiling::DomainPtr m_ProfilingDomain;
+
+		// Expires with this object, so that a read that completes afterwards does nothing.
+		std::shared_ptr<int> m_Lifetime{ std::make_shared<int>() };
 	};
 
 }

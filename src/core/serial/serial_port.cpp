@@ -170,15 +170,35 @@ namespace AqualinkAutomate::Serial
 		if (!ec)
 		{
 			zone->Value(bytes_read);
-			if (bytes_read > 0)
-			{
-				m_StatisticsHub->Serial.LastReceived = std::chrono::steady_clock::now();
-			}
-			m_StatisticsHub->BandwidthMetrics.Read += bytes_read;
+			RecordReceived(bytes_read);
 			m_StatisticsHub->LatencyMetrics.ReadLatency.RecordSince(start_time);
 		}
 
 		return bytes_read;
+	}
+
+	void SerialPort::async_read_some(const boost::asio::mutable_buffer& buffers, Interfaces::ISerialPortImpl::ReadHandler handler)
+	{
+		// The port drops the handler when it is destroyed, and this object owns the port, so
+		// `this` is valid whenever the handler runs.
+		m_SerialPortImpl->async_read_some(buffers,
+			[this, handler = std::move(handler)](const boost::system::error_code& ec, std::size_t bytes_read)
+			{
+				if (!ec)
+				{
+					RecordReceived(bytes_read);
+				}
+				handler(ec, bytes_read);
+			});
+	}
+
+	void SerialPort::RecordReceived(std::size_t bytes_read)
+	{
+		if (bytes_read > 0)
+		{
+			m_StatisticsHub->Serial.LastReceived = std::chrono::steady_clock::now();
+		}
+		m_StatisticsHub->BandwidthMetrics.Read += bytes_read;
 	}
 
 	std::size_t SerialPort::write_some(const boost::asio::const_buffer& buffers)

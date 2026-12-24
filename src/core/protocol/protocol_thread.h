@@ -5,17 +5,21 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <optional>
 #include <span>
 #include <vector>
 
+#include <boost/asio/any_io_executor.hpp>
 #include <boost/circular_buffer.hpp>
 #include <boost/signals2.hpp>
+#include <boost/system/error_code.hpp>
 
 #include "kernel/statistics_hub.h"
 #include "profiling/types/profiling_types.h"
 #include "protocol/protocol_handler_constants.h"
 #include "protocol/protocol_handler_types.h"
 #include "protocol/protocol_message_types.h"
+#include "utility/callback_timer.h"
 #include "utility/thread_checker.h"
 
 namespace AqualinkAutomate::Protocol
@@ -25,8 +29,8 @@ namespace AqualinkAutomate::Protocol
 	{
 	public:
 		// single_read_per_poll bounds the read loop to ONE serial chunk per Poll()
-		// for capture replay (see --replay-filename).  The application's frame loop
-		// owns the pacing (it steps at a fixed processing period); this bound just
+		// for capture replay (see --replay-filename).  StartReplay() owns the pacing
+		// (it polls at a fixed period); this bound just
 		// stops a single Poll() from slurping the whole capture in one frame, which
 		// would defeat pacing AND overflow the circular buffer (nothing is parsed
 		// between back-to-back reads).  False (the default) drains everything
@@ -42,10 +46,15 @@ namespace AqualinkAutomate::Protocol
 		ProtocolTask(ProtocolTask&&) = delete;
 		ProtocolTask& operator=(ProtocolTask&&) = delete;
 
-		/// Advance the protocol task.  Returns true if work was performed
-		/// (messages parsed or bytes written), signalling the caller that
-		/// sleeping can be skipped for tighter response latency.  A write that
-		/// cannot make progress is not work: it is retried on the next poll.
+		/// Read and handle data whenever it arrives, until the port closes or this object is
+		/// destroyed.  Call it again after the port has been reopened.
+		void StartReading(const boost::asio::any_io_executor& executor);
+
+		/// Poll the port at a fixed period.  For a capture file, which always has data ready.
+		void StartReplay(const boost::asio::any_io_executor& executor, std::chrono::steady_clock::duration period);
+
+		/// Send what is waiting, then read and handle the data that has already arrived.
+		/// Returns true if work was performed (messages parsed or bytes written).
 		[[nodiscard]] bool Poll();
 
 		/// Handle bytes that arrived from the bus: decode every complete message, pass each
@@ -55,7 +64,7 @@ namespace AqualinkAutomate::Protocol
 
 		/// Send a message.  A reply queued by a message handler is sent once every message
 		/// already received has been handled; any other message is sent straight away.  Bytes
-		/// that the port does not accept are sent by the next Poll().
+		/// that the port does not accept are sent a few milliseconds later, or by the next Poll().
 		///
 		/// A reply is dropped if another message arrived after the one it answers.  The
 		/// controller has stopped waiting by then, and takes whatever it hears next as the
@@ -81,6 +90,13 @@ namespace AqualinkAutomate::Protocol
 		}
 
 	private:
+		// One read that waits for data.  It holds its own buffer, because the operating system
+		// can still write there after this object is gone.
+		struct PendingRead;
+
+		void WaitForData();
+		void OnDataArrived(const boost::system::error_code& ec, std::size_t bytes_read);
+
 		/// Returns the number of bytes written.
 		std::size_t DrainWrites();
 		void DrainReads();
@@ -124,6 +140,10 @@ namespace AqualinkAutomate::Protocol
 
 		// True while handling a message that a later one has already followed.
 		bool m_IsReplyTooLate{ false };
+
+		std::shared_ptr<PendingRead> m_PendingRead;
+		std::optional<Utility::CallbackTimer> m_WriteRetryTimer;
+		std::optional<Utility::CallbackTimer> m_ReplayTimer;
 
 		// Set while reads are failing, so a persistent condition (such as the end of a
 		// replay file) is logged once rather than on every poll.

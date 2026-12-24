@@ -221,13 +221,17 @@ BOOST_AUTO_TEST_CASE(DroppedConnection_IsReopened)
 	serial_port->open(Endpoint());
 	auto server = Accept();
 
+	int reopened{ 0 };
 	auto reconnector = std::make_shared<Serial::SerialReconnector>(io.get_executor(), serial_port, Endpoint(), FAST_TIMING);
+	reconnector->OnReopened([&reopened] { ++reopened; });
 	reconnector->Start();
 
 	server.close();
 	ReadUntilClosed();
 
-	BOOST_REQUIRE(RunUntil([this] { return serial_port->is_open(); }));
+	BOOST_REQUIRE(RunUntil([&reopened] { return reopened > 0; }));
+	BOOST_CHECK(serial_port->is_open());
+	BOOST_CHECK_EQUAL(reopened, 1);
 
 	// The reopened port carries data again.
 	auto second_server = Accept();

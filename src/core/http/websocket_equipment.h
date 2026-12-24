@@ -61,7 +61,7 @@ namespace AqualinkAutomate::HTTP
 
 		// NOTE: The connection/message-queue map is intentionally unsynchronised.
 		// Signal-driven broadcasts, connection lifecycle, and message dequeuing
-		// all run on the single application thread driven by the main poll() loop,
+		// all run on the single application thread driven by the main event loop,
 		// so no locking is required. If a multi-threaded execution model is ever
 		// reintroduced, m_Connections must be guarded before concurrent access.
 		//

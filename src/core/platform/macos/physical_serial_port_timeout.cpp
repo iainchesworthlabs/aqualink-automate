@@ -19,11 +19,14 @@ namespace AqualinkAutomate::Serial::PortTypes
             return;
         }
 
+        // Zero means no time limit: a read completes when the first byte arrives. With
+        // VMIN = VTIME = 0 an idle read would return zero bytes at once, which Asio reports
+        // as end-of-file.
         // VTIME is in tenths of a second; clamp to at least 1 decisecond
         auto deciseconds = timeout_ms / 100;
         if (deciseconds == 0 && timeout_ms > 0) deciseconds = 1;
         tio.c_cc[VTIME] = static_cast<cc_t>(deciseconds);
-        tio.c_cc[VMIN] = 0;
+        tio.c_cc[VMIN] = (0 == timeout_ms) ? 1 : 0;
 
         if (tcsetattr(native_handle, TCSANOW, &tio) != 0)
         {

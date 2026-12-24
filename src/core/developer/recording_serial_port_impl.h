@@ -86,6 +86,7 @@ namespace AqualinkAutomate::Developer
 
 		std::size_t read_some(const boost::asio::mutable_buffer& buffer) override;
 		std::size_t read_some(const boost::asio::mutable_buffer& buffer, boost::system::error_code& ec) override;
+		void async_read_some(const boost::asio::mutable_buffer& buffer, ReadHandler handler) override;
 		std::size_t write_some(const boost::asio::const_buffer& buffer) override;
 		std::size_t write_some(const boost::asio::const_buffer& buffer, boost::system::error_code& ec) override;
 

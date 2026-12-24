@@ -90,6 +90,6 @@ Mechanical rules when code diverges by OS:
 3. **Wire** each new `.cpp` into the right CMake `if()` block. Reusing an existing seam (e.g. adding a function to `safe_ctime.h`, already compiled everywhere) needs **no** CMake change.
 4. **Never** add an OS `#if`/`#ifdef`/`#elif` to shared code, **never** use a negative-OS `#else` ("assume Linux"), and **never** use `$<PLATFORM_ID>` in `src/` CMake.
 
-**Allowed exceptions (a separate concern, not flagged):** compiler macros (`_MSC_VER`, `__GNUC__`, `__clang__` — pragmas/intrinsic shims), architecture macros (`__x86_64__`, `__aarch64__` — ISA intrinsics), and build-feature macros (`TRACY_ENABLE`, … — CMake feature switches). Prefer a small shim header over spreading raw guards.
+**Compiler, architecture and standard-library macros** (`_MSC_VER`, `__GNUC__`, `__x86_64__`, …) must not appear in a preprocessor condition either, in any file, tests included. Change the code, set a per-file option in CMake, or let CMake select the file. **The only allowed exception** is a build-feature macro (`TRACY_ENABLE`, … — CMake feature switches), and `tools/preprocessor-baseline.json` limits the number of directives per file.
 
-**Enforcement:** `scripts/check-os-macros.ps1` (CI job *Platform Macros*, a required check) fails the build on a new OS macro in shared code. Run it locally with `pwsh scripts/check-os-macros.ps1 -Root .`.
+**Enforcement:** `scripts/check-os-macros.ps1` (CI job *Platform Macros*, a required check) fails the build on a new OS macro in shared code. Run it locally with `pwsh scripts/check-os-macros.ps1 -Root .`. The *Policy* job also runs `check_no_preprocessor.py` from `icl-common-infra` (see "Enforcement" in `docs/platform-isolation.md`).

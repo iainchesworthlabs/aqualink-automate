@@ -20,7 +20,7 @@ namespace AqualinkAutomate::HTTP
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("WebRoute_Health::OnRequest", std::source_location::current());
 
-		// Reaching this handler means the HTTP server and the cooperative poll loop
+		// Reaching this handler means the HTTP server and the cooperative event loop
 		// are alive and responsive -> the process is healthy.
 		const auto uptime_secs = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - SERVER_START_TIME).count();
 

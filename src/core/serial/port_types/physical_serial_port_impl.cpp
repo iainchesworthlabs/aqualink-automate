@@ -35,8 +35,7 @@ namespace AqualinkAutomate::Serial::PortTypes
         auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PhysicalSerialPortImpl::open", std::source_location::current());
         m_DeviceName = device_name;
         m_SerialPort.open(device_name);
-        // Set a minimal read timeout so read_some returns immediately
-        // when no data is available instead of blocking the frame loop.
+        // A read waits for the first byte.  read_some() asks first, so it never waits.
         boost::system::error_code ec;
         set_read_timeout(std::chrono::milliseconds(0), ec);
         if (ec) throw boost::system::system_error(ec);
@@ -49,8 +48,7 @@ namespace AqualinkAutomate::Serial::PortTypes
         m_SerialPort.open(device_name, ec);
         if (!ec)
         {
-            // Set a minimal read timeout so read_some returns immediately
-            // when no data is available instead of blocking the frame loop.
+            // A read waits for the first byte.  read_some() asks first, so it never waits.
             set_read_timeout(std::chrono::milliseconds(0), ec);
         }
     }
@@ -164,6 +162,25 @@ namespace AqualinkAutomate::Serial::PortTypes
         }
 
         return bytes_read;
+    }
+
+    void PhysicalSerialPortImpl::async_read_some(const boost::asio::mutable_buffer& buffer, ReadHandler handler)
+    {
+        m_SerialPort.async_read_some(boost::asio::buffer(buffer),
+            [this, lifetime = std::weak_ptr<int>(m_Lifetime), handler = std::move(handler)](const boost::system::error_code& ec, std::size_t bytes_read)
+            {
+                if (lifetime.expired())
+                {
+                    return;
+                }
+
+                // A cancelled read says nothing about the device.
+                if (ec && (ec != boost::asio::error::operation_aborted) && is_open())
+                {
+                    CloseAfterFailure("read", ec);
+                }
+                handler(ec, bytes_read);
+            });
     }
 
     std::size_t PhysicalSerialPortImpl::write_some(const boost::asio::const_buffer& buffer)

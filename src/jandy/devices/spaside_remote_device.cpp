@@ -78,7 +78,7 @@ namespace AqualinkAutomate::Devices
 	void SpasideRemoteDevice::ProcessControllerUpdates()
 	{
 		// Intentionally empty: the spa-side remote is driven entirely by inbound slots (probe/poll/
-		// ack); it has no periodic controller-update work to perform on the poll loop.
+		// ack); it has no periodic controller-update work to perform on the event loop.
 	}
 
 	void SpasideRemoteDevice::WatchdogTimeoutOccurred()
