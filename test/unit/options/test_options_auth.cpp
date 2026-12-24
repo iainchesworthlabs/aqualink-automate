@@ -124,4 +124,56 @@ BOOST_AUTO_TEST_CASE(Test_OptionsAuth_UnsafeProxySettingsRejected)
 	}
 }
 
+namespace
+{
+	std::vector<std::string> OidcArgs(const std::vector<std::string>& extra = {})
+	{
+		std::vector<std::string> args{
+			"--auth-mode", "enabled",
+			"--auth-provider-oidc",
+			"--oidc-issuer", "https://idp.example.com/app/",
+			"--oidc-client-id", "aqualink",
+			"--oidc-redirect-uri", "http://pool.lan:8080/" };
+
+		args.insert(args.end(), extra.begin(), extra.end());
+		return args;
+	}
+}
+
+BOOST_AUTO_TEST_CASE(Test_OptionsAuth_OidcSignIn)
+{
+	Options::Auth::OptionsProcessor processor;
+	auto vm = ParseArgs(processor, OidcArgs({ "--oidc-scopes", "openid profile groups", "--oidc-group-map", "pool-admins=Administrators", "--oidc-ca-file", "/ca.pem" }));
+
+	const auto settings = processor.Process(vm);
+
+	BOOST_REQUIRE(settings.has_value());
+	BOOST_CHECK(settings->auth_provider_oidc);
+	BOOST_CHECK_EQUAL(settings->oidc_issuer, "https://idp.example.com/app/");    // Kept exactly, slash included.
+	BOOST_CHECK_EQUAL(settings->oidc_scopes, "openid profile groups");
+	BOOST_CHECK_EQUAL(settings->oidc_username_claim, "preferred_username");
+	BOOST_CHECK_EQUAL(settings->oidc_groups_claim, "groups");
+	BOOST_CHECK_EQUAL(settings->oidc_ca_file, "/ca.pem");
+	BOOST_REQUIRE_EQUAL(settings->oidc_group_map.size(), 1u);
+	BOOST_CHECK_EQUAL(settings->oidc_group_map[0].second, "Administrators");
+}
+
+BOOST_AUTO_TEST_CASE(Test_OptionsAuth_UnusableOidcSettingsRejected)
+{
+	const std::vector<std::vector<std::string>> rejected{
+		{ "--auth-mode", "enabled", "--auth-provider-oidc" },
+		{ "--auth-mode", "enabled", "--auth-provider-oidc", "--oidc-issuer", "http://idp.example.com", "--oidc-client-id", "a", "--oidc-redirect-uri", "https://pool.example.com/" },
+		{ "--auth-mode", "enabled", "--auth-provider-oidc", "--oidc-issuer", "https://idp.example.com", "--oidc-client-id", "a", "--oidc-redirect-uri", "/callback" },
+		OidcArgs({ "--oidc-scopes", "profile groups" }),
+		OidcArgs({ "--oidc-group-map", "pool-admins" }) };
+
+	for (const auto& args : rejected)
+	{
+		Options::Auth::OptionsProcessor processor;
+		auto vm = ParseArgs(processor, args);
+
+		BOOST_CHECK_THROW(std::ignore = processor.Process(vm), Exceptions::OptionParsingFailed);
+	}
+}
+
 BOOST_AUTO_TEST_SUITE_END()

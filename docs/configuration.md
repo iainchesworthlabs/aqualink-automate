@@ -181,6 +181,17 @@ The opt-in identity system — subjects, entitlements, and the policy engine (se
 | `--auth-proxy-group-separator` | | character | `,` | Character between groups in that header. |
 | `--auth-proxy-group-map` | | string (repeatable) | none | Gives an app group to the members of a provider group, as `provider-group=App Group`. The last `=` splits the two. A provider group that is not mapped grants nothing, even if an app group has the same name. |
 | `--auth-proxy-default-group` | | string | none | App group given to every user the proxy signs in. |
+| `--auth-provider-oidc` | | switch | off | Sign users in through an OpenID Connect provider. Requires `--auth-mode enabled`, `--oidc-issuer`, `--oidc-client-id` and `--oidc-redirect-uri`. |
+| `--oidc-issuer` | | string | none | Issuer URL, exactly as the provider's discovery document gives it, including any final `/`. Must be `https`; `http` is accepted for this machine only. |
+| `--oidc-client-id` | | string | none | Client id registered at the provider. |
+| `--oidc-client-secret-file` | | string | none | File whose first line is the client secret. Alternatively set `AQUALINK_OIDC_CLIENT_SECRET`. With neither, the app is a public client and relies on PKCE alone. |
+| `--oidc-redirect-uri` | | string | none | Address the provider sends the browser back to: the address of the web UI, such as `https://pool.example.com/`, exactly as registered at the provider. |
+| `--oidc-scopes` | | string | `openid profile` | Scopes to ask for, separated by spaces. Must include `openid`. |
+| `--oidc-username-claim` | | string | `preferred_username` | Claim that holds the username. If it is missing, the email address is used, then the user's id. |
+| `--oidc-groups-claim` | | string | `groups` | Claim that holds the user's groups at the provider. |
+| `--oidc-group-map` | | string (repeatable) | none | As `--auth-proxy-group-map`, for the provider's groups. |
+| `--oidc-default-group` | | string | none | App group given to every user who signs in through the provider. |
+| `--oidc-ca-file` | | string | none | PEM file with a private certificate authority to trust for the provider, in addition to the system's. |
 
 An `--auth-mode` value other than `disabled`/`enabled`, or a `--jwt-access-ttl` of `0`, fails validation and stops startup.
 
@@ -202,7 +213,22 @@ auth-proxy-trusted-cidr=10.0.0.5/32
 auth-proxy-group-map=pool-admins=Administrators
 ```
 
-A change to the group mapping applies to each user at their next sign-in. A mapping to an app group that does not exist logs a warning at startup and grants nothing until the group is created.
+**Sign-in through OpenID Connect.** Register the app at the provider as a web application that uses the authorization code flow with PKCE (S256), with `--oidc-redirect-uri` as its only redirect address. Each user signs in at the provider, and the app reads their name and groups from the ID token, or from the provider's user information when the token leaves them out. Many providers send groups only when you ask for them, often with `--oidc-scopes "openid profile groups"`. Create the first administrator before the first OIDC sign-in.
+
+```ini
+auth-mode=enabled
+auth-provider-oidc=true
+oidc-issuer=https://auth.example.com
+oidc-client-id=aqualink
+oidc-client-secret-file=/run/secrets/aqualink-oidc
+oidc-redirect-uri=https://pool.example.com/
+oidc-scopes=openid profile groups
+oidc-group-map=pool-admins=Administrators
+```
+
+If sign-in fails, the log says why. `certificate verify failed` means the app does not trust the provider's certificate: give it the authority with `--oidc-ca-file`. This can also be needed for a public authority on Windows, where OpenSSL may not find the system's certificates (not tested). `ID token is not valid` can mean that this machine's clock is wrong by more than a minute.
+
+The rest of this section applies to both kinds of single sign-on. A change to the group mapping applies to each user at their next sign-in. A mapping to an app group that does not exist logs a warning at startup and grants nothing until the group is created.
 
 ## MQTT and Home Assistant options
 

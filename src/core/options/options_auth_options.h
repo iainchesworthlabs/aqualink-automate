@@ -69,6 +69,26 @@ namespace AqualinkAutomate::Options::Auth
 
 		/// App group given to every proxy user (empty: none).
 		std::string proxy_default_group;
+
+		/// Sign users in through an OpenID Connect provider.
+		bool auth_provider_oidc{ false };
+
+		std::string oidc_issuer;
+		std::string oidc_client_id;
+
+		/// File whose first line is the client secret; alternatively the
+		/// AQUALINK_OIDC_CLIENT_SECRET environment variable.  Neither: a public client.
+		std::string oidc_client_secret_file;
+
+		std::string oidc_redirect_uri;
+		std::string oidc_scopes{ "openid profile" };
+		std::string oidc_username_claim{ "preferred_username" };
+		std::string oidc_groups_claim{ "groups" };
+		std::vector<std::pair<std::string, std::string>> oidc_group_map;
+		std::string oidc_default_group;
+
+		/// PEM file with extra certificate authorities to trust for the provider.
+		std::string oidc_ca_file;
 	};
 	using AuthSettings = tagAuthSettings;
 
@@ -89,6 +109,18 @@ namespace AqualinkAutomate::Options::Auth
 		AppOptionPtr OPTION_PROXY_GROUP_MAP{ make_appoption("auth-proxy-group-map", "map a provider group to an app group, as provider-group=App Group (repeatable); unmapped groups grant nothing", boost::program_options::value<std::vector<std::string>>()->composing()) };
 		AppOptionPtr OPTION_PROXY_DEFAULT_GROUP{ make_appoption("auth-proxy-default-group", "app group given to every user signed in by the proxy (default: none)", boost::program_options::value<std::string>()) };
 
+		AppOptionPtr OPTION_PROVIDER_OIDC{ make_appoption("auth-provider-oidc", "sign users in through an OpenID Connect provider (requires --auth-mode enabled, --oidc-issuer, --oidc-client-id and --oidc-redirect-uri)", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_OIDC_ISSUER{ make_appoption("oidc-issuer", "issuer URL of the provider, exactly as its discovery document gives it", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_CLIENT_ID{ make_appoption("oidc-client-id", "client id registered at the provider", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_CLIENT_SECRET_FILE{ make_appoption("oidc-client-secret-file", "file whose first line is the client secret (or set AQUALINK_OIDC_CLIENT_SECRET); neither for a public client", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_REDIRECT_URI{ make_appoption("oidc-redirect-uri", "address the provider sends the browser back to, exactly as registered there", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_SCOPES{ make_appoption("oidc-scopes", "scopes to ask for, separated by spaces; must include openid", boost::program_options::value<std::string>()->default_value("openid profile")) };
+		AppOptionPtr OPTION_OIDC_USERNAME_CLAIM{ make_appoption("oidc-username-claim", "claim that holds the username", boost::program_options::value<std::string>()->default_value("preferred_username")) };
+		AppOptionPtr OPTION_OIDC_GROUPS_CLAIM{ make_appoption("oidc-groups-claim", "claim that holds the user's groups at the provider", boost::program_options::value<std::string>()->default_value("groups")) };
+		AppOptionPtr OPTION_OIDC_GROUP_MAP{ make_appoption("oidc-group-map", "map a provider group to an app group, as provider-group=App Group (repeatable); unmapped groups grant nothing", boost::program_options::value<std::vector<std::string>>()->composing()) };
+		AppOptionPtr OPTION_OIDC_DEFAULT_GROUP{ make_appoption("oidc-default-group", "app group given to every user signed in through the provider (default: none)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_CA_FILE{ make_appoption("oidc-ca-file", "PEM file with a private certificate authority to trust for the provider, in addition to the system's", boost::program_options::value<std::string>()) };
+
 		const std::vector<AppOptionPtr> AuthOptionsCollection
 		{
 			OPTION_AUTH_MODE,
@@ -103,7 +135,18 @@ namespace AqualinkAutomate::Options::Auth
 			OPTION_PROXY_GROUPS_HEADER,
 			OPTION_PROXY_GROUP_SEPARATOR,
 			OPTION_PROXY_GROUP_MAP,
-			OPTION_PROXY_DEFAULT_GROUP
+			OPTION_PROXY_DEFAULT_GROUP,
+			OPTION_PROVIDER_OIDC,
+			OPTION_OIDC_ISSUER,
+			OPTION_OIDC_CLIENT_ID,
+			OPTION_OIDC_CLIENT_SECRET_FILE,
+			OPTION_OIDC_REDIRECT_URI,
+			OPTION_OIDC_SCOPES,
+			OPTION_OIDC_USERNAME_CLAIM,
+			OPTION_OIDC_GROUPS_CLAIM,
+			OPTION_OIDC_GROUP_MAP,
+			OPTION_OIDC_DEFAULT_GROUP,
+			OPTION_OIDC_CA_FILE
 		};
 
 	public:

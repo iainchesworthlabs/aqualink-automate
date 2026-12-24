@@ -76,7 +76,7 @@ To require TLS for the API itself and pick certificates, see the `--cert`, `--ce
 
 ### Identity system (`--auth-mode`)
 
-The shared-token gate above is superseded by a full identity system (design: [auth-redesign.md](auth-redesign.md)). **The identity system is fully operational as a production login flow**: the substrate (subject resolution, the entitlement vocabulary and default-deny policy engine, JWT signing-key management, the `GET /api/auth/me` probe, and the audit channel — Slice 1), local accounts with sessions, an in-app administration surface (users, groups, entitlements, API keys), and headless bootstrap (Slice 2), and anonymous Guest scope with kiosk PIN elevation (Slice 3). [Sign-in through a reverse proxy](#sign-in-through-a-reverse-proxy) is also available. In-app OIDC is designed but **not yet implemented** — see [auth-redesign.md](auth-redesign.md).
+The shared-token gate above is superseded by a full identity system (design: [auth-redesign.md](auth-redesign.md)). **The identity system is fully operational as a production login flow**: the substrate (subject resolution, the entitlement vocabulary and default-deny policy engine, JWT signing-key management, the `GET /api/auth/me` probe, and the audit channel — Slice 1), local accounts with sessions, an in-app administration surface (users, groups, entitlements, API keys), and headless bootstrap (Slice 2), and anonymous Guest scope with kiosk PIN elevation (Slice 3). [Sign-in through a reverse proxy](#sign-in-through-a-reverse-proxy) and [through OpenID Connect](#sign-in-through-openid-connect) are also available.
 
 With `--auth-mode enabled` and an empty user store, the web UI walks you through creating the first administrator:
 
@@ -151,6 +151,16 @@ With `--auth-provider-proxy`, a reverse proxy signs the user in and names them i
 - No account can be created this way until the first administrator exists, and proxy accounts do not count for last-administrator protection. You can therefore always sign in with a local account if the proxy is down.
 - A session lasts at most 24 hours. Disabling or demoting a user at the provider takes effect here at their next sign-in, so to cut access at once, disable the account or revoke its sessions in the Administration overlay. If you turn the provider off, its sessions can no longer be refreshed.
 - Signing out ends the session in this app only. The user stays signed in at the provider, so the web UI then waits for them to choose single sign-on again.
+
+### Sign-in through OpenID Connect
+
+With `--auth-provider-oidc`, users sign in at an OpenID Connect provider (settings: [Configuration reference](configuration.md#authentication-and-identity-options)). The app uses the authorization code flow with PKCE. The provider's tokens stay on the server and are discarded after sign-in; the browser gets an ordinary session of this app.
+
+- The provider must use `https`, and its certificate must be trusted (`--oidc-ca-file` adds a private authority). Certificate checks cannot be turned off.
+- The app checks the ID token's signature against the keys the provider publishes, and its issuer, audience, expiry and nonce. Only RSA and elliptic-curve signatures are accepted.
+- A sign-in must finish within 10 minutes, and works once.
+- The client secret comes from a file or the environment, never from the command line.
+- Accounts, provider groups, the 24-hour session limit and signing out work as they do for [a reverse proxy](#sign-in-through-a-reverse-proxy). An account is recognised by the provider's issuer and user id, not by name or email address.
 
 ## Container hardening (AppArmor)
 

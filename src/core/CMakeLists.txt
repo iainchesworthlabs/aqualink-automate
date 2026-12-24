@@ -26,6 +26,9 @@ target_sources(
 	auth/jwt_codec.cpp
 	auth/jwt_key_store.cpp
 	auth/kiosk_service.cpp
+	auth/external_profile.cpp
+	auth/oidc_client.cpp
+	auth/oidc_id_token.cpp
 	auth/proxy_identity.cpp
 	auth/kiosk_store.cpp
 	auth/policy_engine.cpp
@@ -84,6 +87,8 @@ target_sources(
 	http/webroute_auth_login.cpp
 	http/webroute_auth_logout.cpp
 	http/webroute_auth_me.cpp
+	http/client/http_fetch.cpp
+	http/webroute_auth_oidc.cpp
 	http/webroute_auth_pin.cpp
 	http/webroute_auth_proxy.cpp
 	http/webroute_auth_refresh.cpp
