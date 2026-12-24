@@ -223,7 +223,7 @@ BOOST_AUTO_TEST_CASE(Post_EmptyOrInvalidUrl_IsNoOp)
 	for (const auto& url : urls)
 	{
 		asio::io_context io;
-		WebhookSink sink(io, [url] { return url; });
+		WebhookSink sink(io, [url] { return WebhookConfig{ .url = url }; });
 
 		BOOST_CHECK_NO_THROW(sink.Post(MakeTransition(true)));
 		BOOST_CHECK_MESSAGE(0u == io.run(), "no work should be spawned for URL '" << url << "'");
@@ -239,7 +239,7 @@ BOOST_AUTO_TEST_CASE(Post_Http_DeliversJsonPostWithHostAndContentType)
 	asio::io_context io;
 	LoopbackHttpServer server(io);
 
-	WebhookSink sink(io, [&server] { return server.Url("/hooks/alert?source=aqualink"); });
+	WebhookSink sink(io, [&server] { return WebhookConfig{ .url = server.Url("/hooks/alert?source=aqualink") }; });
 
 	sink.Post(MakeTransition(true, { { "salt_ppm", 2000.0 } }));
 
@@ -249,7 +249,7 @@ BOOST_AUTO_TEST_CASE(Post_Http_DeliversJsonPostWithHostAndContentType)
 	const auto& req = server.Received().front();
 	BOOST_CHECK(http::verb::post == req.method());
 	BOOST_CHECK_EQUAL(std::string{ req.target() }, "/hooks/alert?source=aqualink");   // path + query preserved
-	BOOST_CHECK_EQUAL(std::string{ req[http::field::host] }, "127.0.0.1");
+	BOOST_CHECK_EQUAL(std::string{ req[http::field::host] }, std::format("127.0.0.1:{}", server.Port()));
 	BOOST_CHECK_EQUAL(std::string{ req[http::field::content_type] }, "application/json");
 	BOOST_CHECK_EQUAL(std::string{ req[http::field::user_agent] }, "aqualink-automate");
 
@@ -269,7 +269,7 @@ BOOST_AUTO_TEST_CASE(Post_Http_PercentEscapesAreSentAsWritten)
 	asio::io_context io;
 	LoopbackHttpServer server(io);
 
-	WebhookSink sink(io, [&server] { return server.Url("/pool%20alerts?title=Salt%20%26%20pH"); });
+	WebhookSink sink(io, [&server] { return WebhookConfig{ .url = server.Url("/pool%20alerts?title=Salt%20%26%20pH") }; });
 	sink.Post(MakeTransition(true));
 
 	BOOST_REQUIRE(PumpUntil(io, [&server] { return !server.Received().empty(); }));
@@ -282,7 +282,7 @@ BOOST_AUTO_TEST_CASE(Post_Http_EmptyPath_DefaultsToRoot)
 	LoopbackHttpServer server(io);
 
 	// No path component at all -> the request target must be "/".
-	WebhookSink sink(io, [&server] { return server.Url(""); });
+	WebhookSink sink(io, [&server] { return WebhookConfig{ .url = server.Url("") }; });
 	sink.Post(MakeTransition(false));
 
 	BOOST_REQUIRE(PumpUntil(io, [&server] { return !server.Received().empty(); }));
@@ -297,7 +297,7 @@ BOOST_AUTO_TEST_CASE(Post_Http_Non2xxResponse_IsAcceptedWithoutRetry)
 	asio::io_context io;
 	LoopbackHttpServer server(io, http::status::internal_server_error);
 
-	WebhookSink sink(io, [&server] { return server.Url("/hook"); });
+	WebhookSink sink(io, [&server] { return WebhookConfig{ .url = server.Url("/hook") }; });
 	sink.Post(MakeTransition(true));
 
 	BOOST_REQUIRE(PumpUntil(io, [&server] { return !server.Received().empty(); }));
@@ -313,7 +313,7 @@ BOOST_AUTO_TEST_CASE(Post_Http_DroppedFirstConnection_RetriesOnceAndSucceeds)
 	asio::io_context io;
 	LoopbackHttpServer server(io, http::status::ok, /*drop_first_connection=*/true);
 
-	WebhookSink sink(io, [&server] { return server.Url("/hook"); });
+	WebhookSink sink(io, [&server] { return WebhookConfig{ .url = server.Url("/hook") }; });
 	sink.Post(MakeTransition(true));
 
 	// First attempt: connection dropped before any response (read fails).
@@ -330,7 +330,7 @@ BOOST_AUTO_TEST_CASE(Post_Http_UrlIsReadFreshOnEveryPost)
 	LoopbackHttpServer second(io);
 
 	std::string current = first.Url("/a");
-	WebhookSink sink(io, [&current] { return current; });
+	WebhookSink sink(io, [&current] { return WebhookConfig{ .url = current }; });
 
 	sink.Post(MakeTransition(true));
 	BOOST_REQUIRE(PumpUntil(io, [&first] { return !first.Received().empty(); }));
@@ -356,7 +356,7 @@ BOOST_AUTO_TEST_CASE(Post_Http_ConnectionRefused_RetriesThenDropsWithoutWedging)
 		dead_port = probe.local_endpoint().port();
 	}
 
-	WebhookSink sink(io, [dead_port] { return std::format("http://127.0.0.1:{}/hook", dead_port); });
+	WebhookSink sink(io, [dead_port] { return WebhookConfig{ .url = std::format("http://127.0.0.1:{}/hook", dead_port) }; });
 	BOOST_CHECK_NO_THROW(sink.Post(MakeTransition(true)));
 
 	// Both attempts are refused immediately on loopback; the detached coroutine
@@ -376,7 +376,7 @@ BOOST_AUTO_TEST_CASE(Post_Https_HandshakeFailure_RetriesThenDrops)
 	asio::io_context io;
 	LoopbackHttpServer server(io);   // plain TCP: cannot complete a TLS handshake
 
-	WebhookSink sink(io, [&server] { return server.HttpsUrl("/secure"); });
+	WebhookSink sink(io, [&server] { return WebhookConfig{ .url = server.HttpsUrl("/secure") }; });
 	BOOST_CHECK_NO_THROW(sink.Post(MakeTransition(true)));
 
 	// Two TCP connections (initial + retry) are made, but no HTTP request ever
@@ -385,6 +385,119 @@ BOOST_AUTO_TEST_CASE(Post_Https_HandshakeFailure_RetriesThenDrops)
 	io.poll();
 	BOOST_CHECK_EQUAL(server.Connections(), 2u);
 	BOOST_CHECK(server.Received().empty());
+}
+
+//-----------------------------------------------------------------------------
+// ntfy format, authorization, reminders, test notification and delivery status
+//-----------------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(Post_Ntfy_SendsTextWithTitlePriorityAndTags)
+{
+	asio::io_context io;
+	LoopbackHttpServer server(io);
+	WebhookSink sink(io, [&server] { return WebhookConfig{ .url = server.Url("/pool"), .format = WebhookFormat::Ntfy, .authorization = "Bearer tk_secret" }; });
+
+	sink.Post(MakeTransition(true));
+	BOOST_REQUIRE(PumpUntil(io, [&server] { return server.Received().size() == 1; }));
+	const auto raised = server.Received().front();
+	BOOST_CHECK_EQUAL(std::string{ raised.target() }, "/pool");
+	BOOST_CHECK_EQUAL(raised.body(), "Salt level 2000 ppm is below 2600 ppm");
+	BOOST_CHECK_EQUAL(std::string{ raised["Title"] }, "Salt Low");
+	BOOST_CHECK_EQUAL(std::string{ raised["Priority"] }, "high");
+	BOOST_CHECK_EQUAL(std::string{ raised["Tags"] }, "warning");
+	BOOST_CHECK_EQUAL(std::string{ raised[http::field::authorization] }, "Bearer tk_secret");
+
+	auto reminder = MakeTransition(true);
+	reminder.reminder = true;
+	sink.Post(reminder);
+	BOOST_REQUIRE(PumpUntil(io, [&server] { return server.Received().size() == 2; }));
+	BOOST_CHECK_EQUAL(std::string{ server.Received().back()["Title"] }, "Salt Low (still active)");
+
+	sink.Post(MakeTransition(false));
+	BOOST_REQUIRE(PumpUntil(io, [&server] { return server.Received().size() == 3; }));
+	BOOST_CHECK_EQUAL(std::string{ server.Received().back()["Title"] }, "Salt Low cleared");
+	BOOST_CHECK_EQUAL(std::string{ server.Received().back()["Priority"] }, "default");
+}
+
+BOOST_AUTO_TEST_CASE(Post_Json_WithoutAuthorization_SendsNoAuthorizationHeader)
+{
+	asio::io_context io;
+	LoopbackHttpServer server(io);
+	WebhookSink sink(io, [&server] { return WebhookConfig{ .url = server.Url("/hook") }; });
+
+	sink.Post(MakeTransition(true));
+	BOOST_REQUIRE(PumpUntil(io, [&server] { return !server.Received().empty(); }));
+	BOOST_CHECK_EQUAL(server.Received().front().count(http::field::authorization), 0u);
+	BOOST_CHECK(!nlohmann::json::parse(server.Received().front().body()).contains("reminder"));
+}
+
+BOOST_AUTO_TEST_CASE(BuildPayload_Reminder_IsMarked)
+{
+	auto reminder = MakeTransition(true);
+	reminder.reminder = true;
+	BOOST_CHECK_EQUAL(nlohmann::json::parse(WebhookSink::BuildPayload(reminder)).at("reminder").get<bool>(), true);
+}
+
+BOOST_AUTO_TEST_CASE(PostTest_ReportsTheDeliveryResult)
+{
+	asio::io_context io;
+	LoopbackHttpServer accepting(io);
+	LoopbackHttpServer refusing(io, http::status::forbidden);
+	std::string url;
+	WebhookSink sink(io, [&url] { return WebhookConfig{ .url = url }; });
+
+	// No URL: nothing to test.
+	BOOST_CHECK(!sink.PostTest());
+	BOOST_CHECK(!sink.IsPending());
+	BOOST_CHECK(!sink.LastDelivery().has_value());
+
+	url = accepting.Url("/hook");
+	BOOST_CHECK(sink.PostTest());
+	BOOST_CHECK(sink.IsPending());
+	BOOST_REQUIRE(PumpUntil(io, [&sink] { return !sink.IsPending(); }));
+	BOOST_REQUIRE(sink.LastDelivery().has_value());
+	BOOST_CHECK(sink.LastDelivery()->ok);
+	BOOST_CHECK_EQUAL(sink.LastDelivery()->http_status, 200u);
+
+	url = refusing.Url("/hook");
+	BOOST_CHECK(sink.PostTest());
+	BOOST_REQUIRE(PumpUntil(io, [&sink] { return !sink.IsPending(); }));
+	BOOST_CHECK(!sink.LastDelivery()->ok);
+	BOOST_CHECK_EQUAL(sink.LastDelivery()->http_status, 403u);
+	BOOST_CHECK(sink.LastDelivery()->error.empty());
+}
+
+BOOST_AUTO_TEST_CASE(PostTest_UnreachableServer_ReportsTheError)
+{
+	asio::io_context io;
+	std::uint16_t dead_port = 0;
+	{
+		tcp::acceptor probe(io, tcp::endpoint(asio::ip::make_address("127.0.0.1"), 0));
+		dead_port = probe.local_endpoint().port();
+	}
+
+	WebhookSink sink(io, [dead_port] { return WebhookConfig{ .url = std::format("http://127.0.0.1:{}/hook", dead_port) }; });
+	BOOST_CHECK(sink.PostTest());
+	BOOST_REQUIRE(PumpUntil(io, [&sink] { return !sink.IsPending(); }));
+	BOOST_REQUIRE(sink.LastDelivery().has_value());
+	BOOST_CHECK(!sink.LastDelivery()->ok);
+	BOOST_CHECK_EQUAL(sink.LastDelivery()->http_status, 0u);
+	BOOST_CHECK(!sink.LastDelivery()->error.empty());
+}
+
+BOOST_AUTO_TEST_CASE(WebhookConfig_Validation)
+{
+	BOOST_CHECK(IsValidWebhookAuthorization(""));
+	BOOST_CHECK(IsValidWebhookAuthorization("Bearer tk_AgQdq7mVBoFD37zQVN29RhuMzNIz2"));
+	BOOST_CHECK(!IsValidWebhookAuthorization("Bearer x\r\nX-Injected: 1"));
+
+	BOOST_CHECK(IsSameWebhookServer("https://ntfy.sh/a", "https://ntfy.sh:443/b?x=1"));
+	BOOST_CHECK(!IsSameWebhookServer("https://ntfy.sh/a", "http://ntfy.sh/a"));
+	BOOST_CHECK(!IsSameWebhookServer("https://ntfy.sh/a", "https://ntfy.example/a"));
+	BOOST_CHECK(!IsSameWebhookServer("", "https://ntfy.sh/a"));
+
+	BOOST_CHECK(WebhookFormat::Ntfy == WebhookFormatFromName("ntfy"));
+	BOOST_CHECK(!WebhookFormatFromName("NTFY").has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

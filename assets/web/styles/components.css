@@ -3382,3 +3382,9 @@ main input[type="range"] { accent-color: var(--accent); }
     .circ-seg { flex-basis: 100%; }
     .circ-seg-btn { flex: 1; }
 }
+
+/* Settings: alert webhook test */
+.settings-webhook-actions .settings-reset-btn { border: 1px solid var(--border); }
+.settings-webhook-actions { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px; }
+.settings-webhook-actions .settings-hint.is-ok { color: var(--good); }
+.settings-webhook-actions .settings-hint.is-bad { color: var(--bad); }

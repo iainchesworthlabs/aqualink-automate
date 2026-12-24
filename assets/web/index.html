@@ -2814,6 +2814,30 @@
                                 <input id="pref-webhook" type="text" x-model="prefs.webhook_url" class="settings-input" placeholder="https://example.com/hook">
                                 <span class="settings-hint" x-text="$t('settings.webhook_hint')"></span>
                             </div>
+                            <div class="settings-field">
+                                <label for="pref-webhook-format" x-text="$t('settings.webhook_format')"></label>
+                                <select id="pref-webhook-format" class="settings-input" x-model="prefs.webhook_format">
+                                    <option value="json" x-text="$t('settings.webhook_format_json')"></option>
+                                    <option value="ntfy" x-text="$t('settings.webhook_format_ntfy')"></option>
+                                </select>
+                                <span class="settings-hint" x-text="$t('settings.webhook_format_hint')"></span>
+                            </div>
+                            <div class="settings-field">
+                                <label for="pref-webhook-repeat"><span x-text="$t('settings.webhook_repeat')"></span> <span class="settings-unit" x-text="$t('settings.hours_unit')"></span></label>
+                                <input id="pref-webhook-repeat" type="number" min="0" max="720" x-model.number="prefs.webhook_repeat_hours" class="settings-input">
+                                <span class="settings-hint" x-text="$t('settings.webhook_repeat_hint')"></span>
+                            </div>
+                            <div class="settings-field settings-field-full">
+                                <label for="pref-webhook-auth"><span x-text="$t('settings.webhook_authorization')"></span> <span class="settings-unit" x-text="$t('settings.optional')"></span></label>
+                                <input id="pref-webhook-auth" type="password" autocomplete="off" x-model="webhookAuthorization" class="settings-input"
+                                       :placeholder="webhookAuthorizationSet ? $t('settings.webhook_authorization_set') : ''">
+                                <span class="settings-hint" x-text="$t('settings.webhook_authorization_hint')"></span>
+                            </div>
+                            <div class="settings-field settings-field-full settings-webhook-actions">
+                                <button type="button" class="settings-reset-btn" :disabled="webhookTest.busy || !prefs.webhook_url" @click="testWebhook()" x-text="$t('settings.webhook_test')"></button>
+                                <button type="button" class="settings-reset-btn" x-show="webhookAuthorizationSet" x-cloak @click="clearWebhookAuthorization()" x-text="$t('settings.webhook_authorization_clear')"></button>
+                                <span class="settings-hint" role="status" x-show="webhookTest.text" x-cloak :class="{ 'is-ok': webhookTest.ok, 'is-bad': !webhookTest.ok && !webhookTest.busy }" x-text="webhookTest.text"></span>
+                            </div>
                         </div>
                         <p class="trends-error" x-show="prefsError" x-cloak x-text="prefsError"></p>
                     </div>

@@ -11,6 +11,7 @@ target_sources(
 	libaqualink-automate
 	PRIVATE
 	alerting/alert_monitor.cpp
+	alerting/webhook_config.cpp
 	alerting/webhook_sink.cpp
 	application/application_defaults.cpp
 	auth/api_key_store.cpp
@@ -79,6 +80,7 @@ target_sources(
 	formatters/url_segments_encoded_view_formatter.cpp 
 	http/capture_directory.cpp
 	http/webroute_alerts.cpp
+	http/webroute_alerts_webhook.cpp
 	http/webroute_apikey.cpp
 	http/webroute_apikeys.cpp
 	http/webroute_auth_check.cpp

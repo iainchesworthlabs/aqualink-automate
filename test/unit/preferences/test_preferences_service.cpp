@@ -21,7 +21,7 @@ BOOST_AUTO_TEST_CASE(Seed_SetsRuntimeFields)
 	Options::Preferences::PreferencesSettings settings;   // no file
 	Preferences::PreferencesService service(*this, settings);
 
-	service.Seed(3000, 30, "https://hook.example/x", 45);
+	service.Seed({ .salt_low_ppm = 3000, .webhook_url = "https://hook.example/x", .comms_timeout_seconds = 30 }, 45);
 
 	auto json = service.ToJson();
 	BOOST_CHECK_EQUAL(json["alert"]["salt_low_ppm"], 3000);
@@ -143,7 +143,7 @@ BOOST_AUTO_TEST_CASE(ApplyJson_RejectionLeavesHubUnchanged)
 {
 	Options::Preferences::PreferencesSettings settings;
 	Preferences::PreferencesService service(*this, settings);
-	service.Seed(2600, 60, "", 90);
+	service.Seed({ .salt_low_ppm = 2600, .webhook_url = "", .comms_timeout_seconds = 60 }, 90);
 
 	std::string error;
 	// salt is valid but comms is invalid -> the whole apply must be rejected.

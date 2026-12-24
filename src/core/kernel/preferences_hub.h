@@ -6,6 +6,7 @@
 #include <boost/signals2.hpp>
 #include <nlohmann/json.hpp>
 
+#include "alerting/webhook_config.h"
 #include "interfaces/ihub.h"
 #include "kernel/temperature.h"
 
@@ -42,6 +43,11 @@ namespace AqualinkAutomate::Kernel
 		std::uint32_t AlertSaltLowPpm{ 2600 };
 		std::uint32_t AlertCommsTimeoutSeconds{ 60 };
 		std::string AlertWebhookUrl;
+		Alerting::WebhookFormat AlertWebhookFormat{ Alerting::WebhookFormat::Json };
+		// Secret. PreferencesService writes it to the preferences file, but the API only
+		// says whether it is set.
+		std::string AlertWebhookAuthorization;
+		std::uint32_t AlertWebhookRepeatHours{ Alerting::WEBHOOK_REPEAT_HOURS_DEFAULT };
 		std::uint32_t HistoryRetentionDays{ 90 };
 
 		// When true, the backend appends the protocol-native id to a device's display_label,

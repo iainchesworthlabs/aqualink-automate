@@ -121,6 +121,7 @@
 // Core — history (time-series persistence)
 #include "history/history_service.h"
 #include "http/webroute_alerts.h"
+#include "http/webroute_alerts_webhook.h"
 #include "http/webroute_history.h"
 
 // Core — preferences (user/admin settings)
@@ -689,7 +690,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			if (auto r = settings.Get<Options::History::HistorySettings>(); r) { seed_history = r.value().get(); }
 
 			preferences_service = std::make_shared<Preferences::PreferencesService>(hub_locator, prefs_settings);
-			preferences_service->Seed(seed_alerting.salt_low_ppm, seed_alerting.comms_timeout_seconds, seed_alerting.webhook_url, seed_history.retention_days);
+			preferences_service->Seed(seed_alerting, seed_history.retention_days);
 			preferences_service->Start();
 
 			LogInfo(Channel::Main, prefs_settings.preferences_file.empty()
@@ -718,6 +719,26 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				LogInfo(Channel::Main, std::format("Equipment cache file: {}", eq_settings.equipment_cache_file));
 			}
 		}
+
+		// Block-scope alias: bare `Alerting` is otherwise ambiguous between the
+		// AqualinkAutomate::Alerting subsystem and AqualinkAutomate::Options::Alerting
+		// (both visible via `using namespace AqualinkAutomate`). This local
+		// declaration takes lookup precedence over the using-directive names.
+		namespace Alerting = AqualinkAutomate::Alerting;
+
+		// Webhook sink, constructed before the routes so that WebRoute_AlertsWebhook can
+		// hold it. It reads its configuration LIVE from preferences (seeded from the
+		// --alert-webhook-* options), so it can be changed at runtime; an empty URL is a
+		// no-op.
+		auto webhook_sink = std::make_shared<Alerting::WebhookSink>(io_context,
+			[preferences_hub]() -> Alerting::WebhookConfig
+			{
+				if (!preferences_hub)
+				{
+					return {};
+				}
+				return { .url = preferences_hub->AlertWebhookUrl, .format = preferences_hub->AlertWebhookFormat, .authorization = preferences_hub->AlertWebhookAuthorization };
+			});
 
 		//---------------------------------------------------------------------
 		// HISTORY SERVICE (SQLite time-series persistence)
@@ -1089,6 +1110,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_HealthDetailed>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_History>(history_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Alerts>(hub_locator, history_service));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AlertsWebhook>(webhook_sink));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Metrics>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Preferences>(preferences_service, user_preferences_store));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Schedule>(scheduler_service, data_hub));
@@ -1182,23 +1204,11 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		//---------------------------------------------------------------------
 
 		// ----- Alert monitor (fault detection + alerting) --------------------
-		// Block-scope alias: bare `Alerting` is otherwise ambiguous between the
-		// AqualinkAutomate::Alerting subsystem and AqualinkAutomate::Options::Alerting
-		// (both visible via `using namespace AqualinkAutomate`). This local
-		// declaration takes lookup precedence over the using-directive names.
-		namespace Alerting = AqualinkAutomate::Alerting;
-
 		Options::Alerting::AlertingSettings alerting_settings;
 		if (auto alerting_settings_result = settings.Get<Options::Alerting::AlertingSettings>(); alerting_settings_result)
 		{
 			alerting_settings = alerting_settings_result.value().get();
 		}
-
-		// Webhook sink — declared before the monitor so it outlives it. It reads
-		// the URL LIVE from preferences (seeded from --alert-webhook-url), so the
-		// webhook can be enabled/changed at runtime; an empty URL is a no-op.
-		auto webhook_sink = std::make_unique<Alerting::WebhookSink>(io_context,
-			[preferences_hub]() -> std::string { return preferences_hub ? preferences_hub->AlertWebhookUrl : std::string{}; });
 
 		Alerting::AlertMonitor alert_monitor(io_context, hub_locator, alerting_settings);
 
@@ -1217,11 +1227,14 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			});
 		}
 
-		// Webhook sink (always added; a no-op while the preference URL is empty).
-		alert_monitor.AddSink([&webhook_sink](const Alerting::AlertTransition& transition)
+		// Webhook sink (always added; a no-op while the preference URL is empty). It is
+		// the only sink that gets reminders: the others already show the alert as active.
+		const auto post_to_webhook = [webhook_sink](const Alerting::AlertTransition& transition)
 		{
 			webhook_sink->Post(transition);
-		});
+		};
+		alert_monitor.AddSink(post_to_webhook);
+		alert_monitor.AddReminderSink(post_to_webhook);
 
 		// MQTT / Home Assistant sink: publish the consolidated alert state
 		// (retained) that the HA problem binary_sensors read.  Only when MQTT is

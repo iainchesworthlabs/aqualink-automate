@@ -58,6 +58,11 @@ namespace AqualinkAutomate::Alerting
 		// Register a sink invoked once per condition transition.
 		void AddSink(Sink sink);
 
+		// Register a sink invoked while an alert stays raised, once every
+		// PreferencesHub::AlertWebhookRepeatHours (0 = never).  It gets the raised
+		// transition again with `reminder` set.
+		void AddReminderSink(Sink sink);
+
 		// Subscribe to hub signals and start the comms-timeout timer.
 		void Start();
 
@@ -76,6 +81,7 @@ namespace AqualinkAutomate::Alerting
 		void EvaluateSerialCommsLoss();
 		void EvaluateTemperatureStale();
 		void EvaluateDeviceLostComms();
+		void EvaluateReminders();
 
 		// Inject a deterministic clock (unix seconds).  Must be called before
 		// Start() in tests that assert timing-dependent behaviour.
@@ -98,6 +104,12 @@ namespace AqualinkAutomate::Alerting
 		static constexpr std::int64_t BUS_QUIET_SECONDS{ 30 };
 
 	private:
+		struct RaisedAlert
+		{
+			AlertTransition transition;
+			std::int64_t last_sent{ 0 };
+		};
+
 		struct SilentDevice
 		{
 			std::string kind;              // CommsDeviceKindKey()
@@ -125,7 +137,11 @@ namespace AqualinkAutomate::Alerting
 		// condition key -> raised?  Transparent comparator allows string_view lookup.
 		std::map<std::string, bool, std::less<>> m_Latched;
 
+		// The alerts that are raised now, for the reminders.
+		std::map<std::string, RaisedAlert, std::less<>> m_RaisedAlerts;
+
 		std::vector<Sink> m_Sinks;
+		std::vector<Sink> m_ReminderSinks;
 		ClockFn m_Clock;
 
 		boost::asio::steady_timer m_CommsTimer;

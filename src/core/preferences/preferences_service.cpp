@@ -1,11 +1,12 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <optional>
+#include <system_error>
 
-#include <boost/url/parse.hpp>
-#include <boost/url/url_view.hpp>
 #include <magic_enum/magic_enum.hpp>
 
+#include "alerting/webhook_config.h"
 #include "kernel/hub_locator.h"
 #include "kernel/preferences_hub.h"
 #include "logging/logging.h"
@@ -17,13 +18,15 @@ namespace AqualinkAutomate::Preferences
 {
 	namespace
 	{
-		bool IsValidWebhookUrl(const std::string& url)
+		// The alert fields of PreferencesHub, held together so that they validate and
+		// commit as one.
+		struct AlertPreferences
 		{
-			auto parsed = boost::urls::parse_uri(url);
-			if (!parsed) { return false; }
-			const auto scheme = parsed->scheme();
-			return (scheme == "http" || scheme == "https") && parsed->has_authority();
-		}
+			std::uint32_t salt_low_ppm;
+			std::uint32_t comms_timeout_seconds;
+			Alerting::WebhookConfig webhook;
+			std::uint32_t webhook_repeat_hours;
+		};
 
 		// Each ValidateXxx helper mirrors one field block of ApplyJson: it either
 		// leaves the out-param untouched (field absent) or, after validating, writes
@@ -53,7 +56,7 @@ namespace AqualinkAutomate::Preferences
 			return true;
 		}
 
-		bool ValidateAlert(const nlohmann::json& json, std::uint32_t& salt, std::uint32_t& comms, std::string& webhook, std::string& error, std::string& error_code)
+		bool ValidateAlert(const nlohmann::json& json, bool from_file, AlertPreferences& alert, std::string& error, std::string& error_code)
 		{
 			if (!(json.contains("alert") && json["alert"].is_object()))
 			{
@@ -68,7 +71,7 @@ namespace AqualinkAutomate::Preferences
 					error_code = "invalid_salt_low_ppm";
 					return false;
 				}
-				salt = a["salt_low_ppm"].get<std::uint32_t>();
+				alert.salt_low_ppm = a["salt_low_ppm"].get<std::uint32_t>();
 			}
 			if (a.contains("comms_timeout_seconds"))
 			{
@@ -78,7 +81,7 @@ namespace AqualinkAutomate::Preferences
 					error_code = "invalid_comms_timeout";
 					return false;
 				}
-				comms = a["comms_timeout_seconds"].get<std::uint32_t>();
+				alert.comms_timeout_seconds = a["comms_timeout_seconds"].get<std::uint32_t>();
 			}
 			if (a.contains("webhook_url"))
 			{
@@ -89,13 +92,51 @@ namespace AqualinkAutomate::Preferences
 					return false;
 				}
 				const auto url = a["webhook_url"].get<std::string>();
-				if (!url.empty() && !IsValidWebhookUrl(url))
+				if (!url.empty() && !Alerting::IsValidWebhookUrl(url))
 				{
 					error = "alert.webhook_url must be empty or an absolute http/https URL";
 					error_code = "invalid_webhook_url";
 					return false;
 				}
-				webhook = url;
+
+				// The stored authorization belongs to the server it was entered for. Do not
+				// send it to a different one because only the URL was changed.
+				if (!from_file && !Alerting::IsSameWebhookServer(alert.webhook.url, url))
+				{
+					alert.webhook.authorization.clear();
+				}
+				alert.webhook.url = url;
+			}
+			if (a.contains("webhook_format"))
+			{
+				const auto format = a["webhook_format"].is_string() ? Alerting::WebhookFormatFromName(a["webhook_format"].get_ref<const std::string&>()) : std::nullopt;
+				if (!format.has_value())
+				{
+					error = "alert.webhook_format must be 'json' or 'ntfy'";
+					error_code = "invalid_webhook_format";
+					return false;
+				}
+				alert.webhook.format = format.value();
+			}
+			if (a.contains("webhook_authorization"))
+			{
+				if (!a["webhook_authorization"].is_string() || !Alerting::IsValidWebhookAuthorization(a["webhook_authorization"].get_ref<const std::string&>()))
+				{
+					error = "alert.webhook_authorization must be a string of printable ASCII characters";
+					error_code = "invalid_webhook_authorization";
+					return false;
+				}
+				alert.webhook.authorization = a["webhook_authorization"].get<std::string>();
+			}
+			if (a.contains("webhook_repeat_hours"))
+			{
+				if (!a["webhook_repeat_hours"].is_number_integer() || a["webhook_repeat_hours"].get<std::int64_t>() < 0 || a["webhook_repeat_hours"].get<std::int64_t>() > Alerting::WEBHOOK_REPEAT_HOURS_MAX)
+				{
+					error = std::format("alert.webhook_repeat_hours must be 0..{}", Alerting::WEBHOOK_REPEAT_HOURS_MAX);
+					error_code = "invalid_webhook_repeat_hours";
+					return false;
+				}
+				alert.webhook_repeat_hours = a["webhook_repeat_hours"].get<std::uint32_t>();
 			}
 			return true;
 		}
@@ -251,12 +292,15 @@ namespace AqualinkAutomate::Preferences
 	{
 	}
 
-	void PreferencesService::Seed(std::uint32_t salt_low_ppm, std::uint32_t comms_timeout_seconds, const std::string& webhook_url, std::uint32_t retention_days) const
+	void PreferencesService::Seed(const Options::Alerting::AlertingSettings& alerting, std::uint32_t retention_days) const
 	{
 		if (!m_Hub) { return; }
-		m_Hub->AlertSaltLowPpm = salt_low_ppm;
-		m_Hub->AlertCommsTimeoutSeconds = comms_timeout_seconds;
-		m_Hub->AlertWebhookUrl = webhook_url;
+		m_Hub->AlertSaltLowPpm = alerting.salt_low_ppm;
+		m_Hub->AlertCommsTimeoutSeconds = alerting.comms_timeout_seconds;
+		m_Hub->AlertWebhookUrl = alerting.webhook_url;
+		m_Hub->AlertWebhookFormat = alerting.webhook_format;
+		m_Hub->AlertWebhookAuthorization = alerting.webhook_authorization;
+		m_Hub->AlertWebhookRepeatHours = alerting.webhook_repeat_hours;
 		m_Hub->HistoryRetentionDays = retention_days;
 	}
 
@@ -279,6 +323,9 @@ namespace AqualinkAutomate::Preferences
 			{ "salt_low_ppm", m_Hub->AlertSaltLowPpm },
 			{ "comms_timeout_seconds", m_Hub->AlertCommsTimeoutSeconds },
 			{ "webhook_url", m_Hub->AlertWebhookUrl },
+			{ "webhook_format", std::string{ Alerting::WebhookFormatName(m_Hub->AlertWebhookFormat) } },
+			{ "webhook_authorization_set", !m_Hub->AlertWebhookAuthorization.empty() },
+			{ "webhook_repeat_hours", m_Hub->AlertWebhookRepeatHours },
 		};
 		json["history"] = { { "retention_days", m_Hub->HistoryRetentionDays } };
 		json["label_overrides"] = m_Hub->LabelOverrides;
@@ -289,6 +336,17 @@ namespace AqualinkAutomate::Preferences
 		return json;
 	}
 
+	nlohmann::json PreferencesService::ToStoredJson() const
+	{
+		nlohmann::json json = ToJson();
+		if (m_Hub)
+		{
+			json["alert"].erase("webhook_authorization_set");
+			json["alert"]["webhook_authorization"] = m_Hub->AlertWebhookAuthorization;
+		}
+		return json;
+	}
+
 	bool PreferencesService::ApplyJson(const nlohmann::json& json, std::string& error)
 	{
 		std::string ignored_code;
@@ -296,6 +354,11 @@ namespace AqualinkAutomate::Preferences
 	}
 
 	bool PreferencesService::ApplyJson(const nlohmann::json& json, std::string& error, std::string& error_code)
+	{
+		return Apply(json, /*from_file=*/false, error, error_code);
+	}
+
+	bool PreferencesService::Apply(const nlohmann::json& json, bool from_file, std::string& error, std::string& error_code)
 	{
 		if (!m_Hub)
 		{
@@ -312,9 +375,12 @@ namespace AqualinkAutomate::Preferences
 
 		// Validate into locals first so a single bad field never half-applies.
 		auto units = m_Hub->Temperature_DisplayUnits;
-		auto salt = m_Hub->AlertSaltLowPpm;
-		auto comms = m_Hub->AlertCommsTimeoutSeconds;
-		auto webhook = m_Hub->AlertWebhookUrl;
+		AlertPreferences alert{
+			.salt_low_ppm = m_Hub->AlertSaltLowPpm,
+			.comms_timeout_seconds = m_Hub->AlertCommsTimeoutSeconds,
+			.webhook = { .url = m_Hub->AlertWebhookUrl, .format = m_Hub->AlertWebhookFormat, .authorization = m_Hub->AlertWebhookAuthorization },
+			.webhook_repeat_hours = m_Hub->AlertWebhookRepeatHours
+		};
 		auto retention = m_Hub->HistoryRetentionDays;
 		auto label_overrides = m_Hub->LabelOverrides;
 		auto aux_presence_overrides = m_Hub->AuxPresenceOverrides;
@@ -323,7 +389,7 @@ namespace AqualinkAutomate::Preferences
 		auto spa_switch_buttons = m_Hub->SpaSwitchButtons;
 
 		if (!ValidateTemperatureUnits(json, units, error, error_code)) { return false; }
-		if (!ValidateAlert(json, salt, comms, webhook, error, error_code)) { return false; }
+		if (!ValidateAlert(json, from_file, alert, error, error_code)) { return false; }
 		if (!ValidateHistory(json, retention, error, error_code)) { return false; }
 		if (!ValidateLabelOverrides(json, label_overrides, error, error_code)) { return false; }
 		if (!ValidateAuxPresenceOverrides(json, aux_presence_overrides, error, error_code)) { return false; }
@@ -334,9 +400,12 @@ namespace AqualinkAutomate::Preferences
 		// Commit + persist.
 		const bool units_changed = (m_Hub->Temperature_DisplayUnits != units);
 		m_Hub->Temperature_DisplayUnits = units;
-		m_Hub->AlertSaltLowPpm = salt;
-		m_Hub->AlertCommsTimeoutSeconds = comms;
-		m_Hub->AlertWebhookUrl = std::move(webhook);
+		m_Hub->AlertSaltLowPpm = alert.salt_low_ppm;
+		m_Hub->AlertCommsTimeoutSeconds = alert.comms_timeout_seconds;
+		m_Hub->AlertWebhookUrl = std::move(alert.webhook.url);
+		m_Hub->AlertWebhookFormat = alert.webhook.format;
+		m_Hub->AlertWebhookAuthorization = std::move(alert.webhook.authorization);
+		m_Hub->AlertWebhookRepeatHours = alert.webhook_repeat_hours;
 		m_Hub->HistoryRetentionDays = retention;
 		m_Hub->LabelOverrides = std::move(label_overrides);
 		m_Hub->AuxPresenceOverrides = std::move(aux_presence_overrides);
@@ -392,10 +461,11 @@ namespace AqualinkAutomate::Preferences
 			nlohmann::json json = nlohmann::json::parse(in, nullptr, /*allow_exceptions=*/true, /*ignore_comments=*/true);
 
 			std::string error;
+			std::string error_code;
 			// Reuse the validating apply, but it would re-save; loading is read-only,
 			// so suppress the write by temporarily clearing the path... simpler: apply
 			// then accept the harmless re-write of identical content.
-			if (!ApplyJson(json, error))
+			if (!Apply(json, /*from_file=*/true, error, error_code))
 			{
 				LogWarning(Channel::Main, [&error] { return std::format("Preferences file rejected ({}); using seeded/default values", error); });
 			}
@@ -421,7 +491,15 @@ namespace AqualinkAutomate::Preferences
 			const std::filesystem::path tmp = target.string() + ".tmp";
 			{
 				std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-				out << ToJson().dump(2);
+				out << ToStoredJson().dump(2);
+			}
+
+			// The file can hold the webhook authorization, so only the owner may read it.
+			std::error_code perm_ec;
+			std::filesystem::permissions(tmp, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, std::filesystem::perm_options::replace, perm_ec);
+			if (perm_ec)
+			{
+				LogWarning(Channel::Main, [&perm_ec] { return std::format("Could not restrict the permissions of the preferences file: {}", perm_ec.message()); });
 			}
 			std::filesystem::rename(tmp, target);
 		}

@@ -742,6 +742,68 @@ BOOST_AUTO_TEST_CASE(Start_SubscribesHubSignals_EvaluateOnFire)
 	monitor.Stop();
 }
 
+// While an alert stays raised, only the reminder sinks hear about it again.
+BOOST_AUTO_TEST_CASE(Reminder_RepeatsWhileRaised)
+{
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+	AlertMonitor monitor(io, *this, settings);
+
+	SinkRecorder rec;
+	SinkRecorder reminders;
+	monitor.AddSink(rec.AsSink());
+	monitor.AddReminderSink(reminders.AsSink());
+
+	std::int64_t now = 1'000'000;
+	monitor.SetClock([&now] { return now; });
+	Find<Kernel::PreferencesHub>()->AlertWebhookRepeatHours = 24;
+
+	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	monitor.EvaluateAll();
+	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 1u);
+
+	now += 24 * 3600 - 1;
+	monitor.EvaluateAll();
+	BOOST_CHECK(reminders.transitions.empty());
+
+	now += 1;
+	monitor.EvaluateAll();
+	monitor.EvaluateAll();
+	BOOST_REQUIRE_EQUAL(reminders.transitions.size(), 1u);
+	BOOST_CHECK(reminders.transitions.front().reminder);
+	BOOST_CHECK(reminders.transitions.front().raised);
+	BOOST_CHECK_EQUAL(reminders.transitions.front().ts, 1'000'000);   // when it was raised
+
+	now += 24 * 3600;
+	monitor.EvaluateAll();
+	BOOST_CHECK_EQUAL(reminders.transitions.size(), 2u);
+
+	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Normal;
+	monitor.EvaluateAll();
+	now += 48 * 3600;
+	monitor.EvaluateAll();
+	BOOST_CHECK_EQUAL(reminders.transitions.size(), 2u);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 2u);
+}
+
+BOOST_AUTO_TEST_CASE(Reminder_ZeroHoursDisables)
+{
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+	AlertMonitor monitor(io, *this, settings);
+	SinkRecorder reminders;
+	monitor.AddReminderSink(reminders.AsSink());
+
+	std::int64_t now = 1'000'000;
+	monitor.SetClock([&now] { return now; });
+	Find<Kernel::PreferencesHub>()->AlertWebhookRepeatHours = 0;
+	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	monitor.EvaluateAll();
+	now += 1000 * 3600;
+	monitor.EvaluateAll();
+	BOOST_CHECK(reminders.transitions.empty());
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 //=============================================================================

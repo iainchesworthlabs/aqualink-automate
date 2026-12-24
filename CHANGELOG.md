@@ -12,6 +12,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ### Added
 
+- **Alerts on a phone.** The alert webhook can send phone notifications through [ntfy](https://ntfy.sh/), can add an `Authorization` header, and repeats an alert every 24 hours while it stays active (`--alert-webhook-format`, `--alert-webhook-authorization`, `--alert-webhook-repeat-hours`, or the Settings page). **Save and send test** in Settings shows whether the server accepted a test notification. See [docs/configuration.md](docs/configuration.md#alerts-on-a-phone).
 - **An alert history.** With a history database (`--history-db`), each alert is stored with the time it was raised and cleared. The Trends page lists them, and the new `GET /api/alerts` returns the active and recorded alerts. An alert that is still raised after a restart continues its entry. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apialerts).
 - **An alert for a single device that stops replying.** The new `device_lost_comms` alert ("Device not responding") names a chlorinator, heater, chemistry controller, light, or Pentair pump or controller that used to reply on the RS-485 bus and has been silent for more than five minutes. It appears in the web UI, in the webhook and as a Home Assistant problem sensor. It does not raise for addresses that never replied, for equipment that loses power with the filter pump while that pump is off, or when the whole bus is quiet. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#alert-binary-sensors).
 

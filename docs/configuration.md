@@ -218,9 +218,27 @@ Fault detection and notifications. Lives in the `Alerting` settings area.
 | --- | --- | --- | --- | --- |
 | `--alert-salt-low-ppm` | | uint32 | `2600` | Salt PPM threshold for the salt-low alert. `0` disables the check. Valid range 0–6000. |
 | `--alert-webhook-url` | | string | none | Webhook URL POSTed on every alert transition. Must be an absolute `http://` or `https://` URL. A connection failure is retried once. An answer outside 2xx is logged as a warning and not retried. |
+| `--alert-webhook-format` | | string | `json` | `json` sends the alert as a JSON document. `ntfy` sends it as a phone notification to an [ntfy](https://ntfy.sh/) topic. |
+| `--alert-webhook-authorization` | | string | none | Value of the `Authorization` header sent to the webhook, for example `Bearer <token>`. A secret: set it in the config file, not on the command line. |
+| `--alert-webhook-repeat-hours` | | uint32 | `24` | Hours between webhook reminders while an alert stays active. `0` sends each alert once. Valid range 0–720. |
 | `--alert-comms-timeout-seconds` | | uint32 | `60` | Seconds without a decoded message before the serial-comms-loss alert raises. Must be greater than 0. |
 
-`--alert-salt-low-ppm` outside 0–6000, an `--alert-webhook-url` that is not an absolute http(s) URL, or `--alert-comms-timeout-seconds` of 0 each fail validation and stop startup.
+`--alert-salt-low-ppm` outside 0–6000, an `--alert-webhook-url` that is not an absolute http(s) URL, or `--alert-comms-timeout-seconds` of 0 each fail validation and stop startup. So do an unknown `--alert-webhook-format`, an `--alert-webhook-authorization` with characters outside printable ASCII, and an `--alert-webhook-repeat-hours` above 720.
+
+These options set the initial values. **Settings → System Preferences** can change them while the app runs, and the values in the preferences file then take precedence.
+
+### Alerts on a phone
+
+[ntfy](https://ntfy.sh/) delivers notifications to its Android and iOS apps. You can use the public server or run your own.
+
+1. Install the ntfy app and subscribe to a topic. On the public server anyone who knows the topic name can read it, so choose a name that is hard to guess.
+2. In **Settings → System Preferences**, set the webhook URL to the topic (for example `https://ntfy.sh/your-topic`) and the format to **ntfy**.
+3. If the topic needs a login, enter `Bearer <access token>` as the webhook authorization.
+4. Select **Save and send test**. The page shows whether the server accepted the notification.
+
+A raised alert has high priority and a cleared one has default priority. The text is in English. While an alert stays active it is sent again every `--alert-webhook-repeat-hours`; in the JSON format such a repeat has `"reminder": true`.
+
+If you change the webhook URL to a different server, the stored authorization is removed, so that it is not sent to a server it was not meant for.
 
 ## History options
 

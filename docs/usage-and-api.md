@@ -225,6 +225,8 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | Method | Path | Success | Other codes |
 |---|---|---|---|
 | GET | `/api/alerts` | `200` JSON | `405` if not `GET`. |
+| GET | `/api/alerts/webhook` | `200` JSON | Result of the latest webhook delivery: `pending` and `last_delivery` (`ts`, `ok`, `http_status`, `error`). Requires `system.admin`. |
+| POST | `/api/alerts/webhook` | `202` | Sends a test notification. `409` when no webhook URL is set. Requires `system.admin`. |
 | GET | `/api/history/series` | `200` JSON | `503` when history is disabled; `404` unknown key; `400` if `to` < `from`. |
 
 ### Schedules
