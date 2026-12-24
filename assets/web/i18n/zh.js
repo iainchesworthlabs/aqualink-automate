@@ -530,6 +530,7 @@
         'sched.active_group_note': '正在显示控制器当前启用的程序组（{group}）。控制器可存储第二个程序组；在控制器上切换程序组即可查看。',
         'sched.auto_switch_on': '自动切换已开启。控制器会按日期更换程序组。',
         'sched.auto_switch_off': '自动切换已关闭。',
+        'sched.unread_programs': '面板上还有应用无法读取的程序（{count}）。',
         'sched.conflict': '冲突',
         'sched.none_yet_title': '尚无计划',
         'sched.none_yet_text': '按每天的时间自动执行加热、过滤和照明。创建您的第一个计划即可开始。',

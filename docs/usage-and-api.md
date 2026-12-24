@@ -366,20 +366,23 @@ web UI shows this result in the schedule list as the last run.
 For a scene, the result is that of its worst action. If the app restarts, or if you edit the schedule, before the result is known, the status stays `accepted`.
 
 **Controller schedules.** `status` is `available`, `pending_capture` (no panel showed the
-programs yet), or `unsupported` (no connected panel can read them). An emulated AqualinkTouch
-reads the programs at startup and on request (`/refresh`). A OneTouch lists a program when its
-screen shows it. `revision` increases after each reading.
+programs yet), or `unsupported` (no connected panel can read them). An emulated AqualinkTouch or
+OneTouch reads the programs at startup and on request (`/refresh`). A OneTouch opens each
+equipment page in turn, so it can take a minute, and the app cannot use the OneTouch menu for
+other commands in that time. `revision` increases after each reading. A OneTouch gives only the
+first program of each equipment item. `unread_programs` is the number of the others.
 
 The controller has two program groups (A and B), and only one is active. `active_group` is the
 name of the active group, and each program has its `group`. The app can read only the programs
 of the active group. `auto_switch` tells you if the controller changes the active group by
-date. It is `null` until a panel shows its Program Group page.
+date. It is `null` until an AqualinkTouch shows its Program Group page.
 
 When you write a controller schedule, the app uses the Program menu of the panel. This
 takes time. A `200` tells you only that the change is in the queue, so use `GET` to see the
 result. An edit cannot move a program to different equipment. A OneTouch can edit or delete
 only the program that its screen shows. If the equipment has more than one program and the
-request is for a different one, the app stops the change and writes it to the log. If the
+request is for a different one, the app stops the change and writes it to the log. The app also
+refuses a change through a OneTouch if the panel lists more than one item with that name. If the
 controller cannot store the schedule, the server returns `400` with a list of `blockers`. For
 the protocol, see [iaq_schedule_protocol.md](iaq_schedule_protocol.md).
 

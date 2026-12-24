@@ -1,0 +1,276 @@
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <boost/test/unit_test.hpp>
+
+#include "jandy/devices/onetouch_device.h"
+#include "jandy/devices/jandy_device_id.h"
+#include "jandy/devices/jandy_device_types.h"
+#include "jandy/devices/capabilities/actuation_types.h"
+
+#include "scheduling/controller_schedule.h"
+
+#include "support/onetouch_panel_simulator.h"
+#include "support/onetouch_test_device.h"
+#include "support/unit_test_hublocatorinjector.h"
+
+using namespace AqualinkAutomate;
+using namespace AqualinkAutomate::Devices;
+
+//=============================================================================
+// The OneTouch Program menu, frame by frame: an emulated OneTouch against a simulated panel that
+// answers each key with the frames of a real one (see onetouch_panel_simulator.h).
+//=============================================================================
+
+namespace
+{
+	using Capabilities::ActuationResult;
+	using Panel = Test::OneTouchPanelSimulator;
+
+	Scheduling::ControllerSchedule Spec(const std::string& target, int on_hour, int on_minute, int off_hour, int off_minute, uint8_t days = 0x7f)
+	{
+		Scheduling::ControllerSchedule program;
+		program.target = target;
+		program.days_of_week = days;
+		program.on_hour = on_hour;
+		program.on_minute = on_minute;
+		program.off_hour = off_hour;
+		program.off_minute = off_minute;
+		return program;
+	}
+
+	struct ProgramMenuFixture : public Test::HubLocatorInjector
+	{
+		ProgramMenuFixture() :
+			device(std::make_shared<Test::SeamedOneTouchDevice>(std::make_shared<JandyDeviceType>(JandyDeviceId(0x00)), *this, /*is_emulated*/ true)),
+			store(this->Find<Scheduling::ControllerScheduleStore>())
+		{
+		}
+
+		// Show the panel's home page and bring the device to NormalOperation on it.
+		void Start(Panel& panel)
+		{
+			device->ForceScrapingFaultedForTest();
+			panel.ShowSystemPage();
+			panel.Poll(3);
+			BOOST_REQUIRE(device->IsInNormalOperationForTest());
+			panel.keys.clear();
+		}
+
+		// Poll until the keypad is free again.
+		void Finish(Panel& panel, std::size_t limit = 1500)
+		{
+			for (std::size_t i = 0; i < limit; ++i)
+			{
+				panel.Poll();
+				if (!device->KeypadBusyForTest()) { return; }
+			}
+			BOOST_FAIL("the keypad was still busy");
+		}
+
+		std::shared_ptr<Test::SeamedOneTouchDevice> device;
+		std::shared_ptr<Scheduling::ControllerScheduleStore> store;
+	};
+}
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_OneTouch_ProgramMenu, ProgramMenuFixture)
+
+BOOST_AUTO_TEST_CASE(Create_WritesTheRequestedProgram)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+
+	BOOST_REQUIRE(device->CreateControllerProgram(Spec("Pool Light", 18, 30, 22, 45, 0x1f)) == ActuationResult::Accepted);
+	Finish(panel);
+
+	const auto& programs = panel.equipment[9].programs;
+	BOOST_REQUIRE_EQUAL(programs.size(), 1u);
+	BOOST_CHECK((programs.front() == Panel::Program{ .on = (18 * 60) + 30, .off = (22 * 60) + 45, .days = "Weekdays" }));
+}
+
+BOOST_AUTO_TEST_CASE(Edit_ChangesOnlyTheRequestedProgram)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+
+	BOOST_REQUIRE(device->EditControllerProgram(Spec("Spillway", 11, 0, 15, 0), Spec("Spillway", 11, 0, 16, 30)) == ActuationResult::Accepted);
+	Finish(panel);
+
+	auto expected = Panel::RecordedPanel();
+	expected[11].programs.front().off = (16 * 60) + 30;
+	for (std::size_t i = 0; i < expected.size(); ++i)
+	{
+		BOOST_TEST_CONTEXT(expected[i].name) { BOOST_CHECK(panel.equipment[i].programs == expected[i].programs); }
+	}
+}
+
+BOOST_AUTO_TEST_CASE(Delete_RemovesOnlyTheRequestedProgram)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+
+	BOOST_REQUIRE(device->DeleteControllerProgram(Spec("Spillway", 11, 0, 15, 0)) == ActuationResult::Accepted);
+	Finish(panel);
+
+	BOOST_CHECK(panel.equipment[11].programs.empty());
+	BOOST_CHECK_EQUAL(panel.equipment[0].programs.size(), 1u);
+}
+
+// The last entry needs the longest scroll.
+BOOST_AUTO_TEST_CASE(Create_ReachesTheLastEntryOfTheList)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+
+	BOOST_REQUIRE(device->CreateControllerProgram(Spec("OneTouch 4", 9, 0, 10, 0)) == ActuationResult::Accepted);
+	Finish(panel);
+
+	BOOST_REQUIRE_EQUAL(panel.equipment[14].programs.size(), 1u);
+	BOOST_CHECK((panel.equipment[14].programs.front() == Panel::Program{ .on = 9 * 60, .off = 10 * 60, .days = "All Days" }));
+}
+
+// "Spa" is also how "Spa Heat" and "Spa Jets" start.
+BOOST_AUTO_TEST_CASE(Create_MatchesTheWholeName)
+{
+	auto equipment = Panel::RecordedPanel();
+	std::swap(equipment[1], equipment[3]);   // Spa Heat before Spa
+	Panel panel(std::move(equipment));
+	Start(panel);
+
+	BOOST_REQUIRE(device->CreateControllerProgram(Spec("Spa", 9, 0, 10, 0)) == ActuationResult::Accepted);
+	Finish(panel);
+
+	BOOST_CHECK_EQUAL(panel.equipment[3].programs.size(), 1u);
+	BOOST_CHECK(panel.equipment[1].programs.empty());
+}
+
+// The recorded panel lists three "Swim Jet" entries: the name does not say which one is meant.
+BOOST_AUTO_TEST_CASE(Create_DuplicateName_ChangesNothing)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+
+	BOOST_REQUIRE(device->CreateControllerProgram(Spec("Swim Jet", 9, 0, 10, 0)) == ActuationResult::Accepted);
+	Finish(panel);
+	for (const auto& entry : panel.equipment)
+	{
+		if (entry.name == "Swim Jet") { BOOST_CHECK(entry.programs.empty()); }
+	}
+
+	// Once the list has been read, the request is refused at once.
+	BOOST_REQUIRE(device->ReadControllerPrograms() == ActuationResult::Accepted);
+	Finish(panel);
+	BOOST_CHECK(device->CreateControllerProgram(Spec("swim jet", 9, 0, 10, 0)) == ActuationResult::NotSupported);
+	BOOST_CHECK(device->DeleteControllerProgram(Spec("Swim Jet", 9, 0, 10, 0)) == ActuationResult::NotSupported);
+	BOOST_CHECK(device->CreateControllerProgram(Spec("Pool Light", 9, 0, 10, 0)) == ActuationResult::Accepted);
+}
+
+//--- reading every program --------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(Read_FindsEveryProgram_AndChangesNothing)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+	const auto revision = store->Revision();
+
+	BOOST_REQUIRE(device->ReadControllerPrograms() == ActuationResult::Accepted);
+	BOOST_CHECK(device->ReadControllerPrograms() == ActuationResult::Busy);
+	Finish(panel);
+
+	// One reading, not one for each page.
+	BOOST_CHECK_EQUAL(store->Revision(), revision + 1);
+	BOOST_CHECK(store->Status() == Scheduling::ControllerScheduleStatus::Available);
+	BOOST_CHECK_EQUAL(store->ActiveGroup(), "A");
+	BOOST_CHECK_EQUAL(store->Unread(), 0);
+	BOOST_REQUIRE_EQUAL(store->List().size(), 2u);
+	BOOST_CHECK(Scheduling::IsSameProgram(store->List()[0], Spec("Filter Pump", 11, 0, 15, 0)));
+	BOOST_CHECK(Scheduling::IsSameProgram(store->List()[1], Spec("Spillway", 11, 0, 15, 0)));
+	BOOST_CHECK_EQUAL(store->List()[1].group, "A");
+
+	const auto expected = Panel::RecordedPanel();
+	for (std::size_t i = 0; i < expected.size(); ++i)
+	{
+		BOOST_CHECK(panel.equipment[i].programs == expected[i].programs);
+	}
+	BOOST_CHECK(panel.page == Panel::Page::ProgramList);
+}
+
+BOOST_AUTO_TEST_CASE(Read_SurvivesLostKeys)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+	BOOST_REQUIRE(device->ReadControllerPrograms() == ActuationResult::Accepted);
+
+	// Get to the list first: the navigator has its own recovery.
+	for (int i = 0; (i < 100) && (panel.page != Panel::Page::ProgramList); ++i) { panel.Poll(); }
+	panel.drop_every = 7;
+	Finish(panel);
+
+	BOOST_CHECK_EQUAL(store->List().size(), 2u);
+	BOOST_CHECK_EQUAL(store->ActiveGroup(), "A");
+}
+
+BOOST_AUTO_TEST_CASE(Read_ShortList_EndsEitherWay)
+{
+	const Panel::Program morning{ .on = 6 * 60, .off = 7 * 60, .days = "Mon" };
+	for (const auto ends : { Panel::ShortListEnds::Stops, Panel::ShortListEnds::StartsAgain })
+	{
+		Panel panel({ { "Filter Pump", { morning } }, { "Aux1", {} }, { "Aux2", { morning } } }, ends);
+		Start(panel);
+
+		BOOST_REQUIRE(device->ReadControllerPrograms() == ActuationResult::Accepted);
+		Finish(panel);
+
+		BOOST_REQUIRE_EQUAL(store->List().size(), 2u);
+		BOOST_CHECK_EQUAL(store->List()[1].target, "Aux2");
+		BOOST_CHECK_EQUAL(store->List()[1].days_of_week, 0x01);
+	}
+}
+
+// Equipment that shares a name keeps its own entries, and a second reading replaces the first.
+BOOST_AUTO_TEST_CASE(Read_DuplicateNames_AreAllListed)
+{
+	auto equipment = Panel::RecordedPanel();
+	equipment[6].programs = { { .on = 8 * 60, .off = 9 * 60, .days = "All Days" } };
+	equipment[8].programs = { { .on = 20 * 60, .off = 21 * 60, .days = "Weekends" } };
+	Panel panel(std::move(equipment));
+	Start(panel);
+
+	for (int reading = 0; reading < 2; ++reading)
+	{
+		BOOST_REQUIRE(device->ReadControllerPrograms() == ActuationResult::Accepted);
+		Finish(panel);
+
+		BOOST_REQUIRE_EQUAL(store->List().size(), 4u);
+		BOOST_CHECK_EQUAL(store->List()[1].id, "onetouch-Swim Jet-1");
+		BOOST_CHECK_EQUAL(store->List()[1].on_hour, 8);
+		BOOST_CHECK_EQUAL(store->List()[2].id, "onetouch-Swim Jet-2");
+		BOOST_CHECK_EQUAL(store->List()[2].on_hour, 20);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(Read_SeveralProgramsOnOneDevice_CountsTheOnesNotShown)
+{
+	auto equipment = Panel::RecordedPanel();
+	equipment[0].programs.push_back({ .on = 20 * 60, .off = 21 * 60, .days = "All Days" });
+	equipment[0].programs.push_back({ .on = 22 * 60, .off = 23 * 60, .days = "All Days" });
+	Panel panel(std::move(equipment));
+	Start(panel);
+
+	BOOST_REQUIRE(device->ReadControllerPrograms() == ActuationResult::Accepted);
+	Finish(panel);
+
+	BOOST_CHECK_EQUAL(store->List().size(), 2u);
+	BOOST_CHECK_EQUAL(store->Unread(), 2);
+}
+
+BOOST_AUTO_TEST_CASE(Read_NotEmulated_IsNotSupported)
+{
+	Test::SeamedOneTouchDevice passive(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, /*is_emulated*/ false);
+	BOOST_CHECK(passive.ReadControllerPrograms() == ActuationResult::NotSupported);
+}
+
+BOOST_AUTO_TEST_SUITE_END()

@@ -251,6 +251,7 @@ target_sources(
 	unit/devices/test_jandy_iaq_schedule_parser.cpp
 	unit/devices/test_jandy_iaq_schedule_read.cpp
 	unit/devices/test_jandy_iaq_schedule_write.cpp
+	unit/devices/test_jandy_onetouch_program_menu.cpp
 	unit/devices/test_jandy_onetouch_schedule_parser.cpp
 	unit/devices/test_jandy_onetouch_screen_reader.cpp
 	unit/devices/test_jandy_onetouch_schedule_read.cpp

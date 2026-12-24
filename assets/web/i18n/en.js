@@ -536,6 +536,7 @@
         'sched.active_group_note': 'This view shows the active program group ({group}) of the controller. The controller can store a second group. To see that group, change groups on the controller.',
         'sched.auto_switch_on': 'Auto switch is on. The controller changes the group by date.',
         'sched.auto_switch_off': 'Auto switch is off.',
+        'sched.unread_programs': 'The panel has more programs that the app cannot read ({count}).',
         'sched.conflict': 'Conflict',
         'sched.none_yet_title': 'No schedules yet',
         'sched.none_yet_text': 'Set the times for heating, filtration and lighting. To start, create a schedule.',

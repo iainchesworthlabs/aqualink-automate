@@ -955,6 +955,13 @@ namespace AqualinkAutomate::Devices
 			return;
 		}
 
+		// A program page shows only the name, so for a name that several entries share it does not say
+		// which one it belongs to. Leave those to the read of the whole list.
+		if (m_HoldProgramUpdates || IsDuplicateProgramTarget(OneTouch::LineText(page, 0)))
+		{
+			return;
+		}
+
 		int program_index = 1;
 		int program_count = 1;
 		if (OneTouch::IsNoProgramsPage(page))
@@ -981,6 +988,38 @@ namespace AqualinkAutomate::Devices
 		m_ControllerSchedules[std::make_pair(parsed->target, program_index)] = parsed.value();
 		ForgetControllerSchedulesAbove(parsed->target, program_count);
 		RepublishControllerSchedules(parsed->target, &parsed.value(), program_count);
+	}
+
+	bool OneTouchScraper::IsDuplicateProgramTarget(std::string_view target) const
+	{
+		return std::ranges::any_of(m_DuplicateProgramTargets, [&target](const std::string& name) { return OneTouch::EqualsCaseInsensitive(name, target); });
+	}
+
+	void OneTouchScraper::PublishProgramList(const OneTouch::ProgramList& list)
+	{
+		m_DuplicateProgramTargets = list.duplicate_targets;
+		m_ControllerSchedules.clear();
+
+		if (nullptr == m_ControllerScheduleStore)
+		{
+			return;
+		}
+
+		std::vector<Scheduling::ControllerSchedule> programs;
+		for (auto program : list.programs)
+		{
+			int slot = 1;
+			while (m_ControllerSchedules.contains({ program.target, slot })) { ++slot; }
+			m_ControllerSchedules.emplace(std::pair{ program.target, slot }, program);
+
+			program.id = std::format("onetouch-{}-{}", program.target, slot);
+			program.name = program.target;
+			program.group = list.group;
+			programs.push_back(std::move(program));
+		}
+
+		LogInfo(Channel::Devices, [this, &programs, &list]() { return std::format("OneTouch ({}): read {} controller program(s) from group '{}'", DeviceId(), programs.size(), list.group); });
+		m_ControllerScheduleStore->Replace(Scheduling::ControllerScheduleStatus::Available, std::move(programs), list.group, list.unread);
 	}
 
 	void OneTouchScraper::ForgetControllerSchedulesAbove(const std::string& target, int keep_count)

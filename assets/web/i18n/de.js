@@ -532,6 +532,7 @@
         'sched.active_group_note': 'Aktive Programmgruppe des Controllers ({group}) wird angezeigt. Der Controller kann eine zweite Gruppe speichern; wechseln Sie die Gruppe am Controller, um sie anzuzeigen.',
         'sched.auto_switch_on': 'Die automatische Umschaltung ist ein. Der Controller wechselt die Gruppe nach Datum.',
         'sched.auto_switch_off': 'Die automatische Umschaltung ist aus.',
+        'sched.unread_programs': 'Das Bedienfeld hat weitere Programme, die die App nicht lesen kann ({count}).',
         'sched.conflict': 'Konflikt',
         'sched.none_yet_title': 'Noch keine Zeitpläne',
         'sched.none_yet_text': 'Automatisieren Sie Heizung, Filterung und Beleuchtung nach Tageszeit. Erstellen Sie Ihren ersten Zeitplan, um zu beginnen.',

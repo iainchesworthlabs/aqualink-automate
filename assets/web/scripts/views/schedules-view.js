@@ -226,7 +226,7 @@ function schedulesView() {
         loading: false,
         error: '',
         schedules: [],               // app-side point schedules
-        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, schedules: [] },
+        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, unread_programs: 0, schedules: [] },
         buttons: [],                 // device labels for the target dropdown
         locationSet: true,           // sunrise/sunset schedules need a location in Settings
         editing: null,               // null | 'new' | <uuid>
@@ -321,6 +321,7 @@ function schedulesView() {
                             active_group: cj.active_group || '',
                             auto_switch: (typeof cj.auto_switch === 'boolean') ? cj.auto_switch : null,
                             revision: cj.revision || 0,
+                            unread_programs: cj.unread_programs || 0,
                             schedules: Array.isArray(cj.schedules) ? cj.schedules : [],
                         };
                     }
@@ -554,6 +555,11 @@ function schedulesView() {
         get autoSwitchNote() {
             if (this.controller.auto_switch === null) { return ''; }
             return window.AquaI18n.t(this.controller.auto_switch ? 'sched.auto_switch_on' : 'sched.auto_switch_off');
+        },
+        // Programs that the panel holds but the app could not show.
+        get unreadProgramsNote() {
+            const count = this.controller.unread_programs;
+            return (count > 0) ? window.AquaI18n.t('sched.unread_programs', { count }) : '';
         },
         get hasControllerSchedules() { return (this.controller.schedules || []).length > 0; },
 

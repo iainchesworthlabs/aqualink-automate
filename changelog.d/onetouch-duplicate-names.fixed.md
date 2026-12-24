@@ -1,0 +1,1 @@
+**On a OneTouch, the app refuses to change a controller program if the panel has more than one equipment item with that name.** Before, it used the first one in the list, which could be the incorrect one. The app also compares the full name, so a request for `Spa` does not open `Spa Heat`.

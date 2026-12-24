@@ -1943,8 +1943,9 @@ paths:
         Each entry is a PERIOD (on_local..off_local), and not one action as in /api/schedules. The
         controller has two program groups (A/B), and the app can read only the active group.
         `active_group` gives its name, and each entry has its `group`. `auto_switch` tells you if
-        the controller changes the active group by date. It is `null` until a panel shows its
-        Program Group page.
+        the controller changes the active group by date. It is `null` until an AqualinkTouch shows
+        its Program Group page. `unread_programs` is the number of programs that a OneTouch has but
+        the app could not read (a OneTouch gives only the first program of each equipment item).
       operationId: listControllerSchedules
       responses:
         '200':
@@ -1956,6 +1957,7 @@ paths:
                 active_group: "A"
                 auto_switch: false
                 revision: 3
+                unread_programs: 0
                 schedules:
                   - id: "iaq-A-1"
                     name: "Filter Pump"

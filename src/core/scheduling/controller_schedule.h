@@ -96,14 +96,19 @@ namespace AqualinkAutomate::Scheduling
 		// Replace the snapshot (called by the page processor after a successful
 		// parse). Setting Available with the parsed spans, or Unsupported when the
 		// present device is known not to expose a schedule menu. active_group names
-		// the program group the spans were read from.
-		void Replace(ControllerScheduleStatus status, std::vector<ControllerSchedule> schedules, std::string active_group = {})
+		// the program group the spans were read from; unread is how many more programs the
+		// panel holds than it could show.
+		void Replace(ControllerScheduleStatus status, std::vector<ControllerSchedule> schedules, std::string active_group = {}, int unread = 0)
 		{
 			m_Status = status;
 			m_Schedules = std::move(schedules);
 			m_ActiveGroup = std::move(active_group);
+			m_Unread = unread;
 			NotifyChanged();
 		}
+
+		// Programs of the active group that the last full read could not show (0 = the list is complete).
+		int Unread() const { return m_Unread; }
 
 		// Update one equipment's programs, leaving the rest of the snapshot alone (for a panel that
 		// shows one program at a time). `on_screen` is the program just seen, or nullptr when the
@@ -134,6 +139,7 @@ namespace AqualinkAutomate::Scheduling
 		std::string m_ActiveGroup;
 		std::uint64_t m_Revision{ 0 };
 		std::optional<bool> m_AutoSwitch;
+		int m_Unread{ 0 };
 		std::function<void()> m_OnChanged;
 	};
 
