@@ -16,6 +16,7 @@
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/hub_events/equipment_hub_system_event_status_change.h"
 #include "kernel/hub_locator.h"
+#include "utility/thread_checker.h"
 
 namespace AqualinkAutomate::HTTP
 {
@@ -65,6 +66,7 @@ namespace AqualinkAutomate::HTTP
 		// (refcount bump) rather than deep-copying the string N times.
 		std::unordered_map<ConnectionId, std::deque<std::shared_ptr<const std::string>>> m_Connections;
 		ConnectionId m_NextConnectionId{ 1 };
+		Utility::ThreadChecker m_ThreadChecker;
 
 		// Count of broadcast messages dropped because a connection queue was full.
 		// Surfaced via a rate-limited warning so silent state-update loss is visible.

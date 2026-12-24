@@ -14,6 +14,8 @@ namespace AqualinkAutomate::Kernel
 
 	bool EquipmentHub::EquipmentExists(std::unique_ptr<Interfaces::IEquipment> const& equipment) const
 	{
+		m_ThreadChecker.Check();
+
 		if (!equipment)
 		{
 			return false;
@@ -32,6 +34,8 @@ namespace AqualinkAutomate::Kernel
 
 	bool EquipmentHub::AddEquipment(std::unique_ptr<Interfaces::IEquipment> equipment_to_add)
 	{
+		m_ThreadChecker.Check();
+
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EquipmentHub::AddEquipment", std::source_location::current());
 
 		if (!equipment_to_add)
@@ -65,6 +69,8 @@ namespace AqualinkAutomate::Kernel
 
 	bool EquipmentHub::DeviceExists(const Interfaces::IDeviceIdentifier& device_id) const
 	{
+		m_ThreadChecker.Check();
+
 		// Limit the existence scan to devices whose identifier shares the same
 		// runtime type as the one being queried; IDeviceIdentifier exposes only
 		// Equals() so a within-bucket comparison is still required.
@@ -84,6 +90,8 @@ namespace AqualinkAutomate::Kernel
 
 	bool EquipmentHub::DeviceExists(std::unique_ptr<Interfaces::IDevice> const& device) const
 	{
+		m_ThreadChecker.Check();
+
 		if (!device)
 		{
 			return false;
@@ -96,6 +104,8 @@ namespace AqualinkAutomate::Kernel
 
 	bool EquipmentHub::AddDevice(std::unique_ptr<Interfaces::IDevice> device_to_add)
 	{
+		m_ThreadChecker.Check();
+
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EquipmentHub::AddDevice", std::source_location::current());
 
 		bool added_device_successfully = false;

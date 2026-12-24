@@ -654,11 +654,13 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttClient::Publish(const std::string& topic, const std::string& payload, bool retain)
 	{
+		m_ThreadChecker.Check();
 		m_Impl->Enqueue(topic, payload, retain);
 	}
 
 	void MqttClient::Subscribe(const std::string& topic_filter, uint8_t qos)
 	{
+		m_ThreadChecker.Check();
 		if (m_State != State::Connected)
 		{
 			LogWarning(Channel::Mqtt, [&topic_filter] { return std::format("Cannot subscribe to '{}': not connected", topic_filter); });

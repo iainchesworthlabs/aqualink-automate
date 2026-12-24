@@ -16,6 +16,8 @@ namespace AqualinkAutomate::Kernel
 
 	void DevicesGraph::Add(std::shared_ptr<AuxillaryDevice> device)
 	{
+		m_ThreadChecker.Check();
+
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DeviceGraph::Add", std::source_location::current());
 
 		auto insert_device_in_graph = [&](auto& devices_graph, auto& source_vertex, auto& ptr) -> void
@@ -40,6 +42,8 @@ namespace AqualinkAutomate::Kernel
 
 	bool DevicesGraph::Contains(std::shared_ptr<AuxillaryDevice> device) const
 	{
+		m_ThreadChecker.Check();
+
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DeviceGraph::Contains", std::source_location::current());
 
 		if (nullptr == device)
@@ -70,6 +74,8 @@ namespace AqualinkAutomate::Kernel
 
 	void DevicesGraph::Remove(const std::shared_ptr<AuxillaryDevice>& device)
 	{
+		m_ThreadChecker.Check();
+
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DeviceGraph::Remove", std::source_location::current());
 
 		for (auto vp = boost::vertices(m_DevicesGraph); vp.first != vp.second; ++vp.first)

@@ -32,6 +32,7 @@ target_sources(
 	unit/auth/test_subject_resolver.cpp
 	unit/auth/test_auth_branches.cpp
 	unit/utility/test_offload_pool.cpp
+	unit/utility/test_thread_checker.cpp
 	unit/auxillaries/test_jandy_auxillary_id.cpp
 	unit/auxillaries/test_jandy_auxillary_span.cpp
 	unit/auxillaries/test_jandy_auxillary_presence_override.cpp
@@ -168,6 +169,7 @@ target_sources(
 	unit/protocol/test_mock_replay_validation.cpp
 	unit/protocol/test_replay_pacing.cpp
 	unit/protocol/test_protocol_task_faults.cpp
+	unit/protocol/test_protocol_task_receive.cpp
 	unit/protocol/test_record_replay_roundtrip.cpp
 	unit/protocol/test_record_runtime_toggle.cpp
 	unit/protocol/test_pentair_message_generator.cpp

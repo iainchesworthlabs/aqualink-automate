@@ -49,7 +49,7 @@ The signals are `mutable` so `const` hub refs can still emit/connect — keep th
 
 ## 4. Threading — single-threaded cooperative
 
-**The whole app runs on one thread.** No `std::thread`/`std::jthread` anywhere in `src/`. One `boost::asio::io_context` (a `main` local). The frame loop in `src/aqualink-automate.cpp` (~lines 428-463):
+**All application state is used on one thread.** One `boost::asio::io_context` (a `main` local). The only other threads are `Utility::OffloadPool` (password hashing), the Matter status poller in `WebRoute_Diagnostics_Matter`, and the Windows service control handler; none of them touches a hub, and the pool and the handler `post()` their results to the `io_context`. The frame loop in `src/aqualink-automate.cpp`:
 
 ```cpp
 while (!shutdown) {
@@ -62,6 +62,8 @@ while (!shutdown) {
 ```
 
 It uses `io_context.poll()` (returns immediately) — **not** `run()` — and each subsystem exposes a non-blocking `Poll()`. Because every hub mutation (protocol task) and read (HTTP/MQTT) happens on this one thread, **the hubs carry no locks** — documented over `EquipmentHub::ForEachDevice`. Signal slots execute inline before the emitting setter returns.
+
+**Debug check:** `Utility::ThreadChecker` (`src/core/utility/thread_checker.h`) stops a debug build when the hubs, `HubLocator`, `DevicesGraph`, `ProtocolTask`, `WebSocket_Equipment` or `MqttClient` publishing are used on a thread other than the one that created them. `IHub` provides `m_ThreadChecker`; call `m_ThreadChecker.Check()` first in every member function of a new hub. Public data members of a hub cannot be checked.
 
 **If you add concurrency:** the `unordered_map`/`unordered_set` in `EquipmentHub` and the scalar/`optional` state in `DataHub` become data races the instant a second thread touches them. Guard them first — preferably keep all hub access on a single `boost::asio::strand` and `post()` mutations onto it, rather than sprinkling mutexes. The locator's `m_Hubs` is populated once at startup and read-only after, so runtime `Register`/`Unregister` from another thread is also unsafe.
 
@@ -91,7 +93,7 @@ It uses `io_context.poll()` (returns immediately) — **not** `run()` — and ea
 - Resolution is by **exact static type** — register under an interface to be found by it.
 - One instance per type; duplicate registration is a bug.
 - **Registration order/timing**: hubs must be registered before any consumer ctor runs `Find`; cross-hub-dependent services register after their deps.
-- **The single-thread invariant is load-bearing and unenforced.** Hubs have no locks; slots run inline. Any new thread / second `io_context::run()` creates silent races — add a strand/synchronisation first.
+- **The single-thread invariant is load-bearing.** Debug builds check it (see section 4); release builds do not. Hubs have no locks; slots run inline. Any new thread / second `io_context::run()` creates silent races — add a strand/synchronisation first.
 - **Signal lifetime**: a connected slot captures `this`; if the signal outlives the subscriber you get use-after-free. Always store the connection (`scoped_connection` or explicit `disconnect()`).
 - `IStatusPublisher` delivers a `weak_ptr<const IStatus>` — always `.lock()` + null-check.
 - `CheckAndRegisterForUpdateEvents` is dormant (never called) — adding an `IStatusPublisher` device does not auto-propagate today.

@@ -2,6 +2,7 @@
 #include <array>
 #include <chrono>
 #include <format>
+#include <span>
 
 #include <boost/asio/buffer.hpp>
 #include <boost/asio/error.hpp>
@@ -154,28 +155,8 @@ namespace AqualinkAutomate::Protocol
 
 			m_ReadFailureLogged = false;
 
-			// Bound the copy to the space that actually fits.  The circular buffer
-			// would otherwise EVICT bytes from its FRONT — i.e. the in-flight packet
-			// currently being assembled — to make room for the newest bytes,
-			// silently corrupting a partially-buffered frame.  Instead, drop the
-			// EXCESS NEW bytes (the tail of this read) and count only what is truly
-			// discarded.  These dropped bytes are recoverable: a well-formed frame
-			// that does not fit now is re-sent by the bus / re-read next poll once
-			// the parser has drained the buffer.
-			const auto space_available = m_SerialBuffer.capacity() - m_SerialBuffer.size();
-			const auto bytes_to_insert = std::min(bytes_read, space_available);
-
-			if (bytes_read > space_available)
-			{
-				const auto bytes_discarded = bytes_read - space_available;
-				if (m_StatisticsHub) { m_StatisticsHub->MessageErrors.BufferOverflows += bytes_discarded; }
-				LogWarning(Channel::Protocol, [bytes_discarded] { return std::format("Serial circular buffer full - {} new bytes dropped (in-flight packet preserved)", bytes_discarded); });
-			}
-
-			total_bytes_read += bytes_to_insert;
-
-			m_SerialBuffer.insert(m_SerialBuffer.end(),
-				m_ReadBuffer.begin(), m_ReadBuffer.begin() + static_cast<std::ptrdiff_t>(bytes_to_insert));
+			total_bytes_read += bytes_read;
+			AppendReceivedBytes(std::span{ m_ReadBuffer }.first(bytes_read));
 
 			// Capture-replay pacing: deliver only one chunk per Poll() so the
 			// application's frame loop (which steps at a fixed processing period)
@@ -202,8 +183,84 @@ namespace AqualinkAutomate::Protocol
 		}
 	}
 
+	void ProtocolTask::AppendReceivedBytes(std::span<const uint8_t> bytes)
+	{
+		// Bound the copy to the space that actually fits.  The circular buffer
+		// would otherwise EVICT bytes from its FRONT — i.e. the in-flight packet
+		// currently being assembled — to make room for the newest bytes,
+		// silently corrupting a partially-buffered frame.  Instead, drop the
+		// EXCESS NEW bytes (the tail of this read) and count only what is truly
+		// discarded.  These dropped bytes are recoverable: a well-formed frame
+		// that does not fit now is re-sent by the bus / re-read next poll once
+		// the parser has drained the buffer.
+		const auto space_available = m_SerialBuffer.capacity() - m_SerialBuffer.size();
+		const auto accepted = bytes.first(std::min(bytes.size(), space_available));
+
+		if (bytes.size() > space_available)
+		{
+			const auto bytes_discarded = bytes.size() - space_available;
+			if (m_StatisticsHub) { m_StatisticsHub->MessageErrors.BufferOverflows += bytes_discarded; }
+			LogWarning(Channel::Protocol, [bytes_discarded] { return std::format("Serial circular buffer full - {} new bytes dropped (in-flight packet preserved)", bytes_discarded); });
+		}
+
+		m_SerialBuffer.insert(m_SerialBuffer.end(), accepted.begin(), accepted.end());
+	}
+
+	std::size_t ProtocolTask::ProcessReceivedBytes()
+	{
+		if (m_SerialBuffer.empty())
+		{
+			return 0;
+		}
+
+		// Linearize so that packet subranges are contiguous in memory,
+		// enabling zero-copy deserialization via span.
+		if (!m_SerialBuffer.is_linearized())
+		{
+			m_SerialBuffer.linearize();
+		}
+
+		return ProcessMessages(m_SerialBuffer);
+	}
+
+	bool ProtocolTask::Receive(std::span<const uint8_t> bytes)
+	{
+		m_ThreadChecker.Check();
+
+		AppendReceivedBytes(bytes);
+		const auto messages_parsed = ProcessReceivedBytes();
+		const auto bytes_written = DrainWrites();
+
+		DiscardBuffersIfClosed();
+		SampleMetrics(messages_parsed);
+
+		return (messages_parsed > 0) || (bytes_written > 0);
+	}
+
+	void ProtocolTask::SampleMetrics(std::size_t messages_parsed) const
+	{
+		auto profiler = Factory::ProfilerFactory::Instance().Get();
+		profiler->PlotValue("Write Queue Depth", static_cast<int64_t>(m_WriteQueue.size()));
+		profiler->PlotValue("Messages Parsed", static_cast<int64_t>(messages_parsed));
+
+		if (m_StatisticsHub)
+		{
+			m_StatisticsHub->Serial.SerialWriteQueueDepth = m_WriteQueue.size();
+
+			profiler->PlotValue("TX Failures", static_cast<int64_t>(m_StatisticsHub->Serial.TransmissionFailures));
+			profiler->PlotValue("Checksum Failures", static_cast<int64_t>(m_StatisticsHub->MessageErrors.ChecksumFailures));
+			profiler->PlotValue("Deserialization Failures", static_cast<int64_t>(m_StatisticsHub->MessageErrors.DeserializationFailures));
+			profiler->PlotValue("Invalid Packets", static_cast<int64_t>(m_StatisticsHub->MessageErrors.InvalidPacketFormat));
+			profiler->PlotValue("Generator Failures", static_cast<int64_t>(m_StatisticsHub->MessageErrors.GeneratorFailures));
+			profiler->PlotValue("Overlapping Packets", static_cast<int64_t>(m_StatisticsHub->MessageErrors.OverlappingPackets));
+			profiler->PlotValue("Buffer Overflows", static_cast<int64_t>(m_StatisticsHub->MessageErrors.BufferOverflows));
+		}
+	}
+
 	bool ProtocolTask::Poll()
 	{
+		m_ThreadChecker.Check();
+
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::Poll", std::source_location::current());
 
 		// Tight loop: read → process → write, so responses are sent in
@@ -227,14 +284,7 @@ namespace AqualinkAutomate::Protocol
 		std::size_t messages_parsed = 0;
 		if (!m_SerialBuffer.empty())
 		{
-			// Linearize so that packet subranges are contiguous in memory,
-			// enabling zero-copy deserialization via span.
-			if (!m_SerialBuffer.is_linearized())
-			{
-				m_SerialBuffer.linearize();
-			}
-
-			messages_parsed = ProcessMessages(m_SerialBuffer);
+			messages_parsed = ProcessReceivedBytes();
 
 			// Immediately drain any responses that were queued by message handlers.
 			bytes_written += DrainWrites();
@@ -243,29 +293,14 @@ namespace AqualinkAutomate::Protocol
 		// The port may have closed during this poll, and can be reopened before the next.
 		DiscardBuffersIfClosed();
 
-		// 3. Sample per-frame metrics for profiler and statistics.
-		auto profiler = Factory::ProfilerFactory::Instance().Get();
-		profiler->PlotValue("Write Queue Depth", static_cast<int64_t>(m_WriteQueue.size()));
-		profiler->PlotValue("Messages Parsed", static_cast<int64_t>(messages_parsed));
-
-		if (m_StatisticsHub)
-		{
-			m_StatisticsHub->Serial.SerialWriteQueueDepth = m_WriteQueue.size();
-
-			profiler->PlotValue("TX Failures", static_cast<int64_t>(m_StatisticsHub->Serial.TransmissionFailures));
-			profiler->PlotValue("Checksum Failures", static_cast<int64_t>(m_StatisticsHub->MessageErrors.ChecksumFailures));
-			profiler->PlotValue("Deserialization Failures", static_cast<int64_t>(m_StatisticsHub->MessageErrors.DeserializationFailures));
-			profiler->PlotValue("Invalid Packets", static_cast<int64_t>(m_StatisticsHub->MessageErrors.InvalidPacketFormat));
-			profiler->PlotValue("Generator Failures", static_cast<int64_t>(m_StatisticsHub->MessageErrors.GeneratorFailures));
-			profiler->PlotValue("Overlapping Packets", static_cast<int64_t>(m_StatisticsHub->MessageErrors.OverlappingPackets));
-			profiler->PlotValue("Buffer Overflows", static_cast<int64_t>(m_StatisticsHub->MessageErrors.BufferOverflows));
-		}
+		SampleMetrics(messages_parsed);
 
 		return (messages_parsed > 0) || (bytes_written > 0);
 	}
 
 	void ProtocolTask::EnqueueWrite(std::vector<uint8_t> buffer)
 	{
+		m_ThreadChecker.Check();
 		m_WriteQueue.push_back(std::move(buffer));
 	}
 

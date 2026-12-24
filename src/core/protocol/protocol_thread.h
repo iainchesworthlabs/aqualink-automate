@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <deque>
 #include <memory>
+#include <span>
 #include <vector>
 
 #include <boost/circular_buffer.hpp>
@@ -15,6 +16,7 @@
 #include "protocol/protocol_handler_constants.h"
 #include "protocol/protocol_handler_types.h"
 #include "protocol/protocol_message_types.h"
+#include "utility/thread_checker.h"
 
 namespace AqualinkAutomate::Protocol
 {
@@ -46,6 +48,11 @@ namespace AqualinkAutomate::Protocol
 		/// cannot make progress is not work: it is retried on the next poll.
 		[[nodiscard]] bool Poll();
 
+		/// Handle bytes that arrived from the bus: decode every complete message, pass each
+		/// one to its handlers, and send the replies they queue.  Poll() does the same with
+		/// the bytes it reads from the port.  Returns true if work was performed.
+		bool Receive(std::span<const uint8_t> bytes);
+
 		void EnqueueWrite(std::vector<uint8_t> buffer);
 
 		template<typename MESSAGE_PUBLISHER>
@@ -70,6 +77,10 @@ namespace AqualinkAutomate::Protocol
 		/// Returns the number of bytes written.
 		std::size_t DrainWrites();
 		void DrainReads();
+		void AppendReceivedBytes(std::span<const uint8_t> bytes);
+		/// Returns the number of messages parsed.
+		std::size_t ProcessReceivedBytes();
+		void SampleMetrics(std::size_t messages_parsed) const;
 		// Forget partial frames and unsent replies once the port has closed.  A reply is
 		// only valid straight after the message it answers: sent after a reconnect it
 		// would reach the bus out of turn.
@@ -107,6 +118,8 @@ namespace AqualinkAutomate::Protocol
 
 		// When true, read at most one serial chunk per Poll() (see constructor).
 		bool m_SingleReadPerPoll;
+
+		Utility::ThreadChecker m_ThreadChecker;
 
 		std::vector<boost::signals2::scoped_connection> m_WriteSignalConnections;
 	};

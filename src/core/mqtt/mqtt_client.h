@@ -11,6 +11,7 @@
 #include <boost/signals2.hpp>
 
 #include "options/options_mqtt_options.h"
+#include "utility/thread_checker.h"
 
 namespace AqualinkAutomate::Test { class MqttClientPacketTest; }
 
@@ -133,6 +134,7 @@ namespace AqualinkAutomate::Mqtt
 
 		State m_State{ State::Disconnected };
 		bool m_Running{ false };
+		Utility::ThreadChecker m_ThreadChecker;
 
 		// Diagnostics counters (surfaced via /api/diagnostics/mqtt). Mutated by Impl.
 		std::uint16_t m_ReconnectAttempts{ 0 };

@@ -91,6 +91,8 @@ namespace AqualinkAutomate::HTTP
 
 	void WebSocket_Equipment::Broadcast(const std::shared_ptr<const std::string>& payload)
 	{
+		m_ThreadChecker.Check();
+
 		for (auto& [id, queue] : m_Connections)
 		{
 			if (queue.size() >= MAX_MESSAGE_QUEUE_SIZE)
