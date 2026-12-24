@@ -775,15 +775,20 @@ namespace AqualinkAutomate::Mqtt
 
 		if (auto data_hub = m_DataHub.lock())
 		{
+			// The DataHub holds 0 until a sensor reports, so 0 means "no reading". Publish null
+			// (Home Assistant shows "unknown") rather than a pH or ORP of 0, which reads as a real
+			// and alarming measurement. The objects themselves are always present.
+			const auto value_or_null = [](const double value) { return (value > 0.0) ? nlohmann::json(value) : nlohmann::json(nullptr); };
+
 			chemistry["orp"] = {
-				{"value_mv", data_hub->ORP()().value()}
+				{"value_mv", value_or_null(data_hub->ORP()().value())}
 			};
 			chemistry["ph"] = {
 				// Re-round the float32 pH; a raw promotion to double emits noise (7.1 -> 7.0999999...).
-				{"value", Utility::RoundToDecimalPlaces(static_cast<double>(data_hub->pH()()), 1)}
+				{"value", value_or_null(Utility::RoundToDecimalPlaces(static_cast<double>(data_hub->pH()()), 1))}
 			};
 			chemistry["salt"] = {
-				{"value_ppm", data_hub->SaltLevel().value()}
+				{"value_ppm", value_or_null(data_hub->SaltLevel().value())}
 			};
 		}
 

@@ -562,6 +562,24 @@ BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_BooleanBinarySensorsCoerceLowe
 	}
 }
 
+BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_ChemistrySensorsPassNullThrough)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	const auto cmps = nlohmann::json::parse(queue[0].payload).at("cmps");
+
+	BOOST_CHECK_EQUAL(cmps.at("orp").at("value_template"), "{{ value_json.orp.value_mv }}");
+	BOOST_CHECK_EQUAL(cmps.at("ph").at("value_template"), "{{ value_json.ph.value }}");
+	BOOST_CHECK_EQUAL(cmps.at("salt_level").at("value_template"), "{{ value_json.salt.value_ppm }}");
+}
+
 BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_SwitchEntitiesHaveCommandTopic)
 {
 	boost::asio::io_context ioc;

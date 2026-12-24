@@ -1,0 +1,1 @@
+**MQTT no longer reports a pH, ORP or salt level of 0 when there is no reading.** `pool/chemistry` now carries null for a value that has not been measured, so Home Assistant shows the sensor as unknown instead of recording 0. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md).
