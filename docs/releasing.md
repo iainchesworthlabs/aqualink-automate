@@ -250,8 +250,9 @@ merge first. One-time setup:
    [Docs site](ci-cd.md#docs-site-docsyml).
 
 To (re)publish an existing release into the repos, run the workflow manually with its
-tag (`workflow_dispatch`). The publish job preserves previously-published packages
-(`keep_files: true`), so the repo accumulates the full version history.
+tag (`workflow_dispatch`). The repositories keep the newest five versions. Older versions
+stay on the [releases page](https://github.com/iainchesworthlabs/aqualink-automate/releases):
+the job removes a package only when its GitHub release has it.
 
 ```bash
 gh workflow run publish-repos.yml -f tag=v0.17.0-beta.2

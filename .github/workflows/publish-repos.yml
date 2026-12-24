@@ -90,14 +90,25 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Checkout gh-pages (existing repo state)
+      # The push below replaces the whole branch with this checkout, so a checkout that fails must stop the job. Only the
+      # first run, when there is no branch, starts from an empty one.
+      - name: Look for the gh-pages branch
         if: env.HAVE_GPG_KEY == 'true'
+        id: branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          count=$(gh api "repos/${{ github.repository }}/git/matching-refs/heads/gh-pages" --jq '[.[] | select(.ref == "refs/heads/gh-pages")] | length')
+          echo "exists=$([ "$count" = 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout gh-pages (existing repo state)
+        if: env.HAVE_GPG_KEY == 'true' && steps.branch.outputs.exists == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           ref: gh-pages
           path: pages
-        continue-on-error: true   # first run: branch doesn't exist yet
 
       - name: Install repo tooling
         if: env.HAVE_GPG_KEY == 'true'
@@ -182,10 +193,16 @@ jobs:
           done
           echo "All RPMs signed."
 
+      - name: Test the script that removes old versions
+        if: env.HAVE_GPG_KEY == 'true'
+        run: python3 -m unittest discover -s cicd/repo -p 'test_*.py'
+
       - name: Build APT + DNF repositories
         if: env.HAVE_GPG_KEY == 'true'
         env:
           KEYID: ${{ steps.gpg.outputs.keyid }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_VERSIONS: "5"
         run: |
           set -euo pipefail
           OUT=pages
@@ -205,18 +222,32 @@ jobs:
             reprepro -b "$OUT/apt" --keepunreferencedfiles includedeb stable "$deb"
           done
 
+          # ---- Old versions ---------------------------------------------------
+          # GitHub Pages has a limit of 1 GB. Keep the newest KEEP_VERSIONS versions. An older package goes only if its
+          # GitHub release has it. reprepro also has to forget each file that is gone.
+          cp assets/*.rpm "$OUT/rpm"/
+          gh api --paginate --slurp "repos/${{ github.repository }}/releases?per_page=100" > releases.json
+          python3 cicd/repo/prune-packages.py --pages "$OUT" --releases releases.json --keep "$KEEP_VERSIONS" > removed.txt
+          sed -n 's|^apt/||p' removed.txt | xargs -r reprepro -b "$OUT/apt" _forget
+          echo "Removed $(wc -l < removed.txt) old package file(s):"; cat removed.txt
+          # Keep the metadata of the last publish only, for a client that has just read its repomd.xml.
+          if [ -f "$OUT/rpm/repodata/repomd.xml" ]; then
+            for file in "$OUT"/rpm/repodata/*-*; do
+              grep -qF "$(basename "$file")" "$OUT/rpm/repodata/repomd.xml" || rm -f "$file"
+            done
+          fi
+
           # ---- DNF/YUM (createrepo_c, signed repomd) --------------------------
           # The .rpm files were signed in place by the "Sign RPM packages" step, so
           # the gpgcheck=1 per-package check in install-dnf.sh now passes; repo_gpgcheck=1
           # is satisfied by the detached repomd.xml signature below.
-          cp assets/*.rpm "$OUT/rpm"/
           # Pin gzip primary/filelists/other metadata: createrepo_c >= 1.0 (ubuntu 26.04
           # ships 1.2.1) defaults to zstd, which yum / older zypper clients cannot read,
           # while this repo has always been served as .xml.gz (createrepo_c 0.17 on
           # <= 24.04). gzip is readable by every client, so keep the published format
           # independent of the runner image's createrepo_c default. (--compress-type
           # would NOT do: it only covers comps/updateinfo, not these three files.)
-          createrepo_c --update --general-compress-type gz "$OUT/rpm"
+          createrepo_c --update --retain-old-md 1 --general-compress-type gz "$OUT/rpm"
           gpg --batch --yes --detach-sign --armor "$OUT/rpm/repodata/repomd.xml"
 
           # ---- Shared: public key + install scripts ---------------------------
@@ -238,6 +269,11 @@ jobs:
           gpg --verify pages/rpm/repodata/repomd.xml.asc pages/rpm/repodata/repomd.xml
           echo "apt InRelease and rpm repomd.xml signatures verify."
           reprepro -b pages/apt list stable
+          # Each package that the APT index lists must be there after the old versions are removed.
+          sed -n 's/^Filename: //p' pages/apt/dists/stable/main/binary-*/Packages | while read -r file; do
+            [ -f "pages/apt/$file" ] || { echo "::error::the APT index lists $file, which is not there"; exit 1; }
+          done
+          echo "Size of the site: $(du -sm --exclude=.git pages | cut -f1) MB (GitHub Pages limit: 1024 MB)."
 
       - name: Publish to GitHub Pages
         if: env.HAVE_GPG_KEY == 'true' && env.DRY_RUN != 'true'
@@ -245,7 +281,8 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: pages
-          keep_files: true   # preserve prior packages already in the repo
+          # false, because `pages` is the full content of the branch. With true, the removed versions would come back.
+          keep_files: false
           commit_message: "repo: publish ${{ env.TAG }}"
 
       - name: Dry-run summary (nothing was published)
