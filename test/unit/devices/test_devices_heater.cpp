@@ -1,9 +1,16 @@
 #include <chrono>
 #include <cstdint>
+#include <initializer_list>
 #include <memory>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
 
 #include <boost/test/unit_test.hpp>
+#include <nlohmann/json.hpp>
 
+#include "http/json/json_data_hub.h"
 #include "jandy/devices/heater_device.h"
 #include "devices/capabilities/restartable.h"
 #include "jandy/devices/jandy_device_id.h"
@@ -11,31 +18,39 @@
 #include "jandy/messages/jandy_message_ids.h"
 #include "jandy/messages/heater/heater_message_request.h"
 #include "jandy/messages/heater/heater_message_status.h"
+#include "jandy/utility/jandy_null_handler.h"
+#include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_traits/auxillary_traits_types.h"
+#include "kernel/hub_events/data_hub_config_event.h"
 
-#include "support/unit_test_hublocatorinjector.h"
 #include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
 
 using namespace AqualinkAutomate;
 using namespace AqualinkAutomate::Devices;
+using namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes;
+using Kernel::HeaterFaults;
 
 //=============================================================================
 // Jandy heater device-handler tests.
 //
-// HeaterDevice takes only a device id (no HubLocator); it is constructed
-// standalone and kept alive on the stack, and its message slots connect to the
-// per-message static signal on construction, so replayed frames from the
-// MockReplayHarness drive them.  Frames are addressed to the heater's own bus id
-// so the destination-id slot filter admits them.
+// The master addresses a request to a heater, and the heater's reply is addressed to
+// the MASTER (0x00), so the reply does not name its sender. These tests replay the
+// frames as they appear on the bus.
 //
-// Field offsets (absolute into the framed packet, payload starts at index 4):
-//   Heater_Request: mode[4], pool setpoint[5], spa setpoint[6], water temp[7].
-//   Heater_Status : state[4], (reserved[5]), error[6].
+// Payloads (docs/alwin32/heaters.md, docs/alwin32/aquatemp-wtrmatic.md):
+//   Heater_Request: mode, pool setpoint, spa setpoint, water temp.
+//   Heater_Status : state bits, temperature (LX only, else 0), fault bits.
 //=============================================================================
 
 namespace
 {
-	constexpr uint8_t HEATER_DEVICE_ID = 0x68;   // A JXi heater bus id.
+	constexpr uint8_t MASTER = 0x00;
+	constexpr uint8_t LX_HEATER = 0x38;
+	constexpr uint8_t LXI_HEATER = 0x68;
+	constexpr uint8_t HEAT_PUMP = 0x70;
+
+	constexpr uint8_t RUNNING = 0x08;
 
 	// Pins Now() to the epoch so PollAll() (real clock) always finds the deadline
 	// past and fires the device's real WatchdogTimeoutOccurred().
@@ -50,98 +65,214 @@ namespace
 		// the override is active to move the deadline back to the epoch.
 		void RearmAtEpoch() { Kick(); }
 	};
+
+	struct HeaterFixture
+	{
+		std::shared_ptr<JandyDeviceType> IdOf(uint8_t address) const
+		{
+			return std::make_shared<JandyDeviceType>(JandyDeviceId(address));
+		}
+
+		void Request(uint8_t heater)
+		{
+			Harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(
+				heater, static_cast<uint8_t>(Messages::JandyMessageIds::Heater_Request), { 0x19, 90, 104, 85 }));
+		}
+
+		void Reply(uint8_t state, uint8_t faults)
+		{
+			auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(
+				MASTER, static_cast<uint8_t>(Messages::JandyMessageIds::Heater_Status), { state, 0x00, faults });
+			// A data byte of 0x10 is sent as 10 00, as on the bus.
+			Utility::JandyPacket_NullCharHandler_Serialization(frame);
+			Harness.Replay(frame);
+		}
+
+		std::shared_ptr<Kernel::AuxillaryDevice> AddPanelHeater(const std::string& label)
+		{
+			auto heater = std::make_shared<Kernel::AuxillaryDevice>();
+			heater->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Heater);
+			heater->AuxillaryTraits.Set(LabelTrait{}, label);
+			heater->AuxillaryTraits.Set(HeaterStatusTrait{}, Kernel::HeaterStatuses::Enabled);
+			Harness.DataHub()->Devices.Add(heater);
+			return heater;
+		}
+
+		Test::MockReplayHarness Harness;
+	};
 }
 
-BOOST_AUTO_TEST_SUITE(HeaterDevice_TestSuite)
+BOOST_FIXTURE_TEST_SUITE(HeaterDevice_TestSuite, HeaterFixture)
 
-// -----------------------------------------------------------------------------
-// Construction defaults.
-// -----------------------------------------------------------------------------
-BOOST_AUTO_TEST_CASE(Construction_DefaultsAreUnknownAndZero)
+BOOST_AUTO_TEST_CASE(Construction_NoReport)
 {
-	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(HEATER_DEVICE_ID));
-	HeaterDevice device(device_id);
+	HeaterDevice device(IdOf(LXI_HEATER), Harness.HubLocatorRef());
 
 	BOOST_CHECK(device.OperatingMode().first == Messages::HeaterOperatingModes::Unknown);
 	BOOST_CHECK_EQUAL(device.PoolSetpoint().first, static_cast<uint8_t>(0));
-	BOOST_CHECK_EQUAL(device.SpaSetpoint().first, static_cast<uint8_t>(0));
-	BOOST_CHECK_EQUAL(device.WaterTemperature().first, static_cast<uint8_t>(0));
-	BOOST_CHECK(device.HeaterState().first == Messages::HeaterStates::Unknown);
-	BOOST_CHECK(device.ErrorCode().first == Messages::HeaterErrors::Unknown);
+	BOOST_CHECK(!device.Report().has_value());
 }
 
-// -----------------------------------------------------------------------------
-// Heater_Request frame decodes mode + setpoints + water temperature.
-// -----------------------------------------------------------------------------
 BOOST_AUTO_TEST_CASE(Replay_RequestFrame_DecodesModeSetpointsAndTemp)
 {
-	Test::MockReplayHarness harness;
+	HeaterDevice device(IdOf(LXI_HEATER), Harness.HubLocatorRef());
 
-	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(HEATER_DEVICE_ID));
-	HeaterDevice device(device_id);
+	Request(LXI_HEATER);
 
-	// mode=HeatingPool(0x19), pool=90, spa=104, water=85.
-	auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(
-		HEATER_DEVICE_ID, static_cast<uint8_t>(Messages::JandyMessageIds::Heater_Request),
-		{ 0x19, 90, 104, 85 });
-	harness.Replay(frame);
-
-	BOOST_TEST(harness.StatisticsHub()->MessageErrors.ChecksumFailures == 0u);
+	BOOST_TEST(Harness.StatisticsHub()->MessageErrors.ChecksumFailures == 0u);
 	BOOST_CHECK(device.OperatingMode().first == Messages::HeaterOperatingModes::HeatingPool);
 	BOOST_CHECK_EQUAL(device.PoolSetpoint().first, static_cast<uint8_t>(90));
 	BOOST_CHECK_EQUAL(device.SpaSetpoint().first, static_cast<uint8_t>(104));
 	BOOST_CHECK_EQUAL(device.WaterTemperature().first, static_cast<uint8_t>(85));
 }
 
-// -----------------------------------------------------------------------------
-// Heater_Status frame decodes heater state + error code.
-// -----------------------------------------------------------------------------
-BOOST_AUTO_TEST_CASE(Replay_StatusFrame_DecodesStateAndError)
+// Regression: the reply is addressed to the master, and was dropped by a filter on the
+// heater's own address.
+BOOST_AUTO_TEST_CASE(Replay_ReplyToMaster_IsDecoded)
 {
-	Test::MockReplayHarness harness;
+	HeaterDevice device(IdOf(LXI_HEATER), Harness.HubLocatorRef());
 
-	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(HEATER_DEVICE_ID));
-	HeaterDevice device(device_id);
+	Request(LXI_HEATER);
+	Reply(RUNNING, 0x00);
 
-	// state=Heating(0x08) at [4], reserved 0x00 at [5], error=HighLimit(0x10) at [6].
-	auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(
-		HEATER_DEVICE_ID, static_cast<uint8_t>(Messages::JandyMessageIds::Heater_Status),
-		{ 0x08, 0x00, 0x10 });
-	harness.Replay(frame);
-
-	BOOST_TEST(harness.StatisticsHub()->MessageErrors.ChecksumFailures == 0u);
-	BOOST_CHECK(device.HeaterState().first == Messages::HeaterStates::Heating);
-	BOOST_CHECK(device.ErrorCode().first == Messages::HeaterErrors::HighLimit);
+	BOOST_REQUIRE(device.Report().has_value());
+	BOOST_CHECK(device.Report()->IsRunning);
+	BOOST_CHECK(device.Report()->Faults.empty());
 }
 
-// -----------------------------------------------------------------------------
-// A frame addressed to a different heater id must not mutate this device.
-// -----------------------------------------------------------------------------
-BOOST_AUTO_TEST_CASE(Replay_StatusForDifferentId_IsIgnored)
+BOOST_AUTO_TEST_CASE(Replay_ReplyBelongsToTheHeaterLastAddressed)
 {
-	Test::MockReplayHarness harness;
+	HeaterDevice silent(IdOf(LX_HEATER), Harness.HubLocatorRef());
+	HeaterDevice answering(IdOf(LXI_HEATER), Harness.HubLocatorRef());
 
-	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(HEATER_DEVICE_ID));
-	HeaterDevice device(device_id);
+	// The panel addresses both; only the second one exists.
+	Request(LX_HEATER);
+	Request(LXI_HEATER);
+	Reply(RUNNING, 0x00);
+	BOOST_CHECK(!silent.Report().has_value());
+	BOOST_CHECK(answering.Report().has_value());
 
-	auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(
-		0x69, static_cast<uint8_t>(Messages::JandyMessageIds::Heater_Status),
-		{ 0x08, 0x00, 0x10 });
-	harness.Replay(frame);
-
-	BOOST_CHECK(device.HeaterState().first == Messages::HeaterStates::Unknown);
+	// One reply per request: a stray second one is not attributed to anyone.
+	Reply(0x00, 0x10);
+	BOOST_CHECK(answering.Report()->IsRunning);
+	BOOST_CHECK(answering.Report()->Faults.empty());
 }
 
-// -----------------------------------------------------------------------------
-// Watchdog timeout path (WatchdogTimeoutOccurred).
-// -----------------------------------------------------------------------------
-BOOST_AUTO_TEST_CASE(WatchdogTimeout_DoesNotThrow)
+// The same fault bits mean different things on each class of heater, and several can be
+// set at once.
+BOOST_AUTO_TEST_CASE(Replay_FaultBits_AreDecodedPerHeaterClass)
 {
-	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(HEATER_DEVICE_ID));
-	TestHeaterDevice device(device_id);
+	const std::vector<std::pair<uint8_t, std::set<HeaterFaults>>> expectations
+	{
+		{ LX_HEATER,  { HeaterFaults::HighLimit, HeaterFaults::AirFlowSwitch, HeaterFaults::Unknown } },
+		{ LXI_HEATER, { HeaterFaults::WaterSensorOpen, HeaterFaults::FieldInterlock, HeaterFaults::HighLimit } },
+		{ HEAT_PUMP,  { HeaterFaults::WaterSensorOpen, HeaterFaults::LowRefrigerantPressure, HeaterFaults::HighRefrigerantPressure } },
+	};
+
+	for (const auto& [address, faults] : expectations)
+	{
+		HeaterDevice device(IdOf(address), Harness.HubLocatorRef());
+
+		Request(address);
+		Reply(0x00, 0x02 | 0x08 | 0x10);
+
+		BOOST_REQUIRE(device.Report().has_value());
+		BOOST_CHECK(!device.Report()->IsRunning);
+		BOOST_CHECK_MESSAGE(device.Report()->Faults == faults, "wrong faults for heater " << static_cast<int>(address));
+	}
+}
+
+BOOST_AUTO_TEST_CASE(Replay_OfflineStateBit_IsAFaultOnTheLxHeaterOnly)
+{
+	HeaterDevice lx(IdOf(LX_HEATER), Harness.HubLocatorRef());
+	HeaterDevice lxi(IdOf(LXI_HEATER), Harness.HubLocatorRef());
+
+	Request(LX_HEATER);
+	Reply(0x10, 0x00);
+	Request(LXI_HEATER);
+	Reply(0x10, 0x00);
+
+	BOOST_CHECK(lx.Report()->Faults == std::set<HeaterFaults>{ HeaterFaults::Offline });
+	BOOST_CHECK(lxi.Report()->Faults.empty());
+}
+
+BOOST_AUTO_TEST_CASE(Report_GoesToTheEntriesTheHeaterServes)
+{
+	const auto pool = AddPanelHeater("Pool Heat");
+	const auto spa = AddPanelHeater("Spa Heat");
+	const auto solar = AddPanelHeater("Solar Heat");
+	const auto heat_pump = AddPanelHeater("Heat Pump");
+
+	HeaterDevice gas(IdOf(LXI_HEATER), Harness.HubLocatorRef());
+	Request(LXI_HEATER);
+	Reply(RUNNING, 0x10);
+
+	const auto faults_of = [](const std::shared_ptr<Kernel::AuxillaryDevice>& heater) { return nlohmann::json(*heater).value("heater_faults", nlohmann::json("absent")).dump(); };
+	BOOST_CHECK_EQUAL(faults_of(pool), R"(["HighLimit"])");
+	BOOST_CHECK_EQUAL(faults_of(spa), R"(["HighLimit"])");
+	BOOST_CHECK_EQUAL(faults_of(solar), R"("absent")");
+	BOOST_CHECK_EQUAL(faults_of(heat_pump), R"("absent")");
+	BOOST_CHECK_EQUAL(nlohmann::json(*pool).at("heater_running").get<bool>(), true);
+
+	HeaterDevice pump(IdOf(HEAT_PUMP), Harness.HubLocatorRef());
+	Request(HEAT_PUMP);
+	Reply(0x00, 0x00);
+	BOOST_CHECK_EQUAL(faults_of(heat_pump), "[]");
+	BOOST_CHECK_EQUAL(faults_of(pool), R"(["HighLimit"])");
+}
+
+BOOST_AUTO_TEST_CASE(Report_IsAnnouncedOnlyWhenItChanges)
+{
+	AddPanelHeater("Pool Heat");
+	HeaterDevice device(IdOf(LXI_HEATER), Harness.HubLocatorRef());
+
+	int events = 0;
+	Harness.DataHub()->ConfigUpdateSignal.connect([&events](const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event)
+	{
+		if (Kernel::Hub_EventTypes::HeaterReport == event->Type()) { ++events; }
+	});
+
+	for (const uint8_t faults : std::initializer_list<uint8_t>{ 0x00, 0x00, 0x10, 0x10, 0x00 })
+	{
+		Request(LXI_HEATER);
+		Reply(RUNNING, faults);
+	}
+
+	BOOST_CHECK_EQUAL(events, 3);
+}
+
+// Two heaters on one entry: the entry shows both sets of faults, and one going silent
+// leaves the other's in place.
+BOOST_AUTO_TEST_CASE(Report_TwoHeatersOnOneEntry_AreCombined)
+{
+	const auto pool = AddPanelHeater("Pool Heat");
+	const auto& hub = Harness.DataHub();
+
+	hub->UpdateHeaterReport(pool, 0x68, Kernel::HeaterReport{ .IsRunning = true, .Faults = { HeaterFaults::HighLimit } });
+	hub->UpdateHeaterReport(pool, 0x69, Kernel::HeaterReport{ .IsRunning = false, .Faults = { HeaterFaults::WaterTooHot } });
+	BOOST_CHECK_EQUAL(nlohmann::json(*pool).at("heater_faults").dump(), R"(["HighLimit","WaterTooHot"])");
+
+	hub->UpdateHeaterReport(pool, 0x68, std::nullopt);
+	BOOST_CHECK_EQUAL(nlohmann::json(*pool).at("heater_faults").dump(), R"(["WaterTooHot"])");
+	BOOST_CHECK_EQUAL(nlohmann::json(*pool).at("heater_running").get<bool>(), false);
+}
+
+BOOST_AUTO_TEST_CASE(WatchdogTimeout_ReportBecomesUnknown)
+{
+	const auto pool = AddPanelHeater("Pool Heat");
+	TestHeaterDevice device(IdOf(LXI_HEATER), Harness.HubLocatorRef());
+
+	Request(LXI_HEATER);
+	Reply(RUNNING, 0x10);
 	device.RearmAtEpoch();
 
+	// The panel still asking is not a sign of life.
+	Request(LXI_HEATER);
 	BOOST_CHECK_NO_THROW(Devices::Capabilities::Restartable::PollAll());
+
+	BOOST_CHECK(!device.Report().has_value());
+	BOOST_CHECK(nlohmann::json(*pool).at("heater_running").is_null());
+	BOOST_CHECK(nlohmann::json(*pool).at("heater_faults").is_null());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

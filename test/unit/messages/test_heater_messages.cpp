@@ -158,54 +158,21 @@ BOOST_AUTO_TEST_SUITE(HeaterMessage_Status_TestSuite)
 BOOST_AUTO_TEST_CASE(TestConstruction_Defaults)
 {
 	HeaterMessage_Status msg;
-	BOOST_CHECK(msg.HeaterState() == HeaterStates::Unknown);
-	BOOST_CHECK(msg.ErrorCode() == HeaterErrors::Unknown);
+	BOOST_CHECK_EQUAL(msg.StateBits(), 0);
+	BOOST_CHECK_EQUAL(msg.FaultBits(), 0);
 }
 
-BOOST_AUTO_TEST_CASE(TestDeserialize_HeatingNoError)
+// Both bytes are bitfields, so a combination of bits must come through whole.
+BOOST_AUTO_TEST_CASE(TestDeserialize_KeepsEveryBit)
 {
 	HeaterMessage_Status msg;
-	// Index_HeaterState=4, Index_ErrorCode=6 (byte[5] is reserved)
-	// HeaterStates::Heating = 0x08, HeaterErrors::None = 0x00
-	auto pkt = MakePacket(0x00, 0x21, { 0x08, 0x00, 0x00 });
+	// StateBits=4, FaultBits=6; byte[5] is the LX heater's measured temperature.
+	auto pkt = MakePacket(0x00, 0x0D, { 0x1A, 0x4E, 0x82 });
 	auto result = msg.DeserializeContents(std::span<const uint8_t>(pkt));
 
 	BOOST_CHECK(result);
-	BOOST_CHECK(msg.HeaterState() == HeaterStates::Heating);
-	BOOST_CHECK(msg.ErrorCode() == HeaterErrors::None);
-}
-
-BOOST_AUTO_TEST_CASE(TestDeserialize_HeatPumpCooling_SensorFault)
-{
-	HeaterMessage_Status msg;
-	auto pkt = MakePacket(0x00, 0x21, { 0x68, 0x00, 0x02 });
-	auto result = msg.DeserializeContents(std::span<const uint8_t>(pkt));
-
-	BOOST_CHECK(result);
-	BOOST_CHECK(msg.HeaterState() == HeaterStates::HeatPumpCooling);
-	BOOST_CHECK(msg.ErrorCode() == HeaterErrors::SensorFault);
-}
-
-BOOST_AUTO_TEST_CASE(TestDeserialize_Off_HighLimit)
-{
-	HeaterMessage_Status msg;
-	auto pkt = MakePacket(0x00, 0x21, { 0x00, 0x00, 0x10 });
-	auto result = msg.DeserializeContents(std::span<const uint8_t>(pkt));
-
-	BOOST_CHECK(result);
-	BOOST_CHECK(msg.HeaterState() == HeaterStates::Off);
-	BOOST_CHECK(msg.ErrorCode() == HeaterErrors::HighLimit);
-}
-
-BOOST_AUTO_TEST_CASE(TestDeserialize_UnknownEnumValues)
-{
-	HeaterMessage_Status msg;
-	auto pkt = MakePacket(0x00, 0x21, { 0x99, 0x00, 0x99 });
-	auto result = msg.DeserializeContents(std::span<const uint8_t>(pkt));
-
-	BOOST_CHECK(result);
-	BOOST_CHECK(msg.HeaterState() == HeaterStates::Unknown);
-	BOOST_CHECK(msg.ErrorCode() == HeaterErrors::Unknown);
+	BOOST_CHECK_EQUAL(msg.StateBits(), 0x1A);
+	BOOST_CHECK_EQUAL(msg.FaultBits(), 0x82);
 }
 
 BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_NoState)
@@ -242,12 +209,12 @@ BOOST_AUTO_TEST_CASE(TestSerialize_WritesAllFields)
 BOOST_AUTO_TEST_CASE(TestToString_ContainsFields)
 {
 	HeaterMessage_Status msg;
-	auto pkt = MakePacket(0x00, 0x21, { 0x08, 0x00, 0x00 });
+	auto pkt = MakePacket(0x00, 0x0D, { 0x18, 0x00, 0x42 });
 	msg.DeserializeContents(std::span<const uint8_t>(pkt));
 
 	auto str = msg.ToString();
-	BOOST_CHECK(str.find("Heating") != std::string::npos);
-	BOOST_CHECK(str.find("None") != std::string::npos);
+	BOOST_CHECK(str.find("State: 0x18") != std::string::npos);
+	BOOST_CHECK(str.find("Faults: 0x42") != std::string::npos);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

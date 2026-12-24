@@ -612,6 +612,43 @@ BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_VariableSpeedPumpHasReadingSen
 	BOOST_CHECK(!cmps.contains("pump_old_pump_speed"));
 }
 
+BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_ReportingHeaterHasRunningAndFaults)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	ha.ConnectDataHub(data_hub);
+
+	auto add_heater = [&data_hub](const std::string& label)
+	{
+		auto heater = std::make_shared<Kernel::AuxillaryDevice>();
+		heater->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
+		heater->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+		data_hub->Devices.Add(heater);
+		return heater;
+	};
+	data_hub->UpdateHeaterReport(add_heater("Pool Heat"), 0x68, Kernel::HeaterReport{});
+	add_heater("Solar Heat");
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	const auto cmps = nlohmann::json::parse(queue[0].payload).at("cmps");
+
+	BOOST_REQUIRE(cmps.contains("heater_pool_heat_running"));
+	BOOST_CHECK_EQUAL(cmps["heater_pool_heat_running"]["p"], "binary_sensor");
+	BOOST_CHECK_EQUAL(cmps["heater_pool_heat_running"]["state_topic"], "aqualink/device/pool_heat");
+	BOOST_REQUIRE(cmps.contains("heater_pool_heat_faults"));
+	BOOST_CHECK_EQUAL(cmps["heater_pool_heat_faults"]["p"], "sensor");
+
+	BOOST_CHECK(cmps.contains("heater_solar_heat"));
+	BOOST_CHECK(!cmps.contains("heater_solar_heat_faults"));
+}
+
 BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_SwitchEntitiesHaveCommandTopic)
 {
 	boost::asio::io_context ioc;

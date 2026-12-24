@@ -128,6 +128,10 @@ namespace AqualinkAutomate::Mqtt
 		/// JSON status blob. Adds nothing for any other pump.
 		void AddPumpReadingComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
 
+		/// Add the running and faults entities for a heater whose unit reports on the bus. Adds
+		/// nothing for a heater known only from the panel.
+		void AddHeaterReportComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
+
 		/// Add the chlorinator's extra entities (generating %, boost, health, setpoint,
 		/// boost switch) that read the device's JSON status blob.
 		void AddChlorinatorComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;

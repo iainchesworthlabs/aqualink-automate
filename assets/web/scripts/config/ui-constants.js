@@ -116,6 +116,36 @@
         return SWG_REASON_KEYS[String(reason)] || null;
     }
 
+    // ---- Heater fault display text --------------------------------------------
+    // Catalogue key for each backend HeaterFaults enum name.
+    const HEATER_FAULT_KEYS = {
+        'PressureSwitch': 'heater_fault.pressure_switch',
+        'HighLimit': 'heater_fault.high_limit',
+        'ExternalSwitch1': 'heater_fault.external_switch_1',
+        'ExternalSwitch2': 'heater_fault.external_switch_2',
+        'AirFlowSwitch': 'heater_fault.air_flow_switch',
+        'GasSwitch': 'heater_fault.gas_switch',
+        'FieldInterlock': 'heater_fault.field_interlock',
+        'TemperatureSensor': 'heater_fault.temperature_sensor',
+        'WaterSensorShorted': 'heater_fault.water_sensor_shorted',
+        'WaterSensorOpen': 'heater_fault.water_sensor_open',
+        'WaterTooHot': 'heater_fault.water_too_hot',
+        'AirSensorShorted': 'heater_fault.air_sensor_shorted',
+        'CoilSensorShorted': 'heater_fault.coil_sensor_shorted',
+        'CoilSensorOpen': 'heater_fault.coil_sensor_open',
+        'LowRefrigerantPressure': 'heater_fault.low_refrigerant_pressure',
+        'HighRefrigerantPressure': 'heater_fault.high_refrigerant_pressure',
+        'Offline': 'heater_fault.offline',
+        'Unknown': 'common.unknown'
+    };
+
+    // The faults a heater reports, as one line of text; a fault with no catalogue
+    // entry shows its raw name.
+    function heaterFaultsLabel(faults) {
+        if (!faults.length) return window.AquaI18n.t('common.none');
+        return faults.map((f) => (HEATER_FAULT_KEYS[f] ? window.AquaI18n.t(HEATER_FAULT_KEYS[f]) : f)).join(', ');
+    }
+
     // ---- Device operating-state display keys ----------------------------------
     // Catalog key for a backend OperatingStates enum name (magic_enum::enum_name
     // over IAQDevice/OneTouchDevice's OperatingStates — a cross-boundary contract,
@@ -193,6 +223,7 @@
         labelMatchesKeywords,
         swgHealthKey,
         swgReasonKey,
+        heaterFaultsLabel,
         operatingStateKey,
         buttonStatusKey,
         buttonStatusLabel,

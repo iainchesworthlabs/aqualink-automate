@@ -414,6 +414,8 @@ Field notes (these are deliberate, not bugs):
 
 A variable-speed pump also carries `rpm`, `power_watts`, `flow_gpm` and `readings_last_updated` (unix seconds), here, on the single-button route and under `devices.pumps` in `GET /api/equipment`. All four are `null` until the pump reports and again when it stops reporting; a stopped pump that still reports sends `0`. Only Pentair variable-speed pumps are read today, and the readings have not been checked against a real pump.
 
+A heater that reports on the RS-485 bus (Jandy LX, LXi or heat pump) adds `heater_running` and `heater_faults` to its panel entry, in the same places. `heater_running` is what the heater says it is doing; `status` is the panel's view. `heater_faults` lists every active fault and is empty when there are none; both fields are `null` while a heater that reported before is silent, which is after 30 seconds without a status reply. A gas heater's report is shown on both `Pool Heat` and `Spa Heat`, because one heater serves either body; a heat pump's is shown on `Heat Pump`. The fault meanings come from the manufacturer's simulators and have not been checked against a real heater.
+
 `controllable` is `false` for `Chlorinator` and `Unknown` device types (they are configurable/informational, not on/off toggles), and for `Light`.
 
 A light is reported read-only even though it is an on/off device. A `Light` here is a separate RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), **not** the aux relay that switches it — that relay appears in this same list as a controllable `Auxillary`, and is what you toggle. A light device carries no hardware aux id and only a synthetic label, so no controller can map an actuation to it and `POST /api/equipment/buttons/{id}` would always return `422`. Its value is the state and colour/mode it reports, which the relay cannot.
@@ -623,7 +625,7 @@ Every frame is a JSON object with two fields:
 { "type": "<EventType>", "payload": { } }
 ```
 
-`type` is the name of a `WebSocket_EventTypes` value: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, or `Unknown`.
+`type` is the name of a `WebSocket_EventTypes` value: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, or `Unknown`.
 
 ### What each endpoint sends
 
@@ -633,6 +635,7 @@ Every frame is a JSON object with two fields:
 - `TemperatureUpdate`
 - `CirculationUpdate` — circulation/heater mode changes
 - `PumpUpdate` — a variable-speed pump's speed, power or flow changed, or the pump stopped reporting
+- `HeaterUpdate` — a heater that reports on the bus started or stopped running, its faults changed, or it went silent
 - `ButtonStateChange`
 - `SystemStatusChange`
 - `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description; `params` carries the structured values behind it (e.g. `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translated UI text / automations (docs/i18n.md). Conditions: `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `serial_comms_loss`, and `temperature_stale` (pump running but the active body's water temperature has outlived `--temperature-staleness-threshold`; pump-off staleness is expected and never raises — the UI just ages the reading)
@@ -663,6 +666,7 @@ These are the fields the UI consumes from each frame's `payload`:
 | `TemperatureUpdate` | `pool_temp`, `spa_temp`, `air_temp`, `pool_setpoint`, `spa_setpoint` — each a raw dual-unit object `{celsius, fahrenheit}` (same shape as REST `/api/equipment`; display formatting is the frontend's job, see `docs/i18n.md`) |
 | `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). It is present only on an event that reports a chlorinator change (the state is checked once a second and again immediately after a successful `POST /api/equipment/chlorinator`), and may be `null`, meaning the chlorinator is no longer present. A client must key on the field's *presence*, not its truthiness |
 | `PumpUpdate` | `device_id`, `label`, `rpm`, `power_watts`, `flow_gpm`, `readings_last_updated` (unix seconds). Every reading is `null` once the pump stops reporting. It never confirms a command; `ButtonStateChange` does |
+| `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_faults` (array of fault names). Both are `null` once the heater goes silent |
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |
 | `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode` |
 | `SystemStatusChange` | `status_type`, `source_name`, `source_type` |

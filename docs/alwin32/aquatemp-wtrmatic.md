@@ -112,13 +112,10 @@ Both sent via `RemoteStatus(addr, dataPtr, len, sendNow=1)` (thunk `0x4017ac` �
 * Confirms LX-Heater address `0x38`–`0x3B`.
 * **Master→heater is `0x0C`** carrying `[flags][PoolSP][SpaSP][MeasTemp?]`; **heater→master is
   `0x0D`** = `[status][MeasTemp][switchBits]`. Idle/poll reply is cmd `0x01`, len 3.
-* `Heating = 0x08` in the status byte **matches** the project's
-  `HeaterStates::Heating = 0x08` (`heater_message_status.h:18`). Note the project's
-  `HeaterMessage_Status` reads state at index 4 / error at index 6 of a *different* heater
-  frame — the LX/Aquatemp sim's status byte is `data[1]` of a 4-byte `0x0D`. Worth reconciling
-  the heater frame variants against a capture; the **switch bitfield** (Press/HiLim/Ext1/
-  AirFlo/Gas/Ext2/TempSr at bits 0,1,2,3,5,6,7) is new detail vs the project's
-  `HeaterErrors` enum (`SensorFault 0x02 / AuxMonitor 0x08 / HighLimit 0x10`).
+* `HeaterDevice` decodes this reply: `Heating = 0x08` and `Off Line = 0x10` in the status byte, and
+  the switch bitfield as LX faults. The LXi and heat pump use the same frame with different fault
+  bits ([heaters.md](heaters.md) section 5d). None of this has been checked against a capture of a
+  real heater.
 
 ---
 

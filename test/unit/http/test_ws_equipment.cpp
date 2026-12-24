@@ -10,6 +10,7 @@
 #include "http/websocket_equipment.h"
 #include "http/server/routing/routing.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/heater_report.h"
 #include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_events/data_hub_config_event.h"
@@ -213,6 +214,22 @@ BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_PumpEventConvers
 	BOOST_CHECK_EQUAL(2750, json["payload"]["rpm"]);
 	BOOST_CHECK_EQUAL(1456, json["payload"]["power_watts"]);
 	BOOST_CHECK_EQUAL(60.0, json["payload"]["flow_gpm"]);
+}
+
+BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_HeaterEventConversion)
+{
+	const Kernel::AuxillaryDevice heater;
+	const Kernel::HeaterReports reports{ { uint8_t{ 0x68 }, Kernel::HeaterReport{ .IsRunning = true, .Faults = { Kernel::HeaterFaults::HighLimit } } } };
+	const std::shared_ptr<Kernel::DataHub_ConfigEvent> config_event = std::make_shared<Kernel::DataHub_ConfigEvent_HeaterReport>(heater.Id(), "Pool Heat", reports);
+
+	const HTTP::WebSocket_Event ws_event(config_event);
+	BOOST_CHECK_EQUAL(HTTP::WebSocket_EventTypes::HeaterUpdate, ws_event.Type());
+
+	const auto json = nlohmann::json::parse(ws_event.Payload());
+	BOOST_CHECK_EQUAL("HeaterUpdate", json["type"]);
+	BOOST_CHECK_EQUAL("Pool Heat", json["payload"]["label"]);
+	BOOST_CHECK_EQUAL(true, json["payload"]["heater_running"]);
+	BOOST_CHECK_EQUAL(R"(["HighLimit"])", json["payload"]["heater_faults"].dump());
 }
 
 BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_PublishChemistryUpdate)
