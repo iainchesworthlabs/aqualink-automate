@@ -959,6 +959,7 @@
         'auth.error_bad_credentials': 'اسم المستخدم أو كلمة المرور غير صحيحة.',
         'auth.error_bad_pin': 'رمز PIN غير صحيح.',
         'auth.error_sso_refused': 'حسابك معطّل أو تعذّر إعداده. يرجى الاتصال بأحد المسؤولين.',
+        'auth.error_sso_unavailable': 'موفّر تسجيل الدخول غير متاح. حاول مرة أخرى لاحقًا.',
         'auth.error_network': 'خطأ في الشبكة — يرجى المحاولة مرة أخرى.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -1009,6 +1010,7 @@
         'admin.apikeys': 'مفاتيح API',
         'admin.kiosk': 'الكشك',
         'admin.backup': 'النسخ الاحتياطي',
+        'admin.sign_in': 'تسجيل الدخول',
         'admin.refresh': 'تحديث',
         'admin.loading': 'جارٍ التحميل…',
 
@@ -1018,6 +1020,13 @@
         'admin.password': 'كلمة المرور',
         'admin.single_sign_on': 'تسجيل دخول موحّد',
         'admin.provider_group_title': 'ممنوحة من موفّر تسجيل الدخول',
+        'admin.sign_in_explainer': 'يعرض طريقة إعداد تسجيل الدخول الموحّد. لتغييره، عدّل خيارات بدء التشغيل ثم أعد تشغيل التطبيق.',
+        'admin.sign_in_proxy': 'وكيل عكسي',
+        'admin.sign_in_oidc': 'OpenID Connect',
+        'admin.sign_in_no_groups': 'لا تُمنح أي مجموعات. يجب أن يمنح أحد المسؤولين كل مستخدم حق الوصول.',
+        'admin.sign_in_everyone': 'الجميع',
+        'admin.sign_in_group_missing': 'المجموعة غير موجودة',
+        'admin.sign_in_last_failure': 'آخر محاولة تسجيل دخول فاشلة: {time}',
         'admin.password_min': 'كلمة المرور ({min} كحد أدنى)',
         'admin.confirm_password': 'تأكيد كلمة المرور',
         'admin.direct_entitlements': 'صلاحيات مباشرة',
@@ -1214,6 +1223,7 @@
         'admin.error_network_entitlements': 'خطأ في الشبكة أثناء تحميل الصلاحيات.',
         'admin.error_load_vocabulary': 'تعذّر تحميل مفردات الصلاحيات ({status}).',
         'admin.error_load_kiosk': 'تعذّر تحميل حالة الكشك ({status}).',
+        'admin.error_load_sign_in': 'تعذّر تحميل إعدادات تسجيل الدخول ({status}).',
         'admin.error_network_kiosk': 'خطأ في الشبكة أثناء تحميل حالة الكشك.',
         'admin.error_save_pin': 'تعذّر حفظ رمز PIN ({status}).',
         'admin.error_network_save_pin': 'خطأ في الشبكة أثناء حفظ رمز PIN.',

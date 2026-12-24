@@ -1,0 +1,1 @@
+**Sign-in tab in the Administration overlay.** Shows how single sign-on is set up, which app group each provider group gives, and why the last OpenID Connect sign-in failed (`GET /api/signin-providers`).

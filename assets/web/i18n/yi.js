@@ -960,6 +960,7 @@
         'auth.error_bad_credentials': 'פֿאַלשער באַניצער-נאָמען אָדער פּאַראָל.',
         'auth.error_bad_pin': 'פֿאַלשער PIN.',
         'auth.error_sso_refused': 'אײַער קאָנטע איז אויסגעשאַלטן אָדער האָט ניט געקענט אויפֿגעשטעלט ווערן. פֿאַרבינדט זיך מיט אַן אַדמיניסטראַטאָר.',
+        'auth.error_sso_unavailable': 'דער אַרײַנלאָגיר־צושטעלער איז ניט צוטריטלעך. פּרוּווירט שפּעטער נאָך אַ מאָל.',
         'auth.error_network': 'נעץ-גרייז — פּרוּווירט נאָך אַ מאָל.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -1010,6 +1011,7 @@
         'admin.apikeys': 'API-שליסלען',
         'admin.kiosk': 'קיאָסק',
         'admin.backup': 'באַקאַפּ',
+        'admin.sign_in': 'אַרײַנלאָגירן',
         'admin.refresh': 'אַקטואַליזירן',
         'admin.loading': 'לאָדט אַרײַן…',
 
@@ -1019,6 +1021,13 @@
         'admin.password': 'פּאַראָל',
         'admin.single_sign_on': 'איין־מאָליקער אַרײַנלאָגיר',
         'admin.provider_group_title': 'געגעבן פֿון דעם אַרײַנלאָגיר־צושטעלער',
+        'admin.sign_in_explainer': 'ווײַזט ווי דער איין־מאָליקער אַרײַנלאָגיר איז אײַנגעשטעלט. כּדי עס צו ענדערן, רעדאַקטירט די אָנהייב־אָפּציעס און שטאַרט די אַפּ נאָך אַ מאָל.',
+        'admin.sign_in_proxy': 'פֿאַרקערטער פּראָקסי',
+        'admin.sign_in_oidc': 'OpenID Connect',
+        'admin.sign_in_no_groups': 'קיין גרופּעס ווערן ניט געגעבן. אַן אַדמיניסטראַטאָר מוז געבן יעדן באַניצער צוטריט.',
+        'admin.sign_in_everyone': 'אַלע',
+        'admin.sign_in_group_missing': 'די גרופּע עקזיסטירט ניט',
+        'admin.sign_in_last_failure': 'לעצטער ניט־געלונגענער אַרײַנלאָגיר: {time}',
         'admin.password_min': 'פּאַראָל (מין {min})',
         'admin.confirm_password': 'באַשטעטיקט פּאַראָל',
         'admin.direct_entitlements': 'דירעקטע רעכטן',
@@ -1215,6 +1224,7 @@
         'admin.error_network_entitlements': 'נעץ-גרייז בעת לאָדן רעכטן.',
         'admin.error_load_vocabulary': 'קען ניט לאָדן דעם רעכטן-וואָקאַבולאַר ({status}).',
         'admin.error_load_kiosk': 'קען ניט לאָדן קיאָסק-סטאַטוס ({status}).',
+        'admin.error_load_sign_in': 'קען ניט לאָדן די אַרײַנלאָגיר־אײַנשטעלונגען ({status}).',
         'admin.error_network_kiosk': 'נעץ-גרייז בעת לאָדן קיאָסק-סטאַטוס.',
         'admin.error_save_pin': 'קען ניט אויפֿהיטן דעם PIN ({status}).',
         'admin.error_network_save_pin': 'נעץ-גרייז בעת אויפֿהיטן דעם PIN.',

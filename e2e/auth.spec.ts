@@ -251,6 +251,38 @@ test.describe.serial('UI authentication (identity system)', () => {
     await expect(row.getByRole('button', { name: 'Password' })).toBeHidden();
   });
 
+  test('signing in at an OpenID Connect provider opens a session', async ({ page }) => {
+    await page.goto('/');
+    const overlay = page.locator('.login-overlay');
+    await overlay.getByRole('button', { name: 'Sign in with single sign-on' }).click();
+
+    // To the provider and back, with the code taken out of the address.
+    await expectLiveDashboard(page);
+    expect(new URL(page.url()).search).toBe('');
+    await page.locator('button[title="Account"]').click();
+    await expect(page.locator('.account-card .account-username')).toHaveText('oidc-olga');
+    await page.locator('.account-card .account-close').click();
+
+    // The administrator sees the setup, and that one mapped group is missing.
+    await page.locator('button[title="Administration"]').click();
+    await page.getByRole('tab', { name: 'Sign-in' }).click();
+    const panel = page.locator('.admin-panel', { hasText: 'OpenID Connect' });
+    await expect(panel.getByText('oidc-issuer')).toBeVisible();
+    await expect(panel.locator('li', { hasText: 'Household' }).getByText('Group does not exist')).toBeVisible();
+    await expect(panel.locator('li', { hasText: 'pool-admins' }).getByText('Group does not exist')).toBeHidden();
+  });
+
+  test('a sign-in this tab did not start is refused', async ({ page }) => {
+    const finishes: string[] = [];
+    page.on('request', (request) => { if (request.url().includes('/oidc/finish')) finishes.push(request.url()); });
+
+    await page.goto('/?code=stolen&state=forged');
+    const overlay = page.locator('.login-overlay');
+    await expect(overlay.locator('.login-error')).toHaveText('Sign-in failed. Please try again.');
+    expect(new URL(page.url()).search).toBe('');
+    expect(finishes).toHaveLength(0);
+  });
+
   test('password change requires min-12 + confirm and reflects the session cull', async ({ page }) => {
     await page.goto('/');
     await loginViaCard(page, ADMIN_USER, ADMIN_PASS, true);

@@ -960,6 +960,7 @@
         'auth.error_bad_credentials': 'Benutzername oder Passwort ist falsch.',
         'auth.error_bad_pin': 'Falsche PIN.',
         'auth.error_sso_refused': 'Ihr Konto ist deaktiviert oder konnte nicht eingerichtet werden. Wenden Sie sich an einen Administrator.',
+        'auth.error_sso_unavailable': 'Der Anmeldeanbieter ist nicht verfügbar. Versuchen Sie es später erneut.',
         'auth.error_network': 'Netzwerkfehler — bitte versuchen Sie es erneut.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -1010,6 +1011,7 @@
         'admin.apikeys': 'API-Schlüssel',
         'admin.kiosk': 'Kiosk',
         'admin.backup': 'Sicherung',
+        'admin.sign_in': 'Anmeldung',
         'admin.refresh': 'Aktualisieren',
         'admin.loading': 'Wird geladen…',
 
@@ -1019,6 +1021,13 @@
         'admin.password': 'Passwort',
         'admin.single_sign_on': 'Single Sign-On',
         'admin.provider_group_title': 'Vom Anmeldeanbieter vergeben',
+        'admin.sign_in_explainer': 'Zeigt, wie Single Sign-On eingerichtet ist. Um es zu ändern, bearbeiten Sie die Startoptionen und starten Sie die App neu.',
+        'admin.sign_in_proxy': 'Reverse-Proxy',
+        'admin.sign_in_oidc': 'OpenID Connect',
+        'admin.sign_in_no_groups': 'Es werden keine Gruppen vergeben. Ein Administrator muss jedem Benutzer Zugriff geben.',
+        'admin.sign_in_everyone': 'Alle',
+        'admin.sign_in_group_missing': 'Gruppe existiert nicht',
+        'admin.sign_in_last_failure': 'Letzte fehlgeschlagene Anmeldung: {time}',
         'admin.password_min': 'Passwort (min. {min})',
         'admin.confirm_password': 'Passwort bestätigen',
         'admin.direct_entitlements': 'Direkte Berechtigungen',
@@ -1215,6 +1224,7 @@
         'admin.error_network_entitlements': 'Netzwerkfehler beim Laden der Berechtigungen.',
         'admin.error_load_vocabulary': 'Das Berechtigungsvokabular konnte nicht geladen werden ({status}).',
         'admin.error_load_kiosk': 'Kiosk-Status konnte nicht geladen werden ({status}).',
+        'admin.error_load_sign_in': 'Anmeldeeinstellungen konnten nicht geladen werden ({status}).',
         'admin.error_network_kiosk': 'Netzwerkfehler beim Laden des Kiosk-Status.',
         'admin.error_save_pin': 'Die PIN konnte nicht gespeichert werden ({status}).',
         'admin.error_network_save_pin': 'Netzwerkfehler beim Speichern der PIN.',

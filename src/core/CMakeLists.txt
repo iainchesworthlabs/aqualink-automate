@@ -98,6 +98,7 @@ target_sources(
 	http/webroute_auth_me.cpp
 	http/client/http_fetch.cpp
 	http/webroute_auth_oidc.cpp
+	http/webroute_signin_providers.cpp
 	http/webroute_auth_pin.cpp
 	http/webroute_auth_proxy.cpp
 	http/webroute_auth_refresh.cpp

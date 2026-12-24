@@ -156,10 +156,10 @@
                         <p class="login-error" x-show="$store.auth.error" x-cloak x-text="$store.auth.error" role="alert"></p>
                     </form>
 
-                    <!-- SINGLE SIGN-ON: a trusted proxy already knows this visitor. -->
-                    <div class="login-sso" x-show="$store.auth.proxySignIn" x-cloak>
+                    <!-- SINGLE SIGN-ON: a trusted proxy or an OpenID Connect provider. -->
+                    <div class="login-sso" x-show="$store.auth.proxySignIn || $store.auth.oidcEnabled" x-cloak>
                         <div class="login-divider"><span x-text="$t('auth.or')"></span></div>
-                        <button class="login-sso-submit" type="button" @click="$store.auth.loginWithProxy()"
+                        <button class="login-sso-submit" type="button" @click="$store.auth.loginWithSso()"
                                 :disabled="$store.auth.busy" x-text="$t('auth.sign_in_sso')"></button>
                     </div>
 
@@ -783,6 +783,57 @@
                             </div>
                         </div>
                     </div>
+                </section>
+
+                <!-- ===== SIGN-IN TAB (read-only) ===== -->
+                <section role="tabpanel" x-show="tab === 'signin'" x-data="adminSignInView()"
+                         x-effect="if (open && tab === 'signin') refresh()">
+                    <div class="admin-section-head">
+                        <h3 class="admin-subhead" x-text="$t('admin.single_sign_on')"></h3>
+                        <div class="admin-section-actions">
+                            <button class="account-btn admin-btn-inline" @click="refresh()" :disabled="loading" x-text="$t('admin.refresh')"></button>
+                        </div>
+                    </div>
+                    <p class="account-muted" x-text="$t('admin.sign_in_explainer')"></p>
+                    <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+
+                    <template x-for="p in providers" :key="p.id">
+                        <div class="admin-panel">
+                            <div class="admin-kiosk-status">
+                                <h4 class="admin-panel-title admin-signin-title" x-text="$t(p.titleKey)"></h4>
+                                <span class="admin-badge" :class="p.enabled ? 'admin-badge-builtin' : 'admin-badge-off'"
+                                      x-text="p.enabled ? $t('common.enabled') : $t('common.disabled')"></span>
+                            </div>
+                            <template x-if="p.enabled">
+                                <div>
+                                    <dl class="admin-signin-options" data-i18n-exempt dir="ltr">
+                                        <template x-for="(o, i) in p.options" :key="i">
+                                            <div><dt x-text="o.name"></dt><dd x-text="o.value"></dd></div>
+                                        </template>
+                                    </dl>
+                                    <div class="admin-group-label" x-text="$t('admin.groups')"></div>
+                                    <p class="account-muted" x-show="p.groups.length === 0" x-text="$t('admin.sign_in_no_groups')"></p>
+                                    <ul class="admin-signin-groups" x-show="p.groups.length > 0">
+                                        <template x-for="(g, i) in p.groups" :key="i">
+                                            <li>
+                                                <span :data-i18n-exempt="g.provider_group ? '' : null" x-text="g.provider_group || $t('admin.sign_in_everyone')"></span>
+                                                <span aria-hidden="true" data-i18n-exempt>&rarr;</span>
+                                                <span class="account-group-chip" data-i18n-exempt x-text="g.app_group"></span>
+                                                <span class="admin-badge admin-badge-off" x-show="!g.exists" x-text="$t('admin.sign_in_group_missing')"></span>
+                                            </li>
+                                        </template>
+                                    </ul>
+                                    <template x-if="p.last_failure">
+                                        <div role="status">
+                                            <div class="admin-group-label" x-text="$t('admin.sign_in_last_failure', { time: failureTime(p.last_failure) })"></div>
+                                            <!-- Server diagnostic, rendered verbatim -->
+                                            <p class="login-error admin-signin-failure" data-i18n-exempt dir="ltr" x-text="p.last_failure.reason"></p>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
                 </section>
 
                 <!-- ===== KIOSK TAB ===== -->
@@ -3670,6 +3721,7 @@
     <script src="scripts/views/admin-kiosk-view.js"></script>
     <script src="scripts/views/admin-backup-view.js"></script>
     <script src="scripts/views/setup-view.js"></script>
+    <script src="scripts/views/admin-signin-view.js"></script>
     <!-- App init -->
     <script src="scripts/app.js"></script>
     <!-- Progressive Web App: register the service worker -->

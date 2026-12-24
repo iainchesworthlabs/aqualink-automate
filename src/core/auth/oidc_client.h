@@ -61,11 +61,21 @@ namespace AqualinkAutomate::Auth
 			std::string Error{};
 		};
 
+		struct Failure
+		{
+			std::string Reason{};
+			std::chrono::system_clock::time_point When{};
+		};
+
 	public:
 		OidcClient(Config config, HTTP::Client::FetchFn fetch);
 
 		boost::asio::awaitable<StartResult> Start();
 		boost::asio::awaitable<FinishResult> Finish(std::string code, std::string state);
+
+		// Why the latest sign-in failed, for an administrator; empty once one works.
+		// A made-up state is not recorded, so a stranger cannot fill this in.
+		const std::optional<Failure>& LastFailure() const { return m_LastFailure; }
 
 	private:
 		// The parts of the discovery document this client uses.
@@ -99,6 +109,8 @@ namespace AqualinkAutomate::Auth
 
 		std::optional<ProviderMetadata> m_Metadata{};
 		std::chrono::system_clock::time_point m_MetadataExpiresAt{};
+
+		std::optional<Failure> m_LastFailure{};
 
 		std::map<std::string, PendingSignIn, std::less<>> m_Pending{};
 	};

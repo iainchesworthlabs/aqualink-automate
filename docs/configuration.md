@@ -232,7 +232,7 @@ auth-proxy-trusted-cidr=10.0.0.5/32
 auth-proxy-group-map=pool-admins=Administrators
 ```
 
-**Sign-in through OpenID Connect.** Register the app at the provider as a web application that uses the authorization code flow with PKCE (S256), with `--oidc-redirect-uri` as its only redirect address. Each user signs in at the provider, and the app reads their name and groups from the ID token, or from the provider's user information when the token leaves them out. Many providers send groups only when you ask for them, often with `--oidc-scopes "openid profile groups"`. Create the first administrator before the first OIDC sign-in.
+**Sign-in through OpenID Connect.** Register the app at the provider as a web application that uses the authorization code flow with PKCE (S256), with `--oidc-redirect-uri` as its only redirect address. Open the web UI at that same address: a sign-in that starts at another one (an IP address, for example) is refused when it returns. Each user signs in at the provider, and the app reads their name and groups from the ID token, or from the provider's user information when the token leaves them out. Many providers send groups only when you ask for them, often with `--oidc-scopes "openid profile groups"`. Create the first administrator before the first OIDC sign-in.
 
 ```ini
 auth-mode=enabled
@@ -245,9 +245,9 @@ oidc-scopes=openid profile groups
 oidc-group-map=pool-admins=Administrators
 ```
 
-If sign-in fails, the log says why. `certificate verify failed` means the app does not trust the provider's certificate: give it the authority with `--oidc-ca-file`. This can also be needed for a public authority on Windows, where OpenSSL may not find the system's certificates (not tested). `ID token is not valid` can mean that this machine's clock is wrong by more than a minute.
+If sign-in fails, the log and the **Sign-in** tab of the Administration overlay say why. `certificate verify failed` means the app does not trust the provider's certificate: give it the authority with `--oidc-ca-file`. This can also be needed for a public authority on Windows, where OpenSSL may not find the system's certificates (not tested). `ID token is not valid` can mean that this machine's clock is wrong by more than a minute.
 
-The rest of this section applies to both kinds of single sign-on. A change to the group mapping applies to each user at their next sign-in. A mapping to an app group that does not exist logs a warning at startup and grants nothing until the group is created.
+The rest of this section applies to both kinds of single sign-on. A change to the group mapping applies to each user at their next sign-in. A mapping to an app group that does not exist logs a warning at startup and grants nothing until the group is created. The **Sign-in** tab shows the settings in effect and marks such groups.
 
 ## MQTT and Home Assistant options
 

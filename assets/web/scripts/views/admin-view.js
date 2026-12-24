@@ -14,7 +14,7 @@
 function adminView() {
     return {
         open: false,
-        tab: 'users',   // 'users' | 'groups' | 'entitlements' | 'apikeys' | 'kiosk' | 'backup'
+        tab: 'users',   // 'users' | 'groups' | 'entitlements' | 'apikeys' | 'kiosk' | 'backup' | 'signin'
 
         // Tab captions resolve through the catalog at render time (x-text="$t(t.labelKey)").
         tabs: [
@@ -24,6 +24,7 @@ function adminView() {
             { id: 'apikeys', labelKey: 'admin.apikeys' },
             { id: 'kiosk', labelKey: 'admin.kiosk' },
             { id: 'backup', labelKey: 'admin.backup' },
+            { id: 'signin', labelKey: 'admin.sign_in' },
         ],
 
         // Entitlements reference tab state (read-only vocabulary listing).

@@ -160,7 +160,7 @@ With `--auth-provider-oidc`, users sign in at an OpenID Connect provider (settin
 
 - The provider must use `https`, and its certificate must be trusted (`--oidc-ca-file` adds a private authority). Certificate checks cannot be turned off.
 - The app checks the ID token's signature against the keys the provider publishes, and its issuer, audience, expiry and nonce. Only RSA and elliptic-curve signatures are accepted.
-- A sign-in must finish within 10 minutes, and works once.
+- A sign-in must finish within 10 minutes, and works once. It must finish in the browser tab that started it, so a link cannot sign someone in to another account.
 - The client secret comes from a file or the environment, never from the command line.
 - Accounts, provider groups, the 24-hour session limit and signing out work as they do for [a reverse proxy](#sign-in-through-a-reverse-proxy). An account is recognised by the provider's issuer and user id, not by name or email address.
 

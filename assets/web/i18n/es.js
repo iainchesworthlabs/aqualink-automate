@@ -963,6 +963,7 @@
         'auth.error_bad_credentials': 'Nombre de usuario o contraseña incorrectos.',
         'auth.error_bad_pin': 'PIN incorrecto.',
         'auth.error_sso_refused': 'Su cuenta está deshabilitada o no se pudo configurar. Póngase en contacto con un administrador.',
+        'auth.error_sso_unavailable': 'El proveedor de inicio de sesión no está disponible. Inténtelo más tarde.',
         'auth.error_network': 'Error de red — inténtelo de nuevo.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -1013,6 +1014,7 @@
         'admin.apikeys': 'Claves de API',
         'admin.kiosk': 'Quiosco',
         'admin.backup': 'Copia de seguridad',
+        'admin.sign_in': 'Inicio de sesión',
         'admin.refresh': 'Actualizar',
         'admin.loading': 'Cargando…',
 
@@ -1022,6 +1024,13 @@
         'admin.password': 'Contraseña',
         'admin.single_sign_on': 'Inicio de sesión único',
         'admin.provider_group_title': 'Asignado por el proveedor de inicio de sesión',
+        'admin.sign_in_explainer': 'Muestra cómo está configurado el inicio de sesión único. Para cambiarlo, edite las opciones de inicio y reinicie la aplicación.',
+        'admin.sign_in_proxy': 'Proxy inverso',
+        'admin.sign_in_oidc': 'OpenID Connect',
+        'admin.sign_in_no_groups': 'No se asigna ningún grupo. Un administrador debe dar acceso a cada usuario.',
+        'admin.sign_in_everyone': 'Todos',
+        'admin.sign_in_group_missing': 'El grupo no existe',
+        'admin.sign_in_last_failure': 'Último inicio de sesión fallido: {time}',
         'admin.password_min': 'Contraseña (mín. {min})',
         'admin.confirm_password': 'Confirmar contraseña',
         'admin.direct_entitlements': 'Permisos directos',
@@ -1218,6 +1227,7 @@
         'admin.error_network_entitlements': 'Error de red al cargar los permisos.',
         'admin.error_load_vocabulary': 'No se pudo cargar el vocabulario de permisos ({status}).',
         'admin.error_load_kiosk': 'No se pudo cargar el estado del quiosco ({status}).',
+        'admin.error_load_sign_in': 'No se pudo cargar la configuración de inicio de sesión ({status}).',
         'admin.error_network_kiosk': 'Error de red al cargar el estado del quiosco.',
         'admin.error_save_pin': 'No se pudo guardar el PIN ({status}).',
         'admin.error_network_save_pin': 'Error de red al guardar el PIN.',

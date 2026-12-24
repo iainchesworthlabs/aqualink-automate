@@ -962,6 +962,7 @@
         'auth.error_bad_credentials': 'שם משתמש או סיסמה שגויים.',
         'auth.error_bad_pin': 'PIN שגוי.',
         'auth.error_sso_refused': 'החשבון שלכם מושבת או שלא ניתן היה להגדיר אותו. פנו למנהל המערכת.',
+        'auth.error_sso_unavailable': 'ספק ההתחברות אינו זמין. נסו שוב מאוחר יותר.',
         'auth.error_network': 'שגיאת רשת — נסו שוב.',
 
         // Account overlay (self-service: identity, password, sessions)
@@ -1012,6 +1013,7 @@
         'admin.apikeys': 'מפתחות API',
         'admin.kiosk': 'קיוסק',
         'admin.backup': 'גיבוי',
+        'admin.sign_in': 'התחברות',
         'admin.refresh': 'רענון',
         'admin.loading': 'טוען…',
 
@@ -1021,6 +1023,13 @@
         'admin.password': 'סיסמה',
         'admin.single_sign_on': 'כניסה יחידה',
         'admin.provider_group_title': 'הוענק על ידי ספק ההתחברות',
+        'admin.sign_in_explainer': 'מציג כיצד מוגדרת הכניסה היחידה. כדי לשנות, ערכו את אפשרויות ההפעלה והפעילו מחדש את היישום.',
+        'admin.sign_in_proxy': 'פרוקסי הפוך',
+        'admin.sign_in_oidc': 'OpenID Connect',
+        'admin.sign_in_no_groups': 'לא מוענקות קבוצות. מנהל מערכת צריך לתת גישה לכל משתמש.',
+        'admin.sign_in_everyone': 'כולם',
+        'admin.sign_in_group_missing': 'הקבוצה אינה קיימת',
+        'admin.sign_in_last_failure': 'ההתחברות האחרונה שנכשלה: {time}',
         'admin.password_min': 'סיסמה (לפחות {min})',
         'admin.confirm_password': 'אימות סיסמה',
         'admin.direct_entitlements': 'הרשאות ישירות',
@@ -1217,6 +1226,7 @@
         'admin.error_network_entitlements': 'שגיאת רשת בטעינת ההרשאות.',
         'admin.error_load_vocabulary': 'לא ניתן היה לטעון את מילון ההרשאות ({status}).',
         'admin.error_load_kiosk': 'לא ניתן היה לטעון את מצב הקיוסק ({status}).',
+        'admin.error_load_sign_in': 'לא ניתן היה לטעון את הגדרות ההתחברות ({status}).',
         'admin.error_network_kiosk': 'שגיאת רשת בטעינת מצב הקיוסק.',
         'admin.error_save_pin': 'לא ניתן היה לשמור את ה-PIN ({status}).',
         'admin.error_network_save_pin': 'שגיאת רשת בשמירת ה-PIN.',
