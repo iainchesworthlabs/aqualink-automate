@@ -1566,7 +1566,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_LabelledChlorinator_EmitsRichEnt
 		BOOST_CHECK_EQUAL(gen["p"], "sensor");
 		BOOST_CHECK_EQUAL(gen["unit_of_measurement"], "%");
 		BOOST_CHECK_EQUAL(gen["state_class"], "measurement");
-		BOOST_CHECK_EQUAL(gen["value_template"], "{{ value_json.generating_percentage }}");
+		BOOST_CHECK_EQUAL(gen["value_template"], "{{ value_json.generating_percentage | default(none) }}");
 	}
 
 	BOOST_REQUIRE(cmps.contains("chlorinator_aquapure_boost"));
@@ -1580,7 +1580,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_LabelledChlorinator_EmitsRichEnt
 
 	BOOST_REQUIRE(cmps.contains("chlorinator_aquapure_health"));
 	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health"]["p"], "sensor");
-	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health"]["value_template"], "{{ value_json.chlorinator_health }}");
+	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health"]["value_template"], "{{ value_json.chlorinator_health | default(none) }}");
 
 	// The "every active flag" sensor - the wire status byte is a true bitfield, so more
 	// than one health flag can be reported simultaneously; this comma-joins the full set
@@ -1588,7 +1588,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_LabelledChlorinator_EmitsRichEnt
 	BOOST_REQUIRE(cmps.contains("chlorinator_aquapure_health_flags"));
 	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health_flags"]["p"], "sensor");
 	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health_flags"]["value_template"],
-		"{{ value_json.chlorinator_health_flags | join(', ') }}");
+		"{{ value_json.chlorinator_health_flags | default([]) | join(', ') }}");
 	BOOST_CHECK(!cmps["chlorinator_aquapure_health_flags"].contains("unit_of_measurement"));
 	BOOST_CHECK(!cmps["chlorinator_aquapure_health_flags"].contains("state_class"));
 

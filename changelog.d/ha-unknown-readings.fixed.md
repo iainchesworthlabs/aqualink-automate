@@ -1,1 +1,1 @@
-**Temperatures and setpoints that the controller does not report show as unknown in Home Assistant.** Home Assistant ignores the empty value that was sent before and kept the previous reading.
+**Temperatures, setpoints and chlorinator values that the controller does not report show as unknown in Home Assistant.** Home Assistant ignores the empty value that was sent before and kept the previous reading. Missing chlorinator values also wrote a template warning to the Home Assistant log at each status publish.

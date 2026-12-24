@@ -730,7 +730,7 @@ namespace AqualinkAutomate::Mqtt
 				{"name", std::format("{} Colour Mode", label.value())},
 				{"unique_id", UniqueId(mode_key)},
 				{"state_topic", m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug))},
-				{"value_template", "{{ value_json.light_mode }}"}
+				{"value_template", "{{ value_json.light_mode | default(none) }}"}
 			};
 		}
 
@@ -803,12 +803,12 @@ namespace AqualinkAutomate::Mqtt
 		// byte is a true bitfield), comma-joined since HA sensor states are scalar text;
 		// "health" above stays the single worst-of-the-set value.
 		static constexpr std::array<ChlorinatorSensor, 6> sensors = {{
-			{ "generating",   "Generating %",     "{{ value_json.generating_percentage }}", "%", true },
-			{ "setpoint",     "Target %",         "{{ value_json.setpoint_percent }}",      "%", true },
-			{ "reason",       "Output State",     "{{ value_json.generating_reason }}",     nullptr, false },
-			{ "boost",        "Boost Mode",       "{{ value_json.boost_mode }}",            nullptr, false },
-			{ "health",       "Health",           "{{ value_json.chlorinator_health }}",    nullptr, false },
-			{ "health_flags", "Active Warnings",  "{{ value_json.chlorinator_health_flags | join(', ') }}", nullptr, false },
+			{ "generating",   "Generating %",     "{{ value_json.generating_percentage | default(none) }}", "%", true },
+			{ "setpoint",     "Target %",         "{{ value_json.setpoint_percent | default(none) }}",      "%", true },
+			{ "reason",       "Output State",     "{{ value_json.generating_reason | default(none) }}",     nullptr, false },
+			{ "boost",        "Boost Mode",       "{{ value_json.boost_mode | default(none) }}",            nullptr, false },
+			{ "health",       "Health",           "{{ value_json.chlorinator_health | default(none) }}",    nullptr, false },
+			{ "health_flags", "Active Warnings",  "{{ value_json.chlorinator_health_flags | default([]) | join(', ') }}", nullptr, false },
 		}};
 
 		for (const auto& sensor : sensors)
@@ -851,7 +851,7 @@ namespace AqualinkAutomate::Mqtt
 			{"name", std::format("{} Pool Output", label.value())},
 			{"unique_id", UniqueId(pct_cmd_key)},
 			{"state_topic", state_topic},
-			{"value_template", "{{ value_json.pool_setpoint_percent }}"},
+			{"value_template", "{{ value_json.pool_setpoint_percent | default(none) }}"},
 			{"command_topic", ChlorinatorCommandTopic("percentage")},
 			{"min", 0},
 			{"max", 100},
@@ -866,7 +866,7 @@ namespace AqualinkAutomate::Mqtt
 			{"name", std::format("{} Spa Output", label.value())},
 			{"unique_id", UniqueId(spa_pct_cmd_key)},
 			{"state_topic", state_topic},
-			{"value_template", "{{ value_json.spa_setpoint_percent }}"},
+			{"value_template", "{{ value_json.spa_setpoint_percent | default(none) }}"},
 			{"command_topic", ChlorinatorCommandTopic("spa/percentage")},
 			{"min", 0},
 			{"max", 100},
@@ -882,7 +882,7 @@ namespace AqualinkAutomate::Mqtt
 			{"name", std::format("{} Boost", label.value())},
 			{"unique_id", UniqueId(boost_cmd_key)},
 			{"state_topic", state_topic},
-			{"value_template", "{{ value_json.boost_mode }}"},
+			{"value_template", "{{ value_json.boost_mode | default(none) }}"},
 			{"command_topic", ChlorinatorCommandTopic("boost")},
 			{"payload_on", "ON"},
 			{"payload_off", "OFF"},
