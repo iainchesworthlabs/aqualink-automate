@@ -1,1 +1,0 @@
-**The chlorinator level in Matter home apps is now a percentage of the full output.** An output of 50 % shows as 50 %, and not as 20 %. Before you install this release, examine all Matter automations that set the chlorinator level, because the same level now gives a different output. The level is the output setpoint for the pool, and not the current output.

@@ -1,1 +1,0 @@
-**`PUT /api/controller/schedules/{id}` rejects a changed `target` with `400`.** A panel cannot move a program to different equipment. Before, the app changed the incorrect equipment, or did not complete the change.

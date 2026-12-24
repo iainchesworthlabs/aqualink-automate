@@ -1,1 +1,0 @@
-**The app keeps a summary of the history for each hour, for five years.** Trends can thus show a year, and the app does not have to keep all the samples. The new `--history-summary-retention-days` sets how long the app keeps the summaries. See [docs/configuration.md](docs/configuration.md#history-options).

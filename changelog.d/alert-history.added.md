@@ -1,1 +1,0 @@
-**The app keeps a history of the alerts.** With a history database (`--history-db`), the app stores the start and end time of each alert. The Trends page lists the alerts, and the new `GET /api/alerts` returns the active and recorded ones. If an alert is still active after a restart, its entry continues. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apialerts).

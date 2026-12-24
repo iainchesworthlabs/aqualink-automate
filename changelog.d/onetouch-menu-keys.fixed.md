@@ -1,1 +1,0 @@
-**On a OneTouch, the app now presses the correct keys in menus.** Before, the app could choose a key while the panel was still drawing the page. The next step then replaced that key, so the change was not completed. This applied to controller programs and to the other settings that the app changes through the OneTouch menu.

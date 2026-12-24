@@ -1,1 +1,0 @@
-**Matter controls that had no effect now operate.** You can turn off a heater or the chlorinator. If "on" and "off" come quickly one after the other, the bridge sends the two commands. If the app rejects a command, the home app shows the real state again.

@@ -1,1 +1,0 @@
-**Commands from Home Assistant and MQTT now go to the pool controller.** The app rejected all switch, setpoint, chlorinator, heater, and circulation commands with "Command dispatcher not available". The setpoint entities now also use the temperature unit from the preferences.

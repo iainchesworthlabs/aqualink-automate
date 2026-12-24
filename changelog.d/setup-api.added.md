@@ -1,1 +1,0 @@
-**The API has functions for the setup.** `/api/setup` shows and saves the serial connection, emulation, MQTT, history, and schedules for the next start. `/api/setup/serial-ports` lists the serial ports. `/api/setup/test` examines the connection for data from a controller, and sends no data. See [docs/usage-and-api.md](docs/usage-and-api.md#setup).

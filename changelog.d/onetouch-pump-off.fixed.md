@@ -1,1 +1,0 @@
-**A pump or heater that is off now shows as off with the OneTouch emulation.** The Equipment Status page of the OneTouch lists only the equipment that is on. The app ignored the ON/OFF page for equipment that it already had. Without iAqualink emulation, the filter pump thus continued to show "Running". The app now gets the "off" state from the ON/OFF page.

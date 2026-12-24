@@ -1,1 +1,0 @@
-**You can make and restore a backup in the web UI.** The Administration view has a Backup tab, and the API has `/api/backup` and `/api/backup/restore`. The app examines the backup immediately, and restores it at the next start. This requires `--auth-mode enabled`. See [docs/usage-and-api.md](docs/usage-and-api.md#backup-and-restore).

@@ -1,1 +1,0 @@
-**The settings that the app saves are in a separate file.** The command line has priority over `--settings-file`, and `--settings-file` has priority over the configuration file. The app never changes the configuration file. See [docs/configuration.md](docs/configuration.md#saved-settings).

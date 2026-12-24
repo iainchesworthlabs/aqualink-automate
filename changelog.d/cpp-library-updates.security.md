@@ -1,1 +1,0 @@
-**The app now uses OpenSSL 3.6.5, and not 3.6.3.** This includes the OpenSSL security releases of 25 August and 29 September 2026, in which the most severe vulnerability is High. The other C++ libraries are the versions of 27 October 2026, which include Boost 1.92, SQLite 3.54.1, async-mqtt 10.3.1, and Tracy 0.14.1. A profiling build now requires the Tracy 0.14.1 tools.
