@@ -2487,7 +2487,8 @@
                         <button :class="{ active: view === 'list' }" @click="setView('list')" x-text="$t('sched.list')"></button>
                         <button :class="{ active: view === 'timeline' }" @click="setView('timeline')" x-text="$t('sched.timeline')"></button>
                     </div>
-                   <button class="sched-form-cancel" x-show="!controllerUnsupported" @click="refreshController()" :disabled="monitorOnly || panelBusy" :title="$t('sched.refresh_hint')" x-text="$t('sched.refresh')"></button>
+                   <button class="sched-form-cancel" x-show="!controllerUnsupported" @click="refreshController()" :disabled="!canWritePrograms" :title="$t('sched.refresh_hint')" x-text="$t('sched.refresh')"></button>
+                    <button class="sched-form-cancel" x-show="!controllerUnsupported" @click="newProgram()" :disabled="!canWritePrograms" x-text="$t('sched.program_new')"></button>
                     <button class="sched-new-btn" @click="newSchedule()" :disabled="monitorOnly || !appAvailable">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                         <span x-text="$t('sched.new')"></span>
@@ -2507,10 +2508,10 @@
                 <div class="sched-empty-pill">GET /api/schedules · 503 Service Unavailable</div>
             </div>
 
-            <div x-show="appAvailable || hasControllerSchedules || editing !== null">
+            <div x-show="appAvailable || hasControllerSchedules || formOpen">
 
             <!-- Conflict banner: app actions that contradict a controller program -->
-            <div class="sched-conflict-banner" x-show="conflicts.length > 0 && editing === null" x-cloak>
+            <div class="sched-conflict-banner" x-show="conflicts.length > 0 && !formOpen" x-cloak>
                 <span class="sched-conflict-icon" aria-hidden="true">
                     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>
                 </span>
@@ -2525,7 +2526,7 @@
             </div>
 
             <!-- ===== LIST VIEW (editing surface) ===== -->
-            <div x-show="view === 'list' && editing === null">
+            <div x-show="view === 'list' && !formOpen">
 
                 <div class="sched-list">
                     <!-- rows -->
@@ -2562,7 +2563,15 @@
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
                                 </button>
                             </div>
-                            <div class="sched-readonly" x-show="e.owner === 'controller'">
+                            <div class="sched-actions" x-show="e.owner === 'controller' && !controllerUnsupported">
+                                <button type="button" class="sched-icon-btn" @click="editProgram(e.raw)" :disabled="!canWritePrograms" :title="$t('common.edit')" :aria-label="$t('common.edit')">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                                </button>
+                                <button type="button" class="sched-icon-btn" @click="removeProgram(e.raw)" :disabled="!canWritePrograms" :title="$t('common.delete')" :aria-label="$t('common.delete')">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+                                </button>
+                            </div>
+                            <div class="sched-readonly" x-show="e.owner === 'controller' && controllerUnsupported">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg>
                                 <span x-text="$t('common.read_only')"></span>
                             </div>
@@ -2592,7 +2601,7 @@
             </div>
 
             <!-- ===== TIMELINE VIEW (read-only day view) ===== -->
-            <div x-show="view === 'timeline' && editing === null" x-cloak class="sched-timeline-card">
+            <div x-show="view === 'timeline' && !formOpen" x-cloak class="sched-timeline-card">
                 <div class="sched-days">
                     <template x-for="d in days" :key="d.bit">
                         <button type="button" class="sched-day-chip" :class="{ active: timelineDay === d.bit }" @click="setTimelineDay(d.bit)" x-text="d.label"></button>
@@ -2645,6 +2654,45 @@
                     <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg>
                     <span x-text="$t('sched.timeline_pending')"></span>
                 </p>
+            </div>
+
+            <!-- ===== CONTROLLER PROGRAM FORM ===== -->
+            <div x-show="editingProgram !== null" x-cloak class="sched-form-card" data-testid="program-form">
+                <div class="sched-form-head">
+                    <span class="sched-form-title" x-text="editingProgram === 'new' ? $t('sched.program_new') : $t('sched.program_edit')"></span>
+                    <button type="button" class="sched-form-close" @click="cancel()" :aria-label="$t('common.close')">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                    </button>
+                </div>
+                <div class="sched-form-body">
+                    <p class="sched-meta" x-text="$t('sched.program_hint')"></p>
+                    <label class="sched-field">
+                        <span class="sched-field-label" x-text="$t('sched.target_device')"></span>
+                        <select x-model="program.target" class="sched-input" :disabled="editingProgram !== 'new'">
+                            <template x-for="b in programTargets" :key="b"><option :value="b" :selected="b === program.target" x-text="b"></option></template>
+                        </select>
+                    </label>
+                    <div class="sched-form-row-time sched-form-row-span">
+                        <label class="sched-field">
+                            <span class="sched-field-label" x-text="$t('sched.on_time')"></span>
+                            <input type="time" x-model="program.on" class="sched-input">
+                        </label>
+                        <label class="sched-field">
+                            <span class="sched-field-label" x-text="$t('sched.off_time')"></span>
+                            <input type="time" x-model="program.off" class="sched-input">
+                        </label>
+                    </div>
+                    <label class="sched-field">
+                        <span class="sched-field-label" x-text="$t('sched.days')"></span>
+                        <select x-model.number="program.days" class="sched-input">
+                            <template x-for="d in programDays" :key="d.mask"><option :value="d.mask" :selected="d.mask === program.days" x-text="d.label"></option></template>
+                        </select>
+                    </label>
+                    <div class="sched-form-actions">
+                        <button type="button" class="sched-form-cancel" @click="cancel()" x-text="$t('common.cancel')"></button>
+                        <button type="button" class="sched-form-save" @click="saveProgram()" :disabled="!canWritePrograms" x-text="$t('sched.program_save')"></button>
+                    </div>
+                </div>
             </div>
 
             <!-- ===== EDIT / NEW FORM ===== -->
