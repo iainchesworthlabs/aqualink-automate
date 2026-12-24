@@ -1,68 +1,82 @@
 # Schedules — design philosophy (two tiers, one view)
 
-Aqualink-Automate manages schedules at **two tiers** that appear together in one unified
-Schedules view. The tiers exist because they make different trade-offs; the UI's job is to
-present them as one coherent timeline and to move a schedule between tiers when it makes sense.
+*For contributors. This page gives the design of the schedules, and the reasons for it.*
+
+There are **two tiers** of schedule. The Schedules view shows them together in one timeline.
+Each tier has different advantages, and a schedule can move from one tier to the other.
 
 ## Tier 1 — Controller schedules (the resilient baseline)
 
-The controller's own built-in program timers (Program Groups A/B). These are the "must always
-work" essentials — the filter-pump loop, heating windows — and they keep running even if the
-app host, network, or MQTT broker falls over. The app **reads** them off the wire (IAQ /
-OneTouch Program pages; see [iaq_schedule_protocol.md](iaq_schedule_protocol.md)), and will
-**edit / manage** them and help **promote** app schedules down into them.
+These are the built-in programs of the controller (Program Groups A and B). Use them for
+the equipment that must always operate, such as the filter pump and the heaters. They
+operate also when the app, the network, or the MQTT broker does not.
 
-They are deliberately limited by the hardware:
+The app **reads** them from the Program pages (iAQ and OneTouch, see
+[iaq_schedule_protocol.md](iaq_schedule_protocol.md)). It will also **edit** them, and
+**promote** app schedules to them.
+
+The hardware has these limits:
 
 | Aspect | Controller capability (owner manual §6.4, §6.11–6.13) |
 |---|---|
-| Action | on/off span for one equipment item only (no setpoints/%/mode) |
-| Days | **all / weekdays / weekends / a single day** — no arbitrary multi-day |
-| Time | 12-hour (AM/PM) on the panel; whole-minute on/off |
-| Per device | multiple programs allowed ("PGM 1 of 3") |
-| Program Groups | two sets **A / B**, only one active; per-group **custom label** |
-| Auto-switch | optional: a start date `mm/dd` for A and for B flips the active group by season |
-| VSP pumps | speed sub-programs nested inside the filter-pump cycle (advanced; deferred) |
+| Action | On and off for one equipment item only. No setpoints, percentages, or modes. |
+| Days | **All days, weekdays, weekends, or one day.** Other combinations are not possible. |
+| Time | The panel shows 12-hour time (AM/PM). On and off times are in full minutes. |
+| Programs for each device | More than one is possible ("PGM 1 of 3"). |
+| Program Groups | Two groups, **A and B**. Only one is active. Each group can have a **label**. |
+| Automatic change of group | Optional. A start date (`mm/dd`) for each group changes the active group by season. |
+| Variable-speed pumps | The speed programs are inside the filter-pump program. The app does not use them yet. |
 
-Only the **active** group's programs are observable passively; reading the other group would
-require switching the active group (a write that changes controller behaviour), so a read
-exposes the active group and reports that the other exists.
+The app can read only the programs of the **active** group. To read the other group, it
+must change the active group, and this changes the operation of the controller. The app thus
+shows the active group, and tells you that the other group exists.
 
 ## Tier 2 — App schedules (rich / exotic)
 
-The app's own `SchedulerService` (`--schedules-file`, `/api/schedules`) fires
-`ICommandDispatcher` actions on a wall clock. This is where flexibility lives: one-off "party"
-schedules, specific dates, arbitrary day combinations, reactive/conditional triggers, and
-actions beyond on/off — setpoints, chlorinator %, circulation mode (already in
-`Scheduling::ActionType`). App schedules are **not** constrained by the controller's limits;
-only *promotion* is.
+`SchedulerService` (`--schedules-file`, `/api/schedules`) sends `ICommandDispatcher` actions
+at a specified time. This tier is for schedules that the controller cannot do: one-time
+schedules, specified dates, all combinations of days, and conditions. It is also for
+actions other than on and off: setpoints, chlorinator percentage, and circulation mode (see
+`Scheduling::ActionType`).
+
+The limits of the controller do **not** apply to app schedules. They apply only when you
+promote one.
 
 ## Moving between tiers
 
-- **Promote (app → controller):** push an app schedule down so it survives an app outage.
-  Allowed only when it fits the controller's constraints (single equipment on/off, an
-  expressible day selection, a free program slot / group). The UI marks which app schedules
-  are promotable and surfaces exactly what is lost or constrained when they are not (e.g.
-  "Mon+Wed+Fri isn't representable — the controller allows a single day or weekdays"). The
-  feasibility predicate is `Scheduling::CheckControllerCandidate` /
-  `ClassifyDaySelection` / `IsControllerRepresentableAction`
-  (`src/core/scheduling/promotion_constraints.h`), which returns stable blocker codes the UI
-  localises. It judges the candidate span shape; forming that span from app schedules (an
-  on-edge paired with an off-edge) is the promotion flow's job and lands with the write path.
-- **Adopt (controller → app):** pull a controller program up into the app to edit it with the
-  richer app model (then optionally re-promote).
+**Promote (app → controller).** The schedule then operates also when the app does not. This
+is possible only if the schedule obeys the limits of the controller: one equipment item, on
+and off only, a permitted selection of days, and a free program slot.
+
+The UI shows which app schedules you can promote. If you cannot promote a schedule, it
+gives the reason. Example: the controller cannot store "Mon+Wed+Fri".
+
+These functions in `src/core/scheduling/promotion_constraints.h` do the check, and return
+codes that the UI translates:
+
+- `Scheduling::CheckControllerCandidate`
+- `ClassifyDaySelection`
+- `IsControllerRepresentableAction`.
+
+They examine one on-off period. The promotion flow must first make this period from an "on"
+schedule and an "off" schedule.
+
+**Adopt (controller → app).** This moves a controller program to the app, where more
+functions are available. You can then promote it again.
 
 ## The unified view
 
-The existing Schedules view (list + 24-hour timeline) renders both tiers, each row labelled by
-source/tier, with conflict flagging across the merged set. Controller rows come from
-`/api/controller/schedules` (`{status, schedules[]}`); app rows from `/api/schedules`.
+The Schedules view (list and 24-hour timeline) shows the two tiers. Each row has a label for
+its tier, and the view shows conflicts between all the schedules. The controller rows come
+from `/api/controller/schedules` (`{status, schedules[]}`), and the app rows from
+`/api/schedules`.
 
 ## Roadmap
 
-1. **Read controller schedules** (IAQ first, then OneTouch) → `ControllerScheduleStore`
-   `available`; model program group (A/B + active) and the day constraint. *(in progress)*
-2. Surface tier + source + group in the unified view; conflict flagging across tiers.
-3. **Promote** app→controller (constraint checker + the write handshake, once the create/edit/
-   delete button-press flow is fully decoded).
-4. **Adopt** controller→app; auto-switch + custom-label read/display; VSP speed sub-programs.
+1. **Read the controller schedules** (iAQ first, then OneTouch) into
+   `ControllerScheduleStore`, with the program group and the limits on days. *(In progress.)*
+2. Show the tier, source, and group in the view, and the conflicts between tiers.
+3. **Promote** from the app to the controller. This needs the limit checks and the write
+   sequence, after the create, edit, and delete sequences are fully decoded.
+4. **Adopt** from the controller to the app. Read and show the automatic change of group and
+   the labels. Add the speed programs of variable-speed pumps.

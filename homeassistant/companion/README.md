@@ -1,44 +1,40 @@
 # AquaLink Automate — Home Assistant companion package
 
-Ready-made Home Assistant content for aqualink-automate installs running with MQTT and
-Home Assistant discovery enabled (`--mqtt --home-assistant`, or the Home Assistant
-add-on with its default `home_assistant_discovery: true`).
+Home Assistant content for systems that use Aqualink Automate with MQTT and Home Assistant
+discovery. Discovery is on if you use `--mqtt --home-assistant`, or the Home Assistant add-on
+with `home_assistant_discovery: true` (default).
 
-Full installation and customisation guide: **docs/homeassistant-companion.md** in this
-repository, published at <https://iainchesworthlabs.github.io/aqualink-automate/homeassistant-companion/>.
+For the full installation guide, see **docs/homeassistant-companion.md** in this repository,
+or <https://iainchesworthlabs.github.io/aqualink-automate/homeassistant-companion/>.
 
 ## Contents
 
-| Folder | What it is | How to install |
+| Folder | Contents | Installation |
 |---|---|---|
-| `blueprints/automation/aqualink-automate/` | Alert & self-healing automation blueprints (salt low with "add N kg" advice, equipment problems, app offline, pump-runtime shortfall, chlorinator self-heal, swim ready, freeze advisory, spa ready, activity-scene auto-off) | Import via the buttons on the docs page, or copy into `<config>/blueprints/automation/aqualink-automate/` |
-| `blueprints/script/aqualink-automate/` | The "Activity scene" script blueprint — a reusable start/stop scene (swim/spa/jet pool/etc.) for any switches, with an optional duration timer and dark-only lighting | Import via the docs page, or copy into `<config>/blueprints/script/aqualink-automate/` |
-| `packages/aqualink_automate.yaml` | Helpers the blueprints/dashboards build on: quiet-hours datetimes, pool volume + target-salt inputs, salt-to-add / temperature-delta / spa-readiness template sensors, commented runtime-sensor recipes | Copy into `<config>/packages/` (enable [packages](https://www.home-assistant.io/docs/configuration/packages/) once) |
-| `dashboards/aqualink-pool.yaml` | A pool dashboard built only from stock cards (sections + tiles) | Paste into a new dashboard's raw configuration editor |
-| `dashboards/aqualink-pool-showcase.yaml` | A more polished alternative demonstrating popular HACS custom cards | Install the HACS cards listed in the file's header first, then paste into a new dashboard |
-| `entity-manifest.json` | The machine-readable list of entity ids the app publishes; CI validates all companion YAML against it | (not installed — reference/CI) |
-| `test-harness/` | CI scaffolding for validating this content inside a real Home Assistant container | (not installed — CI only) |
+| `blueprints/automation/aqualink-automate/` | Automation blueprints: low salt (with the quantity of salt to add), equipment problems, app offline, pump runtime too short, chlorinator recovery, ready to swim, frost, spa ready, and automatic stop of an activity scene | Use the import buttons on the docs page, or copy the files to `<config>/blueprints/automation/aqualink-automate/` |
+| `blueprints/script/aqualink-automate/` | The "Activity scene" script blueprint. It starts and stops a set of switches (swim, spa, jet pool, …). A timer, and lights only when it is dark, are optional | Import it from the docs page, or copy it to `<config>/blueprints/script/aqualink-automate/` |
+| `packages/aqualink_automate.yaml` | The helpers that the blueprints and dashboards use: quiet hours, pool volume, target salt, and template sensors for salt to add, temperature difference, and spa readiness. It also has examples of runtime sensors in comments | Copy it to `<config>/packages/`. First enable [packages](https://www.home-assistant.io/docs/configuration/packages/) |
+| `dashboards/aqualink-pool.yaml` | A pool dashboard that uses only standard cards (sections and tiles) | Paste it into the raw configuration editor of a new dashboard |
+| `dashboards/aqualink-pool-showcase.yaml` | An alternative dashboard that uses custom cards from HACS | First install the cards that the file header lists. Then paste it into a new dashboard |
+| `entity-manifest.json` | The list of the entity ids that the app supplies. CI compares all the YAML files with this list | (not installed) |
+| `test-harness/` | The files that CI uses to test this content in a Home Assistant container | (not installed) |
 
 ## Design rules for contributors
 
-- Entity ids of the form `*.aqualink_automate_<slug>` are **stable across every
-  install** (the discovery device name is fixed), so active YAML may reference the
-  static entities listed in `entity-manifest.json` directly.
-- Panel-label-driven entities (pumps, aux circuits, chlorinators, heaters) are
-  **install-specific**: reference them only in commented examples or as blueprint
-  inputs without defaults. CI (`scripts/check-ha-companion-entities.ps1`) enforces
-  this by validating every active `*.aqualink_automate_*` reference against the
-  manifest. (Watch for this even among static-looking names — a panel's *heater*
-  labels, e.g. "Solar Heat", are dynamic too; only the entities actually listed in
-  `entity-manifest.json` are safe to hardcode.)
-- Helper entities created *by this package* use the `aqualink_` prefix (never
-  `aqualink_automate_`) so app-published and package-created entities cannot collide.
-- Stock Home Assistant cards/integrations only, **except** the showcase dashboard,
-  which is deliberately HACS-dependent and clearly labeled as such — it is an
-  alternative to, not a replacement for, the stock-cards dashboard.
-- Every alert blueprint keeps the hygiene scaffold: quiet hours, repeat-interval
-  dedup, unavailable-state guards, actionable message content.
+- **Static entities.** The ids `*.aqualink_automate_<slug>` in `entity-manifest.json` are the
+  **same on all systems**. You can use them directly in YAML.
+- **Entities from panel labels** (pumps, aux circuits, chlorinators, heaters) are **different
+  on each system**. Use them only in examples in comments, or as blueprint inputs without a
+  default. This also applies to names that look static, such as the heater label "Solar Heat".
+  CI (`scripts/check-ha-companion-entities.ps1`) compares each active
+  `*.aqualink_automate_*` reference with the manifest.
+- **Helpers of this package** use the prefix `aqualink_`, and never `aqualink_automate_`. Their
+  ids are thus always different from the ids of the app.
+- **Use only standard cards and integrations.** The only exception is the showcase dashboard,
+  which needs HACS. Its label must say this, and it does not replace the standard dashboard.
+- **Each alert blueprint must have** quiet hours, a minimum time between messages, a check for
+  unavailable entities, and a message that tells the user what to do.
 
-This directory ships with each release as
-`aqualink-automate-homeassistant-companion-<version>.zip` (with a `VERSION` stamp file
-added at packaging time; `test-harness/` excluded).
+Each release includes this folder as
+`aqualink-automate-homeassistant-companion-<version>.zip`. The package adds a `VERSION` file,
+and does not include `test-harness/`.
