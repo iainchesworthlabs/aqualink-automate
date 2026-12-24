@@ -63,3 +63,24 @@ device requests MainStatus, which returns as `0x70` / `0x73`.
   messages (`0x50`/`0x51`/…), and the heartbeat (`0x53`) to be adopted. Requires the
   panel-config step on the controller + iteration against the live wire.
 - Confirm every field meaning above against additional captures / a different unit.
+
+## MainStatus (`0x70`) layout
+
+The payload is a count, that many field IDs, then one value per ID in the same order. The panel leaves out fields it has no equipment for, so the offset of a value depends on the ID list.
+
+| ID | Value | Width |
+| --- | --- | --- |
+| `0x00` | Pump on | 1 |
+| `0x01` | Pool heater (`0x00` off, `0x01` heating, `0x03` enabled) | 1 |
+| `0x02` | Spa mode on | 1 |
+| `0x03` | Spa heater | 1 |
+| `0x04` | Solar heater | 1 |
+| `0x05` | Pool setpoint | 2, big-endian |
+| `0x06` | Spa setpoint | 2, big-endian |
+| `0x07` | Air temperature | 2, big-endian |
+| `0x08` | Water temperature of the circulating body; present only while the pump runs | 2, big-endian |
+| `0x0e`, `0x0f`, `0x1a` | Not decoded | 1 |
+
+Checked against the RS-8 Combo captures in `test/fixtures/`. `0x09` is decoded as a water temperature too, on the **hypothesis** that it is the spa's reading; no capture confirms it.
+
+Temperatures are whole degrees in the panel's own units. No field is known to state the units, so the decoder infers them: a setpoint above 40, or a measured temperature above 60, means Fahrenheit.

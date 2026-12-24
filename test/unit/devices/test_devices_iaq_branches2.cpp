@@ -126,7 +126,7 @@ namespace
 	// Current (no-sentinel) MainStatus: device ids, flags, pool/spa targets + air + water.
 	Frame MainStatus_Current(bool pump_on = true)
 	{
-		std::vector<uint8_t> payload{ 0x03, 0x01, 0x02, 0x08 };
+		std::vector<uint8_t> payload{ 0x09, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
 		payload.push_back(pump_on ? 0x01 : 0x00);
 		payload.push_back(0x01);   // pool heater = Heating
 		payload.push_back(0x00);   // pool mode
