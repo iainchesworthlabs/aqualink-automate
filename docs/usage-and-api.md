@@ -704,11 +704,11 @@ button UUID (`device/<uuid>`) so a device that is renamed after discovery (e.g.
 
 ```bash
 # Query a single series within a time window
-curl 'http://127.0.0.1:8080/api/history/series?key=pool_temp&from=1700000000&to=1700090000&max_points=500'
+curl 'http://127.0.0.1:8080/api/history/series?key=temp/pool&from=1700000000&to=1700090000&max_points=500'
 ```
 
 ```json
-{ "key": "pool_temp", "from": 1700000000, "to": 1700090000, "max_points": 500,
+{ "key": "temp/pool", "from": 1700000000, "to": 1700090000, "max_points": 500,
   "points": [ { "ts": 1700000000, "value": 28.1 } ] }
 ```
 
@@ -754,12 +754,13 @@ On connect, `/ws/equipment` enqueues exactly one `SystemStateUpdate` so a freshl
   "payload": {
     "state": "ready",
     "pool_configuration": "PoolOnly",
-    "equipment_mode": "Normal"
+    "equipment_mode": "Normal",
+    "alerts": []
   }
 }
 ```
 
-`state` is one of `ready`, `starting`, or `service_mode`.
+`state` is one of `ready`, `starting`, or `service_mode`. `alerts` lists the alerts that are raised at that moment, each in the `AlertTransition` payload shape. Replace any alert state held from an earlier connection with this list.
 
 `/ws/equipment/stats` sends `StatisticsUpdate` frames.
 

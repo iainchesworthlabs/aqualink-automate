@@ -335,6 +335,37 @@ BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_EmptyConnectionsSkipsBroad
 	BOOST_CHECK(!handler.DequeueMessage(1).has_value());
 }
 
+// AlertTransition frames carry edges only, so the connect frame must list the alerts that
+// are raised at that moment (and must not list one that has since cleared).
+BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_ConnectFrameListsActiveAlerts)
+{
+	HTTP::WebSocket_Equipment handler(*this);
+	auto equipment_hub = Find<Kernel::EquipmentHub>();
+
+	const auto alerts_on_connect = [&handler]()
+	{
+		const auto frame = handler.DequeueMessage(handler.OnOpen());
+		BOOST_REQUIRE(frame.has_value());
+		const auto json = nlohmann::json::parse(*frame);
+		BOOST_CHECK_EQUAL("SystemStateUpdate", json["type"]);
+		return json["payload"]["alerts"];
+	};
+
+	BOOST_CHECK(alerts_on_connect() == nlohmann::json::array());
+
+	equipment_hub->PublishAlertTransition("serial_comms_loss", true, 1'700'000'000, "No protocol message decoded for 60 s", { { "timeout_seconds", 60 } });
+
+	const auto raised = alerts_on_connect();
+	BOOST_REQUIRE_EQUAL(1u, raised.size());
+	BOOST_CHECK_EQUAL("serial_comms_loss", raised[0]["condition"]);
+	BOOST_CHECK_EQUAL("raised", raised[0]["state"]);
+	BOOST_CHECK_EQUAL(1'700'000'000, raised[0]["ts"].get<std::int64_t>());
+	BOOST_CHECK_EQUAL(60, raised[0]["params"]["timeout_seconds"].get<int>());
+
+	equipment_hub->PublishAlertTransition("serial_comms_loss", false, 1'700'000'100, "Serial traffic resumed", nlohmann::json::object());
+	BOOST_CHECK(alerts_on_connect().empty());
+}
+
 BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_BroadcastReachesAllConnections)
 {
 	HTTP::WebSocket_Equipment handler(*this);

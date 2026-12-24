@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -19,6 +20,7 @@ namespace AqualinkAutomate::Kernel
 	class DataHub;
 	class HubLocator;
 	class PreferencesHub;
+	class StatisticsHub;
 	class DataHub_ConfigEvent;
 }
 
@@ -113,6 +115,10 @@ namespace AqualinkAutomate::History
 		Options::History::HistorySettings m_Settings;
 		std::shared_ptr<Kernel::DataHub> m_DataHub;
 		std::shared_ptr<Kernel::PreferencesHub> m_PreferencesHub;
+		std::shared_ptr<Kernel::StatisticsHub> m_StatisticsHub;
+
+		// Total decoded messages at the previous heartbeat; unset before the first one.
+		std::optional<std::uint64_t> m_LastHeartbeatMessageCount;
 
 		std::unique_ptr<SqliteDb> m_Db;
 		ClockFn m_Clock;

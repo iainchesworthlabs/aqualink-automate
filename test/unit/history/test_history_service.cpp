@@ -20,6 +20,7 @@
 #include "kernel/orp.h"
 #include "kernel/ph.h"
 #include "kernel/preferences_hub.h"
+#include "kernel/statistics_hub.h"
 #include "kernel/temperature.h"
 #include "options/options_history_options.h"
 #include "types/units_dimensionless.h"
@@ -355,6 +356,68 @@ BOOST_AUTO_TEST_CASE(Heartbeat_OnEmptyDataHub_RecordsNothing)
 	// "absent value" branch and records nothing.
 	BOOST_CHECK_NO_THROW(service.Heartbeat());
 	BOOST_CHECK(service.ListSeries().empty());
+}
+
+// The DataHub keeps its last values when the bus goes silent. The heartbeat must leave a
+// gap for that time instead of storing them as fresh readings.
+BOOST_AUTO_TEST_CASE(Heartbeat_SkippedWhileNoMessagesAreDecoded)
+{
+	enum class FakeMessageIds { Status };
+
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, MemorySettings());
+	std::int64_t now = 1'000;
+	service.SetClock([&now] { return now; });
+	service.Start();
+
+	Find<Kernel::DataHub>()->ORP(Kernel::ORP(650));   // change-driven sample
+	auto statistics_hub = Find<Kernel::StatisticsHub>();
+
+	const auto heartbeat_adds_sample = [&]()
+	{
+		const auto before = service.ListSeries().front().count;
+		now += 300;
+		service.Heartbeat();
+		return service.ListSeries().front().count > before;
+	};
+
+	BOOST_REQUIRE_EQUAL(service.ListSeries().size(), 1u);
+
+	++statistics_hub->MessageCounts[FakeMessageIds::Status];
+	BOOST_CHECK(heartbeat_adds_sample());
+	BOOST_CHECK(!heartbeat_adds_sample());   // bus silent since the previous heartbeat
+	BOOST_CHECK(!heartbeat_adds_sample());
+
+	++statistics_hub->MessageCounts[FakeMessageIds::Status];
+	BOOST_CHECK(heartbeat_adds_sample());    // traffic resumed
+}
+
+// The daily timer never fires in an application that restarts every day, so Start() purges.
+BOOST_AUTO_TEST_CASE(Start_PurgesSamplesBeyondRetention)
+{
+	boost::asio::io_context io;
+	auto settings = MemorySettings();
+	settings.db_path = (std::filesystem::temp_directory_path() / "aqualink_history_start_purge.db").string();
+	std::filesystem::remove(settings.db_path);
+	Find<Kernel::PreferencesHub>()->HistoryRetentionDays = 90;
+
+	std::int64_t now = 1'000'000'000;
+	{
+		History::HistoryService service(io, *this, settings);
+		service.SetClock([&now] { return now; });
+		service.Start();
+		service.RecordNumeric("temp/pool", "C", 10.0, true);
+	}
+
+	now += 100 * 86400;
+	{
+		History::HistoryService service(io, *this, settings);
+		service.SetClock([&now] { return now; });
+		service.Start();
+		BOOST_CHECK(service.ListSeries().empty());
+	}
+
+	std::filesystem::remove(settings.db_path);
 }
 
 BOOST_AUTO_TEST_CASE(Start_EmptyDbPath_StaysDisabled)

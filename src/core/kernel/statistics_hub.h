@@ -23,6 +23,10 @@ namespace AqualinkAutomate::Kernel
 		// Use ++MessageCounts[SomeMessageIdEnum::Value] to increment.
 		Utility::SignallingStatsCounter MessageCounts;
 
+		// Sum of every MessageCounts entry. An unchanged total between two reads means
+		// that no message was decoded in between.
+		std::uint64_t TotalMessageCount() const;
+
 		Utility::BandwidthMetricsCollection BandwidthMetrics;
 
 		// Latency metrics for serial and message processing operations.

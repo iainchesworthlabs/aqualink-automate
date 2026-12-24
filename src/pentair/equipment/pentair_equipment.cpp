@@ -44,8 +44,21 @@ namespace AqualinkAutomate::Pentair::Equipment
 		}
 	}
 
+	void PentairEquipment::CountMessage(Messages::PentairMessageIds message_id)
+	{
+		// The serial-comms-loss alert and the history heartbeat read these counts to
+		// tell a live bus from a silent one, so an installation with only Pentair
+		// equipment must count its messages too.
+		if (m_StatsHub)
+		{
+			++m_StatsHub->MessageCounts[message_id];
+		}
+	}
+
 	void PentairEquipment::IdentifyAndAddPump(const Messages::PentairPumpMessage_Status& message)
 	{
+		CountMessage(message.Id());
+
 		// Status frames are broadcast by the pump, so FROM is the pump address.
 		// VSP pumps occupy the 0x60-0x6F address block.
 		IdentifyAndAdd<Devices::PentairVSPPumpDevice>(
@@ -56,6 +69,8 @@ namespace AqualinkAutomate::Pentair::Equipment
 
 	void PentairEquipment::IdentifyAndAddChlorinator(const Messages::PentairChlorinatorMessage_Status& message)
 	{
+		CountMessage(message.Id());
+
 		// The IntelliChlor SWG always reports from the dedicated chlorinator
 		// address; reject any other FROM so a malformed/spoofed frame cannot spawn
 		// a phantom chlorinator device.
@@ -67,6 +82,8 @@ namespace AqualinkAutomate::Pentair::Equipment
 
 	void PentairEquipment::IdentifyAndAddController(const Messages::PentairControllerMessage_Status& message)
 	{
+		CountMessage(message.Id());
+
 		// The controller (IntelliCenter / EasyTouch) broadcasts from the fixed
 		// controller/master address; ignore any other FROM.
 		if (Messages::CONTROLLER_ADDRESS != message.From())

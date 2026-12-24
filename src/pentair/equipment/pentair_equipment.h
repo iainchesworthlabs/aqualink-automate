@@ -39,6 +39,9 @@ namespace AqualinkAutomate::Pentair::Equipment
 		void IdentifyAndAddChlorinator(const Messages::PentairChlorinatorMessage_Status& message);
 		void IdentifyAndAddController(const Messages::PentairControllerMessage_Status& message);
 
+		// Record a decoded message in the StatisticsHub.
+		void CountMessage(Messages::PentairMessageIds message_id);
+
 		// Shared device-discovery helper.  Validates the wire FROM address against
 		// the supplied predicate (so only addresses inside the device's documented
 		// range can ever create a device — an out-of-range / spoofed FROM is

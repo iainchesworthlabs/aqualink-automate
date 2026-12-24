@@ -109,6 +109,9 @@ BOOST_AUTO_TEST_CASE(Discovery_ChlorinatorFromCorrectAddress_IsAccepted)
 
 	Pentair::Devices::PentairDeviceId chlorinator_id(CHLORINATOR);
 	BOOST_CHECK(harness.EquipmentHub()->DeviceExists(chlorinator_id));
+
+	// The message is counted, so the serial-comms-loss alert sees a live bus.
+	BOOST_CHECK_EQUAL(harness.StatisticsHub()->TotalMessageCount(), 1u);
 }
 
 //-----------------------------------------------------------------------------

@@ -1,0 +1,1 @@
+**Alerts raised before a page was opened now appear on it.** The web UI received alert changes only, so a page opened during a fault showed no alert, and a page that reconnected could keep one that had cleared. The `SystemStateUpdate` frame sent on connect now lists the active alerts in `alerts`. See [docs/usage-and-api.md](docs/usage-and-api.md).

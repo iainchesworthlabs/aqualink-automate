@@ -236,7 +236,7 @@ Fault detection and notifications. Lives in the `Alerting` settings area.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--alert-salt-low-ppm` | | uint32 | `2600` | Salt PPM threshold for the salt-low alert. `0` disables the check. Valid range 0–6000. |
-| `--alert-webhook-url` | | string | none | Webhook URL POSTed on every alert transition. Must be an absolute `http://` or `https://` URL. |
+| `--alert-webhook-url` | | string | none | Webhook URL POSTed on every alert transition. Must be an absolute `http://` or `https://` URL. A connection failure is retried once. An answer outside 2xx is logged as a warning and not retried. |
 | `--alert-comms-timeout-seconds` | | uint32 | `60` | Seconds without a decoded message before the serial-comms-loss alert raises. Must be greater than 0. |
 
 `--alert-salt-low-ppm` outside 0–6000, an `--alert-webhook-url` that is not an absolute http(s) URL, or `--alert-comms-timeout-seconds` of 0 each fail validation and stop startup.
@@ -248,10 +248,12 @@ Time-series persistence for trends. Lives in the `History` settings area.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--history-db` | | string | none | SQLite database path. Empty (the default) disables history; the read API returns `503`. |
-| `--history-retention-days` | | uint32 | `90` | Days of samples to keep before a daily purge. Must be greater than 0. |
+| `--history-retention-days` | | uint32 | `90` | Days of samples to keep. Older samples are purged at startup and then daily. Must be greater than 0. |
 | `--history-flush-seconds` | | uint32 | `10` | Interval at which buffered samples flush to disk. Must be greater than 0. |
 
 History is **off until you set `--history-db`**. With no database path, the history read API returns `503` and nothing is recorded.
+
+Readings are not recorded while no message is decoded from the bus, so a serial outage shows as a gap.
 
 ## Equipment options
 
