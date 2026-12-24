@@ -1,0 +1,10 @@
+# The commit types that CONTRIBUTING.md allows as branch prefixes and that are not in the
+# built-in list of icl-common-infra. The Policy check reads this file. The Branch Name check
+# in ci.yml has the full rule for this repository; do not add a prefix here that it refuses.
+feat
+fix
+ci
+test
+refactor
+build
+perf

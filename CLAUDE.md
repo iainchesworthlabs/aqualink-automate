@@ -22,7 +22,7 @@ When you touch a subsystem, check (and update if affected) its companion doc:
 | HTTP API routes, WebSocket event types, JSON request/response shapes | `assets/web/api/swagger.yaml` **and** `docs/usage-and-api.md` (route reference + WS event list) |
 | CLI flags / config keys / defaults (`src/**/options/`) | `docs/configuration.md` (and `docs/mqtt-home-assistant.md`, `docs/hardware-rs485-connectivity.md`, `docs/raspberry-pi.md` for their areas) |
 | Auth / TLS / bind / rate-limiting behavior | `docs/SECURITY.md` |
-| GitHub Actions workflows (`.github/workflows/`), Packer/runner images (`cicd/`) | `docs/ci-cd.md`, `docs/design/cicd-redesign.md`, `docs/releasing.md` |
+| GitHub Actions workflows (`.github/workflows/`), Packer/runner images (`cicd/`) | `docs/ci-cd.md`, `docs/design/cicd-redesign.md`, `docs/design/icl-template-adoption.md`, `docs/releasing.md` |
 | CMake presets, build/install steps | `docs/INSTALL.md`, `docs/worktrees.md` |
 | Profiling/logging facade | `docs/profiling.md` |
 | Logging sinks / `--log-sinks` / `--log-syslog-facility` / audit routing (`src/core/logging/sinks/`, `src/core/auth/audit_log.*`) | `docs/logging-sinks-redesign.md`, `docs/configuration.md` (Logging section) **and** `docs/SECURITY.md` (audit trail) |
@@ -32,6 +32,8 @@ When you touch a subsystem, check (and update if affected) its companion doc:
 | Web UI text, i18n catalogs, locales (`assets/web/i18n/`, `assets/web/scripts/i18n.js`) | `docs/i18n.md` |
 | Web UI appearance — layout, theme, navigation, new/renamed views or controls, auth screens, the language list | regenerate the affected `docs/assets/*.png` (see "Documentation screenshots" below) |
 | Home Assistant add-on wrapper (repo-root `repository.yaml` + `aqualink-automate/`; dev harness + art under `homeassistant/`) — options/schema, `run.sh` flag mapping, base-image tag | `docs/homeassistant-addon.md` **and** `aqualink-automate/DOCS.md`; add/rename a `config.yaml` option → also update **every** `translations/<lang>.yaml` (configuration:/network: keys); **only edit the stable `aqualink-automate/` folder — `aqualink-automate-edge/` is GENERATED** by `scripts/gen-homeassistant-edge-addon.ps1` (re-run + commit after any change); keep each channel's `config.yaml` `version` == the app release version — the Dockerfile derives its base-image tag from it via `BUILD_VERSION`, and there is **no** `build.yaml` (CI `Home Assistant Add-on` checks the key is readable + the edge channel has no drift; `release.yml` is what pins the released channel to the release version) |
+
+`CHANGELOG.md` is assembled at release time, so do not edit it. A change that a user can see adds a fragment to `changelog.d/` (format: `changelog.d/README.md`).
 
 Rules of thumb:
 
