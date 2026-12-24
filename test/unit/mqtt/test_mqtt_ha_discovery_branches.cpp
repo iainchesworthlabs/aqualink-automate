@@ -377,3 +377,88 @@ BOOST_AUTO_TEST_CASE(Test_PublishDeviceStates_RelabelledDevice_ClearsOldTopicOnl
 }
 
 BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// Climate entities: one per body of water that has its own heater
+//=============================================================================
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_HaDiscoveryBranches_Climate, DiscoveryFixture)
+
+namespace
+{
+	std::shared_ptr<Kernel::AuxillaryDevice> MakeHeater(const std::string& label, std::optional<Kernel::BodyOfWaterIds> body)
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+		auto heater = std::make_shared<Kernel::AuxillaryDevice>();
+		heater->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Heater);
+		heater->AuxillaryTraits.Set(LabelTrait{}, label);
+		if (body.has_value())
+		{
+			heater->AuxillaryTraits.Set(BodyOfWaterTrait{}, body.value());
+		}
+		return heater;
+	}
+}
+
+BOOST_AUTO_TEST_CASE(Test_Climate_PerBodyHeater_CombinesHeaterAndTemperatureTopics)
+{
+	data_hub->Devices.Add(MakeHeater("Pool Heat", Kernel::BodyOfWaterIds::Pool));
+	data_hub->Devices.Add(MakeHeater("Spa Heat", Kernel::BodyOfWaterIds::Spa));
+	ha.PublishDiscoveryConfigs();
+
+	auto cmps = nlohmann::json::parse(Queue().back().payload)["cmps"];
+	BOOST_REQUIRE(cmps.contains("pool_climate"));
+	BOOST_REQUIRE(cmps.contains("spa_climate"));
+
+	const auto& spa = cmps["spa_climate"];
+	BOOST_CHECK_EQUAL(spa["p"], "climate");
+	BOOST_CHECK_EQUAL(spa["name"], "Spa");
+	BOOST_CHECK_EQUAL(spa["unique_id"], ha.UniqueId("spa_climate"));
+	BOOST_CHECK_EQUAL(spa["modes"], nlohmann::json::array({ "off", "heat" }));
+	BOOST_CHECK_EQUAL(spa["mode_state_topic"], "aqualink/ha/heater_spa_heat");
+	BOOST_CHECK_EQUAL(spa["action_topic"], "aqualink/ha/heater_spa_heat");
+	BOOST_CHECK_EQUAL(spa["mode_command_topic"], "aqualink/command/heater/spa_heat");
+	BOOST_CHECK_EQUAL(spa["temperature_command_topic"], "aqualink/command/setpoint/spa");
+	BOOST_CHECK_EQUAL(spa["current_temperature_template"], "{{ value_json.spa.celsius if value_json.spa else none }}");
+	BOOST_CHECK_EQUAL(spa["temperature_state_template"], "{{ value_json.spa_setpoint.celsius if value_json.spa_setpoint else none }}");
+	BOOST_CHECK_EQUAL(spa["temperature_unit"], "C");
+	BOOST_CHECK_EQUAL(cmps["pool_climate"]["mode_command_topic"], "aqualink/command/heater/pool_heat");
+
+	// The existing heater entities stay, so current automations keep working.
+	BOOST_CHECK(cmps.contains("heater_spa_heat"));
+	BOOST_CHECK(cmps.contains("heater_spa_heat_switch"));
+}
+
+BOOST_AUTO_TEST_CASE(Test_Climate_SharedOrUnknownBody_HasNoClimateEntity)
+{
+	data_hub->Devices.Add(MakeHeater("Solar Heat", Kernel::BodyOfWaterIds::Shared));
+	data_hub->Devices.Add(MakeHeater("Heater", std::nullopt));
+	ha.PublishDiscoveryConfigs();
+
+	auto cmps = nlohmann::json::parse(Queue().back().payload)["cmps"];
+	BOOST_CHECK(!cmps.contains("pool_climate"));
+	BOOST_CHECK(!cmps.contains("spa_climate"));
+}
+
+// The climate entity and the setpoint number publish to the same command topic, which is
+// interpreted in the display unit, so they must always declare the same unit and range.
+BOOST_AUTO_TEST_CASE(Test_Climate_FahrenheitPreference_MatchesSetpointNumber)
+{
+	auto prefs = std::make_shared<Kernel::PreferencesHub>();
+	prefs->Temperature_DisplayUnits = Kernel::TemperatureUnits::Fahrenheit;
+	ha.ConnectPreferencesHub(prefs);
+	data_hub->Devices.Add(MakeHeater("Pool Heat", Kernel::BodyOfWaterIds::Pool));
+	ha.PublishDiscoveryConfigs();
+
+	auto cmps = nlohmann::json::parse(Queue().back().payload)["cmps"];
+	const auto& climate = cmps["pool_climate"];
+	const auto& number = cmps["pool_setpoint"];
+	BOOST_CHECK_EQUAL(climate["temperature_unit"], "F");
+	BOOST_CHECK_EQUAL(climate["temperature_state_template"], number["value_template"]);
+	BOOST_CHECK_EQUAL(climate["temperature_command_topic"], number["command_topic"]);
+	BOOST_CHECK_EQUAL(climate["min_temp"], number["min"]);
+	BOOST_CHECK_EQUAL(climate["max_temp"], number["max"]);
+	BOOST_CHECK_EQUAL(climate["temp_step"], number["step"]);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
