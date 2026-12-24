@@ -56,6 +56,36 @@ test('Trends temperatures follow the Fahrenheit display-units preference', async
   }
 });
 
+test('Trends lists and plots variable-speed pump readings', async ({ page }) => {
+  // The replay fixture has no variable-speed pump, so stub the history API.
+  const now = Math.floor(Date.now() / 1000);
+  const pump = 'pump/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90';
+  const units: Record<string, string> = { rpm: 'rpm', power: 'W', flow: 'gpm' };
+  await page.route('**/api/history/series*', async (route) => {
+    const key = new URL(route.request().url()).searchParams.get('key');
+    if (!key) {
+      await route.fulfill({ json: Object.entries(units).map(([reading, unit]) => (
+        { key: `${pump}/${reading}`, unit, label: 'Main Pump', count: 2, first_ts: now - 600, last_ts: now })) });
+      return;
+    }
+    await route.fulfill({ json: { points: [{ ts: now - 600, value: 1200 }, { ts: now, value: 2750 }] } });
+  });
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Trends' }).click();
+
+  const speedChip = page.locator('.trends-chip', { hasText: 'Main Pump · Speed' });
+  await expect(speedChip).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.trends-chip')).toHaveCount(3);
+
+  // Pump series start unselected; the panel is added when one is chosen.
+  const canvas = page.locator('.trends-chart-card canvas');
+  const heightBefore = (await canvas.boundingBox())!.height;
+  await speedChip.click();
+  await expect(speedChip.locator('.trends-chip-val')).toHaveText(/2,750 rpm/);
+  await expect.poll(async () => (await canvas.boundingBox())!.height).toBeGreaterThan(heightBefore);
+});
+
 test('Trends lists series and renders the chart when history is on', async ({ page }) => {
   test.skip(!HISTORY_ENABLED, 'history is disabled in this run');
 

@@ -6,6 +6,7 @@
 #include <string>
 
 #include "alerting/alert_condition.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "logging/logging.h"
@@ -647,6 +648,7 @@ namespace AqualinkAutomate::Mqtt
 		for (const auto& dev : data_hub->Pumps())
 		{
 			add_switch(TopicScheme::DeviceCategory::Pump, dev, "Running", "Off");
+			AddPumpReadingComponents(cmps, dev);
 		}
 
 		// Chlorinators -> switch (On / Off) + extra entities reading the JSON state blob.
@@ -742,6 +744,54 @@ namespace AqualinkAutomate::Mqtt
 				{"state_on", "ON"},
 				{"state_off", "OFF"}
 			};
+		}
+	}
+
+	void HomeAssistantDiscovery::AddPumpReadingComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const
+	{
+		const auto label = DeviceLabel(dev);
+		if (!label.has_value() || !Kernel::IsVariableSpeedPump(*dev))
+		{
+			return;
+		}
+
+		struct PumpSensor
+		{
+			const char* key_suffix;
+			const char* name_suffix;
+			const char* value_template;
+			const char* unit;
+			const char* device_class;	// nullptr => Home Assistant has no class for this quantity
+		};
+
+		static constexpr std::array<PumpSensor, 3> sensors = {{
+			{ "speed", "Speed", "{{ value_json.rpm }}",         "rpm",     nullptr },
+			{ "power", "Power", "{{ value_json.power_watts }}", "W",       "power" },
+			{ "flow",  "Flow",  "{{ value_json.flow_gpm }}",    "gal/min", "volume_flow_rate" },
+		}};
+
+		const auto slug = Slugify(label.value());
+
+		for (const auto& sensor : sensors)
+		{
+			const auto key = std::format("pump_{}_{}", slug, sensor.key_suffix);
+
+			nlohmann::json component = {
+				{"p", "sensor"},
+				{"name", std::format("{} {}", label.value(), sensor.name_suffix)},
+				{"unique_id", UniqueId(key)},
+				{"state_topic", DeviceStateTopic(slug)},
+				{"value_template", sensor.value_template},
+				{"unit_of_measurement", sensor.unit},
+				{"state_class", "measurement"}
+			};
+
+			if (sensor.device_class != nullptr)
+			{
+				component["device_class"] = sensor.device_class;
+			}
+
+			cmps[key] = std::move(component);
 		}
 	}
 

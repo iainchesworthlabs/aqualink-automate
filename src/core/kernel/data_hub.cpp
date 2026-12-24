@@ -3,6 +3,7 @@
 #include "kernel/hub_events/data_hub_config_event_button_state_change.h"
 #include "kernel/hub_events/data_hub_config_event_chemistry.h"
 #include "kernel/hub_events/data_hub_config_event_circulation.h"
+#include "kernel/hub_events/data_hub_config_event_pump_readings.h"
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/hub_events/equipment_hub_system_event_status_change.h"
 #include "profiling/factories/profiler_factory.h"
@@ -78,6 +79,34 @@ namespace AqualinkAutomate::Kernel
 
 		auto update_event = std::make_shared<DataHub_ConfigEvent_ButtonStateChange>(button_id, status, label);
 		ConfigUpdateSignal(update_event);
+	}
+
+	void DataHub::UpdatePumpReadings(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::optional<PumpReadings>& readings) const
+	{
+		if (nullptr == device)
+		{
+			return;
+		}
+
+		const auto previous = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::PumpReadingsTrait{});
+
+		if (readings.has_value())
+		{
+			device->AuxillaryTraits.Set(AuxillaryTraitsTypes::PumpReadingsTrait{}, readings.value());
+		}
+		else
+		{
+			device->AuxillaryTraits.Remove(AuxillaryTraitsTypes::PumpReadingsTrait{});
+		}
+
+		const bool changed = (previous.has_value() != readings.has_value())
+			|| (previous.has_value() && !previous->HasSameValues(readings.value()));
+
+		if (changed)
+		{
+			const std::string label = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::LabelTrait{}).value_or(std::string{});
+			ConfigUpdateSignal(std::make_shared<DataHub_ConfigEvent_PumpReadings>(device->Id(), label, readings));
+		}
 	}
 
 	void DataHub::SetCirculationMode(CirculationModes mode)

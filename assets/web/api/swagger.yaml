@@ -51,7 +51,7 @@ info:
 
     WebSocket frames are JSON objects `{ "type": <string>, "payload": <object> }`.
     Message types on `/ws/equipment` include `ChemistryUpdate`, `TemperatureUpdate`,
-    `CirculationUpdate`, `ButtonStateChange`, `SystemStatusChange`,
+    `CirculationUpdate`, `PumpUpdate`, `ButtonStateChange`, `SystemStatusChange`,
     `SystemStateUpdate`, and `AlertTransition`. The `ChemistryUpdate` payload carries
     `ph`, `orp` and `salt_level`, plus a `chlorinator` object (the same shape as
     `chemistry.chlorinator` in `GET /api/equipment`) whenever the chlorinator's setpoints,
@@ -61,6 +61,11 @@ info:
     "active_body": <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`,
     where `mode` is one of `Pool`, `Spa`, `SpaFill`, `SpaDrain`, `Spillover` and
     `active_body`/`bodies[].id` are body-of-water ids (`Pool`, `Spa`, `Shared`).
+    The `PumpUpdate` payload is `{ "device_id": <string>, "label": <string>,
+    "rpm": <integer|null>, "power_watts": <integer|null>, "flow_gpm": <number|null>,
+    "readings_last_updated": <unix-seconds|null> }`. It is sent when a variable-speed
+    pump's speed, power or flow changes, and once with null readings when the pump
+    stops reporting.
     The `AlertTransition` payload (fault-detection alerts) is
     `{ "condition": <string>, "state": "raised"|"cleared", "ts": <unix-seconds>,
     "detail": <string>, "params": <object, optional> }`, where `condition` is one
@@ -1084,8 +1089,10 @@ paths:
                   description: >
                     Each entry carries a `label` (friendly display name). Device
                     series are keyed by the stable button UUID (`device/<uuid>`)
-                    and carry their current label; analog series (temperatures,
-                    chemistry, SWG) use an empty label.
+                    and carry their current label. Variable-speed pump series
+                    (`pump/<uuid>/rpm`, `/power`, `/flow`) carry the pump's label;
+                    the other analog series (temperatures, chemistry, SWG) use an
+                    empty label.
                   value:
                     - { key: "temp/pool", unit: "C", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60 }
                     - { key: "chem/salt_ppm", unit: "ppm", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60 }
@@ -1550,7 +1557,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Button'
+                allOf:
+                  - $ref: '#/components/schemas/Button'
+                  - $ref: '#/components/schemas/PumpReadings'
               example:
                 id: "550e8400-e29b-41d4-a716-446655440000"
                 label: "Pool Light"
@@ -3199,6 +3208,35 @@ components:
             dormancy is expected) and for configured values (setpoints, freeze-protect).
           example: false
 
+    PumpReadings:
+      type: object
+      description: Live readings of a variable-speed pump
+      properties:
+        rpm:
+          type: integer
+          nullable: true
+          description: >-
+            Pump speed. Present only for variable-speed pumps; null until the pump reports and
+            again when it stops reporting. A stopped pump that still reports sends 0. The same
+            applies to power_watts and flow_gpm.
+          example: 2750
+        power_watts:
+          type: integer
+          nullable: true
+          description: Pump power draw in watts (variable-speed pumps only)
+          example: 1456
+        flow_gpm:
+          type: number
+          nullable: true
+          description: Pump flow in US gallons per minute (variable-speed pumps only)
+          example: 60
+        readings_last_updated:
+          type: integer
+          format: int64
+          nullable: true
+          description: When the pump last reported, in unix seconds (variable-speed pumps only)
+          example: 1782600000
+
     Button:
       type: object
       required:
@@ -3255,6 +3293,7 @@ components:
     ButtonWithDeviceType:
       allOf:
         - $ref: '#/components/schemas/Button'
+        - $ref: '#/components/schemas/PumpReadings'
         - type: object
           properties:
             device_type:
@@ -3385,7 +3424,9 @@ components:
         pumps:
           type: array
           items:
-            $ref: '#/components/schemas/Device'
+            allOf:
+              - $ref: '#/components/schemas/Device'
+              - $ref: '#/components/schemas/PumpReadings'
           description: Pump devices
 
     BodyOfWater:

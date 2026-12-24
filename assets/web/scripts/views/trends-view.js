@@ -1,14 +1,16 @@
 /**
  * Trends View — history charts (WS2), redesigned.
  *
- * The page is built around three faceted, vertically-stacked panels that share
+ * The page is built around faceted, vertically-stacked panels that share
  * one time axis and one synchronized hover crosshair:
  *   1. Temperature — a real °C axis (all temps share a unit).
  *   2. Water chemistry — an auto-scaled overlay: each series is normalised to its
  *      own range so the SHAPES are comparable even though salt (ppm), pH, ORP
  *      (mV) and SWG (%) have wildly different magnitudes. Exact values live in
  *      the hover readout and the stat strip.
- *   3. Equipment runtime — on/off state drawn as a timeline of bars (not a
+ *   3. Pump readings — the same auto-scaled overlay for variable-speed pumps
+ *      (rpm, W, gpm). Drawn only while a pump series is selected.
+ *   4. Equipment runtime — on/off state drawn as a timeline of bars (not a
  *      meaningless 0/1 line), reconstructed from transition samples, plus a
  *      "% runtime in window" stat.
  *
@@ -61,6 +63,9 @@ const TREND_LABEL_KEYS = {
     'chem/salt_ppm': 'chem.salt', 'chem/ph': 'chem.ph', 'chem/orp': 'chem.orp', 'swg/percent': 'chem.swg',
 };
 
+// Pump series are keyed pump/<uuid>/<reading> and carry the pump's label.
+const PUMP_READING_LABEL_KEYS = { rpm: 'pump.speed', power: 'pump.power', flow: 'pump.flow' };
+
 function _titleCase(s) {
     return s.split(/[_/]/).filter(Boolean)
         .map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
@@ -69,6 +74,7 @@ function _titleCase(s) {
 function _groupOf(key) {
     if (key.startsWith('temp/')) return 'temp';
     if (key.startsWith('chem/') || key.startsWith('swg/')) return 'chem';
+    if (key.startsWith('pump/')) return 'pump';
     if (key.startsWith('device/')) return 'device';
     return 'other';
 }
@@ -80,6 +86,10 @@ function _displayName(s) {
         // Legacy label-keyed series: device/<slug>/state.
         const m = s.key.match(/^device\/(.+?)\/state$/);
         return _titleCase(m ? m[1] : s.key.replace(/^device\//, ''));
+    }
+    if (s.key.startsWith('pump/')) {
+        const labelKey = PUMP_READING_LABEL_KEYS[s.key.split('/').pop()];
+        if (labelKey) return [s.label, window.AquaI18n.t(labelKey)].filter(Boolean).join(' · ');
     }
     return _titleCase(s.key.replace(/^[^/]+\//, '').replace(/\/state$/, ''));
 }
@@ -105,6 +115,9 @@ function _fmt(key, unit, v) {
     if (key === 'chem/ph' || unit === 'pH') return n(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     if (key === 'chem/orp' || unit === 'mV') return n(Math.round(v)) + ' mV';
     if (key === 'swg/percent' || unit === '%') return n(Math.round(v)) + '%';
+    if (unit === 'rpm') return window.AquaI18n.t('pump.speed_value', { value: Math.round(v) });
+    if (unit === 'W') return window.AquaI18n.t('pump.power_value', { value: Math.round(v) });
+    if (unit === 'gpm') return window.AquaI18n.t('pump.flow_value', { value: Math.round(v) });
     if (key.startsWith('temp/') || unit === 'C') return window.AquaI18n.formatTemperature(v, _displayUnits());
     return n(v, { maximumFractionDigits: 1 });
 }
@@ -258,6 +271,9 @@ function trendsView() {
                 return true;
             });
 
+            // _trends is not reactive, so the chips read their latest values from here.
+            this.latestValues = Object.fromEntries(targets.map((s) => [s.key, _trends.data[s.key]?.at(-1)?.v ?? null]));
+
             this.bindCanvas();
             this.draw();
             this.buildStats();
@@ -269,14 +285,10 @@ function trendsView() {
         toggleSeries(key) { this.selected[key] = !this.selected[key]; this._savePrefs(); this.refresh(); },
         toggleInactive() { this.showInactive = !this.showInactive; this._savePrefs(); this.refresh(); },
 
-        // Latest fetched value for a selected series (chip / used by stats).
-        currentValue(key) {
-            const pts = _trends.data[key];
-            if (!pts || pts.length === 0) return null;
-            return pts[pts.length - 1].v;
-        },
+        // Latest fetched value per selected series, by key (chips).
+        latestValues: {},
         currentLabel(s) {
-            const v = this.currentValue(s.key);
+            const v = this.latestValues[s.key];
             return v == null ? '' : _fmt(s.key, s.unit, v);
         },
 
@@ -327,12 +339,13 @@ function trendsView() {
             if (cssW <= 0) return;
             const tsel = this.selectedGroup('temp');
             const csel = this.selectedGroup('chem');
+            const psel = this.selectedGroup('pump');
             const esel = this.selectedGroup('device');
 
-            const GL = 46, GR = 14, TOP = 16, GAP = 26, TH = 92, CH = 92, AXH = 22;
+            const GL = 46, GR = 14, TOP = 16, GAP = 26, TH = 92, CH = 92, PH = 92, AXH = 22;
             const eqRows = Math.max(1, esel.length);
             const EH = 16 + eqRows * 20;
-            const cssH = TOP + TH + GAP + CH + GAP + EH + AXH;
+            const cssH = TOP + TH + GAP + CH + GAP + (psel.length ? PH + GAP : 0) + EH + AXH;
 
             const dpr = window.devicePixelRatio || 1;
             // Only reassign the canvas size when it actually changes — resizing it
@@ -355,7 +368,8 @@ function trendsView() {
             const muted = _cssVar('--text-faint', '#94a3b8');
             const grid = _cssVar('--border', 'rgba(0,0,0,0.06)');
 
-            const tempY = TOP, chemY = TOP + TH + GAP, eqY = chemY + CH + GAP;
+            const tempY = TOP, chemY = TOP + TH + GAP, pumpY = chemY + CH + GAP;
+            const eqY = psel.length ? pumpY + PH + GAP : pumpY;
             _trends.geom = { GL, GR, plotW, from, to, span, xAt, tempY, TH, chemY, CH, eqY, EH };
 
             const hx = _trends.hoverIdx != null ? (GL + _trends.hoverIdx * plotW) : null;
@@ -385,20 +399,14 @@ function trendsView() {
 
             // ---- Chemistry panel: auto-scaled overlay ----
             this._panelLabel(ctx, window.AquaI18n.t('trends.water_chemistry'), GL, chemY, muted, window.AquaI18n.t('trends.autoscaled_note'));
-            if (csel.length) {
-                ctx.strokeStyle = grid; ctx.lineWidth = 0.5;
-                for (let k = 0; k < 3; k++) {
-                    const yy = chemY + 8 + k * (CH - 16) / 2;
-                    ctx.beginPath(); ctx.moveTo(GL, yy); ctx.lineTo(cssW - GR, yy); ctx.stroke();
-                }
-                csel.forEach((s) => {
-                    const pts = _trends.data[s.key] || []; if (!pts.length) return;
-                    let lo = Infinity, hi = -Infinity;
-                    pts.forEach((p) => { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); });
-                    if (hi - lo < 1e-6) hi = lo + 1;
-                    this._line(ctx, pts, chemY + 8, CH - 16, lo, hi, _resolveColor(s.color), xAt, ht);
-                });
-            } else this._empty(ctx, GL, plotW, chemY, CH, muted);
+            if (csel.length) this._overlayPanel(ctx, csel, chemY, CH, GL, cssW - GR, grid, xAt, ht);
+            else this._empty(ctx, GL, plotW, chemY, CH, muted);
+
+            // ---- Pump panel: auto-scaled overlay, only when a pump series is selected ----
+            if (psel.length) {
+                this._panelLabel(ctx, window.AquaI18n.t('trends.pump_readings'), GL, pumpY, muted, window.AquaI18n.t('trends.autoscaled_note'));
+                this._overlayPanel(ctx, psel, pumpY, PH, GL, cssW - GR, grid, xAt, ht);
+            }
 
             // ---- Equipment runtime timeline ----
             this._panelLabel(ctx, window.AquaI18n.t('trends.equipment_runtime'), GL, eqY, muted);
@@ -431,6 +439,23 @@ function trendsView() {
                 ctx.beginPath(); ctx.moveTo(hx, tempY + 2); ctx.lineTo(hx, eqY + EH); ctx.stroke();
                 ctx.globalAlpha = 1;
             }
+        },
+
+        // Gridlines plus each series scaled to its own range, so quantities with
+        // different units can share one panel.
+        _overlayPanel(ctx, series, py, ph, x0, x1, grid, xAt, ht) {
+            ctx.strokeStyle = grid; ctx.lineWidth = 0.5;
+            for (let k = 0; k < 3; k++) {
+                const yy = py + 8 + k * (ph - 16) / 2;
+                ctx.beginPath(); ctx.moveTo(x0, yy); ctx.lineTo(x1, yy); ctx.stroke();
+            }
+            series.forEach((s) => {
+                const pts = _trends.data[s.key] || []; if (!pts.length) return;
+                let lo = Infinity, hi = -Infinity;
+                pts.forEach((p) => { lo = Math.min(lo, p.v); hi = Math.max(hi, p.v); });
+                if (hi - lo < 1e-6) hi = lo + 1;
+                this._line(ctx, pts, py + 8, ph - 16, lo, hi, _resolveColor(s.color), xAt, ht);
+            });
         },
 
         _panelLabel(ctx, text, x, y, muted, hint) {
@@ -528,7 +553,7 @@ function trendsView() {
             const when = ago < 90 ? window.AquaI18n.t('time.now') : this._humanAgo(ago);
 
             let rows = '';
-            ['temp', 'chem'].forEach((grp) => {
+            ['temp', 'chem', 'pump'].forEach((grp) => {
                 this.selectedGroup(grp).forEach((s) => {
                     const p = this._nearest(_trends.data[s.key] || [], ht);
                     rows += this._roRow(s.color, s.name, p ? _fmt(s.key, s.unit, p.v) : '—', '');
@@ -566,7 +591,7 @@ function trendsView() {
 
         buildStats() {
             const cards = [];
-            ['temp', 'chem'].forEach((grp) => {
+            ['temp', 'chem', 'pump'].forEach((grp) => {
                 this.selectedGroup(grp).forEach((s) => {
                     const pts = _trends.data[s.key] || []; if (!pts.length) return;
                     let mn = Infinity, mx = -Infinity, sum = 0;

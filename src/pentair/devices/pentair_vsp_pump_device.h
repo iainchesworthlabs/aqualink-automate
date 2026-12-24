@@ -74,6 +74,8 @@ namespace AqualinkAutomate::Pentair::Devices
 		// formatted label string each time.
 		std::shared_ptr<Kernel::AuxillaryDevice> ResolvePumpDevice();
 		void PushStatusToDataHub(const Messages::PentairPumpMessage_Status& msg);
+		// Announces the pump's run state; the DataHub drops repeats.
+		void PublishPumpStatus(const Kernel::AuxillaryDevice& device) const;
 
 	private:
 		uint8_t m_Address;

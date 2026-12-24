@@ -1629,7 +1629,16 @@
                             <div class="kv-row"><span class="kv-k" x-text="$t('detail.body')"></span><span class="kv-v" x-text="$t('common.pool')"></span></div>
                         </template>
                         <template x-for="b in ($store.pool.buttons || []).filter(x => /pump|filter|spillway/i.test(x.label))" :key="b.id">
-                            <div class="kv-row"><span class="kv-k" x-text="b.display_label || b.label"></span><span class="kv-v" x-text="window.AquaUI.buttonStatusLabel(b.status)"></span></div>
+                            <div>
+                                <div class="kv-row"><span class="kv-k" x-text="b.display_label || b.label"></span><span class="kv-v" x-text="window.AquaUI.buttonStatusLabel(b.status)"></span></div>
+                                <template x-if="'rpm' in b">
+                                    <div data-testid="pump-readings">
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('pump.speed')"></span><span class="kv-v" x-text="b.rpm == null ? '--' : $t('pump.speed_value', { value: b.rpm })"></span></div>
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('pump.power')"></span><span class="kv-v" x-text="b.power_watts == null ? '--' : $t('pump.power_value', { value: b.power_watts })"></span></div>
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('pump.flow')"></span><span class="kv-v" x-text="b.flow_gpm == null ? '--' : $t('pump.flow_value', { value: b.flow_gpm })"></span></div>
+                                    </div>
+                                </template>
+                            </div>
                         </template>
                     </div>
                 </div>
@@ -2448,6 +2457,19 @@
                             <div class="trends-group-label" x-text="$t('trends.water_chemistry')"></div>
                             <div class="trends-chips">
                                 <template x-for="s in groupSeries('chem')" :key="s.key">
+                                    <button class="trends-chip" :class="{ on: selected[s.key] }" @click="toggleSeries(s.key)">
+                                        <span class="trends-swatch" :style="selected[s.key] ? `background:${s.color}` : `border:1px solid ${s.color}`"></span>
+                                        <span x-text="s.name"></span>
+                                        <span class="trends-chip-val" x-show="selected[s.key] && currentLabel(s)" x-text="currentLabel(s)"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
+                        <div class="trends-group" x-show="groupSeries('pump').length">
+                            <div class="trends-group-label" x-text="$t('trends.pump_readings')"></div>
+                            <div class="trends-chips">
+                                <template x-for="s in groupSeries('pump')" :key="s.key">
                                     <button class="trends-chip" :class="{ on: selected[s.key] }" @click="toggleSeries(s.key)">
                                         <span class="trends-swatch" :style="selected[s.key] ? `background:${s.color}` : `border:1px solid ${s.color}`"></span>
                                         <span x-text="s.name"></span>

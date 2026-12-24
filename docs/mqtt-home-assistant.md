@@ -265,6 +265,7 @@ One entity (or a small set) is published per discovered pool device:
 | Device kind | Entity | State values |
 | --- | --- | --- |
 | Pump | `switch` | `state_on: Running`, `state_off: Off`. |
+| Variable-speed pump | the switch + 3 × `sensor` | "{label} Speed" (rpm), "{label} Power" (W) and "{label} Flow" (gal/min), read from `rpm`, `power_watts` and `flow_gpm` in the JSON blob at `aqualink/device/{slug}`. All are null, shown as unknown, until the pump reports and again when it stops reporting. `readings_last_updated` in the blob is the unix time of the last report. |
 | Auxiliary | `switch` | `state_on: On`, `state_off: Off`. |
 | Heater | `sensor` + `switch` | Sensor: `Off` / `Heating` / `Enabled`. Switch "{label} Enable": on when the heater is `Heating` or `Enabled`, command on `command/heater/{slug}` — it enables/disables the heater's thermostat; the controller decides when to actually fire and enforces its own preconditions (e.g. spa heat requires spa mode + pump). |
 | Chlorinator | `switch` + extras | `state_on: On`, `state_off: Off`, plus the entities below. |

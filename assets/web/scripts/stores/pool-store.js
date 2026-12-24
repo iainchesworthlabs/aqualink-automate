@@ -17,6 +17,8 @@
  *                           same object as chemistry.chlorinator below, present when it changed)
  *   SystemStatusChange → serialised IStatus
  *   ButtonStateChange  → { button_id, status, label? }
+ *   PumpUpdate         → { device_id, label, rpm, power_watts, flow_gpm, readings_last_updated }
+ *                          (variable-speed pumps; every reading is null once the pump stops reporting)
  */
 
 // How long a terminal command state ('applied'/'rejected'/'blocked'/'timedout')
@@ -556,6 +558,20 @@ document.addEventListener('alpine:init', () => {
                             }
                         }
                         this.bodies = next;
+                    }
+                    break;
+
+                case 'PumpUpdate':
+                    // Readings only: this never resolves an in-flight command, which waits
+                    // for the pump's ButtonStateChange.
+                    if (msg.payload?.device_id != null) {
+                        const { device_id, label, ...readings } = msg.payload;
+                        const idx = this.buttons.findIndex(b => b.id === device_id);
+                        if (idx !== -1) {
+                            this.buttons[idx] = { ...this.buttons[idx], ...readings };
+                        } else {
+                            this._fetchButtons();
+                        }
                     }
                     break;
 

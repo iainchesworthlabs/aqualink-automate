@@ -32,6 +32,7 @@
 #include "kernel/system_boards.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "logging/logging.h"
 #include "types/units_dimensionless.h"
 
@@ -78,6 +79,12 @@ namespace AqualinkAutomate::Kernel
 		// and re-publish on every poll; this only fans out when the (status, label) for a button
 		// actually differs from the last published value, avoiding redundant WebSocket/MQTT churn.
 		void EmitButtonStateChange(const boost::uuids::uuid& button_id, std::string_view status, std::string_view label);
+
+		// Stores a variable-speed pump's latest readings on the device (std::nullopt when the
+		// pump has stopped reporting) and fans out an event when a value differs from the last
+		// stored one. Pumps report every few seconds, so an unchanged report only refreshes the
+		// stored time.
+		void UpdatePumpReadings(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::optional<PumpReadings>& readings) const;
 
 	//---------------------------------------------------------------------
 	// EQUIPMENT CONFIGURATION

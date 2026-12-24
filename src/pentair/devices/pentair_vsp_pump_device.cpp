@@ -3,6 +3,9 @@
 
 #include "devices/pentair_vsp_pump_device.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/pump_readings.h"
+#include "kernel/auxillary_devices/stable_id.h"
+#include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "messages/pentair_message_constants.h"
 #include "messages/pump/pentair_pump_message_power.h"
@@ -85,7 +88,8 @@ namespace AqualinkAutomate::Pentair::Devices
 		if (auto device = ResolvePumpDevice(); nullptr != device)
 		{
 			device->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Off);
-			device->AuxillaryTraits.Set(FlowRateTrait{}, Kernel::FlowRate(0.0 * Units::gpm));
+			m_DataHub->UpdatePumpReadings(device, std::nullopt);
+			PublishPumpStatus(*device);
 		}
 	}
 
@@ -133,17 +137,25 @@ namespace AqualinkAutomate::Pentair::Devices
 			m_PumpDeviceId.reset();
 		}
 
-		// Create the pump auxillary once, key it by the address-derived label, and
-		// cache its identity so future lookups are O(1).
-		auto device = std::make_shared<Kernel::AuxillaryDevice>();
-		device->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Pump);
-		device->AuxillaryTraits.Set(LabelTrait{}, std::format("Pentair Pump 0x{:02x}", m_Address));
-		device->AuxillaryTraits.Set(PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
-		device->AuxillaryTraits.Set(PumpSpeedTrait{}, Kernel::PumpSpeeds::VariableSpeed);
-		device->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Off);
+		// The id is derived from the bus address, so the pump keeps its identity (and its recorded
+		// history) across restarts, and matches an entry the equipment cache has already restored.
+		const auto stable_id = Kernel::DeriveStableUuid(std::format("pentair:pump:{:02x}", m_Address));
 
-		m_PumpDeviceId = device->Id();
-		m_DataHub->Devices.Add(device);
+		auto device = m_DataHub->Devices.FindById(stable_id);
+		if (nullptr == device)
+		{
+			device = std::make_shared<Kernel::AuxillaryDevice>(stable_id);
+			device->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Pump);
+			device->AuxillaryTraits.Set(LabelTrait{}, std::format("Pentair Pump 0x{:02x}", m_Address));
+			device->AuxillaryTraits.Set(PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
+			device->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Off);
+			m_DataHub->Devices.Add(device);
+		}
+
+		// Set for a restored entry too: the cache does not keep the kind of pump.
+		device->AuxillaryTraits.Set(PumpSpeedTrait{}, Kernel::PumpSpeeds::VariableSpeed);
+
+		m_PumpDeviceId = stable_id;
 
 		return device;
 	}
@@ -157,7 +169,19 @@ namespace AqualinkAutomate::Pentair::Devices
 		}
 
 		device->AuxillaryTraits.Set(PumpStatusTrait{}, msg.IsRunning() ? Kernel::PumpStatuses::Running : Kernel::PumpStatuses::Off);
-		device->AuxillaryTraits.Set(FlowRateTrait{}, Kernel::FlowRate(static_cast<double>(msg.GPM()) * Units::gpm));
+		m_DataHub->UpdatePumpReadings(device, Kernel::PumpReadings{
+			.RPM = msg.RPM(),
+			.PowerWatts = msg.Watts(),
+			.Flow = Kernel::FlowRate(static_cast<double>(msg.GPM()) * Units::gpm),
+			.UpdatedAt = std::chrono::system_clock::now()
+		});
+		PublishPumpStatus(*device);
+	}
+
+	void PentairVSPPumpDevice::PublishPumpStatus(const Kernel::AuxillaryDevice& device) const
+	{
+		const std::string label = device.AuxillaryTraits.TryGet(LabelTrait{}).value_or(std::string{});
+		m_DataHub->EmitButtonStateChange(device.Id(), ConvertStatusToString(device), label);
 	}
 
 }
