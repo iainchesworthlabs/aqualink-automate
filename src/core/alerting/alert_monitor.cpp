@@ -241,9 +241,18 @@ namespace AqualinkAutomate::Alerting
 		// so a change via the preferences API takes effect without a restart.
 		const std::uint32_t salt_low_ppm = m_PreferencesHub ? m_PreferencesHub->AlertSaltLowPpm : m_Settings.salt_low_ppm;
 
-		if (!m_DataHub || salt_low_ppm == 0)
+		if (salt_low_ppm == 0)
 		{
-			// 0 disables the salt check entirely.
+			// 0 disables the salt check entirely, so an alert already raised must not stay on.
+			if (IsRaised(ConditionKeys::SaltLow))
+			{
+				SetCondition(ConditionKeys::SaltLow, false, "Salt alert turned off");
+			}
+			return;
+		}
+
+		if (!m_DataHub)
+		{
 			return;
 		}
 

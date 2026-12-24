@@ -1078,4 +1078,20 @@ BOOST_AUTO_TEST_CASE(SecondSilentDevice_RaisesAgainWithBoth)
 	BOOST_CHECK_EQUAL(rec.transitions.back().detail, "No reply from: Pump (0x60)");
 }
 
+BOOST_FIXTURE_TEST_CASE(Test_AlertMonitor_TurningTheSaltCheckOffClearsItsAlert, Test::HubLocatorInjector)
+{
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+	AlertMonitor monitor(io, *this, settings);
+
+	Find<Kernel::PreferencesHub>()->AlertSaltLowPpm = 2600;
+	Find<Kernel::DataHub>()->SaltLevel(2000 * Units::ppm);
+	monitor.EvaluateSaltLow();
+	BOOST_REQUIRE(monitor.IsRaised(ConditionKeys::SaltLow));
+
+	Find<Kernel::PreferencesHub>()->AlertSaltLowPpm = 0;
+	monitor.EvaluateSaltLow();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::SaltLow));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
