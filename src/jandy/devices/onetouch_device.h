@@ -149,6 +149,10 @@ namespace AqualinkAutomate::Devices
 		Capabilities::ActuationResult DeleteControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		Capabilities::ActuationResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override;
 
+		// NotSupported: the walk through the Program equipment list is not decoded yet, so the OneTouch
+		// reads a program only when its page is shown (docs/onetouch_schedule_protocol.md).
+		Capabilities::ActuationResult ReadControllerPrograms() override { return Capabilities::ActuationResult::NotSupported; }
+
 		// IEquipmentDiscoveryController: the diagnostics "clear & rediscover" action. Clears every
 		// auto-detected auxillary (sparing any forced Present by an operator override), resets the
 		// decoded panel-model facts back to Unknown, and starts a fresh FullDiscoveryVisitPolicy

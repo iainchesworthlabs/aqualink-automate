@@ -418,5 +418,18 @@ namespace AqualinkAutomate::Devices
 			CommandResult::NoSerialAdapter);
 	}
 
+	CommandDispatcher::CommandResult CommandDispatcher::ReadControllerPrograms()
+	{
+		return DispatchToCapable<Capabilities::ControllerScheduleWriter>(
+			"read controller programs",
+			[](Capabilities::ControllerScheduleWriter& reader) { return reader.ReadControllerPrograms(); },
+			CommandResult::NoSerialAdapter);
+	}
+
+	bool CommandDispatcher::HasControllerProgramSource() const
+	{
+		return HasCapable<Capabilities::ControllerScheduleWriter>();
+	}
+
 }
 // namespace AqualinkAutomate::Devices

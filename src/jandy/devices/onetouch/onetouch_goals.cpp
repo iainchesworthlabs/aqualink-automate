@@ -484,18 +484,6 @@ namespace AqualinkAutomate::Devices::OneTouch
 	// docs/onetouch_schedule_protocol.md (write path).
 	//=========================================================================
 
-	namespace
-	{
-		bool IsSameProgram(const Scheduling::ControllerSchedule& a, const Scheduling::ControllerSchedule& b)
-		{
-			return EqualsCaseInsensitive(a.target, b.target)
-				&& ((a.days_of_week & DayMask::AllDays) == (b.days_of_week & DayMask::AllDays))
-				&& (a.on_hour == b.on_hour) && (a.on_minute == b.on_minute)
-				&& (a.off_hour == b.off_hour) && (a.off_minute == b.off_minute);
-		}
-	}
-	// unnamed namespace
-
 	ScheduleWriteGoal::ScheduleWriteGoal(ScheduleWriteOp op, Scheduling::ControllerSchedule existing, Scheduling::ControllerSchedule program, std::string desc) :
 		m_Op(op),
 		m_Existing(std::move(existing)),
@@ -713,7 +701,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 	bool ScheduleWriteGoal::ShowsExistingProgram(const KeypadContext& ctx) const
 	{
 		const auto parsed = ParseProgramDetailPage(ctx.page);
-		return parsed.has_value() && IsSameProgram(parsed.value(), m_Existing);
+		return parsed.has_value() && Scheduling::IsSameProgram(parsed.value(), m_Existing);
 	}
 
 	std::optional<GoalStatus> ScheduleWriteGoal::HandleSetDays(KeypadContext& ctx)
@@ -741,7 +729,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		// The program saved and the panel returned to the detail page. Re-parse it and confirm it
 		// now carries the target program (target + on/off + days). Dwell until it renders.
 		if (!OnDetailPage(ctx)) { return std::nullopt; }
-		if (const auto parsed = ParseProgramDetailPage(ctx.page); parsed.has_value() && IsSameProgram(parsed.value(), m_Program))
+		if (const auto parsed = ParseProgramDetailPage(ctx.page); parsed.has_value() && Scheduling::IsSameProgram(parsed.value(), m_Program))
 		{
 			return GoalStatus::Done;
 		}
@@ -761,7 +749,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		int index = 0;
 		int count = 0;
 		if (const auto parsed = ParseProgramDetailPage(ctx.page, &index, &count);
-			!parsed.has_value() || !IsSameProgram(parsed.value(), m_Existing) || (count < m_ProgramCount))
+			!parsed.has_value() || !Scheduling::IsSameProgram(parsed.value(), m_Existing) || (count < m_ProgramCount))
 		{
 			return GoalStatus::Done;
 		}

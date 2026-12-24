@@ -1197,6 +1197,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SchedulePromote>(scheduler_service, command_dispatcher));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedules>(controller_schedule_store, command_dispatcher));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedule>(controller_schedule_store, command_dispatcher));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedulesRefresh>(command_dispatcher));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Version>());
 
 			HTTP::Routing::Add(std::make_unique<HTTP::WebSocket_Equipment>(hub_locator));

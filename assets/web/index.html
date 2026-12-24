@@ -2733,6 +2733,7 @@
                         <button :class="{ active: view === 'list' }" @click="setView('list')" x-text="$t('sched.list')"></button>
                         <button :class="{ active: view === 'timeline' }" @click="setView('timeline')" x-text="$t('sched.timeline')"></button>
                     </div>
+                   <button class="sched-form-cancel" x-show="!controllerUnsupported" @click="refreshController()" :disabled="monitorOnly || panelBusy" :title="$t('sched.refresh_hint')" x-text="$t('sched.refresh')"></button>
                     <button class="sched-new-btn" @click="newSchedule()" :disabled="monitorOnly || !appAvailable">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                         <span x-text="$t('sched.new')"></span>
@@ -2752,7 +2753,7 @@
                 <div class="sched-empty-pill">GET /api/schedules · 503 Service Unavailable</div>
             </div>
 
-            <div x-show="appAvailable">
+            <div x-show="appAvailable || hasControllerSchedules || editing !== null">
 
             <!-- Conflict banner: app actions that contradict a controller program -->
             <div class="sched-conflict-banner" x-show="conflicts.length > 0 && editing === null" x-cloak>
@@ -3044,7 +3045,7 @@
                 </div>
             </div>
 
-            </div><!-- /appAvailable -->
+            </div><!-- /schedules content -->
         </div>
 
         <!-- ====== SETTINGS VIEW ====== -->

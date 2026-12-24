@@ -52,6 +52,8 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
+		CommandResult ReadControllerPrograms() override { return CommandResult::Success; }
+		bool HasControllerProgramSource() const override { return true; }
 	};
 
 	struct ChlorinatorFixture : public AqualinkAutomate::Test::HubLocatorInjector

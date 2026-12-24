@@ -81,9 +81,17 @@ namespace AqualinkAutomate::HTTP
 				arr.push_back(Scheduling::ToJson(schedule));
 			}
 
+			// Nothing read yet and no panel to read from: say so, rather than leave the UI waiting.
+			auto status = m_Store->Status();
+			if ((Scheduling::ControllerScheduleStatus::PendingCapture == status) && m_Dispatcher && !m_Dispatcher->HasControllerProgramSource())
+			{
+				status = Scheduling::ControllerScheduleStatus::Unsupported;
+			}
+
 			nlohmann::json body{
-				{ "status", std::string{ Scheduling::ControllerScheduleStatusToString(m_Store->Status()) } },
+				{ "status", std::string{ Scheduling::ControllerScheduleStatusToString(status) } },
 				{ "active_group", m_Store->ActiveGroup() },
+				{ "revision", m_Store->Revision() },
 				{ "schedules", std::move(arr) },
 			};
 			return MakeJsonResponse(req, HTTP::Status::ok, body.dump());
@@ -219,6 +227,32 @@ namespace AqualinkAutomate::HTTP
 			{ "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" },
 			{ "schedule", Scheduling::ToJson(*desired) },
 		};
+		return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
+	}
+
+	//-------------------------------------------------------------------------
+	// Refresh: POST /api/controller/schedules/refresh
+	//-------------------------------------------------------------------------
+	WebRoute_ControllerSchedulesRefresh::WebRoute_ControllerSchedulesRefresh(std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher) :
+		m_Dispatcher(std::move(dispatcher))
+	{
+	}
+
+	HTTP::Response WebRoute_ControllerSchedulesRefresh::OnRequest(const HTTP::Request& req)
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("WebRoute_ControllerSchedulesRefresh::OnRequest", std::source_location::current());
+
+		if (HTTP::Verbs::post != req.method())
+		{
+			return HTTP::Responses::Response_405(req);
+		}
+		if (auto err = RequireCommandDispatcher(req, m_Dispatcher); err.has_value())
+		{
+			return std::move(*err);
+		}
+
+		const auto result = m_Dispatcher->ReadControllerPrograms();
+		nlohmann::json ack{ { "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" } };
 		return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 	}
 

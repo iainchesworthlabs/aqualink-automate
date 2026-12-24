@@ -50,6 +50,8 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule& p) override { created.push_back(p); return CommandResult::Success; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
+		CommandResult ReadControllerPrograms() override { return CommandResult::Success; }
+		bool HasControllerProgramSource() const override { return true; }
 	};
 
 	Scheduling::Schedule Point(Scheduling::ActionType type, const std::string& target, std::uint8_t days, int hour, int minute)

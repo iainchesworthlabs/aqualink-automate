@@ -303,6 +303,17 @@ represent this controller faithfully add: **program group** (A/B) + which is act
 respect the day constraint (all / weekdays / weekends / single day). Reading populates from
 the active group's page 0x28; `PendingCapture` → `Available` once parsed.
 
+## Reading on request, and returning home
+
+`IAQ::ScheduleWriter` also has a read operation (`QueueRead`): Back/Menu to the menu page `0x0f`,
+key `0x11` to the list `0x28`, wait for its PageEnd, then Back. The page slots publish the rows, so
+the read presses no other key. `IAQDevice` queues one after the start-up page survey, and
+`POST /api/controller/schedules/refresh` queues one on demand.
+
+Every operation, read or write, ends by pressing Back (`0x02`) until the home page `0x01` is up. The
+equipment buttons exist only there, so a panel left on `0x28` cannot carry out the next equipment
+command. Whether a list longer than one screen needs scrolling has not been captured.
+
 ## OneTouch (text-menu) equivalent
 
 The **same** `Scheduling::ControllerScheduleStore` is populated by the OneTouch (device 0x40)

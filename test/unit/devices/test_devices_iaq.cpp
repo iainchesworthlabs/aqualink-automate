@@ -252,6 +252,41 @@ BOOST_AUTO_TEST_CASE(PageSurvey_OnHomeEstablished_QueuesNavigation)
 	BOOST_CHECK_GT(device.DescribeDiagnostics()["command_queue_depth"].get<std::uint32_t>(), 0u);
 }
 
+BOOST_AUTO_TEST_CASE(PageSurvey_ThenReadsTheControllerPrograms)
+{
+	// Once the survey has drained, the panel opens the menu and then the Schedule list, which is what
+	// fills /api/controller/schedules at start-up.
+	Test::MockReplayHarness harness;
+	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
+	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	device.EnablePageSurvey(IAQ::DefaultAqualinkTouchRegistry());
+
+	std::vector<uint8_t> cmds;
+	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&cmds](std::reference_wrapper<const Messages::JandyMessage_Ack> r) { cmds.push_back(r.get().Command()); });
+
+	const auto send = [&harness](uint8_t command, const std::vector<uint8_t>& payload)
+		{ harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, command, payload)); };
+	const auto poll = [&send](int count) { for (int i = 0; i < count; ++i) { send(0x30, { 0x00 }); } };
+
+	send(static_cast<uint8_t>(AqualinkAutomate::Messages::JandyMessageIds::IAQ_MainStatus), MakeMainStatusPayload_CurrentFormat());
+	const auto survey_length = device.DescribeDiagnostics()["command_queue_depth"].get<std::uint32_t>();
+	send(0x23, { 0x01 });   // home page
+	send(0x28, { 0x00, 0x00 });
+	poll(static_cast<int>(survey_length));
+
+	cmds.clear();
+	poll(3);
+	BOOST_REQUIRE(!cmds.empty());
+	BOOST_CHECK(std::ranges::count(cmds, uint8_t{ 0x02 }) == 1);   // Menu
+
+	send(0x23, { 0x0f });   // menu page
+	send(0x28, { 0x00, 0x00 });
+	cmds.clear();
+	poll(6);
+	BOOST_CHECK(std::ranges::count(cmds, uint8_t{ 0x11 }) == 1);   // Schedule
+}
+
 BOOST_AUTO_TEST_CASE(PageSurvey_NotEnabled_NothingQueuedOnHome)
 {
 	Test::MockReplayHarness harness;

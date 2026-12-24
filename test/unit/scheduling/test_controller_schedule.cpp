@@ -65,6 +65,37 @@ BOOST_AUTO_TEST_CASE(ControllerScheduleStore_ReplaceSwapsSnapshot)
 	BOOST_CHECK_EQUAL(store.List().front().target, "Filter Pump");
 }
 
+BOOST_AUTO_TEST_CASE(ControllerScheduleStore_UpdateTarget_KeepsAFullListReadElsewhere)
+{
+	const auto make = [](const char* id, const char* target, int on_hour)
+	{
+		ControllerSchedule c;
+		c.id = id; c.target = target; c.on_hour = on_hour; c.off_hour = on_hour + 1; c.days_of_week = 0x7f;
+		return c;
+	};
+
+	ControllerScheduleStore store;
+	store.Replace(ControllerScheduleStatus::Available, { make("iaq-1", "Filter Pump", 8), make("iaq-2", "Filter Pump", 18), make("iaq-3", "Spa", 9) }, "A");
+
+	// A one-program-at-a-time panel shows a program already listed: nothing is lost.
+	const auto seen = make("onetouch-1", "Filter Pump", 8);
+	store.UpdateTarget("Filter Pump", &seen, 2, { seen });
+	BOOST_REQUIRE_EQUAL(store.List().size(), 3u);
+	BOOST_CHECK_EQUAL(store.List()[0].id, "iaq-1");
+	BOOST_CHECK_EQUAL(store.ActiveGroup(), "A");
+
+	// It now says the pump has one program: the other is gone, the Spa is untouched.
+	store.UpdateTarget("Filter Pump", &seen, 1, { seen });
+	BOOST_REQUIRE_EQUAL(store.List().size(), 2u);
+	BOOST_CHECK_EQUAL(store.List()[0].id, "onetouch-1");
+	BOOST_CHECK_EQUAL(store.List()[1].id, "iaq-3");
+
+	// The Spa has no programs any more.
+	store.UpdateTarget("Spa", nullptr, 0, {});
+	BOOST_REQUIRE_EQUAL(store.List().size(), 1u);
+	BOOST_CHECK_EQUAL(store.List()[0].target, "Filter Pump");
+}
+
 BOOST_AUTO_TEST_CASE(ControllerScheduleStatusToString_UnknownFallsBackToPendingCapture)
 {
 	// An out-of-range enum value hits the switch fall-through default.

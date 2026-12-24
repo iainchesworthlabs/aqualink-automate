@@ -52,6 +52,9 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule& p) override { created.push_back(p); return result_to_return; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule& p) override { deleted.push_back(p); return result_to_return; }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override { edited.emplace_back(existing, desired); return result_to_return; }
+		CommandResult ReadControllerPrograms() override { return result_to_return; }
+		bool has_source{ true };
+		bool HasControllerProgramSource() const override { return has_source; }
 	};
 
 	struct Fixture
@@ -132,6 +135,34 @@ BOOST_AUTO_TEST_CASE(Get_ListsWithStatusAndActiveGroup)
 	BOOST_CHECK_EQUAL(body["active_group"].get<std::string>(), "A");
 	BOOST_REQUIRE_EQUAL(body["schedules"].size(), 1u);
 	BOOST_CHECK_EQUAL(body["schedules"][0]["target"].get<std::string>(), "Pool Heat");
+}
+
+BOOST_AUTO_TEST_CASE(Get_NothingReadAndNoPanel_ReportsUnsupported)
+{
+	store->Replace(Scheduling::ControllerScheduleStatus::PendingCapture, {});
+	auto pending = nlohmann::json::parse(Collection(k_get).body());
+	BOOST_CHECK_EQUAL(pending["status"].get<std::string>(), "pending_capture");
+
+	dispatcher->has_source = false;
+	auto unsupported = nlohmann::json::parse(Collection(k_get).body());
+	BOOST_CHECK_EQUAL(unsupported["status"].get<std::string>(), "unsupported");
+}
+
+BOOST_AUTO_TEST_CASE(Refresh_MapsTheDispatchResult)
+{
+	using Result = Interfaces::ICommandDispatcher::CommandResult;
+	const auto refresh = [this](boost::beast::http::verb verb)
+	{
+		HTTP::WebRoute_ControllerSchedulesRefresh route(dispatcher);
+		return Serialize(route.OnRequest(MakeRequest(verb, "/api/controller/schedules/refresh", ""))).result();
+	};
+
+	BOOST_CHECK_EQUAL(boost::beast::http::status::ok, refresh(k_post));
+	dispatcher->result_to_return = Result::Busy;
+	BOOST_CHECK_EQUAL(boost::beast::http::status::conflict, refresh(k_post));
+	dispatcher->result_to_return = Result::NoSerialAdapter;
+	BOOST_CHECK_EQUAL(boost::beast::http::status::service_unavailable, refresh(k_post));
+	BOOST_CHECK_EQUAL(boost::beast::http::status::method_not_allowed, refresh(k_get));
 }
 
 BOOST_AUTO_TEST_CASE(Post_Valid_QueuesCreate)

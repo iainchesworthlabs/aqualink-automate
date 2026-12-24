@@ -148,6 +148,10 @@ namespace AqualinkAutomate::Devices
 		LogInfo(Channel::Devices, [this, &commands]() { return std::format("IAQ ({}): Home established -> starting page survey ({} command(s) over {} target page(s))",
 			DeviceId(), commands.size(), m_PageSurvey.TargetCount()); });
 		m_CommandQueue.assign(commands.begin(), commands.end());
+
+		// The schedule list hangs off the menu, not the home page, so the button-path survey cannot
+		// reach it; the page-gated schedule walk does, once the survey has drained.
+		m_StartupScheduleReadPending = true;
 	}
 
 	Capabilities::ActuationResult IAQDevice::SetChlorinatorPercentage(uint8_t percentage, Kernel::BodyOfWaterIds body)
@@ -352,6 +356,13 @@ namespace AqualinkAutomate::Devices
 		return m_ScheduleWriter.QueueEdit(existing, desired, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
+	Capabilities::ActuationResult IAQDevice::ReadControllerPrograms()
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::ReadControllerPrograms", std::source_location::current());
+
+		return m_ScheduleWriter.QueueRead(IsEmulationActive(), ChannelBusy(), DeviceId());
+	}
+
 	void IAQDevice::ProcessControllerUpdates()
 	{
 		ProcessControllerUpdates(false);
@@ -425,6 +436,13 @@ namespace AqualinkAutomate::Devices
 		if (is_poll_message && m_AquaPureWriter.HasPendingGoal())
 		{
 			m_AquaPureWriter.ProcessStep(m_PageModel, *this, DeviceId());
+		}
+
+		// Read the controller's programs once at start-up, as soon as the page survey is finished.
+		if (is_poll_message && m_StartupScheduleReadPending && !ChannelBusy())
+		{
+			m_StartupScheduleReadPending = false;
+			ReadControllerPrograms();
 		}
 
 		// Service an in-flight controller-schedule write goal (create a program) the same way:

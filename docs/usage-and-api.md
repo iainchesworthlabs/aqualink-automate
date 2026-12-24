@@ -242,7 +242,8 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | PUT | `/api/schedules/{uuid}` | `200` JSON | `400`, `404`, `503`. |
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
 | POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` a capable writer is busy applying an earlier program change (retry shortly); `422` no on/off complement, a non-button action or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
-| GET | `/api/controller/schedules` | `200` `{status, active_group, schedules[]}` | `503` when the store is unavailable. |
+| GET | `/api/controller/schedules` | `200` `{status, active_group, revision, schedules[]}` | `503` when the store is unavailable. |
+| POST | `/api/controller/schedules/refresh` | `200` `{status:"queued"}`: a panel reads the programs again; poll `GET` until `revision` goes up | `409` panel busy (retry shortly); `503` no panel can read them. |
 | POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` writer busy (retry shortly); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` writer busy (retry shortly); `503` no writer. |
@@ -306,7 +307,10 @@ unix seconds and `action` is the position of the action that a scene stopped at.
 App-side schedules (`/api/schedules`) are point actions the app fires; controller
 schedules (`/api/controller/schedules`) are the controller's own built-in
 on→off programs, reported as spans. `status` is `available`,
-`pending_capture` (parser not yet wired), or `unsupported`. The controller keeps
+`pending_capture` (no panel has shown the programs yet), or `unsupported` (no
+connected panel can read them). An emulated AqualinkTouch reads them once at
+start-up and on request (`/refresh`); a OneTouch lists each program when its
+screen shows it. `revision` goes up with each reading. The controller keeps
 two program groups (A/B) with only one active; `active_group` names it and each
 entry carries its `group`. Only the active group's schedules are observable on
 the wire. **Writing** a controller program (POST create / DELETE) drives a capable

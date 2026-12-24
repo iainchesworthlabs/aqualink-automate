@@ -135,6 +135,7 @@ namespace AqualinkAutomate::Devices
 		LogTrace(Channel::Devices, [this]() { return std::format("IAQ ({}): Received IAQMessage_PageEnd", DeviceId()); });
 
 		m_SM_PageUpdate.process_event(Utility::ScreenDataPageUpdaterImpl::evSequenceEnd());
+		m_PageModel.OnPageEnd();
 
 		// A completed Schedule list page -> parse the accumulated rows into the
 		// controller-schedule store (the /api/controller/schedules source).

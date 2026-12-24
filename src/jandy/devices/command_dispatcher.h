@@ -56,8 +56,22 @@ namespace AqualinkAutomate::Devices
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override;
+		CommandResult ReadControllerPrograms() override;
+		bool HasControllerProgramSource() const override;
 
 	private:
+		// Is any connected device of capability Cap present?
+		template<typename Cap>
+		bool HasCapable() const
+		{
+			bool found{ false };
+			m_EquipmentHub->ForEachDevice([&found](Interfaces::IDevice& device)
+			{
+				found = found || (nullptr != dynamic_cast<Cap*>(&device));
+			});
+			return found;
+		}
+
 		// Dispatch a command to the connected controllers that advertise capability Cap,
 		// trying them in ControllerPriority order (numerically-lowest = highest priority
 		// first) and FALLING BACK to the next when one cannot perform the action. This
