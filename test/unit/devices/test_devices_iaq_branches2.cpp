@@ -171,8 +171,12 @@ namespace
 
 	std::string JoinScreenLines(const IAQDevice& device)
 	{
+		// Named so that it outlives the loop: compilers without P2718 (GCC 14 and earlier) destroy a
+		// temporary in the range expression before the first iteration.
+		const auto diagnostics = device.DescribeDiagnostics();
+
 		std::string joined;
-		for (const auto& line : device.DescribeDiagnostics()["screen"]["lines"])
+		for (const auto& line : diagnostics["screen"]["lines"])
 		{
 			joined += line.get<std::string>();
 			joined += '\n';
