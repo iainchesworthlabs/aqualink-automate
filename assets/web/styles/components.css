@@ -1843,6 +1843,7 @@ html.dark .gauge-card { border-color: var(--border); }
 .swg-target .swg-set-btn { flex: 0 0 auto; padding: 6px 12px; font-size: 12px; }
 .swg-slider { flex: 1 1 auto; min-width: 0; accent-color: var(--accent); }
 .swg-actions { display: flex; align-items: center; gap: 8px; }
+.swg-actions-inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
 .swg-set-btn, .swg-boost-btn {
     padding: 8px 16px; border-radius: 10px; font: 600 12.5px/1 var(--font-ui);
     border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); cursor: pointer;
@@ -2429,6 +2430,9 @@ main input[type="range"] { accent-color: var(--accent); }
 .setpoint-row:last-child { border-bottom: none; }
 .setpoint-row-label { font: 600 14px/1 var(--font-ui); color: var(--text); }
 .setpoint-feedback { margin-inline-start: auto; display: inline-flex; gap: 6px; }
+/* These badges sit in the row of their control, not at the bottom of the card. */
+.setpoint-feedback .cmd-badge,
+.swg-actions .cmd-badge { position: static; transform: none; max-width: 100%; }
 .setpoint-stepper { display: inline-flex; align-items: center; gap: 12px; }
 .setpoint-row-value { font-family: var(--font-display); font-weight: 600; font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; min-width: 74px; text-align: center; }
 

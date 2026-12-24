@@ -1367,7 +1367,7 @@
                                 <button class="swg-boost-btn" :class="{ active: boost }" @click="toggleBoost()"
                                         :disabled="locked" :aria-pressed="boost" x-text="$t('dash.boost')"></button>
                                 <span class="cmd-badge cmd-applied" x-show="feedback === 'applied'" x-transition.opacity x-text="$t('cmd.set_ok')"></span>
-                                <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected'" x-transition.opacity x-text="$t('cmd.failed')"></span>
+                                <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected' && !reason" x-transition.opacity x-text="$t('cmd.failed')"></span>
                                 <span class="cmd-badge cmd-pending" x-show="isPending" x-cloak x-text="$t('cmd.applying')"></span>
                                 <span class="cmd-badge cmd-timedout" x-show="feedback === 'unconfirmed'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 <span class="cmd-badge cmd-rejected cmd-reason" x-show="reason" x-cloak x-text="reason"></span>
@@ -1417,7 +1417,7 @@
                                     <button class="swg-boost-btn" :class="{ active: boost }" @click="toggleBoost()"
                                             :disabled="locked" :aria-pressed="boost" x-text="$t('dash.boost')"></button>
                                     <span class="cmd-badge cmd-applied" x-show="feedback === 'applied'" x-transition.opacity x-text="$t('cmd.set_ok')"></span>
-                                    <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected'" x-transition.opacity x-text="$t('cmd.failed')"></span>
+                                    <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected' && !reason" x-transition.opacity x-text="$t('cmd.failed')"></span>
                                     <span class="cmd-badge cmd-pending" x-show="isPending" x-cloak x-text="$t('cmd.applying')"></span>
                                     <span class="cmd-badge cmd-timedout" x-show="feedback === 'unconfirmed'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                     <span class="cmd-badge cmd-rejected cmd-reason" x-show="reason" x-cloak x-text="reason"></span>
