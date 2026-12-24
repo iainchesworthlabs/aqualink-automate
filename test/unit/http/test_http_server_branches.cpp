@@ -268,11 +268,11 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_RequestBodyLimit, ServerFixture)
 	auto req = MakeRequest(boost::beast::http::verb::post, "/hsb/ping");
 	req.body() = std::string(Interfaces::IWebRouteBase::DEFAULT_MAX_BODY_BYTES, 'x');
 	req.prepare_payload();
-	BOOST_CHECK(boost::beast::http::status::ok == Exchange(Ioc, server, socket, req).result());
+	BOOST_CHECK(boost::beast::http::status::ok == Exchange(Ioc, socket, req).result());
 
 	req.body() += 'x';
 	req.prepare_payload();
-	const auto refused = Exchange(Ioc, server, socket, req);
+	const auto refused = Exchange(Ioc, socket, req);
 	BOOST_CHECK(boost::beast::http::status::payload_too_large == refused.result());
 	BOOST_CHECK(!refused.keep_alive());
 
