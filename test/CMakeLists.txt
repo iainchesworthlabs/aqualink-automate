@@ -208,6 +208,7 @@ target_sources(
 	unit/devices/test_devices_aquarite.cpp
 	unit/devices/test_chlorinator_setpoint_refresh.cpp
 	unit/devices/test_devices_capabilities_command_history.cpp
+	unit/devices/test_devices_capabilities_comms_reporting.cpp
 	unit/devices/test_devices_capabilities_restartable.cpp
 	unit/devices/test_devices_chemlink.cpp
 	unit/devices/test_devices_command_dispatcher.cpp

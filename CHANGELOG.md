@@ -10,7 +10,13 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ## [Unreleased]
 
+### Added
+
+- **An alert for a single device that stops replying.** The new `device_lost_comms` alert ("Device not responding") names a chlorinator, heater, chemistry controller, light, or Pentair pump or controller that used to reply on the RS-485 bus and has been silent for more than five minutes. It appears in the web UI, in the webhook and as a Home Assistant problem sensor. It does not raise for addresses that never replied, for equipment that loses power with the filter pump while that pump is off, or when the whole bus is quiet. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#alert-binary-sensors).
+
 ### Fixed
+
+- **A Jandy chlorinator that stops replying is now noticed.** The controller's own polls to the cell counted as signs of life, so the app showed the last state of a dead cell for as long as the controller kept polling it.
 
 - **Alerts raised before a page was opened now appear on it.** The web UI received alert changes only, so a page opened during a fault showed no alert, and a page that reconnected could keep one that had cleared. The `SystemStateUpdate` frame sent on connect now lists the active alerts in `alerts`. See [docs/usage-and-api.md](docs/usage-and-api.md).
 - **Saving in Settings no longer resets stored preferences when sign-in is off.** The page showed default values instead of the stored ones, so **Save** replaced them and removed the alert webhook URL.

@@ -620,6 +620,7 @@
         'alert.service_mode': 'סערוויס-מאָדוס',
         'alert.serial_comms_loss': 'סעריעלע קאָמוניקאַציע פֿאַרלוירן',
         'alert.temperature_stale': 'וואַסער-טעמפּעראַטור פֿאַרעלטערט',
+        'alert.device_lost_comms': 'דער אַפּאַראַט ענטפֿערט ניט',
         'alert.raised': '{label}: {detail}',
         'alert.fault_detected': 'דעפֿעקט דערזען',
         'alert.cleared': '{label} אויסגעקליבן',
@@ -739,6 +740,13 @@
         'alert_detail.service_mode': 'דער קאָנטראָלער איז אין סערוויס-מאָדוס',
         'alert_detail.serial_comms_loss': 'קיין פּראָטאָקאָל-מעלדונג ניט דעקאָדירט פֿאַר {timeout_seconds} ס',
         'alert_detail.temperature_stale': 'קיין פֿרישע {body}-טעמפּעראַטור פֿאַר מער ווי {threshold_seconds} ס בעת די פּאָמפּע לויפֿט',
+        'alert_detail.device_lost_comms': 'קיין ענטפֿער פֿון: {devices}',
+        'alert_device.chlorinator': 'כלאָרינאַטאָר',
+        'alert_device.heater': 'הייצער',
+        'alert_device.chemistry_controller': 'כעמיע-קאָנטראָלער',
+        'alert_device.light': 'ליכט',
+        'alert_device.pump': 'פּאָמפּע',
+        'alert_device.controller': 'קאָנטראָלער',
 
         // ---- About -----------------------------------------------------------------------
         'about.software_info': 'פּראָגראַם-אינפֿאָרמאַציע',

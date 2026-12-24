@@ -241,11 +241,11 @@ These entities are always published (pool-/spa-specific rows are omitted on syst
 | Clean Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Circulation Mode (select) | `select` | Dual-body systems only. Options `Pool`, `Spa`, `Spillover`. Command on `command/circulation/mode`. |
 | Uptime | `sensor` | `device_class: duration`, `entity_category: diagnostic`. |
-| Alerts (6) | `binary_sensor` | `device_class: problem`. See below. |
+| Alerts (7) | `binary_sensor` | `device_class: problem`. See below. |
 
 ### Alert binary sensors
 
-Six `binary_sensor` entities (`device_class: problem`, `payload_on: true` / `payload_off: false`) read the consolidated document at `aqualink/alert/state`:
+Seven `binary_sensor` entities (`device_class: problem`, `payload_on: true` / `payload_off: false`) read the consolidated document at `aqualink/alert/state`:
 
 | Key | Display name |
 | --- | --- |
@@ -255,8 +255,13 @@ Six `binary_sensor` entities (`device_class: problem`, `payload_on: true` / `pay
 | `service_mode` | Service Mode |
 | `serial_comms_loss` | Serial Comms Loss |
 | `temperature_stale` | Temperature Stale |
+| `device_lost_comms` | Device Not Responding |
 
 `temperature_stale` raises when the filter pump is running but the active body's water temperature has not refreshed within `--temperature-staleness-threshold`; a reading going stale while the pump is off is expected (no flow past the sensor) and never raises.
+
+`device_lost_comms` raises when a device that used to reply on the RS-485 bus stays silent for more than five minutes while other traffic continues. It covers Jandy chlorinators, chemistry controllers, heaters and lights, and Pentair chlorinators, pumps and controllers. Jandy ePumps are not covered, because the app does not yet recognise their replies. If the whole bus goes quiet, only `serial_comms_loss` raises.
+
+A chlorinator, heater or chemistry controller can lose power with the filter pump, so its silence counts only while the filter pump runs. Once raised, the alert stays on until the device replies.
 
 ### Dynamic device entities
 

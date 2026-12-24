@@ -7,6 +7,7 @@
 
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_types.h"
+#include "devices/capabilities/comms_reporting.h"
 #include "devices/capabilities/restartable.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
@@ -20,7 +21,7 @@ namespace AqualinkAutomate::Devices
 	// stores the most-recently decoded light state on the device object and
 	// surfaces it into the DataHub as an auxillary device (AuxillaryTypes::Light)
 	// so the diagnostics / API / MQTT layers can observe it.
-	class LightsDevice : public JandyDevice, public Capabilities::Restartable
+	class LightsDevice : public JandyDevice, public Capabilities::Restartable, public Capabilities::CommsReporting
 	{
 		inline static const std::chrono::seconds LIGHTS_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 

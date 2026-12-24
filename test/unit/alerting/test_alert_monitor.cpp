@@ -12,6 +12,9 @@
 
 #include "alerting/alert_condition.h"
 #include "alerting/alert_monitor.h"
+#include "devices/capabilities/comms_reporting.h"
+#include "interfaces/idevice.h"
+#include "interfaces/ideviceidentifier.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
@@ -662,6 +665,7 @@ BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::ChlorinatorWarning }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::SerialCommsLoss }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::TemperatureStale }], "false");
+	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::DeviceLostComms }], "false");
 }
 
 // AddSink ignores a null sink: the guard drops it, so a subsequent transition is
@@ -736,6 +740,249 @@ BOOST_AUTO_TEST_CASE(Start_SubscribesHubSignals_EvaluateOnFire)
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 2u);
 
 	monitor.Stop();
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// device_lost_comms: one silent device on a bus that is otherwise busy.
+//=============================================================================
+
+namespace
+{
+	class StubDeviceId : public Interfaces::IDeviceIdentifier
+	{
+	public:
+		explicit StubDeviceId(std::uint8_t id) : m_Id(id) {}
+
+	protected:
+		bool Equals(const Interfaces::IDeviceIdentifier& other) const override
+		{
+			const auto* rhs = dynamic_cast<const StubDeviceId*>(&other);
+			return (nullptr != rhs) && (m_Id == rhs->m_Id);
+		}
+
+	private:
+		std::uint8_t m_Id;
+	};
+
+	class StubDevice : public Interfaces::IDevice, public Devices::Capabilities::CommsReporting
+	{
+	public:
+		StubDevice(Devices::Capabilities::CommsDeviceKind kind, std::uint8_t id) :
+			Interfaces::IDevice(std::make_shared<StubDeviceId>(id)),
+			Devices::Capabilities::CommsReporting(kind, id)
+		{
+		}
+
+		using CommsReporting::ReportCommsActive;
+		using CommsReporting::ReportCommsLost;
+	};
+
+	struct DeviceCommsFixture : public Test::HubLocatorInjector
+	{
+		DeviceCommsFixture() :
+			monitor(io, *this, settings)
+		{
+			using namespace Kernel::AuxillaryTraitsTypes;
+
+			monitor.AddSink(rec.AsSink());
+			monitor.SetClock([this] { return now; });
+
+			pump = std::make_shared<Kernel::AuxillaryDevice>();
+			pump->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Pump);
+			pump->AuxillaryTraits.Set(LabelTrait{}, LabelTrait::COMMON_LABEL_FILTER_PUMP);
+			pump->AuxillaryTraits.Set(PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
+			Find<Kernel::DataHub>()->Devices.Add(pump);
+			SetPump(Kernel::PumpStatuses::Running);
+
+			monitor.Start();
+		}
+
+		~DeviceCommsFixture()
+		{
+			monitor.Stop();
+		}
+
+		StubDevice& AddDevice(Devices::Capabilities::CommsDeviceKind kind, std::uint8_t id)
+		{
+			auto device = std::make_unique<StubDevice>(kind, id);
+			auto& ref = *device;
+			BOOST_REQUIRE(Find<Kernel::EquipmentHub>()->AddDevice(std::move(device)));
+			return ref;
+		}
+
+		void SetPump(Kernel::PumpStatuses status)
+		{
+			pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpStatusTrait{}, status);
+		}
+
+		// Move the clock forward in 10 s ticks, as the monitor's own timer does.
+		void Advance(std::int64_t seconds, bool with_traffic = true)
+		{
+			for (std::int64_t elapsed = 0; elapsed < seconds; elapsed += 10)
+			{
+				now += 10;
+				if (with_traffic)
+				{
+					Find<Kernel::StatisticsHub>()->MessageCounts[Messages::JandyMessageIds::Ack] += 1;
+				}
+				monitor.EvaluateAll();
+			}
+		}
+
+		std::int64_t now{ 1'000'000 };
+		boost::asio::io_context io;
+		Options::Alerting::AlertingSettings settings;
+		SinkRecorder rec;
+		std::shared_ptr<Kernel::AuxillaryDevice> pump;
+		AlertMonitor monitor;
+	};
+
+	using Devices::Capabilities::CommsDeviceKind;
+}
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_AlertMonitor_DeviceLostComms, DeviceCommsFixture)
+
+BOOST_AUTO_TEST_CASE(SilentDevice_RaisesAfterGrace_AndClearsOnReply)
+{
+	auto& chlorinator = AddDevice(CommsDeviceKind::Chlorinator, 0x50);
+	chlorinator.ReportCommsActive();
+	Advance(60);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::DeviceLostComms));
+
+	chlorinator.ReportCommsLost();
+	Advance(AlertMonitor::DEVICE_COMMS_GRACE_SECONDS);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::DeviceLostComms));
+
+	Advance(10);
+	BOOST_REQUIRE(monitor.IsRaised(ConditionKeys::DeviceLostComms));
+	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 1u);
+	BOOST_CHECK_EQUAL(rec.transitions.back().detail, "No reply from: Chlorinator (0x50)");
+	BOOST_CHECK_EQUAL(rec.transitions.back().params.dump(), R"({"devices":[{"id":"0x50","kind":"chlorinator"}]})");
+
+	// Latched: no repeat while nothing changes.
+	Advance(600);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 1u);
+
+	chlorinator.ReportCommsActive();
+	Advance(10);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::DeviceLostComms));
+	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 2u);
+	BOOST_CHECK(!rec.transitions.back().raised);
+}
+
+// The controller polls addresses at which nothing is fitted. Those devices never
+// reply, so their watchdogs expire, but there is nothing to report as lost.
+BOOST_AUTO_TEST_CASE(DeviceThatNeverReplied_NeverRaises)
+{
+	auto& chemistry = AddDevice(CommsDeviceKind::ChemistryController, 0x80);
+	chemistry.ReportCommsLost();
+	Advance(3600);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 0u);
+}
+
+BOOST_AUTO_TEST_CASE(ShortSilence_DoesNotRaise)
+{
+	auto& light = AddDevice(CommsDeviceKind::Light, 0xF0);
+	light.ReportCommsActive();
+
+	for (int repeat = 0; repeat < 3; ++repeat)
+	{
+		light.ReportCommsLost();
+		Advance(200);
+		light.ReportCommsActive();
+		Advance(10);
+	}
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 0u);
+}
+
+// A chlorinator can lose power with the filter pump, so silence while the pump is
+// off is normal, and the grace period starts when the pump does.
+BOOST_AUTO_TEST_CASE(PumpPoweredDevice_SilentWhilePumpOff_DoesNotRaise)
+{
+	auto& chlorinator = AddDevice(CommsDeviceKind::Chlorinator, 0x50);
+	chlorinator.ReportCommsActive();
+	chlorinator.ReportCommsLost();
+
+	SetPump(Kernel::PumpStatuses::Off);
+	Advance(8 * 3600);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::DeviceLostComms));
+
+	SetPump(Kernel::PumpStatuses::Running);
+	Advance(AlertMonitor::DEVICE_COMMS_GRACE_SECONDS);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::DeviceLostComms));
+	Advance(10);
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::DeviceLostComms));
+
+	// The pump stops with the device still silent: the alert stays, so it does not
+	// clear and return with every pump cycle.
+	SetPump(Kernel::PumpStatuses::Off);
+	Advance(3600);
+	SetPump(Kernel::PumpStatuses::Running);
+	Advance(3600);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 1u);
+}
+
+BOOST_AUTO_TEST_CASE(IndependentlyPoweredDevice_RaisesWhilePumpOff)
+{
+	auto& pump_device = AddDevice(CommsDeviceKind::Pump, 0x60);
+	pump_device.ReportCommsActive();
+	pump_device.ReportCommsLost();
+
+	SetPump(Kernel::PumpStatuses::Off);
+	Advance(AlertMonitor::DEVICE_COMMS_GRACE_SECONDS + 10);
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::DeviceLostComms));
+}
+
+// Losing the whole bus is one fault, and serial_comms_loss reports it. When traffic
+// resumes, every device gets a full grace period in which to reply.
+BOOST_AUTO_TEST_CASE(WholeBusQuiet_RaisesSerialCommsLossOnly)
+{
+	// Longer than the device grace period, so that suppression cannot depend on
+	// serial_comms_loss being raised first.
+	Find<Kernel::PreferencesHub>()->AlertCommsTimeoutSeconds = 1200;
+
+	auto& light = AddDevice(CommsDeviceKind::Light, 0xF0);
+	light.ReportCommsActive();
+	Advance(10);
+	light.ReportCommsLost();
+
+	Advance(1800, false);
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::SerialCommsLoss));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::DeviceLostComms));
+
+	Advance(100);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::SerialCommsLoss));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::DeviceLostComms));
+
+	light.ReportCommsActive();
+	Advance(600);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 0u);
+}
+
+BOOST_AUTO_TEST_CASE(SecondSilentDevice_RaisesAgainWithBoth)
+{
+	auto& pump_device = AddDevice(CommsDeviceKind::Pump, 0x60);
+	auto& light = AddDevice(CommsDeviceKind::Light, 0xF0);
+	pump_device.ReportCommsActive();
+	light.ReportCommsActive();
+
+	light.ReportCommsLost();
+	Advance(400);
+	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 1u);
+
+	pump_device.ReportCommsLost();
+	Advance(400);
+	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 2u);
+	BOOST_CHECK(rec.transitions.back().raised);
+	BOOST_CHECK_EQUAL(rec.transitions.back().detail, "No reply from: Light (0xf0), Pump (0x60)");
+
+	light.ReportCommsActive();
+	Advance(10);
+	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::DeviceLostComms), 3u);
+	BOOST_CHECK(rec.transitions.back().raised);
+	BOOST_CHECK_EQUAL(rec.transitions.back().detail, "No reply from: Pump (0x60)");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

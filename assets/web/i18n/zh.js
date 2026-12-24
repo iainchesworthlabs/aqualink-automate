@@ -621,6 +621,7 @@
         'alert.service_mode': '维护模式',
         'alert.serial_comms_loss': '串口通信中断',
         'alert.temperature_stale': '水温数据过期',
+        'alert.device_lost_comms': '设备无响应',
         'alert.raised': '{label}：{detail}',
         'alert.fault_detected': '检测到故障',
         'alert.cleared': '{label} 已解除',
@@ -740,6 +741,13 @@
         'alert_detail.service_mode': '控制器处于维护模式',
         'alert_detail.serial_comms_loss': '已 {timeout_seconds} 秒未解码任何协议消息',
         'alert_detail.temperature_stale': '水泵运行中，{body}温度已超过 {threshold_seconds} 秒未更新',
+        'alert_detail.device_lost_comms': '以下设备无响应：{devices}',
+        'alert_device.chlorinator': '盐氯机',
+        'alert_device.heater': '加热器',
+        'alert_device.chemistry_controller': '水质控制器',
+        'alert_device.light': '灯光',
+        'alert_device.pump': '水泵',
+        'alert_device.controller': '控制器',
 
         // ---- About -----------------------------------------------------------------------
         'about.software_info': '软件信息',

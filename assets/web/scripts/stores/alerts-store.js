@@ -15,6 +15,17 @@ const ALERT_LABEL_KEYS = {
     service_mode: 'alert.service_mode',
     serial_comms_loss: 'alert.serial_comms_loss',
     temperature_stale: 'alert.temperature_stale',
+    device_lost_comms: 'alert.device_lost_comms',
+};
+
+// Catalog keys for the device kinds that device_lost_comms can name.
+const ALERT_DEVICE_KEYS = {
+    chlorinator: 'alert_device.chlorinator',
+    heater: 'alert_device.heater',
+    chemistry_controller: 'alert_device.chemistry_controller',
+    light: 'alert_device.light',
+    pump: 'alert_device.pump',
+    controller: 'alert_device.controller',
 };
 
 document.addEventListener('alpine:init', () => {
@@ -46,6 +57,15 @@ document.addEventListener('alpine:init', () => {
                 if (params.body) {
                     const bk = { pool: 'common.pool', spa: 'common.spa' }[String(params.body).toLowerCase()];
                     params.body = bk ? api.t(bk) : params.body;
+                }
+                // device_lost_comms lists the silent devices as { kind, id }; map
+                // each kind to its translated name and keep the bus address, which
+                // tells two devices of the same kind apart.
+                if (Array.isArray(params.devices)) {
+                    params.devices = params.devices.map((device) => {
+                        const dk = ALERT_DEVICE_KEYS[device.kind];
+                        return `${dk ? api.t(dk) : device.kind} (${device.id})`;
+                    }).join(', ');
                 }
                 return api.t(key, params);
             }

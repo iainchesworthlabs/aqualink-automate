@@ -34,6 +34,7 @@ target_sources(
 	certificates/certificate_management.cpp
 	concepts/is_option_processor.cpp
 	devices/capabilities/command_history.cpp
+	devices/capabilities/comms_reporting.cpp
 	devices/capabilities/restartable.cpp
 	utility/slot_connection_manager.cpp
 	$<$<BOOL:${ENABLE_ASIO_TRACKING}>:developer/asio_tracking.cpp>

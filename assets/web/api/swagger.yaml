@@ -69,7 +69,7 @@ info:
     `{ "condition": <string>, "state": "raised"|"cleared", "ts": <unix-seconds>,
     "detail": <string>, "params": <object, optional> }`, where `condition` is one
     of `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
-    `serial_comms_loss`, `temperature_stale`. `detail` is the human-readable
+    `serial_comms_loss`, `temperature_stale`, `device_lost_comms`. `detail` is the human-readable
     ENGLISH description (stable contract); `params` carries the structured values
     behind it — e.g. `{"salt_ppm": 2400, "threshold_ppm": 2700}` for `salt_low` or
     `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for the
@@ -88,6 +88,12 @@ info:
     (`--temperature-staleness-threshold`); pump-off staleness is expected and
     never raises. Its `params` are `{"body": "pool"|"spa",
     "threshold_seconds": <int>}`.
+    `device_lost_comms` raises when one or more devices that used to reply on the
+    bus have been silent for more than five minutes while other traffic continues.
+    Its `params` are `{"devices": [ { "kind": "chlorinator"|"heater"|
+    "chemistry_controller"|"light"|"pump"|"controller", "id": <bus address, e.g.
+    "0x50"> } ]}`. It is sent as `raised` again when the list of silent devices
+    changes.
   version: 1.0.0
   contact:
     name: Aqualink Automate

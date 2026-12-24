@@ -4,6 +4,7 @@
 #include <exception>
 #include <format>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -12,6 +13,8 @@
 #include <magic_enum/magic_enum.hpp>
 
 #include "alerting/alert_monitor.h"
+#include "devices/capabilities/comms_reporting.h"
+#include "interfaces/idevice.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
 #include "kernel/auxillary_devices/pump_status.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
@@ -220,6 +223,7 @@ namespace AqualinkAutomate::Alerting
 		EvaluateServiceMode();
 		EvaluateSerialCommsLoss();
 		EvaluateTemperatureStale();
+		EvaluateDeviceLostComms();
 	}
 
 	void AlertMonitor::EvaluateSaltLow()
@@ -418,16 +422,7 @@ namespace AqualinkAutomate::Alerting
 		// While the pump IS running the active body's sensor should be reporting, so
 		// a reading older than the staleness threshold suggests something is wrong
 		// (sensor fault, decode gap, wiring).
-		bool pump_running = false;
-		for (const auto& pump : m_DataHub->FilterPumps())
-		{
-			auto status = pump->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::PumpStatusTrait{});
-			if (status.has_value() && Kernel::PumpStatuses::Running == status.value())
-			{
-				pump_running = true;
-				break;
-			}
-		}
+		const bool pump_running = IsFilterPumpRunning();
 
 		// The active body is the one the pump circulates — the only body whose sensor
 		// can report.  *IsStale() is pure age and false for a never-set reading, so a
@@ -449,6 +444,144 @@ namespace AqualinkAutomate::Alerting
 				: nlohmann::json::object());
 	}
 
+	bool AlertMonitor::IsFilterPumpRunning() const
+	{
+		if (!m_DataHub)
+		{
+			return false;
+		}
+
+		for (const auto& pump : m_DataHub->FilterPumps())
+		{
+			auto status = pump->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::PumpStatusTrait{});
+			if (status.has_value() && Kernel::PumpStatuses::Running == status.value())
+			{
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	bool AlertMonitor::IsWholeBusQuiet() const
+	{
+		if (IsRaised(ConditionKeys::SerialCommsLoss))
+		{
+			return true;
+		}
+
+		// The serial_comms_loss timeout is configurable and can be longer than the
+		// device grace period, so do not rely on that alert alone.
+		return m_HaveCommsBaseline && ((m_Clock() - m_LastMessageChangeTs) >= BUS_QUIET_SECONDS);
+	}
+
+	void AlertMonitor::EvaluateDeviceLostComms()
+	{
+		using namespace Devices::Capabilities;
+
+		if (!m_EquipmentHub)
+		{
+			return;
+		}
+
+		if (IsWholeBusQuiet())
+		{
+			// Every device is silent together: serial_comms_loss reports that. Keep the
+			// devices that are already alerted, and restart the grace period of the rest
+			// so that each one has time to reply once traffic resumes.
+			std::erase_if(m_SilentDevices, [](const auto& entry) { return !entry.second.alerted; });
+			return;
+		}
+
+		const std::int64_t now = m_Clock();
+		const bool pump_running = IsFilterPumpRunning();
+
+		std::set<std::string, std::less<>> silent_keys;
+		bool changed = false;
+
+		m_EquipmentHub->ForEachDevice([&](const Interfaces::IDevice& device)
+			{
+				const auto* reporting = dynamic_cast<const CommsReporting*>(&device);
+				if ((nullptr == reporting) || (CommsState::Lost != reporting->Comms()))
+				{
+					return;
+				}
+
+				const auto kind = reporting->CommsKind();
+				auto key = std::format("{}@{}", CommsDeviceKindKey(kind), reporting->CommsBusId());
+				auto it = m_SilentDevices.find(key);
+
+				// Some equipment loses power with the filter pump, so its silence counts only
+				// while the pump runs. A device that is already alerted stays alerted until it
+				// replies; otherwise the alert would clear and return each time the pump cycles.
+				const bool alerted = (it != m_SilentDevices.end()) && it->second.alerted;
+				if (!alerted && MayBeSilentWithoutFilterPump(kind) && !pump_running)
+				{
+					return;
+				}
+
+				if (it == m_SilentDevices.end())
+				{
+					it = m_SilentDevices.try_emplace(key, SilentDevice{ std::string{ CommsDeviceKindKey(kind) }, std::string{ CommsDeviceKindName(kind) }, reporting->CommsBusId(), now, false }).first;
+				}
+
+				if (!it->second.alerted && ((now - it->second.silent_since) >= DEVICE_COMMS_GRACE_SECONDS))
+				{
+					it->second.alerted = true;
+					changed = true;
+				}
+
+				silent_keys.insert(std::move(key));
+			});
+
+		// Forget the devices that replied, or whose silence no longer counts.
+		std::erase_if(m_SilentDevices, [&](const auto& entry)
+			{
+				if (silent_keys.contains(entry.first))
+				{
+					return false;
+				}
+				changed = changed || entry.second.alerted;
+				return true;
+			});
+
+		if (!changed)
+		{
+			return;
+		}
+
+		std::string names;
+		nlohmann::json devices = nlohmann::json::array();
+		for (const auto& [key, device] : m_SilentDevices)
+		{
+			if (!device.alerted)
+			{
+				continue;
+			}
+			names += std::format("{}{} ({})", names.empty() ? "" : ", ", device.name, device.id);
+			devices.push_back({ { "kind", device.kind }, { "id", device.id } });
+		}
+
+		if (devices.empty())
+		{
+			SetCondition(ConditionKeys::DeviceLostComms, false, "All devices are responding");
+			return;
+		}
+
+		auto detail = std::format("No reply from: {}", names);
+		nlohmann::json params = { { "devices", std::move(devices) } };
+
+		if (IsRaised(ConditionKeys::DeviceLostComms))
+		{
+			// Already raised, but for a different set of devices: publish the new list.
+			EmitTransition(ConditionKeys::DeviceLostComms, true, std::move(detail), std::move(params));
+		}
+		else
+		{
+			SetCondition(ConditionKeys::DeviceLostComms, true, std::move(detail), std::move(params));
+		}
+	}
+
 	void AlertMonitor::SetCondition(std::string_view key, bool raised, std::string detail, nlohmann::json params)
 	{
 		auto it = m_Latched.find(key);
@@ -464,7 +597,11 @@ namespace AqualinkAutomate::Alerting
 		}
 
 		it->second = raised;
+		EmitTransition(key, raised, std::move(detail), std::move(params));
+	}
 
+	void AlertMonitor::EmitTransition(std::string_view key, bool raised, std::string detail, nlohmann::json params)
+	{
 		AlertTransition transition{ std::string{ key }, raised, m_Clock(), std::move(detail), std::move(params) };
 
 		LogInfo(Channel::Equipment, [&transition, &raised] { return std::format("Alert {} {}: {}", transition.condition, raised ? "RAISED" : "cleared", transition.detail); });
