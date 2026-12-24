@@ -11,7 +11,9 @@
 
 #include <magic_enum/magic_enum.hpp>
 
+#include "http/json/json_command_tracker.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/circulation.h"
 #include "logging/logging.h"
@@ -33,6 +35,9 @@ namespace AqualinkAutomate::Mqtt
 			return std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
 		}
 
+		const std::string STATUS_SUCCESS{ "success" };
+		const std::string STATUS_INVALID_VALUE{ "invalid_value" };
+
 		/// Convert CommandResult enum to a string for MQTT responses.
 		std::string CommandResultToString(Interfaces::ICommandDispatcher::CommandResult result)
 		{
@@ -41,7 +46,7 @@ namespace AqualinkAutomate::Mqtt
 			switch (result)
 			{
 			case Success:
-				return "success";
+				return STATUS_SUCCESS;
 			case DeviceNotFound:
 				return "device_not_found";
 			case NoSerialAdapter:
@@ -49,7 +54,9 @@ namespace AqualinkAutomate::Mqtt
 			case UnknownEquipmentType:
 				return "unknown_equipment_type";
 			case InvalidValue:
-				return "invalid_value";
+				return STATUS_INVALID_VALUE;
+			case Busy:
+				return "busy";
 			default:
 				return "error";
 			}
@@ -73,6 +80,33 @@ namespace AqualinkAutomate::Mqtt
 			return response;
 		}
 
+		/// Publishes the immediate response to a command on response/{command}. "success" means only
+		/// that a controller accepted the command; its command_id links the response to the later
+		/// message on response/outcome. Call Respond() straight after the dispatch: it reads the id of
+		/// the most recently tracked command.
+		///
+		/// Holds weak_ptrs because the handlers that capture it are stored on the hub itself.
+		struct CommandResponder
+		{
+			std::weak_ptr<MqttHub> hub;
+			std::weak_ptr<Kernel::CommandTracker> tracker;
+
+			void Respond(const std::string& command, const std::string& status, const nlohmann::json& extra) const
+			{
+				auto response = BuildCommandResponse(command, status, extra);
+
+				if (const auto locked_tracker = tracker.lock(); locked_tracker && (STATUS_SUCCESS == status))
+				{
+					response["command_id"] = locked_tracker->LastCommandId();
+				}
+
+				if (const auto locked_hub = hub.lock())
+				{
+					locked_hub->PublishCustom("response/" + command, response);
+				}
+			}
+		};
+
 		// Payload parsing/sanitisation helpers live in mqtt_payload_parsing.h so they can be
 		// unit-tested directly. Re-expose them unqualified here to keep the call sites concise.
 		using PayloadParsing::ParsePayloadNumber;
@@ -83,7 +117,7 @@ namespace AqualinkAutomate::Mqtt
 		/// label) and publishes the outcome on response/device. Extracted from the registered
 		/// lambda; behaviour is identical (the lambda just forwards its captures + payload here).
 		void HandleDeviceCommand(
-			const std::weak_ptr<MqttHub>& weak_hub,
+			const CommandResponder& responder,
 			const std::weak_ptr<Interfaces::ICommandDispatcher>& weak_dispatcher,
 			const nlohmann::json& payload)
 		{
@@ -95,8 +129,7 @@ namespace AqualinkAutomate::Mqtt
 				{
 					LogWarning(Channel::Mqtt, "Command dispatcher not available");
 
-					auto response = BuildCommandResponse("device", "error", {{"error", "command dispatcher not available"}});
-					if (auto hub = weak_hub.lock()) { hub->PublishCustom("response/device", response); }
+					responder.Respond("device", "error", {{"error", "command dispatcher not available"}});
 					return;
 				}
 
@@ -124,9 +157,7 @@ namespace AqualinkAutomate::Mqtt
 					result = dispatcher->ToggleByLabel(device_id);
 				}
 
-				auto response = BuildCommandResponse("device", CommandResultToString(result),
-					{{"device_id", device_id}, {"action", action}});
-				if (auto hub = weak_hub.lock()) { hub->PublishCustom("response/device", response); }
+				responder.Respond("device", CommandResultToString(result), {{"device_id", device_id}, {"action", action}});
 			}
 			catch (const std::exception& ex)
 			{
@@ -200,7 +231,7 @@ namespace AqualinkAutomate::Mqtt
 		/// Body of the JSON "setpoint" command handler: {"target","temperature"(celsius)}.
 		/// Extracted verbatim from the registered lambda.
 		void HandleSetpointCommand(
-			const std::weak_ptr<MqttHub>& weak_hub,
+			const CommandResponder& responder,
 			const std::weak_ptr<Interfaces::ICommandDispatcher>& weak_dispatcher,
 			const std::weak_ptr<Kernel::DataHub>& weak_data_hub,
 			const nlohmann::json& payload)
@@ -219,9 +250,7 @@ namespace AqualinkAutomate::Mqtt
 
 				auto status_str = DispatchSetpoint(weak_dispatcher, weak_data_hub, target, temperature);
 
-				auto response = BuildCommandResponse("setpoint", status_str,
-					{{"target", target}, {"temperature", temperature}});
-				if (auto hub = weak_hub.lock()) { hub->PublishCustom("response/setpoint", response); }
+				responder.Respond("setpoint", status_str, {{"target", target}, {"temperature", temperature}});
 			}
 			catch (const std::exception& ex)
 			{
@@ -234,7 +263,7 @@ namespace AqualinkAutomate::Mqtt
 		/// Temperature_DisplayUnits preference) so it is normalised to Celsius before dispatch.
 		/// Extracted verbatim from the make_ha_setpoint_handler lambda.
 		void HandleHaSetpointCommand(
-			const std::weak_ptr<MqttHub>& weak_hub,
+			const CommandResponder& responder,
 			const std::weak_ptr<Interfaces::ICommandDispatcher>& weak_dispatcher,
 			const std::weak_ptr<Kernel::DataHub>& weak_data_hub,
 			const std::weak_ptr<Kernel::PreferencesHub>& weak_prefs,
@@ -260,9 +289,7 @@ namespace AqualinkAutomate::Mqtt
 
 				auto status_str = DispatchSetpoint(weak_dispatcher, weak_data_hub, target, celsius);
 
-				auto response = BuildCommandResponse("setpoint", status_str,
-					{{"target", target}, {"temperature", temperature}});
-				if (auto hub = weak_hub.lock()) { hub->PublishCustom("response/setpoint", response); }
+				responder.Respond("setpoint", status_str, {{"target", target}, {"temperature", temperature}});
 			}
 			catch (const std::exception& ex)
 			{
@@ -274,6 +301,7 @@ namespace AqualinkAutomate::Mqtt
 		/// the payload and dispatches it by device label. Extracted verbatim from the registered
 		/// lambda; the captured device label is passed through as a parameter.
 		void HandleDynamicDeviceCommand(
+			const CommandResponder& responder,
 			const std::weak_ptr<Interfaces::ICommandDispatcher>& weak_dispatcher,
 			const std::string& label,
 			const nlohmann::json& payload)
@@ -285,6 +313,7 @@ namespace AqualinkAutomate::Mqtt
 				if (!dispatcher)
 				{
 					LogWarning(Channel::Mqtt, "Command dispatcher not available for device command");
+					responder.Respond("device", "error", {{"error", "command dispatcher not available"}, {"device_id", label}});
 					return;
 				}
 
@@ -303,6 +332,7 @@ namespace AqualinkAutomate::Mqtt
 				else
 				{
 					LogWarning(Channel::Mqtt, std::format("Unknown device action payload: '{}'", SanitiseForLog(action_str)));
+					responder.Respond("device", STATUS_INVALID_VALUE, {{"device_id", label}, {"action", SanitiseForLog(action_str)}});
 					return;
 				}
 
@@ -310,6 +340,7 @@ namespace AqualinkAutomate::Mqtt
 
 				LogDebug(Channel::Mqtt, std::format("Device command for '{}': action={}, result={}",
 					label, action_str, static_cast<int>(result)));
+				responder.Respond("device", CommandResultToString(result), {{"device_id", label}, {"action", action_str}});
 			}
 			catch (const std::exception& ex)
 			{
@@ -321,6 +352,7 @@ namespace AqualinkAutomate::Mqtt
 		/// payload and dispatches SetHeaterMode for the captured body of water. Extracted verbatim
 		/// from the registered lambda; the captured label + body id are passed through.
 		void HandleHeaterCommand(
+			const CommandResponder& responder,
 			const std::weak_ptr<Interfaces::ICommandDispatcher>& weak_dispatcher,
 			const std::string& label,
 			Kernel::BodyOfWaterIds body_id,
@@ -333,6 +365,7 @@ namespace AqualinkAutomate::Mqtt
 				if (!dispatcher)
 				{
 					LogWarning(Channel::Mqtt, "Command dispatcher not available for heater command");
+					responder.Respond("heater", "error", {{"error", "command dispatcher not available"}, {"device_id", label}});
 					return;
 				}
 
@@ -350,6 +383,7 @@ namespace AqualinkAutomate::Mqtt
 				else
 				{
 					LogWarning(Channel::Mqtt, std::format("Unknown heater action payload: '{}'", SanitiseForLog(action_str)));
+					responder.Respond("heater", STATUS_INVALID_VALUE, {{"device_id", label}, {"action", SanitiseForLog(action_str)}});
 					return;
 				}
 
@@ -357,6 +391,7 @@ namespace AqualinkAutomate::Mqtt
 
 				LogDebug(Channel::Mqtt, std::format("Heater command for '{}': action={}, result={}",
 					label, action_str, std::to_underlying(result)));
+				responder.Respond("heater", CommandResultToString(result), {{"device_id", label}, {"action", action_str}});
 			}
 			catch (const std::exception& ex) // NOSONAR(cpp:S1181) — boundary: MQTT command-handler callback; an escaping exception would unwind into the hub's dispatch loop.
 			{
@@ -681,6 +716,26 @@ namespace AqualinkAutomate::Mqtt
 		LogDebug(Channel::Mqtt, "Registered default MQTT command handlers");
 	}
 
+	void MqttIntegration::ConnectCommandTracker(const std::shared_ptr<Kernel::CommandTracker>& command_tracker)
+	{
+		m_CommandTracker = command_tracker;
+		m_CommandFinishedConnection.disconnect();
+
+		if (!m_Hub || !command_tracker)
+		{
+			return;
+		}
+
+		m_CommandFinishedConnection = command_tracker->CommandFinishedSignal.connect([this](const Kernel::TrackedCommand& command)
+		{
+			m_Hub->PublishCustom("response/outcome", nlohmann::json(command));
+		});
+
+		// The handlers hold the tracker that they were registered with, so register them again.
+		RegisterDeviceCommand();
+		RegisterSetpointCommand();
+	}
+
 	void MqttIntegration::RegisterDeviceCommand()
 	{
 		if (!m_Hub)
@@ -690,13 +745,13 @@ namespace AqualinkAutomate::Mqtt
 
 		// weak_ptr capture (see RegisterDefaultCommands): the handler is stored on the hub, so a
 		// shared_ptr capture would form a hub -> handler -> hub retain cycle.
-		std::weak_ptr<MqttHub> weak_hub = m_Hub;
+		const CommandResponder responder{ m_Hub, m_CommandTracker };
 		std::weak_ptr<Interfaces::ICommandDispatcher> weak_dispatcher = m_CommandDispatcher;
 
 		m_Hub->RegisterCommand("device",
-			[weak_hub, weak_dispatcher](std::string_view /*topic*/, const nlohmann::json& payload)
+			[responder, weak_dispatcher](std::string_view /*topic*/, const nlohmann::json& payload)
 			{
-				HandleDeviceCommand(weak_hub, weak_dispatcher, payload);
+				HandleDeviceCommand(responder, weak_dispatcher, payload);
 			});
 
 		LogDebug(Channel::Mqtt, "Registered device command handler with dispatcher");
@@ -711,15 +766,15 @@ namespace AqualinkAutomate::Mqtt
 
 		// weak_ptr capture (see RegisterDefaultCommands): the handlers are stored on the hub, so a
 		// shared_ptr capture would form a hub -> handler -> hub retain cycle.
-		std::weak_ptr<MqttHub> weak_hub = m_Hub;
+		const CommandResponder responder{ m_Hub, m_CommandTracker };
 		std::weak_ptr<Interfaces::ICommandDispatcher> weak_dispatcher = m_CommandDispatcher;
 		std::weak_ptr<Kernel::DataHub> weak_data_hub = m_DataHub;
 
 		// JSON command handler: {"target": "pool"|"spa", "temperature": <celsius>}
 		m_Hub->RegisterCommand("setpoint",
-			[weak_hub, weak_dispatcher, weak_data_hub](std::string_view /*topic*/, const nlohmann::json& payload)
+			[responder, weak_dispatcher, weak_data_hub](std::string_view /*topic*/, const nlohmann::json& payload)
 			{
-				HandleSetpointCommand(weak_hub, weak_dispatcher, weak_data_hub, payload);
+				HandleSetpointCommand(responder, weak_dispatcher, weak_data_hub, payload);
 			});
 
 		// HA number entity handlers: plain text number on setpoint/pool and setpoint/spa.
@@ -731,11 +786,11 @@ namespace AqualinkAutomate::Mqtt
 		// so it is normalised to the Celsius that DispatchSetpoint expects. Read at command
 		// time, matching the discovery config that a preference change republishes.
 		std::weak_ptr<Kernel::PreferencesHub> weak_prefs = m_PreferencesHub;
-		auto make_ha_setpoint_handler = [weak_hub, weak_dispatcher, weak_data_hub, weak_prefs](const std::string& target)
+		auto make_ha_setpoint_handler = [responder, weak_dispatcher, weak_data_hub, weak_prefs](const std::string& target)
 		{
-			return [weak_hub, weak_dispatcher, weak_data_hub, weak_prefs, target](std::string_view /*topic*/, const nlohmann::json& payload)
+			return [responder, weak_dispatcher, weak_data_hub, weak_prefs, target](std::string_view /*topic*/, const nlohmann::json& payload)
 			{
-				HandleHaSetpointCommand(weak_hub, weak_dispatcher, weak_data_hub, weak_prefs, target, payload);
+				HandleHaSetpointCommand(responder, weak_dispatcher, weak_data_hub, weak_prefs, target, payload);
 			};
 		};
 
@@ -758,6 +813,7 @@ namespace AqualinkAutomate::Mqtt
 			return;
 		}
 
+		const CommandResponder responder{ m_Hub, m_CommandTracker };
 		std::weak_ptr<Interfaces::ICommandDispatcher> weak_dispatcher = m_CommandDispatcher;
 
 		// Track which device label claimed each command slug this pass so a collision
@@ -806,9 +862,9 @@ namespace AqualinkAutomate::Mqtt
 			}
 
 			m_Hub->RegisterCommand(command_key,
-				[weak_dispatcher, label](std::string_view /*topic*/, const nlohmann::json& payload)
+				[responder, weak_dispatcher, label](std::string_view /*topic*/, const nlohmann::json& payload)
 				{
-					HandleDynamicDeviceCommand(weak_dispatcher, label, payload);
+					HandleDynamicDeviceCommand(responder, weak_dispatcher, label, payload);
 				});
 		};
 
@@ -867,9 +923,9 @@ namespace AqualinkAutomate::Mqtt
 			}
 
 			m_Hub->RegisterCommand(command_key,
-				[weak_dispatcher, label, body_id](std::string_view /*topic*/, const nlohmann::json& payload)
+				[responder, weak_dispatcher, label, body_id](std::string_view /*topic*/, const nlohmann::json& payload)
 				{
-					HandleHeaterCommand(weak_dispatcher, label, body_id, payload);
+					HandleHeaterCommand(responder, weak_dispatcher, label, body_id, payload);
 				});
 		};
 
@@ -882,7 +938,7 @@ namespace AqualinkAutomate::Mqtt
 		// The panel keeps INDEPENDENT pool and spa chlorinator setpoints, so there is a topic per
 		// body. `chlorinator/percentage` is kept as-is and drives the POOL -- which is what it has
 		// always done -- so existing automations are unaffected.
-		const auto register_percentage_command = [this, weak_dispatcher](const std::string& command_key, Kernel::BodyOfWaterIds body)
+		const auto register_percentage_command = [this, responder, weak_dispatcher](const std::string& command_key, Kernel::BodyOfWaterIds body)
 		{
 			if (m_Hub->HasCommand(command_key))
 			{
@@ -890,7 +946,7 @@ namespace AqualinkAutomate::Mqtt
 			}
 
 			m_Hub->RegisterCommand(command_key,
-				[weak_dispatcher, body](const std::string& /*topic*/, const nlohmann::json& payload)
+				[responder, weak_dispatcher, body](const std::string& /*topic*/, const nlohmann::json& payload)
 				{
 					LogDebug(Channel::Mqtt, [body]() { return std::format("Received {} chlorinator percentage command", magic_enum::enum_name(body)); });
 					try
@@ -899,13 +955,25 @@ namespace AqualinkAutomate::Mqtt
 						if (!dispatcher)
 						{
 							LogWarning(Channel::Mqtt, "Command dispatcher not available for chlorinator percentage");
+							responder.Respond("chlorinator", "error", {{"error", "command dispatcher not available"}});
 							return;
 						}
 
-						auto percentage = ParsePayloadNumber<uint8_t>(payload);
+						// A payload that is not a number must not read as 0, which would stop the output.
+						constexpr std::uint8_t MAX_PERCENTAGE{ 100 };
+						constexpr std::uint8_t NOT_A_PERCENTAGE{ 255 };
+						const auto percentage = ParsePayloadNumber<std::uint8_t>(payload, NOT_A_PERCENTAGE);
+						if (percentage > MAX_PERCENTAGE)
+						{
+							LogWarning(Channel::Mqtt, std::format("Chlorinator percentage command rejected: '{}'", SanitiseForLog(ParsePayloadString(payload))));
+							responder.Respond("chlorinator", STATUS_INVALID_VALUE, {{"body", std::string{ magic_enum::enum_name(body) }}});
+							return;
+						}
 
 						auto result = dispatcher->SetChlorinatorPercentage(percentage, body);
 						LogDebug(Channel::Mqtt, [body, percentage, result]() { return std::format("Chlorinator {} percentage command: {}%, result={}", magic_enum::enum_name(body), static_cast<unsigned int>(percentage), std::to_underlying(result)); });
+						responder.Respond("chlorinator", CommandResultToString(result),
+							{{"body", std::string{ magic_enum::enum_name(body) }}, {"percentage", static_cast<unsigned int>(percentage)}});
 					}
 					catch (const std::exception& ex)
 					{
@@ -921,7 +989,7 @@ namespace AqualinkAutomate::Mqtt
 		if (!m_Hub->HasCommand("chlorinator/boost"))
 		{
 			m_Hub->RegisterCommand("chlorinator/boost",
-				[weak_dispatcher](const std::string& /*topic*/, const nlohmann::json& payload)
+				[responder, weak_dispatcher](const std::string& /*topic*/, const nlohmann::json& payload)
 				{
 					LogDebug(Channel::Mqtt, "Received chlorinator boost command");
 					try
@@ -930,14 +998,22 @@ namespace AqualinkAutomate::Mqtt
 						if (!dispatcher)
 						{
 							LogWarning(Channel::Mqtt, "Command dispatcher not available for chlorinator boost");
+							responder.Respond("chlorinator", "error", {{"error", "command dispatcher not available"}});
 							return;
 						}
 
 						auto action_str = ParsePayloadString(payload);
-						bool enable = (action_str == "ON");
+						if ((action_str != "ON") && (action_str != "OFF"))
+						{
+							LogWarning(Channel::Mqtt, std::format("Unknown chlorinator boost payload: '{}'", SanitiseForLog(action_str)));
+							responder.Respond("chlorinator", STATUS_INVALID_VALUE, {{"action", SanitiseForLog(action_str)}});
+							return;
+						}
+						const bool enable = (action_str == "ON");
 
 						auto result = dispatcher->SetChlorinatorBoost(enable);
 						LogDebug(Channel::Mqtt, std::format("Chlorinator boost command: {}, result={}", enable ? "ON" : "OFF", static_cast<int>(result)));
+						responder.Respond("chlorinator", CommandResultToString(result), {{"boost", enable}});
 					}
 					catch (const std::exception& ex)
 					{
@@ -950,7 +1026,7 @@ namespace AqualinkAutomate::Mqtt
 		if (!m_Hub->HasCommand("circulation/mode"))
 		{
 			m_Hub->RegisterCommand("circulation/mode",
-				[weak_dispatcher](const std::string& topic, const nlohmann::json& payload)
+				[responder, weak_dispatcher](const std::string& topic, const nlohmann::json& payload)
 				{
 					LogDebug(Channel::Mqtt, "Received circulation mode command");
 					try
@@ -959,6 +1035,7 @@ namespace AqualinkAutomate::Mqtt
 						if (!dispatcher)
 						{
 							LogWarning(Channel::Mqtt, "Command dispatcher not available for circulation mode");
+							responder.Respond("circulation", "error", {{"error", "command dispatcher not available"}});
 							return;
 						}
 
@@ -980,11 +1057,13 @@ namespace AqualinkAutomate::Mqtt
 						else
 						{
 							LogWarning(Channel::Mqtt, std::format("Unknown circulation mode: '{}'", SanitiseForLog(mode_str)));
+							responder.Respond("circulation", STATUS_INVALID_VALUE, {{"mode", SanitiseForLog(mode_str)}});
 							return;
 						}
 
 						auto result = dispatcher->SetCirculationMode(mode);
 						LogDebug(Channel::Mqtt, std::format("Circulation mode command: {}, result={}", mode_str, static_cast<int>(result)));
+						responder.Respond("circulation", CommandResultToString(result), {{"mode", mode_str}});
 					}
 					catch (const std::exception& ex)
 					{
