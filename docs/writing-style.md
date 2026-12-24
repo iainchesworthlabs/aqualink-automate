@@ -44,7 +44,7 @@ This page gives the rules that have the most effect here, and the decisions that
 - **Short labels can be fragments.** Buttons, headings, table cells, and status labels do not need a full sentence. A status label can use an "-ing" word ("Heating", "Checking…").
 - **A dash can introduce a definition** in a list or a table cell.
 - **HTTP `error` text does not change** for style only, because API clients can use it. Change the `error.<code>` text in the UI catalog as an alternative.
-- **Some documents are not in scope:** `CHANGELOG.md` entries that are already released, the dated documents in `docs/design/`, licence texts, and source code comments.
+- **Some documents are not in scope:** `CHANGELOG.md` entries that are already released, the dated design records (`docs/design/`, `docs/auth-redesign.md`, `docs/logging-sinks-redesign.md`), the notes about protocol captures, licence texts, and source code comments.
 
 ## When you change UI text
 
