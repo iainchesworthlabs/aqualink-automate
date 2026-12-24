@@ -16,6 +16,7 @@
 #include "auxillaries/jandy_auxillary_traits_types.h"
 #include "devices/onetouch/onetouch_scraper.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
+#include "devices/onetouch/onetouch_screen_reader.h"
 #include "factories/jandy_auxillary_factory.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
@@ -875,8 +876,8 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 10 =  Delete   Program
 			Info:   OneTouch Menu Line 11 =  Change   Program
 
-			The parser returns nullopt for an equipment with "No Programs" (Add/New Program
-			only) or a malformed page, so those visits simply add nothing.
+			An equipment with no programs shows "No Programs" instead of the Pgm/ON/OFF/days
+			rows; its entries are then dropped. A malformed page changes nothing.
 		*/
 
 		PublishControllerSchedules(page);
@@ -894,11 +895,17 @@ namespace AqualinkAutomate::Devices
 
 		int program_index = 1;
 		int program_count = 1;
+		if (OneTouch::IsNoProgramsPage(page))
+		{
+			ForgetControllerSchedulesAbove(OneTouch::LineText(page, 0), 0);
+			RepublishControllerSchedules();
+			return;
+		}
+
 		auto parsed = OneTouch::ParseProgramDetailPage(page, &program_index, &program_count);
 		if (!parsed.has_value())
 		{
-			// Not a program-detail page (e.g. "No Programs" placeholder) or a malformed
-			// render. Leave the accumulated snapshot untouched.
+			// Not a program-detail page, or a malformed render. Leave the snapshot untouched.
 			LogTrace(Channel::Devices, [this]() { return std::format("OneTouch ({}): Program page carried no parseable program; snapshot unchanged", DeviceId()); });
 			return;
 		}
@@ -910,7 +917,24 @@ namespace AqualinkAutomate::Devices
 		// ordering gives a stable, sorted snapshot each time it is republished.
 		const auto key = std::make_pair(parsed->target, program_index);
 		m_ControllerSchedules[key] = std::move(parsed.value());
+		ForgetControllerSchedulesAbove(key.first, program_count);
 
+		LogInfo(Channel::Devices, [this, &key, &program_index, &program_count]() { return std::format("OneTouch ({}): parsed program '{}' (Pgm {} of {})",
+			DeviceId(), key.first, program_index, program_count); });
+
+		RepublishControllerSchedules();
+	}
+
+	void OneTouchScraper::ForgetControllerSchedulesAbove(const std::string& target, int keep_count)
+	{
+		std::erase_if(m_ControllerSchedules, [&target, &keep_count](const auto& entry)
+			{
+				return (entry.first.first == target) && (entry.first.second > keep_count);
+			});
+	}
+
+	void OneTouchScraper::RepublishControllerSchedules()
+	{
 		std::vector<Scheduling::ControllerSchedule> schedules;
 		schedules.reserve(m_ControllerSchedules.size());
 		for (const auto& [entry_key, schedule] : m_ControllerSchedules)
@@ -925,8 +949,8 @@ namespace AqualinkAutomate::Devices
 			schedules.push_back(std::move(snapshot));
 		}
 
-		LogInfo(Channel::Devices, [this, &key, &program_index, &program_count, &schedules]() { return std::format("OneTouch ({}): parsed program '{}' (Pgm {} of {}); publishing {} controller schedule(s) for group '{}'",
-			DeviceId(), key.first, program_index, program_count, schedules.size(), m_ControllerScheduleGroup); });
+		LogInfo(Channel::Devices, [this, &schedules]() { return std::format("OneTouch ({}): publishing {} controller schedule(s) for group '{}'",
+			DeviceId(), schedules.size(), m_ControllerScheduleGroup); });
 
 		m_ControllerScheduleStore->Replace(Scheduling::ControllerScheduleStatus::Available, std::move(schedules), m_ControllerScheduleGroup);
 	}

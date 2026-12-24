@@ -1640,7 +1640,11 @@ paths:
         expressible day selection — all/weekdays/weekends/one day). The write is
         ASYNCHRONOUS: a `200` means the edit was queued, not applied — poll `GET`
         to observe the change. A body the controller cannot represent is rejected
-        `400` with a `blockers` array. Requires `schedules.edit`.
+        `400` with a `blockers` array. `target` must match the existing program:
+        a panel cannot move a program to another equipment, so a different
+        `target` is rejected `400`. On a OneTouch the edit is abandoned if the
+        panel does not show the program being edited, which happens when the
+        equipment has several programs. Requires `schedules.edit`.
       operationId: editControllerSchedule
       parameters:
         - name: id
@@ -1667,7 +1671,7 @@ paths:
                 status: "queued"
                 schedule: { target: "Filter Pump", days_of_week: 127, on_local: "09:00", off_local: "18:00" }
         '400':
-          description: Invalid body, or not representable on the controller
+          description: Invalid body, not representable on the controller, or a changed `target`
           content:
             application/json:
               example:
@@ -1686,7 +1690,9 @@ paths:
         Removes the controller program whose `id` matches a currently-listed
         controller schedule (resolved from the latest read snapshot), by driving
         the panel's Program menu. Asynchronous — a `200` means the delete was
-        queued; poll `GET` to confirm the program is gone. Requires `schedules.edit`.
+        queued; poll `GET` to confirm the program is gone. On a OneTouch the
+        delete is abandoned if the panel does not show the requested program,
+        which happens when the equipment has several. Requires `schedules.edit`.
       operationId: deleteControllerSchedule
       parameters:
         - name: id

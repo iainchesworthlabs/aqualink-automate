@@ -484,8 +484,21 @@ namespace AqualinkAutomate::Devices::OneTouch
 	// docs/onetouch_schedule_protocol.md (write path).
 	//=========================================================================
 
-	ScheduleWriteGoal::ScheduleWriteGoal(ScheduleWriteOp op, Scheduling::ControllerSchedule program, std::string desc) :
+	namespace
+	{
+		bool IsSameProgram(const Scheduling::ControllerSchedule& a, const Scheduling::ControllerSchedule& b)
+		{
+			return EqualsCaseInsensitive(a.target, b.target)
+				&& ((a.days_of_week & DayMask::AllDays) == (b.days_of_week & DayMask::AllDays))
+				&& (a.on_hour == b.on_hour) && (a.on_minute == b.on_minute)
+				&& (a.off_hour == b.off_hour) && (a.off_minute == b.off_minute);
+		}
+	}
+	// unnamed namespace
+
+	ScheduleWriteGoal::ScheduleWriteGoal(ScheduleWriteOp op, Scheduling::ControllerSchedule existing, Scheduling::ControllerSchedule program, std::string desc) :
 		m_Op(op),
+		m_Existing(std::move(existing)),
 		m_Program(std::move(program)),
 		m_Desc(std::move(desc))
 	{
@@ -494,10 +507,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 	bool ScheduleWriteGoal::OnDetailPage(const KeypadContext& ctx) const
 	{
 		// The LIST's line 0 is the "Program" title; the detail page's line 0 is the equipment name
-		// and it carries either "Pgm N of M" (line 2), "No Programs" (line 4), or a Change row.
+		// and it carries either "Pgm N of M" (line 2), a "No Programs" row, or a Change row.
 		if (LineText(ctx.page, 0).contains("Program")) { return false; }
 		return LineText(ctx.page, 2).contains("Pgm ")
-			|| LineText(ctx.page, 4).contains("No Programs")
+			|| IsNoProgramsPage(ctx.page)
 			|| LineText(ctx.page, CHANGE_ROW).contains("Change");
 	}
 
@@ -658,14 +671,30 @@ namespace AqualinkAutomate::Devices::OneTouch
 		// immediate removal (NO confirm). Create: cursor to Add; Edit: cursor to Change -> editor.
 		if (!OnDetailPage(ctx)) { return std::nullopt; }   // still transitioning -- wait
 
+		// Change and Delete act on whichever program is on screen, and Delete has no confirmation.
+		// So press nothing until the screen shows the right equipment and, for Edit/Delete, the
+		// program the caller named. An equipment can hold several programs; paging to another one
+		// is not decoded, so a request for a program that is not on screen is refused.
+		const bool right_equipment = EqualsCaseInsensitive(LineText(ctx.page, 0), m_Program.target);
+		if (right_equipment && (m_Op == ScheduleWriteOp::Delete) && IsNoProgramsPage(ctx.page))
+		{
+			return GoalStatus::Done;   // nothing to delete -- treat as done
+		}
+		if (!right_equipment || ((m_Op != ScheduleWriteOp::Create) && !ShowsExistingProgram(ctx)))
+		{
+			if (++m_MismatchFrames <= MISMATCH_LIMIT) { return std::nullopt; }   // may still be rendering
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} refused -- the panel shows '{}' ({}), not the requested program",
+				ctx.DeviceId(), m_Desc, LineText(ctx.page, 0), LineText(ctx.page, 2)));
+			return GoalStatus::Failed;
+		}
+		m_MismatchFrames = 0;
+
 		if (m_Op == ScheduleWriteOp::Delete)
 		{
-			if (LineText(ctx.page, 4).contains("No Programs"))
-			{
-				return GoalStatus::Done;   // nothing to delete -- treat as done
-			}
 			if (ctx.MoveCursorToward(DELETE_ROW))
 			{
+				int index = 0;
+				ParseProgramDetailPage(ctx.page, &index, &m_ProgramCount);
 				ctx.Emit(Navigation::NavKeyCommand::Select);   // immediate delete, no confirm
 				m_Phase = Phase::VerifyGone;
 			}
@@ -679,6 +708,12 @@ namespace AqualinkAutomate::Devices::OneTouch
 			m_Phase = Phase::EnterEditor;
 		}
 		return std::nullopt;
+	}
+
+	bool ScheduleWriteGoal::ShowsExistingProgram(const KeypadContext& ctx) const
+	{
+		const auto parsed = ParseProgramDetailPage(ctx.page);
+		return parsed.has_value() && IsSameProgram(parsed.value(), m_Existing);
 	}
 
 	std::optional<GoalStatus> ScheduleWriteGoal::HandleSetDays(KeypadContext& ctx)
@@ -706,14 +741,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		// The program saved and the panel returned to the detail page. Re-parse it and confirm it
 		// now carries the target program (target + on/off + days). Dwell until it renders.
 		if (!OnDetailPage(ctx)) { return std::nullopt; }
-		int idx = 0;
-		int count = 0;
-		if (const auto parsed = ParseProgramDetailPage(ctx.page, &idx, &count);
-			parsed.has_value()
-			&& EqualsCaseInsensitive(parsed->target, m_Program.target)
-			&& parsed->days_of_week == (m_Program.days_of_week & DayMask::AllDays)
-			&& parsed->on_hour == m_Program.on_hour && parsed->on_minute == m_Program.on_minute
-			&& parsed->off_hour == m_Program.off_hour && parsed->off_minute == m_Program.off_minute)
+		if (const auto parsed = ParseProgramDetailPage(ctx.page); parsed.has_value() && IsSameProgram(parsed.value(), m_Program))
 		{
 			return GoalStatus::Done;
 		}
@@ -723,13 +751,17 @@ namespace AqualinkAutomate::Devices::OneTouch
 	std::optional<GoalStatus> ScheduleWriteGoal::HandleVerifyGone(KeypadContext& ctx)
 	{
 		// Delete complete once the detail page shows "No Programs" (or no longer parses as a
-		// program-detail). Dwell until the panel re-renders.
+		// program-detail), or -- when the equipment had several -- shows a different program or a
+		// lower "of M" count. Dwell until the panel re-renders.
 		if (!OnDetailPage(ctx)) { return std::nullopt; }
-		if (LineText(ctx.page, 4).contains("No Programs"))
+		if (IsNoProgramsPage(ctx.page))
 		{
 			return GoalStatus::Done;
 		}
-		if (const auto parsed = ParseProgramDetailPage(ctx.page); !parsed.has_value())
+		int index = 0;
+		int count = 0;
+		if (const auto parsed = ParseProgramDetailPage(ctx.page, &index, &count);
+			!parsed.has_value() || !IsSameProgram(parsed.value(), m_Existing) || (count < m_ProgramCount))
 		{
 			return GoalStatus::Done;
 		}

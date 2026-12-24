@@ -236,6 +236,13 @@ BOOST_AUTO_TEST_CASE(Put_NotRepresentableDays_Returns400_WithBlockers_NoDispatch
 	BOOST_CHECK(std::find(blockers.begin(), blockers.end(), "day_selection_not_expressible") != blockers.end());
 }
 
+BOOST_AUTO_TEST_CASE(Put_ChangedTarget_Returns400_NoDispatch)
+{
+	auto resp = Item(k_put, "iaq-A-1", R"({"target":"Spa Heat","days_of_week":127,"on_local":"11:00","off_local":"14:00"})");
+	BOOST_CHECK_EQUAL(boost::beast::http::status::bad_request, resp.result());
+	BOOST_CHECK(dispatcher->edited.empty());
+}
+
 BOOST_AUTO_TEST_CASE(Put_BadBody_Returns400_NoDispatch)
 {
 	auto resp = Item(k_put, "iaq-A-1", R"({"target":"Pool Heat","days_of_week":127,"on_local":"11 o'clock","off_local":"15:00"})");

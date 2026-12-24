@@ -276,7 +276,7 @@ namespace AqualinkAutomate::Devices
 		// Shared body of the three ControllerScheduleWriter capability methods (validate the device
 		// can actuate, reject if another goal is mid-flight, then start a ScheduleWriteGoal on the
 		// runner). The feasibility / emulation checks that precede it live in the capability methods.
-		Capabilities::ActuationResult QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& program, std::string desc);
+		Capabilities::ActuationResult QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& program, std::string desc);
 
 		// Proactive chlorinator-setpoint refresh (read-only Set AquaPure re-scrape). m_RefreshState
 		// holds the "when to scrape" policy; m_RefreshInProgress tracks an in-flight visit (counts
