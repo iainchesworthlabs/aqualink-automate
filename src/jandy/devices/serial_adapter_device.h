@@ -43,6 +43,7 @@ namespace AqualinkAutomate::Devices
 			uint8_t ack_data_value;
 			uint8_t target;           // RSSA code of the device / setpoint addressed; newer commands replace older ones per target
 			bool is_setpoint_value;   // setSP step: the only frame that may answer a DEV_READY poll
+			bool completes_command;   // false for a readySP step, which only opens a setpoint write
 		};
 
 	public:

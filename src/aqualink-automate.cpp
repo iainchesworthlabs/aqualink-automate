@@ -32,6 +32,7 @@
 #include "version/version.h"
 
 // Core — kernel
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/hub_locator.h"
@@ -411,11 +412,14 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// the same dispatcher instance. It is constructed and registered in that block.
 		std::shared_ptr<Devices::CommandDispatcher> command_dispatcher;
 
+		// Follows each accepted command to a final state; polled from the main loop.
+		auto command_tracker = std::make_shared<Kernel::CommandTracker>();
+
 		{
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> hub_initialisation", std::source_location::current());
 			hub_locator.Register(data_hub).Register(equipment_hub).Register(preferences_hub).Register(statistics_hub);
 
-			command_dispatcher = std::make_shared<Devices::CommandDispatcher>(data_hub, equipment_hub);
+			command_dispatcher = std::make_shared<Devices::CommandDispatcher>(data_hub, equipment_hub, command_tracker);
 			hub_locator.Register<Interfaces::ICommandDispatcher>(command_dispatcher);
 
 			// Spa-side remote control surface (read decoded LED/last-press state; inject button
@@ -1319,6 +1323,12 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			{
 				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> watchdogs", std::source_location::current());
 				Devices::Capabilities::Restartable::PollAll();
+			}
+
+			// Check whether the panel now shows the effect of the commands in flight.
+			{
+				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> command_outcomes", std::source_location::current());
+				command_tracker->Poll();
 			}
 
 			// Publish any chlorinator change to WebSocket/MQTT clients (at most once a second).

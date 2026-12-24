@@ -548,12 +548,14 @@ namespace AqualinkAutomate::Devices
 		{
 			device->AuxillaryTraits.Set(ChlorinatorPoolSetpointTrait{}, pool_pct.value());
 			m_DataHub->ConfirmChlorinatorSetpoint(Kernel::BodyOfWaterIds::Pool);
+			m_DataHub->NoteChlorinatorSetpointReported(Kernel::BodyOfWaterIds::Pool, pool_pct.value());
 			LogDebug(Channel::Devices, [this, &pool_pct]() { return std::format("OneTouch ({}): scraped configured Pool chlorinator setpoint -> {}%", DeviceId(), pool_pct.value()); });
 		}
 		if (spa_pct.has_value())
 		{
 			device->AuxillaryTraits.Set(ChlorinatorSpaSetpointTrait{}, spa_pct.value());
 			m_DataHub->ConfirmChlorinatorSetpoint(Kernel::BodyOfWaterIds::Spa);
+			m_DataHub->NoteChlorinatorSetpointReported(Kernel::BodyOfWaterIds::Spa, spa_pct.value());
 			LogDebug(Channel::Devices, [this, &spa_pct]() { return std::format("OneTouch ({}): scraped configured Spa chlorinator setpoint -> {}%", DeviceId(), spa_pct.value()); });
 		}
 	}

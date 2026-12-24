@@ -283,6 +283,7 @@ namespace AqualinkAutomate::Devices
 		{
 			m_Runner.Cancel(*m_Navigator, DeviceId());
 		}
+		ReportAllCommandsAbandoned("the panel stopped polling the controller");
 
 		if (m_OpState == Scraping)
 		{
@@ -476,7 +477,16 @@ namespace AqualinkAutomate::Devices
 		// shared Navigator. The goal drives it and emits at most one key, which we translate into the
 		// wire KeyCommands (actually sent on the next Status message by ProcessControllerUpdates).
 		OneTouch::KeypadContext ctx{ DeviceId(), DisplayedPage(), m_HighlightedLine, *m_Navigator };
-		m_Runner.Service(ctx);
+		const auto finished = m_Runner.Service(ctx);
+		if (OneTouch::GoalStatus::Done == finished)
+		{
+			ReportCommandSent();
+		}
+		else if (OneTouch::GoalStatus::Failed == finished)
+		{
+			ReportCommandAbandoned("the controller could not complete the menu steps");
+		}
+
 		if (ctx.emitted_key.has_value())
 		{
 			m_KeyCommand_ToSend = ConvertNavKeyCommand(ctx.emitted_key.value());

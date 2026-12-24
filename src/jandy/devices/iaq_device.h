@@ -291,6 +291,7 @@ namespace AqualinkAutomate::Devices
 		// occupied so a new write goal is not armed on top of a draining sequence.
 		void IssueCommand(uint8_t command) override { m_PendingCommand = command; }
 		void ArmControlValue(std::string value) override { m_ControlDataValue = std::move(value); m_AwaitingControlReady = true; m_ControlReadyWaitPolls = 0; }
+		void GoalFinished(bool ok) override;
 		bool IsBusy() const override { return !m_CommandQueue.empty() || m_AwaitingControlReady; }
 
 	private:

@@ -347,6 +347,12 @@ namespace AqualinkAutomate::Devices
 			Signal_ControlDataResponse(m_ControlDataValue);
 			m_AwaitingControlReady = false;
 			m_ControlDataValue.clear();
+
+			// A writer goal reports its own end; otherwise this value completes a setpoint command.
+			if (!m_AquaPureWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
+			{
+				ReportCommandSent();
+			}
 		}
 		else
 		{

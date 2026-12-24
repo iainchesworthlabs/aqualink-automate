@@ -26,6 +26,9 @@ namespace AqualinkAutomate::Devices::IAQ
 		// True when the command channel is busy: a multi-step command queue is draining or a
 		// control-data handshake is in flight. A new write goal must not be armed on top of it.
 		virtual bool IsBusy() const = 0;
+
+		// The armed write goal has ended: completed (`ok`) or abandoned.
+		virtual void GoalFinished([[maybe_unused]] bool ok) {}
 	};
 
 }

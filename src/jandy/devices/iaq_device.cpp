@@ -454,10 +454,28 @@ namespace AqualinkAutomate::Devices
 			LogDebug(Channel::Devices, [this]() { return std::format("IAQ ({}): Sending command in Poll ACK: 0x{:02x}", DeviceId(), m_PendingCommand); });
 			Signal_AckMessage(static_cast<uint8_t>(0x00), m_PendingCommand);
 			m_PendingCommand = 0x00;
+
+			// A writer goal reports its own end; any other pending command is a complete button press.
+			if (!m_AquaPureWriter.HasPendingGoal() && !m_SpaSwitchWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
+			{
+				ReportCommandSent();
+			}
 		}
 		else
 		{
 			Signal_AckMessage(static_cast<uint8_t>(0x00), static_cast<uint8_t>(0x00));
+		}
+	}
+
+	void IAQDevice::GoalFinished(bool ok)
+	{
+		if (ok)
+		{
+			ReportCommandSent();
+		}
+		else
+		{
+			ReportCommandAbandoned("the controller could not complete the menu steps");
 		}
 	}
 
@@ -480,11 +498,18 @@ namespace AqualinkAutomate::Devices
 		LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): No ControlReady within {} polls - discarding undelivered value '{}'", DeviceId(), IAQ_CONTROL_READY_POLL_LIMIT, m_ControlDataValue); });
 		m_AwaitingControlReady = false;
 		m_ControlDataValue.clear();
+
+		if (!m_AquaPureWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
+		{
+			ReportCommandAbandoned("the panel did not ask for the new value");
+		}
 	}
 
 	void IAQDevice::WatchdogTimeoutOccurred()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::WatchdogTimeoutOccurred", std::source_location::current());
+
+		ReportAllCommandsAbandoned("the panel stopped polling the controller");
 
 		// Drop everything still in flight: the master stopped polling this id, and a command must
 		// not take effect at some arbitrary later time when polling resumes.

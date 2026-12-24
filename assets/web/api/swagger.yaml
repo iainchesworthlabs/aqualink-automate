@@ -4138,8 +4138,29 @@ components:
                 example: "toggle 'Pool Light'"
               outcome:
                 type: string
-                description: CommandResult enumerator name
+                description: >-
+                  CommandResult enumerator name: whether the controller accepted the
+                  command. `state` says what became of an accepted command.
                 example: "Success"
+              command_id:
+                type: string
+                format: uuid
+                description: >-
+                  Id of an accepted command. This field, `state` and `detail` are
+                  absent for a rejected command, and for an accepted one that is too
+                  old to be tracked. Ids do not survive a restart.
+              state:
+                type: string
+                enum: [Queued, Applied, Unconfirmed, Failed]
+                description: >-
+                  `Queued`: accepted, result not known yet. `Applied`: the panel
+                  reported the requested state. `Unconfirmed`: sent, but the panel did
+                  not report the requested state in time, or cannot report it.
+                  `Failed`: not sent.
+              detail:
+                type: string
+                description: Reason for `Unconfirmed` or `Failed`; empty otherwise
+                example: "the panel stopped polling the controller"
 
   securitySchemes:
     bearerAuth:

@@ -101,6 +101,11 @@ namespace AqualinkAutomate::Devices
 
 				ack_type = pending.ack_type;
 				ack_data_value = pending.ack_data_value;
+
+				if (pending.completes_command)
+				{
+					ReportCommandSent();
+				}
 			}
 			else
 			{
@@ -253,6 +258,7 @@ namespace AqualinkAutomate::Devices
 
 			ack_type = pending.ack_type;
 			ack_data_value = pending.ack_data_value;
+			ReportCommandSent();
 		}
 
 		// Mark that we have actively claimed this bus address (see ProcessControllerUpdates).
@@ -279,7 +285,7 @@ namespace AqualinkAutomate::Devices
 			|| (ack_type == magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::SetOff));
 
 		LogDebug(Channel::Devices, std::format("SerialAdapterDevice: Queuing command (ack_type=0x{:02x}, ack_data_value=0x{:02x})", ack_type, ack_data_value));
-		EnqueuePending(PendingCommand{ ack_type, ack_data_value, is_set_device ? ack_data_value : ack_type, false });
+		EnqueuePending(PendingCommand{ ack_type, ack_data_value, is_set_device ? ack_data_value : ack_type, false, true });
 	}
 
 	void SerialAdapterDevice::EnqueuePending(const PendingCommand& command)
@@ -616,8 +622,8 @@ namespace AqualinkAutomate::Devices
 		// readySP drains on the CMD_STATUS poll and setSP on the DEV_READY poll that follows it.
 		// The second step is APPENDED directly: EnqueuePending() would treat it as a newer command
 		// for the same target and discard the first.
-		EnqueuePending(PendingCommand{ target, magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::ReadySetpoint), target, false });
-		m_PendingCommands.push_back(PendingCommand{ 0x00, temperature, target, true });
+		EnqueuePending(PendingCommand{ target, magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::ReadySetpoint), target, false, false });
+		m_PendingCommands.push_back(PendingCommand{ 0x00, temperature, target, true, true });
 	}
 
 	void SerialAdapterDevice::QueueAuxToggleWrite(Auxillaries::JandyAuxillaryIds aux_id, bool turn_on)
@@ -664,6 +670,8 @@ namespace AqualinkAutomate::Devices
 			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): master stopped polling this adapter's address - discarding {} undelivered command frame(s)", DeviceId(), m_PendingCommands.size()));
 			m_PendingCommands.clear();
 		}
+
+		ReportAllCommandsAbandoned("the panel stopped polling the controller");
 	}
 
 	nlohmann::json SerialAdapterDevice::DescribeDiagnostics() const

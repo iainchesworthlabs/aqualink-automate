@@ -146,6 +146,9 @@ namespace AqualinkAutomate::Kernel
 		// status poll). This is the single authority for live circulation-state changes.
 		void SetCirculationMode(CirculationModes mode);
 
+		// When a controller last reported the mode; nullopt while CirculationMode is still the default.
+		std::optional<std::chrono::system_clock::time_point> CirculationModeReportedAt() const;
+
 		bool SpaMode() const
 		{
 			using enum CirculationModes;
@@ -352,6 +355,11 @@ namespace AqualinkAutomate::Kernel
 		void ConfirmChlorinatorSetpoint(BodyOfWaterIds body);
 		bool ChlorinatorSetpointsCached() const;
 
+		// The configured target as last READ FROM THE PANEL. The setpoint traits cannot serve as
+		// proof that the panel took a new target, because a queued command writes them at once.
+		void NoteChlorinatorSetpointReported(BodyOfWaterIds body, uint8_t percentage);
+		bool ChlorinatorSetpointReportedSince(BodyOfWaterIds body, uint8_t percentage, std::chrono::system_clock::time_point since) const;
+
 		// Why the cell is (or is not) producing right now -- "0%" alone cannot distinguish a
 		// chlorinator that is switched off from one that is simply waiting for the filter pump.
 		ChlorinatorGeneratingReason ResolveChlorinatorGeneratingReason(const AuxillaryDevice& chlorinator) const;
@@ -378,6 +386,15 @@ namespace AqualinkAutomate::Kernel
 		bool m_ChlorinatorPoolSetpointCached{ false };
 		bool m_ChlorinatorSpaSetpointCached{ false };
 		std::optional<std::chrono::steady_clock::time_point> m_LastChlorinatorSetpointCommand;
+
+		struct ReportedChlorinatorSetpoint
+		{
+			uint8_t percentage{ 0 };
+			std::chrono::system_clock::time_point at;
+		};
+		std::map<BodyOfWaterIds, ReportedChlorinatorSetpoint> m_ReportedChlorinatorSetpoints;
+
+		std::optional<std::chrono::system_clock::time_point> m_CirculationModeReportedAt;
 
 	//---------------------------------------------------------------------
 	// CONFIG-UPDATE EVENT EMITTERS
