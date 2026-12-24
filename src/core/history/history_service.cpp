@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <utility>
 
 #include <boost/uuid/uuid_io.hpp>
 
@@ -16,6 +17,7 @@
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/hub_locator.h"
 #include "kernel/preferences_hub.h"
+#include "kernel/statistics_hub.h"
 #include "logging/logging.h"
 #include "utility/slugify.h"
 
@@ -46,6 +48,7 @@ namespace AqualinkAutomate::History
 		m_Settings(settings),
 		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
 		m_PreferencesHub(hub_locator.Find<Kernel::PreferencesHub>()),
+		m_StatisticsHub(hub_locator.Find<Kernel::StatisticsHub>()),
 		m_Clock(SystemClockSeconds),
 		m_FlushTimer(io_context),
 		m_HeartbeatTimer(io_context),
@@ -96,6 +99,10 @@ namespace AqualinkAutomate::History
 			m_ConfigConn = m_DataHub->ConfigUpdateSignal.connect(
 				[this](const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event) { OnConfigEvent(event); });
 		}
+
+		// The purge timer first fires after 24 hours, so an application that restarts
+		// daily would never purge without this one.
+		PurgeOld();
 
 		ScheduleFlush();
 		ScheduleHeartbeat();
@@ -434,6 +441,19 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::Heartbeat()
 	{
+		// The hubs keep the last known values after the bus goes silent. Recording them
+		// would store an outage as flat, normal-looking readings, so leave a gap when no
+		// message has been decoded since the previous heartbeat.
+		if (m_StatisticsHub)
+		{
+			const std::uint64_t message_count = m_StatisticsHub->TotalMessageCount();
+			if (std::exchange(m_LastHeartbeatMessageCount, message_count) == message_count)
+			{
+				LogDebug(Channel::Main, "History heartbeat skipped: no message decoded since the previous heartbeat");
+				return;
+			}
+		}
+
 		SampleCurrentState(/*is_heartbeat=*/true);
 	}
 

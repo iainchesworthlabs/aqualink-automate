@@ -1203,7 +1203,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// UI sink (always): broadcast every transition to /ws/equipment clients.
 		alert_monitor.AddSink([equipment_hub](const Alerting::AlertTransition& transition)
 		{
-			equipment_hub->AlertTransitionSignal(transition.condition, transition.raised, transition.ts, transition.detail, transition.params);
+			equipment_hub->PublishAlertTransition(transition.condition, transition.raised, transition.ts, transition.detail, transition.params);
 		});
 
 		// Webhook sink (always added; a no-op while the preference URL is empty).

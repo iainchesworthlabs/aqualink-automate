@@ -4,6 +4,7 @@
  *
  * WebSocket payload mapping (/ws/equipment):
  *   AlertTransition -> { condition, state: "raised"|"cleared", ts, detail }
+ *   SystemStateUpdate (sent on connect) -> { alerts: [ <AlertTransition payload>, ... ] }
  */
 
 // Catalog keys for the known condition keys (falls back to the raw key).
@@ -73,7 +74,22 @@ document.addEventListener('alpine:init', () => {
         },
 
         handleEvent(msg) {
-            if (!msg || msg.type !== 'AlertTransition') return;
+            if (!msg) return;
+
+            // The connect frame lists the alerts that are raised now. Replace the
+            // whole set, so an alert that cleared while this page was disconnected
+            // goes away. These are not new events, so no toast is shown.
+            if (msg.type === 'SystemStateUpdate' && Array.isArray(msg.payload?.alerts)) {
+                const current = {};
+                for (const alert of msg.payload.alerts) {
+                    if (!alert || !alert.condition) continue;
+                    current[alert.condition] = { detail: alert.detail || '', params: alert.params || null, ts: alert.ts || 0 };
+                }
+                this.active = current;
+                return;
+            }
+
+            if (msg.type !== 'AlertTransition') return;
 
             const p = msg.payload || {};
             const condition = p.condition;

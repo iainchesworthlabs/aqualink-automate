@@ -8,6 +8,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Fixed
+
+- **Alerts raised before a page was opened now appear on it.** The web UI received alert changes only, so a page opened during a fault showed no alert, and a page that reconnected could keep one that had cleared. The `SystemStateUpdate` frame sent on connect now lists the active alerts in `alerts`. See [docs/usage-and-api.md](docs/usage-and-api.md).
+- **Saving in Settings no longer resets stored preferences when sign-in is off.** The page showed default values instead of the stored ones, so **Save** replaced them and removed the alert webhook URL.
+- **A serial outage is no longer recorded as normal readings.** The five-minute history sample repeated the last known values while the bus was silent. History now has a gap instead.
+- **The serial-comms-loss alert no longer stays on when the bus has only Pentair equipment.** Pentair messages were decoded but not counted, so the alert saw no traffic.
+- **A webhook that refuses an alert is now logged.** An answer outside 2xx was treated as delivered. Percent-encoded characters in the webhook URL are also sent as written instead of decoded.
+- **History older than the retention period is purged at startup as well as daily.** An application that restarted every day never purged.
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added

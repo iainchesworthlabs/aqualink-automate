@@ -12,6 +12,20 @@
 namespace AqualinkAutomate::Kernel
 {
 
+	void EquipmentHub::PublishAlertTransition(const std::string& condition, bool raised, std::int64_t ts, const std::string& detail, const nlohmann::json& params)
+	{
+		if (raised)
+		{
+			m_ActiveAlerts.insert_or_assign(condition, ActiveAlert{ ts, detail, params });
+		}
+		else
+		{
+			m_ActiveAlerts.erase(condition);
+		}
+
+		AlertTransitionSignal(condition, raised, ts, detail, params);
+	}
+
 	bool EquipmentHub::EquipmentExists(std::unique_ptr<Interfaces::IEquipment> const& equipment) const
 	{
 		if (!equipment)

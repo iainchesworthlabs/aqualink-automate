@@ -61,6 +61,10 @@ info:
     "active_body": <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`,
     where `mode` is one of `Pool`, `Spa`, `SpaFill`, `SpaDrain`, `Spillover` and
     `active_body`/`bodies[].id` are body-of-water ids (`Pool`, `Spa`, `Shared`).
+    `SystemStateUpdate` is sent once on connect. Its payload is
+    `{ "state": "ready"|"starting"|"service_mode", "pool_configuration": <string>,
+    "equipment_mode": <string>, "alerts": [ <AlertTransition payload>, ... ] }`, where
+    `alerts` lists the alerts that are raised at that moment.
     The `AlertTransition` payload (fault-detection alerts) is
     `{ "condition": <string>, "state": "raised"|"cleared", "ts": <unix-seconds>,
     "detail": <string>, "params": <object, optional> }`, where `condition` is one

@@ -52,6 +52,24 @@ test('label override produces a display_label on the buttons endpoint', async ({
   expect(cleared.find((b: any) => b.label === canonical).display_label).toBe(canonical);
 });
 
+test('Settings shows the stored values, so that Save does not reset them', async ({ page, request }) => {
+  const url = 'https://example.com/hooks/aqualink';
+  await request.put('/api/preferences', { data: { alert: { webhook_url: url } } });
+  try {
+    await page.goto('/');
+    await page.locator('.nav-link', { hasText: 'Settings' }).click();
+    await expect(page.locator('#pref-webhook')).toHaveValue(url);
+
+    const sysCard = page.locator('.settings-card', { hasText: 'System Preferences' });
+    await sysCard.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(sysCard.getByText('Saved ✓')).toBeVisible({ timeout: 5_000 });
+    const after = await (await request.get('/api/preferences')).json();
+    expect(after.alert.webhook_url).toBe(url);
+  } finally {
+    await request.put('/api/preferences', { data: { alert: { webhook_url: '' } } });
+  }
+});
+
 test('Settings view shows and saves server preferences', async ({ page }) => {
   await page.goto('/');
   await page.locator('.nav-link', { hasText: 'Settings' }).click();

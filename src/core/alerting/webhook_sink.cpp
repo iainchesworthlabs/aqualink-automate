@@ -48,6 +48,17 @@ namespace AqualinkAutomate::Alerting
 			return req;
 		}
 
+		// An answer outside 2xx means the receiver got the alert and refused it (bad
+		// token, wrong URL, server fault). It is not a transport failure, so it is not
+		// retried, but it must be visible: the user believes that alerts are delivered.
+		void LogIfRejected(const std::string& host, unsigned int status)
+		{
+			if (status < 200 || status >= 300)
+			{
+				LogWarning(Channel::Web, [&host, status] { return std::format("Alert webhook POST to {} was rejected with HTTP status {}", host, status); });
+			}
+		}
+
 		// One HTTP attempt over a plain TCP stream.  Throws on any failure.
 		asio::awaitable<void> AttemptHttp(std::string host, std::string port, std::string target, std::string body)
 		{
@@ -66,6 +77,7 @@ namespace AqualinkAutomate::Alerting
 			beast::flat_buffer buffer;
 			http::response<http::string_body> res;
 			co_await http::async_read(stream, buffer, res, asio::use_awaitable);
+			LogIfRejected(host, res.result_int());
 
 			beast::error_code ec;
 			stream.socket().shutdown(tcp::socket::shutdown_both, ec);
@@ -110,6 +122,7 @@ namespace AqualinkAutomate::Alerting
 			beast::flat_buffer buffer;
 			http::response<http::string_body> res;
 			co_await http::async_read(stream, buffer, res, asio::use_awaitable);
+			LogIfRejected(host, res.result_int());
 
 			beast::error_code ec;
 			co_await stream.async_shutdown(asio::redirect_error(asio::use_awaitable, ec));
@@ -167,9 +180,11 @@ namespace AqualinkAutomate::Alerting
 			const char* const default_port = use_tls ? "443" : "80";
 			port = parsed->has_port() ? std::string{ parsed->port() } : std::string{ default_port };
 
-			std::string t{ parsed->path() };
+			// The request target goes on the wire as written, so keep the percent-escapes:
+			// path() and query() decode them, which corrupts the request line.
+			std::string t{ parsed->encoded_path() };
 			if (t.empty()) { t = "/"; }
-			if (parsed->has_query()) { t += "?"; t += parsed->query(); }
+			if (parsed->has_query()) { t += "?"; t += parsed->encoded_query(); }
 			target = std::move(t);
 			return true;
 		}

@@ -262,6 +262,20 @@ BOOST_AUTO_TEST_CASE(Post_Http_DeliversJsonPostWithHostAndContentType)
 	BOOST_CHECK_EQUAL(server.Connections(), 1u);
 }
 
+// Decoding the escapes would put a raw space in the request line and turn an escaped '&'
+// into a parameter separator.
+BOOST_AUTO_TEST_CASE(Post_Http_PercentEscapesAreSentAsWritten)
+{
+	asio::io_context io;
+	LoopbackHttpServer server(io);
+
+	WebhookSink sink(io, [&server] { return server.Url("/pool%20alerts?title=Salt%20%26%20pH"); });
+	sink.Post(MakeTransition(true));
+
+	BOOST_REQUIRE(PumpUntil(io, [&server] { return !server.Received().empty(); }));
+	BOOST_CHECK_EQUAL(std::string{ server.Received().front().target() }, "/pool%20alerts?title=Salt%20%26%20pH");
+}
+
 BOOST_AUTO_TEST_CASE(Post_Http_EmptyPath_DefaultsToRoot)
 {
 	asio::io_context io;

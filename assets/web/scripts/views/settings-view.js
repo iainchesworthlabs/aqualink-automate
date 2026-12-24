@@ -114,7 +114,10 @@ function settingsView() {
             // Per-user server preferences require a session (prefs.self). A guest
             // has none, so keep the localStorage first-paint values (D7) and skip
             // the server round-trip entirely.
-            if (auth && !auth.authenticated) { return; }
+            // With the identity system off nobody is signed in, but the preferences are
+            // available, and without them Save would overwrite the stored values with
+            // this form's defaults.
+            if (auth && auth.isGuest) { return; }
             try {
                 const resp = await fetch('/api/preferences');
                 if (!resp.ok) { return; }

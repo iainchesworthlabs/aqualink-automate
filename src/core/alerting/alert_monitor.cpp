@@ -91,16 +91,6 @@ namespace AqualinkAutomate::Alerting
 			}
 			return joined;
 		}
-
-		std::uint64_t TotalMessageCount(const Kernel::StatisticsHub& stats)
-		{
-			std::uint64_t total = 0;
-			for (const auto& entry : stats.MessageCounts)
-			{
-				total += entry.second.Count();
-			}
-			return total;
-		}
 	}
 	// unnamed namespace
 
@@ -174,7 +164,7 @@ namespace AqualinkAutomate::Alerting
 
 		// Establish the comms baseline so a freshly-started monitor does not raise
 		// serial_comms_loss until a full timeout has actually elapsed with no data.
-		m_LastMessageCount = m_StatisticsHub ? TotalMessageCount(*m_StatisticsHub) : 0;
+		m_LastMessageCount = m_StatisticsHub ? m_StatisticsHub->TotalMessageCount() : 0;
 		m_LastMessageChangeTs = m_Clock();
 		m_HaveCommsBaseline = true;
 
@@ -393,7 +383,7 @@ namespace AqualinkAutomate::Alerting
 			return;
 		}
 
-		const std::uint64_t count = TotalMessageCount(*m_StatisticsHub);
+		const std::uint64_t count = m_StatisticsHub->TotalMessageCount();
 		const std::int64_t now = m_Clock();
 
 		// Read the timeout LIVE from preferences (seeded from the CLI at boot).
