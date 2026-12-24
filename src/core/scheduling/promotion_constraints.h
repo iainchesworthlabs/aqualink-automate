@@ -45,7 +45,7 @@ namespace AqualinkAutomate::Scheduling
 	ControllerDaySelection ClassifyDaySelection(std::uint8_t days_of_week);
 
 	// The controller stores only weekly times, with no conditions.
-	bool HasControllerRepresentableTiming(const Schedule& schedule);
+	bool FitsControllerProgram(const Schedule& schedule);
 
 	// Reasons a candidate cannot be represented on the controller. Stable codes;
 	// the UI maps each to a localised explanation.

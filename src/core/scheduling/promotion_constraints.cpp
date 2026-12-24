@@ -87,7 +87,7 @@ namespace AqualinkAutomate::Scheduling
 		return type == ActionType::ButtonOn || type == ActionType::ButtonOff;
 	}
 
-	bool HasControllerRepresentableTiming(const Schedule& schedule)
+	bool FitsControllerProgram(const Schedule& schedule)
 	{
 		return TriggerType::Weekly == schedule.trigger && schedule.conditions.empty();
 	}
@@ -104,7 +104,7 @@ namespace AqualinkAutomate::Scheduling
 			error = "the OFF schedule must be a button_off action";
 			return std::nullopt;
 		}
-		if (!HasControllerRepresentableTiming(on_schedule) || !HasControllerRepresentableTiming(off_schedule))
+		if (!FitsControllerProgram(on_schedule) || !FitsControllerProgram(off_schedule))
 		{
 			error = "only weekly schedules without conditions can be stored on the controller";
 			return std::nullopt;

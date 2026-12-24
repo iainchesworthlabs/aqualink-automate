@@ -82,7 +82,7 @@ namespace AqualinkAutomate::HTTP
 		}
 
 		// The controller only has weekly programs, with no conditions.
-		if (!Scheduling::HasControllerRepresentableTiming(*primary))
+		if (!Scheduling::FitsControllerProgram(*primary))
 		{
 			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN,
 				"only weekly schedules without conditions can be promoted to the controller");
@@ -98,7 +98,7 @@ namespace AqualinkAutomate::HTTP
 		for (const auto& candidate : all)
 		{
 			if (candidate.uuid == primary->uuid) { continue; }
-			if (Scheduling::HasControllerRepresentableTiming(candidate)
+			if (Scheduling::FitsControllerProgram(candidate)
 				&& candidate.action.type == want
 				&& candidate.action.target == primary->action.target
 				&& candidate.days_of_week == primary->days_of_week)
