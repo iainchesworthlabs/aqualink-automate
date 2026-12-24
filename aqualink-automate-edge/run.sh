@@ -31,6 +31,8 @@ args=("--address" "0.0.0.0" "--http-port" "8099" "--disable-https")
 # HA does not replace, so always persist them under /data.
 args+=("--preferences-file" "${DATA}/preferences.json")
 args+=("--equipment-cache-file" "${DATA}/equipment-cache.json")
+# What the setup screen saves. The options of this add-on win over it.
+args+=("--settings-file" "${DATA}/settings.conf")
 
 # ── Serial captures (always under app_config; not surfaced in the form) ────────
 # On-demand RS-485 captures (started from the web UI's Diagnostics page) default to

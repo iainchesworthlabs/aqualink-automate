@@ -27,6 +27,10 @@ namespace AqualinkAutomate::Serial
 		void open(const std::string& device, boost::system::error_code& ec);
 		void async_open(const std::string& device, Interfaces::ISerialPortImpl::OpenHandler handler);
 		bool is_open() const;
+
+		// The result of the last attempt to open the port.
+		boost::system::error_code LastOpenError() const;
+
 		void cancel();
 		void cancel(boost::system::error_code& ec);
 		void close();
@@ -54,6 +58,7 @@ namespace AqualinkAutomate::Serial
 		std::unique_ptr<Interfaces::ISerialPortImpl> m_SerialPortImpl;
 
 		std::shared_ptr<Kernel::StatisticsHub> m_StatisticsHub;
+		boost::system::error_code m_LastOpenError{};
 	};
 
 }

@@ -3,9 +3,12 @@
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -109,6 +112,7 @@
 #include "http/webroute_metrics.h"
 #include "http/webroute_session.h"
 #include "http/webroute_sessions.h"
+#include "http/webroute_setup.h"
 #include "http/webroute_user.h"
 #include "http/webroute_user_password.h"
 #include "http/webroute_users.h"
@@ -184,6 +188,61 @@ using namespace AqualinkAutomate::Profiling;
 // pulls in the HTTP/MQTT/Jandy/Pentair stack; the OS service host reaches it via the
 // AppEntry callback passed to Application::RunHosted (see main, below).
 //
+// Every option of the application, with its value from the command line, the saved settings
+// and the configuration file. `candidate` replaces the saved settings, to check settings
+// before they are saved.
+static Options::Result ParseOptions(int argc, char* argv[], std::optional<Options::SettingsEntries> candidate = std::nullopt)
+{
+	using Options::Add;
+
+	return Options::Initialise()
+		| Add(Options::Alerting::OptionsProcessor{})
+		| Add(Options::App::OptionsProcessor{})
+		| Add(Options::Auth::OptionsProcessor{})
+		| Add(Options::Backup::OptionsProcessor{})
+		| Add(Options::Developer::OptionsProcessor{})
+		| Add(Options::Equipment::OptionsProcessor{})
+		| Add(Options::History::OptionsProcessor{})
+		| Add(Options::LogSinks::OptionsProcessor{})
+		| Add(Options::Matter::OptionsProcessor{})
+		| Add(Options::Mqtt::OptionsProcessor{})
+		| Add(Options::Preferences::OptionsProcessor{})
+		| Add(Options::Scheduling::OptionsProcessor{})
+		| Add(Options::Serial::OptionsProcessor{})
+		| Add(Options::Web::OptionsProcessor{})
+		| Add(Jandy::Options::OptionsProcessor{})
+		| Add(Pentair::Options::OptionsProcessor{})
+		| Options::Parse(argc, argv)
+		| Options::ParseSavedSettingsAndConfigFile(std::move(candidate));
+}
+
+// What the setup screen would find after a start with these saved settings. Runs only the
+// option areas that it shows, because others act on the running application.
+static std::expected<AqualinkAutomate::Setup::SetupSettings, std::string> EvaluateSetup(int argc, char* argv[], const Options::SettingsEntries& entries)
+{
+	const auto settings = ParseOptions(argc, argv, entries)
+		| Options::Validate()
+		| Options::Process(
+			Options::History::OptionsProcessor{},
+			Options::Mqtt::OptionsProcessor{},
+			Options::Scheduling::OptionsProcessor{},
+			Options::Serial::OptionsProcessor{},
+			Jandy::Options::OptionsProcessor{})
+		| Options::Finalise();
+
+	if (!settings)
+	{
+		return std::unexpected(std::format("the application would not start with these settings ({}); the log has the reason", magic_enum::enum_name(settings.error())));
+	}
+
+	auto result = AqualinkAutomate::Setup::SetupSettingsFrom(*settings);
+	if (const auto jandy_settings = settings->Get<Jandy::Options::JandySettings>(); jandy_settings)
+	{
+		result.EmulationEnabled = !jandy_settings.value().get().disable_emulation;
+	}
+	return result;
+}
+
 static int RunApplication(int argc, char* argv[], const Application::AppHostHooks& hooks)
 {
 	int return_value = EXIT_FAILURE;
@@ -252,25 +311,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 			LogDebug(Channel::Options, "Parsing application options provided via command line");
 
-			auto processed_options = Options::Initialise()
-				| Add(Options::Alerting::OptionsProcessor{})
-				| Add(Options::App::OptionsProcessor{})
-				| Add(Options::Auth::OptionsProcessor{})
-				| Add(Options::Backup::OptionsProcessor{})
-				| Add(Options::Developer::OptionsProcessor{})
-				| Add(Options::Equipment::OptionsProcessor{})
-				| Add(Options::History::OptionsProcessor{})
-				| Add(Options::LogSinks::OptionsProcessor{})
-				| Add(Options::Matter::OptionsProcessor{})
-				| Add(Options::Mqtt::OptionsProcessor{})
-				| Add(Options::Preferences::OptionsProcessor{})
-				| Add(Options::Scheduling::OptionsProcessor{})
-				| Add(Options::Serial::OptionsProcessor{})
-				| Add(Options::Web::OptionsProcessor{})
-				| Add(Jandy::Options::OptionsProcessor{})
-				| Add(Pentair::Options::OptionsProcessor{})
-				| Parse(argc, argv)
-				| ParseSavedSettingsAndConfigFile()
+			auto processed_options = ParseOptions(argc, argv)
 				// CheckHelpAndVersion MUST run before Validate: --help/--version
 				// short-circuit (they throw OptionsHelpOrVersion, caught in main as
 				// EXIT_SUCCESS) and must not be blocked by a conflict/dependency
@@ -572,12 +613,6 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 					serial_port = std::make_shared<AqualinkAutomate::Serial::SerialPort>(std::move(serial_port_impl), hub_locator);
 
-					if (!AqualinkAutomate::Serial::Initialise(settings, serial_port))
-					{
-						LogFatal(Channel::Serial, std::format("Failed to initialise serial port '{}'; cannot continue", serial_settings.serial_port));
-						return EXIT_FAILURE;
-					}
-
 					serial_reconnector = std::make_shared<AqualinkAutomate::Serial::SerialReconnector>(executor, serial_port, serial_settings.serial_port);
 				}
 				else if (serial_settings.UsingRemoteSerialPort())
@@ -595,12 +630,6 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 					serial_port = std::make_shared<AqualinkAutomate::Serial::SerialPort>(std::move(serial_port_impl), hub_locator);
 
-					if (!AqualinkAutomate::Serial::Initialise(settings, serial_port))
-					{
-						LogFatal(Channel::Serial, std::format("Failed to initialise remote serial port '{}'; cannot continue", serial_settings.remote_serial_port));
-						return EXIT_FAILURE;
-					}
-
 					serial_reconnector = std::make_shared<AqualinkAutomate::Serial::SerialReconnector>(executor, serial_port, serial_settings.remote_serial_port);
 				}
 				else
@@ -611,6 +640,20 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 				if (serial_reconnector)
 				{
+					if (!AqualinkAutomate::Serial::Initialise(io_context, settings, serial_port))
+					{
+						// The setup screen of the web UI is where a person corrects this, so it must
+						// be there. Without a web server, nothing useful is left to run.
+						const auto web_settings_result = settings.Get<Options::Web::WebSettings>();
+						if (!web_settings_result || (!web_settings_result.value().get().http_server_is_enabled && !web_settings_result.value().get().https_server_is_enabled))
+						{
+							LogFatal(Channel::Serial, "Failed to initialise the serial port; cannot continue");
+							return EXIT_FAILURE;
+						}
+
+						LogError(Channel::Serial, "There is no connection to the controller. The application tries again, and the web UI shows the setup");
+					}
+
 					serial_reconnector->Start();
 				}
 			}
@@ -689,7 +732,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		std::shared_ptr<Jandy::Startup::JandyStartupService> jandy_startup_service;
 		if (auto jandy_result = settings.Get<Jandy::Options::JandySettings>(); jandy_result && jandy_result.value().get().auto_startup)
 		{
-			jandy_startup_service = std::make_shared<Jandy::Startup::JandyStartupService>(io_context, hub_locator, std::chrono::seconds{ jandy_result.value().get().chlorinator_setpoint_refresh_interval });
+			jandy_startup_service = std::make_shared<Jandy::Startup::JandyStartupService>(io_context, hub_locator, std::chrono::seconds{ jandy_result.value().get().chlorinator_setpoint_refresh_interval },
+				[serial_port]() { return serial_port->is_open(); });
 			jandy_startup_service->Start();
 		}
 
@@ -1062,6 +1106,30 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			};
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Backup>(backup_context));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_BackupRestore>(backup_context));
+
+			if (const auto saved_settings_result = settings.Get<Options::SavedSettings>(); saved_settings_result)
+			{
+				auto setup_context = std::make_shared<HTTP::SetupRouteContext>();
+				setup_context->AuthEnabled = security_config.AuthModeEnabled;
+				setup_context->Saved = saved_settings_result.value().get();
+				setup_context->Connection = [serial_port, statistics_hub]()
+					{
+						HTTP::SetupRouteContext::ConnectionState state{ .Open = serial_port->is_open(), .MessagesReceived = statistics_hub->Serial.MessagesReceived };
+						if (!state.Open)
+						{
+							state.Error = serial_port->LastOpenError() ? serial_port->LastOpenError().message() : std::string{ "the connection was lost" };
+						}
+						return state;
+					};
+				setup_context->Evaluate = [argc, argv](const Options::SettingsEntries& entries) { return EvaluateSetup(argc, argv, entries); };
+				setup_context->Audit = auth_audit;
+				setup_context->Offload = std::make_shared<AqualinkAutomate::Utility::OffloadPool>(1);
+				setup_context->Executor = io_context.get_executor();
+
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Setup>(setup_context));
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SetupSerialPorts>());
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SetupTest>(setup_context));
+			}
 
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Diagnostics_Devices>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Diagnostics_Mqtt>(hub_locator));

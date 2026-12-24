@@ -1,0 +1,1 @@
+**The application starts without a connection to the controller.** Before, it exited if the serial port could not be opened. Now the web server runs and the application tries the port again. It still exits if the web server is disabled.

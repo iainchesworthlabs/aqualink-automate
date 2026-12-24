@@ -128,7 +128,7 @@ If an open serial connection fails, for example because the USB adapter is unplu
 - A network adapter that loses power cannot close its connection. TCP keep-alive probes detect this in about a minute.
 - Messages that were waiting to be sent are discarded, because the panel only expects a reply directly after its own message.
 - A USB adapter must come back with the same device name. On Linux, use the stable name under `/dev/serial/by-id/`.
-- This applies after a successful start. If the port cannot be opened when the software starts, the software exits.
+- The same applies if the port cannot be opened when the software starts. The web UI is then available, so that you can correct the connection. If the web server is disabled, the software exits.
 
 ## Serial connection guide — the wires
 

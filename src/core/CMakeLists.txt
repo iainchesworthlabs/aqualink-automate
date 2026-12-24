@@ -127,6 +127,7 @@ target_sources(
 	http/webroute_schedules.cpp
 	http/webroute_session.cpp
 	http/webroute_sessions.cpp
+	http/webroute_setup.cpp
 	http/webroute_user.cpp
 	http/webroute_user_password.cpp
 	http/webroute_users.cpp
@@ -293,6 +294,8 @@ target_sources(
 	protocol/protocol_handler_read_handler_messages.cpp
 	protocol/protocol_handler_types.cpp
 	protocol/protocol_thread.cpp
+	setup/listen_test.cpp
+	setup/setup_settings.cpp
 	scheduling/controller_schedule.cpp
 	scheduling/promotion_constraints.cpp
 	scheduling/schedule.cpp
@@ -339,6 +342,7 @@ target_sources(
 	PRIVATE
 	platform/windows/application_defaults.cpp
 	platform/windows/secure_runtime_paths.cpp
+	platform/windows/serial_port_list.cpp
 	platform/windows/firewall_manager.cpp
 	platform/windows/get_terminal_column_width.cpp
 	platform/windows/uac_elevation.cpp
@@ -397,6 +401,7 @@ target_sources(
 	platform/posix/service_host.cpp
 	platform/posix/physical_serial_port_readiness.cpp
 	platform/linux/physical_serial_port_timeout.cpp
+	platform/linux/serial_port_list.cpp
 	platform/linux/tcp_keep_alive.cpp
 	platform/linux/native_log_sink.cpp
 	platform/linux/journald_log_sink.cpp
@@ -420,6 +425,7 @@ target_sources(
 	platform/posix/service_host.cpp
 	platform/posix/physical_serial_port_readiness.cpp
 	platform/macos/physical_serial_port_timeout.cpp
+	platform/macos/serial_port_list.cpp
 	platform/macos/tcp_keep_alive.cpp
 	platform/macos/native_log_sink.cpp
 	platform/macos/journald_log_sink.cpp

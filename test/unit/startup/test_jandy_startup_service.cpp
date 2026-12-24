@@ -65,6 +65,25 @@ BOOST_AUTO_TEST_CASE(Start_NoController_ArmsTheTickTimer)
 	BOOST_CHECK(!io_context.stopped());
 }
 
+BOOST_AUTO_TEST_CASE(Start_WithoutAConnection_WaitsBeforeItClassifies)
+{
+	Test::MockReplayHarness harness;
+	harness.DataHub()->EquipmentVersions.Set("Revision", "REV T.0.1");
+
+	bool connected{ false };
+	const auto has_device = [&harness]() { return nullptr != harness.EquipmentHub()->FindDevice([](const Interfaces::IDevice&) { return true; }); };
+
+	boost::asio::io_context io_context;
+	JandyStartupService service(io_context, harness.HubLocatorRef(), std::chrono::seconds{ 300 }, [&connected]() { return connected; });
+
+	service.Start();
+	BOOST_CHECK(!has_device());
+
+	connected = true;
+	io_context.run();   // The next tick classifies, and then there is no more work.
+	BOOST_CHECK(has_device());
+}
+
 BOOST_AUTO_TEST_CASE(Stop_CancelsThePendingTick_NoHandlersRun)
 {
 	// Stop() sets the stopped flag and cancels the armed timer, so the outstanding async_wait

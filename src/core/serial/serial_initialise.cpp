@@ -4,8 +4,8 @@
 
 #include "logging/logging.h"
 #include "options/options_serial_options.h"
+#include "serial/controller_line_settings.h"
 #include "serial/serial_initialise.h"
-#include "serial/serial_port_enums.h"
 
 using namespace AqualinkAutomate;
 using namespace AqualinkAutomate::Logging;
@@ -16,23 +16,13 @@ namespace AqualinkAutomate::Serial
 
 	void ConfigureLine(Serial::SerialPort& serial_port, boost::system::error_code& ec)
 	{
-		serial_port.set_baud_rate(9600, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set baud rate: {}", ec.message())); return; }
-
-		serial_port.set_parity(Serial::Parity::None, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set parity: {}", ec.message())); return; }
-
-		serial_port.set_character_size(8, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set character size: {}", ec.message())); return; }
-
-		serial_port.set_stop_bits(Serial::StopBits::One, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set stop bits: {}", ec.message())); return; }
-
-		serial_port.set_flow_control(Serial::FlowControl::None, ec);
-		if (ec) { LogWarning(Channel::Serial, std::format("Failed to set flow control: {}", ec.message())); }
+		if (ApplyControllerLineSettings(serial_port, ec); ec)
+		{
+			LogWarning(Channel::Serial, std::format("Failed to set up the serial line: {}", ec.message()));
+		}
 	}
 
-	bool Initialise(Options::Settings& settings, const std::shared_ptr<Serial::SerialPort>& serial_port)
+	bool Initialise(boost::asio::io_context& io_context, Options::Settings& settings, const std::shared_ptr<Serial::SerialPort>& serial_port)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Serial::Initialise", std::source_location::current());
 
@@ -59,29 +49,27 @@ namespace AqualinkAutomate::Serial
 
 		boost::system::error_code ec;
 
-		if (serial_settings.UsingPhysicalSerialPort())
 		{
-			auto open_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Serial::Initialise -> open_physical_port", std::source_location::current());
+			auto open_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Serial::Initialise -> open_port", std::source_location::current());
 
-			LogDebug(Channel::Serial, std::format("Attempting to open serial device: {}", serial_settings.serial_port));
-			serial_port->open(serial_settings.serial_port, ec);
+			const auto& device = serial_settings.UsingRemoteSerialPort() ? serial_settings.remote_serial_port : serial_settings.serial_port;
+			LogDebug(Channel::Serial, std::format("Attempting to open serial port: {}", device));
 
-			if (ec)
+			bool finished = false;
+			serial_port->async_open(device, [&ec, &finished](const boost::system::error_code& open_ec)
+				{
+					ec = open_ec;
+					finished = true;
+				});
+			while (!finished && (0 < io_context.run_one()))
 			{
-				LogFatal(Channel::Serial, std::format("Failed to open physical serial port '{}': {}", serial_settings.serial_port, ec.message()));
-				return false;
 			}
-		}
-		else if (serial_settings.UsingRemoteSerialPort())
-		{
-			auto open_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Serial::Initialise -> open_remote_port", std::source_location::current());
-
-			LogDebug(Channel::Serial, std::format("Attempting to open remote serial device: {}", serial_settings.remote_serial_port));
-			serial_port->open(serial_settings.remote_serial_port, ec);
+			// run_one() stops the context when it has no more work.
+			io_context.restart();
 
 			if (ec)
 			{
-				LogFatal(Channel::Serial, std::format("Failed to open remote serial port '{}': {}", serial_settings.remote_serial_port, ec.message()));
+				LogError(Channel::Serial, std::format("Failed to open serial port '{}': {}", device, ec.message()));
 				return false;
 			}
 		}
