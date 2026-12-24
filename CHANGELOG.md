@@ -13,6 +13,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 ### Fixed
 
 - **A kiosk signed in with the PIN stays signed in.** The session could not be refreshed, so the kiosk dropped back to the Guest scope when its first access token expired (15 minutes by default, `--jwt-access-ttl`). Changing or disabling the PIN still ends kiosk sessions immediately. See [docs/SECURITY.md](docs/SECURITY.md).
+- **A network error or a busy server no longer signs the user out of the web UI.** When the access token expired and the refresh failed for either reason, the UI discarded the session and the "Remember me on this device" choice. It now does so only when the server refuses the refresh token, and otherwise keeps the session and tries again. "Remember me" also works after the browser restarts; before, the sign-in card appeared even though the stored session was still valid.
 
 ## [0.17.0-beta.2] - 2026-10-13
 
