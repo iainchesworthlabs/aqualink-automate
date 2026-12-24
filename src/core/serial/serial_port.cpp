@@ -42,11 +42,6 @@ namespace AqualinkAutomate::Serial
 		return m_LastOpenError;
 	}
 
-	void SerialPort::async_open(const std::string& device, Interfaces::ISerialPortImpl::OpenHandler handler)
-	{
-		m_SerialPortImpl->async_open(device, std::move(handler));
-	}
-
 	bool SerialPort::is_open() const
 	{
 		return m_SerialPortImpl->is_open();

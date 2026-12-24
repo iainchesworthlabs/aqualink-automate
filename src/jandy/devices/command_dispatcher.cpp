@@ -421,7 +421,7 @@ namespace AqualinkAutomate::Devices
 	CommandDispatcher::CommandResult CommandDispatcher::ReadControllerPrograms()
 	{
 		return DispatchToCapable<Capabilities::ControllerScheduleWriter>(
-			"read controller programs",
+			Kernel::CommandTracker::Request{ .description = "read controller programs", .sent_is_confirmation = true },
 			[](Capabilities::ControllerScheduleWriter& reader) { return reader.ReadControllerPrograms(); },
 			CommandResult::NoSerialAdapter);
 	}
