@@ -2211,9 +2211,9 @@ main input[type="range"] { accent-color: var(--accent); }
 .sched-form-row-time { display: grid; grid-template-columns: 140px 1fr; gap: 16px; }
 .sched-form-row-half { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 .sched-condition { display: grid; grid-template-columns: 2fr 1.2fr 1fr 34px auto; gap: 8px; align-items: center; margin-bottom: 8px; }
-.sched-condition .sched-input { min-width: 0; }
+.sched-condition .sched-input { min-width: 0; margin-bottom: 0; }
 .sched-action { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
-.sched-action .sched-input { flex: 1 1 0; min-width: 0; }
+.sched-action .sched-input { flex: 1 1 0; min-width: 0; margin-bottom: 0; }
 .sched-action-buttons { display: flex; gap: 8px; flex: none; }
 .sched-unit { font-size: 13px; color: var(--text-dim); }
 .sched-add-condition {
