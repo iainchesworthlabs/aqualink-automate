@@ -3,6 +3,7 @@
 #include "kernel/hub_events/data_hub_config_event_button_state_change.h"
 #include "kernel/hub_events/data_hub_config_event_chemistry.h"
 #include "kernel/hub_events/data_hub_config_event_circulation.h"
+#include "kernel/hub_events/data_hub_config_event_heater_report.h"
 #include "kernel/hub_events/data_hub_config_event_pump_readings.h"
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/hub_events/equipment_hub_system_event_status_change.h"
@@ -107,6 +108,35 @@ namespace AqualinkAutomate::Kernel
 			const std::string label = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::LabelTrait{}).value_or(std::string{});
 			ConfigUpdateSignal(std::make_shared<DataHub_ConfigEvent_PumpReadings>(device->Id(), label, readings));
 		}
+	}
+
+	void DataHub::UpdateHeaterReport(const std::shared_ptr<Kernel::AuxillaryDevice>& device, uint8_t unit_address, const std::optional<HeaterReport>& report) const
+	{
+		if (nullptr == device)
+		{
+			return;
+		}
+
+		auto reports = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::HeaterReportsTrait{}).value_or(HeaterReports{});
+
+		if (const auto it = reports.find(unit_address); reports.end() == it)
+		{
+			if (!report.has_value())
+			{
+				// This entry never carried a report from the unit, so there is nothing to clear.
+				return;
+			}
+		}
+		else if (it->second == report)
+		{
+			return;
+		}
+
+		reports[unit_address] = report;
+		device->AuxillaryTraits.Set(AuxillaryTraitsTypes::HeaterReportsTrait{}, reports);
+
+		const std::string label = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::LabelTrait{}).value_or(std::string{});
+		ConfigUpdateSignal(std::make_shared<DataHub_ConfigEvent_HeaterReport>(device->Id(), label, reports));
 	}
 
 	void DataHub::SetCirculationMode(CirculationModes mode)

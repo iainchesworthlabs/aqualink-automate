@@ -51,7 +51,7 @@ info:
 
     WebSocket frames are JSON objects `{ "type": <string>, "payload": <object> }`.
     Message types on `/ws/equipment` include `ChemistryUpdate`, `TemperatureUpdate`,
-    `CirculationUpdate`, `PumpUpdate`, `ButtonStateChange`, `SystemStatusChange`,
+    `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `ButtonStateChange`, `SystemStatusChange`,
     `SystemStateUpdate`, and `AlertTransition`. The `ChemistryUpdate` payload carries
     `ph`, `orp` and `salt_level`, plus a `chlorinator` object (the same shape as
     `chemistry.chlorinator` in `GET /api/equipment`) whenever the chlorinator's setpoints,
@@ -70,6 +70,10 @@ info:
     "readings_last_updated": <unix-seconds|null> }`. It is sent when a variable-speed
     pump's speed, power or flow changes, and once with null readings when the pump
     stops reporting.
+    The `HeaterUpdate` payload is `{ "device_id": <string>, "label": <string>,
+    "heater_running": <bool|null>, "heater_faults": <string[]|null> }`, with the same
+    values as the HeaterReport schema. It is sent when a heater's own report changes, and
+    once with nulls when the heater goes silent.
     The `AlertTransition` payload (fault-detection alerts) is
     `{ "condition": <string>, "state": "raised"|"cleared", "ts": <unix-seconds>,
     "detail": <string>, "params": <object, optional> }`, where `condition` is one
@@ -2279,6 +2283,7 @@ paths:
                 allOf:
                   - $ref: '#/components/schemas/Button'
                   - $ref: '#/components/schemas/PumpReadings'
+                  - $ref: '#/components/schemas/HeaterReport'
               example:
                 id: "550e8400-e29b-41d4-a716-446655440000"
                 label: "Pool Light"
@@ -4113,6 +4118,46 @@ components:
           description: When the pump last reported, in unix seconds (variable-speed pumps only)
           example: 1782600000
 
+    HeaterReport:
+      type: object
+      description: What a heater reports about itself on the RS-485 bus
+      properties:
+        heater_running:
+          type: boolean
+          nullable: true
+          description: >-
+            True while the heater reports that it is running, as distinct from the panel's view
+            in state/status. Present only once a heater has reported; null while it is silent.
+          example: true
+        heater_faults:
+          type: array
+          nullable: true
+          description: >-
+            Every fault the heater reports; empty when it reports none. Present only once a
+            heater has reported; null while it is silent.
+          items:
+            type: string
+            enum:
+              - "PressureSwitch"
+              - "HighLimit"
+              - "ExternalSwitch1"
+              - "ExternalSwitch2"
+              - "AirFlowSwitch"
+              - "GasSwitch"
+              - "FieldInterlock"
+              - "TemperatureSensor"
+              - "WaterSensorShorted"
+              - "WaterSensorOpen"
+              - "WaterTooHot"
+              - "AirSensorShorted"
+              - "CoilSensorShorted"
+              - "CoilSensorOpen"
+              - "LowRefrigerantPressure"
+              - "HighRefrigerantPressure"
+              - "Offline"
+              - "Unknown"
+          example: ["HighLimit"]
+
     Button:
       type: object
       required:
@@ -4170,6 +4215,7 @@ components:
       allOf:
         - $ref: '#/components/schemas/Button'
         - $ref: '#/components/schemas/PumpReadings'
+        - $ref: '#/components/schemas/HeaterReport'
         - type: object
           properties:
             device_type:
@@ -4295,7 +4341,9 @@ components:
         heaters:
           type: array
           items:
-            $ref: '#/components/schemas/Device'
+            allOf:
+              - $ref: '#/components/schemas/Device'
+              - $ref: '#/components/schemas/HeaterReport'
           description: Heater devices
         pumps:
           type: array

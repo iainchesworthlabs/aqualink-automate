@@ -37,3 +37,26 @@ test('variable-speed pump readings follow PumpUpdate events', async ({ page }) =
   await send({ rpm: null, power_watts: null, flow_gpm: null, readings_last_updated: null });
   await expect(readings.locator('.kv-v')).toHaveText(['--', '--', '--']);
 });
+
+test('heater faults follow HeaterUpdate events', async ({ page }) => {
+  const heaterId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b92';
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
+    { id: heaterId, label: 'Pool Heat', display_label: 'Pool Heat', device_type: 'Heater', status: 'Enabled', controllable: true,
+      heater_running: true, heater_faults: [] },
+    { id: '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b93', label: 'Solar Heat', display_label: 'Solar Heat', device_type: 'Heater', status: 'Off', controllable: true },
+  ] } }));
+
+  await page.goto('/#detailed');
+  const values = page.getByTestId('heater-report').locator('.kv-v');
+  await expect(values).toHaveText(['On', 'None']);
+
+  const send = (payload: object) => page.evaluate((p) => {
+    (window as any).Alpine.store('pool').handleEvent({ type: 'HeaterUpdate', payload: p });
+  }, { device_id: heaterId, label: 'Pool Heat', ...payload });
+
+  await send({ heater_running: false, heater_faults: ['HighLimit', 'WaterTooHot'] });
+  await expect(values).toHaveText(['Off', 'High limit, Water too hot']);
+
+  await send({ heater_running: null, heater_faults: null });
+  await expect(values).toHaveText(['--', '--']);
+});

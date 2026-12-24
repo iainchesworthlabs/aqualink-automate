@@ -11,6 +11,7 @@
 #include "http/server/server_fields.h"
 #include "http/server/responses/response_405.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/heater_report.h"
 #include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "interfaces/icommanddispatcher.h"
@@ -114,6 +115,7 @@ namespace AqualinkAutomate::HTTP
 				}
 
 				Kernel::WritePumpReadings(button, *device);
+				Kernel::WriteHeaterReports(button, *device);
 
 				return MakeJsonResponse(req, HTTP::Status::ok, button.dump());
 			}

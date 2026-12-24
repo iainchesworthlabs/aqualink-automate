@@ -9,6 +9,7 @@
 #include "kernel/auxillary_devices/auxillary_status.h"
 #include "kernel/auxillary_devices/chlorinator_boost_mode.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
+#include "kernel/auxillary_devices/heater_report.h"
 #include "kernel/auxillary_devices/heater_status.h"
 #include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_devices/pump_speed.h"
@@ -167,6 +168,13 @@ namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
 	{
 	public:
 		TraitKey Name() const final { return std::string{"HeaterStatusTrait"}; }
+	};
+
+	// What the heater units behind this entry report about themselves. Absent until one does.
+	class HeaterReportsTrait : public MutableTraitType<HeaterReports>
+	{
+	public:
+		TraitKey Name() const final { return std::string{"HeaterReportsTrait"}; }
 	};
 
 	class TargetTemperatureTrait : public MutableTraitType<Temperature>

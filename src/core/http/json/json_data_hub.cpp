@@ -4,6 +4,7 @@
 #include <magic_enum/magic_enum.hpp>
 
 #include "http/json/json_data_hub.h"
+#include "kernel/auxillary_devices/heater_report.h"
 #include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
@@ -76,6 +77,7 @@ namespace AqualinkAutomate::Kernel
 		}
 
 		WritePumpReadings(json_payload, device);
+		WriteHeaterReports(json_payload, device);
 
 		// The protocol-native short id ("Aux5") - exposed so the UI can show
 		// "friendly name (aux id)" and resolve a device by its hardware label.

@@ -811,6 +811,7 @@ namespace AqualinkAutomate::Mqtt
 		for (const auto& dev : data_hub->Heaters())
 		{
 			add_sensor(TopicScheme::DeviceCategory::Heater, dev);
+			AddHeaterReportComponents(cmps, dev);
 
 			auto label = DeviceLabel(dev);
 			if (!label.has_value())
@@ -900,6 +901,40 @@ namespace AqualinkAutomate::Mqtt
 				{"temp_step", units.step}
 			};
 		}
+	}
+
+	void HomeAssistantDiscovery::AddHeaterReportComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const
+	{
+		const auto label = DeviceLabel(dev);
+		if (!label.has_value() || !dev->AuxillaryTraits.Has(Kernel::AuxillaryTraitsTypes::HeaterReportsTrait{}))
+		{
+			return;
+		}
+
+		const auto slug = Slugify(label.value());
+
+		// Both fields are null while the unit is silent. "None" is the payload Home Assistant
+		// reads as unknown, for a sensor and a binary_sensor alike.
+		const auto running_key = std::format("heater_{}_running", slug);
+		cmps[running_key] = {
+			{"p", "binary_sensor"},
+			{"name", std::format("{} Running", label.value())},
+			{"unique_id", UniqueId(running_key)},
+			{"state_topic", DeviceStateTopic(slug)},
+			{"value_template", "{{ 'None' if value_json.heater_running is none else ('ON' if value_json.heater_running else 'OFF') }}"},
+			{"payload_on", "ON"},
+			{"payload_off", "OFF"},
+			{"device_class", "running"}
+		};
+
+		const auto faults_key = std::format("heater_{}_faults", slug);
+		cmps[faults_key] = {
+			{"p", "sensor"},
+			{"name", std::format("{} Faults", label.value())},
+			{"unique_id", UniqueId(faults_key)},
+			{"state_topic", DeviceStateTopic(slug)},
+			{"value_template", "{{ 'None' if value_json.heater_faults is none else (value_json.heater_faults | join(', ') or 'OK') }}"}
+		};
 	}
 
 	void HomeAssistantDiscovery::AddPumpReadingComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const

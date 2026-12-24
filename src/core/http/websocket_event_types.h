@@ -10,6 +10,7 @@ namespace AqualinkAutomate::HTTP
 		TemperatureUpdate,
 		CirculationUpdate,
 		PumpUpdate,
+		HeaterUpdate,
 
 		SystemStatusChange,
 		SystemStateUpdate,

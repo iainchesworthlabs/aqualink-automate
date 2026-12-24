@@ -2,12 +2,17 @@
 
 #include <chrono>
 #include <cstdint>
+#include <memory>
+#include <optional>
 #include <utility>
 
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_types.h"
 #include "devices/capabilities/comms_reporting.h"
 #include "devices/capabilities/restartable.h"
+#include "kernel/auxillary_devices/heater_report.h"
+#include "kernel/data_hub.h"
+#include "kernel/hub_locator.h"
 #include "messages/heater/heater_message_request.h"
 #include "messages/heater/heater_message_status.h"
 
@@ -21,11 +26,9 @@ namespace AqualinkAutomate::Devices
 	public:
 		using TimestampedMode = std::pair<Messages::HeaterOperatingModes, std::chrono::time_point<std::chrono::system_clock>>;
 		using TimestampedTemp = std::pair<uint8_t, std::chrono::time_point<std::chrono::system_clock>>;
-		using TimestampedState = std::pair<Messages::HeaterStates, std::chrono::time_point<std::chrono::system_clock>>;
-		using TimestampedError = std::pair<Messages::HeaterErrors, std::chrono::time_point<std::chrono::system_clock>>;
 
 	public:
-		explicit HeaterDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id);
+		HeaterDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator);
 		~HeaterDevice() override = default;
 
 	private:
@@ -36,20 +39,31 @@ namespace AqualinkAutomate::Devices
 		TimestampedTemp PoolSetpoint() const;
 		TimestampedTemp SpaSetpoint() const;
 		TimestampedTemp WaterTemperature() const;
-		TimestampedState HeaterState() const;
-		TimestampedError ErrorCode() const;
+
+		// The unit's latest report; empty until it answers and after it goes silent.
+		const std::optional<Kernel::HeaterReport>& Report() const;
 
 	private:
 		TimestampedMode m_OperatingMode;
 		TimestampedTemp m_PoolSetpoint;
 		TimestampedTemp m_SpaSetpoint;
 		TimestampedTemp m_WaterTemperature;
-		TimestampedState m_HeaterState;
-		TimestampedError m_ErrorCode;
+		std::optional<Kernel::HeaterReport> m_Report;
 
 	private:
 		void Slot_Heater_Request(const Messages::HeaterMessage_Request& msg);
 		void Slot_Heater_Status(const Messages::HeaterMessage_Status& msg);
+
+		// Copies m_Report to each panel heater entry this unit serves.
+		void PublishReport();
+		bool Serves(const Kernel::AuxillaryDevice& panel_heater) const;
+
+	private:
+		std::shared_ptr<Kernel::DataHub> m_DataHub;
+
+		// A heater replies to the master, so its reply does not say which heater sent it. It is
+		// ours only when the master's latest heater request was addressed to us.
+		bool m_AwaitingStatus{ false };
 	};
 
 }

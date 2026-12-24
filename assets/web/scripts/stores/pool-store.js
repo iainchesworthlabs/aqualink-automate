@@ -19,6 +19,8 @@
  *   ButtonStateChange  → { button_id, status, label? }
  *   PumpUpdate         → { device_id, label, rpm, power_watts, flow_gpm, readings_last_updated }
  *                          (variable-speed pumps; every reading is null once the pump stops reporting)
+ *   HeaterUpdate       → { device_id, label, heater_running, heater_faults }
+ *                          (heaters that report on the bus; both are null once the heater goes silent)
  */
 
 // How long a terminal command state ('applied'/'rejected'/'blocked'/'timedout')
@@ -562,8 +564,9 @@ document.addEventListener('alpine:init', () => {
                     break;
 
                 case 'PumpUpdate':
+                case 'HeaterUpdate':
                     // Readings only: this never resolves an in-flight command, which waits
-                    // for the pump's ButtonStateChange.
+                    // for the device's ButtonStateChange.
                     if (msg.payload?.device_id != null) {
                         const { device_id, label, ...readings } = msg.payload;
                         const idx = this.buttons.findIndex(b => b.id === device_id);

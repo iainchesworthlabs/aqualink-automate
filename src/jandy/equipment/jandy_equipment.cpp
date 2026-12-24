@@ -234,7 +234,7 @@ namespace AqualinkAutomate::Equipment
 				// All three heater classes map to the same HeaterDevice; the wire
 				// class is preserved in the device id so they remain distinguishable.
 				LogInfo(Channel::Equipment, [&message] { return std::format("Adding new {} device with id: {}", magic_enum::enum_name(message.Destination().Class()), message.Destination().Id()); });
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::HeaterDevice>(std::move(device_id)));
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::HeaterDevice>(std::move(device_id), m_HubLocator));
 				break;
 
 			case Devices::DeviceClasses::SWG_Aquarite:
