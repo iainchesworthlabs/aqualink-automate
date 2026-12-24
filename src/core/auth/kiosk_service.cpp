@@ -150,11 +150,16 @@ namespace AqualinkAutomate::Auth
 		LoginResult result;
 		result.Success = true;
 		result.AccessToken = MintKioskToken();
-		result.RefreshToken = m_Sessions->Create(std::string{ SubjectId }, refresh_expiry, std::move(user_agent), peer_ip, now_unix, result.SessionId);
+		result.RefreshToken = m_Sessions->Create(std::string{ SubjectId }, refresh_expiry, std::move(user_agent), peer_ip, now_unix, result.SessionId, SubjectProvider::KioskPin);
 
 		m_Audit.Record(MakeKioskEvent("auth.kiosk_login", "success", peer_ip, {}, std::format("session {}", result.SessionId)));
 
 		completion(std::move(result));
+	}
+
+	std::optional<std::string> KioskService::MintForRefresh() const
+	{
+		return m_Kiosk->Enabled() ? std::optional{ MintKioskToken() } : std::nullopt;
 	}
 
 	std::string KioskService::MintKioskToken() const

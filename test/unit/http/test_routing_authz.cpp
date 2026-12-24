@@ -460,7 +460,7 @@ BOOST_AUTO_TEST_CASE(Test_RoutingAuthz_XffHonouredFromTrustedProxy)
 	auto req = MakeRequest(boost::beast::http::verb::get, "/api/test/state");
 	req.set("X-Forwarded-For", "203.0.113.7, 10.0.0.2");
 
-	// Trusted proxy peer -> the FIRST forwarded hop is the client.
+	// Trusted proxy peer -> the rightmost hop that is not a trusted proxy.
 	BOOST_CHECK_EQUAL(HTTP::Routing::EffectiveClientIp(req, "10.0.0.2"), "203.0.113.7");
 
 	// Same header from an UNTRUSTED peer is attacker-controlled: ignored.

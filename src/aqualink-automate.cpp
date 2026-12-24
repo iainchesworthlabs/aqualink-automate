@@ -902,6 +902,9 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					auth_kiosk_service = std::make_shared<Auth::KioskService>(
 						auth_kiosk, auth_group_store, auth_sessions, auth_codec, *auth_offload, *auth_audit, Auth::KioskService::Config{});
 
+					// Kiosk sessions refresh through the shared /api/auth/refresh.
+					auth_session_service->SetKioskMinter([kiosk_service = auth_kiosk_service]() { return kiosk_service->MintForRefresh(); });
+
 					HTTP::Routing::SetSubjectResolver(Auth::MakeSubjectResolver(Auth::SubjectResolverDeps{
 						.Groups = auth_group_store->SharedRegistry(),
 						.Codec = auth_codec,

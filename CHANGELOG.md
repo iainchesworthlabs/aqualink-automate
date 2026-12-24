@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Fixed
+
+- **A kiosk signed in with the PIN stays signed in.** The session could not be refreshed, so the kiosk dropped back to the Guest scope when its first access token expired (15 minutes by default, `--jwt-access-ttl`). Changing or disabling the PIN still ends kiosk sessions immediately. See [docs/SECURITY.md](docs/SECURITY.md).
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added

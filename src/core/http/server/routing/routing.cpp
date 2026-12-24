@@ -5,9 +5,11 @@
 #include <format>
 #include <iterator>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 #include <boost/asio/ip/address.hpp>
 #include <boost/asio/ip/network_v4.hpp>
@@ -432,6 +434,66 @@ namespace AqualinkAutomate::HTTP::Routing
 			}
 		}
 
+		// Parse an address, unwrapping the IPv4-mapped form (::ffff:a.b.c.d) a
+		// dual-stack listener reports so that IPv4 CIDR blocks still match it.
+		[[nodiscard]] std::optional<boost::asio::ip::address> ParseClientAddress(std::string_view text)
+		{
+			boost::system::error_code ec;
+			const auto address = boost::asio::ip::make_address(std::string{ text }, ec);
+
+			if (ec)
+			{
+				return std::nullopt;
+			}
+
+			if (address.is_v6() && address.to_v6().is_v4_mapped())
+			{
+				return boost::asio::ip::make_address_v4(boost::asio::ip::v4_mapped, address.to_v6());
+			}
+
+			return address;
+		}
+
+		[[nodiscard]] bool IsTrustedProxy(const boost::asio::ip::address& address)
+		{
+			return std::ranges::any_of(security_config.TrustedProxyCidrs, [&address](const auto& cidr) { return AddressInCidr(address, cidr); });
+		}
+
+		// Every X-Forwarded-For hop in order, client end first.  A proxy may add its
+		// hop as a separate header line instead of extending the existing one, so
+		// all lines are read, not only the first.
+		[[nodiscard]] std::vector<std::string_view> ForwardedHops(const HTTP::Request& req)
+		{
+			std::vector<std::string_view> hops;
+
+			const auto [first, last] = req.equal_range("X-Forwarded-For");
+
+			for (auto it = first; it != last; ++it)
+			{
+				std::string_view remaining = ToStringView(it->value());
+
+				while (true)
+				{
+					const auto comma = remaining.find(',');
+					auto hop = remaining.substr(0, comma);
+
+					while (!hop.empty() && ((' ' == hop.front()) || ('\t' == hop.front()))) { hop.remove_prefix(1); }
+					while (!hop.empty() && ((' ' == hop.back()) || ('\t' == hop.back()))) { hop.remove_suffix(1); }
+
+					hops.push_back(hop);
+
+					if (std::string_view::npos == comma)
+					{
+						break;
+					}
+
+					remaining.remove_prefix(comma + 1);
+				}
+			}
+
+			return hops;
+		}
+
 		// PDP gate for a declared access requirement.  Deny maps to 401 for an
 		// anonymous subject (a login could elevate) and 403 for an authenticated
 		// one (logged in, not entitled).  Auth-mode disabled => posture makes the
@@ -515,40 +577,40 @@ namespace AqualinkAutomate::HTTP::Routing
 
 	std::string EffectiveClientIp(const HTTP::Request& req, std::string_view peer_ip)
 	{
-		const auto& cidrs = security_config.TrustedProxyCidrs;
-
-		if (cidrs.empty() || peer_ip.empty())
+		if (security_config.TrustedProxyCidrs.empty() || peer_ip.empty())
 		{
 			return std::string{ peer_ip };
 		}
 
-		boost::system::error_code parse_ec;
-		const auto peer = boost::asio::ip::make_address(std::string{ peer_ip }, parse_ec);
-
-		if (parse_ec)
-		{
-			return std::string{ peer_ip };
-		}
-
-		if (const bool trusted = std::ranges::any_of(cidrs, [&](const auto& cidr) { return AddressInCidr(peer, cidr); }); !trusted)
+		if (const auto peer = ParseClientAddress(peer_ip); !peer.has_value() || !IsTrustedProxy(*peer))
 		{
 			// XFF from an untrusted source is attacker-controlled: ignore it.
 			return std::string{ peer_ip };
 		}
 
-		const std::string_view xff = HeaderValue(req, boost::beast::string_view{ "X-Forwarded-For" });
+		// Walk from the connecting peer back towards the client, stopping at the
+		// first hop we do not trust.  A hop that cannot be parsed ends the walk at
+		// the last proxy that vouched for it.
+		std::string client{ peer_ip };
 
-		if (xff.empty())
+		for (const auto hop : ForwardedHops(req) | std::views::reverse)
 		{
-			return std::string{ peer_ip };
+			const auto address = ParseClientAddress(hop);
+
+			if (!address.has_value())
+			{
+				break;
+			}
+
+			client = address->to_string();
+
+			if (!IsTrustedProxy(*address))
+			{
+				break;
+			}
 		}
 
-		// First entry == the original client (each proxy appends).
-		auto first = xff.substr(0, xff.find(','));
-		while (!first.empty() && ((' ' == first.front()) || ('\t' == first.front()))) { first.remove_prefix(1); }
-		while (!first.empty() && ((' ' == first.back()) || ('\t' == first.back()))) { first.remove_suffix(1); }
-
-		return first.empty() ? std::string{ peer_ip } : std::string{ first };
+		return client;
 	}
 
 	const Auth::Subject& CurrentSubject()
