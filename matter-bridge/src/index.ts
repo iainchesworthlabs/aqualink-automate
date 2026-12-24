@@ -9,7 +9,7 @@ import { loadConfig } from "./config.js";
 import { AqualinkClient, type WsEvent } from "./aqualink-client.js";
 import { MatterBridge } from "./bridge.js";
 import { startStatusServer } from "./status-server.js";
-import { parseDevices, parseTemperatureSensors } from "./device-map.js";
+import { hiddenDeviceIds, parseDevices, parseTemperatureSensors } from "./device-map.js";
 
 const log = (msg: string) => console.log(`[matter-bridge] ${msg}`);
 
@@ -25,11 +25,12 @@ async function waitForApi(client: AqualinkClient): Promise<void> {
 
 async function refresh(client: AqualinkClient, bridge: MatterBridge): Promise<void> {
   try {
-    const snapshot = await client.getEquipment();
-    await bridge.syncDevices(parseDevices(snapshot.devices));
+    const [snapshot, buttons] = await Promise.all([client.getEquipment(), client.getButtons()]);
+    await bridge.syncDevices(parseDevices(snapshot, hiddenDeviceIds(buttons)));
     await bridge.syncTemperatures(parseTemperatureSensors(snapshot.temperatures));
   } catch (err) {
     log(`refresh failed: ${(err as Error).message}`);
+    await bridge.markUnreachable();
   }
 }
 
@@ -55,23 +56,38 @@ async function main(): Promise<void> {
   await waitForApi(client);
   await refresh(client, bridge);
 
+  // One refresh at a time; a request during a refresh causes exactly one more.
+  let refreshing = false;
+  let refreshAgain = false;
+  const refreshNow = async () => {
+    if (refreshing) {
+      refreshAgain = true;
+      return;
+    }
+    refreshing = true;
+    try {
+      do {
+        refreshAgain = false;
+        await refresh(client, bridge);
+      } while (refreshAgain);
+    } finally {
+      refreshing = false;
+    }
+  };
+
   // Debounce WS-triggered refreshes so a burst of events causes one re-sync.
   let refreshTimer: ReturnType<typeof setTimeout> | undefined;
   const scheduleRefresh = () => {
     if (refreshTimer) return;
     refreshTimer = setTimeout(() => {
       refreshTimer = undefined;
-      void refresh(client, bridge);
+      void refreshNow();
     }, 250);
   };
 
   const onEvent = (event: WsEvent) => {
     switch (event.type) {
-      case "TemperatureUpdate": {
-        const payload = event.payload as Record<string, number | null> | undefined;
-        if (payload) void bridge.syncTemperatures(parseTemperatureSensors(payload));
-        break;
-      }
+      case "TemperatureUpdate":
       case "ButtonStateChange":
       case "SystemStatusChange":
       case "ChemistryUpdate":
@@ -86,12 +102,18 @@ async function main(): Promise<void> {
 
   const ws = client.connectWebSocket({
     onEvent,
-    onOpen: () => log("connected to /ws/equipment"),
-    onClose: () => log("disconnected from /ws/equipment (will reconnect)"),
+    onOpen: () => {
+      log("connected to /ws/equipment");
+      scheduleRefresh(); // pick up anything missed while disconnected
+    },
+    onClose: () => {
+      log("disconnected from /ws/equipment (will reconnect)");
+      scheduleRefresh(); // marks the devices unreachable if the API is down too
+    },
   });
 
   // Periodic safety re-sync in case a WS update was missed.
-  const periodic = setInterval(() => void refresh(client, bridge), 60000);
+  const periodic = setInterval(() => void refreshNow(), 60000);
 
   const shutdown = async (signal: string) => {
     log(`received ${signal}; shutting down`);

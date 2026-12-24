@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Changed
+
+- **The chlorinator level in Matter home apps is now a share of full scale.** 50 % output shows as 50 %, not 20 %. Automations that set a level through Matter must be checked, because the same level now requests a different output. The level is the pool output target, not the momentary output.
+- **Colour-light controllers are no longer exposed over Matter.** Every command for them was refused. The relay that switches the light is still exposed.
+
+### Fixed
+
+- **Matter temperature sensors and thermostats show real values.** The bridge misread the API's temperature format, so no temperature sensor ever appeared, and thermostats had no reading and always started at 28 °C. Thermostats now show the water temperature, setpoint and heat/off state of their body, and accept setpoints up to 40 °C instead of 30 °C.
+- **Matter controls that did nothing now work.** Turning a heater or the chlorinator off reaches the panel. "On" followed quickly by "off" sends both commands. A refused command restores the real state in the home app.
+- **Matter devices follow the equipment.** They use the display names from the web UI, show as unreachable while the app does not answer, and are removed when the equipment is gone.
+- **Matter commands work with `--api-require-csrf-header`.**
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added
