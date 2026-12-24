@@ -8,6 +8,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Added
+
+- **Jandy colour lights can be switched.** `--jandy-light-aux-map` (for example `0xf0=Aux3`) names the aux relay that switches a colour-light controller. The light then has a working toggle in the dashboard and API, and a `light` entity in Home Assistant in place of the read-only binary sensor. Lights without a mapping stay read-only, and colour mode is still read-only. See [docs/configuration.md](docs/configuration.md). (#188)
+
+### Fixed
+
+- **Temperatures and setpoints from an iAqualink interface are correct on panels without every heater, and on Fahrenheit panels.** The status message lists the fields it carries, but the app assumed a fixed layout, so a panel that left one out had every temperature read one byte late (a 58°F pool showed as 26,758.4°F). Values from a Fahrenheit panel were also taken as Celsius. A heater the panel does not report no longer appears as a device. (#257)
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added

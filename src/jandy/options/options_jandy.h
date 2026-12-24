@@ -16,6 +16,7 @@
 #include "options/options_option_type.h"
 #include "options/validators/jandy_device_id_validator.h"
 #include "options/validators/jandy_emulated_device_type_validator.h"
+#include "options/validators/jandy_light_relay_validator.h"
 
 using namespace AqualinkAutomate::Options;
 
@@ -39,6 +40,7 @@ namespace AqualinkAutomate::Jandy::Options
 		JandyEmulatedDeviceCollection emulated_devices{};
 		std::string navigation_password{};  // 4-digit password for menu navigation
 		std::uint32_t chlorinator_setpoint_refresh_interval{ 300 };  // seconds between Set-AquaPure menu re-scrapes of the configured chlorinator % (0 = disabled)
+		std::vector<Devices::JandyLightRelay> light_relays{};  // which aux relay switches each colour-light controller
 	};
 
 	class OptionsProcessor
@@ -51,6 +53,7 @@ namespace AqualinkAutomate::Jandy::Options
 		AppOptionPtr OPTION_EMULATEDDEVICEID{ make_appoption("jandy-device-id", "Space-separated hex device IDs (e.g. 0xa1 0x41)", boost::program_options::value<std::vector<Devices::JandyDeviceId>>()->multitoken()) };
 		AppOptionPtr OPTION_NAVPASSWORD{ make_appoption("jandy-nav-password", "4-digit password for navigating Jandy password-protected menus", boost::program_options::value<std::string>()->default_value("")) };
 		AppOptionPtr OPTION_CHLORINATORSETPOINTREFRESH{ make_appoption("chlorinator-setpoint-refresh-interval", "Seconds between Set-AquaPure menu re-scrapes of the configured chlorinator Pool/Spa % (0 disables; requires active OneTouch/iAQ emulation)", boost::program_options::value<std::uint32_t>()->default_value(300)) };
+		AppOptionPtr OPTION_LIGHTRELAYS{ make_appoption("jandy-light-aux-map", "Space-separated colour-light controller to aux relay pairs (e.g. 0xf0=Aux3 0xf1=AuxB1), so that the lights can be switched", boost::program_options::value<std::vector<Devices::JandyLightRelay>>()->multitoken()) };
 
 		const std::vector<AppOptionPtr> JandyOptionsCollection
 		{
@@ -60,7 +63,8 @@ namespace AqualinkAutomate::Jandy::Options
 			OPTION_EMULATEDDEVICETYPE,
 			OPTION_EMULATEDDEVICEID,
 			OPTION_NAVPASSWORD,
-			OPTION_CHLORINATORSETPOINTREFRESH
+			OPTION_CHLORINATORSETPOINTREFRESH,
+			OPTION_LIGHTRELAYS
 		};
 
 	public:

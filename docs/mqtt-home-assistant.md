@@ -268,21 +268,15 @@ One entity (or a small set) is published per discovered pool device:
 | Auxiliary | `switch` | `state_on: On`, `state_off: Off`. |
 | Heater | `sensor` + `switch` | Sensor: `Off` / `Heating` / `Enabled`. Switch "{label} Enable": on when the heater is `Heating` or `Enabled`, command on `command/heater/{slug}` — it enables/disables the heater's thermostat; the controller decides when to actually fire and enforces its own preconditions (e.g. spa heat requires spa mode + pump). |
 | Chlorinator | `switch` + extras | `state_on: On`, `state_off: Off`, plus the entities below. |
-| Light | `sensor` + `binary_sensor` | **Read-only.** Sensor: the raw state (`On` / `Off` / `Enabled` / `Pending` / `Unknown`). Binary sensor "{label} On": `ON` when the raw state is `On` or `Enabled`, else `OFF`. Plus a `sensor` "{label} Colour Mode" reading `light_mode` from the device's JSON blob. |
+| Light | `sensor` + `binary_sensor` or `light` | Sensor: the raw state (`On` / `Off` / `Enabled` / `Pending` / `Unknown`). Binary sensor "{label} On" (read-only): `ON` when the raw state is `On` or `Enabled`, else `OFF`. A light mapped with `--jandy-light-aux-map` gets a writable `light` entity instead of the binary sensor, with its command on `command/device/{slug}`. Plus a `sensor` "{label} Colour Mode" reading `light_mode` from the device's JSON blob. |
 
 Switch entities use `payload_on: ON` / `payload_off: OFF` on their command topic.
 
-> **Why lights are read-only.** A light here is a separate RS-485 colour-light controller
-> (bus ids `0xF0`–`0xF4`) discovered by snooping its status messages — *not* the aux relay
-> that switches it. That relay is published in its own right as a controllable `Auxiliary`
-> switch, and is the entity to automate against. A light device carries no aux id and only a
-> synthetic label, so every actuation path (the serial adapter, which needs an aux id; the IAQ
-> and OneTouch, which match an on-screen button by label) fails to map it — a switch entity
-> here would be a permanently-broken duplicate of the working aux switch. What the light
-> device *does* contribute is the colour/mode byte, which the relay cannot report.
->
-> Making lights writable needs a light-controller → aux-relay correlation, which is not
-> derivable from the wire and so would need a configuration surface.
+> **Why lights are read-only by default.** A light here is a separate RS-485 colour-light
+> controller (bus ids `0xF0`–`0xF4`) that only reports state — *not* the aux relay that
+> switches it, which is published in its own right as an `Auxiliary` switch. The wire does not
+> say which relay belongs to which light. Name it with `--jandy-light-aux-map` (see
+> [configuration.md](configuration.md)) and commands for the light go to that relay.
 
 The chlorinator's extra entities read its JSON blob at `aqualink/device/{slug}`:
 

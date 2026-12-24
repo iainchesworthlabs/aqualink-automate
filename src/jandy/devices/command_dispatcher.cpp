@@ -54,6 +54,14 @@ namespace AqualinkAutomate::Devices
 
 			return "equipment";
 		}
+
+		// The device that acts on a command for `device`: the relay that drives it when it has
+		// one (a colour light), else the device itself. Null when that relay is no longer known.
+		std::shared_ptr<Kernel::AuxillaryDevice> ActuationTarget(const Kernel::DataHub& data_hub, const std::shared_ptr<Kernel::AuxillaryDevice>& device)
+		{
+			const auto relay_id = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::DrivingRelayTrait{});
+			return relay_id.has_value() ? data_hub.Devices.FindById(relay_id.value()) : device;
+		}
 	}
 	// unnamed namespace
 
@@ -82,10 +90,17 @@ namespace AqualinkAutomate::Devices
 			return CommandResult::DeviceNotFound;
 		}
 
+		const auto target = ActuationTarget(*m_DataHub, device);
+		if (!target)
+		{
+			LogWarning(Channel::Devices, std::format("CommandDispatcher: The relay that drives '{}' is not known", DeviceLabel(device)));
+			return CommandResult::DeviceNotFound;
+		}
+
 		const std::string what{ std::format("{} '{}'", ActionVerb(action), DeviceLabel(device)) };
 		return DispatchToCapable<Capabilities::DeviceActuator>(
 			what,
-			[&device, &action](Capabilities::DeviceActuator& actuator) { return actuator.ActuateDevice(device, ToActuationAction(action)); },
+			[&target, &action](Capabilities::DeviceActuator& actuator) { return actuator.ActuateDevice(target, ToActuationAction(action)); },
 			CommandResult::NoSerialAdapter);
 	}
 
@@ -110,10 +125,17 @@ namespace AqualinkAutomate::Devices
 			return CommandResult::DeviceNotFound;
 		}
 
+		const auto target = ActuationTarget(*m_DataHub, device);
+		if (!target)
+		{
+			LogWarning(Channel::Devices, std::format("CommandDispatcher: The relay that drives '{}' is not known", DeviceLabel(device)));
+			return CommandResult::DeviceNotFound;
+		}
+
 		const std::string what{ std::format("{} '{}'", ActionVerb(action), label) };
 		return DispatchToCapable<Capabilities::DeviceActuator>(
 			what,
-			[&device, &action](Capabilities::DeviceActuator& actuator) { return actuator.ActuateDevice(device, ToActuationAction(action)); },
+			[&target, &action](Capabilities::DeviceActuator& actuator) { return actuator.ActuateDevice(target, ToActuationAction(action)); },
 			CommandResult::NoSerialAdapter);
 	}
 

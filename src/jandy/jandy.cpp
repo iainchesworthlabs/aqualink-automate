@@ -66,7 +66,7 @@ namespace AqualinkAutomate::Jandy
 			}
 		}
 
-		equipment_hub->AddEquipment(std::make_unique<Equipment::JandyEquipment>(hub_locator, decode_to_master));
+		equipment_hub->AddEquipment(std::make_unique<Equipment::JandyEquipment>(hub_locator, decode_to_master, jandy_settings.light_relays));
 
 		if (jandy_settings.disable_emulation)
 		{

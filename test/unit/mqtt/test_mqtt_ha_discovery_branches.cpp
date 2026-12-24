@@ -260,6 +260,42 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_EmitsPerBodyOutputNumbers)
 BOOST_AUTO_TEST_SUITE_END()
 
 //=============================================================================
+// Lights: read-only until linked to the relay that switches them
+//=============================================================================
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_HaDiscoveryBranches_Lights, DiscoveryFixture)
+
+BOOST_AUTO_TEST_CASE(Test_Light_BecomesALightEntityWhenLinkedToItsRelay)
+{
+	auto light = MakeTypedDevice(Traits::AuxillaryTypes::Light, "Light 0xf0");
+	data_hub->Devices.Add(light);
+
+	ha.PublishDiscoveryConfigs();
+	auto cmps = LastConfigComponents(Queue());
+	BOOST_REQUIRE(cmps.contains("light_light_0xf0_on"));
+	BOOST_CHECK_EQUAL(cmps["light_light_0xf0_on"]["p"], "binary_sensor");
+	BOOST_CHECK(!cmps.contains("light_light_0xf0_control"));
+
+	auto relay = MakeTypedDevice(Traits::AuxillaryTypes::Auxillary, "Pool Light");
+	data_hub->Devices.Add(relay);
+	light->AuxillaryTraits.Set(Traits::DrivingRelayTrait{}, relay->Id());
+
+	ha.PublishDiscoveryConfigs();
+	cmps = LastConfigComponents(Queue());
+	BOOST_REQUIRE(cmps.contains("light_light_0xf0_control"));
+	const auto& control = cmps["light_light_0xf0_control"];
+	BOOST_CHECK_EQUAL(control["p"], "light");
+	BOOST_CHECK_EQUAL(control["state_topic"], "aqualink/ha/light_light_0xf0");
+	BOOST_CHECK_EQUAL(control["command_topic"], "aqualink/command/device/light_0xf0");
+
+	// The read-only entity it replaces is reduced to its platform, which removes it from HA.
+	BOOST_REQUIRE(cmps.contains("light_light_0xf0_on"));
+	BOOST_CHECK_EQUAL(cmps["light_light_0xf0_on"].size(), 1u);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
 // Retained-config adoption: malformed "cmps" shapes
 //=============================================================================
 
