@@ -97,9 +97,7 @@ namespace AqualinkAutomate::Pentair::Devices
 			return;
 		}
 
-		auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-		ptr->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Chlorinator);
-		ptr->AuxillaryTraits.Set(LabelTrait{}, std::string{ CHLORINATOR_LABEL });
+		auto ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Chlorinator, std::string{ CHLORINATOR_LABEL });
 		ptr->AuxillaryTraits.Set(ChlorinatorStatusTrait{}, Kernel::ChlorinatorStatuses::Off);
 
 		m_DataHub->Devices.Add(std::move(ptr));

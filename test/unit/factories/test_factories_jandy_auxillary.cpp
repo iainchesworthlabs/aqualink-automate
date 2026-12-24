@@ -20,6 +20,28 @@ BOOST_AUTO_TEST_CASE(Instance_Test)
     BOOST_TEST(&instance1 == &instance2);
 }
 
+// Pumps, heaters and the like have no aux id, so their type and label give the id. External
+// references (a paired Matter accessory, an API client) must survive a restart.
+BOOST_AUTO_TEST_CASE(CreateDevice_NamedEquipmentHasDeterministicId)
+{
+    using Kernel::AuxillaryTraitsTypes::AuxillaryTypes;
+
+    Factory::JandyAuxillaryFactory& factory = Factory::JandyAuxillaryFactory::Instance();
+    const auto id_for = [&factory](const std::string& status_line)
+    {
+        const auto device = factory.OneTouchDevice_CreateDevice(Utility::AuxillaryStateStringConverter(status_line));
+        BOOST_TEST_REQUIRE(device.has_value());
+        return device.value()->Id();
+    };
+
+    BOOST_CHECK(id_for("Pool Heat    OFF") == id_for("Pool Heat    OFF"));
+    BOOST_CHECK(id_for("Pool Heat    OFF") != id_for("Spa Heat     OFF"));
+    BOOST_CHECK(id_for("Pool Heat    OFF") == Kernel::AuxillaryDevice(AuxillaryTypes::Heater, "Pool Heat").Id());
+
+    // The type is part of the identity: the device graph also treats these as two devices.
+    BOOST_CHECK(Kernel::AuxillaryDevice(AuxillaryTypes::Heater, "X").Id() != Kernel::AuxillaryDevice(AuxillaryTypes::Pump, "X").Id());
+}
+
 BOOST_AUTO_TEST_CASE(CreateDevice_AuxHasDeterministicIdAndHardwareLabel)
 {
     Factory::JandyAuxillaryFactory& factory = Factory::JandyAuxillaryFactory::Instance();

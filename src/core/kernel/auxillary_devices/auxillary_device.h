@@ -19,6 +19,10 @@ namespace AqualinkAutomate::Kernel
 	public:
 		AuxillaryDevice();
 		explicit AuxillaryDevice(std::string_view label);
+		// Equipment the panel identifies only by name (pumps, heaters, chlorinators, lights...).
+		// The id is derived from the type and label, so the same equipment keeps its id across
+		// restarts. The device graph holds at most one device per type and label.
+		AuxillaryDevice(AuxillaryTraitsTypes::AuxillaryTypes type, std::string_view label);
 		// Reconstruct with a specific id (used to restore stable ids from the
 		// equipment cache so device UUIDs survive a restart).
 		explicit AuxillaryDevice(boost::uuids::uuid id);

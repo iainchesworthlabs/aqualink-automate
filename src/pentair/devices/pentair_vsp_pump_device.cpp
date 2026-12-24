@@ -135,9 +135,7 @@ namespace AqualinkAutomate::Pentair::Devices
 
 		// Create the pump auxillary once, key it by the address-derived label, and
 		// cache its identity so future lookups are O(1).
-		auto device = std::make_shared<Kernel::AuxillaryDevice>();
-		device->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Pump);
-		device->AuxillaryTraits.Set(LabelTrait{}, std::format("Pentair Pump 0x{:02x}", m_Address));
+		auto device = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Pump, std::format("Pentair Pump 0x{:02x}", m_Address));
 		device->AuxillaryTraits.Set(PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
 		device->AuxillaryTraits.Set(PumpSpeedTrait{}, Kernel::PumpSpeeds::VariableSpeed);
 		device->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Off);

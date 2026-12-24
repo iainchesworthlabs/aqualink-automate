@@ -144,9 +144,7 @@ namespace AqualinkAutomate::Devices
 
 			if (filter_pumps.empty())
 			{
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Pump);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Pump, Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpSpeedTrait{}, Kernel::PumpSpeeds::Unknown);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpStatusTrait{}, Kernel::PumpStatuses::Unknown);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
@@ -203,9 +201,7 @@ namespace AqualinkAutomate::Devices
 				return;
 			}
 
-			auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
-			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+			auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater, label);
 			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
 			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, body_id);
 			m_DataHub->Devices.Add(std::move(ptr));

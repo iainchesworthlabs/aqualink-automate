@@ -528,9 +528,7 @@ namespace AqualinkAutomate::Devices
 		{
 			LogInfo(Channel::Devices, [this]() { return std::format("OneTouch ({}): Creating chlorinator device from Set AquaPure menu scrape", DeviceId()); });
 
-			auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-			ptr->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Chlorinator);
-			ptr->AuxillaryTraits.Set(LabelTrait{}, std::string{ "AquaPure" });
+			auto ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Chlorinator, std::string{ "AquaPure" });
 			ptr->AuxillaryTraits.Set(ChlorinatorStatusTrait{}, Kernel::ChlorinatorStatuses::Off);
 			ptr->AuxillaryTraits.Set(BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 			m_DataHub->Devices.Add(std::move(ptr));
