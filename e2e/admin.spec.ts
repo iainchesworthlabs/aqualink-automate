@@ -166,7 +166,7 @@ test.describe.serial('Administration UI (Wave B)', () => {
     await expect(secretCard).toBeVisible();
     await expect(secretCard.locator('.admin-secret-value')).not.toBeEmpty();
     await expect(secretCard.getByRole('button', { name: 'Copy' })).toBeVisible();
-    await secretCard.getByRole('button', { name: /dismiss/ }).click();
+    await secretCard.getByRole('button', { name: /dismiss/i }).click();
     await expect(secretCard).toBeHidden();
 
     // The key is listed (never a secret) and can be revoked.
@@ -187,7 +187,7 @@ test.describe.serial('Administration UI (Wave B)', () => {
     const passphrase = 'a-long-backup-passphrase';
     const create = page.locator('#backup-create');
     await create.locator('input[type="password"]').first().fill('short');
-    await expect(create.getByText('at least 12 characters')).toBeVisible();
+    await expect(create.getByText('a minimum of 12 characters')).toBeVisible();
     await expect(create.getByRole('button', { name: 'Download backup' })).toBeDisabled();
 
     for (const input of await create.locator('input[type="password"]').all()) { await input.fill(passphrase); }
@@ -202,7 +202,7 @@ test.describe.serial('Administration UI (Wave B)', () => {
     await restore.locator('input[type="file"]').setInputFiles(file);
     await restore.locator('input[type="password"]').fill('the-wrong-passphrase');
     await restore.getByRole('button', { name: 'Check backup' }).click();
-    await expect(restore.getByRole('alert')).toContainText('The passphrase is wrong');
+    await expect(restore.getByRole('alert')).toContainText('The passphrase is incorrect');
 
     await restore.locator('input[type="password"]').fill(passphrase);
     await restore.getByRole('button', { name: 'Check backup' }).click();

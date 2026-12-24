@@ -49,7 +49,7 @@ readonly CAPTURES=/config/captures
 # Pre-create it purely so the folder is visible in the share before the first
 # recording; the app creates it on demand anyway. Non-fatal on purpose -- `set -e`
 # would otherwise turn an unwritable /config into a total start-up failure.
-mkdir -p "${CAPTURES}" || bashio::log.warning "Could not pre-create ${CAPTURES}; it will be created when you start a recording."
+mkdir -p "${CAPTURES}" || bashio::log.warning "Cannot make ${CAPTURES} now. The app makes it when you start a recording."
 args+=("--capture-directory" "${CAPTURES}")
 
 # ── Serial protocol (one explicit choice: usb / rfc2217 / rawtcp) ───────────────
@@ -101,9 +101,9 @@ if [ "${mqtt_mode}" = "auto" ]; then
         if [ "$(bashio::services 'mqtt' 'ssl')" = "true" ]; then
             args+=("--mqtt-tls")
         fi
-        bashio::log.info "MQTT auto-configured from the Home Assistant broker."
+        bashio::log.info "MQTT uses the settings of the Home Assistant broker."
     else
-        bashio::log.warning "mqtt_mode=auto but no MQTT service is available; running without MQTT."
+        bashio::log.warning "mqtt_mode is auto, but no MQTT service is available. The add-on operates without MQTT."
     fi
 elif [ "${mqtt_mode}" = "manual" ]; then
     if ! bashio::config.has_value 'mqtt_host'; then
@@ -153,7 +153,7 @@ if [ "${mqtt_mode}" != "disabled" ] && bashio::config.true 'home_assistant_disco
         ha_device_id_file="${DATA}/ha-device-id"
         if [ ! -s "${ha_device_id_file}" ]; then
             printf 'aqualink_%s\n' "$(tr -d '-' < /proc/sys/kernel/random/uuid | cut -c1-12)" > "${ha_device_id_file}"
-            bashio::log.warning "Generated a new Home Assistant device ID. If this is a first installation, ignore this message. If you reinstalled, moved to another host, or changed between the stable and edge channels, set 'Home Assistant device ID' in the add-on configuration to the ID of the earlier installation to keep its entities and history. See the add-on documentation."
+            bashio::log.warning "The add-on made a new Home Assistant device ID. If this is a new installation, ignore this message. If you installed the add-on again, moved it to a different computer, or changed between the stable and edge channels, you can keep the earlier entities and history. Set 'Home Assistant device ID' in the add-on configuration to the ID of the earlier installation. See the add-on documentation."
         fi
         ha_device_id="$(cat "${ha_device_id_file}")"
     fi
@@ -183,9 +183,9 @@ if bashio::config.true 'install_companion_package'; then
     # /homeassistant_config, NOT /homeassistant.
     ha_config="/homeassistant_config"
     if [ ! -d "${ha_config}" ]; then
-        bashio::log.warning "install_companion_package is on but ${ha_config} is not mounted (is the homeassistant_config map missing?) — skipping."
+        bashio::log.warning "install_companion_package is on, but ${ha_config} is not available. The add-on did not install the package. Make sure that the homeassistant_config map is there."
     elif [ ! -d "${companion_blueprints}" ]; then
-        bashio::log.warning "No companion blueprints found in this image at ${companion_blueprints} — skipping."
+        bashio::log.warning "There are no companion blueprints in ${companion_blueprints}. The add-on did not install the package."
     else
         mkdir -p "${ha_config}/blueprints"
         cp -r "${companion_blueprints}/." "${ha_config}/blueprints/"
@@ -196,13 +196,13 @@ fi
 # ── History (opt-in; default OFF → use HA's Recorder) ──────────────────────────
 if bashio::config.true 'enable_history'; then
     args+=("--history-db" "${DATA}/history.db")
-    bashio::log.info "App history enabled (${DATA}/history.db)."
+    bashio::log.info "App history is on (${DATA}/history.db)."
 fi
 
 # ── Scheduler (opt-in; default OFF → use HA automations) ───────────────────────
 if bashio::config.true 'enable_scheduler'; then
     args+=("--schedules-file" "${DATA}/schedules.json")
-    bashio::log.info "App scheduler enabled (${DATA}/schedules.json)."
+    bashio::log.info "App scheduler is on (${DATA}/schedules.json)."
 fi
 
 # ── Web UI authentication (opt-in; default OFF → ingress provides login) ────────
@@ -223,7 +223,7 @@ if bashio::config.true 'enable_auth'; then
     args+=("--auth-mode" "enabled" "--auth-state-dir" "${DATA}/auth")
     args+=("--bootstrap-admin" "$(bashio::config 'auth_username')")
     export AQUALINK_BOOTSTRAP_ADMIN_PASSWORD="${auth_password}"
-    bashio::log.info "Web UI authentication enabled (admin: $(bashio::config 'auth_username'))."
+    bashio::log.info "Web UI login is on (admin: $(bashio::config 'auth_username'))."
 
     # Sign in through ingress. The Supervisor names the signed-in Home Assistant user in
     # X-Remote-User-* and removes any copy the browser sent. 172.30.32.2 is its fixed
@@ -235,7 +235,7 @@ if bashio::config.true 'enable_auth'; then
         if bashio::config.has_value 'home_assistant_sign_in_group'; then
             args+=("--auth-proxy-default-group" "$(bashio::config 'home_assistant_sign_in_group')")
         fi
-        bashio::log.info "Home Assistant users are signed in automatically through the sidebar."
+        bashio::log.info "The sidebar signs in Home Assistant users automatically."
     fi
 elif bashio::config.true 'home_assistant_sign_in'; then
     bashio::log.warning "home_assistant_sign_in has no effect because enable_auth is off."
@@ -271,16 +271,16 @@ if bashio::config.has_value 'log_channels'; then
         if [ "${channel}" = "${spec}" ] \
             || [[ "${KNOWN_LOG_CHANNELS}" != *" ${channel} "* ]] \
             || [[ "${KNOWN_LOG_LEVELS}" != *" ${level} "* ]]; then
-            bashio::log.warning "log_channels: ignoring '${spec}' — expected channel=level (channels:${KNOWN_LOG_CHANNELS}| levels:${KNOWN_LOG_LEVELS})."
+            bashio::log.warning "log_channels: '${spec}' is incorrect and has no effect. Use channel=level (channels:${KNOWN_LOG_CHANNELS}| levels:${KNOWN_LOG_LEVELS})."
             continue
         fi
         if [[ "${seen_log_channels}" == *" ${channel} "* ]]; then
-            bashio::log.warning "log_channels: '${channel}' is listed more than once; ignoring '${spec}'."
+            bashio::log.warning "log_channels: '${channel}' is in the list more than one time. '${spec}' has no effect."
             continue
         fi
         seen_log_channels+="${channel} "
         args+=("--loglevel-${channel}" "${level}")
-        bashio::log.info "Log channel '${channel}' set to '${level}'."
+        bashio::log.info "Log channel '${channel}' is set to '${level}'."
     done
 fi
 
@@ -296,9 +296,9 @@ if bashio::config.true 'log_to_file'; then
     readonly LOG_DIR=/config/logs
     if mkdir -p "${LOG_DIR}"; then
         args+=("--log-file" "${LOG_DIR}/aqualink-automate.log" "--log-file-format" "json")
-        bashio::log.info "Writing a rotating JSON log to ${LOG_DIR}/aqualink-automate.log."
+        bashio::log.info "The app writes a JSON log to ${LOG_DIR}/aqualink-automate.log."
     else
-        bashio::log.warning "Could not create ${LOG_DIR}; continuing without a log file."
+        bashio::log.warning "Cannot make ${LOG_DIR}. The app operates without a log file."
     fi
 fi
 

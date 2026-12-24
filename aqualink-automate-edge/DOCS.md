@@ -1,226 +1,240 @@
 # Aqualink Automate
 
-Control and monitor your Jandy/Zodiac pool equipment over RS-485, and
-surface it in Home Assistant automatically through MQTT discovery — no Docker, no
-command line. The Supervisor runs and manages the container for you.
+This add-on controls and monitors your Jandy/Zodiac pool equipment over
+RS-485. The equipment shows in Home Assistant automatically through MQTT discovery. You
+do not use Docker or a command line, because the Supervisor operates the container.
 
 ## Requirements
 
-- **Home Assistant OS** or **Supervised** (add-ons need the Supervisor; HA Container
-  and HA Core cannot install add-ons — use the project's `docker-compose.yml` there).
-- An RS-485 connection to your pool control panel, either:
-  - a **USB-RS485 adapter** plugged into the Home Assistant host, or
-  - a **serial-over-ethernet adapter** reachable on your network.
-- For automatic Home Assistant entities: the **Mosquitto broker** add-on (or any MQTT
-  broker configured in Home Assistant).
+- **Home Assistant OS** or **Supervised**. Add-ons need the Supervisor, so you cannot
+  install them on HA Container or HA Core. On those systems, use the
+  `docker-compose.yml` file of the project.
+- An RS-485 connection to your pool control panel. Use one of these:
+  - a **USB-RS485 adapter** in a USB port of the Home Assistant host
+  - a **serial-over-ethernet adapter** on your network.
+- For automatic Home Assistant entities: the **Mosquitto broker** add-on, or a different
+  MQTT broker that is configured in Home Assistant.
 
 ## Installation
 
 1. In Home Assistant, go to **Settings → Add-ons → Add-on Store**.
-2. Open the **⋮** menu (top-right) → **Repositories**, and add:
-   `https://github.com/iainchesworthlabs/aqualink-automate`
-3. Find **Aqualink Automate** in the store and click **Install**. The add-on **pulls a
-   prebuilt image** (per architecture), so installation is a quick download — it does
-   not compile anything on your device.
-4. Configure it (below), then **Start**, and **Open Web UI** (or use the **Aqualink**
-   sidebar entry).
+2. Open the **⋮** menu (top right), select **Repositories**, and add
+   `https://github.com/iainchesworthlabs/aqualink-automate`.
+3. Find **Aqualink Automate** in the store and click **Install**. The add-on downloads a
+   **prebuilt image** for your architecture. It does not compile software on your device.
+4. Set the configuration (see below).
+5. Click **Start**.
+6. Click **Open Web UI**, or use the **Aqualink** entry in the sidebar.
 
 ## The web UI
 
-The UI is served through Home Assistant **ingress**: it appears in the sidebar and via
-the add-on's **Open Web UI** button, secured by your Home Assistant login — it is **not
-exposed on your LAN**, and the app's own authentication is left off because Home
-Assistant provides it. Ingress is **only** for the web UI (browser access); nothing else
-talks to the add-on through it — MQTT, serial, and Home Assistant discovery all work
-independently.
+Home Assistant supplies the UI through **ingress**. To open it, use the sidebar or the
+**Open Web UI** button of the add-on. Your Home Assistant login protects this path, so
+the authentication of the app is off by default. Ingress does **not** make the UI
+available on your LAN.
 
-The direct LAN port is a **separate, optional** thing. By default it's left unmapped, so
-in the **Network** panel you'll only see it under **"Show disabled ports"** — that's
-expected, and the sidebar UI works fine without it. If you *also* want to reach the UI
-directly on your LAN (e.g. a wall tablet that bypasses HA), set a host port for
-`8099/tcp` there. That direct path is **unauthenticated by default** — either firewall
-it, or turn on **Require web UI login** (below) so the app enforces its own login.
+Ingress is **only** for the web UI in a browser. MQTT, serial, and Home Assistant
+discovery do not use it.
+
+The direct LAN port is **separate and optional**. By default it has no host port, and the
+**Network** panel shows it only when **"Show disabled ports"** is on. The UI in the
+sidebar does not need this port. If you also want to open the UI directly on your LAN
+(for example, on a wall tablet), set a host port for `8099/tcp` in that panel.
+
+**Warning:** The direct LAN port has **no authentication by default**. Put a firewall in
+front of it, or enable **Require web UI login** (see below).
 
 ### Require web UI login
 
 | Option | Description |
 |---|---|
-| `enable_auth` | Off by default (ingress provides login). Turn on to require an app login — mainly for a published direct LAN port, or if you want app-level users. |
-| `auth_username` / `auth_password` | The administrator created the first time login is enabled. **Set a password of at least 12 characters** (required when `enable_auth` is on — a shorter one is rejected at startup). Users are stored under `/data`, so this account survives restarts; changing `auth_password` here later does **not** change the existing account — manage it from the app instead. |
-| `home_assistant_sign_in` | Off by default. With `enable_auth` on, signs people in with their Home Assistant user when they open the UI from the sidebar. |
-| `home_assistant_sign_in_group` | App group given to everyone who signs in that way, for example `Administrators`. Blank grants nothing by default. |
+| `enable_auth` | Off by default, because ingress supplies the login. Set this to on to require a login to the app. This is mainly for the direct LAN port, or if you want users in the app. |
+| `auth_username` / `auth_password` | The administrator that the app creates the first time that you enable the login. **Set a password with a minimum of 12 characters.** When `enable_auth` is on, the add-on does not start with a shorter password. The app stores users in `/data`, so this account stays after restarts. If you change `auth_password` here later, the existing account does **not** change. Change that password in the app. |
+| `home_assistant_sign_in` | Off by default. When this and `enable_auth` are on, the app uses the Home Assistant user of each person who opens the UI from the sidebar. |
+| `home_assistant_sign_in_group` | The app group for all persons who sign in that way (example: `Administrators`). If the field is empty, they get no access by default. |
 
-With login enabled, the UI requires signing in over **both** ingress and the direct port,
-unless you turn on `home_assistant_sign_in`. The direct port always asks for a password.
+When the login is enabled, you must sign in through ingress **and** through the direct
+port, unless you set `home_assistant_sign_in` to on. The direct port always requires a
+password.
 
-**Sign in with Home Assistant.** The first time a Home Assistant user opens the UI from the
-sidebar, the app creates an account for them. Home Assistant does not say who is an
-administrator, so everyone gets the same `home_assistant_sign_in_group`. To give people
-different access, leave it blank, sign in as the `auth_username` administrator, and set each
-user's groups under **Administration**. To do that from the sidebar, sign out first and
-then use the username and password. A change to the group applies at each user's next
-sign-in, at the latest after 24 hours.
+**Sign in with Home Assistant.** The first time that a Home Assistant user opens the UI from
+the sidebar, the app creates an account for that user. Home Assistant does not tell the app
+who is an administrator, so all users get the same `home_assistant_sign_in_group`.
 
-The `/api/health` liveness endpoint stays open, so the add-on watchdog keeps working.
+To give different access to different persons:
+
+1. Keep `home_assistant_sign_in_group` empty.
+2. Sign in as the `auth_username` administrator. In the sidebar, first sign out, and then use
+   the username and the password.
+3. Set the groups of each user in **Administration**.
+
+A change to the group applies when the user signs in again, or after a maximum of 24 hours.
+
+The `/api/health` endpoint stays open, so the add-on watchdog continues to operate.
 
 ## Configuration
 
 ### Serial connection
 
-Two fields: pick the **`serial_protocol`**, then enter the **`serial_port`** (the device or address):
+There are two fields. First select the **`serial_protocol`**. Then type the
+**`serial_port`** (the device or the address).
 
-| `serial_protocol` | `serial_port` to enter |
+| `serial_protocol` | `serial_port` to type |
 |---|---|
-| **`usb`** — a local USB-RS485 adapter or built-in UART | A device path — **prefer `/dev/serial/by-id/usb-…`** (it survives reboots) or `/dev/ttyUSB0`. Non-standard paths work too; just type them. |
-| **`rfc2217`** — a network serial adapter (telnet transport; suits most) | Its **`host:port`**, e.g. `192.168.1.50:8899` or `adapter.example.com:9001`. |
-| **`rawtcp`** — a network serial adapter (plain TCP stream) | Its **`host:port`**, as above. |
+| **`usb`** — a local USB-RS485 adapter or built-in UART | A device path. **We recommend `/dev/serial/by-id/usb-…`**, because it does not change after a restart. You can also use `/dev/ttyUSB0` or a different path. |
+| **`rfc2217`** — a network serial adapter (telnet transport, correct for most adapters) | The **`host:port`** of the adapter. Examples: `192.168.1.50:8899`, `adapter.example.com:9001`. |
+| **`rawtcp`** — a network serial adapter (plain TCP stream) | The **`host:port`** of the adapter, as above. |
 
-USB adapters are mapped into the container automatically (`uart`).
+The add-on makes USB adapters available in the container automatically (`uart`).
 
-*Finding a device path:* **Settings → System → Hardware** lists the host's serial devices, or use the Terminal add-on (`ls -l /dev/serial/by-id/`).
+*To find a device path:* go to **Settings → System → Hardware**, which lists the serial
+devices of the host. As an alternative, use the Terminal add-on
+(`ls -l /dev/serial/by-id/`).
 
 ### MQTT / Home Assistant
 
 | Option | Description |
 |---|---|
-| `mqtt_mode` | `auto` (recommended): use the broker Home Assistant already knows about — nothing else to fill in. `manual`: enter the broker details below. `disabled`: no MQTT. |
-| `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`, `mqtt_tls` | Only used when `mqtt_mode` is `manual` (`auto` gets them from the Supervisor). |
-| `home_assistant_discovery` | Publish auto-discovery so your pool devices appear in Home Assistant automatically. |
-| `ha_device_id` | Leave blank for the ID that is generated for this installation. See [Keep your entities after a reinstall](#keep-your-entities-after-a-reinstall). |
-| `ha_child_devices` | Show the pool, the spa and each chlorinator as their own devices below the main device. Off by default. Needs Home Assistant 2026.11 or later; an earlier version rejects all the entities. |
+| `mqtt_mode` | `auto` (recommended): use the broker that Home Assistant already uses. No other MQTT settings are necessary. `manual`: use the broker settings below. `disabled`: no MQTT. |
+| `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`, `mqtt_tls` | Used only when `mqtt_mode` is `manual`. In `auto` mode, the Supervisor supplies them. |
+| `home_assistant_discovery` | Publish discovery data, so that your pool devices show in Home Assistant automatically. |
+| `ha_device_id` | To use the ID that the add-on made for this installation, keep this field empty. See [Keep your entities after a reinstall](#keep-your-entities-after-a-reinstall). |
+| `ha_child_devices` | Show the pool, the spa, and each chlorinator as separate devices below the main device. Off by default. This requires Home Assistant 2026.11 or later. An earlier version rejects all the entities. |
 
-With `mqtt_mode: auto` and the Mosquitto add-on running, the add-on discovers the
-broker through the Supervisor — you do **not** enter any MQTT credentials.
+With `mqtt_mode: auto` and the Mosquitto add-on, the add-on finds the broker through the
+Supervisor. You do **not** type MQTT credentials.
 
-The add-on generates a stable, unique Home Assistant device identifier on first start
-and stores it under `/data`, so your equipment stays the **same** device across restarts
-and updates — there is no device ID to configure.
+At the first start, the add-on makes a unique Home Assistant device identifier and stores
+it in `/data`. Your equipment thus stays the **same** device after restarts and updates.
+You do not configure a device ID.
 
-**TLS with certificates.** When the broker uses TLS, place the certificate files in Home
-Assistant's **`/ssl`** share (via Samba / the File editor) and give just the **filename**:
+**TLS with certificates.** If the broker uses TLS, put the certificate files in the
+**`/ssl`** share of Home Assistant (use Samba or the File editor). In the options, type
+only the **file name**.
 
 | Option | Description |
 |---|---|
-| `mqtt_tls_skip_verify` | Skip broker certificate verification. Quick for a self-signed broker, but insecure — prefer a CA below. |
-| `mqtt_ca_cert` | Filename in `/ssl` of a CA cert that signs the broker (for a private/self-signed broker). |
-| `mqtt_client_cert` / `mqtt_client_key` | Filenames in `/ssl` for mutual TLS — set **both or neither**. |
+| `mqtt_tls_skip_verify` | Do not verify the certificate of the broker. You can use this for a self-signed broker, but it is not secure. We recommend a CA certificate as an alternative. |
+| `mqtt_ca_cert` | File name in `/ssl` of the CA certificate that signed the certificate of the broker (for a private or self-signed broker). |
+| `mqtt_client_cert` / `mqtt_client_key` | File names in `/ssl` for mutual TLS. Set **the two options or neither**. |
 
 #### Keep your entities after a reinstall
 
-Home Assistant recognises your pool device by a device ID that the add-on generates at its
-first start. Uninstalling the add-on deletes the ID, and the stable and edge channels each
-have their own. With a new ID, Home Assistant creates a second set of entities with `_2` in
+Home Assistant identifies your pool device by a device ID. The add-on makes this ID at its
+first start. If you uninstall the add-on, the ID is lost. The stable and edge channels have
+different IDs. With a new ID, Home Assistant makes a second set of entities with `_2` in
 their IDs, and the history stays with the first set.
 
 To keep the first set:
 
-1. Find the earlier ID. Before you uninstall, copy it from the add-on log, which shows it at
-   each start. After a reinstall, start the new add-on and look in its log for a warning
-   that names another Aqualink Automate device.
+1. Find the earlier ID. Before you uninstall the add-on, copy the ID from the add-on log,
+   which shows it at each start. If you already installed the add-on again, start it. Then
+   look in its log for a warning with the name of a different Aqualink Automate device.
 2. Set `ha_device_id` to the earlier ID and restart the add-on.
-3. If a second device was already created, delete it in Home Assistant (**Settings** >
+3. If there is a second device in Home Assistant, delete it (**Settings** >
    **Devices & services** > **MQTT**).
 
-Do not give two add-ons that run at the same time the same ID.
+If two add-ons operate at the same time, do not give them the same ID.
 
 ### App features that default to Home Assistant's
 
-These are **off by default** because Home Assistant already provides them; turn one on
-only if you want the app's own version (it is then persisted under `/data`):
+These features are **off by default**, because Home Assistant already has them. Enable one
+only if you want the version in the app. The app then stores its data in `/data`.
 
 | Option | Description |
 |---|---|
-| `enable_history` | App-side time-series history. Off by default — Home Assistant's Recorder/History is the expected source. |
-| `enable_scheduler` | App-side schedules. Off by default — use Home Assistant automations/schedules. |
+| `enable_history` | History that the app records. Off by default, because Home Assistant usually records the history. |
+| `enable_scheduler` | Schedules that the app operates. Off by default, because Home Assistant has automations and schedules. |
 
 ### Other
 
 | Option | Description |
 |---|---|
-| `log_level` | `info` (default), `debug`, or `trace`. Logs appear in the add-on's **Log** tab. |
-| `log_to_file` | Off by default. Also writes a rotating, timestamped JSON log file to the add-on's config folder — see [Debugging a live add-on](#debugging-a-live-add-on). |
-| `log_channels` | Advanced, blank by default. Raise individual areas without turning everything to `debug`, e.g. `devices=debug,navigation=debug` — see [Debugging a live add-on](#debugging-a-live-add-on). |
-| `pool_configuration` | `auto` (default), or force `pool-only` / `spa-only` / `combo` / `dual`. |
-| `jandy_device_type` | Advanced: what the software emulates on the bus. `auto` (default) stands up the full default set — OneTouch + IAQ + Serial Adapter — and suits most panels. Choose a single type only to restrict emulation to that one device. |
-| `jandy_device_id` | Advanced: optional bus-address override for a single chosen type. Blank uses the type's default (OneTouch → 0x41); ignored when the type is `auto`. |
+| `log_level` | `info` (default), `debug`, or `trace`. The log shows in the **Log** tab of the add-on. |
+| `log_to_file` | Off by default. The add-on also writes a JSON log file with timestamps to its config folder, and rotates it. See [Debugging a live add-on](#debugging-a-live-add-on). |
+| `log_channels` | Advanced. Empty by default. Gives more detail for specific areas, and keeps the other areas at the usual level. Example: `devices=debug,navigation=debug`. See [Debugging a live add-on](#debugging-a-live-add-on). |
+| `pool_configuration` | `auto` (default), `pool-only`, `spa-only`, `combo`, or `dual`. |
+| `jandy_device_type` | Advanced. The device that the app emulates on the bus. `auto` (default) emulates OneTouch, IAQ, and Serial Adapter, which is correct for most panels. Select one type only if the app must emulate only that device. |
+| `jandy_device_id` | Advanced. The bus address for one selected type. If it is empty, the add-on uses the default address of that type (OneTouch: 0x41). The add-on ignores this option when the type is `auto`. |
 
-Your UI preferences and an equipment cache (for an instant dashboard after a restart)
-are always persisted under `/data` — no configuration needed.
+The app always stores your UI preferences and an equipment cache in `/data`. With the
+cache, the dashboard shows immediately after a restart. No configuration is necessary.
 
 ### Home Assistant companion package (optional)
 
-The add-on ships with a set of ready-made Home Assistant blueprints, a helpers
-package, and a dashboard — see the [companion package
-docs](https://iainchesworthlabs.com/aqualink-automate/homeassistant-companion/)
-for what's in it. There are three ways to get them, and only the last needs the
-add-on's own settings:
+The add-on includes Home Assistant blueprints, a helpers package, and a dashboard. For
+the contents, see the [companion package
+docs](https://iainchesworthlabs.com/aqualink-automate/homeassistant-companion/).
+There are three ways to get them. Only the last one uses the settings of the add-on.
 
-- Import a blueprint with one click from the docs page.
+- Click an import button on the docs page to import one blueprint.
 - Download `aqualink-automate-homeassistant-companion-<version>.zip` from a
   [GitHub release](https://github.com/iainchesworthlabs/aqualink-automate/releases).
-- Turn on **`install_companion_package`** below.
+- Enable **`install_companion_package`** (see below).
 
 | Option | Description |
 |---|---|
-| `install_companion_package` | Off by default. When on, the add-on copies its bundled blueprints straight into Home Assistant's `blueprints/` folder on every start, so they show up under **Settings → Automations & Scenes → Blueprints** with no import step. **This requests a read-write view of Home Assistant's own configuration directory** — broader than anything else this add-on asks for — so it stays opt-in. It only ever adds or updates files under `blueprints/`; it never touches `configuration.yaml` or anything else in your config, and re-running it (a restart, an update) just re-syncs the current files. |
+| `install_companion_package` | Off by default. When this is on, the add-on copies its blueprints into the `blueprints/` folder of Home Assistant at each start. They then show in **Settings → Automations & Scenes → Blueprints**, and an import is not necessary. **For this, the add-on uses read and write access to the configuration directory of Home Assistant.** This is more access than its other functions need, so the option is off by default. The add-on only adds or updates files in `blueprints/`. It does not change `configuration.yaml` or other files. |
 
 ## Recording the RS-485 bus
 
-The web UI's **Diagnostics** page can record the raw serial traffic to a `.cap` file —
-useful when reporting a problem with equipment the app does not yet decode correctly.
+The **Diagnostics** page of the web UI can record the raw serial traffic to a `.cap` file.
+Send this file with a problem report if the app does not decode your equipment correctly.
 
-Captures are written to this add-on's own configuration folder, which you can browse
-from Home Assistant:
+The add-on writes captures to its own configuration folder. You can open this folder from
+Home Assistant:
 
 ```
 /app_configs/<add-on slug>/captures/
 ```
 
-(`/addon_configs/<add-on slug>/captures/` on Home Assistant releases before
-Supervisor 2026.07.) The slug is shown on the add-on's **Info** page; for a custom
-repository it carries a repository prefix, for example
-`13e07eae_aqualink_automate_edge`. The folder is reachable with the **Samba** or
-**File editor** add-ons, survives restarts and add-on updates, and needs no
-Terminal/SSH access.
+On Home Assistant releases before Supervisor 2026.07, the path is
+`/addon_configs/<add-on slug>/captures/`. The **Info** page of the add-on shows the slug.
+For a custom repository, the slug has a repository prefix (example:
+`13e07eae_aqualink_automate_edge`). You can open the folder with the **Samba** or **File
+editor** add-on. The files stay after restarts and updates, and Terminal or SSH access is
+not necessary.
 
-You do not have to go looking for the file, though: the **Serial Recording** card
-lists the captures already saved and gives each one a **Download** button, so you can
-save a capture straight to the device you are browsing from. Very large captures
-(over 64 MiB) cannot be downloaded that way — copy those from the folder above.
+You can also download a capture in the browser. The **Serial Recording** card lists the
+saved captures, and each one has a **Download** button. If a capture is larger than
+64 MiB, you cannot download it there. Copy it from the folder above.
 
 ## Debugging a live add-on
 
-You do not need to stop the add-on or run anything on another machine. Use these in
-order — each step adds detail and costs a little more:
+You do not need to stop the add-on or use a different machine. Do these steps in this
+sequence. Each step gives more detail, but uses more resources.
 
-1. **The Log tab** (or the add-on's *Log* download). Quiet by default: routine web
-   requests are only logged at `debug`.
-2. **Raise one area, live.** The web UI's **Diagnostics → Log Levels** card sets a
-   level per channel and applies it immediately, with no restart. It resets to your
-   configured levels when the add-on restarts. Keep the whole add-on at `info` and raise
-   only what you need — `devices` shows command handling (e.g. a chlorinator change),
-   `navigation` and `scraping` show the OneTouch/iAQ menu walking.
-3. **Make a level stick across restarts** with `log_channels`, e.g.
-   `devices=debug,navigation=debug`. Don't set `log_level: debug` for a long session: the
-   per-frame `serial`, `protocol` and `messages` channels scroll the Log tab's short
-   window in seconds.
-4. **Keep a long, timestamped log** with `log_to_file`. It writes
-   `logs/aqualink-automate.log` (JSON, one record per line, each with a `ts`) in the
-   same folder as the captures, rotated and bounded to about 50 MB. Unlike the Log tab,
-   it is not limited to a short window and survives restarts.
-5. **Record the wire.** For anything involving what the panel actually did, record the
-   RS-485 bus from **Diagnostics → Serial Recording** (above). Start it *before* you
-   trigger the behaviour, note the clock time you did so, and stop it afterwards. The
-   `.cap` file holds every byte exchanged regardless of log level, so it is the ground
-   truth when the logs and the equipment disagree.
+1. **Read the Log tab**, or download the *Log* of the add-on. By default it has little
+   detail. The app logs usual web requests only at `debug`.
+2. **Get more detail for one area.** In the web UI, go to **Diagnostics → Log Levels**.
+   This card sets a level for each channel. The change applies immediately, without a
+   restart. When the add-on restarts, the levels go back to your configured levels. Keep
+   the add-on at `info`, and change only the channels that you need:
+   - `devices` shows how the app processes commands (for example, a chlorinator change).
+   - `navigation` and `scraping` show how the app moves through the OneTouch and iAQ menus.
+3. **Keep a level after a restart** with `log_channels` (example:
+   `devices=debug,navigation=debug`). Do not use `log_level: debug` for a long time. The
+   `serial`, `protocol` and `messages` channels write a record for each frame, and they
+   fill the Log tab in a few seconds.
+4. **Keep a long log with timestamps** with `log_to_file`. The add-on writes
+   `logs/aqualink-automate.log` in the same folder as the captures. The file is JSON, with
+   one record on each line, and each record has a `ts` value. The add-on rotates the file
+   and keeps a maximum of approximately 50 MB. This log is longer than the Log tab, and it
+   stays after restarts.
+5. **Record the bus.** To find what the panel did, record the RS-485 bus:
+   1. Go to **Diagnostics → Serial Recording** and start the recording.
+   2. Make the problem occur, and write down the time.
+   3. Stop the recording.
 
-When reporting a problem, attach the capture and the relevant slice of the log file,
-and say what you did and at what time.
+   The `.cap` file contains all bytes on the bus at all log levels. If the log and the
+   equipment do not agree, use the capture as the correct record.
+
+When you report a problem, attach the capture and the applicable part of the log file.
+Tell us what you did, and at what time.
 
 ## Notes
 
-- The Matter bridge that the container image can run is **disabled** in this add-on —
-  Home Assistant is already a Matter controller, and your equipment is exposed through
-  MQTT discovery instead.
-- Full serial-wiring guidance and the complete option/topic reference live in the
+- The Matter bridge in the container image is **disabled** in this add-on. Home Assistant
+  is already a Matter controller, and it gets your equipment through MQTT discovery.
+- For the serial wiring, and for all options and topics, see the
   [project documentation](https://github.com/iainchesworthlabs/aqualink-automate/tree/main/docs).

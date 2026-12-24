@@ -1,1 +1,1 @@
-**The Home Assistant discovery payload is sent only when it changes, and once after each broker connection.** It was sent on every status publish, every 5 seconds by default.
+**The app sends the Home Assistant discovery data only when it changes, and one time after each connection to the broker.** Before, the app sent it with each status message, every 5 seconds by default.

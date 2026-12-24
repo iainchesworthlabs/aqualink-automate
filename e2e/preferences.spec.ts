@@ -126,7 +126,7 @@ test('Settings sends a test alert to an ntfy topic and shows the result', async 
     await page.locator('#pref-webhook-auth').fill('Bearer tk_e2e');
     await page.getByRole('button', { name: 'Save and send test' }).click();
 
-    await expect(page.getByText('Test delivered.')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('The webhook server received the test.')).toBeVisible({ timeout: 15_000 });
     expect(received).toHaveLength(1);
     expect(received[0].headers.authorization).toBe('Bearer tk_e2e');
     expect(received[0].headers.title).toBeTruthy();

@@ -1,1 +1,1 @@
-**A serial outage is no longer recorded as normal readings.** The five-minute history sample repeated the last known values while the bus was silent. History now has a gap instead.
+**The history no longer shows usual readings when there is no serial data.** The sample that is recorded every five minutes repeated the last known values. The history now has a gap.

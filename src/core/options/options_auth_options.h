@@ -95,31 +95,31 @@ namespace AqualinkAutomate::Options::Auth
 	class OptionsProcessor
 	{
 	private:
-		AppOptionPtr OPTION_AUTH_MODE{ make_appoption("auth-mode", "identity system posture: 'disabled' (default; historical behaviour) or 'enabled' (login + entitlement enforcement)", boost::program_options::value<std::string>()->default_value("disabled")) };
-		AppOptionPtr OPTION_AUTH_STATE_DIR{ make_appoption("auth-state-dir", "directory for authentication state (empty uses the platform's secure state directory)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_JWT_ACCESS_TTL{ make_appoption("jwt-access-ttl", "access-token lifetime in minutes", boost::program_options::value<std::uint32_t>()->default_value(15)) };
-		AppOptionPtr OPTION_BOOTSTRAP_ADMIN{ make_appoption("bootstrap-admin", "create this administrator at startup when auth-mode is enabled and no users exist (password from --bootstrap-admin-password-file or AQUALINK_BOOTSTRAP_ADMIN_PASSWORD)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_BOOTSTRAP_PASSWORD_FILE{ make_appoption("bootstrap-admin-password-file", "file whose first line is the bootstrap administrator's password", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_PROXY_TRUSTED_CIDR{ make_appoption("auth-proxy-trusted-cidr", "address block of a trusted reverse proxy, such as 10.0.0.5/32 (repeatable); X-Forwarded-For is honoured only from these", boost::program_options::value<std::vector<std::string>>()->composing()) };
-		AppOptionPtr OPTION_PROVIDER_PROXY{ make_appoption("auth-provider-proxy", "sign users in from the identity headers of a trusted reverse proxy (requires --auth-mode enabled and --auth-proxy-trusted-cidr)", boost::program_options::bool_switch()->default_value(false)) };
-		AppOptionPtr OPTION_PROXY_USER_HEADER{ make_appoption("auth-proxy-header", "header holding the username", boost::program_options::value<std::string>()->default_value("Remote-User")) };
-		AppOptionPtr OPTION_PROXY_ID_HEADER{ make_appoption("auth-proxy-id-header", "header holding a stable user id (default: the username is the id)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_PROXY_GROUPS_HEADER{ make_appoption("auth-proxy-groups-header", "header holding the user's groups at the provider", boost::program_options::value<std::string>()->default_value("Remote-Groups")) };
-		AppOptionPtr OPTION_PROXY_GROUP_SEPARATOR{ make_appoption("auth-proxy-group-separator", "single character between groups in the groups header", boost::program_options::value<std::string>()->default_value(",")) };
-		AppOptionPtr OPTION_PROXY_GROUP_MAP{ make_appoption("auth-proxy-group-map", "map a provider group to an app group, as provider-group=App Group (repeatable); unmapped groups grant nothing", boost::program_options::value<std::vector<std::string>>()->composing()) };
-		AppOptionPtr OPTION_PROXY_DEFAULT_GROUP{ make_appoption("auth-proxy-default-group", "app group given to every user signed in by the proxy (default: none)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_AUTH_MODE{ make_appoption("auth-mode", "Identity system mode: 'disabled' (default) or 'enabled' (users must sign in, and the app applies entitlements)", boost::program_options::value<std::string>()->default_value("disabled")) };
+		AppOptionPtr OPTION_AUTH_STATE_DIR{ make_appoption("auth-state-dir", "Directory for the authentication state. If empty, the app uses the secure state directory of the platform", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_JWT_ACCESS_TTL{ make_appoption("jwt-access-ttl", "Lifetime of an access token, in minutes", boost::program_options::value<std::uint32_t>()->default_value(15)) };
+		AppOptionPtr OPTION_BOOTSTRAP_ADMIN{ make_appoption("bootstrap-admin", "Create this administrator at startup if auth-mode is enabled and there are no users. The password comes from --bootstrap-admin-password-file or AQUALINK_BOOTSTRAP_ADMIN_PASSWORD", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_BOOTSTRAP_PASSWORD_FILE{ make_appoption("bootstrap-admin-password-file", "File that has the password of the bootstrap administrator on its first line", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_PROXY_TRUSTED_CIDR{ make_appoption("auth-proxy-trusted-cidr", "Address block of a trusted reverse proxy (example: 10.0.0.5/32, repeatable). The app uses X-Forwarded-For only from these addresses", boost::program_options::value<std::vector<std::string>>()->composing()) };
+		AppOptionPtr OPTION_PROVIDER_PROXY{ make_appoption("auth-provider-proxy", "Sign in users from the identity headers of a trusted reverse proxy (requires --auth-mode enabled and --auth-proxy-trusted-cidr)", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_PROXY_USER_HEADER{ make_appoption("auth-proxy-header", "Header that contains the username", boost::program_options::value<std::string>()->default_value("Remote-User")) };
+		AppOptionPtr OPTION_PROXY_ID_HEADER{ make_appoption("auth-proxy-id-header", "Header that contains a user ID that does not change (default: the username is the ID)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_PROXY_GROUPS_HEADER{ make_appoption("auth-proxy-groups-header", "Header that contains the groups of the user at the provider", boost::program_options::value<std::string>()->default_value("Remote-Groups")) };
+		AppOptionPtr OPTION_PROXY_GROUP_SEPARATOR{ make_appoption("auth-proxy-group-separator", "One character between the groups in the groups header", boost::program_options::value<std::string>()->default_value(",")) };
+		AppOptionPtr OPTION_PROXY_GROUP_MAP{ make_appoption("auth-proxy-group-map", "Map of a provider group to an app group: provider-group=App Group (repeatable). A group without a map gives no access", boost::program_options::value<std::vector<std::string>>()->composing()) };
+		AppOptionPtr OPTION_PROXY_DEFAULT_GROUP{ make_appoption("auth-proxy-default-group", "App group for each user that the proxy signs in (default: none)", boost::program_options::value<std::string>()) };
 
-		AppOptionPtr OPTION_PROVIDER_OIDC{ make_appoption("auth-provider-oidc", "sign users in through an OpenID Connect provider (requires --auth-mode enabled, --oidc-issuer, --oidc-client-id and --oidc-redirect-uri)", boost::program_options::bool_switch()->default_value(false)) };
-		AppOptionPtr OPTION_OIDC_ISSUER{ make_appoption("oidc-issuer", "issuer URL of the provider, exactly as its discovery document gives it", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_OIDC_CLIENT_ID{ make_appoption("oidc-client-id", "client id registered at the provider", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_OIDC_CLIENT_SECRET_FILE{ make_appoption("oidc-client-secret-file", "file whose first line is the client secret (or set AQUALINK_OIDC_CLIENT_SECRET); neither for a public client", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_OIDC_REDIRECT_URI{ make_appoption("oidc-redirect-uri", "address the provider sends the browser back to, exactly as registered there", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_OIDC_SCOPES{ make_appoption("oidc-scopes", "scopes to ask for, separated by spaces; must include openid", boost::program_options::value<std::string>()->default_value("openid profile")) };
-		AppOptionPtr OPTION_OIDC_USERNAME_CLAIM{ make_appoption("oidc-username-claim", "claim that holds the username", boost::program_options::value<std::string>()->default_value("preferred_username")) };
-		AppOptionPtr OPTION_OIDC_GROUPS_CLAIM{ make_appoption("oidc-groups-claim", "claim that holds the user's groups at the provider", boost::program_options::value<std::string>()->default_value("groups")) };
-		AppOptionPtr OPTION_OIDC_GROUP_MAP{ make_appoption("oidc-group-map", "map a provider group to an app group, as provider-group=App Group (repeatable); unmapped groups grant nothing", boost::program_options::value<std::vector<std::string>>()->composing()) };
-		AppOptionPtr OPTION_OIDC_DEFAULT_GROUP{ make_appoption("oidc-default-group", "app group given to every user signed in through the provider (default: none)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_OIDC_CA_FILE{ make_appoption("oidc-ca-file", "PEM file with a private certificate authority to trust for the provider, in addition to the system's", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_PROVIDER_OIDC{ make_appoption("auth-provider-oidc", "Sign in users through an OpenID Connect provider (requires --auth-mode enabled, --oidc-issuer, --oidc-client-id and --oidc-redirect-uri)", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_OIDC_ISSUER{ make_appoption("oidc-issuer", "Issuer URL of the provider, the same as in its discovery document", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_CLIENT_ID{ make_appoption("oidc-client-id", "Client ID that you registered at the provider", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_CLIENT_SECRET_FILE{ make_appoption("oidc-client-secret-file", "File that has the client secret on its first line (or set AQUALINK_OIDC_CLIENT_SECRET). A public client uses no secret", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_REDIRECT_URI{ make_appoption("oidc-redirect-uri", "Address to which the provider sends the browser after the login, the same as at the provider", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_SCOPES{ make_appoption("oidc-scopes", "Scopes, with a space between them. openid is necessary", boost::program_options::value<std::string>()->default_value("openid profile")) };
+		AppOptionPtr OPTION_OIDC_USERNAME_CLAIM{ make_appoption("oidc-username-claim", "Claim that contains the username", boost::program_options::value<std::string>()->default_value("preferred_username")) };
+		AppOptionPtr OPTION_OIDC_GROUPS_CLAIM{ make_appoption("oidc-groups-claim", "Claim that contains the groups of the user at the provider", boost::program_options::value<std::string>()->default_value("groups")) };
+		AppOptionPtr OPTION_OIDC_GROUP_MAP{ make_appoption("oidc-group-map", "Map of a provider group to an app group: provider-group=App Group (repeatable). A group without a map gives no access", boost::program_options::value<std::vector<std::string>>()->composing()) };
+		AppOptionPtr OPTION_OIDC_DEFAULT_GROUP{ make_appoption("oidc-default-group", "App group for each user who signs in through the provider (default: none)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_OIDC_CA_FILE{ make_appoption("oidc-ca-file", "PEM file with a private certificate authority for the provider. The app trusts it in addition to those of the system", boost::program_options::value<std::string>()) };
 
 		const std::vector<AppOptionPtr> AuthOptionsCollection
 		{

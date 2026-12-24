@@ -1,1 +1,1 @@
-**A schedules or preferences file that cannot be read is no longer lost.** The application continued without the contents, and the next change overwrote the file. It now keeps a copy as `<file>.damaged` first.
+**The app no longer replaces a schedules or preferences file that it cannot read.** Before, the app continued without the data, and the next change replaced the file. It now first keeps a copy as `<file>.damaged`.

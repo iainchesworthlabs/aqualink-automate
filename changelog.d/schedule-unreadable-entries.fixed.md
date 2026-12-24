@@ -1,1 +1,1 @@
-**Schedule entries that the app cannot read are no longer deleted.** The next save removed them from the schedules file. They are now written back unchanged.
+**The app no longer deletes schedule entries that it cannot read.** Before, the next save removed them from the schedules file. The app now keeps them without a change.

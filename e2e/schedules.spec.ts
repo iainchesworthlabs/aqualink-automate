@@ -67,7 +67,7 @@ test('One-off and sunset schedules can be created in the form', async ({ page, r
 
   const fill = async (name: string, trigger: string) => {
     await page.getByRole('button', { name: 'New schedule' }).click();
-    await page.getByPlaceholder('e.g. Morning filtration').fill(name);
+    await page.getByPlaceholder('Example: Morning filtration').fill(name);
     await page.locator('#sched-trigger').selectOption(trigger);
     // A setpoint needs no device, which keeps the test independent of the fixture.
     await page.locator('.sched-form-card select').filter({ hasText: 'Pool setpoint' }).selectOption('pool_setpoint');
@@ -84,7 +84,7 @@ test('One-off and sunset schedules can be created in the form', async ({ page, r
   await page.locator('#sched-offset').fill('-15');
   await page.getByRole('button', { name: 'Save schedule' }).click();
   await expect(row('E2E dusk')).toContainText('15 min before Sunset');
-  await expect(row('E2E dusk')).toContainText('Set the pool location in Settings');
+  await expect(row('E2E dusk')).toContainText('set the pool location in Settings');
 
   // With a location the schedule gets a time; toggling must keep the trigger.
   await request.put('/api/preferences', { data: { location: { latitude: -37.81, longitude: 144.96 } } });
@@ -111,7 +111,7 @@ test('Conditions and thresholds can be created in the form', async ({ page, requ
   await page.locator('.nav-link', { hasText: 'Schedules' }).click();
 
   await page.getByRole('button', { name: 'New schedule' }).click();
-  await page.getByPlaceholder('e.g. Morning filtration').fill('E2E threshold');
+  await page.getByPlaceholder('Example: Morning filtration').fill('E2E threshold');
   await page.locator('#sched-trigger').selectOption('threshold');
   const threshold = page.locator('#sched-threshold');
   await threshold.locator('select').first().selectOption('salt');
@@ -147,7 +147,7 @@ test('A scene keeps the order of its actions', async ({ page, request }) => {
   await page.goto('/');
   await page.locator('.nav-link', { hasText: 'Schedules' }).click();
   await page.getByRole('button', { name: 'New schedule' }).click();
-  await page.getByPlaceholder('e.g. Morning filtration').fill('E2E scene');
+  await page.getByPlaceholder('Example: Morning filtration').fill('E2E scene');
   await page.getByRole('button', { name: 'Add action' }).click();
 
   const actions = page.locator('.sched-action');

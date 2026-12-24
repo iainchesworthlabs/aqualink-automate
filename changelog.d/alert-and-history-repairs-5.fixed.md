@@ -1,1 +1,1 @@
-**A webhook that refuses an alert is now logged.** An answer outside 2xx was treated as delivered. Percent-encoded characters in the webhook URL are also sent as written instead of decoded.
+**The log now shows when a webhook rejects an alert.** The app ignored all responses other than 2xx. It also decoded the percent-encoded characters in the webhook URL, and now sends them without a change.

@@ -1,32 +1,31 @@
 blueprint:
   name: "AquaLink Automate: Chlorinator self-heal"
   description: >-
-    Turns the chlorinator back on when the filter pump has been running for a
-    while inside your chosen window but the chlorinator is off — for panels that
-    drop the chlorinator when other equipment cycles the pump. Optionally gated
-    on a low ORP reading so it only re-sanitises when the water actually needs
-    it. Notifies after acting.
+    Switches the chlorinator on again if it is off while the filter pump operates. Use
+    this if your panel switches the chlorinator off when other equipment starts or
+    stops the pump. You select the hours when it can operate. With an ORP sensor, it
+    operates only if the ORP is low. It sends a message after each action.
   domain: automation
   author: aqualink-automate
   source_url: https://github.com/iainchesworthlabs/aqualink-automate/blob/main/homeassistant/companion/blueprints/automation/aqualink-automate/chlorinator-self-heal.yaml
   input:
     pump_switch:
       name: Filter pump switch
-      description: Your panel's filter-pump switch published by aqualink-automate.
+      description: "The filter pump switch of your panel, from aqualink-automate."
       selector:
         entity:
           filter:
             - domain: switch
     chlorinator_switch:
       name: Chlorinator switch
-      description: Your chlorinator's on/off switch published by aqualink-automate.
+      description: "The on/off switch of your chlorinator, from aqualink-automate."
       selector:
         entity:
           filter:
             - domain: switch
     pump_on_minutes:
       name: Pump running for (minutes)
-      description: How long the pump must have been on before acting (lets the panel settle).
+      description: "The time that the pump must operate before this automation does an action."
       default: 2
       selector:
         number:
@@ -36,7 +35,9 @@ blueprint:
           unit_of_measurement: min
     window_start:
       name: Window start
-      description: Only act between these times (e.g. your cheap/solar power period).
+      description: >-
+        The automation operates only between these times (example: when your power has a
+        low cost).
       default: "10:00:00"
       selector:
         time: {}
@@ -48,8 +49,8 @@ blueprint:
     orp_sensor:
       name: ORP sensor (optional)
       description: >-
-        When set together with a floor above 0, the chlorinator is only
-        re-enabled while ORP reads below the floor.
+        If you select a sensor and a floor above 0, the chlorinator starts only if the ORP
+        is below the floor.
       default: sensor.aqualink_automate_orp
       selector:
         entity:
@@ -66,7 +67,7 @@ blueprint:
           unit_of_measurement: mV
     notify_service:
       name: Notification action
-      description: "The notify action to call (e.g. notify.mobile_app_your_phone)."
+      description: "The notify action to use (example: notify.mobile_app_your_phone)."
       default: notify.notify
       selector:
         text: {}
@@ -111,9 +112,9 @@ actions:
       entity_id: !input chlorinator_switch
   - action: !input notify_service
     data:
-      title: "Chlorinator re-enabled"
+      title: "Chlorinator switched on again"
       message: >-
-        The filter pump is running but the chlorinator was off — it has been
-        turned back on to keep sanitising
+        The filter pump operates, but the chlorinator was off. The automation switched
+        it on again
         {%- if orp_min | float(0) > 0 %} (ORP {{ states(orp_entity) }} mV, floor {{ orp_min }} mV)
         {%- endif %}.

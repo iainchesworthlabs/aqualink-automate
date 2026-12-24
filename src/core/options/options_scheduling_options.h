@@ -33,7 +33,7 @@ namespace AqualinkAutomate::Options::Scheduling
 	class OptionsProcessor
 	{
 	private:
-		AppOptionPtr OPTION_SCHEDULES_FILE{ make_appoption("schedules-file", "JSON file persisting schedules (empty disables the scheduler)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_SCHEDULES_FILE{ make_appoption("schedules-file", "JSON file that stores the schedules (empty disables the scheduler)", boost::program_options::value<std::string>()) };
 
 		const std::vector<AppOptionPtr> SchedulingOptionsCollection
 		{

@@ -1,16 +1,17 @@
 blueprint:
   name: "AquaLink Automate: Spa ready"
   description: >-
-    Notifies once the spa has warmed up to its setpoint. Reads the "AquaLink Spa
-    Readiness" sensor from the companion helpers package (packages/aqualink_automate.yaml)
-    — install that first. Includes quiet hours.
+    Sends a message when the spa is at its setpoint. It uses the "AquaLink Spa
+    Readiness" sensor from the companion helpers package
+    (packages/aqualink_automate.yaml), so install the package first. It does not send
+    messages in the quiet hours.
   domain: automation
   author: aqualink-automate
   source_url: https://github.com/iainchesworthlabs/aqualink-automate/blob/main/homeassistant/companion/blueprints/automation/aqualink-automate/spa-ready.yaml
   input:
     readiness_sensor:
       name: Spa readiness sensor
-      description: The sensor installed by the companion helpers package.
+      description: "The sensor from the companion helpers package."
       default: sensor.aqualink_spa_readiness
       selector:
         entity:
@@ -18,16 +19,15 @@ blueprint:
             - domain: sensor
     notify_service:
       name: Notification action
-      description: "The notify action to call (e.g. notify.mobile_app_your_phone)."
+      description: "The notify action to use (example: notify.mobile_app_your_phone)."
       default: notify.notify
       selector:
         text: {}
     quiet_hours_start:
       name: Quiet hours start
       description: >-
-        input_datetime marking the start of the no-notification window (installed
-        by the companion helpers package). Leave the helper's value unset to
-        disable quiet hours.
+        The input_datetime helper for the start of the quiet hours (from the companion
+        helpers package). To disable quiet hours, do not set a value in the helper.
       default: input_datetime.aqualink_quiet_hours_start
       selector:
         entity:
@@ -80,5 +80,5 @@ actions:
     data:
       title: "Spa is ready"
       message: >-
-        The spa has reached {{ state_attr(readiness_entity, 'current_temperature') }}°
+        The spa temperature is {{ state_attr(readiness_entity, 'current_temperature') }}°
         (target {{ state_attr(readiness_entity, 'target_temperature') }}°).

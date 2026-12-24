@@ -78,9 +78,9 @@ test('Trends charts each day and explains the selected one', async ({ page }) =>
   await bars.focus();
   await bars.press('ArrowLeft');
   await bars.press('ArrowLeft');
-  await expect(detail).toContainText('nothing recorded');
+  await expect(detail).toContainText('no data');
   await bars.press('ArrowLeft');
-  await expect(detail).toContainText('Part of this day was not observed');
+  await expect(detail).toContainText('There is no data for part of this day');
 });
 
 test('Settings saves rated watts and the tariff, and shows why a value is refused', async ({ page, request }) => {

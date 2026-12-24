@@ -1,1 +1,1 @@
-**History export and longer Trends ranges.** Trends shows 90 days and one year, and **Export CSV** downloads the selected series. The new `GET /api/history/export` returns the stored samples as CSV. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apihistoryexport).
+**You can export the history, and see longer periods in Trends.** Trends shows 90 days and one year, and **Export CSV** downloads the selected series. The new `GET /api/history/export` returns the stored samples as CSV. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apihistoryexport).

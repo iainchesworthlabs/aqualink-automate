@@ -1,1 +1,1 @@
-**A failed serial write no longer keeps the application at full CPU use.** The message was retried for ever, which stopped the main loop from sleeping. It is now dropped and counted as a transmission failure. A full network send buffer no longer blocks the application.
+**A serial write that fails no longer causes full CPU use.** Before, the app tried to send the message again and again. It now discards the message and counts a transmission failure. A full network send buffer no longer stops the app.

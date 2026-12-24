@@ -1,1 +1,1 @@
-**The OneTouch menu walk no longer presses Select on a row it did not mean to reach.** When the cursor stopped short of the row, the app pressed Select where the cursor was, which could switch equipment. The walk now stops with an error.
+**In the OneTouch menus, the app no longer presses Select on an incorrect row.** If the cursor stopped before the correct row, the app pressed Select at that position, which could turn equipment on or off. The app now stops with an error.

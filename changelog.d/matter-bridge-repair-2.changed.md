@@ -1,1 +1,1 @@
-**Colour-light controllers are no longer exposed over Matter.** Every command for them was refused. The relay that switches the light is still exposed.
+**Matter no longer shows colour-light controllers.** The app rejected all commands for them. Matter still shows the relay that turns the light on and off.

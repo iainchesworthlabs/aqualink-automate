@@ -1,1 +1,1 @@
-**Matter controls that did nothing now work.** Turning a heater or the chlorinator off reaches the panel. "On" followed quickly by "off" sends both commands. A refused command restores the real state in the home app.
+**Matter controls that had no effect now operate.** You can turn off a heater or the chlorinator. If "on" and "off" come quickly one after the other, the bridge sends the two commands. If the app rejects a command, the home app shows the real state again.

@@ -52,11 +52,11 @@ namespace AqualinkAutomate::Options::Alerting
 	{
 	private:
 		AppOptionPtr OPTION_SALT_LOW_PPM{ make_appoption("alert-salt-low-ppm", "Salt PPM threshold for the salt-low alert (0 disables)", boost::program_options::value<std::uint32_t>()->default_value(2600)) };
-		AppOptionPtr OPTION_WEBHOOK_URL{ make_appoption("alert-webhook-url", "Webhook URL (http/https) POSTed on every alert transition", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_WEBHOOK_URL{ make_appoption("alert-webhook-url", "Webhook URL (http/https). The app sends a POST request to it each time an alert changes", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_WEBHOOK_FORMAT{ make_appoption("alert-webhook-format", "Format of the webhook request: json, or ntfy for a phone notification", boost::program_options::value<std::string>()->default_value("json")) };
-		AppOptionPtr OPTION_WEBHOOK_AUTHORIZATION{ make_appoption("alert-webhook-authorization", "Authorization header value sent to the webhook (for example 'Bearer <token>')", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_WEBHOOK_AUTHORIZATION{ make_appoption("alert-webhook-authorization", "Value of the Authorization header for the webhook (example: 'Bearer <token>')", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_WEBHOOK_REPEAT_HOURS{ make_appoption("alert-webhook-repeat-hours", "Hours between webhook reminders while an alert stays active (0 disables)", boost::program_options::value<std::uint32_t>()->default_value(AqualinkAutomate::Alerting::WEBHOOK_REPEAT_HOURS_DEFAULT)) };
-		AppOptionPtr OPTION_COMMS_TIMEOUT{ make_appoption("alert-comms-timeout-seconds", "Seconds without a decoded message before the serial-comms-loss alert raises", boost::program_options::value<std::uint32_t>()->default_value(60)) };
+		AppOptionPtr OPTION_COMMS_TIMEOUT{ make_appoption("alert-comms-timeout-seconds", "Seconds without a decoded message before the app raises the serial-comms-loss alert", boost::program_options::value<std::uint32_t>()->default_value(60)) };
 
 		const std::vector<AppOptionPtr> AlertingOptionsCollection
 		{

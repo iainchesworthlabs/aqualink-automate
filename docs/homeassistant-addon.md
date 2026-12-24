@@ -1,169 +1,176 @@
 # Running as a Home Assistant add-on
 
-*For pool owners who run **Home Assistant OS** or **Supervised** and want Aqualink
-Automate managed by Home Assistant — installed from the add-on store, configured from
-a form, run and updated by the Supervisor — without touching Docker themselves. For
-the MQTT/entity details this feeds into, see [MQTT and Home Assistant integration](mqtt-home-assistant.md).*
+*For pool owners who use **Home Assistant OS** or **Supervised**, and who want Home
+Assistant to install, start and update Aqualink Automate. You do not use Docker. For the
+MQTT topics and entities, see [MQTT and Home Assistant integration](mqtt-home-assistant.md).*
 
 ## What this is
 
-A Home Assistant **add-on** is a container the **Supervisor** runs on your behalf. You
-add this project as a custom repository, click **Install**, fill in a settings form,
-and Home Assistant handles the rest — pulling the image, starting it, restarting it on
-failure, and applying updates. The add-on is a thin wrapper around the same multi-arch
-image the project already publishes; it does not rebuild the application.
+A Home Assistant **add-on** is a container that the **Supervisor** operates for you. You
+add this project as a custom repository, click **Install**, and complete a settings form.
+Home Assistant then downloads the image, starts it, starts it again after a failure, and
+installs updates. The add-on uses the same multi-arch image that the project publishes.
+It does not build the app again.
 
-The add-on manifests live at the root of this repository
-([`aqualink-automate/`](https://github.com/iainchesworthlabs/aqualink-automate/tree/main/aqualink-automate) and `aqualink-automate-edge/`, with
-`repository.yaml`); the design rationale is in
+The add-on files are at the root of this repository, in
+[`aqualink-automate/`](https://github.com/iainchesworthlabs/aqualink-automate/tree/main/aqualink-automate)
+and `aqualink-automate-edge/`, with `repository.yaml`. For the reasons for the design, see
 [docs/design/homeassistant-addon.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/homeassistant-addon.md).
 
 ## Requirements and scope
 
-- **Home Assistant OS** or **Home Assistant Supervised**. Add-ons require the
-  Supervisor, so **HA Container** and **HA Core** cannot install them — on those, run
-  the application with the project's [`docker-compose.yml`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docker-compose.yml) or a
-  native package instead (see [INSTALL.md](INSTALL.md)).
-- A host architecture of **`aarch64`** (64-bit Pi 4/5, most HAOS installs) or
-  **`amd64`**. 32-bit `armv7`/`armhf` (Pi 3 and older 32-bit HAOS) is **not supported** —
-  the add-on won't appear in the store on those hosts. Use a 64-bit host (Pi 4/5, a
-  64-bit OS on a Pi 3, or an x86 box).
-- An RS-485 link to the panel: a USB-RS485 adapter on the Home Assistant host, or a
-  serial-over-ethernet adapter on the LAN. See
-  [RS-485 connectivity](hardware-rs485-connectivity.md) for wiring.
+- **Home Assistant OS** or **Home Assistant Supervised**. Add-ons need the Supervisor, so
+  you cannot install them on **HA Container** or **HA Core**. On those systems, use the
+  [`docker-compose.yml`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docker-compose.yml)
+  file of the project or a native package (see [INSTALL.md](INSTALL.md)).
+- A host with the **`aarch64`** architecture (64-bit Pi 4/5, most HAOS installations) or
+  the **`amd64`** architecture. The add-on does **not support** 32-bit `armv7`/`armhf`
+  hosts, and it does not show in the store on them.
+- An RS-485 connection to the panel. Use a USB-RS485 adapter on the Home Assistant host,
+  or a serial-over-ethernet adapter on the LAN. For the wiring, see
+  [RS-485 connectivity](hardware-rs485-connectivity.md).
 
 ## Install
 
-1. **Settings → Add-ons → Add-on Store**.
-2. **⋮ → Repositories**, add `https://github.com/iainchesworthlabs/aqualink-automate`.
-3. Install **Aqualink Automate**, configure it, then **Start**.
+1. Go to **Settings → Add-ons → Add-on Store**.
+2. Open **⋮ → Repositories** and add
+   `https://github.com/iainchesworthlabs/aqualink-automate`.
+3. Install **Aqualink Automate**.
+4. Set the configuration (see below).
+5. Click **Start**.
 
-The repository offers two channels: **Aqualink Automate** (stable) and **Aqualink
-Automate (Edge)** (beta — tracks the newest prerelease). Install whichever you prefer;
-Edge is for trying the latest before it's stable. Don't run both against the same panel
-at once — they'd contend for the serial device and MQTT topics. *(Pre-1.0, no stable
-release exists yet, so both are marked experimental and track the newest release.)*
+The repository has two channels:
+
+- **Aqualink Automate** is the stable channel.
+- **Aqualink Automate (Edge)** is the beta channel. It uses the newest prerelease.
+
+There is no stable release before version 1.0. Until then, the two channels have the
+experimental mark and use the newest release.
+
+**Important:** Do not operate the two channels on the same panel at the same time. They
+use the same serial device and the same MQTT topics.
 
 ## Configuration
 
-The options form maps directly onto the application's settings (full reference:
-[Configuration reference](configuration.md)). Key choices:
+The options form sets the options of the app (see the
+[Configuration reference](configuration.md)). These are the primary options:
 
-- **Serial** — pick the **protocol** (`serial_protocol`): **`usb`** for a local device
-  (a USB-RS485 adapter or a built-in UART → `--serial-port`), or **`rfc2217`** / **`rawtcp`**
-  for a serial-to-ethernet adapter (→ `--remote-serial-port` with the matching transport;
-  `rfc2217` suits most adapters, `rawtcp` is a plain TCP stream). Then set the **device or
-  address** (`serial_port`): a path (`/dev/serial/by-id/…`, preferred; or any non-standard
-  path) for `usb`, or a **`host:port`** for the network protocols.
-- **MQTT** — `mqtt_mode: auto` (recommended) discovers the broker Home Assistant already
-  uses (e.g. the Mosquitto add-on) through the Supervisor, so you enter **no** MQTT
-  credentials. `manual` exposes the broker fields; `disabled` turns MQTT off.
-  `home_assistant_discovery` publishes auto-discovery so your equipment appears as
-  Home Assistant entities. A stable, unique device identifier is generated automatically
-  on first start and persisted under `/data`, so your equipment stays the **same** Home
-  Assistant device across restarts and add-on updates. Uninstalling the add-on deletes the
-  identifier, and the stable and edge channels each have their own. To keep the entities of
-  an earlier installation, set `ha_device_id` to its identifier
+- **Serial.** Select the protocol in `serial_protocol`:
+  - **`usb`** for a local device (a USB-RS485 adapter or a built-in UART). This sets
+    `--serial-port`.
+  - **`rfc2217`** or **`rawtcp`** for a serial-to-ethernet adapter. This sets
+    `--remote-serial-port`. `rfc2217` is correct for most adapters. `rawtcp` is a plain TCP
+    stream.
+
+  Then set the device or address in `serial_port`. For `usb`, type a path (we recommend
+  `/dev/serial/by-id/…`). For a network protocol, type a **`host:port`**.
+- **MQTT.** We recommend `mqtt_mode: auto`. The add-on then finds the broker of Home
+  Assistant through the Supervisor, and you do **not** type MQTT credentials. `manual` uses
+  the broker fields. `disabled` sets MQTT to off. With `home_assistant_discovery`, your
+  equipment shows as Home Assistant entities. At the first start, the add-on makes a
+  unique device identifier and stores it in `/data`. Your equipment thus stays the
+  **same** Home Assistant device after restarts and updates. If you uninstall the add-on,
+  the identifier is lost. The stable and edge channels have different identifiers. To keep
+  the entities of an earlier installation, set `ha_device_id` to its identifier
   ([steps](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/aqualink-automate/DOCS.md#keep-your-entities-after-a-reinstall)).
-- **Web UI** — served through Home Assistant **ingress**: it appears in the sidebar and
-  via **Open Web UI**, secured by your Home Assistant login and **not exposed on the
-  LAN**. Because ingress provides authentication, the app's own auth is left off. For
-  direct LAN access (e.g. a wall tablet), assign a host port to `8099/tcp` in the add-on's
-  **Network** panel — that port is unauthenticated by default, so firewall it **or** turn
-  on `enable_auth` (with `auth_username`/`auth_password`) to make the app enforce its own
-  login there. With `home_assistant_sign_in` also on, people who open the UI from the
-  sidebar are signed in with their Home Assistant user: `run.sh` turns on
-  [proxy sign-in](SECURITY.md#sign-in-through-a-reverse-proxy) for the Supervisor's ingress
-  address (`172.30.32.2`) only, so the direct port still asks for a password. Home Assistant
-  sends no groups; `home_assistant_sign_in_group` gives everyone the same app group. The admin is bootstrapped on first enable; `/api/health` stays open so the
-  watchdog keeps working.
-- **Deferring to Home Assistant** — the app's own auth, history, and scheduler are
-  **off by default**: Home Assistant provides login (via ingress), Recorder/History,
-  and automations. `enable_history` / `enable_scheduler` turn the app's versions on
-  (persisted under `/data`). UI preferences and an equipment cache are always persisted
-  under `/data`.
-- **Logging** — `log_level` (`info` / `debug` / `trace`); output appears in the add-on's
-  **Log** tab (the app logs to stdout). Two opt-in diagnostics options sit beside it:
-  `log_channels` raises individual channels (`devices=debug,navigation=debug`) without
-  flooding the log, and `log_to_file` adds a rotating timestamped JSON log file. See
-  [Debugging a live add-on](#debugging-a-live-add-on).
-- **Home Assistant companion package** — `install_companion_package` (off by default)
-  copies the add-on's bundled [companion blueprints](homeassistant-companion.md) straight
-  into Home Assistant's `blueprints/` folder on every start, so they appear under
-  **Settings → Automations & Scenes → Blueprints** with no import step. This requests a
-  **read-write view of Home Assistant's own configuration directory** — broader than
-  anything else the add-on asks for — so it stays opt-in; it only ever adds or updates
-  files under `blueprints/` and never touches `configuration.yaml`. The companion
-  package is also reachable without it: one-click import from the
-  [docs](homeassistant-companion.md#blueprints), or the release zip.
+- **Web UI.** Home Assistant supplies the UI through **ingress**. To open it, use the
+  sidebar or **Open Web UI**. Your Home Assistant login protects it, and it is **not
+  available on the LAN**. The authentication of the app is thus off by default. For direct
+  LAN access (for example, a wall tablet), set a host port for `8099/tcp` in the
+  **Network** panel. That port has no authentication by default. Put a firewall in front
+  of it, **or** enable `enable_auth` with `auth_username` and `auth_password`. The app
+  creates the administrator when you first enable this. `/api/health` stays open for the
+  watchdog.
+
+  If `home_assistant_sign_in` is also on, the app uses the Home Assistant user of each
+  person who opens the UI from the sidebar. For this, `run.sh` enables
+  [proxy sign-in](SECURITY.md#sign-in-through-a-reverse-proxy) only for the ingress address
+  of the Supervisor (`172.30.32.2`). The direct port thus continues to require a password.
+  Home Assistant does not send groups. `home_assistant_sign_in_group` gives the same app
+  group to all persons.
+- **Functions that Home Assistant already has.** The authentication, history, and
+  scheduler of the app are **off by default**. To use the versions in the app, enable
+  `enable_auth`, `enable_history` or `enable_scheduler`. The app stores this data in
+  `/data`. It always stores the UI preferences and an equipment cache there.
+- **Logging.** Set `log_level` to `info`, `debug`, or `trace`. The log shows in the **Log**
+  tab. There are two more options to find problems. `log_channels` gives more detail for
+  specific channels (`devices=debug,navigation=debug`). `log_to_file` adds a JSON log file
+  with timestamps. See [Debugging a live add-on](#debugging-a-live-add-on).
+- **Home Assistant companion package.** `install_companion_package` is off by default.
+  When it is on, the add-on copies its [companion blueprints](homeassistant-companion.md)
+  into the `blueprints/` folder of Home Assistant at each start. They then show in
+  **Settings → Automations & Scenes → Blueprints**. For this, the add-on uses **read and
+  write access to the configuration directory of Home Assistant**. It only adds or updates
+  files in `blueprints/`, and it does not change `configuration.yaml`. You can also get the
+  blueprints without this option: import them from the
+  [docs](homeassistant-companion.md#blueprints), or download the release zip.
 
 ## Serial captures
 
-The web UI's **Diagnostics → Serial Recording** card records raw RS-485 traffic on
-demand. In a container the app's default capture directory (`<cwd>/captures`) is
-neither persisted nor reachable without a Docker shell, which is useless for the one
-workflow that most needs the file afterwards — so `run.sh` pins it:
+The **Diagnostics → Serial Recording** card in the web UI records the raw RS-485 traffic.
+In a container, the default capture directory (`<cwd>/captures`) is lost at a restart, and
+you can open it only with a Docker shell. For this reason, `run.sh` sets a different
+directory:
 
 ```
 --capture-directory /config/captures
 ```
 
-`/config` in the container is the add-on's **`app_config`** map, so captures land on
-the host at `/app_configs/<slug>/captures` (`/addon_configs/…` before Supervisor
-2026.07), where `<slug>` is the add-on's slug from its **Info** page — for a custom
-repository it carries a repository prefix, e.g. `13e07eae_aqualink_automate_edge`.
-That path is read-write, survives restarts and add-on updates, and is browsable with
-the **Samba** or **File editor** add-ons — no Terminal & SSH, no Protection-mode
-toggle, no `docker cp`.
+In the container, `/config` is the **`app_config`** map of the add-on. On the host, the
+captures are in `/app_configs/<slug>/captures` (`/addon_configs/…` before Supervisor
+2026.07). The **Info** page of the add-on shows the `<slug>`. For a custom repository, the
+slug has a repository prefix (example: `13e07eae_aqualink_automate_edge`). The files stay
+after restarts and updates. You can open the folder with the **Samba** or **File editor**
+add-on, and a terminal is not necessary.
 
-`app_config` is used rather than `share` on purpose: it is already mapped (adding a
-`share` map would ask the user for a broader, cross-add-on permission this feature
-does not need), and captures stay in the add-on's own directory where they cannot
-collide with another add-on's files and are removed when the add-on is uninstalled.
+The add-on uses `app_config` and not `share`, for two reasons. A `share` map gives access
+to the files of other add-ons, which this function does not need. Also, Home Assistant
+removes the captures when you remove the add-on.
 
-The Diagnostics page also lists the captures already on the server and offers a
-**Download** button on each, so the usual path off the machine needs neither share
-nor shell. Captures over 64 MiB are refused by the download route (the response is
-buffered) — copy those from the share instead. Full detail:
+The Diagnostics page also lists the captures on the server, and each one has a
+**Download** button. You cannot download a capture that is larger than 64 MiB there. Copy
+it from the folder above. For more data, see
 [Serial record / replay](RECORD_REPLAY.md).
 
 ## Debugging a live add-on
 
-The add-on is a container, so there is no shell to attach to and no second copy to run
-beside it — but nothing here requires stopping it either. The tools below are ordered
-by cost; each is configured from the add-on, none needs a rebuild.
+You do not need to stop the add-on or build it again to find a problem. The table starts
+with the method that uses the fewest resources.
 
-| Need | Use | Persists across restart? |
+| Need | Use | Stays after a restart? |
 |---|---|---|
-| A quick look at what it is doing | The add-on **Log** tab. Routine web requests are logged only at `debug`, so `info` is mostly operational events. | Window only |
-| More detail from one area, right now | **Diagnostics → Log Levels** in the web UI (`POST /api/diagnostics/logging`): per-channel, applied live, no restart. | No — in memory only |
-| The same, but surviving a restart | `log_channels`, e.g. `devices=debug,navigation=debug` → the app's `--loglevel-<channel>` flags. Applied after `log_level`, so a channel entry wins over the global level. | Yes |
-| A long, timestamped history | `log_to_file` → `--log-file /config/logs/aqualink-automate.log --log-file-format json`. Rotating and size-bounded (the app defaults, ~50 MiB); the Log tab keeps its readable text format. | Yes |
-| What actually crossed the RS-485 bus | **Diagnostics → Serial Recording** → a `.cap` under `/config/captures` (above), replayable offline with `--dev-mode --replay-filename` ([Record / replay](RECORD_REPLAY.md)). | Yes |
+| See what the add-on does | The **Log** tab. The app logs usual web requests only at `debug`, so `info` shows mainly important events. | Recent records only |
+| Get more detail from one area immediately | **Diagnostics → Log Levels** in the web UI (`POST /api/diagnostics/logging`). You set each channel, and no restart is necessary. | No |
+| Get more detail from one area after each restart | `log_channels` (example: `devices=debug,navigation=debug`). This sets the `--loglevel-<channel>` flags. A channel level overrides `log_level`. | Yes |
+| Keep a long history with timestamps | `log_to_file`. This sets `--log-file /config/logs/aqualink-automate.log --log-file-format json`. The app rotates the file and keeps approximately 50 MiB. The Log tab keeps its text format. | Yes |
+| See all the data on the RS-485 bus | **Diagnostics → Serial Recording**. This makes a `.cap` file in `/config/captures`. You can replay it with `--dev-mode --replay-filename` ([Record / replay](RECORD_REPLAY.md)). | Yes |
 
-Two practical points:
+Obey these two rules:
 
-- **Prefer `log_channels` to `log_level: debug`.** At global `debug` the per-frame
-  `serial`, `protocol` and `messages` channels roll the Log tab's short window in
-  seconds, which hides the lines you came for. The `.cap` capture records the bytes
-  regardless of log level, so the log only needs the *decisions* (`devices`,
-  `navigation`, `scraping`).
-- **Text log lines carry no wall-clock time** — only a per-process sequence number —
-  so correlating a log line with a capture or a Home Assistant history graph needs the
-  file log (`log_to_file`), whose JSON records carry a `ts`.
+- **Use `log_channels`, and not `log_level: debug`.** At `debug`, the `serial`, `protocol`
+  and `messages` channels write a record for each frame. They fill the Log tab in a few
+  seconds and hide the records that you need. The `.cap` file has all the bytes at all log
+  levels, so the log needs only the *decisions* (`devices`, `navigation`, `scraping`).
+- **Use `log_to_file` when you must know the time of an event.** The text log has only a
+  sequence number. The JSON records in the log file have a `ts` value, so you can compare
+  them with a capture or a Home Assistant history graph.
 
-**Reproducing a field problem on a development machine.** Record a capture in the
-add-on, download it from the Serial Recording card, and replay it through a local build
-(`--dev-mode --replay-filename <file>.cap`); the replay drives the same decode and
-command paths without touching the pool. Attaching a debugger to the *live* add-on is
-not supported. If you do need to step through code against the real panel and your
-adapter is a network serial server (`rfc2217` / `rawtcp`), stop the add-on and point a
-local build at the same `host:port` — never run both at once, since two emulations
-would contend for the same bus addresses.
+**To see a problem again on a development machine:**
+
+1. Record a capture in the add-on.
+2. Download it from the Serial Recording card.
+3. Replay it with a local build (`--dev-mode --replay-filename <file>.cap`). The replay
+   uses the same decode and command code, and does not change the pool equipment.
+
+You cannot attach a debugger to the add-on. If your adapter is a network serial server
+(`rfc2217` or `rawtcp`), you can debug with the real panel. Stop the add-on, then start a
+local build with the same `host:port`.
+
+**Important:** Do not operate the add-on and the local build at the same time. They use
+the same bus addresses.
 
 ## Notes
 
-- The bundled **Matter** bridge is disabled in the add-on — Home Assistant is already a
-  Matter controller, and equipment is surfaced through MQTT discovery instead.
-- The add-on version tracks the application release version; the image it runs is the
-  matching published release.
+- The **Matter** bridge is disabled in the add-on. Home Assistant is already a Matter
+  controller, and it gets the equipment through MQTT discovery.
+- The add-on has the same version as the app release that it uses.

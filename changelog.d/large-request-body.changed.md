@@ -1,1 +1,1 @@
-**A request body that is too large is answered `413`.** The server closed the connection without a response.
+**The server responds with `413` if a request body is too large.** Before, the server closed the connection without a response.

@@ -1,0 +1,1 @@
+**The text in the web UI, the command-line help, and the guides uses plain language.** Sentences are shorter, and each item has one name. For example, "web UI" and "sign in" are now the same on all pages. Options, API fields, and entity names did not change. The rules are in [docs/writing-style.md](docs/writing-style.md).

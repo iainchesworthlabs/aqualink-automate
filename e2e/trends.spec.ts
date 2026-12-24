@@ -131,7 +131,7 @@ test('Trends lists the recorded alerts and loads older ones', async ({ page }) =
   await expect(rows.nth(0)).toContainText('Device not responding');
   await expect(rows.nth(0)).toContainText('No reply from: Chlorinator (0x50)');
   await expect(rows.nth(0)).toContainText('Active since');
-  await expect(rows.nth(1)).toContainText('end not recorded');
+  await expect(rows.nth(1)).toContainText('end not known');
   await expect(rows.nth(2)).toContainText('lasted 2h 5m');
 
   // The page boundary repeats a row; it must be listed once.

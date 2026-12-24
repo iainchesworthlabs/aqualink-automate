@@ -278,7 +278,7 @@ test.describe.serial('UI authentication (identity system)', () => {
 
     await page.goto('/?code=stolen&state=forged');
     const overlay = page.locator('.login-overlay');
-    await expect(overlay.locator('.login-error')).toHaveText('Sign-in failed. Please try again.');
+    await expect(overlay.locator('.login-error')).toHaveText('Sign-in failed. Try again.');
     expect(new URL(page.url()).search).toBe('');
     expect(finishes).toHaveLength(0);
   });

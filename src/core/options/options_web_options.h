@@ -74,23 +74,23 @@ namespace AqualinkAutomate::Options::Web
 	{
 	private:
 		// Default to localhost for security - use --address 0.0.0.0 to expose on all interfaces
-		AppOptionPtr OPTION_INTERFACE{ make_appoption("address", "Specific network interface to which to bind", boost::program_options::value<std::string>()->default_value("127.0.0.1")) };
-		AppOptionPtr OPTION_HTTPPORT{ make_appoption("http-port", "Specific HTTP port number on which to listen", boost::program_options::value<uint16_t>()) };
-		AppOptionPtr OPTION_HTTPSPORT{ make_appoption("https-port", "Specific HTTPS port number on which to listen", boost::program_options::value<uint16_t>()) };
-		AppOptionPtr OPTION_NOCONTENT{ make_appoption("disable-content", "Disable serving of rendered content; only enable APIs", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_INTERFACE{ make_appoption("address", "Network interface to bind to", boost::program_options::value<std::string>()->default_value("127.0.0.1")) };
+		AppOptionPtr OPTION_HTTPPORT{ make_appoption("http-port", "HTTP port number to listen on", boost::program_options::value<uint16_t>()) };
+		AppOptionPtr OPTION_HTTPSPORT{ make_appoption("https-port", "HTTPS port number to listen on", boost::program_options::value<uint16_t>()) };
+		AppOptionPtr OPTION_NOCONTENT{ make_appoption("disable-content", "Do not serve the web pages. Enable the APIs only", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_NOHTTP{ make_appoption("disable-http", "Disable HTTP support for web services", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_NOHTTPS{ make_appoption("disable-https", "Disable HTTPS support for web services", boost::program_options::bool_switch()->default_value(false)) };
-		AppOptionPtr OPTION_TLSCERT{ make_appoption("cert", "Specify the certificate (PEM format) to use", boost::program_options::value<std::string>()->default_value(Application::DEFAULT_CERTIFICATE)) };
-		AppOptionPtr OPTION_TLSCERTKEY{ make_appoption("cert-key", "Specify the certificate's key (PEM format) to use", boost::program_options::value<std::string>()->default_value(Application::DEFAULT_PRIVATE_KEY)) };
-		AppOptionPtr OPTION_TLSCACERT{ make_appoption("cachain-cert", "Specify the CA chain certificate (PEM format) to use", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_DOCROOT{ make_appoption("doc-root", "The location from which HTML files are served", boost::program_options::value<std::string>()->default_value(Application::DOC_ROOT)) };
+		AppOptionPtr OPTION_TLSCERT{ make_appoption("cert", "Certificate to use (PEM format)", boost::program_options::value<std::string>()->default_value(Application::DEFAULT_CERTIFICATE)) };
+		AppOptionPtr OPTION_TLSCERTKEY{ make_appoption("cert-key", "Private key of the certificate (PEM format)", boost::program_options::value<std::string>()->default_value(Application::DEFAULT_PRIVATE_KEY)) };
+		AppOptionPtr OPTION_TLSCACERT{ make_appoption("cachain-cert", "CA chain certificate to use (PEM format)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_DOCROOT{ make_appoption("doc-root", "Directory that contains the HTML files", boost::program_options::value<std::string>()->default_value(Application::DOC_ROOT)) };
 		// Opt-in API auth token; UNSET by default (no auth, backward-compatible). No default_value
 		// so an absent flag leaves the option unset rather than producing an empty-string token.
 		AppOptionPtr OPTION_APIAUTHTOKEN{ make_appoption("api-auth-token", "Require 'Authorization: Bearer <token>' on API requests and the WebSocket upgrade (default: no auth)", boost::program_options::value<std::string>()) };
 		// Repeatable (composing) Origin allow-list. No default_value, so an absent flag leaves the list empty (check disabled).
-		AppOptionPtr OPTION_APIALLOWEDORIGIN{ make_appoption("api-allowed-origin", "Allowed Origin for the API/WebSocket (repeatable); when set, a request/upgrade whose Origin is not listed is rejected with HTTP 403", boost::program_options::value<std::vector<std::string>>()->composing()) };
-		AppOptionPtr OPTION_APIREQUIRECSRF{ make_appoption("api-require-csrf-header", "Require the 'X-Requested-With' header on state-changing API requests (CSRF mitigation)", boost::program_options::bool_switch()->default_value(false)) };
-		AppOptionPtr OPTION_INSECURENOAUTH{ make_appoption("insecure-no-auth", "Acknowledge an intentionally unauthenticated API on a non-loopback bind (silences the open-control-plane startup warning)", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_APIALLOWEDORIGIN{ make_appoption("api-allowed-origin", "Allowed Origin for the API and the WebSocket. You can use this flag more than one time. If you set it, the app rejects all other Origins with HTTP 403", boost::program_options::value<std::vector<std::string>>()->composing()) };
+		AppOptionPtr OPTION_APIREQUIRECSRF{ make_appoption("api-require-csrf-header", "Require the 'X-Requested-With' header on API requests that change state (protection against CSRF)", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_INSECURENOAUTH{ make_appoption("insecure-no-auth", "Accept an API without authentication on a non-loopback address. This stops the startup warning about open control", boost::program_options::bool_switch()->default_value(false)) };
 
 		const std::vector<AppOptionPtr> WebOptionsCollection
 		{

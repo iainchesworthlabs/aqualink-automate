@@ -1,1 +1,1 @@
-**A Jandy chlorinator that stops replying is now noticed.** The controller's own polls to the cell counted as signs of life, so the app showed the last state of a dead cell for as long as the controller kept polling it.
+**The app now detects a Jandy chlorinator that does not respond.** Before, the app counted the polls of the controller as data from the chlorinator. It thus continued to show the last state.

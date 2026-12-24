@@ -43,10 +43,10 @@ namespace AqualinkAutomate::Options::Backup
 	private:
 		AppOptionPtr OPTION_BACKUP_TO{ make_appoption("backup-to", "Write a backup of settings, schedules and preferences to this file, then exit", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_BACKUP_HISTORY_TO{ make_appoption("backup-history-to", "Write a copy of the history database to this file, then exit", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_RESTORE_FROM{ make_appoption("restore-from", "Restore a backup from this file, then exit. Stop the application first", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_RESTORE_HISTORY_FROM{ make_appoption("restore-history-from", "Replace the history database with this copy, then exit. Stop the application first", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_PASSPHRASE_FILE{ make_appoption("backup-passphrase-file", "File whose first line encrypts or decrypts the backup (or set AQUALINK_BACKUP_PASSPHRASE). A backup made without a passphrase contains no secrets", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_RESTORE_SCHEDULES_ENABLED{ make_appoption("restore-schedules-enabled", "Keep restored schedules enabled if they were enabled in the backup (by default they are restored disabled)", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_RESTORE_FROM{ make_appoption("restore-from", "Restore a backup from this file, then exit. Stop the app first", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_RESTORE_HISTORY_FROM{ make_appoption("restore-history-from", "Replace the history database with this copy, then exit. Stop the app first", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_PASSPHRASE_FILE{ make_appoption("backup-passphrase-file", "File with the passphrase of the backup on its first line (or set AQUALINK_BACKUP_PASSPHRASE). A backup without a passphrase contains no secrets", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_RESTORE_SCHEDULES_ENABLED{ make_appoption("restore-schedules-enabled", "Enable the restored schedules that are enabled in the backup (by default, all restored schedules are disabled)", boost::program_options::bool_switch()->default_value(false)) };
 
 		const std::vector<AppOptionPtr> BackupOptionsCollection
 		{

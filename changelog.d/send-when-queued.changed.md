@@ -1,1 +1,1 @@
-**WebSocket, MQTT and serial messages are sent when they are queued.** The main loop no longer checks each connection for messages to send; it only reads the serial port.
+**The app sends WebSocket, MQTT, and serial messages immediately.** The main loop no longer examines each connection for messages to send. It only reads the serial port.

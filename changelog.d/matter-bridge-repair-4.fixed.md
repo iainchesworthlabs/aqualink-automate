@@ -1,1 +1,1 @@
-**Matter commands work with `--api-require-csrf-header`.**
+**Matter commands operate with `--api-require-csrf-header`.**

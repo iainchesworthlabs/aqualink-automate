@@ -47,8 +47,8 @@ namespace AqualinkAutomate::Options::Equipment
 	{
 	private:
 		AppOptionPtr OPTION_POOL_CONFIGURATION{ make_appoption("pool-configuration", "Pool installation type: pool-only, spa-only, combo, dual (default: auto)", boost::program_options::value<std::string>()->default_value("auto")) };
-		AppOptionPtr OPTION_EQUIPMENT_CACHE_FILE{ make_appoption("equipment-cache-file", "JSON cache of discovered equipment config for an instant dashboard on restart (empty disables)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_TEMPERATURE_STALENESS_THRESHOLD{ make_appoption("temperature-staleness-threshold", "Age in seconds after which a reported temperature is flagged stale (default: 600)", boost::program_options::value<unsigned int>()->default_value(600)) };
+		AppOptionPtr OPTION_EQUIPMENT_CACHE_FILE{ make_appoption("equipment-cache-file", "JSON cache of the discovered equipment configuration, so that the dashboard shows immediately after a restart (empty disables)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_TEMPERATURE_STALENESS_THRESHOLD{ make_appoption("temperature-staleness-threshold", "Age in seconds after which the app marks a temperature as stale (default: 600)", boost::program_options::value<unsigned int>()->default_value(600)) };
 
 		const std::vector<AppOptionPtr> EquipmentOptionsCollection
 		{

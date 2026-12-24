@@ -1,1 +1,1 @@
-**History older than the retention period is purged at startup as well as daily.** An application that restarted every day never purged.
+**The app now removes old history at startup, and not only each day.** An app that started again each day never removed the history that was older than the retention period.

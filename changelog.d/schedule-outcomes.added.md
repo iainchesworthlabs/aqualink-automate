@@ -1,1 +1,1 @@
-**The last run of a schedule shows whether the panel acted on it.** The status changes from `accepted` to `applied`, `unconfirmed` or `failed` when the result is known. For a scene it is the result of its worst action.
+**The last run of a schedule shows if the panel applied the command.** When the result is known, the status changes from `accepted` to `applied`, `unconfirmed`, or `failed`. For a scene, it is the result of its worst action.

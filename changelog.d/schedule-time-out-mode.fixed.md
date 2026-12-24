@@ -1,1 +1,1 @@
-**Schedules no longer run while the panel is in time-out mode.** Only service mode stopped them before.
+**Schedules do not start while the panel is in time-out mode.** Before, only service mode prevented them.

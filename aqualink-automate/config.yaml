@@ -91,7 +91,7 @@ panel_title: Aqualink
 ports:
   "8099/tcp": null
 ports_description:
-  "8099/tcp": Optional — reach the web UI directly on your LAN (unauthenticated unless you enable the login option). The sidebar works without this.
+  "8099/tcp": Optional. Opens the web UI directly from your LAN. There is no login unless you enable the login option. The sidebar does not need this port.
 # Liveness watchdog: the Supervisor polls this and restarts the add-on if it stops
 # answering (e.g. a hung poll loop). It reaches the container over the internal hassio
 # network on the fixed CONTAINER port 8099 — NOT the [PORT] host mapping, which may be

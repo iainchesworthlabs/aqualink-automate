@@ -1,1 +1,1 @@
-**A bad MQTT chlorinator payload no longer changes the chlorinator.** A percentage that was not a number was sent to the panel as 0 %, and any boost payload other than `ON` switched the boost off. Both are now rejected.
+**An incorrect MQTT message no longer changes the chlorinator.** If a percentage was not a number, the app sent 0 % to the panel. If a boost message was not `ON`, the app turned off the boost. The app now rejects these messages.

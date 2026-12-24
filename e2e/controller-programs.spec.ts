@@ -78,7 +78,7 @@ test('editing keeps the device fixed and sends only a real change', async ({ pag
   await row.getByRole('button', { name: 'Edit' }).click();
   await form.getByLabel('Off time').fill('08:00');
   await form.getByRole('button', { name: 'Send to controller' }).click();
-  await expect(page.getByText(/on time and an off time that differ/)).toBeVisible();
+  await expect(page.getByText(/on time and an off time that are different/)).toBeVisible();
   await form.getByLabel('Off time').fill('18:00');
   await form.getByRole('button', { name: 'Send to controller' }).click();
   await expect(page.getByText('The controller confirmed the change.')).toBeVisible(CONFIRM);

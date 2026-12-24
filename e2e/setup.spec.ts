@@ -36,7 +36,7 @@ test.describe('guided setup', () => {
     await page.goto('/');
     const overlay = page.locator('#setup-overlay');
     await expect(overlay).toBeVisible();
-    await expect(overlay).toContainText('The connection does not work');
+    await expect(overlay).toContainText('The connection does not operate');
 
     // A port that does not exist.
     await overlay.locator('#setup-port-name').fill('/dev/aqualink-e2e-no-such-port');
@@ -48,7 +48,7 @@ test.describe('guided setup', () => {
     await overlay.locator('#setup-address').fill(address);
     await overlay.locator('#setup-transport').selectOption('raw');
     await overlay.locator('#setup-test').click();
-    await expect(overlay.locator('.setup-test-result')).toContainText('The connection works');
+    await expect(overlay.locator('.setup-test-result')).toContainText('The connection is correct');
     expect(received, 'the connection test only listens').toBe(0);
 
     // Control stays off until the user turns it on.
@@ -78,7 +78,7 @@ test.describe('guided setup', () => {
 
   test('a saved setup shows the restart notice and can be opened from Settings', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('#setup-banner')).toContainText('Restart the application');
+    await expect(page.locator('#setup-banner')).toContainText('restart the app');
     await expect(page.locator('#setup-overlay')).toBeHidden();
 
     await page.locator('.nav-link', { hasText: 'Settings' }).click();

@@ -1,1 +1,1 @@
-**An idle USB serial port on Linux and macOS is no longer reported as a disconnect.** Each read with no data waiting was logged as "Serial port connection closed by peer".
+**On Linux and macOS, the app no longer reports a disconnection when a USB serial port has no data.** Before, the log showed "Serial port connection closed by peer" for each read without data.
