@@ -1,61 +1,59 @@
 # Security policy
 
-*For anyone deploying or evaluating Aqualink Automate. This page covers which versions get security fixes, how to report a vulnerability privately, and the deployment defaults you should know before exposing the app on a network.*
+*For persons who install or evaluate Aqualink Automate. This page tells you which versions get security fixes, how to report a vulnerability, and which default settings to know before you connect the app to a network.*
 
 ## Supported versions
 
-Only pre-release (beta) builds exist so far — currently `v0.9.0-beta.5`. There is no stable (non-beta) release line yet, so security fixes are **not** back-ported to earlier betas; they land in development. Run a recent build from the `develop` or `main` branch.
+There are only beta releases at this time. We put security fixes in the next release, and do **not** add them to older betas. Always use the [latest release](https://github.com/iainchesworthlabs/aqualink-automate/releases).
 
-A supported-versions table will be added here at the first stable (non-beta) release.
-
-| Version | Supported |
-| ------- | --------- |
-| (none yet) | A table will appear here at the first stable (non-beta) release. |
+This page will have a table of supported versions after the first stable release.
 
 ## Reporting a vulnerability
 
-Report security vulnerabilities **privately**. Do **not** open a public GitHub issue, pull request, or discussion for a security problem — a public report exposes the flaw to everyone before a fix exists.
+Report security vulnerabilities **privately**. Do **not** open a public GitHub issue, pull request, or discussion, because a public report tells all persons about the problem before there is a fix.
 
-Use one of these private channels instead:
+Use one of these methods:
 
-1. **GitHub private vulnerability reporting (preferred).** Open the repository's **Security** tab and choose **Report a vulnerability**. This creates a private GitHub Security Advisory visible only to you and the maintainers. If you do not see the option, private reporting may not be enabled yet — use the contact method below.
-2. **Direct contact.** Email the maintainer listed on the GitHub profile of the repository owner. Keep the report private; do not CC public lists.
+1. **GitHub private vulnerability reporting (recommended).** Open the **Security** tab of the repository and select **Report a vulnerability**. Only you and the maintainers can see the report. If the option is not there, use the second method.
+2. **Email.** Send an email to the maintainer. The address is on the GitHub profile of the repository owner. Do not copy public lists.
 
-**Important:** If you are unsure whether something is a security issue, treat it as one and use a private channel. You can always move a non-issue to a public [non-security issue](CONTRIBUTING.md) later, but you cannot un-publish a leaked vulnerability.
+**Important:** If you do not know whether a problem is a security problem, report it privately. We can move it to a public [issue](CONTRIBUTING.md) later.
 
-Expect an acknowledgement and triage through the private advisory. Fixes are incorporated into development, and the advisory is published once a fix is available.
+The maintainers answer in the private advisory. They publish the advisory when a fix is available.
 
 ## What to include in a report
 
-A good report lets the maintainers reproduce and assess the issue quickly. Include:
+Include this data in your report:
 
-- **Affected component** — for example the HTTP API, the WebSocket layer, MQTT publishing, or the RS-485 serial protocol parser.
-- **Version or commit** — the branch and commit SHA you are running (`git rev-parse HEAD`).
-- **How it was deployed** — the relevant CLI flags or config-file keys, especially the bind address (`--address`), whether API auth (`--api-auth-token`) is enabled, and whether MQTT TLS (`--mqtt-tls`) is in use.
-- **Reproduction steps** — a minimal sequence, request, or input that triggers the problem.
-- **Impact** — what an attacker can read, change, or disrupt.
-- **Suggested remediation** — if you have one.
+- **Affected component** — for example, the HTTP API, the WebSocket, MQTT, or the RS-485 protocol parser.
+- **Version or commit** — the release, or the branch and commit (`git rev-parse HEAD`).
+- **Configuration** — the applicable options. The most important are `--address`, `--auth-mode`, `--api-auth-token`, and `--mqtt-tls`.
+- **Steps** — the shortest sequence, request, or input that causes the problem.
+- **Effect** — what an attacker can read, change, or stop.
+- **Solution** — if you know one.
 
-Do not include live credentials or private certificate keys in the report. Redact tokens and passwords.
+Do not include real passwords, tokens, or private keys in the report.
 
 ## Deployment security defaults
 
-Aqualink Automate ships with conservative defaults, but you should understand them before exposing the app beyond your own machine. Config-file keys are the option long name without the leading dashes (for example `--api-auth-token` becomes `api-auth-token`). The full option reference lives in [Configuration reference](configuration.md); the request-auth model is described in detail in [Usage and API](usage-and-api.md).
+Read this table before you make the app available on a network. For all the options, see the [Configuration reference](configuration.md). For the request authentication, see [Usage and API](usage-and-api.md).
 
 | Default | Behavior | How to harden |
 | ------- | -------- | ------------- |
-| Bind address `127.0.0.1` | The web server listens on localhost only; it is not reachable from the network. | Only change this when you intend remote access. Set `--address 0.0.0.0` (or a specific interface) to expose it, and pair that with auth and TLS. |
-| API auth **off** | The HTTP API, metrics, and WebSocket are open — no credential is required. | Enable the identity system with `--auth-mode enabled` (first-run wizard creates the administrator; users, groups, API keys, and guest/kiosk scope are managed in-app — see below). The legacy shared bearer token (`--api-auth-token <token>`) remains available for simple deployments. |
-| MQTT credentials in **cleartext** | Without `--mqtt-tls`, the MQTT username and password are sent unencrypted; the app logs a warning at startup. | Enable `--mqtt-tls`. The startup warning reads: `MQTT credentials configured without TLS - password will be sent in cleartext; enable --mqtt-tls`. |
-| `--mqtt-tls-skip-verify` available | When set, TLS certificate verification is skipped for the MQTT connection. | **Security:** Leave this off in production. It defeats the protection TLS provides against a man-in-the-middle. Use it only for local testing against a self-signed broker. |
-| Serial captures confined to `--capture-directory` | On-demand captures (started from the Diagnostics page / `POST /api/diagnostics/recording`) are written **only** into that directory, default `captures` under the working directory. The client-supplied filename is jailed to a bare `*.cap` basename — path separators, drive letters, leading separators, `..`, control characters, and quotes are rejected — so the endpoint cannot be used as an arbitrary file-write sink, and `GET /api/diagnostics/recording/captures/{filename}` serves back out of the same jail (never following a symlink out of it), so it cannot read arbitrary files either. All three routes are gated on `diagnostics.view` (`system.admin` to start/stop) when `--auth-mode enabled`. | With auth off, anyone who can reach the API can list and download captures — a capture is raw RS-485 bus traffic, so treat it as system detail you would not publish. Point `--capture-directory` at a directory only the service user can read, and enable auth before exposing the API beyond localhost. |
-| HTTPS certificate **generated per install** | If no certificate is configured, the app generates a unique self-signed cert + private key on first boot (the key is written `0600`, the directory holding it is restricted to owner-only `0700`, and its SHA-256 fingerprint logged). When the install tree is read-only (the common packaged case) the material falls back to a **per-user private** directory — `$STATE_DIRECTORY` (the systemd `StateDirectory`, i.e. `/var/lib/aqualink-automate`), else `$XDG_RUNTIME_DIR`, else `$HOME/.local/state` on Linux; `%LOCALAPPDATA%` on Windows — **never** the world-writable system temp directory. The fallback directory is created owner-only and verified to be a self-owned, non-symlink directory before the key is written or an existing pair is reused, so another local user can neither read the key nor pre-seed material. No private key is shipped in the package or committed to the repo. | Supply your own trusted certificate with `--cert` / `--cert-key` (both required together), ideally from a CA your clients trust, at a persistent writable path. |
+| Bind address `127.0.0.1` | The network cannot connect to the web server. | Change this only if you want remote access. Set `--address 0.0.0.0` or a specific interface, and also use authentication and TLS. |
+| API authentication **off** | The HTTP API, the metrics, and the WebSocket are open. | Enable the identity system with `--auth-mode enabled` (see below). For a simple installation, you can use one shared token (`--api-auth-token <token>`). |
+| MQTT credentials **without encryption** | Without `--mqtt-tls`, the app sends the MQTT username and password without encryption, and writes a warning at startup. | Enable `--mqtt-tls`. |
+| `--mqtt-tls-skip-verify` available | If you set it, the app does not verify the TLS certificate of the broker. | Do not use it, except for tests with a self-signed broker. Without verification, an attacker can intercept the connection. |
+| Serial captures only in `--capture-directory` | The app writes the captures that you start from the web UI or the API **only** to this directory (default: `captures`). The file name must be a `*.cap` name without a path. The app rejects path separators, drive letters, `..`, control characters, and quotes, and it does not use symlinks that go out of the directory. The API thus cannot read or write other files. With `--auth-mode enabled`, a user must have `diagnostics.view` to see captures, and `system.admin` to start or stop a recording. | With authentication off, all persons who can connect to the API can download the captures. Enable authentication, and use a directory that only the service user can read. |
+| HTTPS certificate **made for each installation** | If you do not set a certificate, the app makes a self-signed certificate and a private key at the first start. It writes the SHA-256 fingerprint in the log. Only the owner can read the key (`0600`) and its directory (`0700`). If the installation directory is read-only, the app uses a **private** directory: `$STATE_DIRECTORY`, then `$XDG_RUNTIME_DIR`, then `$HOME/.local/state` on Linux, or `%LOCALAPPDATA%` on Windows. It does **not** use the temporary directory of the system. Before it uses the directory, the app makes sure that it is not a symlink and that it has the correct owner. The package and the repository do not include a private key. | Use your own certificate with `--cert` and `--cert-key`. We recommend a CA that your clients trust. |
 
-**Security:** If you set `--address 0.0.0.0` to allow remote access, enable authentication (`--auth-mode enabled`, or the legacy `--api-auth-token`) and serve over HTTPS. Binding to all interfaces with auth off exposes pool control to anyone on the network. When the app binds a non-loopback address with no `--api-auth-token`, it logs a prominent startup warning; pass `--insecure-no-auth` to acknowledge an intentionally open deployment (e.g. behind a trusted reverse proxy) and downgrade that warning. Prefer delivering secrets (`--api-auth-token`, `--mqtt-password`) via the config file (readable only by the service user) or the environment rather than the command line, where they are visible in the process table (`/proc/<pid>/cmdline`, `ps`) and shell history.
+**Security:** If you set `--address 0.0.0.0`, also enable authentication and HTTPS. Without authentication, **all persons on the network can control the pool**. The app writes a warning at startup in this condition. If you want an open installation (for example, behind a trusted reverse proxy), use `--insecure-no-auth` to stop the warning.
+
+**Security:** Put passwords and tokens in the configuration file or the environment, and not on the command line. Other users of the machine can see the command line in the process table and the shell history. Make sure that only the service user can read the configuration file.
 
 ### How auth enforcement behaves
 
-When you set `--api-auth-token`, the server requires `Authorization: Bearer <token>` on every API request, the `/metrics` endpoint, and the WebSocket upgrade. A missing or mismatched token is rejected with HTTP 401; a request that fails the Origin allow-list is rejected with HTTP 403.
+If you set `--api-auth-token`, the server requires `Authorization: Bearer <token>` on all API requests, on `/metrics`, and on the WebSocket upgrade. If the token is missing or incorrect, the server returns HTTP 401.
 
 ```http
 GET /api/equipment HTTP/1.1
@@ -63,121 +61,114 @@ Host: 127.0.0.1
 Authorization: Bearer your-secret-token
 ```
 
-Key points:
+More data about this check:
 
-- **Static assets stay open** so the login screen can load before the user supplies a token. Only `/api`, `/metrics`, and the WebSocket upgrade are gated.
-- **WebSocket upgrades** cannot carry an `Authorization` header from a browser, so the token may instead be supplied as a `bearer.<token>` entry in the `Sec-WebSocket-Protocol` header.
-- **Origin allow-list and CSRF header** are built into the routing layer and can be enabled:
-  - `--api-allowed-origin <origin>` (repeatable) — when set, an API request or WebSocket upgrade whose `Origin` header is not on the list is rejected with HTTP 403. This blocks cross-site WebSocket hijacking and cross-origin reads. Leave unset to disable the check.
-  - `--api-require-csrf-header` — when set, state-changing requests (`POST`/`PUT`/`PATCH`/`DELETE`) must carry an `X-Requested-With` header, mitigating cross-site request forgery from a browser. Defaults to off so existing programmatic clients are unaffected.
-- **Token strength / brute force.** The token is compared in constant time, and the routing layer applies per-IP rate limiting: after 10 failed authentication attempts from a source IP within 60 seconds, that IP is refused with HTTP 429 for the rest of the window (a successful auth clears it). This blunts online guessing, but still use a long random token (32+ characters); the app warns at startup if the configured token is shorter than 16 characters.
+- **Static files are open**, so that the login screen can load. The token is necessary only for `/api`, `/metrics`, and the WebSocket upgrade.
+- **WebSocket upgrades** from a browser cannot have an `Authorization` header. The client can send the token as `bearer.<token>` in the `Sec-WebSocket-Protocol` header.
+- **There are two more checks**, which are off by default:
+  - `--api-allowed-origin <origin>` rejects requests from all other origins with HTTP 403. This prevents attacks from other websites. You can use the option more than one time.
+  - `--api-require-csrf-header` requires an `X-Requested-With` header on requests that change state (`POST`/`PUT`/`PATCH`/`DELETE`). This prevents cross-site request forgery.
+- **There is a limit on incorrect tokens.** After 10 failures from one IP address in 60 seconds, the server returns HTTP 429 to that address until the 60 seconds end. A correct token resets the limit. The server compares tokens in constant time.
+- **Use a long random token** (a minimum of 32 characters). If the token has fewer than 16 characters, the app writes a warning at startup.
 
-To require TLS for the API itself and pick certificates, see the `--cert`, `--cert-key`, and related flags in the [Configuration reference](configuration.md).
+For TLS on the API, see `--cert` and `--cert-key` in the [Configuration reference](configuration.md).
 
 ### Identity system (`--auth-mode`)
 
-The shared-token gate above is superseded by a full identity system (design: [auth-redesign.md](auth-redesign.md)). **The identity system is fully operational as a production login flow**: the substrate (subject resolution, the entitlement vocabulary and default-deny policy engine, JWT signing-key management, the `GET /api/auth/me` probe, and the audit channel — Slice 1), local accounts with sessions, an in-app administration surface (users, groups, entitlements, API keys), and headless bootstrap (Slice 2), and anonymous Guest scope with kiosk PIN elevation (Slice 3). In-app OIDC and reverse-proxy forward-auth are designed but **not yet implemented** — see [auth-redesign.md](auth-redesign.md).
+The identity system replaces the shared token above. It has these functions:
 
-With `--auth-mode enabled` and an empty user store, the web UI walks you through creating the first administrator:
+- local user accounts with sessions
+- groups and entitlements
+- API keys
+- guest access without a login
+- a kiosk PIN for shared devices
+- an audit trail.
+
+You control it in the web UI. OIDC and forward authentication from a reverse proxy are **not available yet**. For the design, see [auth-redesign.md](auth-redesign.md).
+
+If you set `--auth-mode enabled` and there are no users, the web UI helps you create the first administrator:
 
 ![The first-run setup wizard creates the administrator account](assets/webui-auth-setup-wizard.png)
 
-Afterwards, visitors sign in from the login card (or browse anonymously under whatever entitlements the built-in Guest group grants):
+After that, visitors sign in on the login card. Visitors who do not sign in get the entitlements of the Guest group:
 
 ![The login card shown to unauthenticated visitors](assets/webui-auth-login.png)
 
-Postures (`--auth-mode`, default `disabled`; see the [Configuration reference](configuration.md)):
+The `--auth-mode` option has two values (see the [Configuration reference](configuration.md)):
 
-- **`disabled` (default)** — no identity resolution; every policy decision is Permit. Behaviour is exactly the historical model described above, including the optional shared bearer token (`--api-auth-token`).
-- **`enabled`** — every request is resolved to a *subject* (from a Bearer JWT, or anonymous) and each route's declared entitlement is checked by the policy engine (ABAC, default deny). An **anonymous request resolves to the built-in Guest group**, which starts with **no entitlements** — deny-by-default until an administrator grants guest scope (edit the Guest group in the Administration UI or via `POST /api/groups`). The legacy `--api-auth-token` shared-token check is then **superseded**: bearer credentials are interpreted by the subject resolver (as a JWT) rather than compared against the shared token; a configured legacy token folds in as a pre-seeded bootstrap API key (see Slice 2 below). The Origin allow-list and CSRF-header checks continue to apply unchanged.
+- **`disabled` (default)** — there are no users, and the app permits all requests. The optional shared token (`--api-auth-token`) still applies.
+- **`enabled`** — the app identifies the user of each request, and examines the entitlement that the route requires. If the user does not have the entitlement, the app rejects the request. A request without a login gets the entitlements of the **Guest** group, which has **none** by default. `--api-auth-token` then becomes an API key (see below). The origin check and the CSRF header check do not change.
 
-Enforcement semantics with `--auth-mode enabled`:
+With `--auth-mode enabled`, these rules apply to a rejected request:
 
-- A denied request answers **`401 Unauthorized`** when the subject is **anonymous** (logging in could elevate it) and **`403 Forbidden`** when the subject is **authenticated but not entitled**.
-- The non-enumeration rule is retained: an unauthenticated probe of an **unknown `/api/*` path** answers `401` (not `404`), so the route surface cannot be mapped without credentials.
-- `GET /api/auth/me` deliberately declares **no entitlement requirement**, so an anonymous/guest caller can always ask "who am I and what may I do?" — see [Usage and API](usage-and-api.md).
+- The server returns **`401 Unauthorized`** if there is no login, and **`403 Forbidden`** if the user does not have the entitlement.
+- For an unknown `/api/*` path without a login, the server returns `401`, and not `404`. An attacker thus cannot find the routes.
+- `GET /api/auth/me` requires no entitlement, so all clients can find their own entitlements. See [Usage and API](usage-and-api.md).
 
-Supporting infrastructure shipped with Slice 1:
+Other parts of the identity system:
 
-- **Trusted-proxy client identity.** `X-Forwarded-For` is honoured **only** when the connecting peer is inside a configured trusted-proxy CIDR (`SecurityConfig::TrustedProxyCidrs` in the routing layer); from any other source the header is ignored, so an untrusted client can neither spoof its way out of a rate-limit bucket nor put someone else into one. The CLI flag to configure the trusted CIDRs arrives with the forwarded-auth (proxy) slice; until then the list is empty and `X-Forwarded-For` is always ignored.
-- **JWT signing keys.** Session tokens are signed with keys held in `jwt-signing.key` inside the auth state directory — `--auth-state-dir`, or by default an `auth/` subdirectory of the platform's secure state directory (the same owner-only `0700` fallback chain as the generated TLS key). The key file itself is written `0600`. Each key carries a `kid` stamped into the token header; rotation installs a fresh active key while keeping the previous one valid, so tokens issued just before a rotation still verify during their lifetime.
-- **Audit trail.** The security audit trail is a **separate subsystem, not an operational log channel** (there is no `--loglevel-audit`), so audit events never mix into — or leak onto — the general logs. It reaches two destinations: (1) an **OS-native, forward-capable** sink — syslog with the **`LOG_AUTHPRIV`** facility on POSIX (so distros route it to a restricted-mode auth log, and rsyslog/journald can forward it off-box by facility), or a dedicated Windows Event Log source — which is the **authoritative** copy, because integrity comes from off-box forwarding the app cannot rescind; and (2) a structured JSONL file in the state directory (owner-only, size-rotated) that feeds the future in-app audit viewer and is the **local convenience/fallback** when no forwarder is configured — explicitly *not* the integrity anchor, since the app's own uid can rewrite it. Denials are recorded at a higher syslog priority (`warning`) than permits (`notice`). On Windows the true Security event log requires LSA registration and is out of reach for an ordinary service, so a dedicated **Application-log** source is used instead — separation and queryability, but not the privileged Security log. Auditable events flow whenever `--auth-mode` is enabled: control actions with their policy decision, login success/failure, lockouts, token/key issuance and revocation, and entitlement/group changes. See [Logging sinks](logging-sinks-redesign.md) for the full design.
+- **Client address behind a proxy.** The app uses `X-Forwarded-For` only from a trusted proxy (`SecurityConfig::TrustedProxyCidrs`). There is no option for the list of trusted proxies yet, so the app always ignores this header.
+- **Signing keys.** The app signs the session tokens with the keys in `jwt-signing.key`. This file is in the `--auth-state-dir` directory, or by default in an `auth/` directory in the secure state directory of the platform. Only the owner can read it. Each key has a `kid`. When the app makes a new key, the previous key stays valid, so tokens that already exist continue to operate until they expire.
+- **Audit trail.** The security audit trail is **separate from the usual log**, so there is no `--loglevel-audit`. The app writes each event to two destinations:
+    1. The log of the operating system. On POSIX, this is syslog with the **`LOG_AUTHPRIV`** facility. On Windows, it is a separate source in the Application log. This is the **primary** copy. Send it to a different machine, because the app cannot change it there.
+    2. A JSONL file in the state directory, which only the owner can read. This is a **local copy**. It is not proof against changes, because the user of the app can write to it.
 
-- **Least-privilege service account (Windows).** When installed as a service (`--install-service`), the app runs as the built-in **`NT AUTHORITY\LocalService`** account — the Windows analogue of the dedicated unprivileged `aqualink` user the Linux packaging creates (a `dialout`-group member under a hardened systemd unit). LocalService has minimal local rights and presents anonymous credentials on the network. It reads its config from the machine-wide `%ProgramData%\Aqualink Automate\` directory, and its secure state (TLS key, auth state) falls back to a per-account private directory as described in the certificate row above. Tightening the RS-485 **COM-port** and state-directory ACLs specifically for the service SID is follow-on hardening; if LocalService cannot open the serial device on a given host, install under a more privileged account as a stopgap.
+    Rejected requests have a higher priority (`warning`) than permitted requests (`notice`). The audit trail includes control actions, logins, failures, lockouts, tokens, keys, and changes to entitlements and groups. For the design, see [Logging sinks](logging-sinks-redesign.md).
+- **Service account on Windows.** With `--install-service`, the app uses the **`NT AUTHORITY\LocalService`** account, which has few rights. On Linux, the equivalent is the `aqualink` user. The service reads its configuration from `%ProgramData%\Aqualink Automate\`. If LocalService cannot open the serial device on your machine, use an account with more rights until you correct the permission.
 
 ### Sessions and local accounts (Slice 2)
 
-Slice 2 adds the local-account login flow and the admin management surface on top of the Slice 1 substrate. With `--auth-mode enabled`, `POST /api/auth/login` verifies a username/password and issues a session; the endpoints and their entitlement gates are catalogued in [Usage and API](usage-and-api.md). An administrator manages users, groups, entitlements, API keys, and the kiosk PIN from the in-app Administration overlay:
+With `--auth-mode enabled`, `POST /api/auth/login` examines the username and password and starts a session. For the endpoints, see [Usage and API](usage-and-api.md). An administrator controls the users, groups, entitlements, API keys, and the kiosk PIN in the Administration view:
 
 ![The Administration overlay — users, groups, entitlements, API keys, and kiosk tabs](assets/webui-admin-users.png)
 
-- **Session model.** A successful login returns a **short-lived access JWT** (default 15 minutes, `--jwt-access-ttl`) carrying the subject's resolved entitlements, plus a longer-lived **opaque refresh token**. The access token is presented as `Authorization: Bearer <jwt>` on every request; the refresh token is exchanged at `POST /api/auth/refresh` for a fresh pair. Refresh tokens are **single-use and rotate on every exchange** — each rotation mints a new secret and remembers the previous one. Presenting a rotated-out (already-used) refresh token is the classic stolen-token signature, so it **revokes the whole session** and is recorded loudly on the audit trail. Only the SHA-256 digest of each refresh secret is stored; the secret itself is returned once.
-- **Immediate revocation via token version.** Each account carries a `tokver` counter. Password change, disable, and logout-everywhere (`POST /api/auth/logout` with `everywhere`) all **bump `tokver`**, which instantly invalidates every outstanding access token for that user (the subject resolver cross-checks `tokver` on each request) as well as revoking the refresh sessions. The revocation also propagates to **live WebSocket connections**, which are closed on their next poll so the client must reconnect with fresh credentials. Entitlement/group changes bump `tokver` too, so access tokens go stale within one request while still-valid refresh tokens re-mint with the new grants — a grant change never forces a re-login.
-- **Password hashing off the kernel thread.** Passwords are hashed with **argon2id** (libsodium `crypto_pwhash_str`). argon2id is deliberately slow, and the app's cooperative single-threaded loop also drives the RS-485 bus, so every hash/verify runs on a worker offload pool and never blocks the protocol loop. Unknown usernames are verified against a pre-computed decoy hash so login timing does not reveal whether an account exists.
-- **Login lockout.** In addition to the per-IP rate limiter in the routing layer, failed logins are counted **per account**: 5 failures against one username lock that account's login for 15 minutes (`429`, `Retry-After: 900`), independent of the source IP. This survives an attacker rotating IPs behind a proxy.
-- **Password policy.** The single rule enforced everywhere a password is set (setup, admin create, password change) is a **minimum length of 12 characters**; there are no composition rules (length beats complexity).
-- **First-run setup and headless bootstrap.** When `--auth-mode enabled` and the user store is empty, the system has no owner. Either the first-run setup screen posts to `POST /api/auth/setup` to create the first administrator, or `--bootstrap-admin <username>` does so headlessly at startup. Both funnel through one idempotent path: **once any user exists, setup is sealed** — `/api/auth/setup` answers `403` and a stray `--bootstrap-admin` flag is a no-op, so an extra admin can never be minted after ownership is established. The bootstrap password is read from the first line of `--bootstrap-admin-password-file` or the `AQUALINK_BOOTSTRAP_ADMIN_PASSWORD` environment variable — **never a bare command-line argument**, which would be visible in the process table.
-- **API keys.** Machine credentials for the HTTP API are created by an administrator, **entitlement-scoped**, optionally expiring, and **shown exactly once** at creation (`aak_...`); only their SHA-256 digest is stored, so a lost secret cannot be recovered — only revoked. The legacy `--api-auth-token`, when configured under `--auth-mode enabled`, is **folded in as a pre-seeded bootstrap key** with `system.admin` scope, so existing deployments keep working with their configured secret.
-- **Secrets at rest.** JWT signing keys, the user/group/API-key/session stores, and per-user preference overrides all live as owner-only files in the auth state directory (`--auth-state-dir`, or the platform's secure `0700` state directory by default); the signing key file is written `0600`.
+- **Sessions.** After a login, the client gets an **access token** and a **refresh token**. The access token expires after 15 minutes by default (`--jwt-access-ttl`). The client sends it as `Authorization: Bearer <jwt>` with each request. To get new tokens, the client sends the refresh token to `POST /api/auth/refresh`. The client can use each refresh token **only one time**. If a refresh token is used again, a person possibly stole it. The app then **stops the full session** and writes an event to the audit trail. The app stores only the SHA-256 digest of a refresh token.
+- **Immediate stop of access.** Each account has a counter (`tokver`). A password change, a disabled account, or a logout from all devices increases this counter. All the access tokens of that user then become invalid immediately, and the app closes the open **WebSocket connections**. Changes to entitlements or groups also increase the counter, but the user does not have to sign in again.
+- **Passwords.** The app stores passwords as an **argon2id** hash (libsodium `crypto_pwhash_str`). The calculation is slow, so it does not occur on the thread that controls the RS-485 bus. The login takes the same time for unknown usernames, so an attacker cannot find which accounts exist.
+- **Login lockout.** After 5 failures, the app locks the login of that **account** for 15 minutes (`429`, `Retry-After: 900`). This applies to all IP addresses.
+- **Password rule.** A password must have a **minimum of 12 characters**. There are no other rules.
+- **First administrator.** If there are no users, create the first administrator on the setup screen (`POST /api/auth/setup`) or with `--bootstrap-admin <username>`. **After a user exists, the two methods have no effect.** `/api/auth/setup` then returns `403`. The app reads the password from `--bootstrap-admin-password-file` or `AQUALINK_BOOTSTRAP_ADMIN_PASSWORD`, and **not from the command line**.
+- **API keys.** An administrator creates API keys for other software. Each key has its own **entitlements** and an optional expiry date. The app **shows the key only one time** (`aak_...`), and stores only its SHA-256 digest. If you lose a key, revoke it and create a new one. If you set `--api-auth-token` with `--auth-mode enabled`, that token becomes an API key with `system.admin`.
+- **Stored data.** The signing keys, users, groups, API keys, sessions, and user preferences are files in the authentication state directory. Only the owner can read them.
 
-Signed-in users manage their own credential from the Account menu — password change, the active-session list with per-device revocation, and sign-out-everywhere:
+Users can change their password, see their active sessions, and sign out on one device or all devices in the Account menu:
 
 ![The Account menu — change password, active sessions with revoke, sign out everywhere](assets/webui-account-menu.png)
 
 ### Guest scope and kiosk PIN (Slice 3)
 
-Slice 3 covers anonymous visitors and shared terminals:
+- **Guest access.** A visitor without a login is in the **Guest** group. By default, this group has **no entitlements**, and the visitor sees only the login. If you give it `equipment.view`, visitors can see the dashboard but cannot control the equipment. To change the group, use the Administration view or `POST /api/groups`. You cannot delete the Guest group.
+- **Kiosk PIN.** For a shared tablet or wall panel, an administrator can set a short PIN (`PUT /api/kiosk`, a minimum of 4 characters). The PIN gives the tablet the entitlements of one selected group, without the password of an account. If you disable the kiosk or change the PIN, the kiosk sessions stop immediately. After too many incorrect PINs, the app locks the PIN login (`429` with `Retry-After`).
 
-- **Guest scope.** An anonymous request resolves to the built-in **Guest** group, which starts with **no entitlements** (a login wall). Granting Guest `equipment.view` lets anonymous visitors browse the dashboard read-only, with login-to-elevate still available; the group is edited like any other from the Administration overlay or `POST /api/groups`. The Guest group cannot be deleted.
-- **Kiosk PIN elevation.** For a poolside tablet or wall panel, an administrator can configure a short numeric PIN (`PUT /api/kiosk`, min 4 digits, argon2id-hashed off-thread) that elevates the terminal into an admin-chosen target group without exposing a real account's password. Kiosk sessions are ordinary revocable JWT sessions but carry no per-user preferences; disabling the kiosk or replacing the PIN immediately drops outstanding kiosk sessions back to the Guest scope. Wrong-PIN attempts share the account-lockout treatment (`429` with `Retry-After`).
-
-The route-level detail (including `GET /api/auth/me`'s `kiosk_enabled` flag the login screen keys off) is in [Usage and API](usage-and-api.md).
+For the routes, see [Usage and API](usage-and-api.md).
 
 ## Container hardening (AppArmor)
 
-The container talks to hardware (an RS-485 serial device), binds an HTTP port, and — in
-its default form — starts as root to drop privileges. A tailored AppArmor profile
-confines that surface to only what it needs (serial devices, `/data`, TCP for the HTTP
-server / MQTT client / remote serial, and the exec chain), so a compromise cannot roam
-the host. The canonical profile lives with the Home Assistant add-on at
+The container uses a serial device, opens an HTTP port, and by default starts as root before it changes to a different user. An AppArmor profile limits the container to the access that it needs: serial devices, `/data`, TCP, and its own programs. An attacker in the container then cannot get to the rest of the machine. The profile is in
 [`aqualink-automate/apparmor.txt.draft`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/aqualink-automate/apparmor.txt.draft).
 
-- **Home Assistant add-on.** The Supervisor auto-loads and **enforces** a file named
-  exactly `apparmor.txt` in the add-on folder. The profile currently ships as
-  `apparmor.txt.draft` (inert) so it can be validated on a real Home Assistant OS
-  install before it is enforced — enabling an untested profile in enforce mode would
-  make the add-on fail in ways indistinguishable from other first-run issues. Activation
-  steps (rename, regenerate the edge channel, then tune against `dmesg | grep DENIED`)
-  are in the file's header.
-- **Standalone Docker image.** Docker applies its built-in `docker-default` profile
-  automatically; the tailored profile above is **opt-in**. Load it into the host kernel
-  and select it per container:
+- **Home Assistant add-on.** The Supervisor uses only a file with the name `apparmor.txt`. The profile has the name `apparmor.txt.draft`, so it is **not active yet**. We must first test it on a real Home Assistant OS installation. The procedure to activate it is at the start of the file.
+
+- **Docker image.** Docker uses its own `docker-default` profile automatically. The profile above is **optional**. To use it, load it on the host, then select it for the container:
 
   ```bash
   sudo apparmor_parser -r -W aqualink-automate/apparmor.txt.draft
   docker run --security-opt apparmor=aqualink_automate ... ghcr.io/iainchesworthlabs/aqualink-automate
   ```
 
-  There is no auto-load hook in plain Docker, so this stays opt-in rather than a default
-  that would break `docker compose up` on hosts without the profile loaded.
+
 
 ## Verifying build authenticity
 
-Every released binary and container image can be traced back to the exact source
-commit and workflow run that produced it, so you can confirm a download came from
-this project's pipeline rather than a tampered or "poisoned" build. Two
-independent, complementary checks are provided.
+You can make sure that a download came from the pipeline of this project. There are two separate checks.
 
 ### Build provenance (keyless, always present)
 
-Each release package and the Docker image is published with a
-[GitHub build-provenance attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations)
-— a SLSA provenance statement signed through Sigstore using the release
-workflow's short-lived OIDC identity. There is no long-lived signing key to
-steal, and the attestation records the repository, commit, and workflow that
-built the artifact.
+Each release package and the Docker image have a
+[GitHub build-provenance attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations).
+This is a SLSA statement that the release workflow signs through Sigstore. It contains the repository, the commit, and the workflow of the build. There is no permanent signing key that a person can steal.
 
-Verify with the [GitHub CLI](https://cli.github.com/) (`gh`):
+To verify a download, use the [GitHub CLI](https://cli.github.com/) (`gh`):
 
 ```bash
 # A downloaded package
@@ -189,28 +180,25 @@ gh attestation verify oci://ghcr.io/iainchesworthlabs/aqualink-automate:<version
   --repo iainchesworthlabs/aqualink-automate
 ```
 
-A successful check prints the source repository, commit SHA, and the workflow
-that produced the artifact. Reject any download that fails to verify.
+If the check is successful, the command shows the repository, the commit, and the workflow. If the check is not successful, do not use the download.
 
 ### GPG signature (maintainer identity)
 
-When the project signing key is configured, each release also ships a detached
-GPG signature (`<file>.asc`), a signed checksum manifest (`SHA512SUMS` +
-`SHA512SUMS.asc`), and the public key (`aqualink-automate-signing-key.asc`) — the
-same key that signs the [APT/DNF repositories](releasing.md#package-repositories-apt--dnf).
+If the signing key is configured, each release also has these files:
+
+- a GPG signature for each file (`<file>.asc`)
+- a signed list of checksums (`SHA512SUMS` and `SHA512SUMS.asc`)
+- the public key (`aqualink-automate-signing-key.asc`), which also signs the [APT/DNF repositories](releasing.md#package-repositories-apt--dnf).
 
 ```bash
 gpg --import aqualink-automate-signing-key.asc
 gpg --verify SHA512SUMS.asc SHA512SUMS && sha512sum -c SHA512SUMS
 ```
 
-This binds the artifacts to the maintainer's key; provenance binds them to the
-build. Verifying both gives the strongest assurance. A Software Bill of Materials
-(SPDX SBOM) is also attested for the release artifacts and the image (attested
-alongside the provenance, and pushed to GHCR for the image).
+The GPG signature shows that the files came from the maintainer. The attestation shows which build made them. For the best protection, do the two checks. There is also an attestation for the Software Bill of Materials (SPDX SBOM) of the release files and the image.
 
 ## Policy adoption
 
-This security policy is adapted from common open-source practice. Aqualink Automate is licensed under the GNU General Public License v3 (see [LICENSE.txt](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/LICENSE.txt)).
+This policy is based on common open-source policies. The licence of Aqualink Automate is the GNU General Public License v3 (see [LICENSE.txt](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/LICENSE.txt)).
 
-Suggestions to improve this policy are welcome — raise them as a **non-security** issue or pull request through [CONTRIBUTING.md](CONTRIBUTING.md). Keep actual vulnerability reports on the private channels described above.
+To suggest a change to this policy, open an issue or a pull request (see [CONTRIBUTING.md](CONTRIBUTING.md)). For vulnerabilities, always use the private methods above.
