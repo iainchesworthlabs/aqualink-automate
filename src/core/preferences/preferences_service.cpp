@@ -6,6 +6,7 @@
 #include <boost/url/url_view.hpp>
 #include <magic_enum/magic_enum.hpp>
 
+#include "energy/energy_settings.h"
 #include "kernel/hub_locator.h"
 #include "kernel/preferences_hub.h"
 #include "logging/logging.h"
@@ -281,6 +282,7 @@ namespace AqualinkAutomate::Preferences
 			{ "webhook_url", m_Hub->AlertWebhookUrl },
 		};
 		json["history"] = { { "retention_days", m_Hub->HistoryRetentionDays } };
+		json["energy"] = Energy::ToJson(m_Hub->Energy);
 		json["label_overrides"] = m_Hub->LabelOverrides;
 		json["aux_presence_overrides"] = m_Hub->AuxPresenceOverrides;
 		json["show_aux_id_in_label"] = m_Hub->ShowAuxIdInLabel;
@@ -316,6 +318,7 @@ namespace AqualinkAutomate::Preferences
 		auto comms = m_Hub->AlertCommsTimeoutSeconds;
 		auto webhook = m_Hub->AlertWebhookUrl;
 		auto retention = m_Hub->HistoryRetentionDays;
+		auto energy = m_Hub->Energy;
 		auto label_overrides = m_Hub->LabelOverrides;
 		auto aux_presence_overrides = m_Hub->AuxPresenceOverrides;
 		auto show_aux_id = m_Hub->ShowAuxIdInLabel;
@@ -325,6 +328,7 @@ namespace AqualinkAutomate::Preferences
 		if (!ValidateTemperatureUnits(json, units, error, error_code)) { return false; }
 		if (!ValidateAlert(json, salt, comms, webhook, error, error_code)) { return false; }
 		if (!ValidateHistory(json, retention, error, error_code)) { return false; }
+		if (json.contains("energy") && !Energy::ApplyJson(json["energy"], energy, error, error_code)) { return false; }
 		if (!ValidateLabelOverrides(json, label_overrides, error, error_code)) { return false; }
 		if (!ValidateAuxPresenceOverrides(json, aux_presence_overrides, error, error_code)) { return false; }
 		if (!ValidateShowAuxId(json, show_aux_id, error, error_code)) { return false; }
@@ -338,6 +342,8 @@ namespace AqualinkAutomate::Preferences
 		m_Hub->AlertCommsTimeoutSeconds = comms;
 		m_Hub->AlertWebhookUrl = std::move(webhook);
 		m_Hub->HistoryRetentionDays = retention;
+		const bool energy_changed = (m_Hub->Energy != energy);
+		m_Hub->Energy = std::move(energy);
 		m_Hub->LabelOverrides = std::move(label_overrides);
 		m_Hub->AuxPresenceOverrides = std::move(aux_presence_overrides);
 		m_Hub->ShowAuxIdInLabel = show_aux_id;
@@ -350,6 +356,10 @@ namespace AqualinkAutomate::Preferences
 		if (units_changed)
 		{
 			m_Hub->DisplayUnitsChangedSignal();
+		}
+		if (energy_changed)
+		{
+			m_Hub->EnergySettingsChangedSignal();
 		}
 
 		// NOTE: this only persists aux_presence_overrides -- it does NOT reconcile the live

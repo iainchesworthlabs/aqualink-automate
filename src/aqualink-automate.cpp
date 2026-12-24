@@ -118,6 +118,11 @@
 #include "alerting/alert_monitor.h"
 #include "alerting/webhook_sink.h"
 
+// Core — energy (run-time based energy and cost)
+#include "energy/energy_service.h"
+#include "http/webroute_energy.h"
+#include "kernel/energy_hub.h"
+
 // Core — history (time-series persistence)
 #include "history/history_service.h"
 #include "http/webroute_history.h"
@@ -402,6 +407,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		Kernel::HubLocator hub_locator;
 
 		auto data_hub = std::make_shared<Kernel::DataHub>();
+		auto energy_hub = std::make_shared<Kernel::EnergyHub>();
 		auto equipment_hub = std::make_shared<Kernel::EquipmentHub>();
 		auto preferences_hub = std::make_shared<Kernel::PreferencesHub>();
 		auto statistics_hub = std::make_shared<Kernel::StatisticsHub>();
@@ -413,7 +419,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		{
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> hub_initialisation", std::source_location::current());
-			hub_locator.Register(data_hub).Register(equipment_hub).Register(preferences_hub).Register(statistics_hub);
+			hub_locator.Register(data_hub).Register(energy_hub).Register(equipment_hub).Register(preferences_hub).Register(statistics_hub);
 
 			command_dispatcher = std::make_shared<Devices::CommandDispatcher>(data_hub, equipment_hub);
 			hub_locator.Register<Interfaces::ICommandDispatcher>(command_dispatcher);
@@ -746,6 +752,25 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					LogError(Channel::Main, std::format("History service failed to start (continuing without it): {}", ex.what()));
 					history_service.reset();
 				}
+			}
+		}
+
+		//---------------------------------------------------------------------
+		// ENERGY SERVICE (energy and cost from run time)
+		//---------------------------------------------------------------------
+		// Stores its daily totals in the history database, so it needs --history-db too.
+		std::shared_ptr<AqualinkAutomate::Energy::EnergyService> energy_service;
+		if (history_service)
+		{
+			try
+			{
+				energy_service = std::make_shared<AqualinkAutomate::Energy::EnergyService>(io_context, hub_locator, settings.Get<Options::History::HistorySettings>().value().get());
+				energy_service->Start();
+			}
+			catch (const std::exception& ex)
+			{
+				LogError(Channel::Main, std::format("Energy service failed to start (continuing without it): {}", ex.what()));
+				energy_service.reset();
 			}
 		}
 
@@ -1086,6 +1111,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Version>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Health>());
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_HealthDetailed>(hub_locator));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Energy>(energy_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_History>(history_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Metrics>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Preferences>(preferences_service, user_preferences_store));
@@ -1158,6 +1184,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 				mqtt_integration = std::make_shared<AqualinkAutomate::Mqtt::MqttIntegration>(io_context, mqtt_settings);
 				mqtt_integration->ConnectHubs(data_hub, equipment_hub, statistics_hub);
+				mqtt_integration->ConnectEnergyHub(energy_hub);
 				mqtt_integration->Start();
 
 				// Expose to the HTTP layer so /api/diagnostics/mqtt can read live status.
@@ -1404,6 +1431,13 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// Stop the alert monitor (cancels its timer + disconnects hub signals)
 		// before tearing down the MQTT client its sink may reference.
 		alert_monitor.Stop();
+
+		// Record the last interval and close the energy tables.
+		if (energy_service)
+		{
+			energy_service->Stop();
+			energy_service.reset();
+		}
 
 		// Flush + close the history database (also done by its destructor).
 		if (history_service)

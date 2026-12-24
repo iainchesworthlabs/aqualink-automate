@@ -1512,6 +1512,51 @@ BOOST_AUTO_TEST_SUITE_END()
 
 
 //=============================================================================
+// Energy sensors
+//=============================================================================
+
+BOOST_AUTO_TEST_SUITE(TestSuite_HaDiscovery_Energy)
+
+BOOST_AUTO_TEST_CASE(Test_EnergySensors_FollowTheEnergyHub)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+	auto energy_hub = std::make_shared<Kernel::EnergyHub>();
+	ha.ConnectEnergyHub(energy_hub);
+
+	const auto components = [&ha, &client]()
+	{
+		ha.PublishDiscoveryConfigs();
+		return nlohmann::json::parse(Test::MqttClientPacketTest::GetPublishQueue(*client).back().payload)["cmps"];
+	};
+
+	BOOST_CHECK(!components().contains("estimated_energy"));
+
+	energy_hub->Enabled = true;
+	auto cmps = components();
+	BOOST_REQUIRE(cmps.contains("estimated_energy"));
+	BOOST_CHECK_EQUAL(cmps["estimated_energy"]["state_topic"], "aqualink/pool/energy");
+	BOOST_CHECK_EQUAL(cmps["estimated_energy"]["device_class"], "energy");
+	BOOST_CHECK_EQUAL(cmps["estimated_energy"]["state_class"], "total_increasing");
+	BOOST_CHECK_EQUAL(cmps["estimated_energy"]["unit_of_measurement"], "kWh");
+	BOOST_CHECK_EQUAL(cmps["estimated_power"]["device_class"], "power");
+	BOOST_CHECK(!cmps.contains("estimated_energy_cost"));   // no price entered
+
+	energy_hub->Currency = "AUD";
+	cmps = components();
+	BOOST_CHECK_EQUAL(cmps["estimated_energy_cost"]["unit_of_measurement"], "AUD");
+	BOOST_CHECK_EQUAL(cmps["estimated_energy_cost"]["state_class"], "total");
+
+	// Turned off: each sensor is reduced to its platform, which removes it from Home Assistant.
+	energy_hub->Enabled = false;
+	BOOST_CHECK_EQUAL(components()["estimated_energy"].size(), 1);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
 // Companion package entity-manifest lock
 //=============================================================================
 
@@ -1540,6 +1585,12 @@ BOOST_AUTO_TEST_CASE(Test_StaticEntityIds_MatchCompanionManifest)
 	auto data_hub = std::make_shared<Kernel::DataHub>();
 	data_hub->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_SharedEquipment, Kernel::ConfigurationSource::UserSpecified);
 	ha.ConnectDataHub(data_hub);
+
+	// Energy tracking with a price adds its three sensors.
+	auto energy_hub = std::make_shared<Kernel::EnergyHub>();
+	energy_hub->Enabled = true;
+	energy_hub->Currency = "AUD";
+	ha.ConnectEnergyHub(energy_hub);
 
 	ha.PublishDiscoveryConfigs();
 

@@ -232,7 +232,7 @@ Time-series persistence for trends. Lives in the `History` settings area.
 | `--history-retention-days` | | uint32 | `90` | Days of samples to keep before a daily purge. Must be greater than 0. |
 | `--history-flush-seconds` | | uint32 | `10` | Interval at which buffered samples flush to disk. Must be greater than 0. |
 
-History is **off until you set `--history-db`**. With no database path, the history read API returns `503` and nothing is recorded.
+History is **off until you set `--history-db`**. With no database path, the history read API returns `503` and nothing is recorded. The same database holds the daily [energy totals](usage-and-api.md#energy), which the retention purge does not remove.
 
 ## Equipment options
 

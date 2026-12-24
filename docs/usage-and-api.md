@@ -62,13 +62,29 @@ On load the page:
 
 The WebSocket client opens `/ws/equipment` and `/ws/equipment/stats`, matching the page protocol (`ws://` for HTTP, `wss://` for HTTPS). It reconnects with exponential backoff from 1 s up to 30 s. When a token is stored it is attached as the `['aqualink', 'bearer.<token>']` WebSocket subprotocols.
 
-Beyond the main dashboard (pictured in the [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md)), the UI includes a Trends view over the recorded history (`--history-db`), a Schedules view for the app scheduler (`--schedules-file`), and a Settings view combining per-browser appearance options with server-side system preferences:
+Beyond the main dashboard (pictured in the [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md)), the UI includes a Trends view over the recorded history (`--history-db`) with [estimated energy use](#energy), a Schedules view for the app scheduler (`--schedules-file`), and a Settings view combining per-browser appearance options with server-side system preferences:
 
 ![The Trends view — temperature, water-chemistry, and equipment-runtime history](assets/webui-trends.png)
 
 ![The Schedules view — app-managed schedules with a list/timeline toggle](assets/webui-schedules.png)
 
 ![The Settings view — appearance (theme, accent, language, units) and server-side system preferences](assets/webui-settings-language.png)
+
+### Energy
+
+The app estimates electricity use as run time multiplied by rated watts. Nothing is read from or sent to the equipment for this. It needs a history database (`--history-db`), where the totals are kept.
+
+Under **Settings → Energy**, enter the rated watts of each device and, if you want costs, a currency and a rate per kWh. Peak and off-peak rates can be added by day and time; the first one that matches applies, and a rate whose end is at or before its start runs past midnight. The dashboard then shows the current draw and today's use, and the Trends view shows each of the last 30 days with its devices.
+
+![The energy card in the Trends view, with one bar per day and the devices of the selected day](assets/webui-energy.png)
+
+Points to know when reading the figures:
+
+- They are estimates. A device that draws a varying load, such as a variable-speed pump, a heater or a chlorinator, does not use its rated watts all the time.
+- Time that the app did not observe is not counted: when it was not running, when the bus was silent, or while the state of a device was unknown. Such a day is marked, and its real use may be higher.
+- The filter pump's state comes from the OneTouch or iAqualink emulation. With only the serial adapter (RSSA) emulated, the app does not see it, so the pump records no energy.
+- A new tariff or new rated watts apply from then on. Earlier days are not recalculated.
+- `--history-retention-days` does not remove energy totals.
 
 ### Languages
 
@@ -225,6 +241,7 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | Method | Path | Success | Other codes |
 |---|---|---|---|
 | GET | `/api/history/series` | `200` JSON | `503` when history is disabled; `404` unknown key; `400` if `to` < `from`. |
+| GET | `/api/energy` | `200` JSON | `503` when history is disabled; `400` bad date range. See [Energy](#energy). |
 
 ### Schedules
 
@@ -322,7 +339,7 @@ These routes exist only when `--auth-mode enabled`. Most require the `system.adm
 | GET | `/api/sessions` | `prefs.self` | List active refresh-token sessions. An admin sees every session; any other subject only their own. |
 | DELETE | `/api/sessions/{session_id}` | `prefs.self` | Revoke one session ("log out that browser"). An admin may revoke any; any other subject only their own — a non-owned id answers `404` (indistinguishable from unknown, so ids are not enumerable). |
 
-**Preferences are per-user.** When the identity system is on and the caller is authenticated, `GET`/`PUT /api/preferences` becomes subject-aware. The per-user fields — `temperature_units`, `theme`, `accent`, and `chemistry_bands` — are stored per account and synced server-side; a `GET` returns the live global defaults with the caller's overrides layered on top. Every other field is a **system/admin** preference (alert thresholds, history retention, label overrides, spa-switch mapping, …) and a `PUT` touching one requires `system.admin` (`403` otherwise). An anonymous caller (or auth-mode disabled) reaches none of the per-user machinery — the whole document is global, and the SPA keeps an anonymous visitor's units/theme/accent choices in `localStorage`.
+**Preferences are per-user.** When the identity system is on and the caller is authenticated, `GET`/`PUT /api/preferences` becomes subject-aware. The per-user fields — `temperature_units`, `theme`, `accent`, and `chemistry_bands` — are stored per account and synced server-side; a `GET` returns the live global defaults with the caller's overrides layered on top. Every other field is a **system/admin** preference (alert thresholds, history retention, energy tariff and rated watts, label overrides, spa-switch mapping, …) and a `PUT` touching one requires `system.admin` (`403` otherwise). An anonymous caller (or auth-mode disabled) reaches none of the per-user machinery — the whole document is global, and the SPA keeps an anonymous visitor's units/theme/accent choices in `localStorage`.
 
 ## Key request and response examples
 
@@ -599,6 +616,16 @@ curl 'http://127.0.0.1:8080/api/history/series?key=pool_temp&from=1700000000&to=
 ```
 
 Query parameters: `key` selects a series; an unknown key returns `404`. `from` defaults to `0`, `to` defaults to "now", and `to < from` returns `400`. `max_points` defaults to `500`, clamped to `1 .. 2000`.
+
+### GET /api/energy
+
+Live figures, every known device, and one entry per local day. `from` and `to` are dates (`YYYY-MM-DD`) and default to the last 30 days. The rated watts and the tariff are set through the `energy` object of `PUT /api/preferences`. Field meanings are in the [OpenAPI document](#viewing-the-api-spec).
+
+```bash
+curl 'http://127.0.0.1:8080/api/energy?from=2026-12-01&to=2026-12-24'
+curl -X PUT http://127.0.0.1:8080/api/preferences -H 'Content-Type: application/json' \
+  -d '{"energy": {"currency": "AUD", "default_rate": 0.30, "rated_watts": {"Filter Pump": 1100}}}'
+```
 
 ## WebSocket protocol
 

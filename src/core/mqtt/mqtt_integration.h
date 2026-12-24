@@ -14,6 +14,7 @@
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/hub_locator.h"
+#include "kernel/energy_hub.h"
 #include "kernel/preferences_hub.h"
 #include "kernel/statistics_hub.h"
 #include "mqtt/ha_discovery.h"
@@ -78,6 +79,10 @@ namespace AqualinkAutomate::Mqtt
 			const std::shared_ptr<Kernel::StatisticsHub>& statistics_hub,
 			const std::shared_ptr<Kernel::PreferencesHub>& preferences_hub = nullptr);
 
+		/// Connect to the energy hub (optional): publishes the energy topic and, when
+		/// Home Assistant discovery is on, the energy sensors.
+		void ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub);
+
 		//---------------------------------------------------------------------
 		// ACCESS
 		//---------------------------------------------------------------------
@@ -128,6 +133,9 @@ namespace AqualinkAutomate::Mqtt
 		// Republishes the HA discovery configs when Temperature_DisplayUnits
 		// changes (the setpoint number entities' unit/range follow it).
 		boost::signals2::scoped_connection m_PrefsUnitsConnection;
+
+		// Republishes them when energy tracking is turned on or off, or its currency changes.
+		boost::signals2::scoped_connection m_EnergyConnection;
 	};
 
 	/// Factory function to create MqttIntegration from settings.

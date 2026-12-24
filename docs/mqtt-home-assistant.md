@@ -106,6 +106,7 @@ These carry current state and are published **retained**, so a subscriber that c
 | `aqualink/pool/chemistry` | `orp.value_mv`, `ph.value`, `salt.value_ppm`. |
 | `aqualink/pool/circulation` | `mode`, `spa_mode`, `clean_mode`, `pool_configuration`, optional `active_body`, optional `timeout_remaining_seconds`. |
 | `aqualink/pool/configuration` | `pool_type`, `system_board`, `equipment_mode`, `date`, `time`. |
+| `aqualink/pool/energy` | `power_w`, `total_kwh`, `total_cost`, `currency`. Estimates; published only when a device has [rated watts](usage-and-api.md#energy). |
 | `aqualink/body/{body}/temperature` | One per body of water: `current`, `setpoint`, `is_active`. `{body}` is the lowercased body name. |
 | `aqualink/device/{slug}` | Full JSON status blob for one device (see below). |
 | `aqualink/ha/{category}_{slug}` | Short single-string state for one device (see below). *(only when `--home-assistant` is enabled)* |
@@ -240,6 +241,9 @@ These entities are always published (pool-/spa-specific rows are omitted on syst
 | Spa Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Clean Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Circulation Mode (select) | `select` | Dual-body systems only. Options `Pool`, `Spa`, `Spillover`. Command on `command/circulation/mode`. |
+| Estimated Power | `sensor` | `device_class: power`, unit W. The three energy sensors appear once a device has rated watts, and are [estimates](usage-and-api.md#energy). |
+| Estimated Energy | `sensor` | `device_class: energy`, `state_class: total_increasing`, unit kWh. Can be added to the Energy dashboard as an individual device. |
+| Estimated Energy Cost | `sensor` | `device_class: monetary`, `state_class: total`, unit = the configured currency. Only when a currency is set. |
 | Uptime | `sensor` | `device_class: duration`, `entity_category: diagnostic`. |
 | Alerts (6) | `binary_sensor` | `device_class: problem`. See below. |
 

@@ -11,6 +11,7 @@
 #include <nlohmann/json.hpp>
 
 #include "kernel/data_hub.h"
+#include "kernel/energy_hub.h"
 #include "kernel/preferences_hub.h"
 #include "mqtt/mqtt_client.h"
 #include "mqtt/mqtt_topic_scheme.h"
@@ -44,6 +45,9 @@ namespace AqualinkAutomate::Mqtt
 		/// HA does not convert number entities to its own unit system, so they
 		/// follow the user's Temperature_DisplayUnits preference instead.
 		void ConnectPreferencesHub(const std::shared_ptr<Kernel::PreferencesHub>& preferences_hub);
+
+		/// Connect to the energy hub. The energy sensors exist only while it is enabled.
+		void ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub);
 
 		/// Publish all discovery configs (fixed sensors + dynamic devices).
 		void PublishDiscoveryConfigs();
@@ -88,6 +92,9 @@ namespace AqualinkAutomate::Mqtt
 		/// Get the pool chemistry topic.
 		std::string ChemistryTopic() const;
 
+		/// Get the energy topic.
+		std::string EnergyTopic() const;
+
 		/// Get the pool circulation topic.
 		std::string CirculationTopic() const;
 
@@ -109,6 +116,7 @@ namespace AqualinkAutomate::Mqtt
 		void AddTemperatureSensorComponents(nlohmann::json& cmps);
 		void AddSetpointComponents(nlohmann::json& cmps);
 		void AddChemistrySensorComponents(nlohmann::json& cmps);
+		void AddEnergySensorComponents(nlohmann::json& cmps);
 		void AddCirculationComponents(nlohmann::json& cmps);
 		void AddSystemComponents(nlohmann::json& cmps);
 
@@ -146,6 +154,7 @@ namespace AqualinkAutomate::Mqtt
 		Options::Mqtt::MqttSettings m_Settings;
 		std::weak_ptr<Kernel::DataHub> m_DataHub;
 		std::weak_ptr<Kernel::PreferencesHub> m_PreferencesHub;
+		std::weak_ptr<Kernel::EnergyHub> m_EnergyHub;
 
 		// Discovery component keys published last cycle (key -> platform "p"). A component that
 		// disappears - a removed/relabelled device, or a config-gated entity (e.g. the Spa sensor

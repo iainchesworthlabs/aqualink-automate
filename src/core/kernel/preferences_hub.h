@@ -6,6 +6,7 @@
 #include <boost/signals2.hpp>
 #include <nlohmann/json.hpp>
 
+#include "energy/energy_settings.h"
 #include "interfaces/ihub.h"
 #include "kernel/temperature.h"
 
@@ -43,6 +44,12 @@ namespace AqualinkAutomate::Kernel
 		std::uint32_t AlertCommsTimeoutSeconds{ 60 };
 		std::string AlertWebhookUrl;
 		std::uint32_t HistoryRetentionDays{ 90 };
+
+		// Rated power per device and the electricity tariff. Read live by EnergyService.
+		AqualinkAutomate::Energy::EnergySettings Energy;
+
+		// Fired by PreferencesService when Energy changes.
+		mutable boost::signals2::signal<void()> EnergySettingsChangedSignal;
 
 		// When true, the backend appends the protocol-native id to a device's display_label,
 		// e.g. "Pool Light (Aux5)". Default off (plain friendly name). Affects UI/display only

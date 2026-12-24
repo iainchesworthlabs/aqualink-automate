@@ -2337,6 +2337,33 @@ main input[type="range"] { accent-color: var(--accent); }
 .trends-pickers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 22px; align-items: start; }
 @media (max-width: 720px) { .trends-pickers { grid-template-columns: 1fr; } }
 
+/* --- Energy: dashboard summary, Trends chart, Settings tariff windows ----- */
+.energy-summary { display: flex; flex-wrap: wrap; gap: 14px 40px; padding: 18px 22px; color: var(--text); text-decoration: none; }
+.energy-summary:hover { border-color: var(--accent); }
+.energy-summary-item { display: flex; flex-direction: column; gap: 7px; }
+.energy-summary-label { font: 600 12px/1 var(--font-ui); color: var(--text-dim); }
+.energy-summary-value { font: 600 20px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.energy-card { display: flex; flex-direction: column; gap: 14px; }
+.energy-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; }
+.energy-chart { background: var(--surface-1); border: 1px solid var(--border); border-radius: 24px; box-shadow: var(--shadow-md); padding: 20px 26px; }
+.energy-chart-max { font: 500 11px/1 var(--font-ui); color: var(--text-faint); margin-bottom: 6px; }
+/* Time runs left to right in every language, as in the canvas chart above. */
+.energy-bars { direction: ltr; display: flex; align-items: stretch; gap: 2px; height: 120px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border-strong); }
+.energy-bar-slot { flex: 1; display: flex; align-items: flex-end; border-radius: 4px 4px 0 0; cursor: pointer; }
+.energy-bar-slot.selected { background: var(--surface-3); }
+.energy-bar { width: 100%; border-radius: 4px 4px 0 0; background: var(--accent); }
+.energy-bar.partial, .energy-legend-swatch { background: repeating-linear-gradient(45deg, var(--accent) 0 3px, var(--accent-soft) 3px 6px); }
+.energy-axis { direction: ltr; display: flex; justify-content: space-between; margin-top: 6px; font: 500 11px/1 var(--font-ui); color: var(--text-faint); }
+.energy-detail { margin-top: 16px; font: 500 13px/1.5 var(--font-ui); color: var(--text); }
+.energy-device { display: grid; grid-template-columns: 2fr 1fr 2fr; gap: 12px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.energy-legend { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.energy-legend-swatch { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+.energy-watts-grid { margin: 12px 0 22px; }
+.energy-window { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 20px; padding: 14px 16px; margin: 14px 0; border: 1px solid var(--border); border-radius: 13px; background: var(--surface-2); }
+.energy-window-fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.energy-window-fields .settings-input { width: 130px; }
+.energy-window-fields label { display: flex; flex-direction: column; gap: 6px; font: 600 12px/1 var(--font-ui); color: var(--text-dim); }
+
 /* --- Dashboard freshness pill ------------------------------------------- */
 .freshness-wrap { display: flex; justify-content: center; margin-top: 20px; }
 .freshness-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 13px; border-radius: 99px; border: 1px solid var(--border); background: var(--surface-2); font: 500 12px/1 var(--font-ui); color: var(--text-dim); }
@@ -3282,7 +3309,8 @@ main input[type="range"] { accent-color: var(--accent); }
     .dash-view > .dash-cols { order: 4; }
     .dash-view > .sec-chem { order: 5; }
     .dash-view > .sec-other { order: 6; }
-    .dash-view > .freshness-wrap { order: 7; }
+    .dash-view > .sec-energy { order: 7; }
+    .dash-view > .freshness-wrap { order: 8; }
 
     /* Diagnostics metric grids two-up; schedule rows drop their actions to a
        second line so the name/summary gets the full width. */
@@ -3331,6 +3359,7 @@ main input[type="range"] { accent-color: var(--accent); }
             "equip   equip"
             "heater  circ"
             "other   other"
+            "energy  energy"
             "foot    foot";
     }
     .dash-view > .compact-summary { grid-area: summary; margin: 0; }
@@ -3339,6 +3368,7 @@ main input[type="range"] { accent-color: var(--accent); }
     .dash-view > .sec-heater { grid-area: heater; }
     .dash-view > .dash-cols { grid-area: circ; }
     .dash-view > .sec-other { grid-area: other; }
+    .dash-view > .sec-energy { grid-area: energy; }
     .dash-view > .freshness-wrap { grid-area: foot; }
 
     /* Equipment as a full-width action bar of tap-tiles. */

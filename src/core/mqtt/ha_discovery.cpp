@@ -31,6 +31,11 @@ namespace AqualinkAutomate::Mqtt
 		m_PreferencesHub = preferences_hub;
 	}
 
+	void HomeAssistantDiscovery::ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub)
+	{
+		m_EnergyHub = energy_hub;
+	}
+
 	void HomeAssistantDiscovery::ConnectDataHub(const std::shared_ptr<Kernel::DataHub>& data_hub)
 	{
 		m_DataHub = data_hub;
@@ -55,6 +60,7 @@ namespace AqualinkAutomate::Mqtt
 			AddTemperatureSensorComponents(cmps);
 			AddSetpointComponents(cmps);
 			AddChemistrySensorComponents(cmps);
+			AddEnergySensorComponents(cmps);
 			AddCirculationComponents(cmps);
 			AddSystemComponents(cmps);
 			AddAlertComponents(cmps);
@@ -463,6 +469,56 @@ namespace AqualinkAutomate::Mqtt
 			{"unit_of_measurement", "ppm"},
 			{"state_class", "measurement"}
 		};
+	}
+
+	void HomeAssistantDiscovery::AddEnergySensorComponents(nlohmann::json& cmps)
+	{
+		const auto energy_hub = m_EnergyHub.lock();
+		if (!energy_hub || !energy_hub->Enabled)
+		{
+			return;
+		}
+
+		auto energy_topic = EnergyTopic();
+
+		cmps["estimated_power"] = {
+			{"p", "sensor"},
+			{"name", "Estimated Power"},
+			{"unique_id", UniqueId("estimated_power")},
+			{"state_topic", energy_topic},
+			{"value_template", "{{ value_json.power_w }}"},
+			{"device_class", "power"},
+			{"unit_of_measurement", "W"},
+			{"state_class", "measurement"}
+		};
+
+		// total_increasing makes this selectable in Home Assistant's Energy dashboard.
+		cmps["estimated_energy"] = {
+			{"p", "sensor"},
+			{"name", "Estimated Energy"},
+			{"unique_id", UniqueId("estimated_energy")},
+			{"state_topic", energy_topic},
+			{"value_template", "{{ value_json.total_kwh }}"},
+			{"device_class", "energy"},
+			{"unit_of_measurement", "kWh"},
+			{"state_class", "total_increasing"}
+		};
+
+		// A monetary sensor needs a currency as its unit. Home Assistant accepts only
+		// state_class "total" for this device class.
+		if (!energy_hub->Currency.empty())
+		{
+			cmps["estimated_energy_cost"] = {
+				{"p", "sensor"},
+				{"name", "Estimated Energy Cost"},
+				{"unique_id", UniqueId("estimated_energy_cost")},
+				{"state_topic", energy_topic},
+				{"value_template", "{{ value_json.total_cost }}"},
+				{"device_class", "monetary"},
+				{"unit_of_measurement", energy_hub->Currency},
+				{"state_class", "total"}
+			};
+		}
 	}
 
 	void HomeAssistantDiscovery::AddCirculationComponents(nlohmann::json& cmps)
@@ -931,6 +987,11 @@ namespace AqualinkAutomate::Mqtt
 	std::string HomeAssistantDiscovery::TemperaturesTopic() const
 	{
 		return m_Client->BuildTopic("pool/temperatures");
+	}
+
+	std::string HomeAssistantDiscovery::EnergyTopic() const
+	{
+		return m_Client->BuildTopic("pool/energy");
 	}
 
 	std::string HomeAssistantDiscovery::ChemistryTopic() const
