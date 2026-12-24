@@ -159,6 +159,8 @@ python3 scripts/perf/measure_app.py --exe build/config-linux-gcc/src/aqualink-au
 
 Only this row records times, because it has the same architecture as a Raspberry Pi. It runs on a GitHub-hosted machine if `RUNNER_LINUX_ARM` has no value. That machine is faster than a Pi. Use the values to compare builds, and not to calculate the speed on a Pi. These steps have `continue-on-error`, so they never cause the build to fail.
 
+GitHub supplies more than one type of arm64 machine, and CPU figures can differ by 1.7 times between them. Do not compare figures from two runs unless `environment.txt` shows the same CPU. Use the comparison below, which runs both builds on one machine. The application runs without transparent huge pages, because they make its allocated memory change in 2 MiB steps.
+
 ### Comparison with develop
 
 A push to `develop` saves its arm64 binaries and libraries as `perf-baseline-linux-arm64`, for 90 days. A pull request into `develop` downloads the newest one. `scripts/perf/compare_builds.py` then runs the old build and the new build one after the other on the same machine, five times. The result is a table in the job summary of the **Linux GCC (arm64)** job.
