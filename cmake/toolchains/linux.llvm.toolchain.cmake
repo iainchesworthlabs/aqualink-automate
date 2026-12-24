@@ -17,20 +17,20 @@ set(_LLVM_BIN_HINTS
 )
 
 find_program(CMAKE_C_COMPILER
-    NAMES clang-21 clang clang-18 clang-17 clang-16 clang-15
+    NAMES clang-23 clang-21 clang clang-18 clang-17 clang-16 clang-15
     HINTS ${_LLVM_BIN_HINTS}
     REQUIRED
 )
 
 find_program(CMAKE_CXX_COMPILER
-    NAMES clang++-21 clang++ clang++-18 clang++-17 clang++-16 clang++-15
+    NAMES clang++-23 clang++-21 clang++ clang++-18 clang++-17 clang++-16 clang++-15
     HINTS ${_LLVM_BIN_HINTS}
     REQUIRED
 )
 
 # Use lld linker if available
 find_program(CMAKE_LINKER
-    NAMES ld.lld-21 ld.lld ld.lld-18 ld.lld-17 ld.lld-16 ld.lld-15
+    NAMES ld.lld-23 ld.lld-21 ld.lld ld.lld-18 ld.lld-17 ld.lld-16 ld.lld-15
     HINTS ${_LLVM_BIN_HINTS}
 )
 

@@ -81,7 +81,7 @@ jobs:
         include:
           - name: "Linux GCC"
             runner: ${{ needs.check-runners.outputs.linux_runner }}
-            compiler: gcc-15
+            compiler: gcc
             configure_preset: config-linux-gcc
             build_preset: build-linux-gcc
             test_preset: test-linux-gcc
@@ -93,12 +93,12 @@ jobs:
             # image). The x64 name is unsuffixed for back-compat with the e2e-ui job.
             installtree_name: installtree-linux-gcc
           # Native arm64 build so the .deb/.rpm/.tgz install on a Raspberry Pi and
-          # other aarch64 hosts. ubuntu-24.04-arm is a GitHub-hosted arm64 runner
+          # other aarch64 hosts. ubuntu-26.04-arm is a GitHub-hosted arm64 runner
           # (free for public repos); override RUNNER_LINUX_ARM to use a self-hosted
           # arm runner. The triplet/toolchain target aarch64, so no cross-compile.
           - name: "Linux GCC (arm64)"
-            runner: ${{ vars.RUNNER_LINUX_ARM || '["ubuntu-24.04-arm"]' }}
-            compiler: gcc-15
+            runner: ${{ vars.RUNNER_LINUX_ARM || '["ubuntu-26.04-arm"]' }}
+            compiler: gcc
             configure_preset: config-linux-gcc-arm64
             build_preset: build-linux-gcc-arm64
             test_preset: test-linux-gcc-arm64
@@ -180,13 +180,13 @@ jobs:
 
       # Self-hosted Windows images bake in the VS Build Tools but do not expose the
       # MSVC environment (cl.exe, INCLUDE/LIB) on the default PATH; load it so the
-      # Configure step can find the compiler. Pure-PowerShell local composite (no
-      # Node) — replaces ilammy/msvc-dev-cmd, which only ships a deprecated Node 20
-      # runtime. (vcvars also leaks VCPKG_ROOT -> the VS-bundled vcpkg, same as the
-      # old action; the Configure/Build/Test steps override it per-step.)
+      # Configure step can find the compiler. The action fails when the toolset
+      # is older than the pin in .github/toolchain-versions.json. (vcvars also leaks
+      # VCPKG_ROOT -> the VS-bundled vcpkg; the Configure/Build/Test steps override it
+      # per-step.)
       - name: Setup MSVC environment (self-hosted)
         if: contains(matrix.runner, 'self-hosted') && runner.os == 'Windows'
-        uses: ./.github/actions/setup-msvc-env
+        uses: iainchesworthlabs/icl-common-infra/actions/setup-msvc-env@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
 
       - name: Install NSIS (Windows packaging)
         if: inputs.do_package && runner.os == 'Windows' && !contains(matrix.runner, 'self-hosted')
@@ -451,7 +451,8 @@ jobs:
       # Raspberry Pi OS baseline) so the .deb/.rpm/.tgz run on a stock Pi and every
       # newer distro. Native per-arch (linux/amd64 on the x64 runner, linux/arm64 on
       # the arm runner — no QEMU). The job stays on the host, so the deb smoke test
-      # below still has Docker. The bundled gcc-15 libstdc++/libgcc (see
+      # below still has Docker. It uses GCC 15, not the pinned GCC 16, because no gcc:16
+      # image has a Bookworm base. The bundled gcc-15 libstdc++/libgcc (see
       # cmake/CPackConfig.cmake) make the older-glibc base safe for the C++23 code.
       # ---------------------------------------------------------------------------
       - name: Build, test & package (glibc-2.36 container)

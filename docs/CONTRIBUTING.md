@@ -70,7 +70,7 @@ For a change that is **not a hotfix**:
 3. Run the full test suite. Make sure that all tests pass (see [Building and testing before you push](#building-and-testing-before-you-push)).
 4. If a user can see the change, add a [changelog fragment](#changelog-fragments).
 5. Commit in the [Conventional Commits format](#commit-message-format).
-6. Run the static checks: `python3 tools/ci/precheck.py`. This requires a checkout of `icl-common-infra` in the same parent directory. As an alternative, set `ICL_COMMON_INFRA` to its path.
+6. Run the static checks: `python3 tools/ci/precheck.py`. This requires a checkout of `icl-common-infra` in the same parent directory. As an alternative, set `ICL_COMMON_INFRA` to its path. If you change C++ files, ignore the `clang-format` failures. This repository has no `.clang-format` file, and CI does not examine the format.
 7. Open a pull request into `develop`, and answer the review comments.
 
 For a **hotfix**:

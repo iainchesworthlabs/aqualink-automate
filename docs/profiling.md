@@ -148,8 +148,8 @@ Figures before the move to an event-driven main loop (2026-12-24, Linux release 
 The build contains only the Tracy *client* (vcpkg port `tracy`). Get the **tools** separately:
 the `tracy-profiler` GUI, and `tracy-capture`, `tracy-csvexport`, and `tracy-import-*`.
 
-The version of the tools must be the same as the version of the client, which is **v0.13.1**.
-Download them from <https://github.com/wolfpld/tracy/releases/tag/v0.13.1>, or build them from
+The version of the tools must be the same as the version of the client, which is **v0.14.1**.
+Download them from <https://github.com/wolfpld/tracy/releases/tag/v0.14.1>, or build them from
 that tag. Put them in a directory on your `PATH`. The repository does not contain them.
 
 1. Build the app with a profiling preset, and start it with `--profiler tracy`.

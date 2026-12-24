@@ -90,12 +90,12 @@ Install these tools before you build. CI and the Docker images use the versions 
 | Git | any | — | Submodule support is necessary (vcpkg is a submodule). |
 | CMake | 3.31 | 3.31.12 | The root `CMakeLists.txt` stops with an error on older versions. |
 | Ninja | any | — | The generator. The build scripts do not check its version. |
-| C++ compiler | C++23 support | GCC 15 / Clang 21 / MSVC (VS 2022+) | See below. |
+| C++ compiler | C++23 support | GCC 16 / Clang 23 / MSVC (VS 2022+) | See below. |
 
 **Important:** CMake does **not check the compiler version**. The project tests these compilers:
 
-- **GCC 15** in the CI Linux matrix (`gcc-15`) and the Docker image (`GCC_VERSION=15`).
-- **Clang 21** in the Docker image (`LLVM_VERSION=21`). The Linux and macOS LLVM toolchains use `clang-21` if it is available.
+- **GCC 16** in the CI Linux matrix and the Docker image (`GCC_VERSION=16`). The Linux release packages use GCC 15 (see [Packaging](ci-cd.md#packaging-release-path-only)).
+- **Clang 23** in the fuzzing builds and the macOS build. The Docker image has Clang 21 (`LLVM_VERSION=21`), because this is the version in the Ubuntu archive.
 - **MSVC from Visual Studio 2022 or later** in CI (`windows-latest`).
 
 Older versions of GCC and Clang are not tested. The project uses **C++23 without compiler extensions, and all warnings are errors**. If a compiler is too old, the build stops with an error.
@@ -266,7 +266,7 @@ CI records the full results on Linux arm64. See [Benchmark results](ci-cd.md#ben
 
 ## Development container
 
-The repository has a Dev Container for VS Code. It uses the `dev` target of the Dockerfile, which includes GCC 15, Clang 21, clang-tidy, CMake, Ninja, and ccache. The container uses the `dev` user, and runs `.devcontainer/setup.sh` when you make it.
+The repository has a Dev Container for VS Code. It uses the `dev` target of the Dockerfile, which includes GCC 16, Clang 21, clang-tidy, CMake, Ninja, and ccache. The container uses the `dev` user, and runs `.devcontainer/setup.sh` when you make it.
 
 To use it:
 
