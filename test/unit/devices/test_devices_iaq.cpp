@@ -162,14 +162,16 @@ namespace
 			v.push_back(static_cast<uint8_t>(raw & 0xFF));
 		};
 
-		std::vector<uint8_t> payload;
-		payload.push_back(0x09);       // nine status fields follow, announced by ID
-		payload.insert(payload.end(), { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 });
-		payload.push_back(0x01);       // pump ON
-		payload.push_back(0x01);       // pool heater = Heating
-		payload.push_back(0x00);       // spa OFF (Pool mode)
-		payload.push_back(0x00);       // spa heater = Off
-		payload.push_back(0x00);       // solar = Off
+		std::vector<uint8_t> payload
+		{
+			0x09,                                                   // nine status fields follow, announced by ID
+			0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,   // field IDs
+			0x01,                                                   // pump ON
+			0x01,                                                   // pool heater = Heating
+			0x00,                                                   // spa OFF (Pool mode)
+			0x00,                                                   // spa heater = Off
+			0x00                                                    // solar = Off
+		};
 		push_temp_be(payload, 28);     // pool_target  = 28C (pool heat SETPOINT)
 		push_temp_be(payload, 32);     // spa_target   = 32C (spa heat SETPOINT)
 		push_temp_be(payload, 24);     // air          = 24C (== 75F)
