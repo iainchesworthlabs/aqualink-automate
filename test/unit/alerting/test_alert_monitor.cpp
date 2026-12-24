@@ -377,6 +377,37 @@ BOOST_AUTO_TEST_CASE(ServiceMode_TracksEquipmentMode)
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 2u);
 }
 
+// The panel counts as connected from the first decoded message until serial_comms_loss
+// raises, and again once traffic resumes.
+BOOST_AUTO_TEST_CASE(PanelConnected_FollowsTraffic)
+{
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+	AlertMonitor monitor(io, *this, settings);
+	Find<Kernel::PreferencesHub>()->AlertCommsTimeoutSeconds = 60;
+
+	std::int64_t now = 1000;
+	monitor.SetClock([&now] { return now; });
+	auto stats = Find<Kernel::StatisticsHub>();
+
+	monitor.Start();
+	BOOST_CHECK(!monitor.IsPanelConnected());
+
+	stats->MessageCounts[Messages::JandyMessageIds::AQUARITE_Percent] += 1u;
+	BOOST_CHECK(monitor.IsPanelConnected());
+	monitor.EvaluateSerialCommsLoss();
+
+	now += 60;
+	monitor.EvaluateSerialCommsLoss();
+	BOOST_CHECK(!monitor.IsPanelConnected());
+
+	stats->MessageCounts[Messages::JandyMessageIds::AQUARITE_Percent] += 1u;
+	monitor.EvaluateSerialCommsLoss();
+	BOOST_CHECK(monitor.IsPanelConnected());
+
+	monitor.Stop();
+}
+
 // serial_comms_loss raises after the timeout elapses with no new messages and
 // clears as soon as traffic resumes (deterministic via an injected clock).
 BOOST_AUTO_TEST_CASE(SerialCommsLoss_RaisesAfterTimeout_ClearsOnTraffic)

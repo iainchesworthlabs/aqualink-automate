@@ -45,11 +45,19 @@ namespace AqualinkAutomate::Mqtt
 		/// follow the user's Temperature_DisplayUnits preference instead.
 		void ConnectPreferencesHub(const std::shared_ptr<Kernel::PreferencesHub>& preferences_hub);
 
-		/// Publish all discovery configs (fixed sensors + dynamic devices).
+		/// Publish all discovery configs (fixed sensors + dynamic devices). Sends nothing when the
+		/// payload is the same as the last one published; see ForgetPublishedConfig().
 		void PublishDiscoveryConfigs();
 
 		/// Publish "online" (retained) to the availability topic.
 		void PublishOnline();
+
+		/// Make the next PublishDiscoveryConfigs() publish even if nothing changed. Call on every
+		/// broker connect: the broker may have lost its retained messages.
+		void ForgetPublishedConfig();
+
+		/// Publish (retained) whether the application is receiving data from the pool controller.
+		void PublishPanelAvailability(bool connected);
 
 		/// Publish current state for each dynamic device to per-device topics.
 		void PublishDeviceStates();
@@ -70,8 +78,13 @@ namespace AqualinkAutomate::Mqtt
 		/// Build the "origin" object.
 		nlohmann::json BuildOriginObject() const;
 
-		/// Build the availability array.
+		/// Build the default availability array: an entity is available only while the application
+		/// is connected to the broker AND the pool controller is sending data.
 		nlohmann::json BuildAvailability() const;
+
+		/// Build the availability array for entities about the application itself (start time and
+		/// alerts), which must stay available while the pool controller is silent.
+		nlohmann::json BuildAppAvailability() const;
 
 		/// Convert a label like "Filter Pump" to "filter_pump".
 		static std::string Slugify(const std::string& input);
@@ -81,6 +94,9 @@ namespace AqualinkAutomate::Mqtt
 
 		/// Get the availability topic.
 		std::string AvailabilityTopic() const;
+
+		/// Get the topic that says whether the pool controller is sending data.
+		std::string PanelAvailabilityTopic() const;
 
 		/// Get the pool temperatures topic.
 		std::string TemperaturesTopic() const;
@@ -152,6 +168,9 @@ namespace AqualinkAutomate::Mqtt
 		// on a pool-only system) - is tombstoned in the next bundled config (an empty component
 		// {"p": platform}) so Home Assistant drops the entity. See PublishDiscoveryConfigs().
 		std::unordered_map<std::string, std::string> m_PublishedComponentKeys;
+
+		// The discovery payload last published, so an unchanged one is not sent again.
+		std::string m_PublishedConfig;
 
 		// HA per-device state topics published last cycle; cleared with an empty retained payload
 		// when a device drops out so its state topic does not linger. See PublishDeviceStates().

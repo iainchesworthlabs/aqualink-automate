@@ -438,6 +438,9 @@ namespace AqualinkAutomate::Mqtt
 				m_HaConnectedConnection = m_Hub->GetMqttClient()->OnConnected.connect([this, ha]()
 				{
 					ha->PublishOnline();
+					m_PublishedPanelConnected.reset();
+					PublishPanelAvailabilityIfChanged();
+					ha->ForgetPublishedConfig();
 
 					// Defer the first discovery publish until the existing retained config is read
 					// back (so removed entities can be tombstoned). Subscribe + arm the grace window.
@@ -501,12 +504,32 @@ namespace AqualinkAutomate::Mqtt
 			m_Hub->Poll();
 		}
 
+		if (IsRunning())
+		{
+			PublishPanelAvailabilityIfChanged();
+		}
+
 		// No retained discovery config arrived within the grace window (fresh broker / first run):
 		// publish discovery now so HA entities are not held back indefinitely.
 		if (m_HaDiscovery && m_HaSeedPending && m_SteadyNow() >= m_HaSeedDeadline)
 		{
 			m_HaSeedPending = false;
 			m_HaDiscovery->PublishDiscoveryConfigs();
+		}
+	}
+
+	void MqttIntegration::PublishPanelAvailabilityIfChanged()
+	{
+		if (!m_HaDiscovery)
+		{
+			return;
+		}
+
+		const bool connected = !m_PanelConnected || m_PanelConnected();
+		if (m_PublishedPanelConnected != connected)
+		{
+			m_HaDiscovery->PublishPanelAvailability(connected);
+			m_PublishedPanelConnected = connected;
 		}
 	}
 
@@ -530,7 +553,7 @@ namespace AqualinkAutomate::Mqtt
 		auto statistics_hub = hub_locator.TryFind<Kernel::StatisticsHub>();
 		auto preferences_hub = hub_locator.TryFind<Kernel::PreferencesHub>();
 
-		m_CommandDispatcher = hub_locator.TryFind<Interfaces::ICommandDispatcher>();
+		auto command_dispatcher = hub_locator.TryFind<Interfaces::ICommandDispatcher>();
 
 		if (!data_hub)
 		{
@@ -547,7 +570,7 @@ namespace AqualinkAutomate::Mqtt
 			LogError(Channel::Mqtt, "StatisticsHub not found via locator; MQTT integration degraded (no statistics published)");
 		}
 
-		if (!m_CommandDispatcher.lock())
+		if (!command_dispatcher)
 		{
 			LogError(Channel::Mqtt, "ICommandDispatcher not found via locator; MQTT integration degraded (inbound control commands will be rejected)");
 		}
@@ -557,15 +580,17 @@ namespace AqualinkAutomate::Mqtt
 			LogError(Channel::Mqtt, "PreferencesHub not found via locator; MQTT integration degraded (HA setpoint entities stay Celsius regardless of the display-units preference)");
 		}
 
-		ConnectHubs(data_hub, equipment_hub, statistics_hub, preferences_hub);
+		ConnectHubs(data_hub, equipment_hub, statistics_hub, preferences_hub, command_dispatcher);
 	}
 
 	void MqttIntegration::ConnectHubs(
 		const std::shared_ptr<Kernel::DataHub>& data_hub,
 		const std::shared_ptr<Kernel::EquipmentHub>& equipment_hub,
 		const std::shared_ptr<Kernel::StatisticsHub>& statistics_hub,
-		const std::shared_ptr<Kernel::PreferencesHub>& preferences_hub)
+		const std::shared_ptr<Kernel::PreferencesHub>& preferences_hub,
+		const std::shared_ptr<Interfaces::ICommandDispatcher>& command_dispatcher)
 	{
+		m_CommandDispatcher = command_dispatcher;
 		m_DataHub = data_hub;
 		m_EquipmentHub = equipment_hub;
 		m_StatisticsHub = statistics_hub;

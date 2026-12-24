@@ -540,6 +540,7 @@ BOOST_AUTO_TEST_CASE(Test_DisplayUnitsChanged_RepublishesDiscoveryConfig)
 	const auto before = CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC);
 	BOOST_REQUIRE_GE(before, 1u);   // the device-publish pass already published discovery once
 
+	prefs->Temperature_DisplayUnits = Kernel::TemperatureUnits::Fahrenheit;
 	prefs->DisplayUnitsChangedSignal();
 
 	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), before + 1);
@@ -588,6 +589,73 @@ BOOST_AUTO_TEST_CASE(Test_HaSeed_DevicesPublishedWhilePending_HoldsDiscovery)
 
 	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), before);
 	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), "test/ha/aux_pool_light"), states_before + 1);
+}
+
+// The seed publishes once per connection; status sweeps after it do not repeat the payload.
+BOOST_AUTO_TEST_CASE(Test_HaSeed_StatusSweepsAfterSeed_DoNotRepeatDiscovery)
+{
+	auto& hub = ConnectAndPublish();
+	hub.GetMqttClient()->OnConnected();
+	hub.GetMqttClient()->OnMessageReceived(HA_CONFIG_TOPIC, R"({"cmps":{}})");
+	const auto after_seed = CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC);
+
+	hub.OnDevicesPublished();
+	hub.OnDevicesPublished();
+	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), after_seed);
+
+	// A reconnect publishes again even though nothing changed.
+	hub.GetMqttClient()->OnConnected();
+	hub.GetMqttClient()->OnMessageReceived(HA_CONFIG_TOPIC, R"({"cmps":{}})");
+	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), after_seed + 1);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// Panel availability: published on connect and on change only
+//=============================================================================
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_MqttIntegrationBranches_PanelAvailability, BranchFixture)
+
+BOOST_AUTO_TEST_CASE(Test_PanelAvailability_PublishedOnConnectAndOnChange)
+{
+	bool panel_connected = false;
+	integration.SetPanelConnectedCheck([&panel_connected] { return panel_connected; });
+	auto& hub = ConnectAndPublish();
+
+	auto queued = [&hub]
+	{
+		std::vector<std::string> payloads;
+		for (const auto& pending : Queue(hub))
+		{
+			if (pending.topic == "test/status/panel")
+			{
+				BOOST_CHECK(pending.retain);
+				payloads.push_back(pending.payload);
+			}
+		}
+		return payloads;
+	};
+	const std::vector<std::string> nothing;
+	const std::vector<std::string> offline{ "offline" };
+	const std::vector<std::string> online{ "online" };
+
+	hub.GetMqttClient()->OnConnected();
+	BOOST_TEST(queued() == offline, boost::test_tools::per_element());
+
+	// Poll() first drains what was queued before it, so only new publishes are seen here.
+	integration.Poll();
+	BOOST_TEST(queued() == nothing, boost::test_tools::per_element());
+
+	panel_connected = true;
+	integration.Poll();
+	BOOST_TEST(queued() == online, boost::test_tools::per_element());
+	integration.Poll();
+	BOOST_TEST(queued() == nothing, boost::test_tools::per_element());
+
+	// A reconnect publishes the current value again.
+	hub.GetMqttClient()->OnConnected();
+	BOOST_TEST(queued() == online, boost::test_tools::per_element());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

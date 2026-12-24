@@ -244,7 +244,7 @@ BOOST_AUTO_TEST_CASE(Test_ConnectHubs_Individual_Succeeds)
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
 
-	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub));
+	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr));
 }
 
 BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WithNullHubs_NoCrash)
@@ -253,7 +253,7 @@ BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WithNullHubs_NoCrash)
 	auto settings = MakeEnabledSettings();
 	Mqtt::MqttIntegration integration(ioc, settings);
 
-	BOOST_CHECK_NO_THROW(integration.ConnectHubs(nullptr, nullptr, nullptr));
+	BOOST_CHECK_NO_THROW(integration.ConnectHubs(nullptr, nullptr, nullptr, nullptr, nullptr));
 }
 
 BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WhenDisabled_NoCrash)
@@ -266,7 +266,7 @@ BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WhenDisabled_NoCrash)
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
 
-	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub));
+	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr));
 }
 
 BOOST_AUTO_TEST_CASE(Test_ConnectHubs_ViaHubLocator_Succeeds)
@@ -317,7 +317,7 @@ BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WithHomeAssistant_ConnectsDataHub)
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
 
 	// Should not throw — HA discovery should get the data hub too
-	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub));
+	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -362,7 +362,7 @@ BOOST_AUTO_TEST_CASE(Test_DeviceCommand_RegisteredAfterHubsConnected)
 	auto data_hub = std::make_shared<Kernel::DataHub>();
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
-	integration.ConnectHubs(data_hub, equip_hub, stats_hub);
+	integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr);
 
 	// After connecting hubs, the real "device" and "setpoint" handlers are registered.
 	BOOST_CHECK(hub->HasCommand("device"));
@@ -461,7 +461,7 @@ BOOST_AUTO_TEST_CASE(Test_FullLifecycle_StartPollStop_WhenEnabled)
 	auto data_hub = std::make_shared<Kernel::DataHub>();
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
-	integration.ConnectHubs(data_hub, equip_hub, stats_hub);
+	integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr);
 
 	BOOST_CHECK_NO_THROW(integration.Start());
 	BOOST_CHECK_NO_THROW(integration.Poll());
@@ -488,7 +488,7 @@ BOOST_AUTO_TEST_CASE(Test_FullLifecycle_WithHomeAssistant)
 	auto data_hub = std::make_shared<Kernel::DataHub>();
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
-	integration.ConnectHubs(data_hub, equip_hub, stats_hub);
+	integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr);
 
 	BOOST_CHECK_NO_THROW(integration.Start());
 	BOOST_CHECK_NO_THROW(integration.Poll());
@@ -590,8 +590,7 @@ namespace
 			data_hub->Devices.Add(aux);
 		}
 
-		// Connect hubs + dispatcher via the locator (the only overload that wires the
-		// command dispatcher), start (connects OnDevicesPublished -> dynamic command
+		// Connect hubs + dispatcher via the locator, as the application does, start (connects OnDevicesPublished -> dynamic command
 		// registration, HA enabled), then fire the signal to run the registration.
 		Mqtt::MqttHub& ConnectAndPublish()
 		{

@@ -662,6 +662,17 @@ namespace AqualinkAutomate::Alerting
 		return it != m_Latched.end() && it->second;
 	}
 
+	bool AlertMonitor::IsPanelConnected()
+	{
+		// Latched, so the counters are only summed until the first message arrives.
+		if (!m_HaveSeenTraffic)
+		{
+			m_HaveSeenTraffic = m_StatisticsHub && TotalMessageCount(*m_StatisticsHub) > 0;
+		}
+
+		return m_HaveSeenTraffic && !IsRaised(ConditionKeys::SerialCommsLoss);
+	}
+
 	nlohmann::json AlertMonitor::BuildStateJson() const
 	{
 		nlohmann::json state = nlohmann::json::object();

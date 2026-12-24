@@ -3,6 +3,7 @@
 #include <chrono>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -30,7 +31,7 @@ namespace AqualinkAutomate::Mqtt
 	///
 	/// Topic structure:
 	/// - {prefix}/status/availability     - Online/offline status (LWT, retained)
-	/// - {prefix}/system/status           - System online + uptime (retained)
+	/// - {prefix}/system/status           - System online, uptime + start time (retained)
 	/// - {prefix}/system/version          - Application version info (retained, static)
 	/// - {prefix}/system/equipment        - Equipment model/firmware (retained, static)
 	/// - {prefix}/pool/temperatures       - Temperature readings and setpoints (retained)
@@ -81,6 +82,10 @@ namespace AqualinkAutomate::Mqtt
 		/// std::chrono::steady_clock::now.
 		using SteadyClockFn = std::function<std::chrono::steady_clock::time_point()>;
 		void SetSteadyClock(SteadyClockFn clock) { m_SteadyNow = std::move(clock); }
+
+		/// Test seam: override the wall clock used for the published start time.
+		using SystemClockFn = std::function<std::chrono::system_clock::time_point()>;
+		void SetSystemClock(SystemClockFn clock) { m_SystemNow = std::move(clock); }
 
 		//---------------------------------------------------------------------
 		// HUB INTEGRATION
@@ -191,7 +196,7 @@ namespace AqualinkAutomate::Mqtt
 		// SERIALIZATION HELPERS
 		//---------------------------------------------------------------------
 
-		nlohmann::json SerializeSystemStatus() const;
+		nlohmann::json SerializeSystemStatus();
 		nlohmann::json SerializeSystemVersion() const;
 		nlohmann::json SerializeSystemEquipment() const;
 		nlohmann::json SerializeTemperatures() const;
@@ -251,9 +256,16 @@ namespace AqualinkAutomate::Mqtt
 		bool m_StaticPublished{ false };
 		std::chrono::steady_clock::time_point m_StartTime;
 
+		// Wall-clock start time as published. It is worked out from the uptime and only replaced
+		// when it is wrong by more than the tolerance, so it stays constant between publishes but
+		// is corrected if the system clock was not yet set when the application started.
+		std::optional<std::chrono::system_clock::time_point> m_StartedAt;
+		static constexpr std::chrono::seconds STARTED_AT_TOLERANCE{ 60 };
+
 		// Monotonic clock for the Poll() deadlines; overridable in tests via
 		// SetSteadyClock(). Production uses the real steady_clock.
 		SteadyClockFn m_SteadyNow{ [] { return std::chrono::steady_clock::now(); } };
+		SystemClockFn m_SystemNow{ [] { return std::chrono::system_clock::now(); } };
 
 		// Publish scheduling/timing state (using steady_clock comparisons). NextStatusPublish
 		// and NextStatsPublish are the periodic publish deadlines; OnChangePending/OnChangeDeadline

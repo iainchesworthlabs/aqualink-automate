@@ -205,15 +205,20 @@ BOOST_AUTO_TEST_CASE(Test_BuildAvailability_HasCorrectStructure)
 	auto availability = ha.BuildAvailability();
 
 	BOOST_REQUIRE(availability.is_array());
-	BOOST_REQUIRE_EQUAL(availability.size(), 1);
+	BOOST_REQUIRE_EQUAL(availability.size(), 2);
+	BOOST_CHECK_EQUAL(availability[0]["topic"], "aqualink/status/availability");
+	BOOST_CHECK_EQUAL(availability[1]["topic"], "aqualink/status/panel");
 
-	auto entry = availability[0];
-	BOOST_CHECK(entry.contains("topic"));
-	BOOST_CHECK(entry.contains("payload_available"));
-	BOOST_CHECK(entry.contains("payload_not_available"));
-	BOOST_CHECK_EQUAL(entry["topic"], "aqualink/status/availability");
-	BOOST_CHECK_EQUAL(entry["payload_available"], "online");
-	BOOST_CHECK_EQUAL(entry["payload_not_available"], "offline");
+	for (const auto& entry : availability)
+	{
+		BOOST_CHECK_EQUAL(entry["payload_available"], "online");
+		BOOST_CHECK_EQUAL(entry["payload_not_available"], "offline");
+	}
+
+	// Entities about the application itself do not depend on the panel topic.
+	auto app_availability = ha.BuildAppAvailability();
+	BOOST_REQUIRE_EQUAL(app_availability.size(), 1);
+	BOOST_CHECK_EQUAL(app_availability[0]["topic"], "aqualink/status/availability");
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -826,6 +831,43 @@ BOOST_AUTO_TEST_CASE(Test_RemovedDevice_TombstonesDiscoveryComponent)
 	BOOST_CHECK_EQUAL(cmps["aux_aux5"]["p"], "switch");
 }
 
+BOOST_AUTO_TEST_CASE(Test_UnchangedConfig_IsPublishedOnce)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	ha.ConnectDataHub(data_hub);
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+
+	ha.PublishDiscoveryConfigs();
+	ha.PublishDiscoveryConfigs();
+	BOOST_CHECK_EQUAL(queue.size(), 1);
+
+	// A new device changes the payload.
+	auto aux = MakeAuxOn("Aux5");
+	data_hub->Devices.Add(aux);
+	ha.PublishDiscoveryConfigs();
+	ha.PublishDiscoveryConfigs();
+	BOOST_CHECK_EQUAL(queue.size(), 2);
+
+	// Removing it publishes a tombstone, then one more payload without the tombstone, so the
+	// retained copy does not keep it.
+	data_hub->Devices.Remove(aux);
+	ha.PublishDiscoveryConfigs();
+	ha.PublishDiscoveryConfigs();
+	ha.PublishDiscoveryConfigs();
+	BOOST_REQUIRE_EQUAL(queue.size(), 4);
+	BOOST_CHECK(!nlohmann::json::parse(queue.back().payload)["cmps"].contains("aux_aux5"));
+
+	// After a reconnect the broker may have lost the retained copy.
+	ha.ForgetPublishedConfig();
+	ha.PublishDiscoveryConfigs();
+	BOOST_CHECK_EQUAL(queue.size(), 5);
+}
+
 BOOST_AUTO_TEST_CASE(Test_RemovedDevice_ClearsRetainedStateTopic)
 {
 	boost::asio::io_context ioc;
@@ -955,9 +997,77 @@ BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_NoDuplicateDeviceInComponents)
 			"Component should not contain 'device' (it's at root level): " + key);
 		BOOST_CHECK_MESSAGE(!cmp.contains("origin"),
 			"Component should not contain 'origin' (it's at root level): " + key);
-		BOOST_CHECK_MESSAGE(!cmp.contains("availability"),
-			"Component should not contain 'availability' (it's at root level): " + key);
+		// Only the entities about the application itself override the root availability.
+		const bool about_the_app = (key == "uptime") || key.starts_with("alert_");
+		BOOST_CHECK_MESSAGE(cmp.contains("availability") == about_the_app,
+			"Unexpected 'availability' handling (it's at root level, except for app entities): " + key);
 	}
+}
+
+// Pool entities need both the application and the panel; the alerts and the start time
+// must stay available while the panel is silent, because they report that condition.
+BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_AvailabilityNeedsPanelExceptForAppEntities)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	auto payload = nlohmann::json::parse(queue[0].payload);
+
+	BOOST_CHECK_EQUAL(payload["availability"], ha.BuildAvailability());
+	BOOST_CHECK_EQUAL(payload["availability_mode"], "all");
+	BOOST_CHECK_EQUAL(payload["cmps"]["uptime"]["availability"], ha.BuildAppAvailability());
+	BOOST_CHECK_EQUAL(payload["cmps"]["alert_serial_comms_loss"]["availability"], ha.BuildAppAvailability());
+}
+
+// Home Assistant ignores an empty string from an MQTT sensor or number and keeps the old
+// value, so a missing reading must render as none.
+BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_MissingReadingsRenderNone)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	auto payload = nlohmann::json::parse(queue[0].payload);
+
+	for (const auto& [key, cmp] : payload["cmps"].items())
+	{
+		const auto value_template = cmp.value("value_template", "");
+		BOOST_CHECK_MESSAGE(value_template.find("else ''") == std::string::npos,
+			"value_template falls back to an empty string: " + key);
+	}
+	BOOST_CHECK_EQUAL(payload["cmps"]["pool_temp"]["value_template"], "{{ value_json.pool.celsius if value_json.pool else none }}");
+	BOOST_CHECK_EQUAL(payload["cmps"]["pool_setpoint"]["value_template"], "{{ value_json.pool_setpoint.celsius if value_json.pool_setpoint else none }}");
+}
+
+// The start time is a timestamp: a running count would change state on every status publish.
+BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_UptimeIsStartTimestamp)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	auto uptime = nlohmann::json::parse(queue[0].payload)["cmps"]["uptime"];
+
+	BOOST_CHECK_EQUAL(uptime["device_class"], "timestamp");
+	BOOST_CHECK(!uptime.contains("unit_of_measurement"));
+	BOOST_CHECK(!uptime.contains("state_class"));
+	BOOST_CHECK_EQUAL(uptime["value_template"], "{{ as_datetime(value_json.started_at) if value_json.started_at else none }}");
 }
 
 BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_AllComponentsHavePlatform)
@@ -1456,7 +1566,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_LabelledChlorinator_EmitsRichEnt
 		BOOST_CHECK_EQUAL(gen["p"], "sensor");
 		BOOST_CHECK_EQUAL(gen["unit_of_measurement"], "%");
 		BOOST_CHECK_EQUAL(gen["state_class"], "measurement");
-		BOOST_CHECK_EQUAL(gen["value_template"], "{{ value_json.generating_percentage }}");
+		BOOST_CHECK_EQUAL(gen["value_template"], "{{ value_json.generating_percentage | default(none) }}");
 	}
 
 	BOOST_REQUIRE(cmps.contains("chlorinator_aquapure_boost"));
@@ -1470,7 +1580,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_LabelledChlorinator_EmitsRichEnt
 
 	BOOST_REQUIRE(cmps.contains("chlorinator_aquapure_health"));
 	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health"]["p"], "sensor");
-	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health"]["value_template"], "{{ value_json.chlorinator_health }}");
+	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health"]["value_template"], "{{ value_json.chlorinator_health | default(none) }}");
 
 	// The "every active flag" sensor - the wire status byte is a true bitfield, so more
 	// than one health flag can be reported simultaneously; this comma-joins the full set
@@ -1478,7 +1588,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_LabelledChlorinator_EmitsRichEnt
 	BOOST_REQUIRE(cmps.contains("chlorinator_aquapure_health_flags"));
 	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health_flags"]["p"], "sensor");
 	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health_flags"]["value_template"],
-		"{{ value_json.chlorinator_health_flags | join(', ') }}");
+		"{{ value_json.chlorinator_health_flags | default([]) | join(', ') }}");
 	BOOST_CHECK(!cmps["chlorinator_aquapure_health_flags"].contains("unit_of_measurement"));
 	BOOST_CHECK(!cmps["chlorinator_aquapure_health_flags"].contains("state_class"));
 

@@ -219,7 +219,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_EmitsPerBodyOutputNumbers)
 	const auto& pool_pct = cmps["chlorinator_salt_cell_pct_cmd"];
 	BOOST_CHECK_EQUAL(pool_pct["p"], "number");
 	BOOST_CHECK_EQUAL(pool_pct["name"], "Salt Cell Pool Output");
-	BOOST_CHECK_EQUAL(pool_pct["value_template"], "{{ value_json.pool_setpoint_percent }}");
+	BOOST_CHECK_EQUAL(pool_pct["value_template"], "{{ value_json.pool_setpoint_percent | default(none) }}");
 	BOOST_CHECK_EQUAL(pool_pct["command_topic"], "aqualink/command/chlorinator/percentage");
 	BOOST_CHECK_EQUAL(pool_pct["state_topic"], "aqualink/device/salt_cell");
 
@@ -228,7 +228,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_EmitsPerBodyOutputNumbers)
 	const auto& spa_pct = cmps["chlorinator_salt_cell_spa_pct_cmd"];
 	BOOST_CHECK_EQUAL(spa_pct["p"], "number");
 	BOOST_CHECK_EQUAL(spa_pct["name"], "Salt Cell Spa Output");
-	BOOST_CHECK_EQUAL(spa_pct["value_template"], "{{ value_json.spa_setpoint_percent }}");
+	BOOST_CHECK_EQUAL(spa_pct["value_template"], "{{ value_json.spa_setpoint_percent | default(none) }}");
 	BOOST_CHECK_EQUAL(spa_pct["command_topic"], "aqualink/command/chlorinator/spa/percentage");
 	BOOST_CHECK_EQUAL(spa_pct["min"].get<int>(), 0);
 	BOOST_CHECK_EQUAL(spa_pct["max"].get<int>(), 100);
@@ -242,11 +242,11 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_EmitsPerBodyOutputNumbers)
 	BOOST_CHECK_EQUAL(cmps["chlorinator_salt_cell_setpoint"]["name"], "Salt Cell Target %");
 	BOOST_CHECK_EQUAL(cmps["chlorinator_salt_cell_setpoint"]["unit_of_measurement"], "%");
 	BOOST_CHECK_EQUAL(cmps["chlorinator_salt_cell_setpoint"]["state_class"], "measurement");
-	BOOST_CHECK_EQUAL(cmps["chlorinator_salt_cell_setpoint"]["value_template"], "{{ value_json.setpoint_percent }}");
+	BOOST_CHECK_EQUAL(cmps["chlorinator_salt_cell_setpoint"]["value_template"], "{{ value_json.setpoint_percent | default(none) }}");
 
 	BOOST_REQUIRE(cmps.contains("chlorinator_salt_cell_reason"));
 	BOOST_CHECK_EQUAL(cmps["chlorinator_salt_cell_reason"]["name"], "Salt Cell Output State");
-	BOOST_CHECK_EQUAL(cmps["chlorinator_salt_cell_reason"]["value_template"], "{{ value_json.generating_reason }}");
+	BOOST_CHECK_EQUAL(cmps["chlorinator_salt_cell_reason"]["value_template"], "{{ value_json.generating_reason | default(none) }}");
 	BOOST_CHECK(!cmps["chlorinator_salt_cell_reason"].contains("unit_of_measurement"));
 	BOOST_CHECK(!cmps["chlorinator_salt_cell_reason"].contains("state_class"));
 

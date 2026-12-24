@@ -1,0 +1,1 @@
+**Pool entities in Home Assistant become unavailable when the pool controller stops sending data.** They kept their last values before, so a serial outage looked like normal operation. The new retained topic `status/panel` carries this state; Uptime and the alert entities stay available. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#availability-and-last-will).
