@@ -345,11 +345,15 @@ target_sources(
 	unit/serial/test_recording_serial_port_impl.cpp
 )
 
-# Drives a pseudo-terminal, which Windows does not have.
+# Tests of POSIX behaviour: permission bits, symlinks, pseudo-terminals, and the
+# refusal of the Windows service actions.
 if(LINUX OR APPLE)
 target_sources(
 	testaqualink-automate
 	PRIVATE
+	unit/application/test_secure_runtime_paths_posix.cpp
+	unit/certificates/test_certificate_generation_posix.cpp
+	unit/options/test_options_app_posix.cpp
 	unit/serial/test_physical_serial_port_posix.cpp
 )
 endif(LINUX OR APPLE)

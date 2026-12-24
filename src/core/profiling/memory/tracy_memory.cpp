@@ -2,24 +2,12 @@
 // This file intentionally uses malloc/free/aligned_alloc to implement global
 // operator new/delete replacements for Tracy memory profiling.
 
-// PREfast C28251: Our global operator new/delete replacements intentionally
-// lack the SAL annotations present on the CRT declarations.  These are
-// legitimate replacements for Tracy memory profiling; suppress the noise.
-#if defined(_MSC_VER)
-#pragma warning(disable: 28251)
-#endif
-
 #if defined(TRACY_ENABLE)
 
 #include <atomic>   // std::atomic_flag
 #include <cstdlib>
 #include <new>
-
-#if defined(_MSC_VER)
-#include <intrin.h>
-#elif defined(__x86_64__) || defined(__i386__)
-#include <immintrin.h>
-#endif
+#include <thread>   // std::this_thread::yield
 
 #include <tracy/Tracy.hpp>
 #include <client/TracyProfiler.hpp>
@@ -39,7 +27,7 @@
 // terminate the profiling session.
 //
 // Solution: Maintain a set of pointers that WE allocated (i.e. went through
-// our operator new).  On free, only emit TracySecureFree if the pointer is in
+// our operator new).  On free, only emit TracyFree if the pointer is in
 // our tracked set.  The set itself uses malloc/free directly to avoid infinite
 // recursion, and a thread-local guard prevents re-entrancy.
 //
@@ -51,11 +39,11 @@
 // Ghost entries: When our code allocates a pointer and a DLL later frees it
 // (bypassing our operator delete), the pointer remains in the tracker as a
 // "ghost".  If malloc reuses that address, Insert() returns false.  We
-// intentionally do NOT emit a new TracySecureAlloc in this case — the
-// original TracySecureAlloc is still active from Tracy's perspective (no
-// TracySecureFree was ever sent for it).  When the address is eventually
+// intentionally do NOT emit a new TracyAlloc in this case — the
+// original TracyAlloc is still active from Tracy's perspective (no
+// TracyFree was ever sent for it).  When the address is eventually
 // freed through our operator delete, the Remove() succeeds and a single
-// TracySecureFree correctly balances the original allocation event.
+// TracyFree correctly balances the original allocation event.
 // ============================================================================
 
 // ============================================================================
@@ -215,9 +203,8 @@ private:
 		{
 			while (flag.test_and_set(std::memory_order_acquire))
 			{
-#if defined(_MSC_VER) || defined(__x86_64__) || defined(__i386__)
-				_mm_pause();
-#endif
+				// Does not allocate, so it is safe inside operator new.
+				std::this_thread::yield();
 			}
 		}
 		~SpinLockGuard() { flag.clear(std::memory_order_release); }
@@ -248,10 +235,10 @@ static void TrackAlloc(void* ptr, std::size_t size)
 	s_InAllocator = true;
 	if (PointerTracker::Instance().Insert(ptr))
 	{
-		TracySecureAlloc(ptr, size);
+		TracyAlloc(ptr, size);
 	}
 	// If Insert returned false, the address is already tracked (ghost entry
-	// from a DLL-freed pointer).  The original TracySecureAlloc is still
+	// from a DLL-freed pointer).  The original TracyAlloc is still
 	// active in Tracy — skip to avoid sending a duplicate allocation event.
 	s_InAllocator = false;
 }
@@ -267,7 +254,7 @@ static void TrackFree(void* ptr)
 		if (tracy::GetProfiler().IsConnected())
 #endif
 		{
-			TracySecureFree(ptr);
+			TracyFree(ptr);
 		}
 	}
 	s_InAllocator = false;

@@ -42,7 +42,7 @@ jobs:
     name: Check what the push to site changed
     permissions:
       contents: read
-    uses: iainchesworthlabs/icl-common-infra/.github/workflows/site-guard.yml@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/site-guard.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
 
   build:
     name: Build site
@@ -99,7 +99,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
-    uses: iainchesworthlabs/icl-common-infra/.github/workflows/docs-deploy-aws.yml@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/docs-deploy-aws.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
     with:
       prefix: aqualink-automate
       production-ref: refs/heads/site
@@ -221,7 +221,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
-    uses: iainchesworthlabs/icl-common-infra/.github/workflows/docs-deploy-aws.yml@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/docs-deploy-aws.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
     with:
       prefix: aqualink-automate
       preview: true
@@ -243,7 +243,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
-    uses: iainchesworthlabs/icl-common-infra/.github/workflows/docs-deploy-aws.yml@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/docs-deploy-aws.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
     with:
       mode: remove-preview
       prefix: aqualink-automate
