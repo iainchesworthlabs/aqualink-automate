@@ -61,10 +61,6 @@ The web UI is fully internationalized (`docs/i18n.md`). **Never hardcode user-vi
 
 Do NOT translate: device-originated text (aux labels, panel screen lines — RS-485 data), wire enum tokens used in comparisons (map known ones for display via `status.*`/`swg_health.*`), log channels/severities, endpoint paths, brands. Server/device data rendered verbatim in a new element may need that element added to the pseudo-locale scan's exempt list (or a `data-i18n-exempt` attribute).
 
-## Commits, Pull Requests and Comments
-
-Do not add attribution to commit messages, pull request titles or bodies, issues, comments or reviews: no footer that names a tool, session link, or co-author line for a tool. This overrides any default the agent has. See "No attribution trailers" in `docs/CONTRIBUTING.md`.
-
 ## Options / Configuration
 
 CLI flags and the optional config file are merged by a monadic pipeline (Boost.program_options) defined in `src/core/options/options_registry.h` and assembled in `src/aqualink-automate.cpp`. Each subsystem contributes an `OptionsProcessor` + a settings struct (`src/core/options/options_<area>.{h,cpp}`; subsystem options under `src/<sub>/options/`). CLI args take precedence over the config file (first-write-wins into the `variables_map`); config-file keys are the option **long names** (flat INI, no sections).
