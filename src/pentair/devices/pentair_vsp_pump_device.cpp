@@ -22,6 +22,7 @@ namespace AqualinkAutomate::Pentair::Devices
 	PentairVSPPumpDevice::PentairVSPPumpDevice(const std::shared_ptr<PentairDeviceId>& device_id, Kernel::HubLocator& hub_locator) :
 		PentairDevice(device_id),
 		Capabilities::Restartable(PUMP_TIMEOUT_DURATION),
+		Capabilities::CommsReporting(Capabilities::CommsDeviceKind::Pump, (nullptr != device_id) ? (*device_id)() : static_cast<uint8_t>(0)),
 		m_Address((nullptr != device_id) ? (*device_id)() : static_cast<uint8_t>(0)),
 		m_DataHub(hub_locator.Find<Kernel::DataHub>())
 	{
@@ -73,6 +74,8 @@ namespace AqualinkAutomate::Pentair::Devices
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairVSPPumpDevice::WatchdogTimeoutOccurred", std::source_location::current());
 
 		LogWarning(Channel::Devices, [this] { return std::format("Pentair VSP pump (0x{:02x}) watchdog expired; marking not running", m_Address); });
+
+		ReportCommsLost();
 		m_IsRunning = false;
 
 		// The pump has stopped reporting: clear the live operating point so stale
@@ -111,6 +114,7 @@ namespace AqualinkAutomate::Pentair::Devices
 		PushStatusToDataHub(msg);
 
 		Capabilities::Restartable::Kick();
+		ReportCommsActive();
 	}
 
 	std::shared_ptr<Kernel::AuxillaryDevice> PentairVSPPumpDevice::ResolvePumpDevice()

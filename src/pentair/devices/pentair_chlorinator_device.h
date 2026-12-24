@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "devices/capabilities/comms_reporting.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/pentair_device.h"
 #include "devices/pentair_device_id.h"
@@ -19,7 +20,7 @@ namespace AqualinkAutomate::Pentair::Devices
 	// Decodes the chlorinator's status (salt PPM, output %, fault flags), keeps a
 	// watchdog alive, surfaces a Chlorinator auxillary in the DataHub (mirroring
 	// the Jandy AquaRite device), and can emit a set-output command.
-	class PentairChlorinatorDevice : public PentairDevice, public AqualinkAutomate::Devices::Capabilities::Restartable
+	class PentairChlorinatorDevice : public PentairDevice, public AqualinkAutomate::Devices::Capabilities::Restartable, public AqualinkAutomate::Devices::Capabilities::CommsReporting
 	{
 		inline static const std::chrono::seconds CHLORINATOR_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 

@@ -714,6 +714,7 @@
         'alert.service_mode': 'Modo de servicio',
         'alert.serial_comms_loss': 'Comunicación serie perdida',
         'alert.temperature_stale': 'Temperatura del agua desactualizada',
+        'alert.device_lost_comms': 'El dispositivo no responde',
         'alert.raised': '{label}: {detail}',
         'alert.fault_detected': 'falla detectada',
         'alert.cleared': '{label}: resuelto',
@@ -856,6 +857,13 @@
         'alert_detail.service_mode': 'El controlador está en modo de servicio',
         'alert_detail.serial_comms_loss': 'No se decodificó ningún mensaje de protocolo durante {timeout_seconds} s',
         'alert_detail.temperature_stale': 'Sin temperatura de {body} actualizada durante más de {threshold_seconds} s con la bomba en marcha',
+        'alert_detail.device_lost_comms': 'Sin respuesta de: {devices}',
+        'alert_device.chlorinator': 'Clorador',
+        'alert_device.heater': 'Calentador',
+        'alert_device.chemistry_controller': 'Controlador químico',
+        'alert_device.light': 'Luz',
+        'alert_device.pump': 'Bomba',
+        'alert_device.controller': 'Controlador',
 
         // ---- About -----------------------------------------------------------------------
         'about.software_info': 'Información del software',

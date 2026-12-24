@@ -38,6 +38,7 @@ namespace AqualinkAutomate::Devices
 	LightsDevice::LightsDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, std::optional<Auxillaries::JandyAuxillaryIds> driving_relay) :
 		JandyDevice(device_id),
 		Capabilities::Restartable(LIGHTS_TIMEOUT_DURATION),
+		Capabilities::CommsReporting(Capabilities::CommsDeviceKind::Light, device_id->Id()()),
 		m_DrivingRelay(driving_relay)
 	{
 		m_DataHub = hub_locator.Find<Kernel::DataHub>();
@@ -50,6 +51,7 @@ namespace AqualinkAutomate::Devices
 		LogWarning(Channel::Devices, [this]() { return std::format("Lights (0x{:02x}): Watchdog timeout occurred - marking device as having lost communications.", DeviceId().Id()()); });
 
 		Status(Devices::DeviceStatus_LostComms{});
+		ReportCommsLost();
 
 		// Reflect the loss of communications in the DataHub auxillary trait so the
 		// API / MQTT layers observe the light as no-longer-known rather than stuck On.
@@ -93,6 +95,7 @@ namespace AqualinkAutomate::Devices
 
 		// Kick the watchdog to indicate that this device is alive.
 		Restartable::Kick();
+		ReportCommsActive();
 	}
 
 	void LightsDevice::EnsureLightDeviceExists() const

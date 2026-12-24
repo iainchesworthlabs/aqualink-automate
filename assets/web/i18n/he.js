@@ -713,6 +713,7 @@
         'alert.service_mode': 'מצב שירות',
         'alert.serial_comms_loss': 'התקשורת הטורית אבדה',
         'alert.temperature_stale': 'טמפרטורת המים אינה עדכנית',
+        'alert.device_lost_comms': 'המכשיר אינו מגיב',
         'alert.raised': '{label}: {detail}',
         'alert.fault_detected': 'זוהתה תקלה',
         'alert.cleared': '{label} — נפתר',
@@ -855,6 +856,13 @@
         'alert_detail.service_mode': 'הבקר במצב שירות',
         'alert_detail.serial_comms_loss': 'לא פוענחה הודעת פרוטוקול במשך {timeout_seconds} שנ׳',
         'alert_detail.temperature_stale': 'אין טמפרטורת {body} עדכנית יותר מ-{threshold_seconds} שנ׳ בזמן שהמשאבה פועלת',
+        'alert_detail.device_lost_comms': 'אין תשובה מ: {devices}',
+        'alert_device.chlorinator': 'מכשיר הכלרה',
+        'alert_device.heater': 'מחמם',
+        'alert_device.chemistry_controller': 'בקר כימיה',
+        'alert_device.light': 'תאורה',
+        'alert_device.pump': 'משאבה',
+        'alert_device.controller': 'בקר',
 
         // ---- About -----------------------------------------------------------------------
         'about.software_info': 'פרטי תוכנה',

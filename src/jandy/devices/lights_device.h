@@ -9,6 +9,7 @@
 #include "auxillaries/jandy_auxillary_id.h"
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_types.h"
+#include "devices/capabilities/comms_reporting.h"
 #include "devices/capabilities/restartable.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
@@ -26,7 +27,7 @@ namespace AqualinkAutomate::Devices
 	// The controller only reports state; the light is switched by an aux relay that nothing
 	// on the wire identifies. When the operator names that relay, the light is linked to it
 	// (DrivingRelayTrait) so commands for the light can be sent to the relay.
-	class LightsDevice : public JandyDevice, public Capabilities::Restartable
+	class LightsDevice : public JandyDevice, public Capabilities::Restartable, public Capabilities::CommsReporting
 	{
 		inline static const std::chrono::seconds LIGHTS_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 

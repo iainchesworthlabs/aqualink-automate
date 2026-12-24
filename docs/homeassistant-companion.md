@@ -33,7 +33,7 @@ it under **Settings → Automations & scenes → Blueprints**.
 | Blueprint | What it does |
 |---|---|
 | **Salt level low** | Below-target salt sends a notification that includes roughly **how many kg of salt to add**, computed from the ppm deficit and your pool volume. |
-| **Equipment problem** | Any of the app's six problem sensors (chlorinator fault/warning, salt low, service mode, serial comms loss, stale temperatures) raises a notification; optionally notifies on clear. |
+| **Equipment problem** | Any of the app's seven problem sensors (chlorinator fault/warning, salt low, service mode, serial comms loss, stale temperatures, device not responding) raises a notification; optionally notifies on clear. |
 | **App offline** | The app stopping publishing (crash, broker loss, host down) notifies after a grace period; optionally notifies on recovery. |
 | **Pump runtime shortfall** | A daily check compares filtration hours against your target — advisory, or (opt-in) turns the pump back on and tells you it did. |
 | **Chlorinator self-heal** | Pump running in your chosen window but chlorinator off → turns it back on (optionally only while ORP is low) and notifies. |

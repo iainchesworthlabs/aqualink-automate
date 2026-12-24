@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 
+#include "devices/capabilities/comms_reporting.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/pentair_device.h"
 #include "devices/pentair_device_id.h"
@@ -20,7 +21,7 @@ namespace AqualinkAutomate::Pentair::Devices
 	// state into the DataHub: water/air temperatures (reported in Fahrenheit),
 	// circulation mode (pool vs spa) from the active circuit, and pool/spa heater
 	// state.  Keeps a Restartable watchdog alive while the controller reports.
-	class PentairControllerDevice : public PentairDevice, public AqualinkAutomate::Devices::Capabilities::Restartable
+	class PentairControllerDevice : public PentairDevice, public AqualinkAutomate::Devices::Capabilities::Restartable, public AqualinkAutomate::Devices::Capabilities::CommsReporting
 	{
 		inline static const std::chrono::seconds CONTROLLER_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 

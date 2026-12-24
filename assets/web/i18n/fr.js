@@ -714,6 +714,7 @@
         'alert.service_mode': 'Mode service',
         'alert.serial_comms_loss': 'Communication série perdue',
         'alert.temperature_stale': 'Température de l’eau obsolète',
+        'alert.device_lost_comms': 'L’appareil ne répond pas',
         'alert.raised': '{label} : {detail}',
         'alert.fault_detected': 'défaut détecté',
         'alert.cleared': '{label} : résolu',
@@ -856,6 +857,13 @@
         'alert_detail.service_mode': 'Le contrôleur est en mode service',
         'alert_detail.serial_comms_loss': 'Aucun message de protocole décodé depuis {timeout_seconds} s',
         'alert_detail.temperature_stale': 'Aucune température {body} récente depuis plus de {threshold_seconds} s alors que la pompe fonctionne',
+        'alert_detail.device_lost_comms': 'Aucune réponse de : {devices}',
+        'alert_device.chlorinator': 'Chlorateur',
+        'alert_device.heater': 'Chauffage',
+        'alert_device.chemistry_controller': 'Régulateur chimique',
+        'alert_device.light': 'Éclairage',
+        'alert_device.pump': 'Pompe',
+        'alert_device.controller': 'Contrôleur',
 
         // ---- About -----------------------------------------------------------------------
         'about.software_info': 'Informations logicielles',

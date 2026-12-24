@@ -16,6 +16,7 @@ namespace AqualinkAutomate::Devices
 	HeaterDevice::HeaterDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id) :
 		JandyDevice(device_id),
 		Capabilities::Restartable(HEATER_TIMEOUT_DURATION),
+		Capabilities::CommsReporting(Capabilities::CommsDeviceKind::Heater, device_id->Id()()),
 		m_OperatingMode(std::make_pair(Messages::HeaterOperatingModes::Unknown, std::chrono::system_clock::now())),
 		m_PoolSetpoint(std::make_pair(0, std::chrono::system_clock::now())),
 		m_SpaSetpoint(std::make_pair(0, std::chrono::system_clock::now())),
@@ -34,6 +35,7 @@ namespace AqualinkAutomate::Devices
 		// Publish a LostComms status so downstream consumers (WebSocket/MQTT/diagnostics)
 		// can observe that this critical equipment device has gone silent on the bus.
 		Status(Devices::DeviceStatus_LostComms{});
+		ReportCommsLost();
 	}
 
 	HeaterDevice::TimestampedMode HeaterDevice::OperatingMode() const
@@ -94,6 +96,7 @@ namespace AqualinkAutomate::Devices
 
 		// Kick the watchdog to indicate that this device is alive.
 		Restartable::Kick();
+		ReportCommsActive();
 	}
 
 }

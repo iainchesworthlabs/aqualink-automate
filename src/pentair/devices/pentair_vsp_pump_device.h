@@ -8,6 +8,7 @@
 
 #include <boost/uuid/uuid.hpp>
 
+#include "devices/capabilities/comms_reporting.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/pentair_device.h"
 #include "devices/pentair_device_id.h"
@@ -27,7 +28,7 @@ namespace AqualinkAutomate::Pentair::Devices
 	//
 	// Messages are matched on their FROM address inside the status slot (status
 	// frames are broadcast pump -> controller, so FROM is the pump address).
-	class PentairVSPPumpDevice : public PentairDevice, public AqualinkAutomate::Devices::Capabilities::Restartable
+	class PentairVSPPumpDevice : public PentairDevice, public AqualinkAutomate::Devices::Capabilities::Restartable, public AqualinkAutomate::Devices::Capabilities::CommsReporting
 	{
 		inline static const std::chrono::seconds PUMP_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 

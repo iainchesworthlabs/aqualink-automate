@@ -718,6 +718,7 @@
         'alert.service_mode': 'Service mode',
         'alert.serial_comms_loss': 'Serial comms lost',
         'alert.temperature_stale': 'Water temperature stale',
+        'alert.device_lost_comms': 'Device not responding',
         'alert.raised': '{label}: {detail}',
         'alert.fault_detected': 'fault detected',
         'alert.cleared': '{label} cleared',
@@ -860,6 +861,13 @@
         'alert_detail.service_mode': 'The controller is in Service mode',
         'alert_detail.serial_comms_loss': 'No protocol message decoded for {timeout_seconds} s',
         'alert_detail.temperature_stale': 'No fresh {body} temperature for over {threshold_seconds} s while the pump is running',
+        'alert_detail.device_lost_comms': 'No reply from: {devices}',
+        'alert_device.chlorinator': 'Chlorinator',
+        'alert_device.heater': 'Heater',
+        'alert_device.chemistry_controller': 'Chemistry controller',
+        'alert_device.light': 'Light',
+        'alert_device.pump': 'Pump',
+        'alert_device.controller': 'Controller',
 
         // ---- About -----------------------------------------------------------------------
         'about.software_info': 'Software Information',

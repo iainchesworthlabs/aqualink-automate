@@ -17,6 +17,7 @@ namespace AqualinkAutomate::Devices
 	ChemlinkDevice::ChemlinkDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id) :
 		JandyDevice(device_id),
 		Capabilities::Restartable(CHEMLINK_TIMEOUT_DURATION),
+		Capabilities::CommsReporting(Capabilities::CommsDeviceKind::ChemistryController, device_id->Id()()),
 		m_ORPMillivolts(std::make_pair(0, std::chrono::system_clock::now())),
 		m_PHValue(std::make_pair(0.0, std::chrono::system_clock::now())),
 		m_PHFeederRunning(std::make_pair(false, std::chrono::system_clock::now())),
@@ -30,6 +31,7 @@ namespace AqualinkAutomate::Devices
 		LogWarning(Channel::Devices, [this]() { return std::format("Chemlink (0x{:02x}): Watchdog timeout occurred - marking device as having lost communications.", DeviceId().Id()()); });
 
 		Status(Devices::DeviceStatus_LostComms{});
+		ReportCommsLost();
 	}
 
 	ChemlinkDevice::TimestampedORP ChemlinkDevice::ORPMillivolts() const
@@ -83,6 +85,7 @@ namespace AqualinkAutomate::Devices
 
 		// Kick the watchdog to indicate that this device is alive.
 		Restartable::Kick();
+		ReportCommsActive();
 	}
 
 }

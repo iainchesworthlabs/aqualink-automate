@@ -33,3 +33,23 @@ test('an alert raised before the page opened is shown, and is dropped after a re
 
   await expect(page.locator('.alerts-badge')).toBeHidden({ timeout: 15_000 });
 });
+
+test('a silent device is named by its translated kind and its bus address', async ({ page }) => {
+  await page.routeWebSocket('**/ws/equipment', (ws) => {
+    ws.send(connectFrame([{
+      condition: 'device_lost_comms', state: 'raised', ts: 1700000000,
+      detail: 'No reply from: Chlorinator (0x50), Light (0xf0)',
+      params: { devices: [{ kind: 'chlorinator', id: '0x50' }, { kind: 'light', id: '0xf0' }] },
+    }]));
+  });
+
+  await page.goto('/');
+  await page.locator('.alerts-bell').click();
+  await expect(page.locator('.alerts-dd-title')).toHaveText('Device not responding');
+  await expect(page.locator('.alerts-dropdown')).toContainText('No reply from: Chlorinator (0x50), Light (0xf0)');
+
+  await page.evaluate(async () => { await (window as any).Alpine.store('i18n').setLocale('de'); });
+  await expect(page.locator('.alerts-dropdown')).toContainText('Keine Antwort von: Chlorinator (0x50), Licht (0xf0)');
+  // The locale choice syncs to the server preferences, so restore it for the other tests.
+  await page.evaluate(async () => { await (window as any).Alpine.store('i18n').setLocale('en'); });
+});

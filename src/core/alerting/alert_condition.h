@@ -27,6 +27,7 @@ namespace AqualinkAutomate::Alerting
 		inline constexpr std::string_view ServiceMode{ "service_mode" };
 		inline constexpr std::string_view SerialCommsLoss{ "serial_comms_loss" };
 		inline constexpr std::string_view TemperatureStale{ "temperature_stale" };
+		inline constexpr std::string_view DeviceLostComms{ "device_lost_comms" };
 	}
 	// namespace ConditionKeys
 
@@ -38,13 +39,7 @@ namespace AqualinkAutomate::Alerting
 
 	// The v1 condition catalogue.  Home Assistant discovery iterates this to
 	// register one `binary_sensor` (device_class: problem) per condition.
-	//
-	// NOTE: device_lost_comms (listed in the WS3 plan) is intentionally NOT in
-	// v1: the watchdog path (AquariteDevice::WatchdogTimeoutOccurred) mutates
-	// DataHub traits without emitting a per-device status event, so a generic
-	// "device lost comms" cannot be detected cleanly without new hub plumbing.
-	// It can be added as a fifth entry once such a signal exists.
-	inline constexpr std::array<AlertConditionInfo, 6> AlertConditions
+	inline constexpr std::array<AlertConditionInfo, 7> AlertConditions
 	{ {
 		{ ConditionKeys::ChlorinatorFault,   "Chlorinator Fault" },
 		{ ConditionKeys::ChlorinatorWarning, "Chlorinator Warning" },
@@ -52,6 +47,7 @@ namespace AqualinkAutomate::Alerting
 		{ ConditionKeys::ServiceMode,        "Service Mode" },
 		{ ConditionKeys::SerialCommsLoss,    "Serial Comms Loss" },
 		{ ConditionKeys::TemperatureStale,   "Temperature Stale" },
+		{ ConditionKeys::DeviceLostComms,    "Device Not Responding" },
 	} };
 
 	// Subtopic (appended to the MQTT topic prefix via MqttClient::BuildTopic)
