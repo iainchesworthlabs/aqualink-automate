@@ -47,6 +47,14 @@ after the master had already booted.)
 type `0x1f` / cmd `0x00`). Per AqualinkD `iaqualink.c` (also RE'd): after a number of beats the
 device requests MainStatus, which returns as `0x70` / `0x73`.
 
+## Firmware query (`0x55`)
+
+Four captures in `test/fixtures` (for example `onetouch_chlorinator.cap`) contain one `0x55` frame
+from the master to `0xa3`. The device answers with command `0x24` and the payload `55` followed by
+the ASCII text `4.0.6-e`. The panel shows the same text on a OneTouch page as `FW Rev. 4.0.6-e`, so
+this is the module's firmware version. The app does not decode it. The simulator's command-name
+table calls `0x55` `ENCRYPT`, which does not fit this traffic.
+
 ## Decoded in code so far
 
 - `IAQMessage_DeviceId` (`0x51`) — parses the NUL-terminated ASCII id string. **Structure is

@@ -53,6 +53,10 @@ namespace AqualinkAutomate::Messages
 		OPTIONS = 0x01,
 		OPMODE = 0x0D,
 		VBAT = 0x0E,
+		// Salt level in ppm. Shares its value with SerialAdapter_SystemPumpCommands::CLEANR: the
+		// two are told apart by the byte position. A status TYPE of 0x10 is salt; a DEVICE id of
+		// 0x10 is the cleaner.
+		SALT = 0x10,
 		LEDS = 0xFF		// Actually Unknown Value
 	};
 
@@ -94,6 +98,9 @@ namespace AqualinkAutomate::Messages
 		AqualinkAutomate::Units::voltage Voltage{ 0 * AqualinkAutomate::Units::volts };
 	};
 
+	// Device ids, not status types. The same values used as a status type mean something else
+	// (0x0C SOLTMP, 0x0D OPMODE, 0x0E VBAT, 0x10 SALT), so a pump is queried by device id
+	// ({0x00, id}), exactly like an aux relay.
 	enum class SerialAdapter_SystemPumpCommands : uint8_t
 	{
 		PUMPLO = 0x0D,
@@ -160,6 +167,8 @@ namespace AqualinkAutomate::Messages
 		static const uint8_t Index_Options = 6;
 		static const uint8_t Index_BatteryVoltage_Part1 = 5;
 		static const uint8_t Index_BatteryVoltage_Part2 = 6;
+		static const uint8_t Index_SaltLevel_High = 5;
+		static const uint8_t Index_SaltLevel_Low = 6;
 		static const uint8_t Index_TemperatureUnits = 6;
 		static const uint8_t Index_PoolTemperature_SetPoint = 6;
 		static const uint8_t Index_SpaTemperature_SetPoint = 6;
@@ -185,6 +194,7 @@ namespace AqualinkAutomate::Messages
 		std::optional<SerialAdapter_SCS_OpModes> OpMode() const;
 		std::optional<SerialAdapter_SCS_Options> Options() const;
 		std::optional<SerialAdapter_SCS_BatteryCondition> BatteryCondition() const;
+		std::optional<uint16_t> SaltLevelPPM() const;
 
 		std::optional<Kernel::TemperatureUnits> TemperatureUnits() const;
 		std::optional<uint8_t> Pool_SetPoint_One() const;
@@ -211,6 +221,7 @@ namespace AqualinkAutomate::Messages
 		std::optional<SerialAdapter_SCS_OpModes> m_OpMode{ std::nullopt };
 		std::optional<SerialAdapter_SCS_Options> m_Options{ std::nullopt };
 		std::optional<SerialAdapter_SCS_BatteryCondition> m_BatteryCondition{ std::nullopt };
+		std::optional<uint16_t> m_SaltLevelPPM{ std::nullopt };
 
 		std::optional<Kernel::TemperatureUnits> m_TemperatureUnits{ std::nullopt };
 		std::optional<uint8_t> m_PoolTemperature_SetPoint_One{ std::nullopt };

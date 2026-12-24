@@ -167,6 +167,29 @@ device id.
 >   configuration.**
 > * AqualinkD does **not** decode these bits at all (`source/serialadapter.c` logs `OPTIONS`
 >   only as a raw value), so it is not a cross-check here.
+> * One captured panel (RS-8 Combo, Rev T; `test/fixtures/iaq_onetouch_startup.cap`) reports
+>   `0x80`. The two maps read bit 7 differently (heat pump or spillover), so the state of that
+>   panel's S1 DIP #8 decides between them. Its spillway is a plain relay on AUX 7, and AUX 3
+>   answers normally by relay id, which counts against the spillover reading. Bits 5 and 6 are
+>   clear and stay unconfirmed.
+
+#### 1.4.2 RS-485 query forms seen on a real panel `[CAPTURED]`
+
+The adapter at `0x48` sends its query in the two data bytes of its ACK. The panel answers with a
+`0x13` frame. From `iaq_onetouch_startup.cap` and `iaq_chlorinator_set.cap` in `test/fixtures`
+(RS-8 Combo, Rev T):
+
+| query | reply | meaning |
+|-------|-------|---------|
+| `<type> 05` | `<type> <hi> <lo> 00` | value of a status type (temperature, setpoint, `OPMODE`, ...) |
+| `10 05` | `10 0B 54 00`, `10 0F A0 00` | **salt**, 2900 and 4000 ppm; matches the chlorinator's `0x16` frames |
+| `00 <device>` | `03 00 <state> <device>` | on/off state of a device, seen for relays from `0x14` up |
+| `00 <device>` | `02 00 11 <device>` | error: relay not installed |
+| `11 05` to `14 05` | `02 ...` | error: the heaters do not answer in this form |
+
+A status type and a device id can share a value. `0x10` is salt as a type and the cleaner as a
+device, so the app queries the cleaner and spillover as devices (`00 10`, `00 0F`). That form is
+captured for relays only. `[INFERRED]` for the cleaner, spillover and heaters.
 
 **Adapter status / diagnostics:**
 
