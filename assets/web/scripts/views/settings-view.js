@@ -464,7 +464,7 @@ function settingsView() {
                 return await resp.json();
             } catch (e) {
                 this[errorField] = window.AquaI18n.t('settings.save_failed_network');
-                return false;
+                return null;
             }
         },
 
@@ -513,7 +513,6 @@ function settingsView() {
             if (saved) {
                 this.energySaved = true;
                 setTimeout(() => { this.energySaved = false; }, 1500);
-                return null;
             }
         },
 
