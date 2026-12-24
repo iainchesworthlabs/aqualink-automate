@@ -38,6 +38,7 @@ const SCHED_TRIGGER_TYPES = [
     { value: 'weekly', labelKey: 'sched_trigger.weekly' },
     { value: 'once', labelKey: 'sched_trigger.once' },
     { value: 'sun', labelKey: 'sched_trigger.sun' },
+    { value: 'threshold', labelKey: 'sched_trigger.threshold' },
 ];
 
 const SCHED_SUN_EVENTS = [
@@ -45,10 +46,30 @@ const SCHED_SUN_EVENTS = [
     { value: 'sunset', labelKey: 'sched_trigger.sunset' },
 ];
 
+const SCHED_READINGS = [
+    { value: 'air_temp', labelKey: 'sched_reading.air_temp' },
+    { value: 'pool_temp', labelKey: 'sched_reading.pool_temp' },
+    { value: 'spa_temp', labelKey: 'sched_reading.spa_temp' },
+    { value: 'salt', labelKey: 'sched_reading.salt' },
+];
+
+const SCHED_MAX_CONDITIONS = 8;
+
+// The unit a temperature is entered in: the display-units preference ('C' | 'F').
+function _schedTempUnit() {
+    return Alpine.store('pool').displayUnits === 'Fahrenheit' ? 'F' : 'C';
+}
+
+function _schedDefaultCondition() {
+    const unit = _schedTempUnit();
+    return { reading: 'air_temp', op: 'above', value: unit === 'F' ? 68 : 20, unit };
+}
+
 function _schedDefaultForm() {
     return {
         name: '', enabled: true,
         triggerType: 'weekly', days: 0b0011111, time: '08:00', date: '', sunEvent: 'sunset', offset: 0,
+        threshold: _schedDefaultCondition(), margin: 1, hold: 5, conditions: [],
         actionType: 'button_toggle', target: '', value: 0,
     };
 }
@@ -56,6 +77,13 @@ function _schedDefaultForm() {
 // A schedule without a "trigger" is weekly (see docs/usage-and-api.md).
 function _schedTriggerType(s) {
     return (s.trigger && s.trigger.type) || 'weekly';
+}
+
+// The days and time of a weekly schedule: at the top level, or in "trigger" when the
+// schedule has conditions.
+function _schedWeekly(s) {
+    const source = (s.trigger && s.trigger.time_local) ? s.trigger : s;
+    return { days: source.days_of_week || 0, time: source.time_local || '' };
 }
 
 // "YYYY-MM-DD..." -> our weekday bit (Mon=0..Sun=6). Parsed as plain numbers: the
@@ -94,8 +122,9 @@ function _schedToForm(s) {
     const trigger = s.trigger || {};
     f.triggerType = _schedTriggerType(s);
     if (f.triggerType === 'weekly') {
-        f.days = s.days_of_week || 0;
-        f.time = s.time_local || '08:00';
+        const weekly = _schedWeekly(s);
+        f.days = weekly.days;
+        f.time = weekly.time || '08:00';
     } else if (f.triggerType === 'once') {
         f.date = trigger.date || '';
         f.time = trigger.time_local || '08:00';
@@ -103,7 +132,12 @@ function _schedToForm(s) {
         f.days = trigger.days_of_week || 0;
         f.sunEvent = trigger.event || 'sunset';
         f.offset = trigger.offset_minutes || 0;
+    } else if (f.triggerType === 'threshold') {
+        f.threshold = { reading: trigger.reading, op: trigger.op, value: trigger.value, unit: trigger.unit };
+        f.margin = trigger.margin;
+        f.hold = trigger.hold_minutes;
     }
+    f.conditions = (s.conditions || []).map((c) => ({ ...c }));
     f.actionType = (s.action && s.action.type) || 'button_toggle';
     f.target = (s.action && s.action.target) || '';
     f.value = (s.action && typeof s.action.value === 'number') ? s.action.value : 0;
@@ -117,15 +151,16 @@ function _schedFormToPayload(f) {
     } else {
         action.value = Number(f.value);
     }
-    const payload = { name: f.name, enabled: f.enabled, action };
+    const condition = (c) => ({ reading: c.reading, op: c.op, value: Number(c.value), unit: c.unit });
+    const payload = { name: f.name, enabled: f.enabled, action, conditions: f.conditions.map(condition) };
     if (f.triggerType === 'once') {
         payload.trigger = { type: 'once', date: f.date, time_local: f.time };
     } else if (f.triggerType === 'sun') {
         payload.trigger = { type: 'sun', event: f.sunEvent, offset_minutes: Number(f.offset) || 0, days_of_week: f.days };
+    } else if (f.triggerType === 'threshold') {
+        payload.trigger = { type: 'threshold', ...condition(f.threshold), margin: Number(f.margin), hold_minutes: Number(f.hold) };
     } else {
-        payload.trigger = { type: 'weekly' };
-        payload.days_of_week = f.days;
-        payload.time_local = f.time;
+        payload.trigger = { type: 'weekly', days_of_week: f.days, time_local: f.time };
     }
     return payload;
 }
@@ -149,6 +184,35 @@ function schedulesView() {
         },
         get sunEvents() {
             return SCHED_SUN_EVENTS.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
+        },
+        get readings() {
+            return SCHED_READINGS.map((x) => ({ value: x.value, label: window.AquaI18n.t(x.labelKey) }));
+        },
+        get hasTime() { return this.form.triggerType === 'weekly' || this.form.triggerType === 'once'; },
+        get canAddCondition() { return this.form.conditions.length < SCHED_MAX_CONDITIONS; },
+        addCondition() { this.form.conditions.push(_schedDefaultCondition()); },
+        removeCondition(index) { this.form.conditions.splice(index, 1); },
+        // Switching between salt and a temperature changes the unit, so the old value
+        // no longer means anything.
+        readingChanged(c) {
+            const isSalt = c.reading === 'salt';
+            if (isSalt === (c.unit === 'ppm')) { return; }
+            c.unit = isSalt ? 'ppm' : _schedTempUnit();
+            c.value = isSalt ? 3000 : _schedDefaultCondition().value;
+            if (c === this.form.threshold) { this.form.margin = isSalt ? 100 : 1; }
+        },
+        unitLabel(c) { return c.unit === 'ppm' ? 'ppm' : `°${c.unit}`; },
+        conditionSummary(c) {
+            const i18n = window.AquaI18n;
+            return i18n.t(c.op === 'below' ? 'sched.condition_below' : 'sched.condition_above', {
+                reading: i18n.t('sched_reading.' + c.reading),
+                value: `${i18n.formatNumber(c.value)} ${this.unitLabel(c)}`,
+            });
+        },
+        conditionsSummary(s) {
+            const list = (s && s.conditions) || [];
+            if (list.length === 0) { return ''; }
+            return window.AquaI18n.t('sched.only_if', { conditions: list.map((c) => this.conditionSummary(c)).join(', ') });
         },
         get actionTypes() {
             return SCHED_ACTION_TYPES.map((a) => ({ value: a.value, label: window.AquaI18n.t(a.labelKey) }));
@@ -228,11 +292,12 @@ function schedulesView() {
             const want = (a.type === 'button_on') ? 'button_off' : 'button_on';
             const target = a.target || '';
             const days = s.days_of_week || 0;
-            if (!target || _schedTriggerType(s) !== 'weekly') { return false; }
+            const plainWeekly = (x) => _schedTriggerType(x) === 'weekly' && !(x.conditions || []).length;
+            if (!target || !plainWeekly(s)) { return false; }
             return (this.schedules || []).some((o) => {
                 if (o === s || o.uuid === s.uuid) { return false; }
                 const oa = o.action || {};
-                return _schedTriggerType(o) === 'weekly'
+                return plainWeekly(o)
                     && oa.type === want
                     && (oa.target || '') === target
                     && (o.days_of_week || 0) === days;
@@ -255,12 +320,13 @@ function schedulesView() {
             const i18n = window.AquaI18n;
             return i18n.t('sched.last_run', {
                 time: i18n.formatDateTime(new Date(r.at * 1000)),
-                result: i18n.t('sched.result_' + r.status),
+                result: i18n.t(r.reason === 'reading_unavailable' ? 'sched.result_skipped_no_reading' : 'sched.result_' + r.status),
             });
         },
         lastRunFailed(s) {
             const status = s && s.last_result && s.last_result.status;
-            return !!status && status !== 'accepted' && status !== 'retrying';
+            // A skipped run is what the conditions are for, not a fault.
+            return !!status && !['accepted', 'retrying', 'skipped'].includes(status);
         },
 
         // When an entry comes due, in words: the days, the date, or the sun event.
@@ -280,6 +346,7 @@ function schedulesView() {
                 if (offset > 0) { when = t('sched.sun_after', { minutes, event }); }
                 return `${this.daySummary(trigger.days_of_week)} · ${when}`;
             }
+            if (trigger.type === 'threshold') { return t('sched.when_threshold', { condition: this.conditionSummary(trigger) }); }
             return this.daySummary(e.days);
         },
         needsLocation(e) {
@@ -344,8 +411,10 @@ function schedulesView() {
         _appTiming(s) {
             const type = _schedTriggerType(s);
             if (type === 'weekly') {
-                return { days: s.days_of_week || 0, start: _schedHm(s.time_local) };
+                const weekly = _schedWeekly(s);
+                return { days: weekly.days, start: _schedHm(weekly.time) };
             }
+            if (type === 'threshold') { return { days: 0, start: null }; }   // no known time
             const next = s.next_run_local || '';
             if (type === 'once') {
                 const [y, m, d] = next.slice(0, 10).split('-').map(Number);

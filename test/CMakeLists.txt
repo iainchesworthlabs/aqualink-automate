@@ -133,6 +133,7 @@ target_sources(
 	unit/setup/test_listen_test.cpp
 	unit/setup/test_setup_settings.cpp
 	unit/scheduling/test_scheduler_service_results.cpp
+	unit/scheduling/test_schedule_conditions.cpp
 	unit/scheduling/test_schedule_triggers.cpp
 	unit/scheduling/test_sun_times.cpp
 	unit/startup/test_jandy_revision_capabilities.cpp

@@ -41,10 +41,18 @@ namespace AqualinkAutomate::Scheduling
 	// calculated from the location in the preferences; without one, sun schedules
 	// never come due.
 	//
+	// A threshold schedule runs when its reading crosses the value and stays past it for
+	// the hold time, and not again until the reading has gone back by the margin.  The
+	// first reading after a start or an edit only sets the state: a value that is already
+	// past the threshold does not run the schedule.
+	//
+	// A schedule with conditions runs only if all of them are met when it comes due.  A
+	// reading that is missing or stale counts as not met.
+	//
 	// When every capable controller is busy the command is retried until
 	// BUSY_RETRY_WINDOW has elapsed.  A retry is dropped if the schedule is edited,
-	// disabled or deleted, if the panel leaves normal mode, or if a later schedule
-	// commands the same equipment.
+	// disabled or deleted, if the panel leaves normal mode, if a condition is
+	// no longer met, or if a later schedule commands the same equipment.
 	//
 	// Schedules persist as a JSON array at --schedules-file (atomic
 	// write-temp-then-rename); empty path => scheduler disabled.  Entries this
@@ -112,7 +120,9 @@ namespace AqualinkAutomate::Scheduling
 		bool IsDue(const Schedule& schedule, std::chrono::system_clock::time_point now) const;
 		void TickOnce(Schedule& schedule, std::chrono::system_clock::time_point now);
 		std::vector<std::chrono::system_clock::time_point> SunRunsNear(const Schedule& schedule, std::chrono::system_clock::time_point around, int days_ahead) const;
+		bool TickThreshold(const Schedule& schedule, std::chrono::system_clock::time_point now);
 		void Fire(const Schedule& schedule);
+		std::optional<std::string> UnmetCondition(const Schedule& schedule) const;
 		void RetryBusy();
 		void SupersedeRetries(const Schedule& schedule);
 		void Attempt(const Schedule& schedule, std::chrono::system_clock::time_point deadline);
@@ -130,6 +140,14 @@ namespace AqualinkAutomate::Scheduling
 		std::map<std::string, std::chrono::system_clock::time_point, std::less<>> m_BusyRetries;  // uuid -> retry deadline
 		std::map<std::string, RunResult, std::less<>> m_LastResults;         // uuid -> latest outcome
 		std::vector<nlohmann::json> m_UnreadableEntries;                     // preserved verbatim across saves
+
+		// Whether a threshold schedule can run at its next crossing. No entry: no reading yet.
+		struct ThresholdState
+		{
+			bool armed{ false };
+			std::optional<std::chrono::system_clock::time_point> met_since;   // set while armed and met
+		};
+		std::map<std::string, ThresholdState, std::less<>> m_Thresholds;     // uuid -> state
 
 		ClockFn m_Clock;
 		bool m_Running{ false };

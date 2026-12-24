@@ -297,6 +297,7 @@ target_sources(
 	protocol/protocol_thread.cpp
 	setup/listen_test.cpp
 	setup/setup_settings.cpp
+	scheduling/condition.cpp
 	scheduling/controller_schedule.cpp
 	scheduling/promotion_constraints.cpp
 	scheduling/run_result.cpp

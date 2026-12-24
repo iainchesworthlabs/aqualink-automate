@@ -247,13 +247,23 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` writer busy (retry shortly); `503` no writer. |
 
-A schedule comes due in one of three ways:
+A schedule comes due in one of four ways:
 
 | Kind | Fields |
 |---|---|
 | Weekly | `days_of_week` and `time_local` at the top level, no `trigger`. |
 | One-off | `trigger: {type: "once", date, time_local}`. It is disabled when it runs. If the app was not running, it still runs up to 10 minutes late. |
 | Sunrise or sunset | `trigger: {type: "sun", event, offset_minutes, days_of_week}`. `event` is `sunrise` or `sunset`, and `offset_minutes` is -360 to 360. |
+| Threshold | `trigger: {type: "threshold", reading, op, value, unit, margin, hold_minutes}`. It runs once when the reading passes the value and stays there for `hold_minutes` (default 5). It can run again after the reading goes back by `margin` (default 1 degree or 100 ppm). |
+
+Any schedule can also have `conditions`, an array of up to 8 comparisons that must all be met when it comes due, for
+example `{reading: "air_temp", op: "above", value: 18, unit: "C"}`. The readings are `air_temp`, `pool_temp` and
+`spa_temp` (unit `C` or `F`) and `salt` (unit `ppm`). A weekly schedule with conditions carries its `days_of_week` and
+`time_local` in `trigger: {type: "weekly", …}`.
+
+When a reading is missing, stale, or from a body of water that is not circulating, a condition counts as not met and
+a threshold does not run. The first reading after the app starts, or after an edit, never runs a threshold schedule. Salt has
+no age check: the app keeps using the last level the chlorinator reported.
 
 Sunrise and sunset need the pool's `location` (`{latitude, longitude}`) in the preferences, or **Settings →
 System preferences** in the web UI. The app calculates the times itself, to within about a minute, and sends the
@@ -273,6 +283,7 @@ unix seconds. The schedule list in the web UI shows it as the last run.
 | `suppressed` | The panel was in service or time-out mode. The run is skipped, not postponed. |
 | `superseded` | A later schedule commanded the same equipment while this one was still waiting. |
 | `missed` | A one-off schedule was more than 10 minutes late, because the app was not running. |
+| `skipped` | A condition was not met (`condition_not_met`) or its reading was not available (`reading_unavailable`). |
 | `failed` | The command was refused; `reason` is one of `device_not_found`, `no_controller`, `unknown_equipment_type`, `invalid_value`. |
 
 App-side schedules (`/api/schedules`) are point actions the app fires; controller

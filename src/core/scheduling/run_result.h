@@ -22,6 +22,7 @@ namespace AqualinkAutomate::Scheduling
 		Suppressed,  // suppressed  the panel was in service or time-out mode
 		Superseded,  // superseded  a later command for the same equipment came due during the retry window
 		Missed,      // missed      a one-off schedule was too late to run (the app was not running)
+		Skipped,     // skipped     a condition was not met, or its reading was not available (see the reason)
 		Failed,      // failed      the command was refused (see the reason)
 	};
 
@@ -35,7 +36,7 @@ namespace AqualinkAutomate::Scheduling
 	{
 		RunStatus status{ RunStatus::Accepted };
 		std::int64_t at{ 0 };     // unix seconds (UTC) at which the status was set
-		std::string reason;       // set only for Failed
+		std::string reason;       // set only for Skipped and Failed
 
 		friend bool operator==(const RunResult&, const RunResult&) = default;
 	};
