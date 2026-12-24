@@ -2,32 +2,83 @@
 #include <utility>
 #include <vector>
 
+#include <magic_enum/magic_enum.hpp>
+
 #include "logging/logging.h"
 #include "devices/onetouch/onetouch_goals.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "formatters/jandy_device_formatters.h"
 #include "navigation/menu_model.h"
+#include "utility/case_insensitive_comparision.h"
+#include "utility/string_conversion/auxillary_state_string_converter.h"
+#include "utility/string_manipulation.h"
 
 using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Devices::OneTouch
 {
 
-	ToggleGoal::ToggleGoal(std::string label) :
+	ToggleGoal::ToggleGoal(std::string label, std::optional<bool> want_on) :
 		m_Label(std::move(label)),
-		m_Desc(std::format("toggle '{}'", m_Label))
+		m_Desc(want_on.has_value() ? std::format("turn {} '{}'", want_on.value() ? "on" : "off", m_Label) : std::format("toggle '{}'", m_Label)),
+		m_WantOn(want_on)
 	{
+	}
+
+	GoalStatus ToggleGoal::SelectIfStateDiffers(KeypadContext& ctx)
+	{
+		// Select is a pure toggle, so the row the panel shows NOW decides whether to press it. The
+		// app's own record can be missing or old: a heater turned on at the panel, for example.
+		//
+		// The label is checked too: rows are found by prefix, so "Spa" can land on "Spa Heat".
+		const Utility::AuxillaryStateStringConverter row{ (ctx.highlighted_line < ctx.page.Size())
+			? Utility::TrimWhitespace(ctx.page[ctx.highlighted_line].Text)
+			: std::string{} };
+
+		if (!row.Label().has_value() || !row.State().has_value() || !Utility::EqualsCaseInsensitive(row.Label().value(), m_Label))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Cannot read the state of '{}' on the panel - not pressing Select", ctx.DeviceId(), m_Label));
+			return GoalStatus::Failed;
+		}
+
+		const auto state = row.State().value();
+		if (Kernel::AuxillaryStatuses::Pending == state)
+		{
+			if (++m_RowSettleCount > ROW_SETTLE_LIMIT)
+			{
+				LogWarning(Channel::Devices, std::format("OneTouch ({}): '{}' did not settle - not pressing Select", ctx.DeviceId(), m_Label));
+				return GoalStatus::Failed;
+			}
+			return GoalStatus::Running;
+		}
+
+		if ((Kernel::AuxillaryStatuses::Off != state) == m_WantOn.value())
+		{
+			LogInfo(Channel::Devices, std::format("OneTouch ({}): The panel already shows '{}' as {} - nothing to do", ctx.DeviceId(), m_Label, magic_enum::enum_name(state)));
+			return GoalStatus::Done;
+		}
+
+		ctx.Emit(Navigation::NavKeyCommand::Select);
+		m_Pressed = true;
+		return GoalStatus::Running;
 	}
 
 	GoalStatus ToggleGoal::Step(KeypadContext& ctx)
 	{
-		// Kick off the navigation goal once: drive to the Equipment ON/OFF page, find the row whose
-		// label matches the target device, and Select it.
+		if (m_Pressed)
+		{
+			return GoalStatus::Done;   // the one Select went out last cycle
+		}
+
+		// Kick off the navigation goal once: drive to the Equipment ON/OFF page and find the row whose
+		// label matches the target device. A toggle Selects it straight away; an explicit On/Off stops
+		// on the row so that its state can be read first.
 		if (!m_Started)
 		{
 			LogInfo(Channel::Devices, std::format("OneTouch ({}): Beginning {} navigation", ctx.DeviceId(), m_Desc));
-			ctx.navigator.NavigateToItem(Navigation::PageId::EquipmentOnOff, 0, m_Label, Navigation::PageId::EquipmentOnOff);
+			ctx.navigator.NavigateToItem(Navigation::PageId::EquipmentOnOff, 0, m_Label,
+				m_WantOn.has_value() ? Navigation::PageId::Unknown : Navigation::PageId::EquipmentOnOff);
 			m_Started = true;
 			m_StepCount = 0;
 		}
@@ -42,6 +93,11 @@ namespace AqualinkAutomate::Devices::OneTouch
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} exceeded {} steps", ctx.DeviceId(), m_Desc, STEP_LIMIT));
 			return GoalStatus::Failed;
+		}
+
+		if (m_WantOn.has_value() && ctx.navigator.IsComplete() && ctx.navigator.IsSuccess())
+		{
+			return SelectIfStateDiffers(ctx);
 		}
 
 		if (ctx.navigator.IsComplete())

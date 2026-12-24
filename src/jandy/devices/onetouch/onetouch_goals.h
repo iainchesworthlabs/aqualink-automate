@@ -20,7 +20,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 	class ToggleGoal : public IKeypadGoal
 	{
 	public:
-		explicit ToggleGoal(std::string label);
+		// `want_on` is the state an explicit On/Off asks for; without it the row is simply toggled.
+		explicit ToggleGoal(std::string label, std::optional<bool> want_on = std::nullopt);
 
 		GoalStatus Step(KeypadContext& ctx) override;
 		std::string_view Description() const override { return m_Desc; }
@@ -30,10 +31,18 @@ namespace AqualinkAutomate::Devices::OneTouch
 		// own timeouts normally drive it to Failed first).
 		static constexpr uint32_t STEP_LIMIT{ 500 };
 
+		// How long to wait for a row that shows a change in progress ("***") to settle.
+		static constexpr uint32_t ROW_SETTLE_LIMIT{ 100 };
+
+		GoalStatus SelectIfStateDiffers(KeypadContext& ctx);
+
 		std::string m_Label;
 		std::string m_Desc;
+		std::optional<bool> m_WantOn;
 		bool m_Started{ false };
+		bool m_Pressed{ false };
 		uint32_t m_StepCount{ 0 };
+		uint32_t m_RowSettleCount{ 0 };
 	};
 
 	// On-screen VALUE EDITOR (SetpointController + chlorinator %): the Navigator positions the

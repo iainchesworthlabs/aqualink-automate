@@ -890,6 +890,37 @@ BOOST_AUTO_TEST_CASE(SetChlorinatorBoost_WhenEmulating_Accepted)
 	BOOST_CHECK(device.SetChlorinatorBoost(true) == Capabilities::ActuationResult::Accepted);
 }
 
+BOOST_AUTO_TEST_CASE(SetChlorinatorBoost_PressesOnlyWhenTheStateMustChange)
+{
+	// Quick Boost is a toggle, so "boost off" while boost is not running would START it.
+	const auto data_hub = Find<Kernel::DataHub>();
+	auto chlorinator = std::make_shared<Kernel::AuxillaryDevice>();
+	chlorinator->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator);
+	data_hub->Devices.Add(chlorinator);
+
+	// The page-gated goal holds the command channel, so Busy afterwards means a press is on its way.
+	const auto queues_press = [this](bool enable)
+	{
+		IAQDevice device(device_type, *this, /*is_emulated=*/true);
+		BOOST_CHECK(device.SetChlorinatorBoost(enable) == Capabilities::ActuationResult::Accepted);
+		return device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Busy;
+	};
+
+	chlorinator->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BoostModeTrait{}, Kernel::ChlorinatorBoostModes::Off);
+	BOOST_CHECK(!queues_press(false));
+	BOOST_CHECK(queues_press(true));
+
+	chlorinator->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BoostModeTrait{}, Kernel::ChlorinatorBoostModes::Boost);
+	BOOST_CHECK(queues_press(false));
+	BOOST_CHECK(!queues_press(true));
+}
+
+BOOST_AUTO_TEST_CASE(SetChlorinatorBoost_OffWithUnknownState_IsLeftToAnotherController)
+{
+	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	BOOST_CHECK(device.SetChlorinatorBoost(false) == Capabilities::ActuationResult::NotSupported);
+}
+
 BOOST_AUTO_TEST_CASE(SetChlorinatorPercentage_WhenNotEmulating_NotSupported)
 {
 	// REGRESSION: this used to be accepted unconditionally. A passive (or presence-suppressed)

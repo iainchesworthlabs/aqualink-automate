@@ -431,7 +431,20 @@ namespace AqualinkAutomate::Devices
 
 			switch (device_type)
 			{
+			case AuxillaryTypes::Heater:
+				// Heaters have their own commands (SetHeaterMode). Matching "Spa Heat" by the word
+				// "Spa" below would switch the whole system to spa mode instead.
+				LogWarning(Channel::Devices, std::format("SerialAdapterDevice: '{}' is a heater, not a pump command; deferring to another controller", label));
+				return Capabilities::ActuationResult::MappingFailed;
+
 			case AuxillaryTypes::Pump:
+				// Where there is a second, separate spa pump, PUMP drives the filter pump and not
+				// that one. The command for a spa pump is unconfirmed, so do not guess.
+				if (label.contains("Spa") && !((nullptr != JandyController::m_DataHub) && (Kernel::PoolConfigurations::SingleBody == JandyController::m_DataHub->PoolConfiguration)))
+				{
+					LogWarning(Channel::Devices, std::format("SerialAdapterDevice: No confirmed command for '{}'; deferring to another controller", label));
+					return Capabilities::ActuationResult::MappingFailed;
+				}
 				if (label.contains("Filter") || label.contains("Pump"))
 				{
 					LogInfo(Channel::Devices, std::format("SerialAdapterDevice: Actuating pump command PUMP (action=0x{:02x})", magic_enum::enum_integer(action)));
@@ -526,6 +539,11 @@ namespace AqualinkAutomate::Devices
 		case Kernel::CirculationModes::Pool:
 			LogInfo(Channel::Devices, "SerialAdapterDevice: Setting circulation mode to Pool");
 			QueuePumpCommand(SerialAdapter_SystemPumpCommands::SPA, SerialAdapter_CommandTypes::SetOff);
+			if (!known_single_body)
+			{
+				// Pool mode means neither spa nor spillover, and SPA off leaves spillover running.
+				QueuePumpCommand(SerialAdapter_SystemPumpCommands::SPILLOVER, SerialAdapter_CommandTypes::SetOff);
+			}
 			return Capabilities::ActuationResult::Accepted;
 
 		case Kernel::CirculationModes::Spillover:

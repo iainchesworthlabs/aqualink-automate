@@ -302,6 +302,8 @@ A schedule has one `action`, or is a scene with up to 10 `actions`. Action types
 
 Heater and circulation actions need the RS serial adapter connection; without it the result is `no_controller`.
 
+`button_on` and `button_off` for a heater or a separate spa pump need an emulated OneTouch, or an iAqualink panel that shows the button. The RS serial adapter does not send them. The OneTouch reads the state on the panel first, and presses only when it must change.
+
 A scene sends its actions in order. Each action waits until the controller has accepted the one before, and has its own
 5 minute retry period. If the controller refuses an action, the scene stops there, and nothing already sent is undone.
 Conditions are checked before the first action only.
@@ -639,7 +641,7 @@ curl -X POST http://127.0.0.1:8080/api/equipment/chlorinator \
 
 - `percentage` is a number in `0 .. 100`.
 - `body` is `Pool` (default) or `Spa`, and selects which setpoint `percentage` writes.
-- `boost` is a boolean.
+- `boost` is a boolean. The panel only offers a boost toggle, so nothing is pressed when boost is already in the state you ask for. If the state is not known, `false` needs an emulated OneTouch, which reads it from the panel.
 
 ```json
 {
@@ -660,7 +662,7 @@ curl -X POST http://127.0.0.1:8080/api/equipment/circulation \
   -d '{ "mode": "spa" }'
 ```
 
-`mode` is a string and must be one of `pool`, `spa`, or `spillover`.
+`mode` is a string and must be one of `pool`, `spa`, or `spillover`. `pool` turns both spa mode and spillover off.
 
 ```json
 { "mode": "spa", "status": "success", "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }

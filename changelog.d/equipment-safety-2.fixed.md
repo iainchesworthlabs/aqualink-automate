@@ -1,0 +1,1 @@
+**"Spa Heat" and "Spa Pump" no longer drive the wrong equipment through the RS serial adapter.** A command for the spa heater switched the system to spa mode, and a command for the spa pump switched the filter pump. The serial adapter now leaves these devices to another controller.
