@@ -241,6 +241,21 @@ BOOST_AUTO_TEST_CASE(TestActuateDevice_NotRunning_ReturnsNotSupported)
 	BOOST_CHECK(not_polled.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::NotSupported);
 }
 
+BOOST_AUTO_TEST_CASE(TestCapabilityCommands_NotRunning_ReturnNotSupported)
+{
+	// Regression: only ActuateDevice carried the deliverability gate. The other commands were
+	// accepted by an adapter the master never polls, so they were never sent and the dispatcher
+	// never tried another controller.
+	StoppableSerialAdapterDevice device(device_type, *this, true);
+	device.SimulateNotPolled();
+
+	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(device.SetSpaSetpoint(100) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(device.SetHeaterMode(AqualinkAutomate::Kernel::BodyOfWaterIds::Pool, true) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(device.SetCirculationMode(AqualinkAutomate::Kernel::CirculationModes::Spa) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 0u);
+}
+
 // =============================================================================
 // QueueSetpointCommand
 // =============================================================================

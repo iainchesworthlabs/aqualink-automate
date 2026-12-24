@@ -62,6 +62,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 		else
 		{
 			m_IsRunning = true;
+			m_HasExpired = false;
 
 			// Note the order here....if m_Running is _NOT_ true, Kick() will not action the request...
 
@@ -75,6 +76,11 @@ namespace AqualinkAutomate::Devices::Capabilities
 		{
 			m_LastKick = Now();
 		}
+		else if (m_HasExpired)
+		{
+			LogInfo(Channel::Devices, [this]() { return std::format("Device activity resumed: re-arming watchdog for {}", WatchdogName()); });
+			Start();
+		}
 		else
 		{
 			LogTrace(Channel::Devices, "Attempted to kick watchdog that is stopped; ignoring kick request");
@@ -84,6 +90,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 	void Restartable::Stop()
 	{
 		m_IsRunning = false;
+		m_HasExpired = false;
 	}
 
 	void Restartable::CheckWatchdog(std::chrono::steady_clock::time_point now)
@@ -97,6 +104,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 				});
 
 			m_IsRunning = false;
+			m_HasExpired = true;
 			WatchdogTimeoutOccurred();
 		}
 	}

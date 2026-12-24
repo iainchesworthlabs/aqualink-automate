@@ -111,6 +111,15 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_SettleCount = IAQ_SPASWITCH_SETTLE_POLLS;
 	}
 
+	void SpaSwitchWriter::Cancel(ICommandSink& sink, const JandyDeviceType& device_id)
+	{
+		if (m_Pending.has_value())
+		{
+			const Goal goal = m_Pending.value();
+			FinishGoal(sink, false, goal, device_id);
+		}
+	}
+
 	// Tear down the goal (reads goal.desc BEFORE resetting -- callers return immediately after).
 	void SpaSwitchWriter::FinishGoal(ICommandSink& sink, bool ok, const Goal& goal, const JandyDeviceType& device_id)
 	{

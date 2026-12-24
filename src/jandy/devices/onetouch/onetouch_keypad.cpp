@@ -64,5 +64,18 @@ namespace AqualinkAutomate::Devices::OneTouch
 		m_ActiveGoal.reset();
 	}
 
+	void OneTouchGoalRunner::Cancel(Navigation::Navigator& navigator, const JandyDeviceType& device_id)
+	{
+		if (nullptr == m_ActiveGoal)
+		{
+			return;
+		}
+
+		LogWarning(Channel::Devices, std::format("OneTouch ({}): {} abandoned - the master stopped polling this device", device_id, m_ActiveGoal->Description()));
+
+		navigator.Reset();
+		m_ActiveGoal.reset();
+	}
+
 }
 // namespace AqualinkAutomate::Devices::OneTouch

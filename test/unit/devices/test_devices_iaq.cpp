@@ -46,6 +46,9 @@ namespace
 	{
 		using IAQDevice::IAQDevice;
 		void TriggerWatchdogTimeout() { WatchdogTimeoutOccurred(); }
+		// The master stops polling: expire the watchdog as Restartable::PollAll() would.
+		void SimulatePollingStopped() { CheckWatchdog(Now() + GetTimeout() + std::chrono::seconds(1)); }
+		void SimulateActivity() { Kick(); }
 		void SimulateAddressedTraffic() { ProcessControllerUpdates(); }
 		// Drive one IAQ_Poll-equivalent update so a poll-only state machine (the
 		// spa-switch writer, the command queue) advances exactly as it does on a real
@@ -890,6 +893,87 @@ BOOST_AUTO_TEST_CASE(Setpoint_WhenNotEmulating_ReportsNotSupported)
 	BOOST_CHECK(device.SetSpaSetpoint(38) == Capabilities::ActuationResult::NotSupported);
 	// Nothing queued.
 	BOOST_CHECK_EQUAL(QueueDepth(device), 0u);
+}
+
+BOOST_AUTO_TEST_CASE(Setpoint_WhileAnotherSetpointIsInFlight_Busy)
+{
+	// Regression: a second setpoint cleared the first one's key sequence and replaced its value,
+	// although the first caller had been told the command was accepted.
+	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+
+	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(device.SetSpaSetpoint(39) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK(device.ActuatePageButton(3) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK(device.ActuateDevice(MakeLabelledAux("Pool Light"), Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::Busy);
+
+	// The first command is intact.
+	BOOST_CHECK_EQUAL(QueueDepth(device), 4u);
+	BOOST_CHECK_EQUAL(PendingCommand(device), std::string("0x00"));
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["control_data_value"].get<std::string>(), std::string("131"));
+}
+
+BOOST_AUTO_TEST_CASE(PageButton_BusyUntilThePressIsSent)
+{
+	TestIAQDevice device(device_type, *this, /*is_emulated=*/true);
+
+	BOOST_REQUIRE(device.ActuatePageButton(3) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(device.ActuatePageButton(4) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK_EQUAL(PendingCommand(device), std::string("0x14"));
+
+	device.SimulatePoll();
+	BOOST_CHECK(device.ActuatePageButton(4) == Capabilities::ActuationResult::Accepted);
+}
+
+BOOST_AUTO_TEST_CASE(PageButton_WhenNotEmulating_NotSupported)
+{
+	IAQDevice device(device_type, *this, /*is_emulated=*/false);
+	BOOST_CHECK(device.ActuatePageButton(3) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK_EQUAL(PendingCommand(device), std::string("0x00"));
+}
+
+BOOST_AUTO_TEST_CASE(ControlReadyNeverArrives_TheChannelIsReleased)
+{
+	// Without a limit, a handshake the master never opens would leave every later command Busy.
+	TestIAQDevice device(device_type, *this, /*is_emulated=*/true);
+	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
+
+	// Four polls send the key sequence; the wait itself is then still open.
+	for (int i = 0; i < 5; ++i)
+	{
+		device.SimulatePoll();
+	}
+	BOOST_REQUIRE_EQUAL(QueueDepth(device), 0u);
+	BOOST_CHECK(device.SetPoolSetpoint(30) == Capabilities::ActuationResult::Busy);
+
+	for (int i = 0; i < 100; ++i)
+	{
+		device.SimulatePoll();
+	}
+	BOOST_CHECK(!device.DescribeDiagnostics()["awaiting_control_ready"].get<bool>());
+	BOOST_CHECK(device.SetPoolSetpoint(30) == Capabilities::ActuationResult::Accepted);
+}
+
+BOOST_AUTO_TEST_CASE(PollingStopped_DropsQueuedWorkAndRefusesUntilItResumes)
+{
+	TestIAQDevice device(device_type, *this, /*is_emulated=*/true);
+	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
+
+	device.SimulatePollingStopped();
+
+	BOOST_CHECK_EQUAL(QueueDepth(device), 0u);
+	BOOST_CHECK(!device.DescribeDiagnostics()["awaiting_control_ready"].get<bool>());
+	BOOST_CHECK(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(device.ActuatePageButton(3) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::NotSupported);
+
+	device.SimulateActivity();
+	BOOST_REQUIRE(device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Accepted);
+
+	// A page-walking goal is abandoned in the same way.
+	device.SimulatePollingStopped();
+	device.SimulateActivity();
+	BOOST_CHECK(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
 }
 
 BOOST_AUTO_TEST_CASE(ActuateDevice_NullDevice_MappingFailed)

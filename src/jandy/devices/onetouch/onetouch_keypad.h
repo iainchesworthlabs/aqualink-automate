@@ -79,6 +79,9 @@ namespace AqualinkAutomate::Devices::OneTouch
 		// goal so the keypad is free again. No-op when idle.
 		void Service(KeypadContext& ctx);
 
+		// Abandon the active goal, if any (the master stopped polling this device).
+		void Cancel(Navigation::Navigator& navigator, const JandyDeviceType& device_id);
+
 	private:
 		std::unique_ptr<IKeypadGoal> m_ActiveGoal;
 	};

@@ -389,10 +389,13 @@ BOOST_AUTO_TEST_CASE(Watchdog_DuringScraping_DegradesToNormalOperation)
 	BOOST_REQUIRE_EQUAL(OperatingStateOf(device), "Scraping");
 
 	// The bus goes quiet: the crawl is abandoned and the device falls back to NormalOperation
-	// so it stays (passively) useful and actuatable.
+	// so it stays (passively) useful. Nothing can be sent until the master polls it again.
 	device.FireWatchdogTimeoutForTest();
 	BOOST_CHECK_EQUAL(OperatingStateOf(device), "NormalOperation");
 	BOOST_CHECK(device.IsInNormalOperationForTest());
+	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::NotSupported);
+
+	device.ResumePollingForTest();
 	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
 }
 

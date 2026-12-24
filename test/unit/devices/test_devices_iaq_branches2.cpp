@@ -281,8 +281,9 @@ BOOST_AUTO_TEST_CASE(PageButton_WithABlankName_ClearsThatSlot)
 	BOOST_CHECK(device.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::Accepted);
 
 	// The master re-pushes the slot with a blank name -> the entry is gone, so the same request
-	// can no longer be mapped and the dispatcher falls back to another controller.
-	harness.Replay({ PageButton(4, 0x00, "   ") });
+	// can no longer be mapped and the dispatcher falls back to another controller. The poll sends
+	// the first press, which frees the command channel.
+	harness.Replay({ Poll(), PageButton(4, 0x00, "   ") });
 	BOOST_CHECK(device.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::MappingFailed);
 }
 

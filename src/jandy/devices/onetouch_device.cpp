@@ -278,6 +278,12 @@ namespace AqualinkAutomate::Devices
 
 		LogWarning(Channel::Devices, std::format("OneTouch({}) : Watchdog timeout occurred: state={}, timeout_duration={}s", DeviceId(), magic_enum::enum_name(m_OpState), ONETOUCH_TIMEOUT_DURATION.count()));
 
+		// A command must not take effect at some arbitrary later time when polling resumes.
+		if (m_Navigator)
+		{
+			m_Runner.Cancel(*m_Navigator, DeviceId());
+		}
+
 		if (m_OpState == Scraping)
 		{
 			// Scraping was in progress when the watchdog fired.  Abandon the
@@ -490,6 +496,14 @@ namespace AqualinkAutomate::Devices
 		if (!IsEmulationActive())
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): Not actively emulating - cannot {}", DeviceId(), what));
+			return Capabilities::ActuationResult::NotSupported;
+		}
+
+		// Key commands only ride the ACK to a master Status poll. When the master is not polling this
+		// address a goal would never be serviced, so refuse it and let the dispatcher fall back.
+		if (!IsRunning())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): master is not polling this address - cannot {}", DeviceId(), what));
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
