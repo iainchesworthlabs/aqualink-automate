@@ -1,5 +1,8 @@
 #include <array>
 #include <cctype>
+#include <map>
+#include <string>
+#include <utility>
 
 #include <boost/regex.hpp>
 
@@ -44,6 +47,53 @@ namespace AqualinkAutomate::Devices
 		return !(first_matches && second_matches);
 	}
 
+	void OneTouchScraper::TurnOffUnlistedEquipment(const Utility::ScreenDataPage& page)
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		std::string page_text;
+		for (std::size_t line_index = 1; line_index < page.Size(); ++line_index)
+		{
+			page_text += Utility::TrimWhitespace(page[line_index].Text);
+			page_text += '\n';
+		}
+
+		std::erase_if(m_ListedEquipment, [this, &page_text](auto& entry)
+		{
+			auto& [label, listing] = entry;
+
+			if (std::exchange(listing.OnThisPage, false) || (++listing.PagesWithoutIt[page_text] < UNLISTED_PAGE_REPEATS))
+			{
+				return false;
+			}
+
+			LogDebug(Channel::Devices, [this, &label]() { return std::format("OneTouch ({}): '{}' has left the Equipment Status pages; it is off", DeviceId(), label); });
+
+			const bool is_filter_pump = (LabelTrait::COMMON_LABEL_FILTER_PUMP == label);
+			for (const auto& device : is_filter_pump ? m_DataHub->FilterPumps() : m_DataHub->Devices.FindByLabel(label))
+			{
+				const auto pump_status = device->AuxillaryTraits.TryGet(PumpStatusTrait{});
+				const auto heater_status = device->AuxillaryTraits.TryGet(HeaterStatusTrait{});
+
+				if (Kernel::PumpStatuses::Running == pump_status)
+				{
+					device->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Off);
+				}
+				else if (Kernel::HeaterStatuses::Heating == heater_status || Kernel::HeaterStatuses::Enabled == heater_status)
+				{
+					device->AuxillaryTraits.Set(HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
+				}
+				else
+				{
+					continue;
+				}
+
+				m_DataHub->EmitButtonStateChange(device->Id(), ConvertStatusToString(device), label);
+			}
+			return true;
+		});
+	}
+
 	void OneTouchScraper::StatusProcessor_FilterPump(const Utility::ScreenDataPage& page, const uint8_t line_id)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::StatusProcessor_FilterPump", std::source_location::current());
@@ -63,6 +113,8 @@ namespace AqualinkAutomate::Devices
 		}
 		else
 		{
+			m_ListedEquipment[Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP] = { .OnThisPage = true };
+
 			// A pump restored from the equipment cache is a Pump named "Filter Pump" with NO
 			// PumpTypeTrait, so FilterPumps() cannot see it. Adopt it BEFORE concluding there is
 			// none: otherwise the replacement built below is rejected by the device graph as a
@@ -125,6 +177,8 @@ namespace AqualinkAutomate::Devices
 
 			const std::string pool_heater_label{ "Pool Heat" };
 
+			m_ListedEquipment[pool_heater_label] = { .OnThisPage = true };
+
 			if (m_DataHub->Devices.FindByLabel(pool_heater_label).empty())
 			{
 				// Check for installed pool heating.  If it doesn't exist, add it.
@@ -180,6 +234,8 @@ namespace AqualinkAutomate::Devices
 			using Kernel::AuxillaryTraitsTypes::HeaterStatusTrait;
 
 			const std::string spa_heater_label{ "Spa Heat" };
+
+			m_ListedEquipment[spa_heater_label] = { .OnThisPage = true };
 
 			if (m_DataHub->Devices.FindByLabel(spa_heater_label).empty())
 			{
@@ -237,6 +293,8 @@ namespace AqualinkAutomate::Devices
 
 			const std::string solar_heater_label{ "Solar Heat" };
 
+			m_ListedEquipment[solar_heater_label] = { .OnThisPage = true };
+
 			if (m_DataHub->Devices.FindByLabel(solar_heater_label).empty())
 			{
 				// Check for installed solar heating.  If it doesn't exist, add it.
@@ -293,6 +351,8 @@ namespace AqualinkAutomate::Devices
 
 			const std::string heat_pump_label{ "Heat Pump" };
 
+			m_ListedEquipment[heat_pump_label] = { .OnThisPage = true };
+
 			if (m_DataHub->Devices.FindByLabel(heat_pump_label).empty())
 			{
 				// Check for installed heat pump heating.  If it doesn't exist, add it.
@@ -348,6 +408,8 @@ namespace AqualinkAutomate::Devices
 			using Kernel::AuxillaryTraitsTypes::HeaterStatusTrait;
 
 			const std::string chiller_label{ "ChillerCooling" };
+
+			m_ListedEquipment[chiller_label] = { .OnThisPage = true };
 
 			if (m_DataHub->Devices.FindByLabel(chiller_label).empty())
 			{
