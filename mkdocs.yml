@@ -140,6 +140,7 @@ nav:
       - Security: SECURITY.md
   - Development:
       - Contributing: CONTRIBUTING.md
+      - Writing style: writing-style.md
       - Internationalization (i18n): i18n.md
       - Releasing: releasing.md
       - CI/CD: ci-cd.md
