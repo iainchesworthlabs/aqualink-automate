@@ -1,0 +1,14 @@
+{
+  "comment": "The files that can go live between releases (docs/ci-cd.md, 'Docs site'): the product pages and the look of the site. publish-site.yml copies only these from develop to the branch `site`, and the job `guard` of docs.yml refuses a push to `site` that changes any other file, unless it moves the branch to a release. A pattern is relative to the repository root: `*` matches within one folder name, `**` matches across folders. The guides, their screenshots and mkdocs.yml are not here on purpose: a guide changes together with the behaviour it describes, so it reaches the site with the release that has that behaviour. The `paths:` of .github/workflows/publish-site.yml must be this same list; tools/docs/test_docs_tools.py checks that.",
+  "paths": [
+    "docs/index.md",
+    "docs/support.md",
+    "docs/privacy.md",
+    "docs/icl-app.json",
+    "docs/icon.svg",
+    "docs/theme.css",
+    "docs/stylesheets/**",
+    "overrides/**",
+    "tools/docs/**"
+  ]
+}

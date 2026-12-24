@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Changed
+
+- **The documentation has a new address: <https://iainchesworthlabs.com/aqualink-automate/>.** The site also has new product, support and privacy pages. The pages at the old address redirect to the new ones. The APT and DNF package repositories do not move, so installed systems continue to get updates and you do not have to do anything.
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added

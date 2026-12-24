@@ -1,0 +1,41 @@
+# Puts a change to the product pages live between releases (docs/ci-cd.md, "Docs site"). The shared workflow copies the files
+# in tools/docs/site_paths.json from develop to the branch `site`, and docs.yml publishes on that push. The `paths:` below are
+# the same list, and tools/docs/test_docs_tools.py checks that.
+#
+# The guides are not in the list. A guide changes together with the behaviour it describes, so it goes live with the release,
+# when release.yml moves `site` to the tag.
+#
+# To publish again: gh workflow run publish-site.yml --ref develop
+name: Publish the site
+
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "docs/index.md"
+      - "docs/support.md"
+      - "docs/privacy.md"
+      - "docs/icl-app.json"
+      - "docs/icon.svg"
+      - "docs/theme.css"
+      - "docs/stylesheets/**"
+      - "overrides/**"
+      - "tools/docs/**"
+  workflow_dispatch:
+
+# One publication at a time, in the order of the pushes.
+concurrency:
+  group: publish-site
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  publish:
+    name: Publish the site
+    permissions:
+      contents: read
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/publish-site.yml@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+    secrets:
+      RELEASE_BOT_APP_ID: ${{ secrets.RELEASE_BOT_APP_ID }}
+      RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

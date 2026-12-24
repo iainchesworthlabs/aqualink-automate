@@ -74,7 +74,7 @@ See [SECURITY.md > Verifying build authenticity](docs/SECURITY.md#verifying-buil
 
 ## Documentation
 
-📖 **[Read the documentation online](https://iainchesworthlabs.github.io/aqualink-automate/)** — the same guides below, rendered and searchable.
+📖 **[Read the documentation online](https://iainchesworthlabs.com/aqualink-automate/)** — the same guides below, rendered and searchable.
 
 | Guide | What it covers |
 |-------|----------------|
