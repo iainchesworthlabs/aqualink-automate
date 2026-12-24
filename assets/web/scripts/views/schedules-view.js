@@ -34,6 +34,10 @@ const SCHED_ACTION_TYPES = [
     { value: 'circulation_mode', labelKey: 'sched_action.circulation_mode' },
 ];
 
+// How long to watch for the result of a panel request: a panel walks its menus one key at a time.
+const SCHED_PANEL_POLL_MS = 3000;
+const SCHED_PANEL_POLLS = 40;
+
 function _schedDefaultForm() {
     return { name: '', enabled: true, days: 0b0011111, time: '08:00', actionType: 'button_toggle', target: '', value: 0 };
 }
@@ -88,7 +92,7 @@ function schedulesView() {
         loading: false,
         error: '',
         schedules: [],               // app-side point schedules
-        controller: { status: 'pending_capture', active_group: '', schedules: [] },
+        controller: { status: 'pending_capture', active_group: '', revision: 0, schedules: [] },
         buttons: [],                 // device labels for the target dropdown
         editing: null,               // null | 'new' | <uuid>
         form: _schedDefaultForm(),
@@ -100,6 +104,7 @@ function schedulesView() {
         },
         view: 'list',                // 'list' | 'timeline'
         timelineDay: 0,              // bit 0..6 (Mon..Sun) shown in the timeline
+        panelBusy: false,            // a panel request we sent is not finished yet
         _loaded: false,
 
         onShown() {
@@ -130,6 +135,7 @@ function schedulesView() {
                         this.controller = {
                             status: cj.status || 'pending_capture',
                             active_group: cj.active_group || '',
+                            revision: cj.revision || 0,
                             schedules: Array.isArray(cj.schedules) ? cj.schedules : [],
                         };
                     }
@@ -353,6 +359,43 @@ function schedulesView() {
             if (!window.confirm(`Delete schedule "${s.name || s.uuid}"?`)) { return; }
             await fetch(`/api/schedules/${s.uuid}`, { method: 'DELETE' });
             await this.load();
+        },
+
+        // --- controller programs (asynchronous panel requests) --------------
+
+        // Tell the user why the server refused a panel request.
+        _panelError(status) {
+            const t = window.AquaI18n.t;
+            if (status === 409) { return t('sched.panel_busy'); }
+            if (status === 503) { return t('sched.panel_unavailable'); }
+            return t('sched.panel_failed');
+        },
+
+        // The server accepts a panel request long before the panel has carried it out. Reload until
+        // `isDone` says the result is visible. Returns false when it does not show up in time.
+        async _awaitPanel(isDone) {
+            this.panelBusy = true;
+            try {
+                for (let i = 0; i < SCHED_PANEL_POLLS; i += 1) {
+                    await new Promise((resolve) => { setTimeout(resolve, SCHED_PANEL_POLL_MS); });
+                    await this.load();
+                    if (isDone()) { return true; }
+                }
+                return false;
+            } finally {
+                this.panelBusy = false;
+            }
+        },
+
+        async refreshController() {
+            this.error = '';
+            let status = 0;
+            try { status = (await fetch('/api/controller/schedules/refresh', { method: 'POST' })).status; } catch (_) { /* reported below */ }
+            if (status !== 200) { this.error = this._panelError(status); return; }
+
+            Alpine.store('toast').show(window.AquaI18n.t('sched.refresh_queued'), 'info');
+            const before = this.controller.revision;
+            if (!await this._awaitPanel(() => this.controller.revision !== before)) { this.error = this._panelError(0); }
         },
 
         // --- promote an app edge-pair to a controller program -------------

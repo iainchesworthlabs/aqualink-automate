@@ -60,8 +60,9 @@ source/tier, with conflict flagging across the merged set. Controller rows come 
 
 ## Roadmap
 
-1. **Read controller schedules** (IAQ first, then OneTouch) → `ControllerScheduleStore`
-   `available`; model program group (A/B + active) and the day constraint. *(in progress)*
+1. **Read controller schedules** → `ControllerScheduleStore` `available`; model program group
+   (A/B + active) and the day constraint. *(Done for IAQ, at start-up and on request. OneTouch lists
+   a program when its screen shows it; walking the whole list needs a capture.)*
 2. Surface tier + source + group in the unified view; conflict flagging across tiers.
 3. **Promote** app→controller (constraint checker + the write handshake, once the create/edit/
    delete button-press flow is fully decoded).

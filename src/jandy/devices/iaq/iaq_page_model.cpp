@@ -34,6 +34,7 @@ namespace AqualinkAutomate::Devices::IAQ
 	void PageModel::OnPageStart(uint8_t id)
 	{
 		m_PageId = id;
+		m_PageComplete = false;
 
 		// A fresh page invalidates any accumulated Schedule-list title/rows and the
 		// device-picker rows the schedule writer reads.

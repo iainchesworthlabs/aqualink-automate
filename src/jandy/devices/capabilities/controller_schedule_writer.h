@@ -28,6 +28,11 @@ namespace AqualinkAutomate::Devices::Capabilities
 		// on/off times), enter its edit mode, and change its fields to `desired`. Accepted == queued.
 		virtual ActuationResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) = 0;
 
+		// READ the controller's programs into the ControllerScheduleStore by visiting the Program
+		// pages, without changing anything. Accepted == queued. NotSupported when the panel is
+		// passive or its page walk is not decoded.
+		virtual ActuationResult ReadControllerPrograms() = 0;
+
 		// Precedence when several writers are connected at once (only the IAQ implements this today).
 		virtual ActuationPriority ControllerPriority() const = 0;
 	};

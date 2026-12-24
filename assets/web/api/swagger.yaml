@@ -1249,9 +1249,11 @@ paths:
         built-in timers/programs that turn equipment on/off). These are not
         observable from the passive RS-485 stream; they are read by navigating
         the OneTouch/IAQ "Program" menu pages. `status` reports source
-        availability: `available` (parsed and listed), `pending_capture` (a
-        capable device is present but the page parser is not yet wired) or
-        `unsupported` (no device exposes a schedule menu). Each entry is a SPAN
+        availability: `available` (read and listed), `pending_capture` (a
+        capable panel is present but has not shown the programs yet) or
+        `unsupported` (nothing read, and no panel that can read them).
+        `revision` goes up by one each time a panel reading is published, so a
+        client can tell that a refresh has finished. Each entry is a SPAN
         (on_local..off_local) rather than a point action, distinguishing it from
         the app-side /api/schedules entries in a unified view. The controller
         stores two program groups (A/B); only the currently-active group's
@@ -1266,6 +1268,7 @@ paths:
               example:
                 status: "available"
                 active_group: "A"
+                revision: 3
                 schedules:
                   - id: "iaq-A-1"
                     name: "Filter Pump"
@@ -1320,6 +1323,30 @@ paths:
                 blockers: ["day_selection_not_expressible"]
         '409': { description: A capable writer is still applying an earlier program change; retry shortly }
         '503': { description: No controller schedule store / no capable writer present }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/controller/schedules/refresh:
+    post:
+      tags:
+        - Schedules
+      summary: Read the controller's programs again (async)
+      description: >
+        Asks a capable panel (AqualinkTouch/IAQ) to open its Program pages, read
+        the programs and return to its home page. Nothing changes on the
+        controller. A `200` means the read was queued; poll `GET
+        /api/controller/schedules` until `revision` goes up. The app does the
+        same read once at start-up. A OneTouch cannot do it yet: its programs are
+        listed as the panel shows them. Requires `schedules.edit`.
+      operationId: refreshControllerSchedules
+      responses:
+        '200':
+          description: Read queued
+          content:
+            application/json:
+              example: { status: "queued" }
+        '409': { description: The panel is still working on an earlier request; retry shortly }
+        '503': { description: No connected panel can read the programs }
         '401':
           $ref: '#/components/responses/Unauthorized'
 

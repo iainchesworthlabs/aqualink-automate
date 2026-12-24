@@ -340,6 +340,53 @@ BOOST_AUTO_TEST_CASE(AddProgram_OffTheList_ReNavigatesInsteadOfPressing)
 }
 
 //-----------------------------------------------------------------------------
+// Read
+//-----------------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(Read_VisitsTheListThenReturnsHome_AndPressesNothingElse)
+{
+	ScheduleRig rig;
+	BOOST_REQUIRE(rig.writer.QueueRead(true, false, rig.device_id) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(rig.writer.QueueRead(true, false, rig.device_id) == Capabilities::ActuationResult::Busy);
+
+	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_MENU_OR_BACK));
+	rig.ShowPage(PAGE_MENU);
+	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_ADD_PROGRAM));   // menu pos0 -> list
+
+	// Stay on the list until all of it has arrived.
+	rig.ShowPage(PAGE_SCHEDULE_LIST);
+	rig.Step(10);
+	BOOST_CHECK_EQUAL(rig.sink.issued.size(), 2u);
+	rig.page.OnPageEnd();
+	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_MENU_OR_BACK));
+	rig.ShowPage(PAGE_HOME);
+	rig.Step(6);
+
+	BOOST_CHECK(!rig.writer.HasPendingGoal());
+	BOOST_CHECK_EQUAL(rig.sink.issued.size(), 3u);
+	BOOST_CHECK(rig.sink.control_values.empty());
+}
+
+BOOST_AUTO_TEST_CASE(Read_ThatCannotGetHome_StopsPressing)
+{
+	ScheduleRig rig;
+	BOOST_REQUIRE(rig.writer.QueueRead(true, false, rig.device_id) == Capabilities::ActuationResult::Accepted);
+	rig.ShowPage(PAGE_SCHEDULE_LIST);
+	rig.page.OnPageEnd();
+	rig.Step(100);
+
+	BOOST_CHECK(!rig.writer.HasPendingGoal());
+	BOOST_CHECK_LE(rig.sink.issued.size(), 6u);
+}
+
+BOOST_AUTO_TEST_CASE(Read_PassivePanel_IsNotSupported)
+{
+	ScheduleRig rig;
+	BOOST_CHECK(rig.writer.QueueRead(/*emulated=*/false, false, rig.device_id) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(!rig.writer.HasPendingGoal());
+}
+
+//-----------------------------------------------------------------------------
 // The device picker
 //-----------------------------------------------------------------------------
 
@@ -487,7 +534,11 @@ BOOST_AUTO_TEST_CASE(Create_EndToEnd_EmitsTheDecodedKeySequenceAndCompletesOnVer
 
 	// The master re-renders the list with the new program -> the goal completes.
 	rig.page.SetScheduleRow(1, "Pool Light\t12:30 AM\t1:45 PM\tAll");
-	rig.Step(2);
+	// ... after returning the panel to the home page.
+	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_MENU_OR_BACK));
+	BOOST_CHECK(rig.writer.HasPendingGoal());
+	rig.ShowPage(PAGE_HOME);
+	rig.Step(6);
 	BOOST_CHECK(!rig.writer.HasPendingGoal());
 }
 
@@ -575,10 +626,16 @@ BOOST_AUTO_TEST_CASE(Delete_EndToEnd_ClicksTheRowConfirmsAndVerifiesItIsGone)
 	rig.Step(6);
 	BOOST_CHECK(rig.writer.HasPendingGoal());
 
-	// The master re-renders without it -> done.
+	// The master re-renders without it. A half-arrived list is not taken as proof.
+	const auto before = rig.sink.issued.size();
 	rig.ShowPage(PAGE_SCHEDULE_LIST);
+	rig.Step(6);
+	BOOST_CHECK_EQUAL(rig.sink.issued.size(), before);
 	rig.page.SetScheduleRow(1, "Filter Pump\t11:00 AM\t2:00 PM\tAll");
-	rig.Step(3);
+	rig.page.OnPageEnd();
+	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_MENU_OR_BACK));
+	rig.ShowPage(PAGE_HOME);
+	rig.Step(6);
 	BOOST_CHECK(!rig.writer.HasPendingGoal());
 }
 

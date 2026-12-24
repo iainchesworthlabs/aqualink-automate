@@ -10,7 +10,15 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ## [Unreleased]
 
+### Added
+
+- **Controller programs are read without anyone opening the panel's schedule page.** With an emulated AqualinkTouch, the app reads the controller's programs once at start-up, and again when you press **Read programs** on the Schedules page (`POST /api/controller/schedules/refresh`). A OneTouch cannot do this yet, so its programs are still listed as the panel shows them. When no connected panel can read the programs, the page now says so instead of "not captured yet". `GET /api/controller/schedules` gains `revision`, which goes up with each reading.
+
 ### Fixed
+
+- **The first equipment command after a controller program change is no longer lost on an AqualinkTouch.** The app left the panel on the schedule list, where the equipment buttons are not available. It now returns to the home page.
+- **With both a OneTouch and an AqualinkTouch, one panel no longer overwrites the other's list of controller programs.** A OneTouch shows one program at a time, and its partial list replaced the full one.
+- **Controller programs stay visible when the app scheduler is disabled.** The Schedules page hid them.
 
 - **On a OneTouch, editing or deleting a controller program can no longer hit the wrong one.** The app opened the equipment's program page and pressed Change or Delete on whichever program was on screen. If the equipment had several programs, that could be a different one. It now compares the program on screen with the one requested, and abandons the request with a logged warning if they differ. Creating a program also checks that the right equipment is open.
 - **Programs deleted at the panel no longer stay listed on a OneTouch.** Their entries are dropped the next time the app sees that equipment's program page.

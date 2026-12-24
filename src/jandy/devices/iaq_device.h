@@ -167,6 +167,10 @@ namespace AqualinkAutomate::Devices
 		// NotSupported when passive / busy; InvalidValue if `desired` is not controller-representable.
 		Capabilities::ActuationResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override;
 
+		// READ the controller's programs: visit the Schedule list, then return home. Also runs once by
+		// itself after the start-up page survey.
+		Capabilities::ActuationResult ReadControllerPrograms() override;
+
 		// Operating-state queries (also exercised by the device tests).
 		bool IsInNormalOperation() const { return m_OpState == OperatingStates::NormalOperation; }
 		bool IsFaulted() const { return m_OpState == OperatingStates::FaultHasOccurred; }
@@ -295,6 +299,7 @@ namespace AqualinkAutomate::Devices
 		// Start-up page-survey state (extracted; SonarCloud S1820). EnablePageSurvey arms it;
 		// MaybeStartPageSurvey (emulated + home established) consumes it once into the command queue.
 		IAQ::PageSurvey m_PageSurvey;
+		bool m_StartupScheduleReadPending{ false };   // read the controller's programs once the survey drains
 
 		Types::ProfilingUnitTypePtr m_ProfilingDomain;
 	};

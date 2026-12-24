@@ -123,8 +123,8 @@ namespace AqualinkAutomate::Devices
 		// Drop the equipment's entries whose program index is above keep_count (0 = drop them all).
 		void ForgetControllerSchedulesAbove(const std::string& target, int keep_count);
 
-		// Replace the shared store's contents with m_ControllerSchedules (status Available).
-		void RepublishControllerSchedules();
+		// Push one equipment's entries to the shared store, leaving other equipment alone.
+		void RepublishControllerSchedules(const std::string& target, const Scheduling::ControllerSchedule* on_screen, int count);
 
 		// On the Equipment On/Off page: if new_device carries a stable aux id AND a device with
 		// that id already exists in the graph, reconcile onto the existing device in place
@@ -145,12 +145,8 @@ namespace AqualinkAutomate::Devices
 		std::shared_ptr<Scheduling::ControllerScheduleStore> m_ControllerScheduleStore;
 
 		// Accumulator keyed by (target, program-index): the OneTouch shows one program per detail
-		// page, so each visit adds/updates its entry and the whole snapshot is republished.
+		// page, so each visit adds/updates its entry and that equipment's entries are republished.
 		std::map<std::pair<std::string, int>, Scheduling::ControllerSchedule> m_ControllerSchedules;
-
-		// The active Program Group (empty until read off the Program Group page); stamped onto each
-		// schedule passed to the store.
-		std::string m_ControllerScheduleGroup;
 	};
 
 }

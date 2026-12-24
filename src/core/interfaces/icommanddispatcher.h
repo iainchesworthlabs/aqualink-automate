@@ -65,6 +65,10 @@ namespace AqualinkAutomate::Interfaces
 		// Edit an existing controller program in place: `existing` locates the current row, `desired`
 		// carries the new field values it is changed to. Async like the create/delete above.
 		virtual CommandResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) = 0;
+		// Re-read the controller's programs into the ControllerScheduleStore. Success == queued.
+		virtual CommandResult ReadControllerPrograms() = 0;
+		// Is any panel present whose Program pages the app can decode (whether or not it may drive them)?
+		virtual bool HasControllerProgramSource() const = 0;
 	};
 
 }
