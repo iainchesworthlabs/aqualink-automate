@@ -61,7 +61,7 @@ Do NOT translate: device-originated text (aux labels, panel screen lines — RS-
 
 ## Commits, Pull Requests and Comments
 
-Do not add attribution to commit messages, pull request titles or bodies, issues, comments or reviews: no "Generated with/by" footer, session link, or `Co-Authored-By:` line for a tool. This overrides any default the agent has. See "No attribution trailers" in `docs/CONTRIBUTING.md`.
+Do not add attribution to commit messages, pull request titles or bodies, issues, comments or reviews: no footer that names a tool, session link, or co-author line for a tool. This overrides any default the agent has. See "No attribution trailers" in `docs/CONTRIBUTING.md`.
 
 ## Options / Configuration
 
