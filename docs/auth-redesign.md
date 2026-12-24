@@ -326,6 +326,11 @@ SonarCloud gate. No slice merges without covering its part of the full-surface m
     admin-chosen target group. PIN sessions are ordinary JWTs (`prv=KioskPin`), revocable and session-listed,
     validated by the resolver against the kiosk store's enabled flag + `TokenVersion` (no user record, no
     `prefs.self`). Endpoints: `POST /api/auth/pin` (public login), `GET|PUT|DELETE /api/kiosk` (system.admin).
+- **Order changed 2026-12-24:** Slice 5 (proxy) is built before Slice 4 (OIDC), reversing D19. It is smaller
+  and also covers Home Assistant ingress, where OIDC cannot register a fixed redirect URI. The shared groundwork
+  is in place: `UserRecord::External` and `ProviderGroups`, a provider on each `SessionRecord`, and
+  `SessionService::Refresh` minting per provider. External accounts do not count towards last-admin protection,
+  and none can be created before the first administrator exists.
 - **Slice 4 — OIDC / OAuth2 / (external) JWT.** In-app OIDC client (discovery, auth-code + PKCE, JWKS
   validation, redirect), validation of external tokens, group-claim → group → entitlement mapping,
   auto-provision, OIDC settings UI.

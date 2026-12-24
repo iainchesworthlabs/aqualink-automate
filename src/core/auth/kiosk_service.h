@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -102,6 +103,10 @@ namespace AqualinkAutomate::Auth
 		// Public: verify a presented PIN on the OffloadPool and, on success,
 		// mint a kiosk session.  `completion` is posted to `executor`.
 		void LoginWithPin(std::string raw_pin, std::string peer_ip, std::string user_agent, boost::asio::any_io_executor executor, LoginCompletion completion);
+
+		// Access token for a kiosk session being refreshed, or std::nullopt when
+		// elevation has been disabled.  Wired into SessionService::SetKioskMinter.
+		std::optional<std::string> MintForRefresh() const;
 
 	private:
 		std::string MintKioskToken() const;

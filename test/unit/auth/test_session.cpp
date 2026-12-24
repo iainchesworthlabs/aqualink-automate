@@ -4,8 +4,10 @@
 #include <cstdint>
 #include <filesystem>
 #include <format>
+#include <fstream>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include <boost/asio/executor_work_guard.hpp>
 #include <boost/asio/io_context.hpp>
@@ -296,6 +298,138 @@ BOOST_FIXTURE_TEST_CASE(Test_SessionService_DisableRevokesEverythingButRespectsL
 	BOOST_CHECK(Users->FindById(AliceId)->Disabled);
 	BOOST_CHECK(!Service->Refresh(login.RefreshToken, "ip").Success);
 	BOOST_CHECK(Sessions->ForUser(AliceId).empty());
+}
+
+//-----------------------------------------------------------------------------
+// EXTERNAL IDENTITIES
+//-----------------------------------------------------------------------------
+
+namespace
+{
+	Auth::UserRecord MakeExternalUser(const std::string& username, const std::string& subject)
+	{
+		Auth::UserRecord user;
+		user.Username = username;
+		user.External = Auth::ExternalIdentity{ .Provider = Auth::SubjectProvider::Proxy, .Issuer = "", .Subject = subject };
+		return user;
+	}
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_UserStore_ExternalIdentityRoundTrips, ServiceFixture)
+{
+	std::string error;
+	auto carol = MakeExternalUser("carol", "ext-1");
+	carol.Groups = { "Household", "Pool" };
+	carol.ProviderGroups = { "Pool", "Family" };
+	const auto identity = *carol.External;
+	BOOST_REQUIRE_MESSAGE(Users->Create(std::move(carol), error), error);
+
+	const auto reloaded = Auth::UserStore::Load(Dir / "users.json").FindByExternalIdentity(identity);
+	BOOST_REQUIRE(reloaded.has_value());
+	BOOST_CHECK_EQUAL(reloaded->Username, "carol");
+
+	const std::vector<std::string> expected{ "Household", "Pool", "Family" };
+	BOOST_TEST(reloaded->EffectiveGroups() == expected, boost::test_tools::per_element());
+
+	// Provider, issuer and subject must ALL match.
+	auto other = identity;
+	other.Issuer = "https://other.example";
+	BOOST_CHECK(!Users->FindByExternalIdentity(other).has_value());
+
+	// Local users stay local.
+	BOOST_CHECK(!Users->FindById(AliceId)->External.has_value());
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_UserStore_ExternalCreateRefusals, ServiceFixture)
+{
+	std::string error;
+
+	// No subject; not an external provider; carries a password.
+	BOOST_CHECK(!Users->Create(MakeExternalUser("carol", ""), error));
+
+	auto wrong_provider = MakeExternalUser("carol", "ext-1");
+	wrong_provider.External->Provider = Auth::SubjectProvider::Local;
+	BOOST_CHECK(!Users->Create(std::move(wrong_provider), error));
+
+	auto with_password = MakeExternalUser("carol", "ext-1");
+	with_password.PasswordHash = "hash";
+	BOOST_CHECK(!Users->Create(std::move(with_password), error));
+
+	// A matching username never links to the local account.
+	BOOST_CHECK(!Users->Create(MakeExternalUser("Alice", "ext-1"), error));
+	BOOST_CHECK_EQUAL(error, "Username already exists");
+
+	BOOST_REQUIRE(Users->Create(MakeExternalUser("carol", "ext-1"), error));
+	BOOST_CHECK(!Users->Create(MakeExternalUser("carol2", "ext-1"), error));
+	BOOST_CHECK_EQUAL(error, "External identity already exists");
+
+	// Empty store: first-run setup must not be sealed by an external sign-in.
+	auto empty = Auth::UserStore::Load(Dir / "empty.json");
+	BOOST_CHECK(!empty.Create(MakeExternalUser("carol", "ext-1"), error));
+	BOOST_CHECK(empty.Empty());
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_UserStore_ExternalAdminDoesNotSatisfyLastAdmin, ServiceFixture)
+{
+	std::string error;
+	auto carol = MakeExternalUser("carol", "ext-1");
+	carol.Groups = { std::string{ Auth::BuiltInGroups::ADMINISTRATORS } };
+	BOOST_REQUIRE(Users->Create(std::move(carol), error));
+
+	BOOST_CHECK(!Users->Remove(AliceId, Groups->Registry(), error));
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_UserStore_UnknownExternalProviderIsRejectedOnLoad, TempDirFixture)
+{
+	const auto file = Dir / "users.json";
+	std::ofstream(file) << R"({"schema_version":1,"users":[{"id":"1","username":"carol","external":{"provider":"Nonsense","subject":"x"}}]})";
+
+	BOOST_CHECK_THROW(Auth::UserStore::Load(file), std::exception);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_SessionService_ExternalUserCannotUsePassword, ServiceFixture)
+{
+	std::string error;
+	BOOST_REQUIRE(Users->Create(MakeExternalUser("carol", "ext-1"), error));
+
+	BOOST_CHECK(!Login("carol", "").Success);
+	BOOST_CHECK(!Login("carol", "any-long-password").Success);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_SessionService_RefreshKeepsProviderAndProviderGroups, ServiceFixture)
+{
+	std::string error;
+	auto carol = MakeExternalUser("carol", "ext-1");
+	carol.ProviderGroups = { std::string{ Auth::BuiltInGroups::ADMINISTRATORS } };
+	BOOST_REQUIRE(Users->Create(std::move(carol), error));
+	const auto id = Users->FindByUsername("carol")->Id;
+
+	const auto now_unix = std::chrono::duration_cast<std::chrono::seconds>(Now.time_since_epoch()).count();
+	std::string session_id;
+	const auto secret = Sessions->Create(id, now_unix + 3600, "ua", "ip", now_unix, session_id, Auth::SubjectProvider::Proxy);
+
+	// The provider survives a restart.
+	BOOST_REQUIRE_EQUAL(Auth::SessionStore::Load(Dir / "sessions.json").ForUser(id).size(), 1u);
+	BOOST_CHECK(Auth::SubjectProvider::Proxy == Auth::SessionStore::Load(Dir / "sessions.json").ForUser(id)[0].Provider);
+
+	const auto refreshed = Service->Refresh(secret, "ip");
+	BOOST_REQUIRE_MESSAGE(refreshed.Success, refreshed.Error);
+
+	const auto claims = Codec->Verify(refreshed.AccessToken);
+	BOOST_REQUIRE(claims.has_value());
+	BOOST_CHECK(Auth::SubjectProvider::Proxy == claims->Provider);
+	BOOST_REQUIRE_EQUAL(claims->Entitlements.size(), 1u);
+	BOOST_CHECK_EQUAL(claims->Entitlements[0], "system.admin");
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_SessionStore_MissingAndUnknownProvider, TempDirFixture)
+{
+	const auto file = Dir / "sessions.json";
+	std::ofstream(file) << R"({"schema_version":1,"sessions":[{"id":"1","user_id":"old"},{"id":"2","user_id":"odd","provider":"Nonsense"}]})";
+
+	const auto store = Auth::SessionStore::Load(file);
+	BOOST_CHECK(Auth::SubjectProvider::Local == store.ForUser("old")[0].Provider);
+	BOOST_CHECK(Auth::SubjectProvider::Anonymous == store.ForUser("odd")[0].Provider);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

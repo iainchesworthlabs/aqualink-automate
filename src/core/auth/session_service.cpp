@@ -28,11 +28,11 @@ namespace AqualinkAutomate::Auth
 			return key;
 		}
 
-		AuditEvent MakeAuthEvent(std::string_view action, std::string_view subject_id, std::string_view decision, std::string_view peer_ip, std::string_view detail)
+		AuditEvent MakeAuthEvent(std::string_view action, std::string_view subject_id, std::string_view decision, std::string_view peer_ip, std::string_view detail, SubjectProvider provider = SubjectProvider::Local)
 		{
 			AuditEvent event;
 			event.SubjectId = std::string{ subject_id };
-			event.Provider = std::string{ magic_enum::enum_name(SubjectProvider::Local) };
+			event.Provider = std::string{ magic_enum::enum_name(provider) };
 			event.Action = std::string{ action };
 			event.Decision = std::string{ decision };
 			event.PeerIp = std::string{ peer_ip };
@@ -79,7 +79,7 @@ namespace AqualinkAutomate::Auth
 		}
 
 		const auto user = m_Users->FindByUsername(username);
-		const bool usable = user.has_value() && !user->Disabled;
+		const bool usable = user.has_value() && !user->Disabled && !user->PasswordHash.empty();
 
 		// The verify ALWAYS runs (against the decoy when the account is not
 		// usable) so timing does not reveal whether the username exists.
@@ -92,7 +92,7 @@ namespace AqualinkAutomate::Auth
 				if (!usable || !verified)
 				{
 					RecordFailure(username_key);
-					m_Audit.Record(MakeAuthEvent("auth.login", username, "failure", peer_ip, usable ? "wrong password" : "unknown or disabled account"));
+					m_Audit.Record(MakeAuthEvent("auth.login", username, "failure", peer_ip, usable ? "wrong password" : "unknown, disabled or external account"));
 
 					LoginResult result;
 					result.Error = "Invalid username or password";
@@ -132,7 +132,7 @@ namespace AqualinkAutomate::Auth
 		{
 			// Stolen-token tripwire: the session is already gone; make the
 			// incident loud on the audit trail.
-			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, std::format("rotated-out refresh token replayed; session {} revoked", rotation.SessionId)));
+			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, std::format("rotated-out refresh token replayed; session {} revoked", rotation.SessionId), rotation.Provider));
 
 			result.Error = "Session revoked";
 			return result;
@@ -144,23 +144,55 @@ namespace AqualinkAutomate::Auth
 			return result;
 		}
 
-		const auto user = m_Users->FindById(rotation.UserId);
+		auto access_token = MintForRotation(rotation);
 
-		if (!user.has_value() || user->Disabled)
+		if (!access_token.has_value())
 		{
 			// The account went away/disabled while the session lived on.
 			m_Sessions->RevokeById(rotation.SessionId);
-			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, "account missing or disabled"));
+			m_Audit.Record(MakeAuthEvent("auth.refresh", rotation.UserId, "failure", peer_ip, "account missing or disabled", rotation.Provider));
 
 			result.Error = "Invalid or expired session";
 			return result;
 		}
 
 		result.Success = true;
-		result.AccessToken = MintAccessToken(*user);
+		result.AccessToken = std::move(*access_token);
 		result.RefreshToken = rotation.NewRefreshSecret;
 
 		return result;
+	}
+
+	std::optional<std::string> SessionService::MintForRotation(const SessionStore::RotateResult& rotation) const
+	{
+		using enum SubjectProvider;
+
+		switch (rotation.Provider)
+		{
+		case KioskPin:
+			return m_KioskMinter ? m_KioskMinter() : std::nullopt;
+
+		case Local:
+		case Oidc:
+		case Proxy:
+			if (const auto user = m_Users->FindById(rotation.UserId); user.has_value() && !user->Disabled)
+			{
+				return MintAccessToken(*user, rotation.Provider);
+			}
+
+			return std::nullopt;
+
+		case Anonymous:
+		case ApiKey:
+			break;
+		}
+
+		return std::nullopt;   // Never opens a session.
+	}
+
+	void SessionService::SetKioskMinter(AccessTokenMinter minter)
+	{
+		m_KioskMinter = std::move(minter);
 	}
 
 	bool SessionService::Logout(const std::string& refresh_token, std::string_view peer_ip)
@@ -213,7 +245,7 @@ namespace AqualinkAutomate::Auth
 		return true;
 	}
 
-	std::string SessionService::MintAccessToken(const UserRecord& user) const
+	std::string SessionService::MintAccessToken(const UserRecord& user, SubjectProvider provider) const
 	{
 		// Re-read the record so the tokver claim reflects any bump between the
 		// caller's snapshot and now.
@@ -222,10 +254,10 @@ namespace AqualinkAutomate::Auth
 
 		TokenClaims claims;
 		claims.Subject = record.Id;
-		claims.Provider = SubjectProvider::Local;
+		claims.Provider = provider;
 		claims.TokenVersion = record.TokenVersion;
-		claims.Groups = record.Groups;
-		claims.Entitlements = m_Groups->Registry().ResolveEffectiveEntitlements(record.DirectEntitlements, record.Groups).ToStrings();
+		claims.Groups = record.EffectiveGroups();
+		claims.Entitlements = m_Groups->Registry().ResolveEffectiveEntitlements(record.DirectEntitlements, claims.Groups).ToStrings();
 
 		return m_Codec->Sign(claims);
 	}

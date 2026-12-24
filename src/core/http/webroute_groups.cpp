@@ -92,7 +92,7 @@ namespace AqualinkAutomate::HTTP
 			// degrade safely and spring back to life on re-creation.)
 			for (const auto& user : m_Users.All())
 			{
-				if (std::ranges::contains(user.Groups, name))
+				if (std::ranges::contains(user.EffectiveGroups(), name))
 				{
 					m_Users.BumpTokenVersion(user.Id);
 				}

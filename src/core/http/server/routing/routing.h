@@ -43,7 +43,8 @@ namespace AqualinkAutomate::HTTP::Routing
 		/// CIDR blocks (e.g. "10.0.0.0/8", "::1/128") of TRUSTED reverse proxies.
 		/// Only when the connecting peer is inside one of these does the router
 		/// honour X-Forwarded-For to derive the real client address (for the
-		/// failed-auth rate limiter and audit identity).  Empty (the default):
+		/// failed-auth rate limiter and audit identity).  List every proxy in the
+		/// chain: the client is the last hop that is NOT in this list.  Empty (the default):
 		/// XFF is ignored entirely — an untrusted client cannot spoof its way
 		/// out of (or someone else into) a rate-limit bucket.
 		std::vector<std::string> TrustedProxyCidrs{};
@@ -76,8 +77,10 @@ namespace AqualinkAutomate::HTTP::Routing
 
 	/// Derive the effective client address for rate-limiting/audit: the peer
 	/// address, unless the peer is a trusted proxy (SecurityConfig::
-	/// TrustedProxyCidrs) offering X-Forwarded-For — then the FIRST forwarded
-	/// hop.  Exposed for tests; HTTP_OnRequest applies it automatically.
+	/// TrustedProxyCidrs) offering X-Forwarded-For — then the RIGHTMOST forwarded
+	/// hop that is not itself a trusted proxy.  Each proxy appends the address it
+	/// saw, so entries further left are client-supplied and prove nothing.
+	/// Exposed for tests; HTTP_OnRequest applies it automatically.
 	std::string EffectiveClientIp(const HTTP::Request& req, std::string_view peer_ip);
 
 	/// The Subject resolved for the request currently being dispatched.  Valid
