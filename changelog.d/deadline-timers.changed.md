@@ -1,0 +1,1 @@
+**A live WebSocket connection whose credential is revoked now closes within 5 seconds.** The check ran every 500 passes of the main loop, so its interval changed with the load. Device watchdogs, chlorinator updates and MQTT publishing also run from timers and no longer depend on the main loop.

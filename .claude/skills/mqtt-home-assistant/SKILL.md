@@ -16,9 +16,9 @@ MqttIntegration   orchestrator; owns the hub + HomeAssistantDiscovery; wires com
    └─ HomeAssistantDiscovery   builds + publishes the HA discovery payload (shares the MqttClient)
 ```
 
-- **`MqttClient`** (`mqtt_client.*`) — **single-threaded by contract** (no async handlers/mutexes; everything advances in `Poll()` on the io_context thread), **QoS-0 only**, exponential-backoff reconnect, 60 s keepalive, publish queue capped at 1000 (drops oldest). `BuildTopic(sub)` = `"{topic_prefix}/{sub}"` (prefix default `aqualink`).
+- **`MqttClient`** (`mqtt_client.*`) — **single-threaded by contract** (no async handlers/mutexes; everything runs from the `io_context`; `Publish()` queues a message and posts its sending), **QoS-0 only**, exponential-backoff reconnect, 60 s keepalive, publish queue capped at 1000 (drops oldest). `BuildTopic(sub)` = `"{topic_prefix}/{sub}"` (prefix default `aqualink`).
 - **`MqttHub`** (`mqtt_hub.*`) — holds `weak_ptr` to Data/Equipment/Statistics hubs; serialises state to JSON; on connect subscribes `{prefix}/command/#` and publishes all status; owns the `unordered_map<string, CommandHandler>` registry and the `OnDevicesPublished` signal.
-- **`MqttIntegration`** (`mqtt_integration.*`) — the only type `main` touches: `make_shared<MqttIntegration>(io_context, settings)` → `ConnectHubs(data, equipment, statistics)` (direct overload) → `Start()` → `Poll()` in the main loop.
+- **`MqttIntegration`** (`mqtt_integration.*`) — the only type `main` touches: `make_shared<MqttIntegration>(io_context, settings)` → `ConnectHubs(data, equipment, statistics)` (direct overload) → `Start()`; it then runs from the `io_context`.
 
 ## Topics
 
@@ -41,7 +41,7 @@ Entity types (builders in `ha_discovery.cpp`): `sensor` (temps, chemistry, uptim
 
 ## Status → publish, and commands
 
-- **Publishing is periodic** (the real driver): `MqttHub::Poll()` fires every `status_publish_interval` (5 s) and `statistics_publish_interval` (10 s). `PublishDeviceStatus` iterates `DataHub` device collections, `Kernel::to_json`s each to `device/{slug}`, then fires `OnDevicesPublished` → HA discovery re-publish + dynamic command registration. **The signal-based `OnDataHubConfigChanged`/`OnEquipmentStatusChanged` handlers currently only `LogTrace` — they do not publish** (`publish_on_change` is wired but inert).
+- **Publishing is periodic** (the real driver): `MqttHub::PublishWhatIsDue()` runs from a timer and publishes every `status_publish_interval` (5 s) and `statistics_publish_interval` (10 s). `PublishDeviceStatus` iterates `DataHub` device collections, `Kernel::to_json`s each to `device/{slug}`, then fires `OnDevicesPublished` → HA discovery re-publish + dynamic command registration. **The signal-based `OnDataHubConfigChanged`/`OnEquipmentStatusChanged` handlers schedule a publish within 250 ms** when `publish_on_change` is on.
 - **Commands**: broker → `MqttClient` PUBLISH → `MqttHub::HandleMessage` (rejects non-`command/`, `ExtractCommand` → registry key, parses JSON; plain text like `"ON"`/`"42"` is wrapped `{"raw": ...}`) → handler → `ICommandDispatcher`. The dispatcher is acquired via `TryFind<Interfaces::ICommandDispatcher>()`; handlers `weak.lock()`-check. Methods: `ToggleByLabel/Uuid`, `CommandByLabel(label, DeviceAction)`, `SetPoolSetpoint`/`SetSpaSetpoint`, `SetChlorinatorPercentage`, `SetChlorinatorBoost`, `SetCirculationMode` → `CommandResult`. Setpoint handlers convert incoming Celsius → system units before dispatch.
 
 ## Checklists

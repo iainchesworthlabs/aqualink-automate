@@ -23,7 +23,8 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 	public:
 		// Evaluates the watchdog deadline for every live Restartable instance and fires
-		// WatchdogTimeoutOccurred() on any that have expired. Call once per frame.
+		// WatchdogTimeoutOccurred() on any that have expired. The application calls this
+		// every second, so a timeout is reported up to a second late.
 		// Reads the wall clock exactly once and shares it across every instance, rather
 		// than each instance re-reading steady_clock::now() during its own deadline check.
 		static void PollAll();

@@ -9,6 +9,7 @@
 
 #include "exceptions/exception_hubnotfound.h"
 #include "interfaces/ihub.h"
+#include "utility/thread_checker.h"
 
 namespace AqualinkAutomate::Kernel
 {
@@ -38,6 +39,7 @@ namespace AqualinkAutomate::Kernel
 		template <RegistrableHub T>
 		HubLocator& Register(std::shared_ptr<T> hub)
 		{
+			m_ThreadChecker.Check();
 			m_Hubs.insert_or_assign(std::type_index{ typeid(T) }, std::static_pointer_cast<void>(std::move(hub)));
 			return *this;
 		}
@@ -56,6 +58,7 @@ namespace AqualinkAutomate::Kernel
 		template <RegistrableHub T>
 		std::shared_ptr<T> TryFind()
 		{
+			m_ThreadChecker.Check();
 			if (auto it = m_Hubs.find(std::type_index{ typeid(T) }); m_Hubs.end() != it)
 			{
 				return std::static_pointer_cast<T>(it->second);
@@ -67,12 +70,16 @@ namespace AqualinkAutomate::Kernel
 		template <RegistrableHub T>
 		HubLocator& Unregister()
 		{
+			m_ThreadChecker.Check();
 			m_Hubs.erase(std::type_index{ typeid(T) });
 			return *this;
 		}
 
 	public:
 		std::unordered_map<std::type_index, std::shared_ptr<void>> m_Hubs;
+
+	private:
+		Utility::ThreadChecker m_ThreadChecker;
 	};
 
 }

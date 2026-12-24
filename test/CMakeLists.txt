@@ -36,7 +36,9 @@ target_sources(
 	unit/auth/test_session.cpp
 	unit/auth/test_subject_resolver.cpp
 	unit/auth/test_auth_branches.cpp
+	unit/utility/test_callback_timer.cpp
 	unit/utility/test_offload_pool.cpp
+	unit/utility/test_thread_checker.cpp
 	unit/auxillaries/test_jandy_auxillary_id.cpp
 	unit/auxillaries/test_jandy_auxillary_span.cpp
 	unit/auxillaries/test_jandy_auxillary_presence_override.cpp
@@ -190,6 +192,7 @@ target_sources(
 	unit/protocol/test_mock_replay_validation.cpp
 	unit/protocol/test_replay_pacing.cpp
 	unit/protocol/test_protocol_task_faults.cpp
+	unit/protocol/test_protocol_task_receive.cpp
 	unit/protocol/test_record_replay_roundtrip.cpp
 	unit/protocol/test_record_runtime_toggle.cpp
 	unit/protocol/test_pentair_message_generator.cpp
@@ -322,6 +325,7 @@ target_sources(
 	unit/http/test_http_setpoints_branches.cpp
 	unit/http/test_http_spaside_remotes.cpp
 	unit/http/test_http_server_branches.cpp
+	unit/http/test_http_server_websocket.cpp
 	unit/http/test_routing_branches.cpp
 	unit/profiling/test_profiling_noop.cpp
 	unit/profiling/test_profiling_factories.cpp

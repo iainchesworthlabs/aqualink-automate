@@ -25,6 +25,7 @@ namespace AqualinkAutomate::HTTP
 					for (auto& [id, conn] : m_Connections)
 					{
 						conn.dirty = true;
+						MessageQueued(id);
 					}
 				});
 		}

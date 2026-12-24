@@ -11,6 +11,7 @@
 
 #include <boost/asio/consign.hpp>
 #include <boost/asio/detached.hpp>
+#include <boost/asio/post.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/asio/ssl/host_name_verification.hpp>
 #include <boost/asio/steady_timer.hpp>
@@ -612,18 +613,15 @@ namespace AqualinkAutomate::Mqtt
 		OnDisconnected("Client stopped");
 	}
 
-	void MqttClient::Poll()
+	void MqttClient::SendQueued()
 	{
 		if (!m_Running)
 		{
 			return;
 		}
 
-		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttClient::Poll", std::source_location::current());
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttClient::SendQueued", std::source_location::current());
 
-		// Drain any queued publishes once connected. async_mqtt's completion
-		// handlers (handshake/recv/keepalive/reconnect) advance via the host
-		// io_context.poll(); nothing else is pumped here.
 		m_Impl->FlushIfConnected();
 	}
 
@@ -654,11 +652,33 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttClient::Publish(const std::string& topic, const std::string& payload, bool retain)
 	{
+		m_ThreadChecker.Check();
 		m_Impl->Enqueue(topic, payload, retain);
+		ScheduleSend();
+	}
+
+	void MqttClient::ScheduleSend()
+	{
+		// While disconnected the messages stay queued; connecting sends them.
+		if (m_SendScheduled || !IsConnected())
+		{
+			return;
+		}
+
+		m_SendScheduled = true;
+		boost::asio::post(m_IoContext, [weak_self = weak_from_this()]
+			{
+				if (auto self = weak_self.lock())
+				{
+					self->m_SendScheduled = false;
+					self->SendQueued();
+				}
+			});
 	}
 
 	void MqttClient::Subscribe(const std::string& topic_filter, uint8_t qos)
 	{
+		m_ThreadChecker.Check();
 		if (m_State != State::Connected)
 		{
 			LogWarning(Channel::Mqtt, [&topic_filter] { return std::format("Cannot subscribe to '{}': not connected", topic_filter); });

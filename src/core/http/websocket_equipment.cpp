@@ -126,6 +126,8 @@ namespace AqualinkAutomate::HTTP
 
 	void WebSocket_Equipment::Broadcast(const std::shared_ptr<const std::string>& payload)
 	{
+		m_ThreadChecker.Check();
+
 		for (auto& [id, queue] : m_Connections)
 		{
 			if (queue.size() >= MAX_MESSAGE_QUEUE_SIZE)
@@ -143,6 +145,7 @@ namespace AqualinkAutomate::HTTP
 
 			// shared_ptr copy: a single serialised payload is shared across all queues.
 			queue.push_back(payload);
+			MessageQueued(id);
 		}
 	}
 

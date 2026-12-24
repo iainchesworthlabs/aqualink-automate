@@ -89,6 +89,8 @@ namespace AqualinkAutomate::Kernel
 		template<typename Predicate>
 		Interfaces::IDevice* FindDevice(Predicate&& predicate) const
 		{
+			m_ThreadChecker.Check();
+
 			for (const auto& [identifier_type, device] : m_ActiveDevices)
 			{
 				if (predicate(*device))
@@ -109,6 +111,8 @@ namespace AqualinkAutomate::Kernel
 		template<typename Func>
 		void ForEachDevice(Func&& func) const
 		{
+			m_ThreadChecker.Check();
+
 			for (const auto& [identifier_type, device] : m_ActiveDevices)
 			{
 				func(*device);

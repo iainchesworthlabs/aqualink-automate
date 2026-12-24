@@ -126,7 +126,7 @@ namespace
 }
 
 //=============================================================================
-// Poll(): on-change debounce + EquipmentHub-driven on-change publishes
+// PublishWhatIsDue(): on-change debounce + EquipmentHub-driven on-change publishes
 //=============================================================================
 
 BOOST_AUTO_TEST_SUITE(TestSuite_MqttHubBranches_OnChange)
@@ -148,23 +148,21 @@ BOOST_AUTO_TEST_CASE(Test_Poll_OnChangePending_BeforeDebounceDeadline_DoesNotPub
 	data_hub->AirTemp(Celsius(24.0));   // arms the debounced on-change publish
 
 	// Still inside the debounce window: pending but not yet due -> nothing published.
-	hub.Poll();
+	hub.PublishWhatIsDue();
 	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
 	BOOST_CHECK(!FindPayloadContaining(queue, "/system/status").has_value());
 	BOOST_CHECK(!FindPayloadContaining(queue, "/pool/temperatures").has_value());
 
 	// Past the window: the same pending change is flushed exactly once.
 	fake_now += std::chrono::milliseconds(300);
-	hub.Poll();
+	hub.PublishWhatIsDue();
 	BOOST_CHECK_EQUAL(CountTopicEnding(queue, "/system/status"), 1u);
 	BOOST_CHECK_EQUAL(CountTopicEnding(queue, "/pool/temperatures"), 1u);
 
-	// And once flushed, a further Poll() with nothing new publishes nothing more.
-	// MqttHub::Poll() drains the client's pending-publish queue at its start, so the
-	// entries counted above are gone by the time the on-change block runs again; the
-	// queue is therefore empty unless that block enqueued something new (it must not).
+	// And once flushed, nothing more is published without a new change.
+	hub.GetMqttClient()->SendQueued();
 	fake_now += std::chrono::milliseconds(300);
-	hub.Poll();
+	hub.PublishWhatIsDue();
 	BOOST_CHECK_EQUAL(CountTopicEnding(queue, "/system/status"), 0u);
 
 	hub.Stop();
@@ -210,6 +208,32 @@ BOOST_AUTO_TEST_CASE(Test_SystemStatus_StartedAt_IsConstantUntilTheClockIsCorrec
 	// The clock jumps forward by a day (time synchronisation): the start time follows.
 	system_now += std::chrono::hours(24);
 	BOOST_CHECK_EQUAL(started_at(), first + 2 + 86400);
+}
+
+// The hub publishes from its own timer: nothing calls PublishWhatIsDue() here.
+BOOST_AUTO_TEST_CASE(Test_OnChangePublish_RunsFromTheTimer)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeQuietPeriodicSettings();
+	settings.publish_on_change = true;
+	Mqtt::MqttHub hub(ioc, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	hub.ConnectDataHub(data_hub);
+	StartConnected(hub);
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
+	data_hub->AirTemp(Celsius(24.0));
+	BOOST_CHECK_EQUAL(CountTopicEnding(queue, "/system/status"), 0u);
+
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(3);
+	while ((0u == CountTopicEnding(queue, "/system/status")) && (std::chrono::steady_clock::now() < deadline))
+	{
+		// There is no broker, so the client's own connection attempt fails meanwhile.
+		Test::MqttClientPacketTest::ForceConnectedState(*hub.GetMqttClient());
+		ioc.run_one_for(std::chrono::milliseconds(50));
+	}
+	BOOST_CHECK_EQUAL(CountTopicEnding(queue, "/system/status"), 1u);
 
 	hub.Stop();
 }
@@ -235,7 +259,7 @@ BOOST_AUTO_TEST_CASE(Test_EquipmentStatusChange_ArmsOnChangePublish_FlushedByPol
 	equip_hub->EquipmentStatusChangeSignal(std::make_shared<TestSystemEvent>());
 
 	fake_now += std::chrono::milliseconds(300);
-	hub.Poll();
+	hub.PublishWhatIsDue();
 
 	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
 	BOOST_CHECK_MESSAGE(FindPayloadContaining(queue, "/system/status").has_value(),
@@ -263,7 +287,7 @@ BOOST_AUTO_TEST_CASE(Test_EquipmentStatusChange_BeforeStart_IsIgnored)
 
 	StartConnected(hub);
 	fake_now += std::chrono::seconds(1);
-	hub.Poll();
+	hub.PublishWhatIsDue();
 
 	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
 	BOOST_CHECK(!FindPayloadContaining(queue, "/system/status").has_value());
@@ -292,7 +316,7 @@ BOOST_AUTO_TEST_CASE(Test_EquipmentStatusChange_OnChangeDisabled_IsIgnored)
 	equip_hub->EquipmentStatusChangeSignal(nullptr);
 
 	fake_now += std::chrono::seconds(1);
-	hub.Poll();
+	hub.PublishWhatIsDue();
 
 	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
 	BOOST_CHECK(!FindPayloadContaining(queue, "/system/status").has_value());
@@ -479,7 +503,7 @@ BOOST_AUTO_TEST_CASE(Test_HandleMessage_DuringReconcileWindow_FiltersEmptyAndFor
 	hub.GetMqttClient()->OnMessageReceived("test/ha/aux_ghost", "On");               // HA namespace -> collected
 
 	Test::MqttHubReconcileTest::ExpireRetainedReconcileDeadline(hub);
-	hub.Poll();
+	hub.PublishWhatIsDue();
 
 	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
 	BOOST_CHECK(!AnyEmptyRetainedEnding(queue, "/device/ghost_empty"));

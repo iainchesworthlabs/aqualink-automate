@@ -2,6 +2,7 @@
 #include <array>
 #include <chrono>
 #include <format>
+#include <span>
 
 #include <boost/asio/buffer.hpp>
 #include <boost/asio/error.hpp>
@@ -154,28 +155,8 @@ namespace AqualinkAutomate::Protocol
 
 			m_ReadFailureLogged = false;
 
-			// Bound the copy to the space that actually fits.  The circular buffer
-			// would otherwise EVICT bytes from its FRONT — i.e. the in-flight packet
-			// currently being assembled — to make room for the newest bytes,
-			// silently corrupting a partially-buffered frame.  Instead, drop the
-			// EXCESS NEW bytes (the tail of this read) and count only what is truly
-			// discarded.  These dropped bytes are recoverable: a well-formed frame
-			// that does not fit now is re-sent by the bus / re-read next poll once
-			// the parser has drained the buffer.
-			const auto space_available = m_SerialBuffer.capacity() - m_SerialBuffer.size();
-			const auto bytes_to_insert = std::min(bytes_read, space_available);
-
-			if (bytes_read > space_available)
-			{
-				const auto bytes_discarded = bytes_read - space_available;
-				if (m_StatisticsHub) { m_StatisticsHub->MessageErrors.BufferOverflows += bytes_discarded; }
-				LogWarning(Channel::Protocol, [bytes_discarded] { return std::format("Serial circular buffer full - {} new bytes dropped (in-flight packet preserved)", bytes_discarded); });
-			}
-
-			total_bytes_read += bytes_to_insert;
-
-			m_SerialBuffer.insert(m_SerialBuffer.end(),
-				m_ReadBuffer.begin(), m_ReadBuffer.begin() + static_cast<std::ptrdiff_t>(bytes_to_insert));
+			total_bytes_read += bytes_read;
+			AppendReceivedBytes(std::span{ m_ReadBuffer }.first(bytes_read));
 
 			// Capture-replay pacing: deliver only one chunk per Poll() so the
 			// application's frame loop (which steps at a fixed processing period)
@@ -202,48 +183,69 @@ namespace AqualinkAutomate::Protocol
 		}
 	}
 
-	bool ProtocolTask::Poll()
+	void ProtocolTask::AppendReceivedBytes(std::span<const uint8_t> bytes)
 	{
-		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::Poll", std::source_location::current());
+		// Bound the copy to the space that actually fits.  The circular buffer
+		// would otherwise EVICT bytes from its FRONT — i.e. the in-flight packet
+		// currently being assembled — to make room for the newest bytes,
+		// silently corrupting a partially-buffered frame.  Instead, drop the
+		// EXCESS NEW bytes (the tail of this read) and count only what is truly
+		// discarded.  These dropped bytes are recoverable: a well-formed frame
+		// that does not fit now is re-sent by the bus / re-read next poll once
+		// the parser has drained the buffer.
+		const auto space_available = m_SerialBuffer.capacity() - m_SerialBuffer.size();
+		const auto accepted = bytes.first(std::min(bytes.size(), space_available));
 
-		// Tight loop: read → process → write, so responses are sent in
-		// the same frame as the message that triggered them.  Pacing (if any) is
-		// owned by the caller's frame loop — never inside read_some, which would
-		// break the async read / frame-sync and decode zero frames.
-
-		// Nothing can be read or sent until the port has been reopened.
-		if (!m_SerialPort->is_open())
+		if (bytes.size() > space_available)
 		{
-			DiscardBuffersIfClosed();
-			return false;
+			const auto bytes_discarded = bytes.size() - space_available;
+			if (m_StatisticsHub) { m_StatisticsHub->MessageErrors.BufferOverflows += bytes_discarded; }
+			LogWarning(Channel::Protocol, [bytes_discarded] { return std::format("Serial circular buffer full - {} new bytes dropped (in-flight packet preserved)", bytes_discarded); });
 		}
 
-		// 1. Drain any writes queued from the previous frame first.
-		std::size_t bytes_written = DrainWrites();
+		m_SerialBuffer.insert(m_SerialBuffer.end(), accepted.begin(), accepted.end());
+	}
 
-		// 2. Read → Process → Write loop.
-		DrainReads();
-
-		std::size_t messages_parsed = 0;
-		if (!m_SerialBuffer.empty())
+	std::size_t ProtocolTask::ProcessReceivedBytes()
+	{
+		if (m_SerialBuffer.empty())
 		{
-			// Linearize so that packet subranges are contiguous in memory,
-			// enabling zero-copy deserialization via span.
-			if (!m_SerialBuffer.is_linearized())
-			{
-				m_SerialBuffer.linearize();
-			}
-
-			messages_parsed = ProcessMessages(m_SerialBuffer);
-
-			// Immediately drain any responses that were queued by message handlers.
-			bytes_written += DrainWrites();
+			return 0;
 		}
 
-		// The port may have closed during this poll, and can be reopened before the next.
+		// Linearize so that packet subranges are contiguous in memory,
+		// enabling zero-copy deserialization via span.
+		if (!m_SerialBuffer.is_linearized())
+		{
+			m_SerialBuffer.linearize();
+		}
+
+		struct DispatchGuard
+		{
+			bool& flag;
+			explicit DispatchGuard(bool& f) : flag(f) { flag = true; }
+			~DispatchGuard() { flag = false; }
+		} guard{ m_IsDispatching };
+
+		return ProcessMessages(m_SerialBuffer);
+	}
+
+	bool ProtocolTask::Receive(std::span<const uint8_t> bytes)
+	{
+		m_ThreadChecker.Check();
+
+		AppendReceivedBytes(bytes);
+		const auto messages_parsed = ProcessReceivedBytes();
+		const auto bytes_written = DrainWrites();
+
 		DiscardBuffersIfClosed();
+		SampleMetrics(messages_parsed);
 
-		// 3. Sample per-frame metrics for profiler and statistics.
+		return (messages_parsed > 0) || (bytes_written > 0);
+	}
+
+	void ProtocolTask::SampleMetrics(std::size_t messages_parsed) const
+	{
 		auto profiler = Factory::ProfilerFactory::Instance().Get();
 		profiler->PlotValue("Write Queue Depth", static_cast<int64_t>(m_WriteQueue.size()));
 		profiler->PlotValue("Messages Parsed", static_cast<int64_t>(messages_parsed));
@@ -260,13 +262,59 @@ namespace AqualinkAutomate::Protocol
 			profiler->PlotValue("Overlapping Packets", static_cast<int64_t>(m_StatisticsHub->MessageErrors.OverlappingPackets));
 			profiler->PlotValue("Buffer Overflows", static_cast<int64_t>(m_StatisticsHub->MessageErrors.BufferOverflows));
 		}
+	}
+
+	bool ProtocolTask::Poll()
+	{
+		m_ThreadChecker.Check();
+
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::Poll", std::source_location::current());
+
+		// Tight loop: read → process → write, so responses are sent in
+		// the same frame as the message that triggered them.  Pacing (if any) is
+		// owned by the caller's frame loop — never inside read_some, which would
+		// break the async read / frame-sync and decode zero frames.
+
+		// Nothing can be read or sent until the port has been reopened.
+		if (!m_SerialPort->is_open())
+		{
+			DiscardBuffersIfClosed();
+			return false;
+		}
+
+		// 1. Send what the port did not accept earlier.
+		std::size_t bytes_written = DrainWrites();
+
+		// 2. Read → Process → Write loop.
+		DrainReads();
+
+		std::size_t messages_parsed = 0;
+		if (!m_SerialBuffer.empty())
+		{
+			messages_parsed = ProcessReceivedBytes();
+
+			// Immediately drain any responses that were queued by message handlers.
+			bytes_written += DrainWrites();
+		}
+
+		// The port may have closed during this poll, and can be reopened before the next.
+		DiscardBuffersIfClosed();
+
+		SampleMetrics(messages_parsed);
 
 		return (messages_parsed > 0) || (bytes_written > 0);
 	}
 
 	void ProtocolTask::EnqueueWrite(std::vector<uint8_t> buffer)
 	{
+		m_ThreadChecker.Check();
 		m_WriteQueue.push_back(std::move(buffer));
+
+		if (!m_IsDispatching)
+		{
+			DrainWrites();
+			DiscardBuffersIfClosed();
+		}
 	}
 
 	void ProtocolTask::HandleParsedMessage(const ProtocolMessagePtr& message,
