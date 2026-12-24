@@ -2,13 +2,13 @@
 template: landing.html
 title: Aqualink Automate
 title_tag: "Aqualink Automate: control your pool from your own network"
-description: "Aqualink Automate connects a Jandy AquaLink RS or Pentair pool controller to your own network. It has a web UI, Home Assistant, MQTT and Matter. No cloud account is necessary."
+description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to your own network. It has a web UI, Home Assistant, MQTT and Matter. No cloud account is necessary."
 ---
 <section class="icl-hero icl-hero--app"><div class="icl-wrap"><div class="icl-hero__grid">
 <div>
 <p class="icl-eyebrow">Linux, Raspberry Pi, Windows and macOS</p>
 <h1>Control your pool from your own network</h1>
-<p class="icl-lead">Aqualink Automate connects to a Jandy AquaLink RS or Pentair pool controller. It shows the condition of the pool and controls the equipment. No cloud account is necessary.</p>
+<p class="icl-lead">Aqualink Automate connects to a Jandy AquaLink RS pool controller. It shows the condition of the pool and controls the equipment. No cloud account is necessary.</p>
 <div class="icl-actions">
 <a class="icl-button" href="#install">Install</a>
 <a class="icl-button icl-button--ghost" href="https://github.com/iainchesworthlabs/aqualink-automate">Source on GitHub</a>
@@ -42,7 +42,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS or Pentair pool con
 <h2>Pool equipment</h2>
 <ul class="aa-cards">
 <li><h3>Jandy AquaLink RS</h3><p>AquaLink RS control panels, OneTouch remotes, and AquaPure salt water chlorinators.</p></li>
-<li><h3>Pentair</h3><p>IntelliCenter and EasyTouch controllers, IntelliFlo pumps, and IntelliChlor salt water chlorinators.</p></li>
+<li><h3>Pentair</h3><p>Pentair support is in development. The first step is to read data from IntelliFlo pumps. The software cannot control Pentair equipment.</p></li>
 <li><h3>Connection</h3><p>Use a USB to RS-485 adapter, or a serial port on the network. The software identifies the type of controller automatically. <a href="hardware-rs485-connectivity/">Read about the wiring</a>.</p></li>
 </ul>
 <p>Jandy, Zodiac, Fluidra and Pentair do not make or endorse Aqualink Automate.</p>
