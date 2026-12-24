@@ -203,12 +203,13 @@ Publishing pool state to an MQTT broker, optionally with Home Assistant auto-dis
 | `--home-assistant` | | flag | off | Enable Home Assistant MQTT discovery. Requires `--mqtt`. |
 | `--ha-discovery-prefix` | | string | `homeassistant` | Home Assistant discovery topic prefix. |
 | `--ha-device-id` | | string | none (derived from prefix) | Device identifier for HA discovery: letters, digits, `_` and `-`. Requires `--home-assistant`. |
+| `--ha-child-devices` | | flag | off | Group the pool, spa and chlorinator entities into child devices. Needs Home Assistant 2026.11 or later. Requires `--home-assistant`. |
 
 **Security:** Without `--mqtt-tls`, MQTT credentials (`--mqtt-username` / `--mqtt-password`) travel in cleartext. `--mqtt-tls-skip-verify` disables certificate validation and is not for production — it defeats the point of TLS.
 
 When you enable `--mqtt-tls` and do not also set `--mqtt-port` explicitly, the port switches from 1883 to 8883 automatically.
 
-Dependencies: `--mqtt-client-cert` and `--mqtt-client-key` are mutually required; `--home-assistant` requires `--mqtt`; `--ha-device-id` requires `--home-assistant`.
+Dependencies: `--mqtt-client-cert` and `--mqtt-client-key` are mutually required; `--home-assistant` requires `--mqtt`; `--ha-device-id` and `--ha-child-devices` require `--home-assistant`.
 
 ## Alerting options
 
@@ -472,6 +473,7 @@ Two validation rules run after parsing:
 | MQTT | dependency | `--mqtt-client-cert` requires `--mqtt-client-key` (and vice versa) |
 | MQTT | dependency | `--home-assistant` requires `--mqtt` |
 | MQTT | dependency | `--ha-device-id` requires `--home-assistant` |
+| MQTT | dependency | `--ha-child-devices` requires `--home-assistant` |
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-type` |
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-id` |
 | Jandy | dependency | `--jandy-device-id` requires `--jandy-device-type` |

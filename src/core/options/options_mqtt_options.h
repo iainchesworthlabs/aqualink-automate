@@ -170,6 +170,9 @@ namespace AqualinkAutomate::Options::Mqtt
 		/// Device identifier for HA discovery (derived from topic_prefix if empty)
 		std::string ha_device_id;
 
+		/// Group the pool, spa and chlorinator entities into child devices (Home Assistant 2026.11 or later)
+		bool ha_child_devices{ false };
+
 	}
 	MqttSettings;
 
@@ -208,6 +211,7 @@ namespace AqualinkAutomate::Options::Mqtt
 		AppOptionPtr OPTION_HOME_ASSISTANT{ make_appoption("home-assistant", "Enable Home Assistant MQTT Discovery", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_HA_DISCOVERY_PREFIX{ make_appoption("ha-discovery-prefix", "Home Assistant discovery topic prefix", boost::program_options::value<std::string>()->default_value("homeassistant")) };
 		AppOptionPtr OPTION_HA_DEVICE_ID{ make_appoption("ha-device-id", "Home Assistant device identifier (default: aqualink_{topic_prefix})", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_HA_CHILD_DEVICES{ make_appoption("ha-child-devices", "Group the pool, spa and chlorinator entities into child devices (needs Home Assistant 2026.11 or later)", boost::program_options::bool_switch()->default_value(false)) };
 
 		const std::vector<AppOptionPtr> MqttOptionsCollection
 		{
@@ -229,7 +233,8 @@ namespace AqualinkAutomate::Options::Mqtt
 			OPTION_PUBLISH_ON_CHANGE,
 			OPTION_HOME_ASSISTANT,
 			OPTION_HA_DISCOVERY_PREFIX,
-			OPTION_HA_DEVICE_ID
+			OPTION_HA_DEVICE_ID,
+			OPTION_HA_CHILD_DEVICES
 		};
 
 	public:

@@ -69,6 +69,12 @@ configuration:
       reinstall, a move to another host, or a change between the stable and edge
       channels, enter the ID of the earlier installation to keep its entities and
       history. The add-on log shows the current ID at each start.
+  ha_child_devices:
+    name: Separate pool, spa and chlorinator devices
+    description: >-
+      Show the pool, the spa and each chlorinator as their own devices below the main
+      device. Needs Home Assistant 2026.11 or later. On an earlier version, leave this
+      off, because Home Assistant would reject all the entities.
   enable_auth:
     name: Require web UI login
     description: >-

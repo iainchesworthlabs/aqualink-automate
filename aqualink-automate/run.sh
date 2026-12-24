@@ -157,6 +157,9 @@ if [ "${mqtt_mode}" != "disabled" ] && bashio::config.true 'home_assistant_disco
     fi
     bashio::log.info "Home Assistant device ID: ${ha_device_id}"
     args+=("--home-assistant" "--ha-device-id" "${ha_device_id}")
+    if bashio::config.true 'ha_child_devices'; then
+        args+=("--ha-child-devices")
+    fi
 fi
 
 # ── Home Assistant companion package (opt-in) ────────────────────────────────
