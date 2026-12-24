@@ -1427,6 +1427,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				mqtt_integration = std::make_shared<AqualinkAutomate::Mqtt::MqttIntegration>(io_context, mqtt_settings);
 				mqtt_integration->ConnectHubs(hub_locator);
 				mqtt_integration->ConnectEnergyHub(energy_hub);
+				mqtt_integration->ConnectCommandTracker(command_tracker);
 				mqtt_integration->Start();
 
 				// Expose to the HTTP layer so /api/diagnostics/mqtt can read live status.

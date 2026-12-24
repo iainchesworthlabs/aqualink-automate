@@ -14,6 +14,7 @@
 #include <boost/signals2.hpp>
 
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/hub_locator.h"
@@ -101,6 +102,10 @@ namespace AqualinkAutomate::Mqtt
 		/// Home Assistant discovery is on, the energy sensors.
 		void ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub);
 
+		/// Publish what became of each accepted command on response/outcome, and add its
+		/// command_id to the command responses. Call it before Start().
+		void ConnectCommandTracker(const std::shared_ptr<Kernel::CommandTracker>& command_tracker);
+
 		//---------------------------------------------------------------------
 		// ACCESS
 		//---------------------------------------------------------------------
@@ -163,6 +168,8 @@ namespace AqualinkAutomate::Mqtt
 		std::weak_ptr<Kernel::StatisticsHub> m_StatisticsHub;
 		std::weak_ptr<Kernel::PreferencesHub> m_PreferencesHub;
 		std::weak_ptr<Interfaces::ICommandDispatcher> m_CommandDispatcher;
+		std::weak_ptr<Kernel::CommandTracker> m_CommandTracker;
+		boost::signals2::scoped_connection m_CommandFinishedConnection;
 
 		// Republishes the HA discovery configs when Temperature_DisplayUnits
 		// changes (the setpoint number entities' unit/range follow it).

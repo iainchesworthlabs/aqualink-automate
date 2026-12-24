@@ -1,0 +1,1 @@
+**MQTT reports the result of each command.** The heater, chlorinator, circulation and per-device commands now publish a response, as `setpoint` and `device` already did. A response has a `command_id`, and the new topic `response/outcome` says whether the panel applied the command. A command refused because the controller is busy now has the status `busy`, not `error`.

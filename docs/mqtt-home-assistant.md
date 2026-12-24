@@ -186,7 +186,7 @@ Inbound payloads are parsed as JSON. If a payload is not valid JSON, the raw str
 
 ### Responses
 
-The `refresh`, `device`, and `setpoint` commands publish a response to `aqualink/response/{command}` as JSON (the `status` command republishes all status topics but publishes no response):
+Each command except `status` publishes a response as JSON (`status` only republishes the status topics). The topic is `aqualink/response/` plus the first part of the command: `refresh`, `device`, `setpoint`, `heater`, `chlorinator` or `circulation`. For example, `command/device/{slug}` answers on `aqualink/response/device`.
 
 ```json
 {
@@ -194,11 +194,38 @@ The `refresh`, `device`, and `setpoint` commands publish a response to `aqualink
   "status": "success",
   "timestamp": 1718409600,
   "target": "pool",
-  "temperature": 28.5
+  "temperature": 28.5,
+  "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
 }
 ```
 
-The `status` field reflects the dispatch outcome (for example `success`, `device_not_found`, `no_serial_adapter`, `unknown_equipment_type`, `invalid_value`).
+| `status` | Meaning |
+| --- | --- |
+| `success` | A controller accepted the command. This does not mean that the panel acted on it; see below. |
+| `busy` | A controller is still applying an earlier command. Send the command again after a short wait. |
+| `device_not_found`, `no_serial_adapter` | No device or controller can act on the command. |
+| `unknown_equipment_type`, `invalid_value`, `invalid_target` | The command or its payload is not valid. |
+| `error` | Any other failure. |
+
+`refresh` answers `completed`. A `device` or `setpoint` command with a missing field, or a `setpoint` temperature that is not above zero, is written to the log and gets no response.
+
+### Outcome of an accepted command
+
+The app follows each accepted command and publishes one message on `aqualink/response/outcome` when the result is known. Match it to the response by `command_id`. The topic carries the outcome of every command, including those from the web UI, the HTTP API and schedules. The messages are not retained.
+
+```json
+{
+  "command_id": "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11",
+  "description": "set the pool setpoint to 83",
+  "state": "Applied",
+  "detail": "",
+  "queued_at": 1718409600,
+  "sent_at": 1718409602,
+  "finished_at": 1718409605
+}
+```
+
+`state` is `Applied`, `Unconfirmed` or `Failed`. [What happened to an accepted command](usage-and-api.md#what-happened-to-an-accepted-command) explains the states.
 
 ## Home Assistant discovery
 
