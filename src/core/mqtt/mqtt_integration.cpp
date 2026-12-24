@@ -498,16 +498,6 @@ namespace AqualinkAutomate::Mqtt
 		}
 	}
 
-	void MqttIntegration::Poll()
-	{
-		if (m_Hub)
-		{
-			m_Hub->Poll();
-		}
-
-		PublishDiscoveryIfSeedExpired();
-	}
-
 	void MqttIntegration::PublishDiscoveryIfSeedExpired()
 	{
 		// No retained discovery config arrived within the grace window (fresh broker / first run):

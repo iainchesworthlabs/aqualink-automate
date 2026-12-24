@@ -110,6 +110,7 @@ namespace AqualinkAutomate::HTTP
 
 			// shared_ptr copy: a single serialised payload is shared across all queues.
 			queue.push_back(payload);
+			MessageQueued(id);
 		}
 	}
 

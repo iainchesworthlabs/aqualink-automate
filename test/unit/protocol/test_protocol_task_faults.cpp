@@ -49,13 +49,10 @@ BOOST_AUTO_TEST_CASE(FailedWrite_DropsTheMessageAndContinues)
 	harness.ProtocolTask().EnqueueWrite(FIRST);
 	harness.ProtocolTask().EnqueueWrite(SECOND);
 
-	BOOST_CHECK(PollIdle());
+	BOOST_CHECK(!PollIdle());
 	BOOST_CHECK_EQUAL(harness.StatisticsHub()->Serial.TransmissionFailures, 1u);
 	BOOST_CHECK_EQUAL(harness.StatisticsHub()->Serial.SerialWriteQueueDepth, 0u);
 	BOOST_CHECK_EQUAL(serial.GetTotalBytesWritten(), SECOND.size());
-
-	// Nothing is left to do, so the main loop may sleep.
-	BOOST_CHECK(!PollIdle());
 }
 
 BOOST_AUTO_TEST_CASE(FullSendBuffer_IsRetriedOnTheNextPoll)
@@ -65,13 +62,12 @@ BOOST_AUTO_TEST_CASE(FullSendBuffer_IsRetriedOnTheNextPoll)
 	serial.QueueWriteResponse(0);
 
 	harness.ProtocolTask().EnqueueWrite(FIRST);
-	BOOST_CHECK(PollIdle());
 	BOOST_CHECK_EQUAL(serial.GetWriteCallCount(), 2u);
-	BOOST_CHECK_EQUAL(harness.StatisticsHub()->Serial.SerialWriteQueueDepth, 1u);
 
 	// Still blocked: the message is kept, but that is not work.
 	serial.QueueWriteResponse(0);
 	BOOST_CHECK(!PollIdle());
+	BOOST_CHECK_EQUAL(serial.GetWriteCallCount(), 3u);
 	BOOST_CHECK_EQUAL(harness.StatisticsHub()->Serial.SerialWriteQueueDepth, 1u);
 
 	serial.QueueWriteResponse(3);
@@ -83,6 +79,7 @@ BOOST_AUTO_TEST_CASE(FullSendBuffer_IsRetriedOnTheNextPoll)
 BOOST_AUTO_TEST_CASE(ClosedPort_DiscardsUnsentReplies)
 {
 	auto& serial = harness.SerialImpl();
+	serial.QueueWriteResponse(0);
 	serial.QueueWriteResponse(0);
 	harness.ProtocolTask().EnqueueWrite(FIRST);
 	BOOST_CHECK(!PollIdle());

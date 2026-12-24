@@ -220,6 +220,13 @@ namespace AqualinkAutomate::Protocol
 			m_SerialBuffer.linearize();
 		}
 
+		struct DispatchGuard
+		{
+			bool& flag;
+			explicit DispatchGuard(bool& f) : flag(f) { flag = true; }
+			~DispatchGuard() { flag = false; }
+		} guard{ m_IsDispatching };
+
 		return ProcessMessages(m_SerialBuffer);
 	}
 
@@ -275,7 +282,7 @@ namespace AqualinkAutomate::Protocol
 			return false;
 		}
 
-		// 1. Drain any writes queued from the previous frame first.
+		// 1. Send what the port did not accept earlier.
 		std::size_t bytes_written = DrainWrites();
 
 		// 2. Read → Process → Write loop.
@@ -302,6 +309,12 @@ namespace AqualinkAutomate::Protocol
 	{
 		m_ThreadChecker.Check();
 		m_WriteQueue.push_back(std::move(buffer));
+
+		if (!m_IsDispatching)
+		{
+			DrainWrites();
+			DiscardBuffersIfClosed();
+		}
 	}
 
 	void ProtocolTask::HandleParsedMessage(const ProtocolMessagePtr& message,

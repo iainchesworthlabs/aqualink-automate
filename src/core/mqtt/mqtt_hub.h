@@ -70,9 +70,11 @@ namespace AqualinkAutomate::Mqtt
 		/// Stop the MQTT hub.
 		void Stop();
 
-		/// Send queued messages and do any publishing that is due.  The hub does its due
-		/// publishing from a timer; a test calls this instead of waiting for the timer.
-		void Poll();
+		/// Do the reconciliation and publishing whose deadlines have passed, then start the
+		/// timer for the next one. Does nothing while the client is disconnected; the timer
+		/// starts again on the next connection. The timer calls this; a test can call it
+		/// instead of waiting.
+		void PublishWhatIsDue();
 
 		/// Check if the hub is running and connected.
 		bool IsRunning() const;
@@ -155,11 +157,6 @@ namespace AqualinkAutomate::Mqtt
 		//---------------------------------------------------------------------
 		// DEADLINES
 		//---------------------------------------------------------------------
-
-		/// Do the reconciliation and publishing whose deadlines have passed, then start the
-		/// timer for the next one. Does nothing while the client is disconnected; the timer
-		/// starts again on the next connection.
-		void PublishWhatIsDue();
 
 		/// Start the timer for the earliest deadline.
 		void ScheduleNextDeadline();

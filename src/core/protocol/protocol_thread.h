@@ -53,6 +53,9 @@ namespace AqualinkAutomate::Protocol
 		/// the bytes it reads from the port.  Returns true if work was performed.
 		bool Receive(std::span<const uint8_t> bytes);
 
+		/// Send a message.  A reply queued by a message handler is sent once every message
+		/// already received has been handled; any other message is sent straight away.  Bytes
+		/// that the port does not accept are sent by the next Poll().
 		void EnqueueWrite(std::vector<uint8_t> buffer);
 
 		template<typename MESSAGE_PUBLISHER>
@@ -111,6 +114,9 @@ namespace AqualinkAutomate::Protocol
 		ReadOps_SerialBufferType m_SerialBuffer;
 		std::array<uint8_t, Constants::SERIAL_READ_CHUNK_SIZE> m_ReadBuffer{};
 		std::size_t m_WriteOffset{0};
+
+		// True while received messages are being passed to their handlers.
+		bool m_IsDispatching{ false };
 
 		// Set while reads are failing, so a persistent condition (such as the end of a
 		// replay file) is logged once rather than on every poll.

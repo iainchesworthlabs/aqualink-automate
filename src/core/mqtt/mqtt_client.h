@@ -23,11 +23,10 @@ namespace AqualinkAutomate::Mqtt
 	/// settings.protocol_version — over plain TCP or TLS.
 	///
 	/// Thread-safety contract: This class is NOT thread-safe. All public methods
-	/// (Publish(), Poll(), Start(), Stop(), Subscribe(), ...) must be called from
+	/// (Publish(), Start(), Stop(), Subscribe(), ...) must be called from
 	/// the same thread that runs the associated io_context. The client is driven
-	/// cooperatively: the async_mqtt completion handlers advance whenever
-	/// io_context.poll()/run() executes ready handlers (the host frame loop already
-	/// pumps the io_context). A slow or unreachable broker never blocks the loop —
+	/// cooperatively: publishing and the async_mqtt completion handlers run from the
+	/// io_context. A slow or unreachable broker never blocks the loop —
 	/// name resolution, connect, the TLS handshake and the CONNECT/CONNACK exchange
 	/// are all asynchronous.
 	///
@@ -73,7 +72,9 @@ namespace AqualinkAutomate::Mqtt
 
 		void Start();
 		void Stop() noexcept;
-		void Poll();
+
+		/// Send the queued messages now, if connected.  Publish() arranges this itself.
+		void SendQueued();
 
 		bool IsConnected() const noexcept;
 		bool IsRunning() const noexcept;
@@ -119,6 +120,10 @@ namespace AqualinkAutomate::Mqtt
 			bool retain{ false };
 		};
 
+		/// Send the queued messages from the io_context, so that messages published
+		/// together are sent together.
+		void ScheduleSend();
+
 		std::string GenerateClientId() const;
 		std::chrono::seconds CalculateReconnectDelay() const;
 
@@ -134,6 +139,7 @@ namespace AqualinkAutomate::Mqtt
 
 		State m_State{ State::Disconnected };
 		bool m_Running{ false };
+		bool m_SendScheduled{ false };
 		Utility::ThreadChecker m_ThreadChecker;
 
 		// Diagnostics counters (surfaced via /api/diagnostics/mqtt). Mutated by Impl.

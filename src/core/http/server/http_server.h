@@ -29,16 +29,15 @@ namespace AqualinkAutomate::HTTP
 	/// Async HTTP session state machine.
 	///
 	/// Uses Beast async operations (async_read, async_write, etc.) that post
-	/// completions to the io_context.  The main frame loop drives progress by
-	/// calling io_context.poll().
+	/// completions to the io_context.  Nothing needs to be polled.
 	class HttpSessionState : public std::enable_shared_from_this<HttpSessionState>
 	{
 	public:
 		explicit HttpSessionState(TcpSocket socket, std::string peer_ip = {});
 		explicit HttpSessionState(TcpSocket socket, boost::asio::ssl::context& ssl_ctx, std::string peer_ip = {});
 
-		void Start();
-		void Poll();   // Kick WebSocket outbound writes
+		// on_done is called once, when the session has finished.
+		void Start(std::function<void()> on_done);
 
 		// Close a WebSocket connection whose credential has expired or been revoked
 		// (tokver bump / account disable / entitlement loss), so that the client
@@ -71,6 +70,7 @@ namespace AqualinkAutomate::HTTP
 		void DoWsRead();
 		void OnWsRead(boost::system::error_code ec, std::size_t bytes_transferred);
 
+		void ScheduleWsWrite();
 		void TryWsWrite();
 		void OnWsWrite(boost::system::error_code ec, std::size_t bytes_transferred);
 
@@ -106,6 +106,8 @@ namespace AqualinkAutomate::HTTP
 		bool m_Done{ false };
 		bool m_WsActive{ false };
 		bool m_WsWriting{ false };
+		bool m_WsWriteScheduled{ false };
+		std::function<void()> m_OnDone;
 
 		bool m_HasSslContext{ false };
 		boost::asio::ssl::context* m_SslContext{ nullptr };
@@ -143,8 +145,7 @@ namespace AqualinkAutomate::HTTP
 	/// Async HTTP server.
 	///
 	/// Accepts connections via async_accept and creates HttpSessionState
-	/// instances.  The main frame loop must call io_context.poll() to drive
-	/// all async completions, and Poll() to kick WebSocket outbound writes.
+	/// instances.  All work runs from the io_context.
 	class HttpServer
 	{
 	public:
@@ -158,7 +159,6 @@ namespace AqualinkAutomate::HTTP
 		HttpServer& operator=(const HttpServer&) = delete;
 
 		bool Start();
-		void Poll();
 		void Stop() noexcept;
 
 		/// Close every WebSocket connection whose credential is no longer authorised.
@@ -168,6 +168,7 @@ namespace AqualinkAutomate::HTTP
 	private:
 		void DoAccept();
 		void OnAccept(boost::system::error_code ec, TcpSocket socket);
+		void RemoveFinishedSessions();
 
 		boost::asio::io_context& m_IoContext;
 		boost::asio::ip::tcp::endpoint m_Endpoint;
@@ -185,6 +186,10 @@ namespace AqualinkAutomate::HTTP
 		// Token state changes on the order of seconds, and each check verifies a token.
 		static constexpr std::chrono::seconds CREDENTIAL_CHECK_INTERVAL{ 5 };
 		Utility::CallbackTimer m_CredentialCheckTimer;
+
+		// A session reports that it has finished from inside its own handlers, so its
+		// removal waits until they have returned.
+		Utility::CallbackTimer m_RemoveSessionsTimer;
 
 		// Security: Maximum concurrent connections to prevent resource exhaustion
 		static constexpr std::size_t MAX_CONCURRENT_CONNECTIONS = 1000;

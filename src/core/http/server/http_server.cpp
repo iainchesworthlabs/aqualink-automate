@@ -76,8 +76,10 @@ namespace AqualinkAutomate::HTTP
 		m_TcpStream->expires_after(SESSION_TIMEOUT);
 	}
 
-	void HttpSessionState::Start()
+	void HttpSessionState::Start(std::function<void()> on_done)
 	{
+		m_OnDone = std::move(on_done);
+
 		if (m_HasSslContext && m_SslContext)
 		{
 			DoSslHandshake();
@@ -85,16 +87,6 @@ namespace AqualinkAutomate::HTTP
 		else
 		{
 			DoRead();
-		}
-	}
-
-	void HttpSessionState::Poll()
-	{
-		if (m_Done) return;
-
-		if (m_WsActive && !m_WsWriting)
-		{
-			TryWsWrite();
 		}
 	}
 
@@ -450,7 +442,18 @@ namespace AqualinkAutomate::HTTP
 		m_WsConnectionId = m_WsHandler->OnOpen();
 		m_WsActive = true;
 
+		m_WsHandler->NotifyWhenQueued(m_WsConnectionId, [weak_self = weak_from_this()]
+			{
+				if (auto self = weak_self.lock())
+				{
+					self->ScheduleWsWrite();
+				}
+			});
+
 		DoWsRead();
+
+		// Send anything that the handler queued when the connection opened.
+		TryWsWrite();
 	}
 
 	//--- WebSocket Read ---------------------------------------------------
@@ -508,6 +511,22 @@ namespace AqualinkAutomate::HTTP
 	}
 
 	//--- WebSocket Write --------------------------------------------------
+
+	void HttpSessionState::ScheduleWsWrite()
+	{
+		// A write in progress sends whatever is queued when it completes.
+		if (m_Done || m_WsWriting || m_WsWriteScheduled) return;
+
+		// Post it, because the handler calls this while it is still queueing messages.
+		m_WsWriteScheduled = WithWsStream([self = shared_from_this()](auto& ws)
+			{
+				boost::asio::post(ws.get_executor(), [self]
+					{
+						self->m_WsWriteScheduled = false;
+						self->TryWsWrite();
+					});
+			});
+	}
 
 	void HttpSessionState::TryWsWrite()
 	{
@@ -600,7 +619,17 @@ namespace AqualinkAutomate::HTTP
 
 		m_Done = true;
 		m_WsActive = false;
-		m_WsHandler = nullptr;
+
+		if (m_WsHandler)
+		{
+			m_WsHandler->StopNotifying(m_WsConnectionId);
+			m_WsHandler = nullptr;
+		}
+
+		if (auto on_done = std::exchange(m_OnDone, {}))
+		{
+			on_done();
+		}
 	}
 
 	//=========================================================================
@@ -616,6 +645,7 @@ namespace AqualinkAutomate::HTTP
 		, m_SslContext(ssl_context)
 		, m_SecurityConfig(std::move(security_config))
 		, m_CredentialCheckTimer(io_context.get_executor(), [this] { CheckCredentials(); })
+		, m_RemoveSessionsTimer(io_context.get_executor(), [this] { RemoveFinishedSessions(); })
 	{
 	}
 
@@ -700,7 +730,7 @@ namespace AqualinkAutomate::HTTP
 
 		// Security: Enforce connection limit to prevent resource exhaustion
 		// Clean up completed sessions first
-		std::erase_if(m_Sessions, [](const auto& s) { return !s || s->IsDone(); });
+		RemoveFinishedSessions();
 
 		if (m_Sessions.size() >= MAX_CONCURRENT_CONNECTIONS)
 		{
@@ -758,43 +788,15 @@ namespace AqualinkAutomate::HTTP
 		}
 
 		m_Sessions.push_back(session);
-		session->Start();
+		session->Start([this] { m_RemoveSessionsTimer.StartOnce(std::chrono::steady_clock::duration::zero()); });
 
 		DoAccept();
 	}
 
-	void HttpServer::Poll()
+	void HttpServer::RemoveFinishedSessions()
 	{
-		if (!m_Running) return;
-
-		// Nothing to drive when idle: skip the per-frame zone, PlotValue and sweep.
-		if (m_Sessions.empty()) return;
-
-		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpServer::Poll", std::source_location::current());
+		std::erase_if(m_Sessions, [](const auto& s) { return s->IsDone(); });
 		Factory::ProfilerFactory::Instance().Get()->PlotValue("Active HTTP Sessions", static_cast<int64_t>(m_Sessions.size()));
-
-		// Kick WebSocket outbound writes. Track whether any session finished so the
-		// (potentially reallocating) erase_if only runs when there is something to
-		// remove, rather than scanning every session every frame.
-		bool any_done = false;
-		for (auto& session : m_Sessions)
-		{
-			if (session && !session->IsDone())
-			{
-				session->Poll();
-			}
-
-			if (!session || session->IsDone())
-			{
-				any_done = true;
-			}
-		}
-
-		// Remove completed sessions only when at least one is actually done.
-		if (any_done)
-		{
-			std::erase_if(m_Sessions, [](const auto& s) { return !s || s->IsDone(); });
-		}
 	}
 
 	void HttpServer::CheckCredentials()
@@ -803,8 +805,6 @@ namespace AqualinkAutomate::HTTP
 		{
 			session->CheckCredential();
 		}
-
-		std::erase_if(m_Sessions, [](const auto& s) { return s->IsDone(); });
 	}
 
 	void HttpServer::Stop() noexcept
@@ -824,6 +824,7 @@ namespace AqualinkAutomate::HTTP
 		}
 
 		m_Sessions.clear();
+		m_RemoveSessionsTimer.Stop();
 
 		LogInfo(Channel::Web, "HTTP server stopped");
 	}

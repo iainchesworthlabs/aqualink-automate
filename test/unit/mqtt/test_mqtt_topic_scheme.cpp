@@ -256,7 +256,7 @@ BOOST_AUTO_TEST_SUITE_END()
 BOOST_AUTO_TEST_SUITE(TestSuite_MqttHub_PublishOnChange)
 
 // A config change must NOT publish synchronously from the (hot-path) signal handler:
-// publishing is deferred to Poll() and debounced. Asserting the queue is unchanged
+// publishing is deferred and debounced. Asserting the queue is unchanged
 // immediately after a burst of changes pins the "no inline publish on the decode hot
 // path" design regardless of broker/socket state.
 BOOST_AUTO_TEST_CASE(Test_OnChange_EnabledDoesNotPublishInline)

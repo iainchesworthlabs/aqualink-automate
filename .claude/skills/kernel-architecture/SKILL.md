@@ -53,15 +53,13 @@ The signals are `mutable` so `const` hub refs can still emit/connect — keep th
 
 ```cpp
 while (!shutdown) {
-    io_context.poll();                      // NON-blocking: drains ready Asio handlers
-    bool had_work = protocol_task->Poll();  // RS-485 read/process/write
-    if (http_server)  http_server->Poll();
-    if (mqtt_integration) mqtt_integration->Poll();
+    bool had_work = protocol_task->Poll();  // read the serial port, handle messages, send replies
+    had_work |= io_context.poll() > 0;      // NON-blocking: run ready Asio handlers
     if (!had_work) std::this_thread::sleep_until(frame_start + 1ms);  // adaptive idle sleep
 }
 ```
 
-It uses `io_context.poll()` (returns immediately) — **not** `run()` — and each subsystem exposes a non-blocking `Poll()`. Because every hub mutation (protocol task) and read (HTTP/MQTT) happens on this one thread, **the hubs carry no locks** — documented over `EquipmentHub::ForEachDevice`. Signal slots execute inline before the emitting setter returns.
+It uses `io_context.poll()` (returns immediately) — **not** `run()`. The loop only reads the serial port. Deadlines run from timers (`Utility::CallbackTimer`), and serial, WebSocket and MQTT messages are sent when they are queued. Because every hub mutation (protocol task) and read (HTTP/MQTT) happens on this one thread, **the hubs carry no locks** — documented over `EquipmentHub::ForEachDevice`. Signal slots execute inline before the emitting setter returns.
 
 **Debug check:** `Utility::ThreadChecker` (`src/core/utility/thread_checker.h`) stops a debug build when the hubs, `HubLocator`, `DevicesGraph`, `ProtocolTask`, `WebSocket_Equipment` or `MqttClient` publishing are used on a thread other than the one that created them. `IHub` provides `m_ThreadChecker`; call `m_ThreadChecker.Check()` first in every member function of a new hub. Public data members of a hub cannot be checked.
 

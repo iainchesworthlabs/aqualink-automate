@@ -3,10 +3,12 @@
 #include <span>
 #include <vector>
 
+#include <boost/signals2/connection.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include "kernel/statistics_hub.h"
 
+#include "jandy/messages/aquarite/aquarite_message_percent.h"
 #include "jandy/messages/jandy_message_ids.h"
 
 #include "support/unit_test_mockreplayharness.h"
@@ -51,15 +53,34 @@ BOOST_AUTO_TEST_CASE(MessageSplitAcrossCalls_IsDecodedOnce)
 	BOOST_CHECK_EQUAL(StatisticsHub()->LatencyMetrics.MessageProcessingLatency.TotalSampleCount(), 1u);
 }
 
-BOOST_AUTO_TEST_CASE(QueuedReply_IsSentStraightAway)
+// A reply waits for the handlers of every message already received, then goes out before
+// Receive() returns.
+BOOST_AUTO_TEST_CASE(ReplyQueuedByAHandler_IsSentAfterTheHandlersFinish)
 {
 	const std::vector<std::uint8_t> reply{ 0x01, 0x02, 0x03 };
 	SerialImpl().QueueWriteResponse(reply.size());
-	ProtocolTask().EnqueueWrite(reply);
+
+	std::size_t writes_during_handler = 0;
+	const boost::signals2::scoped_connection connection = Messages::AquariteMessage_Percent::GetSignal()->connect(
+		[&](const Messages::AquariteMessage_Percent&)
+		{
+			ProtocolTask().EnqueueWrite(reply);
+			writes_during_handler = SerialImpl().GetWriteCallCount();
+		});
 
 	BOOST_CHECK(ProtocolTask().Receive(PercentFrame()));
-
+	BOOST_CHECK_EQUAL(writes_during_handler, 0u);
 	BOOST_CHECK_EQUAL(SerialImpl().GetTotalBytesWritten(), reply.size());
+}
+
+BOOST_AUTO_TEST_CASE(MessageQueuedOutsideAHandler_IsSentStraightAway)
+{
+	const std::vector<std::uint8_t> message{ 0x01, 0x02, 0x03 };
+	SerialImpl().QueueWriteResponse(message.size());
+
+	ProtocolTask().EnqueueWrite(message);
+
+	BOOST_CHECK_EQUAL(SerialImpl().GetTotalBytesWritten(), message.size());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

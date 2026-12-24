@@ -49,9 +49,9 @@ namespace AqualinkAutomate::Mqtt
 		/// Stop the MQTT integration.
 		void Stop();
 
-		/// Send queued messages and do any publishing that is due.  The integration does its
-		/// due publishing from timers; a test calls this instead of waiting for them.
-		void Poll();
+		/// Publish the deferred discovery config if the seed grace window has elapsed.  A
+		/// timer calls this; a test can call it instead of waiting.
+		void PublishDiscoveryIfSeedExpired();
 
 		/// Test seam: override the monotonic clock backing the HA-discovery seed-grace
 		/// deadline so that it can be driven deterministically without
@@ -96,9 +96,6 @@ namespace AqualinkAutomate::Mqtt
 		void RegisterDeviceCommand();
 		void RegisterSetpointCommand();
 		void RegisterDynamicDeviceCommands();
-
-		// Publish the deferred discovery config once the seed grace window has elapsed.
-		void PublishDiscoveryIfSeedExpired();
 
 	private:
 		const Options::Mqtt::MqttSettings m_Settings;

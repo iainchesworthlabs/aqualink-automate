@@ -506,9 +506,9 @@ BOOST_AUTO_TEST_CASE(Test_Poll_WhenNotRunning_IsHarmless)
 	auto settings = MakeClientTestSettings();
 	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
 
-	// Not running: Poll() takes the early-return branch before any flush work.
+	// Not running: SendQueued() takes the early-return branch before any flush work.
 	BOOST_REQUIRE(!client->IsRunning());
-	BOOST_CHECK_NO_THROW(client->Poll());
+	BOOST_CHECK_NO_THROW(client->SendQueued());
 }
 
 BOOST_AUTO_TEST_CASE(Test_Poll_WhenConnected_FlushesWithoutThrowing)
@@ -517,13 +517,13 @@ BOOST_AUTO_TEST_CASE(Test_Poll_WhenConnected_FlushesWithoutThrowing)
 	auto settings = MakeClientTestSettings();
 	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
 
-	// Force the connected/running state so Poll() runs the flush path
+	// Force the connected/running state so SendQueued() runs the flush path
 	// (FlushIfConnected) rather than the early-return guard.
 	Test::MqttClientPacketTest::ForceConnectedState(*client);
 	client->Publish("topic/a", "payload_a");
 
 	BOOST_REQUIRE(client->IsRunning());
-	BOOST_CHECK_NO_THROW(client->Poll());
+	BOOST_CHECK_NO_THROW(client->SendQueued());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -663,7 +663,7 @@ BOOST_AUTO_TEST_CASE(Test_Publish_AfterConnect_FlushesOnPoll)
 	BOOST_REQUIRE(RunUntil(ioc, [&] { return client->IsConnected(); }));
 
 	client->Publish("pool/temp", "28.5");
-	client->Poll();   // FlushIfConnected -> DoFlush the newly-queued item
+	client->SendQueued();   // FlushIfConnected -> DoFlush the newly-queued item
 
 	BOOST_REQUIRE(RunUntil(ioc, [&] { return broker.PublishesReceived() >= 1; }));
 	BOOST_CHECK_EQUAL(broker.LastPublishTopic(), "pool/temp");

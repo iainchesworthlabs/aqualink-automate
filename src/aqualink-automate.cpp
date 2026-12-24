@@ -1323,49 +1323,22 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 			// Each per-iteration subsystem step below is wrapped in its own named
 			// profiling zone so a "MainLoop" frame can be decomposed by subsystem
-			// (io / protocol / http / https / mqtt) in the profiler.
+			// (protocol / io) in the profiler.
 
-			// Process any Asio handlers already pending at frame start (signal_set,
-			// inbound HTTP/WS reads, MQTT socket completions, etc.).  io_context::poll
-			// returns the number of handlers it ran this call.
-			std::size_t handlers_run = 0;
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> io_poll", std::source_location::current());
-				handlers_run = io_context.poll();
-			}
-
-			// Advance subsystems
+			// Read the serial port and handle what arrived.
 			bool had_work = false;
 			{
 				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> protocol_poll", std::source_location::current());
 				had_work = protocol_task->Poll();
 			}
 
-			// The HTTP/WS/MQTT Poll() calls queue fresh async work (notably
-			// WebSocket outbound writes).  Drain it now so egress is not capped at
-			// one message per frame, and so its handler count contributes to the
-			// idle decision below.
-			if (http_server)
+			// Run the Asio handlers that are ready: signals, timers, HTTP, WebSocket and
+			// MQTT.  This follows the protocol step so that anything it published is sent
+			// in the same frame.  poll() returns the number of handlers it ran.
+			std::size_t handlers_run = 0;
 			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> http_poll", std::source_location::current());
-				http_server->Poll();
-			}
-
-			if (https_server)
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> https_poll", std::source_location::current());
-				https_server->Poll();
-			}
-
-			if (mqtt_integration)
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> mqtt_poll", std::source_location::current());
-				mqtt_integration->GetMqttHub()->GetMqttClient()->Poll();
-			}
-
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> io_poll_drain", std::source_location::current());
-				handlers_run += io_context.poll();
+				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> io_poll", std::source_location::current());
+				handlers_run = io_context.poll();
 			}
 
 			// Any Asio handler that ran (HTTP/WebSocket/MQTT activity) counts as

@@ -40,7 +40,23 @@ namespace
 			return { .Action = Auth::Vocabulary::EQUIPMENT_VIEW };
 		}
 
-		std::optional<std::string> DequeueMessage(ConnectionId) override { return std::nullopt; }
+		void Queue(std::string message)
+		{
+			m_Messages.push_back(std::move(message));
+			MessageQueued(1);
+		}
+
+		std::optional<std::string> DequeueMessage(ConnectionId) override
+		{
+			if (m_Messages.empty())
+			{
+				return std::nullopt;
+			}
+			auto message = std::move(m_Messages.front());
+			m_Messages.pop_front();
+			return message;
+		}
+
 		ConnectionId OnOpen() override { ++OpenCount; return 1; }
 		void OnMessage(ConnectionId, const boost::beast::flat_buffer&) override {}
 		void OnPublish(ConnectionId) override {}
@@ -49,6 +65,9 @@ namespace
 
 		int OpenCount{ 0 };
 		int CloseCount{ 0 };
+
+	private:
+		std::deque<std::string> m_Messages;
 	};
 
 	struct WebSocketFixture
@@ -94,6 +113,17 @@ namespace
 			BOOST_REQUIRE(RunUntil([&] { return Handler->OpenCount == 1; }));
 		}
 
+		std::string Read()
+		{
+			bool done = false;
+			boost::system::error_code result;
+			boost::beast::flat_buffer buffer;
+			Client.async_read(buffer, [&](boost::system::error_code ec, std::size_t) { result = ec; done = true; });
+			BOOST_REQUIRE(RunUntil([&] { return done; }));
+			BOOST_REQUIRE_MESSAGE(!result, result.message());
+			return boost::beast::buffers_to_string(buffer.data());
+		}
+
 		boost::asio::io_context Ioc;
 		boost::asio::ip::tcp::endpoint Endpoint;
 		boost::beast::websocket::stream<boost::asio::ip::tcp::socket> Client;
@@ -114,6 +144,27 @@ namespace
 // anonymous namespace
 
 BOOST_FIXTURE_TEST_SUITE(TestSuite_HttpServerWebSocket, WebSocketFixture)
+
+BOOST_AUTO_TEST_CASE(QueuedMessages_AreSentInOrder)
+{
+	HTTP::HttpServer server(Ioc, Endpoint);
+	BOOST_REQUIRE(server.Start());
+
+	// Queued before the connection opens: sent as soon as it does.
+	Handler->Queue("first");
+	Connect();
+	BOOST_CHECK_EQUAL(Read(), "first");
+
+	Handler->Queue("second");
+	Handler->Queue("third");
+	BOOST_CHECK_EQUAL(Read(), "second");
+	BOOST_CHECK_EQUAL(Read(), "third");
+
+	server.Stop();
+
+	// The server has gone, so there is no connection to notify.
+	Handler->Queue("fourth");
+}
 
 // Regression: the check used to run every 500 passes of the main loop, so its interval
 // depended on how busy the application was.

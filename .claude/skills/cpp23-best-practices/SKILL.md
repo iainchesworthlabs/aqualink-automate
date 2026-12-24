@@ -209,16 +209,14 @@ auto device = std::make_shared<AqualinkDevice>(port_config);
 
 ```cpp
 while (!shutdown) {
-    io_context.poll();          // drain ready Asio handlers (non-blocking)
-    protocol_task->Poll();      // RS-485 read/process/write
-    http_server->Poll();
-    mqtt_integration->Poll();
+    protocol_task->Poll();      // read the serial port, handle messages, send replies
+    io_context.poll();          // run ready Asio handlers (non-blocking)
 }
 ```
 
-Each subsystem exposes a non-blocking `Poll()` that does bounded work per frame and returns. See the `kernel-architecture` skill for the full model. Consequences for new code:
+The loop only reads the serial port. Everything else runs from the `io_context`: timers (`Utility::CallbackTimer`), HTTP, WebSocket and MQTT. See the `kernel-architecture` skill for the full model. Consequences for new code:
 
-- **Don't introduce threads.** Long-running work belongs in a subsystem `Poll()` step (do a little, return), or as an Asio async operation on the shared `io_context` — not a background `std::thread`/`jthread` and not a blocking call in the loop.
+- **Don't introduce threads.** Work belongs in an Asio async operation or a timer on the shared `io_context` — not a background `std::thread`/`jthread` and not a blocking call in the loop.
 - **Shared state (the kernel hubs) is intentionally unsynchronised** — no mutexes, no `std::atomic` — because all access is on the one loop thread. Debug builds check this with `Utility::ThreadChecker`. `boost::signals2` slots fire synchronously, inline.
 - If a multi-threaded model is ever genuinely required, introduce it deliberately (e.g. a single `boost::asio::strand` guarding hub access) and guard the affected containers first — see the note over `EquipmentHub::ForEachDevice`. Do **not** sprinkle `std::atomic`/`std::mutex` ad hoc.
 

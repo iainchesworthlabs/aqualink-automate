@@ -121,19 +121,6 @@ namespace AqualinkAutomate::Mqtt
 		LogInfo(Channel::Mqtt, "MQTT Hub stopped");
 	}
 
-	void MqttHub::Poll()
-	{
-		if (!m_Running)
-		{
-			return;
-		}
-
-		// Advance the MQTT client state machine
-		m_Client->Poll();
-
-		PublishWhatIsDue();
-	}
-
 	void MqttHub::PublishWhatIsDue()
 	{
 		if (!IsRunning())
