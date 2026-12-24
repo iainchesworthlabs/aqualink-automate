@@ -538,7 +538,7 @@
         'settings.fahrenheit': 'Fahrenheit',
         'settings.retention': 'Retención',
         'settings.days_unit': 'días',
-        'settings.retention_hint': 'Cuánto tiempo se conservan las tendencias registradas antes de purgarlas.',
+        'settings.retention_hint': 'Cuánto tiempo se conservan las muestras individuales. Los resúmenes por hora se conservan más tiempo.',
         'settings.salt_low': 'Umbral de sal baja',
         'settings.ppm_unit': 'ppm',
         'settings.salt_low_hint': 'Advertir cuando la sal caiga por debajo de este valor. 0 para desactivar.',

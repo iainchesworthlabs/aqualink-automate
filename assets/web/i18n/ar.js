@@ -537,7 +537,7 @@
         'settings.fahrenheit': 'فهرنهايت',
         'settings.retention': 'مدة الاحتفاظ',
         'settings.days_unit': 'أيام',
-        'settings.retention_hint': 'مدة الاحتفاظ بالاتجاهات المسجلة قبل حذفها.',
+        'settings.retention_hint': 'مدة الاحتفاظ بالعينات الفردية. تُحفظ الملخصات الساعية لمدة أطول.',
         'settings.salt_low': 'عتبة انخفاض الملح',
         'settings.ppm_unit': 'ppm',
         'settings.salt_low_hint': 'تحذير عند انخفاض الملح دون هذا الحد. اضبط 0 للتعطيل.',

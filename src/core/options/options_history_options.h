@@ -29,8 +29,12 @@ namespace AqualinkAutomate::Options::History
 		/// the service is not constructed and the read API returns 503.
 		std::string db_path;
 
-		/// Days of samples to retain; a daily purge deletes anything older.
+		/// Days of individual samples to retain; a daily purge deletes anything older.
 		std::uint32_t retention_days{ 90 };
+
+		/// Days of hourly summaries to retain (five years). A summary is never removed
+		/// before the samples it was made from.
+		std::uint32_t summary_retention_days{ 1826 };
 
 		/// Buffered-sample flush interval (seconds).
 		std::uint32_t flush_seconds{ 10 };
@@ -42,12 +46,14 @@ namespace AqualinkAutomate::Options::History
 	private:
 		AppOptionPtr OPTION_DB{ make_appoption("history-db", "SQLite database path for time-series history (empty disables history)", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_RETENTION_DAYS{ make_appoption("history-retention-days", "Days of history to retain before purging", boost::program_options::value<std::uint32_t>()->default_value(90)) };
+		AppOptionPtr OPTION_SUMMARY_RETENTION_DAYS{ make_appoption("history-summary-retention-days", "Days of hourly history summaries to retain before purging", boost::program_options::value<std::uint32_t>()->default_value(1826)) };
 		AppOptionPtr OPTION_FLUSH_SECONDS{ make_appoption("history-flush-seconds", "Interval (seconds) at which buffered samples are flushed to disk", boost::program_options::value<std::uint32_t>()->default_value(10)) };
 
 		const std::vector<AppOptionPtr> HistoryOptionsCollection
 		{
 			OPTION_DB,
 			OPTION_RETENTION_DAYS,
+			OPTION_SUMMARY_RETENTION_DAYS,
 			OPTION_FLUSH_SECONDS
 		};
 

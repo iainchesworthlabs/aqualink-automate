@@ -536,7 +536,7 @@
         'settings.fahrenheit': '华氏度',
         'settings.retention': '保留期限',
         'settings.days_unit': '天',
-        'settings.retention_hint': '记录的趋势数据在清除前保留的时长。',
+        'settings.retention_hint': '单个采样数据的保留时长。每小时汇总会保留更长时间。',
         'settings.salt_low': '低盐阈值',
         'settings.ppm_unit': 'ppm',
         'settings.salt_low_hint': '盐度低于此值时发出警告。设为 0 可禁用。',

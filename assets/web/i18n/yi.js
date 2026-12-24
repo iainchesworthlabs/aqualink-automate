@@ -535,7 +535,7 @@
         'settings.fahrenheit': 'פֿאַרענהייט',
         'settings.retention': 'אויפֿהאַלטונג',
         'settings.days_unit': 'טעג',
-        'settings.retention_hint': 'ווי לאַנג רעקאָרדירטע טענדענצן ווערן געהאַלטן איידער זיי ווערן אויסגעמעקט.',
+        'settings.retention_hint': 'ווי לאַנג יעדע מעסטונג ווערט געהאַלטן. שעהיִקע סך-הכּלען ווערן געהאַלטן לענגער.',
         'settings.salt_low': 'נידעריק-זאַלץ שוועל',
         'settings.ppm_unit': 'ppm',
         'settings.salt_low_hint': 'וואָרנט אַז זאַלץ פֿאַלט אונטער דעם. שטעלט 0 צו אָפּשטעלן.',

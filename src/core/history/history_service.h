@@ -127,6 +127,11 @@ namespace AqualinkAutomate::History
 		bool SeriesExists(const std::string& key);
 		// Bucket-averaged downsample of [from, to] into at most max_points buckets.
 		std::vector<Point> QuerySeries(const std::string& key, std::int64_t from, std::int64_t to, int max_points);
+		//
+		// The three queries below read hourly summaries for the part of the window whose
+		// samples were purged, and for the whole of a window longer than
+		// SUMMARY_SPAN_SECONDS, which is then resolved to one hour at best.
+		//
 		// Unset when the window has no samples.
 		std::optional<Summary> SummariseSeries(const std::string& key, std::int64_t from, std::int64_t to);
 		// The state changes in [from, to]. Averaging on/off samples gives neither state, so
@@ -140,12 +145,29 @@ namespace AqualinkAutomate::History
 		std::int64_t CountSamples(const std::string& key, std::int64_t from, std::int64_t to);
 		void VisitSamples(const std::string& key, std::int64_t from, std::int64_t to, const std::function<void(const Point&)>& visit);
 
+		// One hour of a series. A reading has min, max and avg; a state series has on_seconds.
+		struct HourlySummary
+		{
+			std::int64_t hour{ 0 };        // start of the hour, unix seconds
+			std::int64_t count{ 0 };       // samples, or changes of state
+			std::optional<Summary> reading;
+			std::optional<std::int64_t> on_seconds;
+		};
+
+		// The hourly summaries of the complete hours that start in [from, to], for the CSV
+		// export. An hour without samples, or in which a device stayed off, has none.
+		std::int64_t CountHours(const std::string& key, std::int64_t from, std::int64_t to);
+		void VisitHours(const std::string& key, std::int64_t from, std::int64_t to, const std::function<void(const HourlySummary&)>& visit);
+
 		// Unit of the series that record on/off states rather than readings.
 		static constexpr std::string_view STATE_UNIT = "state";
 
 		// Exposed for tests / timers.
 		void Flush();
 		void PurgeOld();
+		// Summarise the hours completed since the last call. Purging and the queries that
+		// read summaries call it, so it needs no timer.
+		void RollUp();
 		void Heartbeat();
 
 		// Record a numeric sample (throttled unless is_heartbeat). Public for tests.
@@ -170,6 +192,18 @@ namespace AqualinkAutomate::History
 		// drop the legacy row. No-op when the legacy series does not exist.
 		void MergeLegacyDeviceSeries(const std::string& legacy_key, std::int64_t target_id);
 		void LoadInterruptedAlerts();
+
+		struct SeriesRow
+		{
+			std::int64_t id{ 0 };
+			bool is_state{ false };
+		};
+		std::optional<SeriesRow> FindSeriesRow(const std::string& key);
+		void RollUpStates(std::int64_t series_id, std::int64_t from, std::int64_t to);
+		// The time from which a query over [from, to] reads samples; before it, summaries.
+		std::int64_t SamplesFrom(std::int64_t from, std::int64_t to);
+		std::int64_t LoadMeta(const std::string& key, std::int64_t fallback);
+		void StoreMeta(const std::string& key, std::int64_t value);
 		void ScheduleFlush();
 		void ScheduleHeartbeat();
 		void SchedulePurge();
@@ -210,6 +244,11 @@ namespace AqualinkAutomate::History
 		std::map<std::string, std::int64_t, std::less<>> m_InterruptedAlerts;
 		std::int64_t m_StartTs{ 0 };
 
+		// Hours before this time have summaries.
+		std::int64_t m_SummarisedTo{ 0 };
+		// Samples before this time were purged.
+		std::int64_t m_PurgedTo{ 0 };
+
 		boost::asio::steady_timer m_FlushTimer;
 		boost::asio::steady_timer m_HeartbeatTimer;
 		boost::asio::steady_timer m_PurgeTimer;
@@ -222,6 +261,9 @@ namespace AqualinkAutomate::History
 		static constexpr int HEARTBEAT_SECONDS = 300;
 
 	public:
+		static constexpr std::int64_t HOUR_SECONDS = 3600;
+		// Queries over more than 30 days (and an hour) read hourly summaries.
+		static constexpr std::int64_t SUMMARY_SPAN_SECONDS = (30 * 86400) + HOUR_SECONDS;
 		// Long enough for the slowest condition (a silent device) to be raised again.
 		static constexpr std::int64_t ALERT_RESUME_SECONDS = 900;
 	};

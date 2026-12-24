@@ -656,10 +656,12 @@ function trendsView() {
 
         get canExport() { return !this.exporting && this.series.some((s) => this.selected[s.key]); },
 
-        // Download the stored samples of the selected series for the range on the page.
+        // Download the selected series for the range on the page: every sample, or for
+        // more than 30 days the hourly summaries, which are kept for longer.
         async exportCsv() {
             const t = window.AquaI18n.t;
             const query = new URLSearchParams({ from: _trends.from, to: _trends.to });
+            if (this.rangeSeconds > 2592000) query.set('resolution', 'hour');
             this.series.filter((s) => this.selected[s.key]).forEach((s) => query.append('key', s.key));
             this.exporting = true;
             this.error = '';

@@ -537,7 +537,7 @@
         'settings.fahrenheit': 'פרנהייט',
         'settings.retention': 'שמירת נתונים',
         'settings.days_unit': 'ימים',
-        'settings.retention_hint': 'משך שמירת המגמות המוקלטות לפני מחיקתן.',
+        'settings.retention_hint': 'משך שמירת הדגימות הבודדות. סיכומים שעתיים נשמרים זמן רב יותר.',
         'settings.salt_low': 'סף מלח נמוך',
         'settings.ppm_unit': 'ppm',
         'settings.salt_low_hint': 'אזהרה כאשר המלח יורד מתחת לערך זה. הגדירו 0 להשבתה.',

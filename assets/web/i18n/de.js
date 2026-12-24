@@ -538,7 +538,7 @@
         'settings.fahrenheit': 'Fahrenheit',
         'settings.retention': 'Aufbewahrung',
         'settings.days_unit': 'Tage',
-        'settings.retention_hint': 'Wie lange aufgezeichnete Trends vor dem Löschen aufbewahrt werden.',
+        'settings.retention_hint': 'Wie lange einzelne Messwerte aufbewahrt werden. Stündliche Zusammenfassungen werden länger aufbewahrt.',
         'settings.salt_low': 'Schwellwert „Salz niedrig“',
         'settings.ppm_unit': 'ppm',
         'settings.salt_low_hint': 'Warnen, wenn der Salzgehalt darunter fällt. 0 deaktiviert die Warnung.',

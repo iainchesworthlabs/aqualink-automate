@@ -537,7 +537,7 @@
         'settings.fahrenheit': '華氏',
         'settings.retention': '保持期間',
         'settings.days_unit': '日',
-        'settings.retention_hint': '記録されたトレンドを削除するまで保持する期間です。',
+        'settings.retention_hint': '個々のサンプルを保持する期間です。1 時間ごとの集計はより長く保持されます。',
         'settings.salt_low': '塩分低下しきい値',
         'settings.ppm_unit': 'ppm',
         'settings.salt_low_hint': '塩分がこの値を下回ると警告します。0 で無効になります。',

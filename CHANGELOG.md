@@ -12,6 +12,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ### Added
 
+- **Hourly history summaries, kept for five years.** Each hour of a reading or device is summarised, so Trends can show a year without keeping every sample. The new `--history-summary-retention-days` sets how long they are kept. See [docs/configuration.md](docs/configuration.md#history-options).
 - **History export and longer Trends ranges.** Trends shows 90 days and one year, and **Export CSV** downloads the selected series. The new `GET /api/history/export` returns the stored samples as CSV. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apihistoryexport).
 - **Alerts on a phone.** The alert webhook can send phone notifications through [ntfy](https://ntfy.sh/), can add an `Authorization` header, and repeats an alert every 24 hours while it stays active (`--alert-webhook-format`, `--alert-webhook-authorization`, `--alert-webhook-repeat-hours`, or the Settings page). **Save and send test** in Settings shows whether the server accepted a test notification. See [docs/configuration.md](docs/configuration.md#alerts-on-a-phone).
 - **An alert history.** With a history database (`--history-db`), each alert is stored with the time it was raised and cleared. The Trends page lists them, and the new `GET /api/alerts` returns the active and recorded alerts. An alert that is still raised after a restart continues its entry. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apialerts).

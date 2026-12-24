@@ -538,7 +538,7 @@
         'settings.fahrenheit': 'Fahrenheit',
         'settings.retention': 'Rétention',
         'settings.days_unit': 'jours',
-        'settings.retention_hint': 'Durée de conservation des tendances enregistrées avant purge.',
+        'settings.retention_hint': 'Durée de conservation des échantillons individuels. Les résumés horaires sont conservés plus longtemps.',
         'settings.salt_low': 'Seuil de sel bas',
         'settings.ppm_unit': 'ppm',
         'settings.salt_low_hint': 'Avertir lorsque le sel passe sous ce seuil. 0 pour désactiver.',

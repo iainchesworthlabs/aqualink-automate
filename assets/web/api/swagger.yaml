@@ -1166,7 +1166,8 @@ paths:
         returns the data of that series between `from` and `to`: bucket averages and
         an exact `summary` for a reading; for an on/off series (unit `state`) its
         changes, the state at the start (`initial`, null when not known) and the
-        exact time on (`on_seconds`). Series keys contain `/` (e.g.
+        exact time on (`on_seconds`). Windows longer than 30 days and purged samples
+        are read from hourly summaries. Series keys contain `/` (e.g.
         `temp/pool`), so the key travels as a query parameter, not a path
         segment. Returns 503 when history is disabled (no `--history-db`), 404
         for an unknown key, and 400 when `to` < `from`.
@@ -1247,7 +1248,9 @@ paths:
       summary: Download stored samples as CSV
       description: >
         Returns every stored sample of the given series, without averaging. Columns:
-        `time_utc`, `series`, `name`, `value`, `unit`. Temperatures are in °C.
+        `time_utc`, `series`, `name`, `value`, `unit`. With `resolution=hour`, returns
+        the hourly summaries instead: `time_utc`, `series`, `name`, `min`, `max`, `avg`,
+        `count`, `on_seconds`, `unit`. Temperatures are in °C.
       operationId: exportHistory
       parameters:
         - name: key
@@ -1257,6 +1260,10 @@ paths:
           style: form
           explode: true
           description: Series key. Repeat it for more series.
+        - name: resolution
+          in: query
+          required: false
+          schema: { type: string, enum: [sample, hour], default: sample }
         - name: from
           in: query
           required: false
@@ -1274,7 +1281,7 @@ paths:
             text/csv:
               schema: { type: string }
         '400':
-          description: No key, or a bad range (to < from)
+          description: No key, an unknown resolution, or a bad range (to < from)
         '404':
           description: Unknown series key
         '413':
