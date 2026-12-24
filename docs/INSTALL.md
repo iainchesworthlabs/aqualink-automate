@@ -239,7 +239,7 @@ ctest --preset test-linux-gcc            # run unit + integration tests
 The test presets run with CTest. By default a `test-*` preset runs the **unit and integration** suites together — the presets apply no label filter.
 
 ```bash
-ctest --preset test-linux-gcc            # all default tests (unit + integration)
+ctest --preset test-linux-gcc            # all tests (unit + integration + benchmark smoke run)
 ```
 
 Tests are labelled, so you can filter them. After a build you can run `ctest` directly from the build directory with a label selector:
@@ -248,20 +248,20 @@ Tests are labelled, so you can filter them. After a build you can run `ctest` di
 |-------|-----------------|--------------|----------|
 | `unit` | `AqualinkAutomateUnitTests` | `testaqualink-automate` | Fast, isolated unit tests. |
 | `integration` | `AqualinkAutomateIntegrationTests` | `intaqualink-automate` | Slower fixture-replay / end-to-end flow tests. |
-| `perf` | `AqualinkAutomatePerfTests` | `perfaqualink-automate` | Google Benchmark performance tests (built, not run by default). |
+| `perf` | `AqualinkAutomatePerfTests` | `perfaqualink-automate` | Google Benchmark performance tests. CTest runs them as a smoke test only. |
 
 ```bash
 ctest -L unit          # unit tests only
 ctest -L integration   # integration tests only
 ```
 
-**Performance tests are built but not run automatically.** Invoke them explicitly when you want them:
+**CTest only smoke-runs the performance tests.** Each benchmark runs for about 1 ms, which proves that it works but gives no useful timing. For real figures, use a Release build and run the executable directly. It accepts the usual Google Benchmark flags:
 
 ```bash
-ctest -L perf          # run the benchmark suite through CTest
+build/config-linux-gcc/test/perfaqualink-automate --benchmark_filter=ProcessMessages
 ```
 
-You can also run the benchmark executable directly to pass Google Benchmark flags.
+CI records full results on Linux arm64; see [Benchmark results](ci-cd.md#benchmark-results).
 
 ## Development container
 

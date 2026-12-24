@@ -86,7 +86,7 @@ CTest tags each suite with a label (`unit`, `integration`, `perf`), so you can g
 ```bash
 ctest --preset test-windows-msvc-debug -L unit          # fast suite — local / PR gate
 ctest --preset test-windows-msvc-debug -L integration   # slower fixture-replay suite
-ctest --preset test-windows-msvc-debug -L perf          # Google Benchmark performance tests
+ctest --preset test-windows-msvc-debug -L perf          # benchmark smoke run (no useful timings)
 ```
 
 CTest `--preset` only accepts a **test** preset, so use the `test-*` preset that matches the configure preset you built with — swap the `config-` prefix for `test-` (see [INSTALL.md](INSTALL.md)). Omit `-L` to run every registered suite.

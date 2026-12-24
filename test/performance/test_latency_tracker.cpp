@@ -4,6 +4,7 @@
 
 #include <benchmark/benchmark.h>
 
+#include "benchmark_seed.h"
 #include "utility/latency_percentile_tracker.h"
 
 using namespace AqualinkAutomate::Utility;
@@ -20,8 +21,7 @@ public:
 		tracker = std::make_unique<LatencyPercentileTracker<>>(1000, std::chrono::seconds(60));
 
 		// Pre-generate random latencies
-		std::random_device rd;
-		std::mt19937 gen(rd());
+		std::mt19937 gen(AqualinkAutomate::Performance::BENCHMARK_SEED);
 		std::uniform_int_distribution<int64_t> dist(100, 100000); // 100ns to 100us
 
 		random_latencies.resize(10000);
@@ -90,8 +90,7 @@ public:
 		tracker = std::make_unique<LatencyPercentileTracker<>>(static_cast<size_t>(state.range(0)), std::chrono::seconds(60));
 
 		// Pre-populate with samples
-		std::random_device rd;
-		std::mt19937 gen(rd());
+		std::mt19937 gen(AqualinkAutomate::Performance::BENCHMARK_SEED);
 		std::uniform_int_distribution<int64_t> dist(100, 100000);
 
 		size_t sample_count = static_cast<size_t>(state.range(0));
@@ -190,8 +189,7 @@ public:
 	{
 		tracker = std::make_unique<LatencyPercentileTracker<>>(1000, std::chrono::seconds(60));
 
-		std::random_device rd;
-		std::mt19937 gen(rd());
+		std::mt19937 gen(AqualinkAutomate::Performance::BENCHMARK_SEED);
 		std::uniform_int_distribution<int64_t> dist(100, 100000);
 
 		random_latencies.resize(1000);
@@ -247,8 +245,7 @@ public:
 			static_cast<size_t>(state.range(0)),
 			std::chrono::seconds(1));
 
-		std::random_device rd;
-		std::mt19937 gen(rd());
+		std::mt19937 gen(AqualinkAutomate::Performance::BENCHMARK_SEED);
 		std::uniform_int_distribution<int64_t> dist(100, 100000);
 
 		random_latencies.resize(1000);
