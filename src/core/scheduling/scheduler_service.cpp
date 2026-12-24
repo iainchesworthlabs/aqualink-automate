@@ -15,6 +15,7 @@
 
 #include "interfaces/icommanddispatcher.h"
 #include "kernel/circulation.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
 #include "kernel/preferences_hub.h"
@@ -90,9 +91,21 @@ namespace AqualinkAutomate::Scheduling
 		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
 		m_PreferencesHub(hub_locator.TryFind<Kernel::PreferencesHub>()),
 		m_Dispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>()),
+		m_CommandTracker(hub_locator.TryFind<Kernel::CommandTracker>()),
 		m_Clock(SystemNow),
 		m_Timer(io_context)
 	{
+		if (m_CommandTracker)
+		{
+			m_CommandFinishedConnection = m_CommandTracker->CommandFinishedSignal.connect([this](const Kernel::TrackedCommand& command)
+			{
+				const auto run = std::ranges::find_if(m_AcceptedRuns, [&command](const auto& entry) { return std::ranges::contains(entry.second, command.id); });
+				if (run != m_AcceptedRuns.end())
+				{
+					SettleRun(std::string{ run->first });
+				}
+			});
+		}
 	}
 
 	SchedulerService::~SchedulerService()
@@ -424,6 +437,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void SchedulerService::Fire(const Schedule& schedule)
 	{
+		m_AcceptedRuns.erase(schedule.uuid);   // the new run replaces the result of the last one
+
 		// Checked before anything else: a schedule that does not run must not replace an
 		// earlier command that is still waiting.
 		if (auto reason = UnmetCondition(schedule); reason.has_value())
@@ -466,6 +481,9 @@ namespace AqualinkAutomate::Scheduling
 
 			if (Success == result)
 			{
+				// Dispatch is synchronous, so the last tracked command is this one.
+				if (m_CommandTracker) { run.command_ids.push_back(m_CommandTracker->LastCommandId()); }
+
 				// Each action of a scene gets the full retry window.
 				++run.next_action;
 				run.deadline = m_Clock() + BUSY_RETRY_WINDOW;
@@ -495,6 +513,52 @@ namespace AqualinkAutomate::Scheduling
 
 		m_BusyRetries.erase(schedule.uuid);
 		Record(schedule, RunStatus::Accepted);
+
+		if (!run.command_ids.empty())
+		{
+			m_AcceptedRuns[schedule.uuid] = std::move(run.command_ids);
+			SettleRun(schedule.uuid);   // every command can have finished already
+		}
+	}
+
+	void SchedulerService::SettleRun(const std::string& uuid)
+	{
+		const auto run = m_AcceptedRuns.find(uuid);
+		const auto schedule = Get(uuid);
+		if (run == m_AcceptedRuns.end() || !schedule.has_value())
+		{
+			return;
+		}
+
+		// The result of a scene is that of its worst action, and of the first one if several are equal.
+		auto status = RunStatus::Applied;
+		std::size_t action_index = 0;
+
+		for (std::size_t index = 0; index < run->second.size(); ++index)
+		{
+			// A command that the tracker has forgotten finished long ago with a result nobody saw.
+			const auto command = m_CommandTracker->Find(run->second[index]);
+			const auto state = command.has_value() ? command->state : Kernel::CommandState::Unconfirmed;
+
+			if (Kernel::CommandState::Queued == state)
+			{
+				return;
+			}
+
+			if (Kernel::CommandState::Failed == state && RunStatus::Failed != status)
+			{
+				status = RunStatus::Failed;
+				action_index = index;
+			}
+			else if (Kernel::CommandState::Unconfirmed == state && RunStatus::Applied == status)
+			{
+				status = RunStatus::Unconfirmed;
+				action_index = index;
+			}
+		}
+
+		m_AcceptedRuns.erase(run);
+		Record(*schedule, status, RunStatus::Failed == status ? "not_sent" : "", action_index);
 	}
 
 	Interfaces::ICommandDispatcher::CommandResult SchedulerService::Dispatch(const Action& action) const
@@ -544,7 +608,7 @@ namespace AqualinkAutomate::Scheduling
 	{
 		// A retry that is still waiting keeps its first timestamp and is not written to
 		// disk: only a settled outcome is worth a file write.
-		const std::size_t action = schedule.IsScene() && RunStatus::Accepted != status && RunStatus::Skipped != status ? action_index + 1 : 0;
+		const std::size_t action = schedule.IsScene() && RunStatus::Accepted != status && RunStatus::Applied != status && RunStatus::Skipped != status ? action_index + 1 : 0;
 
 		if (auto it = m_LastResults.find(schedule.uuid); RunStatus::Retrying == status && it != m_LastResults.end() && RunStatus::Retrying == it->second.status)
 		{
@@ -723,6 +787,7 @@ namespace AqualinkAutomate::Scheduling
 			{
 				schedule.uuid = uuid;
 				m_BusyRetries.erase(schedule.uuid);
+				m_AcceptedRuns.erase(schedule.uuid);
 				m_Thresholds.erase(schedule.uuid);
 				if (const auto it = m_LastResults.find(uuid); it != m_LastResults.end() && RunStatus::Retrying == it->second.status)
 				{
@@ -745,6 +810,7 @@ namespace AqualinkAutomate::Scheduling
 				m_Schedules.erase(it);
 				m_LastFiredMinute.erase(uuid);
 				m_BusyRetries.erase(uuid);
+				m_AcceptedRuns.erase(uuid);
 				m_Thresholds.erase(uuid);
 				m_LastResults.erase(uuid);
 				Save();

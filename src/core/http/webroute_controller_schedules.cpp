@@ -242,8 +242,10 @@ namespace AqualinkAutomate::HTTP
 	//-------------------------------------------------------------------------
 	// Refresh: POST /api/controller/schedules/refresh
 	//-------------------------------------------------------------------------
-	WebRoute_ControllerSchedulesRefresh::WebRoute_ControllerSchedulesRefresh(std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher) :
-		m_Dispatcher(std::move(dispatcher))
+	WebRoute_ControllerSchedulesRefresh::WebRoute_ControllerSchedulesRefresh(std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
+		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
+		m_Dispatcher(std::move(dispatcher)),
+		m_CommandTracker(std::move(command_tracker))
 	{
 	}
 
@@ -262,6 +264,7 @@ namespace AqualinkAutomate::HTTP
 
 		const auto result = m_Dispatcher->ReadControllerPrograms();
 		nlohmann::json ack{ { "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" } };
+		NoteCommandId(ack, result, m_CommandTracker);
 		return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 	}
 

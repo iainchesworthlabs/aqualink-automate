@@ -571,6 +571,8 @@
         'sched.result_missed': 'فات موعده، لم يكن التطبيق قيد التشغيل',
         'sched.last_run': 'آخر تشغيل {time}: {result}',
         'sched.result_accepted': 'قبلته وحدة التحكم',
+        'sched.result_applied': 'تم التطبيق',
+        'sched.result_unconfirmed': 'أُرسل الأمر لكن اللوحة لم تؤكده',
         'sched.result_retrying': 'وحدة التحكم مشغولة، تجري إعادة المحاولة',
         'sched.result_busy': 'لم يُرسل، ظلت وحدة التحكم مشغولة',
         'sched.result_suppressed': 'تم التخطي، كانت وحدة التحكم في وضع الخدمة أو المهلة',

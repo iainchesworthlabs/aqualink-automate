@@ -570,6 +570,8 @@
         'sched.result_missed': '已错过，应用当时未运行',
         'sched.last_run': '上次运行 {time}：{result}',
         'sched.result_accepted': '控制器已接受',
+        'sched.result_applied': '已应用',
+        'sched.result_unconfirmed': '已发送，但控制面板未确认',
         'sched.result_retrying': '控制器忙，正在重试',
         'sched.result_busy': '未发送，控制器一直忙',
         'sched.result_suppressed': '已跳过，控制器处于维护或超时模式',

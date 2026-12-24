@@ -572,6 +572,8 @@
         'sched.result_missed': 'verpasst, die App lief nicht',
         'sched.last_run': 'Letzte Ausführung {time}: {result}',
         'sched.result_accepted': 'vom Controller angenommen',
+        'sched.result_applied': 'übernommen',
+        'sched.result_unconfirmed': 'gesendet, aber von der Steuerung nicht bestätigt',
         'sched.result_retrying': 'Controller beschäftigt, neuer Versuch läuft',
         'sched.result_busy': 'nicht gesendet, der Controller blieb beschäftigt',
         'sched.result_suppressed': 'übersprungen, der Controller war im Service- oder Time-out-Modus',

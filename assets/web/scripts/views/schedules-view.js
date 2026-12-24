@@ -392,7 +392,7 @@ function schedulesView() {
         },
 
         // One line on the latest run, or '' if the schedule has not come due yet.
-        // "accepted" is all the app knows: the controller took the command.
+        // "accepted" is all the app knows at first; "applied", "unconfirmed" or "failed" follows.
         lastRunSummary(s) {
             const r = s && s.last_result;
             if (!r || !r.status) { return ''; }
@@ -407,7 +407,7 @@ function schedulesView() {
         lastRunFailed(s) {
             const status = s && s.last_result && s.last_result.status;
             // A skipped run is what the conditions are for, not a fault.
-            return !!status && !['accepted', 'retrying', 'skipped'].includes(status);
+            return !!status && !['accepted', 'applied', 'retrying', 'skipped'].includes(status);
         },
 
         // When an entry comes due, in words: the days, the date, or the sun event.

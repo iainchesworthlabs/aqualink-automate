@@ -569,6 +569,8 @@
         'sched.result_missed': 'פֿאַרפֿעלט, די אַפּ איז ניט געלאָפֿן',
         'sched.last_run': 'לעצטער לויף {time}: {result}',
         'sched.result_accepted': 'אָנגענומען פֿון קאָנטראָלער',
+        'sched.result_applied': 'אָנגעווענדט',
+        'sched.result_unconfirmed': 'געשיקט, אָבער ניט באַשטעטיקט פֿון פּאַנעל',
         'sched.result_retrying': 'קאָנטראָלער פֿאַרנומען, מע פּרוּווט ווידער',
         'sched.result_busy': 'ניט געשיקט, דער קאָנטראָלער איז געבליבן פֿאַרנומען',
         'sched.result_suppressed': 'איבערגעהיפּט, דער קאָנטראָלער איז געווען אין סערוויס- אָדער טיים-אַוט-מאָדוס',

@@ -576,6 +576,8 @@
         'sched.result_missed': 'missed, the app was not running',
         'sched.last_run': 'Last run {time}: {result}',
         'sched.result_accepted': 'accepted by the controller',
+        'sched.result_applied': 'applied',
+        'sched.result_unconfirmed': 'sent, but not confirmed by the panel',
         'sched.result_retrying': 'controller busy, trying again',
         'sched.result_busy': 'not sent, the controller stayed busy',
         'sched.result_suppressed': 'skipped, the controller was in service or time-out mode',

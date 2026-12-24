@@ -265,11 +265,11 @@ Non-`GET` requests to the read-only diagnostics routes return `405` with a JSON 
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
 | POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (retry shortly), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
 | GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, schedules[]}` | `503` when the store is unavailable. |
-| POST | `/api/controller/schedules/refresh` | `200` `{status:"queued"}`: a panel reads the programs again; poll `GET` until `revision` goes up | `409` panel busy (retry shortly); `503` no panel can read them. |
+| POST | `/api/controller/schedules/refresh` | `200` `{status:"queued", command_id}`: a panel reads the programs again; poll `GET` until `revision` goes up | `409` panel busy (retry shortly); `503` no panel can read them. |
 | POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` writer busy (retry shortly); `503` no writer. |
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` writer busy (retry shortly); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` writer busy (retry shortly); `503` no writer. |
-| POST | `/api/controller/schedules/{id}/adopt` | `200` `{status:"queued", schedules[]}`: saved as two app schedules, controller copy being deleted | `403` not entitled to control the device; `404` unknown id; `409` panel busy (retry shortly); `422` on and off times are equal; `500` could not save; `503` no scheduler or writer. |
+| POST | `/api/controller/schedules/{id}/adopt` | `200` `{status:"queued", command_id, schedules[]}`: saved as two app schedules, controller copy being deleted | `403` not entitled to control the device; `404` unknown id; `409` panel busy (retry shortly); `422` on and off times are equal; `500` could not save; `503` no scheduler or writer. |
 
 A schedule comes due in one of four ways:
 
@@ -314,18 +314,22 @@ location to no other service. Anyone who can read `/api/preferences` can read th
 is disabled or has no next time. All schedule times use the server's time zone, so set the time zone of a container.
 
 A schedule that has come due carries a read-only `last_result`: `{status, at, reason?, action?}`, where `at` is
-unix seconds and `action` is the position of the action that a scene stopped at. The schedule list in the web UI shows it as the last run.
+unix seconds and `action` is the position of the action in a scene that the status is about. The schedule list in the web UI shows it as the last run.
 
 | `status` | Meaning |
 |---|---|
-| `accepted` | A controller accepted the command. This does not confirm that the equipment changed state. |
+| `accepted` | A controller accepted the command. The result is not known yet. |
+| `applied` | The panel reported the requested state. |
+| `unconfirmed` | The command was sent, but the panel did not report the requested state (see [What happened to an accepted command](#what-happened-to-an-accepted-command)). |
 | `retrying` | Every capable controller was busy. The app tries again every 5 seconds for up to 5 minutes. |
 | `busy` | The controllers stayed busy for the full 5 minutes, so the command was not sent. |
 | `suppressed` | The panel was in service or time-out mode. The run is skipped, not postponed. |
 | `superseded` | A later schedule commanded the same equipment while this one was still waiting. |
 | `missed` | A one-off schedule was more than 10 minutes late, because the app was not running. |
 | `skipped` | A condition was not met (`condition_not_met`) or its reading was not available (`reading_unavailable`). |
-| `failed` | The command was refused; `reason` is one of `device_not_found`, `no_controller`, `unknown_equipment_type`, `invalid_value`. |
+| `failed` | The command was refused, or was accepted but not sent (`not_sent`). For a refused command, `reason` is one of `device_not_found`, `no_controller`, `unknown_equipment_type`, `invalid_value`. |
+
+For a scene, the result is that of its worst action. If the app restarts, or the schedule is edited, before the result is known, the status stays `accepted`.
 
 App-side schedules (`/api/schedules`) are point actions the app fires; controller
 schedules (`/api/controller/schedules`) are the controller's own built-in

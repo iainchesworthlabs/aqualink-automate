@@ -17,6 +17,7 @@
 #include "http/webroute_command_helpers.h"
 #include "http/webroute_controller_schedule_adopt.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/controller_schedule.h"
@@ -46,11 +47,13 @@ namespace AqualinkAutomate::HTTP
 	WebRoute_ControllerScheduleAdopt::WebRoute_ControllerScheduleAdopt(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
 		std::shared_ptr<Scheduling::SchedulerService> service,
 		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
-		std::shared_ptr<Kernel::DataHub> data_hub) :
+		std::shared_ptr<Kernel::DataHub> data_hub,
+		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
 		m_Store(std::move(store)),
 		m_Service(std::move(service)),
 		m_Dispatcher(std::move(dispatcher)),
-		m_DataHub(std::move(data_hub))
+		m_DataHub(std::move(data_hub)),
+		m_CommandTracker(std::move(command_tracker))
 	{
 	}
 
@@ -117,6 +120,7 @@ namespace AqualinkAutomate::HTTP
 			{ "status", "queued" },
 			{ "schedules", nlohmann::json::array({ Scheduling::ToJson(pair->on), Scheduling::ToJson(pair->off) }) },
 		};
+		NoteCommandId(ack, result, m_CommandTracker);
 		return MakeJsonResponse(req, HTTP::Status::ok, ack.dump());
 	}
 

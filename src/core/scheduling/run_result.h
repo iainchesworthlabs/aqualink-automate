@@ -13,17 +13,19 @@ namespace AqualinkAutomate::Scheduling
 {
 
 	// What happened the last time a schedule came due. "Accepted" means a
-	// controller took the command; it does NOT mean the equipment changed state.
+	// controller took the command; the result replaces it when it is known.
 	enum class RunStatus : std::uint8_t
 	{
-		Accepted,    // accepted    a controller accepted the command
+		Accepted,    // accepted    a controller accepted the command; the result is not known yet
+		Applied,     // applied     the panel reported the requested state
+		Unconfirmed, // unconfirmed sent, but the panel did not report the requested state
 		Retrying,    // retrying    every capable controller was busy; still trying
 		Busy,        // busy        the controllers stayed busy for the whole retry window
 		Suppressed,  // suppressed  the panel was in service or time-out mode
 		Superseded,  // superseded  a later command for the same equipment came due during the retry window
 		Missed,      // missed      a one-off schedule was too late to run (the app was not running)
 		Skipped,     // skipped     a condition was not met, or its reading was not available (see the reason)
-		Failed,      // failed      the command was refused (see the reason)
+		Failed,      // failed      the command was refused, or accepted but never sent (see the reason)
 	};
 
 	std::string_view RunStatusToString(RunStatus status);

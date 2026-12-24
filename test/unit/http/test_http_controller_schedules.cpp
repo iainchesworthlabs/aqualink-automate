@@ -21,6 +21,7 @@
 #include "http/server/server_types.h"
 #include "http/webroute_controller_schedules.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "scheduling/controller_schedule.h"
 
 #include "mocks/mock_beast_basicstream_with_timeout.h"
@@ -163,6 +164,16 @@ BOOST_AUTO_TEST_CASE(Refresh_MapsTheDispatchResult)
 	dispatcher->result_to_return = Result::NoSerialAdapter;
 	BOOST_CHECK_EQUAL(boost::beast::http::status::service_unavailable, refresh(k_post));
 	BOOST_CHECK_EQUAL(boost::beast::http::status::method_not_allowed, refresh(k_get));
+}
+
+BOOST_AUTO_TEST_CASE(Refresh_ReturnsTheIdOfTheReadCommand)
+{
+	const auto tracker = std::make_shared<Kernel::CommandTracker>();
+	const auto id = tracker->Track({ .description = "read" });   // the real dispatcher does this
+	HTTP::WebRoute_ControllerSchedulesRefresh route(dispatcher, tracker);
+
+	const auto resp = Serialize(route.OnRequest(MakeRequest(k_post, "/api/controller/schedules/refresh", "")));
+	BOOST_CHECK_EQUAL(id, nlohmann::json::parse(resp.body()).value("command_id", ""));
 }
 
 BOOST_AUTO_TEST_CASE(Post_Valid_QueuesCreate)

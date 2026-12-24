@@ -572,6 +572,8 @@
         'sched.result_missed': 'manquée, l’application n’était pas en cours d’exécution',
         'sched.last_run': 'Dernière exécution {time} : {result}',
         'sched.result_accepted': 'acceptée par le contrôleur',
+        'sched.result_applied': 'appliquée',
+        'sched.result_unconfirmed': 'envoyée, mais non confirmée par le panneau',
         'sched.result_retrying': 'contrôleur occupé, nouvelle tentative en cours',
         'sched.result_busy': 'non envoyée, le contrôleur est resté occupé',
         'sched.result_suppressed': 'ignorée, le contrôleur était en mode service ou temporisation',
