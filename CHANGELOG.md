@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Security
+
+- **The Docker image installs the Ubuntu security updates that are newer than its base image.** This clears five High findings, in glibc and in the shadow-utils `passwd` and `login` packages, that the pinned base image still contained.
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added
