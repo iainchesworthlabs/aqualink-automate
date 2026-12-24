@@ -44,12 +44,13 @@ namespace AqualinkAutomate::HTTP
 		HTTP::Response HandleGet(const HTTP::Request& req) const;
 		HTTP::Response HandlePost(const HTTP::Request& req) const;
 
+		// Looked up on every request: a OneTouch controller usually attaches after the routes are
+		// built (automatic start-up). nullptr while there is none (e.g. an IAQ-only or RSSA-only
+		// rig), in which case GET reports in_progress=false and POST answers 503.
+		std::shared_ptr<Interfaces::IEquipmentDiscoveryController> DiscoveryController() const;
+
 	private:
-		// Non-owning: the controller is owned by the OneTouchDevice for its lifetime.
-		// nullptr when no OneTouch controller is registered (e.g. IAQ-only/RSSA-only rigs, or
-		// dev-mode/replay before one attaches), in which case the route reports
-		// in_progress=false / last_cleared_count=0 and rejects a POST with 503.
-		std::shared_ptr<Interfaces::IEquipmentDiscoveryController> m_DiscoveryController;
+		Kernel::HubLocator& m_HubLocator;
 
 		// Flushed (best-effort) right after a successful clear, so the on-disk cache doesn't
 		// resurrect the just-cleared phantoms if the app restarts before the next periodic save.
