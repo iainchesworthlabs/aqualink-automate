@@ -1,6 +1,6 @@
 # Aqualink Automate
 
-Aqualink Automate gives you local control of Jandy/Zodiac (Fluidra) Aqualink RS and Pentair pool controllers over RS-485. It has a web UI, an HTTP API, MQTT, and a Matter bridge. No cloud service is necessary.
+Aqualink Automate gives you local control of Jandy/Zodiac (Fluidra) Aqualink RS pool controllers over RS-485. It has a web UI, an HTTP API, MQTT, and a Matter bridge. No cloud service is necessary.
 
 <!-- Build & code health -->
 [![CI](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/ci.yml/badge.svg)](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/ci.yml)
