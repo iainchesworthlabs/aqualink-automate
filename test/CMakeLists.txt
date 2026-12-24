@@ -128,6 +128,8 @@ target_sources(
 	unit/scheduling/test_schedule.cpp
 	unit/scheduling/test_scheduler_service.cpp
 	unit/scheduling/test_scheduler_service_branches.cpp
+	unit/setup/test_listen_test.cpp
+	unit/setup/test_setup_settings.cpp
 	unit/startup/test_jandy_revision_capabilities.cpp
 	unit/startup/test_jandy_startup_planner.cpp
 	unit/startup/test_jandy_startup_coordinator.cpp
@@ -294,6 +296,7 @@ target_sources(
 	unit/http/test_http_auth_branches.cpp
 	unit/http/test_http_auxslots.cpp
 	unit/http/test_http_backup.cpp
+	unit/http/test_http_setup.cpp
 	unit/http/test_http_chlorinator_branches.cpp
 	unit/http/test_http_controller_schedules_branches.cpp
 	unit/http/test_http_diagnostics_branches.cpp

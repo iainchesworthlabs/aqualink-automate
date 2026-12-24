@@ -273,6 +273,8 @@ namespace AqualinkAutomate::Protocol
 										   std::chrono::steady_clock::time_point msg_processing_start,
 										   const Types::ProfilerTypePtr& profiler)
 	{
+		if (m_StatisticsHub) { ++m_StatisticsHub->Serial.MessagesReceived; }
+
 		// Successfully parsed a message — fire the signal.
 		//
 		// Exception barrier: the handler fans the message out to every registered

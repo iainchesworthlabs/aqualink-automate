@@ -40,6 +40,8 @@ The order of precedence is the command line, then the saved settings, then the c
 
 `--history-db` and `--schedules-file` can also be saved. No other option can.
 
+In a container, set `--settings-file` to a path on a volume. Otherwise the file is lost when the container is replaced.
+
 The file has the format of the configuration file and is readable by its owner only. If it has a value that is not valid, the application logs an error and starts without it.
 
 ### Flat-INI config format

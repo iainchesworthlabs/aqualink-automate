@@ -37,6 +37,7 @@ namespace AqualinkAutomate::Kernel
 			uint64_t SerialUnderflowCount{ 0 };
 			uint64_t TransmissionFailures{ 0 };
 			uint64_t SerialWriteQueueDepth{ 0 };
+			uint64_t MessagesReceived{ 0 };   // Correct messages of any protocol.
 		};
 
 		SerialMetrics Serial;

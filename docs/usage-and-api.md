@@ -315,6 +315,19 @@ A restore is applied at the next start, before any service loads, because runnin
 
 With `--auth-mode disabled`, anyone who can reach the API can use it. `POST /api/backup` then never returns secrets or authentication data and refuses a passphrase, and the restore routes answer `403`. Use the command line instead.
 
+### Setup
+
+The connection to the controller and the main services, saved in the [saved settings](configuration.md#saved-settings) for the next start. If the serial port cannot be opened at the start, the web server still runs, so that these routes can correct it.
+
+| Method | Route | Requires | Description |
+|---|---|---|---|
+| GET | `/api/setup` | `system.admin` | `{needed, connected, connection_error, messages_received, change_blocked, restart_required, locked, settings}`. `needed` is true until the first message from a controller arrives. `locked` lists the groups that the command line decides. |
+| PUT | `/api/setup` | `system.admin` | Save the groups in the body: `{connection?, emulation?, mqtt?, history?, schedules?}`. A new `connection` also needs `emulation`. The settings apply after a restart. `409` for a locked group; `422` if the application would not start with the settings. |
+| GET | `/api/setup/serial-ports` | `system.admin` | `{ports: [{name, description}]}`: the serial ports of the computer. |
+| POST | `/api/setup/test` | `system.admin` | Listen on a connection for up to 10 seconds: `{type: "local", serial_port}` or `{type: "network", remote_serial_port, transport}`. The answer is `{outcome, detail, bytes_received, messages_received}`. The test only listens; it never sends to the controller. |
+
+With `--auth-mode disabled`, anyone who can reach the API can use the setup until the first message from a controller arrives. After that, `PUT /api/setup` and `POST /api/setup/test` answer `403`, so that nobody can redirect an installation that works.
+
 ### Administration
 
 These routes exist only when `--auth-mode enabled`. Most require the `system.admin` entitlement; the self-service exceptions (own password, own sessions) are gated on `prefs.self` — i.e. simply being authenticated — with the admin-vs-self distinction enforced in-handler. A denied request answers `401` when anonymous and `403` when authenticated-but-unentitled.

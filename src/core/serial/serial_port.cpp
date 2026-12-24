@@ -24,6 +24,22 @@ namespace AqualinkAutomate::Serial
 	void SerialPort::open(const std::string& device, boost::system::error_code& ec)
 	{
 		m_SerialPortImpl->open(device, ec);
+		m_LastOpenError = ec;
+	}
+
+	void SerialPort::async_open(const std::string& device, Interfaces::ISerialPortImpl::OpenHandler handler)
+	{
+		// The port drops the handler when it is destroyed, and this object owns the port.
+		m_SerialPortImpl->async_open(device, [this, handler = std::move(handler)](const boost::system::error_code& ec)
+			{
+				m_LastOpenError = ec;
+				handler(ec);
+			});
+	}
+
+	boost::system::error_code SerialPort::LastOpenError() const
+	{
+		return m_LastOpenError;
 	}
 
 	void SerialPort::async_open(const std::string& device, Interfaces::ISerialPortImpl::OpenHandler handler)
