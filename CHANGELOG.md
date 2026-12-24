@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Fixed
+
+- **Pumps, heaters, chlorinators and lights keep the same device id across restarts.** Only aux circuits had a fixed id. Without `--equipment-cache-file`, the other devices got a new random id at each start, so a paired Matter controller treated them as new accessories, and saved API ids stopped working. The id now comes from the device's type and panel label. An existing equipment cache keeps the ids it already holds. Home Assistant entities are not affected.
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added

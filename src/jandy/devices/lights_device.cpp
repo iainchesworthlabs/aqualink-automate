@@ -111,9 +111,7 @@ namespace AqualinkAutomate::Devices
 
 		LogInfo(Channel::Devices, [&label]() { return std::format("LightsDevice: Creating light device '{}' from Jandy wire data", label); });
 
-		auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-		ptr->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Light);
-		ptr->AuxillaryTraits.Set(LabelTrait{}, label);
+		auto ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Light, label);
 		ptr->AuxillaryTraits.Set(AuxillaryStatusTrait{}, Kernel::AuxillaryStatuses::Unknown);
 		ptr->AuxillaryTraits.Set(ColourTrait{}, static_cast<uint8_t>(0));
 		m_DataHub->Devices.Add(std::move(ptr));
