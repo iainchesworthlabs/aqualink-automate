@@ -16,6 +16,8 @@
 #include <boost/beast/http/field.hpp>
 #include <boost/beast/http/parser.hpp>
 #include <boost/beast/http/verb.hpp>
+#include <boost/url/parse.hpp>
+#include <boost/url/url_view.hpp>
 #include <nlohmann/json.hpp>
 
 #include "auth/audit_log.h"
@@ -32,11 +34,13 @@
 #include "http/webroute_auth_login.h"
 #include "http/webroute_auth_logout.h"
 #include "http/webroute_auth_me.h"
+#include "http/webroute_auth_oidc.h"
 #include "http/webroute_auth_proxy.h"
 #include "http/webroute_auth_refresh.h"
 #include "http/webroute_auth_setup.h"
 #include "http/webroute_user_password.h"
 #include "interfaces/iwebroute.h"
+#include "mocks/mock_oidc_provider.h"
 #include "mocks/mock_trusted_proxy.h"
 #include "utility/offload_pool.h"
 
@@ -430,7 +434,7 @@ namespace
 		ProxyRoutesFixture()
 		{
 			Auth::ProxyIdentityConfig identity;
-			identity.GroupMap = { { "pool-admins", "Administrators" } };
+			identity.Groups.Map = { { "pool-admins", "Administrators" } };
 
 			Service->EnableProvider(Auth::SubjectProvider::Proxy);
 
@@ -540,6 +544,74 @@ BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_MeOffersProxySignInOnlyThroughTheProxy, 
 	BOOST_CHECK(offered(PROXY_PEER, true));
 	BOOST_CHECK(!offered(PROXY_PEER, false));
 	BOOST_CHECK(!offered("192.168.1.50", true));
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_OidcSignInOpensASession, AuthRoutesFixture)
+{
+	const Test::MockOidcProvider idp;
+	std::string nonce;
+	bool provider_up{ false };
+
+	Auth::OidcClient::Config config;
+	config.Issuer = idp.GetConfig().Issuer;
+	config.ClientId = idp.GetConfig().Audience;
+	config.RedirectUri = "https://pool.example.com/";
+	config.Groups.Map = { { "pool-admins", "Administrators" } };
+
+	const auto fetch = [&](HTTP::Client::FetchRequest request) -> boost::asio::awaitable<HTTP::Client::FetchResponse>
+	{
+		if (!provider_up)
+		{
+			throw std::runtime_error("connection refused");
+		}
+
+		nlohmann::json body = idp.DiscoveryDocument();
+
+		if (request.Url.ends_with("/jwks"))
+		{
+			body = idp.Jwks();
+		}
+		else if (request.Url.ends_with("/token"))
+		{
+			body = { { "id_token", idp.IssueIdToken("sub-1", { "pool-admins" }, {}, { { "nonce", nonce }, { "preferred_username", "olga" } }) } };
+		}
+
+		co_return HTTP::Client::FetchResponse{ .Status = 200, .Body = body.dump() };
+	};
+
+	const auto client = std::make_shared<Auth::OidcClient>(config, fetch);
+	Service->EnableProvider(Auth::SubjectProvider::Oidc);
+	HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthOidcStart>(client, IoContext.get_executor()));
+	HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthOidcFinish>(client, *Service, IoContext.get_executor()));
+
+	const auto post = [this](std::string_view target, const nlohmann::json& body = {})
+	{
+		return Dispatch(MakeRequest(boost::beast::http::verb::post, target, body));
+	};
+
+	BOOST_CHECK_EQUAL(post("/api/auth/oidc/start").result_int(), 502u);
+	provider_up = true;
+
+	const auto started = post("/api/auth/oidc/start");
+	BOOST_REQUIRE_EQUAL(started.result_int(), 200u);
+	const auto start = nlohmann::json::parse(started.body());
+	const auto authorization_url = start["authorization_url"].get<std::string>();
+	nonce = (*boost::urls::parse_uri(authorization_url)->params().find("nonce")).value;
+
+	BOOST_CHECK_EQUAL(post("/api/auth/oidc/finish", { { "code", "c" } }).result_int(), 400u);
+	BOOST_CHECK_EQUAL(post("/api/auth/oidc/finish", { { "code", "c" }, { "state", "forged" } }).result_int(), 401u);
+
+	const auto finished = post("/api/auth/oidc/finish", { { "code", "c" }, { "state", start["state"] } });
+	BOOST_REQUIRE_EQUAL(finished.result_int(), 200u);
+
+	const auto token = nlohmann::json::parse(finished.body())["access_token"].get<std::string>();
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::get, GATED_ROUTE_URL, {}, token)).result_int(), 200u);
+
+	const auto olga = Users->FindByUsername("olga");
+	BOOST_REQUIRE(olga.has_value());
+	BOOST_CHECK(Auth::SubjectProvider::Oidc == olga->External->Provider);
+	BOOST_CHECK_EQUAL(olga->External->Issuer, idp.GetConfig().Issuer);
+	BOOST_CHECK_EQUAL(olga->External->Subject, "sub-1");
 }
 
 BOOST_AUTO_TEST_SUITE_END()

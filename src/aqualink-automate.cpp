@@ -59,6 +59,7 @@
 #include "auth/jwt_key_store.h"
 #include "auth/kiosk_service.h"
 #include "auth/kiosk_store.h"
+#include "auth/oidc_client.h"
 #include "auth/proxy_identity.h"
 #include "auth/session_service.h"
 #include "auth/session_store.h"
@@ -78,6 +79,7 @@
 #include "http/webroute_auth_login.h"
 #include "http/webroute_auth_logout.h"
 #include "http/webroute_auth_me.h"
+#include "http/webroute_auth_oidc.h"
 #include "http/webroute_auth_pin.h"
 #include "http/webroute_auth_proxy.h"
 #include "http/webroute_auth_refresh.h"
@@ -187,6 +189,31 @@
 using namespace AqualinkAutomate;
 using namespace AqualinkAutomate::Logging;
 using namespace AqualinkAutomate::Profiling;
+
+// A secret from the first line of `file`, or from the environment when no file is
+// given.  Never from the command line, which any user can read in the process list.
+static std::string ReadSecret(const std::string& file, const char* environment_variable)
+{
+	std::string secret;
+
+	if (!file.empty())
+	{
+		std::ifstream stream(file);
+		std::getline(stream, secret);
+	}
+	else if (const char* value = std::getenv(environment_variable); nullptr != value)
+	{
+		secret = value;
+	}
+
+	// Trailing CR/whitespace comes from the editor, not the secret.
+	while (!secret.empty() && (('\r' == secret.back()) || (' ' == secret.back()) || ('\t' == secret.back())))
+	{
+		secret.pop_back();
+	}
+
+	return secret;
+}
 
 //
 // The application body: the console/service-agnostic startup -> run -> shutdown
@@ -913,6 +940,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		std::shared_ptr<AqualinkAutomate::Auth::KioskStore> auth_kiosk{};
 		std::shared_ptr<AqualinkAutomate::Auth::KioskService> auth_kiosk_service{};
 		std::optional<AqualinkAutomate::Auth::ProxyIdentityConfig> auth_proxy_identity{};   // Set when proxy sign-in is on.
+		std::shared_ptr<AqualinkAutomate::Auth::OidcClient> auth_oidc_client{};                 // Set when OIDC sign-in is on.
 
 		if (web_settings_result)
 		{
@@ -1009,6 +1037,25 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					// Kiosk sessions refresh through the shared /api/auth/refresh.
 					auth_session_service->SetKioskMinter([kiosk_service = auth_kiosk_service]() { return kiosk_service->MintForRefresh(); });
 
+					// An unknown group grants nothing, so a typo fails safe but silent.
+					const auto warn_about_unknown_groups = [&auth_group_store](std::string_view provider, const Auth::GroupMapping& mapping)
+					{
+						const auto warn_if_unknown = [&](const std::string& group)
+						{
+							if (!group.empty() && !auth_group_store->Registry().Find(group).has_value())
+							{
+								LogWarning(Channel::Main, [&] { return std::format("{} sign-in refers to the group '{}', which does not exist; it grants nothing until it is created", provider, group); });
+							}
+						};
+
+						warn_if_unknown(mapping.DefaultGroup);
+
+						for (const auto& [provider_group, app_group] : mapping.Map)
+						{
+							warn_if_unknown(app_group);
+						}
+					};
+
 					if (auth_settings.auth_provider_proxy)
 					{
 						auth_session_service->EnableProvider(Auth::SubjectProvider::Proxy);
@@ -1018,24 +1065,33 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 							.IdHeader = auth_settings.proxy_id_header,
 							.GroupsHeader = auth_settings.proxy_groups_header,
 							.GroupSeparator = auth_settings.proxy_group_separator,
-							.GroupMap = auth_settings.proxy_group_map,
-							.DefaultGroup = auth_settings.proxy_default_group };
+							.Groups = { .Map = auth_settings.proxy_group_map, .DefaultGroup = auth_settings.proxy_default_group } };
 
-						// An unknown group grants nothing, so a typo fails safe but silent.
-						const auto warn_if_unknown = [&auth_group_store](const std::string& group)
+						warn_about_unknown_groups("Proxy", auth_proxy_identity->Groups);
+					}
+
+					if (auth_settings.auth_provider_oidc)
+					{
+						auth_session_service->EnableProvider(Auth::SubjectProvider::Oidc);
+
+						Auth::OidcClient::Config oidc_config;
+						oidc_config.Issuer = auth_settings.oidc_issuer;
+						oidc_config.ClientId = auth_settings.oidc_client_id;
+						oidc_config.ClientSecret = ReadSecret(auth_settings.oidc_client_secret_file, "AQUALINK_OIDC_CLIENT_SECRET");
+						oidc_config.RedirectUri = auth_settings.oidc_redirect_uri;
+						oidc_config.Scopes = auth_settings.oidc_scopes;
+						oidc_config.UsernameClaim = auth_settings.oidc_username_claim;
+						oidc_config.GroupsClaim = auth_settings.oidc_groups_claim;
+						oidc_config.Groups = { .Map = auth_settings.oidc_group_map, .DefaultGroup = auth_settings.oidc_default_group };
+
+						if (!auth_settings.oidc_client_secret_file.empty() && oidc_config.ClientSecret.empty())
 						{
-							if (!group.empty() && !auth_group_store->Registry().Find(group).has_value())
-							{
-								LogWarning(Channel::Main, [&] { return std::format("Proxy sign-in refers to the group '{}', which does not exist; it grants nothing until it is created", group); });
-							}
-						};
-
-						warn_if_unknown(auth_settings.proxy_default_group);
-
-						for (const auto& [provider_group, app_group] : auth_settings.proxy_group_map)
-						{
-							warn_if_unknown(app_group);
+							LogWarning(Channel::Main, "--oidc-client-secret-file is missing or empty; the provider will probably refuse to sign users in");
 						}
+
+						warn_about_unknown_groups("OIDC", oidc_config.Groups);
+
+						auth_oidc_client = std::make_shared<Auth::OidcClient>(std::move(oidc_config), HTTP::Client::MakeFetch(auth_settings.oidc_ca_file));
 					}
 
 					HTTP::Routing::SetSubjectResolver(Auth::MakeSubjectResolver(Auth::SubjectResolverDeps{
@@ -1056,24 +1112,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 						}
 						else
 						{
-							std::string bootstrap_password;
-
-							if (!auth_settings.bootstrap_admin_password_file.empty())
-							{
-								std::ifstream password_file(auth_settings.bootstrap_admin_password_file);
-								std::getline(password_file, bootstrap_password);
-							}
-							else if (const char* env_password = std::getenv("AQUALINK_BOOTSTRAP_ADMIN_PASSWORD"); nullptr != env_password)
-							{
-								bootstrap_password = env_password;
-							}
-
-							// Trim trailing CR/whitespace (CRLF password files).
-							while (!bootstrap_password.empty() && (('\r' == bootstrap_password.back()) || (' ' == bootstrap_password.back()) || ('\t' == bootstrap_password.back())))
-							{
-								bootstrap_password.pop_back();
-							}
-
+							const auto bootstrap_password = ReadSecret(auth_settings.bootstrap_admin_password_file, "AQUALINK_BOOTSTRAP_ADMIN_PASSWORD");
 							std::string bootstrap_error;
 
 							if (bootstrap_password.empty())
@@ -1138,7 +1177,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthMe>(
 				[users = auth_users]() { return (nullptr != users) && users->Empty(); },
 				[kiosk = auth_kiosk]() { return (nullptr != kiosk) && kiosk->Enabled(); },
-				[proxy = auth_proxy_identity](const HTTP::Request& req) { return proxy.has_value() && HTTP::CanSignInByProxy(req, *proxy); }));
+				[proxy = auth_proxy_identity](const HTTP::Request& req) { return proxy.has_value() && HTTP::CanSignInByProxy(req, *proxy); },
+				nullptr != auth_oidc_client));
 
 			// Session flows exist only under the identity system: with auth-mode
 			// disabled there are no accounts to log into and the routes would
@@ -1154,6 +1194,12 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				// Kiosk PIN elevation (guest mode, D16): the public PIN-login
 				// endpoint and the system.admin config surface.
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthPin>(*auth_kiosk_service, io_context.get_executor()));
+
+				if (nullptr != auth_oidc_client)
+				{
+					HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthOidcStart>(auth_oidc_client, io_context.get_executor()));
+					HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthOidcFinish>(auth_oidc_client, *auth_session_service, io_context.get_executor()));
+				}
 
 				if (auth_proxy_identity.has_value())
 				{

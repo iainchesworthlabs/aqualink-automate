@@ -1,7 +1,7 @@
-#include <algorithm>
 #include <cstddef>
 #include <iterator>
 #include <string_view>
+#include <vector>
 
 #include "auth/proxy_identity.h"
 
@@ -43,14 +43,6 @@ namespace AqualinkAutomate::Auth
 		{
 			return !header.Duplicated && !header.Value.empty() && (header.Value.size() <= MAX_IDENTITY_LENGTH);
 		}
-
-		void AddUnique(std::vector<std::string>& groups, const std::string& group)
-		{
-			if (!std::ranges::contains(groups, group))
-			{
-				groups.push_back(group);
-			}
-		}
 	}
 	// anonymous namespace
 
@@ -70,28 +62,17 @@ namespace AqualinkAutomate::Auth
 		profile.Identity.Subject = std::string{ id.Value };
 		profile.Username = std::string{ user.Value };
 
-		if (!config.DefaultGroup.empty())
-		{
-			AddUnique(profile.Groups, config.DefaultGroup);
-		}
-
+		std::vector<std::string_view> provider_groups;
 		std::string_view remaining = groups.Value;
 
 		while (!remaining.empty())
 		{
 			const auto separator = remaining.find(config.GroupSeparator);
-			const auto provider_group = Trim(remaining.substr(0, separator));
-
-			for (const auto& [from, to] : config.GroupMap)
-			{
-				if (from == provider_group)
-				{
-					AddUnique(profile.Groups, to);
-				}
-			}
-
+			provider_groups.push_back(Trim(remaining.substr(0, separator)));
 			remaining = (std::string_view::npos == separator) ? std::string_view{} : remaining.substr(separator + 1);
 		}
+
+		profile.Groups = config.Groups.Apply(provider_groups);
 
 		return profile;
 	}

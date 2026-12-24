@@ -23,6 +23,7 @@ namespace AqualinkAutomate::HTTP
 		body["setup_required"] = auth_mode && m_SetupRequired && m_SetupRequired();
 		body["kiosk_enabled"] = auth_mode && m_KioskEnabled && m_KioskEnabled();
 		body["proxy_sign_in"] = auth_mode && m_ProxySignIn && m_ProxySignIn(req);
+		body["oidc_enabled"] = auth_mode && m_OidcEnabled;
 		body["id"] = subject.Id;
 		body["username"] = subject.Username;
 		body["authenticated"] = subject.Authenticated;

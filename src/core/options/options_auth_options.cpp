@@ -3,8 +3,10 @@
 #include <boost/asio/ip/network_v4.hpp>
 #include <boost/asio/ip/network_v6.hpp>
 #include <boost/program_options/value_semantic.hpp>
+#include <boost/url/parse.hpp>
 
 #include "exceptions/exception_optionparsingfailed.h"
+#include "http/client/http_fetch.h"
 #include "logging/logging.h"
 #include "options/options_auth_options.h"
 #include "utility/get_terminal_column_width.h"
@@ -31,7 +33,7 @@ namespace AqualinkAutomate::Options::Auth
 			return !ec && (network.prefix_length() > 0);
 		}
 
-		std::pair<std::string, std::string> ParseGroupMapping(const std::string& text)
+		std::pair<std::string, std::string> ParseGroupMapping(std::string_view option, const std::string& text)
 		{
 			// The LAST '=' splits, because a directory group name can contain one
 			// ("cn=pool,ou=groups=Pool Owners").
@@ -39,7 +41,7 @@ namespace AqualinkAutomate::Options::Auth
 
 			if ((std::string::npos == split) || (0 == split) || (text.size() == split + 1))
 			{
-				throw Exceptions::OptionParsingFailed(std::format("Invalid --auth-proxy-group-map value '{}': expected provider-group=App Group", text));
+				throw Exceptions::OptionParsingFailed(std::format("Invalid --{} value '{}': expected provider-group=App Group", option, text));
 			}
 
 			return { text.substr(0, split), text.substr(split + 1) };
@@ -167,13 +169,68 @@ namespace AqualinkAutomate::Options::Auth
 		{
 			for (const auto& mapping : OPTION_PROXY_GROUP_MAP->As<std::vector<std::string>>(vm))
 			{
-				settings.proxy_group_map.push_back(ParseGroupMapping(mapping));
+				settings.proxy_group_map.push_back(ParseGroupMapping("auth-proxy-group-map", mapping));
 			}
 		}
 
 		if (OPTION_PROXY_DEFAULT_GROUP->IsPresent(vm))
 		{
 			settings.proxy_default_group = OPTION_PROXY_DEFAULT_GROUP->As<std::string>(vm);
+		}
+
+		if (OPTION_PROVIDER_OIDC->IsPresent(vm))
+		{
+			settings.auth_provider_oidc = OPTION_PROVIDER_OIDC->As<bool>(vm);
+		}
+
+		for (const auto& [option, field] : {
+			std::pair{ &OPTION_OIDC_ISSUER, &settings.oidc_issuer },
+			std::pair{ &OPTION_OIDC_CLIENT_ID, &settings.oidc_client_id },
+			std::pair{ &OPTION_OIDC_CLIENT_SECRET_FILE, &settings.oidc_client_secret_file },
+			std::pair{ &OPTION_OIDC_REDIRECT_URI, &settings.oidc_redirect_uri },
+			std::pair{ &OPTION_OIDC_SCOPES, &settings.oidc_scopes },
+			std::pair{ &OPTION_OIDC_USERNAME_CLAIM, &settings.oidc_username_claim },
+			std::pair{ &OPTION_OIDC_GROUPS_CLAIM, &settings.oidc_groups_claim },
+			std::pair{ &OPTION_OIDC_DEFAULT_GROUP, &settings.oidc_default_group },
+			std::pair{ &OPTION_OIDC_CA_FILE, &settings.oidc_ca_file } })
+		{
+			if ((*option)->IsPresent(vm))
+			{
+				*field = (*option)->As<std::string>(vm);
+			}
+		}
+
+		if (OPTION_OIDC_GROUP_MAP->IsPresent(vm))
+		{
+			for (const auto& mapping : OPTION_OIDC_GROUP_MAP->As<std::vector<std::string>>(vm))
+			{
+				settings.oidc_group_map.push_back(ParseGroupMapping("oidc-group-map", mapping));
+			}
+		}
+
+		if (settings.auth_provider_oidc)
+		{
+			if (!settings.auth_mode_enabled || settings.oidc_issuer.empty() || settings.oidc_client_id.empty() || settings.oidc_redirect_uri.empty())
+			{
+				throw Exceptions::OptionParsingFailed("--auth-provider-oidc requires --auth-mode enabled, --oidc-issuer, --oidc-client-id and --oidc-redirect-uri");
+			}
+
+			if (!HTTP::Client::IsConfidentialUrl(settings.oidc_issuer))
+			{
+				throw Exceptions::OptionParsingFailed(std::format("Invalid --oidc-issuer value '{}': an https URL is required (http is accepted for this machine only)", settings.oidc_issuer));
+			}
+
+			// The provider decides which redirect addresses it accepts, so plain http
+			// on a home network is left to it.
+			if (const auto redirect = boost::urls::parse_absolute_uri(settings.oidc_redirect_uri); !redirect || redirect->encoded_host().empty())
+			{
+				throw Exceptions::OptionParsingFailed(std::format("Invalid --oidc-redirect-uri value '{}': expected a full address such as https://pool.example.com/", settings.oidc_redirect_uri));
+			}
+
+			if (!(" " + settings.oidc_scopes + " ").contains(" openid "))
+			{
+				throw Exceptions::OptionParsingFailed("Invalid --oidc-scopes value: it must include openid");
+			}
 		}
 
 		return settings;

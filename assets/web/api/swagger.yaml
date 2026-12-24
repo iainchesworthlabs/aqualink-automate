@@ -274,6 +274,9 @@ paths:
                   proxy_sign_in:
                     type: boolean
                     description: True when POST /api/auth/proxy would accept the identity headers of this request
+                  oidc_enabled:
+                    type: boolean
+                    description: True when sign-in through OpenID Connect is available
                   id:
                     type: string
                     description: Stable subject identity ("anonymous" when unauthenticated)
@@ -532,6 +535,70 @@ paths:
         '400': { description: Missing or malformed pin }
         '401': { description: Wrong PIN or kiosk not enabled (one indistinguishable error) }
         '429': { description: Too many attempts; see Retry-After }
+
+  /api/auth/oidc/start:
+    post:
+      tags:
+        - Authentication
+      summary: Start a sign-in through OpenID Connect
+      description: >
+        Returns the provider address to send the browser to. The client keeps
+        `state` and compares it when the browser comes back. Available only
+        with `--auth-provider-oidc`. No request body.
+      operationId: authOidcStart
+      security:
+        - {}
+      responses:
+        '200':
+          description: Send the browser to authorization_url
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authorization_url: { type: string, format: uri }
+                  state: { type: string }
+        '405': { description: Only POST is supported }
+        '502': { description: The provider cannot be reached or is not set up correctly }
+
+  /api/auth/oidc/finish:
+    post:
+      tags:
+        - Authentication
+      summary: Finish a sign-in through OpenID Connect
+      description: >
+        Exchange the code the provider sent back for an ordinary session. The
+        first sign-in creates the account. The client must first check that
+        `state` is the value it got from `/api/auth/oidc/start`.
+      operationId: authOidcFinish
+      security:
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, state]
+              properties:
+                code: { type: string }
+                state: { type: string }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  refresh_token: { type: string }
+                  session_id: { type: string }
+                  token_type: { type: string, example: Bearer }
+        '400': { description: Missing or malformed code or state }
+        '401': { description: "The sign-in is unknown, expired, already used or refused (one indistinguishable error)" }
+        '403': { description: The account is disabled or cannot be created }
+        '405': { description: Only POST is supported }
 
   /api/auth/proxy:
     post:
@@ -882,7 +949,7 @@ paths:
       summary: List user accounts
       description: >
         Returns every account: id, username, group memberships, the provider
-        the user signs in with (`Local` or `Proxy`) and the groups it gave
+        the user signs in with (`Local`, `Proxy` or `Oidc`) and the groups it gave
         them, direct entitlements, disabled flag and token version. Password hashes are
         never returned. Requires the `system.admin` entitlement (`403`
         otherwise; `401` when anonymous), like every Administration route.

@@ -30,6 +30,7 @@ target_sources(
 	unit/auth/test_entitlement.cpp
 	unit/auth/test_jwt.cpp
 	unit/auth/test_mock_idp.cpp
+	unit/auth/test_oidc.cpp
 	unit/auth/test_password_hasher.cpp
 	unit/auth/test_policy_engine.cpp
 	unit/auth/test_session.cpp
