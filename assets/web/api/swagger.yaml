@@ -424,7 +424,7 @@ paths:
                 refresh_token: "art_..."
                 token_type: Bearer
         '400': { description: Missing or non-string refresh_token }
-        '401': { description: Invalid/expired session, or a revoked (reused) token }
+        '401': { description: "Invalid/expired session, or a revoked (reused) token" }
         '405': { description: Method not allowed (POST required) }
 
   /api/auth/logout:
@@ -503,7 +503,7 @@ paths:
               example:
                 user_id: "0f8fad5b-d9cb-469f-a165-70867728950e"
                 username: admin
-        '400': { description: Missing fields, empty username, or a password under 12 characters }
+        '400': { description: "Missing fields, empty username, or a password under 12 characters" }
         '403': { description: Setup has already been completed }
         '405': { description: Method not allowed (POST required) }
 
@@ -687,7 +687,7 @@ paths:
             example: { pin: "2468", target_group: Household }
       responses:
         '204': { description: The kiosk PIN was set }
-        '400': { description: PIN under 4 characters, or an unknown target group }
+        '400': { description: "PIN under 4 characters, or an unknown target group" }
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
     delete:
@@ -776,7 +776,7 @@ paths:
               schema: { type: object }
         '400': { description: The body is not valid or the passphrase is too short }
         '401': { description: Anonymous request }
-        '403': { description: Authenticated but not system.admin, or a passphrase with authentication disabled }
+        '403': { description: "Authenticated but not system.admin, or a passphrase with authentication disabled" }
         '500': { description: A state file cannot be read }
 
   /api/backup/restore:
@@ -817,9 +817,9 @@ paths:
                     items: { $ref: '#/components/schemas/BackupSection' }
         '400': { description: The request body is not valid }
         '401': { description: Anonymous request }
-        '403': { description: Authenticated but not system.admin, or authentication is disabled }
+        '403': { description: "Authenticated but not system.admin, or authentication is disabled" }
         '413': { description: The request body is too large }
-        '422': { description: The backup is not valid, or its passphrase is missing or wrong }
+        '422': { description: "The backup is not valid, or its passphrase is missing or wrong" }
         '500': { description: The backup could not be saved }
     delete:
       tags: [Administration]
@@ -829,7 +829,7 @@ paths:
       responses:
         '204': { description: No restore is waiting }
         '401': { description: Anonymous request }
-        '403': { description: Authenticated but not system.admin, or authentication is disabled }
+        '403': { description: "Authenticated but not system.admin, or authentication is disabled" }
 
   /api/setup:
     get:
@@ -889,8 +889,8 @@ paths:
                   restart_required: { type: boolean }
         '400': { description: The request body is not valid }
         '401': { description: Anonymous request }
-        '403': { description: Authenticated but not system.admin, or a controller is connected and authentication is disabled }
-        '409': { description: A group is set on the command line, or there is no settings file }
+        '403': { description: "Authenticated but not system.admin, or a controller is connected and authentication is disabled" }
+        '409': { description: "A group is set on the command line, or there is no settings file" }
         '422': { description: The application would not start with these settings }
         '500': { description: The settings could not be saved }
 
@@ -952,8 +952,8 @@ paths:
                   messages_received: { type: integer }
         '400': { description: The request body is not valid }
         '401': { description: Anonymous request }
-        '403': { description: Authenticated but not system.admin, or a controller is connected and authentication is disabled }
-        '409': { description: The application uses this connection, another test runs, or there is no settings file }
+        '403': { description: "Authenticated but not system.admin, or a controller is connected and authentication is disabled" }
+        '409': { description: "The application uses this connection, another test runs, or there is no settings file" }
 
   /api/users:
     get:
@@ -1001,7 +1001,7 @@ paths:
               direct_entitlements: ["equipment.view"]
       responses:
         '201': { description: Created; the new user record (no password material) }
-        '400': { description: Weak password, or unknown/malformed entitlements (listed in the error) }
+        '400': { description: "Weak password, or unknown/malformed entitlements (listed in the error)" }
         '409': { description: Username already exists }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1044,7 +1044,7 @@ paths:
         '200': { description: The updated user record }
         '400': { description: Validation error (unknown entitlements are listed) }
         '404': { description: Unknown user }
-        '409': { description: Duplicate username, or last-admin protection refused the change }
+        '409': { description: "Duplicate username, or last-admin protection refused the change" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     delete:
@@ -1271,7 +1271,7 @@ paths:
                 revoked: false
                 secret: "aak_..."
                 warning: "Store this secret now; it cannot be retrieved again"
-        '400': { description: Missing label, or unknown/malformed entitlements (listed in the error) }
+        '400': { description: "Missing label, or unknown/malformed entitlements (listed in the error)" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -1496,7 +1496,7 @@ paths:
                       type: object
                       properties:
                         condition: { type: string, example: salt_low }
-                        ts: { type: integer, format: int64, description: When it was raised, unix seconds }
+                        ts: { type: integer, format: int64, description: "When it was raised, unix seconds" }
                         detail: { type: string }
                         params: { type: object }
                   history_enabled: { type: boolean }
@@ -1543,7 +1543,7 @@ paths:
                     nullable: true
                     description: Null when nothing has been sent since the application started.
                     properties:
-                      ts: { type: integer, format: int64, description: When it finished, unix seconds }
+                      ts: { type: integer, format: int64, description: "When it finished, unix seconds" }
                       ok: { type: boolean, description: The server answered 2xx }
                       http_status: { type: integer, nullable: true, description: Null when the server did not answer }
                       error: { type: string, nullable: true, description: Why the server could not be reached }
@@ -1732,7 +1732,7 @@ paths:
                 type: object
                 properties:
                   enabled: { type: boolean, description: True when at least one device has rated watts. }
-                  currency: { type: string, description: ISO 4217 code, or empty when no currency is set. }
+                  currency: { type: string, description: "ISO 4217 code, or empty when no currency is set." }
                   estimated_watts: { type: number, description: Rated watts of the devices that are running now. }
                   total_kwh: { type: number, description: Total since recording began. }
                   total_cost: { type: number, description: Total since recording began. }
@@ -1896,7 +1896,7 @@ paths:
                     - { type: "heater_on", target: "spa" }
       responses:
         '201': { description: Created (returns the schedule with its uuid) }
-        '400': { description: Validation error (bad time/trigger/action/value, or an enabled one-off whose time has passed) }
+        '400': { description: "Validation error (bad time/trigger/action/value, or an enabled one-off whose time has passed)" }
         '503': { description: Scheduler is disabled }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2647,7 +2647,7 @@ paths:
             application/json:
               example:
                 percentage: { status: "success", value: 60, body: "Spa", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
-        '400': { description: Invalid value (percentage out of 0..100, body not Pool/Spa, or wrong type) }
+        '400': { description: "Invalid value (percentage out of 0..100, body not Pool/Spa, or wrong type)" }
         '409':
           description: >
             A capable controller is still applying an earlier chlorinator command; retry
@@ -2689,7 +2689,7 @@ paths:
             application/json:
               example:
                 select_button: { status: "success", value: 2, command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
-        '400': { description: Invalid value (select_button out of 0..255, or wrong type) }
+        '400': { description: "Invalid value (select_button out of 0..255, or wrong type)" }
         '409': { description: 'A capable controller is still applying an earlier command; retry shortly. Body additionally carries `error`/`code: "iaq_busy"`.' }
         '503': { description: No commandable IAQ/AqualinkTouch device / dispatcher available }
         '401':
@@ -2935,8 +2935,8 @@ paths:
           description: Command queued; returns the refreshed remotes list
         '400': { description: Invalid JSON / missing or unknown action / out-of-range fields }
         '404': { description: No spa-side remote at that address (press) }
-        '409': { description: Real-only remote (press), or a controller op is in progress (assign) }
-        '503': { description: No spa-side controller can perform the action (dev-mode/replay, or undecoded) }
+        '409': { description: "Real-only remote (press), or a controller op is in progress (assign)" }
+        '503': { description: "No spa-side controller can perform the action (dev-mode/replay, or undecoded)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -3960,7 +3960,7 @@ components:
         reading: { type: string, enum: [air_temp, pool_temp, spa_temp, salt] }
         op: { type: string, enum: [above, below] }
         value: { type: number, description: "-40 to 60 °C, -40 to 140 °F, or 0 to 10000 ppm" }
-        unit: { type: string, enum: [C, F, ppm], description: C or F for a temperature, ppm for salt }
+        unit: { type: string, enum: [C, F, ppm], description: "C or F for a temperature, ppm for salt" }
     ScheduleRunResult:
       type: object
       readOnly: true
