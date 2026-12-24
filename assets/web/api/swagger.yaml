@@ -3236,11 +3236,11 @@ components:
             informational devices (chlorinator — a % setpoint surfaced in chemistry —
             and Unknown-type devices), which UIs show read-only.
 
-            Also false for `Light`. A light is a separate RS-485 colour-light
-            controller, not the aux relay that switches it; that relay appears in
-            this same list as a controllable `Auxillary`. A light carries no hardware
-            aux id and only a synthetic label, so no controller can map an actuation
-            to it and a toggle would always return 422.
+            A `Light` is a separate RS-485 colour-light controller, not the aux
+            relay that switches it; that relay appears in this same list as a
+            controllable `Auxillary`. A light is controllable only when
+            `--jandy-light-aux-map` links it to its relay, and a toggle is then sent
+            to that relay. Otherwise this is false and a toggle returns 422.
           example: true
         status:
           type: string

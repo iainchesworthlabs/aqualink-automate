@@ -297,6 +297,7 @@ Which Jandy/Zodiac devices the app emulates on the bus. Lives in the `Jandy` set
 | `--jandy-device-id` | | hex list | per-type (see below) | Space-separated hex device IDs (`0xNN`), one per `--jandy-device-type` in order. |
 | `--jandy-nav-password` | | string | `""` | 4-digit password for navigating password-protected Jandy menus. |
 | `--chlorinator-setpoint-refresh-interval` | | seconds | `300` | Seconds between Set AquaPure menu re-scrapes that refresh the configured chlorinator Pool/Spa %. `0` disables every proactive re-scrape, including the triggers described below. Only runs while OneTouch or IAQ emulation is active and the menu is free of any other goal. |
+| `--jandy-light-aux-map` | | pair list | none | Space-separated `<light id>=<aux>` pairs (for example `0xf0=Aux3 0xf1=AuxB1`) that name the aux relay switching each colour-light controller. A light with no entry is read-only. See below. |
 
 The configured chlorinator Pool/Spa % can only be read by visiting the Set AquaPure menu page (the RS-485 protocol has no "get setpoint" query), so a target changed at the panel or in iAqualink is invisible until the page is next visited. Besides the interval above, a re-scrape is requested as soon as the menu is free when:
 
@@ -318,6 +319,8 @@ Default device IDs, assigned per type when you do not give an explicit `--jandy-
 Both `--jandy-device-type` and `--jandy-device-id` are multi-value: list types space-separated, then list IDs in the same order. Any type without a matching ID gets its default from the table above.
 
 Conflicts and dependencies: `--jandy-device-id` requires `--jandy-device-type`; `--jandy-disable-emulation` conflicts with both `--jandy-device-type` and `--jandy-device-id`.
+
+A Jandy colour light has two parts on the bus: a controller (ids `0xF0`–`0xF4`) that reports its on/off state and colour mode, and an aux relay that switches it. No message says which relay belongs to which controller, so `--jandy-light-aux-map` supplies it. Once the named relay has been discovered, commands for the light go to that relay, while the light's state still comes from its controller. The app rejects an id outside `0xF0`–`0xF4`, a name that is not an aux relay, and a light listed twice. Colour mode remains read-only.
 
 ## Pentair options
 

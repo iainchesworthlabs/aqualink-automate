@@ -35,9 +35,10 @@ namespace AqualinkAutomate::Devices
 	}
 	// namespace
 
-	LightsDevice::LightsDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator) :
+	LightsDevice::LightsDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, std::optional<Auxillaries::JandyAuxillaryIds> driving_relay) :
 		JandyDevice(device_id),
-		Capabilities::Restartable(LIGHTS_TIMEOUT_DURATION)
+		Capabilities::Restartable(LIGHTS_TIMEOUT_DURATION),
+		m_DrivingRelay(driving_relay)
 	{
 		m_DataHub = hub_locator.Find<Kernel::DataHub>();
 
@@ -119,6 +120,24 @@ namespace AqualinkAutomate::Devices
 		m_DataHub->Devices.Add(std::move(ptr));
 	}
 
+	void LightsDevice::LinkToDrivingRelay(const std::shared_ptr<Kernel::AuxillaryDevice>& light) const
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		if (!m_DrivingRelay.has_value() || light->AuxillaryTraits.Has(DrivingRelayTrait{}))
+		{
+			return;
+		}
+
+		// Link only once the relay has been discovered, so a light is never offered as
+		// switchable when there is no relay to send the command to.
+		if (const auto relay = m_DataHub->Devices.FindById(Auxillaries::AuxStableId(m_DrivingRelay.value())); nullptr != relay)
+		{
+			light->AuxillaryTraits.Set(DrivingRelayTrait{}, relay->Id());
+			LogInfo(Channel::Devices, [this]() { return std::format("Lights (0x{:02x}): switched by {}", DeviceId().Id()(), magic_enum::enum_name(m_DrivingRelay.value())); });
+		}
+	}
+
 	void LightsDevice::PushStateToDataHub(const Messages::LightMessage_Status& msg)
 	{
 		if (!m_DataHub)
@@ -140,6 +159,7 @@ namespace AqualinkAutomate::Devices
 		const auto& device = lights.front();
 		device->AuxillaryTraits.Set(AuxillaryStatusTrait{}, ConvertToAuxillaryStatus(msg.State()));
 		device->AuxillaryTraits.Set(ColourTrait{}, msg.LightMode());
+		LinkToDrivingRelay(device);
 	}
 
 }

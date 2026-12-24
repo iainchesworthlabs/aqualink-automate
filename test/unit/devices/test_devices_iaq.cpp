@@ -152,7 +152,7 @@ namespace
 
 	// Build a current-format (no-sentinel) MainStatus (0x70) payload matching the
 	// wire layout exercised in test_iaq_message_main_status.cpp:
-	//   device_count, device_ids..., pump, pool_heat, spa_mode, spa_heat, solar,
+	//   field_count, field_ids..., pump, pool_heat, spa_mode, spa_heat, solar,
 	//   pool_target(BE C), spa_target(BE C), air(BE C), water_current(BE C)
 	std::vector<uint8_t> MakeMainStatusPayload_CurrentFormat()
 	{
@@ -162,16 +162,16 @@ namespace
 			v.push_back(static_cast<uint8_t>(raw & 0xFF));
 		};
 
-		std::vector<uint8_t> payload;
-		payload.push_back(0x03);       // device_count = 3
-		payload.push_back(0x01);       // device IDs
-		payload.push_back(0x02);
-		payload.push_back(0x08);
-		payload.push_back(0x01);       // pump ON
-		payload.push_back(0x01);       // pool heater = Heating
-		payload.push_back(0x00);       // spa OFF (Pool mode)
-		payload.push_back(0x00);       // spa heater = Off
-		payload.push_back(0x00);       // solar = Off
+		std::vector<uint8_t> payload
+		{
+			0x09,                                                   // nine status fields follow, announced by ID
+			0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,   // field IDs
+			0x01,                                                   // pump ON
+			0x01,                                                   // pool heater = Heating
+			0x00,                                                   // spa OFF (Pool mode)
+			0x00,                                                   // spa heater = Off
+			0x00                                                    // solar = Off
+		};
 		push_temp_be(payload, 28);     // pool_target  = 28C (pool heat SETPOINT)
 		push_temp_be(payload, 32);     // spa_target   = 32C (spa heat SETPOINT)
 		push_temp_be(payload, 24);     // air          = 24C (== 75F)
@@ -306,9 +306,9 @@ BOOST_AUTO_TEST_CASE(MainStatus_ScreenRefreshesOnSecondMessage)
 	auto frame_on = Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, cmd_main_status, MakeMainStatusPayload_CurrentFormat());
 	harness.Replay(frame_on);
 
-	// Second MainStatus: same layout but pump OFF (byte after the 3 device IDs).
+	// Second MainStatus: same layout but pump OFF (byte after the nine field IDs).
 	auto payload_off = MakeMainStatusPayload_CurrentFormat();
-	payload_off[4] = 0x00;   // pump OFF
+	payload_off[10] = 0x00;   // pump OFF
 	auto frame_off = Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, cmd_main_status, payload_off);
 	harness.Replay(frame_off);
 
@@ -499,9 +499,9 @@ BOOST_AUTO_TEST_CASE(MainStatus_PumpOff_DoesNotFabricateOrOverwriteTemperatures)
 
 	// Pump off: water_current degrades to the 0x0001 sentinel.
 	auto payload_off = MakeMainStatusPayload_CurrentFormat();
-	payload_off[4] = 0x00;         // pump OFF (byte after the 3 device IDs)
-	payload_off[15] = 0x00;        // water_current high byte
-	payload_off[16] = 0x01;        // water_current low byte = 0x0001 sentinel
+	payload_off[10] = 0x00;         // pump OFF (byte after the nine field IDs)
+	payload_off[21] = 0x00;        // water_current high byte
+	payload_off[22] = 0x01;        // water_current low byte = 0x0001 sentinel
 	ReplayMainStatus(harness, payload_off);
 
 	// The last real reading survives: still 27C (NOT the 28C setpoint) and its
@@ -531,7 +531,7 @@ BOOST_AUTO_TEST_CASE(MainStatus_SpaMode_SetsCirculationSpaAndAutoDetectsDualBody
 	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/false);
 
 	auto payload = MakeMainStatusPayload_CurrentFormat();
-	payload[6] = 0x01;   // spa_mode ON (the byte after pump + pool_heat)
+	payload[12] = 0x01;   // spa_mode ON (the byte after pump + pool_heat)
 	ReplayMainStatus(harness, payload);
 
 	auto hub = harness.DataHub();
@@ -557,7 +557,7 @@ BOOST_AUTO_TEST_CASE(MainStatus_CreatesFilterPump_TrackingPumpStatus)
 
 	// Second MainStatus: pump OFF -> the SAME pump flips status (no duplicate created).
 	auto payload_off = MakeMainStatusPayload_CurrentFormat();
-	payload_off[4] = 0x00;   // pump OFF
+	payload_off[10] = 0x00;   // pump OFF
 	ReplayMainStatus(harness, payload_off);
 
 	auto pumps_after = harness.DataHub()->FilterPumps();
@@ -595,7 +595,7 @@ BOOST_AUTO_TEST_CASE(MainStatus_CacheRestoredUntypedFilterPump_IsAdoptedAndTrack
 	BOOST_CHECK(status_on.value() == Kernel::PumpStatuses::Running);
 
 	auto payload_off = MakeMainStatusPayload_CurrentFormat();
-	payload_off[4] = 0x00;   // pump OFF
+	payload_off[10] = 0x00;   // pump OFF
 	ReplayMainStatus(harness, payload_off);
 
 	auto status_off = restored->AuxillaryTraits.TryGet(IaqTraits::PumpStatusTrait{});

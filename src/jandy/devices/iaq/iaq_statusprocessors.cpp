@@ -197,6 +197,12 @@ namespace AqualinkAutomate::Devices
 		auto heaters = m_DataHub->Devices.FindByLabel(label);
 		if (heaters.empty())
 		{
+			// The panel leaves out heaters it does not have; do not invent a device for one.
+			if (Kernel::HeaterStatuses::Unknown == status)
+			{
+				return;
+			}
+
 			auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
 			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
 			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);

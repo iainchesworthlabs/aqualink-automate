@@ -461,9 +461,6 @@ namespace AqualinkAutomate::Mqtt
 
 				// Lights are a SEPARATE RS-485 colour-light controller (bus ids 0xF0-0xF4), not the
 				// aux relay that switches them -- that relay is published in its own right above.
-				// Published read-only: a light carries no JandyAuxillaryId and only a synthetic
-				// label, so no controller can map an actuation to it (see MqttIntegration, which
-				// deliberately registers no command topic for this category).
 				for (const auto& device : lights)
 				{
 					PublishOneDevice(TopicScheme::DeviceCategory::Light, device, total_size, device_count, current_topics);

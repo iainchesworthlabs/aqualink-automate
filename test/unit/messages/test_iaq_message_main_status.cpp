@@ -37,6 +37,16 @@ namespace
 		v.push_back(static_cast<uint8_t>(raw_value & 0xFF));
 	}
 
+	// Announce the nine status fields a panel sends while its pump is running.
+	void PushAllFieldIds(std::vector<uint8_t>& v)
+	{
+		v.push_back(0x09);
+		for (uint8_t id = 0x00; id <= 0x08; ++id)
+		{
+			v.push_back(id);
+		}
+	}
+
 	bool ApproxEqual(double a, double b, double tolerance = 0.15)
 	{
 		return std::fabs(a - b) < tolerance;
@@ -147,18 +157,14 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_LegacyFormat_WithHeaterSetpoint)
 // Current format (no sentinel, RS-8 Combo style)
 // =============================================================================
 
-BOOST_AUTO_TEST_CASE(TestDeserialize_CurrentFormat_FiveDevices)
+BOOST_AUTO_TEST_CASE(TestDeserialize_CurrentFormat_AllFields)
 {
-	// Current format: 5 devices (including 0x0e, 0x0f as valid IDs) + status flags + temps in whole degrees
+	// 0x0e and 0x0f are ordinary trailing IDs here, not the legacy sentinel.
 	// pump ON, pool_heater=Heating(0x01), spa OFF, spa_heater=Enabled(0x03), solar=Off(0x00)
 	// pool_target=28C, spa_target=32C, air=24C, water_current=27C
 	std::vector<uint8_t> payload;
-	payload.push_back(0x05);       // device_count = 5
-	payload.push_back(0x01);       // device IDs
-	payload.push_back(0x02);
-	payload.push_back(0x08);
-	payload.push_back(0x0E);       // 0x0e as valid device ID (not sentinel)
-	payload.push_back(0x0F);       // 0x0f as valid device ID (not sentinel)
+	payload.push_back(0x0B);
+	payload.insert(payload.end(), { 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x0E, 0x0F });
 	payload.push_back(0x01);       // pump ON
 	payload.push_back(0x01);       // pool heater = Heating
 	payload.push_back(0x00);       // spa OFF
@@ -168,6 +174,8 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_CurrentFormat_FiveDevices)
 	PushTempBE(payload, 32);       // spa_target = 32C
 	PushTempBE(payload, 24);       // air = 24C
 	PushTempBE(payload, 27);       // water_current = 27C
+	payload.push_back(0x00);       // value of 0x0e (not decoded)
+	payload.push_back(0x01);       // value of 0x0f (not decoded)
 
 	auto pkt = MakePacket(0x33, 0x70, payload);
 	IAQMessage_MainStatus msg;
@@ -197,19 +205,16 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_CurrentFormat_FiveDevices)
 	BOOST_REQUIRE(msg.HeaterSetpoint().has_value());
 	BOOST_CHECK(ApproxEqual(msg.HeaterSetpoint()->InCelsius().value(), 28.0));
 
-	BOOST_REQUIRE(msg.DeviceIds().size() == 5);
-	BOOST_CHECK_EQUAL(msg.DeviceIds()[3], static_cast<uint8_t>(0x0E));
-	BOOST_CHECK_EQUAL(msg.DeviceIds()[4], static_cast<uint8_t>(0x0F));
+	BOOST_REQUIRE(msg.DeviceIds().size() == 11);
+	BOOST_CHECK_EQUAL(msg.DeviceIds()[9], static_cast<uint8_t>(0x0E));
+	BOOST_CHECK_EQUAL(msg.DeviceIds()[10], static_cast<uint8_t>(0x0F));
 }
 
 BOOST_AUTO_TEST_CASE(TestDeserialize_CurrentFormat_SpaMode_HeaterSetpoint)
 {
 	// In spa mode, HeaterSetpoint should be spa_target
 	std::vector<uint8_t> payload;
-	payload.push_back(0x03);       // device_count = 3
-	payload.push_back(0x01);
-	payload.push_back(0x02);
-	payload.push_back(0x03);
+	PushAllFieldIds(payload);
 	payload.push_back(0x01);       // pump ON
 	payload.push_back(0x00);       // pool heater = Off
 	payload.push_back(0x01);       // spa ON
@@ -247,7 +252,7 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_CurrentFormat_PumpOff_NoWaterTemperature)
 {
 	// Pump OFF: water_current carries the 0x0001 "no reading" sentinel.
 	std::vector<uint8_t> payload;
-	payload.push_back(0x00);       // device_count = 0
+	PushAllFieldIds(payload);
 	payload.push_back(0x00);       // pump OFF
 	payload.push_back(0x00);       // pool heater = Off
 	payload.push_back(0x00);       // spa OFF
@@ -280,7 +285,7 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_CurrentFormat_SentinelWithPumpOn_NoWaterTem
 	// Defensive: even with the pump flagged ON, a sentinel water_current (<= 0x0001)
 	// must not be reported as a temperature.
 	std::vector<uint8_t> payload;
-	payload.push_back(0x00);       // device_count = 0
+	PushAllFieldIds(payload);
 	payload.push_back(0x01);       // pump ON
 	payload.push_back(0x00);
 	payload.push_back(0x00);       // spa OFF
@@ -357,11 +362,9 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_ForLegacyTemps)
 
 BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_ForCurrentFormatStatusFlags)
 {
-	// Current format: has device IDs (no sentinel match) but not enough for 5 status bytes
+	// Current format: announces nine fields but carries only two flags
 	std::vector<uint8_t> payload;
-	payload.push_back(0x02);       // device_count = 2
-	payload.push_back(0x01);
-	payload.push_back(0x02);
+	PushAllFieldIds(payload);
 	payload.push_back(0x01);       // pump ON
 	payload.push_back(0x00);       // pool heater
 	// Missing: spa, spa_heater, solar (need 5 total)
@@ -373,11 +376,9 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_ForCurrentFormatStatusFlags)
 
 BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_ForCurrentFormatTemps)
 {
-	// Current format: has 5 status bytes but not enough for 4 temperatures (8 bytes)
+	// Current format: has every flag but only the first of four temperatures
 	std::vector<uint8_t> payload;
-	payload.push_back(0x02);
-	payload.push_back(0x01);
-	payload.push_back(0x02);
+	PushAllFieldIds(payload);
 	payload.push_back(0x01);       // pump
 	payload.push_back(0x00);       // pool heater
 	payload.push_back(0x00);       // spa
@@ -393,30 +394,90 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_ForCurrentFormatTemps)
 
 BOOST_AUTO_TEST_CASE(TestDeserialize_ZeroDeviceCount)
 {
-	// Zero devices -> goes straight to status fields (current format since no sentinel)
+	// A message that announces no fields says nothing about the panel, and must not be
+	// read as "everything is off".
+	auto pkt = MakePacket(0x33, 0x70, { 0x00, 0x01, 0x00, 0x00, 0x00, 0x00 });
+	IAQMessage_MainStatus msg;
+	BOOST_CHECK(!msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+}
+
+// =============================================================================
+// Field IDs decide the layout
+// =============================================================================
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_CapturedFrame_PumpOff_OmitsWaterTemperature)
+{
+	// Captured from an RS-8 Combo (test/fixtures/iaq_aux_setpoint.cap): 0x08 is not announced.
+	auto pkt = MakePacket(0x33, 0x70, {
+		0x0b, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0e, 0x0f, 0x1a,
+		0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x1e, 0x00, 0x26, 0x00, 0x0f, 0x00, 0x01, 0x00 });
+	IAQMessage_MainStatus msg;
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+
+	BOOST_CHECK(!msg.PumpOn());
+	BOOST_CHECK(msg.SolarHeaterStatus() == HeaterStatuses::Enabled);
+	BOOST_CHECK(!msg.PoolTemperature().has_value());
+	BOOST_REQUIRE(msg.PoolSetpoint().has_value());
+	BOOST_CHECK(ApproxEqual(msg.PoolSetpoint()->InCelsius().value(), 30.0));
+	BOOST_REQUIRE(msg.SpaSetpoint().has_value());
+	BOOST_CHECK(ApproxEqual(msg.SpaSetpoint()->InCelsius().value(), 38.0));
+	BOOST_REQUIRE(msg.AirTemperature().has_value());
+	BOOST_CHECK(ApproxEqual(msg.AirTemperature()->InCelsius().value(), 15.0));
+}
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_CapturedFrame_PumpOn_CarriesWaterTemperature)
+{
+	// Captured from the same panel with the pump on (test/fixtures/iaq_onetouch_startup.cap).
+	auto pkt = MakePacket(0x33, 0x70, {
+		0x0c, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x0e, 0x0f, 0x1a,
+		0x01, 0x01, 0x00, 0x00, 0x00, 0x00, 0x1e, 0x00, 0x26, 0x00, 0x0f, 0x00, 0x14, 0x00, 0x01, 0x00 });
+	IAQMessage_MainStatus msg;
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+
+	BOOST_CHECK(msg.PumpOn());
+	BOOST_REQUIRE(msg.PoolTemperature().has_value());
+	BOOST_CHECK(ApproxEqual(msg.PoolTemperature()->InCelsius().value(), 20.0));
+}
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_PanelWithoutSolar_FahrenheitTemperatures)
+{
+	// Regression (issue #257): an RS-4 Combo set to Fahrenheit reported a 58F pool as 26758.4F.
+	// That number is 0x3A00 read as Celsius: one flag fewer than assumed, so every temperature
+	// was read one byte late. Reconstructed from the reported values, not from a capture.
+	auto pkt = MakePacket(0x33, 0x70, {
+		0x0b, 0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x08, 0x0e, 0x0f, 0x1a,
+		0x01, 0x00, 0x00, 0x00, 0x00, 0x5a, 0x00, 0x68, 0x00, 0x47, 0x00, 0x3a, 0x00, 0x01, 0x00 });
+	IAQMessage_MainStatus msg;
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+
+	BOOST_CHECK(msg.SolarHeaterStatus() == HeaterStatuses::Unknown);
+	BOOST_REQUIRE(msg.PoolSetpoint().has_value());
+	BOOST_CHECK(ApproxEqual(msg.PoolSetpoint()->InFahrenheit().value(), 90.0));
+	BOOST_REQUIRE(msg.SpaSetpoint().has_value());
+	BOOST_CHECK(ApproxEqual(msg.SpaSetpoint()->InFahrenheit().value(), 104.0));
+	BOOST_REQUIRE(msg.AirTemperature().has_value());
+	BOOST_CHECK(ApproxEqual(msg.AirTemperature()->InFahrenheit().value(), 71.0));
+	BOOST_REQUIRE(msg.PoolTemperature().has_value());
+	BOOST_CHECK(ApproxEqual(msg.PoolTemperature()->InFahrenheit().value(), 58.0));
+}
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_CelsiusMaximumSetpoint_IsNotReadAsFahrenheit)
+{
 	std::vector<uint8_t> payload;
-	payload.push_back(0x00);       // device_count = 0
-	payload.push_back(0x01);       // pump ON
-	payload.push_back(0x00);       // pool heater = Off
-	payload.push_back(0x00);       // spa OFF
-	payload.push_back(0x00);       // spa heater = Off
-	payload.push_back(0x00);       // solar = Off
-	PushTempBE(payload, 26);       // pool_target
-	PushTempBE(payload, 30);       // spa_target
-	PushTempBE(payload, 20);       // air
-	PushTempBE(payload, 25);       // water_current
+	PushAllFieldIds(payload);
+	payload.insert(payload.end(), { 0x01, 0x00, 0x00, 0x00, 0x00 });
+	PushTempBE(payload, 30);
+	PushTempBE(payload, 40);       // spa setpoint at the Celsius maximum
+	PushTempBE(payload, 45);       // a hot day
+	PushTempBE(payload, 29);
 
 	auto pkt = MakePacket(0x33, 0x70, payload);
 	IAQMessage_MainStatus msg;
 	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
-
-	BOOST_CHECK(msg.DeviceIds().empty());
-	BOOST_CHECK(msg.PumpOn() == true);
-	// Pool mode + pump on -> water_current (25C) is the pool's actual temperature.
-	BOOST_REQUIRE(msg.PoolTemperature().has_value());
-	BOOST_CHECK(ApproxEqual(msg.PoolTemperature()->InCelsius().value(), 25.0));
+	BOOST_REQUIRE(msg.SpaSetpoint().has_value());
+	BOOST_CHECK(ApproxEqual(msg.SpaSetpoint()->InCelsius().value(), 40.0));
 	BOOST_REQUIRE(msg.AirTemperature().has_value());
-	BOOST_CHECK(ApproxEqual(msg.AirTemperature()->InCelsius().value(), 20.0));
+	BOOST_CHECK(ApproxEqual(msg.AirTemperature()->InCelsius().value(), 45.0));
 }
 
 // =============================================================================
@@ -426,7 +487,7 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_ZeroDeviceCount)
 BOOST_AUTO_TEST_CASE(TestToString_PumpOn)
 {
 	std::vector<uint8_t> payload;
-	payload.push_back(0x00);       // device_count = 0
+	PushAllFieldIds(payload);
 	payload.push_back(0x01);       // pump ON
 	payload.push_back(0x00);
 	payload.push_back(0x00);
@@ -448,7 +509,7 @@ BOOST_AUTO_TEST_CASE(TestToString_PumpOn)
 BOOST_AUTO_TEST_CASE(TestToString_PumpOff)
 {
 	std::vector<uint8_t> payload;
-	payload.push_back(0x00);
+	PushAllFieldIds(payload);
 	payload.push_back(0x00);       // pump OFF
 	payload.push_back(0x00);
 	payload.push_back(0x00);

@@ -141,6 +141,7 @@ target_sources(
 	options/options_jandy.cpp
 	options/validators/jandy_device_id_validator.cpp
 	options/validators/jandy_emulated_device_type_validator.cpp
+	options/validators/jandy_light_relay_validator.cpp
 	protocol/jandy_protocol_registration.cpp
 	types/jandy_types.cpp
 	utility/filtered_slot.cpp 
