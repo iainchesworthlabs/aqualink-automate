@@ -31,6 +31,12 @@
     // Marks where the refresh token lives so a reload restores "remember me".
     const REMEMBER_KEY = 'aqualink_remember';
 
+    // Outcomes of a refresh.  Only REFUSED means the session is dead; a network
+    // error or a busy server says nothing about it, so the tokens must be kept.
+    const REFRESHED = 'refreshed';
+    const REFRESH_REFUSED = 'refused';
+    const REFRESH_UNAVAILABLE = 'unavailable';
+
     // The access token is authoritative in memory; sessionStorage is a mirror so
     // a reload in the same tab can rehydrate it before Alpine boots.
     let accessToken = '';
@@ -101,11 +107,13 @@
             return t ? ['aqualink', 'bearer.' + t] : undefined;
         },
         // Exposed so the ws-store can force a refresh when a socket upgrade is
-        // rejected (401/403).  Resolves true when a fresh access token is
-        // available, false when the session is dead.
+        // rejected (401/403).  Resolves to a REFRESH_* outcome (below).
         tryRefresh() {
             return refreshAccessToken();
         },
+        REFRESHED,
+        REFRESH_REFUSED,
+        REFRESH_UNAVAILABLE,
     };
 
     const origFetch = window.fetch.bind(window);
@@ -136,7 +144,7 @@
         if (refreshInFlight) { return refreshInFlight; }
 
         const refresh = readRefresh();
-        if (!refresh) { return Promise.resolve(false); }
+        if (!refresh) { return Promise.resolve(REFRESH_REFUSED); }
 
         refreshInFlight = origFetch('/api/auth/refresh', {
             method: 'POST',
@@ -144,15 +152,16 @@
             body: JSON.stringify({ refresh_token: refresh }),
         })
             .then((resp) => {
-                if (!resp.ok) { return false; }
+                if (resp.status === 400 || resp.status === 401) { return REFRESH_REFUSED; }
+                if (!resp.ok) { return REFRESH_UNAVAILABLE; }
                 return resp.json().then((data) => {
-                    if (!data || !data.access_token) { return false; }
+                    if (!data || !data.access_token) { return REFRESH_UNAVAILABLE; }
                     // Rotate: store the new pair in the same store the user chose.
                     setTokens(data.access_token, data.refresh_token || refresh);
-                    return true;
+                    return REFRESHED;
                 });
             })
-            .catch(() => false)
+            .catch(() => REFRESH_UNAVAILABLE)
             .finally(() => { refreshInFlight = null; });
 
         return refreshInFlight;
@@ -180,12 +189,13 @@
 
             // A 401 from a normal /api call means the access token expired (or is
             // missing).  Attempt exactly ONE silent refresh, then replay once.
-            return refreshAccessToken().then((ok) => {
-                if (!ok) {
-                    // Only tear the session down if there was one. For an
-                    // anonymous guest (no credential) a 401 is expected on
-                    // endpoints outside the Guest scope; surface it quietly.
-                    if (hadCred) {
+            return refreshAccessToken().then((outcome) => {
+                if (outcome !== REFRESHED) {
+                    // Only tear the session down if there was one and the server
+                    // refused to renew it. For an anonymous guest (no credential)
+                    // a 401 is expected on endpoints outside the Guest scope;
+                    // surface it quietly.
+                    if (hadCred && outcome === REFRESH_REFUSED) {
                         clearTokens();
                         window.dispatchEvent(new CustomEvent('auth:unauthorized'));
                     }
@@ -282,7 +292,7 @@ document.addEventListener('alpine:init', () => {
         async check() {
             this.busy = true;
             try {
-                const resp = await window.fetch('/api/auth/me');
+                let resp = await window.fetch('/api/auth/me');
                 if (!resp.ok) {
                     // /me is open under the identity system; a non-200 here means
                     // the legacy shared-token model is bearer-gating it, or the
@@ -291,8 +301,21 @@ document.addEventListener('alpine:init', () => {
                     this.ready = false;
                     return false;
                 }
-                const me = await resp.json();
-                this._applyMe(me);
+                this._applyMe(await resp.json());
+
+                // /me never answers 401, so an expired (or, after a browser
+                // restart, missing) access token looks like a guest here. Renew it
+                // from the stored refresh token before settling for that.
+                if (this.posture === 'enabled' && !this.authenticated && !this.setupRequired
+                    && window.AqualinkAuth.refreshToken()) {
+                    const outcome = await window.AqualinkAuth.tryRefresh();
+                    if (outcome === window.AqualinkAuth.REFRESHED) {
+                        resp = await window.fetch('/api/auth/me');
+                        if (resp.ok) { this._applyMe(await resp.json()); }
+                    } else if (outcome === window.AqualinkAuth.REFRESH_REFUSED) {
+                        window.AqualinkAuth.clearTokens();
+                    }
+                }
 
                 if (this.posture !== 'enabled') {
                     // Identity system off: run exactly as an auth-free build.
