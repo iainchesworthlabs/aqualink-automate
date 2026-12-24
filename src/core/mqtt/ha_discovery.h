@@ -37,6 +37,9 @@ namespace AqualinkAutomate::Mqtt
 		/// The origin name in the discovery payload. It identifies the configs of this application.
 		static constexpr const char* ORIGIN_NAME{ "aqualink-automate" };
 
+		/// The device name. Home Assistant derives the entity IDs from it.
+		static constexpr const char* DEVICE_NAME{ "aqualink-automate" };
+
 		HomeAssistantDiscovery(std::shared_ptr<MqttClient> client, const Options::Mqtt::MqttSettings& settings);
 
 		/// Store a weak reference to the data hub for reading device info.
@@ -140,6 +143,10 @@ namespace AqualinkAutomate::Mqtt
 		/// Add one `climate` entity per body of water that has its own heater, combining the
 		/// heater status and enable command with the body's temperature and setpoint.
 		void AddClimateComponents(nlohmann::json& cmps);
+
+		/// Move the pool, spa and chlorinator components out of `cmps` and return them as the
+		/// `cdevs` list (child devices). Every other component stays on the main device.
+		nlohmann::json ExtractChildDevices(nlohmann::json& cmps) const;
 
 		/// How a writable temperature entity is declared, from the display unit preference.
 		struct SetpointUnits

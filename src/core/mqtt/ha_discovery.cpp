@@ -4,6 +4,11 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
+#include <unordered_set>
+#include <vector>
+
+#include <magic_enum/magic_enum.hpp>
 
 #include "alerting/alert_condition.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
@@ -18,6 +23,18 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Mqtt
 {
+
+	namespace
+	{
+		/// The possible states of a sensor that publishes the names of ENUM.
+		template<typename ENUM>
+		std::vector<std::string> EnumOptions()
+		{
+			const auto names = magic_enum::enum_names<ENUM>();
+			return { names.begin(), names.end() };
+		}
+	}
+	// anonymous namespace
 
 	HomeAssistantDiscovery::HomeAssistantDiscovery(std::shared_ptr<MqttClient> client, const Options::Mqtt::MqttSettings& settings)
 		: m_Client(std::move(client))
@@ -81,6 +98,10 @@ namespace AqualinkAutomate::Mqtt
 				}
 			}
 
+			if (m_Settings.ha_child_devices)
+			{
+				payload["cdevs"] = ExtractChildDevices(cmps);
+			}
 			payload["cmps"] = std::move(cmps);
 
 			m_PublishedComponentKeys = std::move(current_keys);
@@ -219,18 +240,34 @@ namespace AqualinkAutomate::Mqtt
 		try
 		{
 			const auto json = nlohmann::json::parse(retained_config_payload);
-			if (!json.contains("cmps") || !json["cmps"].is_object())
+			if (!json.is_object())
 			{
 				return;
 			}
 
 			std::size_t adopted = 0;
-			for (const auto& [key, component] : json["cmps"].items())
+			auto adopt = [this, &adopted](const nlohmann::json& device)
 			{
-				if (component.is_object() && component.contains("p") && component["p"].is_string())
+				if (!device.is_object() || !device.contains("cmps") || !device["cmps"].is_object())
 				{
-					m_PublishedComponentKeys.try_emplace(key, component["p"].get<std::string>());
-					++adopted;
+					return;
+				}
+				for (const auto& [key, component] : device["cmps"].items())
+				{
+					if (component.is_object() && component.contains("p") && component["p"].is_string())
+					{
+						m_PublishedComponentKeys.try_emplace(key, component["p"].get<std::string>());
+						++adopted;
+					}
+				}
+			};
+
+			adopt(json);
+			if (json.contains("cdevs") && json["cdevs"].is_array())
+			{
+				for (const auto& child_device : json["cdevs"])
+				{
+					adopt(child_device);
 				}
 			}
 
@@ -333,7 +370,8 @@ namespace AqualinkAutomate::Mqtt
 				{"state_topic", temperatures_topic},
 				{"value_template", std::format("{{{{ as_datetime(value_json.{0}.last_updated) if (value_json.{0} and value_json.{0}.last_updated) else none }}}}", f.key)},
 				{"device_class", "timestamp"},
-				{"entity_category", "diagnostic"}
+				{"entity_category", "diagnostic"},
+				{"enabled_by_default", false}
 			};
 
 			cmps[std::format("{}_stale", f.id_base)] = {
@@ -505,7 +543,9 @@ namespace AqualinkAutomate::Mqtt
 			{"name", "Circulation Mode"},
 			{"unique_id", UniqueId("circulation_mode")},
 			{"state_topic", circulation_topic},
-			{"value_template", "{{ value_json.mode }}"}
+			{"value_template", "{{ value_json.mode | default(none) }}"},
+			{"device_class", "enum"},
+			{"options", EnumOptions<Kernel::CirculationModes>()}
 		};
 
 		// Controller operating mode (Normal / Service / TimeOut) from the configuration topic.
@@ -515,7 +555,10 @@ namespace AqualinkAutomate::Mqtt
 			{"name", "Equipment Mode"},
 			{"unique_id", UniqueId("equipment_mode")},
 			{"state_topic", ConfigurationTopic()},
-			{"value_template", "{{ value_json.equipment_mode }}"}
+			{"value_template", "{{ value_json.equipment_mode | default(none) }}"},
+			{"device_class", "enum"},
+			{"options", EnumOptions<Kernel::EquipmentMode>()},
+			{"entity_category", "diagnostic"}
 		};
 
 		cmps["spa_mode"] = {
@@ -880,6 +923,8 @@ namespace AqualinkAutomate::Mqtt
 			const char* value_template;
 			const char* unit;        // nullptr => no unit_of_measurement
 			bool measurement;        // true => state_class "measurement"
+			bool diagnostic;         // true => entity_category "diagnostic"
+			std::vector<std::string> options;  // the possible states, for device_class "enum"
 		};
 
 		// `generating_reason` says WHY the cell is at its current output. Without it a 0%
@@ -890,13 +935,13 @@ namespace AqualinkAutomate::Mqtt
 		// "health_flags" shows every simultaneously-active health flag (the wire status
 		// byte is a true bitfield), comma-joined since HA sensor states are scalar text;
 		// "health" above stays the single worst-of-the-set value.
-		static constexpr std::array<ChlorinatorSensor, 6> sensors = {{
-			{ "generating",   "Generating %",     "{{ value_json.generating_percentage | default(none) }}", "%", true },
-			{ "setpoint",     "Target %",         "{{ value_json.setpoint_percent | default(none) }}",      "%", true },
-			{ "reason",       "Output State",     "{{ value_json.generating_reason | default(none) }}",     nullptr, false },
-			{ "boost",        "Boost Mode",       "{{ value_json.boost_mode | default(none) }}",            nullptr, false },
-			{ "health",       "Health",           "{{ value_json.chlorinator_health | default(none) }}",    nullptr, false },
-			{ "health_flags", "Active Warnings",  "{{ value_json.chlorinator_health_flags | default([]) | join(', ') }}", nullptr, false },
+		static const std::array<ChlorinatorSensor, 6> sensors = {{
+			{ "generating",   "Generating %",     "{{ value_json.generating_percentage | default(none) }}", "%", true, false, {} },
+			{ "setpoint",     "Target %",         "{{ value_json.setpoint_percent | default(none) }}",      "%", true, false, {} },
+			{ "reason",       "Output State",     "{{ value_json.generating_reason | default(none) }}", nullptr, false, false, EnumOptions<Kernel::ChlorinatorGeneratingReason>() },
+			{ "boost",        "Boost Mode",       "{{ value_json.boost_mode | default(none) }}", nullptr, false, false, EnumOptions<Kernel::ChlorinatorBoostModes>() },
+			{ "health",       "Health",           "{{ value_json.chlorinator_health | default(none) }}", nullptr, false, true, EnumOptions<Kernel::ChlorinatorHealth>() },
+			{ "health_flags", "Active Warnings",  "{{ value_json.chlorinator_health_flags | default([]) | join(', ') }}", nullptr, false, true, {} },
 		}};
 
 		for (const auto& sensor : sensors)
@@ -919,6 +964,17 @@ namespace AqualinkAutomate::Mqtt
 			if (sensor.measurement)
 			{
 				component["state_class"] = "measurement";
+			}
+
+			if (sensor.diagnostic)
+			{
+				component["entity_category"] = "diagnostic";
+			}
+
+			if (!sensor.options.empty())
+			{
+				component["device_class"] = "enum";
+				component["options"] = sensor.options;
 			}
 
 			cmps[key] = std::move(component);
@@ -987,7 +1043,7 @@ namespace AqualinkAutomate::Mqtt
 	{
 		nlohmann::json device = {
 			{"identifiers", nlohmann::json::array({m_Settings.ha_device_id})},
-			{"name", "aqualink-automate"},
+			{"name", DEVICE_NAME},
 			{"manufacturer", "Jandy / Zodiac"},
 			{"sw_version", Version::VersionInfo::ProjectVersionFull()}
 		};
@@ -1077,6 +1133,116 @@ namespace AqualinkAutomate::Mqtt
 		return m_Client->BuildTopic("system/status");
 	}
 
+	nlohmann::json HomeAssistantDiscovery::ExtractChildDevices(nlohmann::json& cmps) const
+	{
+		struct ChildDevice
+		{
+			std::string identifier;
+			std::string name;
+			std::unordered_set<std::string> keys;
+		};
+		std::vector<ChildDevice> child_devices;
+
+		auto heater_keys = [this](Kernel::BodyOfWaterIds body)
+		{
+			std::unordered_set<std::string> keys;
+			if (auto data_hub = m_DataHub.lock(); data_hub)
+			{
+				for (const auto& heater : data_hub->Heaters())
+				{
+					const auto label = DeviceLabel(heater);
+					if (label.has_value() && heater->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}) == body)
+					{
+						const auto slug = Slugify(label.value());
+						keys.insert(std::format("heater_{}", slug));
+						keys.insert(std::format("heater_{}_switch", slug));
+					}
+				}
+			}
+			return keys;
+		};
+
+		for (const auto& [body, prefix, name] : { std::tuple{ Kernel::BodyOfWaterIds::Pool, "pool", "Pool" }, std::tuple{ Kernel::BodyOfWaterIds::Spa, "spa", "Spa" } })
+		{
+			if (!cmps.contains(std::format("{}_temp", prefix)))
+			{
+				continue;
+			}
+
+			auto keys = heater_keys(body);
+			for (const char* suffix : { "temp", "temp_updated", "temp_stale", "setpoint", "setpoint_2", "heater_2_enabled", "climate" })
+			{
+				keys.insert(std::format("{}_{}", prefix, suffix));
+			}
+			child_devices.push_back({ std::format("{}_{}", m_Settings.ha_device_id, prefix), name, std::move(keys) });
+		}
+
+		if (auto data_hub = m_DataHub.lock(); data_hub)
+		{
+			for (const auto& chlorinator : data_hub->Chlorinators())
+			{
+				if (const auto label = DeviceLabel(chlorinator); label.has_value())
+				{
+					const auto switch_key = std::format("chlorinator_{}", Slugify(label.value()));
+					nlohmann::json own_components = nlohmann::json::object();
+					AddChlorinatorComponents(own_components, chlorinator);
+
+					std::unordered_set<std::string> keys{ switch_key };
+					for (const auto& [key, component] : own_components.items())
+					{
+						keys.insert(key);
+					}
+					child_devices.push_back({ std::format("{}_{}", m_Settings.ha_device_id, switch_key), label.value(), std::move(keys) });
+				}
+			}
+		}
+
+		auto result = nlohmann::json::array();
+		for (const auto& child_device : child_devices)
+		{
+			auto child_cmps = nlohmann::json::object();
+			for (const auto& key : child_device.keys)
+			{
+				auto it = cmps.find(key);
+				if (it == cmps.end() || !it->contains("name"))
+				{
+					continue;  // not published, or being removed
+				}
+
+				auto component = std::move(*it);
+				cmps.erase(it);
+
+				// Home Assistant builds a new entity ID from the device name. Ask for the ID that the
+				// entity has without child devices, because the companion package uses those IDs.
+				const auto name = component["name"].get<std::string>();
+				component["default_entity_id"] = std::format("{}.{}_{}", component["p"].get<std::string>(), Slugify(DEVICE_NAME), Slugify(name));
+
+				// Home Assistant shows the device name before the entity name, so do not repeat it.
+				if (name == child_device.name)
+				{
+					component["name"] = nullptr;
+				}
+				else if (name.starts_with(child_device.name + " "))
+				{
+					component["name"] = name.substr(child_device.name.size() + 1);
+				}
+
+				child_cmps[key] = std::move(component);
+			}
+
+			if (!child_cmps.empty())
+			{
+				result.push_back({
+					{"identifiers", nlohmann::json::array({ child_device.identifier })},
+					{"name", child_device.name},
+					{"cmps", std::move(child_cmps)}
+				});
+			}
+		}
+
+		return result;
+	}
+
 	std::string HomeAssistantDiscovery::AlertStateTopic() const
 	{
 		return m_Client->BuildTopic(std::string{ Alerting::AlertStateSubtopic });
@@ -1101,6 +1267,7 @@ namespace AqualinkAutomate::Mqtt
 				{ "state_topic", state_topic },
 				{ "value_template", std::format("{{{{ value_json.{} }}}}", key) },
 				{ "device_class", "problem" },
+				{ "entity_category", "diagnostic" },
 				{ "payload_on", "true" },
 				{ "payload_off", "false" },
 				{ "availability", BuildAppAvailability() }

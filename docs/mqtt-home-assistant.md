@@ -46,6 +46,7 @@ Home Assistant auto-discovery is a separate opt-in on top of MQTT (`--home-assis
 | `--home-assistant` | | bool | `false` | Enable Home Assistant MQTT discovery. Requires `--mqtt`. |
 | `--ha-discovery-prefix` | | string | `homeassistant` | Discovery topic prefix Home Assistant listens on. |
 | `--ha-device-id` | | string | derived | Home Assistant device identifier. Requires `--home-assistant`. Defaults to `aqualink_<slug(prefix)>`. |
+| `--ha-child-devices` | | bool | `false` | Group entities into child devices, see [Child devices](#child-devices). Requires `--home-assistant`. |
 
 ### TLS port switch
 
@@ -66,6 +67,7 @@ These are enforced at startup; violating one is a configuration error that stops
 - `--mqtt-client-cert` and `--mqtt-client-key` are mutually required — set both or neither.
 - `--home-assistant` requires `--mqtt`.
 - `--ha-device-id` requires `--home-assistant`, and can contain only letters, digits, `_` and `-`.
+- `--ha-child-devices` requires `--home-assistant`.
 
 ### Auth and password handling
 
@@ -232,6 +234,17 @@ Home Assistant recognises the device and its entities by the device ID. If the I
 
 At each broker connection the application looks for the discovery configs of other Aqualink Automate devices, and writes a warning with the device ID of each one to the log.
 
+### Child devices
+
+With `--ha-child-devices`, the payload has a `cdevs` list, and Home Assistant shows these devices below the main one:
+
+- Pool and Spa: temperature, setpoint, thermostat, and the heater of that body.
+- One device per chlorinator, named after its label.
+
+The other entities stay on the main device. The unique IDs do not change, so you can turn the option on or off without losing entities or history. Each moved entity carries a `default_entity_id`, so a new installation gets the same entity IDs with and without the option.
+
+The option needs Home Assistant 2026.11 or later. An earlier version does not know `cdevs` and rejects the whole payload, so the option is off by default.
+
 ### Static entity types
 
 A reading that the controller has not reported, or no longer reports (such as the temperature of the inactive body on a combo system), shows as `unknown`.
@@ -241,7 +254,7 @@ These entities are always published (pool-/spa-specific rows are omitted on syst
 | Entity | Platform | Notes |
 | --- | --- | --- |
 | Pool / Spa / Air / Freeze Protect temperatures | `sensor` | `device_class: temperature`, unit degC. |
-| Pool / Spa / Air Temperature Last Updated | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. Freshness companion for each live temperature, reading its `last_updated` field. |
+| Pool / Spa / Air Temperature Last Updated | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. Freshness companion for each live temperature, reading its `last_updated` field. Disabled by default on a new installation. |
 | Pool / Spa / Air Temperature Stale | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. On when the reading is older than `--temperature-staleness-threshold` (a never-seen reading is null, not stale). Lets you see a reading has gone old without the value disappearing — the controller only reports temperatures while the filter pump runs. |
 | Pool / Spa setpoint | `number` | Follows the `temperature_units` preference: min 15, max 41, step 0.5, °C (default), or min 59, max 106, step 1, °F. Command on `command/setpoint/{pool,spa}`, interpreted in the declared unit. Changing the preference republishes discovery so HA picks up the new unit/range. (Temperature *sensors* stay declared °C — their payload is Celsius and HA converts sensors to its own unit system.) |
 | Pool Setpoint 2 | `sensor` | The POOLSP2 / panel "TEMP2" maintenance setpoint (reported only on single-body systems). Read-only — a `sensor`, not a writable `number` — because the POOLSP2 write path is not yet validated on live hardware. Shows `unknown` until the panel reports it. |
@@ -250,17 +263,17 @@ These entities are always published (pool-/spa-specific rows are omitted on syst
 | ORP | `sensor` | `device_class: voltage`, unit mV. |
 | pH | `sensor` | `device_class: ph`. |
 | Salt Level | `sensor` | unit ppm. |
-| Circulation Mode | `sensor` | From `pool/circulation`. |
-| Equipment Mode | `sensor` | From `pool/configuration` (Normal / Service / TimeOut). |
+| Circulation Mode | `sensor` | `device_class: enum`. From `pool/circulation`. |
+| Equipment Mode | `sensor` | `device_class: enum`, `entity_category: diagnostic`. From `pool/configuration` (Normal / Service / TimeOut). |
 | Spa Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Clean Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Circulation Mode (select) | `select` | Dual-body systems only. Options `Pool`, `Spa`, `Spillover`. Command on `command/circulation/mode`. |
 | Uptime | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. The application start time, from `started_at`; Home Assistant shows it as a relative time. |
-| Alerts (7) | `binary_sensor` | `device_class: problem`. See below. |
+| Alerts (7) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
 
 ### Alert binary sensors
 
-Seven `binary_sensor` entities (`device_class: problem`, `payload_on: true` / `payload_off: false`) read the consolidated document at `aqualink/alert/state`:
+Seven `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the consolidated document at `aqualink/alert/state`:
 
 | Key | Display name |
 | --- | --- |
@@ -299,13 +312,13 @@ Switch entities use `payload_on: ON` / `payload_off: OFF` on their command topic
 > say which relay belongs to which light. Name it with `--jandy-light-aux-map` (see
 > [configuration.md](configuration.md)) and commands for the light go to that relay.
 
-The chlorinator's extra entities read its JSON blob at `aqualink/device/{slug}`:
+The chlorinator's extra entities read its JSON blob at `aqualink/device/{slug}`. "Output State", "Boost Mode" and "Health" are `enum` sensors, so Home Assistant offers their values in the automation editor:
 
 - `sensor` "Generating %" from `generating_percentage` (unit `%`) — the **instantaneous** output, `0` whenever the cell is idle.
 - `sensor` "Target %" from `setpoint_percent` (unit `%`) — the **configured** output for the currently active body, which "Generating %" never shows while idle.
 - `sensor` "Output State" from `generating_reason` — why the cell is at that output. Without it a `0` reading is ambiguous in an automation. Values: `Generating`, `Off` (setpoint is 0%), `PumpOff` (configured, but no filter pump is running), `NoFlow` (a pump is running but the cell reports no flow), `Fault` (the cell is in a warning/error state), `Idle` (configured and not generating, no nameable reason), `Unknown` (nothing reported yet).
 - `sensor` "Boost Mode" from `boost_mode`.
-- `sensor` "Health" from `chlorinator_health`.
+- `sensor` "Health" from `chlorinator_health`, and "Active Warnings" from `chlorinator_health_flags` (both diagnostic).
 - `number` "Pool Output" — min 0, max 100, reads `pool_setpoint_percent`, command on `command/chlorinator/percentage`.
 - `number` "Spa Output" — min 0, max 100, reads `spa_setpoint_percent`, command on `command/chlorinator/spa/percentage`.
 - `switch` "Boost" — command on `command/chlorinator/boost`.

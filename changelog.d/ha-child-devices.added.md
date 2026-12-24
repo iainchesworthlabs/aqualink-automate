@@ -1,0 +1,1 @@
+**Home Assistant can show the pool, the spa and each chlorinator as separate devices.** Turn it on with `--ha-child-devices`, or `ha_child_devices` in the add-on. It is off by default because it needs Home Assistant 2026.11 or later. Entity IDs and history do not change. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#child-devices).

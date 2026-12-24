@@ -361,6 +361,21 @@ BOOST_AUTO_TEST_CASE(Test_MqttOptions_HaDeviceIdDefaultDerivation)
 	BOOST_CHECK_EQUAL(result.value().ha_device_id, "aqualink_mypool");
 }
 
+BOOST_AUTO_TEST_CASE(Test_MqttOptions_HaChildDevices)
+{
+	Options::Mqtt::OptionsProcessor processor;
+
+	auto off = Test::ParseMqttOptions(processor, { "program", "--mqtt", "--home-assistant" });
+	BOOST_CHECK(!processor.Process(off).value().ha_child_devices);
+
+	auto on = Test::ParseMqttOptions(processor, { "program", "--mqtt", "--home-assistant", "--ha-child-devices" });
+	BOOST_CHECK_NO_THROW(processor.Validate(on));
+	BOOST_CHECK(processor.Process(on).value().ha_child_devices);
+
+	auto no_home_assistant = Test::ParseMqttOptions(processor, { "program", "--mqtt", "--ha-child-devices" });
+	BOOST_CHECK_THROW(processor.Validate(no_home_assistant), Exceptions::Options_MissingDependency);
+}
+
 BOOST_AUTO_TEST_CASE(Test_MqttOptions_HaDeviceIdRequiresHa)
 {
 	Options::Mqtt::OptionsProcessor processor;

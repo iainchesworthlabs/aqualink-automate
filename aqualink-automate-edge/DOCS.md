@@ -87,6 +87,7 @@ USB adapters are mapped into the container automatically (`uart`).
 | `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`, `mqtt_tls` | Only used when `mqtt_mode` is `manual` (`auto` gets them from the Supervisor). |
 | `home_assistant_discovery` | Publish auto-discovery so your pool devices appear in Home Assistant automatically. |
 | `ha_device_id` | Leave blank for the ID that is generated for this installation. See [Keep your entities after a reinstall](#keep-your-entities-after-a-reinstall). |
+| `ha_child_devices` | Show the pool, the spa and each chlorinator as their own devices below the main device. Off by default. Needs Home Assistant 2026.11 or later; an earlier version rejects all the entities. |
 
 With `mqtt_mode: auto` and the Mosquitto add-on running, the add-on discovers the
 broker through the Supervisor — you do **not** enter any MQTT credentials.

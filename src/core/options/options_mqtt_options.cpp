@@ -80,8 +80,9 @@ namespace AqualinkAutomate::Options::Mqtt
 		// Home Assistant requires MQTT to be enabled
 		Helper_ValidateOptionDependencies(vm, OPTION_HOME_ASSISTANT, OPTION_ENABLE);
 
-		// HA device ID requires Home Assistant to be enabled
+		// HA device ID and child devices require Home Assistant to be enabled
 		Helper_ValidateOptionDependencies(vm, OPTION_HA_DEVICE_ID, OPTION_HOME_ASSISTANT);
+		Helper_ValidateOptionDependencies(vm, OPTION_HA_CHILD_DEVICES, OPTION_HOME_ASSISTANT);
 
 		// Home Assistant ignores a discovery topic whose device ID has any other character
 		auto vm_local = vm;  // AppOption::IsPresent() and As() take a non-const map
@@ -206,6 +207,11 @@ namespace AqualinkAutomate::Options::Mqtt
 		if (OPTION_HA_DEVICE_ID->IsPresent(vm))
 		{
 			settings.ha_device_id = OPTION_HA_DEVICE_ID->As<std::string>(vm);
+		}
+
+		if (OPTION_HA_CHILD_DEVICES->IsPresent(vm))
+		{
+			settings.ha_child_devices = OPTION_HA_CHILD_DEVICES->As<bool>(vm);
 		}
 
 		// Derive ha_device_id from topic_prefix if not explicitly set
