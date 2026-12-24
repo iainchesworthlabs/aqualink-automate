@@ -8,6 +8,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [Unreleased]
+
+### Security
+
+- **OpenSSL is updated from 3.6.3 to 3.6.5,** which includes the upstream security releases of 25 August and 29 September 2026. The most severe fault they fix is rated High. The other C++ libraries move to the versions of 27 October 2026, including Boost 1.92, SQLite 3.54.1, async-mqtt 10.3.1 and Tracy 0.14.1. A profiling build now needs the Tracy 0.14.1 tools.
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added
