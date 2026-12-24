@@ -80,12 +80,11 @@
         // ---- Command feedback badges -----------------------------------------
         'cmd.applied': 'אָנגעווענדט',
         'cmd.rejected': 'אָפּגעווישן',
-        'cmd.timedout': 'צײַט אויסגעגאַנגען',
+        'cmd.unconfirmed': 'ניט באַשטעטיקט',
         'cmd.blocked': 'פֿאַרשפּאַרט',
         'cmd.failed': 'ניט געלונגען',
         'cmd.set_ok': 'געשטעלט ✓',
         'cmd.applying': 'אָנווענדן…',
-        'cmd.sent': 'געשיקט — ווארט אויפן פאנעל',
 
         // ---- Navigation -------------------------------------------------------
         'nav.dashboard': 'דאַשבאָרד',
@@ -630,6 +629,7 @@
         'toast.load_controls_failed': 'ניט געלונגען לאָדן געצייג-קאָנטראָלן',
         'toast.load_version_failed': 'ניט געלונגען לאָדן ווערסיע-אינפֿאָרמאַציע',
         'toast.command_timeout': 'קאָמאַנדע צײַט אויסגעגאַנגען — קיין באַשטעטיקונג ניט באַקומען פֿונעם קאָנטראָלער',
+        'toast.command_not_sent': 'דער קאָנטראָלער האָט ניט געשיקט די קאָמאַנדע צום פּאַנעל',
         'toast.setpoint_failed_reason': 'צילפּונקט-ענדערונג ניט געלונגען — {reason}',
         'toast.setpoint_not_applied': 'צילפּונקט-ענדערונג איז ניט אָנגעווענדט געוואָרן פֿונעם קאָנטראָלער',
         'toast.setpoint_failed_conn': 'צילפּונקט-ענדערונג ניט געלונגען — קאָנטראָלירט די פֿאַרבינדונג',
@@ -728,6 +728,7 @@
         'error.invalid_retention_days': 'אויפֿהאַלטונג-טעג מוזן זײַן גרעסער פֿון 0.',
         'error.invalid_label_overrides': 'אַפּאַראַט-נאָמען-איבערשרײַבונגען מוזן מאַפּירן נעמען צו טעקסט-ווערטן.',
         'error.invalid_aux_presence_overrides': "הילפֿס-אָנוועזנהייט-איבערשרײַבונגען מוזן מאַפּירן הילפֿס-IDs צו 'present' אָדער 'absent'.",
+        'error.unknown_command': 'קיין קאָמאַנדע מיט דעם אידענטיפֿיקאַטאָר איז ניט געדענקט',
         'error.invalid_show_aux_id': "'Show aux id' מוז זײַן אַ בוליאַן.",
         'error.invalid_ui': 'UI-פּרעפֿערענצן מוזן זײַן אַן אָביעקט.',
         'error.invalid_spa_switch_buttons': 'ספּאַ-שאַלטער-צוטיילונגען מוזן מאַפּירן "switch:button" צו פֿונקציע-נעמען.',

@@ -105,6 +105,7 @@ target_sources(
 	http/webroute_equipment_iaq.cpp
 	http/webroute_equipment_heater.cpp
 	http/webroute_equipment_circulation.cpp
+	http/webroute_equipment_command.cpp
 	http/webroute_equipment_devices.cpp
 	http/webroute_equipment_setpoints.cpp
 	http/webroute_equipment_version.cpp
@@ -129,6 +130,7 @@ target_sources(
 	http/websocket_event_types.cpp 
 	http/websocket_equipment.cpp 
 	http/websocket_equipment_stats.cpp 
+	http/json/json_command_tracker.cpp 
 	http/json/json_data_hub.cpp 
 	http/json/json_equipment.cpp 
 	http/server/http_server.cpp

@@ -82,12 +82,11 @@
         // ---- Command feedback badges -----------------------------------------
         'cmd.applied': 'הוחל',
         'cmd.rejected': 'נדחה',
-        'cmd.timedout': 'פג הזמן',
+        'cmd.unconfirmed': 'לא אושר',
         'cmd.blocked': 'חסום',
         'cmd.failed': 'נכשל',
         'cmd.set_ok': 'הוגדר ✓',
         'cmd.applying': 'מחיל…',
-        'cmd.sent': 'נשלח — ממתין ללוח',
 
         // ---- Navigation -------------------------------------------------------
         'nav.dashboard': 'לוח בקרה',
@@ -632,6 +631,7 @@
         'toast.load_controls_failed': 'טעינת בקרות הציוד נכשלה',
         'toast.load_version_failed': 'טעינת פרטי הגרסה נכשלה',
         'toast.command_timeout': 'הזמן הקצוב לפקודה פג — לא התקבל אישור מהבקר',
+        'toast.command_not_sent': 'הבקר לא שלח את הפקודה ללוח',
         'toast.setpoint_failed_reason': 'שינוי ערך המטרה נכשל — {reason}',
         'toast.setpoint_not_applied': 'שינוי ערך המטרה לא הוחל על ידי הבקר',
         'toast.setpoint_failed_conn': 'שינוי ערך המטרה נכשל — בדקו את החיבור',
@@ -730,6 +730,7 @@
         'error.invalid_retention_days': 'מספר ימי השמירה חייב להיות גדול מ-0.',
         'error.invalid_label_overrides': 'עקיפות שמות התקנים חייבות למפות שמות לערכי טקסט.',
         'error.invalid_aux_presence_overrides': "עקיפות נוכחות עזר חייבות למפות מזהי עזר ל-'present' או 'absent'.",
+        'error.unknown_command': 'אין פקודה שמורה עם מזהה זה',
         'error.invalid_show_aux_id': "'הצגת מזהה עזר' חייב להיות ערך בוליאני.",
         'error.invalid_ui': 'העדפות הממשק חייבות להיות אובייקט.',
         'error.invalid_spa_switch_buttons': 'הקצאות מתג-ספא חייבות למפות "switch:button" לשמות פונקציות.',

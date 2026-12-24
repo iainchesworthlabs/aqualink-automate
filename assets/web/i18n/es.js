@@ -83,12 +83,11 @@
         // ---- Command feedback badges -----------------------------------------
         'cmd.applied': 'Aplicado',
         'cmd.rejected': 'Rechazado',
-        'cmd.timedout': 'Tiempo agotado',
+        'cmd.unconfirmed': 'Sin confirmar',
         'cmd.blocked': 'Bloqueado',
         'cmd.failed': 'Fallido',
         'cmd.set_ok': 'Ajustado ✓',
         'cmd.applying': 'Aplicando…',
-        'cmd.sent': 'Enviado — esperando al panel',
 
         // ---- Navigation -------------------------------------------------------
         'nav.dashboard': 'Panel',
@@ -633,6 +632,7 @@
         'toast.load_controls_failed': 'No se pudieron cargar los controles de los equipos',
         'toast.load_version_failed': 'No se pudo cargar la información de versión',
         'toast.command_timeout': 'El comando expiró — no se recibió confirmación del controlador',
+        'toast.command_not_sent': 'El controlador no envió el comando al panel',
         'toast.setpoint_failed_reason': 'El cambio de consigna falló — {reason}',
         'toast.setpoint_not_applied': 'El controlador no aplicó el cambio de consigna',
         'toast.setpoint_failed_conn': 'El cambio de consigna falló — verifique la conexión',
@@ -731,6 +731,7 @@
         'error.invalid_retention_days': 'Los días de retención deben ser mayores que 0.',
         'error.invalid_label_overrides': 'Las anulaciones de nombres de dispositivos deben asignar nombres a valores de texto.',
         'error.invalid_aux_presence_overrides': "Las anulaciones de presencia de aux deben asignar ids de aux a 'present' o 'absent'.",
+        'error.unknown_command': 'No se recuerda ningún comando con este id',
         'error.invalid_show_aux_id': "'Mostrar el id del aux' debe ser un booleano.",
         'error.invalid_ui': 'Las preferencias de UI deben ser un objeto.',
         'error.invalid_spa_switch_buttons': 'Las asignaciones de interruptores del spa deben asignar "switch:button" a nombres de funciones.',

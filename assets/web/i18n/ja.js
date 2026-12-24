@@ -82,12 +82,11 @@
         // ---- Command feedback badges -----------------------------------------
         'cmd.applied': '適用済み',
         'cmd.rejected': '拒否',
-        'cmd.timedout': 'タイムアウト',
+        'cmd.unconfirmed': '未確認',
         'cmd.blocked': 'ブロック',
         'cmd.failed': '失敗',
         'cmd.set_ok': '設定 ✓',
         'cmd.applying': '適用中…',
-        'cmd.sent': '送信済み — パネルの応答待ち',
 
         // ---- Navigation -------------------------------------------------------
         'nav.dashboard': 'ダッシュボード',
@@ -632,6 +631,7 @@
         'toast.load_controls_failed': '機器操作情報の読み込みに失敗しました',
         'toast.load_version_failed': 'バージョン情報の読み込みに失敗しました',
         'toast.command_timeout': 'コマンドがタイムアウトしました — コントローラーから確認応答がありません',
+        'toast.command_not_sent': 'コントローラーはコマンドをパネルに送信しませんでした',
         'toast.setpoint_failed_reason': '設定温度の変更に失敗しました — {reason}',
         'toast.setpoint_not_applied': '設定温度の変更がコントローラーに適用されませんでした',
         'toast.setpoint_failed_conn': '設定温度の変更に失敗しました — 接続を確認してください',
@@ -730,6 +730,7 @@
         'error.invalid_retention_days': '保持日数は 0 より大きくしてください。',
         'error.invalid_label_overrides': 'デバイス名の上書きは名前を文字列に対応付けてください。',
         'error.invalid_aux_presence_overrides': "Aux の存在の上書きは、Aux ID を 'present' または 'absent' に対応付けてください。",
+        'error.unknown_command': 'このIDのコマンドは記録されていません',
         'error.invalid_show_aux_id': "'Aux ID を表示' は真偽値にしてください。",
         'error.invalid_ui': 'UI 設定はオブジェクトにしてください。',
         'error.invalid_spa_switch_buttons': 'spa-switch の割り当ては "switch:button" を機能名に対応付けてください。',

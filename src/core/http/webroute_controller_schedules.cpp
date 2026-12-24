@@ -13,6 +13,7 @@
 #include "http/webroute_command_helpers.h"
 #include "http/webroute_controller_schedules.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/controller_schedule.h"
 #include "scheduling/promotion_constraints.h"
@@ -55,9 +56,11 @@ namespace AqualinkAutomate::HTTP
 	// Collection: GET list + POST create
 	//-------------------------------------------------------------------------
 	WebRoute_ControllerSchedules::WebRoute_ControllerSchedules(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
-		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher) :
+		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
+		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
 		m_Store(std::move(store)),
-		m_Dispatcher(std::move(dispatcher))
+		m_Dispatcher(std::move(dispatcher)),
+		m_CommandTracker(std::move(command_tracker))
 	{
 	}
 
@@ -121,6 +124,7 @@ namespace AqualinkAutomate::HTTP
 				{ "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" },
 				{ "schedule", Scheduling::ToJson(*schedule) },
 			};
+			NoteCommandId(ack, result, m_CommandTracker);
 			return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 		}
 
@@ -133,9 +137,11 @@ namespace AqualinkAutomate::HTTP
 	// Item: DELETE /api/controller/schedules/{id}
 	//-------------------------------------------------------------------------
 	WebRoute_ControllerSchedule::WebRoute_ControllerSchedule(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
-		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher) :
+		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
+		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
 		m_Store(std::move(store)),
-		m_Dispatcher(std::move(dispatcher))
+		m_Dispatcher(std::move(dispatcher)),
+		m_CommandTracker(std::move(command_tracker))
 	{
 	}
 
@@ -180,6 +186,7 @@ namespace AqualinkAutomate::HTTP
 		{
 			const auto result = m_Dispatcher->DeleteControllerProgram(*found);
 			nlohmann::json ack{ { "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" } };
+			NoteCommandId(ack, result, m_CommandTracker);
 			return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 		}
 
@@ -211,6 +218,7 @@ namespace AqualinkAutomate::HTTP
 			{ "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" },
 			{ "schedule", Scheduling::ToJson(*desired) },
 		};
+		NoteCommandId(ack, result, m_CommandTracker);
 		return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 	}
 

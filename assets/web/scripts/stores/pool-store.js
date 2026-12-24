@@ -17,6 +17,7 @@
  *                           same object as chemistry.chlorinator below, present when it changed)
  *   SystemStatusChange → serialised IStatus
  *   ButtonStateChange  → { button_id, status, label? }
+ *   CommandOutcome     → { command_id, description, state, detail, queued_at, sent_at, finished_at }
  */
 
 // How long a terminal command state ('applied'/'rejected'/'blocked'/'timedout')
@@ -24,27 +25,23 @@
 // command waits before it is considered timed out.
 const COMMAND_STATE_CLEAR_MS = 3000;
 const COMMAND_SENDING_TIMEOUT_MS = 5000;
-// After the server accepts a button command (HTTP 200), the equipment has NOT
-// changed yet — the command still has to traverse the RS-485 bus, the controller
-// has to actuate the relay, and the new state has to be decoded back and pushed as
-// a 'ButtonStateChange'. We hold the command 'sending' until that authoritative
-// confirmation arrives, or until this (longer) window elapses and we surface an
-// honest 'timedout'. Sized for the controller round-trip (the RSSA status-poll
-// rotation / a OneTouch menu re-scrape); tune if confirmations routinely arrive
-// later than this on real hardware.
-const COMMAND_CONFIRM_TIMEOUT_MS = 20000;
+// A 200 from a command route means only that a controller ACCEPTED the command. The server then
+// follows it to a final state and announces that state in a 'CommandOutcome' event, which carries
+// the command_id from the response. Until then the command stays 'sending'. The event can be lost
+// (the socket reconnects), so the state is also polled at this interval.
+const COMMAND_OUTCOME_POLL_MS = 10000;
+// The server always ends a command: at most 5 minutes to send it and 1 minute to confirm it. This
+// limit only catches a server that restarted or became unreachable.
+const COMMAND_OUTCOME_TIMEOUT_MS = 7 * 60 * 1000;
+// Outcomes are kept for a short list of commands, because an event can overtake the HTTP response.
+const COMMAND_OUTCOMES_KEPT = 32;
 
 // Re-fetch interval when the buttons endpoint reports it is not yet ready.
 const BUTTONS_RETRY_MS = 5000;
 
-// Circulation (spa-mode) confirmation. Unlike buttons/heaters there is no
-// WebSocket event for a body becoming active, so the only authoritative signal
-// is configuration.bodies[].is_active from /api/equipment. After a circulation
-// command we re-poll that endpoint until the requested mode is reflected (or the
-// command's COMMAND_CONFIRM_TIMEOUT_MS elapses and it honestly resolves to
-// 'timedout'). The poll cadence × attempts is sized to span the confirm window.
-const CIRCULATION_CONFIRM_POLL_MS = 2500;
-const CIRCULATION_CONFIRM_MAX_ATTEMPTS = 7;
+// command_id -> final state, and command_id -> the function that receives it.
+const _commandOutcomes = new Map();
+const _commandWaiters = new Map();
 
 // Normalise the several system-status vocabularies (REST 'operational',
 // WS SystemStatusChange status_type like 'Normal'/'Initializing', and the
@@ -566,19 +563,79 @@ document.addEventListener('alpine:init', () => {
                             const updates = { status: msg.payload.status };
                             if (msg.payload.label) updates.label = msg.payload.label;
                             this.buttons[idx] = { ...this.buttons[idx], ...updates };
-                            // If a command for this button was in flight, the controller has
-                            // now reported the resulting state — confirm it as 'applied'
-                            // (this is the authoritative success signal, not the HTTP 200).
-                            if (this.commandStates[msg.payload.button_id]?.state === 'sending') {
-                                this._setCommandState(msg.payload.button_id, 'applied');
-                            }
                         } else {
                             // New button discovered — re-fetch to get full data (device_type, etc.)
                             this._fetchButtons();
                         }
                     }
                     break;
+
+                case 'CommandOutcome':
+                    if (msg.payload?.command_id) { this._settleCommand(msg.payload); }
+                    break;
             }
+        },
+
+        // Resolves with the final state of an accepted command: 'Applied', 'Unconfirmed' or 'Failed'.
+        // Never rejects; a command that can no longer be followed is 'Unconfirmed'.
+        awaitCommandOutcome(commandId) {
+            const known = _commandOutcomes.get(commandId);
+            if (!commandId || known) { return Promise.resolve(known || 'Unconfirmed'); }
+
+            return new Promise((resolve) => {
+                const startedAt = Date.now();
+                const poll = setInterval(async () => {
+                    if (Date.now() - startedAt >= COMMAND_OUTCOME_TIMEOUT_MS) {
+                        this._settleCommand({ command_id: commandId, state: 'Unconfirmed' });
+                        return;
+                    }
+                    try {
+                        const resp = await fetch(`/api/equipment/commands/${encodeURIComponent(commandId)}`);
+                        if (resp.ok) {
+                            this._settleCommand(await resp.json());
+                        } else if (resp.status === 404) {
+                            // The server restarted, so it no longer knows the command.
+                            this._settleCommand({ command_id: commandId, state: 'Unconfirmed' });
+                        }
+                    } catch (_) { /* unreachable: try again at the next interval */ }
+                }, COMMAND_OUTCOME_POLL_MS);
+
+                _commandWaiters.set(commandId, (state) => { clearInterval(poll); resolve(state); });
+            });
+        },
+
+        _settleCommand(command) {
+            if (command.state === 'Queued') return;
+
+            _commandOutcomes.set(command.command_id, command.state);
+            if (_commandOutcomes.size > COMMAND_OUTCOMES_KEPT) {
+                _commandOutcomes.delete(_commandOutcomes.keys().next().value);
+            }
+
+            const settle = _commandWaiters.get(command.command_id);
+            _commandWaiters.delete(command.command_id);
+            settle?.(command.state);
+        },
+
+        // Hold `key` as 'sending' until the outcome of the accepted command is known, then show it.
+        // Resolves with that outcome, or with null when a newer command took over the key.
+        async _followCommand(key, commandId) {
+            this._setCommandState(key, 'sending', null);
+            this.commandStates[key].commandId = commandId;
+
+            const outcome = await this.awaitCommandOutcome(commandId);
+            if (this.commandStates[key]?.commandId !== commandId) return null;
+
+            if (outcome === 'Applied') {
+                this._setCommandState(key, 'applied');
+            } else if (outcome === 'Failed') {
+                this._setCommandState(key, 'rejected');
+                Alpine.store('toast').show(window.AquaI18n.t('toast.command_not_sent'), 'error');
+            } else {
+                this._setCommandState(key, 'timedout');
+                Alpine.store('toast').show(window.AquaI18n.t('toast.command_timeout'), 'warn');
+            }
+            return outcome;
         },
 
         // Clear a command state after COMMAND_STATE_CLEAR_MS and notify Alpine.
@@ -597,11 +654,9 @@ document.addEventListener('alpine:init', () => {
 
             let timer;
             if (state === 'sending') {
-                // In-flight command: if it has not resolved by the timeout (either no
-                // HTTP response, or — after a 200 — no authoritative ButtonStateChange
-                // confirming the controller actually changed the equipment), surface a
-                // distinct 'timedout' state (then auto-clear it).
-                timer = setTimeout(() => {
+                // No HTTP response by the timeout: surface a distinct 'timedout' state (then
+                // auto-clear it). A null timeout means _followCommand ends the state instead.
+                timer = (sendingTimeoutMs === null) ? null : setTimeout(() => {
                     if (this.commandStates[key]?.state === 'sending') {
                         console.warn(`Command '${key}' timed out after ${sendingTimeoutMs}ms`);
                         Alpine.store('toast').show(window.AquaI18n.t('toast.command_timeout'), 'warn');
@@ -657,9 +712,8 @@ document.addEventListener('alpine:init', () => {
                     return;
                 }
 
-                // The POST always returns 200; the per-target result carries the
-                // real outcome. Treat the command as applied only when the server
-                // confirms status === 'success' for this target.
+                // Accepted, not yet applied. Show the requested value while the command is
+                // followed, so that the next press of the stepper starts from it.
                 let data = null;
                 try { data = await resp.json(); } catch (_) { /* tolerate empty/non-JSON body */ }
                 const targetResult = data?.[target];
@@ -671,7 +725,11 @@ document.addEventListener('alpine:init', () => {
                     } else if (target === 'spa' && typeof this.spaSetpoint === 'object') {
                         this.spaSetpoint = { ...this.spaSetpoint, celsius: applied };
                     }
-                    this._setCommandState(key, 'applied');
+                    const outcome = await this._followCommand(key, targetResult.command_id);
+                    if (outcome === 'Failed' || outcome === 'Unconfirmed') {
+                        // Go back to the setpoint that the panel last reported.
+                        await this._fetchEquipment();
+                    }
                 } else {
                     console.warn(`Setpoint change for '${target}' was not applied:`, targetResult);
                     this._setCommandState(key, 'rejected');
@@ -730,17 +788,9 @@ document.addEventListener('alpine:init', () => {
                     return;
                 }
 
-                // HTTP 200 means the controller ACCEPTED the command for transmission, NOT
-                // that the equipment has changed yet. The response body's status is the
-                // PRE-toggle state, so we deliberately do NOT paint it as the new status and
-                // do NOT mark the command 'applied' here — doing so was the optimistic bug
-                // that showed false success when a command silently did nothing. Instead we
-                // keep the command in-flight ('sending') and wait for the authoritative
-                // 'ButtonStateChange' WS event to confirm the real new state (-> 'applied').
-                // If no confirmation arrives within COMMAND_CONFIRM_TIMEOUT_MS the command
-                // honestly resolves to 'timedout'.
-                try { await resp.json(); } catch (_) { /* body intentionally ignored */ }
-                this._setCommandState(id, 'sending', COMMAND_CONFIRM_TIMEOUT_MS);
+                // The body's status is the state BEFORE the toggle, so it is not shown.
+                const accepted = await resp.json();
+                await this._followCommand(id, accepted.command_id);
             } catch (e) {
                 console.error('Failed to toggle button:', e);
                 this._setCommandState(id, 'rejected');
@@ -749,11 +799,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         // Toggle the circulation mode between pool (enable=false) and spa
-        // (enable=true) via SetCirculationMode. Mirrors toggleButton: the POST
-        // 200 only means the command was accepted for transmission, so we hold
-        // the command 'sending' and wait for the authoritative bodies[].is_active
-        // state (re-polled from /api/equipment, since there is no WS event for it)
-        // to confirm the change — no optimistic apply.
+        // (enable=true) via SetCirculationMode. Mirrors toggleButton: no optimistic apply.
         async toggleSpaMode(enable) {
             const key = 'circulation';
             // See toggleButton: a second request landing while the first is still applying
@@ -765,7 +811,7 @@ document.addEventListener('alpine:init', () => {
             }
 
             try {
-                this._setCommandState(key, 'sending', COMMAND_CONFIRM_TIMEOUT_MS);
+                this._setCommandState(key, 'sending');
 
                 const resp = await fetch('/api/equipment/circulation', {
                     method: 'POST',
@@ -781,36 +827,14 @@ document.addEventListener('alpine:init', () => {
                     return;
                 }
 
-                try { await resp.json(); } catch (_) { /* body intentionally ignored */ }
-                // Authoritative confirmation: poll /api/equipment until the Spa
-                // body's active state matches the request (or the command times out).
-                this._confirmCirculation(enable);
+                const accepted = await resp.json();
+                if (await this._followCommand(key, accepted.command_id)) {
+                    await this._fetchEquipment();
+                }
             } catch (e) {
                 console.error('Failed to toggle spa mode:', e);
                 this._setCommandState(key, 'rejected');
                 Alpine.store('toast').show(window.AquaI18n.t('toast.spa_mode_failed_conn'), 'error');
-            }
-        },
-
-        // Re-poll /api/equipment until bodies[].is_active reflects the requested
-        // circulation mode, then confirm the command 'applied'. Stops early if the
-        // command is no longer in flight (timed out / superseded). If the mode is
-        // never observed, the command is left 'sending' to resolve via its
-        // COMMAND_CONFIRM_TIMEOUT_MS -> 'timedout' path.
-        async _confirmCirculation(enable, attempt = 0) {
-            const key = 'circulation';
-            if (this.commandStates[key]?.state !== 'sending') return;
-
-            await this._fetchEquipment();
-            if (this.commandStates[key]?.state !== 'sending') return;
-
-            if (this.spaModeActive === enable) {
-                this._setCommandState(key, 'applied');
-                return;
-            }
-
-            if (attempt < CIRCULATION_CONFIRM_MAX_ATTEMPTS) {
-                setTimeout(() => this._confirmCirculation(enable, attempt + 1), CIRCULATION_CONFIRM_POLL_MS);
             }
         },
 
@@ -826,10 +850,9 @@ document.addEventListener('alpine:init', () => {
         },
 
         // Enable/disable a heater via SetHeaterMode (the validated heater path),
-        // instead of the generic DeviceActuator button toggle. Keyed on the heater
-        // button's id so the existing ButtonStateChange -> 'applied' confirmation
-        // applies — mirrors toggleButton (no optimistic apply). Falls back to the
-        // generic button toggle for an unrecognised heater body.
+        // instead of the generic DeviceActuator button toggle. Mirrors toggleButton (no
+        // optimistic apply). Falls back to the generic button toggle for an unrecognised
+        // heater body.
         async setHeaterMode(button, enable) {
             const id = button.id;
             // See toggleButton: a second request landing while the first is still applying
@@ -863,10 +886,8 @@ document.addEventListener('alpine:init', () => {
                     return;
                 }
 
-                try { await resp.json(); } catch (_) { /* body intentionally ignored */ }
-                // 200 = accepted for transmission. Wait for the authoritative
-                // ButtonStateChange WS event to confirm the heater actually changed.
-                this._setCommandState(id, 'sending', COMMAND_CONFIRM_TIMEOUT_MS);
+                const accepted = await resp.json();
+                await this._followCommand(id, accepted.command_id);
             } catch (e) {
                 console.error('Failed to set heater mode:', e);
                 this._setCommandState(id, 'rejected');
