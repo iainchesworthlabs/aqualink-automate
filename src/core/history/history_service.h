@@ -7,6 +7,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <boost/asio/io_context.hpp>
@@ -68,12 +69,30 @@ namespace AqualinkAutomate::History
 			std::int64_t first_ts{ 0 };
 			std::int64_t last_ts{ 0 };
 			std::int64_t count{ 0 };
+			double last_value{ 0.0 };
 		};
 
 		struct Point
 		{
 			std::int64_t ts{ 0 };
 			double value{ 0.0 };
+		};
+
+		// Exact figures over a window. The points of a long window are bucket averages,
+		// which hide the extremes.
+		struct Summary
+		{
+			double min{ 0.0 };
+			double max{ 0.0 };
+			double avg{ 0.0 };
+		};
+
+		// What a state (on/off) series did in a window.
+		struct StateWindow
+		{
+			std::optional<double> initial;     // state at the start; unset when nothing was recorded before it
+			std::vector<Point> transitions;    // changes only, in time order
+			std::int64_t on_seconds{ 0 };      // exact, even when transitions were merged
 		};
 
 		enum class AlertState
@@ -108,6 +127,21 @@ namespace AqualinkAutomate::History
 		bool SeriesExists(const std::string& key);
 		// Bucket-averaged downsample of [from, to] into at most max_points buckets.
 		std::vector<Point> QuerySeries(const std::string& key, std::int64_t from, std::int64_t to, int max_points);
+		// Unset when the window has no samples.
+		std::optional<Summary> SummariseSeries(const std::string& key, std::int64_t from, std::int64_t to);
+		// The state changes in [from, to]. Averaging on/off samples gives neither state, so
+		// when there are more than max_points changes, pauses too short to see at that
+		// resolution are joined into the run around them.
+		StateWindow QueryStates(const std::string& key, std::int64_t from, std::int64_t to, int max_points);
+		// Unset for an unknown key.
+		std::optional<SeriesInfo> FindSeries(const std::string& key);
+
+		// Stored samples in [from, to], not downsampled, for the CSV export.
+		std::int64_t CountSamples(const std::string& key, std::int64_t from, std::int64_t to);
+		void VisitSamples(const std::string& key, std::int64_t from, std::int64_t to, const std::function<void(const Point&)>& visit);
+
+		// Unit of the series that record on/off states rather than readings.
+		static constexpr std::string_view STATE_UNIT = "state";
 
 		// Exposed for tests / timers.
 		void Flush();

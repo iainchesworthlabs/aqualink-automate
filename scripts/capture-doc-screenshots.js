@@ -267,10 +267,20 @@ async function captureAnonymous(browser) {
       if (!key) {
         await route.fulfill({ json: Object.entries(series).map(([k, s]) => ({
           key: k, unit: s.unit, label: s.label, name: s.label, count: s.points.length,
-          first_ts: s.points[0].ts, last_ts: s.points.at(-1).ts,
+          first_ts: s.points[0].ts, last_ts: s.points.at(-1).ts, last_value: s.points.at(-1).value,
         })) });
       } else {
-        await route.fulfill({ json: { points: series[key]?.points ?? [] } });
+        // Both sets of figures are given; the page reads the one for the kind of series.
+        const samples = series[key]?.points ?? [];
+        const values = samples.map((p) => p.value);
+        // The API returns only the changes of an on/off series.
+        const points = key.startsWith('device/') ? samples.filter((p, i) => i > 0 && p.value !== values[i - 1]) : samples;
+        await route.fulfill({ json: {
+          points,
+          summary: { min: Math.min(...values), max: Math.max(...values), avg: values.reduce((a, b) => a + b, 0) / values.length },
+          initial: values[0] ?? null,
+          on_seconds: Math.round(DAY * values.filter((v) => v === 1).length / values.length),
+        } });
       }
     });
 

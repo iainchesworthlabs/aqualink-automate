@@ -131,6 +131,7 @@
 #include "http/webroute_alerts.h"
 #include "http/webroute_alerts_webhook.h"
 #include "http/webroute_history.h"
+#include "http/webroute_history_export.h"
 
 // Core — preferences (user/admin settings)
 #include "preferences/preferences_service.h"
@@ -1225,6 +1226,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Health>());
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_HealthDetailed>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_History>(history_service));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_HistoryExport>(history_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Alerts>(hub_locator, history_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AlertsWebhook>(webhook_sink));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Metrics>(hub_locator));

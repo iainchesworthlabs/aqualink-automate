@@ -2312,6 +2312,15 @@ main input[type="range"] { accent-color: var(--accent); }
 .trends-range-btn:hover { color: var(--text); }
 .trends-range-btn.active { background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-md); }
 
+.trends-actions .trends-ranges { flex-wrap: wrap; }
+.trends-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+@media (max-width: 640px) { .trends-actions .trends-range-btn { padding: 7px 9px; } }
+.trends-export-btn {
+    padding: 11px 14px; border: 1px solid var(--border); background: var(--surface-1); color: var(--text);
+    border-radius: 13px; font: 600 13px/1 var(--font-ui); cursor: pointer;
+}
+.trends-export-btn:disabled { opacity: .5; cursor: default; }
+
 .trends-error { color: var(--bad); font: 500 13px/1.4 var(--font-ui); }
 
 /* Chart card. */

@@ -271,6 +271,8 @@ Time-series persistence for trends. Lives in the `History` settings area.
 
 History is **off until you set `--history-db`**. With no database path, the history read API returns `503` and nothing is recorded. Alerts still raise, but only the active ones can be listed.
 
+The Trends page shows up to a year. To fill the 90-day and one-year ranges, keep the retention period at least that long.
+
 Readings are not recorded while no message is decoded from the bus, so a serial outage shows as a gap.
 
 ## Equipment options

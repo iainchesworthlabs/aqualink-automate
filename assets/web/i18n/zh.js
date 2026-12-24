@@ -419,6 +419,9 @@
         'trends.show_inactive': '显示非活动项（{count}）',
         'trends.no_series': '尚未记录任何序列。',
         'trends.load_failed': '加载历史序列失败。',
+        'trends.export_csv': '导出 CSV',
+        'trends.export_csv_title': '将所选序列在此时间范围内的数据下载为 CSV 文件',
+        'trends.export_failed': '导出失败。',
         'trends.panel_temperature': '温度 °C',
         'trends.autoscaled_note': '已自动缩放以便比较形状',
         'trends.no_series_selected': '未选择序列',
@@ -726,6 +729,7 @@
         'time.abbr_minutes': '{n}分',
         'time.abbr_hours': '{n}时',
         'time.abbr_days': '{n}天',
+        'time.abbr_years': '{n}年',
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': '盐氯机故障',
@@ -844,6 +848,7 @@
         'error.invalid_webhook_authorization': 'Webhook 授权只能包含可打印的 ASCII 字符。',
         'error.invalid_webhook_repeat_hours': '重复间隔必须在 0 到 720 小时之间。',
         'error.webhook_not_configured': '请先输入 Webhook URL。',
+        'error.export_too_large': '导出包含 {rows} 行，上限为 {max} 行。请选择更短的时间范围或更少的序列。',
         'error.invalid_retention_days': '保留天数必须大于 0。',
         'error.invalid_location': '请输入 -90 到 90 的纬度和 -180 到 180 的经度，或将两者都留空。',
         'error.invalid_label_overrides': '设备名称覆盖必须将名称映射为文本值。',

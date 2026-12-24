@@ -420,6 +420,9 @@
         'trends.show_inactive': '非アクティブを表示({count})',
         'trends.no_series': 'まだ系列は記録されていません。',
         'trends.load_failed': '履歴系列の読み込みに失敗しました。',
+        'trends.export_csv': 'CSV をエクスポート',
+        'trends.export_csv_title': '選択した系列のこの期間のデータを CSV ファイルでダウンロード',
+        'trends.export_failed': 'エクスポートに失敗しました。',
         'trends.panel_temperature': '温度 °C',
         'trends.autoscaled_note': '形状比較のため自動スケール',
         'trends.no_series_selected': '系列が未選択',
@@ -727,6 +730,7 @@
         'time.abbr_minutes': '{n}分',
         'time.abbr_hours': '{n}時間',
         'time.abbr_days': '{n}日',
+        'time.abbr_years': '{n}年',
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': '塩素発生器の障害',
@@ -845,6 +849,7 @@
         'error.invalid_webhook_authorization': 'Webhook の認証に使用できるのは印字可能な ASCII 文字のみです。',
         'error.invalid_webhook_repeat_hours': '再送間隔は 0～720 時間にしてください。',
         'error.webhook_not_configured': '先に Webhook URL を入力してください。',
+        'error.export_too_large': 'エクスポートは {rows} 行あり、上限の {max} 行を超えています。期間を短くするか、系列を減らしてください。',
         'error.invalid_retention_days': '保持日数は 0 より大きくしてください。',
         'error.invalid_location': '緯度は -90 から 90、経度は -180 から 180 で入力するか、両方を空にしてください。',
         'error.invalid_label_overrides': 'デバイス名の上書きは名前を文字列に対応付けてください。',

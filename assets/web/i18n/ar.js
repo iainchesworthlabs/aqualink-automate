@@ -420,6 +420,9 @@
         'trends.show_inactive': 'إظهار غير النشطة ({count})',
         'trends.no_series': 'لم تُسجَّل أي سلاسل بعد.',
         'trends.load_failed': 'فشل تحميل سلاسل السجل.',
+        'trends.export_csv': 'تصدير CSV',
+        'trends.export_csv_title': 'تنزيل السلاسل المحددة لهذه الفترة كملف CSV',
+        'trends.export_failed': 'فشل التصدير.',
         'trends.panel_temperature': 'درجة الحرارة  °C',
         'trends.autoscaled_note': 'مقياس تلقائي لمقارنة الأشكال',
         'trends.no_series_selected': 'لم تُحدَّد أي سلسلة',
@@ -727,6 +730,7 @@
         'time.abbr_minutes': '{n} د',
         'time.abbr_hours': '{n} س',
         'time.abbr_days': '{n} ي',
+        'time.abbr_years': '{n} سنة',
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'عطل جهاز الكلورة',
@@ -845,6 +849,7 @@
         'error.invalid_webhook_authorization': 'يمكن أن يحتوي تفويض webhook على أحرف ASCII قابلة للطباعة فقط.',
         'error.invalid_webhook_repeat_hours': 'يجب أن يكون فاصل التكرار من 0 إلى 720 ساعة.',
         'error.webhook_not_configured': 'أدخل رابط webhook أولًا.',
+        'error.export_too_large': 'يحتوي التصدير على {rows} صفًا والحد الأقصى هو {max}. اختر فترة أقصر أو سلاسل أقل.',
         'error.invalid_retention_days': 'يجب أن تكون مدة الاحتفاظ أكبر من 0.',
         'error.invalid_location': 'أدخل خط عرض من -90 إلى 90 وخط طول من -180 إلى 180، أو اترك كليهما فارغًا.',
         'error.invalid_label_overrides': 'يجب أن تربط أسماء الأجهزة المخصصة الأسماء بنصوص.',

@@ -1,0 +1,1 @@
+**Trends shows equipment runtime correctly over long ranges.** On and off samples were averaged, which blurred short runs, and equipment that ran through the whole range was hidden as inactive. The minimum and maximum of a reading are now exact as well.

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <source_location>
 #include <string>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -65,13 +66,15 @@ namespace AqualinkAutomate::HTTP
 					{ "first_ts", series.first_ts },
 					{ "last_ts", series.last_ts },
 					{ "count", series.count },
+					{ "last_value", series.last_value },
 				});
 			}
 			return JsonResponse(req, arr);
 		}
 
 		const std::string key = key_query.value();
-		if (!m_Service->SeriesExists(key))
+		const auto series = m_Service->FindSeries(key);
+		if (!series.has_value())
 		{
 			return HTTP::Responses::Response_404(req);
 		}
@@ -90,19 +93,38 @@ namespace AqualinkAutomate::HTTP
 		auto max_points = static_cast<int>(HTTP::ParseQueryInt64(req, "max_points").value_or(DEFAULT_MAX_POINTS));
 		max_points = std::clamp(max_points, 1, MAX_MAX_POINTS);
 
-		nlohmann::json points = nlohmann::json::array();
-		for (const auto& point : m_Service->QuerySeries(key, from, to, max_points))
-		{
-			points.push_back({ { "ts", point.ts }, { "value", point.value } });
-		}
-
 		nlohmann::json body = {
 			{ "key", key },
 			{ "from", from },
 			{ "to", to },
 			{ "max_points", max_points },
-			{ "points", std::move(points) },
 		};
+
+		const auto to_json = [](const std::vector<History::HistoryService::Point>& points)
+			{
+				nlohmann::json arr = nlohmann::json::array();
+				for (const auto& point : points)
+				{
+					arr.push_back({ { "ts", point.ts }, { "value", point.value } });
+				}
+				return arr;
+			};
+
+		if (History::HistoryService::STATE_UNIT == series->unit)
+		{
+			const auto window = m_Service->QueryStates(key, from, to, max_points);
+			body["points"] = to_json(window.transitions);
+			body["initial"] = window.initial.has_value() ? nlohmann::json(window.initial.value()) : nlohmann::json(nullptr);
+			body["on_seconds"] = window.on_seconds;
+		}
+		else
+		{
+			body["points"] = to_json(m_Service->QuerySeries(key, from, to, max_points));
+			if (const auto summary = m_Service->SummariseSeries(key, from, to); summary.has_value())
+			{
+				body["summary"] = { { "min", summary->min }, { "max", summary->max }, { "avg", summary->avg } };
+			}
+		}
 		return JsonResponse(req, body);
 	}
 

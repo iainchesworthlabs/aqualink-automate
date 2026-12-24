@@ -1416,8 +1416,10 @@ paths:
       summary: List history series or fetch downsampled samples
       description: >
         With no `key`, returns metadata for every recorded series. With a `key`,
-        returns server-side bucket-averaged (time-bucket mean) samples for that
-        series between `from` and `to`. Series keys contain `/` (e.g.
+        returns the data of that series between `from` and `to`: bucket averages and
+        an exact `summary` for a reading; for an on/off series (unit `state`) its
+        changes, the state at the start (`initial`, null when not known) and the
+        exact time on (`on_seconds`). Series keys contain `/` (e.g.
         `temp/pool`), so the key travels as a query parameter, not a path
         segment. Returns 503 when history is disabled (no `--history-db`), 404
         for an unknown key, and 400 when `to` < `from`.
@@ -1442,7 +1444,7 @@ paths:
           in: query
           required: false
           schema: { type: integer, default: 500, maximum: 2000 }
-          description: Maximum buckets returned (capped at 2000).
+          description: Maximum points returned (capped at 2000). Short pauses of an on/off series are joined to stay within it.
       responses:
         '200':
           description: Series list (no key) or downsampled points (with key)
@@ -1457,9 +1459,9 @@ paths:
                     and carry their current label; analog series (temperatures,
                     chemistry, SWG) use an empty label.
                   value:
-                    - { key: "temp/pool", unit: "C", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60 }
-                    - { key: "chem/salt_ppm", unit: "ppm", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60 }
-                    - { key: "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90", unit: "state", label: "Pool Light", first_ts: 1717000000, last_ts: 1717003600, count: 18 }
+                    - { key: "temp/pool", unit: "C", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60, last_value: 28.6 }
+                    - { key: "chem/salt_ppm", unit: "ppm", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60, last_value: 3100 }
+                    - { key: "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90", unit: "state", label: "Pool Light", first_ts: 1717000000, last_ts: 1717003600, count: 18, last_value: 0 }
                 points:
                   summary: Downsampled points (with key)
                   value:
@@ -1470,10 +1472,66 @@ paths:
                     points:
                       - { ts: 1717000000, value: 28.5 }
                       - { ts: 1717000060, value: 28.6 }
+                    summary: { min: 28.4, max: 28.7, avg: 28.5 }
+                states:
+                  summary: Changes of an on/off series (with key)
+                  value:
+                    key: "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90"
+                    from: 1717000000
+                    to: 1717003600
+                    max_points: 2000
+                    points:
+                      - { ts: 1717001000, value: 0 }
+                    initial: 1
+                    on_seconds: 1000
         '400':
           description: Bad range (to < from)
         '404':
           description: Unknown series key
+        '503':
+          description: History is disabled (no --history-db configured)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/history/export:
+    get:
+      tags:
+        - History
+      summary: Download stored samples as CSV
+      description: >
+        Returns every stored sample of the given series, without averaging. Columns:
+        `time_utc`, `series`, `name`, `value`, `unit`. Temperatures are in °C.
+      operationId: exportHistory
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+          description: Series key. Repeat it for more series.
+        - name: from
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+          description: Start of the window, unix seconds (default 0).
+        - name: to
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+          description: End of the window, unix seconds (default now).
+      responses:
+        '200':
+          description: The samples
+          content:
+            text/csv:
+              schema: { type: string }
+        '400':
+          description: No key, or a bad range (to < from)
+        '404':
+          description: Unknown series key
+        '413':
+          description: More than 200,000 rows (code `export_too_large`)
         '503':
           description: History is disabled (no --history-db configured)
         '401':

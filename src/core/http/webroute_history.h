@@ -18,7 +18,8 @@ namespace AqualinkAutomate::HTTP
 
 	// History read API (WS2). One route, two behaviours:
 	//   GET /api/history/series                       -> list series metadata
-	//   GET /api/history/series?key=<k>&from&to&max_points -> bucket-averaged points
+	//   GET /api/history/series?key=<k>&from&to&max_points -> bucket-averaged points for a
+	//       reading, state changes for an on/off series
 	// Series keys contain '/', so the key travels as a query parameter rather
 	// than a path segment. Returns 503 when history is disabled (service null),
 	// 404 for an unknown key, 400 for a bad range.

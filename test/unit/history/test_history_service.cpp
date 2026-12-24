@@ -164,6 +164,93 @@ BOOST_AUTO_TEST_CASE(QuerySeries_BucketAveragedDownsample)
 	BOOST_CHECK_EQUAL(points[1].value, 7.0); // avg(6,8)
 }
 
+BOOST_AUTO_TEST_CASE(SummariseSeries_GivesTheExtremesThatAveragingHides)
+{
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, MemorySettings());
+	std::int64_t now = 100;
+	service.SetClock([&now] { return now; });
+	service.Start();
+
+	for (const double value : { 10.0, 40.0, 10.0, 20.0 })
+	{
+		service.RecordNumeric("temp/pool", "C", value, /*is_heartbeat=*/true);
+		now += 10;
+	}
+
+	const auto summary = service.SummariseSeries("temp/pool", 0, 200);
+	BOOST_REQUIRE(summary.has_value());
+	BOOST_CHECK_EQUAL(summary->min, 10.0);
+	BOOST_CHECK_EQUAL(summary->max, 40.0);
+	BOOST_CHECK_EQUAL(summary->avg, 20.0);
+	BOOST_CHECK(!service.SummariseSeries("temp/pool", 0, 50).has_value());
+}
+
+BOOST_AUTO_TEST_CASE(QueryStates_KeepsChangesAndCountsTheTimeOn)
+{
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, MemorySettings());
+	std::int64_t now = 0;
+	service.SetClock([&now] { return now; });
+	service.Start();
+
+	const auto record = [&](std::int64_t ts, double value) { now = ts; service.RecordState("device/pump", value); };
+	record(100, 1.0);
+	record(200, 1.0);   // recorded again without a change
+	record(300, 0.0);
+	record(500, 1.0);
+	now = 600;
+
+	// From before the first sample: the state until then is not known.
+	auto window = service.QueryStates("device/pump", 0, 1000, 100);
+	BOOST_CHECK(!window.initial.has_value());
+	BOOST_REQUIRE_EQUAL(window.transitions.size(), 3u);
+	BOOST_CHECK_EQUAL(window.transitions[1].ts, 300);
+	BOOST_CHECK_EQUAL(window.on_seconds, 200 + 100);   // counted to the present, not to the end of the window
+
+	// The window starts in a run.
+	window = service.QueryStates("device/pump", 250, 550, 100);
+	BOOST_REQUIRE(window.initial.has_value());
+	BOOST_CHECK_EQUAL(window.initial.value(), 1.0);
+	BOOST_CHECK_EQUAL(window.transitions.size(), 2u);
+	BOOST_CHECK_EQUAL(window.on_seconds, 50 + 50);
+
+	// On for the whole window, with no change in it.
+	window = service.QueryStates("device/pump", 210, 290, 100);
+	BOOST_CHECK(window.transitions.empty());
+	BOOST_CHECK_EQUAL(window.on_seconds, 80);
+}
+
+BOOST_AUTO_TEST_CASE(QueryStates_JoinsRunsWhenThereAreTooManyChanges)
+{
+	boost::asio::io_context io;
+	History::HistoryService service(io, *this, MemorySettings());
+	std::int64_t now = 0;
+	service.SetClock([&now] { return now; });
+	service.Start();
+
+	// Ten runs of 60 s with pauses of 40 s, then a long pause and one more run.
+	for (int i = 0; i < 10; ++i)
+	{
+		now = i * 100;
+		service.RecordState("device/heater", 1.0);
+		now += 60;
+		service.RecordState("device/heater", 0.0);
+	}
+	now = 9000;
+	service.RecordState("device/heater", 1.0);
+	now = 9500;
+	service.RecordState("device/heater", 0.0);
+	now = 10000;
+
+	const auto window = service.QueryStates("device/heater", 0, 10000, 10);
+	BOOST_REQUIRE_EQUAL(window.transitions.size(), 4u);
+	BOOST_CHECK_EQUAL(window.transitions[0].ts, 0);
+	BOOST_CHECK_EQUAL(window.transitions[1].ts, 960);
+	BOOST_CHECK_EQUAL(window.transitions[2].ts, 9000);
+	BOOST_CHECK_EQUAL(window.on_seconds, 600 + 500);
+}
+
 BOOST_AUTO_TEST_CASE(QuerySeries_UnknownKeyEmpty_KnownKeyExists)
 {
 	boost::asio::io_context io;

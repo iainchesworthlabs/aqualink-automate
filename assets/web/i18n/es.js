@@ -421,6 +421,9 @@
         'trends.show_inactive': 'Mostrar inactivos ({count})',
         'trends.no_series': 'Aún no hay series registradas.',
         'trends.load_failed': 'No se pudieron cargar las series del historial.',
+        'trends.export_csv': 'Exportar CSV',
+        'trends.export_csv_title': 'Descargar las series seleccionadas de este periodo como archivo CSV',
+        'trends.export_failed': 'La exportación ha fallado.',
         'trends.panel_temperature': 'Temperatura  °C',
         'trends.autoscaled_note': 'autoescalado para comparar formas',
         'trends.no_series_selected': 'Ninguna serie seleccionada',
@@ -728,6 +731,7 @@
         'time.abbr_minutes': '{n}min',
         'time.abbr_hours': '{n}h',
         'time.abbr_days': '{n}d',
+        'time.abbr_years': '{n} a',
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'Falla del clorador',
@@ -846,6 +850,7 @@
         'error.invalid_webhook_authorization': 'La autorización del webhook solo puede contener caracteres ASCII imprimibles.',
         'error.invalid_webhook_repeat_hours': 'El intervalo de repetición debe estar entre 0 y 720 horas.',
         'error.webhook_not_configured': 'Introduzca primero una URL de webhook.',
+        'error.export_too_large': 'La exportación tiene {rows} filas; el límite es {max}. Elija un periodo más corto o menos series.',
         'error.invalid_retention_days': 'Los días de retención deben ser mayores que 0.',
         'error.invalid_location': 'Introduce una latitud de -90 a 90 y una longitud de -180 a 180, o deja ambas vacías.',
         'error.invalid_label_overrides': 'Las anulaciones de nombres de dispositivos deben asignar nombres a valores de texto.',
