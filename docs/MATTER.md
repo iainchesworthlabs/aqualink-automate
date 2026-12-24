@@ -1,21 +1,21 @@
 # Matter (smart-home) support
 
-*For pool owners pairing the equipment with Apple Home, Google Home, Alexa or
-SmartThings over Matter. CLI/config option semantics live in
-[Configuration reference](configuration.md); the Docker host-networking requirement
-lives in [INSTALL.md](INSTALL.md#matter-bridge-and-host-networking).*
+*For pool owners who pair the equipment with Apple Home, Google Home, Alexa or
+SmartThings through Matter. For the options, see the
+[Configuration reference](configuration.md). For the Docker network requirement, see
+[INSTALL.md](INSTALL.md#matter-bridge-and-host-networking).*
 
-aqualink-automate exposes the pool equipment to **Apple Home, Google Home, Amazon
-Alexa and Samsung SmartThings** over [Matter](https://csa-iot.org/all-solutions/matter/),
-so a single QR-code pairing covers every major ecosystem.
+Aqualink Automate makes the pool equipment available to **Apple Home, Google Home, Amazon
+Alexa and Samsung SmartThings** through [Matter](https://csa-iot.org/all-solutions/matter/).
+You pair the equipment with a QR code.
 
-Matter is implemented as a **sidecar bridge** ([`matter-bridge/`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/matter-bridge/README.md)):
-a separate Node.js process that consumes the existing HTTP/WebSocket equipment API and
-presents the equipment as a Matter *Aggregator*. It does **not** link into the C++
-build — keeping the C++/MSVC build untouched and the image small. The sidecar depends
-on [`@matter/main`](https://www.npmjs.com/package/@matter/main) `^0.12.0` and `ws`, and
-requires **Node.js ≥ 20** (the published Docker image ships Node 24, which satisfies
-that floor).
+Matter is implemented as a **sidecar bridge**
+([`matter-bridge/`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/matter-bridge/README.md)).
+The bridge is a separate Node.js process. It gets the equipment data from the
+HTTP/WebSocket API and shows the equipment as a Matter *Aggregator*. The bridge does
+**not** link into the C++ app. It uses
+[`@matter/main`](https://www.npmjs.com/package/@matter/main) and `ws`, and it needs
+**Node.js 20 or newer**. The Docker image includes Node 24.
 
 ```
  Apple Home / Google / Alexa / SmartThings
@@ -29,26 +29,24 @@ that floor).
 
 ## Cross-controller actuation (why this works on any rig)
 
-Commands reach the RS-485 bus through a **capability-routed command dispatcher**:
-whichever controller is running advertises what it can do (`DeviceActuator`,
-`SetpointController`, `ChlorinatorController`, …) and the dispatcher routes to the
-highest-priority one present. Three controllers can actuate equipment and heater
-setpoints, in precedence order:
+A **command dispatcher** sends the commands to the RS-485 bus. Each active controller
+tells the dispatcher what it can do (`DeviceActuator`, `SetpointController`,
+`ChlorinatorController`, …). The dispatcher then uses the available controller that has the
+highest priority. The controllers have this sequence of priority:
 
-1. **Serial Adapter (RSSA, `0x48`/`0x49`)** — *High*. A direct, stateless command channel.
-2. **AqualinkTouch / iAqualink2 (`0x30–33`)** — *Medium*. Presses the on-screen
-   `PageButton` matching the device by name (`0x11 + index`) for toggles, and uses the
-   value-submit protocol (select field → `0x80` → control-data value) for setpoints +
-   the chlorinator. These commands take effect immediately.
-3. **OneTouch (`0x40–43`)** — *Low*. Drives the menu via the Navigator (equipment
-   toggle = in-place *Select* on the Equipment ON/OFF row; setpoint = arrow-stepping
-   the value on the Set Temperature page). Slower, since it must crawl menus.
-4. **PDA (`0x60–63`)** — *Lowest*. (Currently advertises nothing → honest `NotSupported`;
-   actuation parity is planned.)
+1. **Serial Adapter (RSSA, `0x48`/`0x49`)** — *High*. This is a direct command channel.
+2. **AqualinkTouch / iAqualink2 (`0x30–33`)** — *Medium*. To switch a device, it finds the
+   `PageButton` that has the name of the device and presses it (`0x11 + index`). For
+   setpoints and the chlorinator, it submits a value (select field → `0x80` →
+   control-data value). These commands apply immediately.
+3. **OneTouch (`0x40–43`)** — *Low*. It uses the menus. To switch a device, it presses
+   *Select* on the row of the device on the Equipment ON/OFF page. To change a setpoint, it
+   presses the arrow keys on the Set Temperature page. This is slower, because it must
+   move through the menus.
+4. **PDA (`0x60–63`)** — *Lowest*. It does not support commands yet, and returns
+   `NotSupported`.
 
-The AqualinkTouch outranks the OneTouch because its direct page-button / value-submit
-commands take effect immediately, whereas the OneTouch must navigate menus. So a rig
-with *any* controller can be controlled, and the most direct channel present wins.
+You can thus control a system that has a Serial Adapter, an AqualinkTouch, or a OneTouch.
 
 ## Device mapping
 
@@ -56,68 +54,67 @@ with *any* controller can be controlled, and the most direct channel present win
 | --------------------------------------- | ----------------------- | ---------------------------------------- |
 | Pump (single/two-speed)                 | On/Off Plug-in Unit     | on/off (VSP speed not a command yet)     |
 | Aux / Cleaner / Spillover / Sprinkler   | On/Off Plug-in Unit     | toggle                                   |
-| Light                                   | On/Off Plug-in Unit (v1)| on/off only; dimmable/colour is **planned**, not yet shipped |
+| Light                                   | On/Off Plug-in Unit (v1)| on/off only. Dimming and colour are **not available yet** |
 | Heater                                  | Thermostat (heat)       | setpoint per body (pool/spa)             |
 | Chlorinator (SWG)                       | On/Off + Level Control  | level = generating %; boost = 101        |
 | Pool / Spa / Air temperature            | Temperature Sensor      | read-only                                |
-| pH / ORP / salt ppm                     | (omitted in v1)         | no faithful Matter type                  |
+| pH / ORP / salt ppm                     | (omitted in v1)         | Matter has no equivalent type                  |
 
 ## Enabling / disabling
 
-Matter is **on by default (opt-out)**. `--matter` is a `value<bool>` with an implicit
-`true`, so omitting it or passing a bare `--matter` leaves the bridge on; only an
-explicit false turns it off. Config-file keys are the option long name without the
-leading dashes (so `matter = false`). See the
-[Configuration reference](configuration.md) for the full option semantics.
+Matter is **on by default**. The bridge stays on if you do not use `--matter`, or if you
+use `--matter` without a value. To disable it, you must set the value to `false`. For all
+the Matter options, see the [Configuration reference](configuration.md).
 
-- App flag: `--matter false` (or `matter = false` in the config file).
-- Docker: `-e MATTER_ENABLED=false` (read by the container entrypoint).
-- Tunables: `--matter-storage-path` (default `/data/matter`), `--matter-status-port`
+- App: `--matter false` (or `matter = false` in the configuration file).
+- Docker: `-e MATTER_ENABLED=false`.
+- Other options: `--matter-storage-path` (default `/data/matter`), `--matter-status-port`
   (default `8099`, localhost only), `--matter-passcode`, `--matter-discriminator`
-  (passcode/discriminator `0` ⇒ the sidecar generates and persists random values).
+  (if the passcode or discriminator is `0`, the sidecar makes a random value and stores it).
 
 ## Networking requirement (Docker)
 
-Matter commissioning uses **IPv6 mDNS (UDP 5540 + 5353)**, which Docker's bridge
-driver does not forward. The container therefore **must run with host networking**:
+Matter commissioning uses **IPv6 mDNS (UDP 5540 + 5353)**, and the
+bridge network of Docker does not send this traffic. The container **must use the host
+network**:
 
 ```bash
 docker run --network host -v aqualink-matter:/data/matter aqualink-automate
-# or simply:
-docker compose up      # compose sets network_mode: host + a matter-data volume
+# or:
+docker compose up      # compose sets network_mode: host and a matter-data volume
 ```
 
-The fabric-state volume (`/data/matter`) makes pairing survive restarts. Host
-networking is Linux-only; on Docker Desktop (macOS/Windows) disable Matter with
-`MATTER_ENABLED=false`. The Docker setup is covered in full in
+The volume (`/data/matter`) keeps the pairing data after a restart. The host network is
+available only on Linux. On Docker Desktop (macOS or Windows), disable Matter with
+`MATTER_ENABLED=false`. For the full Docker procedure, see
 [INSTALL.md](INSTALL.md#matter-bridge-and-host-networking).
 
 ## Pairing
 
-1. Open the web UI → **Diagnostics → Matter**. When the badge reads **"Ready to
-   pair"** the QR code and an 11-digit manual pairing code are shown. (The code is
-   also printed in the container logs on first boot.) The badge is backed by the
-   `GET /api/diagnostics/matter` status route — see
-   [Usage and API](usage-and-api.md#diagnostics).
-2. **Apple Home:** Home app → **+** → *Add Accessory* → scan the QR (or *More
-   options…* → enter the manual code). Approve the "uncertified accessory" prompt
-   (the bridge uses a test vendor ID).
-3. **One other ecosystem** (pick one):
-   - **Alexa:** Alexa app → *Devices* → **+** → *Add Device* → *Other* → *Matter* →
-     scan the QR / enter the code.
+1. In the web UI, open **Diagnostics → Matter**. When the badge shows **"Ready to pair"**,
+   the panel shows a QR code and an 11-digit manual pairing code. At the first start, the
+   container log also shows the code. The badge uses the `GET /api/diagnostics/matter`
+   route (see [Usage and API](usage-and-api.md#diagnostics)).
+2. Add the device in your smart-home app:
+   - **Apple Home:** Home app → **+** → *Add Accessory* → scan the QR code. As an
+     alternative, select *More options…* and type the manual code. Then accept the
+     "uncertified accessory" message. It shows because the bridge uses a test vendor ID.
+   - **Alexa:** Alexa app → *Devices* → **+** → *Add Device* → *Other* → *Matter* → scan
+     the QR code, or type the manual code.
    - **Google Home:** Home app → **+** → *Set up device* → *Matter-enabled device*.
-   - **SmartThings:** app → **+** → *Add device* → *Partner devices / Matter* →
-     scan the QR.
-4. Each ecosystem joins its own fabric; the **Matter** panel's "Paired fabrics"
-   count increments per ecosystem. Toggle a pool device from the controller app and
-   confirm it actuates on the bus, and that controller-side changes reflect back.
+   - **SmartThings:** app → **+** → *Add device* → *Partner devices / Matter* → scan the
+     QR code.
+3. To add a second smart-home system, do step 2 again with a different app. Each system
+   has its own fabric. The "Paired fabrics" number in the **Matter** panel increases by one
+   for each system.
+4. Switch a pool device in the smart-home app, and make sure that the equipment operates.
+   Then change a device at the controller, and make sure that the smart-home app shows the
+   change.
 
 ## Verification status
 
-**Note:** The table below records the outcome of a specific test run (case counts,
-`tsc`-clean, Docker build stages) at the time it was captured, not a continuously
-verified guarantee. Treat it as a time-stamped snapshot; re-run the suites for the
-current state.
+**Note:** This table shows the results of one test run in the past. The results are not
+updated automatically. To get the current status, run the test suites again.
 
 | Check                                                                   | Status |
 | ----------------------------------------------------------------------- | ------ |
