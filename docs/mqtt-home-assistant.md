@@ -103,7 +103,7 @@ These carry current state and are published **retained**, so a subscriber that c
 | `aqualink/system/version` | Application version and build date. |
 | `aqualink/system/equipment` | `model_number`, `firmware_revision`. |
 | `aqualink/pool/temperatures` | `air`, `pool`, `spa`, `freeze_protect`, `pool_setpoint`, `pool_setpoint_2`, `spa_setpoint`, `pool_heater_2_enabled`. Each temperature is an object with `celsius`/`fahrenheit` (null when not reported); all except `pool_setpoint_2` add a `last_updated` timestamp and a `stale` flag, which is only ever true for the live readings (`air`, `pool`, `spa`). |
-| `aqualink/pool/chemistry` | `orp.value_mv`, `ph.value`, `salt.value_ppm`. |
+| `aqualink/pool/chemistry` | `orp.value_mv`, `ph.value`, `salt.value_ppm`. Each value is null until there is a reading, and Home Assistant then shows the sensor as unknown. |
 | `aqualink/pool/circulation` | `mode`, `spa_mode`, `clean_mode`, `pool_configuration`, optional `active_body`, optional `timeout_remaining_seconds`. |
 | `aqualink/pool/configuration` | `pool_type`, `system_board`, `equipment_mode`, `date`, `time`. |
 | `aqualink/body/{body}/temperature` | One per body of water: `current`, `setpoint`, `is_active`. `{body}` is the lowercased body name. |

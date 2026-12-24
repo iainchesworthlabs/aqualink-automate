@@ -797,6 +797,59 @@ BOOST_AUTO_TEST_CASE(Test_HandleMessage_DuringReconcileWindow_CollectsRetainedTo
 BOOST_AUTO_TEST_SUITE_END()
 
 //=============================================================================
+// MqttHub chemistry tests
+//
+// The DataHub holds 0 until a chemistry sensor reports, so a value of 0 means "no
+// reading" and must be published as null: Home Assistant would otherwise record a pH
+// of 0. The per-reading objects stay present so templates never see a missing key.
+//=============================================================================
+
+BOOST_AUTO_TEST_SUITE(TestSuite_MqttHub_Chemistry)
+
+BOOST_AUTO_TEST_CASE(Test_Chemistry_NoReadings_PublishedAsNull)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeHubTestSettings();
+	Mqtt::MqttHub hub(ioc, settings);
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	hub.ConnectDataHub(data_hub);
+
+	auto& queue = PublishAllAndGetQueue(hub);
+	auto chemistry = FindPayloadContaining(queue, "/pool/chemistry");
+	BOOST_REQUIRE_MESSAGE(chemistry.has_value(), "pool/chemistry was not published");
+
+	BOOST_CHECK(chemistry->at("orp").at("value_mv").is_null());
+	BOOST_CHECK(chemistry->at("ph").at("value").is_null());
+	BOOST_CHECK(chemistry->at("salt").at("value_ppm").is_null());
+
+	hub.Stop();
+}
+
+BOOST_AUTO_TEST_CASE(Test_Chemistry_EachReadingIsIndependent)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeHubTestSettings();
+	Mqtt::MqttHub hub(ioc, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	data_hub->ORP(Kernel::ORP(705.0));
+	data_hub->pH(Kernel::pH(7.1f));
+	hub.ConnectDataHub(data_hub);
+
+	auto& queue = PublishAllAndGetQueue(hub);
+	auto chemistry = FindPayloadContaining(queue, "/pool/chemistry");
+	BOOST_REQUIRE_MESSAGE(chemistry.has_value(), "pool/chemistry was not published");
+
+	BOOST_CHECK_EQUAL(chemistry->at("orp").at("value_mv").get<double>(), 705.0);
+	BOOST_CHECK_EQUAL(chemistry->at("ph").at("value").get<double>(), 7.1);
+	BOOST_CHECK(chemistry->at("salt").at("value_ppm").is_null());
+
+	hub.Stop();
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
 // Device-status publishing across every device category (auxillary / heater /
 // pump / chlorinator), the no-label skip path, and owned-topic computation.
 //=============================================================================
