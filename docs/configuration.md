@@ -265,6 +265,28 @@ Persistence for schedules and user preferences. These are two separate areas (`S
 
 With no `--schedules-file`, the scheduler is disabled and the schedule CRUD routes return `503`. With no `--preferences-file`, preferences stay in memory and reset on restart — the preferences API still works for the session.
 
+The `.deb`, `.rpm` and tarball installs set both files, and the equipment cache, in `/etc/aqualink-automate/aqualink-automate.conf`. An existing configuration file that you have edited is not changed by an upgrade; add the settings yourself.
+
+If either file cannot be read at startup, the app continues without its contents and copies the file to `<file>.damaged` before anything overwrites it. Repair the copy, stop the app, and put it back under the original name. A new damaged file replaces an earlier copy.
+
+## Backing up saved state
+
+Stop the app before you copy these files, so that the copy is consistent. Then restart it.
+
+| State | Location |
+| --- | --- |
+| Configuration | The `--config` file. It can contain passwords and tokens. |
+| Schedules | `--schedules-file` |
+| Preferences | `--preferences-file` |
+| Equipment cache | `--equipment-cache-file`. It holds the device IDs that links and integrations use. |
+| History | `--history-db`. If files with the same name and the suffix `-wal` or `-shm` are present, copy them too. |
+| Users, groups, API keys, kiosk PIN, per-user preferences | `--auth-state-dir`, or the `auth` folder in the platform state directory. It contains secrets. |
+| Matter pairing | `--matter-storage-path` (in the container image, the volume mounted at `/data/matter`). It contains secrets. |
+
+For the Linux packages, `/etc/aqualink-automate` and `/var/lib/aqualink-automate` hold all of this unless you changed the paths. For the Home Assistant add-on, a Home Assistant backup that includes the add-on contains its `/data` folder.
+
+To restore, stop the app, put the files back in the same locations with the same owner, and start the app. Restored schedules start to operate equipment as soon as the app runs.
+
 ## Matter options
 
 The Matter (smart-home) bridge sidecar. Lives in the `Matter` settings area.

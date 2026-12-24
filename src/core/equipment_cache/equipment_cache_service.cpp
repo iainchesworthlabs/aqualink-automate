@@ -18,6 +18,7 @@
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
 #include "logging/logging.h"
+#include "utility/atomic_file.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -266,17 +267,10 @@ namespace AqualinkAutomate::EquipmentCache
 
 		try
 		{
-			const std::filesystem::path target(m_Settings.equipment_cache_file);
-			const std::filesystem::path tmp = target.string() + ".tmp";
+			if (const auto written = Utility::WriteFileAtomically(m_Settings.equipment_cache_file, Snapshot().dump(2)); !written.has_value())
 			{
-				std::ofstream out(tmp, std::ios::binary | std::ios::trunc);
-				out << Snapshot().dump(2);
+				LogError(Channel::Main, [&written] { return std::format("Failed to save equipment cache: {}", written.error()); });
 			}
-			std::filesystem::rename(tmp, target);
-		}
-		catch (const std::filesystem::filesystem_error& ex)
-		{
-			LogError(Channel::Main, [&ex] { return std::format("Failed to save equipment cache: {}", ex.what()); });
 		}
 		catch (const nlohmann::json::exception& ex)
 		{

@@ -4,10 +4,10 @@
 #include <format>
 #include <fstream>
 #include <stdexcept>
-#include <system_error>
 
 #include "preferences/user_preferences_store.h"
 #include "exceptions/exception_preferences_storeerror.h"
+#include "utility/atomic_file.h"
 
 namespace AqualinkAutomate::Preferences
 {
@@ -226,23 +226,10 @@ namespace AqualinkAutomate::Preferences
 		document["schema_version"] = SCHEMA_VERSION;
 		document["users"] = m_ByUser;
 
-		const auto temp_file = std::filesystem::path{ m_File }.concat(".tmp");
-
+		if (const auto written = Utility::WriteFileAtomically(m_File, document.dump(2), Utility::FileAccess::OwnerOnly); !written.has_value())
 		{
-			std::ofstream out(temp_file, std::ios::binary | std::ios::trunc);
-
-			if (!out.is_open())
-			{
-				throw Exceptions::Preferences_StoreError(std::format("Could not write user preferences file {}", temp_file.string()));
-			}
-
-			out << document.dump(2);
+			throw Exceptions::Preferences_StoreError(std::format("Could not write user preferences file: {}", written.error()));
 		}
-
-		std::error_code perm_ec;
-		std::filesystem::permissions(temp_file, std::filesystem::perms::owner_read | std::filesystem::perms::owner_write, std::filesystem::perm_options::replace, perm_ec);
-
-		std::filesystem::rename(temp_file, m_File);
 	}
 
 }
