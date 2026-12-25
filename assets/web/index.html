@@ -1586,9 +1586,9 @@
                             <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:pool') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         </span>
                         <div class="setpoint-stepper">
-                            <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -0.5)">&minus;</button>
+                            <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -1)">&minus;</button>
                             <span class="setpoint-row-value" x-text="$store.pool.poolSetpointDisplay"></span>
-                            <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', 0.5)">+</button>
+                            <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', 1)">+</button>
                         </div>
                     </div>
                     <!-- Spa setpoint -->
@@ -1601,9 +1601,9 @@
                             <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:spa') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         </span>
                         <div class="setpoint-stepper">
-                            <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -0.5)">&minus;</button>
+                            <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -1)">&minus;</button>
                             <span class="setpoint-row-value" x-text="$store.pool.spaSetpointDisplay"></span>
-                            <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', 0.5)">+</button>
+                            <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', 1)">+</button>
                         </div>
                     </div>
                 </div>
@@ -1815,9 +1815,9 @@
                                     <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:pool') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 </span>
                                 <div class="setpoint-stepper">
-                                    <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -0.5)">&minus;</button>
+                                    <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -1)">&minus;</button>
                                     <span class="setpoint-row-value" x-text="$store.pool.poolSetpointDisplay"></span>
-                                    <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', 0.5)">+</button>
+                                    <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', 1)">+</button>
                                 </div>
                             </div>
                             <div class="setpoint-row" x-show="$store.pool.spaSetpoint !== '--'">
@@ -1829,9 +1829,9 @@
                                     <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:spa') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 </span>
                                 <div class="setpoint-stepper">
-                                    <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -0.5)">&minus;</button>
+                                    <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -1)">&minus;</button>
                                     <span class="setpoint-row-value" x-text="$store.pool.spaSetpointDisplay"></span>
-                                    <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', 0.5)">+</button>
+                                    <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', 1)">+</button>
                                 </div>
                             </div>
                         </div>
