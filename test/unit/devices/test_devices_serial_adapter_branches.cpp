@@ -217,6 +217,43 @@ BOOST_AUTO_TEST_CASE(StatusPoll_WhileTheMenuIsInUse_SendsCommandsButNoQueries)
 	BOOST_CHECK(!data_hub->IsAdapterQuiet());
 }
 
+// On a network link, an iAqualink replaces the routine queries after the first full sweep.
+BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTheFirstSweep)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto data_hub = harness.HubLocatorRef().Find<Kernel::DataHub>();
+	const auto now = Kernel::DataHub::MenuClock::now();
+
+	const auto last_reply_is_a_query = [&]
+	{
+		harness.Replay(StatusPoll());
+		return std::pair<uint8_t, uint8_t>{ 0x00, 0x00 } != recorder.acks.back();
+	};
+
+	data_hub->AdapterQueriesLimited = true;
+	data_hub->NoteIAqualinkStatus(now);
+
+	// The first sweep is complete, but the units are not known.
+	for (int i = 0; i < 60; ++i)
+	{
+		BOOST_REQUIRE(last_reply_is_a_query());
+	}
+	harness.Replay(TempStatus(SerialAdapter_SystemTemperatureCommands::UNITS, 0x00));
+	BOOST_CHECK(!last_reply_is_a_query());
+
+	// A command is still sent.
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	harness.Replay(StatusPoll());
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks.back().second), 82);
+
+	// The iAqualink is silent, or the person allows the queries.
+	data_hub->NoteIAqualinkStatus(now - Kernel::DataHub::IAQUALINK_STATUS_PERIOD);
+	BOOST_CHECK(last_reply_is_a_query());
+	data_hub->NoteIAqualinkStatus(now);
+	data_hub->AdapterQueriesLimited = false;
+	BOOST_CHECK(last_reply_is_a_query());
+}
+
 BOOST_AUTO_TEST_CASE(StatusPolls_WrapTheRotation_AndMarkTheDeviceNormal)
 {
 	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);

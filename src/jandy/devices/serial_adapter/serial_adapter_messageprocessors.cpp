@@ -134,6 +134,7 @@ namespace AqualinkAutomate::Devices
 		if (msg.TemperatureUnits().has_value())
 		{
 			JandyController::m_DataHub->SystemTemperatureUnits(msg.TemperatureUnits().value());
+			m_TemperatureUnitsKnown = true;
 		}
 
 		// Convert raw temperature bytes using the system's configured temperature units.

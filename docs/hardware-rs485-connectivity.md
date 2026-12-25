@@ -147,6 +147,14 @@ The app looks for two signs of a late reply:
 
 After one of these signs, the app sends no replies and no commands for 60 seconds, and cancels the commands that wait. If there is a new sign, the next pause is twice as long, to a maximum of 15 minutes. After one hour without a sign, the first pause is 60 seconds again. During a pause, the `replies_paused` alert is active, the app does not accept commands, and some values do not change.
 
+On a network link, the app also sends fewer messages. It reads each value from the Serial Adapter one time after it starts. While an iAqualink (a real one, or the one that the app emulates) reports the pool status, the app then sends no more routine Serial Adapter queries, because a late query is the message that is most likely to count as a button. Commands do not change. The effects are:
+
+- The app sees a change of the equipment, temperatures, and set points at the panel in approximately 20 seconds, and not in a few seconds.
+- On a system with only a pool or only a spa, the app does not see a change of the second (maintenance) set point at the panel until you start the app again.
+- If no iAqualink reports the status for two minutes, the app sends the queries again.
+
+To send the queries at all times, use `--jandy-allow-network-queries`.
+
 **This does not make a slow network link fully safe.** The app sees a late reply only after the panel received it, so it cannot prevent the first one. If the link is slow:
 
 - Use a USB adapter on the computer that runs the app.

@@ -125,6 +125,10 @@ namespace AqualinkAutomate::Devices
 		void AdvanceStatusTypeIter();
 		void SkipUnpollableStatusTypes();
 
+		// False while a routine query can do harm and is not necessary: the OneTouch uses its
+		// menu, or an iAqualink reports the values on a network link.
+		bool IsQueryAllowed() const;
+
 		// Emit the next queued command in response to an RSSA_DEV_READY (0x07) poll.
 		// The controller solicits the second step (setSP) of a two-step setpoint write
 		// with a DEV_READY poll carrying the readied type, so that value MUST be sent
@@ -166,6 +170,11 @@ namespace AqualinkAutomate::Devices
 
 		bool m_SolarHeatConfirmed{ false };
 		bool m_StatusMessageReceived{ false };
+
+		// Some values have no other source, so the adapter always reads each value one time.
+		// Setpoints need the units: without them, a Celsius value counts as Fahrenheit.
+		bool m_FirstSweepComplete{ false };
+		bool m_TemperatureUnitsKnown{ false };
 
 		// True once the emulated adapter has actively transmitted (answered a master
 		// poll/probe), i.e. it has "claimed" this bus address. Used by presence-gating:

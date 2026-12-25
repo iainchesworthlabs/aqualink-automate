@@ -115,11 +115,10 @@ namespace AqualinkAutomate::Devices
 					ReportCommandSent();
 				}
 			}
-			else if ((nullptr != JandyController::m_DataHub) && JandyController::m_DataHub->IsMenuInUse())
+			else if (!IsQueryAllowed())
 			{
-				// The emulated OneTouch is using the menu: answer the poll, but with no query. If this
-				// answer is late, 0x00 is not a key. See DataHub::NoteMenuInUse.
-				LogTrace(Channel::Devices, "ProcessControllerUpdates -> No query while the OneTouch menu is in use");
+				// Answer the poll, but with no query. If this answer is late, 0x00 is not a key.
+				LogTrace(Channel::Devices, "ProcessControllerUpdates -> No query at this time");
 			}
 			else
 			{
@@ -200,6 +199,19 @@ namespace AqualinkAutomate::Devices
 		Signal_AckMessage(ack_type, ack_data_value);
 	}
 
+	bool SerialAdapterDevice::IsQueryAllowed() const
+	{
+		if (nullptr == JandyController::m_DataHub)
+		{
+			return true;
+		}
+
+		// See DataHub::NoteMenuInUse and DataHub::NoteIAqualinkStatus.
+		const auto& data_hub = *JandyController::m_DataHub;
+		const bool has_other_source = data_hub.AdapterQueriesLimited && m_FirstSweepComplete && m_TemperatureUnitsKnown && data_hub.IsIAqualinkReporting();
+		return !has_other_source && !data_hub.IsMenuInUse();
+	}
+
 	bool SerialAdapterDevice::IsPollableStatusType(const Messages::SerialAdapter_StatusTypes& status_type) const
 	{
 		if (!std::holds_alternative<Auxillaries::JandyAuxillaryIds>(status_type))
@@ -224,6 +236,7 @@ namespace AqualinkAutomate::Devices
 		if (m_StatusTypesCollection.cend() == ++m_StatusTypesCollectionIter)
 		{
 			m_StatusTypesCollectionIter = m_StatusTypesCollection.cbegin();
+			m_FirstSweepComplete = true;
 
 			if (Devices::DeviceStatus_Initializing{} == Status())
 			{

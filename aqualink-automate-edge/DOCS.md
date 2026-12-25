@@ -155,6 +155,7 @@ only if you want the version in the app. The app then stores its data in `/data`
 | `log_channels` | Advanced. Empty by default. Gives more detail for specific areas, and keeps the other areas at the usual level. Example: `devices=debug,navigation=debug`. See [Debugging a live add-on](#debugging-a-live-add-on). |
 | `pool_configuration` | `auto` (default), `pool-only`, `spa-only`, `combo`, or `dual`. |
 | `listen_only` | Off by default. The app shows the pool status, but sends nothing to the panel and cannot operate the equipment. The panel sends some values only to a device that replies, so the app shows fewer values. Use this if the serial adapter is on a slow network. |
+| `jandy_allow_network_queries` | Advanced. Off by default. Has an effect only for `rfc2217` and `rawtcp`. The app then sends its routine Serial Adapter queries also when an iAqualink reports the same values. If one is late, it can operate the wrong equipment. |
 | `jandy_device_type` | Advanced. The device that the app emulates on the bus. `auto` (default) emulates OneTouch, IAQ, and Serial Adapter, which is correct for most panels. Select one type only if the app must emulate only that device. |
 | `jandy_device_id` | Advanced. The bus address for one selected type. If it is empty, the add-on uses the default address of that type (OneTouch: 0x41). The add-on ignores this option when the type is `auto`. |
 

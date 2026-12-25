@@ -376,7 +376,19 @@ namespace AqualinkAutomate::Kernel
 		void NoteAdapterQuery(MenuClock::time_point now = MenuClock::now()) { m_AdapterLastQueryAt = now; }
 		bool IsAdapterQuiet(MenuClock::time_point now = MenuClock::now()) const { return !m_AdapterLastQueryAt.has_value() || ((now - m_AdapterLastQueryAt.value()) >= MENU_QUIET_PERIOD); }
 
+		// ---- Routine Serial Adapter queries on a network link ------------------------------------
+		// Each routine query is a reply that can count as a button at a different address if it
+		// is late. On a network serial link, the adapter thus sends none while an iAqualink (a
+		// real one or ours) reports the same values. It reports them approximately every 18
+		// seconds, but a gap of 100 seconds is possible.
+		static constexpr std::chrono::seconds IAQUALINK_STATUS_PERIOD{ 120 };
+		bool AdapterQueriesLimited{ false };
+
+		void NoteIAqualinkStatus(MenuClock::time_point now = MenuClock::now()) { m_IAqualinkLastStatusAt = now; }
+		bool IsIAqualinkReporting(MenuClock::time_point now = MenuClock::now()) const { return m_IAqualinkLastStatusAt.has_value() && ((now - m_IAqualinkLastStatusAt.value()) < IAQUALINK_STATUS_PERIOD); }
+
 	private:
+		std::optional<MenuClock::time_point> m_IAqualinkLastStatusAt{};
 		std::optional<MenuClock::time_point> m_MenuLastUsedAt{};
 		std::optional<MenuClock::time_point> m_AdapterLastQueryAt{};
 

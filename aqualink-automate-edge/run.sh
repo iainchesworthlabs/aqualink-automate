@@ -94,6 +94,10 @@ elif [ "${jandy_device_type}" != "auto" ]; then
     fi
 fi
 
+if bashio::config.true 'jandy_allow_network_queries'; then
+    args+=("--jandy-allow-network-queries")
+fi
+
 # ── MQTT ───────────────────────────────────────────────────────────────────────
 mqtt_mode="$(bashio::config 'mqtt_mode')"
 if [ "${mqtt_mode}" = "auto" ]; then
