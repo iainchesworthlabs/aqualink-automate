@@ -42,6 +42,10 @@ BOOST_AUTO_TEST_CASE(TheFastestRouteIsFirst)
 	using enum CommandKind;
 
 	BOOST_CHECK(Rank(SwitchAuxillary, adapter) < Rank(SwitchAuxillary, touch));
+	BOOST_CHECK(Rank(SwitchAuxillary, adapter) < Rank(SwitchAuxillary, direct));
+	BOOST_CHECK(Rank(SwitchAuxillary, direct) < Rank(SwitchAuxillary, touch));
+	BOOST_CHECK(Rank(SwitchHeater, adapter) < Rank(SwitchHeater, direct));
+	BOOST_CHECK(Rank(SetCirculation, adapter) < Rank(SetCirculation, direct));
 	BOOST_CHECK(Rank(SwitchAuxillary, touch) < Rank(SwitchAuxillary, onetouch));
 	BOOST_CHECK(Rank(SetChlorinator, touch) < Rank(SetChlorinator, onetouch));
 	BOOST_CHECK(Rank(SetTemperature, direct) < Rank(SetTemperature, adapter));
@@ -54,6 +58,8 @@ BOOST_AUTO_TEST_CASE(ARouteThatThePanelDoesNotSupport_IsLeftOut)
 
 	BOOST_CHECK(!Rank(SetTemperature, direct, "REV S").has_value());
 	BOOST_CHECK(!Rank(SetTemperature, direct, "").has_value());
+	BOOST_CHECK(!Rank(SwitchAuxillary, direct, "REV S").has_value());
+	BOOST_CHECK(!Rank(SwitchAuxillary, direct, "").has_value());
 	BOOST_CHECK(!Rank(SetChlorinator, touch, "REV P").has_value());
 	BOOST_CHECK(Rank(SetChlorinator, onetouch, "REV P").has_value());
 

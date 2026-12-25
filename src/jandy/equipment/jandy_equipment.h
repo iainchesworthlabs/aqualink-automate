@@ -28,11 +28,13 @@
 namespace AqualinkAutomate::Equipment
 {
 
-	// Emulated iAqualink panels beside a real one. Both are off unless the person turns them on.
+	// Emulated iAqualink panels beside a real one. All are off unless the person turns them on.
 	struct ExtraPanels
 	{
 		bool fast_touch{ false };         // a page panel at a free 0x30-0x32 address
 		bool direct_setpoints{ false };   // its 0xA0-0xA2 half, for one-message set points
+		bool direct_switching{ false };   // the same half, for on/off commands
+		bool change_notices{ false };     // the same half, to hear of each change
 	};
 
 	class JandyEquipment : public Interfaces::IEquipment, public Interfaces::IStatusPublisher

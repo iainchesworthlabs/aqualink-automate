@@ -135,7 +135,14 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_FastTouchPanel)
 	BOOST_CHECK(!settings({ "program", "--jandy-fast-touch-panel" }).one_message_setpoints);
 	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel", "--jandy-one-message-setpoints" }).one_message_setpoints);
 
+	BOOST_CHECK(!settings({ "program", "--jandy-fast-touch-panel" }).one_message_switching);
+	BOOST_CHECK(!settings({ "program", "--jandy-fast-touch-panel" }).change_notices);
+	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel", "--jandy-one-message-switching" }).one_message_switching);
+	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel", "--jandy-change-notices" }).change_notices);
+
 	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-one-message-setpoints" }).has_value());
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-one-message-switching" }).has_value());
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-change-notices" }).has_value());
 }
 
 // It changes the panel, so the person must ask for it.

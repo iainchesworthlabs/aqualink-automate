@@ -63,20 +63,58 @@ device requests MainStatus, which returns as `0x70` / `0x73`.
 
 ## One-message commands
 
-A module can send a command without pages. The sequence comes from AqualinkD and does not occur in our
-recordings, so it is a **hypothesis** for this controller:
+A module can send commands without pages. Our recordings do not contain this sequence. It comes from
+AqualinkD and from the controller program of the training emulator (Rev T.0.1), and was **tested on
+that emulator** on 2026-12-26. It is not tested on a real panel.
 
-1. The module answers a heartbeat with type `0x3f` and command `0x20`.
+1. The module answers a heartbeat with command `0x20`.
 2. The controller sends `0x73` (CommandReady).
-3. The module answers with command `0x24` and 17 bytes: `73 01 <field> 00 <value>`, then zeros.
+3. The module answers with command `0x24` and 17 bytes: `73 <count> <IDs> <values>`, then zeros.
+4. The controller does the commands, and sends the applicable status message.
 
-`<field>` is `0x05` for the pool set point and `0x06` for the spa set point. These are the same numbers
-as the field IDs of MainStatus. A real module on a REV T panel answers heartbeats with type `0x1f`, and
-asks for MainStatus with command `0x08`.
+`<count>` is the number of commands. All the IDs come first, then all the values in the same order.
 
-`IAQDirectDevice` implements this for the temperature set points (`--jandy-one-message-setpoints`, off
-by default). It answers the start-up messages as the real module does. For `0x55` and `0x58`, it sends
-the command byte and zeros, because it has no firmware version to show.
+| ID | Command | Value |
+|----|---------|-------|
+| `00` | Filter pump | 1 byte, ignored: the command changes the state |
+| `01`, `03`, `04` | Pool heater, spa heater, solar heater | 1 byte, ignored: the command changes the state |
+| `02` | Spa mode | 1 byte, ignored: the command changes the state |
+| `05`, `06` | Pool and spa set point | 2 bytes, high byte first, in the units of the panel. A value out of range is ignored |
+| `10` to `15` | OneTouch buttons 1 to 6 | 1 byte |
+| `21` to `3f` | Auxiliaries 1 to 31 | 1 byte. Ignored for a relay, which changes its state. The level of a dimmer. The colour number of a colour light |
+| `41` | Refresh: sends `0x70`, and switches nothing | 1 byte |
+
+IDs `00` to `06` are also the field IDs of MainStatus. On a pool-only panel, `01`, `03`, `05`, and `06`
+are for different heaters. The controller ignores the other IDs. These include `19` (chlorinator), `1f`
+(chiller), and `5e` (pump speed), which AqualinkD uses on Rev Yg.
+
+### Heartbeat replies
+
+The first byte is `0x1f` from a real module on a REV T panel, and `0x3f` from AqualinkD. With a
+different value, the controller sends no status messages. The second byte asks for one thing:
+
+| Second byte | The controller sends |
+|-------------|----------------------|
+| `01` | `0x57`, to ask which items to report at an interval |
+| `02` | `0x58`, to ask which devices to report when they change |
+| `08`, `10`, `18` | `0x70` (MainStatus), `0x71` (OneTouchStatus), `0x72` (AuxStatus) |
+| `20` | `0x73` (CommandReady) |
+| `80` | **Do not send this.** In the controller program, it can turn heaters on again |
+
+### Change notices
+
+The answer to `0x58` is `58` and 5 bytes, one bit for each device, lowest bit first. The controller
+then sends `60 02 <count> <items> <values>` to the `0x30` address when a device changes. Item `0x30` is
+always in the list: it is the date and time of the panel (year from 2000, month, day, hour, minute, and
+one byte that is not known). The controller has one list for all modules, so an answer replaces the list
+of a real module. The one recorded answer of a real module selects no devices.
+
+### Implementation
+
+`IAQDirectDevice` implements this. Each part has its own option, and all are off by default. See
+[Faster commands](configuration.md#faster-commands-test-feature). It answers the start-up messages as the
+real module does. For `0x55`, it sends the command byte and zeros, because it has no firmware version to
+show.
 
 ## Firmware query (`0x55`)
 

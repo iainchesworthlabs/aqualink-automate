@@ -6,12 +6,15 @@
 #include <boost/signals2.hpp>
 #include <boost/test/unit_test.hpp>
 
+#include "jandy/auxillaries/jandy_auxillary_id.h"
+#include "jandy/auxillaries/jandy_auxillary_traits_types.h"
 #include "jandy/devices/iaq_direct_device.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/serial_adapter_device.h"
 #include "jandy/messages/iaq/iaq_message_control_data_response.h"
 #include "jandy/messages/jandy_message_ack.h"
+#include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/temperature.h"
@@ -26,16 +29,20 @@ using Capabilities::ActuationResult;
 namespace
 {
 	constexpr uint8_t ADDRESS{ 0xA0 };
+	constexpr uint8_t PAGE_HALF{ 0x30 };
 	constexpr uint8_t PROBE{ 0x00 };
 	constexpr uint8_t HEARTBEAT{ 0x53 };
 	constexpr uint8_t COMMAND_READY{ 0x73 };
+	constexpr uint8_t MAIN_STATUS{ 0x70 };
+	constexpr uint8_t AUX_STATUS{ 0x72 };
+	constexpr uint8_t REPORT{ 0x60 };
 
 	using Bytes = std::vector<uint8_t>;
 
 	struct DirectPanelFixture
 	{
-		DirectPanelFixture() :
-			device(std::make_shared<JandyDeviceType>(JandyDeviceId(ADDRESS)), harness.HubLocatorRef()),
+		explicit DirectPanelFixture(DirectPanelFeatures features = {}) :
+			device(std::make_shared<JandyDeviceType>(JandyDeviceId(ADDRESS)), harness.HubLocatorRef(), features),
 			acks(Messages::JandyMessage_Ack::GetPublisher()->connect([this](std::reference_wrapper<const Messages::JandyMessage_Ack> message) { Record(message.get()); })),
 			long_messages(Messages::IAQMessage_ControlDataResponse::GetPublisher()->connect([this](std::reference_wrapper<const Messages::IAQMessage_ControlDataResponse> message) { Record(message.get()); }))
 		{
@@ -50,10 +57,10 @@ namespace
 		}
 
 		// Send one message to the device, and get the contents of its reply.
-		Bytes Send(uint8_t command, const Bytes& payload = {})
+		Bytes Send(uint8_t command, const Bytes& payload = {}, uint8_t address = ADDRESS)
 		{
 			reply.clear();
-			harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(ADDRESS, command, payload));
+			harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(address, command, payload));
 			return reply;
 		}
 
@@ -93,7 +100,31 @@ BOOST_AUTO_TEST_CASE(NoCommand_BeforeThePanelKeepsContact)
 	BOOST_CHECK(ActuationResult::NotSupported == device.SetPoolSetpoint(28));
 	Connect();
 	BOOST_CHECK(ActuationResult::Accepted == device.SetPoolSetpoint(28));
-	BOOST_CHECK(ActuationResult::Busy == device.SetSpaSetpoint(38));
+	BOOST_CHECK(ActuationResult::Busy == device.SetPoolSetpoint(29));
+	BOOST_CHECK(ActuationResult::NotSupported == device.SetCirculationMode(Kernel::CirculationModes::Spa));
+}
+
+// The values that the training emulator accepted.
+BOOST_AUTO_TEST_CASE(BothSetPoints_GoInOneMessage)
+{
+	Connect();
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetPoolSetpoint(28));
+	Send(HEARTBEAT);
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetSpaSetpoint(38));
+
+	auto sent = Send(COMMAND_READY);
+	sent.resize(8);
+	BOOST_CHECK((Bytes{ 0x73, 0x02, 0x05, 0x06, 0x00, 28, 0x00, 38 } == sent));
+	BOOST_CHECK(ActuationResult::Busy == device.SetSpaSetpoint(39));
+
+	Send(HEARTBEAT);
+	harness.DataHub()->PoolTempSetpoint(Kernel::Temperature::ConvertToTemperatureInCelsius(28));
+	Send(HEARTBEAT);
+	BOOST_CHECK(ActuationResult::Busy == device.SetSpaSetpoint(39));   // the spa set point is not reported yet
+	harness.DataHub()->SpaTempSetpoint(Kernel::Temperature::ConvertToTemperatureInCelsius(38));
+	Send(HEARTBEAT);
+	BOOST_CHECK(ActuationResult::Accepted == device.SetSpaSetpoint(39));
+	BOOST_CHECK(!device.IsRefusedByPanel());
 }
 
 BOOST_AUTO_TEST_CASE(SetPoint_IsSentInOneMessage_AndConfirmed)
@@ -154,6 +185,189 @@ BOOST_AUTO_TEST_CASE(ALimitOnReplies_CancelsTheCommand)
 	device.LimitReplies(Capabilities::ReplyLimit::Silent);
 	BOOST_CHECK(Send(HEARTBEAT).empty());
 	BOOST_CHECK(Send(0x58).empty());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+namespace
+{
+	const Bytes ASK_FOR_TURN{ 0x3F, 0x20 };
+	const Bytes ASK_FOR_MAIN_STATUS{ 0x1F, 0x08 };
+	const Bytes ASK_FOR_AUX_STATUS{ 0x1F, 0x18 };
+	const Bytes ASK_FOR_NOTHING{ 0x1F, 0x00 };
+
+	struct SwitchingFixture : public DirectPanelFixture
+	{
+		SwitchingFixture() :
+			DirectPanelFixture({ .setpoints = false, .switching = true })
+		{
+			harness.DataHub()->PoolConfiguration = Kernel::PoolConfigurations::DualBody_SharedEquipment;
+			Connect();
+		}
+
+		// The panel's answer to a request for the status, and to a command.
+		void ShowMain(bool pump, bool spa = false, uint8_t pool_heater = 0x00)
+		{
+			Send(MAIN_STATUS, { 0x05, 0x00, 0x01, 0x02, 0x03, 0x04, static_cast<uint8_t>(pump), pool_heater, static_cast<uint8_t>(spa), 0x00, 0x00 }, PAGE_HALF);
+		}
+
+		void ShowAux1(bool on, uint8_t kind = 0x00)
+		{
+			Send(AUX_STATUS, { 0x01, 0x01, static_cast<uint8_t>(on), 0x01, kind, 0x00, 0x04, 'A', 'u', 'x', '1' }, PAGE_HALF);
+		}
+
+		// Do the refresh that comes before the first on/off command.
+		void Refresh()
+		{
+			BOOST_REQUIRE(ASK_FOR_TURN == Send(HEARTBEAT));
+			auto sent = Send(COMMAND_READY);
+			sent.resize(4);
+			BOOST_REQUIRE((Bytes{ 0x73, 0x01, 0x41, 0x00 } == sent));
+			ShowMain(false);
+		}
+
+		ActuationResult SwitchAux1(Capabilities::ActuationAction action)
+		{
+			auto aux = std::make_shared<Kernel::AuxillaryDevice>();
+			aux->AuxillaryTraits.Set(Auxillaries::JandyAuxillaryId{}, Auxillaries::JandyAuxillaryIds::Aux_1);
+			return device.ActuateDevice(aux, action);
+		}
+	};
+
+	struct NoticesFixture : public DirectPanelFixture
+	{
+		NoticesFixture() :
+			DirectPanelFixture({ .setpoints = false, .change_notices = true })
+		{
+		}
+	};
+}
+
+BOOST_FIXTURE_TEST_SUITE(IAQDirectDevice_Switching_TestSuite, SwitchingFixture)
+
+BOOST_AUTO_TEST_CASE(OnOffCommand_ReadsTheStateFirst_AndIsSentOnce)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == SwitchAux1(Capabilities::ActuationAction::On));
+	BOOST_CHECK(ActuationResult::Busy == SwitchAux1(Capabilities::ActuationAction::Off));
+	Refresh();
+
+	BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
+	ShowMain(false);   // it does not show the auxiliary
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+	ShowAux1(false);
+
+	BOOST_CHECK(ASK_FOR_TURN == Send(HEARTBEAT));
+	auto sent = Send(COMMAND_READY);
+	sent.resize(4);
+	BOOST_CHECK((Bytes{ 0x73, 0x01, 0x21, 0x00 } == sent));
+
+	// The controller asks again, but the command must not go twice.
+	BOOST_CHECK((Bytes{ COMMAND_READY, 0x00 } == Send(COMMAND_READY)));
+
+	ShowAux1(true);
+	Send(HEARTBEAT);
+	Send(HEARTBEAT);
+	BOOST_CHECK(!device.IsRefusedByPanel());
+
+	// The panel does these commands, so the next one needs no refresh.
+	BOOST_REQUIRE(ActuationResult::Accepted == SwitchAux1(Capabilities::ActuationAction::Off));
+	BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
+}
+
+BOOST_AUTO_TEST_CASE(EquipmentInTheCorrectState_GetsNoCommand)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetCirculationMode(Kernel::CirculationModes::Spa));
+	Refresh();
+	BOOST_CHECK(ASK_FOR_MAIN_STATUS == Send(HEARTBEAT));
+	ShowMain(true, true);
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+	BOOST_CHECK(ActuationResult::Accepted == device.SetCirculationMode(Kernel::CirculationModes::Pool));
+}
+
+BOOST_AUTO_TEST_CASE(AChangeBeforeTheTurn_CancelsTheCommand)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetHeaterMode(Kernel::BodyOfWaterIds::Pool, true));
+	Refresh();
+	Send(HEARTBEAT);
+	ShowMain(true);
+	BOOST_CHECK(ASK_FOR_TURN == Send(HEARTBEAT));
+
+	// Somebody turns the heater on at the panel.
+	ShowMain(true, false, 0x03);
+	BOOST_CHECK((Bytes{ COMMAND_READY, 0x00 } == Send(COMMAND_READY)));
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+}
+
+BOOST_AUTO_TEST_CASE(APanelThatIgnoresTheRefresh_GetsNoOnOffCommand)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == SwitchAux1(Capabilities::ActuationAction::On));
+	Send(HEARTBEAT);
+	Send(COMMAND_READY);
+	for (int i = 0; i < 10; ++i)
+	{
+		BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+	}
+	BOOST_CHECK(device.IsRefusedByPanel());
+	BOOST_CHECK(ActuationResult::NotSupported == SwitchAux1(Capabilities::ActuationAction::On));
+}
+
+BOOST_AUTO_TEST_CASE(ACommandWithNoReport_IsNotSentAgain)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == SwitchAux1(Capabilities::ActuationAction::On));
+	Refresh();
+	Send(HEARTBEAT);
+	ShowAux1(false);
+	Send(HEARTBEAT);
+	Send(COMMAND_READY);
+	for (int i = 0; i < 12; ++i)
+	{
+		ShowAux1(false);
+		BOOST_CHECK(ASK_FOR_TURN != Send(HEARTBEAT));
+	}
+	BOOST_CHECK(device.IsRefusedByPanel());
+}
+
+BOOST_AUTO_TEST_CASE(EquipmentThatIsNotARelay_IsNotSwitched)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == SwitchAux1(Capabilities::ActuationAction::On));
+	Refresh();
+	Send(HEARTBEAT);
+	ShowAux1(false, 0x01);   // a dimmer
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+	BOOST_CHECK(!device.IsRefusedByPanel());
+
+	// Now the type is known, so the next command goes to a different controller.
+	BOOST_CHECK(ActuationResult::NotSupported == SwitchAux1(Capabilities::ActuationAction::On));
+}
+
+BOOST_AUTO_TEST_CASE(HeatersOfOtherPanelTypes_AndUnknownStates_AreRefused)
+{
+	BOOST_CHECK(ActuationResult::MappingFailed == SwitchAux1(Capabilities::ActuationAction::Toggle));   // the state is not known
+	BOOST_CHECK(ActuationResult::NotSupported == device.SetCirculationMode(Kernel::CirculationModes::Spillover));
+	BOOST_CHECK(ActuationResult::NotSupported == device.SetPoolSetpoint(28));
+
+	harness.DataHub()->PoolConfiguration = Kernel::PoolConfigurations::SingleBody;
+	BOOST_CHECK(ActuationResult::MappingFailed == device.SetHeaterMode(Kernel::BodyOfWaterIds::Pool, true));
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_FIXTURE_TEST_SUITE(IAQDirectDevice_ChangeNotices_TestSuite, NoticesFixture)
+
+BOOST_AUTO_TEST_CASE(ItAsksForNoticesOnce_AndReadsTheStatusAfterEach)
+{
+	Connect();
+	BOOST_CHECK((Bytes{ 0x1F, 0x02 } == Send(HEARTBEAT)));
+	auto answer = Send(0x58);
+	answer.resize(7);
+	BOOST_CHECK((Bytes{ 0x58, 0xFF, 0xFF, 0xFF, 0xFF, 0x07, 0x00 } == answer));
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+
+	// From the training emulator: Aux 1 came on.
+	BOOST_CHECK((Bytes{ REPORT, 0x00 } == Send(REPORT, { 0x02, 0x02, 0x01, 0x30, 0x01, 0x0B, 0x01, 0x12, 0x0D, 0x02, 0x00 }, PAGE_HALF)));
+	BOOST_CHECK(ASK_FOR_MAIN_STATUS == Send(HEARTBEAT));
+	BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -41,6 +41,8 @@ namespace AqualinkAutomate::Jandy::Startup
 		AqualinkTouch,
 		FastTouchPanel,           // one more emulated AqualinkTouch, beside a real iAqualink
 		DirectSetpoints,          // temperature set points in one message to an iAqualink
+		DirectSwitching,          // on/off commands in one message to an iAqualink
+		ChangeNotices,            // the panel reports each change to an iAqualink that asks for it
 		IAqualinkCloud,
 		AddressedPumps,
 		InfiniteWatercolors
