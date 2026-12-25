@@ -19,14 +19,17 @@ namespace AqualinkAutomate::Equipment
 	// A reply does not name its sender: the controller gives it to the address that it polls at
 	// that moment. A late reply thus counts as the reply of a different panel, and its value can
 	// count as a button there. The app cannot see the delay between itself and the bus (for
-	// example, in a network serial adapter), but it can see two results of it:
+	// example, in a network serial adapter), but it can see three results of it:
 	//
 	//   1. The controller moves on without an answer to a Serial Adapter message that it
 	//      answered before.
 	//   2. The controller sends a status message to a panel address where nothing replies. It
 	//      heard a reply there, and that reply was possibly ours.
+	//   3. The next message arrives so soon after our reply that the controller cannot have waited
+	//      for the reply. This applies to the replies of each emulated device, not only the
+	//      Serial Adapter. It does not show each late reply: a longer delay can hide it.
 	//
-	// One missed answer also occurs on a link that is usually good (approximately one in 10
+	// The third result counts as a missed answer. One missed answer also occurs on a link that is usually good (approximately one in 10
 	// minutes on a network link). The app then sends only empty replies for a time, which press no
 	// button. A silent panel, or a second missed answer soon after the first, makes the app fully
 	// silent. Each such pause is twice as long as the one before it, until there was no sign for
@@ -42,6 +45,10 @@ namespace AqualinkAutomate::Equipment
 		static constexpr std::chrono::seconds CLEAN_PERIOD{ 600 };
 		static constexpr std::chrono::seconds REPEAT_PERIOD{ 300 };
 
+		// The time on the wire of our shortest reply (9 bytes) and the shortest message after it
+		// (7 bytes), at 9600 baud with 10 bits for each byte: 16.7 ms. No link is faster.
+		static constexpr std::chrono::milliseconds SHORTEST_EXCHANGE{ 16 };
+
 		struct Pause
 		{
 			Devices::Capabilities::ReplyLimit limit;
@@ -49,8 +56,9 @@ namespace AqualinkAutomate::Equipment
 			std::chrono::seconds duration;
 		};
 
-		// The app sent a reply. Call this after OnMessage for the message that it answers.
-		void OnReplySent(std::uint8_t ack_type, std::uint8_t command);
+		// The app sent a reply. Call this after OnMessage for the message that it answers. Give no
+		// time if the messages do not come from a real bus at its real speed (a recording).
+		void OnReplySent(std::uint8_t ack_type, std::uint8_t command, std::optional<Clock::time_point> sent_at = std::nullopt);
 
 		// The app received a message. Gives a value if a pause starts now.
 		std::optional<Pause> OnMessage(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id, bool is_our_address, Clock::time_point now);
@@ -78,6 +86,8 @@ namespace AqualinkAutomate::Equipment
 		bool m_AdapterPolled{ false };
 		std::optional<std::uint16_t> m_AwaitingAnswerTo{};
 		std::unordered_set<std::uint16_t> m_AnsweredBefore{};
+
+		std::optional<Clock::time_point> m_ReplySentAt{};
 
 		std::optional<Contact> m_LastContact{};
 		std::unordered_map<std::uint8_t, std::uint8_t> m_PanelReplies{};

@@ -91,6 +91,37 @@ BOOST_AUTO_TEST_CASE(SecondMissedAnswer_SoonAfterTheFirst_StopsAllReplies)
 	BOOST_CHECK(ReplyLimit::Silent == guard.Limit(now));
 }
 
+// The next message came before the controller could hear the reply. This is a sign for each
+// emulated device, and also for an empty reply.
+BOOST_AUTO_TEST_CASE(NextMessageTooSoon_CountsAsAMissedAnswer)
+{
+	const auto reply_then_next_after = [this](std::chrono::milliseconds gap)
+	{
+		BOOST_CHECK(!Receive(OUR_ONETOUCH, JandyMessageIds::Status).has_value());
+		guard.OnReplySent(0x80, 0x00, now);
+		now += gap;
+		return Receive(HEATER, JandyMessageIds::Probe);
+	};
+
+	BOOST_CHECK(!reply_then_next_after(LateReplyGuard::SHORTEST_EXCHANGE).has_value());
+
+	const auto first = reply_then_next_after(std::chrono::milliseconds{ 2 });
+	BOOST_REQUIRE(first.has_value());
+	BOOST_CHECK(ReplyLimit::EmptyOnly == first->limit);
+	BOOST_CHECK(first->reason.contains("0x38"));
+
+	const auto second = reply_then_next_after(std::chrono::milliseconds{ 0 });
+	BOOST_REQUIRE(second.has_value());
+	BOOST_CHECK(ReplyLimit::Silent == second->limit);
+}
+
+BOOST_AUTO_TEST_CASE(NextMessageTooSoon_IsIgnoredWithoutATime)
+{
+	BOOST_CHECK(!Receive(OUR_ONETOUCH, JandyMessageIds::Status).has_value());
+	guard.OnReplySent(0x80, 0x00);
+	BOOST_CHECK(!Receive(HEATER, JandyMessageIds::Probe).has_value());
+}
+
 BOOST_AUTO_TEST_CASE(SilentPanel_AlsoCountsWhileOnlyEmptyRepliesGoOut)
 {
 	AskAndAnswer(0x06, 0x05);

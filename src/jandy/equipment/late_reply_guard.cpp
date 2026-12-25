@@ -32,8 +32,10 @@ namespace AqualinkAutomate::Equipment
 		}
 	}
 
-	void LateReplyGuard::OnReplySent(std::uint8_t ack_type, std::uint8_t command)
+	void LateReplyGuard::OnReplySent(std::uint8_t ack_type, std::uint8_t command, std::optional<Clock::time_point> sent_at)
 	{
+		m_ReplySentAt = sent_at;
+
 		// {0, 0} means "nothing to say", and has no answer.
 		if (const auto reply = static_cast<std::uint16_t>((ack_type << 8) | command); m_AdapterPolled && (0 != reply))
 		{
@@ -59,6 +61,12 @@ namespace AqualinkAutomate::Equipment
 		// Both must see each message, because both keep a record.
 		auto missed_answer = FindMissedAnswer(destination, id);
 		auto silent_panel = FindSilentPanel(destination, id, is_our_address);
+
+		const auto sent_at = std::exchange(m_ReplySentAt, std::nullopt);
+		if (!missed_answer.has_value() && sent_at.has_value() && ((now - *sent_at) < SHORTEST_EXCHANGE))
+		{
+			missed_answer = std::format("the controller sent the next message (to 0x{:02x}) before our reply could reach it", destination.Id()());
+		}
 
 		if (ReplyLimit::Silent == Limit(now))
 		{

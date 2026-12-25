@@ -136,7 +136,9 @@ namespace AqualinkAutomate::Equipment
 				std::vector<std::uint8_t> contents;
 				if (reply.get().SerializeContents(contents) && (2 <= contents.size()))
 				{
-					m_LateReplyGuard.OnReplySent(contents[0], contents[1]);
+					// Only on a network link: a replayed recording does not have the speed of the bus.
+					const auto sent_at = m_DataHub->IsNetworkLink ? std::optional{ LateReplyGuard::Clock::now() } : std::nullopt;
+					m_LateReplyGuard.OnReplySent(contents[0], contents[1], sent_at);
 				}
 			}));
 

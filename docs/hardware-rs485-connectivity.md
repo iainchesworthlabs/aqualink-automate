@@ -140,10 +140,11 @@ If a serial connection fails, the software closes the port and opens it again. E
 
 A USB adapter usually has no such delay. A network adapter, a serial bridge, or a busy computer between the app and the panel can cause it. The app thus writes a warning in the log when it controls the pool through a network link.
 
-The app looks for two signs of a late reply:
+The app looks for three signs of a late reply:
 
 - The panel does not answer a Serial Adapter message that it answered before.
 - The panel sends a status message to a keypad, a spa remote, or a different panel address where nothing replies.
+- On a network link: the next message from the panel arrives so soon after a reply that the panel cannot have waited for that reply. This counts as a message without an answer.
 
 If the panel does not answer one message, the app sends no commands and no queries for 60 seconds. It still sends empty replies, which press no button, so most values continue to change.
 

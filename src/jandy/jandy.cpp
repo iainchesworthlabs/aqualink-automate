@@ -84,7 +84,12 @@ namespace AqualinkAutomate::Jandy
 		{
 			LogWarning(Channel::Main, "The serial link is a network link, and the app controls the pool through it. If the network is slow, a reply can reach the panel too late and operate the wrong equipment. The app stops for a time when it sees this, but it cannot prevent the first late reply. A USB adapter is safer. To only listen, use --jandy-disable-emulation");
 
-			if (auto data_hub = hub_locator.Find<Kernel::DataHub>(); (nullptr != data_hub) && !jandy_settings.allow_network_queries)
+			auto data_hub = hub_locator.Find<Kernel::DataHub>();
+			if (nullptr != data_hub)
+			{
+				data_hub->IsNetworkLink = true;
+			}
+			if ((nullptr != data_hub) && !jandy_settings.allow_network_queries)
 			{
 				data_hub->AdapterQueriesLimited = true;
 				LogInfo(Channel::Main, "The app sends no routine Serial Adapter queries while an iAqualink reports the same values. To send them, use --jandy-allow-network-queries");

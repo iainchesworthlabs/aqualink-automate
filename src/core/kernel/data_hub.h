@@ -384,6 +384,9 @@ namespace AqualinkAutomate::Kernel
 		static constexpr std::chrono::seconds IAQUALINK_STATUS_PERIOD{ 120 };
 		bool AdapterQueriesLimited{ false };
 
+		// True if the app controls the pool through a network serial link.
+		bool IsNetworkLink{ false };
+
 		void NoteIAqualinkStatus(MenuClock::time_point now = MenuClock::now()) { m_IAqualinkLastStatusAt = now; }
 		bool IsIAqualinkReporting(MenuClock::time_point now = MenuClock::now()) const { return m_IAqualinkLastStatusAt.has_value() && ((now - m_IAqualinkLastStatusAt.value()) < IAQUALINK_STATUS_PERIOD); }
 
