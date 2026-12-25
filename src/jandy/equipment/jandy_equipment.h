@@ -14,6 +14,7 @@
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_id.h"
 #include "devices/jandy_device_types.h"
+#include "equipment/fast_touch_address.h"
 #include "equipment/late_reply_guard.h"
 #include "generator/jandy_message_generator.h"
 #include "messages/jandy_message.h"
@@ -27,10 +28,17 @@
 namespace AqualinkAutomate::Equipment
 {
 
+	// Emulated iAqualink panels beside a real one. Both are off unless the person turns them on.
+	struct ExtraPanels
+	{
+		bool fast_touch{ false };         // a page panel at a free 0x30-0x32 address
+		bool direct_setpoints{ false };   // its 0xA0-0xA2 half, for one-message set points
+	};
+
 	class JandyEquipment : public Interfaces::IEquipment, public Interfaces::IStatusPublisher
 	{
 	public:
-		explicit JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master = false, std::vector<Devices::JandyLightRelay> light_relays = {});
+		explicit JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master = false, std::vector<Devices::JandyLightRelay> light_relays = {}, ExtraPanels extra_panels = {});
 		~JandyEquipment() override;
 
 	private:
@@ -41,6 +49,10 @@ namespace AqualinkAutomate::Equipment
 		// a real one at a different address.
 		void DetectRealIAqualink(const Messages::JandyMessage& message);
 		void SuppressEmulatedIAqualinks() const;
+
+		// Add the extra panels, once the panel's revision is known to permit them and an address
+		// is known to be free.
+		void AddExtraPanels(const Messages::JandyMessage& message);
 		bool IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id) const;
 
 		// Connect IdentifyAndAddDevice as a slot of every supplied message type's
@@ -94,6 +106,10 @@ namespace AqualinkAutomate::Equipment
 		std::unordered_map<std::uint8_t, std::uint8_t> m_IAqualinkExchanges{};
 
 		LateReplyGuard m_LateReplyGuard{};
+
+		ExtraPanels m_ExtraPanels{};
+		FastTouchAddress m_FastTouchAddress{};
+		std::optional<std::uint8_t> m_FastTouchPanel{};   // its address, once added
 
 		// --jandy-light-aux-map: the aux relay that switches each colour-light controller.
 		std::vector<Devices::JandyLightRelay> m_LightRelays;

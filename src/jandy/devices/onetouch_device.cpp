@@ -248,7 +248,7 @@ namespace AqualinkAutomate::Devices
 		{
 			auto scraping_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ProcessControllerUpdates -> scraping", std::source_location::current());
 			LogDebug(Channel::Devices, std::format("OneTouch ({}): Processing Scraping state", DeviceId()));
-			Scraping_ProcessStep();
+			Scraping_ProcessStep(is_status_message);
 			break;
 		}
 
@@ -353,6 +353,7 @@ namespace AqualinkAutomate::Devices
 		{
 			m_Runner.Cancel(*m_Navigator, DeviceId());
 			m_Scraper->HoldProgramUpdates(false);
+			m_StartupProgramReadActive = false;
 		}
 		ReportAllCommandsAbandoned(std::string{ reason });
 	}
@@ -526,6 +527,7 @@ namespace AqualinkAutomate::Devices
 
 		// One goal at a time: reject a new request while any toggle/setpoint goal is
 		// mid-navigation so two cursor walks never interleave on the single shared Navigator.
+		InterruptBackgroundReading();
 		if (GoalInProgress())
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy actuating; rejecting request for '{}'", DeviceId(), target_label));
@@ -585,6 +587,7 @@ namespace AqualinkAutomate::Devices
 		const auto finished = m_Runner.Service(ctx);
 		if (finished.has_value())
 		{
+			m_StartupProgramReadActive = false;
 			m_Scraper->HoldProgramUpdates(false);
 		}
 		if (OneTouch::GoalStatus::Done == finished)
@@ -599,6 +602,29 @@ namespace AqualinkAutomate::Devices
 		if (ctx.emitted_key.has_value())
 		{
 			QueueKey(ctx.emitted_key.value());
+		}
+	}
+
+	void OneTouchDevice::InterruptBackgroundReading()
+	{
+		if (m_RefreshInProgress)
+		{
+			LogInfo(Channel::Devices, std::format("OneTouch ({}): A command interrupts the setpoint refresh; the app reads the setpoint after it", DeviceId()));
+			m_SpiderEngine->Cancel();
+			m_Navigator->Reset();
+			m_KeyCommand_ToSend = KeyCommands::NoKeyCommand;
+			m_RefreshInProgress = false;
+			m_RefreshState.LatchStaleRequest();
+		}
+
+		if (m_StartupProgramReadActive && m_Runner.HasActiveGoal())
+		{
+			LogInfo(Channel::Devices, std::format("OneTouch ({}): A command interrupts the read of the controller programs; the app reads them after it", DeviceId()));
+			m_Runner.Cancel(*m_Navigator, DeviceId());
+			m_Scraper->HoldProgramUpdates(false);
+			m_KeyCommand_ToSend = KeyCommands::NoKeyCommand;
+			m_StartupProgramReadActive = false;
+			m_StartupProgramReadPending = true;
 		}
 	}
 
@@ -786,6 +812,7 @@ namespace AqualinkAutomate::Devices
 
 		// One goal at a time: reject while any goal is mid-navigation so two cursor walks
 		// never interleave on the single shared Navigator.
+		InterruptBackgroundReading();
 		if (GoalInProgress())
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy actuating; rejecting {} request", DeviceId(), desc));
@@ -804,6 +831,7 @@ namespace AqualinkAutomate::Devices
 			return reason.value();
 		}
 
+		InterruptBackgroundReading();
 		if (GoalInProgress())
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy actuating; rejecting boost {} request", DeviceId(), enable ? "start" : "stop"));
@@ -834,6 +862,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		// One goal at a time on the single shared keypad.
+		InterruptBackgroundReading();
 		if (GoalInProgress())
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy actuating; rejecting spa-switch assignment {}:{}", DeviceId(), switch_number, button_number));
@@ -877,6 +906,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		// One goal at a time on the single shared keypad.
+		InterruptBackgroundReading();
 		if (GoalInProgress())
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy actuating; rejecting {}", DeviceId(), desc));
@@ -987,7 +1017,7 @@ namespace AqualinkAutomate::Devices
 		// Another panel (an AqualinkTouch, which is faster) may already have read them.
 		if (!m_Scraper->HasFullProgramList())
 		{
-			ReadControllerPrograms();
+			m_StartupProgramReadActive = (Capabilities::ActuationResult::Accepted == ReadControllerPrograms());
 		}
 	}
 
@@ -1040,7 +1070,31 @@ namespace AqualinkAutomate::Devices
 		Scraping_ProcessStep();
 	}
 
-	void OneTouchDevice::Scraping_ProcessStep()
+	bool OneTouchDevice::ServiceGoalDuringScrape(bool is_status_message)
+	{
+		if (!m_Runner.HasActiveGoal())
+		{
+			m_SpiderEngine->Resume();
+			return false;
+		}
+
+		if (Navigation::SpiderEngine::State::Paused != m_SpiderEngine->GetState())
+		{
+			LogInfo(Channel::Scraping, std::format("OneTouch ({}): A command interrupts the start-up scrape", DeviceId()));
+			m_SpiderEngine->Pause();
+			m_KeyCommand_ToSend = KeyCommands::NoKeyCommand;
+		}
+
+		// As in NormalOperation, a goal acts on Status polls only.
+		if (is_status_message)
+		{
+			ServiceActiveGoal();
+		}
+		m_ScrapingStallCounter = 0;
+		return true;
+	}
+
+	void OneTouchDevice::Scraping_ProcessStep(bool is_status_message)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::Scraping_ProcessStep", std::source_location::current());
 
@@ -1049,6 +1103,11 @@ namespace AqualinkAutomate::Devices
 			LogWarning(Channel::Scraping, std::format("OneTouch ({}): No active spider engine or navigator", DeviceId()));
 			m_OpState = OperatingStates::NormalOperation;
 			Status(Devices::DeviceStatus_Normal{});
+			return;
+		}
+
+		if (ServiceGoalDuringScrape(is_status_message))
+		{
 			return;
 		}
 

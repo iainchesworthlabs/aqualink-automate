@@ -94,8 +94,13 @@ namespace AqualinkAutomate::Devices::IAQ
 		void StepSubmit(const PageModel& page, ICommandSink& sink, const Goal& goal);
 		void StepReturnHome(const PageModel& page, ICommandSink& sink, const Goal& goal, const JandyDeviceType& device_id);
 
-		// Issue `cmd` this poll, then dwell while the master renders.
-		void IssueAndSettle(ICommandSink& sink, uint8_t cmd);
+		// What the master sends when it has done what a command asked.
+		enum class Expect { NewPage, ButtonUpdate };
+
+		// Issue `cmd` this poll, then dwell until the master has sent what we expect, or for a few
+		// polls if it does not.
+		void IssueAndSettle(const PageModel& page, ICommandSink& sink, uint8_t cmd, Expect expect);
+		bool HasSettled(const PageModel& page, const ICommandSink& sink) const;
 		// Tear down the pending goal (reads goal.desc BEFORE resetting -- callers return immediately after).
 		void FinishGoal(ICommandSink& sink, bool ok, const Goal& goal, const JandyDeviceType& device_id);
 
@@ -124,7 +129,10 @@ namespace AqualinkAutomate::Devices::IAQ
 		std::optional<Goal> m_Pending;
 		Phase m_Phase{ Phase::Navigate };
 		uint32_t m_PollCount{ 0 };      // overall backstop
-		uint32_t m_SettleCount{ 0 };    // polls to wait for a page to render after a command
+		uint32_t m_SettleCount{ 0 };    // the most polls to wait for the result of a command
+		Expect m_Expect{ Expect::NewPage };
+		uint32_t m_PagesBefore{ 0 };    // the counters of the page model when the command was sent
+		uint32_t m_ButtonsBefore{ 0 };
 		uint32_t m_UnwindCount{ 0 };    // bounded Menu/Back presses while unwinding
 		uint32_t m_MenuAttempts{ 0 };   // bounded presses of the menu's AquaPure entry
 		bool m_FieldSelected{ false };

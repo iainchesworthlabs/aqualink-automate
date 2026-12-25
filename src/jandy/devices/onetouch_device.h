@@ -176,6 +176,10 @@ namespace AqualinkAutomate::Devices
 		// mid-refresh be rejected rather than corrupt the in-flight navigation.
 		bool GoalInProgress() const;
 
+		// Stop what the app reads for itself (the chlorinator % and, after start-up, the controller
+		// programs), so that a person's command does not wait for it. The app reads it again later.
+		void InterruptBackgroundReading();
+
 	private:
 		void WatchdogTimeoutOccurred() override;
 		void DropPendingWork(std::string_view reason) override;
@@ -206,7 +210,11 @@ namespace AqualinkAutomate::Devices
 		// validation / seeded-label check) lives as free functions in
 		// devices/onetouch/onetouch_startup_survey.h.
 		void Scraping_ProcessStep_StartUp();
-		void Scraping_ProcessStep();
+		void Scraping_ProcessStep(bool is_status_message = false);
+
+		// Run a command that arrived during the start-up crawl. Returns false when there is none and
+		// the crawl can continue.
+		bool ServiceGoalDuringScrape(bool is_status_message);
 
 		// Read the controller's programs once, after the start-up crawl, as soon as the keypad is free.
 		void ReadProgramsAfterStartup();
@@ -322,6 +330,7 @@ namespace AqualinkAutomate::Devices
 		ChlorinatorSetpointRefresh m_RefreshState;
 		bool m_RefreshInProgress{ false };
 		bool m_StartupProgramReadPending{ false };
+		bool m_StartupProgramReadActive{ false };
 		uint32_t m_RefreshStepCount{ 0 };
 
 		// AqualinkD always uses 0x80 (V2_Normal) for ACKs. The controller may ignore

@@ -156,7 +156,7 @@ In both cases, the app cancels the commands that wait, does not accept new ones,
 
 On a network link, the app also sends fewer messages. It reads each value from the Serial Adapter one time after it starts. While an iAqualink (a real one, or the one that the app emulates) reports the pool status, the app then sends no more routine Serial Adapter queries, because a late query is the message that is most likely to count as a button. Commands do not change. The effects are:
 
-- The app sees a change of the equipment, temperatures, and set points at the panel in approximately 20 seconds, and not in a few seconds.
+- The app sees a change of the temperatures and set points at the panel in approximately 20 seconds, and not in a few seconds. It sees a change of the equipment immediately, because each poll to the Serial Adapter shows the equipment lights.
 - On a system with only a pool or only a spa, the app does not see a change of the second (maintenance) set point at the panel until you start the app again.
 - If no iAqualink reports the status for two minutes, the app sends the queries again. It does the same if the panel polls no OneTouch (a real one, or the one that the app emulates), because only the OneTouch screen or the queries show service mode.
 

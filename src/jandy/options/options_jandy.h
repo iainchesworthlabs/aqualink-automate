@@ -37,6 +37,8 @@ namespace AqualinkAutomate::Jandy::Options
 		bool disable_emulation{ false };
 		bool disable_presence_gating{ false };     // disable presence-gating (auto-suppress emulation on a detected real Serial Adapter or iAqualink)
 		bool allow_network_queries{ false };       // on a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the values
+		bool fast_touch_panel{ false };            // emulate one more AqualinkTouch at a free address, for faster commands
+		bool one_message_setpoints{ false };       // give that panel its 0xA0-0xA2 half, and send temperature set points from it
 		bool auto_startup{ false };                // detect the controller from the bus and choose what to emulate
 		JandyEmulatedDeviceCollection emulated_devices{};
 		std::string navigation_password{};  // 4-digit password for menu navigation
@@ -50,6 +52,8 @@ namespace AqualinkAutomate::Jandy::Options
 		AppOptionPtr OPTION_DISABLEEMULATION{ make_appoption("jandy-disable-emulation", "Disable Jandy controller emulation", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_DISABLEPRESENCEGATING{ make_appoption("jandy-disable-presence-gating", "Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_ALLOWNETWORKQUERIES{ make_appoption("jandy-allow-network-queries", "On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. If one is late, it can operate the wrong equipment", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_FASTTOUCHPANEL{ make_appoption("jandy-fast-touch-panel", "Emulate one more AqualinkTouch at a free address, also beside a real iAqualink, so that commands are faster (test feature). Each more address is one more place for a late reply", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_ONEMESSAGESETPOINTS{ make_appoption("jandy-one-message-setpoints", "Send pool and spa temperature set points in one message (test feature). Also set --jandy-fast-touch-panel", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_AUTOSTARTUP{ make_appoption("jandy-auto-startup", "Detect the controller type and revision from the bus, then select what to emulate and where to get data (overrides --jandy-device-type)", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_EMULATEDDEVICETYPE{ make_appoption("jandy-device-type", "Jandy emulation types, with a space between them (example: iaq onetouch)", boost::program_options::value<std::vector<Devices::JandyEmulatedDeviceTypes>>()->multitoken()) };
 		AppOptionPtr OPTION_EMULATEDDEVICEID{ make_appoption("jandy-device-id", "Hex device IDs, with a space between them (example: 0xa1 0x41)", boost::program_options::value<std::vector<Devices::JandyDeviceId>>()->multitoken()) };
@@ -62,6 +66,8 @@ namespace AqualinkAutomate::Jandy::Options
 			OPTION_DISABLEEMULATION,
 			OPTION_DISABLEPRESENCEGATING,
 			OPTION_ALLOWNETWORKQUERIES,
+			OPTION_FASTTOUCHPANEL,
+			OPTION_ONEMESSAGESETPOINTS,
 			OPTION_AUTOSTARTUP,
 			OPTION_EMULATEDDEVICETYPE,
 			OPTION_EMULATEDDEVICEID,

@@ -3,7 +3,10 @@
 #include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
+
+#include "startup/jandy_panel_features.h"
 
 namespace AqualinkAutomate::Jandy::Startup
 {
@@ -57,21 +60,19 @@ namespace AqualinkAutomate::Jandy::Startup
 			return out;
 		}
 
-		// Earliest power-center software revision at which an emulated device type can be used,
-		// per Table 1 ("Diagnostics Table") of the AquaLink RS Service & Troubleshooting Guide:
-		//   Serial Adapter -> Rev I, OneTouch -> Rev I, AqualinkTouch page protocol -> Rev Q,
-		//   SpaLink RS (spa-side remote) -> Rev G. (The PDA predates the table and has no
-		//   published minimum, so it is not gated.) Returns nullopt when there is no minimum.
-		constexpr std::optional<char> MinRevisionForEmulatedType(Devices::JandyEmulatedDeviceTypes type)
+		// The feature that an emulated device type needs, per Table 1 ("Diagnostics Table") of the
+		// AquaLink RS Service & Troubleshooting Guide. The minimum revisions are in
+		// jandy_panel_features.cpp. The PDA has no published minimum, so there is no feature for it.
+		constexpr std::optional<PanelFeature> FeatureForEmulatedType(Devices::JandyEmulatedDeviceTypes type)
 		{
 			using enum Devices::JandyEmulatedDeviceTypes;
 			switch (type)
 			{
-			case SerialAdapter: return 'I';
-			case OneTouch:      return 'I';
-			case IAQ:           return 'Q';
-			case SpasideRemote: return 'G';
-			case RS_Keypad:     return 'C';
+			case SerialAdapter: return PanelFeature::SerialAdapter;
+			case OneTouch:      return PanelFeature::OneTouch;
+			case IAQ:           return PanelFeature::AqualinkTouch;
+			case SpasideRemote: return PanelFeature::SpaLinkRemote;
+			case RS_Keypad:     return PanelFeature::RsKeypad;
 			case PDA:           return std::nullopt;
 			default:            return std::nullopt;
 			}
@@ -88,8 +89,8 @@ namespace AqualinkAutomate::Jandy::Startup
 				return false;
 			}
 
-			const auto min = MinRevisionForEmulatedType(type);
-			return min.has_value() && (caps.revision_letter < *min);
+			const auto feature = FeatureForEmulatedType(type);
+			return feature.has_value() && (FeatureSupport::TooOld == SupportFor(*feature, std::string_view{ &caps.revision_letter, 1 }));
 		}
 
 		// Pick the data-gathering method + controller device (AqualinkTouch page-push, else

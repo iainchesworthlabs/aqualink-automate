@@ -1,0 +1,68 @@
+#pragma once
+
+#include <compare>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace AqualinkAutomate::Jandy::Startup
+{
+
+	// The complete software revision of a panel, so that two revisions with the same letter can be
+	// compared: M < MMM, T < T.0.1 < T.2 < T.2g, and Y < Yg. The members are in order of importance.
+	struct PanelRevision
+	{
+		char Letter{ '\0' };
+		std::uint32_t Repeats{ 0 };             // 0 for "M", 2 for "MMM"
+		std::vector<std::uint32_t> Numbers{};   // { 0, 1 } for "T.0.1"
+		std::string Suffix{};                   // "G" for "Yg" and "T.2g"
+
+		auto operator<=>(const PanelRevision&) const = default;
+	};
+
+	// Read a revision from the text that a panel shows ("REV T.0.1", "Rev Yg", "REV. O.2"). Returns
+	// nullopt if the text has no revision letter.
+	std::optional<PanelRevision> ParsePanelRevision(std::string_view text);
+
+	// The commands and behaviours that not all panels have. To add one that needs a minimum
+	// revision, add it here and to the table in the .cpp file, then ask IsFeatureUsable().
+	enum class PanelFeature
+	{
+		RsKeypad,
+		SpaLinkRemote,
+		SerialAdapter,
+		SerialAdapterLights,      // the equipment lights in each Serial Adapter poll
+		OneTouch,
+		CpuBoard,
+		VariableSpeedPumps,
+		ChemlinkChlorinators,
+		AqualinkTouch,
+		FastTouchPanel,           // one more emulated AqualinkTouch, beside a real iAqualink
+		DirectSetpoints,          // temperature set points in one message to an iAqualink
+		IAqualinkCloud,
+		AddressedPumps,
+		InfiniteWatercolors
+	};
+
+	enum class FeatureSupport
+	{
+		Supported,
+		TooOld,
+		RevisionUnknown
+	};
+
+	// The first revision that has the feature.
+	std::string_view MinimumRevision(PanelFeature feature);
+
+	// Compare the revision that the panel shows with the minimum for the feature.
+	FeatureSupport SupportFor(PanelFeature feature, std::string_view panel_revision);
+
+	// May the app use the feature? While the revision is not known, the answer comes from the
+	// table: "yes" where the app can see from the bus that the feature works, "no" where a wrong
+	// guess sends messages that the panel does not expect.
+	bool IsFeatureUsable(PanelFeature feature, std::string_view panel_revision);
+
+}
+// namespace AqualinkAutomate::Jandy::Startup
