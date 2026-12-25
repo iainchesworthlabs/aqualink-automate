@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="panel_background">#0E1216</color>
+    <style name="WallPanel" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/panel_background</item>
+        <item name="android:colorAccent">#49C0C6</item>
+    </style>
+</resources>

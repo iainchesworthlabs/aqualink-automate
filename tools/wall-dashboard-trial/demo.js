@@ -11,15 +11,16 @@ window.fetch=(u,o)=>{const p=new URL(u,location.href).pathname;let d=api[p]&&api
  return Promise.resolve(new Response(JSON.stringify(d||{error:'mock'}),{status:st,headers:{'content-type':'application/json'}}))};
 class WS extends EventTarget{constructor(u){super();this.readyState=0;setTimeout(()=>{this.readyState=1;this.onopen&&this.onopen({});if(/equipment$/.test(u)){sock=this;send('SystemStateUpdate',{state:'ready',pool_configuration:'DualBody_SharedEquipment',equipment_mode:'Normal',alerts:[]})}},50)}send(){}close(){this.readyState=3}}
 WS.OPEN=1;WS.CONNECTING=0;WS.CLOSING=2;WS.CLOSED=3;window.WebSocket=WS;
-const q=location.search;if(/lite/.test(q)){const s=document.createElement('style');s.textContent='*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;animation:none!important;transition:none!important}';document.head.appendChild(s)}
-if(!/bench/.test(q))return;
-const log=(k,v)=>{const x=new XMLHttpRequest();x.open("POST","/trial-log");x.send(k+" "+JSON.stringify(v))},wait=t=>new Promise(r=>setTimeout(r,t));
+const q=location.search;
+addEventListener('DOMContentLoaded',()=>{const b=document.createElement('div');b.setAttribute('data-i18n-exempt','');b.textContent='Demo data';b.style.cssText='position:fixed;bottom:12px;left:50%;transform:translateX(-50%);z-index:9999;padding:6px 14px;border-radius:99px;background:#b45309;color:#fff;font:600 13px system-ui;pointer-events:none';document.body.appendChild(b)});
+if(/lite/.test(q)){const s=document.createElement('style');s.textContent='*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:none!important;animation:none!important;transition:none!important}';document.head.appendChild(s)}
+const log=(k,v)=>{const m='TRIAL '+k+' '+JSON.stringify(v);console.log(m);const x=new XMLHttpRequest();x.open('POST','/trial-log');x.send(m)},wait=t=>new Promise(r=>setTimeout(r,t));
 const frames=(ms,f)=>new Promise(r=>{const d=[];let t0=performance.now(),l=t0;const k=t=>{d.push(t-l);l=t;f&&f(t-t0);t-t0<ms?requestAnimationFrame(k):r(st(d.slice(1)))};requestAnimationFrame(k)});
 const st=d=>{d=d.slice().sort((a,b)=>a-b);const p=x=>+d[Math.min(d.length-1,Math.floor(d.length*x))].toFixed(1);return{n:d.length,p50:p(.5),p95:p(.95),max:p(1),over34:d.filter(x=>x>34).length}};
 const paint=f=>new Promise(r=>{const t=performance.now();f();requestAnimationFrame(()=>requestAnimationFrame(()=>r(performance.now()-t)))});
 const errs=[];addEventListener('error',e=>errs.push(e.message));
 (async()=>{while(!/28.?°/.test(document.body?document.body.innerText:''))await wait(50);
- log('visible_ms',Math.round(performance.now()));if(document.readyState!=='complete')await new Promise(r=>addEventListener('load',r));
+ log('visible_ms',Math.round(performance.now()));if(!/bench/.test(q))return;if(document.readyState!=='complete')await new Promise(r=>addEventListener('load',r));
  const n=performance.getEntriesByType('navigation')[0]||{};log('nav',{dcl:Math.round(n.domContentLoadedEventEnd),load:Math.round(n.loadEventStart),fcp:Math.round((performance.getEntriesByName('first-contentful-paint')[0]||{}).startTime),w:innerWidth,h:innerHeight,ua:navigator.userAgent.match(/Chrome\/\S+/)[0]});
  await wait(3000);log('idle',await frames(4000));
  const sc=document.scrollingElement,H=sc.scrollHeight-innerHeight;log('scroll',await frames(6000,t=>scrollTo(0,H*(.5-.5*Math.cos(t/700)))));log('scroll_height',H);scrollTo(0,0);await wait(500);
