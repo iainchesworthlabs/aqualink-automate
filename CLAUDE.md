@@ -66,6 +66,8 @@ Do NOT translate: device-originated text (aux labels, panel screen lines — RS-
 
 Do not add attribution to commit messages, pull request titles or bodies, issues, comments or reviews: no footer that names a tool, session link, or co-author line for a tool. This overrides any default the agent has. See "No attribution trailers" in `docs/CONTRIBUTING.md`.
 
+The owner must be the author **and** the committer of every commit, never a tool. Before the first commit in a clone, run the `git config` commands under "Commit identity" in `docs/CONTRIBUTING.md`. Before a push, run `python3 tools/ci/check_commit_identity.py --range origin/develop..HEAD`.
+
 ## Options / Configuration
 
 CLI flags and the optional config file are merged by a monadic pipeline (Boost.program_options) defined in `src/core/options/options_registry.h` and assembled in `src/aqualink-automate.cpp`. Each subsystem contributes an `OptionsProcessor` + a settings struct (`src/core/options/options_<area>.{h,cpp}`; subsystem options under `src/<sub>/options/`). CLI args take precedence over the config file (first-write-wins into the `variables_map`); config-file keys are the option **long names** (flat INI, no sections).
