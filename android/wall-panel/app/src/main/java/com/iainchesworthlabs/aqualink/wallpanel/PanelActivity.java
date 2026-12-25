@@ -312,6 +312,10 @@ public class PanelActivity extends Activity implements StatusView.Actions {
                 return true;
             }
         });
+        // Holding text selects it, and the menu for the selection stops the hold that opens the settings.
+        // A text field keeps the menu, to paste a password.
+        web.setOnLongClickListener(view ->
+                web.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE);
         root.addView(web, 0);
     }
 

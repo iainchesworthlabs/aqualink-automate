@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.app.TimePickerDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.format.DateFormat;
@@ -65,7 +67,7 @@ public class SettingsActivity extends Activity {
                     () -> chooseTime(settings.dimUntil(), settings::setDimUntil));
         }
         add(card, R.string.network_settings, null, () -> open(Settings.ACTION_WIRELESS_SETTINGS));
-        add(card, R.string.home_app, getString(R.string.home_app_detail), () -> open(Settings.ACTION_HOME_SETTINGS));
+        add(card, R.string.home_app, getString(isHomeApp() ? R.string.home_app_selected : R.string.home_app_detail), () -> open(Settings.ACTION_HOME_SETTINGS));
         add(card, R.string.android_settings, null, () -> open(Settings.ACTION_SETTINGS));
 
         Button done = ui.primary(R.string.done);
@@ -110,6 +112,12 @@ public class SettingsActivity extends Activity {
         calendar.set(Calendar.HOUR_OF_DAY, minuteOfDay / 60);
         calendar.set(Calendar.MINUTE, minuteOfDay % 60);
         return DateFormat.getTimeFormat(this).format(calendar.getTime());
+    }
+
+    private boolean isHomeApp() {
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        ResolveInfo current = getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+        return current != null && getPackageName().equals(current.activityInfo.packageName);
     }
 
     /** Some photo frames do not have all the screens of the Android settings. */

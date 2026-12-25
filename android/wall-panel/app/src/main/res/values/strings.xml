@@ -63,6 +63,7 @@
     <string name="network_settings">Network settings</string>
     <string name="home_app">Home app</string>
     <string name="home_app_detail">Select this app to start the panel with the device.</string>
+    <string name="home_app_selected">The panel starts with the device.</string>
     <string name="android_settings">Android settings</string>
     <string name="settings_missing">This device does not have this settings screen.</string>
     <string name="done">Done</string>

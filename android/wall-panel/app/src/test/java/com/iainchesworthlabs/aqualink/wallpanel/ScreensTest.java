@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -137,6 +138,17 @@ public class ScreensTest {
             assertNotNull(find(screen, R.string.dim_from));
             save(screen, "settings");
         }
+    }
+
+    @Test
+    public void settingsTellIfThePanelIsTheHomeApp() {
+        settings.setServer(SERVER);
+        SettingsActivity screen = Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        assertNotNull(find(screen, R.string.home_app_selected));
+
+        shadowOf(context.getPackageManager()).removeActivity(new ComponentName(context, PanelActivity.class));
+        screen = Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        assertNotNull(find(screen, R.string.home_app_detail));
     }
 
     @Test
