@@ -1,1 +1,0 @@
-**Matter temperature sensors and thermostats show real values.** The bridge read the temperature format of the API incorrectly. Temperature sensors thus never appeared, and thermostats had no reading and always started at 28 °C. Thermostats now show the water temperature, the setpoint, and the heat or off state of the pool or spa. The maximum setpoint is 40 °C, and not 30 °C.

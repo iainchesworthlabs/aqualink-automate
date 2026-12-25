@@ -1,1 +1,0 @@
-**The APT and DNF package repositories keep the newest five versions.** To get an older version, download its package from the [releases page](https://github.com/iainchesworthlabs/aqualink-automate/releases).

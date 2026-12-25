@@ -1,1 +1,0 @@
-**The app no longer replies to the controller when it is too late.** If the serial data arrived late and in groups, for example through a network adapter, the app replied to messages that the controller no longer waited for. The controller could use such a reply as the reply of a different address, and then send messages to equipment that is not installed.

@@ -225,8 +225,12 @@ namespace AqualinkAutomate::Devices
 		{
 			auto normal_operation_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ProcessControllerUpdates -> normal_operation", std::source_location::current());
 			LogTrace(Channel::Devices, std::format("OneTouch ({}): Processing NormalOperation state", DeviceId()));
-			ServiceActiveGoal();
+			// A goal acts on Status polls only. The controller polls again when the page is complete,
+			// so at any other frame the screen can be half drawn. A key chosen there would also wait
+			// for the next poll, where the goal's next step would replace it.
+			if (is_status_message) { ServiceActiveGoal(); }
 			SetpointRefresh_ProcessStep();
+			if (is_status_message) { ReadProgramsAfterStartup(); }
 			break;
 		}
 
@@ -283,6 +287,7 @@ namespace AqualinkAutomate::Devices
 		if (m_Navigator)
 		{
 			m_Runner.Cancel(*m_Navigator, DeviceId());
+			m_Scraper->HoldProgramUpdates(false);
 		}
 		ReportAllCommandsAbandoned("the panel stopped polling the controller");
 
@@ -486,6 +491,10 @@ namespace AqualinkAutomate::Devices
 		// wire KeyCommands (actually sent on the next Status message by ProcessControllerUpdates).
 		OneTouch::KeypadContext ctx{ DeviceId(), DisplayedPage(), m_HighlightedLine, *m_Navigator };
 		const auto finished = m_Runner.Service(ctx);
+		if (finished.has_value())
+		{
+			m_Scraper->HoldProgramUpdates(false);
+		}
 		if (OneTouch::GoalStatus::Done == finished)
 		{
 			ReportCommandSent();
@@ -747,6 +756,14 @@ namespace AqualinkAutomate::Devices
 			return reason.value();
 		}
 
+		// The panel lists the equipment by name only. If two entries have this name, the app cannot
+		// tell which one the request is for.
+		if (m_Scraper->IsDuplicateProgramTarget(program.target))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): cannot {} -- the panel lists more than one '{}'", DeviceId(), desc, program.target));
+			return Capabilities::ActuationResult::NotSupported;
+		}
+
 		// One goal at a time on the single shared keypad.
 		if (GoalInProgress())
 		{
@@ -826,6 +843,41 @@ namespace AqualinkAutomate::Devices
 		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Edit, existing, desired, std::format("edit controller program '{}'", existing.target));
 	}
 
+
+	Capabilities::ActuationResult OneTouchDevice::ReadControllerPrograms()
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ReadControllerPrograms", std::source_location::current());
+
+		if (auto reason = ReasonCannotActuate("read controller programs"); reason.has_value())
+		{
+			return reason.value();
+		}
+		if (GoalInProgress())
+		{
+			LogDebug(Channel::Devices, std::format("OneTouch ({}): Busy actuating; rejecting a read of the controller programs", DeviceId()));
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued a read of the controller programs", DeviceId()));
+		m_Scraper->HoldProgramUpdates(true);
+		m_Runner.TryStart(std::make_unique<OneTouch::ProgramReadGoal>([this](const OneTouch::ProgramList& list) { m_Scraper->PublishProgramList(list); }));
+		return Capabilities::ActuationResult::Accepted;
+	}
+
+	void OneTouchDevice::ReadProgramsAfterStartup()
+	{
+		if (!m_StartupProgramReadPending || GoalInProgress())
+		{
+			return;
+		}
+		m_StartupProgramReadPending = false;
+
+		// Another panel (an AqualinkTouch, which is faster) may already have read them.
+		if (!m_Scraper->HasFullProgramList())
+		{
+			ReadControllerPrograms();
+		}
+	}
 
 	void OneTouchDevice::Scraping_ProcessStep_StartUp()
 	{
@@ -910,6 +962,8 @@ namespace AqualinkAutomate::Devices
 			}
 			m_RefreshState.MarkStartupComplete();
 			m_RefreshState.NotifyScrapeFinished(std::chrono::steady_clock::now());
+
+			m_StartupProgramReadPending = true;
 
 			m_Navigator->Reset();
 			m_OpState = OperatingStates::NormalOperation;

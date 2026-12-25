@@ -149,9 +149,9 @@ namespace AqualinkAutomate::Devices
 		Capabilities::ActuationResult DeleteControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		Capabilities::ActuationResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override;
 
-		// NotSupported: the walk through the Program equipment list is not decoded yet, so the OneTouch
-		// reads a program only when its page is shown (docs/onetouch_schedule_protocol.md).
-		Capabilities::ActuationResult ReadControllerPrograms() override { return Capabilities::ActuationResult::NotSupported; }
+		// Walk the Program equipment list and read each entry's program page. This changes nothing on
+		// the panel. It takes about half a minute, and the keypad is busy for that time.
+		Capabilities::ActuationResult ReadControllerPrograms() override;
 
 		// IEquipmentDiscoveryController: the diagnostics "clear & rediscover" action. Clears every
 		// auto-detected auxillary (sparing any forced Present by an operator override), resets the
@@ -169,6 +169,12 @@ namespace AqualinkAutomate::Devices
 		// OperatingStates enum below are protected).
 		void ProcessControllerUpdates() override;
 		void ProcessControllerUpdates(bool is_status_message);
+
+		// True when any on-demand goal (toggle / value-edit / boost / spa-switch / setpoint
+		// refresh) is mid-flight; the single shared Navigator/keypad means goals must never
+		// interleave. Including the read-only setpoint refresh here makes a user command arriving
+		// mid-refresh be rejected rather than corrupt the in-flight navigation.
+		bool GoalInProgress() const;
 
 	private:
 		void WatchdogTimeoutOccurred() override;
@@ -200,6 +206,9 @@ namespace AqualinkAutomate::Devices
 		void Scraping_ProcessStep_StartUp();
 		void Scraping_ProcessStep();
 
+		// Read the controller's programs once, after the start-up crawl, as soon as the keypad is free.
+		void ReadProgramsAfterStartup();
+
 		// Service the in-flight on-demand keypad goal (toggle / value-edit / ... - whatever the
 		// GoalRunner holds) one Status cycle: build the KeypadContext view of the shared keypad,
 		// drive the active goal, and translate the key it emits into m_KeyCommand_ToSend.
@@ -221,12 +230,6 @@ namespace AqualinkAutomate::Devices
 		// Row-scraping primitives (displayed value, function-on-row, find-line-by-prefix) now
 		// live as pure functions in devices/onetouch/onetouch_screen_reader.h and are called
 		// directly with DisplayedPage(); they are no longer device methods.
-
-		// True when any on-demand goal (toggle / value-edit / boost / spa-switch / setpoint
-		// refresh) is mid-flight; the single shared Navigator/keypad means goals must never
-		// interleave. Including the read-only setpoint refresh here makes a user command arriving
-		// mid-refresh be rejected rather than corrupt the in-flight navigation.
-		bool GoalInProgress() const;
 
 		// Convert Navigator key command to device KeyCommand
 		static KeyCommands ConvertNavKeyCommand(Navigation::NavKeyCommand nav_cmd);
@@ -288,6 +291,7 @@ namespace AqualinkAutomate::Devices
 		// with m_RefreshStepCount as a frame backstop.
 		ChlorinatorSetpointRefresh m_RefreshState;
 		bool m_RefreshInProgress{ false };
+		bool m_StartupProgramReadPending{ false };
 		uint32_t m_RefreshStepCount{ 0 };
 
 		// AqualinkD always uses 0x80 (V2_Normal) for ACKs. The controller may ignore

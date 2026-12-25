@@ -18,7 +18,7 @@ type Program = { id: string; name: string; target: string; group: string; enable
 
 const pump: Program = { id: 'iaq-A-1', name: 'Filter Pump', target: 'Filter Pump', group: 'A', enabled: true, days_of_week: 127, on_local: '08:00', off_local: '17:00' };
 
-async function fakeController(page: Page, status = 'available') {
+async function fakeController(page: Page, status = 'available', unread = 0) {
   const state = { programs: [{ ...pump }] as Program[], app: [] as unknown[], revision: 1, requests: [] as { method: string; path: string; body: any }[] };
 
   await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [{ label: 'Filter Pump' }, { label: 'Pool Light' }] } }));
@@ -27,7 +27,7 @@ async function fakeController(page: Page, status = 'available') {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     if (req.method() === 'GET') {
-      await route.fulfill({ json: { status, active_group: 'A', auto_switch: false, revision: state.revision, schedules: state.programs } });
+      await route.fulfill({ json: { status, active_group: 'A', auto_switch: false, unread_programs: unread, revision: state.revision, schedules: state.programs } });
       return;
     }
     const body = req.postDataJSON();
@@ -121,4 +121,9 @@ test('the refresh route is not taken for a program id', async ({ request }) => {
   const resp = await request.post('/api/controller/schedules/refresh');
   expect(resp.status()).not.toBe(405);
   expect(resp.status()).not.toBe(404);
+});
+
+test('the page tells how many programs the panel has that the app cannot read', async ({ page }) => {
+  await fakeController(page, 'available', 2);
+  await expect(page.getByText('The panel has more programs that the app cannot read (2).')).toBeVisible();
 });

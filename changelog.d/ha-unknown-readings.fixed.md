@@ -1,1 +1,0 @@
-**Home Assistant shows "unknown" for temperatures, setpoints, and chlorinator values that the controller does not report.** Before, the app sent an empty value. Home Assistant ignored it and kept the previous reading. Missing chlorinator values also caused a template warning in the Home Assistant log for each status message.

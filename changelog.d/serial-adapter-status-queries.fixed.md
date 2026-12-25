@@ -1,1 +1,0 @@
-**The serial adapter asks for the correct status of the cleaner and the spa spillover.** On a panel with the cleaner option, the app sent a query that returns the salt level. The app now uses the device for the two queries, the same as for the auxiliary relays. It also reads the salt response correctly.

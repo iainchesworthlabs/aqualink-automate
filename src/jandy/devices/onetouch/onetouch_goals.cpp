@@ -6,6 +6,7 @@
 
 #include "logging/logging.h"
 #include "devices/onetouch/onetouch_goals.h"
+#include "devices/onetouch/onetouch_program_reader.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "formatters/jandy_device_formatters.h"
@@ -689,10 +690,23 @@ namespace AqualinkAutomate::Devices::OneTouch
 			m_Phase = Phase::ChooseAction;
 			return GoalStatus::Running;
 		}
-		if (auto line = FindLineStartingWith(ctx.page, m_Program.target); line.has_value() && (line.value() != 0))
+
+		// Match the whole name: "Spa" is also how "Spa Heat" and "Spa Jets" start.
+		std::vector<uint8_t> rows;
+		for (uint8_t row = PROGRAM_LIST_FIRST_ROW; row <= PROGRAM_LIST_LAST_ROW; ++row)
+		{
+			if (EqualsCaseInsensitive(LineText(ctx.page, row), m_Program.target)) { rows.push_back(row); }
+		}
+
+		if (rows.size() > 1)
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} refused -- the panel lists more than one '{}'", ctx.DeviceId(), m_Desc, m_Program.target));
+			return GoalStatus::Failed;
+		}
+		if (!rows.empty())
 		{
 			m_FieldStep = 0;
-			if (ctx.MoveCursorToward(line.value()))
+			if (ctx.MoveCursorToward(rows.front()))
 			{
 				ctx.Emit(Navigation::NavKeyCommand::Select);
 				m_Phase = Phase::ChooseAction;

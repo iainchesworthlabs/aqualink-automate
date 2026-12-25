@@ -168,10 +168,13 @@ device id.
 > * AqualinkD does **not** decode these bits at all (`source/serialadapter.c` logs `OPTIONS`
 >   only as a raw value), so it is not a cross-check here.
 > * One captured panel (RS-8 Combo, Rev T; `test/fixtures/iaq_onetouch_startup.cap`) reports
->   `0x80`. The two maps read bit 7 differently (heat pump or spillover), so the state of that
->   panel's S1 DIP #8 decides between them. Its spillway is a plain relay on AUX 7, and AUX 3
->   answers normally by relay id, which counts against the spillover reading. Bits 5 and 6 are
->   clear and stay unconfirmed.
+>   `0x80`. The two maps read bit 7 differently (heat pump or spillover). The owner confirms that
+>   this panel has a heat pump. Its spillway is a plain relay on AUX 7, and AUX 3 answers normally
+>   by relay id. So bit 7 is the heat pump switch, as in the manual. The state of S1 DIP #8 itself
+>   was not inspected. Bits 5 and 6 are clear and stay unconfirmed.
+> * This bit does not mean that the heat pump is on the RS-485 bus. No capture from this panel has a
+>   reply from the heat pump addresses (`0x70` to `0x73`), so its heat pump is probably
+>   controlled by a relay. `[INFERRED]`
 
 #### 1.4.2 RS-485 query forms seen on a real panel `[CAPTURED]`
 

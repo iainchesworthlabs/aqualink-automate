@@ -1,1 +1,0 @@
-**Debug builds stop if the incorrect thread uses shared state.** The state hubs, the device graph, the serial protocol task, WebSocket messages, and MQTT messages have no locks, and only one thread must use them. Release builds did not change.

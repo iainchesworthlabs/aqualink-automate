@@ -134,8 +134,17 @@ BOOST_AUTO_TEST_CASE(Get_ListsWithStatusAndActiveGroup)
 	BOOST_REQUIRE(!body.is_discarded());
 	BOOST_CHECK_EQUAL(body["status"].get<std::string>(), "available");
 	BOOST_CHECK_EQUAL(body["active_group"].get<std::string>(), "A");
+	BOOST_CHECK_EQUAL(body["unread_programs"].get<int>(), 0);
 	BOOST_REQUIRE_EQUAL(body["schedules"].size(), 1u);
 	BOOST_CHECK_EQUAL(body["schedules"][0]["target"].get<std::string>(), "Pool Heat");
+}
+
+BOOST_AUTO_TEST_CASE(Get_CountsTheProgramsThatThePanelCouldNotShow)
+{
+	store->Replace(Scheduling::ControllerScheduleStatus::Available, store->List(), "A", 2);
+	auto body = nlohmann::json::parse(Collection(k_get).body());
+	BOOST_CHECK_EQUAL(body["unread_programs"].get<int>(), 2);
+	BOOST_CHECK_EQUAL(body["schedules"].size(), 1u);
 }
 
 BOOST_AUTO_TEST_CASE(Get_NothingReadAndNoPanel_ReportsUnsupported)

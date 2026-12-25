@@ -1,1 +1,0 @@
-**The app no longer loses the first equipment command after a change to a controller program on an AqualinkTouch.** Before, the app stayed on the schedule list, where the equipment buttons are not available. It now goes back to the home page.

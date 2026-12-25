@@ -1,1 +1,0 @@
-**A write that fails no longer replaces a good file.** When the disk was full, an incomplete temporary file could replace the schedules, preferences, equipment cache, or authentication file. The app now examines the result of the write first.

@@ -87,8 +87,8 @@ from `/api/controller/schedules` (`{status, schedules[]}`), and the app rows fro
 ## Roadmap
 
 1. **Read the controller schedules** into `ControllerScheduleStore`, with the program group
-   and the limits on days. *(Done for iAQ, at startup and on request. OneTouch lists a program
-   when its screen shows it. To read the full list, a capture is necessary.)*
+   and the limits on days. *(Done for iAQ and OneTouch, at startup and on request. OneTouch gives
+   only the first program of each equipment item. To read the others, a capture is necessary.)*
 2. Show the tier, source, and group in the view, and the conflicts between tiers.
 3. **Promote** from the app to the controller. *(Done.)*
 4. **Adopt** from the controller to the app. *(Done.)* Read and show the automatic change of

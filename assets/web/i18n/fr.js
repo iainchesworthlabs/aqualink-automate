@@ -532,6 +532,7 @@
         'sched.active_group_note': 'Affichage du groupe de programmes actif du contrôleur ({group}). Le contrôleur peut stocker un second groupe ; changez de groupe sur le contrôleur pour l’afficher.',
         'sched.auto_switch_on': 'La bascule automatique est activée. Le contrôleur change de groupe selon la date.',
         'sched.auto_switch_off': 'La bascule automatique est désactivée.',
+        'sched.unread_programs': 'Le panneau contient d’autres programmes que l’application ne peut pas lire ({count}).',
         'sched.conflict': 'Conflit',
         'sched.none_yet_title': 'Aucune planification pour l’instant',
         'sched.none_yet_text': 'Automatisez le chauffage, la filtration et l’éclairage selon l’heure de la journée. Créez votre première planification pour commencer.',

@@ -1,1 +1,0 @@
-**In the OneTouch menus, the app no longer presses Select on an incorrect row.** If the cursor stopped before the correct row, the app pressed Select at that position, which could turn equipment on or off. The app now stops with an error.

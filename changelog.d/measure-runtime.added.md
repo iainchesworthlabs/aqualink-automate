@@ -1,1 +1,0 @@
-**A new script measures the response time and the CPU use.** `scripts/measure-runtime.py` runs the app with a simulated bus. It reports how quickly the app responds to the panel, and the CPU use when there is no data.

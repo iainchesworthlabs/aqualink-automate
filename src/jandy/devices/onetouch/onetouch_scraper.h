@@ -5,11 +5,13 @@
 #include <list>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 
 #include "devices/jandy_device_types.h"
+#include "devices/onetouch/onetouch_program_reader.h"
 #include "formatters/jandy_device_formatters.h"  // std::formatter<JandyDeviceType> for the "OneTouch ({})", DeviceId() logs
 #include "kernel/data_hub.h"
 #include "kernel/preferences_hub.h"
@@ -46,6 +48,19 @@ namespace AqualinkAutomate::Devices
 			std::shared_ptr<Kernel::DataHub> data_hub,
 			std::shared_ptr<Scheduling::ControllerScheduleStore> schedule_store,
 			std::shared_ptr<Kernel::PreferencesHub> preferences_hub = nullptr);
+
+		// While a read of all programs walks the menu it owns the program snapshot: the pages it
+		// passes are not published one by one.
+		void HoldProgramUpdates(bool hold) { m_HoldProgramUpdates = hold; }
+
+		// Publish the result of a read of all programs, in place of everything known before.
+		void PublishProgramList(const OneTouch::ProgramList& list);
+
+		// Has any panel already read the whole list? (Only a full read says which group it is from.)
+		bool HasFullProgramList() const { return (nullptr != m_ControllerScheduleStore) && !m_ControllerScheduleStore->ActiveGroup().empty(); }
+
+		// Did the last read find this name more than once on the panel's equipment list?
+		bool IsDuplicateProgramTarget(std::string_view target) const;
 
 		// The full set of page processors bound to this scraper, ready to hand to
 		// Screen::PageProcessors() from the OneTouchDevice constructor.
@@ -155,6 +170,9 @@ namespace AqualinkAutomate::Devices
 		// Accumulator keyed by (target, program-index): the OneTouch shows one program per detail
 		// page, so each visit adds/updates its entry and that equipment's entries are republished.
 		std::map<std::pair<std::string, int>, Scheduling::ControllerSchedule> m_ControllerSchedules;
+
+		bool m_HoldProgramUpdates{ false };
+		std::set<std::string, std::less<>> m_DuplicateProgramTargets;
 
 		// Equipment Status lists only what is on, and the panel spreads the list over pages that it
 		// shows in turn. One page without a line therefore says nothing; the same page coming round

@@ -1,1 +1,0 @@
-**Trends shows the correct operation time of equipment for long periods.** Before, the app used the average of the on and off samples, so short operation times were not clear. Equipment that was on for the full period did not appear. The minimum and maximum of a reading are now also exact.

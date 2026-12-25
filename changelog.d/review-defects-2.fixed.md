@@ -1,1 +1,0 @@
-**Old failed sign-ins no longer lock an account.** Five wrong passwords locked an account even when they were months apart. Failures now count together only when each one is within 15 minutes of the one before. The kiosk PIN follows the same rule.

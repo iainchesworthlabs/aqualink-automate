@@ -1,1 +1,0 @@
-**Matter devices agree with the equipment.** They use the display names from the web UI. They are not reachable while the app does not respond, and the bridge removes them when the equipment is no longer there.

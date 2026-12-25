@@ -1,1 +1,0 @@
-**An old `--api-auth-token` stops working when you remove the option.** With `--auth-mode enabled`, the first start with the token saved it as an administrator key, and that key kept working after the option was removed. The app now removes the key at the first start without the option. If a client still uses that token, create an API key for it before you remove the option.
