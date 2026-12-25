@@ -13,7 +13,7 @@ name: Docs site
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
-    branches: [develop, main]
+    branches: [develop]
     paths:
       - "docs/**"
       - "overrides/**"

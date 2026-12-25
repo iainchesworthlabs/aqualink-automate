@@ -19,7 +19,11 @@ do not use Docker or a command line, because the Supervisor operates the contain
 
 1. In Home Assistant, go to **Settings → Add-ons → Add-on Store**.
 2. Open the **⋮** menu (top right), select **Repositories**, and add
-   `https://github.com/iainchesworthlabs/aqualink-automate`.
+   `https://github.com/iainchesworthlabs/aqualink-automate#main`.
+   The address ends with `#main`, which selects the released versions. If you added the
+   repository before without `#main`, do not change it. Home Assistant continues to use the
+   released versions. A different address is a different repository for Home Assistant, and
+   you must then install the add-on again.
 3. Find **Aqualink Automate** in the store and click **Install**. The add-on downloads a
    **prebuilt image** for your architecture. It does not compile software on your device.
 4. Set the configuration (see below).
