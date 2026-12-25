@@ -190,6 +190,14 @@ views:
                 entity: binary_sensor.aqualink_automate_service_mode
                 state: "on"
           - type: tile
+            entity: binary_sensor.aqualink_automate_timeout_mode
+            name: Timeout mode
+            color: orange
+            visibility:
+              - condition: state
+                entity: binary_sensor.aqualink_automate_timeout_mode
+                state: "on"
+          - type: tile
             entity: binary_sensor.aqualink_automate_serial_comms_loss
             name: Serial comms loss
             color: red
@@ -237,6 +245,9 @@ views:
                 state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_service_mode
+                state: "off"
+              - condition: state
+                entity: binary_sensor.aqualink_automate_timeout_mode
                 state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_serial_comms_loss

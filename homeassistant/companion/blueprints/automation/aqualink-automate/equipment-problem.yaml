@@ -12,13 +12,14 @@ blueprint:
     problem_entities:
       name: Problem sensors
       description: >-
-        The problem sensors to monitor. The default is all eight sensors of
+        The problem sensors to monitor. The default is all nine sensors of
         aqualink-automate.
       default:
         - binary_sensor.aqualink_automate_chlorinator_fault
         - binary_sensor.aqualink_automate_chlorinator_warning
         - binary_sensor.aqualink_automate_salt_low
         - binary_sensor.aqualink_automate_service_mode
+        - binary_sensor.aqualink_automate_timeout_mode
         - binary_sensor.aqualink_automate_serial_comms_loss
         - binary_sensor.aqualink_automate_temperature_stale
         - binary_sensor.aqualink_automate_device_not_responding

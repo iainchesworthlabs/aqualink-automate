@@ -81,7 +81,7 @@ info:
     sends it again with `"reminder": true`.
 
     - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
-      `serial_comms_loss`, `temperature_stale`, `device_lost_comms`, or `replies_paused`.
+      `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`, or `replies_paused`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
       `salt_low`, and `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for

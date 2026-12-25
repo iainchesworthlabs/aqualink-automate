@@ -376,6 +376,16 @@ views:
               template: aq_chip
               entity: binary_sensor.aqualink_automate_service_mode
               label: Service mode
+          - type: conditional
+            conditions:
+              - condition: state
+                entity: binary_sensor.aqualink_automate_timeout_mode
+                state: "on"
+            card:
+              type: custom:button-card
+              template: aq_chip
+              entity: binary_sensor.aqualink_automate_timeout_mode
+              label: Timeout mode
 
       # Scenes (OPTIONAL — needs your own activity-scene instances). Create
       # scripts from the "Activity scene" blueprint (one per activity, e.g.

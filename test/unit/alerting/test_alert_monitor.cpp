@@ -377,6 +377,36 @@ BOOST_AUTO_TEST_CASE(ServiceMode_TracksEquipmentMode)
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 2u);
 }
 
+// Timeout mode has its own alert, and the change of the mode is sufficient to raise it.
+BOOST_AUTO_TEST_CASE(TimeoutMode_FollowsTheModeWithoutAnotherEvent)
+{
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+
+	AlertMonitor monitor(io, *this, settings);
+	SinkRecorder rec;
+	monitor.AddSink(rec.AsSink());
+	monitor.Start();
+
+	auto data_hub = Find<Kernel::DataHub>();
+
+	data_hub->Mode(Kernel::EquipmentMode::Service);
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::TimeoutMode));
+
+	data_hub->Mode(Kernel::EquipmentMode::TimeOut);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::ServiceMode));
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::TimeoutMode));
+
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::TimeoutMode));
+
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 2u);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::TimeoutMode), 2u);
+
+	monitor.Stop();
+}
+
 // The panel counts as connected from the first decoded message until serial_comms_loss
 // raises, and again once traffic resumes.
 BOOST_AUTO_TEST_CASE(PanelConnected_FollowsTraffic)
@@ -714,6 +744,7 @@ BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
 
 	auto state = monitor.BuildStateJson();
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::ServiceMode }], "true");
+	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::TimeoutMode }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::SaltLow }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::ChlorinatorFault }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::ChlorinatorWarning }], "false");

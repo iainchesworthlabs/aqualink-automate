@@ -306,7 +306,7 @@ The app always publishes these entities. If the system does not have a pool or a
 
 ### Alert binary sensors
 
-Eight `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
+Nine `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
 
 | Key | Display name |
 | --- | --- |
@@ -314,6 +314,7 @@ Eight `binary_sensor` entities (`device_class: problem`, `entity_category: diagn
 | `chlorinator_warning` | Chlorinator Warning |
 | `salt_low` | Salt Low |
 | `service_mode` | Service Mode |
+| `timeout_mode` | Timeout Mode |
 | `serial_comms_loss` | Serial Comms Loss |
 | `temperature_stale` | Temperature Stale |
 | `device_lost_comms` | Device Not Responding |

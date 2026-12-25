@@ -165,6 +165,7 @@ namespace AqualinkAutomate::Alerting
 		{
 			m_DataHubConn = m_DataHub->ConfigUpdateSignal.connect(
 				[this](const std::shared_ptr<Kernel::DataHub_ConfigEvent>&) { EvaluateAll(); });
+			m_SystemStateConn = m_DataHub->SystemStateSignal.connect([this]() { EvaluateAll(); });
 		}
 
 		if (m_EquipmentHub)
@@ -194,6 +195,7 @@ namespace AqualinkAutomate::Alerting
 		m_Running = false;
 
 		m_DataHubConn.disconnect();
+		m_SystemStateConn.disconnect();
 		m_EquipmentConn.disconnect();
 
 		m_CommsTimer.cancel();
@@ -229,6 +231,7 @@ namespace AqualinkAutomate::Alerting
 		EvaluateChlorinatorWarning();
 		EvaluateChlorinatorFault();
 		EvaluateServiceMode();
+		EvaluateTimeoutMode();
 		EvaluateSerialCommsLoss();
 		EvaluateTemperatureStale();
 		EvaluateDeviceLostComms();
@@ -397,6 +400,19 @@ namespace AqualinkAutomate::Alerting
 		SetCondition(ConditionKeys::ServiceMode, in_service,
 			in_service ? "Controller is in Service mode" : "Controller left Service mode",
 			in_service ? nlohmann::json{ { "mode", "Service" } } : nlohmann::json::object());
+	}
+
+	void AlertMonitor::EvaluateTimeoutMode()
+	{
+		if (!m_DataHub)
+		{
+			return;
+		}
+
+		const bool in_timeout = (m_DataHub->Mode() == Kernel::EquipmentMode::TimeOut);
+		SetCondition(ConditionKeys::TimeoutMode, in_timeout,
+			in_timeout ? "Controller is in Timeout mode" : "Controller left Timeout mode",
+			in_timeout ? nlohmann::json{ { "mode", "TimeOut" } } : nlohmann::json::object());
 	}
 
 	void AlertMonitor::EvaluateRepliesPaused()
