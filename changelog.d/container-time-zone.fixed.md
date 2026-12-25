@@ -1,1 +1,0 @@
-**The container and the Home Assistant add-on use your time zone.** Before, the image had no time zone data, so the app operated in UTC, also when `TZ` had a different value. The schedules of the app, and conditions that use the local time, now use your time zone. If you changed their times to agree with UTC, change them back.

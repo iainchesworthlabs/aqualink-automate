@@ -1,1 +1,0 @@
-**An open page shows immediately that the controller goes into or out of Service mode, and now also Timeout mode.** Before, the web interface showed Service mode only after you loaded the page again, and it did not show Timeout mode, although the controller accepts no commands in it. MQTT and Home Assistant also get the change of `equipment_mode` immediately.

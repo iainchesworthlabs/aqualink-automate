@@ -1,1 +1,0 @@
-**The app now raises an alert when the controller goes into Timeout mode, as it does for Service mode.** The alert `timeout_mode` shows in the web interface and in the history, and goes to the webhook and to MQTT. Home Assistant gets the new sensor "Timeout Mode". The "Equipment problem" blueprint and the dashboards of the companion package include it.

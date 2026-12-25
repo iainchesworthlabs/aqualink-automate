@@ -330,7 +330,7 @@ A chlorinator, heater, or chemistry controller can lose power when the filter pu
 
 `replies_paused` is on while the app sends no commands, because its replies possibly reach the panel too late. See [Late replies](hardware-rs485-connectivity.md#late-replies).
 
-`panel_clock_wrong` is on when the clock of the panel and the local time of the app differ by five minutes or more for ten minutes. The usual causes are a daylight saving change that nobody set on the panel, and a clock that slowly loses time. Programs in the panel then start at the wrong time. The alert goes off when the difference is three minutes or less. The app does not change the clock of the panel.
+`panel_clock_wrong` is on when the clock of the panel and the local time of the app differ by five minutes or more for ten minutes. The usual causes are a daylight saving change that nobody set on the panel, and a clock that slowly loses time. Programs in the panel then start at the wrong time. The alert goes off when the difference is three minutes or less. The app does not change the clock of the panel, unless you turn on `--jandy-correct-panel-clock`.
 
 The sensor *Panel Clock Difference* shows the difference in minutes at all times. It is negative if the panel is behind. The app gets the time of the panel from an iAqualink or a OneTouch (a real one, or the one that the app emulates).
 

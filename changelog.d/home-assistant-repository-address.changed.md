@@ -1,1 +1,0 @@
-**The address of the Home Assistant add-on repository now ends with `#main`.** It selects the released versions. If you already added the repository, do not change the address, because Home Assistant continues to use the released versions.

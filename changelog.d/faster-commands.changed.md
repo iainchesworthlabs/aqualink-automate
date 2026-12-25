@@ -1,1 +1,0 @@
-**The app shows changes of the equipment and does commands faster on Jandy panels.** It now reads the equipment lights that the panel sends in each Serial Adapter poll, so it sees a change at once and sends fewer queries. At start, it reads the equipment, temperature, and chlorinator pages first. A command no longer waits until the app has read all pages.

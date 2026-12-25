@@ -1,1 +1,0 @@
-**Text on teal buttons is easier to read.** The dark theme now uses dark text, and the light theme uses white text. The dashboard also no longer shows "No reading yet" below a temperature that has a value.

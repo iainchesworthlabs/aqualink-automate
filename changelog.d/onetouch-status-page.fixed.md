@@ -1,1 +1,0 @@
-**Commands through the OneTouch menus are no longer slow or refused at random.** The app did not recognize the "Equipment Status" page, which the panel shows by itself about half of the time. It also refused commands while it read the chlorinator setting, every five minutes.

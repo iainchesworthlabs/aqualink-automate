@@ -1,1 +1,0 @@
-**A Jandy ePump shows the speed and power that the pump reports.** The app read the requests of the panel as if they came from the pump, and showed no pump. Now it shows each pump that replies, also in Home Assistant, and tells you when it stops replying. The layout of the replies comes from the AqualinkD project, and we did not test it with a real ePump.

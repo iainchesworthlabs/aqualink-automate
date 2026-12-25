@@ -1,1 +1,0 @@
-**The date and time of the panel on MQTT are correct.** The topic `pool/configuration` always had `2000-01-01` and `00:00:00`. It now has the values that the panel sends, or null if the app does not know them.
