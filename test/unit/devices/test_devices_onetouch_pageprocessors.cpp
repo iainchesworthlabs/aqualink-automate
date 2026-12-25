@@ -529,8 +529,8 @@ namespace
 	using Snapshot = std::vector<std::pair<Kernel::BodyOfWaterIds, bool>>;
 
 	// A 12-line REV page: model on line 4, panel type on line 5, "REV ..." on line 7 (the
-	// { 7, "REV " } detector routes it to PageProcessor_Version). Line 5's dash also trips the
-	// Page_StartUp { 5, "-" } detector, but Version is registered first and builds the bodies;
+	// { 7, "REV " } detector routes it to PageProcessor_Version). Line 5 also trips the
+	// Page_StartUp { 5, "RS-" } detector, but Version is registered first and builds the bodies;
 	// the splash processor then finds them already present and is a no-op - so this observes the
 	// Version path's output.
 	Test::OneTouchDevice::TestPage MakeVersionPage(const std::string& panel_type_16col)
@@ -553,7 +553,7 @@ namespace
 	}
 
 	// A 12-line cold-start splash: identical to the REV page EXCEPT line 7 omits "REV" so the
-	// Page_Version detector does NOT match - ONLY the Page_StartUp { 5, "-" } detector fires,
+	// Page_Version detector does NOT match - ONLY the Page_StartUp { 5, "RS-" } detector fires,
 	// isolating PageProcessor_StartUp so the snapshot reflects the splash path's output alone.
 	Test::OneTouchDevice::TestPage MakeStartUpPage(const std::string& panel_type_16col)
 	{

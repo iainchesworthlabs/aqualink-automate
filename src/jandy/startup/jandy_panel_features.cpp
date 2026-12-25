@@ -83,6 +83,13 @@ namespace AqualinkAutomate::Jandy::Startup
 			++revision.Repeats;
 		}
 
+		// "Yg" is a revision, but a word such as "OneTouch" or "Spa Switch" is not.
+		constexpr std::ptrdiff_t MAX_LETTERS_AFTER_REVISION{ 1 };
+		if (std::distance(next, std::find_if_not(next, upper.end(), IsLetter)) > MAX_LETTERS_AFTER_REVISION)
+		{
+			return std::nullopt;
+		}
+
 		while (upper.end() != next)
 		{
 			if (IsDigit(*next))

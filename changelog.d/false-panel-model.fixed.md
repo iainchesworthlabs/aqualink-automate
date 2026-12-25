@@ -1,0 +1,1 @@
+**Menu rows are no longer shown as the model of the panel.** Before, when someone scrolled the System Setup menu on a OneTouch, the app could show menu rows as the model, type and revision. A false revision could also block or allow functions that need a minimum revision.
