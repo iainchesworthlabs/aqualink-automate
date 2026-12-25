@@ -11,6 +11,7 @@
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/jandy_emulated_device_types.h"
+#include "jandy/devices/serial_adapter_device.h"
 #include "jandy/options/options_jandy.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
@@ -18,6 +19,7 @@
 #include "messages/jandy_message_ack.h"
 #include "messages/jandy_message_ids.h"
 #include "messages/jandy_message_status.h"
+#include "messages/serial_adapter/serial_adapter_message_dev_status.h"
 #include "messages/iaq/iaq_message_heartbeat.h"
 #include "messages/iaq/iaq_message_poll.h"
 #include "options/options_developer_options.h"
@@ -104,6 +106,33 @@ BOOST_AUTO_TEST_CASE(SilentPanel_PausesOurReplies_AlsoForADeviceAddedLater)
 	BOOST_CHECK(later->IsEmulationActive());
 	EmitIAQPoll(0x33);
 	BOOST_CHECK(!later->IsEmulationActive());
+}
+
+// The guard must see each poll before the emulated device answers it.
+BOOST_AUTO_TEST_CASE(MissedAnswer_FromARealEmulatedAdapter_LimitsItsReplies)
+{
+	using Devices::Capabilities::ReplyLimit;
+
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+
+	auto owned = std::make_unique<Devices::SerialAdapterDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId(0x48)), hub_locator, true);
+	auto* adapter = owned.get();
+	hub_locator.Find<Kernel::EquipmentHub>()->AddDevice(std::move(owned));
+
+	const auto send_and_get_polled = [adapter]
+	{
+		adapter->QueueSetpointCommand(Messages::SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+		EmitStatus(0x48);
+	};
+
+	send_and_get_polled();
+	EmitTo<Messages::SerialAdapterMessage_DevStatus>(0x48, Messages::JandyMessageIds::RSSA_DevStatus, { 0x05, 0x00, 0x52, 0x00 });
+	BOOST_CHECK(ReplyLimit::None == adapter->CurrentReplyLimit());
+
+	send_and_get_polled();
+	EmitIAQPoll(0x33);
+	BOOST_CHECK(ReplyLimit::EmptyOnly == adapter->CurrentReplyLimit());
 }
 
 BOOST_AUTO_TEST_CASE(NoEmulatedDevice_NoPause)

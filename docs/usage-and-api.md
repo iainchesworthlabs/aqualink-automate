@@ -180,6 +180,8 @@ See [Sessions](#sessions-slice-2), [Guest mode](#guest-mode), and [Administratio
 
 **Note:** In replay or developer mode, there is no serial adapter. The command routes (`POST`) then usually return `503` while `PoolConfiguration` is `Unknown`. This tells you that the system is not ready. It is not a fault.
 
+The command routes also return `503`, and send nothing to the panel, while the panel is in service mode or timeout mode (alert `service_mode`), and while the app sends no commands because its replies reached the panel too late (alert `replies_paused`).
+
 ## Route reference by tag
 
 These routes are available when the web server is enabled.

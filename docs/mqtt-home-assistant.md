@@ -205,7 +205,7 @@ For each command except `status`, the app publishes a JSON response. The topic i
 | --- | --- |
 | `success` | A controller accepted the command. This does not tell you that the panel did it (see below). |
 | `busy` | The previous command is still in progress. Try again soon. |
-| `device_not_found`, `no_serial_adapter` | No device or controller can do the command. |
+| `device_not_found`, `no_serial_adapter` | No device or controller can do the command. `no_serial_adapter` also occurs while the panel is in service mode or timeout mode, and while the app sends no commands (alert `replies_paused`). |
 | `unknown_equipment_type`, `invalid_value`, `invalid_target` | The command or its payload is incorrect. |
 | `error` | All other failures. |
 
