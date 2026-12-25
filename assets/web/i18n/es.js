@@ -217,6 +217,7 @@
         'detail.heating': 'Calefacción',
         'detail.heat_source': 'Fuente de calor',
         'detail.heater_running': 'Calentador en marcha',
+        'detail.heater_cooling': 'Enfriando',
         'detail.heater_faults': 'Fallos del calentador',
         'detail.system': 'Sistema',
         'detail.state': 'Estado',

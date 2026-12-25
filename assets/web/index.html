@@ -2092,7 +2092,7 @@
                                 <div class="kv-row"><span class="kv-k" x-text="b.display_label || b.label"></span><span class="kv-v" x-text="window.AquaUI.buttonStatusLabel(b.status)"></span></div>
                                 <template x-if="'heater_faults' in b">
                                     <div data-testid="heater-report">
-                                        <div class="kv-row"><span class="kv-k" x-text="$t('detail.heater_running')"></span><span class="kv-v" x-text="b.heater_running == null ? '--' : $t(b.heater_running ? 'common.on' : 'common.off')"></span></div>
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('detail.heater_running')"></span><span class="kv-v" x-text="b.heater_running == null ? '--' : $t(b.heater_cooling ? 'detail.heater_cooling' : (b.heater_running ? 'common.on' : 'common.off'))"></span></div>
                                         <div class="kv-row"><span class="kv-k" x-text="$t('detail.heater_faults')"></span><span class="kv-v" x-text="b.heater_faults == null ? '--' : window.AquaUI.heaterFaultsLabel(b.heater_faults)"></span></div>
                                     </div>
                                 </template>

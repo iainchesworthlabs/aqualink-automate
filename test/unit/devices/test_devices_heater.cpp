@@ -196,6 +196,34 @@ BOOST_AUTO_TEST_CASE(Replay_OfflineStateBit_IsAFaultOnTheLxHeaterOnly)
 	BOOST_CHECK(lxi.Report()->Faults.empty());
 }
 
+// From logs of the AqualinkD project: 0x40 idle, 0x48 heating, 0x68 cooling.
+BOOST_AUTO_TEST_CASE(Replay_CoolingStateBit_CountsForTheHeatPumpOnly)
+{
+	const auto chiller = AddPanelHeater("Chiller");
+	HeaterDevice pump(IdOf(HEAT_PUMP), Harness.HubLocatorRef());
+
+	Request(HEAT_PUMP);
+	Reply(0x68, 0x00);
+	BOOST_CHECK(pump.Report()->IsRunning);
+	BOOST_CHECK(pump.Report()->IsCooling);
+	BOOST_CHECK_EQUAL(nlohmann::json(*chiller).at("heater_cooling").get<bool>(), true);
+
+	Request(HEAT_PUMP);
+	Reply(0x48, 0x00);
+	BOOST_CHECK(pump.Report()->IsRunning);
+	BOOST_CHECK(!pump.Report()->IsCooling);
+
+	Request(HEAT_PUMP);
+	Reply(0x40, 0x00);
+	BOOST_CHECK(!pump.Report()->IsRunning);
+	BOOST_CHECK_EQUAL(nlohmann::json(*chiller).at("heater_cooling").get<bool>(), false);
+
+	HeaterDevice gas(IdOf(LXI_HEATER), Harness.HubLocatorRef());
+	Request(LXI_HEATER);
+	Reply(0x28, 0x00);
+	BOOST_CHECK(!gas.Report()->IsCooling);
+}
+
 BOOST_AUTO_TEST_CASE(Report_GoesToTheEntriesTheHeaterServes)
 {
 	const auto pool = AddPanelHeater("Pool Heat");

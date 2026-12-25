@@ -216,6 +216,7 @@
         'detail.heating': 'التسخين',
         'detail.heat_source': 'مصدر الحرارة',
         'detail.heater_running': 'السخان يعمل',
+        'detail.heater_cooling': 'يبرّد',
         'detail.heater_faults': 'أعطال السخان',
         'detail.system': 'النظام',
         'detail.state': 'الحالة',

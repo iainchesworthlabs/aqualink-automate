@@ -216,6 +216,7 @@
         'detail.heating': 'חימום',
         'detail.heat_source': 'מקור חום',
         'detail.heater_running': 'המחמם פועל',
+        'detail.heater_cooling': 'מקרר',
         'detail.heater_faults': 'תקלות מחמם',
         'detail.system': 'מערכת',
         'detail.state': 'מצב',

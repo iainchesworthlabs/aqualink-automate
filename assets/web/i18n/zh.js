@@ -215,6 +215,7 @@
         'detail.heating': '加热',
         'detail.heat_source': '热源',
         'detail.heater_running': '加热器运行中',
+        'detail.heater_cooling': '制冷中',
         'detail.heater_faults': '加热器故障',
         'detail.system': '系统',
         'detail.state': '状态',

@@ -214,6 +214,7 @@
         'detail.heating': 'הייצן',
         'detail.heat_source': 'היץ-מקור',
         'detail.heater_running': 'הייצער אַרבעט',
+        'detail.heater_cooling': 'קילט',
         'detail.heater_faults': 'הייצער־פֿעלערן',
         'detail.system': 'סיסטעם',
         'detail.state': 'צושטאַנד',

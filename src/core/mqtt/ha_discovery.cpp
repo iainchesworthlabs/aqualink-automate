@@ -962,7 +962,7 @@ namespace AqualinkAutomate::Mqtt
 
 		const auto slug = Slugify(label.value());
 
-		// Both fields are null while the unit is silent. "None" is the payload Home Assistant
+		// The fields are null while the unit is silent. "None" is the payload Home Assistant
 		// reads as unknown, for a sensor and a binary_sensor alike.
 		const auto running_key = std::format("heater_{}_running", slug);
 		cmps[running_key] = {
@@ -975,6 +975,21 @@ namespace AqualinkAutomate::Mqtt
 			{"payload_off", "OFF"},
 			{"device_class", "running"}
 		};
+
+		// Only a heat pump can cool, and the panel has an entry of its own for it.
+		if (label->contains("Heat Pump") || label->contains("Chiller"))
+		{
+			const auto cooling_key = std::format("heater_{}_cooling", slug);
+			cmps[cooling_key] = {
+				{"p", "binary_sensor"},
+				{"name", std::format("{} Cooling", label.value())},
+				{"unique_id", UniqueId(cooling_key)},
+				{"state_topic", DeviceStateTopic(slug)},
+				{"value_template", "{{ 'None' if value_json.heater_cooling is none else ('ON' if value_json.heater_cooling else 'OFF') }}"},
+				{"payload_on", "ON"},
+				{"payload_off", "OFF"}
+			};
+		}
 
 		const auto faults_key = std::format("heater_{}_faults", slug);
 		cmps[faults_key] = {

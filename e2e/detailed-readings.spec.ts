@@ -57,6 +57,9 @@ test('heater faults follow HeaterUpdate events', async ({ page }) => {
   await send({ heater_running: false, heater_faults: ['HighLimit', 'WaterTooHot'] });
   await expect(values).toHaveText(['Off', 'High limit, Water too hot']);
 
-  await send({ heater_running: null, heater_faults: null });
+  await send({ heater_running: true, heater_cooling: true, heater_faults: [] });
+  await expect(values).toHaveText(['Cooling', 'None']);
+
+  await send({ heater_running: null, heater_cooling: null, heater_faults: null });
   await expect(values).toHaveText(['--', '--']);
 });

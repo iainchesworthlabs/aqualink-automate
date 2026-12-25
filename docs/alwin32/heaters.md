@@ -166,6 +166,9 @@ right after the inbound decode (`and byte[+0xbe],0xf8` @HP `0x14e8`, LXI `and [+
 | 3 | `0x08` | `+0x7c` ≠ 0 | "Heating" checkbox `0x1531`/`0x1540` |
 | 4 | `0x10` | `+0x80` ≠ 0 | `0x1553`/`0x1565` |
 
+> **Heat pump, bit 5 = cooling:** logs of the AqualinkD project have `0x40` when the unit does not operate, `0x48`
+> when it heats, and `0x68` when it cools. This agrees with the bits above. Not checked with a real unit.
+
 > **INTERPRETATION of the 3-state encoding:** The status `[1]` byte carries running-state
 > bits. For LXI, **bit 3 (`0x08`) = "Heating"** is the active-heating indicator. The project's
 > documented heater 3-state encoding (`0x00`=Off, `0x01`=Heating, `0x03`=Enabled/standby) is

@@ -216,6 +216,7 @@
         'detail.heating': '加熱',
         'detail.heat_source': '熱源',
         'detail.heater_running': 'ヒーター運転中',
+        'detail.heater_cooling': '冷却中',
         'detail.heater_faults': 'ヒーターの異常',
         'detail.system': 'システム',
         'detail.state': '状態',

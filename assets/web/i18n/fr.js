@@ -217,6 +217,7 @@
         'detail.heating': 'Chauffage',
         'detail.heat_source': 'Source de chaleur',
         'detail.heater_running': 'Chauffage en marche',
+        'detail.heater_cooling': 'Refroidissement',
         'detail.heater_faults': 'Défauts du chauffage',
         'detail.system': 'Système',
         'detail.state': 'État',

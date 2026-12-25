@@ -654,6 +654,7 @@ BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_ReportingHeaterHasRunningAndFa
 		return heater;
 	};
 	data_hub->UpdateHeaterReport(add_heater("Pool Heat"), 0x68, Kernel::HeaterReport{});
+	data_hub->UpdateHeaterReport(add_heater("Heat Pump"), 0x70, Kernel::HeaterReport{});
 	add_heater("Solar Heat");
 
 	ha.PublishDiscoveryConfigs();
@@ -670,6 +671,9 @@ BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_ReportingHeaterHasRunningAndFa
 
 	BOOST_CHECK(cmps.contains("heater_solar_heat"));
 	BOOST_CHECK(!cmps.contains("heater_solar_heat_faults"));
+
+	BOOST_CHECK(cmps.contains("heater_heat_pump_cooling"));
+	BOOST_CHECK(!cmps.contains("heater_pool_heat_cooling"));
 }
 
 BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_SwitchEntitiesHaveCommandTopic)

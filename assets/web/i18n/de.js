@@ -217,6 +217,7 @@
         'detail.heating': 'Heizung',
         'detail.heat_source': 'Wärmequelle',
         'detail.heater_running': 'Heizung in Betrieb',
+        'detail.heater_cooling': 'Kühlt',
         'detail.heater_faults': 'Heizungsfehler',
         'detail.system': 'System',
         'detail.state': 'Zustand',
