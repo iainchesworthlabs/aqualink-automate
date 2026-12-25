@@ -260,7 +260,7 @@ The `unique_id` of each entity is `<ha-device-id>_<suffix>`.
 
 ### Device ID and reinstalls
 
-Home Assistant identifies the device and its entities by the device ID. If the ID changes, Home Assistant makes a second set of entities. While the first set exists, it adds `_2` to the new entity IDs. To keep the entity IDs and the history, give the new installation the ID of the old one. Use `--ha-device-id` (`ha_device_id` in the add-on). The ID can contain letters, digits, `_`, and `-`.
+Home Assistant identifies the device and its entities by the device ID. If the ID changes, Home Assistant makes a second set of entities. While the first set exists, it adds `_2` to the new entity IDs. To remove the `_2` later, see [Entities with a suffix](homeassistant-companion.md#entities-with-a-suffix). To keep the entity IDs and the history, give the new installation the ID of the old one. Use `--ha-device-id` (`ha_device_id` in the add-on). The ID can contain letters, digits, `_`, and `-`.
 
 At each broker connection, the app looks for the discovery data of other Aqualink Automate devices. For each one, it writes a warning with the device ID to the log.
 
@@ -348,18 +348,7 @@ The switch entities send `ON` and `OFF` to their command topic.
 > [configuration.md](configuration.md)), the app sends the commands for the light to that
 > relay.
 
-The other entities of the chlorinator read its JSON status at `aqualink/device/{slug}`. "Output State", "Boost Mode", and "Health" are `enum` sensors. Home Assistant thus shows their values in the automation editor:
-
-> **Why lights are read-only.** A light in this table is an RS-485 colour-light controller
-> (bus ids `0xF0`–`0xF4`), *not* the aux relay that switches the light. The relay is a
-> separate `Auxiliary` switch. Use that switch in your automations. The app cannot send a
-> command to the light controller, because the controller has no aux id and no label on the
-> panel. The light entity gives you the colour mode, which the relay cannot report.
->
-> The bus does not tell the app which relay switches which light. To control lights
-> directly, a new configuration option would be necessary.
-
-The other chlorinator entities read the JSON status at `aqualink/device/{slug}`:
+The other entities of the chlorinator read its JSON status at `aqualink/device/{slug}`. "Output State", "Boost Mode", and "Health" are `enum` sensors. Home Assistant thus shows their values in the automation editor.
 
 - `sensor` "Generating %" from `generating_percentage` (unit `%`) is the output **at this moment**. It is `0` when the cell does not operate.
 - `sensor` "Target %" from `setpoint_percent` (unit `%`) is the **configured** output for the active body.

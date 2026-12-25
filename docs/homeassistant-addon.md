@@ -97,11 +97,13 @@ The options form sets the options of the app (see the
   specific channels (`devices=debug,navigation=debug`). `log_to_file` adds a JSON log file
   with timestamps. See [Debugging a live add-on](#debugging-a-live-add-on).
 - **Home Assistant companion package.** `install_companion_package` is off by default.
-  When it is on, the add-on copies its [companion blueprints](homeassistant-companion.md)
-  into the `blueprints/` folder of Home Assistant at each start. They then show in
-  **Settings → Automations & Scenes → Blueprints**. For this, the add-on uses **read and
+  When it is on, the add-on copies its [companion package](homeassistant-companion.md) into
+  the configuration directory of Home Assistant at each start. The blueprints go to
+  `blueprints/`, and then show in **Settings → Automations & Scenes → Blueprints**. The
+  helpers package and the dashboards go to `aqualink-automate/`, and have no effect until you
+  [add them](homeassistant-companion.md#add-on-auto-install-optional). For this, the add-on uses **read and
   write access to the configuration directory of Home Assistant**. It only adds or updates
-  files in `blueprints/`, and it does not change `configuration.yaml`. You can also get the
+  files in these two folders, and it does not change `configuration.yaml`. You can also get the
   blueprints without this option: import them from the
   [docs](homeassistant-companion.md#blueprints), or download the release zip.
 
