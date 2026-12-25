@@ -943,6 +943,10 @@ BOOST_AUTO_TEST_CASE(TestPageProcessor_Version_IgnoresMenuRows)
 	CompleteScreen(device);
 
 	render_menu();
+	device.RenderScreenLineForTest(4, "                ");
+	device.RenderScreenLineForTest(5, "   RS-8 Combo   ");
+	device.RenderScreenLineForTest(7, "     REV T      ");
+	CompleteScreen(device);
 	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Model"), "B0029221");
 	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Type"), "RS-8 Combo");
 	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Revision"), "REV T");

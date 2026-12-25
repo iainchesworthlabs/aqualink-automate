@@ -701,7 +701,11 @@ namespace AqualinkAutomate::Devices
 		m_DataHub->SystemBoard = pool_config_decoder.SystemBoard();
 		m_DataHub->ExpectedAuxillaryCount = pool_config_decoder.AuxillaryCount();
 		m_DataHub->ExpectedPowerCenterCount = pool_config_decoder.PowerCenterCount();
-		m_DataHub->EquipmentVersions.Set("Model", model_number);
+		if (!model_number.empty())
+		{
+			// The start page comes in rows, and can be read before the row with the model.
+			m_DataHub->EquipmentVersions.Set("Model", model_number);
+		}
 		m_DataHub->EquipmentVersions.Set("Type", panel_type);
 		m_DataHub->EquipmentVersions.Set("Revision", fw_revision);
 
