@@ -1,0 +1,1 @@
+**Status of Jandy Infinite WaterColors lights.** The app now reads the messages that these lights send, and shows their state and brightness. In Home Assistant, the sensor *Brightness* replaces the sensor *Colour Mode*, which never had a value. The message layout comes from the AqualinkD project, and we did not test it with a real light.

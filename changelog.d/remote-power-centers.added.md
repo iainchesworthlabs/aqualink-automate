@@ -1,0 +1,1 @@
+**State of auxiliaries on remote power centers.** On panels with more than eight relays, the app reads the state of Aux B1 to D8 from the messages of the panel to each power center. The message layout comes from the AqualinkD project, and we did not test it with a real power center.

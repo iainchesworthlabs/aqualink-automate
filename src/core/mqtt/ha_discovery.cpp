@@ -850,15 +850,16 @@ namespace AqualinkAutomate::Mqtt
 				};
 			}
 
-			// The colour/mode byte, read from the device's JSON blob -- information the aux
-			// relay driving this light cannot report.
-			auto mode_key = std::format("light_{}_mode", slug);
-			cmps[mode_key] = {
+			// From the device's JSON blob. The aux relay that switches this light cannot report it.
+			auto brightness_key = std::format("light_{}_brightness", slug);
+			cmps[brightness_key] = {
 				{"p", "sensor"},
-				{"name", std::format("{} Colour Mode", label.value())},
-				{"unique_id", UniqueId(mode_key)},
+				{"name", std::format("{} Brightness", label.value())},
+				{"unique_id", UniqueId(brightness_key)},
 				{"state_topic", m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug))},
-				{"value_template", "{{ value_json.light_mode | default(none) }}"}
+				{"value_template", "{{ value_json.brightness_percent | default(none) }}"},
+				{"unit_of_measurement", "%"},
+				{"state_class", "measurement"}
 			};
 		}
 
