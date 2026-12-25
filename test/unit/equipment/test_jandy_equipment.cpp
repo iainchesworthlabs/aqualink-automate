@@ -1,5 +1,6 @@
 #include <memory>
 #include <span>
+#include <thread>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -26,6 +27,7 @@
 #include "options/options_settings.h"
 
 #include "support/unit_test_hublocatorinjector.h"
+#include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
 
 using namespace AqualinkAutomate;
@@ -133,6 +135,57 @@ BOOST_AUTO_TEST_CASE(MissedAnswer_FromARealEmulatedAdapter_LimitsItsReplies)
 	send_and_get_polled();
 	EmitIAQPoll(0x33);
 	BOOST_CHECK(ReplyLimit::EmptyOnly == adapter->CurrentReplyLimit());
+}
+
+// Through the full protocol stack, with several messages in one network read.
+BOOST_AUTO_TEST_CASE(MessagesInOneRead_AreASignOnlyIfOneFollowsAPollOfOurDevice)
+{
+	using Devices::Capabilities::ReplyLimit;
+	using Frame = std::vector<uint8_t>;
+
+	const auto limit_after = [](bool is_network_link, const std::vector<Frame>& reads)
+	{
+		Test::MockReplayHarness harness;
+		harness.DataHub()->IsNetworkLink = is_network_link;
+		Equipment::JandyEquipment equipment(harness.HubLocatorRef());
+
+		auto owned = std::make_unique<Devices::SerialAdapterDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId(0x48)), harness.HubLocatorRef(), true);
+		const auto* adapter = owned.get();
+		harness.HubLocatorRef().Find<Kernel::EquipmentHub>()->AddDevice(std::move(owned));
+
+		for (std::size_t i = 0; i < reads.size(); ++i)
+		{
+			if (0 != i)
+			{
+				std::this_thread::sleep_for(2 * Equipment::LateReplyGuard::SHORTEST_EXCHANGE);
+			}
+			harness.Replay(reads[i]);
+		}
+		return adapter->CurrentReplyLimit();
+	};
+	const auto join = [](Frame first, const Frame& second)
+	{
+		first.insert(first.end(), second.begin(), second.end());
+		return first;
+	};
+
+	const Frame our_poll = Test::MessageBuilder::CreateValidChecksummedMessage(0x48, 0x02, { 0x00, 0x00, 0x00, 0x00, 0x00 });
+	const Frame other_probe = Test::MessageBuilder::CreateValidChecksummedMessage(0x38, 0x00, {});
+
+	// The controller had already moved on when our poll arrived. If the computer that runs this test
+	// stops for a moment between the two messages, the sign is hidden, so try more than one time.
+	bool is_sign_seen{ false };
+	for (int attempt = 0; (attempt < 10) && !is_sign_seen; ++attempt)
+	{
+		is_sign_seen = (ReplyLimit::EmptyOnly == limit_after(true, { join(our_poll, other_probe) }));
+	}
+	BOOST_CHECK(is_sign_seen);
+
+	// Our poll is the last message, and the next ones come after the time of a normal exchange.
+	BOOST_CHECK(ReplyLimit::None == limit_after(true, { join(other_probe, our_poll), join(other_probe, other_probe) }));
+
+	// A USB adapter, or a recording.
+	BOOST_CHECK(ReplyLimit::None == limit_after(false, { join(our_poll, other_probe) }));
 }
 
 BOOST_AUTO_TEST_CASE(NoEmulatedDevice_NoPause)

@@ -29,12 +29,17 @@ namespace AqualinkAutomate::Equipment
 	//      for the reply. This applies to the replies of each emulated device, not only the
 	//      Serial Adapter. It does not show each late reply: a longer delay can hide it.
 	//
-	// The third result counts as a missed answer. One missed answer also occurs on a link that is usually good (approximately one in 10
-	// minutes on a network link). The app then sends only empty replies for a time, which press no
-	// button. A silent panel, or a second missed answer soon after the first, makes the app fully
-	// silent. Each such pause is twice as long as the one before it, until there was no sign for
-	// some time. This makes a wrong button press less likely. It cannot prevent the first late
-	// reply.
+	// The third result counts as a missed answer. One missed answer also occurs on a link that is
+	// usually good (approximately one in 10 minutes on a network link). The app then sends only
+	// empty replies for a time, which press no button. A silent panel, or a second missed answer
+	// soon after the first, makes the app fully silent. Each such pause is twice as long as the one
+	// before it, until there was no sign for some time. This makes a wrong button press less likely.
+	// It cannot prevent the first late reply.
+	//
+	// The times are those when the app sends a reply and when it examines the next message. If the
+	// network or the app holds messages back, the measured time is thus too long, and not too short.
+	// If the next message comes together with the one that we answer, the controller sent it before
+	// our reply existed, so the reply is late.
 	class LateReplyGuard
 	{
 	public:

@@ -146,6 +146,8 @@ The app looks for three signs of a late reply:
 - The panel sends a status message to a keypad, a spa remote, or a different panel address where nothing replies.
 - On a network link: the next message from the panel arrives so soon after a reply that the panel cannot have waited for that reply. This counts as a message without an answer.
 
+**Note:** The third sign uses the speed of the bus (9600 baud). A simulator that sends its messages through TCP faster than a real bus can thus cause pauses. To use one, slow it down to the speed of the bus, or use `--jandy-disable-emulation`.
+
 If the panel does not answer one message, the app sends no commands and no queries for 60 seconds. It still sends empty replies, which press no button, so most values continue to change.
 
 If the panel does not answer a second message in five minutes, or if it speaks to a panel where nothing replies, the app sends nothing for 60 seconds. If this occurs again, the next pause is twice as long, to a maximum of five minutes. After ten minutes without a sign, the first pause is 60 seconds again.

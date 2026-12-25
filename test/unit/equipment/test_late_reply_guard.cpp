@@ -105,7 +105,8 @@ BOOST_AUTO_TEST_CASE(NextMessageTooSoon_CountsAsAMissedAnswer)
 
 	BOOST_CHECK(!reply_then_next_after(LateReplyGuard::SHORTEST_EXCHANGE).has_value());
 
-	const auto first = reply_then_next_after(std::chrono::milliseconds{ 2 });
+	const auto just_too_soon = LateReplyGuard::SHORTEST_EXCHANGE - std::chrono::milliseconds{ 1 };
+	const auto first = reply_then_next_after(just_too_soon);
 	BOOST_REQUIRE(first.has_value());
 	BOOST_CHECK(ReplyLimit::EmptyOnly == first->limit);
 	BOOST_CHECK(first->reason.contains("0x38"));
@@ -113,6 +114,21 @@ BOOST_AUTO_TEST_CASE(NextMessageTooSoon_CountsAsAMissedAnswer)
 	const auto second = reply_then_next_after(std::chrono::milliseconds{ 0 });
 	BOOST_REQUIRE(second.has_value());
 	BOOST_CHECK(ReplyLimit::Silent == second->limit);
+}
+
+// The reply of a different device, or an echo of ours, does not end the exchange. Only the next
+// message of the controller does.
+BOOST_AUTO_TEST_CASE(NextMessageTooSoon_IsMeasuredToTheNextMessageOfTheController)
+{
+	BOOST_CHECK(!Receive(OUR_ONETOUCH, JandyMessageIds::Status).has_value());
+	guard.OnReplySent(0x80, 0x00, now);
+	BOOST_CHECK(!Receive(MASTER, JandyMessageIds::Ack).has_value());
+	now += LateReplyGuard::SHORTEST_EXCHANGE;
+	BOOST_CHECK(!Receive(HEATER, JandyMessageIds::Probe).has_value());
+
+	// With no new reply, messages can follow each other at any speed.
+	BOOST_CHECK(!Receive(HEATER, JandyMessageIds::Probe).has_value());
+	BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Probe).has_value());
 }
 
 BOOST_AUTO_TEST_CASE(NextMessageTooSoon_IsIgnoredWithoutATime)
