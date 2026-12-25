@@ -1575,7 +1575,7 @@ BOOST_AUTO_TEST_CASE(Test_DynamicComponents_UnlabelledHeaterAndChlorinator_Skipp
 	BOOST_CHECK(cmps.contains("aux_deck_jets"));
 	for (auto& [key, cmp] : cmps.items())
 	{
-		BOOST_CHECK_MESSAGE(key.rfind("heater_", 0) != 0, "no heater component should exist for an unlabelled heater: " + key);
+		BOOST_CHECK_MESSAGE((key.rfind("heater_", 0) != 0) || (key == "heater_cooldown"), "no heater component should exist for an unlabelled heater: " + key);
 		BOOST_CHECK_MESSAGE(key.rfind("chlorinator_", 0) != 0, "no chlorinator component should exist for an unlabelled chlorinator: " + key);
 	}
 }

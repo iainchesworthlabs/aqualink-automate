@@ -50,7 +50,7 @@ info:
     is the same as `chemistry.chlorinator` in `GET /api/equipment`. If it is `null`, the
     chlorinator is no longer available. A client must thus examine if the key is there.
 
-    **`CirculationUpdate`** is `{ "mode": <string>, "spa_mode": <bool>, "active_body":
+    **`CirculationUpdate`** is `{ "mode": <string>, "spa_mode": <bool>, "heater_cooldown": <bool>, "active_body":
     <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`. `mode` is `Pool`,
     `Spa`, `SpaFill`, `SpaDrain`, or `Spillover`. `active_body` and `bodies[].id` are `Pool`,
     `Spa`, or `Shared`.
@@ -4656,6 +4656,12 @@ components:
                   is_on:
                     type: boolean
                     example: false
+            heater_cooldown:
+              type: boolean
+              description: |-
+                True while the panel keeps switched-off equipment on, so that a heater cools down
+                (some minutes). The status of the pump is `Running` for that time.
+              example: false
             bodies:
               type: array
               items:
@@ -4892,7 +4898,7 @@ components:
             states are final. `Applied`: the panel reported the requested state. `Unconfirmed`: the
             app sent the command, but the panel did not report the requested state in time, or cannot
             report it. `Failed`: the app did not send the command.
-        detail: { type: string, description: "Reason for `Unconfirmed` or `Failed`. Empty for the other states" }
+        detail: { type: string, description: "Reason for `Unconfirmed` or `Failed`, or why a `Queued` command takes longer (a heater cooldown). Empty for the other states" }
         queued_at: { type: integer, description: "Unix seconds" }
         sent_at: { type: integer, nullable: true, description: "Unix seconds. Null until the app sends the command" }
         finished_at: { type: integer, nullable: true, description: "Unix seconds. Null until the state is final" }

@@ -173,6 +173,20 @@ BOOST_AUTO_TEST_CASE(EquipmentOnOff_UpdatesAPumpThatIsAlreadyKnown)
 	BOOST_CHECK_EQUAL_COLLECTIONS(published.begin(), published.end(), expected.begin(), expected.end());
 }
 
+BOOST_AUTO_TEST_CASE(EquipmentOnOff_APumpInTransitionAfterHeating_IsAHeaterCooldown)
+{
+	ShowEquipmentStatus({ "  Filter Pump   " });
+	ShowEquipmentOnOff({ "Filter Pump  ***" });
+	BOOST_CHECK(!data_hub->HeaterCooldown().has_value());
+
+	ShowEquipmentStatus({ "  Filter Pump   ", "   Pool Heat    " });
+	ShowEquipmentOnOff({ "Filter Pump  ***" });
+	BOOST_CHECK(data_hub->HeaterCooldown().has_value());
+
+	ShowEquipmentOnOff({ "Filter Pump  OFF" });
+	BOOST_CHECK(!data_hub->HeaterCooldown().has_value());
+}
+
 BOOST_AUTO_TEST_CASE(EquipmentOnOff_TurnsAHeaterOffButDoesNotHideThatItIsHeating)
 {
 	ShowEquipmentStatus({ "   Pool Heat    " });

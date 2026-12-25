@@ -6,6 +6,8 @@ thus sees the state of the equipment in each poll, and does not have to ask for 
 
 Light `n` (from 1) is `(byte[(n - 1) / 4] >> (2 * ((n - 1) % 4))) & 3`. Bit 0 is "on", and bit 1 is
 "flashing". The panel changes something while a light flashes, so the app ignores such a light.
+One exception: if the filter pump light flashes while the pump is on, and a heater was on in the last
+minutes, the app reports a heater cooldown. No recording of ours shows this yet.
 
 | Light | Equipment |
 | --- | --- |

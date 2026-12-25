@@ -1,3 +1,4 @@
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -11,11 +12,13 @@
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/auxillary_devices/auxillary_status.h"
+#include "kernel/auxillary_devices/heater_status.h"
 #include "kernel/auxillary_devices/pump_status.h"
 #include "kernel/circulation.h"
 
@@ -54,11 +57,13 @@ namespace
 		{
 			LastDevice = device;
 			LastAction = action;
+			++Actuations;
 			return Capabilities::ActuationResult::Accepted;
 		}
 
 		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::Lowest; }
 
+		int Actuations{ 0 };
 		std::shared_ptr<AuxillaryDevice> LastDevice;
 		Capabilities::ActuationAction LastAction{ Capabilities::ActuationAction::Toggle };
 	};
@@ -673,6 +678,61 @@ BOOST_AUTO_TEST_CASE(TestCommandLight_LinkedToRelay_ActuatesTheRelay)
 	actuator->LastDevice.reset();
 	BOOST_CHECK(ICommandDispatcher::CommandResult::DeviceNotFound == dispatcher.CommandByUuid(light->Id(), ICommandDispatcher::DeviceAction::On));
 	BOOST_CHECK(nullptr == actuator->LastDevice);
+}
+
+// The panel keeps the filter pump on for some minutes after heating, so that the heater cools down.
+BOOST_AUTO_TEST_CASE(TestPumpOff_DuringHeaterCooldown_WaitsAndIsNotSentAgain)
+{
+	using namespace std::chrono_literals;
+	using enum ICommandDispatcher::DeviceAction;
+	constexpr auto SUCCESS = ICommandDispatcher::CommandResult::Success;
+
+	const auto tracker = std::make_shared<CommandTracker>();
+	CommandDispatcher tracked(data_hub, equipment_hub, tracker);
+	auto actuator = std::make_unique<RecordingActuator>();
+	const auto& recorded = *actuator;
+	equipment_hub->AddDevice(std::move(actuator));
+
+	auto pump = std::make_shared<AuxillaryDevice>(AuxillaryTypes::Pump, LabelTrait::COMMON_LABEL_FILTER_PUMP);
+	pump->AuxillaryTraits.Set(PumpTypeTrait{}, PumpTypes::FilterCirculation);
+	pump->AuxillaryTraits.Set(PumpStatusTrait{}, PumpStatuses::Running);
+	data_hub->Devices.Add(pump);
+	auto heater = std::make_shared<AuxillaryDevice>(AuxillaryTypes::Heater, "Spa Heat");
+	heater->AuxillaryTraits.Set(HeaterStatusTrait{}, HeaterStatuses::Heating);
+	data_hub->Devices.Add(heater);
+
+	BOOST_REQUIRE(SUCCESS == tracked.CommandByUuid(pump->Id(), Off));
+	const auto id = tracker->LastCommandId();
+	const auto sent_at = std::chrono::steady_clock::now();
+	tracker->NotifySent(id, sent_at);
+
+	// Before the app knows of a cooldown, a repeat goes to the panel.
+	BOOST_CHECK(!data_hub->HeaterCooldown().has_value());
+
+	tracker->Poll(sent_at + 16s);
+	BOOST_CHECK(DataHub::CooldownReason::FilterPumpOff == data_hub->HeaterCooldown());
+	tracker->Poll(sent_at + 3min);
+	BOOST_CHECK(CommandState::Queued == tracker->Find(id)->state);
+
+	BOOST_CHECK(SUCCESS == tracked.CommandByUuid(pump->Id(), Toggle));
+	BOOST_CHECK(SUCCESS == tracked.CommandByUuid(pump->Id(), Off));
+	BOOST_CHECK_EQUAL(tracker->LastCommandId(), id);
+	BOOST_CHECK_EQUAL(recorded.Actuations, 1);
+
+	// A request to keep the pump on is a real command, and ends the cooldown.
+	BOOST_CHECK(SUCCESS == tracked.CommandByUuid(pump->Id(), On));
+	BOOST_CHECK_EQUAL(recorded.Actuations, 2);
+	BOOST_CHECK(!data_hub->HeaterCooldown().has_value());
+
+	// Somebody switched the pump off at the panel: the app follows it, and sends nothing.
+	data_hub->BeginHeaterCooldown(DataHub::CooldownReason::FilterPumpOff);
+	BOOST_CHECK(SUCCESS == tracked.CommandByUuid(pump->Id(), Off));
+	BOOST_CHECK_EQUAL(recorded.Actuations, 2);
+	const auto followed = tracker->LastCommandId();
+	BOOST_CHECK(CommandState::Queued == tracker->Find(followed)->state);
+	pump->AuxillaryTraits.Set(PumpStatusTrait{}, PumpStatuses::Off);
+	tracker->Poll();
+	BOOST_CHECK(CommandState::Applied == tracker->Find(followed)->state);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

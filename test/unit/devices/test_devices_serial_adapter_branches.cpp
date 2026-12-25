@@ -75,12 +75,16 @@ namespace
 
 	// A master CMD_STATUS (0x02) poll addressed to the adapter (minimum 5-byte status payload).
 	// The lights are two bits each, and light 1 is in the lowest bits of the first byte.
-	Frame StatusPollWithLights(const std::vector<uint8_t>& lights_on)
+	Frame StatusPollWithLights(const std::vector<uint8_t>& lights_on, uint8_t light_flashing = 0)
 	{
 		std::vector<uint8_t> data(5, 0x00);
 		for (const auto light : lights_on)
 		{
 			data[(light - 1) / 4] |= static_cast<uint8_t>(0x01 << (2 * ((light - 1) % 4)));
+		}
+		if (0 != light_flashing)
+		{
+			data[(light_flashing - 1) / 4] |= static_cast<uint8_t>(0x02 << (2 * ((light_flashing - 1) % 4)));
 		}
 
 		// On the wire, a zero follows each data byte 0x10. The light of a pump that runs is 0x10.
@@ -365,6 +369,13 @@ BOOST_AUTO_TEST_CASE(Lights_ShowThePumpSpaAndHeaters)
 	harness.Replay(StatusPollWithLights({ LightPicture::FILTER_PUMP, LightPicture::POOL_HEATER_ENABLED, LightPicture::POOL_HEATER_HEATING }));
 	BOOST_CHECK(Kernel::CirculationModes::Pool == data_hub->CirculationMode);
 	BOOST_CHECK(Kernel::HeaterStatuses::Heating == heater_status());
+
+	// The pump light flashes while the panel delays the switch-off, to let the heater cool down.
+	harness.Replay(StatusPollWithLights({ LightPicture::POOL_HEATER_ENABLED }, LightPicture::FILTER_PUMP));
+	BOOST_CHECK(data_hub->HeaterCooldown().has_value());
+	BOOST_CHECK(Kernel::PumpStatuses::Running == pump->AuxillaryTraits.TryGet(Traits::PumpStatusTrait{}));
+	harness.Replay(StatusPollWithLights({ LightPicture::FILTER_PUMP, LightPicture::POOL_HEATER_ENABLED }));
+	BOOST_CHECK(!data_hub->HeaterCooldown().has_value());
 
 	harness.Replay(StatusPoll());
 	BOOST_CHECK(Kernel::PumpStatuses::Off == pump->AuxillaryTraits.TryGet(Traits::PumpStatusTrait{}));

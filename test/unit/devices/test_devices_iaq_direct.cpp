@@ -327,6 +327,35 @@ BOOST_AUTO_TEST_CASE(ACommandWithNoReport_IsNotSentAgain)
 	BOOST_CHECK(device.IsRefusedByPanel());
 }
 
+BOOST_AUTO_TEST_CASE(PumpOffDuringAHeaterCooldown_KeepsTheRoute)
+{
+	const auto switch_pump_off = [this](bool heater_is_on)
+	{
+		const auto heater = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater, "Spa Heat");
+		heater->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}, heater_is_on ? Kernel::HeaterStatuses::Heating : Kernel::HeaterStatuses::Off);
+		const auto pump = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Pump, "Filter Pump");
+		pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
+		pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpStatusTrait{}, Kernel::PumpStatuses::Running);
+		harness.DataHub()->Devices.Add(heater);
+		harness.DataHub()->Devices.Add(pump);
+
+		BOOST_REQUIRE(ActuationResult::Accepted == device.ActuateDevice(pump, Capabilities::ActuationAction::Off));
+		Refresh();
+		Send(HEARTBEAT);
+		ShowMain(true);
+		Send(HEARTBEAT);
+		Send(COMMAND_READY);
+		for (int i = 0; i < 12; ++i)
+		{
+			BOOST_CHECK(ASK_FOR_TURN != Send(HEARTBEAT));
+		}
+	};
+
+	switch_pump_off(true);
+	BOOST_CHECK(!device.IsRefusedByPanel());
+	BOOST_CHECK(harness.DataHub()->HeaterCooldown().has_value());
+}
+
 BOOST_AUTO_TEST_CASE(EquipmentThatIsNotARelay_IsNotSwitched)
 {
 	BOOST_REQUIRE(ActuationResult::Accepted == SwitchAux1(Capabilities::ActuationAction::On));

@@ -28,6 +28,7 @@
     { "entity_id": "binary_sensor.aqualink_automate_freeze_protection", "platform": "binary_sensor", "name": "Freeze Protection", "cmps_key": "freeze_protection", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_spa_mode", "platform": "binary_sensor", "name": "Spa Mode", "cmps_key": "spa_mode", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_clean_mode", "platform": "binary_sensor", "name": "Clean Mode", "cmps_key": "clean_mode", "condition": "always" },
+    { "entity_id": "binary_sensor.aqualink_automate_heater_cooldown", "platform": "binary_sensor", "name": "Heater Cooldown", "cmps_key": "heater_cooldown", "condition": "always" },
     { "entity_id": "switch.aqualink_automate_spa_mode", "platform": "switch", "name": "Spa Mode", "cmps_key": "spa_mode_switch", "condition": "dual_body" },
     { "entity_id": "select.aqualink_automate_circulation_mode", "platform": "select", "name": "Circulation Mode", "cmps_key": "circulation_mode_select", "condition": "dual_body" },
     { "entity_id": "sensor.aqualink_automate_uptime", "platform": "sensor", "name": "Uptime", "cmps_key": "uptime", "condition": "always" },

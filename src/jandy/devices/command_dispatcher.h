@@ -205,6 +205,11 @@ namespace AqualinkAutomate::Devices
 		// work on the equipment, and the controller permits no operations.
 		std::optional<std::string_view> ReasonToRefuse() const;
 
+		// While the panel lets the heater cool down, a repeat of the command that switches this
+		// equipment off is not sent: for a panel key that toggles, it would cancel the first one.
+		// The result is then that of the first command. nullopt: no such cooldown, so send it.
+		std::optional<CommandResult> FollowHeaterCooldown(const Kernel::CommandTracker::Request& command, Kernel::DataHub::CooldownReason reason) const;
+
 		CommandResult CommandDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::string& label, DeviceAction action) const;
 
 		// Optimistic write-through of a successfully-queued chlorinator % set into the configured

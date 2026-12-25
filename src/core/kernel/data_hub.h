@@ -205,6 +205,49 @@ namespace AqualinkAutomate::Kernel
 		bool InCleanMode{ false };
 
 	//---------------------------------------------------------------------
+	// HEATER COOLDOWN
+	//---------------------------------------------------------------------
+
+		// After heating, the panel keeps the water moving for some minutes when the filter pump or spa
+		// mode is switched off, so that the heater cools down. Nobody can stop that.
+		enum class CooldownReason : uint8_t
+		{
+			FilterPumpOff,
+			SpaModeOff
+		};
+
+		// A recorded RS-8 Combo REV T kept its filter pump on for 9 min 49 s. A cooldown also cannot
+		// start if no heater was on for this time.
+		static constexpr std::chrono::minutes HEATER_COOLDOWN_LIMIT{ 15 };
+
+		// Equipment that was switched off is still on. Starts (or extends) the cooldown, and returns
+		// true, if a heater was on in the last minutes. Without one, this is not a cooldown.
+		bool BeginHeaterCooldown(CooldownReason reason, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+		void EndHeaterCooldown();
+
+		// nullopt if no cooldown is in progress.
+		std::optional<CooldownReason> HeaterCooldown(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
+
+		// Notes the heaters that are on, and publishes the start and the end of a cooldown as a
+		// circulation event. Call it at a regular interval.
+		void UpdateHeaterCooldown(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+	private:
+		bool IsAnyHeaterOn() const;
+		void PublishCirculationState();
+
+		struct CooldownInProgress
+		{
+			CooldownReason reason{ CooldownReason::FilterPumpOff };
+			std::chrono::steady_clock::time_point ends_by;
+		};
+		std::optional<CooldownInProgress> m_HeaterCooldown;
+		std::optional<std::chrono::steady_clock::time_point> m_HeaterLastOn;
+		bool m_PublishedHeaterCooldown{ false };
+
+	public:
+
+	//---------------------------------------------------------------------
 	// BODIES OF WATER
 	//---------------------------------------------------------------------
 

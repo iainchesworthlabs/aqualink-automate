@@ -538,4 +538,14 @@ BOOST_FIXTURE_TEST_CASE(Actuate_ExplicitOff_WaitsForAChangingRowToSettle, Actuat
 	BOOST_CHECK_EQUAL(selects, 1);
 }
 
+BOOST_FIXTURE_TEST_CASE(Actuate_ExplicitOff_ARowThatDoesNotSettle_IsNotPressed, ActuationFixture)
+{
+	// For example, the filter pump while a heater cools down.
+	auto device = StartActuation("Pool Heat", "Pool Heat    ***", Capabilities::ActuationAction::Off);
+	for (int i = 0; i < 150; ++i) { device->DeliverStatusFrameForTest(); }
+	device->RenderScreenLineForTest(ROW, "Pool Heat    ENA");
+	for (int i = 0; i < 10; ++i) { device->DeliverStatusFrameForTest(); }
+	BOOST_CHECK_EQUAL(selects, 0);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

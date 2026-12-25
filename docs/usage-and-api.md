@@ -666,10 +666,30 @@ The times are in Unix seconds. `sent_at` and `finished_at` are `null` until they
 |---|---|
 | `Queued` | A controller accepted the command. The result is not known yet. |
 | `Applied` | The panel reported the requested state. |
-| `Unconfirmed` | The app sent the command, but the panel did not report the requested state in 60 seconds. Some commands never have a report (for example, a page button). |
+| `Unconfirmed` | The app sent the command, but the panel did not report the requested state in 60 seconds (15 minutes during a [heater cooldown](#heater-cooldown)). Some commands never have a report (for example, a page button). |
 | `Failed` | The app did not send the command. `detail` gives the reason. |
 
 A command is `Applied` only when the panel reports the state. The app can show a value before the panel confirms it, for example a new chlorinator target. That is not sufficient. The app never sends a command again automatically, because a second toggle cancels the first.
+
+#### Heater cooldown
+
+After heating, the panel keeps the pump on for some minutes when you switch the filter pump or spa mode off. The heater thus cools down with water in it. Nobody can stop that.
+
+The app sees a cooldown in one of these ways, but only if a heater was on in the last 15 minutes:
+
+- The panel shows the pump as changing (`***` on the OneTouch, or a light that flashes in the Serial Adapter poll).
+- The app sent the command to switch the pump or spa mode off, and the panel still reports it on after 15 seconds.
+
+During a cooldown:
+
+- The status of the pump stays `Running`, because the pump runs.
+- `configuration.heater_cooldown` in `GET /api/equipment` and `heater_cooldown` in the `CirculationUpdate` event are `true`.
+- The command stays `Queued`, with the reason in `detail`. It becomes `Applied` when the pump or spa mode goes off.
+- The app does not send a second command to switch the same equipment off, because a second press can cancel the first. The response has the `command_id` of the first command.
+
+If the panel does not finish in 15 minutes, the command is `Unconfirmed`, and you can send it again.
+
+In a recording of an RS-8 Combo REV T, the filter pump stayed on for 9 min 49 s after the command, and spa mode went off at once. During that time the panel sent no message that names a cooldown. The app thus cannot see a cooldown that starts with a command from another controller, unless the panel shows the pump as changing. That mark is an assumption: no recording shows it during a cooldown yet.
 
 ### POST /api/equipment/setpoints
 
@@ -939,7 +959,7 @@ Each frame is a JSON object with two fields:
 
 - `ChemistryUpdate` — pH, ORP, and salt, and the full chlorinator object when its setpoints, output, or health change
 - `TemperatureUpdate`
-- `CirculationUpdate` — circulation/heater mode changes
+- `CirculationUpdate` — circulation/heater mode changes, and the start and end of a [heater cooldown](#heater-cooldown) (`heater_cooldown`)
 - `PumpUpdate` — the speed, the power, or the flow of a variable-speed pump changed, or the pump stopped reporting
 - `HeaterUpdate` — a heater that reports on the bus started or stopped, its faults changed, or it stopped reporting
 - `ButtonStateChange`

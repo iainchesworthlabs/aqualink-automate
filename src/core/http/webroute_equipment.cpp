@@ -138,6 +138,7 @@ namespace AqualinkAutomate::HTTP
 				bodies_array.push_back(std::move(body_json));
 			}
 			config["bodies"] = std::move(bodies_array);
+			config["heater_cooldown"] = m_DataHub->HeaterCooldown().has_value();
 
 			jandy_equipment_json["configuration"] = std::move(config);
 		}
