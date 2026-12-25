@@ -314,7 +314,13 @@ BOOST_AUTO_TEST_CASE(SetpointRefresh_InterruptedByACommand_RunsAgainAfterIt)
 	BOOST_CHECK(panel.equipment[11].programs.empty());
 	BOOST_CHECK(this->Find<Kernel::DataHub>()->Chlorinators().empty());
 
+	// The program page is not one that the refresh can start from, so the refresh waits.
+	panel.Poll(5);
+	BOOST_CHECK(!device->KeypadBusyForTest());
+
+	panel.ShowSystemPage();
 	panel.Poll();
+	BOOST_CHECK(device->KeypadBusyForTest());
 	Finish(panel);
 	BOOST_CHECK_EQUAL(this->Find<Kernel::DataHub>()->Chlorinators().size(), 1u);
 }
