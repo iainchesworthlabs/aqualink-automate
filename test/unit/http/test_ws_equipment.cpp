@@ -414,6 +414,59 @@ BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_ConnectFrameListsActiveAle
 	BOOST_CHECK(alerts_on_connect().empty());
 }
 
+// A page that opens before the panel gives its model must learn later that the app is ready.
+BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_PoolConfigurationReachesOpenConnections)
+{
+	HTTP::WebSocket_Equipment handler(*this);
+
+	const auto connection = handler.OnOpen();
+	const auto on_connect = handler.DequeueMessage(connection);
+	BOOST_REQUIRE(on_connect.has_value());
+	BOOST_CHECK_EQUAL("starting", nlohmann::json::parse(*on_connect)["payload"]["state"]);
+
+	DataHub().ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_SharedEquipment, Kernel::ConfigurationSource::Auto);
+
+	const auto update = handler.DequeueMessage(connection);
+	BOOST_REQUIRE(update.has_value());
+	const auto json = nlohmann::json::parse(*update);
+	BOOST_CHECK_EQUAL("SystemStateUpdate", json["type"]);
+	BOOST_CHECK_EQUAL("ready", json["payload"]["state"]);
+	BOOST_CHECK_EQUAL("DualBody_SharedEquipment", json["payload"]["pool_configuration"]);
+
+	// The same configuration again is not a change.
+	DataHub().ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_SharedEquipment, Kernel::ConfigurationSource::Auto);
+	BOOST_CHECK(!handler.DequeueMessage(connection).has_value());
+}
+
+BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_ModeReachesOpenConnections)
+{
+	DataHub().ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_SharedEquipment, Kernel::ConfigurationSource::Auto);
+	HTTP::WebSocket_Equipment handler(*this);
+
+	const auto connection = handler.OnOpen();
+	BOOST_REQUIRE(handler.DequeueMessage(connection).has_value());
+
+	const auto check_mode = [&](Kernel::EquipmentMode mode, const char* state, const char* equipment_mode)
+	{
+		DataHub().Mode(mode);
+
+		const auto update = handler.DequeueMessage(connection);
+		BOOST_REQUIRE(update.has_value());
+		const auto json = nlohmann::json::parse(*update);
+		BOOST_CHECK_EQUAL("SystemStateUpdate", json["type"]);
+		BOOST_CHECK_EQUAL(state, json["payload"]["state"]);
+		BOOST_CHECK_EQUAL(equipment_mode, json["payload"]["equipment_mode"]);
+
+		// The panel reports its mode again and again. Only a change goes to the clients.
+		DataHub().Mode(mode);
+		BOOST_CHECK(!handler.DequeueMessage(connection).has_value());
+	};
+
+	check_mode(Kernel::EquipmentMode::Service, "service_mode", "Service");
+	check_mode(Kernel::EquipmentMode::TimeOut, "timeout_mode", "TimeOut");
+	check_mode(Kernel::EquipmentMode::Normal, "ready", "Normal");
+}
+
 BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_BroadcastReachesAllConnections)
 {
 	HTTP::WebSocket_Equipment handler(*this);

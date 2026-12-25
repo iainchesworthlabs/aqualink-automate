@@ -99,7 +99,7 @@ namespace
 		static void SendHighlightChars(uint8_t line_id, uint8_t start_index, uint8_t stop_index)
 		{
 			Messages::PDAMessage_HighlightChars msg;
-			const auto frame = MakeFrame(0x08, { line_id, start_index, stop_index });
+			const auto frame = MakeFrame(0x10, { line_id, start_index, stop_index, 0x01 });
 			BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(frame)));
 			msg.Signal_MessageWasReceived();
 		}

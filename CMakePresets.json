@@ -260,6 +260,20 @@
       }
     },
     {
+      "name": "config-emscripten",
+      "inherits": [ "release", "core" ],
+      "displayName": "Browser demo (WebAssembly)",
+      "description": "The application as a WebAssembly module for the browser demo. Needs an activated emsdk (EMSDK in the environment). See docs/browser-demo.md. --allow-unsupported: vcpkg marks Boost.Beast and Boost.Log as unsupported here, but the parts that the application uses compile and operate.",
+      "cacheVariables": {
+        "VCPKG_TARGET_TRIPLET": "wasm32-emscripten",
+        "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/emscripten.toolchain.cmake",
+        "VCPKG_INSTALL_OPTIONS": "--allow-unsupported;--clean-buildtrees-after-build;--clean-packages-after-build",
+        "ENABLE_TESTS": "OFF",
+        "ENABLE_BENCHMARKS": "OFF",
+        "ENABLE_ASIO_TRACKING": "OFF"
+      }
+    },
+    {
       "name": "config-linux-llvm-debug",
       "inherits": [ "debug", "core" ],
       "displayName": "Linux LLVM Debug",
@@ -458,6 +472,13 @@
       "configurePreset": "config-linux-llvm",
       "displayName": "Linux LLVM Release",
       "configuration": "Release"
+    },
+    {
+      "name": "build-emscripten",
+      "configurePreset": "config-emscripten",
+      "displayName": "Browser demo (WebAssembly)",
+      "configuration": "Release",
+      "targets": [ "aqualink-automate" ]
     },
     {
       "name": "build-linux-llvm-debug",

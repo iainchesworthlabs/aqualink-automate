@@ -239,6 +239,7 @@ namespace AqualinkAutomate::Mqtt
 
 		// Signal connections
 		boost::signals2::scoped_connection m_DataHubConnection;
+		boost::signals2::scoped_connection m_SystemStateConnection;
 		boost::signals2::scoped_connection m_EquipmentHubConnection;
 		boost::signals2::scoped_connection m_ClientConnectedConnection;
 		boost::signals2::scoped_connection m_ClientMessageConnection;

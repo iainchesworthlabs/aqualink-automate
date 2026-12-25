@@ -31,9 +31,14 @@ namespace AqualinkAutomate::Messages
 		return m_StopIndex;
 	}
 
+	bool PDAMessage_HighlightChars::IsOn() const
+	{
+		return m_IsOn;
+	}
+
 	std::string PDAMessage_HighlightChars::ToString() const
 	{
-		return std::format("Packet: {} || Payload: {}", PDAMessage::ToString(), 0);
+		return std::format("Packet: {} || Payload: {}", PDAMessage::ToString(), std::format("Line: {}, Characters: {} to {}, On: {}", m_LineId, m_StartIndex, m_StopIndex, m_IsOn));
 	}
 
 	bool PDAMessage_HighlightChars::SerializeContents(std::vector<uint8_t>& message_bytes) const
@@ -62,6 +67,10 @@ namespace AqualinkAutomate::Messages
 			m_LineId = static_cast<uint8_t>(message_bytes[Index_LineId]);
 			m_StartIndex = static_cast<uint8_t>(message_bytes[Index_StartIndex]);
 			m_StopIndex = static_cast<uint8_t>(message_bytes[Index_StopIndex]);
+
+			// The checksum and the end of the message follow, so a shorter message has no such byte.
+			constexpr std::size_t FOOTER_LENGTH{ 3 };
+			m_IsOn = (message_bytes.size() <= (Index_IsOn + FOOTER_LENGTH)) || (0x00 != message_bytes[Index_IsOn]);
 
 			return true;
 		}

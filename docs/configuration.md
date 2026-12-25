@@ -463,6 +463,11 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. Use this if the serial link is slow. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
+| `--jandy-fast-touch-panel` | | flag | off | Test feature. Emulate one more AqualinkTouch at a free `0x30` to `0x32` address, also beside a real iAqualink. See [Faster commands](#faster-commands-test-feature). |
+| `--jandy-one-message-setpoints` | | flag | off | Test feature. Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-one-message-switching` | | flag | off | Test feature. Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-change-notices` | | flag | off | Test feature. Ask the panel to report each change of the equipment. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-correct-panel-clock` | | flag | off | Test feature. Set the clock of the panel to the local time when it is wrong. See [Correct the clock of the panel](#correct-the-clock-of-the-panel-test-feature). |
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
@@ -497,9 +502,59 @@ If you give more types than IDs, the other types get their default ID from the t
 
 A Jandy colour light has two parts on the bus. A controller (ids `0xF0`–`0xF4`) reports the on/off state and the colour mode, and an aux relay switches the light. No message tells the app which relay belongs to which controller, so set `--jandy-light-aux-map`. After the app finds the relay, it sends the commands for the light to that relay. The state of the light still comes from its controller. The app does not accept an ID outside `0xF0`–`0xF4`, a name that is not an aux relay, or two entries for one light. The colour mode is read-only.
 
+### Faster commands (test feature)
+
+For each command, the app uses the fastest route that the panel supports, and tries the next route if that one cannot do the command. The table of routes is in `src/jandy/devices/command_routes.cpp`, and the minimum panel revision for each is in `src/jandy/startup/jandy_panel_features.cpp`.
+
+| Command | Routes, fastest first |
+| --- | --- |
+| Switch an auxiliary | Serial Adapter, one message (test feature), AqualinkTouch, OneTouch |
+| Switch a heater, or select pool or spa | Serial Adapter, one message (test feature) |
+| Temperature set point | One message (test feature), Serial Adapter, AqualinkTouch, OneTouch |
+| Chlorinator output and boost | AqualinkTouch, OneTouch |
+| Controller programs | AqualinkTouch, OneTouch |
+
+The OneTouch changes the chlorinator output by 5% for each key press. The AqualinkTouch sends the complete value. But the app stops its own iAqualink emulation if there is a real iAqualink, so on such a system only the OneTouch route remains.
+
+`--jandy-fast-touch-panel` adds one more emulated AqualinkTouch. The app adds it only if the panel is Rev Q or later, and only at an address that the panel probed three times without an answer. The address `0x33` is for a real iAqualink, so the app does not use it.
+
+`--jandy-one-message-setpoints` also adds the `0xA0` to `0xA2` half of that panel. The app then sends a temperature set point in one message. If the panel does not report the new value in approximately 8 seconds, the app sends the command through the next route, and uses that route until you start it again.
+
+If you change the pool and the spa set point at almost the same time, both go in one message.
+
+`--jandy-one-message-switching` sends on/off commands for the filter pump, the heaters, the spa mode, and the auxiliaries in one message. The panel changes the state each time it gets such a command, so a repeated command switches the wrong way. The app thus reads the state immediately before the command, sends nothing if the state is already correct, and never sends a command again. Before the first command, it sends a refresh, which switches nothing. If the panel does not do that, the app sends no on/off commands on this route. The app does not use this route for dimmers and colour lights, or for heaters on a panel that is not a combination pool and spa panel.
+
+`--jandy-change-notices` asks the panel to report each change of the equipment. After a report, the app reads the status at the next poll. The panel keeps only one list of devices to report, and this list replaces the list of a real iAqualink.
+
+**Warning:** No recording shows that a panel accepts these emulated panels beside a real iAqualink. Each more address is also one more place where a late reply can operate the wrong equipment. Do not use these options on a slow network link. See [Late replies](hardware-rs485-connectivity.md#late-replies).
+
 ## Pentair options
 
 There are **no Pentair options**. The app detects the Pentair protocol from the bus automatically. The support is partial. See the [supported equipment list](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md#supported-equipment-and-protocols).
+
+## Time zone
+
+The app uses the local time of its host for its schedules, and compares the clock of the panel with it. There is no option for the time zone:
+
+- On a computer, the app uses the time zone of the operating system.
+- In a container, set the environment variable `TZ`, for example `TZ=Australia/Melbourne`. Without it, the local time of the container is UTC.
+- In the Home Assistant add-on, the Supervisor gives the time zone of Home Assistant to the app.
+
+If the two clocks differ by five minutes or more, the app shows the `panel_clock_wrong` alert (see [Alerts](mqtt-home-assistant.md)). The computer must get its time from the network (NTP), or the comparison has no meaning.
+
+### Correct the clock of the panel (test feature)
+
+With `--jandy-correct-panel-clock`, the app sets the date and time of the panel to the local time. It uses the Set Time page of the emulated OneTouch. It is off by default, because we did not test it with a real panel yet.
+
+The app sets the clock only when all these conditions are true:
+
+- The clocks differ by three minutes or more, and this continues for ten minutes.
+- The operating system tells that a time service (NTP) keeps its clock correct. Only Linux tells this. With `chrony`, the `rtcsync` setting is necessary.
+- The app has a time zone. If it operates in UTC, it changes nothing. A place with no offset must use a name such as `Europe/London`.
+- The app has read all the programs of the panel, and no program starts or stops between the two times, or in the five minutes before or after them. Otherwise the panel could miss a start or do it two times.
+- The hour does not change in the next five minutes.
+
+The app presses a key only when the panel highlights the field that it expects. In all other cases, it leaves the page and tries again after an hour. After three tries without a good result, it stops until the next restart. The log gives the reason when the app waits (`devices` channel, `Panel clock:`).
 
 ## Developer and replay options
 
@@ -509,6 +564,7 @@ These options are for diagnostics, and to record and replay bus traffic. For the
 | --- | --- | --- | --- | --- |
 | `--dev-mode` | | flag | off | Enable developer mode. `--replay-filename` requires it. |
 | `--replay-filename` | | string | none | Replay file that supplies the test data. |
+| `--simulated-pool` | | flag | off | Use a simulated controller and pool in place of a serial port, to try the app without a pool. `--simulated-pool` requires `--dev-mode`. See [Simulated pool](#simulated-pool). |
 | `--record-serial` | | string | none | Record the serial port data to a file, so that you can replay it later. A relative path starts from the working directory. `--capture-directory` does **not** apply. |
 | `--capture-directory` | | string | `captures` | Directory for the captures that you start from the Diagnostics page or `POST /api/diagnostics/recording`. A relative path starts from the working directory. The app makes the directory at the first recording. |
 | `--decode-to-master` | | flag | off | Decode and log the RS-485 frames that go to the master (`0x00`). This only observes the bus. |
@@ -653,8 +709,13 @@ The app checks two rules at startup. If your options break a rule, the app does 
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-type` |
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-id` |
 | Jandy | dependency | `--jandy-device-id` requires `--jandy-device-type` |
+| Jandy | dependency | `--jandy-one-message-setpoints` requires `--jandy-fast-touch-panel` |
+| Jandy | dependency | `--jandy-one-message-switching` requires `--jandy-fast-touch-panel` |
+| Jandy | dependency | `--jandy-change-notices` requires `--jandy-fast-touch-panel` |
 | Developer | conflict | `--replay-filename` ↔ `--record-serial` |
+| Developer | conflict | `--replay-filename` ↔ `--simulated-pool` |
 | Developer | dependency | `--replay-filename` requires `--dev-mode` |
+| Developer | dependency | `--simulated-pool` requires `--dev-mode` |
 | Developer | dependency | `--replay-filename` requires `--profiler` |
 | Developer | dependency | `--replay-filename` requires every `--loglevel-<channel>` |
 
@@ -701,6 +762,18 @@ aqualink-automate \
 ```
 
 **Security:** Without `--mqtt-tls`, the app sends the username and password without encryption. For the topics and entities, see [mqtt-home-assistant.md](mqtt-home-assistant.md).
+
+### Simulated pool
+
+This example starts the app with a simulated RS-8 Combo controller. No hardware is necessary, and the app does not open a serial port. The device options are the ones that the simulated controller answers. With `--history-db`, the app also adds 30 days of simulated data to an empty history. Use a new database file for this. The [browser demo](browser-demo.md) uses the same options.
+
+```bash
+aqualink-automate \
+  --dev-mode --simulated-pool \
+  --jandy-device-type onetouch serialadapter --jandy-device-id 0x41 0x48 \
+  --http-port 18080 --address 127.0.0.1 --disable-https \
+  --history-db simulated.db
+```
 
 ### Developer replay
 

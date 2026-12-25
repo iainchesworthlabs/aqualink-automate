@@ -7,6 +7,7 @@ namespace AqualinkAutomate::Devices::IAQ
 
 	void PageModel::UpsertButton(uint8_t index, std::string name, Messages::ButtonStatuses status)
 	{
+		++m_ButtonsReceived;
 		m_Buttons[index] = PageButtonInfo{ std::move(name), status };
 	}
 
@@ -34,6 +35,7 @@ namespace AqualinkAutomate::Devices::IAQ
 	void PageModel::OnPageStart(uint8_t id)
 	{
 		m_PageId = id;
+		++m_PagesStarted;
 		m_PageComplete = false;
 
 		// A fresh page invalidates any accumulated Schedule-list title/rows and the

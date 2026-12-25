@@ -1,0 +1,18 @@
+{
+  "temperature_units": "Celsius",
+  "energy": {
+    "currency": "AUD",
+    "default_rate": 0.32,
+    "windows": [
+      { "days_of_week": 127, "start": "11:00", "end": "14:00", "rate": 0.08 },
+      { "days_of_week": 31, "start": "15:00", "end": "21:00", "rate": 0.48 }
+    ],
+    "rated_watts": {
+      "Filter Pump": 1100,
+      "Pool Heat": 2400,
+      "Spa Heat": 2400,
+      "Aux1": 1500,
+      "Aux2": 60
+    }
+  }
+}

@@ -44,9 +44,51 @@ jobs:
       contents: read
     uses: iainchesworthlabs/icl-common-infra/.github/workflows/site-guard.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
 
+  # The browser demo (docs/browser-demo.md), which the site has at demo/. The build is long, so a push that
+  # changes only the product pages uses the demo of the last publication. The key is the hash of all that goes into the demo. It
+  # includes CHANGELOG.md, which changes with each release, because the demo shows the version.
+  # A pull request does not build it: browser-demo.yml does that when it is necessary.
+  demo:
+    name: Build the browser demo
+    needs: guard
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      # The full history, because the version that the demo shows comes from the nearest tag.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Look for the demo of this source
+        id: cached
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/demo
+          key: browser-demo-${{ hashFiles('src/**', 'assets/web/**', 'cmake/**', 'tools/demo/**', 'CMakeLists.txt', 'CMakePresets.json', 'vcpkg.json', 'CHANGELOG.md', '.github/toolchain-versions.json', '.github/actions/build-demo/**') }}
+
+      - name: Build the demo
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: ./.github/actions/build-demo
+
+      - name: Upload the demo
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-demo
+          path: build/demo
+          if-no-files-found: error
+          retention-days: 7
+
+  # The job `demo` runs only for a push. This job runs without it for a pull request, but not after it fails.
   build:
     name: Build site
-    if: github.event.action != 'closed'
+    needs: demo
+    if: ${{ !cancelled() && github.event.action != 'closed' && (needs.demo.result == 'success' || github.event_name == 'pull_request') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -81,6 +123,13 @@ jobs:
       - name: Check the built site
         run: python tools/docs/check_site.py site
 
+      - name: Add the browser demo
+        if: github.event_name == 'push'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: browser-demo
+          path: site/demo
+
       - name: Upload the site
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -94,7 +143,7 @@ jobs:
   deploy:
     name: Deploy site
     needs: [build, guard]
-    if: ${{ needs.build.result == 'success' && needs.guard.result == 'success' && github.event_name == 'push' }}
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.guard.result == 'success' && github.event_name == 'push' }}
     permissions:
       contents: read
       id-token: write
@@ -214,7 +263,8 @@ jobs:
     name: Deploy preview
     needs: build
     if: >-
-      github.event_name == 'pull_request'
+      !cancelled() && needs.build.result == 'success'
+      && github.event_name == 'pull_request'
       && github.event.pull_request.head.repo.full_name == github.repository
       && github.actor != 'dependabot[bot]'
     permissions:

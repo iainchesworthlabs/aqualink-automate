@@ -65,11 +65,19 @@ namespace AqualinkAutomate::Utility
 		}
 	}
 
-	void ScreenDataPage::HighlightChars(uint8_t line_index, uint8_t start_index, uint8_t stop_index)
+	void ScreenDataPage::HighlightChars(uint8_t line_index, uint8_t start_index, uint8_t stop_index, bool on)
 	{
 		if (m_Rows.size() <= line_index)
 		{
 			LogDebug(Channel::Devices, std::format("ScreenDataPage: Cannot toggle highlight, line id is out of range; requested line id -> {}, max line id -> {}", line_index, m_Rows.size()));
+		}
+		else if (!on)
+		{
+			if (HighlightStates::PartiallyHighlighted == m_Rows[line_index].HighlightState)
+			{
+				m_Rows[line_index].HighlightState = HighlightStates::Normal;
+				m_Rows[line_index].HighlightRange = std::nullopt;
+			}
 		}
 		else
 		{

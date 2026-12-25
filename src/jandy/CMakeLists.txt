@@ -17,6 +17,10 @@ target_sources(
 	concepts/jandy_message_type.cpp
 	devices/aquarite_device.cpp
 	devices/command_dispatcher.cpp
+	devices/command_routes.cpp
+	devices/iaq_direct_device.cpp
+	devices/setpoint_evidence.cpp
+	devices/panel_clock_correction.cpp
 	devices/chemlink_device.cpp
 	devices/epump_device.cpp
 	devices/heater_device.cpp
@@ -48,6 +52,7 @@ target_sources(
 	devices/keypad/keypad_messageprocessors.cpp 
 	devices/onetouch/onetouch_message_router.cpp
 	devices/onetouch/onetouch_goals.cpp
+	devices/onetouch/onetouch_set_clock_goal.cpp
 	devices/onetouch/onetouch_keypad.cpp
 	devices/onetouch/onetouch_pageprocessors.cpp
 	devices/onetouch/onetouch_program_reader.cpp
@@ -61,6 +66,7 @@ target_sources(
 	navigation/onetouch_menu_model.cpp
 	navigation/spider_engine.cpp
 	navigation/visit_policies.cpp
+	startup/jandy_panel_features.cpp
 	startup/jandy_revision_capabilities.cpp
 	startup/jandy_startup_planner.cpp
 	startup/jandy_startup_coordinator.cpp
@@ -68,8 +74,10 @@ target_sources(
 	startup/jandy_startup_service.cpp
 	devices/pda/pda_messageprocessors.cpp
 	devices/pda/pda_pageprocessors.cpp 
+	devices/serial_adapter/serial_adapter_lights.cpp
 	devices/serial_adapter/serial_adapter_commandprocessors.cpp 
 	devices/serial_adapter/serial_adapter_messageprocessors.cpp 
+	equipment/fast_touch_address.cpp
 	equipment/jandy_equipment.cpp
 	equipment/late_reply_guard.cpp
 	equipment/master_traffic_snoop.cpp
@@ -93,6 +101,7 @@ target_sources(
 	messages/chemlink/chemlink_message_response.cpp
 	messages/epump/epump_message.cpp
 	messages/epump/epump_message_status.cpp
+	messages/epump/epump_message_stop.cpp
 	messages/epump/epump_message_rpm.cpp
 	messages/epump/epump_message_watts.cpp
 	messages/heater/heater_message.cpp
@@ -145,6 +154,11 @@ target_sources(
 	options/validators/jandy_emulated_device_type_validator.cpp
 	options/validators/jandy_light_relay_validator.cpp
 	protocol/jandy_protocol_registration.cpp
+	simulator/simulated_onetouch.cpp
+	simulator/simulated_panel.cpp
+	simulator/simulated_past.cpp
+	simulator/simulated_pool.cpp
+	simulator/simulated_serial_port_impl.cpp
 	types/jandy_types.cpp
 	utility/filtered_slot.cpp 
 	utility/jandy_checksum.cpp
@@ -152,6 +166,8 @@ target_sources(
 	utility/jandy_null_handler.cpp
 	utility/jandy_pool_configuration_decoder.cpp
 	utility/screen_data_page.cpp
+	utility/panel_date_time.cpp
+	utility/panel_model.cpp
 	utility/spa_switch_assignment.cpp
 	utility/screen_data_page_graph/screen_data_page_graph_traverse.cpp
 	utility/screen_data_page_processor.cpp 

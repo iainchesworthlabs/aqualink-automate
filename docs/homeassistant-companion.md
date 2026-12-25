@@ -43,7 +43,7 @@ To use a blueprint:
 | Blueprint | What it does |
 |---|---|
 | **Salt level low** | Sends a notification when the salt is below the target. The message tells you approximately **how many kg of salt to add**, calculated from the ppm value and your pool volume. |
-| **Equipment problem** | Sends a notification when one of the eight problem sensors is on (chlorinator fault or warning, salt low, service mode, serial comms loss, stale temperatures, device does not respond, commands paused). It can also tell you when the problem stops. |
+| **Equipment problem** | Sends a notification when one of the ten problem sensors is on (chlorinator fault or warning, salt low, service mode, timeout mode, serial comms loss, stale temperatures, device does not respond, commands paused, panel clock wrong). It can also tell you when the problem stops. |
 | **App offline** | Sends a notification when the app does not publish data for a specified time (for example, after an app, broker, or host failure). It can also tell you when the app is online again. |
 | **Pump runtime shortfall** | Compares the filtration hours with your target each day. It sends a message, or (optional) starts the pump again and tells you if the pump came on. |
 | **Chlorinator self-heal** | Starts the chlorinator again if the pump operates in your specified hours but the chlorinator is off. The notification tells you if the chlorinator came on. You can set it to operate only when the ORP is low. |

@@ -66,11 +66,34 @@ namespace
 	constexpr uint8_t CMD_TYPE_SET_ON = 0x81;
 	constexpr uint8_t CMD_TYPE_READY_SP = 0x35;
 
+	constexpr uint8_t DEVICE_REPLY = 0x03;   // status type of a reply about a relay
+
 	constexpr uint8_t AUX_ID_OFFSET = SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET;
 
 	using Frame = std::vector<uint8_t>;
 
 	// A master CMD_STATUS (0x02) poll addressed to the adapter (minimum 5-byte status payload).
+	// The lights are two bits each, and light 1 is in the lowest bits of the first byte.
+	Frame StatusPollWithLights(const std::vector<uint8_t>& lights_on)
+	{
+		std::vector<uint8_t> data(5, 0x00);
+		for (const auto light : lights_on)
+		{
+			data[(light - 1) / 4] |= static_cast<uint8_t>(0x01 << (2 * ((light - 1) % 4)));
+		}
+
+		// On the wire, a zero follows each data byte 0x10. The light of a pump that runs is 0x10.
+		const auto message = Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_STATUS, data);
+		std::vector<uint8_t> frame(message.begin(), message.begin() + 4);
+		for (auto it = message.begin() + 4; it != message.end() - 2; ++it)
+		{
+			frame.push_back(*it);
+			if (0x10 == *it) { frame.push_back(0x00); }
+		}
+		frame.insert(frame.end(), message.end() - 2, message.end());
+		return frame;
+	}
+
 	Frame StatusPoll() { return Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_STATUS, { 0x00, 0x00, 0x00, 0x00, 0x00 }); }
 	Frame Probe() { return Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_PROBE, {}); }
 	Frame DevReady() { return Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_DEV_READY, { 0x00, 0x00 }); }
@@ -241,6 +264,124 @@ BOOST_AUTO_TEST_CASE(ReplyLimit_CancelsCommands_AndSendsNoQueries)
 	harness.Replay(StatusPoll());
 	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
 	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPTIONS));
+}
+
+//-----------------------------------------------------------------------------
+// The equipment lights in each poll
+//-----------------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(Lights_ReplaceTheQueriesOfARelay_OnceTheyAgreeWithTheReply)
+{
+	using Auxillaries::JandyAuxillaryIds;
+
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	const auto data_hub = harness.DataHub();
+	IdentifyAsRS8Combo(*data_hub);
+
+	const uint8_t aux_5 = static_cast<uint8_t>(JandyAuxillaryIds::Aux_5) + AUX_ID_OFFSET;
+	constexpr uint8_t LIGHT_OF_AUX_5{ 8 };
+
+	const auto is_on = [&data_hub]
+	{
+		const auto relay = data_hub->Devices.FindById(Auxillaries::AuxStableId(JandyAuxillaryIds::Aux_5));
+		BOOST_REQUIRE(nullptr != relay);
+		return Kernel::AuxillaryStatuses::On == relay->AuxillaryTraits.TryGet(Traits::AuxillaryStatusTrait{});
+	};
+	const auto queries_for_aux_5 = [&](int polls, const std::vector<uint8_t>& poll)
+	{
+		recorder.acks.clear();
+		for (int i = 0; i < polls; ++i) { harness.Replay(poll); }
+		return std::ranges::count(recorder.acks, std::pair<uint8_t, uint8_t>{ 0x00, aux_5 });
+	};
+
+	// A light alone does not create equipment.
+	harness.Replay(StatusPollWithLights({ LIGHT_OF_AUX_5 }));
+	BOOST_CHECK(nullptr == data_hub->Devices.FindById(Auxillaries::AuxStableId(JandyAuxillaryIds::Aux_5)));
+
+	// The panel says "off" for the relay, and the next poll agrees.
+	harness.Replay(DevStatus(DEVICE_REPLY, 0x00, 0x00, aux_5));
+	BOOST_CHECK(!is_on());
+	harness.Replay(StatusPoll());
+
+	// From now on, each poll shows the state.
+	harness.Replay(StatusPollWithLights({ LIGHT_OF_AUX_5 }));
+	BOOST_CHECK(is_on());
+	harness.Replay(StatusPoll());
+	BOOST_CHECK(!is_on());
+
+	// The query stops, except for a check from time to time.
+	const auto queries = queries_for_aux_5(600, StatusPoll());
+	BOOST_CHECK_GE(queries, 1);
+	BOOST_CHECK_LE(queries, 6);
+}
+
+BOOST_AUTO_TEST_CASE(Lights_ThatDisagreeWithTheReply_AreNotUsed)
+{
+	using Auxillaries::JandyAuxillaryIds;
+
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	const auto data_hub = harness.DataHub();
+	IdentifyAsRS8Combo(*data_hub);
+
+	const uint8_t aux_5 = static_cast<uint8_t>(JandyAuxillaryIds::Aux_5) + AUX_ID_OFFSET;
+	harness.Replay(StatusPoll());   // the app answers, so the replies are for the app
+	for (int i = 0; i < 3; ++i)
+	{
+		harness.Replay(DevStatus(DEVICE_REPLY, 0x00, 0x01, aux_5));   // on
+		harness.Replay(StatusPoll());                   // the light is off
+	}
+
+	const auto relay = data_hub->Devices.FindById(Auxillaries::AuxStableId(JandyAuxillaryIds::Aux_5));
+	BOOST_REQUIRE(nullptr != relay);
+	BOOST_CHECK(Kernel::AuxillaryStatuses::On == relay->AuxillaryTraits.TryGet(Traits::AuxillaryStatusTrait{}));
+
+	recorder.acks.clear();
+	for (int i = 0; i < 60; ++i) { harness.Replay(StatusPoll()); }
+	BOOST_CHECK_GE(std::ranges::count(recorder.acks, std::pair<uint8_t, uint8_t>{ 0x00, aux_5 }), 1);
+}
+
+BOOST_AUTO_TEST_CASE(Lights_ShowThePumpSpaAndHeaters)
+{
+	using SerialAdapter::LightPicture;
+
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	const auto data_hub = harness.DataHub();
+	data_hub->PoolConfiguration = Kernel::PoolConfigurations::DualBody_SharedEquipment;
+
+	const auto pump = MakeTypedDevice(Traits::AuxillaryTypes::Pump, "Filter Pump");
+	pump->AuxillaryTraits.Set(Traits::PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
+	const auto heater = MakeTypedDevice(Traits::AuxillaryTypes::Heater, "Pool Heat");
+	data_hub->Devices.Add(pump);
+	data_hub->Devices.Add(heater);
+
+	const auto heater_status = [&heater] { return heater->AuxillaryTraits.TryGet(Traits::HeaterStatusTrait{}); };
+
+	harness.Replay(StatusPollWithLights({ LightPicture::FILTER_PUMP, LightPicture::SPA, LightPicture::POOL_HEATER_ENABLED }));
+	BOOST_CHECK(Kernel::PumpStatuses::Running == pump->AuxillaryTraits.TryGet(Traits::PumpStatusTrait{}));
+	BOOST_CHECK(Kernel::CirculationModes::Spa == data_hub->CirculationMode);
+	BOOST_CHECK(Kernel::HeaterStatuses::Enabled == heater_status());
+
+	harness.Replay(StatusPollWithLights({ LightPicture::FILTER_PUMP, LightPicture::POOL_HEATER_ENABLED, LightPicture::POOL_HEATER_HEATING }));
+	BOOST_CHECK(Kernel::CirculationModes::Pool == data_hub->CirculationMode);
+	BOOST_CHECK(Kernel::HeaterStatuses::Heating == heater_status());
+
+	harness.Replay(StatusPoll());
+	BOOST_CHECK(Kernel::PumpStatuses::Off == pump->AuxillaryTraits.TryGet(Traits::PumpStatusTrait{}));
+	BOOST_CHECK(Kernel::HeaterStatuses::Off == heater_status());
+}
+
+BOOST_AUTO_TEST_CASE(Lights_PositionsDependOnThePanelSize)
+{
+	using Auxillaries::JandyAuxillaryIds;
+	using SerialAdapter::LightForAuxillary;
+	using Light = std::optional<uint8_t>;
+
+	BOOST_CHECK(Light{ 5 } == LightForAuxillary(JandyAuxillaryIds::Aux_1, 0));
+	BOOST_CHECK(Light{ 9 } == LightForAuxillary(JandyAuxillaryIds::Aux_4, 7));
+	BOOST_CHECK(Light{ 2 } == LightForAuxillary(JandyAuxillaryIds::Aux_4, 15));
+	BOOST_CHECK(Light{ 1 } == LightForAuxillary(JandyAuxillaryIds::Aux_7, 7));
+	BOOST_CHECK(Light{ 9 } == LightForAuxillary(JandyAuxillaryIds::Aux_7, 15));
+	BOOST_CHECK(Light{} == LightForAuxillary(JandyAuxillaryIds::Aux_4, 0));   // the size is not known
 }
 
 // On a network link, an iAqualink replaces the routine queries after the first full sweep.
@@ -535,7 +676,7 @@ BOOST_AUTO_TEST_CASE(DevStatus_WithPresenceGatingDisabled_NeverSuppresses)
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), 0x00, static_cast<uint8_t>(SerialAdapter_SCS_OpModes::Service)));
 
 	BOOST_CHECK(!device.IsEmulationSuppressed());
-	BOOST_CHECK(harness.DataHub()->Mode == Kernel::EquipmentMode::Service);
+	BOOST_CHECK(harness.DataHub()->Mode() == Kernel::EquipmentMode::Service);
 	// The DevStatus processing ends with a controller update, which transmits when active.
 	BOOST_CHECK_EQUAL(recorder.acks.size(), 1u);
 }
@@ -662,12 +803,18 @@ BOOST_AUTO_TEST_CASE(DevStatus_ModelOpModeAndBattery_AreDecoded)
 
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::MODEL), 0x12, 0x34));
 	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Model"), std::string("0x1234"));
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Type"), std::string());
+
+	// 6520 is an RS-8 Combo. It does not replace a model that is already known.
+	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::MODEL), 0x19, 0x78));
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Type"), std::string("RS-8 Combo"));
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Model"), std::string("0x1234"));
 
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), 0x00, static_cast<uint8_t>(SerialAdapter_SCS_OpModes::Timeout)));
-	BOOST_CHECK(data_hub->Mode == Kernel::EquipmentMode::TimeOut);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::TimeOut);
 
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), 0x00, static_cast<uint8_t>(SerialAdapter_SCS_OpModes::Auto)));
-	BOOST_CHECK(data_hub->Mode == Kernel::EquipmentMode::Normal);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::Normal);
 
 	// VBAT is decoded by the message (low flag + voltage) and consumed as a no-op; must not throw.
 	BOOST_CHECK_NO_THROW(harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::VBAT), 0x05, 0x2C)));

@@ -215,6 +215,7 @@ target_sources(
 	kernel/circulation.cpp
 	kernel/command_tracker.cpp
 	kernel/data_hub.cpp
+	kernel/panel_clock.cpp
 	kernel/equipment_hub.cpp
 	kernel/equipment_versions.cpp
 	kernel/flow_rate.cpp 
@@ -382,6 +383,7 @@ target_sources(
 	platform/windows/network_serial_port_timeout.cpp
 	platform/windows/tcp_keep_alive.cpp
 	platform/windows/safe_ctime.cpp
+	platform/windows/system_clock_sync.cpp
 	platform/windows/log_source_registration.cpp
 	platform/windows/native_log_sink.cpp
 	platform/windows/journald_log_sink.cpp
@@ -437,6 +439,7 @@ target_sources(
 	platform/posix/physical_serial_port_readiness.cpp
 	platform/linux/physical_serial_port_timeout.cpp
 	platform/linux/serial_port_list.cpp
+	platform/linux/system_clock_sync.cpp
 	platform/linux/tcp_keep_alive.cpp
 	platform/linux/native_log_sink.cpp
 	platform/linux/journald_log_sink.cpp
@@ -461,12 +464,43 @@ target_sources(
 	platform/posix/physical_serial_port_readiness.cpp
 	platform/macos/physical_serial_port_timeout.cpp
 	platform/macos/serial_port_list.cpp
+	platform/macos/system_clock_sync.cpp
 	platform/macos/tcp_keep_alive.cpp
 	platform/macos/native_log_sink.cpp
 	platform/macos/journald_log_sink.cpp
 	platform/macos/get_terminal_column_width_prefix.cpp
 )
 endif(APPLE)
+
+# The browser demo (docs/browser-demo.md).
+if(EMSCRIPTEN)
+target_sources(
+	libaqualink-automate
+	PRIVATE
+	platform/posix/application_defaults.cpp
+	platform/posix/secure_runtime_paths.cpp
+	platform/posix/firewall_manager.cpp
+	platform/posix/network_serial_port_timeout.cpp
+	platform/posix/safe_ctime.cpp
+	platform/posix/get_terminal_column_width.cpp
+	platform/posix/log_environment_probes.cpp
+	platform/posix/aligned_alloc.cpp
+	platform/posix/log_source_registration.cpp
+	platform/posix/physical_serial_port_readiness.cpp
+	platform/emscripten/browser_bridge.cpp
+	platform/emscripten/service_host.cpp
+	platform/emscripten/physical_serial_port_timeout.cpp
+	platform/emscripten/serial_port_list.cpp
+	platform/emscripten/system_clock_sync.cpp
+	platform/emscripten/tcp_keep_alive.cpp
+	platform/emscripten/native_log_sink.cpp
+	platform/emscripten/journald_log_sink.cpp
+	platform/emscripten/get_terminal_column_width_prefix.cpp
+)
+
+# WebAssembly gives a program no access to its call stack.
+target_compile_definitions(libaqualink-automate PUBLIC -DBOOST_STACKTRACE_USE_NOOP)
+endif(EMSCRIPTEN)
 
 target_compile_features(libaqualink-automate PUBLIC cxx_std_23)
 

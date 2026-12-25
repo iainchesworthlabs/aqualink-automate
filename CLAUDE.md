@@ -27,6 +27,8 @@ When you touch a subsystem, check (and update if affected) its companion doc:
 | Profiling/logging facade | `docs/profiling.md` |
 | Logging sinks / `--log-sinks` / `--log-syslog-facility` / audit routing (`src/core/logging/sinks/`, `src/core/auth/audit_log.*`) | `docs/logging-sinks-redesign.md`, `docs/configuration.md` (Logging section) **and** `docs/SECURITY.md` (audit trail) |
 | Record/replay, mock harness | `docs/RECORD_REPLAY.md` |
+| Android wall panel (`android/wall-panel/`) | `docs/wall-panel.md` |
+| Browser demo (`tools/demo/`, `src/jandy/simulator/`, `src/core/platform/emscripten/`) | `docs/browser-demo.md` |
 | Matter bridge, device-ID maps | `docs/MATTER.md` |
 | Public site: product pages (`docs/index.md`, `docs/support.md`, `docs/privacy.md`), `overrides/`, `mkdocs.yml`, `tools/docs/` | `docs/ci-cd.md` (Docs site), `overrides/README.md`, `tools/docs/README.md` |
 | Jandy/Pentair wire protocol, opcodes, message types | the relevant protocol doc (`docs/to_master_decoding.md`, `docs/iaqualink2_init_handshake.md`, `docs/aqualink_rs_revisions.md`, `docs/alwin32_simulator_protocol.md`) |
@@ -65,6 +67,8 @@ Do NOT translate: device-originated text (aux labels, panel screen lines — RS-
 ## Commits, Pull Requests and Comments
 
 Do not add attribution to commit messages, pull request titles or bodies, issues, comments or reviews: no footer that names a tool, session link, or co-author line for a tool. This overrides any default the agent has. See "No attribution trailers" in `docs/CONTRIBUTING.md`.
+
+The owner must be the author **and** the committer of every commit, never a tool. Before the first commit in a clone, run the `git config` commands under "Commit identity" in `docs/CONTRIBUTING.md`. Before a push, run `python3 tools/ci/check_commit_identity.py --range origin/develop..HEAD`.
 
 ## Options / Configuration
 

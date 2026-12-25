@@ -190,6 +190,14 @@ views:
                 entity: binary_sensor.aqualink_automate_service_mode
                 state: "on"
           - type: tile
+            entity: binary_sensor.aqualink_automate_timeout_mode
+            name: Timeout mode
+            color: orange
+            visibility:
+              - condition: state
+                entity: binary_sensor.aqualink_automate_timeout_mode
+                state: "on"
+          - type: tile
             entity: binary_sensor.aqualink_automate_serial_comms_loss
             name: Serial comms loss
             color: red
@@ -221,6 +229,14 @@ views:
               - condition: state
                 entity: binary_sensor.aqualink_automate_replies_paused
                 state: "on"
+          - type: tile
+            entity: binary_sensor.aqualink_automate_panel_clock_wrong
+            name: Panel clock wrong
+            color: orange
+            visibility:
+              - condition: state
+                entity: binary_sensor.aqualink_automate_panel_clock_wrong
+                state: "on"
           - type: markdown
             content: >-
               No active alerts. Problems with the chlorinator, the salt level, the
@@ -239,6 +255,9 @@ views:
                 entity: binary_sensor.aqualink_automate_service_mode
                 state: "off"
               - condition: state
+                entity: binary_sensor.aqualink_automate_timeout_mode
+                state: "off"
+              - condition: state
                 entity: binary_sensor.aqualink_automate_serial_comms_loss
                 state: "off"
               - condition: state
@@ -249,6 +268,9 @@ views:
                 state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_replies_paused
+                state: "off"
+              - condition: state
+                entity: binary_sensor.aqualink_automate_panel_clock_wrong
                 state: "off"
 
       - type: grid

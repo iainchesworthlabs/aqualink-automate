@@ -48,7 +48,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		// iaq_aux_setpoint.cap, and matching AqualinkD, whose control frame carries a literal 0x31).
 		constexpr char IAQ_CONTROL_FIELD_PREFIX{ '1' };
 
-		constexpr uint32_t IAQ_AQUAPURE_SETTLE_POLLS{ 4 };    // polls to let the master render after a command
+		constexpr uint32_t IAQ_AQUAPURE_SETTLE_POLLS{ 4 };    // the most polls to wait for the result of a command
 		constexpr uint32_t IAQ_AQUAPURE_MAX_UNWIND{ 6 };      // bounded Menu/Back presses while unwinding
 		constexpr uint32_t IAQ_AQUAPURE_POLL_LIMIT{ 200 };    // overall backstop (abandon the goal)
 
@@ -210,10 +210,28 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_MenuAquaPureIndex.reset();
 	}
 
-	void AquaPureWriter::IssueAndSettle(ICommandSink& sink, uint8_t cmd)
+	void AquaPureWriter::IssueAndSettle(const PageModel& page, ICommandSink& sink, uint8_t cmd, Expect expect)
 	{
 		sink.IssueCommand(cmd);
 		m_SettleCount = IAQ_AQUAPURE_SETTLE_POLLS;
+		m_Expect = expect;
+		m_PagesBefore = page.PagesStarted();
+		m_ButtonsBefore = page.ButtonsReceived();
+	}
+
+	bool AquaPureWriter::HasSettled(const PageModel& page, const ICommandSink& sink) const
+	{
+		// The master still has to collect the value. A key press now can make it drop the value.
+		if ((Phase::ReturnHome == m_Phase) && sink.IsBusy())
+		{
+			return false;
+		}
+
+		const bool has_result = (Expect::NewPage == m_Expect)
+			? ((page.PagesStarted() != m_PagesBefore) && page.IsComplete())
+			: (page.ButtonsReceived() != m_ButtonsBefore);
+
+		return has_result || (0 == m_SettleCount);
 	}
 
 	void AquaPureWriter::Cancel(ICommandSink& sink, const JandyDeviceType& device_id)
@@ -271,7 +289,7 @@ namespace AqualinkAutomate::Devices::IAQ
 				? PressCommandFor(m_MenuAquaPureIndex.value())
 				: IAQ_CMD_MENU_TO_AQUAPURE;
 
-			IssueAndSettle(sink, command);
+			IssueAndSettle(page, sink, command, Expect::NewPage);
 			return;
 		}
 
@@ -286,7 +304,7 @@ namespace AqualinkAutomate::Devices::IAQ
 				return;
 			}
 
-			IssueAndSettle(sink, IAQ_CMD_MENU_OR_BACK);
+			IssueAndSettle(page, sink, IAQ_CMD_MENU_OR_BACK, Expect::NewPage);
 			return;
 		}
 	}
@@ -330,7 +348,7 @@ namespace AqualinkAutomate::Devices::IAQ
 			return;
 		}
 
-		IssueAndSettle(sink, PressCommandFor(index.value()));
+		IssueAndSettle(page, sink, PressCommandFor(index.value()), Expect::ButtonUpdate);
 		m_FieldSelected = true;
 		m_Phase = goal.is_boost ? Phase::ReturnHome : Phase::Submit;
 	}
@@ -348,7 +366,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		// step 5% per key press. The value rides the control-data handshake the master opens after
 		// the submit command.
 		sink.ArmControlValue(std::format("{}{}", IAQ_CONTROL_FIELD_PREFIX, goal.percentage));
-		IssueAndSettle(sink, IAQ_CMD_SUBMIT_VALUE);
+		IssueAndSettle(page, sink, IAQ_CMD_SUBMIT_VALUE, Expect::ButtonUpdate);
 		m_Phase = Phase::ReturnHome;
 	}
 
@@ -374,7 +392,7 @@ namespace AqualinkAutomate::Devices::IAQ
 			return;
 		}
 
-		IssueAndSettle(sink, IAQ_CMD_MENU_OR_BACK);
+		IssueAndSettle(page, sink, IAQ_CMD_MENU_OR_BACK, Expect::NewPage);
 	}
 
 	void AquaPureWriter::ProcessStep(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id)
@@ -392,13 +410,15 @@ namespace AqualinkAutomate::Devices::IAQ
 			return;
 		}
 
-		// Let the master finish rendering the page a command just requested.
-		if (m_SettleCount > 0)
+		// Wait for the result of the last command.
+		if (!HasSettled(page, sink))
 		{
-			--m_SettleCount;
+			m_SettleCount -= (m_SettleCount > 0) ? 1 : 0;
 			sink.IssueCommand(IAQ_CMD_DWELL);
 			return;
 		}
+
+		m_SettleCount = 0;
 
 		const Goal goal = m_Pending.value();
 

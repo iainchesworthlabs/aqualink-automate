@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <span>
 #include <vector>
@@ -12,34 +13,41 @@
 namespace AqualinkAutomate::Messages
 {
 
-	enum class ChemlinkDataTag : uint8_t
-	{
-		ORP = 0x02,
-		pH = 0x03,
-		pHFeeder = 0x08,
-		ORPFeeder = 0x18,
-		Unknown = 0xFF
-	};
-
+	// Chemlink_Response (0x21) is the reply of a ChemLink. It goes to the panel and does not say
+	// which ChemLink sent it. The first byte is the command that it answers. The reply to command
+	// 0x02 has the two readings:
+	//
+	//   00 21 02 <ORP / 10> 00 <pH x 10> 00
+	//
+	// The simulator (docs/alwin32/aquatemp-wtrmatic.md) and one frame from a log of an AqualinkD
+	// user agree on this. There is no recording of our own.
 	class ChemlinkMessage_Response : public ChemlinkMessage, public Interfaces::IMessageSignalRecv<ChemlinkMessage_Response>
 	{
 	public:
-		static const uint8_t Index_DataTag = 4;
-		static const uint8_t Index_ValueLow = 5;
-		static const uint8_t Index_ValueHigh = 6;
+		static const uint8_t Index_Command = 4;
+		static const uint8_t Index_ORP = 5;
+		static const uint8_t Index_pH = 7;
+
+		static const uint8_t COMMAND_READINGS = 0x02;
 
 	public:
 		ChemlinkMessage_Response() noexcept;
 		~ChemlinkMessage_Response() override = default;
-		ChemlinkDataTag DataTag() const;
-		uint16_t RawValue() const;
+
+		uint8_t Command() const;
+
+		// Empty when the reply has no readings.
+		const std::optional<uint16_t>& ORPMillivolts() const;
+		const std::optional<float>& pH() const;
+
 		std::string ToString() const override;
 		bool SerializeContents(std::vector<uint8_t>& message_bytes) const override;
 		bool DeserializeContents(std::span<const uint8_t> message_bytes) override;
 
 	private:
-		ChemlinkDataTag m_DataTag{ ChemlinkDataTag::Unknown };
-		uint16_t m_RawValue{ 0 };
+		uint8_t m_Command{ 0 };
+		std::optional<uint16_t> m_ORPMillivolts;
+		std::optional<float> m_pH;
 	};
 
 }

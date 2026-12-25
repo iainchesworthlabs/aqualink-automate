@@ -9,6 +9,7 @@
 - [Commit message format](#commit-message-format)
 - [Allowed types and scopes](#allowed-types-and-scopes)
 - [No attribution trailers](#no-attribution-trailers)
+- [Commit identity](#commit-identity)
 - [Release tagging](#release-tagging)
 - [Building and testing before you push](#building-and-testing-before-you-push)
 - [Keeping documentation in sync](#keeping-documentation-in-sync)
@@ -83,7 +84,7 @@ Each pull request must include tests for the change, and all tests must pass. CI
 
 If a user can see the change, add one file to `changelog.d/` with the name `<slug>.<type>.md`. For the rules, see [`changelog.d/README.md`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/changelog.d/README.md). Do not edit `CHANGELOG.md`, because the release procedure makes it from the fragments.
 
-If a pull request changes code and has no fragment, the **Policy** check fails. If a user cannot see the change, add the `no-changelog` label to the pull request and run the check again.
+If a pull request changes code and has no fragment, the **Policy** check fails. If a user cannot see the change, add the `no-changelog` label to the pull request. The label has an effect from the next push, not when you run the check again.
 
 ## Merging
 
@@ -177,6 +178,18 @@ There is no fixed list of **scopes**, but use the names that are already in the 
 ## No attribution trailers
 
 Do not add attribution or co-author trailers to commit messages, pull request descriptions, or generated text. The **Policy** check examines each commit and the body of the pull request. It permits only the trailers `Signed-off-by`, `Changelog`, and `Checks`. `.claude/settings.json` disables the trailers of Claude Code. The [`strip-footers.yml`](ci-cd.md#attribution-footers-strip-footersyml) workflow removes footers from pull requests, issues, comments, and reviews.
+
+## Commit identity
+
+The owner is the author and the committer of each commit in this repository. A tool must not be one of these. Cloud development containers can have the name of a tool in their global git configuration. Before the first commit, set the identity in the clone:
+
+```bash
+git config user.name iainchesworth
+git config user.email iainchesworth@users.noreply.github.com
+git config commit.gpgsign false   # only in a cloud container: its key is not the key of the owner
+```
+
+The **Commit Identity** check examines each commit of a pull request. To run it locally, use `python3 tools/ci/check_commit_identity.py --range origin/develop..HEAD`. If you contribute from a fork, commit with your own name. The check does not run for forks.
 
 ## Release tagging
 

@@ -33,7 +33,7 @@
  * (defaults to this repo's assets/web). Playwright browsers must be
  * installed (`npx playwright install chromium`).
  *
- * Shots: hero, mobile (phone + tablet dashboard), trends, energy, schedules,
+ * Shots: hero, mobile (phone + tablet dashboard, simple screen), trends, energy, schedules,
  * settings, about (language card, licence/copyright rows, licences card), rtl,
  * auth (wizard + admin + account menu + login), setup (connection test).
  */
@@ -234,6 +234,18 @@ async function captureMobile(browser) {
       await tidy(page);
       await page.waitForTimeout(400);
       await page.screenshot(png('aqualink-automate-tablet-dashboard.png'));
+      await ctx.close();
+    });
+
+    // The simple screen at the size of a wall display.
+    await shot('webui-simple.png', async () => {
+      const { ctx, page } = await newPage(browser, base, { width: 1280, height: 720 });
+      await page.goto('/#simple');
+      await page.getByRole('button', { name: 'Use this screen' }).click({ timeout: 20_000 });
+      await page.locator('.simple-tile').first().waitFor({ timeout: 20_000 });
+      await page.waitForTimeout(750);
+      await tidy(page);
+      await page.screenshot(png('webui-simple.png'));
       await ctx.close();
     });
   });

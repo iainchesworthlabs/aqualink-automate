@@ -174,6 +174,22 @@ configuration:
       Off by default. Only for a network serial adapter. When on, the app sends its
       routine queries also when an iAqualink reports the same values. If the network is
       slow, a late query can operate the wrong equipment.
+  jandy_fast_commands:
+    name: Faster commands (test feature)
+    description: >-
+      Off by default. With pages, the app emulates one more AqualinkTouch panel at a
+      free address, so that chlorinator changes and other commands are faster. With
+      pages_and_setpoints, it also sends temperature set points in one message. With
+      pages_and_notices, it asks the panel to report each change of the equipment, and
+      sends no one-message commands. With all, it does all of these, and also sends on/off
+      commands in one message when the Serial Adapter cannot. Do not use this on a slow network link, because a late reply can operate the wrong
+      equipment.
+  jandy_correct_panel_clock:
+    name: Correct the panel clock (test feature)
+    description: >-
+      Off by default. When on, the app sets the date and time of the panel to the time of
+      Home Assistant if they differ by three minutes or more. It uses the Set Time menu,
+      and only when no program of the panel starts or stops near that time.
   jandy_device_type:
     name: Jandy device type (advanced)
     description: >-

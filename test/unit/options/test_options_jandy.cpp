@@ -119,6 +119,46 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_AllowNetworkQueries)
 	BOOST_CHECK(with.value().Get<Jandy::Options::JandySettings>().value().get().allow_network_queries);
 }
 
+// Both add emulated devices to the bus, so the person must ask for them.
+BOOST_AUTO_TEST_CASE(Test_Jandy_FastTouchPanel)
+{
+	const auto settings = [](const std::vector<const char*>& args)
+	{
+		const auto result = RunFullPipeline(args);
+		BOOST_REQUIRE(result.has_value());
+		return Jandy::Options::JandySettings{ result.value().Get<Jandy::Options::JandySettings>().value().get() };
+	};
+
+	BOOST_CHECK(!settings({ "program" }).fast_touch_panel);
+	BOOST_CHECK(!settings({ "program" }).one_message_setpoints);
+	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel" }).fast_touch_panel);
+	BOOST_CHECK(!settings({ "program", "--jandy-fast-touch-panel" }).one_message_setpoints);
+	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel", "--jandy-one-message-setpoints" }).one_message_setpoints);
+
+	BOOST_CHECK(!settings({ "program", "--jandy-fast-touch-panel" }).one_message_switching);
+	BOOST_CHECK(!settings({ "program", "--jandy-fast-touch-panel" }).change_notices);
+	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel", "--jandy-one-message-switching" }).one_message_switching);
+	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel", "--jandy-change-notices" }).change_notices);
+
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-one-message-setpoints" }).has_value());
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-one-message-switching" }).has_value());
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-change-notices" }).has_value());
+}
+
+// It changes the panel, so the person must ask for it.
+BOOST_AUTO_TEST_CASE(Test_Jandy_CorrectPanelClock)
+{
+	const auto is_on = [](const std::vector<const char*>& args)
+	{
+		const auto result = RunFullPipeline(args);
+		BOOST_REQUIRE(result.has_value());
+		return result.value().Get<Jandy::Options::JandySettings>().value().get().correct_panel_clock;
+	};
+
+	BOOST_CHECK(!is_on({ "program" }));
+	BOOST_CHECK(is_on({ "program", "--jandy-correct-panel-clock" }));
+}
+
 //=============================================================================
 // PRESENCE GATING opt-out (--jandy-disable-presence-gating)
 //=============================================================================

@@ -366,15 +366,45 @@ BOOST_AUTO_TEST_CASE(ServiceMode_TracksEquipmentMode)
 
 	auto data_hub = Find<Kernel::DataHub>();
 
-	data_hub->Mode = Kernel::EquipmentMode::Service;
+	data_hub->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateServiceMode();
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
 
-	data_hub->Mode = Kernel::EquipmentMode::Normal;
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
 	monitor.EvaluateServiceMode();
 	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::ServiceMode));
 
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 2u);
+}
+
+// Timeout mode has its own alert, and the change of the mode is sufficient to raise it.
+BOOST_AUTO_TEST_CASE(TimeoutMode_FollowsTheModeWithoutAnotherEvent)
+{
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+
+	AlertMonitor monitor(io, *this, settings);
+	SinkRecorder rec;
+	monitor.AddSink(rec.AsSink());
+	monitor.Start();
+
+	auto data_hub = Find<Kernel::DataHub>();
+
+	data_hub->Mode(Kernel::EquipmentMode::Service);
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::TimeoutMode));
+
+	data_hub->Mode(Kernel::EquipmentMode::TimeOut);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::ServiceMode));
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::TimeoutMode));
+
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::TimeoutMode));
+
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 2u);
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::TimeoutMode), 2u);
+
+	monitor.Stop();
 }
 
 // The panel counts as connected from the first decoded message until serial_comms_loss
@@ -650,7 +680,7 @@ BOOST_AUTO_TEST_CASE(EvaluateAll_DispatchesToEveryEvaluator)
 	SinkRecorder rec;
 	monitor.AddSink(rec.AsSink());
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 
 	BOOST_CHECK_NO_THROW(monitor.EvaluateAll());
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
@@ -700,6 +730,91 @@ BOOST_AUTO_TEST_CASE(RepliesPaused_TracksThePause)
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::RepliesPaused), 2u);
 }
 
+// panel_clock_wrong: a difference that continues raises the alert, and one that is small enough
+// clears it.
+BOOST_AUTO_TEST_CASE(PanelClock_RaisesForAContinuousDifference_ClearsWithHysteresis)
+{
+	using std::chrono::minutes;
+
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+
+	AlertMonitor monitor(io, *this, settings);
+	SinkRecorder rec;
+	monitor.AddSink(rec.AsSink());
+
+	const auto start = std::chrono::system_clock::now();
+	std::int64_t elapsed_seconds = 0;
+	monitor.SetClock([&] { return static_cast<std::int64_t>(std::chrono::system_clock::to_time_t(start)) + elapsed_seconds; });
+
+	auto data_hub = Find<Kernel::DataHub>();
+	const auto read_clock = [&](minutes difference)
+		{
+			const auto read_at = start + std::chrono::seconds(elapsed_seconds);
+			data_hub->NotePanelClock({}, read_at);
+			data_hub->NotePanelClock(data_hub->PanelClock->LocalTime + difference, read_at);
+			monitor.EvaluatePanelClock();
+		};
+
+	// Nothing is known yet.
+	monitor.EvaluatePanelClock();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+
+	// The panel did not change to daylight saving time: one hour behind.
+	read_clock(minutes(-60));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+
+	elapsed_seconds += AlertMonitor::PANEL_CLOCK_GRACE_SECONDS;
+	read_clock(minutes(-60));
+	BOOST_REQUIRE(monitor.IsRaised(ConditionKeys::PanelClockWrong));
+	BOOST_CHECK_EQUAL(-60, rec.transitions.back().params.at("difference_minutes").get<int>());
+	BOOST_CHECK(rec.transitions.back().params.contains("panel_time"));
+	BOOST_CHECK(rec.transitions.back().params.contains("local_time"));
+
+	read_clock(minutes(-4));
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::PanelClockWrong));
+
+	read_clock(minutes(3));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::PanelClockWrong), 2u);
+}
+
+BOOST_AUTO_TEST_CASE(PanelClock_ShortOrOldDifference_DoesNotRaise)
+{
+	using std::chrono::minutes;
+
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+
+	AlertMonitor monitor(io, *this, settings);
+
+	const auto start = std::chrono::system_clock::now();
+	std::int64_t elapsed_seconds = 0;
+	monitor.SetClock([&] { return static_cast<std::int64_t>(std::chrono::system_clock::to_time_t(start)) + elapsed_seconds; });
+
+	auto data_hub = Find<Kernel::DataHub>();
+	const auto read_clock = [&](minutes difference)
+		{
+			const auto read_at = start + std::chrono::seconds(elapsed_seconds);
+			data_hub->NotePanelClock({}, read_at);
+			data_hub->NotePanelClock(data_hub->PanelClock->LocalTime + difference, read_at);
+			monitor.EvaluatePanelClock();
+		};
+
+	// The difference goes away before the grace period ends, and then starts again.
+	read_clock(minutes(60));
+	elapsed_seconds += AlertMonitor::PANEL_CLOCK_GRACE_SECONDS / 2;
+	read_clock(minutes(0));
+	elapsed_seconds += AlertMonitor::PANEL_CLOCK_GRACE_SECONDS;
+	read_clock(minutes(60));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+
+	// The panel sends no more times.
+	elapsed_seconds += AlertMonitor::PANEL_CLOCK_MAX_AGE_SECONDS + 1;
+	monitor.EvaluatePanelClock();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+}
+
 // BuildStateJson reports every catalogue condition as a "true"/"false" string
 // matching the latched state (read by the HA binary_sensors).
 BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
@@ -709,11 +824,12 @@ BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
 
 	AlertMonitor monitor(io, *this, settings);
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateServiceMode();
 
 	auto state = monitor.BuildStateJson();
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::ServiceMode }], "true");
+	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::TimeoutMode }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::SaltLow }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::ChlorinatorFault }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::ChlorinatorWarning }], "false");
@@ -721,6 +837,7 @@ BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::TemperatureStale }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::DeviceLostComms }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::RepliesPaused }], "false");
+	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::PanelClockWrong }], "false");
 }
 
 // AddSink ignores a null sink: the guard drops it, so a subsequent transition is
@@ -740,7 +857,7 @@ BOOST_AUTO_TEST_CASE(AddSink_NullSink_IsIgnored)
 	SinkRecorder rec;
 	monitor.AddSink(rec.AsSink());
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateServiceMode();
 
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
@@ -782,14 +899,14 @@ BOOST_AUTO_TEST_CASE(Start_SubscribesHubSignals_EvaluateOnFire)
 	// Put the controller into Service mode, then fire the DataHub config signal; the
 	// subscription lambda installed by Start() calls EvaluateAll(), raising service_mode.
 	// The AlertMonitor lambda ignores the event payload, so a null shared_ptr is fine.
-	data_hub->Mode = Kernel::EquipmentMode::Service;
+	data_hub->Mode(Kernel::EquipmentMode::Service);
 	data_hub->ConfigUpdateSignal(nullptr);
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
 	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 1u);
 
 	// Leaving Service mode and firing the EquipmentHub signal re-evaluates and clears it,
 	// proving the second subscription lambda is likewise wired.
-	data_hub->Mode = Kernel::EquipmentMode::Normal;
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
 	equipment_hub->EquipmentStatusChangeSignal(nullptr);
 	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::ServiceMode));
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 2u);
@@ -813,7 +930,7 @@ BOOST_AUTO_TEST_CASE(Reminder_RepeatsWhileRaised)
 	monitor.SetClock([&now] { return now; });
 	Find<Kernel::PreferencesHub>()->AlertWebhookRepeatHours = 24;
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateAll();
 	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 1u);
 
@@ -833,7 +950,7 @@ BOOST_AUTO_TEST_CASE(Reminder_RepeatsWhileRaised)
 	monitor.EvaluateAll();
 	BOOST_CHECK_EQUAL(reminders.transitions.size(), 2u);
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Normal;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Normal);
 	monitor.EvaluateAll();
 	now += 48 * 3600;
 	monitor.EvaluateAll();
@@ -852,7 +969,7 @@ BOOST_AUTO_TEST_CASE(Reminder_ZeroHoursDisables)
 	std::int64_t now = 1'000'000;
 	monitor.SetClock([&now] { return now; });
 	Find<Kernel::PreferencesHub>()->AlertWebhookRepeatHours = 0;
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateAll();
 	now += 1000 * 3600;
 	monitor.EvaluateAll();

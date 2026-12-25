@@ -12,21 +12,14 @@
 namespace AqualinkAutomate::Messages
 {
 
-	// ePump 0x44/0x45 model -- UNRESOLVED, capture-gated (see docs/alwin32/epump.md).
-	// The official Jandy RS simulator decodes 0x44 ('D') and 0x45 ('E') as master->pump
-	// COMMANDS -- 'D' = set speed (RPM x4, little-endian, in the command payload) and
-	// 'E' = query a value (a selector byte chooses RPM vs Watts) -- alongside 'A'(0x41)
-	// poll, 'B'(0x42) stop, 'C'(0x43) start. This class instead models 0x44 as a pump
-	// RPM *report*. The sim does not cleanly define the pump's reply command byte (it
-	// echoes the inbound frame) and its value sits ~1 byte later than read here, so the
-	// sim neither confirms nor cleanly replaces this decode; and the project's captures
-	// contain no ePump traffic. The two models are therefore left as-is pending a live
-	// ePump capture rather than flipped on incomplete sim evidence.
+	// EPUMP_RPM (0x44) goes from the panel to a pump and sets its speed. The pump repeats the value
+	// in its reply (EPumpMessage_Status), so this message alone does not show that a pump exists.
+	// The simulator (docs/alwin32/epump.md) and the logs of AqualinkD users agree on the layout.
 	class EPumpMessage_RPM : public EPumpMessage, public Interfaces::IMessageSignalRecv<EPumpMessage_RPM>
 	{
 	public:
-		static const uint8_t Index_RPM_Low = 6;
-		static const uint8_t Index_RPM_High = 7;
+		static const uint8_t Index_RPM_Low = 5;
+		static const uint8_t Index_RPM_High = 6;
 
 	public:
 		EPumpMessage_RPM() noexcept;

@@ -200,3 +200,64 @@ test('chlorinator targets restored from the cache are labelled "last known" unti
   });
   await expect(note).toBeHidden();
 });
+
+for (const viewport of [{ width: 1080, height: 1920 }, { width: 1920, height: 1080 }]) {
+  test(`the chlorinator controls stay inside their card at ${viewport.width}x${viewport.height}`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto('/');
+    const card = page.locator('.swg-card');
+    await expect(card.locator('.swg-slider').first()).toBeVisible({ timeout: 15_000 });
+
+    const outside = await card.evaluate((element) => {
+      const edges = element.getBoundingClientRect();
+      return [...element.querySelectorAll('.swg-target > *')]
+        .filter((child) => (child as HTMLElement).offsetParent !== null)
+        .map((child) => ({ name: child.className, box: child.getBoundingClientRect() }))
+        .filter(({ box }) => box.left < edges.left || box.right > edges.right)
+        .map(({ name }) => name);
+    });
+    expect(outside).toEqual([]);
+  });
+}
+
+test('a view is created when it first opens, and then stays', async ({ page }) => {
+  // The setup of all the views at the start took several seconds on a wall panel.
+  await page.goto('/');
+  await expect(page.locator('.dash-view')).toBeVisible();
+  await expect(page.locator('.trends-view')).toHaveCount(0);
+
+  await page.goto('/#trends');
+  await expect(page.locator('.trends-view')).toBeVisible();
+  await page.goto('/#dashboard');
+  await expect(page.locator('.trends-view')).toBeHidden();
+  await expect(page.locator('.trends-view')).toHaveCount(1);
+});
+
+test('the style sheets use only colours that older browser engines support', async ({ request }) => {
+  // Android wall panels can have a browser engine without oklch() and color-mix() (Chromium before 111).
+  for (const sheet of ['app.css', 'components.css']) {
+    const rules = (await (await request.get(`/styles/${sheet}`)).text()).replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(rules).not.toMatch(/oklch\(|color-mix\(/);
+  }
+});
+
+test('the setpoint buttons change the target by one degree in both directions', async ({ page }) => {
+  await page.goto('/');
+  await expect
+    .poll(() => page.evaluate(() => (window as any).Alpine?.store('system')?.commandsEnabled))
+    .toBe(true);
+  const sent: unknown[] = [];
+  await page.route('**/api/equipment/setpoints', (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 503, json: { error: 'test' } });
+  });
+  // The replay fixture reports no setpoint, so give the store one.
+  await page.evaluate(() => {
+    (window as any).Alpine.store('pool').poolSetpoint = { celsius: 27, fahrenheit: 80.6 };
+  });
+  const buttons = page.locator('.setpoint-row:visible').first().locator('.setpoint-btn');
+  await buttons.first().click();
+  await expect.poll(() => sent).toEqual([{ pool: 26 }]);
+  await buttons.last().click();
+  await expect.poll(() => sent).toEqual([{ pool: 26 }, { pool: 28 }]);
+});

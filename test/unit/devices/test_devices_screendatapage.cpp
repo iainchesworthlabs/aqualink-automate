@@ -85,6 +85,20 @@ BOOST_AUTO_TEST_CASE(HighlightTest)
     BOOST_CHECK(ScreenDataPage::HighlightStates::Normal == row.HighlightState);
 }
 
+BOOST_AUTO_TEST_CASE(HighlightChars_Off_RemovesOnlyAPartialHighlight)
+{
+    ScreenDataPage page(5);
+
+    page.HighlightChars(2, 1, 3);
+    page.HighlightChars(2, 1, 3, false);
+    BOOST_CHECK(ScreenDataPage::HighlightStates::Normal == page[2].HighlightState);
+    BOOST_CHECK(!page[2].HighlightRange.has_value());
+
+    page.Highlight(1);
+    page.HighlightChars(1, 1, 3, false);
+    BOOST_CHECK(ScreenDataPage::HighlightStates::Highlighted == page[1].HighlightState);
+}
+
 BOOST_AUTO_TEST_CASE(HighlightCharsTest)
 {
     ScreenDataPage page(5);

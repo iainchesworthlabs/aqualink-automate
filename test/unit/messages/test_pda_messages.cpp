@@ -170,6 +170,25 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_Valid)
 	BOOST_CHECK_EQUAL(msg.LineId(), 3);
 	BOOST_CHECK_EQUAL(msg.StartIndex(), 5);
 	BOOST_CHECK_EQUAL(msg.StopIndex(), 15);
+	BOOST_CHECK(msg.IsOn());
+}
+
+// Recorded when a OneTouch opened its Set Time page: the panel removes the highlight of the line, and
+// then highlights the month.
+BOOST_AUTO_TEST_CASE(TestDeserialize_HighlightOnAndOff)
+{
+	PDAMessage_HighlightChars msg;
+
+	const std::vector<uint8_t> off{ 0x10, 0x02, 0x41, 0x10, 0x03, 0x02, 0x09, 0x00, 0x71, 0x10, 0x03 };
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(off)));
+	BOOST_CHECK(!msg.IsOn());
+
+	const std::vector<uint8_t> on{ 0x10, 0x02, 0x41, 0x10, 0x03, 0x02, 0x03, 0x01, 0x6c, 0x10, 0x03 };
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(on)));
+	BOOST_CHECK(msg.IsOn());
+	BOOST_CHECK_EQUAL(msg.LineId(), 3);
+	BOOST_CHECK_EQUAL(msg.StartIndex(), 2);
+	BOOST_CHECK_EQUAL(msg.StopIndex(), 3);
 }
 
 BOOST_AUTO_TEST_CASE(TestDeserialize_ZeroValues)

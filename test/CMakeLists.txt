@@ -147,6 +147,7 @@ target_sources(
 	unit/scheduling/test_schedule_scenes.cpp
 	unit/scheduling/test_schedule_triggers.cpp
 	unit/scheduling/test_sun_times.cpp
+	unit/startup/test_jandy_panel_features.cpp
 	unit/startup/test_jandy_revision_capabilities.cpp
 	unit/startup/test_jandy_startup_planner.cpp
 	unit/startup/test_jandy_startup_coordinator.cpp
@@ -189,6 +190,9 @@ target_sources(
 	unit/mqtt/test_mqtt_hub_branches.cpp
 	unit/mqtt/test_mqtt_integration_branches.cpp
 	unit/mqtt/test_mqtt_client_branches2.cpp
+	unit/simulator/test_simulated_panel.cpp
+	unit/simulator/test_simulated_past.cpp
+	unit/simulator/test_simulated_pool.cpp
 	unit/protocol/test_protocol_handler.cpp
 	unit/protocol/test_mock_replay_validation.cpp
 	unit/protocol/test_replay_pacing.cpp
@@ -241,11 +245,14 @@ target_sources(
 	unit/devices/test_devices_capabilities_restartable.cpp
 	unit/devices/test_devices_chemlink.cpp
 	unit/devices/test_devices_command_dispatcher.cpp
+	unit/devices/test_devices_command_routes.cpp
+	unit/devices/test_devices_panel_clock_correction.cpp
 	unit/devices/test_devices_emulated_factory.cpp
 	unit/devices/test_devices_epump.cpp
 	unit/devices/test_devices_heater.cpp
 	unit/devices/test_devices_iaq.cpp
 	unit/devices/test_devices_iaq_aquapure_writer.cpp
+	unit/devices/test_devices_iaq_direct.cpp
 	unit/devices/test_devices_iaq_spaswitch_config.cpp
 	unit/devices/test_devices_onetouch_spaswitch_config.cpp
 	unit/devices/test_jandy_iaq_page_model.cpp
@@ -311,6 +318,7 @@ target_sources(
 	unit/kernel/test_kernel_status_conversions.cpp
 	unit/kernel/test_kernel_system_boards.cpp
 	unit/utility/test_utility_string_manipulation.cpp
+	unit/utility/test_utility_panel_details.cpp
 	unit/utility/test_utility_pool_configuration_decoder.cpp
 	unit/utility/test_jandy_equipment_validator.cpp
 	unit/utility/test_utility_atomic_file.cpp

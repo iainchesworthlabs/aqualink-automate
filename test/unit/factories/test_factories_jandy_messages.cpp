@@ -36,7 +36,7 @@ BOOST_AUTO_TEST_CASE(JandyMessageFactory_FactoryRegistrationCount)
 {
     // Verify the factory has registered the expected number of message types
     BOOST_CHECK_GT(JandyMessageFactoryT::RegisteredCount(), 0);
-    BOOST_CHECK_EQUAL(JandyMessageFactoryT::RegisteredCount(), 44); // Based on registration file (+AQUARITE_SetPercent 0x15, +IAQ_PageSubMessage 0x27)
+    BOOST_CHECK_EQUAL(JandyMessageFactoryT::RegisteredCount(), 45); // Based on registration file (+AQUARITE_SetPercent 0x15, +IAQ_PageSubMessage 0x27)
 }
 
 BOOST_AUTO_TEST_CASE(JandyMessageFactory_CreateHotPathMessage_Ack)

@@ -201,7 +201,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		m_Device.ScreenMode(Capabilities::ScreenModes::Updating);
-		m_Device.ProcessScreenEvent(Utility::ScreenDataPageUpdaterImpl::evHighlightChars(msg.LineId(), msg.StartIndex(), msg.StopIndex()));
+		m_Device.ProcessScreenEvent(Utility::ScreenDataPageUpdaterImpl::evHighlightChars(msg.LineId(), msg.StartIndex(), msg.StopIndex(), msg.IsOn()));
 
 		m_Device.ProcessControllerUpdates();
 

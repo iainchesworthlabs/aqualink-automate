@@ -90,13 +90,13 @@ namespace AqualinkAutomate::Messages
 		std::vector<uint8_t> device_indices(payload.begin() + static_cast<ptrdiff_t>(pos), payload.begin() + static_cast<ptrdiff_t>(pos + num_devices));
 		pos += num_devices;
 
-		// Parse each device: status(1), type(1), pad(2), name_len(1), name(name_len)
+		// Parse each device: status(1), type(1), kind(1), level(1), name_len(1), name(name_len)
 		m_Devices.clear();
 		m_Devices.reserve(num_devices);
 
 		for (uint8_t i = 0; i < num_devices; ++i)
 		{
-			// Need at least 5 bytes: status(1) + type(1) + pad(2) + name_len(1)
+			// Need at least 5 bytes: status(1) + type(1) + kind(1) + level(1) + name_len(1)
 			if (pos + 5 > payload_size)
 			{
 				LogDebug(Channel::Messages, [i]() { return std::format("IAQMessage_AuxStatus payload too short for device {} header.", i); });
@@ -111,8 +111,11 @@ namespace AqualinkAutomate::Messages
 			info.type = payload[pos];
 			pos++;
 
-			// Skip 2 padding bytes
-			pos += 2;
+			info.kind = static_cast<AuxSwitchKinds>(payload[pos]);
+			pos++;
+
+			// Skip the level or the colour
+			pos++;
 
 			const uint8_t name_len = payload[pos];
 			pos++;

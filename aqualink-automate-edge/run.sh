@@ -98,6 +98,17 @@ if bashio::config.true 'jandy_allow_network_queries'; then
     args+=("--jandy-allow-network-queries")
 fi
 
+if bashio::config.true 'jandy_correct_panel_clock'; then
+    args+=("--jandy-correct-panel-clock")
+fi
+
+case "$(bashio::config 'jandy_fast_commands')" in
+    pages) args+=("--jandy-fast-touch-panel") ;;
+    pages_and_notices) args+=("--jandy-fast-touch-panel" "--jandy-change-notices") ;;
+    pages_and_setpoints) args+=("--jandy-fast-touch-panel" "--jandy-one-message-setpoints") ;;
+    all) args+=("--jandy-fast-touch-panel" "--jandy-one-message-setpoints" "--jandy-one-message-switching" "--jandy-change-notices") ;;
+esac
+
 # ── MQTT ───────────────────────────────────────────────────────────────────────
 mqtt_mode="$(bashio::config 'mqtt_mode')"
 if [ "${mqtt_mode}" = "auto" ]; then

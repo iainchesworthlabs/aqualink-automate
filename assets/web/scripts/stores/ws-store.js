@@ -7,6 +7,17 @@
 const WS_RECONNECT_INITIAL_DELAY_MS = 1000;
 const WS_RECONNECT_MAX_DELAY_MS = 30000;
 
+// A socket stays open for many minutes when the server loses power or the network
+// breaks, because nothing closes it. After a quiet period, ask the server for its
+// health, and treat no answer as a lost connection.
+const WS_CHECK_INTERVAL_MS = 5000;
+const WS_QUIET_LIMIT_MS = 10000;
+const WS_CHECK_TIMEOUT_MS = 5000;
+const WS_CONNECT_TIMEOUT_MS = 10000;
+
+// Short interruptions do not show the "no connection" banner.
+const WS_LOST_DELAY_MS = 3000;
+
 // Per-message payload logging is opt-in (it logs every decoded WS frame). Enable
 // at runtime with `localStorage.setItem('wsDebug', 'true')` then reload.
 function _wsDebugEnabled() {
@@ -18,6 +29,18 @@ document.addEventListener('alpine:init', () => {
     Alpine.store('ws', {
         connected: false,
         statsConnected: false,
+
+        // True when the equipment connection has been down for longer than a short
+        // interruption. Drives the banner. The controls lock immediately.
+        lost: false,
+        _lostTimer: null,
+        _lastSeen: 0,          // performance.now() of the last sign of life
+        _connectStarted: 0,
+        _checking: false,
+
+        init() {
+            setInterval(() => this._checkEquipment(), WS_CHECK_INTERVAL_MS);
+        },
 
         // Per-connection runtime state. Each connection owns its socket, its
         // current backoff delay, and a single pending reconnect-timer handle so
@@ -40,14 +63,67 @@ document.addEventListener('alpine:init', () => {
                 name: 'equipment',
                 path: '/ws/equipment',
                 onMessage: (msg) => {
+                    this._lastSeen = performance.now();
                     if (_WS_DEBUG) console.debug('[WS /equipment]', msg.type, msg.payload);
                     Alpine.store('pool').handleEvent(msg);
                     Alpine.store('system').handleEvent(msg);
                     Alpine.store('alerts').handleEvent(msg);
                 },
-                onOpen: () => { this.connected = true; },
-                onDown: () => { this.connected = false; }
+                onOpen: () => this._equipmentUp(),
+                onDown: () => this._equipmentDown()
             });
+        },
+
+        _equipmentUp() {
+            const again = this._lostTimer !== null || this.lost;
+            clearTimeout(this._lostTimer);
+            this._lostTimer = null;
+            this._lastSeen = performance.now();
+            this.connected = true;
+            this.lost = false;
+            // Changes that occurred without a connection sent no events to this page.
+            if (again) Alpine.store('pool').fetchInitial();
+        },
+
+        _equipmentDown() {
+            if (this.connected) {
+                Alpine.store('toast').show(window.AquaI18n.t('toast.conn_lost_retrying'), 'warn');
+            }
+            this.connected = false;
+            if (!this.lost && this._lostTimer === null) {
+                this._lostTimer = setTimeout(() => { this._lostTimer = null; this.lost = true; }, WS_LOST_DELAY_MS);
+            }
+        },
+
+        async _checkEquipment() {
+            const socket = this._conns.equipment.socket;
+            if (!socket || this._checking) return;
+            const now = performance.now();
+            if (socket.readyState === WebSocket.CONNECTING) {
+                if (now - this._connectStarted > WS_CONNECT_TIMEOUT_MS) this._dropEquipment();
+                return;
+            }
+            if (socket.readyState !== WebSocket.OPEN || now - this._lastSeen < WS_QUIET_LIMIT_MS) return;
+
+            this._checking = true;
+            const abort = new AbortController();
+            const timer = setTimeout(() => abort.abort(), WS_CHECK_TIMEOUT_MS);
+            try {
+                // Any answer, also an error status, shows that the server is there.
+                await fetch('/api/health', { signal: abort.signal, cache: 'no-store' });
+                this._lastSeen = performance.now();
+            } catch (_) {
+                if (this._conns.equipment.socket === socket) this._dropEquipment();
+            } finally {
+                clearTimeout(timer);
+                this._checking = false;
+            }
+        },
+
+        _dropEquipment() {
+            this._closeSocket(this._conns.equipment);
+            this._equipmentDown();
+            this._scheduleReconnect('equipment');
         },
 
         connectStats() {
@@ -97,6 +173,7 @@ document.addEventListener('alpine:init', () => {
                     : undefined;
                 const ws = subprotocols ? new WebSocket(this.wsUrl(path), subprotocols) : new WebSocket(this.wsUrl(path));
                 conn.socket = ws;
+                if (name === 'equipment') this._connectStarted = performance.now();
 
                 ws.onopen = () => {
                     conn.delay = WS_RECONNECT_INITIAL_DELAY_MS;
@@ -114,9 +191,6 @@ document.addEventListener('alpine:init', () => {
 
                 ws.onclose = (event) => {
                     onDown();
-                    if (name === 'equipment') {
-                        Alpine.store('toast').show(window.AquaI18n.t('toast.conn_lost_retrying'), 'warn');
-                    }
                     // #20: the server closes sockets when a session is revoked or
                     // its access token expires. A browser can't read the upgrade's
                     // 401/403 status, so treat a close while we hold a token (under

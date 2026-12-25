@@ -1,6 +1,8 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -81,6 +83,50 @@ namespace AqualinkAutomate::Devices::OneTouch
 		Phase m_Phase{ Phase::Navigating };
 		bool m_Started{ false };
 		uint32_t m_StepCount{ 0 };
+	};
+
+	// Set the date and time of the panel on the Set Time page. The page opens as an editor with five
+	// fields: month, day, year, hour (with AM or PM) and minute. The panel highlights the characters
+	// of the field that the arrow keys change, and Select goes to the next one. The goal presses a key
+	// only when the highlight is on the field that it expects. In all other cases it leaves with Back.
+	class SetClockGoal : public IKeypadGoal
+	{
+	public:
+		using LocalMinute = std::chrono::local_time<std::chrono::minutes>;
+
+		// `time_now` gives the time to set. The goal asks again at each step, because time continues.
+		explicit SetClockGoal(std::function<std::optional<LocalMinute>()> time_now);
+
+		GoalStatus Step(KeypadContext& ctx) override;
+		std::string_view Description() const override { return "set the panel clock"; }
+
+	private:
+		enum class Phase
+		{
+			Navigating,   // Navigator driving to the Set Time page
+			Editing,      // stepping the fields
+			Leaving       // the last Select is sent; wait until the panel closes the page
+		};
+
+		static constexpr uint32_t STEP_LIMIT{ 500 };
+		static constexpr uint32_t WAIT_LIMIT{ 10 };         // polls without the expected field
+		static constexpr uint32_t REPEAT_KEY_AFTER{ 3 };    // polls without a change before the same key again
+		static constexpr uint32_t FIELD_KEY_LIMIT{ 60 };
+		static constexpr int FIELD_COUNT{ 5 };
+
+		GoalStatus Navigate(KeypadContext& ctx);
+		GoalStatus Edit(KeypadContext& ctx);
+		GoalStatus WaitOrAbandon(KeypadContext& ctx);
+		GoalStatus Abandon(KeypadContext& ctx, std::string_view reason) const;
+
+		std::function<std::optional<LocalMinute>()> m_TimeNow;
+		Phase m_Phase{ Phase::Navigating };
+		bool m_Started{ false };
+		int m_Field{ 0 };                      // the field to set now, 0 = month
+		std::optional<int> m_ValueAtLastKey;   // what the field showed when an arrow key was sent
+		uint32_t m_StepCount{ 0 };
+		uint32_t m_WaitCount{ 0 };
+		uint32_t m_FieldKeys{ 0 };
 	};
 
 	// Chlorinator BOOST start/stop (ChlorinatorController) via the Boost Pool page: Select on the

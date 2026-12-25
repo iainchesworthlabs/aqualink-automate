@@ -272,7 +272,7 @@ BOOST_AUTO_TEST_CASE(Scene_StopsWhenThePanelLeavesNormalMode)
 	service->Tick();
 	const auto sent = mock->sent.size();
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	Retry();
 	BOOST_CHECK_EQUAL(mock->sent.size(), sent);
 	BOOST_CHECK(RunStatus::Suppressed == service->LastResult(scene.uuid)->status);

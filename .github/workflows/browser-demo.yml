@@ -1,0 +1,78 @@
+# Builds and tests the browser demo (docs/browser-demo.md). docs.yml publishes it with each release.
+#
+# The build is long, so a pull request runs it only when it changes what is special to the demo. A push to develop runs it
+# for every change to the code or the web interface, to find a fault before the release does.
+name: Browser demo
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "tools/demo/**"
+      - "src/core/platform/emscripten/**"
+      - "src/jandy/simulator/**"
+      - "cmake/toolchains/emscripten.toolchain.cmake"
+      - "cmake/vcpkg/triplets/wasm32-emscripten.cmake"
+      - "assets/web/index.html"
+      - "assets/web/scripts/base-path.js"
+      - ".github/actions/build-demo/**"
+      - ".github/workflows/browser-demo.yml"
+  push:
+    branches: [develop]
+    paths:
+      - "src/**"
+      - "assets/web/**"
+      - "cmake/**"
+      - "tools/demo/**"
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "vcpkg.json"
+      - "deps/vcpkg"
+      - ".github/actions/build-demo/**"
+      - ".github/workflows/browser-demo.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: browser-demo-${{ github.event.pull_request.number || github.ref_name }}
+  cancel-in-progress: true
+
+permissions: {}
+
+jobs:
+  demo:
+    name: Build and test the browser demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: ./.github/actions/build-demo
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install Playwright and Chromium
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Test the demo
+        run: npx playwright test --config tools/demo/playwright.config.ts
+
+      - name: Upload the demo
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-demo
+          path: build/demo
+          if-no-files-found: ignore
+          retention-days: 7

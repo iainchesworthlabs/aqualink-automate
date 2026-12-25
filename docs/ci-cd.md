@@ -23,14 +23,17 @@ This table has all the workflows and composite actions in `.github/`, and the re
 | `.github/workflows/dependabot-auto-merge.yml` | Workflow | Puts Dependabot pull requests that are not major updates in the merge queue, if the secret `MERGE_QUEUE_TOKEN` is there. |
 | `.github/workflows/strip-footers.yml` | Workflow | Removes attribution footers from pull requests, issues, comments, and reviews. |
 | `.github/workflows/docs.yml` | Workflow | Builds and examines the site for pull requests that change it, with a preview. A push to the branch `site` publishes it to `https://iainchesworthlabs.com/aqualink-automate/`. See [Docs site](#docs-site-docsyml). |
+| `.github/workflows/browser-demo.yml` | Workflow | Builds and tests the [browser demo](browser-demo.md). See [Browser demo](#browser-demo-browser-demoyml). |
 | `.github/workflows/publish-site.yml` | Workflow | Copies a change to the product pages from `develop` to the branch `site`. The change is thus published before the next release. |
 | `.github/workflows/homeassistant-addon.yml` | Workflow | Examines the Home Assistant add-on (YAML, shellcheck, translations, generated Edge channel, version) for pushes and pull requests that change it. |
 | `.github/workflows/ha-companion.yml` | Workflow | Examines the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity names in `entity-manifest.json`, and `check_config` in the official Home Assistant container. |
+| `.github/workflows/wall-panel.yml` | Workflow | Builds, tests, and lints the Android wall panel (`android/wall-panel/`). See [Android wall panel](#android-wall-panel-wall-panelyml). |
 | `.github/actions/setup-cpp-toolchain` | Composite action | Installs the compiler and the build tools for the platform. |
-| `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. |
+| `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. A job with a different triplet gives a `binary-cache-name`, to have its own cache. |
+| `.github/actions/build-demo` | Composite action | Compiles the app to WebAssembly and assembles the browser demo. `browser-demo.yml` and `docs.yml` use it. |
 | `.github/rulesets/`, `.github/repo-settings.json` | Repository settings | The rules for the branches and tags, and the merge queue. An owner applies them with `admin/apply.sh` of `icl-common-infra`. See [Branches and the merge queue](#branches-and-the-merge-queue). |
 | `tools/ci/plan_ci.py` | Script (CI job `changes`) | Decides if a run must build. See [When CI builds](#when-ci-builds). |
-| `.github/toolchain-versions.json` | Version pins | The major versions of GCC and LLVM, and the minimum MSVC toolset. See [setup-cpp-toolchain behavior](#setup-cpp-toolchain-behavior). |
+| `.github/toolchain-versions.json` | Version pins | The major versions of GCC and LLVM, the minimum MSVC toolset, and the version of Emscripten. See [setup-cpp-toolchain behavior](#setup-cpp-toolchain-behavior). |
 | `scripts/run-msvc-code-analysis.ps1` | Script (nightly `CodeScanning_MSVCCodeAnalysis` job) | Runs MSVC C++ Code Analysis (`cl.exe /analyze`) for each source file in `compile_commands.json` of the Release build. It then makes one SARIF file. See [MSVC code analysis driver](#msvc-code-analysis-driver). |
 | `scripts/check-vcpkg-cleanup.ps1` | Script (CI job *vcpkg Disk Hygiene*) | Fails if `VCPKG_INSTALL_OPTIONS` is not in the `core` preset, if a preset does not inherit `core`, or if a workflow uses the option as a `-D` argument. See [vcpkg disk hygiene](#vcpkg-disk-hygiene). |
 | `.github/actions/ensure-gcovr` | Composite action | Makes `gcovr` available on `PATH`, and installs it if necessary. Run it **before** the configure step of a coverage preset. With `ENABLE_COVERAGE`, `CodeCoverage.cmake` stops at *configure* time with `gcovr not found!` if there is no `gcovr`. |
@@ -112,7 +115,8 @@ The quick checks (`zizmor`, `i18n-catalogs`, `platform-macros`, and `vcpkg-clean
 |-----|---------|--------------|
 | `changes` | `ubuntu-latest` | Runs `tools/ci/plan_ci.py` (see [When CI builds](#when-ci-builds)) and its tests. These files have no effect on the binary: `docs/**`, `overrides/**`, `tools/docs/**`, `mkdocs.yml`, `docs.yml`, `publish-site.yml`, `LICENSE`, and `*.md`. All other files are code. The large jobs below run only if `build == 'true'`. |
 | `branch-name` | `ubuntu-latest` | Only for pull requests. The branch must have the name `<type>/<name>` with a permitted commit type. The job also accepts `dependabot/**` (see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming)). Part of `ci-status`. |
-| `policy` | `ubuntu-24.04` | Only for pull requests. Static checks from `icl-common-infra`: branch name, text of commits and pull requests, pinned actions, the preprocessor rule (see [platform-isolation.md](platform-isolation.md#enforcement)), and the changelog fragment. The job reads the text of the pull request from the API. If you edit that text, run the job again. |
+| `policy` | `ubuntu-24.04` | Only for pull requests. Static checks from `icl-common-infra`: branch name, text of commits and pull requests, pinned actions, the preprocessor rule (see [platform-isolation.md](platform-isolation.md#enforcement)), and the changelog fragment. The job reads the text of the pull request from the API. If you edit that text, run the job again. The job reads the labels from the event that started the run. If you add `no-changelog` after that, a second run of the job does not see it: the label has an effect from the next push. |
+| `commit-identity` | `ubuntu-latest` | Only for pull requests from this repository. Runs `tools/ci/check_commit_identity.py`. The author and the committer of each commit must be the owner, with Dependabot as a permitted author and GitHub as a permitted committer (see [CONTRIBUTING.md](CONTRIBUTING.md#commit-identity)). Part of `ci-status`. |
 | `zizmor` | `ubuntu-24.04` | Security analysis of the workflows and composite actions. Fails if there is a problem of medium severity or higher. |
 | `dependency-scan` | `ubuntu-latest` | Only for pull requests. Fails if the change adds a dependency with a known vulnerability of moderate severity or higher. |
 | `build-and-test` | Matrix of operating systems (see [_build.yml](#_buildyml)) | Uses `_build.yml` without packages. Configures, builds, and runs the full test suite on Linux, Windows, and macOS. |
@@ -121,10 +125,10 @@ The quick checks (`zizmor`, `i18n-catalogs`, `platform-macros`, and `vcpkg-clean
 | `i18n-catalogs` | `ubuntu-latest` | Runs `scripts/check-i18n-keys.ps1`. Each key in the web UI code must be in `en.js`, and each language must have the same keys and placeholders as English (see `docs/i18n.md`). Part of `ci-status`. |
 | `platform-macros` | `ubuntu-latest` | Runs `scripts/check-os-macros.ps1`. Shared source files must not have OS preprocessor macros (see [platform-isolation.md](platform-isolation.md)). Part of `ci-status`. |
 | `perf-baseline` | `ubuntu-latest` | Only for a push to `develop` that does not build. Copies the arm64 build of the earlier run as the performance baseline (see [Comparison with develop](#comparison-with-develop)). Never causes the run to fail. |
-| `docker-verify` | Linux | Builds the `ci` and `runtime` Docker targets, and runs the runtime image with `--version`. Makes sure that the image contains the Matter sidecar and the Home Assistant companion package (`blueprints/`, `packages/`, `dashboards/`, and `entity-manifest.json` in `share/aqualink-automate/web/homeassistant/`). An incorrect `.dockerignore` rule removed that package from the image in the past (see [docs/design/ha-companion-package.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/ha-companion-package.md)). |
+| `docker-verify` | `ubuntu-latest` | Builds the `ci` and `runtime` Docker targets, and runs the runtime image with `--version`. Makes sure that the image contains the Matter sidecar and the Home Assistant companion package (`blueprints/`, `packages/`, `dashboards/`, and `entity-manifest.json` in `share/aqualink-automate/web/homeassistant/`). An incorrect `.dockerignore` rule removed that package from the image in the past (see [docs/design/ha-companion-package.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/ha-companion-package.md)). |
 | `ci-status` | `ubuntu-latest` | The **required** status check for all the jobs above, but not for `perf-baseline`. It always runs (`if: always()`). It fails if a job failed, was cancelled, or was skipped when the change needed it. A change to the documentation or a pull request from a fork can skip some jobs, and the check then still gives a result. |
 
-**Changes to documentation only.** `build-and-test`, `e2e-ui`, `matter-bridge`, and `docker-verify` run only if `changes` gives `build == 'true'`. A change to the documentation thus skips them, and `ci-status` is successful. `branch-name`, `policy`, `zizmor`, `dependency-scan`, `i18n-catalogs`, and `platform-macros` always run, because they are quick.
+**Changes to documentation only.** `build-and-test`, `e2e-ui`, `matter-bridge`, and `docker-verify` run only if `changes` gives `build == 'true'`. A change to the documentation thus skips them, and `ci-status` is successful. `branch-name`, `policy`, `commit-identity`, `zizmor`, `dependency-scan`, `i18n-catalogs`, and `platform-macros` always run, because they are quick.
 
 **Modes of e2e-ui.** An environment variable selects the mode in `playwright.config.ts`. The three identity tests each run in a separate step with a new `--auth-state-dir`, because each one requires a different initial state. `auth.spec` needs no users, `admin.spec` creates an administrator, and `guest.spec` configures the Guest group.
 
@@ -498,6 +502,7 @@ The site <https://iainchesworthlabs.com/aqualink-automate/> has the product page
 - **Production** is the branch `site`. A push to it builds the site and publishes it. Two workflows move the branch, with the App token of the release bot:
   - `release.yml` moves it to the tag of each release, betas included. This requires a tag event. A release that you start manually with `workflow_dispatch` does not move `site`.
   - `publish-site.yml` copies the files in `tools/docs/site_paths.json` from `develop` when they change. These are the product pages and the theme. The guides are not in the list, because a guide describes the behaviour of a release, and is published with it.
+- **The `demo` job** builds the [browser demo](browser-demo.md) for a push to `site`, and the `build` job puts it at `demo/`. The build is long. If the push changes only the product pages, the job uses the demo from its cache.
 - **The `guard` job** rejects a push to `site` that changes other files, unless the push moves the branch to a release.
 - **Old address.** The documentation was at `https://iainchesworthlabs.github.io/aqualink-automate/`. After each deploy, the `redirects` job makes sure that the new site is available, and then replaces the old pages with redirects to the same path (`tools/docs/build_redirects.py`). The signed APT/DNF repositories stay at the old address, because each installed system has it in its package manager.
 - **Checks.** `tools/docs/check_site.py` checks the links in the built HTML, the canonical addresses, and that no page loads a resource from another site. See [tools/docs/README.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/tools/docs/README.md).
@@ -522,6 +527,12 @@ Do these steps one time. Without the secrets, the deploy job gives a warning and
 4. Create the branch `site` from `develop` to publish immediately. As an alternative, the next release creates it. The secrets `RELEASE_BOT_APP_ID` and `RELEASE_BOT_PRIVATE_KEY`, which the workflows use to move the branch, come from the organisation.
 5. Add the ruleset `site-publish-only`, the same as in the other product repositories: only the release bot can create, move or delete the branch `site`. Do this after step 4, because the ruleset prevents it.
 6. Run `site-deploy` in icl-site again, so that the tile on the company site links to the new pages.
+
+## Browser demo (browser-demo.yml)
+
+This workflow compiles the app to WebAssembly, assembles the [browser demo](browser-demo.md), and tests it with Playwright on a desktop and on a phone. The build is long. A pull request thus runs it only if it changes a part that is specific to the demo. A push to `develop` runs it for each change to the code or the web interface. If it fails there, correct the fault before the next release, because `docs.yml` does not publish the site without the demo.
+
+You can download the result from the artifact `browser-demo`.
 
 ## Home Assistant add-on validation (homeassistant-addon.yml)
 
@@ -548,6 +559,12 @@ The `validate` job does these checks:
 3. **Home Assistant check:** the job makes a temporary configuration with the helpers package, all the blueprints (through the `test-harness/` automations), and the `history_stats` examples. It then runs `hass --script check_config` in the official Home Assistant container. The step fails if the exit code is not zero, **or if the log has an ERROR line**. The second condition is necessary, because the exit code is 0 when a blueprint makes an incorrect automation.
 
 `release.yml` publishes the companion **package** (`aqualink-automate-homeassistant-companion-<version>.zip`). See [releasing.md](releasing.md).
+
+## Android wall panel (wall-panel.yml)
+
+This workflow builds the [Android wall panel](wall-panel.md), runs its unit tests, and runs Android lint. The tests also make a picture of each screen, in the artifact `wall-panel-screens`. The workflow runs for pushes to `main` and `develop`, and for pull requests into them, if `android/wall-panel/`, `tools/wall-dashboard-trial/`, or the workflow change. It uses the JDK and the Android SDK of the `ubuntu-latest` image.
+
+The artifact `wall-panel-debug` has the app package. Each run signs it with a new debug key, so uninstall the previous package before you install a new one. `release.yml` does not publish the app.
 
 ## Self-hosted runners
 
@@ -656,8 +673,9 @@ Linux runner with 12 GB has **11.7 GiB available**, so only approximately 7% is 
 than that, and the runner then stops during the build (`runner shutdown` / `exit 143`).
 
 The runners do not all have the same memory. The overflow runners on AWS (`c5a.xlarge`) have 4 vCPUs and 8 GB, and a
-limit of 6 jobs is too high for them. The Docker check stopped on them two times, with the message `The self-hosted runner
-lost communication with the server` and no log.
+limit of 6 jobs is too high for them. The Docker check stopped on them three times, with the message `The self-hosted runner
+lost communication with the server` and no log. The third time, the limit was already 4 jobs, so the full cause is not
+known. `docker-verify` thus always uses a GitHub runner with 16 GB.
 
 The Linux builds thus get their limit from `scripts/ci-build-jobs.sh`. It allows 1.7 GiB for each job, up to 6 jobs: 4 jobs
 with 8 GB, and 6 jobs with 12 GB or more. This applies to `_build.yml` (also for the packages in the container), `ci.yml`,

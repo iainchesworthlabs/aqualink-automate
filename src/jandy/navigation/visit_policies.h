@@ -31,6 +31,7 @@ namespace AqualinkAutomate::Navigation
 			bool skip_label_pages = false);
 
 		bool ShouldVisit(PageId page, const MenuPage& info) const override;
+		uint32_t Order(PageId page) const override;
 		void OnPageReached(PageId page, const Utility::ScreenDataPage& content) override;
 		void OnCrawlComplete() override;
 

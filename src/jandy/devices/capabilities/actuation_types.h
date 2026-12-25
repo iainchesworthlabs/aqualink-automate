@@ -40,7 +40,8 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 	// When more than one connected controller advertises the same actuation
 	// capability (e.g. a Serial Adapter, an AqualinkTouch AND a OneTouch can all
-	// toggle equipment), the dispatcher prefers the numerically-lowest priority.
+	// toggle equipment), the numerically-lowest priority is preferred. The command
+	// dispatcher uses this only for a device with no route in command_routes.cpp.
 	// Ranking follows how directly each controller can effect the action:
 	//   * Serial Adapter (RSSA)      - direct, stateless command bytes  -> High
 	//   * AqualinkTouch / iAqualink2 - direct page-button + value-submit -> Medium
