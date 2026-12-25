@@ -1,6 +1,8 @@
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
+#include <boost/circular_buffer.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include "pentair/generator/pentair_message_generator.h"
@@ -18,6 +20,7 @@
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/messages/jandy_message_ids.h"
+#include "jandy/messages/jandy_message_probe.h"
 
 #include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
@@ -435,6 +438,81 @@ BOOST_AUTO_TEST_CASE(Generator_ShortControllerFrames_AreConsumedWhole)
 		BOOST_CHECK_EQUAL(result.value()->From(), CONTROLLER);
 		BOOST_CHECK_EQUAL(result.value()->RawCommand(), frame[7]);
 	}
+}
+
+//-----------------------------------------------------------------------------
+// REGRESSION: a network link can split the bytes anywhere.  When a read ended
+// inside the preamble, the Jandy generator cleared those bytes and the frame was
+// lost.  The first frame of the pair is a Jandy one: a part of a preamble behind it
+// must not delay it.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Replay_FramesSplitAtAnyByte_AllDecode)
+{
+	Test::MockReplayHarness harness;
+
+	int pentair_count = 0;
+	int jandy_count = 0;
+	auto pentair_connection = Pentair::Messages::PentairMessage_Unknown::GetSignal()->connect(
+		[&pentair_count](const Pentair::Messages::PentairMessage_Unknown&) { ++pentair_count; });
+	auto jandy_connection = AqualinkAutomate::Messages::JandyMessage_Probe::GetSignal()->connect(
+		[&jandy_count](const AqualinkAutomate::Messages::JandyMessage_Probe&) { ++jandy_count; });
+
+	const std::vector<uint8_t> jandy = { 0x10, 0x02, 0x40, 0x00, 0x52, 0x10, 0x03 };
+	const auto pentair = Test::PentairMessageBuilder::CreateValidChecksummedFrame(CONTROLLER, PUMP_60, CMD_UNRECOGNISED, { 0x01 });
+
+	std::vector<uint8_t> bytes = jandy;
+	bytes.insert(bytes.end(), pentair.begin(), pentair.end());
+
+	for (std::size_t split = jandy.size(); split < bytes.size(); ++split)
+	{
+		BOOST_TEST_CONTEXT("split before byte " << split)
+		{
+			pentair_count = 0;
+			jandy_count = 0;
+
+			const auto position = bytes.begin() + static_cast<std::ptrdiff_t>(split);
+			harness.Replay(std::vector<uint8_t>(bytes.begin(), position));
+			if (split < (jandy.size() + Pentair::Messages::FRAME_PREAMBLE.size()))
+			{
+				BOOST_CHECK_EQUAL(jandy_count, 1);
+			}
+
+			harness.Replay(std::vector<uint8_t>(position, bytes.end()));
+			BOOST_CHECK_EQUAL(pentair_count, 1);
+			BOOST_CHECK_EQUAL(jandy_count, 1);
+		}
+	}
+
+	pentair_connection.disconnect();
+	jandy_connection.disconnect();
+}
+
+//-----------------------------------------------------------------------------
+// Extra 0xFF bytes ahead of the preamble, and a Jandy frame after a lone 0xFF.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Generator_PartialPreamble_KeepsTheBytesUnlessTheyCanBeJandy)
+{
+	const auto error_of = [](const std::vector<uint8_t>& bytes)
+		{
+			boost::circular_buffer<uint8_t> buffer(256);
+			buffer.insert(buffer.end(), bytes.begin(), bytes.end());
+
+			const auto result = Generators::GenerateMessageFromRawData(buffer);
+			BOOST_REQUIRE(!result.has_value());
+			BOOST_CHECK_EQUAL(buffer.size(), bytes.size());
+			return result.error();
+		};
+
+	const auto incomplete = make_error_code(ErrorCodes::Protocol_ErrorCodes::DataAvailableToProcess);
+	const auto not_pentair = make_error_code(ErrorCodes::Protocol_ErrorCodes::WaitingForMoreData);
+
+	BOOST_CHECK(incomplete == error_of({ 0xFF }));
+	BOOST_CHECK(incomplete == error_of({ 0xFF, 0xFF, 0xFF, 0x00 }));
+	BOOST_CHECK(incomplete == error_of({ 0xFF, 0x00, 0xFF }));
+
+	BOOST_CHECK(not_pentair == error_of({ 0x00 }));
+	BOOST_CHECK(not_pentair == error_of({ 0xFF, 0x10 }));
+	BOOST_CHECK(not_pentair == error_of({ 0x10, 0x02, 0x40, 0xFF }));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

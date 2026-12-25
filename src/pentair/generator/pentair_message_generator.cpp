@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <array>
+#include <cstddef>
+#include <cstdint>
 #include <format>
 #include <iterator>
 #include <ranges>
@@ -23,7 +25,27 @@ namespace AqualinkAutomate::Pentair::Generators
 	{
 		// The 0xFF 0x00 0xFF 0xA5 sequence that opens every Pentair frame.
 		constexpr std::array<uint8_t, 4> PREAMBLE = Messages::FRAME_PREAMBLE;
+
+		// The first byte of every Jandy frame (DLE).
+		constexpr uint8_t JANDY_FRAME_FIRST_BYTE = 0x10;
+
+		// True if the buffer ends with the first bytes of a preamble, because a read ended there.
+		// False if bytes ahead of them can belong to a Jandy frame: that generator must get them first.
+		bool EndsWithPartialPreamble(const boost::circular_buffer<uint8_t>& serial_data)
+		{
+			for (std::size_t length = std::min(PREAMBLE.size() - 1, serial_data.size()); 0 < length; --length)
+			{
+				const auto partial_it = serial_data.end() - static_cast<std::ptrdiff_t>(length);
+				if (std::equal(partial_it, serial_data.end(), PREAMBLE.begin()))
+				{
+					return partial_it == std::find(serial_data.begin(), partial_it, JANDY_FRAME_FIRST_BYTE);
+				}
+			}
+
+			return false;
+		}
 	}
+	// unnamed namespace
 
 	//=========================================================================
 	// CONSUME-OR-DEFER CONTRACT (see MessageGeneratorRegistry::GenerateMessage)
@@ -36,8 +58,9 @@ namespace AqualinkAutomate::Pentair::Generators
 	//                                     is present, the buffer is UNTOUCHED, so
 	//                                     the registry must TRY THE NEXT generator
 	//                                     (e.g. Jandy) on the same bytes.
-	//   * DataAvailableToProcess      -> "MY frame, INCOMPLETE": a preamble has
-	//                                     been positively located but the frame is
+	//   * DataAvailableToProcess      -> "MY frame, INCOMPLETE": a preamble (or
+	//                                     its first bytes, at the end of the
+	//                                     buffer) has been located but the frame is
 	//                                     not fully buffered yet.  The buffer is
 	//                                     UNTOUCHED.  The registry must NOT try the
 	//                                     next generator (that generator — Jandy —
@@ -66,10 +89,18 @@ namespace AqualinkAutomate::Pentair::Generators
 		}
 
 		// Locate the Pentair preamble.  If it is not present, leave the buffer
-		// untouched and DEFER TO OTHER PROTOCOLS (WaitingForMoreData = try-next).
+		// untouched and DEFER TO OTHER PROTOCOLS (WaitingForMoreData = try-next),
+		// unless the read ended inside the preamble: the Jandy generator would
+		// clear those bytes, and the frame would be lost.
 		auto preamble_it = std::ranges::search(serial_data, PREAMBLE).begin();
 		if (serial_data.end() == preamble_it)
 		{
+			if (EndsWithPartialPreamble(serial_data))
+			{
+				LogTrace(Channel::Messages, "Start of a Pentair preamble found; awaiting more serial data");
+				return std::unexpected(make_error_code(Protocol_ErrorCodes::DataAvailableToProcess));
+			}
+
 			LogTrace(Channel::Messages, "No Pentair preamble found in serial buffer; deferring to other protocols");
 			return std::unexpected(make_error_code(Protocol_ErrorCodes::WaitingForMoreData));
 		}

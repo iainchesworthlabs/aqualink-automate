@@ -18,6 +18,8 @@ namespace AqualinkAutomate::Pentair::Generators
 	// WaitingForMoreData WITHOUT touching the buffer, so a co-registered Jandy
 	// generator (which frames on DLE/STX) can still claim the same bytes.  Bytes
 	// ahead of a located preamble are discarded only once a preamble is found.
+	// If the buffer ends inside a preamble, it returns DataAvailableToProcess, so
+	// that no other generator clears the bytes before the rest arrives.
 	[[nodiscard]] Types::PentairExpectedMessageType GenerateMessageFromRawData(boost::circular_buffer<uint8_t>& serial_data);
 
 }
