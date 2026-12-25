@@ -141,8 +141,8 @@ iAQ  → master : 0x24 (PageButton to 0x00), 17-byte fixed field:
                 31 <H H : M M> 00 00 …   ascii "1HH:MM"
 ```
 
-The `0x24` payload is `'1'` (0x31, the **field index** within the picker — always `'1'` for
-the single time field) followed by the 5-char `HH:MM`, NUL-padded to 17 bytes. Observed:
+The `0x24` payload is `0x31` (the command that this reply answers, ControlReady; as text it is `'1'`)
+followed by the 5-char `HH:MM`, NUL-padded to 17 bytes. Observed:
 
 | write ascii | ts (ms) | field | note |
 |---|---|---|---|

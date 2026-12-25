@@ -45,7 +45,7 @@ heartbeats (`0x53`) to one address with an ACK, it stops its own emulated IAQ.
 | 0x00 | — (none)                         | probe                             | standard Jandy "are you there?" probe |
 | 0x61 | `00 00 00 01 00 1d`              | 6 bytes, binary                   | session/config init — **UNKNOWN**    |
 | 0x50 | `20 20 20 20 20 20 20 20 20 00`  | 10-byte NUL-terminated ASCII (blank) | a name/label field, empty here — *tentative* |
-| 0x51 | `"1BA62825B7C69A4C" 00`          | NUL-terminated ASCII, 16 hex chars | device serial / identity — *tentative* |
+| 0x51 | `"1BA62825B7C69A4C" 00`          | NUL-terminated ASCII, 16 hex chars | the same text on all panels that we know of, so not an identity; its use is not known |
 | 0x59 | `01`                             | 1 byte                            | flag — **UNKNOWN**                   |
 | 0x52 | `03`                             | 1 byte                            | flag — **UNKNOWN**                   |
 | 0x53 | …                                | heartbeat (repeats ~1/sec)        | poll / keepalive (master → device)   |
@@ -132,9 +132,8 @@ and the payload `58` followed by zeros, which is the form of the `0x55` answer. 
 
 ## Decoded in code so far
 
-- `IAQMessage_DeviceId` (`0x51`) — parses the NUL-terminated ASCII id string. **Structure is
-  solid; the "serial/identity" label is a working hypothesis** (named for the content, not from
-  any authoritative source).
+- `IAQMessage_DeviceId` (`0x51`): the NUL-terminated ASCII text. The name of the class is historical. Three
+  other panels in the logs of the AqualinkD project, and the training emulator, send the same text.
 
 ## TODO
 
