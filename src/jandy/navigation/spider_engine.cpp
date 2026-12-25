@@ -20,6 +20,14 @@ namespace AqualinkAutomate::Navigation
 	{
 	}
 
+	void SpiderEngine::Cancel()
+	{
+		m_Policy.reset();
+		m_CurrentTarget = PageId::Unknown;
+		m_CurrentMultiEdge = std::nullopt;
+		m_State = State::Idle;
+	}
+
 	void SpiderEngine::StartCrawl(std::unique_ptr<VisitPolicy> policy)
 	{
 		m_Policy = std::move(policy);

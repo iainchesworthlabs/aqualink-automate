@@ -133,6 +133,7 @@ namespace AqualinkAutomate::Devices
 		void DrainPendingCommandForDevReady();
 
 		void WatchdogTimeoutOccurred() override;
+		void DropPendingWork(std::string_view reason) override;
 
 		void Slot_SerialAdapter_Ack(const Messages::JandyMessage_Ack& msg);
 		void Slot_SerialAdapter_DevReady(const Messages::SerialAdapterMessage_DevReady& msg);

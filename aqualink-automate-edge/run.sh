@@ -84,7 +84,10 @@ args+=("--pool-configuration" "$(bashio::config 'pool_configuration')")
 # emulation to that one device; jandy_device_id optionally overrides its bus address
 # (blank = the type's default, e.g. OneTouch -> 0x41).
 jandy_device_type="$(bashio::config 'jandy_device_type')"
-if [ "${jandy_device_type}" != "auto" ]; then
+if bashio::config.true 'listen_only'; then
+    # The app does not accept a device type together with this flag.
+    args+=("--jandy-disable-emulation")
+elif [ "${jandy_device_type}" != "auto" ]; then
     args+=("--jandy-device-type" "${jandy_device_type}")
     if bashio::config.has_value 'jandy_device_id'; then
         args+=("--jandy-device-id" "$(bashio::config 'jandy_device_id')")

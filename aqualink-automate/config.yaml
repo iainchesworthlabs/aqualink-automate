@@ -138,6 +138,7 @@ options:
   enable_history: false
   enable_scheduler: false
   pool_configuration: auto
+  listen_only: false
   jandy_device_type: auto
   jandy_device_id: ""
   install_companion_package: false
@@ -206,6 +207,9 @@ schema:
   enable_scheduler: bool
   # Advanced (defaults suit most installs).
   pool_configuration: list(auto|pool-only|spa-only|combo|dual)
+  # The app sends nothing on the bus (--jandy-disable-emulation), so it cannot operate
+  # the equipment. The jandy_* options below then have no effect.
+  listen_only: bool
   # `auto` (default) emulates the app's full default device set — OneTouch (menu
   # scraping) + IAQ (status) + SerialAdapter (commands) — by omitting --jandy-device-type
   # entirely. Pick a single type to restrict emulation to just that device (e.g.

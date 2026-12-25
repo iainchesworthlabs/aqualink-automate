@@ -81,7 +81,7 @@ info:
     sends it again with `"reminder": true`.
 
     - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
-      `serial_comms_loss`, `temperature_stale`, or `device_lost_comms`.
+      `serial_comms_loss`, `temperature_stale`, `device_lost_comms`, or `replies_paused`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
       `salt_low`, and `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for
@@ -101,6 +101,9 @@ info:
     "chlorinator"|"heater"|"chemistry_controller"|"light"|"pump"|"controller", "id": <bus
     address, example: "0x50"> } ]}`. When the list of devices changes, the server sends the
     alert as `raised` again.
+
+    `replies_paused` is active while the app sends no replies or commands, because its replies
+    possibly reach the panel too late. Its `params` are `{"seconds": <int>}`, the length of the pause.
   version: 1.0.0
   contact:
     name: Aqualink Automate

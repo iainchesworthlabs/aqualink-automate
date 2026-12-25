@@ -191,6 +191,7 @@ namespace AqualinkAutomate::Devices
 		void ProcessControllerUpdates(bool is_poll_message);
 
 		void WatchdogTimeoutOccurred() override;
+		void DropPendingWork(std::string_view reason) override;
 
 	private:
 		void Slot_IAQ_AuxStatus(const Messages::IAQMessage_AuxStatus& msg);

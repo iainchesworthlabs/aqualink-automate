@@ -134,6 +134,25 @@ If a serial connection fails, the software closes the port and opens it again. E
 - A USB adapter must get the same device name again. On Linux, use the name in `/dev/serial/by-id/`, which does not change.
 - The software does the same if it cannot open the port at startup. The web UI is then available, so that you can correct the connection. If the web server is disabled, the software stops.
 
+## Late replies
+
+**A late reply from the app can operate the wrong equipment.** The panel polls one address after the other, and a reply does not contain the address of its sender. If a reply is late, the panel uses it as the reply of the next address. If that is the address of a keypad or a spa remote, the panel can read the reply as a button.
+
+A USB adapter usually has no such delay. A network adapter, a serial bridge, or a busy computer between the app and the panel can cause it. The app thus writes a warning in the log when it controls the pool through a network link.
+
+The app looks for two signs of a late reply:
+
+- The panel does not answer a Serial Adapter message that it answered before.
+- The panel sends a status message to a keypad, a spa remote, or a different panel address where nothing replies.
+
+After one of these signs, the app sends no replies and no commands for 60 seconds, and cancels the commands that wait. If there is a new sign, the next pause is twice as long, to a maximum of 15 minutes. After one hour without a sign, the first pause is 60 seconds again. During a pause, the `replies_paused` alert is active, the app does not accept commands, and some values do not change.
+
+**This does not make a slow network link fully safe.** The app sees a late reply only after the panel received it, so it cannot prevent the first one. If the link is slow:
+
+- Use a USB adapter on the computer that runs the app.
+- Do not run heavy tasks on a computer that carries the serial link.
+- To send nothing at all, use `--jandy-disable-emulation` (in the Home Assistant add-on, `listen_only`). The app then shows the pool status, but cannot operate the equipment.
+
 ## Serial connection guide — the wires
 
 **Important:** This section is based on common RS Aqualink installations. The software cannot make sure that your wiring is correct. Always read the manual of your pool equipment for the labels on your panel.

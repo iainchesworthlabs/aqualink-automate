@@ -1,0 +1,156 @@
+#include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <optional>
+
+#include <boost/test/unit_test.hpp>
+
+#include "equipment/late_reply_guard.h"
+#include "jandy/devices/jandy_device_id.h"
+#include "jandy/devices/jandy_device_types.h"
+#include "messages/jandy_message_ids.h"
+
+using namespace AqualinkAutomate;
+using Equipment::LateReplyGuard;
+using Messages::JandyMessageIds;
+
+namespace
+{
+	constexpr std::uint8_t MASTER{ 0x00 };
+	constexpr std::uint8_t KEYPAD{ 0x08 };
+	constexpr std::uint8_t OUR_ONETOUCH{ 0x41 };
+	constexpr std::uint8_t ADAPTER{ 0x48 };
+	constexpr std::uint8_t HEATER{ 0x38 };
+
+	struct GuardFixture
+	{
+		std::optional<LateReplyGuard::Pause> Receive(std::uint8_t address, JandyMessageIds id)
+		{
+			const bool is_ours = (OUR_ONETOUCH == address) || (ADAPTER == address);
+			return guard.OnMessage(Devices::JandyDeviceType(Devices::JandyDeviceId(address)), id, is_ours, now);
+		}
+
+		// The controller polls the adapter, and the app replies.
+		void Ask(std::uint8_t type, std::uint8_t command)
+		{
+			BOOST_CHECK(!Receive(ADAPTER, JandyMessageIds::Status).has_value());
+			guard.OnReplySent(type, command);
+		}
+
+		void AskAndAnswer(std::uint8_t type, std::uint8_t command)
+		{
+			Ask(type, command);
+			BOOST_CHECK(!Receive(ADAPTER, JandyMessageIds::RSSA_DevStatus).has_value());
+		}
+
+		// A status message with no reply: the next message shows that there was none.
+		std::optional<LateReplyGuard::Pause> SilentKeypad()
+		{
+			BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Status).has_value());
+			return Receive(HEATER, JandyMessageIds::Probe);
+		}
+
+		LateReplyGuard guard;
+		LateReplyGuard::Clock::time_point now{ LateReplyGuard::Clock::now() };
+	};
+}
+
+BOOST_FIXTURE_TEST_SUITE(LateReplyGuard_TestSuite, GuardFixture)
+
+BOOST_AUTO_TEST_CASE(MissedAnswer_StartsAPause)
+{
+	AskAndAnswer(0x06, 0x05);
+
+	Ask(0x06, 0x05);
+	const auto pause = Receive(KEYPAD, JandyMessageIds::Probe);
+	BOOST_REQUIRE(pause.has_value());
+	BOOST_CHECK(LateReplyGuard::FIRST_PAUSE == pause->duration);
+	BOOST_CHECK(pause->reason.contains("06 05"));
+	BOOST_CHECK(guard.IsPaused(now));
+	BOOST_CHECK(!guard.IsPaused(now + LateReplyGuard::FIRST_PAUSE));
+}
+
+BOOST_AUTO_TEST_CASE(QueryThatWasNeverAnswered_IsNoSign)
+{
+	for (int i = 0; i < 3; ++i)
+	{
+		Ask(0xFF, 0x05);
+		BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Probe).has_value());
+	}
+}
+
+BOOST_AUTO_TEST_CASE(EmptyReply_NeedsNoAnswer)
+{
+	AskAndAnswer(0x06, 0x05);
+	Ask(0x00, 0x00);
+	BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Probe).has_value());
+}
+
+BOOST_AUTO_TEST_CASE(RepliesOfOtherDevices_AreNotAdapterMessages)
+{
+	AskAndAnswer(0x06, 0x05);
+
+	// The same bytes, but in reply to a different device.
+	BOOST_CHECK(!Receive(OUR_ONETOUCH, JandyMessageIds::Status).has_value());
+	guard.OnReplySent(0x06, 0x05);
+	BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Probe).has_value());
+}
+
+BOOST_AUTO_TEST_CASE(SilentPanel_StartsAPause)
+{
+	BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Status).has_value());
+	const auto pause = Receive(HEATER, JandyMessageIds::Probe);
+	BOOST_REQUIRE(pause.has_value());
+	BOOST_CHECK(pause->reason.contains("0x08"));
+}
+
+BOOST_AUTO_TEST_CASE(NormalTraffic_IsNoSign)
+{
+	// Probes of empty addresses, messages to an absent heater, and our own silent OneTouch.
+	for (int i = 0; i < 3; ++i)
+	{
+		BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Probe).has_value());
+		BOOST_CHECK(!Receive(HEATER, JandyMessageIds::Heater_Request).has_value());
+		BOOST_CHECK(!Receive(OUR_ONETOUCH, JandyMessageIds::Status).has_value());
+	}
+}
+
+BOOST_AUTO_TEST_CASE(RealPanelThatIsDisconnected_IsNoSign)
+{
+	for (int i = 0; i < 30; ++i)
+	{
+		BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Status).has_value());
+		BOOST_CHECK(!Receive(MASTER, JandyMessageIds::Ack).has_value());
+	}
+
+	// The controller tries approximately ten times, and then only sends probes.
+	for (int i = 0; i < 10; ++i)
+	{
+		BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Status).has_value());
+	}
+	BOOST_CHECK(!Receive(KEYPAD, JandyMessageIds::Probe).has_value());
+}
+
+BOOST_AUTO_TEST_CASE(Pauses_GetLonger_AndStartAgainAfterACleanPeriod)
+{
+	auto expected = LateReplyGuard::FIRST_PAUSE;
+	for (int i = 0; i < 6; ++i)
+	{
+		const auto pause = SilentKeypad();
+		BOOST_REQUIRE(pause.has_value());
+		BOOST_CHECK_EQUAL(pause->duration.count(), expected.count());
+
+		// A new sign during the pause does not make it longer.
+		BOOST_CHECK(!SilentKeypad().has_value());
+
+		now += pause->duration;
+		expected = std::min(expected * 2, LateReplyGuard::LONGEST_PAUSE);
+	}
+
+	now += LateReplyGuard::CLEAN_PERIOD;
+	const auto pause = SilentKeypad();
+	BOOST_REQUIRE(pause.has_value());
+	BOOST_CHECK(LateReplyGuard::FIRST_PAUSE == pause->duration);
+}
+
+BOOST_AUTO_TEST_SUITE_END()

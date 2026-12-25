@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <string_view>
 #include <type_traits>
 
 #include <magic_enum/magic_enum.hpp>
@@ -37,13 +38,14 @@ namespace AqualinkAutomate::Devices::Capabilities
 	private:
 		void Signal_AckMessage_Impl(uint8_t ack_value, uint8_t data_value_to_send) const
 		{
-			if (!m_IsEmulated || m_EmulationSuppressed)
+			if (!IsEmulationActive())
 			{
 				// Don't send ACK messages for any equipment/devices that we're not
 				// emulating, OR for which emulation has been suppressed at runtime
 				// (presence gating: a real device was detected answering at this
 				// address, so the emulated instance has gone permanently passive to
-				// avoid two transmitters colliding on the same bus address).
+				// avoid two transmitters colliding on the same bus address), OR while replies
+				// are paused (see PauseEmulation).
 			}
 			else
 			{
@@ -77,6 +79,12 @@ namespace AqualinkAutomate::Devices::Capabilities
 		bool IsEmulationSuppressed() const;
 		bool IsEmulationActive() const;
 
+		// Stops all replies for a time, because they reach the bus too late (see
+		// Equipment::LateReplyGuard). Unlike SuppressEmulation(), this ends.
+		void PauseEmulation();
+		void ResumeEmulation();
+		bool IsEmulationPaused() const;
+
 		// A collision handler is the address manager's hook for preferring RELOCATION over
 		// suppression. When this instance detects a real device at its address, the handler is
 		// invoked to stand up the emulation at a FREE instance of the same class (returning true
@@ -93,9 +101,14 @@ namespace AqualinkAutomate::Devices::Capabilities
 		// device, now owns this address) and remains a passive decoder.
 		void HandleEmulationCollision();
 
+		// Cancel the commands that wait. One must not take effect at some later time, when the
+		// person no longer expects it.
+		virtual void DropPendingWork(std::string_view /*reason*/) {}
+
 	private:
 		const bool m_IsEmulated;
 		bool m_EmulationSuppressed{ false };
+		bool m_EmulationPaused{ false };
 		CollisionHandler m_CollisionHandler;
 	};
 

@@ -87,6 +87,11 @@ namespace AqualinkAutomate::Devices
 		// so a watchdog timeout carries no recovery action for this device.
 	}
 
+	void SpasideRemoteDevice::DropPendingWork(std::string_view /*reason*/)
+	{
+		m_PendingButton = 0x00;
+	}
+
 	void SpasideRemoteDevice::Slot_Spaside_Status(const Messages::JandyMessage_Status& msg)
 	{
 		// The master addressed us (the LED-image poll). Arm the one-shot window: the next Ack to

@@ -106,7 +106,7 @@ namespace AqualinkAutomate::Devices
 		// Only an emulated remote can be actuated: for a passively-observed real remote WE are not
 		// the transmitter (the press would be silently dropped by Capabilities::Emulated), so reject
 		// it explicitly rather than pretend it worked.
-		if (!target->IsEmulated())
+		if (!target->IsEmulationActive())
 		{
 			return PressResult::NotEmulated;
 		}

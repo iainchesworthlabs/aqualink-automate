@@ -87,6 +87,12 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::ProcessControllerUpdates", std::source_location::current());
 
+		if (IsEmulationPaused())
+		{
+			// Nothing is sent, so the sweep must not move past a query.
+			return;
+		}
+
 		uint8_t ack_type{ 0x00 };
 		uint8_t ack_data_value{ 0x00 };
 
@@ -285,11 +291,11 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::QueueCommand(uint8_t ack_type, uint8_t ack_data_value)
 	{
-		if (IsEmulated() && IsEmulationSuppressed())
+		if (IsEmulated() && !IsEmulationActive())
 		{
 			// Presence gating: a real adapter owns this address. Never queue work
 			// for a suppressed instance -- it must not transmit.
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring command (ack_type=0x{:02x}, ack_data_value=0x{:02x}) -- emulation is suppressed (a real adapter is present).", ack_type, ack_data_value));
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring command (ack_type=0x{:02x}, ack_data_value=0x{:02x}) -- emulation is suppressed (a real adapter is present) or paused.", ack_type, ack_data_value));
 			return;
 		}
 
@@ -635,10 +641,10 @@ namespace AqualinkAutomate::Devices
 		// CMD_STATUS poll instead (the original behaviour) is ignored by the controller.
 		LogNotify(Channel::Devices, std::format("SerialAdapterDevice: Queuing two-step setpoint write ({}, temperature={}) -- readySP then setSP", magic_enum::enum_name(setpoint), temperature));
 
-		if (IsEmulated() && IsEmulationSuppressed())
+		if (IsEmulated() && !IsEmulationActive())
 		{
 			// Presence gating: a real adapter owns this address; stay passive.
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring setpoint write ({}, temperature={}) -- emulation is suppressed (a real adapter is present).", magic_enum::enum_name(setpoint), temperature));
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring setpoint write ({}, temperature={}) -- emulation is suppressed (a real adapter is present) or paused.", magic_enum::enum_name(setpoint), temperature));
 			return;
 		}
 
@@ -696,15 +702,19 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::WatchdogTimeoutOccurred()
 	{
-		// Drop anything still queued: the master stopped polling this address, and a command must
-		// not take effect at some arbitrary later time when polling resumes.
+		DropPendingWork("the panel stopped polling the controller");
+	}
+
+	void SerialAdapterDevice::DropPendingWork(std::string_view reason)
+	{
+		// A command must not take effect at some arbitrary later time.
 		if (!m_PendingCommands.empty())
 		{
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): master stopped polling this adapter's address - discarding {} undelivered command frame(s)", DeviceId(), m_PendingCommands.size()));
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): discarding {} undelivered command frame(s): {}", DeviceId(), m_PendingCommands.size(), reason));
 			m_PendingCommands.clear();
 		}
 
-		ReportAllCommandsAbandoned("the panel stopped polling the controller");
+		ReportAllCommandsAbandoned(std::string{ reason });
 	}
 
 	nlohmann::json SerialAdapterDevice::DescribeDiagnostics() const
