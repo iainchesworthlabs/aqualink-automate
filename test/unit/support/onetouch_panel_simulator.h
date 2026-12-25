@@ -54,7 +54,7 @@ namespace AqualinkAutomate::Test
 		};
 
 		enum class ShortListEnds { Stops, StartsAgain };
-		enum class Page { System, Menu, ProgramList, ProgramDetail, Editor, ProgramGroup };
+		enum class Page { System, Menu, ProgramList, ProgramDetail, Editor, ProgramGroup, SetAquapure, SetTime };
 
 		explicit OneTouchPanelSimulator(std::vector<Equipment> equipment, ShortListEnds short_list_ends = ShortListEnds::Stops) :
 			equipment(std::move(equipment)),
@@ -115,6 +115,8 @@ namespace AqualinkAutomate::Test
 		Page page{ Page::System };
 		std::vector<Keys> keys;          // every key the device pressed
 		std::size_t drop_every{ 0 };     // lose every n-th key (0 = none)
+		bool chlorinator_on{ true };     // without power the menu has no Set AquaPure and Boost Pool rows
+		std::size_t set_time_opened{ 0 };
 
 	private:
 		static constexpr uint8_t FIRST_ROW{ 2 };
@@ -139,7 +141,9 @@ namespace AqualinkAutomate::Test
 			case Page::ProgramList:   PressOnList(key); break;
 			case Page::ProgramDetail: PressOnDetail(key); break;
 			case Page::Editor:        PressInEditor(key); break;
-			case Page::ProgramGroup:  if (Keys::Back_Or_Select2 == key) { ShowMenu(9); } break;
+			case Page::ProgramGroup:
+			case Page::SetAquapure:
+			case Page::SetTime:       if (Keys::Back_Or_Select2 == key) { ShowMenu(FirstMenuRow()); } break;
 			}
 		}
 
@@ -151,22 +155,29 @@ namespace AqualinkAutomate::Test
 
 		void PressOnSystem(Keys key)
 		{
-			if ((Keys::Select == key) && (11 == m_Cursor)) { ShowMenu(1); return; }
+			if ((Keys::Select == key) && (11 == m_Cursor)) { ShowMenu(FirstMenuRow()); return; }
 			MoveCursor(key, 9, 11);
 		}
 
 		void PressOnMenu(Keys key)
 		{
 			if (Keys::Back_Or_Select2 == key) { ShowSystemPage(); return; }
-			if ((Keys::Select == key) && (2 == m_Cursor)) { m_Top = 0; ShowList(FIRST_ROW); return; }
-			if ((Keys::Select == key) && (9 == m_Cursor)) { ShowGroups(); return; }
-			MoveCursor(key, 1, 11);
+			if (Keys::Select == key)
+			{
+				const auto item = MenuRows()[m_Cursor];
+				if (item.starts_with("Program  ")) { m_Top = 0; ShowList(FIRST_ROW); }
+				else if (item.starts_with("Program Group")) { ShowGroups(); }
+				else if (item.starts_with("Set AquaPure")) { ShowSetAquapure(); }
+				else if (item.starts_with("Set Time")) { ShowSetTime(); }
+				return;
+			}
+			MoveCursor(key, FirstMenuRow(), chlorinator_on ? 11 : 10);
 		}
 
 		void PressOnList(Keys key)
 		{
 			const auto last_row = static_cast<uint8_t>(FIRST_ROW + RowCount() - 1);
-			if (Keys::Back_Or_Select2 == key) { ShowMenu(2); }
+			if (Keys::Back_Or_Select2 == key) { ShowMenu(FirstMenuRow() + 1); }
 			else if (Keys::Select == key) { ShowDetail(); }
 			else if ((Keys::LineDown == key) && (m_Cursor == last_row))
 			{
@@ -228,15 +239,54 @@ namespace AqualinkAutomate::Test
 			else if (m_Field < 4) { Text(4, TimeRow("OFF", m_Draft.off)); }
 		}
 
+		// Both menus follow recordings of the same panel. Without the chlorinator, the rows above
+		// Set AquaPure move down one line, so Set Time takes the line of Set AquaPure.
+		const std::vector<std::string>& MenuRows() const
+		{
+			static const std::vector<std::string> with_chlorinator{ "      Menu", "Help           >", "Program        >", "Set Temp       >",
+				"Set Time       >", "Set AquaPure   >", "Display Light  >", "Lockouts       >", "Password       >",
+				"Program Group  >", "System Setup   >", "   Boost Pool   " };
+			static const std::vector<std::string> without_chlorinator{ "      Menu", "", "Help           >", "Program        >", "Set Temp       >",
+				"Set Time       >", "Display Light  >", "Lockouts       >", "Password       >",
+				"Program Group  >", "System Setup   >", "" };
+			return chlorinator_on ? with_chlorinator : without_chlorinator;
+		}
+
+		uint8_t FirstMenuRow() const { return chlorinator_on ? 1 : 2; }
+
 		void ShowMenu(uint8_t cursor)
 		{
 			page = Page::Menu;
 			Clear();
-			static const std::vector<std::string> rows{ "      Menu", "Help           >", "Program        >", "Set Temp       >",
-				"Set Time       >", "Set AquaPure   >", "Display Light  >", "Lockouts       >", "Password       >",
-				"Program Group  >", "System Setup   >", "   Boost Pool   " };
-			for (std::size_t i = 0; i < rows.size(); ++i) { Text(static_cast<uint8_t>(i), rows[i]); }
+			const auto& rows = MenuRows();
+			for (std::size_t i = 0; i < rows.size(); ++i)
+			{
+				if (!rows[i].empty()) { Text(static_cast<uint8_t>(i), rows[i]); }
+			}
 			Highlight(cursor);
+		}
+
+		void ShowSetAquapure()
+		{
+			page = Page::SetAquapure;
+			Clear();
+			Text(0, "  Set AquaPure  ");
+			Text(3, "Set Pool to: 45%");
+			Text(4, " Set Spa to: 50%");
+			Highlight(3);
+		}
+
+		void ShowSetTime()
+		{
+			page = Page::SetTime;
+			++set_time_opened;
+			Clear();
+			Text(0, "    Set Time    ");
+			Text(3, "  12/25/26 Fri  ");
+			Text(4, "     3:19 PM    ");
+			Text(7, "Use Arrow Keys");
+			Text(8, "to set value.");
+			Text(9, "Then SELECT.");
 		}
 
 		void ShowList(uint8_t cursor)

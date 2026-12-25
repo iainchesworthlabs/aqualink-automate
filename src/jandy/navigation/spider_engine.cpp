@@ -130,6 +130,15 @@ namespace AqualinkAutomate::Navigation
 								std::to_underlying(m_CurrentTarget)));
 						}
 					}
+					else if (m_Navigator.IsTargetRowMissing())
+					{
+						// The menu does not offer this page now, for example the chlorinator pages while the
+						// chlorinator has no power. That is no sign of a crawl that is lost, so it does not
+						// count toward the failure budget.
+						LogInfo(Channel::Scraping, std::format("SpiderEngine: The menu has no row for page {} - skipping", std::to_underlying(m_CurrentTarget)));
+						m_Visited.insert(m_CurrentTarget);
+						m_Failed.insert(m_CurrentTarget);
+					}
 					else
 					{
 						m_NavigationFailures++;

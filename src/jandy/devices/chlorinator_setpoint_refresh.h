@@ -41,11 +41,11 @@ namespace AqualinkAutomate::Devices
 			m_Enabled = (interval > std::chrono::seconds::zero());
 		}
 
-		// Permanently disable refreshing (e.g. the startup crawl proved there is no chlorinator
-		// / Set AquaPure page on this panel, so periodic navigation would only ever fail).
-		constexpr void Disable()
+		// The last visit found no Set AquaPure page. The panel shows it only while it can see the
+		// chlorinator, so hold the visits until the chlorinator is online, then use the normal triggers.
+		constexpr void SetPageAbsent(bool absent)
 		{
-			m_Enabled = false;
+			m_PageAbsent = absent;
 		}
 
 		// The startup menu crawl has finished (it already visits Set AquaPure, so the setpoint
@@ -102,6 +102,11 @@ namespace AqualinkAutomate::Devices
 				return Action::None;
 			}
 
+			if (m_PageAbsent && !chlorinator_online)
+			{
+				return Action::None;
+			}
+
 			if (const bool interval_elapsed = (now - m_LastScrape) >= m_Interval; m_RecoveryPending || m_StalePending || interval_elapsed)
 			{
 				return Action::Scrape;
@@ -113,6 +118,7 @@ namespace AqualinkAutomate::Devices
 		// Accessors (primarily for tests / diagnostics).
 		constexpr bool IsEnabled() const { return m_Enabled; }
 		constexpr std::chrono::seconds Interval() const { return m_Interval; }
+		constexpr bool PageAbsent() const { return m_PageAbsent; }
 		constexpr bool StartupComplete() const { return m_StartupComplete; }
 		constexpr bool RecoveryPending() const { return m_RecoveryPending; }
 		constexpr bool StalePending() const { return m_StalePending; }
@@ -121,6 +127,7 @@ namespace AqualinkAutomate::Devices
 		bool m_Enabled{ false };
 		std::chrono::seconds m_Interval{ 0 };
 		bool m_StartupComplete{ false };
+		bool m_PageAbsent{ false };
 		bool m_PrevOnline{ false };
 		bool m_OnlineInitialised{ false };   // false until the first online sample establishes the baseline
 		bool m_RecoveryPending{ false };
