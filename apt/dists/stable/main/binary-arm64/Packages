@@ -3,11 +3,11 @@ Architecture: arm64
 Depends: libc6 (>= 2.36), systemd
 Priority: optional
 Section: net
-Filename: pool/main/a/aqualink-automate/aqualink-automate_0.18.0~beta.1_arm64.deb
-Size: 14366410
-SHA256: 02185a29baa946e126b4d6a1de771b6c0a0b6349a3d9a666f71a717a6cd083ee
-SHA1: 7ae93e50408f7aa61f38055dbc06bc8f10b93fc7
-MD5sum: 06d9e26d5b796b3b13a6fa538fda133f
+Filename: pool/main/a/aqualink-automate/aqualink-automate_0.18.0~beta.2_arm64.deb
+Size: 14388096
+SHA256: 669472f61b1b7ec418e3d03402e439b22aae2c4b743b465a93180398235d1ccc
+SHA1: 89e64f07f84f61622856795c1d8b78e41946a65b
+MD5sum: 65b400a61b23f7426e8db2738ff663c0
 Description: Control Jandy Aqualink RS pool equipment via common IoT integrations
  # Aqualink Automate
  .
@@ -141,6 +141,6 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  The [AqualinkD](https://github.com/sfeakes/AqualinkD) project by sfeakes gave the initial idea for this project. The initial goal was an equivalent app that also operates on Windows and macOS.
 Homepage: https://github.com/iainchesworthlabs/aqualink-automate
 Maintainer: Iain Chesworth
-Version: 0.18.0~beta.1
-Installed-Size: 65670
+Version: 0.18.0~beta.2
+Installed-Size: 65754
 
