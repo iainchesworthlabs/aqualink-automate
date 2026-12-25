@@ -158,10 +158,10 @@ html[lang='zh'] {
     --text: rgb(29 37 45);
     --text-dim: rgb(81 89 98);
     --text-faint: rgb(123 131 139);
-    --accent-rgb: 0 135 150;
+    --accent-rgb: 0 126 140;
     --on-accent: #fff;   /* text and icons on a background of --accent */
     --accent: rgb(var(--accent-rgb));
-    --accent-soft: rgb(0 135 150 / 0.1);
+    --accent-soft: rgb(0 126 140 / 0.1);
     --spa: rgb(192 98 64);
     --good: rgb(0 145 98);
     --warn: rgb(189 135 28);
@@ -173,9 +173,9 @@ html[lang='zh'] {
 }
 
 /* Accent variants (applied regardless of theme). Default (teal) needs no attr. */
-:root[data-accent="azure"]  { --accent-rgb: 80 168 221; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(80 168 221 / .15); }
-:root[data-accent="aqua"]   { --accent-rgb: 104 205 183; --accent: rgb(var(--accent-rgb));   --accent-soft: rgb(104 205 183 / .15); }
-:root[data-accent="violet"] { --accent-rgb: 148 130 219; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(148 130 219 / .15); }
+:root[data-accent="azure"]  { --on-accent: #06232b; --accent-rgb: 80 168 221; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(80 168 221 / .15); }
+:root[data-accent="aqua"]   { --on-accent: #06232b; --accent-rgb: 104 205 183; --accent: rgb(var(--accent-rgb));   --accent-soft: rgb(104 205 183 / .15); }
+:root[data-accent="violet"] { --on-accent: #06232b; --accent-rgb: 148 130 219; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(148 130 219 / .15); }
 
 /* Motion — gated behind prefers-reduced-motion below. */
 @keyframes floatIn   { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }

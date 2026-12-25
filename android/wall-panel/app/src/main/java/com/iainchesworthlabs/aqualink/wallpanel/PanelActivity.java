@@ -11,6 +11,7 @@ import android.net.http.SslError;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.Log;
 import android.view.Gravity;
@@ -96,6 +97,8 @@ public class PanelActivity extends Activity implements StatusView.Actions {
     protected void onResume() {
         super.onResume();
         setRequestedOrientation(settings.rotation().orientation);
+        // A person who comes back from the settings is in front of the panel.
+        wakeUntil = SystemClock.elapsedRealtime() + WAKE_MS;
         updateBrightness();
         String saved = settings.server();
         if (saved == null) {
@@ -145,7 +148,7 @@ public class PanelActivity extends Activity implements StatusView.Actions {
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             swallowTouch = dimmed;
-            wakeUntil = System.currentTimeMillis() + WAKE_MS;
+            wakeUntil = SystemClock.elapsedRealtime() + WAKE_MS;
             updateBrightness();
         }
         if (swallowTouch) {
@@ -251,7 +254,7 @@ public class PanelActivity extends Activity implements StatusView.Actions {
         int minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
         boolean night = settings.dimAtNight()
                 && DimPeriod.contains(settings.dimFrom(), settings.dimUntil(), minute);
-        dimmed = night && System.currentTimeMillis() >= wakeUntil;
+        dimmed = night && SystemClock.elapsedRealtime() >= wakeUntil;
         WindowManager.LayoutParams window = getWindow().getAttributes();
         window.screenBrightness = dimmed ? DIM_BRIGHTNESS
                 : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
