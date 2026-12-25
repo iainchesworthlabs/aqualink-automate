@@ -109,6 +109,12 @@ namespace AqualinkAutomate::Devices
 					ReportCommandSent();
 				}
 			}
+			else if ((nullptr != JandyController::m_DataHub) && JandyController::m_DataHub->IsMenuInUse())
+			{
+				// The emulated OneTouch is using the menu: answer the poll, but with no query. If this
+				// answer is late, 0x00 is not a key. See DataHub::NoteMenuInUse.
+				LogTrace(Channel::Devices, "ProcessControllerUpdates -> No query while the OneTouch menu is in use");
+			}
 			else
 			{
 				auto query_status_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::ProcessControllerUpdates -> query_status", std::source_location::current());
@@ -166,6 +172,11 @@ namespace AqualinkAutomate::Devices
 				);
 
 				AdvanceStatusTypeIter();
+
+				if (IsEmulationActive() && (nullptr != JandyController::m_DataHub))
+				{
+					JandyController::m_DataHub->NoteAdapterQuery();
+				}
 			}
 
 			m_StatusMessageReceived = false;

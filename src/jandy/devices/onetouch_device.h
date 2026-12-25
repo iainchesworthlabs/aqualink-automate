@@ -214,6 +214,10 @@ namespace AqualinkAutomate::Devices
 		// drive the active goal, and translate the key it emits into m_KeyCommand_ToSend.
 		void ServiceActiveGoal();
 
+		// Keeps the emulated Serial Adapter quiet while this device uses the menu. Returns false
+		// while a late query can still move the cursor. See DataHub::NoteMenuInUse.
+		bool IsMenuReady() const;
+
 		// Read a device's current on/off state so an explicit On/Off only acts when the state
 		// actually differs (DeviceActuator).
 		std::optional<bool> CurrentOnState(const std::shared_ptr<Kernel::AuxillaryDevice>& device) const;

@@ -354,6 +354,29 @@ namespace AqualinkAutomate::Kernel
 		void NoteChlorinatorSetpointCommand();
 		bool ChlorinatorSetpointCommandWithin(std::chrono::seconds window) const;
 
+		// ---- Menu work and Serial Adapter queries ----------------------------------------------
+		// The controller can take a late reply as the answer of the address that it polls next. A
+		// Serial Adapter query ends in 0x05, which is the OneTouch key "line down": in the wrong
+		// slot, it moves the cursor, and the app's next Select then acts on the wrong row. The delay
+		// can be outside the app (serial converter, network), so the app cannot see it.
+		//
+		// Thus the two emulated devices take turns. The OneTouch asks for the bus on each poll while
+		// it uses the menu, and presses no key until the last query is this old. The Serial Adapter
+		// sends no queries until the last request is this old, which also covers a last Back key.
+		using MenuClock = std::chrono::steady_clock;
+		static constexpr std::chrono::milliseconds MENU_QUIET_PERIOD{ 2000 };
+
+		void NoteMenuInUse(MenuClock::time_point now = MenuClock::now()) { m_MenuLastUsedAt = now; }
+		bool IsMenuInUse(MenuClock::time_point now = MenuClock::now()) const { return m_MenuLastUsedAt.has_value() && ((now - m_MenuLastUsedAt.value()) < MENU_QUIET_PERIOD); }
+
+		void NoteAdapterQuery(MenuClock::time_point now = MenuClock::now()) { m_AdapterLastQueryAt = now; }
+		bool IsAdapterQuiet(MenuClock::time_point now = MenuClock::now()) const { return !m_AdapterLastQueryAt.has_value() || ((now - m_AdapterLastQueryAt.value()) >= MENU_QUIET_PERIOD); }
+
+	private:
+		std::optional<MenuClock::time_point> m_MenuLastUsedAt{};
+		std::optional<MenuClock::time_point> m_AdapterLastQueryAt{};
+
+	public:
 		// ---- Cached ("last known") configured targets ------------------------------------------
 		// The configured Pool/Spa % can only be learned by scraping a menu page, so after a restart
 		// there is nothing truthful to show until the startup crawl has walked there. The equipment

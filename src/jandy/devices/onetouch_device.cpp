@@ -156,6 +156,23 @@ namespace AqualinkAutomate::Devices
 		return status;
 	}
 
+	bool OneTouchDevice::IsMenuReady() const
+	{
+		const bool uses_menu = IsEmulationActive() && (
+			(OperatingStates::StartUp == m_OpState) ||
+			(OperatingStates::Scraping == m_OpState) ||
+			GoalInProgress() ||
+			(KeyCommands::NoKeyCommand != m_KeyCommand_ToSend));
+
+		if (!uses_menu || (nullptr == m_DataHub))
+		{
+			return true;
+		}
+
+		m_DataHub->NoteMenuInUse();
+		return m_DataHub->IsAdapterQuiet();
+	}
+
 	void OneTouchDevice::ProcessControllerUpdates()
 	{
 		// Non-Status message variant - don't send key commands
@@ -183,6 +200,14 @@ namespace AqualinkAutomate::Devices
 			Status(Devices::DeviceStatus_Normal{});
 		}
 
+		if (!IsMenuReady())
+		{
+			// A late Serial Adapter query can still move the cursor: press nothing, and decide
+			// nothing from a screen that can still change. A key that waits stays queued.
+			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
+			return;
+		}
+
 		switch (m_OpState)
 		{
 		case OperatingStates::ColdStart:
@@ -199,7 +224,7 @@ namespace AqualinkAutomate::Devices
 				// Controller has moved past splash to a real page - start spider
 				LogInfo(Channel::Devices, std::format("OneTouch ({}): Controller ready - proceeding to StartUp", DeviceId()));
 				m_OpState = OperatingStates::StartUp;
-				Scraping_ProcessStep_StartUp();
+				if (IsMenuReady()) { Scraping_ProcessStep_StartUp(); }
 			}
 			// else: Unknown page - stay in ColdStart, waiting for recognisable screen
 			break;
@@ -621,6 +646,11 @@ namespace AqualinkAutomate::Devices
 		m_RefreshInProgress = true;
 		m_RefreshStepCount = 0;
 		m_RefreshState.NotifyScrapeStarted(std::chrono::steady_clock::now());
+
+		if (!IsMenuReady())
+		{
+			return;
+		}
 
 		// Drive the first step immediately (mirrors Scraping_ProcessStep_StartUp).
 		const auto nav_cmd = m_SpiderEngine->ProcessStep(DisplayedPage(), m_HighlightedLine);
