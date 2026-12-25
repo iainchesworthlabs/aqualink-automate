@@ -99,5 +99,5 @@ Note: **Status messages are the only carrier for key commands.** The device send
 - State machine: `src/jandy/navigation/navigator.{h,cpp}` (`FindLineByLabel`, `NavigateTo` resets, `HandleWaitingForPage`/`HandleUnexpectedPage`)
 - Crawler: `src/jandy/navigation/{spider_engine,visit_policies}.{h,cpp}`
 - Screen data: `src/jandy/utility/{screen_data_page,screen_data_page_processor,screen_data_page_updater}.*`, `src/jandy/devices/capabilities/screen.{h,cpp}`
-- Device wiring: `src/jandy/devices/onetouch_device.{h,cpp}`, `src/jandy/devices/onetouch/onetouch_messageprocessors.cpp`
+- Device wiring: `src/jandy/devices/onetouch_device.{h,cpp}`, `src/jandy/devices/onetouch/onetouch_message_router.cpp`
 - Tests: `test/unit/navigation/*`, `test/unit/devices/test_devices_screenscraping.cpp`
