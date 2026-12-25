@@ -1,6 +1,8 @@
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <optional>
 #include <string>
 
 #include <fcntl.h>
@@ -103,6 +105,65 @@ BOOST_AUTO_TEST_CASE(UnpluggedDevice_ClosesThePort)
 
 	BOOST_CHECK_EQUAL(port.write_some(asio::buffer(buffer), ec), 0u);
 	BOOST_CHECK(ec == asio::error::bad_descriptor);
+}
+
+// Regression: with the earlier line settings, a read that waits for data on an idle line
+// completed at once as end-of-file.
+BOOST_AUTO_TEST_CASE(WaitingRead_CompletesOnlyWhenDataArrives)
+{
+	asio::io_context io;
+	Serial::PortTypes::PhysicalSerialPortImpl port(io.get_executor());
+	port.open(device);
+
+	std::array<std::uint8_t, 16> buffer{};
+	std::optional<std::size_t> received;
+	port.async_read_some(asio::buffer(buffer), [&received](const boost::system::error_code& ec, std::size_t bytes_read)
+		{
+			BOOST_CHECK_MESSAGE(!ec, ec.message());
+			received = bytes_read;
+		});
+
+	BOOST_CHECK_EQUAL(io.run_for(std::chrono::milliseconds(50)), 0u);
+	BOOST_CHECK(!received.has_value());
+
+	const std::uint8_t sent{ 0x42 };
+	BOOST_REQUIRE_EQUAL(::write(master, &sent, 1), 1);
+	(void)io.run_one_for(std::chrono::seconds(5));
+	BOOST_REQUIRE(received.has_value());
+	BOOST_CHECK_EQUAL(*received, 1u);
+	BOOST_CHECK_EQUAL(buffer[0], sent);
+	BOOST_CHECK(port.is_open());
+}
+
+BOOST_AUTO_TEST_CASE(WaitingRead_ClosesThePortWhenTheDeviceIsUnplugged)
+{
+	asio::io_context io;
+	Serial::PortTypes::PhysicalSerialPortImpl port(io.get_executor());
+	port.open(device);
+
+	std::array<std::uint8_t, 16> buffer{};
+	bool failed{ false };
+	port.async_read_some(asio::buffer(buffer), [&failed](const boost::system::error_code& ec, std::size_t) { failed = ec.failed(); });
+
+	Unplug();
+	(void)io.run_one_for(std::chrono::seconds(5));
+	BOOST_CHECK(failed);
+	BOOST_CHECK(!port.is_open());
+}
+
+BOOST_AUTO_TEST_CASE(WaitingRead_IsDroppedWithThePort)
+{
+	asio::io_context io;
+	std::array<std::uint8_t, 16> buffer{};
+	bool called{ false };
+	{
+		Serial::PortTypes::PhysicalSerialPortImpl port(io.get_executor());
+		port.open(device);
+		port.async_read_some(asio::buffer(buffer), [&called](const boost::system::error_code&, std::size_t) { called = true; });
+	}
+
+	(void)io.run_for(std::chrono::milliseconds(20));
+	BOOST_CHECK(!called);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

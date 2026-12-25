@@ -25,6 +25,11 @@ namespace AqualinkAutomate::Serial
 	{
 	}
 
+	void SerialReconnector::OnReopened(std::function<void()> callback)
+	{
+		m_ReopenedCallback = std::move(callback);
+	}
+
 	void SerialReconnector::Start()
 	{
 		if (!m_Running)
@@ -138,6 +143,10 @@ namespace AqualinkAutomate::Serial
 			m_FailedAttempts = 0;
 			m_Backoff = m_Timing.initial_backoff;
 			ScheduleCheck(m_Timing.check_interval);
+			if (m_ReopenedCallback)
+			{
+				m_ReopenedCallback();
+			}
 			return;
 		}
 

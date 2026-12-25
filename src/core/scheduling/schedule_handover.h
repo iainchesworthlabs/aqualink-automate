@@ -20,7 +20,7 @@ namespace AqualinkAutomate::Scheduling
 	// program list shows the new program, and only then are removed. If the program never shows
 	// up the app schedules stay as they were.
 	//
-	// Lives on the single cooperative poll() thread -- unsynchronised by design.
+	// Lives on the single application thread -- unsynchronised by design.
 	//=========================================================================
 	class ScheduleHandover
 	{

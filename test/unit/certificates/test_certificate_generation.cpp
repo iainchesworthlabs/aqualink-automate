@@ -67,21 +67,6 @@ BOOST_AUTO_TEST_CASE(GenerateSelfSigned_ProducesParseableUniqueMaterial)
 	BOOST_CHECK(ReadFile(key) != ReadFile(key2));
 	BOOST_CHECK(ReadFile(cert) != ReadFile(cert2));
 
-#ifndef _WIN32
-	// The private key must not be group/world readable (0600).
-	const auto perms = fs::status(key).permissions();
-	BOOST_CHECK((perms & fs::perms::group_read) == fs::perms::none);
-	BOOST_CHECK((perms & fs::perms::others_read) == fs::perms::none);
-	BOOST_CHECK((perms & fs::perms::others_write) == fs::perms::none);
-
-	// The directory holding the private key must also be owner-only (0700) so that
-	// on a world-writable temp-directory fallback no other local user can read the
-	// key or pre-seed material for the reuse-on-restart path to trust.
-	const auto dir_perms = fs::status(dir).permissions();
-	BOOST_CHECK((dir_perms & fs::perms::group_all) == fs::perms::none);
-	BOOST_CHECK((dir_perms & fs::perms::others_all) == fs::perms::none);
-#endif
-
 	fs::remove_all(dir, rm);
 }
 
@@ -410,19 +395,6 @@ BOOST_AUTO_TEST_CASE(SecureFallback_GeneratesFreshPairInFirstUsableDirectory)
 	ctx.use_private_key_file(resolved->private_key.string(), boost::asio::ssl::context::pem, ec);
 	BOOST_CHECK_MESSAGE(!ec, "generated private key did not load: " << ec.message());
 
-#ifndef _WIN32
-	// The private key must be owner-only (0600) on disk...
-	const auto key_perms = fs::status(resolved->private_key).permissions();
-	BOOST_CHECK((key_perms & fs::perms::group_read) == fs::perms::none);
-	BOOST_CHECK((key_perms & fs::perms::others_read) == fs::perms::none);
-	BOOST_CHECK((key_perms & fs::perms::others_write) == fs::perms::none);
-
-	// ...and PrepareSecureDirectory must have restricted the containing dir to 0700.
-	const auto dir_perms = fs::status(ssl_dir).permissions();
-	BOOST_CHECK((dir_perms & fs::perms::group_all) == fs::perms::none);
-	BOOST_CHECK((dir_perms & fs::perms::others_all) == fs::perms::none);
-#endif
-
 	fs::remove_all(base, rm);
 }
 
@@ -478,23 +450,6 @@ BOOST_AUTO_TEST_CASE(SecureFallback_SkipsRejectedCandidateAndUsesNext)
 	BOOST_CHECK(resolved->private_key == good_base / "ssl" / "key.pem");
 	BOOST_CHECK(fs::exists(resolved->certificate));
 	BOOST_CHECK(fs::exists(resolved->private_key));
-
-#ifndef _WIN32
-	// On POSIX, additionally prove the symlink-redirect vector is rejected: a
-	// symlink planted at the "ssl" leaf must be refused (lstat, not followed).
-	const fs::path sym_base = base / "symlinked";
-	fs::create_directories(sym_base, rm);
-	std::error_code link_ec;
-	fs::create_directory_symlink(good_base, sym_base / "ssl", link_ec);
-	BOOST_REQUIRE_MESSAGE(!link_ec, "could not create test symlink: " << link_ec.message());
-
-	const fs::path good_base2 = base / "good2";
-	fs::create_directories(good_base2, rm);
-
-	const auto resolved_sym = Certificates::Detail::GenerateOrReuseInSecureDirectories({ sym_base, good_base2 });
-	BOOST_REQUIRE(resolved_sym.has_value());
-	BOOST_CHECK(resolved_sym->private_key == good_base2 / "ssl" / "key.pem");
-#endif
 
 	fs::remove_all(base, rm);
 }

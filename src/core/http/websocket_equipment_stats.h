@@ -50,7 +50,7 @@ namespace AqualinkAutomate::HTTP
 
 		// NOTE: m_Connections is intentionally unsynchronised. The stats signal slot,
 		// connection lifecycle (OnOpen/OnClose/OnError), and DequeueMessage all run on
-		// the single application thread driven by the main poll() loop, so no locking
+		// the single application thread driven by the main event loop, so no locking
 		// is required. If a multi-threaded execution model is ever reintroduced, this
 		// map must be guarded before concurrent access. (Mirrors WebSocket_Equipment.)
 		std::unordered_map<ConnectionId, ConnectionState> m_Connections;

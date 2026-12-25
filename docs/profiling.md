@@ -115,22 +115,22 @@ It reports the time from each message to its acknowledgement, and the CPU use an
 wake-ups per second while the bus is silent. Add `--json` for machine-readable output. On
 Windows and macOS, the idle figures need the `psutil` package.
 
-Figures before the move to an event-driven main loop (2026-12-24, Linux release build,
+Figures before and after the removal of the polling loop (2026-12-24, Linux release build,
 4-core virtual machine, mean of two runs):
 
-| Figure | Value |
-|--------|-------|
-| Reply time, median | 0.7 ms |
-| Reply time, 99th percentile | 1.3 ms |
-| Idle CPU, one core | 1.4 % |
-| Idle wake-ups per second | 910 |
+| Figure | Before | After |
+|--------|--------|-------|
+| Reply time, median | 0.7 ms | 0.3 ms |
+| Reply time, 99th percentile | 1.4 ms | 0.5 ms |
+| Idle CPU, one core | 1.5 % | 0.1 % |
+| Idle wake-ups per second | 900 | 6 |
 
 ## What is instrumented
 
-- **Main loop:** one `MainLoop` frame mark for each iteration, with the zones
-  `main -> protocol_poll` and `-> io_poll`. The timer callbacks have the zones
-  `main -> watchdogs` and `main -> chlorinator_push`. The plot `Main Loop Handlers` shows the number of
-  Asio handlers in each frame.
+- **Main loop:** one `MainLoop` frame mark for each event handler: serial data, a timer, or
+  network activity. A frame includes the time that the app slept before the event. The timer
+  callbacks have the zones `main -> watchdogs`, `main -> chlorinator_push` and
+  `main -> command_outcomes`.
 - **Protocol and serial:** `ProtocolTask::Poll`, the read and write functions, the Jandy message
   generator, and many serial port operations. The plots show serial bytes, queue length, error
   counters, and message processing time.

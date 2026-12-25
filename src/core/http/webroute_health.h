@@ -10,7 +10,7 @@ namespace AqualinkAutomate::HTTP
 	// (Docker HEALTHCHECK, Kubernetes liveness, load balancers).
 	//
 	// Always answers 200 with a tiny, non-sensitive JSON body. Because requests are
-	// processed on the single cooperative poll loop that also drives the protocol
+	// processed on the single cooperative event loop that also drives the protocol
 	// stack, a hung event loop means this never responds -> the probe times out and
 	// the orchestrator restarts the container. That is precisely the failure a
 	// liveness probe should catch, so a plain 200 here is the correct semantics.

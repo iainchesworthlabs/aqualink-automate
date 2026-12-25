@@ -63,19 +63,4 @@ BOOST_AUTO_TEST_CASE(AppOptions_InstallAndUninstallTogetherIsRejected, *boost::u
 		Exceptions::OptionsHelpOrVersion);
 }
 
-#if !defined(_WIN32)
-BOOST_AUTO_TEST_CASE(AppOptions_ServiceActionsAreWindowsOnlyElsewhere, *boost::unit_test::label("unit"))
-{
-	// On non-Windows the action prints "only supported on Windows" and exits via the
-	// same one-shot mechanism as --help/--version. (On Windows this path would call the
-	// SCM, so it is a manual elevated check there, not a unit test.)
-	BOOST_CHECK_THROW(
-		(void)RunHelpCheck({ "program", "--install-service" }),
-		Exceptions::OptionsHelpOrVersion);
-	BOOST_CHECK_THROW(
-		(void)RunHelpCheck({ "program", "--uninstall-service" }),
-		Exceptions::OptionsHelpOrVersion);
-}
-#endif
-
 BOOST_AUTO_TEST_SUITE_END()

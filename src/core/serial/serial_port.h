@@ -52,6 +52,7 @@ namespace AqualinkAutomate::Serial
 
 		std::size_t read_some(const boost::asio::mutable_buffer& buffers);
 		std::size_t read_some(const boost::asio::mutable_buffer& buffers, boost::system::error_code& ec);
+		void async_read_some(const boost::asio::mutable_buffer& buffers, Interfaces::ISerialPortImpl::ReadHandler handler);
 		std::size_t write_some(const boost::asio::const_buffer& buffers);
 		std::size_t write_some(const boost::asio::const_buffer& buffers, boost::system::error_code& ec);
 
@@ -60,6 +61,9 @@ namespace AqualinkAutomate::Serial
 
 		/// Record for the health report whether the port has a working connection.
 		void ReportConnected(bool connected);
+
+	private:
+		void RecordReceived(std::size_t bytes_read);
 
 	private:
 		std::unique_ptr<Interfaces::ISerialPortImpl> m_SerialPortImpl;

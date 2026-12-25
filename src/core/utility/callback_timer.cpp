@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <utility>
@@ -18,9 +19,9 @@ namespace AqualinkAutomate::Utility
 		{
 		}
 
-		void Wait(std::chrono::steady_clock::duration delay)
+		void Wait(std::chrono::steady_clock::time_point expiry)
 		{
-			m_Timer.expires_after(delay);
+			m_Timer.expires_at(expiry);
 			m_Timer.async_wait([weak_state = weak_from_this(), schedule = m_Schedule](const boost::system::error_code& ec)
 				{
 					// A wait that has expired can no longer be cancelled, so the schedule
@@ -35,7 +36,9 @@ namespace AqualinkAutomate::Utility
 
 					if (state->m_Interval && (schedule == state->m_Schedule))
 					{
-						state->Wait(*state->m_Interval);
+						// From the last expiry, so that the time the callback takes does not
+						// lengthen the interval.  Missed intervals are not made up.
+						state->Wait(std::max(state->m_Timer.expiry() + *state->m_Interval, std::chrono::steady_clock::now()));
 					}
 				});
 		}
@@ -66,14 +69,14 @@ namespace AqualinkAutomate::Utility
 	void CallbackTimer::StartOnce(std::chrono::steady_clock::duration delay)
 	{
 		m_State->Stop();
-		m_State->Wait(delay);
+		m_State->Wait(std::chrono::steady_clock::now() + delay);
 	}
 
 	void CallbackTimer::StartRepeating(std::chrono::steady_clock::duration interval)
 	{
 		m_State->Stop();
 		m_State->m_Interval = interval;
-		m_State->Wait(interval);
+		m_State->Wait(std::chrono::steady_clock::now() + interval);
 	}
 
 	void CallbackTimer::Stop()

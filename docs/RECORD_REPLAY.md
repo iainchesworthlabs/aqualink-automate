@@ -86,9 +86,8 @@ this.
 A real bus supplies data at a fixed speed, but a file does not. By default, the replay thus
 operates at approximately the speed of the bus.
 
-The app has a **frame loop** that operates each subsystem one time in each frame. In a replay,
-the loop uses a fixed period, and reads one block of serial data in each frame. The read
-itself never waits, so the decoding is the same as with a real port.
+With a real port, the app reads data when it arrives. In a replay, a timer reads one **frame**
+(one block of data from the file) in each period. The decoding is the same as with a real port.
 
 If there is no fixed period, a long capture can fill the circular buffer, and the app loses
 all the data except the end.

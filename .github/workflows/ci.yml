@@ -118,14 +118,14 @@ jobs:
     if: github.event_name == 'pull_request' && github.base_ref == 'develop'
     permissions:
       contents: read
-    uses: iainchesworthlabs/icl-common-infra/.github/workflows/policy.yml@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/policy.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
 
   # Static analysis of the workflows and composite actions; fails on medium and above.
   zizmor:
     name: Workflow analysis
     permissions:
       contents: read
-    uses: iainchesworthlabs/icl-common-infra/.github/workflows/zizmor.yml@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/zizmor.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
 
   # Fails when a pull request introduces a dependency with a known vulnerability of
   # moderate severity or worse.
@@ -138,7 +138,7 @@ jobs:
       pull-requests: write # comment on the pull request when the review fails
     steps:
       - name: Dependency review
-        uses: iainchesworthlabs/icl-common-infra/actions/dependency-review@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+        uses: iainchesworthlabs/icl-common-infra/actions/dependency-review@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
 
   # Guard the web UI translation catalogs: every key referenced in code must
   # exist in en.js, and every shipped locale must have full key + placeholder
@@ -544,7 +544,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Gate on required job results
-        uses: iainchesworthlabs/icl-common-infra/actions/ci-status@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+        uses: iainchesworthlabs/icl-common-infra/actions/ci-status@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
         with:
           needs: ${{ toJSON(needs) }}
           expected: >-

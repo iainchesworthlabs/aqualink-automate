@@ -347,6 +347,20 @@ namespace AqualinkAutomate::Developer
 		return bytes_read;
 	}
 
+	void RecordingSerialPortImpl::async_read_some(const boost::asio::mutable_buffer& buffer, ReadHandler handler)
+	{
+		// `this` is valid whenever the handler runs, for the same reason as in async_open().
+		m_WrappedImpl->async_read_some(buffer,
+			[this, buffer, handler = std::move(handler)](const boost::system::error_code& ec, std::size_t bytes_read)
+			{
+				if (m_RecordingEnabled.load() && bytes_read > 0 && !ec)
+				{
+					RecordReadData(static_cast<const uint8_t*>(buffer.data()), bytes_read);
+				}
+				handler(ec, bytes_read);
+			});
+	}
+
 	std::size_t RecordingSerialPortImpl::write_some(const boost::asio::const_buffer& buffer)
 	{
 		if (m_RecordingEnabled.load() && buffer.size() > 0)

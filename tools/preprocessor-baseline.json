@@ -1,0 +1,18 @@
+{
+  "files": {
+    "src/core/developer/asio_tracking.h": 17,
+    "src/core/exceptions/exception_genericaqualinkexception.h": 4,
+    "src/core/http/server/http_server.cpp": 10,
+    "src/core/http/server/routing/routing.cpp": 2,
+    "src/core/logging/logging.h": 4,
+    "src/core/profiling/memory/tracy_memory.cpp": 6,
+    "src/core/profiling/profiling.cpp": 20,
+    "src/core/profiling/profiling.h": 2,
+    "src/core/profiling/uprof_profiler.cpp": 15,
+    "src/core/profiling/uprof_profiler.h": 2,
+    "src/core/utility/thread_checker.h": 2,
+    "src/jandy/factories/jandy_message_factory_registration.h": 2,
+    "test/integration/test_main.cpp": 1,
+    "test/unit/test_main.cpp": 1
+  }
+}

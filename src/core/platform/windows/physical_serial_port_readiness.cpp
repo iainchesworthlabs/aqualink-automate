@@ -1,3 +1,5 @@
+#include <Windows.h>
+
 #include "serial/port_types/physical_serial_port_impl.h"
 
 namespace AqualinkAutomate::Serial::PortTypes
@@ -5,10 +7,18 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 	bool PhysicalSerialPortImpl::IsReadReady(boost::system::error_code& ec)
 	{
-		// The COMMTIMEOUTS set by set_read_timeout(0) already make an idle synchronous read
-		// return zero bytes without an error, so there is nothing to check first.
+		// Reads wait for the first byte (see set_read_timeout), so ask how many are waiting.
+		// The call fails when the device has gone.
+		DWORD line_errors{ 0 };
+		COMSTAT status{};
+		if (!::ClearCommError(m_SerialPort.native_handle(), &line_errors, &status))
+		{
+			ec = boost::system::error_code(static_cast<int>(::GetLastError()), boost::system::system_category());
+			return false;
+		}
+
 		ec = {};
-		return true;
+		return status.cbInQue > 0;
 	}
 
 }

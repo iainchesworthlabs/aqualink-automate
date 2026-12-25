@@ -263,7 +263,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		m_IsOpen = true;
 
 		// Set socket to non-blocking so read_some returns would_block
-		// instead of blocking the frame loop when no data is available
+		// instead of blocking the application when no data is available
 		m_Socket.non_blocking(true, ec);
 		if (ec)
 		{
@@ -519,7 +519,31 @@ namespace AqualinkAutomate::Serial::PortTypes
 			return 0;
 		}
 
-		auto bytes_read = m_Socket.read_some(boost::asio::buffer(b), ec);
+		const auto bytes_read = m_Socket.read_some(boost::asio::buffer(b), ec);
+		return CompleteRead(b, bytes_read, ec);
+	}
+
+	void NetworkSerialPortImpl::async_read_some(const boost::asio::mutable_buffer& b, ReadHandler handler)
+	{
+		m_Socket.async_read_some(boost::asio::buffer(b),
+			[this, lifetime = std::weak_ptr<int>(m_Lifetime), b, handler = std::move(handler)](boost::system::error_code ec, std::size_t bytes_read)
+			{
+				if (lifetime.expired())
+				{
+					return;
+				}
+
+				// A cancelled read says nothing about the connection.
+				if (boost::asio::error::operation_aborted != ec)
+				{
+					bytes_read = CompleteRead(b, bytes_read, ec);
+				}
+				handler(ec, bytes_read);
+			});
+	}
+
+	std::size_t NetworkSerialPortImpl::CompleteRead(const boost::asio::mutable_buffer& b, std::size_t bytes_read, boost::system::error_code& ec)
+	{
 		if (ec)
 		{
 			if (ec == boost::asio::error::would_block || ec == boost::asio::error::try_again)
@@ -601,7 +625,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 			// A hard socket error means the peer is gone; mark the port closed once
 			// so the engine can observe the disconnect and reconnect, and so the
-			// per-frame loop does not flood the log with the same warning.
+			// log does not fill up with the same warning.
 			if (m_IsOpen)
 			{
 				LogWarning(Channel::Serial, std::format("Network serial port '{}' disconnected during write: {}", m_EndpointName, ec.message()));

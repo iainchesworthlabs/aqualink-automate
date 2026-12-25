@@ -39,7 +39,7 @@ jobs:
       pull-requests: read # list the open pull requests, whose merge refs still exist
     steps:
       - name: Prune the Actions cache
-        uses: iainchesworthlabs/icl-common-infra/actions/prune-actions-cache@43e1c7732054387ad060e68ba971abb89648cd0e # v0.1.48
+        uses: iainchesworthlabs/icl-common-infra/actions/prune-actions-cache@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
         with:
           dry-run: ${{ inputs.dry-run && 'true' || 'false' }}
           purge: ${{ inputs.purge }}
