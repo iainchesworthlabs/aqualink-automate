@@ -218,8 +218,10 @@ schema:
   jandy_allow_network_queries: bool
   # Test feature: emulate one more AqualinkTouch at a free address
   # (--jandy-fast-touch-panel), and with `pages_and_setpoints`, send temperature set
-  # points in one message (--jandy-one-message-setpoints).
-  jandy_fast_commands: list(off|pages|pages_and_setpoints)
+  # points in one message (--jandy-one-message-setpoints). `pages_and_notices`
+  # asks the panel to report each change (--jandy-change-notices). `all` does all of these,
+  # and also sends on/off commands in one message (--jandy-one-message-switching).
+  jandy_fast_commands: list(off|pages|pages_and_notices|pages_and_setpoints|all)
   # Test feature: set the clock of the panel to the time of Home Assistant when it is
   # wrong (--jandy-correct-panel-clock).
   jandy_correct_panel_clock: bool

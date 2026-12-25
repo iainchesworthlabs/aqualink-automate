@@ -9,7 +9,7 @@ import { test, expect, type Page } from '@playwright/test';
 test.use({ serviceWorkers: 'block' });
 
 type Body = 'Pool' | 'Spa';
-interface Pool { bodies?: Body[]; salt?: number; ph?: number; orp?: number; spaTemp?: number; failHeater?: boolean; }
+interface Pool { bodies?: Body[]; salt?: number; ph?: number; orp?: number; spaTemp?: number; failHeater?: boolean; setup?: boolean; }
 
 const temperature = (celsius: number) =>
   ({ celsius, fahrenheit: celsius * 1.8 + 32, last_updated: Math.floor(Date.now() / 1000), stale: false });
@@ -30,7 +30,11 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
     notify = (type, payload) => socket.send(JSON.stringify({ type, payload }));
     notify('SystemStateUpdate', { state: 'ready', pool_configuration: 'Unknown', equipment_mode: 'Normal', alerts: [] });
   });
-  await page.route('**/api/preferences', (route) => route.fulfill({ json: { temperature_units: 'Celsius', ui: {} } }));
+  let simple: object = { confirmed: !pool.setup };
+  await page.route('**/api/preferences', (route) => {
+    if (route.request().method() === 'PUT') simple = route.request().postDataJSON().ui.simple ?? simple;
+    return route.fulfill({ json: { temperature_units: 'Celsius', ui: { simple } } });
+  });
   await page.route('**/api/equipment', (route) => route.fulfill({ json: {
     temperatures: { pool: temperature(28), spa: temperature(pool.spaTemp ?? 30), air: temperature(24), spa_setpoint: temperature(spaTarget) },
     chemistry: { salt_ppm: pool.salt ?? 3600, ph: pool.ph ?? null, orp_mv: pool.orp ?? null, chlorinator: null },
@@ -149,6 +153,29 @@ test('adapts to a pool without a spa, and to a spa without a pool', async ({ pag
   await openWith(page, { bodies: ['Spa'] });
   await expect(page.locator('.simple-temp--pool')).toHaveCount(0);
   await expect(spa(page)).toBeVisible();
+});
+
+test('asks once to confirm what it found', async ({ page }) => {
+  await openWith(page, { setup: true });
+  const setup = page.locator('.simple-setup');
+  await expect(setup).toContainText('Found: a pool and a spa.');
+  await expect(page.locator('.simple-cards')).toBeHidden();
+  await expect(setup.getByRole('checkbox', { name: 'Pool Light: Show' })).toBeChecked();
+  await expect(setup.getByRole('checkbox', { name: 'Spa Jets: Turn off with the spa' })).toBeChecked();
+  await setup.getByRole('checkbox', { name: 'Aux5: Show' }).check();
+  await setup.getByRole('button', { name: 'Use this screen' }).click();
+  await expect(page.locator('.simple-tile-name')).toHaveText(['Pool Light', 'Spa Jets', 'Aux5']);
+
+  // The server keeps the answer, so the question does not come back.
+  await page.reload();
+  await expect(page.locator('.simple-tile-name')).toHaveText(['Pool Light', 'Spa Jets', 'Aux5']);
+  await expect(setup).toHaveCount(0);
+});
+
+test('the setup for a pool without a spa does not ask about a spa', async ({ page }) => {
+  await openWith(page, { bodies: ['Pool'], setup: true });
+  await expect(page.locator('.simple-setup')).toContainText('Found: a pool.');
+  await expect(page.locator('.simple-setup')).not.toContainText('Turn off with the spa', { useInnerText: true });
 });
 
 test('a device can start with the simple screen', async ({ page }) => {

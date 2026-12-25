@@ -286,11 +286,17 @@ namespace AqualinkAutomate::Equipment
 		m_FastTouchPanel = *address;
 		LogNotify(Channel::Equipment, std::format("The app adds an emulated AqualinkTouch at 0x{:02x} for faster commands", *address));
 
-		if (m_ExtraPanels.direct_setpoints && IsFeatureUsable(PanelFeature::DirectSetpoints, revision))
+		const Devices::DirectPanelFeatures features
+		{
+			.setpoints = m_ExtraPanels.direct_setpoints && IsFeatureUsable(PanelFeature::DirectSetpoints, revision),
+			.switching = m_ExtraPanels.direct_switching && IsFeatureUsable(PanelFeature::DirectSwitching, revision),
+			.change_notices = m_ExtraPanels.change_notices && IsFeatureUsable(PanelFeature::ChangeNotices, revision)
+		};
+		if (features.setpoints || features.switching || features.change_notices)
 		{
 			const Devices::JandyDeviceId direct_id{ static_cast<std::uint8_t>(*address + DIRECT_HALF_OFFSET) };
-			LogNotify(Channel::Equipment, std::format("The app sends temperature set points in one message, from {}", direct_id));
-			m_EquipmentHub->AddDevice(std::make_unique<Devices::IAQDirectDevice>(std::make_shared<Devices::JandyDeviceType>(direct_id), m_HubLocator));
+			LogNotify(Channel::Equipment, std::format("The app adds an emulated iAqualink at {} (set points: {}, on/off commands: {}, change notices: {})", direct_id, features.setpoints, features.switching, features.change_notices));
+			m_EquipmentHub->AddDevice(std::make_unique<Devices::IAQDirectDevice>(std::make_shared<Devices::JandyDeviceType>(direct_id), m_HubLocator, features));
 		}
 
 		m_EquipmentHub->AddDevice(std::make_unique<Devices::IAQDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId{ *address }), m_HubLocator, true));

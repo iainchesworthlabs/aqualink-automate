@@ -83,8 +83,8 @@ info:
     sends it again with `"reminder": true`.
 
     - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
-      `serial_comms_loss`, `temperature_stale`, `device_lost_comms`, `replies_paused`, or
-      `panel_clock_wrong`.
+      `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`,
+      `replies_paused`, or `panel_clock_wrong`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
       `salt_low`, and `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for
@@ -2244,8 +2244,8 @@ paths:
 
         The server merges the `ui` object at its top level. For example, `{ui: {locale: "fr"}}`
         changes only `ui.locale`, and `ui.chemistryBands` stays the same. `ui.simple` has the equipment
-        selection of the simple screen: `{show: {<label>: true}, spaOff: {<label>: true}}`. To delete a `ui.*` key,
-        set it to null.
+        selection of the simple screen: `{show: {<label>: true}, spaOff: {<label>: true}, confirmed: true}`.
+        The key `confirmed` ends the first-time setup of that screen. To delete a `ui.*` key, set it to null.
       operationId: updatePreferences
       requestBody:
         required: true

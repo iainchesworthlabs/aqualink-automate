@@ -34,6 +34,9 @@ namespace AqualinkAutomate::Jandy::Startup
 			// Known to work on T.2, and not tested on T. It has its own setting, and the app uses a
 			// different route if the panel does not do the command.
 			FeatureRule{ PanelFeature::DirectSetpoints,      "T", false },
+			// Both work on the T.0.1 controller of the training emulator, and are not tested on a panel.
+			FeatureRule{ PanelFeature::DirectSwitching,      "T", false },
+			FeatureRule{ PanelFeature::ChangeNotices,        "T", false },
 			FeatureRule{ PanelFeature::IAqualinkCloud,       "R", false },
 			FeatureRule{ PanelFeature::AddressedPumps,       "W", false },
 			FeatureRule{ PanelFeature::InfiniteWatercolors,  "Y", false }

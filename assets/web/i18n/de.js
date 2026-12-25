@@ -813,6 +813,7 @@
         'alert.chlorinator_warning': 'Chlorinator-Warnung',
         'alert.salt_low': 'Salz niedrig',
         'alert.service_mode': 'Servicemodus',
+        'alert.timeout_mode': 'Timeout-Modus',
         'alert.serial_comms_loss': 'Serielle Verbindung verloren',
         'alert.temperature_stale': 'Wassertemperatur veraltet',
         'alert.device_lost_comms': 'Gerät antwortet nicht',
@@ -970,6 +971,7 @@
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
         'alert_detail.service_mode': 'Der Controller ist im Servicemodus',
+        'alert_detail.timeout_mode': 'Der Controller ist im Timeout-Modus',
         'alert_detail.serial_comms_loss': 'Seit {timeout_seconds} s keine Protokollnachricht dekodiert',
         'alert_detail.temperature_stale': 'Seit über {threshold_seconds} s keine aktuelle Temperatur ({body}) bei laufender Pumpe',
         'alert_detail.device_lost_comms': 'Keine Antwort von: {devices}',
@@ -1371,5 +1373,12 @@
         'simple.step_heater_off': 'Spa-Heizung ausschalten',
         'simple.step_device_off': '{device} ausschalten',
         'simple.step_spa_off': 'Wasser zum Pool leiten',
+        'simple.setup_title': 'Einfache Ansicht prüfen',
+        'simple.found_both': 'Gefunden: ein Pool und ein Spa.',
+        'simple.found_pool': 'Gefunden: ein Pool.',
+        'simple.found_spa': 'Gefunden: ein Spa.',
+        'simple.setup_desc': 'Wählen Sie die Geräte aus, die angezeigt werden sollen.',
+        'simple.setup_done': 'Diese Ansicht verwenden',
+        'simple.setup_later': 'Sie können dies später in den Einstellungen ändern.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -810,6 +810,7 @@
         'alert.chlorinator_warning': 'כלאָרינאַטאָר-וואָרענונג',
         'alert.salt_low': 'זאַלץ נידעריק',
         'alert.service_mode': 'סערוויס-מאָדוס',
+        'alert.timeout_mode': 'טיימאַוט-מאָדוס',
         'alert.serial_comms_loss': 'סעריעלע קאָמוניקאַציע פֿאַרלוירן',
         'alert.temperature_stale': 'וואַסער-טעמפּעראַטור פֿאַרעלטערט',
         'alert.device_lost_comms': 'דער אַפּאַראַט ענטפֿערט ניט',
@@ -968,6 +969,7 @@
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
         'alert_detail.service_mode': 'דער קאָנטראָלער איז אין סערוויס-מאָדוס',
+        'alert_detail.timeout_mode': 'דער קאָנטראָלער איז אין טיימאַוט-מאָדוס',
         'alert_detail.serial_comms_loss': 'קיין פּראָטאָקאָל-מעלדונג ניט דעקאָדירט פֿאַר {timeout_seconds} ס',
         'alert_detail.temperature_stale': 'קיין פֿרישע {body}-טעמפּעראַטור פֿאַר מער ווי {threshold_seconds} ס בעת די פּאָמפּע לויפֿט',
         'alert_detail.device_lost_comms': 'קיין ענטפֿער פֿון: {devices}',
@@ -1371,5 +1373,12 @@
         'simple.step_heater_off': 'אויסלעשן דעם ספּאַ־הייצער',
         'simple.step_device_off': 'אויסלעשן {device}',
         'simple.step_spa_off': 'שיקן דאָס וואַסער צום באַסיין',
+        'simple.setup_title': 'קאָנטראָלירן דעם פּשוטן עקראַן',
+        'simple.found_both': 'געפֿונען: אַ באַסיין און אַ ספּאַ.',
+        'simple.found_pool': 'געפֿונען: אַ באַסיין.',
+        'simple.found_spa': 'געפֿונען: אַ ספּאַ.',
+        'simple.setup_desc': 'קלײַבט אויס די געצײַג צו ווײַזן.',
+        'simple.setup_done': 'ניצן דעם עקראַן',
+        'simple.setup_later': 'איר קענט דאָס שפּעטער ענדערן אין די אײַנשטעלונגען.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

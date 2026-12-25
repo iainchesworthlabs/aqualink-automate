@@ -178,9 +178,19 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.one_message_setpoints = OPTION_ONEMESSAGESETPOINTS->As<bool>(vm);
 		}
 
-		if (settings.one_message_setpoints && !settings.fast_touch_panel)
+		if (OPTION_ONEMESSAGESWITCHING->IsPresent(vm))
 		{
-			LogError(Channel::Options, "--jandy-one-message-setpoints also needs --jandy-fast-touch-panel");
+			settings.one_message_switching = OPTION_ONEMESSAGESWITCHING->As<bool>(vm);
+		}
+
+		if (OPTION_CHANGENOTICES->IsPresent(vm))
+		{
+			settings.change_notices = OPTION_CHANGENOTICES->As<bool>(vm);
+		}
+
+		if ((settings.one_message_setpoints || settings.one_message_switching || settings.change_notices) && !settings.fast_touch_panel)
+		{
+			LogError(Channel::Options, "--jandy-one-message-setpoints, --jandy-one-message-switching, and --jandy-change-notices also need --jandy-fast-touch-panel");
 			return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
 		}
 

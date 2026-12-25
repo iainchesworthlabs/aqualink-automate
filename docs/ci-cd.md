@@ -125,7 +125,7 @@ The quick checks (`zizmor`, `i18n-catalogs`, `platform-macros`, and `vcpkg-clean
 | `i18n-catalogs` | `ubuntu-latest` | Runs `scripts/check-i18n-keys.ps1`. Each key in the web UI code must be in `en.js`, and each language must have the same keys and placeholders as English (see `docs/i18n.md`). Part of `ci-status`. |
 | `platform-macros` | `ubuntu-latest` | Runs `scripts/check-os-macros.ps1`. Shared source files must not have OS preprocessor macros (see [platform-isolation.md](platform-isolation.md)). Part of `ci-status`. |
 | `perf-baseline` | `ubuntu-latest` | Only for a push to `develop` that does not build. Copies the arm64 build of the earlier run as the performance baseline (see [Comparison with develop](#comparison-with-develop)). Never causes the run to fail. |
-| `docker-verify` | Linux | Builds the `ci` and `runtime` Docker targets, and runs the runtime image with `--version`. Makes sure that the image contains the Matter sidecar and the Home Assistant companion package (`blueprints/`, `packages/`, `dashboards/`, and `entity-manifest.json` in `share/aqualink-automate/web/homeassistant/`). An incorrect `.dockerignore` rule removed that package from the image in the past (see [docs/design/ha-companion-package.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/ha-companion-package.md)). |
+| `docker-verify` | `ubuntu-latest` | Builds the `ci` and `runtime` Docker targets, and runs the runtime image with `--version`. Makes sure that the image contains the Matter sidecar and the Home Assistant companion package (`blueprints/`, `packages/`, `dashboards/`, and `entity-manifest.json` in `share/aqualink-automate/web/homeassistant/`). An incorrect `.dockerignore` rule removed that package from the image in the past (see [docs/design/ha-companion-package.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/ha-companion-package.md)). |
 | `ci-status` | `ubuntu-latest` | The **required** status check for all the jobs above, but not for `perf-baseline`. It always runs (`if: always()`). It fails if a job failed, was cancelled, or was skipped when the change needed it. A change to the documentation or a pull request from a fork can skip some jobs, and the check then still gives a result. |
 
 **Changes to documentation only.** `build-and-test`, `e2e-ui`, `matter-bridge`, and `docker-verify` run only if `changes` gives `build == 'true'`. A change to the documentation thus skips them, and `ci-status` is successful. `branch-name`, `policy`, `commit-identity`, `zizmor`, `dependency-scan`, `i18n-catalogs`, and `platform-macros` always run, because they are quick.
@@ -673,8 +673,9 @@ Linux runner with 12 GB has **11.7 GiB available**, so only approximately 7% is 
 than that, and the runner then stops during the build (`runner shutdown` / `exit 143`).
 
 The runners do not all have the same memory. The overflow runners on AWS (`c5a.xlarge`) have 4 vCPUs and 8 GB, and a
-limit of 6 jobs is too high for them. The Docker check stopped on them two times, with the message `The self-hosted runner
-lost communication with the server` and no log.
+limit of 6 jobs is too high for them. The Docker check stopped on them three times, with the message `The self-hosted runner
+lost communication with the server` and no log. The third time, the limit was already 4 jobs, so the full cause is not
+known. `docker-verify` thus always uses a GitHub runner with 16 GB.
 
 The Linux builds thus get their limit from `scripts/ci-build-jobs.sh`. It allows 1.7 GiB for each job, up to 6 jobs: 4 jobs
 with 8 GB, and 6 jobs with 12 GB or more. This applies to `_build.yml` (also for the packages in the container), `ci.yml`,

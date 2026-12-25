@@ -87,7 +87,7 @@ The simple screen is for people who only want to use the pool or the spa. To ope
 - **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
 - **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
 
-The screen adapts to a pool, a spa, or both. In **Settings > Simple screen**, you can select the equipment to show, and the equipment to turn off with the spa. The server stores this selection. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Simple screen**, you can select the equipment to show, and the equipment to turn off with the spa. The server stores this selection. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
 
 The spa buttons use the circulation and heater commands, so they have the same requirements. See [Equipment](#equipment).
 
@@ -197,7 +197,7 @@ See [Sessions](#sessions-slice-2), [Guest mode](#guest-mode), and [Administratio
 
 **Note:** In replay or developer mode, there is no serial adapter. The command routes (`POST`) then usually return `503` while `PoolConfiguration` is `Unknown`. This tells you that the system is not ready. It is not a fault.
 
-The command routes also return `503`, and send nothing to the panel, while the panel is in service mode (alert `service_mode`) or timeout mode, and while the app sends no commands because its replies reached the panel too late (alert `replies_paused`).
+The command routes also return `503`, and send nothing to the panel, while the panel is in service mode (alert `service_mode`) or timeout mode (alert `timeout_mode`), and while the app sends no commands because its replies reached the panel too late (alert `replies_paused`).
 
 ## Route reference by tag
 
@@ -944,7 +944,7 @@ Each frame is a JSON object with two fields:
 - `HeaterUpdate` — a heater that reports on the bus started or stopped, its faults changed, or it stopped reporting
 - `ButtonStateChange`
 - `SystemStatusChange`
-- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
+- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
 - `CommandOutcome` — the final result of an accepted command
 
 `/ws/equipment` sends a `SystemStateUpdate` with the current state when a client connects, and when one of these changes: the pool configuration (during start-up, when the panel gives its model), the mode of the controller (Normal, Service, or Timeout), the freeze protection, or a OneTouch button:

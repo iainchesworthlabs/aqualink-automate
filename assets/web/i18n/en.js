@@ -817,6 +817,7 @@
         'alert.chlorinator_warning': 'Chlorinator warning',
         'alert.salt_low': 'Salt low',
         'alert.service_mode': 'Service mode',
+        'alert.timeout_mode': 'Timeout mode',
         'alert.serial_comms_loss': 'Serial comms lost',
         'alert.temperature_stale': 'Water temperature stale',
         'alert.device_lost_comms': 'Device not responding',
@@ -975,6 +976,7 @@
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
         'alert_detail.service_mode': 'The controller is in Service mode',
+        'alert_detail.timeout_mode': 'The controller is in Timeout mode',
         'alert_detail.serial_comms_loss': 'No protocol message decoded for {timeout_seconds} s',
         'alert_detail.temperature_stale': 'No fresh {body} temperature for over {threshold_seconds} s while the pump is running',
         'alert_detail.device_lost_comms': 'No reply from: {devices}',
@@ -1378,5 +1380,12 @@
         'simple.step_heater_off': 'Turn off the spa heater',
         'simple.step_device_off': 'Turn off {device}',
         'simple.step_spa_off': 'Send the water to the pool',
+        'simple.setup_title': 'Check the simple screen',
+        'simple.found_both': 'Found: a pool and a spa.',
+        'simple.found_pool': 'Found: a pool.',
+        'simple.found_spa': 'Found: a spa.',
+        'simple.setup_desc': 'Select the equipment to show.',
+        'simple.setup_done': 'Use this screen',
+        'simple.setup_later': 'To change this later, open Settings.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -812,6 +812,7 @@
         'alert.chlorinator_warning': '塩素発生器の警告',
         'alert.salt_low': '塩分低下',
         'alert.service_mode': 'サービスモード',
+        'alert.timeout_mode': 'タイムアウトモード',
         'alert.serial_comms_loss': 'シリアル通信断',
         'alert.temperature_stale': '水温データが古くなっています',
         'alert.device_lost_comms': '機器が応答していません',
@@ -969,6 +970,7 @@
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
         'alert_detail.service_mode': 'コントローラーはサービスモードです',
+        'alert_detail.timeout_mode': 'コントローラーはタイムアウトモードです',
         'alert_detail.serial_comms_loss': '{timeout_seconds} 秒間プロトコルメッセージを解読していません',
         'alert_detail.temperature_stale': 'ポンプ稼働中に{body}の温度が {threshold_seconds} 秒以上更新されていません',
         'alert_detail.device_lost_comms': '応答がない機器: {devices}',
@@ -1370,5 +1372,12 @@
         'simple.step_heater_off': 'スパヒーターを切る',
         'simple.step_device_off': '{device} を切る',
         'simple.step_spa_off': '水をプールへ送る',
+        'simple.setup_title': 'シンプル画面の確認',
+        'simple.found_both': '検出：プールとスパ。',
+        'simple.found_pool': '検出：プール。',
+        'simple.found_spa': '検出：スパ。',
+        'simple.setup_desc': '表示する機器を選択してください。',
+        'simple.setup_done': 'この画面を使う',
+        'simple.setup_later': '後で設定から変更できます。',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -812,6 +812,7 @@
         'alert.chlorinator_warning': 'تحذير جهاز الكلورة',
         'alert.salt_low': 'الملح منخفض',
         'alert.service_mode': 'وضع الصيانة',
+        'alert.timeout_mode': 'وضع المهلة',
         'alert.serial_comms_loss': 'انقطاع الاتصال التسلسلي',
         'alert.temperature_stale': 'درجة حرارة الماء قديمة',
         'alert.device_lost_comms': 'الجهاز لا يستجيب',
@@ -969,6 +970,7 @@
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
         'alert_detail.service_mode': 'وحدة التحكم في وضع الصيانة',
+        'alert_detail.timeout_mode': 'وحدة التحكم في وضع المهلة',
         'alert_detail.serial_comms_loss': 'لم تُفكّ أي رسالة بروتوكول منذ {timeout_seconds} ث',
         'alert_detail.temperature_stale': 'لا توجد درجة حرارة حديثة لـ{body} منذ أكثر من {threshold_seconds} ث مع تشغيل المضخة',
         'alert_detail.device_lost_comms': 'لا رد من: {devices}',
@@ -1370,5 +1372,12 @@
         'simple.step_heater_off': 'إيقاف سخان السبا',
         'simple.step_device_off': 'إيقاف {device}',
         'simple.step_spa_off': 'توجيه الماء إلى المسبح',
+        'simple.setup_title': 'تحقق من الشاشة البسيطة',
+        'simple.found_both': 'تم العثور على: مسبح وسبا.',
+        'simple.found_pool': 'تم العثور على: مسبح.',
+        'simple.found_spa': 'تم العثور على: سبا.',
+        'simple.setup_desc': 'اختر المعدات التي تريد عرضها.',
+        'simple.setup_done': 'استخدم هذه الشاشة',
+        'simple.setup_later': 'يمكنك تغيير ذلك لاحقًا من الإعدادات.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

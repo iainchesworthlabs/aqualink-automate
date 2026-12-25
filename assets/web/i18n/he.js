@@ -812,6 +812,7 @@
         'alert.chlorinator_warning': 'אזהרת מכשיר הכלרה',
         'alert.salt_low': 'מלח נמוך',
         'alert.service_mode': 'מצב שירות',
+        'alert.timeout_mode': 'מצב פסק זמן',
         'alert.serial_comms_loss': 'התקשורת הטורית אבדה',
         'alert.temperature_stale': 'טמפרטורת המים אינה עדכנית',
         'alert.device_lost_comms': 'המכשיר אינו מגיב',
@@ -970,6 +971,7 @@
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
         'alert_detail.service_mode': 'הבקר במצב שירות',
+        'alert_detail.timeout_mode': 'הבקר במצב פסק זמן',
         'alert_detail.serial_comms_loss': 'לא פוענחה הודעת פרוטוקול במשך {timeout_seconds} שנ׳',
         'alert_detail.temperature_stale': 'אין טמפרטורת {body} עדכנית יותר מ-{threshold_seconds} שנ׳ בזמן שהמשאבה פועלת',
         'alert_detail.device_lost_comms': 'אין תשובה מ: {devices}',
@@ -1373,5 +1375,12 @@
         'simple.step_heater_off': 'כיבוי מחמם הספא',
         'simple.step_device_off': 'כיבוי {device}',
         'simple.step_spa_off': 'הזרמת המים לבריכה',
+        'simple.setup_title': 'בדיקת המסך הפשוט',
+        'simple.found_both': 'נמצאו: בריכה וספא.',
+        'simple.found_pool': 'נמצאה: בריכה.',
+        'simple.found_spa': 'נמצא: ספא.',
+        'simple.setup_desc': 'בחרו את הציוד להצגה.',
+        'simple.setup_done': 'שימוש במסך זה',
+        'simple.setup_later': 'אפשר לשנות זאת מאוחר יותר בהגדרות.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

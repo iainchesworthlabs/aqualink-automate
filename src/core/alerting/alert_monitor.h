@@ -80,6 +80,7 @@ namespace AqualinkAutomate::Alerting
 		void EvaluateChlorinatorWarning();
 		void EvaluateChlorinatorFault();
 		void EvaluateServiceMode();
+		void EvaluateTimeoutMode();
 		void EvaluateSerialCommsLoss();
 		void EvaluateTemperatureStale();
 		void EvaluateDeviceLostComms();
@@ -182,6 +183,7 @@ namespace AqualinkAutomate::Alerting
 		std::optional<std::int64_t> m_PanelClockWrongSince;
 
 		boost::signals2::scoped_connection m_DataHubConn;
+		boost::signals2::scoped_connection m_SystemStateConn;
 		boost::signals2::scoped_connection m_EquipmentConn;
 	};
 

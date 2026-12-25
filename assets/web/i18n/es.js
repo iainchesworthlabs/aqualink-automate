@@ -813,6 +813,7 @@
         'alert.chlorinator_warning': 'Advertencia del clorador',
         'alert.salt_low': 'Sal baja',
         'alert.service_mode': 'Modo de servicio',
+        'alert.timeout_mode': 'Modo de tiempo de espera',
         'alert.serial_comms_loss': 'Comunicación serie perdida',
         'alert.temperature_stale': 'Temperatura del agua desactualizada',
         'alert.device_lost_comms': 'El dispositivo no responde',
@@ -971,6 +972,7 @@
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
         'alert_detail.service_mode': 'El controlador está en modo de servicio',
+        'alert_detail.timeout_mode': 'El controlador está en modo de tiempo de espera',
         'alert_detail.serial_comms_loss': 'No se decodificó ningún mensaje de protocolo durante {timeout_seconds} s',
         'alert_detail.temperature_stale': 'Sin temperatura de {body} actualizada durante más de {threshold_seconds} s con la bomba en marcha',
         'alert_detail.device_lost_comms': 'Sin respuesta de: {devices}',
@@ -1374,5 +1376,12 @@
         'simple.step_heater_off': 'Apagar el calentador del spa',
         'simple.step_device_off': 'Apagar {device}',
         'simple.step_spa_off': 'Enviar el agua a la piscina',
+        'simple.setup_title': 'Revise la pantalla sencilla',
+        'simple.found_both': 'Encontrado: una piscina y un spa.',
+        'simple.found_pool': 'Encontrado: una piscina.',
+        'simple.found_spa': 'Encontrado: un spa.',
+        'simple.setup_desc': 'Elija los equipos que quiere mostrar.',
+        'simple.setup_done': 'Usar esta pantalla',
+        'simple.setup_later': 'Puede cambiarlo más tarde en los ajustes.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);
