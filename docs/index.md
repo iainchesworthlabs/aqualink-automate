@@ -11,6 +11,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 <p class="icl-lead">Aqualink Automate connects to a Jandy AquaLink RS pool controller. It shows the condition of the pool and controls the equipment. No cloud account is necessary.</p>
 <div class="icl-actions">
 <a class="icl-button" href="#install">Install</a>
+<a class="icl-button icl-button--ghost" href="demo/">Try it in your browser</a>
 <a class="icl-button icl-button--ghost" href="https://github.com/iainchesworthlabs/aqualink-automate">Source on GitHub</a>
 </div>
 <p class="icl-hero__meta">Free and open source. The current releases are beta versions.</p>
