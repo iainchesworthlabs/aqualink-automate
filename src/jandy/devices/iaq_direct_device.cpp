@@ -226,7 +226,7 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDirectDevice::Queue(const Switch& power)
 	{
-		if (!m_Features.switching || !CanAcceptCommands())
+		if (!m_Features.switching || !CanAcceptCommands() || m_NotRelays.contains(power.id))
 		{
 			return Capabilities::ActuationResult::NotSupported;
 		}
@@ -588,9 +588,15 @@ namespace AqualinkAutomate::Devices
 	{
 		for (const auto& aux : msg.Devices())
 		{
+			const auto id = static_cast<uint8_t>(ID_BEFORE_AUX_1 + aux.device_index);
 			if (Messages::AuxSwitchKinds::Relay == aux.kind)
 			{
-				m_States[static_cast<uint8_t>(ID_BEFORE_AUX_1 + aux.device_index)] = aux.is_on;
+				m_States[id] = aux.is_on;
+				m_NotRelays.erase(id);
+			}
+			else
+			{
+				m_NotRelays.insert(id);
 			}
 		}
 

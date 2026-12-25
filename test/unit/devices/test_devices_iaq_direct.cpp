@@ -335,6 +335,9 @@ BOOST_AUTO_TEST_CASE(EquipmentThatIsNotARelay_IsNotSwitched)
 	ShowAux1(false, 0x01);   // a dimmer
 	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
 	BOOST_CHECK(!device.IsRefusedByPanel());
+
+	// Now the type is known, so the next command goes to a different controller.
+	BOOST_CHECK(ActuationResult::NotSupported == SwitchAux1(Capabilities::ActuationAction::On));
 }
 
 BOOST_AUTO_TEST_CASE(HeatersOfOtherPanelTypes_AndUnknownStates_AreRefused)

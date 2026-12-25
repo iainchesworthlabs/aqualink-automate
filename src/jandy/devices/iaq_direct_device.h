@@ -5,6 +5,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string_view>
 #include <vector>
 
@@ -152,6 +153,7 @@ namespace AqualinkAutomate::Devices
 		const DirectPanelFeatures m_Features;
 		std::optional<Command> m_Command{};
 		std::map<uint8_t, bool> m_States{};   // on or off by command ID; cleared before each read
+		std::set<uint8_t> m_NotRelays{};      // dimmers and colour lights, which other controllers switch
 		uint32_t m_Heartbeats{ 0 };
 		bool m_CommandsWork{ false };         // the panel did a one-message command
 		bool m_AskedForNotices{ false };
