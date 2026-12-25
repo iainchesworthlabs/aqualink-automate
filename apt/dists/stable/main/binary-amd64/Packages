@@ -3,11 +3,11 @@ Architecture: amd64
 Depends: libc6 (>= 2.36), systemd
 Priority: optional
 Section: net
-Filename: pool/main/a/aqualink-automate/aqualink-automate_0.18.0~beta.2_amd64.deb
-Size: 14578682
-SHA256: 8726035939e82ed5eddd52a08f4d77d81502cc461936142b122fa3753faaa558
-SHA1: 4febe4845d84144ba496e6bb9fa4155781210ded
-MD5sum: ae4a999da3c59f55c14f47b79bed6cb5
+Filename: pool/main/a/aqualink-automate/aqualink-automate_0.18.0~beta.3_amd64.deb
+Size: 14698638
+SHA256: 6a0a6270c9885367c0f2ba7dd832fd5ed64ac7b7cb3690d347ce9b30751a8993
+SHA1: 8eccae3d7baf5a35a8ba6973ee76125abcff2395
+MD5sum: 62f92e140a48d92a81f761999d52a425
 Description: Control Jandy Aqualink RS pool equipment via common IoT integrations
  # Aqualink Automate
  .
@@ -16,10 +16,10 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  &lt;!-- Build &amp; code health --&gt;
  [![CI](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/ci.yml/badge.svg)](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/ci.yml)
  [![Code Scanning](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/automated-codescanning.yml/badge.svg)](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/automated-codescanning.yml)
- [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&amp;metric=alert_status)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate)
- [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&amp;metric=coverage)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate)
- [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&amp;metric=security_rating)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate)
- [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&amp;metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate)
+ [![Quality Gate Status](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&amp;branch=develop&amp;metric=alert_status)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate&amp;branch=develop)
+ [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&amp;branch=develop&amp;metric=coverage)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate&amp;branch=develop)
+ [![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&amp;branch=develop&amp;metric=security_rating)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate&amp;branch=develop)
+ [![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=iainchesworth_aqualink-automate&amp;branch=develop&amp;metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=iainchesworth_aqualink-automate&amp;branch=develop)
  &lt;!-- Supply chain &amp; project meta --&gt;
  [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/iainchesworthlabs/aqualink-automate/badge)](https://scorecard.dev/viewer/?uri=github.com/iainchesworthlabs/aqualink-automate)
  [![Latest release](https://img.shields.io/github/v/release/iainchesworthlabs/aqualink-automate?include_prereleases&amp;sort=semver)](https://github.com/iainchesworthlabs/aqualink-automate/releases/latest)
@@ -33,6 +33,8 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  - a Matter bridge for Apple Home, Google Home, Alexa, and SmartThings.
  .
  All the software operates on your own hardware. It does not send data to a vendor cloud.
+ .
+ To try it without a pool, open the [demo in your browser](https://iainchesworthlabs.com/aqualink-automate/demo/).
  .
  ![The Aqualink Automate web dashboard — temperatures, circulation, water chemistry, and equipment controls](docs/assets/aqualink-automate-dashboard.png)
  .
@@ -102,6 +104,7 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  | [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md) | MQTT topics and Home Assistant discovery. |
  | [docs/MATTER.md](docs/MATTER.md) | Pairing the Matter bridge into a smart-home platform. |
  | [docs/hardware-rs485-connectivity.md](docs/hardware-rs485-connectivity.md) | RS-485 wiring and serial connectivity. |
+ | [docs/wall-panel.md](docs/wall-panel.md) | Show the web interface on an Android tablet or photo frame on a wall. |
  | [docs/hardware-server-automation.md](docs/hardware-server-automation.md) | Host and server hosting requirements. |
  | [CONTRIBUTING.md](docs/CONTRIBUTING.md) | How to contribute code and report issues. |
  | [SECURITY.md](docs/SECURITY.md) | Security policy and reporting. |
@@ -141,6 +144,6 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  The [AqualinkD](https://github.com/sfeakes/AqualinkD) project by sfeakes gave the initial idea for this project. The initial goal was an equivalent app that also operates on Windows and macOS.
 Homepage: https://github.com/iainchesworthlabs/aqualink-automate
 Maintainer: Iain Chesworth
-Version: 0.18.0~beta.2
-Installed-Size: 64400
+Version: 0.18.0~beta.3
+Installed-Size: 64792
 
