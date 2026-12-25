@@ -1,6 +1,9 @@
+#include <charconv>
+#include <cstdint>
 #include <format>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 #include <magic_enum/magic_enum.hpp>
@@ -8,6 +11,8 @@
 #include "logging/logging.h"
 #include "devices/device_status.h"
 #include "devices/iaq_device.h"
+#include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "utility/panel_model.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_manipulation.h"
@@ -234,6 +239,42 @@ namespace AqualinkAutomate::Devices
 		Restartable::Kick();
 	}
 
+	void IAQDevice::ReportChlorinatorSetpoint(std::string_view button_name) const
+	{
+		if ((IAQ_AQUAPURE_PAGE_ID != m_PageModel.PageId()) || (nullptr == m_DataHub))
+		{
+			return;
+		}
+
+		// "Pool 70%" or "Spa 30%"
+		const auto text = Utility::TrimWhitespace(button_name);
+		const auto report = [this, &text](std::string_view label, Kernel::BodyOfWaterIds body, auto trait)
+		{
+			if (!text.starts_with(label) || !text.ends_with('%'))
+			{
+				return;
+			}
+
+			uint8_t percentage{ 0 };
+			const auto* first = text.data() + label.size();
+			const auto* last = text.data() + text.size() - 1;
+			if (const auto [end, error] = std::from_chars(first, last, percentage); (std::errc{} != error) || (last != end) || (percentage > 100))
+			{
+				return;
+			}
+
+			if (const auto chlorinators = m_DataHub->Chlorinators(); !chlorinators.empty())
+			{
+				chlorinators.front()->AuxillaryTraits.Set(trait, percentage);
+				m_DataHub->ConfirmChlorinatorSetpoint(body);
+				m_DataHub->NoteChlorinatorSetpointReported(body, percentage);
+			}
+		};
+
+		report("Pool ", Kernel::BodyOfWaterIds::Pool, Kernel::AuxillaryTraitsTypes::ChlorinatorPoolSetpointTrait{});
+		report("Spa ", Kernel::BodyOfWaterIds::Spa, Kernel::AuxillaryTraitsTypes::ChlorinatorSpaSetpointTrait{});
+	}
+
 	void IAQDevice::Slot_IAQ_PageButton(const Messages::IAQMessage_PageButton& msg)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::Slot_IAQ_PageButton", std::source_location::current(), UnitColours::Red);
@@ -252,6 +293,7 @@ namespace AqualinkAutomate::Devices
 		else
 		{
 			m_PageModel.UpsertButton(msg.ButtonIndex(), msg.ButtonName(), msg.ButtonStatus());
+			ReportChlorinatorSetpoint(msg.ButtonName());
 		}
 
 		ProcessControllerUpdates();

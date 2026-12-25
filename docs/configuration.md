@@ -463,6 +463,8 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. Use this if the serial link is slow. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
+| `--jandy-fast-touch-panel` | | flag | off | Test feature. Emulate one more AqualinkTouch at a free `0x30` to `0x32` address, also beside a real iAqualink. See [Faster commands](#faster-commands-test-feature). |
+| `--jandy-one-message-setpoints` | | flag | off | Test feature. Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
@@ -496,6 +498,25 @@ If you do not set `--jandy-device-id`, the app uses these IDs:
 If you give more types than IDs, the other types get their default ID from the table.
 
 A Jandy colour light has two parts on the bus. A controller (ids `0xF0`–`0xF4`) reports the on/off state and the colour mode, and an aux relay switches the light. No message tells the app which relay belongs to which controller, so set `--jandy-light-aux-map`. After the app finds the relay, it sends the commands for the light to that relay. The state of the light still comes from its controller. The app does not accept an ID outside `0xF0`–`0xF4`, a name that is not an aux relay, or two entries for one light. The colour mode is read-only.
+
+### Faster commands (test feature)
+
+For each command, the app uses the fastest route that the panel supports, and tries the next route if that one cannot do the command. The table of routes is in `src/jandy/devices/command_routes.cpp`, and the minimum panel revision for each is in `src/jandy/startup/jandy_panel_features.cpp`.
+
+| Command | Routes, fastest first |
+| --- | --- |
+| Switch an auxiliary | Serial Adapter, AqualinkTouch, OneTouch |
+| Temperature set point | One message (test feature), Serial Adapter, AqualinkTouch, OneTouch |
+| Chlorinator output and boost | AqualinkTouch, OneTouch |
+| Controller programs | AqualinkTouch, OneTouch |
+
+The OneTouch changes the chlorinator output by 5% for each key press. The AqualinkTouch sends the complete value. But the app stops its own iAqualink emulation if there is a real iAqualink, so on such a system only the OneTouch route remains.
+
+`--jandy-fast-touch-panel` adds one more emulated AqualinkTouch. The app adds it only if the panel is Rev Q or later, and only at an address that the panel probed three times without an answer. The address `0x33` is for a real iAqualink, so the app does not use it.
+
+`--jandy-one-message-setpoints` also adds the `0xA0` to `0xA2` half of that panel. The app then sends a temperature set point in one message. If the panel does not report the new value in approximately 8 seconds, the app sends the command through the next route, and uses that route until you start it again.
+
+**Warning:** No recording shows that a panel accepts these emulated panels beside a real iAqualink. Each more address is also one more place where a late reply can operate the wrong equipment. Do not use these options on a slow network link. See [Late replies](hardware-rs485-connectivity.md#late-replies).
 
 ## Pentair options
 
@@ -663,6 +684,7 @@ The app checks two rules at startup. If your options break a rule, the app does 
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-type` |
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-id` |
 | Jandy | dependency | `--jandy-device-id` requires `--jandy-device-type` |
+| Jandy | dependency | `--jandy-one-message-setpoints` requires `--jandy-fast-touch-panel` |
 | Developer | conflict | `--replay-filename` ↔ `--record-serial` |
 | Developer | dependency | `--replay-filename` requires `--dev-mode` |
 | Developer | dependency | `--replay-filename` requires `--profiler` |

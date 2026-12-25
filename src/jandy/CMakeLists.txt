@@ -17,6 +17,9 @@ target_sources(
 	concepts/jandy_message_type.cpp
 	devices/aquarite_device.cpp
 	devices/command_dispatcher.cpp
+	devices/command_routes.cpp
+	devices/iaq_direct_device.cpp
+	devices/setpoint_evidence.cpp
 	devices/chemlink_device.cpp
 	devices/epump_device.cpp
 	devices/heater_device.cpp
@@ -61,6 +64,7 @@ target_sources(
 	navigation/onetouch_menu_model.cpp
 	navigation/spider_engine.cpp
 	navigation/visit_policies.cpp
+	startup/jandy_panel_features.cpp
 	startup/jandy_revision_capabilities.cpp
 	startup/jandy_startup_planner.cpp
 	startup/jandy_startup_coordinator.cpp
@@ -68,8 +72,10 @@ target_sources(
 	startup/jandy_startup_service.cpp
 	devices/pda/pda_messageprocessors.cpp
 	devices/pda/pda_pageprocessors.cpp 
+	devices/serial_adapter/serial_adapter_lights.cpp
 	devices/serial_adapter/serial_adapter_commandprocessors.cpp 
 	devices/serial_adapter/serial_adapter_messageprocessors.cpp 
+	equipment/fast_touch_address.cpp
 	equipment/jandy_equipment.cpp
 	equipment/late_reply_guard.cpp
 	equipment/master_traffic_snoop.cpp

@@ -61,6 +61,23 @@ sequence is not limited to a boot. Constant values do not show what `0x61`, `0x5
 type `0x1f` / cmd `0x00`). Per AqualinkD `iaqualink.c` (also RE'd): after a number of beats the
 device requests MainStatus, which returns as `0x70` / `0x73`.
 
+## One-message commands
+
+A module can send a command without pages. The sequence comes from AqualinkD and does not occur in our
+recordings, so it is a **hypothesis** for this controller:
+
+1. The module answers a heartbeat with type `0x3f` and command `0x20`.
+2. The controller sends `0x73` (CommandReady).
+3. The module answers with command `0x24` and 17 bytes: `73 01 <field> 00 <value>`, then zeros.
+
+`<field>` is `0x05` for the pool set point and `0x06` for the spa set point. These are the same numbers
+as the field IDs of MainStatus. A real module on a REV T panel answers heartbeats with type `0x1f`, and
+asks for MainStatus with command `0x08`.
+
+`IAQDirectDevice` implements this for the temperature set points (`--jandy-one-message-setpoints`, off
+by default). It answers the start-up messages as the real module does. For `0x55` and `0x58`, it sends
+the command byte and zeros, because it has no firmware version to show.
+
 ## Firmware query (`0x55`)
 
 Four captures in `test/fixtures` (for example `onetouch_chlorinator.cap`) contain one `0x55` frame

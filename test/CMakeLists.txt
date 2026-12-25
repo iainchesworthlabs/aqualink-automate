@@ -147,6 +147,7 @@ target_sources(
 	unit/scheduling/test_schedule_scenes.cpp
 	unit/scheduling/test_schedule_triggers.cpp
 	unit/scheduling/test_sun_times.cpp
+	unit/startup/test_jandy_panel_features.cpp
 	unit/startup/test_jandy_revision_capabilities.cpp
 	unit/startup/test_jandy_startup_planner.cpp
 	unit/startup/test_jandy_startup_coordinator.cpp
@@ -241,11 +242,13 @@ target_sources(
 	unit/devices/test_devices_capabilities_restartable.cpp
 	unit/devices/test_devices_chemlink.cpp
 	unit/devices/test_devices_command_dispatcher.cpp
+	unit/devices/test_devices_command_routes.cpp
 	unit/devices/test_devices_emulated_factory.cpp
 	unit/devices/test_devices_epump.cpp
 	unit/devices/test_devices_heater.cpp
 	unit/devices/test_devices_iaq.cpp
 	unit/devices/test_devices_iaq_aquapure_writer.cpp
+	unit/devices/test_devices_iaq_direct.cpp
 	unit/devices/test_devices_iaq_spaswitch_config.cpp
 	unit/devices/test_devices_onetouch_spaswitch_config.cpp
 	unit/devices/test_jandy_iaq_page_model.cpp

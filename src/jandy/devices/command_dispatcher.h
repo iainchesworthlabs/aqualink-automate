@@ -16,6 +16,7 @@
 
 #include "devices/capabilities/actuation_types.h"
 #include "devices/capabilities/command_history.h"
+#include "devices/command_routes.h"
 #include "interfaces/icommanddispatcher.h"
 #include "interfaces/idevice.h"
 #include "kernel/command_tracker.h"
@@ -74,8 +75,8 @@ namespace AqualinkAutomate::Devices
 		}
 
 		// Dispatch a command to the connected controllers that advertise capability Cap,
-		// trying them in ControllerPriority order (numerically-lowest = highest priority
-		// first) and FALLING BACK to the next when one cannot perform the action. This
+		// fastest first (see command_routes.h), without those that the panel's revision does not
+		// support, and FALLING BACK to the next when one cannot perform the action. This
 		// routes the command to whichever controller can actually act: e.g. a real
 		// (non-emulated) Serial Adapter outranks an emulated OneTouch but cannot transmit,
 		// so it reports NotSupported and the OneTouch then gets its turn -- rather than the
@@ -92,7 +93,7 @@ namespace AqualinkAutomate::Devices
 		// `command` describes the command and says what panel-reported state would prove it took
 		// effect; an accepted command is handed to the CommandTracker.
 		template<typename Cap, typename Fn>
-		CommandResult DispatchToCapable(Kernel::CommandTracker::Request command, Fn&& action, CommandResult when_none) const
+		CommandResult DispatchToCapable(CommandKind kind, Kernel::CommandTracker::Request command, Fn&& action, CommandResult when_none) const
 		{
 			const std::string what{ command.description };
 
@@ -102,9 +103,10 @@ namespace AqualinkAutomate::Devices
 				return CommandResult::NoSerialAdapter;
 			}
 
-			std::vector<std::pair<Capabilities::ActuationPriority, Cap*>> candidates;
+			const std::string panel_revision{ m_DataHub ? m_DataHub->EquipmentVersions.FirmwareRevision() : std::string{} };
+			std::vector<std::pair<RouteRank, Cap*>> candidates;
 
-			m_EquipmentHub->ForEachDevice([&candidates](Interfaces::IDevice& device)
+			m_EquipmentHub->ForEachDevice([&](Interfaces::IDevice& device)
 			{
 				if (auto* candidate = dynamic_cast<Cap*>(&device); nullptr != candidate)
 				{
@@ -113,7 +115,10 @@ namespace AqualinkAutomate::Devices
 					{
 						priority = candidate->ControllerPriority();
 					}
-					candidates.emplace_back(priority, candidate);
+					if (const auto rank = RankOf(kind, device, priority, panel_revision); rank.has_value())
+					{
+						candidates.emplace_back(rank.value(), candidate);
+					}
 				}
 			});
 
@@ -123,14 +128,13 @@ namespace AqualinkAutomate::Devices
 				return when_none;
 			}
 
-			// Lowest ActuationPriority value wins; stable_sort keeps discovery order for ties.
-			std::ranges::stable_sort(candidates,
-				[](const auto& lhs, const auto& rhs) { return static_cast<int>(lhs.first) < static_cast<int>(rhs.first); });
+			// stable_sort keeps discovery order for ties.
+			std::ranges::stable_sort(candidates, {}, &std::pair<RouteRank, Cap*>::first);
 
 			bool any_mapping_failed{ false };
 			bool any_busy{ false };
 
-			for (auto& [priority, candidate] : candidates)
+			for (auto& [rank, candidate] : candidates)
 			{
 				switch (action(*candidate))
 				{

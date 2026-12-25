@@ -384,15 +384,14 @@ BOOST_AUTO_TEST_CASE(SetpointRefresh_StartsOnFirstEligibleFrame_AndReleasesWhenC
 
 	device.EnableChlorinatorSetpointRefresh(std::chrono::seconds(1));
 
-	// The first NormalOperation frame kicks off the read-only crawl, which counts as a goal:
-	// a user command arriving mid-refresh is told to retry rather than interleave.
+	// The first NormalOperation frame kicks off the read-only crawl.
 	device.DeliverStatusFrameForTest();
-	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK(device.KeypadBusyForTest());
 
 	// Let the spider sync on the home page (three consistent detections) and begin navigating.
 	device.DeliverStatusFrameForTest();
 	device.DeliverStatusFrameForTest();
-	BOOST_CHECK(device.SetChlorinatorBoost(true) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK(device.KeypadBusyForTest());
 	BOOST_CHECK(device.IsInNormalOperationForTest());
 
 	// The controller drops into Service Mode: navigation fails, the targeted crawl ends, and
@@ -405,6 +404,22 @@ BOOST_AUTO_TEST_CASE(SetpointRefresh_StartsOnFirstEligibleFrame_AndReleasesWhenC
 	}
 	BOOST_CHECK(device.IsInNormalOperationForTest());
 	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
+}
+
+// A person's command does not wait for what the app reads for itself.
+BOOST_AUTO_TEST_CASE(SetpointRefresh_ACommandInterruptsIt)
+{
+	TestDevice device(device_type, *this, /*emulated*/ true);
+	RecoverToNormalOperation(device);
+	device.EnableChlorinatorSetpointRefresh(std::chrono::seconds(60));
+	device.DeliverStatusFrameForTest();
+	BOOST_REQUIRE(device.KeypadBusyForTest());
+
+	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics().at("spider_engine").at("state").get<std::string>(), "Idle");
+
+	// A second command waits for the first.
+	BOOST_CHECK(device.SetSpaSetpoint(98) == Capabilities::ActuationResult::Busy);
 }
 
 BOOST_AUTO_TEST_CASE(SetpointRefresh_StopsWhenTheRepliesAreLimited)

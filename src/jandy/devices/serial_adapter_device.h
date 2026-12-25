@@ -2,7 +2,10 @@
 
 #include <chrono>
 #include <deque>
+#include <map>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -18,12 +21,14 @@
 #include "devices/capabilities/heater_controller.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/capabilities/setpoint_controller.h"
+#include "devices/serial_adapter/serial_adapter_lights.h"
 #include "messages/jandy_message_ack.h"
 #include "messages/jandy_message_probe.h"
 #include "messages/jandy_message_status.h"
 #include "messages/jandy_message_unknown.h"
 #include "messages/serial_adapter/serial_adapter_message_dev_ready.h"
 #include "messages/serial_adapter/serial_adapter_message_dev_status.h"
+#include "kernel/auxillary_devices/heater_status.h"
 #include "kernel/hub_locator.h"
 #include "kernel/temperature.h"
 #include "profiling/profiling.h"
@@ -160,6 +165,20 @@ namespace AqualinkAutomate::Devices
 		// solar heat has been seen enabled.
 		bool IsSolarHeatReportedAsExtraAux();
 
+		// Take the state of the equipment from the lights in a poll. This only changes devices that
+		// exist, because a light that is off does not show that the equipment exists.
+		void ApplyLights(std::span<const uint8_t> data);
+		void ApplyAuxillaryLights(const SerialAdapter::LightPicture& picture);
+		void ApplyFilterPumpLight(SerialAdapter::LightState light);
+		void ApplySpaLight(SerialAdapter::LightState light);
+		void ApplyHeaterLights(const std::string& label, SerialAdapter::LightState heating, SerialAdapter::LightState enabled);
+
+		// Compare the panel's reply about a relay with its light. Only a light that agrees replaces
+		// the queries for that relay.
+		void NoteAuxillaryReply(Auxillaries::JandyAuxillaryIds aux_id, Auxillaries::JandyAuxillaryStatuses status);
+		std::optional<uint8_t> LightFor(Auxillaries::JandyAuxillaryIds aux_id) const;
+		bool IsShownByLight(Auxillaries::JandyAuxillaryIds aux_id) const;
+
 		// Presence gating: called when a real Serial Adapter is observed answering
 		// the master at this device's address. Latches emulation off permanently so
 		// the emulated instance never collides with the real one on the bus.
@@ -167,6 +186,26 @@ namespace AqualinkAutomate::Devices
 
 		std::vector<Messages::SerialAdapter_StatusTypes> m_StatusTypesCollection;
 		std::vector<Messages::SerialAdapter_StatusTypes>::const_iterator m_StatusTypesCollectionIter;
+
+		struct LightCheck
+		{
+			uint8_t light{ 0 };
+			std::optional<bool> reply{};    // the panel's last reply, until the next poll shows the light
+			uint8_t disagreements{ 0 };     // consecutive
+			bool is_trusted{ false };
+		};
+
+		// One reply and light can disagree when the relay changes between the two messages.
+		inline static constexpr uint8_t LIGHT_DISAGREEMENT_LIMIT{ 2 };
+
+		// Ask about the relays with a trusted light in one of this number of sweeps, to check the lights.
+		inline static constexpr uint32_t LIGHT_CHECK_SWEEPS{ 10 };
+
+		std::map<Auxillaries::JandyAuxillaryIds, LightCheck> m_LightChecks{};
+		std::optional<SerialAdapter::LightState> m_AppliedFilterPumpLight{};
+		std::optional<SerialAdapter::LightState> m_AppliedSpaLight{};
+		std::map<std::string, Kernel::HeaterStatuses> m_AppliedHeaterLights{};
+		uint32_t m_SweepCount{ 0 };
 
 		bool m_SolarHeatConfirmed{ false };
 		bool m_StatusMessageReceived{ false };

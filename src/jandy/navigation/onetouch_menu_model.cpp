@@ -429,16 +429,15 @@ namespace AqualinkAutomate::Navigation
 			}
 		});
 
-		// Equipment Status page
+		// Equipment Status page. The panel shows it by itself, in turn with the home page. LineDown
+		// returns to the home page (recorded on a REV T panel). Whether Back does so is not known.
 		model.RegisterPage({
 			.id = PageId::EquipmentStatus,
 			.name = "EquipmentStatus",
 			.page_type = ScreenDataPageTypes::Page_EquipmentStatus,
-			.detectors = {{ 0, "EQUIPMENT STATUS" }},
+			.detectors = {{ 0, "Equipment Status" }},
 			.edges = {
-				{ EdgeTrigger::Back,     PageId::EquipmentStatus, PageId::System,          0, "" },
-				{ EdgeTrigger::LineUp,   PageId::EquipmentStatus, PageId::EquipmentStatus, 0, "" },
-				{ EdgeTrigger::LineDown, PageId::EquipmentStatus, PageId::EquipmentStatus, 0, "" },
+				{ EdgeTrigger::LineDown, PageId::EquipmentStatus, PageId::System, 0, "" },
 			}
 		});
 

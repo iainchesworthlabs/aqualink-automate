@@ -80,6 +80,9 @@ namespace AqualinkAutomate::Devices
 		// program can drive). Its group-0 TableMessage rows are accumulated during a write.
 		inline static const uint8_t IAQ_DEVICE_PICKER_PAGE_ID = 0x38;
 
+		// PageStart id of the AquaPure page, whose buttons show the chlorinator %.
+		inline static const uint8_t IAQ_AQUAPURE_PAGE_ID = 0x30;
+
 		// PageStart id of the time picker (opened from a program's ON/OFF field). PageMessage line 1
 		// is "HH:MM", line 2 is "AM"/"PM"; the schedule writer reads line 2 to decide the AM/PM toggle.
 		inline static const uint8_t IAQ_TIME_PICKER_PAGE_ID = 0x29;
@@ -214,6 +217,9 @@ namespace AqualinkAutomate::Devices
 		void Slot_IAQ_StartUp(const Messages::IAQMessage_StartUp& msg);
 		void Slot_IAQ_TableMessage(const Messages::IAQMessage_TableMessage& msg);
 		void Slot_IAQ_TitleMessage(const Messages::IAQMessage_TitleMessage& msg);
+
+		// Report the chlorinator % that a button of the AquaPure page shows.
+		void ReportChlorinatorSetpoint(std::string_view button_name) const;
 
 		void ProcessMainStatus(const Messages::IAQMessage_MainStatus& msg);
 		void ProcessAuxStatus(const Messages::IAQMessage_AuxStatus& msg) const;

@@ -1,0 +1,34 @@
+# Serial Adapter: the equipment lights in each poll
+
+The controller polls the Serial Adapter (`0x48`) with command `0x02`. The poll has five data bytes.
+They are the same as the lights on the panel of an RS keypad: twenty lights of two bits each. The app
+thus sees the state of the equipment in each poll, and does not have to ask for it.
+
+Light `n` (from 1) is `(byte[(n - 1) / 4] >> (2 * ((n - 1) % 4))) & 3`. Bit 0 is "on", and bit 1 is
+"flashing". The panel changes something while a light flashes, so the app ignores such a light.
+
+| Light | Equipment |
+| --- | --- |
+| 5, 4, 3 | Aux 1, Aux 2, Aux 3 |
+| 6 | Spa |
+| 7 | Filter pump |
+| 9, 8, 12, 1 | Aux 4 to Aux 7, on a panel with fewer than 10 auxiliaries |
+| 2, 11, 10, 9 | Aux 4 to Aux 7, on a larger panel |
+| 8, 12, 1, 13 | Aux B1 to Aux B4, on a larger panel |
+| 15, 16 | Pool heater: heating, enabled |
+| 17, 18 | Spa heater: heating, enabled |
+| 19, 20 | Solar heat: heating, enabled |
+
+**What is confirmed.** On an RS-8 Combo (REV T), recordings show Aux 5, Aux 7 and solar heat change
+together with their lights. The pump and the pool heater agree with other messages. The other positions,
+and all positions on larger panels, are the same as in AqualinkD, but no recording of ours shows them.
+
+The app thus checks each auxiliary light before it uses it:
+
+- It uses a light only after the panel's own reply for that relay agreed with it.
+- If a light and the reply disagree two times in sequence, the app ignores that light and asks the panel.
+- For relays with a light that agrees, it asks the panel in one of ten sweeps, to check again.
+- A light never creates equipment, because a light that is off does not show that the equipment exists.
+
+The code is in `src/jandy/devices/serial_adapter/serial_adapter_lights.h` and in
+`SerialAdapterDevice::ApplyLights`.

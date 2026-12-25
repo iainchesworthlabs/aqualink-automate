@@ -308,6 +308,31 @@ BOOST_AUTO_TEST_CASE(PageEnd_GivesTheClockOfThePanel)
 	BOOST_CHECK(!harness.DataHub()->PanelClockDifference().has_value());
 }
 
+// The buttons of the AquaPure page show the chlorinator %, and that confirms a command.
+BOOST_AUTO_TEST_CASE(PageButton_OnTheAquaPurePage_ReportsTheChlorinatorSetpoints)
+{
+	constexpr uint8_t IAQ_PAGE_AQUAPURE{ 0x30 };
+
+	Test::MockReplayHarness harness;
+	const auto data_hub = harness.DataHub();
+	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/false);
+	const std::chrono::system_clock::time_point start{};
+
+	// Without a chlorinator there is nothing to set, and other pages can have the same text.
+	harness.Replay({ PageStart(IAQ_PAGE_AQUAPURE), PageButton(0, 0x00, "Pool 30%") });
+	BOOST_CHECK(!data_hub->ChlorinatorSetpointReportedSince(Kernel::BodyOfWaterIds::Pool, 30, start));
+
+	auto chlorinator = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator, std::string{ "AquaPure" });
+	data_hub->Devices.Add(chlorinator);
+	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageButton(0, 0x00, "Pool 30%") });
+	BOOST_CHECK(!data_hub->ChlorinatorSetpointReportedSince(Kernel::BodyOfWaterIds::Pool, 30, start));
+
+	harness.Replay({ PageStart(IAQ_PAGE_AQUAPURE), PageButton(0, 0x00, "Pool 70%"), PageButton(1, 0x00, "Spa 100%"), PageButton(2, 0x00, "Quick Boost") });
+	BOOST_CHECK(data_hub->ChlorinatorSetpointReportedSince(Kernel::BodyOfWaterIds::Pool, 70, start));
+	BOOST_CHECK(data_hub->ChlorinatorSetpointReportedSince(Kernel::BodyOfWaterIds::Spa, 100, start));
+	BOOST_CHECK_EQUAL(chlorinator->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::ChlorinatorPoolSetpointTrait{}).value_or(0), 70);
+}
+
 BOOST_AUTO_TEST_CASE(PageButton_WithABlankName_ClearsThatSlot)
 {
 	// Button indices are reused as the page's device list changes, so a blank name must ERASE

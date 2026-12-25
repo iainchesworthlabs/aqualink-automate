@@ -207,6 +207,7 @@ namespace AqualinkAutomate::Devices
 			if (jas_state.has_value())
 			{
 				Command_SerialAdapter_AuxillaryStatus(aux_id, jas_state.value());
+				NoteAuxillaryReply(aux_id, jas_state.value());
 			}
 		}
 
@@ -231,12 +232,15 @@ namespace AqualinkAutomate::Devices
 		Restartable::Kick();
 	}
 
-	void SerialAdapterDevice::Slot_SerialAdapter_Status([[maybe_unused]] const Messages::JandyMessage_Status& msg)
+	void SerialAdapterDevice::Slot_SerialAdapter_Status(const Messages::JandyMessage_Status& msg)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::Slot_Status", std::source_location::current());
 		LogDebug(Channel::Devices, "Serial Adapter device received a JandyMessage_Status signal.");
 
 		m_StatusMessageReceived = true;
+
+		// Before the reply, because the lights decide what the adapter still has to ask for.
+		ApplyLights(msg.RawPayload());
 
 		ProcessControllerUpdates();
 
