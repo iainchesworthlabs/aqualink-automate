@@ -677,6 +677,29 @@ BOOST_AUTO_TEST_CASE(SerialCommsLoss_NoBaseline_IsNoOp)
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::SerialCommsLoss), 0u);
 }
 
+// replies_paused follows the pause that the Jandy layer reports.
+BOOST_AUTO_TEST_CASE(RepliesPaused_TracksThePause)
+{
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+
+	AlertMonitor monitor(io, *this, settings);
+	SinkRecorder rec;
+	monitor.AddSink(rec.AsSink());
+
+	auto data_hub = Find<Kernel::DataHub>();
+
+	data_hub->RepliesPausedFor = std::chrono::seconds(120);
+	monitor.EvaluateRepliesPaused();
+	BOOST_REQUIRE(monitor.IsRaised(ConditionKeys::RepliesPaused));
+	BOOST_CHECK_EQUAL(120, rec.transitions.back().params.at("seconds").get<int>());
+
+	data_hub->RepliesPausedFor.reset();
+	monitor.EvaluateRepliesPaused();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::RepliesPaused));
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::RepliesPaused), 2u);
+}
+
 // BuildStateJson reports every catalogue condition as a "true"/"false" string
 // matching the latched state (read by the HA binary_sensors).
 BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
@@ -697,6 +720,7 @@ BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::SerialCommsLoss }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::TemperatureStale }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::DeviceLostComms }], "false");
+	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::RepliesPaused }], "false");
 }
 
 // AddSink ignores a null sink: the guard drops it, so a subsequent transition is

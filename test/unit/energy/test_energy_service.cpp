@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/asio/io_context.hpp>
@@ -16,6 +17,7 @@
 
 #include "energy/energy_service.h"
 #include "energy/energy_settings.h"
+#include "history/sqlite_db.h"
 #include "http/server/server_types.h"
 #include "http/webroute_energy.h"
 #include "jandy/messages/jandy_message_ids.h"
@@ -123,7 +125,7 @@ BOOST_AUTO_TEST_CASE(RunTimeBecomesEnergyAndCost)
 	BOOST_REQUIRE_EQUAL(days.size(), 1);
 	BOOST_CHECK_EQUAL(days[0].date, "2026-02-10");
 	BOOST_CHECK_CLOSE(days[0].kwh, 1.0, 0.001);
-	BOOST_CHECK_CLOSE(days[0].cost, 0.30, 0.001);
+	BOOST_CHECK_CLOSE(days[0].cost.value(), 0.30, 0.001);
 	BOOST_CHECK_EQUAL(days[0].observed_seconds, 7200);
 	BOOST_REQUIRE_EQUAL(days[0].devices.size(), 1);
 	BOOST_CHECK_EQUAL(days[0].devices[0].key, "Filter Pump");
@@ -158,7 +160,59 @@ BOOST_AUTO_TEST_CASE(PriceFollowsTheTariffWindow)
 
 	const auto days = AllDays(*service);
 	BOOST_CHECK_CLOSE(days.at(0).kwh, 2.0, 0.001);
-	BOOST_CHECK_CLOSE(days.at(0).cost, 0.80, 0.001);
+	BOOST_CHECK_CLOSE(days.at(0).cost.value(), 0.80, 0.001);
+}
+
+// A tariff is optional: energy is counted without one, and no cost is reported.
+BOOST_AUTO_TEST_CASE(WithoutATariffThereIsEnergyButNoCost)
+{
+	pump->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Running);
+	std::shared_ptr<Energy::EnergyService> service = MakeService();
+
+	const auto set_tariff = [this](const std::string& currency, double rate)
+	{
+		preferences->Energy.currency = currency;
+		preferences->Energy.default_rate = rate;
+		preferences->EnergySettingsChangedSignal();
+	};
+
+	// Neither half of a tariff is enough on its own.
+	for (const auto& [currency, rate] : std::vector<std::pair<std::string, double>>{ { "", 0.0 }, { "AUD", 0.0 }, { "", 0.30 } })
+	{
+		set_tariff(currency, rate);
+		Run(*service, 1200);
+		BOOST_CHECK(energy->Currency.empty());
+		BOOST_CHECK(!service->Live().total_cost.has_value());
+		BOOST_CHECK(!AllDays(*service).at(0).cost.has_value());
+		BOOST_CHECK(!AllDays(*service).at(0).devices.at(0).cost.has_value());
+	}
+	BOOST_CHECK_CLOSE(energy->TotalKwh, 1.0, 0.001);
+	BOOST_CHECK_EQUAL(energy->TotalCost, 0.0);
+
+	const auto body = nlohmann::json::parse(HTTP::WebRoute_Energy(service).OnRequest(HTTP::Request{ boost::beast::http::verb::get, "/api/energy", 11 }).body());
+	BOOST_CHECK_EQUAL(body["currency"], "");
+	BOOST_CHECK(body["total_cost"].is_null());
+	BOOST_CHECK(body["days"][0]["cost"].is_null());
+	BOOST_CHECK(body["days"][0]["devices"][0]["cost"].is_null());
+
+	// A tariff entered later does not turn the earlier energy into a cost of zero.
+	set_tariff("AUD", 0.30);
+	BOOST_CHECK_EQUAL(energy->Currency, "AUD");
+	BOOST_CHECK(!AllDays(*service).at(0).cost.has_value());
+	Run(*service, 3600);
+	BOOST_CHECK_CLOSE(AllDays(*service).at(0).cost.value(), 0.30, 0.001);
+}
+
+BOOST_AUTO_TEST_CASE(AFreePeriodCostsZero)
+{
+	preferences->Energy.default_rate = 0.0;
+	preferences->Energy.windows = { { 0x7F, 11 * 60, 14 * 60, 0.0 } };
+	pump->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Running);
+
+	auto service = MakeService();
+	Run(*service, 600);
+
+	BOOST_CHECK_EQUAL(AllDays(*service).at(0).cost.value(), 0.0);
 }
 
 BOOST_AUTO_TEST_CASE(EnergyIsSplitAtLocalMidnight)
@@ -313,6 +367,37 @@ BOOST_AUTO_TEST_CASE(TotalsSurviveARestart)
 		BOOST_CHECK_CLOSE(energy->TotalKwh, 1.0, 0.001);
 		Run(*service, 3600);
 		BOOST_CHECK_CLOSE(AllDays(*service).at(0).kwh, 2.0, 0.001);
+	}
+
+	std::error_code ec;
+	for (const auto* suffix : { "", "-wal", "-shm" })
+	{
+		std::filesystem::remove(path.string() + suffix, ec);
+	}
+}
+
+// The tables as 0.18.0-beta.1 created them.
+BOOST_AUTO_TEST_CASE(OpensADatabaseFromBeforeThePricedColumn)
+{
+	const auto path = std::filesystem::temp_directory_path() / std::format("aqualink-energy-{}.db", boost::uuids::to_string(boost::uuids::random_generator()()));
+	settings.db_path = path.string();
+	{
+		History::SqliteDb db(settings.db_path);
+		db.Exec(
+			"CREATE TABLE energy_daily (day TEXT NOT NULL, device TEXT NOT NULL, label TEXT NOT NULL, kwh REAL NOT NULL,"
+			" cost REAL NOT NULL, runtime_seconds INTEGER NOT NULL, PRIMARY KEY (day, device));"
+			"INSERT INTO energy_daily VALUES('2026-02-01', 'Filter Pump', 'Filter Pump', 2.0, 0.6, 7200);"
+			"INSERT INTO energy_daily VALUES('2026-02-02', 'Filter Pump', 'Filter Pump', 2.0, 0.0, 7200);");
+	}
+
+	for (int start = 0; start < 2; ++start)   // the second start finds the column in place
+	{
+		auto service = MakeService();
+		const auto days = AllDays(*service);
+		BOOST_REQUIRE_EQUAL(days.size(), 2);
+		BOOST_CHECK_CLOSE(days[0].cost.value(), 0.6, 0.001);
+		BOOST_CHECK(!days[1].cost.has_value());
+		BOOST_CHECK_CLOSE(energy->TotalKwh, 4.0, 0.001);
 	}
 
 	std::error_code ec;

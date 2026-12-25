@@ -45,6 +45,23 @@ test('the dashboard shows the energy summary once a device has rated watts', asy
   await expect(page.locator('.trends-view')).toBeVisible();
 });
 
+test('no cost is shown without a tariff, or for energy used before there was one', async ({ page }) => {
+  const unpriced = ENERGY.days.map((d) => ({ ...d, cost: null, devices: d.devices.map((v) => ({ ...v, cost: null })) }));
+  await page.route('**/api/history/series*', (route) => route.fulfill({ json: [] }));
+  for (const currency of ['', 'AUD']) {
+    await page.unroute('**/api/energy*');
+    await stubEnergy(page, { ...ENERGY, currency, total_cost: null, days: unpriced });
+    await page.goto('/#dashboard');
+    await page.reload();
+    await expect(page.locator('.energy-summary')).toContainText('2.2 kWh');
+    await expect(page.getByText('Cost today')).toBeHidden();
+    await page.goto('/#trends');
+    await expect(page.locator('.energy-detail')).toContainText('2.2 kWh');
+    await expect(page.locator('.energy-detail')).not.toContainText('$');
+    await expect(page.locator('.energy-card .trends-stat-sub:visible')).toHaveCount(0);
+  }
+});
+
 test('the dashboard has no energy summary when nothing is rated or history is off', async ({ page }) => {
   await stubEnergy(page, { ...ENERGY, enabled: false, days: [] });
   await page.goto('/');

@@ -155,6 +155,23 @@ namespace AqualinkAutomate::Devices
 		return CommandDevice(device, label, action);
 	}
 
+	std::optional<std::string_view> CommandDispatcher::ReasonToRefuse() const
+	{
+		if (!m_DataHub)
+		{
+			return std::nullopt;
+		}
+		if (Kernel::EquipmentMode::Normal != m_DataHub->Mode)
+		{
+			return "the controller is in service mode or timeout mode";
+		}
+		if (m_DataHub->RepliesPausedFor.has_value())
+		{
+			return "the app sends no commands at this time, because its replies reached the panel too late";
+		}
+		return std::nullopt;
+	}
+
 	CommandDispatcher::CommandResult CommandDispatcher::CommandDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::string& label, DeviceAction action) const
 	{
 		using Kernel::AuxillaryTraitsTypes::ReportedOnState;

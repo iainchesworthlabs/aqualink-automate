@@ -106,6 +106,10 @@ namespace AqualinkAutomate::Kernel
 		// false-positive on the controller's own status push to our emulated adapter.
 		bool PresenceGatingDisabled{ false };
 
+		// Set while the app sends no commands, because its replies reach the bus too late: the length
+		// of that pause. See Equipment::LateReplyGuard.
+		std::optional<std::chrono::seconds> RepliesPausedFor{};
+
 		// Expected equipment layout for the detected model (from PoolConfigurationDecoder);
 		// 0 until the version page is scraped. Used to validate the discovered equipment set.
 		uint8_t ExpectedAuxillaryCount{ 0 };
@@ -354,6 +358,53 @@ namespace AqualinkAutomate::Kernel
 		void NoteChlorinatorSetpointCommand();
 		bool ChlorinatorSetpointCommandWithin(std::chrono::seconds window) const;
 
+		// ---- Menu work and Serial Adapter queries ----------------------------------------------
+		// The controller can take a late reply as the answer of the address that it polls next. A
+		// Serial Adapter query ends in 0x05, which is the OneTouch key "line down": in the wrong
+		// slot, it moves the cursor, and the app's next Select then acts on the wrong row. The delay
+		// can be outside the app (serial converter, network), so the app cannot see it.
+		//
+		// Thus the two emulated devices take turns. The OneTouch asks for the bus on each poll while
+		// it uses the menu, and presses no key until the last query is this old. The Serial Adapter
+		// sends no queries until the last request is this old, which also covers a last Back key.
+		using MenuClock = std::chrono::steady_clock;
+		static constexpr std::chrono::milliseconds MENU_QUIET_PERIOD{ 2000 };
+
+		void NoteMenuInUse(MenuClock::time_point now = MenuClock::now()) { m_MenuLastUsedAt = now; }
+		bool IsMenuInUse(MenuClock::time_point now = MenuClock::now()) const { return m_MenuLastUsedAt.has_value() && ((now - m_MenuLastUsedAt.value()) < MENU_QUIET_PERIOD); }
+
+		void NoteAdapterQuery(MenuClock::time_point now = MenuClock::now()) { m_AdapterLastQueryAt = now; }
+		bool IsAdapterQuiet(MenuClock::time_point now = MenuClock::now()) const { return !m_AdapterLastQueryAt.has_value() || ((now - m_AdapterLastQueryAt.value()) >= MENU_QUIET_PERIOD); }
+
+		// ---- Routine Serial Adapter queries on a network link ------------------------------------
+		// Each routine query is a reply that can count as a button at a different address if it
+		// is late. On a network serial link, the adapter thus sends none while an iAqualink (a
+		// real one or ours) reports the same values. It reports them approximately every 18
+		// seconds, but a gap of 100 seconds is possible.
+		static constexpr std::chrono::seconds IAQUALINK_STATUS_PERIOD{ 120 };
+		bool AdapterQueriesLimited{ false };
+
+		// True if the app controls the pool through a network serial link.
+		bool IsNetworkLink{ false };
+
+		void NoteIAqualinkStatus(MenuClock::time_point now = MenuClock::now()) { m_IAqualinkLastStatusAt = now; }
+		bool IsIAqualinkReporting(MenuClock::time_point now = MenuClock::now()) const { return m_IAqualinkLastStatusAt.has_value() && ((now - m_IAqualinkLastStatusAt.value()) < IAQUALINK_STATUS_PERIOD); }
+
+		// The iAqualink status has no operating mode. Without the queries, only the screen of a
+		// OneTouch (a real one or ours) shows that somebody put the controller in service mode, or
+		// that they are finished. Thus the adapter also asks if no OneTouch gets a poll.
+		static constexpr std::chrono::seconds ONETOUCH_POLL_PERIOD{ 120 };
+
+		void NoteOneTouchPoll(MenuClock::time_point now = MenuClock::now()) { m_OneTouchLastPollAt = now; }
+		bool IsOneTouchPolled(MenuClock::time_point now = MenuClock::now()) const { return m_OneTouchLastPollAt.has_value() && ((now - m_OneTouchLastPollAt.value()) < ONETOUCH_POLL_PERIOD); }
+
+	private:
+		std::optional<MenuClock::time_point> m_IAqualinkLastStatusAt{};
+		std::optional<MenuClock::time_point> m_OneTouchLastPollAt{};
+		std::optional<MenuClock::time_point> m_MenuLastUsedAt{};
+		std::optional<MenuClock::time_point> m_AdapterLastQueryAt{};
+
+	public:
 		// ---- Cached ("last known") configured targets ------------------------------------------
 		// The configured Pool/Spa % can only be learned by scraping a menu page, so after a restart
 		// there is nothing truthful to show until the startup crawl has walked there. The equipment

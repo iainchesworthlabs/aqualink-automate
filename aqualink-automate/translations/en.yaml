@@ -162,6 +162,18 @@ configuration:
     description: >-
       Type of installation. Keep "auto" to detect it from the bus, or select
       pool-only, spa-only, combo, or dual.
+  listen_only:
+    name: Listen only
+    description: >-
+      Off by default. When on, the app shows the pool status but sends nothing to the
+      panel, so it cannot operate the equipment. Use this if the serial adapter is on a
+      slow network: a late message can operate the wrong equipment.
+  jandy_allow_network_queries:
+    name: Serial Adapter queries on a network link (advanced)
+    description: >-
+      Off by default. Only for a network serial adapter. When on, the app sends its
+      routine queries also when an iAqualink reports the same values. If the network is
+      slow, a late query can operate the wrong equipment.
   jandy_device_type:
     name: Jandy device type (advanced)
     description: >-

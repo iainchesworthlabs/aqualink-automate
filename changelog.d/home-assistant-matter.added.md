@@ -1,1 +1,0 @@
-**A new Home Assistant add-on adds your pool equipment to Apple Home and other Matter apps.** Install **Aqualink Matter Bridge (Edge)** from the same repository as **Aqualink Automate (Edge)**, and pair with the code in its log. The main add-on does not change. See [docs/homeassistant-addon.md](docs/homeassistant-addon.md#matter).

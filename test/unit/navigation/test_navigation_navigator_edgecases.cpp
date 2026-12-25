@@ -131,7 +131,7 @@ BOOST_AUTO_TEST_CASE(TestCursorMovement_LineDown_WhenBelowTarget)
 
 	// Sync to System page
 	nav.StartSync();
-	auto system_content = MakePage({{0, "Equipment ON/OFF"}});
+	auto system_content = MakePage({{0, "Equipment ON/OFF"}, {11, "Menu/Help"}});
 	for (uint32_t i = 0; i < Navigator::SYNC_REQUIRED_CONSISTENT_COUNT; ++i)
 	{
 		nav.OnPageUpdate(system_content, 0);

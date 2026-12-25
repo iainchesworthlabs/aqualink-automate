@@ -47,6 +47,8 @@ function energyCard() {
         },
 
         get enabled() { return !!(this.data && this.data.enabled); },
+        // The server gives no currency when there is no tariff. A cost is null for
+        // energy that was used before a tariff was entered.
         get hasCost() { return !!(this.data && this.data.currency); },
         // Days recorded before the last rated wattage was removed are still worth showing.
         get hasDays() { return !!(this.data && this.data.days.length); },
@@ -75,7 +77,7 @@ function energyCard() {
         get todayKwh() { return this.today ? this.today.kwh : 0; },
         get todayCost() { return this.today ? this.today.cost : 0; },
         get periodKwh() { return this.data ? this.data.days.reduce((sum, d) => sum + d.kwh, 0) : 0; },
-        get periodCost() { return this.data ? this.data.days.reduce((sum, d) => sum + d.cost, 0) : 0; },
+        get periodCost() { return this.data ? this.data.days.reduce((sum, d) => (d.cost === null ? sum : (sum ?? 0) + d.cost), null) : null; },
 
         // The server judges today on the time up to now, so today is partial only
         // when some of it was missed.
@@ -114,8 +116,8 @@ function energyCard() {
 
         // ---- Formatting ----
         kwh(value) { return window.AquaI18n.t('energy.kwh_value', { value: window.AquaI18n.formatNumber(value, { maximumFractionDigits: value < 10 ? 2 : 1 }) }); },
-        cost(value) { return this.hasCost ? window.AquaI18n.formatCurrency(value, this.data.currency) : ''; },
-        amount(kwh, cost) { return this.hasCost ? `${this.kwh(kwh)} · ${this.cost(cost)}` : this.kwh(kwh); },
+        cost(value) { return this.hasCost && value !== null ? window.AquaI18n.formatCurrency(value, this.data.currency) : ''; },
+        amount(kwh, cost) { return this.hasCost && cost !== null ? `${this.kwh(kwh)} · ${this.cost(cost)}` : this.kwh(kwh); },
         get wattsLabel() { return window.AquaI18n.t('energy.watts_value', { value: Math.round(this.data ? this.data.estimated_watts : 0) }); },
         runtime(seconds) {
             const t = window.AquaI18n.t;

@@ -349,6 +349,16 @@ views:
           - type: conditional
             conditions:
               - condition: state
+                entity: binary_sensor.aqualink_automate_replies_paused
+                state: "on"
+            card:
+              type: custom:button-card
+              template: aq_chip
+              entity: binary_sensor.aqualink_automate_replies_paused
+              label: Commands paused
+          - type: conditional
+            conditions:
+              - condition: state
                 entity: binary_sensor.aqualink_automate_temperature_stale
                 state: "on"
             card:

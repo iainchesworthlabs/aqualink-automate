@@ -1,5 +1,6 @@
 #include <memory>
 #include <span>
+#include <thread>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -11,6 +12,7 @@
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/jandy_emulated_device_types.h"
+#include "jandy/devices/serial_adapter_device.h"
 #include "jandy/options/options_jandy.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
@@ -18,12 +20,14 @@
 #include "messages/jandy_message_ack.h"
 #include "messages/jandy_message_ids.h"
 #include "messages/jandy_message_status.h"
+#include "messages/serial_adapter/serial_adapter_message_dev_status.h"
 #include "messages/iaq/iaq_message_heartbeat.h"
 #include "messages/iaq/iaq_message_poll.h"
 #include "options/options_developer_options.h"
 #include "options/options_settings.h"
 
 #include "support/unit_test_hublocatorinjector.h"
+#include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
 
 using namespace AqualinkAutomate;
@@ -81,6 +85,120 @@ namespace
 		return raw;
 	}
 }
+
+BOOST_AUTO_TEST_SUITE(JandyEquipment_LateReplies_TestSuite)
+
+BOOST_AUTO_TEST_CASE(SilentPanel_PausesOurReplies_AlsoForADeviceAddedLater)
+{
+	Test::HubLocatorInjector hub_locator;
+	auto data_hub = hub_locator.Find<Kernel::DataHub>();
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+
+	// The controller speaks to a keypad that does not exist.
+	EmitStatus(0x08);
+	BOOST_CHECK(iaq->IsEmulationActive());
+	EmitStatus(0x08);
+	BOOST_CHECK(!iaq->IsEmulationActive());
+	BOOST_CHECK(Devices::Capabilities::ReplyLimit::Silent == iaq->CurrentReplyLimit());
+	BOOST_CHECK(!iaq->IsEmulationSuppressed());
+	BOOST_CHECK(data_hub->RepliesPausedFor.has_value());
+
+	const auto* later = AddEmulatedIAQ(hub_locator, 0xA2);
+	BOOST_CHECK(later->IsEmulationActive());
+	EmitIAQPoll(0x33);
+	BOOST_CHECK(!later->IsEmulationActive());
+}
+
+// The guard must see each poll before the emulated device answers it.
+BOOST_AUTO_TEST_CASE(MissedAnswer_FromARealEmulatedAdapter_LimitsItsReplies)
+{
+	using Devices::Capabilities::ReplyLimit;
+
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+
+	auto owned = std::make_unique<Devices::SerialAdapterDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId(0x48)), hub_locator, true);
+	auto* adapter = owned.get();
+	hub_locator.Find<Kernel::EquipmentHub>()->AddDevice(std::move(owned));
+
+	const auto send_and_get_polled = [adapter]
+	{
+		adapter->QueueSetpointCommand(Messages::SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+		EmitStatus(0x48);
+	};
+
+	send_and_get_polled();
+	EmitTo<Messages::SerialAdapterMessage_DevStatus>(0x48, Messages::JandyMessageIds::RSSA_DevStatus, { 0x05, 0x00, 0x52, 0x00 });
+	BOOST_CHECK(ReplyLimit::None == adapter->CurrentReplyLimit());
+
+	send_and_get_polled();
+	EmitIAQPoll(0x33);
+	BOOST_CHECK(ReplyLimit::EmptyOnly == adapter->CurrentReplyLimit());
+}
+
+// Through the full protocol stack, with several messages in one network read.
+BOOST_AUTO_TEST_CASE(MessagesInOneRead_AreASignOnlyIfOneFollowsAPollOfOurDevice)
+{
+	using Devices::Capabilities::ReplyLimit;
+	using Frame = std::vector<uint8_t>;
+
+	const auto limit_after = [](bool is_network_link, const std::vector<Frame>& reads)
+	{
+		Test::MockReplayHarness harness;
+		harness.DataHub()->IsNetworkLink = is_network_link;
+		Equipment::JandyEquipment equipment(harness.HubLocatorRef());
+
+		auto owned = std::make_unique<Devices::SerialAdapterDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId(0x48)), harness.HubLocatorRef(), true);
+		const auto* adapter = owned.get();
+		harness.HubLocatorRef().Find<Kernel::EquipmentHub>()->AddDevice(std::move(owned));
+
+		for (std::size_t i = 0; i < reads.size(); ++i)
+		{
+			if (0 != i)
+			{
+				std::this_thread::sleep_for(2 * Equipment::LateReplyGuard::SHORTEST_EXCHANGE);
+			}
+			harness.Replay(reads[i]);
+		}
+		return adapter->CurrentReplyLimit();
+	};
+	const auto join = [](Frame first, const Frame& second)
+	{
+		first.insert(first.end(), second.begin(), second.end());
+		return first;
+	};
+
+	const Frame our_poll = Test::MessageBuilder::CreateValidChecksummedMessage(0x48, 0x02, { 0x00, 0x00, 0x00, 0x00, 0x00 });
+	const Frame other_probe = Test::MessageBuilder::CreateValidChecksummedMessage(0x38, 0x00, {});
+
+	// The controller had already moved on when our poll arrived. If the computer that runs this test
+	// stops for a moment between the two messages, the sign is hidden, so try more than one time.
+	bool is_sign_seen{ false };
+	for (int attempt = 0; (attempt < 10) && !is_sign_seen; ++attempt)
+	{
+		is_sign_seen = (ReplyLimit::EmptyOnly == limit_after(true, { join(our_poll, other_probe) }));
+	}
+	BOOST_CHECK(is_sign_seen);
+
+	// Our poll is the last message, and the next ones come after the time of a normal exchange.
+	BOOST_CHECK(ReplyLimit::None == limit_after(true, { join(other_probe, our_poll), join(other_probe, other_probe) }));
+
+	// A USB adapter, or a recording.
+	BOOST_CHECK(ReplyLimit::None == limit_after(false, { join(our_poll, other_probe) }));
+}
+
+BOOST_AUTO_TEST_CASE(NoEmulatedDevice_NoPause)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+
+	EmitStatus(0x08);
+	EmitStatus(0x08);
+	BOOST_CHECK(!hub_locator.Find<Kernel::DataHub>()->RepliesPausedFor.has_value());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_AUTO_TEST_SUITE(JandyEquipment_RealIAqualink_TestSuite)
 

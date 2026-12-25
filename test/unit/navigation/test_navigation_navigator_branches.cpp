@@ -182,7 +182,7 @@ BOOST_AUTO_TEST_CASE(CursorStuck_InPageWalk_FailsWithoutSelecting)
 	Navigator nav(model);
 
 	// No "Menu/Help" text on screen -> the model line (11) is the cursor target.
-	auto system = MakePage({{0, "Equipment ON/OFF"}});
+	auto system = MakePage({{0, "Equipment ON/OFF"}, {11, "Menu/Help"}});
 	SyncOn(nav, system, 0);
 
 	nav.NavigateTo(PageId::MenuHelp);
@@ -228,7 +228,7 @@ BOOST_AUTO_TEST_CASE(CursorWrap_WithLabelOnScreen_RetargetsAndSelects)
 	auto model = BuildModel();
 	Navigator nav(model);
 
-	auto system = MakePage({{0, "Equipment ON/OFF"}});
+	auto system = MakePage({{0, "Equipment ON/OFF"}, {11, "Menu/Help"}});
 	SyncOn(nav, system, 1);
 
 	nav.NavigateTo(PageId::MenuHelp);   // model line 11, label "Menu/Help"
@@ -248,7 +248,7 @@ BOOST_AUTO_TEST_CASE(CursorWrap_WithoutLabelOnScreen_FailsWithoutSelecting)
 	auto model = BuildModel();
 	Navigator nav(model);
 
-	auto system = MakePage({{0, "Equipment ON/OFF"}});
+	auto system = MakePage({{0, "Equipment ON/OFF"}, {11, "Menu/Help"}});
 	SyncOn(nav, system, 1);
 
 	nav.NavigateTo(PageId::MenuHelp);
@@ -302,7 +302,7 @@ BOOST_AUTO_TEST_CASE(WaitTimeout_InitiatesRecovery_ThenResumesFromHome)
 	auto model = BuildModel();
 	Navigator nav(model);
 
-	auto system = MakePage({{0, "Equipment ON/OFF"}});
+	auto system = MakePage({{0, "Equipment ON/OFF"}, {11, "Menu/Help"}});
 	SyncOn(nav, system, 11);
 
 	nav.NavigateTo(PageId::MenuHelp);
@@ -398,7 +398,7 @@ BOOST_AUTO_TEST_CASE(UnexpectedPage_KnownSystemEventLanding_RecomputesPathFromTh
 	auto model = BuildModel();
 	Navigator nav(model);
 
-	auto system = MakePage({{0, "Equipment ON/OFF"}});
+	auto system = MakePage({{0, "Equipment ON/OFF"}, {11, "Menu/Help"}});
 	SyncOn(nav, system, 11);
 
 	nav.NavigateTo(PageId::MenuHelp);
@@ -441,7 +441,7 @@ BOOST_AUTO_TEST_CASE(Sync_TransientAndServicePages_AreNotStartingPoints)
 	BOOST_CHECK_EQUAL(AsInt(nav.GetState()), AsInt(Navigator::State::Syncing));
 
 	// A navigable page then syncs normally.
-	auto system = MakePage({{0, "Equipment ON/OFF"}});
+	auto system = MakePage({{0, "Equipment ON/OFF"}, {11, "Menu/Help"}});
 	for (uint32_t i = 0; i < Navigator::SYNC_REQUIRED_CONSISTENT_COUNT; ++i)
 	{
 		nav.OnPageUpdate(system, 0);
@@ -493,6 +493,130 @@ BOOST_AUTO_TEST_CASE(CursorStuck_OnEquipmentPage_NeverSelectsAnEquipmentRow)
 		if (cmd.has_value()) { BOOST_CHECK_NE(AsInt(cmd.value()), AsInt(NavKeyCommand::Select)); }
 		nav.OnStatusMessageReceived(); nav.OnStatusMessageReceived();
 	}
+}
+
+//-----------------------------------------------------------------------------
+// A menu row that the panel does not show
+//-----------------------------------------------------------------------------
+
+namespace
+{
+	// Menu/Help of an RS-8 Combo while its chlorinator has no power: no Set AquaPure and no Boost
+	// Pool row, and Set Time on the line where Set AquaPure normally is.
+	ScreenDataPage MenuWithoutChlorinator()
+	{
+		return MakePage({{0, "      Menu  Help"}, {2, "Help           >"}, {3, "Program        >"}, {4, "Set Temp       >"}, {5, "Set Time       >"},
+			{6, "Display Light  >"}, {7, "Lockouts       >"}, {8, "Password       >"}, {9, "Program Group  >"}, {10, "System Setup   >"}});
+	}
+
+	// Feed one screen until the navigation ends. Returns the keys that it asked for.
+	std::vector<NavKeyCommand> KeysUntilComplete(Navigator& nav, const ScreenDataPage& content, uint8_t cursor, uint32_t max_updates)
+	{
+		std::vector<NavKeyCommand> keys;
+		for (uint32_t i = 0; (i < max_updates) && !nav.IsComplete(); ++i)
+		{
+			if (auto cmd = nav.OnPageUpdate(content, cursor); cmd.has_value())
+			{
+				keys.push_back(cmd.value());
+			}
+			nav.OnStatusMessageReceived();
+			nav.OnStatusMessageReceived();
+		}
+		return keys;
+	}
+}
+
+BOOST_AUTO_TEST_CASE(MissingRow_ChlorinatorOff_FailsWithoutAKeyPress)
+{
+	auto model = CreateOneTouchMenuModel();
+
+	for (const auto target : { PageId::SetAquapure, PageId::Boost })
+	{
+		for (const uint8_t cursor : { 2, 5 })   // where the panel puts the cursor, and the Set Time row
+		{
+			Navigator nav(model);
+			SyncOn(nav, MenuWithoutChlorinator(), cursor);
+			nav.NavigateTo(target);
+
+			BOOST_CHECK(KeysUntilComplete(nav, MenuWithoutChlorinator(), cursor, 50).empty());
+			BOOST_CHECK_EQUAL(AsInt(nav.GetState()), AsInt(Navigator::State::Failed));
+			BOOST_CHECK(nav.IsTargetRowMissing());
+		}
+	}
+}
+
+BOOST_AUTO_TEST_CASE(MissingRow_AppearsWhileThePageIsDrawn_IsThenSelected)
+{
+	auto model = CreateOneTouchMenuModel();
+	Navigator nav(model);
+	auto partial = MakePage({{0, "      Menu  Help"}, {1, "Help           >"}});
+	SyncOn(nav, partial, 5);
+
+	nav.NavigateTo(PageId::SetAquapure);
+	BOOST_CHECK(!nav.OnPageUpdate(partial, 5).has_value());
+
+	auto full = MakePage({{0, "      Menu  Help"}, {1, "Help           >"}, {4, "Set Time       >"}, {5, "Set AquaPure   >"}});
+	auto cmd = nav.OnPageUpdate(full, 5);
+	BOOST_REQUIRE(cmd.has_value());
+	BOOST_CHECK_EQUAL(AsInt(cmd.value()), AsInt(NavKeyCommand::Select));
+	BOOST_CHECK(!nav.IsTargetRowMissing());
+}
+
+BOOST_AUTO_TEST_CASE(MissingRow_NewNavigationClearsTheFlag)
+{
+	auto model = CreateOneTouchMenuModel();
+	Navigator nav(model);
+	SyncOn(nav, MenuWithoutChlorinator(), 5);
+	nav.NavigateTo(PageId::SetAquapure);
+	KeysUntilComplete(nav, MenuWithoutChlorinator(), 5, 50);
+	BOOST_REQUIRE(nav.IsTargetRowMissing());
+
+	nav.NavigateTo(PageId::MenuHelp);
+	BOOST_CHECK(!nav.IsTargetRowMissing());
+}
+
+BOOST_AUTO_TEST_CASE(MissingRow_EquipmentPageWithoutSystem_WaitsForThePanelToGoHome)
+{
+	auto model = CreateOneTouchMenuModel();
+	Navigator nav(model);
+	auto equip = MakePage({{0, "Filter Pump  OFF"}, {1, "Spa          OFF"}, {10, "Air Blower   OFF"}, {11, "   ^^ More __"}});
+	SyncOn(nav, equip, 11);
+	nav.NavigateTo(PageId::MenuHelp);
+
+	// The panel leaves this page by itself. Until then, a key could switch equipment.
+	BOOST_CHECK(KeysUntilComplete(nav, equip, 11, 200).empty());
+	BOOST_CHECK(!nav.IsComplete());
+
+	auto home = MakePage({{0, "Jandy AquaLinkRS"}, {9, "Equipment ON/OFF"}, {10, "OneTouch  ON/OFF"}, {11, "   Menu / Help  "}});
+	auto cmd = nav.OnPageUpdate(home, 11);
+	BOOST_REQUIRE(cmd.has_value());
+	BOOST_CHECK_EQUAL(AsInt(cmd.value()), AsInt(NavKeyCommand::Select));
+}
+
+BOOST_AUTO_TEST_CASE(MissingRow_EquipmentPageNeverCloses_FailsWithoutAKeyPress)
+{
+	auto model = CreateOneTouchMenuModel();
+	Navigator nav(model);
+	auto equip = MakePage({{0, "Filter Pump  OFF"}, {1, "Spa          OFF"}, {11, "   ^^ More __"}});
+	SyncOn(nav, equip, 11);
+	nav.NavigateTo(PageId::MenuHelp);
+
+	BOOST_CHECK(KeysUntilComplete(nav, equip, 11, Navigator::MAX_RETURN_HOME_WAITS + 10).empty());
+	BOOST_CHECK_EQUAL(AsInt(nav.GetState()), AsInt(Navigator::State::Failed));
+}
+
+BOOST_AUTO_TEST_CASE(PageWithOneAction_WithADifferentLabel_SelectsWithoutACursorMove)
+{
+	auto model = CreateOneTouchMenuModel();
+	Navigator nav(model);
+	// An RS-8 Combo shows Continue here, and other panels show Next.
+	auto remotes = MakePage({{0, "    Remotes"}, {2, "OneTouch       1"}, {11, "    Continue"}});
+	SyncOn(nav, remotes, 11);
+	nav.NavigateTo(PageId::DiagnosticsErrors);
+
+	auto cmd = nav.OnPageUpdate(remotes, 11);
+	BOOST_REQUIRE(cmd.has_value());
+	BOOST_CHECK_EQUAL(AsInt(cmd.value()), AsInt(NavKeyCommand::Select));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

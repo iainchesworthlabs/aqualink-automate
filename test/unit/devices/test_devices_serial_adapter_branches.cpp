@@ -188,6 +188,105 @@ BOOST_AUTO_TEST_CASE(StatusPoll_DrainsQueuedCommand_ThenQueriesNextStatusType)
 	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPMODE));
 }
 
+// A late query can act as "line down" in the OneTouch's slot, so none is sent while that device
+// uses the menu. A command is still sent.
+BOOST_AUTO_TEST_CASE(StatusPoll_WhileTheMenuIsInUse_SendsCommandsButNoQueries)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto data_hub = harness.HubLocatorRef().Find<Kernel::DataHub>();
+	const auto now = Kernel::DataHub::MenuClock::now();
+
+	data_hub->NoteMenuInUse(now);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 1u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[0].first), 0);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[0].second), 0);
+	BOOST_CHECK(data_hub->IsAdapterQuiet());
+
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].second), 82);
+
+	// When the menu is free again, the rotation continues where it stopped.
+	data_hub->NoteMenuInUse(now - Kernel::DataHub::MENU_QUIET_PERIOD);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 3u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPTIONS));
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].second), static_cast<int>(CMD_TYPE_QUERY));
+	BOOST_CHECK(!data_hub->IsAdapterQuiet());
+}
+
+// A limit cancels the commands that wait, and the sweep continues where it stopped.
+BOOST_AUTO_TEST_CASE(ReplyLimit_CancelsCommands_AndSendsNoQueries)
+{
+	using Capabilities::ReplyLimit;
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	device.LimitReplies(ReplyLimit::EmptyOnly);
+	BOOST_CHECK(!device.DescribeDiagnostics()["has_pending_command"].get<bool>());
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	BOOST_CHECK(!device.DescribeDiagnostics()["has_pending_command"].get<bool>());
+
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 1u);
+	BOOST_CHECK((std::pair<uint8_t, uint8_t>{ 0x00, 0x00 } == recorder.acks[0]));
+
+	device.LimitReplies(ReplyLimit::Silent);
+	harness.Replay(StatusPoll());
+	BOOST_CHECK_EQUAL(recorder.acks.size(), 1u);
+
+	device.LimitReplies(ReplyLimit::None);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPTIONS));
+}
+
+// On a network link, an iAqualink replaces the routine queries after the first full sweep.
+BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTheFirstSweep)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto data_hub = harness.HubLocatorRef().Find<Kernel::DataHub>();
+	const auto now = Kernel::DataHub::MenuClock::now();
+
+	const auto last_reply_is_a_query = [&]
+	{
+		harness.Replay(StatusPoll());
+		return std::pair<uint8_t, uint8_t>{ 0x00, 0x00 } != recorder.acks.back();
+	};
+
+	data_hub->AdapterQueriesLimited = true;
+	data_hub->NoteIAqualinkStatus(now);
+	data_hub->NoteOneTouchPoll(now);
+
+	// The first sweep is complete, but the units are not known.
+	for (int i = 0; i < 60; ++i)
+	{
+		BOOST_REQUIRE(last_reply_is_a_query());
+	}
+	harness.Replay(TempStatus(SerialAdapter_SystemTemperatureCommands::UNITS, 0x00));
+	BOOST_CHECK(!last_reply_is_a_query());
+
+	// A command is still sent.
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	harness.Replay(StatusPoll());
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks.back().second), 82);
+
+	// The iAqualink is silent, or the person allows the queries.
+	data_hub->NoteIAqualinkStatus(now - Kernel::DataHub::IAQUALINK_STATUS_PERIOD);
+	BOOST_CHECK(last_reply_is_a_query());
+	data_hub->NoteIAqualinkStatus(now);
+	BOOST_CHECK(!last_reply_is_a_query());
+
+	// No OneTouch shows the operating mode, so only the adapter can see service mode.
+	data_hub->NoteOneTouchPoll(now - Kernel::DataHub::ONETOUCH_POLL_PERIOD);
+	BOOST_CHECK(last_reply_is_a_query());
+	data_hub->NoteOneTouchPoll(now);
+	data_hub->AdapterQueriesLimited = false;
+	BOOST_CHECK(last_reply_is_a_query());
+}
+
 BOOST_AUTO_TEST_CASE(StatusPolls_WrapTheRotation_AndMarkTheDeviceNormal)
 {
 	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);

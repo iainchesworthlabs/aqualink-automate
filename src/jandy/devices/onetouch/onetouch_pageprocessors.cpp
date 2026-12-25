@@ -344,6 +344,9 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 11 =
 		*/
 
+		// The controller can show this page, and not the home page, when somebody ends service mode.
+		m_DataHub->Mode = Kernel::EquipmentMode::Normal;
+
 		// Member-function-pointer table (built once, static const) replaces the previous
 		// per-call vector of nine std::bind closures (each a heap allocation per status
 		// page).  Pointer-to-member is a trivial value type, so this incurs no per-message

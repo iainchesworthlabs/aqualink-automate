@@ -81,7 +81,7 @@ info:
     sends it again with `"reminder": true`.
 
     - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
-      `serial_comms_loss`, `temperature_stale`, or `device_lost_comms`.
+      `serial_comms_loss`, `temperature_stale`, `device_lost_comms`, or `replies_paused`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
       `salt_low`, and `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for
@@ -101,6 +101,9 @@ info:
     "chlorinator"|"heater"|"chemistry_controller"|"light"|"pump"|"controller", "id": <bus
     address, example: "0x50"> } ]}`. When the list of devices changes, the server sends the
     alert as `raised` again.
+
+    `replies_paused` is active while the app sends no commands, because its replies possibly
+    reach the panel too late. Its `params` are `{"seconds": <int>}`, the length of the pause.
   version: 1.0.0
   contact:
     name: Aqualink Automate
@@ -1676,7 +1679,7 @@ paths:
                   currency: { type: string, description: "ISO 4217 code, or empty if there is no currency." }
                   estimated_watts: { type: number, description: "Rated watts of the devices that operate now." }
                   total_kwh: { type: number, description: "Total since the start of the records." }
-                  total_cost: { type: number, description: "Total since the start of the records." }
+                  total_cost: { type: number, nullable: true, description: "Total since the start of the records. Null when there is no tariff." }
                   today: { type: string, format: date }
                   from: { type: string, format: date }
                   to: { type: string, format: date }
@@ -1697,7 +1700,7 @@ paths:
                       properties:
                         date: { type: string, format: date }
                         kwh: { type: number }
-                        cost: { type: number }
+                        cost: { type: number, nullable: true, description: "Null when there is no tariff, or there was none when the energy was used." }
                         observed_seconds: { type: integer }
                         complete: { type: boolean }
                         devices:
@@ -1708,7 +1711,7 @@ paths:
                               key: { type: string }
                               label: { type: string }
                               kwh: { type: number }
-                              cost: { type: number }
+                              cost: { type: number, nullable: true, description: "Null as for the day." }
                               runtime_seconds: { type: integer }
               example:
                 enabled: true
@@ -2574,7 +2577,7 @@ paths:
                 percentage: { status: "error", value: 60, body: "Spa" }
                 error: "A previous chlorinator command is still being applied; try again shortly"
                 code: chlorinator_busy
-        '503': { description: No commandable chlorinator / dispatcher available }
+        '503': { description: "No commandable chlorinator / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -2605,7 +2608,7 @@ paths:
                 select_button: { status: "success", value: 2, command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
         '400': { description: "Incorrect value (select_button not from 0 to 255, or the type is wrong)" }
         '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"iaq_busy\"`." }
-        '503': { description: No commandable IAQ/AqualinkTouch device / dispatcher available }
+        '503': { description: "No commandable IAQ/AqualinkTouch device / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -2649,7 +2652,7 @@ paths:
                 command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
         '400': { description: Invalid value (bad/missing body or enable) }
         '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"heater_busy\"`." }
-        '503': { description: No commandable controller / dispatcher available }
+        '503': { description: "No commandable controller / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -2688,7 +2691,7 @@ paths:
                 command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
         '400': { description: Invalid value (bad/missing mode) }
         '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"circulation_busy\"`." }
-        '503': { description: No commandable controller / dispatcher available }
+        '503': { description: "No commandable controller / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -2956,7 +2959,7 @@ paths:
                   status: "error"
                   celsius: 26.5
         '503':
-          description: Command dispatcher not available, or no commandable controller can act
+          description: "Command dispatcher not available, or no commandable controller can act, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)"
           content:
             text/plain:
               schema:

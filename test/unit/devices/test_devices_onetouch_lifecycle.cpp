@@ -407,6 +407,22 @@ BOOST_AUTO_TEST_CASE(SetpointRefresh_StartsOnFirstEligibleFrame_AndReleasesWhenC
 	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
 }
 
+BOOST_AUTO_TEST_CASE(SetpointRefresh_StopsWhenTheRepliesAreLimited)
+{
+	TestDevice device(device_type, *this, /*emulated*/ true);
+	RecoverToNormalOperation(device);
+	device.EnableChlorinatorSetpointRefresh(std::chrono::seconds(60));
+	device.DeliverStatusFrameForTest();
+	BOOST_REQUIRE(device.KeypadBusyForTest());
+
+	device.LimitReplies(Capabilities::ReplyLimit::EmptyOnly);
+	BOOST_CHECK(!device.KeypadBusyForTest());
+
+	device.LimitReplies(Capabilities::ReplyLimit::None);
+	device.DeliverStatusFrameForTest();
+	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
+}
+
 BOOST_AUTO_TEST_CASE(SetpointRefresh_DeferredWhileUserGoalInFlight)
 {
 	TestDevice device(device_type, *this, /*emulated*/ true);

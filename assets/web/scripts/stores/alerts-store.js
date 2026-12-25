@@ -16,6 +16,7 @@ const ALERT_LABEL_KEYS = {
     serial_comms_loss: 'alert.serial_comms_loss',
     temperature_stale: 'alert.temperature_stale',
     device_lost_comms: 'alert.device_lost_comms',
+    replies_paused: 'alert.replies_paused',
 };
 
 // Catalog keys for the device kinds that device_lost_comms can name.

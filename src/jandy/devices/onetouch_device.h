@@ -178,6 +178,8 @@ namespace AqualinkAutomate::Devices
 
 	private:
 		void WatchdogTimeoutOccurred() override;
+		void DropPendingWork(std::string_view reason) override;
+		void CancelCommands(std::string_view reason);
 
 		// Recovery from the otherwise-dead-end fault states (ScrapingFaulted / FaultHasOccurred):
 		// when a Status frame carrying a RECOGNISED page arrives for our device id while faulted,
@@ -214,6 +216,10 @@ namespace AqualinkAutomate::Devices
 		// drive the active goal, and translate the key it emits into m_KeyCommand_ToSend.
 		void ServiceActiveGoal();
 
+		// Keeps the emulated Serial Adapter quiet while this device uses the menu. Returns false
+		// while a late query can still move the cursor. See DataHub::NoteMenuInUse.
+		bool IsMenuReady() const;
+
 		// Read a device's current on/off state so an explicit On/Off only acts when the state
 		// actually differs (DeviceActuator).
 		std::optional<bool> CurrentOnState(const std::shared_ptr<Kernel::AuxillaryDevice>& device) const;
@@ -227,12 +233,36 @@ namespace AqualinkAutomate::Devices
 		// user command cannot interleave on the single shared Navigator.
 		void SetpointRefresh_ProcessStep();
 
+		// Press Back once, if the page on display supports it, so that it does not stay open.
+		void LeaveMenuPage();
+
 		// Row-scraping primitives (displayed value, function-on-row, find-line-by-prefix) now
 		// live as pure functions in devices/onetouch/onetouch_screen_reader.h and are called
 		// directly with DisplayedPage(); they are no longer device methods.
 
 		// Convert Navigator key command to device KeyCommand
 		static KeyCommands ConvertNavKeyCommand(Navigation::NavKeyCommand nav_cmd);
+
+		// What the panel showed when a key was chosen.
+		struct KeyContext
+		{
+			Navigation::PageId page{ Navigation::PageId::Unknown };
+			uint8_t line{ 0 };
+			std::string row;
+
+			bool operator==(const KeyContext&) const = default;
+		};
+
+	protected:
+		// Hold a key for the next Status message, with the screen it was chosen on.
+		void QueueKey(Navigation::NavKeyCommand nav_cmd);
+
+		// False if the screen changed since the key was chosen, so that the key would act on
+		// something else.
+		bool IsQueuedKeyStillValid() const;
+
+	private:
+		KeyContext CurrentKeyContext() const;
 
 		// Shared precondition guard for accepting a keypad actuation goal: the device must be
 		// actively emulating and NOT in a dead-end fault state (the per-frame service steps run
@@ -298,6 +328,7 @@ namespace AqualinkAutomate::Devices
 	// 0x00 responses and fail to register the device, so start with V2_Normal.
 	Messages::AckTypes m_AckType_ToSend{ Messages::AckTypes::V2_Normal };
 		KeyCommands m_KeyCommand_ToSend{ KeyCommands::NoKeyCommand };
+		KeyContext m_KeyQueuedOn;
 
 		// The read path: page + status processors, panel-config decode and controller-schedule
 		// accumulation. Created in the constructor with the shared DataHub + schedule store; its

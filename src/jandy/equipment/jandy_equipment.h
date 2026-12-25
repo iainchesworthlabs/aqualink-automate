@@ -14,6 +14,7 @@
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_id.h"
 #include "devices/jandy_device_types.h"
+#include "equipment/late_reply_guard.h"
 #include "generator/jandy_message_generator.h"
 #include "messages/jandy_message.h"
 #include "kernel/data_hub.h"
@@ -59,6 +60,9 @@ namespace AqualinkAutomate::Equipment
 
 		void DisplayUnknownMessages(const Messages::JandyMessage& message) const;
 
+		// Stops our replies for a time if they reach the bus too late (see LateReplyGuard).
+		void WatchForLateReplies(const Messages::JandyMessage& message);
+
 		std::vector<boost::signals2::connection> m_MessageConnections;
 
 		// Device classes already reported as unsupported, so the per-message
@@ -88,6 +92,8 @@ namespace AqualinkAutomate::Equipment
 		bool m_RealIAqualinkFound{ false };
 		std::optional<std::uint8_t> m_AwaitingIAqualinkAckFrom{};
 		std::unordered_map<std::uint8_t, std::uint8_t> m_IAqualinkExchanges{};
+
+		LateReplyGuard m_LateReplyGuard{};
 
 		// --jandy-light-aux-map: the aux relay that switches each colour-light controller.
 		std::vector<Devices::JandyLightRelay> m_LightRelays;
