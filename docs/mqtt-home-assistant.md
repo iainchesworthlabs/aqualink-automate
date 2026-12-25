@@ -142,7 +142,9 @@ Home Assistant shows an entity as available only when the two topics are `online
 Each device has two retained topics. The `{slug}` is the label of the device in lowercase letters, with underscores as a replacement for spaces, hyphens, and dots. For example, `Filter Pump` becomes `filter_pump`.
 
 - `aqualink/device/{slug}` has the **full JSON status** of the device. It also has a `type` field (`aux`, `heater`, `pump`, `chlorinator`, or `light`) and an optional `body_of_water`. Home Assistant entities that use a template read this topic.
-- `aqualink/ha/{category}_{slug}` has a **short state as one string**. Simple switch and sensor entities read this topic. The `{category}` (`aux`, `heater`, `pump`, `chlorinator`, `light`) prevents a conflict between two devices that have the same label.
+- `aqualink/ha/{category}_{slug}` has a **short state as one string**. Simple switch and sensor entities read this topic. The `{category}` (`aux`, `heater`, `pump`, `chlorinator`, `light`) prevents a conflict between two devices of different types that have the same label.
+
+The panel lets you give the same label to two or more circuits. The circuit with the lowest number keeps the usual `{slug}`, and the app adds the circuit name to the others. For example, if `Aux2` and `Aux3` have the label `Swim Jet`, the slugs are `swim_jet` and `swim_jet_aux3`. In Home Assistant, the second switch has the name `Swim Jet (Aux3)`.
 
 ### Worked example: prefix `aqualink`, device `Filter Pump`
 

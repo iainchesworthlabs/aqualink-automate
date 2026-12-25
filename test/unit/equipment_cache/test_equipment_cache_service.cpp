@@ -158,10 +158,7 @@ BOOST_AUTO_TEST_CASE(Snapshot_PersistsHardwareId_AndApplyRestoresIt)
 
 // Distinct auxes round-trip and each is reachable by the EXACT stable id live discovery
 // reconciles on - this is what lets a cache-restored placeholder be found (and updated in
-// place) rather than duplicated. (Same-LABEL devices collapse on restore via the device
-// graph's type+label dedup; the no-duplicate guarantee for that case is proven end-to-end in
-// test_navigation_aux_scrolling_discovery's Replay_LabelAux_AfterCacheRestore test, where
-// live discovery reconciles by stable id.)
+// place) rather than duplicated. Two circuits that share a label are still two devices.
 BOOST_AUTO_TEST_CASE(ApplySnapshot_DistinctDevices_RestoreWithStableIdAndHardwareId)
 {
 	boost::asio::io_context io;
@@ -173,6 +170,7 @@ BOOST_AUTO_TEST_CASE(ApplySnapshot_DistinctDevices_RestoreWithStableIdAndHardwar
 		{ "jandy:aux:1", "Swim Jet",  "Aux1" },
 		{ "jandy:aux:2", "Spa Jet",   "Aux2" },
 		{ "jandy:aux:3", "Waterfall", "Aux3" },
+		{ "jandy:aux:4", "Swim Jet",  "Aux4" },
 	};
 
 	auto hub = Find<Kernel::DataHub>();
@@ -186,14 +184,14 @@ BOOST_AUTO_TEST_CASE(ApplySnapshot_DistinctDevices_RestoreWithStableIdAndHardwar
 	}
 
 	const auto snapshot = source.Snapshot();
-	BOOST_REQUIRE_EQUAL(snapshot["devices"].size(), 3u);
+	BOOST_REQUIRE_EQUAL(snapshot["devices"].size(), 4u);
 
 	Test::HubLocatorInjector fresh;
 	EquipmentCache::EquipmentCacheService dest(io, fresh, settings);
 	dest.ApplySnapshot(snapshot);
 
 	auto fresh_hub = fresh.Find<Kernel::DataHub>();
-	BOOST_CHECK_EQUAL(fresh_hub->Devices.FindByLabel("Swim Jet").size(), 1u);
+	BOOST_CHECK_EQUAL(fresh_hub->Devices.FindByLabel("Swim Jet").size(), 2u);
 	BOOST_CHECK_EQUAL(fresh_hub->Devices.FindByLabel("Spa Jet").size(), 1u);
 
 	// Each restored device is reachable by the exact stable id live discovery computes.

@@ -177,6 +177,7 @@ target_sources(
 	unit/mocks/mock_oidc_provider.cpp
 	unit/mocks/mock_testserialportimpl.cpp
 	unit/mqtt/test_mqtt_client.cpp
+	unit/mqtt/test_mqtt_device_identity.cpp
 	unit/mqtt/test_mqtt_ha_discovery.cpp
 	unit/mqtt/test_mqtt_hub.cpp
 	unit/mqtt/test_mqtt_integration.cpp
