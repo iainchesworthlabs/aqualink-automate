@@ -9,7 +9,7 @@ The app is a trial. There is no release package yet, so you build it from the so
 ## Requirements
 
 - Android 8.0 (API level 26) or later.
-- Android System WebView 105 or later. The interface does not show with version 61, which is the original version on some photo frames.
+- Android System WebView 108 or later. We did not examine older versions, except version 61, which is the original version on some photo frames. The interface does not show with version 61.
 - A network connection to the server. If you use the Home Assistant add-on, set a host port for `8099/tcp`. See [Home Assistant add-on](homeassistant-addon.md).
 
 To see the WebView version, run `adb shell dumpsys webviewupdate`.
