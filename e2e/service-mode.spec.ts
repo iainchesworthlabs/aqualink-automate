@@ -21,7 +21,7 @@ test('an open page follows Service mode and Timeout mode', async ({ page }) => {
 
   await page.goto('/');
   const pill = page.locator('.status-pill:visible');
-  const banner = page.locator('.service-banner:not(#setup-banner)');
+  const banner = page.locator('.service-banner:not(#setup-banner):not(#offline-banner)');
   const dialog = page.getByRole('dialog', { name: /Mode Active/ });
   const main = page.locator('main.app-container');
 
