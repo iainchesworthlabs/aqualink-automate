@@ -24,7 +24,7 @@ is a reusable workflow. It selects the runner labels for Linux and for Windows. 
 it, as their `check-runners` job:
 
 - `_build.yml` (and thus `build-and-test` in `ci.yml` and `build-packages` in `release.yml`)
-- `ci.yml` (`e2e-ui`, `matter-bridge`, `docker-verify`)
+- `ci.yml` (`matter-bridge`)
 - `release.yml` (`docker-publish`, `homeassistant-addon-publish`)
 - `fuzzing.yml`
 - `automated-codescanning.yml`.
