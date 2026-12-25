@@ -443,8 +443,8 @@ BOOST_AUTO_TEST_CASE(Generator_ShortControllerFrames_AreConsumedWhole)
 //-----------------------------------------------------------------------------
 // REGRESSION: a network link can split the bytes anywhere.  When a read ended
 // inside the preamble, the Jandy generator cleared those bytes and the frame was
-// lost.  The first frame of the pair is a Jandy one: a part of a preamble behind it
-// must not delay it.
+// lost.  The first frame of the pair is a Jandy one: an incomplete Pentair
+// frame behind it must not delay it, because a late reply can operate equipment.
 //-----------------------------------------------------------------------------
 BOOST_AUTO_TEST_CASE(Replay_FramesSplitAtAnyByte_AllDecode)
 {
@@ -472,10 +472,7 @@ BOOST_AUTO_TEST_CASE(Replay_FramesSplitAtAnyByte_AllDecode)
 
 			const auto position = bytes.begin() + static_cast<std::ptrdiff_t>(split);
 			harness.Replay(std::vector<uint8_t>(bytes.begin(), position));
-			if (split < (jandy.size() + Pentair::Messages::FRAME_PREAMBLE.size()))
-			{
-				BOOST_CHECK_EQUAL(jandy_count, 1);
-			}
+			BOOST_CHECK_EQUAL(jandy_count, 1);
 
 			harness.Replay(std::vector<uint8_t>(position, bytes.end()));
 			BOOST_CHECK_EQUAL(pentair_count, 1);
@@ -513,6 +510,56 @@ BOOST_AUTO_TEST_CASE(Generator_PartialPreamble_KeepsTheBytesUnlessTheyCanBeJandy
 	BOOST_CHECK(not_pentair == error_of({ 0x00 }));
 	BOOST_CHECK(not_pentair == error_of({ 0xFF, 0x10 }));
 	BOOST_CHECK(not_pentair == error_of({ 0x10, 0x02, 0x40, 0xFF }));
+}
+
+//-----------------------------------------------------------------------------
+// A Pentair frame that was cut off must not hold back the Jandy frames behind it.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Replay_JandyFrameBehindACutOffPentairFrame_DecodesAtOnce)
+{
+	Test::MockReplayHarness harness;
+
+	int jandy_count = 0;
+	auto connection = AqualinkAutomate::Messages::JandyMessage_Probe::GetSignal()->connect(
+		[&jandy_count](const AqualinkAutomate::Messages::JandyMessage_Probe&) { ++jandy_count; });
+
+	const auto pentair = Test::PentairMessageBuilder::CreateValidChecksummedFrame(CONTROLLER, PUMP_60, CMD_UNRECOGNISED, std::vector<uint8_t>(60, 0x55));
+
+	harness.Replay(std::vector<uint8_t>(pentair.begin(), pentair.begin() + 20));
+	harness.Replay(std::vector<uint8_t>{ 0x10, 0x02, 0x40, 0x00, 0x52, 0x10, 0x03 });
+	BOOST_CHECK_EQUAL(jandy_count, 1);
+
+	connection.disconnect();
+}
+
+//-----------------------------------------------------------------------------
+// Only a complete Jandy frame with a correct checksum goes ahead of an incomplete
+// Pentair frame: the same bytes can occur by chance in Pentair data.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Generator_IncompleteFrame_DefersOnlyForAValidJandyFrame)
+{
+	const auto error_with_leading = [](std::vector<uint8_t> bytes)
+		{
+			bytes.insert(bytes.end(), { 0xFF, 0x00, 0xFF, 0xA5, 0x00, 0x10 });
+			boost::circular_buffer<uint8_t> buffer(256);
+			buffer.insert(buffer.end(), bytes.begin(), bytes.end());
+
+			const auto result = Generators::GenerateMessageFromRawData(buffer);
+			BOOST_REQUIRE(!result.has_value());
+			BOOST_CHECK_EQUAL(buffer.size(), bytes.size());
+			return result.error();
+		};
+
+	const auto incomplete = make_error_code(ErrorCodes::Protocol_ErrorCodes::DataAvailableToProcess);
+	const auto jandy_first = make_error_code(ErrorCodes::Protocol_ErrorCodes::WaitingForMoreData);
+
+	BOOST_CHECK(jandy_first == error_with_leading({ 0x10, 0x02, 0x40, 0x00, 0x52, 0x10, 0x03 }));
+	BOOST_CHECK(jandy_first == error_with_leading({ 0x10, 0x02, 0xFE, 0x00, 0x10, 0x00, 0x10, 0x03 }));         // the checksum is 0x10
+	BOOST_CHECK(jandy_first == error_with_leading({ 0x10, 0x02, 0x41, 0x10, 0x02, 0x40, 0x00, 0x52, 0x10, 0x03 })); // behind a cut-off frame
+
+	BOOST_CHECK(incomplete == error_with_leading({ 0x10, 0x02, 0x40, 0x00, 0x53, 0x10, 0x03 }));               // wrong checksum
+	BOOST_CHECK(incomplete == error_with_leading({ 0x10, 0x02, 0x10, 0x03 }));
+	BOOST_CHECK(incomplete == error_with_leading({ 0x10, 0x02, 0x40, 0x00 }));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <format>
 #include <iterator>
+#include <numeric>
 #include <ranges>
 #include <span>
 #include <vector>
@@ -44,6 +45,55 @@ namespace AqualinkAutomate::Pentair::Generators
 
 			return false;
 		}
+
+		constexpr std::array<uint8_t, 2> JANDY_FRAME_START = { JANDY_FRAME_FIRST_BYTE, 0x02 };
+		constexpr std::array<uint8_t, 2> JANDY_FRAME_END = { JANDY_FRAME_FIRST_BYTE, 0x03 };
+
+		// The bytes are a Jandy frame without its DLE/ETX. On the wire, a 0x00 follows each 0x10 of the
+		// contents, and the checksum can be such a 0x10.
+		template<typename ITERATOR>
+		bool HasValidJandyChecksum(ITERATOR first, ITERATOR last)
+		{
+			const auto length = std::distance(first, last);
+			const bool is_stuffed = (4 <= length) && (JANDY_FRAME_FIRST_BYTE == *(last - 2)) && (0x00 == *(last - 1));
+			const auto checksum_it = last - (is_stuffed ? 2 : 1);
+
+			return *checksum_it == static_cast<uint8_t>(std::accumulate(first, checksum_it, 0U));
+		}
+
+		// True if there is a complete and valid Jandy frame anywhere in the buffer.
+		bool ContainsJandyFrame(const boost::circular_buffer<uint8_t>& serial_data)
+		{
+			auto search_from = serial_data.begin();
+
+			while (true)
+			{
+				const auto end_it = std::search(search_from, serial_data.end(), JANDY_FRAME_END.begin(), JANDY_FRAME_END.end());
+				if (serial_data.end() == end_it)
+				{
+					return false;
+				}
+
+				// The last start ahead of the end: an earlier one belongs to a damaged frame.
+				const auto start_it = std::find_end(search_from, end_it, JANDY_FRAME_START.begin(), JANDY_FRAME_START.end());
+				if ((end_it != start_it) && (static_cast<std::ptrdiff_t>(JANDY_FRAME_START.size()) < std::distance(start_it, end_it)) && HasValidJandyChecksum(start_it, end_it))
+				{
+					return true;
+				}
+
+				search_from = end_it + static_cast<std::ptrdiff_t>(JANDY_FRAME_END.size());
+			}
+		}
+
+		// The result for a Pentair frame that is not complete. Usually the rest is still on its way. But
+		// a complete Jandy frame must not wait for it: the controller can take a late reply as a command
+		// from a different device. The Jandy frame is ahead of the Pentair one, or it is behind a Pentair
+		// frame that was cut off and will not be completed.
+		ErrorCodes::Protocol_ErrorCodes IncompleteFrameResult(const boost::circular_buffer<uint8_t>& serial_data)
+		{
+			using enum ErrorCodes::Protocol_ErrorCodes;
+			return ContainsJandyFrame(serial_data) ? WaitingForMoreData : DataAvailableToProcess;
+		}
 	}
 	// unnamed namespace
 
@@ -57,7 +107,9 @@ namespace AqualinkAutomate::Pentair::Generators
 	//   * WaitingForMoreData          -> "NOT my protocol": no Pentair preamble
 	//                                     is present, the buffer is UNTOUCHED, so
 	//                                     the registry must TRY THE NEXT generator
-	//                                     (e.g. Jandy) on the same bytes.
+	//                                     (e.g. Jandy) on the same bytes.  Also used
+	//                                     if a Pentair frame is incomplete but there
+	//                                     is a complete Jandy frame in the buffer.
 	//   * DataAvailableToProcess      -> "MY frame, INCOMPLETE": a preamble (or
 	//                                     its first bytes, at the end of the
 	//                                     buffer) has been located but the frame is
@@ -122,7 +174,7 @@ namespace AqualinkAutomate::Pentair::Generators
 		if (Messages::HEADER_LENGTH > bytes_from_sof)
 		{
 			LogTrace(Channel::Messages, "Pentair preamble found but header incomplete; awaiting more serial data");
-			return std::unexpected(make_error_code(Protocol_ErrorCodes::DataAvailableToProcess));
+			return std::unexpected(make_error_code(IncompleteFrameResult(serial_data)));
 		}
 
 		const uint8_t data_length = *(sof_it + Messages::Offset_Length);
@@ -135,7 +187,7 @@ namespace AqualinkAutomate::Pentair::Generators
 		if (frame_region_size > bytes_from_sof)
 		{
 			LogTrace(Channel::Messages, [&frame_region_size, &bytes_from_sof] { return std::format("Pentair frame incomplete: need {} bytes from SOF, have {}; awaiting more data", frame_region_size, bytes_from_sof); });
-			return std::unexpected(make_error_code(Protocol_ErrorCodes::DataAvailableToProcess));
+			return std::unexpected(make_error_code(IncompleteFrameResult(serial_data)));
 		}
 
 		// The protocol task linearizes the circular buffer before parsing, so the
