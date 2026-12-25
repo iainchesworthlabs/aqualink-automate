@@ -1375,5 +1375,12 @@
         'simple.step_heater_off': 'Turn off the spa heater',
         'simple.step_device_off': 'Turn off {device}',
         'simple.step_spa_off': 'Send the water to the pool',
+        'simple.setup_title': 'Check the simple screen',
+        'simple.found_both': 'Found: a pool and a spa.',
+        'simple.found_pool': 'Found: a pool.',
+        'simple.found_spa': 'Found: a spa.',
+        'simple.setup_desc': 'Select the equipment to show.',
+        'simple.setup_done': 'Use this screen',
+        'simple.setup_later': 'To change this later, open Settings.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

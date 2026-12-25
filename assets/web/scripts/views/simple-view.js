@@ -24,12 +24,14 @@ const SIMPLE_HIDDEN_TYPES = ['pump', 'heater', 'chlorinator', 'cleaner', 'sprink
 document.addEventListener('alpine:init', () => {
     Alpine.store('simple', {
         // The choices of the user, by device label: { show: { label: bool }, spaOff: { label: bool } }.
-        // The names are stable, but the device ids are not.
-        choices: { show: {}, spaOff: {} },
+        // The names are stable, but the device ids are not. `confirmed` ends the first-time setup.
+        choices: { show: {}, spaOff: {}, confirmed: false },
+        loaded: false,
         startHere: localStorage.getItem(SIMPLE_START_KEY) === 'true',
 
         apply(saved) {
-            this.choices = { show: { ...saved?.show }, spaOff: { ...saved?.spaOff } };
+            this.choices = { show: { ...saved?.show }, spaOff: { ...saved?.spaOff }, confirmed: saved?.confirmed === true };
+            this.loaded = true;
         },
 
         setStartHere(start) {
@@ -37,9 +39,23 @@ document.addEventListener('alpine:init', () => {
             localStorage.setItem(SIMPLE_START_KEY, String(start));
         },
 
-        async choose(kind, button, value) {
+        // Ask only a person who can save the answer, and only when there is equipment to show.
+        get needsSetup() {
+            return this.loaded && !this.choices.confirmed && Alpine.store('auth').can('prefs.self')
+                && Alpine.store('pool').buttons.length > 0;
+        },
+
+        choose(kind, button, value) {
+            return this._save({ [kind]: { ...this.choices[kind], [button.label]: value } });
+        },
+
+        finishSetup() {
+            return this._save({ confirmed: true });
+        },
+
+        async _save(change) {
             const previous = this.choices;
-            this.choices = { ...previous, [kind]: { ...previous[kind], [button.label]: value } };
+            this.choices = { ...previous, ...change };
             let saved = false;
             try {
                 const resp = await fetch('/api/preferences', {
@@ -117,6 +133,12 @@ function simpleView() {
 
         get pump() {
             return pool().buttons.find((b) => String(b.device_type).toLowerCase() === 'pump' && b.controllable) || null;
+        },
+
+        /** What the setup tells the user that it found. */
+        get foundText() {
+            const bodies = this.hasSpa && this.hasPool ? 'both' : (this.hasSpa ? 'spa' : 'pool');
+            return t(`simple.found_${bodies}`);
         },
 
         // ---- Water quality -----------------------------------------------

@@ -1367,5 +1367,12 @@
         'simple.step_heater_off': 'إيقاف سخان السبا',
         'simple.step_device_off': 'إيقاف {device}',
         'simple.step_spa_off': 'توجيه الماء إلى المسبح',
+        'simple.setup_title': 'تحقق من الشاشة البسيطة',
+        'simple.found_both': 'تم العثور على: مسبح وسبا.',
+        'simple.found_pool': 'تم العثور على: مسبح.',
+        'simple.found_spa': 'تم العثور على: سبا.',
+        'simple.setup_desc': 'اختر المعدات التي تريد عرضها.',
+        'simple.setup_done': 'استخدم هذه الشاشة',
+        'simple.setup_later': 'يمكنك تغيير ذلك لاحقًا من الإعدادات.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

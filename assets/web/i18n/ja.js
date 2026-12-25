@@ -1367,5 +1367,12 @@
         'simple.step_heater_off': 'スパヒーターを切る',
         'simple.step_device_off': '{device} を切る',
         'simple.step_spa_off': '水をプールへ送る',
+        'simple.setup_title': 'シンプル画面の確認',
+        'simple.found_both': '検出：プールとスパ。',
+        'simple.found_pool': '検出：プール。',
+        'simple.found_spa': '検出：スパ。',
+        'simple.setup_desc': '表示する機器を選択してください。',
+        'simple.setup_done': 'この画面を使う',
+        'simple.setup_later': '後で設定から変更できます。',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

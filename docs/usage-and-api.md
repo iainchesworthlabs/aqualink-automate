@@ -87,7 +87,7 @@ The simple screen is for people who only want to use the pool or the spa. To ope
 - **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
 - **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
 
-The screen adapts to a pool, a spa, or both. In **Settings > Simple screen**, you can select the equipment to show, and the equipment to turn off with the spa. The server stores this selection. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Simple screen**, you can select the equipment to show, and the equipment to turn off with the spa. The server stores this selection. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
 
 The spa buttons use the circulation and heater commands, so they have the same requirements. See [Equipment](#equipment).
 

@@ -1370,5 +1370,12 @@
         'simple.step_heater_off': 'כיבוי מחמם הספא',
         'simple.step_device_off': 'כיבוי {device}',
         'simple.step_spa_off': 'הזרמת המים לבריכה',
+        'simple.setup_title': 'בדיקת המסך הפשוט',
+        'simple.found_both': 'נמצאו: בריכה וספא.',
+        'simple.found_pool': 'נמצאה: בריכה.',
+        'simple.found_spa': 'נמצא: ספא.',
+        'simple.setup_desc': 'בחרו את הציוד להצגה.',
+        'simple.setup_done': 'שימוש במסך זה',
+        'simple.setup_later': 'אפשר לשנות זאת מאוחר יותר בהגדרות.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);
