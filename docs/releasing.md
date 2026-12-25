@@ -187,7 +187,7 @@ Each release includes:
 
 A release also has these files:
 
-- **Checksums:** a `.sha512` file for each package (`CPACK_PACKAGE_CHECKSUM SHA512`), and one `SHA512SUMS` file for all of them.
+- **Checksums:** a `.sha512` file for each package (`CPACK_PACKAGE_CHECKSUM SHA512`), and one `SHA512SUMS` file for all of them. The `.deb` names in them have a `.` where the package version has a `~`, because GitHub changes the name of the uploaded file.
 - **GPG signatures:** an `.asc` file for each package, a signed `SHA512SUMS.asc`, and the public key `aqualink-automate-signing-key.asc`. The key is `REPO_GPG_PRIVATE_KEY`, the same as for the APT and DNF repositories. Without this secret, there are no signatures.
 - **Build provenance:** SLSA provenance (Sigstore/OIDC) for each package and the Docker image. It proves that the release workflow of this repository made them from this commit. See [Verifying a download](#verifying-a-download).
 - **SBOM:** an SPDX SBOM for the packages and one for the Docker image, each with a signed attestation. The SBOM of the image is also in GHCR.

@@ -561,6 +561,16 @@ jobs:
           pattern: packages-*
           merge-multiple: true
 
+      # GitHub changes `~` in the name of an uploaded file to `.`. Use that name before the checksums are made, so that
+      # `sha512sum -c` finds the downloaded .deb files. The version in the package keeps its `~`.
+      - name: Give the .deb files their download names
+        run: |
+          set -euo pipefail
+          cd release-artifacts
+          shopt -s nullglob
+          for f in *~*; do mv -- "$f" "${f//\~/.}"; done
+          for f in *.deb.sha512; do sed -i 's/~/./g' "$f"; done
+
       # Bundle the Home Assistant companion package (blueprints + helpers package
       # + dashboard) as a versioned release asset. Dropped into release-artifacts/
       # ahead of the signing/attestation steps below, whose *.zip globs pick it up
