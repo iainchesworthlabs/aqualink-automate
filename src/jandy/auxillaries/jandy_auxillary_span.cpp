@@ -67,8 +67,8 @@ namespace AqualinkAutomate::Auxillaries
 			// count only numbered relays, so nothing here can tell an absent one from a present
 			// one. Its RSSA device id (0x14) is also the solar heat id (SOLHT). On an RS-8 Combo with
 			// solar heating, live captures show it on whenever solar heat is enabled, even with the
-			// pump off, so there it is the solar setting and not a relay state. Do not delete it off
-			// the back of a relay-count table.
+			// pump off, so there it is the solar setting and not a relay state. SerialAdapterDevice
+			// drops it on that evidence; do not delete it off the back of a relay-count table.
 			return true;
 		}
 
