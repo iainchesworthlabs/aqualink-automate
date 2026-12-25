@@ -332,7 +332,7 @@ These options are for the history that the Trends view shows.
 | `--history-summary-retention-days` | | uint32 | `1826` | Number of days that the app keeps hourly summaries (the default is five years). The app never deletes a summary before its samples. The value must be more than 0. |
 | `--history-flush-seconds` | | uint32 | `10` | Interval, in seconds, at which the app writes the samples to disk. The value must be more than 0. |
 
-The history is **off until you set `--history-db`**. Until then, the app records no samples, and the history API returns `503`. The app still raises alerts, but can list only the active ones. The same database contains the daily [energy totals](usage-and-api.md#energy). The app does not delete those totals.
+The history is **off until you set `--history-db`**. Until then, the app records no samples, and the history API returns `503`. The app still raises alerts, but can list only the active ones. The same database contains the daily [energy totals](usage-and-api.md#energy). The app does not delete those totals. Without a history database, the app keeps them only until it restarts.
 
 The app also stores a summary of each full hour. For a reading, this is the minimum, the maximum, the average, and the number of samples. For a device, it is the time on. Summaries are small, so the app keeps them for years. The Trends page uses them for ranges of more than 30 days, and when the samples are no longer available. After an upgrade, the first start makes summaries of the samples that are already in the database.
 

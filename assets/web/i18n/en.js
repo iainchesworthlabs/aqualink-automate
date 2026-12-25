@@ -482,7 +482,7 @@
         'energy.day_incomplete': 'There is no data for part of this day, so the actual value can be higher.',
         'energy.partial_legend': 'No data for part of the day',
         'energy.settings_desc': 'The app uses these values and the run time of each device to calculate the energy and the cost. Your panel does not measure power.',
-        'energy.needs_history_html': 'The history database stores the energy totals. To use them, start the server with <code>--history-db &lt;path&gt;</code>.',
+        'energy.not_stored_html': 'The app keeps the energy totals only until it restarts. To keep them, start the server with <code>--history-db &lt;path&gt;</code>.',
         'energy.rated_watts': 'Rated watts',
         'energy.rated_watts_hint': 'Copy the value from the rating plate of each device. To ignore a device, enter 0 or keep the field empty.',
         'energy.tariff': 'Electricity tariff',

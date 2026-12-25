@@ -477,7 +477,7 @@
         'energy.day_incomplete': 'この日は一部の時間を観測できなかったため、実際の値はこれより大きい可能性があります。',
         'energy.partial_legend': '一部の時間を観測できなかった日',
         'energy.settings_desc': '各機器の稼働時間から電力量と料金を推定するために使用します。制御盤は電力を測定しません。',
-        'energy.needs_history_html': '電力量の合計は履歴データベースに保存されます。使用するには <code>--history-db &lt;path&gt;</code> を付けてサーバーを起動してください。',
+        'energy.not_stored_html': '電力量の合計はアプリを再起動するまでしか保持されません。保存するには <code>--history-db &lt;path&gt;</code> を付けてサーバーを起動してください。',
         'energy.rated_watts': '定格消費電力',
         'energy.rated_watts_hint': '各機器の銘板の値を入力してください。空欄または 0 の機器は対象外になります。',
         'energy.tariff': '電気料金',

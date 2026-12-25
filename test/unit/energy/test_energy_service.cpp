@@ -407,6 +407,30 @@ BOOST_AUTO_TEST_CASE(OpensADatabaseFromBeforeThePricedColumn)
 	}
 }
 
+BOOST_AUTO_TEST_CASE(WithoutAHistoryDatabaseTheTotalsRestartFromZero)
+{
+	settings.db_path.clear();
+	pump->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Running);
+
+	{
+		auto service = MakeService();
+		BOOST_CHECK(energy->Enabled);
+		BOOST_CHECK(!service->Live().stored);
+		BOOST_CHECK_EQUAL(energy->ResetTime.value(), LocalTimestamp(12));
+
+		Run(*service, 3600);
+		BOOST_CHECK_CLOSE(energy->TotalKwh, 1.0, 0.001);
+		BOOST_CHECK_CLOSE(energy->TotalCost, 0.30, 0.001);
+		BOOST_CHECK_CLOSE(AllDays(*service).at(0).kwh, 1.0, 0.001);
+	}
+
+	auto restarted = MakeService();
+	BOOST_CHECK_EQUAL(energy->TotalKwh, 0.0);
+	BOOST_CHECK_EQUAL(energy->TotalCost, 0.0);
+	BOOST_CHECK_EQUAL(energy->ResetTime.value(), LocalTimestamp(13));
+	BOOST_CHECK(AllDays(*restarted).empty());
+}
+
 BOOST_AUTO_TEST_CASE(Route_ReturnsDevicesAndDays)
 {
 	pump->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Running);
@@ -423,6 +447,7 @@ BOOST_AUTO_TEST_CASE(Route_ReturnsDevicesAndDays)
 	BOOST_REQUIRE(response.result() == HTTP::Status::ok);
 	const auto body = nlohmann::json::parse(response.body());
 	BOOST_CHECK_EQUAL(body["enabled"], true);
+	BOOST_CHECK_EQUAL(body["stored"], true);
 	BOOST_CHECK_EQUAL(body["currency"], "AUD");
 	BOOST_CHECK_EQUAL(body["today"], "2026-02-10");
 	BOOST_CHECK_EQUAL(body["from"], "2026-01-12");

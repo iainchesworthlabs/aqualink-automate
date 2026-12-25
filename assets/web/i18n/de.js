@@ -478,7 +478,7 @@
         'energy.day_incomplete': 'Ein Teil dieses Tages wurde nicht erfasst, der tatsächliche Wert kann höher sein.',
         'energy.partial_legend': 'Ein Teil des Tages wurde nicht erfasst',
         'energy.settings_desc': 'Dient zur Schätzung von Energie und Kosten aus der Laufzeit der Geräte. Die Steuerung misst keine Leistung.',
-        'energy.needs_history_html': 'Energiesummen werden in der Verlaufsdatenbank gespeichert. Starten Sie den Server mit <code>--history-db &lt;path&gt;</code>, um sie zu nutzen.',
+        'energy.not_stored_html': 'Die Energiesummen bleiben nur bis zum Neustart der App erhalten. Um sie dauerhaft zu speichern, starten Sie den Server mit <code>--history-db &lt;path&gt;</code>.',
         'energy.rated_watts': 'Nennleistung',
         'energy.rated_watts_hint': 'Übernehmen Sie den Wert vom Typenschild des Geräts. Leer lassen oder 0 eingeben, um ein Gerät auszulassen.',
         'energy.tariff': 'Stromtarif',

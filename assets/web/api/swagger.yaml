@@ -1650,8 +1650,9 @@ paths:
         that applied when the device used the energy. `complete` is false if there is no data for
         part of the day. This occurs if the app was off, if the bus was silent, or if the state of
         a device was unknown. For the current day, it applies to the time until now. The history
-        database stores the totals, and the retention period does not delete them. Returns 503 if
-        there is no `--history-db`.
+        database stores the totals, and the retention period does not delete them. If there is no
+        `--history-db`, the server keeps the totals in memory, they start again from zero at each
+        restart, and `stored` is false. Returns 503 if the energy service did not start.
       operationId: getEnergy
       parameters:
         - name: from
@@ -1673,6 +1674,7 @@ paths:
                 type: object
                 properties:
                   enabled: { type: boolean, description: "True if one or more devices have rated watts." }
+                  stored: { type: boolean, description: "False if the server keeps the totals only until it restarts, because there is no history database." }
                   currency: { type: string, description: "ISO 4217 code, or empty if there is no currency." }
                   estimated_watts: { type: number, description: "Rated watts of the devices that operate now." }
                   total_kwh: { type: number, description: "Total since the start of the records." }
@@ -1712,6 +1714,7 @@ paths:
                               runtime_seconds: { type: integer }
               example:
                 enabled: true
+                stored: true
                 currency: "AUD"
                 estimated_watts: 1100
                 total_kwh: 412.6

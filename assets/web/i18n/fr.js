@@ -478,7 +478,7 @@
         'energy.day_incomplete': 'Une partie de cette journée n’a pas été observée ; la valeur réelle peut être plus élevée.',
         'energy.partial_legend': 'Une partie de la journée n’a pas été observée',
         'energy.settings_desc': 'Sert à estimer l’énergie et le coût d’après la durée de fonctionnement de chaque équipement. Le panneau ne mesure pas la puissance.',
-        'energy.needs_history_html': 'Les totaux d’énergie sont conservés dans la base de données d’historique. Démarrez le serveur avec <code>--history-db &lt;path&gt;</code> pour les utiliser.',
+        'energy.not_stored_html': 'Les totaux d’énergie ne sont conservés que jusqu’au redémarrage de l’application. Pour les garder, démarrez le serveur avec <code>--history-db &lt;path&gt;</code>.',
         'energy.rated_watts': 'Puissance nominale',
         'energy.rated_watts_hint': 'Recopiez la valeur de la plaque signalétique de chaque équipement. Laissez vide ou mettez 0 pour l’exclure.',
         'energy.tariff': 'Tarif d’électricité',
