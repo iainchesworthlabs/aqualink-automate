@@ -1307,5 +1307,11 @@
         'admin.error_network_disable_pin': 'Error de red al desactivar el PIN de quiosco.',
         'admin.error_network': 'Error de red — inténtelo de nuevo.',
         'admin.error_request_failed': 'La solicitud falló ({status}).',
+
+        // Browser demo (tools/demo/notice.html)
+        'demo.starting': 'Iniciando la piscina simulada…',
+        'demo.running': 'Demostración con una piscina simulada. No controla ningún equipo real.',
+        'demo.failed': 'La demostración no pudo iniciarse en este navegador. Pruebe la última versión de Chrome, Edge, Firefox o Safari.',
+        'demo.about': 'Acerca de la aplicación',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1303,5 +1303,11 @@
         'admin.error_network_disable_pin': 'キオスク PIN の無効化中にネットワークエラーが発生しました。',
         'admin.error_network': 'ネットワークエラーです — もう一度お試しください。',
         'admin.error_request_failed': 'リクエストに失敗しました（{status}）。',
+
+        // Browser demo (tools/demo/notice.html)
+        'demo.starting': 'シミュレーションのプールを起動しています…',
+        'demo.running': 'シミュレーションのプールによるデモです。実際の機器は制御しません。',
+        'demo.failed': 'このブラウザーではデモを開始できませんでした。Chrome、Edge、Firefox、Safari の最新バージョンをお試しください。',
+        'demo.about': 'アプリについて',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

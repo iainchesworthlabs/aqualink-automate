@@ -468,6 +468,35 @@ target_sources(
 )
 endif(APPLE)
 
+# The browser demo (docs/browser-demo.md).
+if(EMSCRIPTEN)
+target_sources(
+	libaqualink-automate
+	PRIVATE
+	platform/posix/application_defaults.cpp
+	platform/posix/secure_runtime_paths.cpp
+	platform/posix/firewall_manager.cpp
+	platform/posix/network_serial_port_timeout.cpp
+	platform/posix/safe_ctime.cpp
+	platform/posix/get_terminal_column_width.cpp
+	platform/posix/log_environment_probes.cpp
+	platform/posix/aligned_alloc.cpp
+	platform/posix/log_source_registration.cpp
+	platform/posix/physical_serial_port_readiness.cpp
+	platform/emscripten/browser_bridge.cpp
+	platform/emscripten/service_host.cpp
+	platform/emscripten/physical_serial_port_timeout.cpp
+	platform/emscripten/serial_port_list.cpp
+	platform/emscripten/tcp_keep_alive.cpp
+	platform/emscripten/native_log_sink.cpp
+	platform/emscripten/journald_log_sink.cpp
+	platform/emscripten/get_terminal_column_width_prefix.cpp
+)
+
+# WebAssembly gives a program no access to its call stack.
+target_compile_definitions(libaqualink-automate PUBLIC -DBOOST_STACKTRACE_USE_NOOP)
+endif(EMSCRIPTEN)
+
 target_compile_features(libaqualink-automate PUBLIC cxx_std_23)
 
 target_compile_definitions(

@@ -38,7 +38,7 @@ $pattern = '^\s*#\s*(if|ifdef|ifndef|elif)\b.*\b(' + $tokenAlternation + ')\b'
 # Directories where OS macros are allowed / irrelevant (matches allowed, NOT scanned):
 #   src/core/platform/**  — the OS-section dirs are where per-OS code legitimately lives.
 #   cmake/**, deps/**, third_party/**, vcpkg_installed/**, build**/**  — build/toolchain/vendored.
-$exemptRegex = '[\\/](platform[\\/](windows|posix|linux|macos)|deps|third_party|vcpkg_installed|out)[\\/]|[\\/]build[^\\/]*[\\/]|[\\/]cmake[\\/]'
+$exemptRegex = '[\\/](platform[\\/](windows|posix|linux|macos|emscripten)|deps|third_party|vcpkg_installed|out)[\\/]|[\\/]build[^\\/]*[\\/]|[\\/]cmake[\\/]'
 
 $srcRoot = Join-Path $Root 'src'
 if (-not (Test-Path $srcRoot)) {

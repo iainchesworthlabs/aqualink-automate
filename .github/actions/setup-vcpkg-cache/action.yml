@@ -10,6 +10,12 @@ inputs:
     description: "Deprecated/ignored: the binary cache is keyed by runner OS."
     required: false
     default: ""
+  binary-cache-name:
+    # For a job whose triplet is not the usual one of its runner. Without its own name, its
+    # packages would compete for one cache entry with those of the usual triplet.
+    description: "Name of a separate binary cache, for example wasm32"
+    required: false
+    default: ""
 
 runs:
   using: composite
@@ -54,10 +60,10 @@ runs:
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/vcpkg/archives
-        key: vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ steps.vcpkg-version.outputs.hash }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'cmake/vcpkg/triplets/**', 'cmake/vcpkg/overlays/**') }}
+        key: vcpkg-${{ inputs.binary-cache-name && format('{0}-', inputs.binary-cache-name) }}${{ runner.os }}-${{ runner.arch }}-${{ steps.vcpkg-version.outputs.hash }}-${{ hashFiles('vcpkg.json', 'vcpkg-configuration.json', 'cmake/vcpkg/triplets/**', 'cmake/vcpkg/overlays/**') }}
         restore-keys: |
-          vcpkg-${{ runner.os }}-${{ runner.arch }}-${{ steps.vcpkg-version.outputs.hash }}-
-          vcpkg-${{ runner.os }}-${{ runner.arch }}-
+          vcpkg-${{ inputs.binary-cache-name && format('{0}-', inputs.binary-cache-name) }}${{ runner.os }}-${{ runner.arch }}-${{ steps.vcpkg-version.outputs.hash }}-
+          vcpkg-${{ inputs.binary-cache-name && format('{0}-', inputs.binary-cache-name) }}${{ runner.os }}-${{ runner.arch }}-
 
     # binaryCachePath is the whole fix for an empty binary cache on the hosted
     # Linux and macOS legs. run-vcpkg computes its own directory

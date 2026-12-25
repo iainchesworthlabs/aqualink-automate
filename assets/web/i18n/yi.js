@@ -1304,5 +1304,11 @@
         'admin.error_network_disable_pin': 'נעץ-גרייז בעת אָפּשטעלן דעם קיאָסק-PIN.',
         'admin.error_network': 'נעץ-גרייז — פּרוּווירט נאָך אַ מאָל.',
         'admin.error_request_failed': 'פֿאָדערונג ניט געלונגען ({status}).',
+
+        // Browser demo (tools/demo/notice.html)
+        'demo.starting': 'דער סימולירטער באַסיין הייבט זיך אָן…',
+        'demo.running': 'אַ דעמאָ מיט אַ סימולירטן באַסיין. זי קאָנטראָלירט ניט קיין אמתע אויסריכט.',
+        'demo.failed': 'די דעמאָ האָט זיך ניט געקענט אָנהייבן אין דעם בלעטערער. פּרוּווט די לעצטע ווערסיע פֿון Chrome, Edge, Firefox אָדער Safari.',
+        'demo.about': 'וועגן דער אַפּ',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

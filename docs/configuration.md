@@ -509,6 +509,7 @@ These options are for diagnostics, and to record and replay bus traffic. For the
 | --- | --- | --- | --- | --- |
 | `--dev-mode` | | flag | off | Enable developer mode. `--replay-filename` requires it. |
 | `--replay-filename` | | string | none | Replay file that supplies the test data. |
+| `--simulated-pool` | | flag | off | Use a simulated controller and pool in place of a serial port, to try the app without a pool. `--simulated-pool` requires `--dev-mode`. See [Simulated pool](#simulated-pool). |
 | `--record-serial` | | string | none | Record the serial port data to a file, so that you can replay it later. A relative path starts from the working directory. `--capture-directory` does **not** apply. |
 | `--capture-directory` | | string | `captures` | Directory for the captures that you start from the Diagnostics page or `POST /api/diagnostics/recording`. A relative path starts from the working directory. The app makes the directory at the first recording. |
 | `--decode-to-master` | | flag | off | Decode and log the RS-485 frames that go to the master (`0x00`). This only observes the bus. |
@@ -654,7 +655,9 @@ The app checks two rules at startup. If your options break a rule, the app does 
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-id` |
 | Jandy | dependency | `--jandy-device-id` requires `--jandy-device-type` |
 | Developer | conflict | `--replay-filename` ↔ `--record-serial` |
+| Developer | conflict | `--replay-filename` ↔ `--simulated-pool` |
 | Developer | dependency | `--replay-filename` requires `--dev-mode` |
+| Developer | dependency | `--simulated-pool` requires `--dev-mode` |
 | Developer | dependency | `--replay-filename` requires `--profiler` |
 | Developer | dependency | `--replay-filename` requires every `--loglevel-<channel>` |
 
@@ -701,6 +704,18 @@ aqualink-automate \
 ```
 
 **Security:** Without `--mqtt-tls`, the app sends the username and password without encryption. For the topics and entities, see [mqtt-home-assistant.md](mqtt-home-assistant.md).
+
+### Simulated pool
+
+This example starts the app with a simulated RS-8 Combo controller. No hardware is necessary, and the app does not open a serial port. The device options are the ones that the simulated controller answers. With `--history-db`, the app also adds 30 days of simulated data to an empty history. Use a new database file for this. The [browser demo](browser-demo.md) uses the same options.
+
+```bash
+aqualink-automate \
+  --dev-mode --simulated-pool \
+  --jandy-device-type onetouch serialadapter --jandy-device-id 0x41 0x48 \
+  --http-port 18080 --address 127.0.0.1 --disable-https \
+  --history-db simulated.db
+```
 
 ### Developer replay
 

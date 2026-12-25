@@ -3,9 +3,9 @@
 #include <filesystem>
 #include <new>
 #include <string>
-#include <system_error>
 
 #include <boost/dll/runtime_symbol_info.hpp>
+#include <boost/system/system_error.hpp>
 
 namespace
 {
@@ -24,10 +24,10 @@ namespace
 			const std::filesystem::path exe{ boost::dll::program_location().string() };
 			return (exe.parent_path() / ".." / "share" / "aqualink-automate" / relative).lexically_normal().string();
 		}
-		catch (const std::system_error&)
+		catch (const boost::system::system_error&)
 		{
-			// program_location can throw std::system_error if the executable path is
-			// unavailable; fall back to a working-directory-relative path.
+			// program_location throws this if the executable path is unavailable (no
+			// /proc, for example); fall back to a working-directory-relative path.
 			return (std::filesystem::path("share") / "aqualink-automate" / relative).lexically_normal().string();
 		}
 		catch (const std::bad_alloc&)

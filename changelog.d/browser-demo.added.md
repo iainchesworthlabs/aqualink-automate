@@ -1,0 +1,1 @@
+**You can try the app in your browser, without a pool and without an installation.** The [demo](https://iainchesworthlabs.com/aqualink-automate/demo/) is the app of the latest release with a simulated pool, and it operates fully in the page. For a test on your own computer, the new option `--simulated-pool` (with `--dev-mode`) starts the app with the same simulated pool.

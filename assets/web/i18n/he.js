@@ -1306,5 +1306,11 @@
         'admin.error_network_disable_pin': 'שגיאת רשת בהשבתת ה-PIN של הקיוסק.',
         'admin.error_network': 'שגיאת רשת — נסו שוב.',
         'admin.error_request_failed': 'הבקשה נכשלה ({status}).',
+
+        // Browser demo (tools/demo/notice.html)
+        'demo.starting': 'הבריכה המדומה מופעלת…',
+        'demo.running': 'הדגמה עם בריכה מדומה. היא אינה שולטת בציוד אמיתי.',
+        'demo.failed': 'לא ניתן היה להפעיל את ההדגמה בדפדפן זה. נסו את הגרסה העדכנית של Chrome,‏ Edge,‏ Firefox או Safari.',
+        'demo.about': 'אודות האפליקציה',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -34,6 +34,9 @@ REQUIRED = [
 ]
 FORBIDDEN = ["README.md", "partials", "landing.html", "main.html"]
 
+# The browser demo, which docs.yml adds to the site after this check.
+DEMO = "demo/"
+
 # Attributes that make the browser fetch something, as opposed to links that a person follows.
 LOADS = {("script", "src"), ("img", "src"), ("source", "src"), ("iframe", "src"), ("video", "src"), ("audio", "src")}
 LOADING_RELS = {"stylesheet", "icon", "preload", "modulepreload", "manifest", "preconnect", "dns-prefetch"}
@@ -97,6 +100,8 @@ def check(site: Path, url: str) -> list[str]:
             if parts.scheme not in ("http", "https") or parts.netloc != host or not parts.path.startswith(base):
                 continue
             relative = unquote(parts.path[len(base) :])
+            if relative.startswith(DEMO):
+                continue
             file = site / relative
             if relative == "" or relative.endswith("/"):
                 file = file / "index.html"

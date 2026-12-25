@@ -23,6 +23,8 @@ Aqualink Automate is a C++ service that connects to your pool equipment through 
 
 All the software operates on your own hardware. It does not send data to a vendor cloud.
 
+To try it without a pool, open the [demo in your browser](https://iainchesworthlabs.com/aqualink-automate/demo/).
+
 ![The Aqualink Automate web dashboard — temperatures, circulation, water chemistry, and equipment controls](docs/assets/aqualink-automate-dashboard.png)
 
 ## Table of contents

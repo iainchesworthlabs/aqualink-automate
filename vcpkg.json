@@ -7,7 +7,10 @@
       "name": "async-mqtt",
       "features": [ "tls" ]
     },
-    "benchmark",
+    {
+      "name": "benchmark",
+      "platform": "!emscripten"
+    },
     "boost-asio",
     "boost-assert",
     "boost-beast",
@@ -20,10 +23,21 @@
     "boost-program-options",
     "boost-regex",
     "boost-signals2",
-    "boost-stacktrace",
+    {
+      "name": "boost-stacktrace",
+      "platform": "!emscripten"
+    },
+    {
+      "name": "boost-stacktrace",
+      "default-features": false,
+      "platform": "emscripten"
+    },
     "boost-statechart",
     "boost-system",
-    "boost-test",
+    {
+      "name": "boost-test",
+      "platform": "!emscripten"
+    },
     "boost-units",
     "boost-uuid",
     "boost-url",
@@ -35,7 +49,8 @@
     "sqlite3",
     {
       "name": "tracy",
-      "features": ["on-demand"]
+      "features": ["on-demand"],
+      "platform": "!emscripten"
     },
     "zlib"
   ]
