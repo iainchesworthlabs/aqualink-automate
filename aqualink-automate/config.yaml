@@ -60,13 +60,13 @@ services:
 #     default for an unqualified map type, https://developers.home-assistant.io/docs/apps/configuration/#map —
 #     same rule the `ssl` map above already relies on), used ONLY when the opt-in
 #     `install_companion_package` option (below) is on, to copy the bundled
-#     Home Assistant companion blueprints (docs/homeassistant-companion.md) into
-#     Home Assistant's blueprints/ folder — see run.sh. This is a materially
+#     Home Assistant companion package (docs/homeassistant-companion.md) into
+#     Home Assistant's blueprints/ and aqualink-automate/ folders — see run.sh. This is a materially
 #     broader permission than the other two maps (it reaches Home Assistant's own
 #     configuration, not just this add-on's own storage), so it is requested here
 #     but only ACTED on when the user explicitly opts in; run.sh never writes
 #     anywhere under this map unless `install_companion_package: true`, and even
-#     then only ever adds/overwrites files under blueprints/ — configuration.yaml
+#     then only ever adds/overwrites files under those two folders — configuration.yaml
 #     and everything else in /config is never touched.
 map:
   - type: ssl
@@ -138,6 +138,8 @@ options:
   enable_history: false
   enable_scheduler: false
   pool_configuration: auto
+  listen_only: false
+  jandy_allow_network_queries: false
   jandy_device_type: auto
   jandy_device_id: ""
   install_companion_package: false
@@ -206,6 +208,12 @@ schema:
   enable_scheduler: bool
   # Advanced (defaults suit most installs).
   pool_configuration: list(auto|pool-only|spa-only|combo|dual)
+  # The app sends nothing on the bus (--jandy-disable-emulation), so it cannot operate
+  # the equipment. The jandy_* options below then have no effect.
+  listen_only: bool
+  # Network links only: send the routine Serial Adapter queries also when an iAqualink
+  # reports the same values (--jandy-allow-network-queries).
+  jandy_allow_network_queries: bool
   # `auto` (default) emulates the app's full default device set — OneTouch (menu
   # scraping) + IAQ (status) + SerialAdapter (commands) — by omitting --jandy-device-type
   # entirely. Pick a single type to restrict emulation to just that device (e.g.
@@ -216,8 +224,8 @@ schema:
   # jandy_device_type is `auto`.
   jandy_device_id: str?
   # Off by default. Turning this on installs the bundled Home Assistant companion
-  # blueprints (see docs/homeassistant-companion.md) directly into Home Assistant's
-  # blueprints/ folder on every start, using the homeassistant_config map above —
+  # package (see docs/homeassistant-companion.md) directly into Home Assistant's
+  # blueprints/ and aqualink-automate/ folders on every start, using the homeassistant_config map above —
   # a real, broader permission than this add-on otherwise needs, requested only
   # for this feature. See run.sh for exactly what it does (additive-only, never
   # touches configuration.yaml).

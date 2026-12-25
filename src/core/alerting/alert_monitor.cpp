@@ -232,6 +232,7 @@ namespace AqualinkAutomate::Alerting
 		EvaluateSerialCommsLoss();
 		EvaluateTemperatureStale();
 		EvaluateDeviceLostComms();
+		EvaluateRepliesPaused();
 		EvaluateReminders();
 	}
 
@@ -396,6 +397,21 @@ namespace AqualinkAutomate::Alerting
 		SetCondition(ConditionKeys::ServiceMode, in_service,
 			in_service ? "Controller is in Service mode" : "Controller left Service mode",
 			in_service ? nlohmann::json{ { "mode", "Service" } } : nlohmann::json::object());
+	}
+
+	void AlertMonitor::EvaluateRepliesPaused()
+	{
+		if (!m_DataHub)
+		{
+			return;
+		}
+
+		const auto& paused_for = m_DataHub->RepliesPausedFor;
+		SetCondition(ConditionKeys::RepliesPaused, paused_for.has_value(),
+			paused_for.has_value()
+				? std::format("The app sends no commands for {} s, because its replies reached the panel too late", paused_for->count())
+				: "The app sends commands again",
+			paused_for.has_value() ? nlohmann::json{ { "seconds", paused_for->count() } } : nlohmann::json::object());
 	}
 
 	void AlertMonitor::EvaluateSerialCommsLoss()

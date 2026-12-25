@@ -348,6 +348,12 @@ namespace AqualinkAutomate::Devices
 
 		LogDebug(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): Processing AuxStatus: {} devices", DeviceId(), msg.DeviceCount()); });
 
+		// The MainStatus, with the temperatures and heaters, comes together with this message.
+		if (msg.DeviceCount() > 0)
+		{
+			m_DataHub->NoteIAqualinkStatus();
+		}
+
 		for (const auto& info : msg.Devices())
 		{
 			auto aux_id = magic_enum::enum_cast<Auxillaries::JandyAuxillaryIds>(info.device_index);

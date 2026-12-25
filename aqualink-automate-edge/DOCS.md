@@ -154,6 +154,8 @@ only if you want the version in the app. The app then stores its data in `/data`
 | `log_to_file` | Off by default. The add-on also writes a JSON log file with timestamps to its config folder, and rotates it. See [Debugging a live add-on](#debugging-a-live-add-on). |
 | `log_channels` | Advanced. Empty by default. Gives more detail for specific areas, and keeps the other areas at the usual level. Example: `devices=debug,navigation=debug`. See [Debugging a live add-on](#debugging-a-live-add-on). |
 | `pool_configuration` | `auto` (default), `pool-only`, `spa-only`, `combo`, or `dual`. |
+| `listen_only` | Off by default. The app shows the pool status, but sends nothing to the panel and cannot operate the equipment. The panel sends some values only to a device that replies, so the app shows fewer values. Use this if the serial adapter is on a slow network. |
+| `jandy_allow_network_queries` | Advanced. Off by default. Has an effect only for `rfc2217` and `rawtcp`. The app then sends its routine Serial Adapter queries also when an iAqualink reports the same values. If one is late, it can operate the wrong equipment. |
 | `jandy_device_type` | Advanced. The device that the app emulates on the bus. `auto` (default) emulates OneTouch, IAQ, and Serial Adapter, which is correct for most panels. Select one type only if the app must emulate only that device. |
 | `jandy_device_id` | Advanced. The bus address for one selected type. If it is empty, the add-on uses the default address of that type (OneTouch: 0x41). The add-on ignores this option when the type is `auto`. |
 
@@ -174,7 +176,7 @@ There are three ways to get them. Only the last one uses the settings of the add
 
 | Option | Description |
 |---|---|
-| `install_companion_package` | Off by default. When this is on, the add-on copies its blueprints into the `blueprints/` folder of Home Assistant at each start. They then show in **Settings → Automations & Scenes → Blueprints**, and an import is not necessary. **For this, the add-on uses read and write access to the configuration directory of Home Assistant.** This is more access than its other functions need, so the option is off by default. The add-on only adds or updates files in `blueprints/`. It does not change `configuration.yaml` or other files. |
+| `install_companion_package` | Off by default. When this is on, the add-on copies the package into the configuration directory of Home Assistant at each start. The blueprints go to `blueprints/`. They then show in **Settings → Automations & Scenes → Blueprints**, and an import is not necessary. The helpers package and the dashboards go to `aqualink-automate/`. They have no effect until you [add them to `configuration.yaml`](https://iainchesworthlabs.com/aqualink-automate/homeassistant-companion/#add-on-auto-install-optional). **For this, the add-on uses read and write access to the configuration directory of Home Assistant.** This is more access than its other functions need, so the option is off by default. The add-on only adds or updates files in these two folders. It does not change `configuration.yaml` or other files. |
 
 ## Recording the RS-485 bus
 
@@ -234,7 +236,9 @@ Tell us what you did, and at what time.
 
 ## Notes
 
-- The Matter bridge in the container image is **disabled** in this add-on. Home Assistant
-  is already a Matter controller, and it gets your equipment through MQTT discovery.
+- This add-on has no Matter bridge. Home Assistant does not need one, because it gets your
+  equipment through MQTT discovery. For Apple Home and other Matter apps, install
+  **Aqualink Matter Bridge (Edge)** from the same repository. It operates with
+  **Aqualink Automate (Edge)**.
 - For the serial wiring, and for all options and topics, see the
   [project documentation](https://github.com/iainchesworthlabs/aqualink-automate/tree/main/docs).

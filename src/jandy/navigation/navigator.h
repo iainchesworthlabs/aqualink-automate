@@ -47,6 +47,8 @@ namespace AqualinkAutomate::Navigation
 		static constexpr uint32_t MAX_WAIT_CYCLES = 100;         // Timeout after this many page updates with no progress
 		static constexpr uint32_t MAX_TRANSIENT_WAITS = 20;      // Page updates to wait for a transient (splash) page to auto-clear
 		static constexpr uint32_t MAX_CURSOR_MOVES = 15;         // Max cursor moves before declaring wrap
+		static constexpr uint32_t MAX_ROW_WAITS = 30;            // Page updates to wait for a menu row that is not on screen (the page may still be drawing)
+		static constexpr uint32_t MAX_RETURN_HOME_WAITS = 400;   // The same on a page without Back, which the panel leaves by itself after about 45 s
 		static constexpr uint32_t SYNC_REQUIRED_CONSISTENT_COUNT = 3; // Consecutive consistent detections needed for sync
 
 		// Sentinel highlighted-line value meaning "no line is highlighted". The device sends a
@@ -102,6 +104,10 @@ namespace AqualinkAutomate::Navigation
 		// Check if navigation succeeded
 		bool IsSuccess() const { return m_State == State::AtDestination; }
 
+		// True when navigation failed because the menu has no row for the target page, for example
+		// Set AquaPure while the chlorinator has no power.
+		bool IsTargetRowMissing() const { return m_TargetRowMissing; }
+
 		// Reset navigator to idle state
 		void Reset();
 
@@ -148,6 +154,13 @@ namespace AqualinkAutomate::Navigation
 
 		// Content-based line resolution: find the screen line whose text starts with the given label
 		std::optional<uint8_t> FindLineByLabel(const std::string& label) const;
+
+		// The line to press Select on for an edge: the row that shows the label. nullopt when no row
+		// shows it, because the line in the model can then hold a different item.
+		std::optional<uint8_t> ResolveSelectLine(const MenuEdge& edge) const;
+
+		// Wait a limited time for the row of an edge to appear, then fail without a key press.
+		std::optional<NavKeyCommand> WaitForMissingRow(const MenuEdge& edge);
 
 		// Handle password entry page
 		std::optional<NavKeyCommand> HandlePasswordEntry();
@@ -197,6 +210,8 @@ namespace AqualinkAutomate::Navigation
 		const Utility::ScreenDataPage* m_pCurrentContent{ nullptr };  // Screen content during OnPageUpdate
 		const MenuEdge* m_CurrentEdge{ nullptr };                      // Edge being navigated (for recovery)
 		uint32_t m_CursorMoveCount{ 0 };                               // Wrap detection counter
+		uint32_t m_RowWaitCount{ 0 };                                  // Updates spent waiting for a row that is not on screen
+		bool m_TargetRowMissing{ false };
 
 		// Password entry support
 		std::string m_Password;           // 4-digit password for protected menus

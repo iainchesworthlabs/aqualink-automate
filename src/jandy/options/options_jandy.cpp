@@ -163,6 +163,11 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.disable_presence_gating = OPTION_DISABLEPRESENCEGATING->As<bool>(vm);
 		}
 
+		if (OPTION_ALLOWNETWORKQUERIES->IsPresent(vm))
+		{
+			settings.allow_network_queries = OPTION_ALLOWNETWORKQUERIES->As<bool>(vm);
+		}
+
 		if (OPTION_AUTOSTARTUP->IsPresent(vm))
 		{
 			settings.auto_startup = OPTION_AUTOSTARTUP->As<bool>(vm);

@@ -8,6 +8,40 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-beta.2] - 2026-12-25
+
+### Added
+
+- **A new Home Assistant add-on adds your pool equipment to Apple Home and other Matter apps.** Install **Aqualink Matter Bridge (Edge)** from the same repository as **Aqualink Automate (Edge)**, and pair with the code in its log. The main add-on does not change. See [docs/homeassistant-addon.md](docs/homeassistant-addon.md#matter).
+
+### Changed
+
+- **The add-on option `install_companion_package` also installs the helpers package and the dashboards.** The add-on copies them to `aqualink-automate/` in the configuration directory of Home Assistant. They have no effect until you add them to `configuration.yaml`.
+
+- **The app stops its emulated iAqualink when there is a real one on the bus.** The app looks for replies from a real iAqualink at any of its addresses. When it finds one, only the emulated iAqualink stops: the emulated OneTouch and Serial Adapter continue to read the panel and send commands. If there is no real iAqualink, nothing changes. To keep the emulated one, set `--jandy-disable-presence-gating`.
+
+- **On a network serial link, the app sends fewer messages to the panel.** While an iAqualink reports the pool status, the app no longer sends its routine Serial Adapter queries, because the panel can take a late one as a button. Commands do not change, but the app can need approximately 20 seconds to show a change that you make at the panel. To send the queries again, use `--jandy-allow-network-queries`, or `jandy_allow_network_queries` in the Home Assistant add-on.
+
+### Fixed
+
+- **The Home Assistant package does not hide failures.** The dashboards tell you if the app is offline, if the controller sends no data, or if the entity ids have a suffix such as `_2`. Before, the dashboard could show "No active alerts" with no data. An activity scene does not start if its equipment is missing, and it does not show "off" while its equipment is on. The chlorinator and pump automations tell you if the equipment did not come on. The showcase dashboard shows all the alerts. The temperature change and the spa readiness are correct for °F.
+
+- **No energy cost is given when you have not set a tariff.** The API and MQTT gave a cost of 0, and a currency without a rate showed a cost of 0 in the app and in Home Assistant. Energy and power are still reported. If you set a tariff later, the days before it show energy without a cost.
+
+- **The app no longer shows the solar heat setting as an "Extra Aux" switch.** The controller reports the two in the same way, and has only one of them. When the app sees that solar heat is enabled, it removes the Extra Aux entry. The Solar Heat entry still shows the setting. If you gave Extra Aux a name, or set it to always show, it stays.
+
+- **The app sends no commands while the panel is in service mode.** In service mode and timeout mode, the app now refuses all commands for the equipment. Before, only the schedules of the app stopped, and a command from the web UI, MQTT or Matter was still sent.
+
+- **The app no longer opens the wrong OneTouch menu page when a menu item is missing.** While the chlorinator has no power, the controller does not show Set AquaPure in its menu. The app selected the line where that item normally is, and opened the editor for the controller's date and time every few minutes. It now presses no key if the item is not on the screen, and does not open the date and time page at start-up. It reads the chlorinator Pool/Spa % again when the chlorinator is online, and then closes the page. Before, if the chlorinator was off when the app started, it did not read them again until you restarted the app.
+
+- **The app checks the OneTouch screen again immediately before it presses Select.** The controller can change the page between two messages, for example when it restarts. The app could then press Select on a different page or row, and this can switch equipment. It now does not send a key if the screen has changed. When it changes a temperature, a chlorinator % or a spa switch button, it saves only the value that the screen shows at that moment.
+
+- **The app stops sending commands when its replies reach the panel too late.** On a slow serial link, the panel can take a late reply as a button on a keypad or a spa remote, and switch equipment that nobody selected. When the app sees a sign of this, on any address that it emulates, it now cancels the commands that wait, and sends no commands for at least one minute. If the signs continue, it sends nothing at all, for a maximum of five minutes each time. The new `replies_paused` alert ("Replies Paused" in Home Assistant) shows this. This does not make a slow network link fully safe, so the app also writes a warning when it controls the pool through a network serial link. The Home Assistant add-on has a new `listen_only` option, with which the app sends nothing to the panel.
+
+- **A late reply can no longer move the cursor in the OneTouch menu while the app uses it.** The controller can take a late Serial Adapter query as the key "line down". The app could then select the row below the correct one. Now the app sends no Serial Adapter queries while it uses the menu, and it waits two seconds before it presses the first key. Commands are still sent, but values from the Serial Adapter do not update during that time.
+
+- **Circuits that have the same label on the panel are now separate in MQTT and Home Assistant.** Before, they shared one switch, which showed the state of any of them and operated only one. The circuit with the lowest number keeps its topics and its entity. The others get the circuit name, for example `swim_jet_aux3` and **Swim Jet (Aux3)**.
+
 ## [0.18.0-beta.1] - 2026-12-25
 
 ### Added

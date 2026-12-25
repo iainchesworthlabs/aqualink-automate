@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
+#include <optional>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -11,6 +14,7 @@
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_id.h"
 #include "devices/jandy_device_types.h"
+#include "equipment/late_reply_guard.h"
 #include "generator/jandy_message_generator.h"
 #include "messages/jandy_message.h"
 #include "kernel/data_hub.h"
@@ -32,6 +36,13 @@ namespace AqualinkAutomate::Equipment
 	private:
 		void IdentifyAndAddDevice(const Messages::JandyMessage& message);
 
+		// One iAqualink at a time: count the exchanges that a REAL iAqualink completes (a poll
+		// or a heartbeat from the master, then an ACK), and stop our emulated one if there is
+		// a real one at a different address.
+		void DetectRealIAqualink(const Messages::JandyMessage& message);
+		void SuppressEmulatedIAqualinks() const;
+		bool IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id) const;
+
 		// Connect IdentifyAndAddDevice as a slot of every supplied message type's
 		// static signal in one fold expression, replacing the 38 byte-identical
 		// push_back(...->GetSignal()->connect(std::bind(...))) lines.  Each MSGS
@@ -48,6 +59,9 @@ namespace AqualinkAutomate::Equipment
 		}
 
 		void DisplayUnknownMessages(const Messages::JandyMessage& message) const;
+
+		// Stops our replies for a time if they reach the bus too late (see LateReplyGuard).
+		void WatchForLateReplies(const Messages::JandyMessage& message);
 
 		std::vector<boost::signals2::connection> m_MessageConnections;
 
@@ -70,6 +84,16 @@ namespace AqualinkAutomate::Equipment
 		// --decode-to-master diagnostic: when true, frames addressed to the master (0x00)
 		// are decoded and logged (observe-only). Off in normal operation.
 		bool m_DecodeToMaster{ false };
+
+		// Real iAqualink detection. More than one exchange is necessary, because a reply from
+		// some other device can arrive late, in the slot of an address where there is no device.
+		// They must be consecutive at one address: late replies that are days apart are not proof.
+		static constexpr std::uint8_t REAL_IAQUALINK_EXCHANGES{ 3 };
+		bool m_RealIAqualinkFound{ false };
+		std::optional<std::uint8_t> m_AwaitingIAqualinkAckFrom{};
+		std::unordered_map<std::uint8_t, std::uint8_t> m_IAqualinkExchanges{};
+
+		LateReplyGuard m_LateReplyGuard{};
 
 		// --jandy-light-aux-map: the aux relay that switches each colour-light controller.
 		std::vector<Devices::JandyLightRelay> m_LightRelays;

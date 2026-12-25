@@ -71,6 +71,7 @@ target_sources(
 	devices/serial_adapter/serial_adapter_commandprocessors.cpp 
 	devices/serial_adapter/serial_adapter_messageprocessors.cpp 
 	equipment/jandy_equipment.cpp
+	equipment/late_reply_guard.cpp
 	equipment/master_traffic_snoop.cpp
 	errors/jandy_errors_auxillary_factory.cpp
 	errors/jandy_errors_scrapeable.cpp

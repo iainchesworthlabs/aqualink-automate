@@ -31,8 +31,7 @@ namespace AqualinkAutomate::Energy
 	// entered here.
 	struct EnergySettings
 	{
-		// ISO 4217 code ("AUD"). Empty means "no price entered": energy is still counted
-		// but no cost is shown.
+		// ISO 4217 code ("AUD"). May be empty: see HasTariff().
 		std::string currency;
 
 		// Price per kWh when no window applies.
@@ -46,6 +45,10 @@ namespace AqualinkAutomate::Energy
 
 		// Energy tracking does nothing until at least one device has a rated wattage.
 		bool Enabled() const { return !rated_watts.empty(); }
+
+		// A tariff is optional. Cost is worked out only when there is a currency and at
+		// least one price; a price of zero counts only when it is given for a window.
+		bool HasTariff() const { return !currency.empty() && (default_rate > 0.0 || !windows.empty()); }
 
 		double RateAt(int weekday, int minute_of_day) const;
 

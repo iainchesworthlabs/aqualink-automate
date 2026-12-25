@@ -1,0 +1,18 @@
+configuration:
+  app_url:
+    name: Address of the app (advanced)
+    description: >-
+      Keep this empty to use the Aqualink Automate (Edge) add-on on this Home Assistant.
+      To use an app on a different computer, type its address (example:
+      "http://192.168.1.10:8099").
+  api_token:
+    name: API key
+    description: >-
+      Necessary only if "Require web UI login" is on in the Aqualink Automate (Edge)
+      add-on. Make an API key in its web UI that can read and control the equipment, and
+      type it here.
+  matter_port:
+    name: Matter port
+    description: >-
+      UDP port for Matter on the Home Assistant host. Change it only if a different Matter
+      bridge on this host uses the same port.

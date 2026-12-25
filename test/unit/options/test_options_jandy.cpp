@@ -108,6 +108,17 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_DeviceTypes_InvalidType_ReturnsError)
 	BOOST_CHECK(!result.has_value());
 }
 
+BOOST_AUTO_TEST_CASE(Test_Jandy_AllowNetworkQueries)
+{
+	auto without = RunFullPipeline({ "program" });
+	BOOST_REQUIRE(without.has_value());
+	BOOST_CHECK(!without.value().Get<Jandy::Options::JandySettings>().value().get().allow_network_queries);
+
+	auto with = RunFullPipeline({ "program", "--jandy-allow-network-queries" });
+	BOOST_REQUIRE(with.has_value());
+	BOOST_CHECK(with.value().Get<Jandy::Options::JandySettings>().value().get().allow_network_queries);
+}
+
 //=============================================================================
 // PRESENCE GATING opt-out (--jandy-disable-presence-gating)
 //=============================================================================

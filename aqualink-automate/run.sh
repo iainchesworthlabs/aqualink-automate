@@ -6,13 +6,17 @@
 # base image's docker-entrypoint.sh (which owns privilege handling + process launch).
 set -euo pipefail
 
+# The Matter bridge add-on uses this same image, and sets its role in config.yaml.
+if [ "${AQUALINK_ADDON_ROLE:-app}" = "matter-bridge" ]; then
+    exec /run-matter.sh
+fi
+
 # Run as root inside the add-on (the Home Assistant norm — simplest for serial-device
 # and /data access), so skip the base image's PUID/PGID privilege drop.
 export PUID=0 PGID=0
 
-# The Matter bridge sidecar is not part of the Phase 1 add-on: Home Assistant is
-# already a Matter controller, and mDNS commissioning needs host networking. Devices
-# surface through MQTT discovery instead. (Matter is a later phase.)
+# No Matter bridge here: pairing needs the host network, which this add-on does not use.
+# The separate Matter bridge add-on (run-matter.sh) supplies it.
 export MATTER_ENABLED=false
 
 # /data is the add-on's persistent volume — state written here survives restarts and
@@ -80,11 +84,18 @@ args+=("--pool-configuration" "$(bashio::config 'pool_configuration')")
 # emulation to that one device; jandy_device_id optionally overrides its bus address
 # (blank = the type's default, e.g. OneTouch -> 0x41).
 jandy_device_type="$(bashio::config 'jandy_device_type')"
-if [ "${jandy_device_type}" != "auto" ]; then
+if bashio::config.true 'listen_only'; then
+    # The app does not accept a device type together with this flag.
+    args+=("--jandy-disable-emulation")
+elif [ "${jandy_device_type}" != "auto" ]; then
     args+=("--jandy-device-type" "${jandy_device_type}")
     if bashio::config.has_value 'jandy_device_id'; then
         args+=("--jandy-device-id" "$(bashio::config 'jandy_device_id')")
     fi
+fi
+
+if bashio::config.true 'jandy_allow_network_queries'; then
+    args+=("--jandy-allow-network-queries")
 fi
 
 # ── MQTT ───────────────────────────────────────────────────────────────────────
@@ -165,16 +176,18 @@ if [ "${mqtt_mode}" != "disabled" ] && bashio::config.true 'home_assistant_disco
 fi
 
 # ── Home Assistant companion package (opt-in) ────────────────────────────────
-# Installs the blueprints already bundled in this image (built from
-# homeassistant/companion/ — see docs/homeassistant-companion.md) directly into
-# Home Assistant's own blueprints/ folder, so they appear under Settings ->
-# Automations & Scenes -> Blueprints without a manual import. Off by default:
+# Installs the content already bundled in this image (built from
+# homeassistant/companion/ — see docs/homeassistant-companion.md). The blueprints go
+# directly into Home Assistant's own blueprints/ folder, so they appear under
+# Settings -> Automations & Scenes -> Blueprints without a manual import. The helpers
+# package and the dashboards go into aqualink-automate/, where they have no effect
+# until the user includes them from configuration.yaml. Off by default:
 # turning it on requires the homeassistant_config map (see config.yaml), a
 # read-write view of Home Assistant's own /config. Idempotent — a restart or
 # add-on update just re-syncs the current files — and additive only: it never
 # touches configuration.yaml, and never removes a blueprint you've deleted.
 if bashio::config.true 'install_companion_package'; then
-    companion_blueprints="/opt/aqualink-automate/share/aqualink-automate/web/homeassistant/blueprints"
+    companion="/opt/aqualink-automate/share/aqualink-automate/web/homeassistant"
     # The Supervisor mounts an unqualified map `type:` at /<type-name> by default
     # (https://developers.home-assistant.io/docs/apps/configuration/#map)  —
     # confirmed against the same rule this add-on already relies on for `ssl`
@@ -184,12 +197,13 @@ if bashio::config.true 'install_companion_package'; then
     ha_config="/homeassistant_config"
     if [ ! -d "${ha_config}" ]; then
         bashio::log.warning "install_companion_package is on, but ${ha_config} is not available. The add-on did not install the package. Make sure that the homeassistant_config map is there."
-    elif [ ! -d "${companion_blueprints}" ]; then
-        bashio::log.warning "There are no companion blueprints in ${companion_blueprints}. The add-on did not install the package."
+    elif [ ! -d "${companion}/blueprints" ]; then
+        bashio::log.warning "There is no companion package in ${companion}. The add-on did not install the package."
     else
-        mkdir -p "${ha_config}/blueprints"
-        cp -r "${companion_blueprints}/." "${ha_config}/blueprints/"
-        bashio::log.info "Installed the Home Assistant companion blueprints into ${ha_config}/blueprints/."
+        mkdir -p "${ha_config}/blueprints" "${ha_config}/aqualink-automate"
+        cp -r "${companion}/blueprints/." "${ha_config}/blueprints/"
+        cp -r "${companion}/packages" "${companion}/dashboards" "${ha_config}/aqualink-automate/"
+        bashio::log.info "Installed the Home Assistant companion blueprints into ${ha_config}/blueprints/, and the helpers package and the dashboards into ${ha_config}/aqualink-automate/."
     fi
 fi
 

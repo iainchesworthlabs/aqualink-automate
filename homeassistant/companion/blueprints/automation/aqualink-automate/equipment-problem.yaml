@@ -3,7 +3,7 @@ blueprint:
   description: >-
     Sends a message when one of the problem sensors of the app stays on. These are
     chlorinator fault, chlorinator warning, low salt, service mode, no serial data,
-    and old temperatures. It can also send a message when the problem stops. It does
+    old temperatures, and a device that does not respond. It can also send a message when the problem stops. It does
     not send messages in the quiet hours. Each problem causes only one message.
   domain: automation
   author: aqualink-automate
@@ -12,7 +12,7 @@ blueprint:
     problem_entities:
       name: Problem sensors
       description: >-
-        The problem sensors to monitor. The default is all seven sensors of
+        The problem sensors to monitor. The default is all eight sensors of
         aqualink-automate.
       default:
         - binary_sensor.aqualink_automate_chlorinator_fault
@@ -22,6 +22,7 @@ blueprint:
         - binary_sensor.aqualink_automate_serial_comms_loss
         - binary_sensor.aqualink_automate_temperature_stale
         - binary_sensor.aqualink_automate_device_not_responding
+        - binary_sensor.aqualink_automate_replies_paused
       selector:
         entity:
           multiple: true

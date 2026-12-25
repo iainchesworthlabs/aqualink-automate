@@ -40,7 +40,15 @@ namespace AqualinkAutomate::Kernel
 	bool AuxillaryDevice::operator==(const AuxillaryDevice& other) const
 	{
 		using AuxillaryTraitsTypes::AuxillaryTypeTrait;
+		using AuxillaryTraitsTypes::HardwareLabelTrait;
 		using AuxillaryTraitsTypes::LabelTrait;
+
+		// The user can give two circuits the same label. The circuits are still different devices.
+		if (const auto hardware1 = AuxillaryTraits.TryGet(HardwareLabelTrait{}), hardware2 = other.AuxillaryTraits.TryGet(HardwareLabelTrait{});
+			hardware1.has_value() && hardware2.has_value() && (hardware1 != hardware2))
+		{
+			return false;
+		}
 
 		bool trait_check_performed = false;
 		bool matches = true;

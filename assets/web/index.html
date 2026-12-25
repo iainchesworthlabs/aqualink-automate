@@ -1279,6 +1279,7 @@
                                             <option value="raw" x-text="$t('setup.transport_raw')"></option>
                                         </select>
                                     </label>
+                                    <p class="login-hint" id="setup-network-warning" x-text="$t('setup.network_warning')"></p>
                                 </div>
 
                                 <p class="account-muted" x-text="$t('setup.test_explainer')"></p>
@@ -1894,7 +1895,7 @@
                 <a class="energy-summary card mb-2" href="#trends">
                     <span class="energy-summary-item"><span class="energy-summary-label" x-text="$t('energy.now')"></span><span class="energy-summary-value" x-text="wattsLabel"></span></span>
                     <span class="energy-summary-item"><span class="energy-summary-label" x-text="$t('energy.today')"></span><span class="energy-summary-value" x-text="kwh(todayKwh)"></span></span>
-                    <span class="energy-summary-item" x-show="hasCost"><span class="energy-summary-label" x-text="$t('energy.cost_today')"></span><span class="energy-summary-value" x-text="cost(todayCost)"></span></span>
+                    <span class="energy-summary-item" x-show="hasCost && todayCost !== null"><span class="energy-summary-label" x-text="$t('energy.cost_today')"></span><span class="energy-summary-value" x-text="cost(todayCost)"></span></span>
                 </a>
             </section>
 
@@ -2850,12 +2851,12 @@
                             <div class="trends-stat">
                                 <div class="trends-stat-label" x-text="$t('energy.today')"></div>
                                 <div class="trends-stat-value" x-text="kwh(todayKwh)"></div>
-                                <div class="trends-stat-sub" x-show="hasCost" x-text="cost(todayCost)"></div>
+                                <div class="trends-stat-sub" x-show="hasCost && todayCost !== null" x-text="cost(todayCost)"></div>
                             </div>
                             <div class="trends-stat">
                                 <div class="trends-stat-label" x-text="$t('energy.last_30_days')"></div>
                                 <div class="trends-stat-value" x-text="kwh(periodKwh)"></div>
-                                <div class="trends-stat-sub" x-show="hasCost" x-text="cost(periodCost)"></div>
+                                <div class="trends-stat-sub" x-show="hasCost && periodCost !== null" x-text="cost(periodCost)"></div>
                             </div>
                         </div>
 

@@ -108,7 +108,7 @@ These topics have the current state. They are **retained**, so a new subscriber 
 | `aqualink/pool/chemistry` | `orp.value_mv`, `ph.value`, `salt.value_ppm`. Each value is null until there is a reading. Home Assistant then shows the sensor as unknown. |
 | `aqualink/pool/circulation` | `mode`, `spa_mode`, `clean_mode`, `pool_configuration`, optional `active_body`, optional `timeout_remaining_seconds`. |
 | `aqualink/pool/configuration` | `pool_type`, `system_board`, `equipment_mode`, `date`, `time`. |
-| `aqualink/pool/energy` | `power_w`, `total_kwh`, `total_cost`, `currency`. These are estimates. The app publishes them only when a device has [rated watts](usage-and-api.md#energy). |
+| `aqualink/pool/energy` | `power_w`, `total_kwh`, and, with a tariff only, `total_cost` and `currency`. These are estimates. The app publishes them only when a device has [rated watts](usage-and-api.md#energy) and the history is on (`--history-db`). |
 | `aqualink/body/{body}/temperature` | One per body of water: `current`, `setpoint`, `is_active`. `{body}` is the name of the body in lowercase letters. |
 | `aqualink/device/{slug}` | Full JSON status of one device (see below). |
 | `aqualink/ha/{category}_{slug}` | Short state of one device, as one string (see below). *(only when `--home-assistant` is enabled)* |
@@ -142,7 +142,9 @@ Home Assistant shows an entity as available only when the two topics are `online
 Each device has two retained topics. The `{slug}` is the label of the device in lowercase letters, with underscores as a replacement for spaces, hyphens, and dots. For example, `Filter Pump` becomes `filter_pump`.
 
 - `aqualink/device/{slug}` has the **full JSON status** of the device. It also has a `type` field (`aux`, `heater`, `pump`, `chlorinator`, or `light`) and an optional `body_of_water`. Home Assistant entities that use a template read this topic.
-- `aqualink/ha/{category}_{slug}` has a **short state as one string**. Simple switch and sensor entities read this topic. The `{category}` (`aux`, `heater`, `pump`, `chlorinator`, `light`) prevents a conflict between two devices that have the same label.
+- `aqualink/ha/{category}_{slug}` has a **short state as one string**. Simple switch and sensor entities read this topic. The `{category}` (`aux`, `heater`, `pump`, `chlorinator`, `light`) prevents a conflict between two devices of different types that have the same label.
+
+The panel lets you give the same label to two or more circuits. The circuit with the lowest number keeps the usual `{slug}`, and the app adds the circuit name to the others. For example, if `Aux2` and `Aux3` have the label `Swim Jet`, the slugs are `swim_jet` and `swim_jet_aux3`. In Home Assistant, the second switch has the name `Swim Jet (Aux3)`.
 
 ### Worked example: prefix `aqualink`, device `Filter Pump`
 
@@ -203,7 +205,7 @@ For each command except `status`, the app publishes a JSON response. The topic i
 | --- | --- |
 | `success` | A controller accepted the command. This does not tell you that the panel did it (see below). |
 | `busy` | The previous command is still in progress. Try again soon. |
-| `device_not_found`, `no_serial_adapter` | No device or controller can do the command. |
+| `device_not_found`, `no_serial_adapter` | No device or controller can do the command. `no_serial_adapter` also occurs while the panel is in service mode or timeout mode, and while the app sends no commands (alert `replies_paused`). |
 | `unknown_equipment_type`, `invalid_value`, `invalid_target` | The command or its payload is incorrect. |
 | `error` | All other failures. |
 
@@ -258,7 +260,7 @@ The `unique_id` of each entity is `<ha-device-id>_<suffix>`.
 
 ### Device ID and reinstalls
 
-Home Assistant identifies the device and its entities by the device ID. If the ID changes, Home Assistant makes a second set of entities. While the first set exists, it adds `_2` to the new entity IDs. To keep the entity IDs and the history, give the new installation the ID of the old one. Use `--ha-device-id` (`ha_device_id` in the add-on). The ID can contain letters, digits, `_`, and `-`.
+Home Assistant identifies the device and its entities by the device ID. If the ID changes, Home Assistant makes a second set of entities. While the first set exists, it adds `_2` to the new entity IDs. To remove the `_2` later, see [Entities with a suffix](homeassistant-companion.md#entities-with-a-suffix). To keep the entity IDs and the history, give the new installation the ID of the old one. Use `--ha-device-id` (`ha_device_id` in the add-on). The ID can contain letters, digits, `_`, and `-`.
 
 At each broker connection, the app looks for the discovery data of other Aqualink Automate devices. For each one, it writes a warning with the device ID to the log.
 
@@ -296,15 +298,15 @@ The app always publishes these entities. If the system does not have a pool or a
 | Spa Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Clean Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Circulation Mode (select) | `select` | Dual-body systems only. Options `Pool`, `Spa`, `Spillover`. Command on `command/circulation/mode`. |
-| Estimated Power | `sensor` | `device_class: power`, unit W. The three energy sensors are available only after you set the rated watts of a device. Their values are [estimates](usage-and-api.md#energy). |
+| Estimated Power | `sensor` | `device_class: power`, unit W. The three energy sensors are available only after you set the rated watts of a device, and need the history (`--history-db`). Their values are [estimates](usage-and-api.md#energy). |
 | Estimated Energy | `sensor` | `device_class: energy`, `state_class: total_increasing`, unit kWh. You can add it to the Energy dashboard as an individual device. |
-| Estimated Energy Cost | `sensor` | `device_class: monetary`, `state_class: total`, unit = your currency. Available only if you set a currency. |
+| Estimated Energy Cost | `sensor` | `device_class: monetary`, `state_class: total`, unit = your currency. Available only if you set a tariff (a currency and a rate). Without it, you can calculate the cost in Home Assistant from Estimated Energy. |
 | Uptime | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. The start time of the app (`started_at`). Home Assistant shows it as a relative time. |
-| Alerts (7) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
+| Alerts (8) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
 
 ### Alert binary sensors
 
-Seven `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
+Eight `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
 
 | Key | Display name |
 | --- | --- |
@@ -315,12 +317,15 @@ Seven `binary_sensor` entities (`device_class: problem`, `entity_category: diagn
 | `serial_comms_loss` | Serial Comms Loss |
 | `temperature_stale` | Temperature Stale |
 | `device_lost_comms` | Device Not Responding |
+| `replies_paused` | Replies Paused |
 
 `temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. When the pump is off, no water flows past the sensor, so there is no alert.
 
 The app raises `device_lost_comms` when a device stops replying on the RS-485 bus for more than five minutes, but there is other traffic. This applies to Jandy chlorinators, chemistry controllers, heaters, and lights, and to Pentair chlorinators, pumps, and controllers. It does not apply to Jandy ePumps, because the app cannot identify their replies yet. If there is no traffic on the bus, the app raises only `serial_comms_loss`.
 
 A chlorinator, heater, or chemistry controller can lose power when the filter pump stops. The app thus counts the time only while the filter pump operates. The alert stays on until the device replies.
+
+`replies_paused` is on while the app sends no commands, because its replies possibly reach the panel too late. See [Late replies](hardware-rs485-connectivity.md#late-replies).
 
 ### Dynamic device entities
 
@@ -346,18 +351,7 @@ The switch entities send `ON` and `OFF` to their command topic.
 > [configuration.md](configuration.md)), the app sends the commands for the light to that
 > relay.
 
-The other entities of the chlorinator read its JSON status at `aqualink/device/{slug}`. "Output State", "Boost Mode", and "Health" are `enum` sensors. Home Assistant thus shows their values in the automation editor:
-
-> **Why lights are read-only.** A light in this table is an RS-485 colour-light controller
-> (bus ids `0xF0`–`0xF4`), *not* the aux relay that switches the light. The relay is a
-> separate `Auxiliary` switch. Use that switch in your automations. The app cannot send a
-> command to the light controller, because the controller has no aux id and no label on the
-> panel. The light entity gives you the colour mode, which the relay cannot report.
->
-> The bus does not tell the app which relay switches which light. To control lights
-> directly, a new configuration option would be necessary.
-
-The other chlorinator entities read the JSON status at `aqualink/device/{slug}`:
+The other entities of the chlorinator read its JSON status at `aqualink/device/{slug}`. "Output State", "Boost Mode", and "Health" are `enum` sensors. Home Assistant thus shows their values in the automation editor.
 
 - `sensor` "Generating %" from `generating_percentage` (unit `%`) is the output **at this moment**. It is `0` when the cell does not operate.
 - `sensor` "Target %" from `setpoint_percent` (unit `%`) is the **configured** output for the active body.

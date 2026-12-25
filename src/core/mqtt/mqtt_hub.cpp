@@ -8,17 +8,16 @@
 #include "http/json/json_data_hub.h"
 #include "logging/logging.h"
 #include "logging/log_sanitize.h"
+#include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_hub.h"
 #include "mqtt/mqtt_topic_scheme.h"
 #include "profiling/factories/profiler_factory.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "utility/json_serialization_helpers.h"
-#include "utility/slugify.h"
 #include "utility/transparent_string_hash.h"
 #include "version/version.h"
 
 using namespace AqualinkAutomate::Logging;
-using AqualinkAutomate::Utility::Slugify;
 using AqualinkAutomate::Utility::NanosToMicros;
 using AqualinkAutomate::Utility::SerializeLatency;
 
@@ -468,31 +467,31 @@ namespace AqualinkAutomate::Mqtt
 				LogDebug(Channel::Mqtt, [&auxillaries, &heaters, &pumps, &chlorinators, &lights] { return std::format("Publishing device status: {} auxillaries, {} heaters, {} pumps, {} chlorinators, {} lights",
 					auxillaries.size(), heaters.size(), pumps.size(), chlorinators.size(), lights.size()); });
 
-				for (const auto& device : auxillaries)
+				for (const auto& identity : IdentifyDevices(auxillaries))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Auxillary, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Auxillary, identity, total_size, device_count, current_topics);
 				}
 
-				for (const auto& device : heaters)
+				for (const auto& identity : IdentifyDevices(heaters))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Heater, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Heater, identity, total_size, device_count, current_topics);
 				}
 
-				for (const auto& device : pumps)
+				for (const auto& identity : IdentifyDevices(pumps))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Pump, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Pump, identity, total_size, device_count, current_topics);
 				}
 
-				for (const auto& device : chlorinators)
+				for (const auto& identity : IdentifyDevices(chlorinators))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Chlorinator, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Chlorinator, identity, total_size, device_count, current_topics);
 				}
 
 				// Lights are a SEPARATE RS-485 colour-light controller (bus ids 0xF0-0xF4), not the
 				// aux relay that switches them -- that relay is published in its own right above.
-				for (const auto& device : lights)
+				for (const auto& identity : IdentifyDevices(lights))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Light, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Light, identity, total_size, device_count, current_topics);
 				}
 			}
 
@@ -519,24 +518,11 @@ namespace AqualinkAutomate::Mqtt
 		}
 	}
 
-	void MqttHub::PublishOneDevice(TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& device,
+	void MqttHub::PublishOneDevice(TopicScheme::DeviceCategory category, const DeviceIdentity& identity,
 		std::size_t& total_size, std::size_t& device_count, Utility::StringSet& current_topics) const
 	{
-		if (!device)
-		{
-			return;
-		}
-
+		const auto& device = identity.device;
 		const std::string type{ TopicScheme::CategoryName(category) };
-
-		auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{});
-		if (!label.has_value())
-		{
-			LogDebug(Channel::Mqtt, [&type] { return std::format("Skipping {} device with no label trait", type); });
-			return;
-		}
-
-		auto slug = Slugify(label.value());
 
 		nlohmann::json j;
 		Kernel::to_json(j, *device);
@@ -575,7 +561,7 @@ namespace AqualinkAutomate::Mqtt
 
 		auto payload = j.dump();
 		total_size += payload.size();
-		auto topic = m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug));
+		auto topic = m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(identity.slug));
 		m_Client->Publish(topic, payload, /*retain=*/true);
 		current_topics.insert(std::move(topic));
 		++device_count;
@@ -591,30 +577,23 @@ namespace AqualinkAutomate::Mqtt
 			return owned;
 		}
 
-		auto add = [&](TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& device)
+		auto add = [&](TopicScheme::DeviceCategory category, const std::vector<std::shared_ptr<Kernel::AuxillaryDevice>>& devices)
 		{
-			if (!device)
+			for (const auto& identity : IdentifyDevices(devices))
 			{
-				return;
-			}
-			auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{});
-			if (!label.has_value())
-			{
-				return;
-			}
-			auto slug = Slugify(label.value());
-			owned.insert(m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug)));
-			if (m_Settings.home_assistant_enabled)
-			{
-				owned.insert(m_Client->BuildTopic(TopicScheme::DeviceStateSubtopic(category, slug)));
+				owned.insert(m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(identity.slug)));
+				if (m_Settings.home_assistant_enabled)
+				{
+					owned.insert(m_Client->BuildTopic(TopicScheme::DeviceStateSubtopic(category, identity.slug)));
+				}
 			}
 		};
 
-		for (const auto& device : data_hub->Auxillaries())   { add(TopicScheme::DeviceCategory::Auxillary, device); }
-		for (const auto& device : data_hub->Heaters())       { add(TopicScheme::DeviceCategory::Heater, device); }
-		for (const auto& device : data_hub->Pumps())         { add(TopicScheme::DeviceCategory::Pump, device); }
-		for (const auto& device : data_hub->Chlorinators())  { add(TopicScheme::DeviceCategory::Chlorinator, device); }
-		for (const auto& device : data_hub->Lights())        { add(TopicScheme::DeviceCategory::Light, device); }
+		add(TopicScheme::DeviceCategory::Auxillary, data_hub->Auxillaries());
+		add(TopicScheme::DeviceCategory::Heater, data_hub->Heaters());
+		add(TopicScheme::DeviceCategory::Pump, data_hub->Pumps());
+		add(TopicScheme::DeviceCategory::Chlorinator, data_hub->Chlorinators());
+		add(TopicScheme::DeviceCategory::Light, data_hub->Lights());
 
 		return owned;
 	}
@@ -826,12 +805,18 @@ namespace AqualinkAutomate::Mqtt
 
 	nlohmann::json MqttHub::SerializeEnergy(const Kernel::EnergyHub& energy_hub) const
 	{
-		return {
+		nlohmann::json energy = {
 			{"power_w", energy_hub.EstimatedWatts},
-			{"total_kwh", Utility::RoundToDecimalPlaces(energy_hub.TotalKwh, 3)},
-			{"total_cost", Utility::RoundToDecimalPlaces(energy_hub.TotalCost, 2)},
-			{"currency", energy_hub.Currency}
+			{"total_kwh", Utility::RoundToDecimalPlaces(energy_hub.TotalKwh, 3)}
 		};
+
+		// Without a tariff there is no cost to report, and a zero would read as one.
+		if (!energy_hub.Currency.empty())
+		{
+			energy["total_cost"] = Utility::RoundToDecimalPlaces(energy_hub.TotalCost, 2);
+			energy["currency"] = energy_hub.Currency;
+		}
+		return energy;
 	}
 
 	nlohmann::json MqttHub::SerializeCirculation() const

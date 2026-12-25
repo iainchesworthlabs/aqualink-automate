@@ -118,6 +118,11 @@ namespace AqualinkAutomate::Devices::OneTouch
 	{
 	}
 
+	bool ValueEditGoal::OnValueRow(const KeypadContext& ctx) const
+	{
+		return (LineText(ctx.page, 0) == m_PageTitle) && RowHasLabel(ctx.page, m_Line, m_Label);
+	}
+
 	GoalStatus ValueEditGoal::Step(KeypadContext& ctx)
 	{
 		// Frame backstop so a mis-detected page can never wedge NormalOperation (the Navigator's
@@ -158,6 +163,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 				if (ctx.navigator.IsSuccess())
 				{
 					LogInfo(Channel::Devices, std::format("OneTouch ({}): Cursor on '{}' row - entering value editor", ctx.DeviceId(), m_Label));
+					m_PageTitle = LineText(ctx.page, 0);
 					m_Phase = Phase::BeginEdit;
 				}
 				else
@@ -170,6 +176,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		case Phase::BeginEdit:
 		{
+			// The panel can change the page or move the cursor between two polls, for example when the
+			// controller restarts. Select on another row could switch equipment, so wait for this one.
+			if (!OnValueRow(ctx) || (ctx.highlighted_line != m_Line)) { break; }
+
 			// Skip the edit entirely if the row already shows the target value (avoids a pointless
 			// enter/exit-edit toggle). Wait if the value isn't readable yet.
 			if (auto current = DisplayedValue(ctx.page, m_Line); current.has_value() && (current.value() == m_Target))
@@ -188,6 +198,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		case Phase::Stepping:
 		{
+			if (!OnValueRow(ctx)) { break; }
+
 			// In edit mode, step toward the target per status cycle: LineUp increments, LineDown
 			// decrements (the device applies its own increment - 1 degree for setpoints, 5% for
 			// chlorinator). If the value isn't parseable yet (page mid-render), wait for the next.
@@ -212,6 +224,15 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		case Phase::Commit:
 		{
+			// Save only what the panel shows now: the page or the value can have changed since the
+			// last poll.
+			if (!OnValueRow(ctx)) { break; }
+			if (DisplayedValue(ctx.page, m_Line) != m_Target)
+			{
+				m_Phase = Phase::Stepping;
+				break;
+			}
+
 			// Press Select once to COMMIT the edited value and leave the editor (verified vs
 			// hardware: each edit is bracketed Select...Select, NOT Back).
 			LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to commit '{}'", ctx.DeviceId(), m_Label));
@@ -455,12 +476,17 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return std::nullopt;   // else: still transitioning -- wait
 	}
 
+	bool SpaSwitchGoal::OnPicker(const KeypadContext& ctx) const
+	{
+		return LineText(ctx.page, 1).contains("Button") && LineText(ctx.page, 1).contains(m_RowTag);
+	}
+
 	std::optional<GoalStatus> SpaSwitchGoal::HandleCyclePicker(KeypadContext& ctx)
 	{
 		// The per-button picker (line 1 == "Button <S:B>"). Cycle (LineUp) until the selected
 		// function (line 3) matches the target, then commit. Wrap-detect to bail if the target
 		// is not offered by this controller.
-		if (LineText(ctx.page, 1).contains("Button") && LineText(ctx.page, 1).contains(m_RowTag))
+		if (OnPicker(ctx))
 		{
 			auto current = DisplayedFunctionOnRow(ctx.page, PICKER_FUNCTION_LINE);
 			if (!current.has_value())
@@ -527,6 +553,15 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		case Commit:
 		{
+			// Save only the function that the picker shows now. It can have changed since the last
+			// poll, and so can the page.
+			if (!OnPicker(ctx)) { break; }
+			if (const auto current = DisplayedFunctionOnRow(ctx.page, PICKER_FUNCTION_LINE); !current.has_value() || !EqualsCaseInsensitive(current.value(), m_Function))
+			{
+				m_Phase = CyclePicker;
+				break;
+			}
+
 			// Select writes the chosen function and leaves the picker (back to the Button Setup
 			// list, which then shows "S:B  <function>").
 			ctx.Emit(Navigation::NavKeyCommand::Select);

@@ -43,24 +43,24 @@ To use a blueprint:
 | Blueprint | What it does |
 |---|---|
 | **Salt level low** | Sends a notification when the salt is below the target. The message tells you approximately **how many kg of salt to add**, calculated from the ppm value and your pool volume. |
-| **Equipment problem** | Sends a notification when one of the seven problem sensors is on (chlorinator fault or warning, salt low, service mode, serial comms loss, stale temperatures, device does not respond). It can also tell you when the problem stops. |
+| **Equipment problem** | Sends a notification when one of the eight problem sensors is on (chlorinator fault or warning, salt low, service mode, serial comms loss, stale temperatures, device does not respond, commands paused). It can also tell you when the problem stops. |
 | **App offline** | Sends a notification when the app does not publish data for a specified time (for example, after an app, broker, or host failure). It can also tell you when the app is online again. |
-| **Pump runtime shortfall** | Compares the filtration hours with your target each day. It sends a message, or (optional) starts the pump again and tells you. |
-| **Chlorinator self-heal** | Starts the chlorinator again if the pump operates in your specified hours but the chlorinator is off. It also sends a notification. You can set it to operate only when the ORP is low. |
+| **Pump runtime shortfall** | Compares the filtration hours with your target each day. It sends a message, or (optional) starts the pump again and tells you if the pump came on. |
+| **Chlorinator self-heal** | Starts the chlorinator again if the pump operates in your specified hours but the chlorinator is off. The notification tells you if the chlorinator came on. You can set it to operate only when the ORP is low. |
 | **Swim ready** | Sends a "pool is ready" message when the water is warmer than your swim temperature. |
 | **Freeze advisory** | Sends a message when the air temperature is near freezing. It ignores the quiet hours. |
 | **Spa ready** | Sends a "spa is ready" message when the spa gets to its setpoint. It uses the *Spa readiness* helper sensor below. |
 | **Activity scene auto-off** | Works with the *Activity scene* script below. When the timer of the scene stops, it sets all the devices of the scene to off. |
 
-[Import: Salt level low](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fsalt-level-low.yaml){ .md-button }
-[Import: Equipment problem](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fequipment-problem.yaml){ .md-button }
-[Import: App offline](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fapp-offline.yaml){ .md-button }
-[Import: Pump runtime shortfall](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fpump-runtime-shortfall.yaml){ .md-button }
-[Import: Chlorinator self-heal](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fchlorinator-self-heal.yaml){ .md-button }
-[Import: Swim ready](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fswim-ready.yaml){ .md-button }
-[Import: Freeze advisory](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Ffreeze-advisory.yaml){ .md-button }
-[Import: Spa ready](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fspa-ready.yaml){ .md-button }
-[Import: Activity scene auto-off](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Factivity-scene-autooff.yaml){ .md-button }
+[Import: Salt level low](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fsalt-level-low.yaml){ .md-button }
+[Import: Equipment problem](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fequipment-problem.yaml){ .md-button }
+[Import: App offline](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fapp-offline.yaml){ .md-button }
+[Import: Pump runtime shortfall](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fpump-runtime-shortfall.yaml){ .md-button }
+[Import: Chlorinator self-heal](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fchlorinator-self-heal.yaml){ .md-button }
+[Import: Swim ready](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fswim-ready.yaml){ .md-button }
+[Import: Freeze advisory](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Ffreeze-advisory.yaml){ .md-button }
+[Import: Spa ready](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Fspa-ready.yaml){ .md-button }
+[Import: Activity scene auto-off](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fautomation%2Faqualink-automate%2Factivity-scene-autooff.yaml){ .md-button }
 
 If you do not use My Home Assistant, copy the files from
 `homeassistant/companion/blueprints/automation/aqualink-automate/` to
@@ -79,7 +79,12 @@ on only when it is dark.
 3. If the script uses a timer, also make an **Activity scene auto-off** automation (see
    above). Select the same timer and script in it.
 
-[Import: Activity scene (script)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworth%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fscript%2Faqualink-automate%2Factivity-scene.yaml){ .md-button }
+If a switch of the scene is not available, the scene does not start, and Home Assistant shows
+a notification with its id. When the scene stops, the script waits for a maximum of two
+minutes until all its switches are off. If one stays on, the `input_boolean` also stays on,
+and you get a notification.
+
+[Import: Activity scene (script)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2Fiainchesworthlabs%2Faqualink-automate%2Fmain%2Fhomeassistant%2Fcompanion%2Fblueprints%2Fscript%2Faqualink-automate%2Factivity-scene.yaml){ .md-button }
 
 If you do not use My Home Assistant, copy the file from
 `homeassistant/companion/blueprints/script/aqualink-automate/` to
@@ -132,13 +137,18 @@ and history graphs. On dual-body systems, it also changes between the pool and t
 your system does not publish an entity (for example, spa entities on a pool-only panel),
 the dashboard hides its card.
 
+If the dashboard cannot get its data, a message at the top tells you the reason: the app is
+offline, the controller sends no data, or the entity ids have a
+[suffix](#entities-with-a-suffix).
+
 To install the dashboard:
 
 1. Go to **Settings → Dashboards → Add dashboard → Start from scratch**.
 2. Open the new dashboard and start the edit mode.
 3. In the three-dot menu, open the **Raw configuration editor**.
 4. Replace the content with the content of the file.
-5. Add the switches of your panel to the *Equipment* section. The file has examples.
+5. Add the switches of your panel to the *Equipment* section. The section shows their ids,
+   and the file has examples.
 
 As an alternative, use the file as a [YAML-mode dashboard](https://www.home-assistant.io/dashboards/dashboards-and-views/).
 
@@ -156,10 +166,39 @@ examples for your own equipment and your *Activity scene* scripts.
 
 ## Add-on auto-install (optional)
 
-The [Home Assistant add-on](homeassistant-addon.md) can install the blueprints for you.
+The [Home Assistant add-on](homeassistant-addon.md) can install the files for you.
 Enable its **`install_companion_package`** option, which is off by default. This option
-uses read and write access to the configuration directory of Home Assistant. For the
-details, see [Configuration](homeassistant-addon.md#configuration) on the add-on page.
+uses read and write access to the configuration directory of Home Assistant. At each start,
+the add-on copies:
+
+- the blueprints to `<config>/blueprints/`. You can use them immediately.
+- the helpers package and the dashboards to `<config>/aqualink-automate/`. They have no effect
+  until you add them to `configuration.yaml`.
+
+To use the helpers package and the dashboard, add these lines to `configuration.yaml`. Then
+restart Home Assistant. If the file already has a `homeassistant:` or `lovelace:` section, add
+the lines to that section.
+
+```yaml
+homeassistant:
+  packages:
+    aqualink_automate: !include aqualink-automate/packages/aqualink_automate.yaml
+
+lovelace:
+  dashboards:
+    aqualink-pool:
+      mode: yaml
+      title: Pool
+      icon: mdi:pool
+      filename: aqualink-automate/dashboards/aqualink-pool.yaml
+```
+
+If you already use `packages: !include_dir_named packages`, do not change that line. Copy the
+package file to that folder.
+
+The files thus change with each update of the add-on. The add-on replaces them at each start,
+so do not edit them there. To add your equipment to a dashboard, copy its file to a different
+folder, and use that copy.
 
 ## Customisation notes
 
@@ -170,12 +209,33 @@ details, see [Configuration](homeassistant-addon.md#configuration) on the add-on
   blueprints. Also change the names in the dashboard and the package.
 - **Multiple installs**: Home Assistant adds `_2` to the entity ids of a second
   installation. Make a second copy of the content, and use those ids in it.
-  If you see `_2` after you installed the app again, the old device is still in Home
-  Assistant. See
-  [MQTT and Home Assistant integration](mqtt-home-assistant.md#device-id-and-reinstalls).
 - The list of all the fixed entity ids is
   [`entity-manifest.json`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/homeassistant/companion/entity-manifest.json)
   in a format that software can read. Automatic tests keep it correct for each release.
+
+## Entities with a suffix
+
+If you installed the app again, the entity ids can have a suffix, for example
+`sensor.aqualink_automate_pool_temperature_2`. An old device then had the usual ids when Home
+Assistant made the new ones. Home Assistant keeps the suffix, also after you delete the old
+device. The dashboard, the helpers package, and the blueprints do not find these entities, and
+some alerts then send no message.
+
+**Warning:** When you correct the ids, each script, automation, and dashboard that uses the
+usual ids starts to operate again. It can then switch your pump, heaters, and lights. First
+examine what they do.
+
+1. Make a backup of Home Assistant.
+2. Go to **Settings → Devices & Services → MQTT**. If there are two **aqualink-automate**
+   devices, open the one that has no data, and delete it.
+3. Search your scripts, automations, and dashboards for `aqualink_automate`. Make sure that
+   you want each action that they do.
+4. Open the **aqualink-automate** device. In its three-dot menu, select **Recreate entity
+   IDs**, and confirm the list of new ids.
+5. If a script, automation, or dashboard used the ids with the suffix, correct it.
+
+To prevent this at the next installation, keep the device ID. See
+[Device ID and reinstalls](mqtt-home-assistant.md#device-id-and-reinstalls).
 
 ## Getting the files
 

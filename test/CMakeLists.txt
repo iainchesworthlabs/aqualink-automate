@@ -177,6 +177,7 @@ target_sources(
 	unit/mocks/mock_oidc_provider.cpp
 	unit/mocks/mock_testserialportimpl.cpp
 	unit/mqtt/test_mqtt_client.cpp
+	unit/mqtt/test_mqtt_device_identity.cpp
 	unit/mqtt/test_mqtt_ha_discovery.cpp
 	unit/mqtt/test_mqtt_hub.cpp
 	unit/mqtt/test_mqtt_integration.cpp
@@ -297,6 +298,7 @@ target_sources(
 	unit/devices/test_devices_spaside_branches.cpp
 	unit/devices/test_devices_misc_branches.cpp
 	unit/equipment/test_jandy_equipment.cpp
+	unit/equipment/test_late_reply_guard.cpp
 	unit/kernel/test_kernel_command_tracker.cpp
 	unit/kernel/test_kernel_hub_locator.cpp
 	unit/kernel/test_kernel_device_graph.cpp

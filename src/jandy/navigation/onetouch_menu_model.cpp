@@ -335,7 +335,7 @@ namespace AqualinkAutomate::Navigation
 			.edges = {
 				{ EdgeTrigger::Select,   PageId::LabelAux, PageId::GeneralLabels,   5, "General Labels" },
 				{ EdgeTrigger::Select,   PageId::LabelAux, PageId::LightLabels,     6, "Light   Labels" },
-				{ EdgeTrigger::Select,   PageId::LabelAux, PageId::WaterfallLabels, 7, "Waterfall Labels" },
+				{ EdgeTrigger::Select,   PageId::LabelAux, PageId::WaterfallLabels, 7, "Wtrfall Labels" },
 				// Note: CustomLabel (line 8) is an interactive character editor, not a navigation target.
 				// Navigating into it would modify the label. Excluded from crawl.
 				{ EdgeTrigger::Back,     PageId::LabelAux, PageId::LabelAuxList,    0, "" },

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -94,6 +95,12 @@ namespace AqualinkAutomate::Devices
 		CommandResult DispatchToCapable(Kernel::CommandTracker::Request command, Fn&& action, CommandResult when_none) const
 		{
 			const std::string what{ command.description };
+
+			if (const auto reason = ReasonToRefuse(); reason.has_value())
+			{
+				LogWarning(Logging::Channel::Devices, std::format("CommandDispatcher: Refusing to {}: {}", what, reason.value()));
+				return CommandResult::NoSerialAdapter;
+			}
 
 			std::vector<std::pair<Capabilities::ActuationPriority, Cap*>> candidates;
 
@@ -189,6 +196,10 @@ namespace AqualinkAutomate::Devices
 				history->RecordTrackedCommand(what, std::string(magic_enum::enum_name(CommandResult::Success)), m_CommandTracker, command_id);
 			}
 		}
+
+		// Why no controller can take a command now, or no value. In service mode, somebody can be at
+		// work on the equipment, and the controller permits no operations.
+		std::optional<std::string_view> ReasonToRefuse() const;
 
 		CommandResult CommandDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::string& label, DeviceAction action) const;
 

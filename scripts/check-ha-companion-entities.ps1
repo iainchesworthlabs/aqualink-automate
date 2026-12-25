@@ -41,7 +41,7 @@ $validSet = [System.Collections.Generic.HashSet[string]]::new([string[]]$validId
 # Match app-published entity ids only: helper entities created by the companion
 # package deliberately use the `aqualink_` (not `aqualink_automate_`) prefix and
 # are out of scope here.
-$refPattern = '(?:sensor|binary_sensor|switch|number|select)\.aqualink_automate_[a-z0-9_]+'
+$refPattern = '(?:sensor|binary_sensor|switch|number|select|climate|light)\.aqualink_automate_[a-z0-9_]+'
 
 $failures = 0
 $checkedFiles = 0

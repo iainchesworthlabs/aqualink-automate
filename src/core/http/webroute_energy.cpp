@@ -1,5 +1,6 @@
 #include <charconv>
 #include <chrono>
+#include <optional>
 #include <source_location>
 #include <string>
 #include <string_view>
@@ -41,6 +42,12 @@ namespace AqualinkAutomate::HTTP
 			int day = 0;
 			return number(0, 4, year) && number(5, 2, month) && number(8, 2, day)
 				&& std::chrono::year_month_day{ std::chrono::year{ year }, std::chrono::month{ static_cast<unsigned>(month) }, std::chrono::day{ static_cast<unsigned>(day) } }.ok();
+		}
+
+		// No tariff, no cost: null rather than a misleading zero.
+		nlohmann::json CostOrNull(const std::optional<double>& cost)
+		{
+			return cost.has_value() ? nlohmann::json(cost.value()) : nlohmann::json(nullptr);
 		}
 	}
 	// unnamed namespace
@@ -91,14 +98,14 @@ namespace AqualinkAutomate::HTTP
 					{ "key", device.key },
 					{ "label", device.label },
 					{ "kwh", device.kwh },
-					{ "cost", device.cost },
+					{ "cost", CostOrNull(device.cost) },
 					{ "runtime_seconds", device.runtime_seconds },
 				});
 			}
 			days.push_back({
 				{ "date", day.date },
 				{ "kwh", day.kwh },
-				{ "cost", day.cost },
+				{ "cost", CostOrNull(day.cost) },
 				{ "observed_seconds", day.observed_seconds },
 				{ "complete", day.complete },
 				{ "devices", std::move(day_devices) },
@@ -111,7 +118,7 @@ namespace AqualinkAutomate::HTTP
 			{ "currency", live.currency },
 			{ "estimated_watts", live.estimated_watts },
 			{ "total_kwh", live.total_kwh },
-			{ "total_cost", live.total_cost },
+			{ "total_cost", CostOrNull(live.total_cost) },
 			{ "today", m_Service->LocalDate() },
 			{ "from", from },
 			{ "to", to },

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.18.0-beta.2
+
+**Read this if `serial_protocol` is `rfc2217` or `rawtcp`.** On a slow network link, a message from the app can reach the panel too late. The panel can take it as a button on a keypad or a spa remote, and switch equipment that nobody selected. This version makes that less likely, but cannot fully prevent it. A USB adapter is safer. To send nothing to the panel, turn on the new option `listen_only`.
+
+**Changed:**
+
+- **The app stops when its messages reach the panel too late.** It cancels the commands that wait, and sends no commands for at least one minute. The new sensor "Replies Paused" shows this.
+- **The app sends fewer messages on a network link.** It can need approximately 20 seconds to show a change that you make at the panel. To send the messages again, turn on `jandy_allow_network_queries`.
+- **The app sends no commands while the panel is in service mode or timeout mode.**
+- **If there is a real iAqualink on the bus, the app stops the one that it emulates.** The OneTouch and Serial Adapter that it emulates continue.
+- **`install_companion_package` also installs the helpers package and the dashboards.**
+
+**Corrected:**
+
+- **The app selects the correct item in the OneTouch menus.** It examines the screen again immediately before it presses a key. If an item is missing, it presses nothing.
+- **Circuits with the same label have separate switches in Home Assistant.** The circuit with the lowest number keeps its entity. The others get the circuit name, for example **Swim Jet (Aux3)**.
+- **The app shows no energy cost if you did not set a tariff.** Before, the cost was 0.
+- **The app no longer shows the solar heat setting as an "Extra Aux" switch.**
+
+To add your pool equipment to Apple Home or a different Matter app, install the new add-on **Aqualink Matter Bridge (Edge)**.
+
+For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md).
+
 ## 0.18.0-beta.1
 
 **Before you update, examine these items:**

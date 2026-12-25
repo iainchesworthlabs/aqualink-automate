@@ -551,21 +551,7 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::WatchdogTimeoutOccurred", std::source_location::current());
 
-		ReportAllCommandsAbandoned("the panel stopped polling the controller");
-
-		// Drop everything still in flight: the master stopped polling this id, and a command must
-		// not take effect at some arbitrary later time when polling resumes.
-		m_AquaPureWriter.Cancel(*this, DeviceId());
-		m_SpaSwitchWriter.Cancel(*this, DeviceId());
-		m_ScheduleWriter.Cancel(*this, DeviceId());
-		if ((0x00 != m_PendingCommand) || IsBusy())
-		{
-			LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Master stopped polling - discarding undelivered command(s)", DeviceId()); });
-			m_PendingCommand = 0x00;
-			m_CommandQueue.clear();
-			m_AwaitingControlReady = false;
-			m_ControlDataValue.clear();
-		}
+		DropPendingWork("the panel stopped polling the controller");
 
 		if (m_OpState == OperatingStates::NotPresent)
 		{
@@ -597,9 +583,28 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
+	void IAQDevice::DropPendingWork(std::string_view reason)
+	{
+		ReportAllCommandsAbandoned(std::string{ reason });
+
+		// Drop everything still in flight: a command must not take effect at some arbitrary
+		// later time.
+		m_AquaPureWriter.Cancel(*this, DeviceId());
+		m_SpaSwitchWriter.Cancel(*this, DeviceId());
+		m_ScheduleWriter.Cancel(*this, DeviceId());
+		if ((0x00 != m_PendingCommand) || IsBusy())
+		{
+			LogWarning(Channel::Devices, [this, reason]() { return std::format("IAQ ({}): Discarding undelivered command(s): {}", DeviceId(), reason); });
+			m_PendingCommand = 0x00;
+			m_CommandQueue.clear();
+			m_AwaitingControlReady = false;
+			m_ControlDataValue.clear();
+		}
+	}
+
 	void IAQDevice::Signal_ControlDataResponse(const std::string& ascii_data) const
 	{
-		if (!IsEmulated())
+		if (!IsEmulationActive())
 		{
 			return;
 		}
