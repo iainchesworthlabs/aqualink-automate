@@ -973,7 +973,7 @@
     </div>
 
     <!-- ====== NAV ====== -->
-    <nav class="app-nav" x-data :aria-label="$t('nav.main_aria')">
+    <nav class="app-nav" x-data x-show="route !== 'simple'" :aria-label="$t('nav.main_aria')">
         <div class="nav-inner">
             <!-- Tablet hamburger (640–1023px): toggles the nav drawer of routes -->
             <button class="nav-hamburger" type="button"
@@ -1094,7 +1094,7 @@
 
     <!-- ====== MOBILE NAV SHELL (Phase 1) ====== -->
     <!-- Phone bottom tab bar (<640px, CSS-shown): primary routes + a More sheet -->
-    <nav class="mobile-tab-bar" :aria-label="$t('nav.main_aria')">
+    <nav class="mobile-tab-bar" x-show="route !== 'simple'" :aria-label="$t('nav.main_aria')">
         <button class="tab-item" type="button" :class="{ active: isRoute('dashboard') }" @click="navigate('dashboard')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
             <span x-text="$t('nav.dashboard')"></span>
@@ -1403,6 +1403,103 @@
     <!-- ====== MAIN ====== -->
     <main class="app-container" :class="{ 'commands-disabled': !$store.system.commandsEnabled }"
           :data-disable-reason="$store.system.disableReason">
+
+        <!-- ====== SIMPLE VIEW ====== -->
+        <template x-if="opened.simple">
+        <div class="simple-view" x-show="route === 'simple'" x-cloak x-data="simpleView()">
+            <div class="simple-top">
+                <span class="simple-lock" x-show="!$store.system.commandsEnabled" x-cloak role="status" x-text="$store.system.disableReason"></span>
+                <a class="simple-link" href="#dashboard" x-text="$t('simple.all_controls')"></a>
+            </div>
+
+            <div class="simple-cards" :class="{ 'is-single': !hasSpa }">
+                <!-- Is the pool good for a swim: the temperature and the water quality -->
+                <section class="simple-card" :aria-label="$t(hasPool ? 'common.pool' : 'simple.water')">
+                    <h2 class="simple-name" x-text="$t(hasPool ? 'common.pool' : 'simple.water')"></h2>
+                    <template x-if="hasPool">
+                        <div>
+                            <div class="simple-temp simple-temp--pool" :class="{ 'is-old': note('poolTemp') }" x-text="$store.pool.poolTemp"></div>
+                            <div class="simple-note" x-show="note('poolTemp')" x-text="note('poolTemp')"></div>
+                        </div>
+                    </template>
+                    <div class="simple-water" :class="'is-' + water.state" role="status">
+                        <span class="simple-water-mark" aria-hidden="true"></span>
+                        <div>
+                            <div class="simple-water-title" x-text="$t('simple.water_' + water.state)"></div>
+                            <template x-for="problem in water.problems" :key="problem">
+                                <div class="simple-water-problem" x-text="problem"></div>
+                            </template>
+                            <div class="simple-note" x-show="water.missing.length && water.state !== 'unknown'"
+                                 x-text="$t('simple.water_missing', { list: water.missing.join(', ') })"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <template x-if="hasSpa">
+                    <section class="simple-card simple-card--spa" :class="'is-' + spaState" :aria-label="$t('common.spa')">
+                        <h2 class="simple-name" x-text="$t('common.spa')"></h2>
+                        <div class="simple-spa-row">
+                            <div class="simple-temp" :class="{ 'is-old': note('spaTemp') }" x-text="$store.pool.spaTemp"></div>
+                            <div class="simple-target" x-show="spaHeater" role="group" :aria-label="$t('simple.target')">
+                                <span class="simple-target-label" x-text="$t('simple.target')"></span>
+                                <button class="simple-step-btn" :disabled="!canUseSpa" @click="$store.pool.adjustSetpoint('spa', -1)"
+                                        :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })">&minus;</button>
+                                <span class="simple-target-value" x-text="$store.pool._displayTemp($store.pool.spaSetpoint)"></span>
+                                <button class="simple-step-btn" :disabled="!canUseSpa" @click="$store.pool.adjustSetpoint('spa', 1)"
+                                        :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })">+</button>
+                            </div>
+                        </div>
+                        <div class="simple-note" x-show="note('spaTemp')" x-text="note('spaTemp')"></div>
+
+                        <div class="simple-status" role="status" x-show="!job">
+                            <span class="simple-dot" aria-hidden="true"></span>
+                            <span x-text="spaText"></span>
+                        </div>
+                        <template x-if="job">
+                            <div class="simple-job" role="status">
+                                <div class="simple-status" x-text="$t(job.failed && job.finished ? 'simple.not_finished' : (job.kind === 'start' ? 'simple.starting' : 'simple.stopping'))"></div>
+                                <ul class="simple-steps">
+                                    <template x-for="(step, index) in job.steps" :key="index">
+                                        <li :class="'is-' + step.state">
+                                            <span class="simple-step-mark" aria-hidden="true"></span>
+                                            <span x-text="step.label"></span>
+                                            <span class="simple-step-failed" x-show="step.state === 'failed'" x-text="$t('simple.step_failed')"></span>
+                                        </li>
+                                    </template>
+                                </ul>
+                            </div>
+                        </template>
+
+                        <div class="simple-actions">
+                            <button class="simple-main-btn" x-show="!job && (spaState === 'off' || (spaState === 'unheated' && spaHeater))"
+                                    :disabled="!canUseSpa" @click="startSpa()"
+                                    x-text="$t(spaState === 'off' ? 'simple.start_spa' : 'simple.heat_spa')"></button>
+                            <button class="simple-main-btn is-stop" x-show="!job && spaState !== 'off'"
+                                    :disabled="!canUseSpa" @click="stopSpa()" x-text="$t('simple.stop_spa')"></button>
+                            <button class="simple-main-btn" x-show="job && job.finished && job.failed"
+                                    :disabled="!canUseSpa" @click="retry()" x-text="$t('simple.try_again')"></button>
+                            <button class="simple-main-btn is-stop" x-show="job && job.finished && job.failed"
+                                    @click="job = null" x-text="$t('common.close')"></button>
+                        </div>
+                    </section>
+                </template>
+            </div>
+
+            <div class="simple-tiles" x-show="tiles.length > 0">
+                <template x-for="button in tiles" :key="button.id">
+                    <button class="simple-tile" x-data="equipmentButton()"
+                            :class="{ active: isActive(button), 'is-busy': cmdState(button) === 'sending' }"
+                            :aria-pressed="isActive(button)"
+                            :disabled="!$store.system.commandsEnabled || !$store.auth.can('equipment.control.aux', button.id)"
+                            @click="toggle(button)">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><use :href="'#icon-' + iconKey(asTile(button))"></use></svg>
+                        <span class="simple-tile-name" x-text="button.display_label || button.label"></span>
+                        <span class="simple-tile-state" x-text="statusLabel(button)"></span>
+                    </button>
+                </template>
+            </div>
+        </div>
+        </template>
 
         <!-- ====== DASHBOARD VIEW ====== -->
         <div class="dash-view" x-show="route === 'dashboard'" x-cloak x-data="dashboardView()">
@@ -3445,6 +3542,41 @@
                 </div>
             </div>
 
+            <!-- Simple screen -->
+            <div class="card mb-2 settings-card" id="settings-simple">
+                <div class="card-header card-header-split">
+                    <span x-text="$t('simple.title')"></span>
+                    <a class="btn" href="#simple" x-text="$t('simple.open')"></a>
+                </div>
+                <div class="card-body">
+                    <p class="settings-card-desc" x-text="$t('simple.settings_desc')"></p>
+                    <label class="settings-toggle-row">
+                        <div class="settings-toggle-text">
+                            <div class="settings-toggle-title" x-text="$t('simple.start_here')"></div>
+                            <div class="settings-toggle-sub" x-text="$t('simple.start_here_sub')"></div>
+                        </div>
+                        <input type="checkbox" class="settings-switch" :checked="$store.simple.startHere"
+                               @change="$store.simple.setStartHere($event.target.checked)" :aria-label="$t('simple.start_here')">
+                    </label>
+                    <template x-if="$store.simple.candidates().length > 0">
+                        <div class="simple-choices">
+                            <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
+                            <template x-for="button in $store.simple.candidates()" :key="button.id">
+                                <div class="simple-choice">
+                                    <span x-text="button.display_label || button.label"></span>
+                                    <input type="checkbox" class="settings-switch" :checked="$store.simple.isShown(button)"
+                                           @change="$store.simple.choose('show', button, $event.target.checked)"
+                                           :aria-label="(button.display_label || button.label) + ': ' + $t('simple.show')">
+                                    <input type="checkbox" class="settings-switch" :checked="$store.simple.stopsWithSpa(button)"
+                                           @change="$store.simple.choose('spaOff', button, $event.target.checked)"
+                                           :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_off_too')">
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
             <!-- Device Names -->
             <div class="card mb-2 settings-card">
                 <div class="card-header card-header-split">
@@ -3899,6 +4031,7 @@
     <script src="scripts/components/entitlement-editor.js"></script>
     <script src="scripts/components/energy-card.js"></script>
     <!-- View scripts -->
+    <script src="scripts/views/simple-view.js"></script>
     <script src="scripts/views/dashboard-view.js"></script>
     <script src="scripts/views/diagnostics-view.js"></script>
     <script src="scripts/views/trends-view.js"></script>

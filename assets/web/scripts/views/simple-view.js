@@ -1,0 +1,285 @@
+/**
+ * Simple View — a screen for a person who only wants to use the pool or the spa.
+ *
+ * It shows what the server reports and has no state of its own, so it stays correct when a
+ * person uses the panel at the same time. It adapts to the installation: a pool, a spa, or
+ * both, and only the equipment that is there. All commands go through the pool store.
+ */
+
+// The time for the equipment to report its new state after the command is done.
+const SIMPLE_STEP_TIMEOUT_MS = 20000;
+const SIMPLE_STEP_POLL_MS = 250;
+const SIMPLE_DONE_SHOWN_MS = 2500;
+// A spa heater switches off slightly below its target.
+const SPA_READY_MARGIN_C = 0.6;
+// Return to this screen when nobody uses the full interface.
+const SIMPLE_RETURN_MS = 5 * 60 * 1000;
+const SIMPLE_START_KEY = 'startWithSimpleScreen';
+
+// Equipment that people switch for a swim, by device type or by words in its name.
+const SIMPLE_SHOWN_TYPES = ['light', 'spillover'];
+const SIMPLE_SHOWN_WORDS = ['light', 'jet', 'blow', 'fall', 'fountain', 'spill', 'bubbl', 'feature', 'deck', 'slide'];
+const SIMPLE_HIDDEN_TYPES = ['pump', 'heater', 'chlorinator', 'cleaner', 'sprinkler'];
+
+document.addEventListener('alpine:init', () => {
+    Alpine.store('simple', {
+        // The choices of the user, by device label: { show: { label: bool }, spaOff: { label: bool } }.
+        // The names are stable, but the device ids are not.
+        choices: { show: {}, spaOff: {} },
+        startHere: localStorage.getItem(SIMPLE_START_KEY) === 'true',
+
+        apply(saved) {
+            this.choices = { show: { ...saved?.show }, spaOff: { ...saved?.spaOff } };
+        },
+
+        setStartHere(start) {
+            this.startHere = start;
+            localStorage.setItem(SIMPLE_START_KEY, String(start));
+        },
+
+        async choose(kind, button, value) {
+            const previous = this.choices;
+            this.choices = { ...previous, [kind]: { ...previous[kind], [button.label]: value } };
+            let saved = false;
+            try {
+                const resp = await fetch('/api/preferences', {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ui: { simple: this.choices } })
+                });
+                saved = resp.ok;
+            } catch (_) { /* reported below */ }
+            if (!saved) {
+                this.choices = previous;
+                Alpine.store('toast').show(window.AquaI18n.t('simple.save_failed'), 'error');
+            }
+        },
+
+        // The equipment that a person can put on the screen.
+        candidates() {
+            return Alpine.store('pool').buttons.filter((b) => b.controllable
+                && !SIMPLE_HIDDEN_TYPES.includes(String(b.device_type || '').toLowerCase())
+                && !this._isSpaSwitch(b) && !/pump|filter|heat/i.test(b.label || ''));
+        },
+
+        isShown(button) {
+            const chosen = this.choices.show[button.label];
+            if (chosen !== undefined) return chosen;
+            const label = this._names(button);
+            return SIMPLE_SHOWN_TYPES.includes(String(button.device_type || '').toLowerCase())
+                || SIMPLE_SHOWN_WORDS.some((word) => label.includes(word));
+        },
+
+        stopsWithSpa(button) {
+            const chosen = this.choices.spaOff[button.label];
+            if (chosen !== undefined) return chosen;
+            const label = this._names(button);
+            if (/swim|pool/.test(label)) return false;
+            return /spa|jet|blow|bubbl/.test(label);
+        },
+
+        _names(button) {
+            return `${button.label || ''} ${button.display_label || ''}`.toLowerCase();
+        },
+
+        // "Spa" and "Spa Mode" switch the water, which the spa card does.
+        _isSpaSwitch(button) {
+            return /^spa( mode)?$/i.test(String(button.label || '').trim());
+        }
+    });
+});
+
+function simpleView() {
+    const pool = () => Alpine.store('pool');
+    const t = (key, params) => window.AquaI18n.t(key, params);
+    const active = (button) => !!button && window.AquaUI.isActiveStatus(button.status);
+    const celsius = (value) => {
+        const number = parseFloat(value && typeof value === 'object' ? value.celsius : value);
+        return isNaN(number) ? null : number;
+    };
+    const reading = (value) => {
+        const number = parseFloat(value);
+        return isNaN(number) || number === 0 ? null : number;
+    };
+
+    return {
+        // The steps of the last start or stop: { kind, steps: [{ label, state }], failed }.
+        job: null,
+
+        // ---- Installation ------------------------------------------------
+        get hasSpa() { return pool()._bodyIds().includes('spa'); },
+        get hasPool() { return !this.hasSpa || pool()._bodyIds().includes('pool'); },
+
+        get spaHeater() {
+            const heaters = pool().buttons.filter((b) => String(b.device_type).toLowerCase() === 'heater');
+            return heaters.find((b) => pool()._heaterBodyFor(b) === 'spa') || null;
+        },
+
+        get pump() {
+            return pool().buttons.find((b) => String(b.device_type).toLowerCase() === 'pump' && b.controllable) || null;
+        },
+
+        // ---- Water quality -----------------------------------------------
+        /**
+         * Returns { state, problems: [text], missing: [name] }. The state is 'attention', 'unknown'
+         * (no measurements), 'partial' (no problem in the values that are measured), or 'ok'. Salt
+         * alone does not show that the water is okay, and many pools measure only that.
+         */
+        get water() {
+            const values = { salt: reading(pool().saltPpm), ph: reading(pool().ph), orp: reading(pool().orp) };
+            const problems = [];
+            for (const [name, value] of Object.entries(values)) {
+                const { badMin, badMax } = this._limits(name);
+                if (value === null || (value >= badMin && value <= badMax)) continue;
+                const shown = window.AquaI18n.formatNumber(value, name === 'ph' ? 1 : 0);
+                problems.push(t(`simple.${name}_${value < badMin ? 'low' : 'high'}`, { value: shown }));
+            }
+            problems.push(...this._chlorinatorProblems(problems.length > 0));
+
+            const missing = [];
+            if (values.ph === null) missing.push(t('chem.ph'));
+            if (values.orp === null) missing.push(t('simple.sanitizer'));
+            let state = missing.length ? 'partial' : 'ok';
+            if (Object.values(values).every((value) => value === null)) state = 'unknown';
+            if (problems.length) state = 'attention';
+            return { state, problems, missing };
+        },
+
+        _limits(name) {
+            let saved = {};
+            try {
+                saved = JSON.parse(localStorage.getItem(window.AquaUI.CHEMISTRY_BANDS_KEY) || '{}');
+            } catch (_) { /* use the defaults */ }
+            return { ...window.AquaUI.CHEMISTRY_BAND_DEFAULTS[name], ...saved[name] };
+        },
+
+        _chlorinatorProblems(saltReported) {
+            if (!pool().chlorinatorPresent) return [];
+            const normal = ['Ok', 'TurningOff', 'Unknown', '--'];
+            // The chlorinator also reports no flow when the pump is off, which is not a problem.
+            if (pool().pumpState !== 'running') normal.push('Warning_NoFlow');
+            if (saltReported) normal.push('Warning_LowSalt', 'Warning_HighSalt');
+            const flags = pool().chlorinatorHealthFlags.length ? pool().chlorinatorHealthFlags : [pool().chlorinatorHealth];
+            const problems = flags.filter((flag) => !normal.includes(flag)).map((flag) => {
+                const key = window.AquaUI.swgHealthKey(flag);
+                return t('simple.chlorinator_problem', { problem: key ? t(key) : String(flag).replace(/_/g, ' ') });
+            });
+            if (!problems.length && pool().swgGeneratingReason === 'Off' && pool().pumpState === 'running') {
+                problems.push(t('simple.chlorinator_off'));
+            }
+            return problems;
+        },
+
+        // ---- Temperatures ------------------------------------------------
+        note(field) {
+            if (!pool().tempHas(field)) return pool().tempReason(field);
+            return pool().tempFreshness(field) === 'stale' ? pool().tempCaption(field) : '';
+        },
+
+        // ---- Spa ---------------------------------------------------------
+        get spaOn() {
+            return this.hasPool ? pool().spaModeActive : active(this.spaHeater);
+        },
+
+        /** 'off' | 'ready' | 'heating' | 'unheated' */
+        get spaState() {
+            if (!this.spaOn) return 'off';
+            const now = celsius(pool()._spaTempRaw), target = celsius(pool().spaSetpoint);
+            if (now !== null && target !== null && now >= target - SPA_READY_MARGIN_C
+                && pool().tempFreshness('spaTemp') === 'live') return 'ready';
+            return active(this.spaHeater) ? 'heating' : 'unheated';
+        },
+
+        get spaText() {
+            const target = pool()._displayTemp(pool().spaSetpoint);
+            if (this.spaState === 'heating') return t('simple.spa_heating', { target });
+            if (this.spaState === 'unheated') return t(this.spaHeater ? 'simple.spa_unheated' : 'simple.spa_on');
+            return t(`simple.spa_${this.spaState}`);
+        },
+
+        get canUseSpa() {
+            return Alpine.store('system').commandsEnabled && Alpine.store('auth').can('equipment.control.heater')
+                && !(this.job && !this.job.finished);
+        },
+
+        startSpa() {
+            const steps = [];
+            if (this.hasPool) {
+                steps.push(this._step('simple.step_spa_on', () => pool().spaModeActive, () => pool().toggleSpaMode(true)));
+            } else if (this.pump) {
+                steps.push(this._step('simple.step_pump_on', () => active(this.pump), () => pool().toggleButton(this.pump.id)));
+            }
+            if (this.spaHeater) {
+                steps.push(this._step('simple.step_heater_on', () => active(this.spaHeater),
+                    () => pool().setHeaterMode(this.spaHeater, true)));
+            }
+            // Do not start the heater if the water does not flow through the spa.
+            return this._run('start', steps, true);
+        },
+
+        stopSpa() {
+            const steps = [];
+            if (this.spaHeater) {
+                steps.push(this._step('simple.step_heater_off', () => !active(this.spaHeater),
+                    () => pool().setHeaterMode(this.spaHeater, false)));
+            }
+            const store = Alpine.store('simple');
+            for (const { id, label, display_label } of store.candidates().filter((b) => store.stopsWithSpa(b) && active(b))) {
+                steps.push(this._step('simple.step_device_off',
+                    () => !active(pool().buttons.find((b) => b.id === id)),
+                    () => pool().toggleButton(id), { device: display_label || label }));
+            }
+            if (this.hasPool) {
+                steps.push(this._step('simple.step_spa_off', () => !pool().spaModeActive, () => pool().toggleSpaMode(false)));
+            }
+            return this._run('stop', steps, false);
+        },
+
+        retry() {
+            return this.job.kind === 'start' ? this.startSpa() : this.stopSpa();
+        },
+
+        _step(key, isDone, run, params) {
+            return { label: t(key, params), state: 'waiting', isDone, run };
+        },
+
+        // One step at a time, because the controller does one command at a time.
+        async _run(kind, steps, stopAtFailure) {
+            if (!this.canUseSpa) return;
+            this.job = { kind, steps, finished: false, failed: false };
+            const job = this.job;
+            for (const step of job.steps) {
+                if (job.failed && stopAtFailure) break;
+                step.state = 'running';
+                if (!step.isDone()) {
+                    await step.run();
+                    await this._waitUntil(step.isDone);
+                }
+                step.state = step.isDone() ? 'done' : 'failed';
+                job.failed = job.failed || step.state === 'failed';
+            }
+            job.finished = true;
+            if (!job.failed) {
+                setTimeout(() => { if (this.job === job) this.job = null; }, SIMPLE_DONE_SHOWN_MS);
+            }
+        },
+
+        async _waitUntil(isDone) {
+            const end = Date.now() + SIMPLE_STEP_TIMEOUT_MS;
+            while (!isDone() && Date.now() < end && Alpine.store('system').commandsEnabled) {
+                await new Promise((resolve) => setTimeout(resolve, SIMPLE_STEP_POLL_MS));
+            }
+        },
+
+        // ---- Equipment ---------------------------------------------------
+        // The controller calls most equipment only "auxiliary", so the name gives a better icon.
+        asTile(button) {
+            return String(button.device_type).toLowerCase() === 'auxillary' ? { ...button, device_type: '' } : button;
+        },
+
+        get tiles() {
+            const store = Alpine.store('simple');
+            return store.candidates().filter((b) => store.isShown(b));
+        }
+    };
+}

@@ -5,6 +5,9 @@ import { test, expect, type Page, type WebSocketRoute } from '@playwright/test';
  * old when the server is gone, and must recover without a person.
  */
 
+// A service worker would send the requests past the mocks.
+test.use({ serviceWorkers: 'block' });
+
 const commandsEnabled = (page: Page) =>
   page.evaluate(() => (window as any).Alpine?.store('system')?.commandsEnabled);
 

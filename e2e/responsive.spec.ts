@@ -34,7 +34,7 @@ const VIEWPORTS: { name: string; width: number; height: number; nav: NavPattern 
   { name: 'tablet-landscape', width: 1180, height: 820, nav: 'inline' },
   { name: 'desktop', width: 1280, height: 900, nav: 'inline' },
 ];
-const VIEWS = ['dashboard', 'detailed', 'trends', 'schedules', 'settings', 'diagnostics', 'about'];
+const VIEWS = ['dashboard', 'detailed', 'trends', 'schedules', 'settings', 'diagnostics', 'about', 'simple'];
 
 async function horizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => {
