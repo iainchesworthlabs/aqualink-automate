@@ -12,6 +12,7 @@
 #include "kernel/energy_hub.h"
 #include "kernel/preferences_hub.h"
 #include "mqtt/mqtt_client.h"
+#include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_topic_scheme.h"
 #include "options/options_mqtt_options.h"
 #include "utility/transparent_string_hash.h"
@@ -168,9 +169,9 @@ namespace AqualinkAutomate::Mqtt
 		SetpointUnits ResolveSetpointUnits() const;
 
 		/// Add one writable `switch` entity for a labelled device (pump/chlorinator/auxiliary),
-		/// mapping its live state string to state_on/state_off. No-op for null/unlabelled devices.
+		/// mapping its live state string to state_on/state_off.
 		void AddDeviceSwitch(nlohmann::json& cmps, TopicScheme::DeviceCategory category,
-			const std::shared_ptr<Kernel::AuxillaryDevice>& dev,
+			const DeviceIdentity& identity,
 			const std::string& state_on, const std::string& state_off) const;
 
 		/// Add a variable-speed pump's speed, power and flow sensors, which read the device's

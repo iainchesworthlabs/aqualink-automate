@@ -1,0 +1,1 @@
+**The add-on option `install_companion_package` also installs the helpers package and the dashboards.** The add-on copies them to `aqualink-automate/` in the configuration directory of Home Assistant. They have no effect until you add them to `configuration.yaml`.

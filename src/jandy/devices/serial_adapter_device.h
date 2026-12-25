@@ -149,7 +149,11 @@ namespace AqualinkAutomate::Devices
 		void Command_SerialAdapter_PoolTemperature(const Kernel::Temperature& temperature) const;
 		void Command_SerialAdapter_SpaTemperature(const Kernel::Temperature& temperature) const;
 		void Command_SerialAdapter_SolarTemperature(const Kernel::Temperature& temperature) const;
-		void Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status) const;
+		void Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status);
+
+		// Does the panel use the Extra Aux device id for its solar heat setting? Stays true once
+		// solar heat has been seen enabled.
+		bool IsSolarHeatReportedAsExtraAux();
 
 		// Presence gating: called when a real Serial Adapter is observed answering
 		// the master at this device's address. Latches emulation off permanently so
@@ -159,6 +163,7 @@ namespace AqualinkAutomate::Devices
 		std::vector<Messages::SerialAdapter_StatusTypes> m_StatusTypesCollection;
 		std::vector<Messages::SerialAdapter_StatusTypes>::const_iterator m_StatusTypesCollectionIter;
 
+		bool m_SolarHeatConfirmed{ false };
 		bool m_StatusMessageReceived{ false };
 
 		// True once the emulated adapter has actively transmitted (answered a master

@@ -62,6 +62,7 @@ nul
 repository.yaml
 aqualink-automate
 aqualink-automate-edge
+aqualink-matter-edge
 # Home Assistant dev harness + source art (not part of the app image).
 homeassistant/dev
 homeassistant/art

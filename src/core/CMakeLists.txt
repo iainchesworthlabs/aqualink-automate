@@ -260,6 +260,7 @@ target_sources(
 	logging/sinks/sink_registry.cpp
 	mqtt/ha_discovery.cpp
 	mqtt/mqtt_client.cpp
+	mqtt/mqtt_device_identity.cpp
 	mqtt/mqtt_hub.cpp
 	mqtt/mqtt_integration.cpp
 	options/options.cpp

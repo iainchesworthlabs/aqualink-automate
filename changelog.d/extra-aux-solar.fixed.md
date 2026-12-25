@@ -1,0 +1,1 @@
+**The app no longer shows the solar heat setting as an "Extra Aux" switch.** The controller reports the two in the same way, and has only one of them. When the app sees that solar heat is enabled, it removes the Extra Aux entry. The Solar Heat entry still shows the setting. If you gave Extra Aux a name, or set it to always show, it stays.
