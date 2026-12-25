@@ -1,3 +1,4 @@
+#include <chrono>
 #include <algorithm>
 #include <utility>
 #include <vector>
@@ -408,6 +409,32 @@ BOOST_AUTO_TEST_CASE(SystemPage_DualEquipmentLayout_AirTempOnLine7)
 	auto air = DataHub().AirTemp();
 	BOOST_REQUIRE(air.has_value());
 	BOOST_CHECK_CLOSE(air.value().InFahrenheit().value(), 72.0, 1.0);
+}
+
+BOOST_AUTO_TEST_CASE(SystemPage_GivesTheClockOfThePanel)
+{
+	using namespace std::chrono;
+
+	const TestPage home =
+	{
+		{ 0x0, " Paddock Pools  " },
+		{ 0x1, "                " },
+		{ 0x2, "  01/18/11 Tue  " },
+		{ 0x3, "    7:13 PM     " },
+		{ 0x4, "                " },
+		{ 0x5, "Filter Pump  OFF" },
+		{ 0x6, "    Air 22`C    " },
+		{ 0x7, "                " },
+		{ 0x8, "                " },
+		{ 0x9, "Equipment ON/OFF" },
+		{ 0xA, "OneTouch  ON/OFF" },
+		{ 0xB, "   Menu / Help  " }
+	};
+
+	LoadAndSignalTestPage(home);
+
+	BOOST_REQUIRE(DataHub().PanelClock.has_value());
+	BOOST_CHECK(DataHub().PanelClock->PanelTime == local_days{ year{ 2011 } / January / 18 } + hours{ 19 } + minutes{ 13 });
 }
 
 BOOST_AUTO_TEST_CASE(SystemPage_SharedEquipmentLayout_AirTempOnLine6)

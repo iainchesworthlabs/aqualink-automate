@@ -45,6 +45,7 @@ namespace
 	constexpr uint8_t IAQ_DEVICE_ID{ 0x33 };
 
 	constexpr uint8_t IAQ_PAGE_HOME{ 0x01 };
+	constexpr uint8_t IAQ_PAGE_HELP{ 0x0c };
 	constexpr uint8_t IAQ_PAGE_SCHEDULE_LIST{ 0x28 };
 
 	// The fixed status page is 18 lines: line ids 18 and above are out of range.
@@ -77,9 +78,9 @@ namespace
 		return Build(MessageIds::IAQ_PageMessage, payload);
 	}
 
-	Frame TableMessage(uint8_t line_id, uint8_t attribute, const std::string& text)
+	Frame TableMessage(uint8_t group, uint8_t row, const std::string& text)
 	{
-		std::vector<uint8_t> payload{ line_id, attribute };
+		std::vector<uint8_t> payload{ group, row };
 		for (const auto byte : AsBytes(text)) { payload.push_back(byte); }
 		payload.push_back(0x00);
 		return Build(MessageIds::IAQ_TableMessage, payload);
@@ -246,8 +247,8 @@ BOOST_AUTO_TEST_CASE(PageAndTableMessages_ForOutOfRangeLines_AreDroppedNotIndexe
 		PageMessage(0, "In Range Line"),
 		PageMessage(IAQ_STATUS_PAGE_LINES, "Out Of Range Line"),
 		PageMessage(static_cast<uint8_t>(IAQ_STATUS_PAGE_LINES + 40), "Way Out Of Range"),
-		TableMessage(IAQ_MESSAGE_TABLE_LINES, 1, "Out Of Range Table Row"),
-		TableMessage(200, 2, "Also Out Of Range"),
+		TableMessage(0, IAQ_MESSAGE_TABLE_LINES, "Out Of Range Table Row"),
+		TableMessage(0, 200, "Also Out Of Range"),
 		PageEnd()
 	}));
 
@@ -265,6 +266,46 @@ BOOST_AUTO_TEST_CASE(PageAndTableMessages_ForOutOfRangeLines_AreDroppedNotIndexe
 
 	BOOST_REQUIRE_EQUAL(store->List().size(), 1u);
 	BOOST_CHECK_EQUAL(store->List()[0].target, "Filter Pump");
+}
+
+BOOST_AUTO_TEST_CASE(HelpPage_GivesTypeRevisionAndModelOfThePanel)
+{
+	Test::MockReplayHarness harness;
+	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/false);
+
+	// The rows have the group 0 and differ only in the row number.
+	harness.Replay({
+		PageStart(IAQ_PAGE_HELP),
+		TableMessage(0, 2, "Model:\tRS-8 Combo"),
+		TableMessage(0, 3, "AquaLink:\tREV T"),
+		TableMessage(0, 4, "CPU p/n:\tB0029221"),
+		PageEnd()
+	});
+
+	const auto& versions = harness.DataHub()->EquipmentVersions;
+	BOOST_CHECK_EQUAL(versions.Get("Type"), "RS-8 Combo");
+	BOOST_CHECK_EQUAL(versions.Get("Revision"), "REV T");
+	BOOST_CHECK_EQUAL(versions.Get("Model"), "B0029221");
+}
+
+BOOST_AUTO_TEST_CASE(PageEnd_GivesTheClockOfThePanel)
+{
+	using namespace std::chrono;
+
+	Test::MockReplayHarness harness;
+	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/false);
+
+	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageEnd() });
+	BOOST_CHECK(!harness.DataHub()->PanelClock.has_value());
+
+	harness.Replay({ PageStart(IAQ_PAGE_HOME), Build(MessageIds::IAQ_PageEnd, { 10, 4, 26, 3, 15 }) });
+	BOOST_REQUIRE(harness.DataHub()->PanelClock.has_value());
+	BOOST_CHECK(harness.DataHub()->PanelClock->PanelTime == local_days{ year{ 2026 } / October / 4 } + hours{ 3 } + minutes{ 15 });
+	BOOST_CHECK(harness.DataHub()->PanelClockDifference().has_value());
+
+	// The clock of a recording tells nothing about now.
+	harness.DataHub()->IsReplay = true;
+	BOOST_CHECK(!harness.DataHub()->PanelClockDifference().has_value());
 }
 
 BOOST_AUTO_TEST_CASE(PageButton_WithABlankName_ClearsThatSlot)

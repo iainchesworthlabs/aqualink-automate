@@ -93,6 +93,7 @@ target_sources(
 	messages/chemlink/chemlink_message_response.cpp
 	messages/epump/epump_message.cpp
 	messages/epump/epump_message_status.cpp
+	messages/epump/epump_message_stop.cpp
 	messages/epump/epump_message_rpm.cpp
 	messages/epump/epump_message_watts.cpp
 	messages/heater/heater_message.cpp
@@ -152,6 +153,8 @@ target_sources(
 	utility/jandy_null_handler.cpp
 	utility/jandy_pool_configuration_decoder.cpp
 	utility/screen_data_page.cpp
+	utility/panel_date_time.cpp
+	utility/panel_model.cpp
 	utility/spa_switch_assignment.cpp
 	utility/screen_data_page_graph/screen_data_page_graph_traverse.cpp
 	utility/screen_data_page_processor.cpp 

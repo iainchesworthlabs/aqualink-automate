@@ -501,6 +501,16 @@ A Jandy colour light has two parts on the bus. A controller (ids `0xF0`–`0xF4`
 
 There are **no Pentair options**. The app detects the Pentair protocol from the bus automatically. The support is partial. See the [supported equipment list](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md#supported-equipment-and-protocols).
 
+## Time zone
+
+The app uses the local time of its host for its schedules, and compares the clock of the panel with it. There is no option for the time zone:
+
+- On a computer, the app uses the time zone of the operating system.
+- In a container, set the environment variable `TZ`, for example `TZ=Australia/Melbourne`. Without it, the local time of the container is UTC.
+- In the Home Assistant add-on, the Supervisor gives the time zone of Home Assistant to the app.
+
+If the two clocks differ by five minutes or more, the app shows the `panel_clock_wrong` alert (see [Alerts](mqtt-home-assistant.md)). The computer must get its time from the network (NTP), or the comparison has no meaning.
+
 ## Developer and replay options
 
 These options are for diagnostics, and to record and replay bus traffic. For the procedures, see [RECORD_REPLAY.md](RECORD_REPLAY.md).

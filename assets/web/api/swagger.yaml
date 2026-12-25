@@ -81,7 +81,8 @@ info:
     sends it again with `"reminder": true`.
 
     - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
-      `serial_comms_loss`, `temperature_stale`, `device_lost_comms`, or `replies_paused`.
+      `serial_comms_loss`, `temperature_stale`, `device_lost_comms`, `replies_paused`, or
+      `panel_clock_wrong`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
       `salt_low`, and `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for
@@ -104,6 +105,11 @@ info:
 
     `replies_paused` is active while the app sends no commands, because its replies possibly
     reach the panel too late. Its `params` are `{"seconds": <int>}`, the length of the pause.
+
+    `panel_clock_wrong` is active when the clock of the panel and the local time of the server
+    differ by five minutes or more for ten minutes. Its `params` are `{"panel_time":
+    "YYYY-MM-DD HH:MM", "local_time": "YYYY-MM-DD HH:MM", "difference_minutes": <int>}`. The
+    difference is negative if the panel is behind.
   version: 1.0.0
   contact:
     name: Aqualink Automate
@@ -4780,6 +4786,19 @@ components:
         fw_revision:
           type: string
           description: Equipment firmware revision
+        panel_time:
+          type: string
+          nullable: true
+          description: |-
+            The last date and time that the panel sent (`YYYY-MM-DDTHH:MM`), without a time zone.
+            It is null if the panel did not send it.
+        clock_difference_minutes:
+          type: integer
+          nullable: true
+          description: |-
+            How far the clock of the panel is ahead of the local time of the server. It is negative
+            if the panel is behind, and null if the difference is not known. One minute has no
+            meaning, because the panel sends only full minutes.
 
     SetpointsGetResponse:
       type: object

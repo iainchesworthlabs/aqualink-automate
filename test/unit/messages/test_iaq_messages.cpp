@@ -1,9 +1,12 @@
+#include <chrono>
+#include <optional>
 #include <cstdint>
 #include <string>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
 
+#include "jandy/messages/iaq/iaq_message_page_end.h"
 #include "jandy/messages/iaq/iaq_message_aux_status.h"
 #include "jandy/messages/iaq/iaq_message_page_button.h"
 #include "jandy/messages/iaq/iaq_message_page_message.h"
@@ -457,25 +460,25 @@ BOOST_AUTO_TEST_SUITE(IAQMessage_TableMessageTestSuite)
 BOOST_AUTO_TEST_CASE(TestConstruction_Defaults)
 {
 	IAQMessage_TableMessage msg;
-	BOOST_CHECK_EQUAL(msg.LineId(), static_cast<uint8_t>(0));
+	BOOST_CHECK_EQUAL(msg.Group(), static_cast<uint8_t>(0));
 	BOOST_CHECK(msg.Line().empty());
 }
 
 BOOST_AUTO_TEST_CASE(TestDeserialize_Valid)
 {
-	// 0x26 carries TWO leading bytes (line + attribute) before the text -- unlike
-	// 0x25 which has one. The attribute byte must NOT bleed into the line text.
+	// 0x26 carries TWO leading bytes (group + row) before the text -- unlike
+	// 0x25 which has one. The row byte must NOT bleed into the line text.
 	std::vector<uint8_t> payload = {
-		0x02, // LineId
-		0x01, // Attribute
+		0x02, // Group
+		0x01, // Row
 		'T','a','b','l','e',' ','R','o','w'
 	};
 	auto pkt = MakePacket(0x33, 0x26, payload);
 	IAQMessage_TableMessage msg;
 	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
 
-	BOOST_CHECK_EQUAL(msg.LineId(), static_cast<uint8_t>(2));
-	BOOST_CHECK_EQUAL(msg.Attribute(), static_cast<uint8_t>(1));
+	BOOST_CHECK_EQUAL(msg.Group(), static_cast<uint8_t>(2));
+	BOOST_CHECK_EQUAL(msg.Row(), static_cast<uint8_t>(1));
 	BOOST_CHECK_EQUAL(msg.Line(), "Table Row");
 }
 
@@ -483,8 +486,8 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_TrailingNulPadStripped)
 {
 	// A table row padded with trailing NUL must decode without "?" junk.
 	std::vector<uint8_t> payload = {
-		0x02, // LineId
-		0x01, // Attribute
+		0x02, // Group
+		0x01, // Row
 		'R','o','w', 0x00, 0x00
 	};
 	auto pkt = MakePacket(0x33, 0x26, payload);
@@ -493,7 +496,7 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_TrailingNulPadStripped)
 	BOOST_CHECK_EQUAL(msg.Line(), "Row");
 }
 
-BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_NoLineId)
+BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_NoGroup)
 {
 	auto pkt = MakePacket(0x33, 0x26, {});
 	IAQMessage_TableMessage msg;
@@ -502,7 +505,7 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_NoLineId)
 
 BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_NoLineText)
 {
-	// Line + attribute present, but no text byte -> rejected.
+	// Group + row present, but no text byte -> rejected.
 	std::vector<uint8_t> payload = { 0x02, 0x01 };
 	auto pkt = MakePacket(0x33, 0x26, payload);
 	IAQMessage_TableMessage msg;
@@ -680,6 +683,45 @@ BOOST_AUTO_TEST_CASE(TestSerialize_ReturnsFalse)
 	IAQMessage_OneTouchStatus msg;
 	std::vector<uint8_t> out;
 	BOOST_CHECK(!msg.SerializeContents(out));
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+// =============================================================================
+// PageEnd (0x28): the date and time of the panel
+// =============================================================================
+
+BOOST_AUTO_TEST_SUITE(IAQMessage_PageEndTestSuite)
+
+namespace
+{
+	std::optional<std::chrono::local_time<std::chrono::minutes>> PanelTimeOf(const std::vector<uint8_t>& payload)
+	{
+		IAQMessage_PageEnd msg;
+		const auto pkt = MakePacket(0x33, 0x28, payload);
+		BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+		return msg.PanelTime();
+	}
+}
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_MonthDayYearHourMinute)
+{
+	using namespace std::chrono;
+
+	const auto panel_time = PanelTimeOf({ 3, 31, 27, 23, 59 });
+	BOOST_REQUIRE(panel_time.has_value());
+	BOOST_CHECK(panel_time.value() == local_days{ year{ 2027 } / March / 31 } + hours{ 23 } + minutes{ 59 });
+}
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_InvalidOrMissingTime_IsEmpty)
+{
+	BOOST_CHECK(!PanelTimeOf({}).has_value());
+	BOOST_CHECK(!PanelTimeOf({ 0x06, 0x0e }).has_value());
+	BOOST_CHECK(!PanelTimeOf({ 3, 31, 27, 23 }).has_value());
+	BOOST_CHECK(!PanelTimeOf({ 13, 1, 27, 10, 0 }).has_value());
+	BOOST_CHECK(!PanelTimeOf({ 2, 30, 27, 10, 0 }).has_value());
+	BOOST_CHECK(!PanelTimeOf({ 2, 3, 27, 24, 0 }).has_value());
+	BOOST_CHECK(!PanelTimeOf({ 2, 3, 27, 10, 60 }).has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -41,6 +41,7 @@ namespace AqualinkAutomate::Messages
 
 		// ePump commands
 		EPUMP_Status = 0x1F,
+		EPUMP_Stop = 0x42,
 		EPUMP_RPM = 0x44,
 		EPUMP_Watts = 0x45,
 

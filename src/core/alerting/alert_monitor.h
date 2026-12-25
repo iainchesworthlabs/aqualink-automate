@@ -1,9 +1,11 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -82,6 +84,7 @@ namespace AqualinkAutomate::Alerting
 		void EvaluateTemperatureStale();
 		void EvaluateDeviceLostComms();
 		void EvaluateRepliesPaused();
+		void EvaluatePanelClock();
 		void EvaluateReminders();
 
 		// Inject a deterministic clock (unix seconds).  Must be called before
@@ -107,6 +110,18 @@ namespace AqualinkAutomate::Alerting
 		// With no message at all for this long the whole bus is quiet, so the silence
 		// of one device says nothing about that device.
 		static constexpr std::int64_t BUS_QUIET_SECONDS{ 30 };
+
+		// panel_clock_wrong is raised at the first difference and cleared at the second one, so
+		// that a clock near the limit does not raise and clear it again and again.
+		static constexpr std::chrono::minutes PANEL_CLOCK_RAISE_DIFFERENCE{ 5 };
+		static constexpr std::chrono::minutes PANEL_CLOCK_CLEAR_DIFFERENCE{ 3 };
+
+		// The difference must continue for this long. At a daylight saving change, the panel can
+		// change its clock some minutes before or after the local time changes.
+		static constexpr std::int64_t PANEL_CLOCK_GRACE_SECONDS{ 600 };
+
+		// The panel sends its time each minute, so an older reading tells nothing about now.
+		static constexpr std::int64_t PANEL_CLOCK_MAX_AGE_SECONDS{ 1800 };
 
 	private:
 		struct RaisedAlert
@@ -162,6 +177,9 @@ namespace AqualinkAutomate::Alerting
 		// device_lost_comms tracking: the devices that are silent now, keyed by
 		// "<kind>@<bus id>" so that the alert lists them in a stable order.
 		std::map<std::string, SilentDevice, std::less<>> m_SilentDevices;
+
+		// panel_clock_wrong tracking: when the difference became too large.
+		std::optional<std::int64_t> m_PanelClockWrongSince;
 
 		boost::signals2::scoped_connection m_DataHubConn;
 		boost::signals2::scoped_connection m_EquipmentConn;

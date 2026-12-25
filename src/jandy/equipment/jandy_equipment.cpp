@@ -97,6 +97,7 @@ namespace AqualinkAutomate::Equipment
 			Messages::JandyMessage_Unknown,
 			Messages::ChemlinkMessage_Response,
 			Messages::EPumpMessage_Status,
+			Messages::EPumpMessage_Stop,
 			Messages::EPumpMessage_RPM,
 			Messages::EPumpMessage_Watts,
 			Messages::HeaterMessage_Request,
@@ -374,12 +375,12 @@ namespace AqualinkAutomate::Equipment
 			case Devices::DeviceClasses::Jandy_ePump:
 			case Devices::DeviceClasses::Jandy_ePump_Ext:
 				LogInfo(Channel::Equipment, std::format("Adding new ePump device with id: {}", message.Destination().Id()));
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::EPumpDevice>(std::move(device_id)));
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::EPumpDevice>(std::move(device_id), m_HubLocator));
 				break;
 
 			case Devices::DeviceClasses::Chemlink:
 				LogInfo(Channel::Equipment, std::format("Adding new Chemlink device with id: {}", message.Destination().Id()));
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::ChemlinkDevice>(std::move(device_id)));
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::ChemlinkDevice>(std::move(device_id), m_HubLocator));
 				break;
 
 			case Devices::DeviceClasses::Jandy_Light:

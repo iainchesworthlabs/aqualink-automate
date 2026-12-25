@@ -29,6 +29,7 @@ namespace AqualinkAutomate::Alerting
 		inline constexpr std::string_view TemperatureStale{ "temperature_stale" };
 		inline constexpr std::string_view DeviceLostComms{ "device_lost_comms" };
 		inline constexpr std::string_view RepliesPaused{ "replies_paused" };
+		inline constexpr std::string_view PanelClockWrong{ "panel_clock_wrong" };
 	}
 	// namespace ConditionKeys
 
@@ -40,7 +41,7 @@ namespace AqualinkAutomate::Alerting
 
 	// The v1 condition catalogue.  Home Assistant discovery iterates this to
 	// register one `binary_sensor` (device_class: problem) per condition.
-	inline constexpr std::array<AlertConditionInfo, 8> AlertConditions
+	inline constexpr std::array<AlertConditionInfo, 9> AlertConditions
 	{ {
 		{ ConditionKeys::ChlorinatorFault,   "Chlorinator Fault" },
 		{ ConditionKeys::ChlorinatorWarning, "Chlorinator Warning" },
@@ -50,6 +51,7 @@ namespace AqualinkAutomate::Alerting
 		{ ConditionKeys::TemperatureStale,   "Temperature Stale" },
 		{ ConditionKeys::DeviceLostComms,    "Device Not Responding" },
 		{ ConditionKeys::RepliesPaused,      "Replies Paused" },
+		{ ConditionKeys::PanelClockWrong,    "Panel Clock Wrong" },
 	} };
 
 	// The display name of a condition, or the key itself when it is not in the catalogue.

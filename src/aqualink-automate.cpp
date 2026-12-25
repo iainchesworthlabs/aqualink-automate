@@ -645,6 +645,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				if ((developer_settings.dev_mode_enabled) && (!developer_settings.replay_file.empty()))
 				{
 					LogInfo(Channel::Main, "Enabling developer mode");
+					data_hub->IsReplay = true;
 
 					auto serial_port_impl = std::make_unique<AqualinkAutomate::Developer::MockSerialPortImpl>();
 					serial_port = std::make_shared<AqualinkAutomate::Serial::SerialPort>(std::move(serial_port_impl), hub_locator);

@@ -594,6 +594,20 @@ namespace AqualinkAutomate::Mqtt
 			{"entity_category", "diagnostic"}
 		};
 
+		// How far the clock of the panel is ahead (negative: behind), from the same topic. Programs
+		// that are stored in the panel start by this clock.
+		cmps["panel_clock_difference"] = {
+			{"p", "sensor"},
+			{"name", "Panel Clock Difference"},
+			{"unique_id", UniqueId("panel_clock_difference")},
+			{"state_topic", ConfigurationTopic()},
+			{"value_template", "{{ value_json.clock_difference_minutes | default(none) }}"},
+			{"unit_of_measurement", "min"},
+			{"state_class", "measurement"},
+			{"entity_category", "diagnostic"},
+			{"icon", "mdi:clock-alert-outline"}
+		};
+
 		cmps["spa_mode"] = {
 			{"p", "binary_sensor"},
 			{"name", "Spa Mode"},
@@ -741,7 +755,15 @@ namespace AqualinkAutomate::Mqtt
 		// Pumps -> switch (Running / Off)
 		for (const auto& identity : IdentifyDevices(data_hub->Pumps()))
 		{
-			AddDeviceSwitch(cmps, TopicScheme::DeviceCategory::Pump, identity, "Running", "Off");
+			// A pump that the app cannot match to an output of the panel has no command.
+			if (Kernel::PumpTypes::Unknown == identity.device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::PumpTypeTrait{}))
+			{
+				add_sensor(TopicScheme::DeviceCategory::Pump, identity.device);
+			}
+			else
+			{
+				AddDeviceSwitch(cmps, TopicScheme::DeviceCategory::Pump, identity, "Running", "Off");
+			}
 			AddPumpReadingComponents(cmps, identity.device);
 		}
 

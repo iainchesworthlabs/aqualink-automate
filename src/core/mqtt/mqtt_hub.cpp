@@ -857,8 +857,19 @@ namespace AqualinkAutomate::Mqtt
 			// WebSocket; surfaced here so an MQTT/Home-Assistant-only consumer can see when the
 			// panel is in Service or Timeout (no control is possible in those modes).
 			config["equipment_mode"] = magic_enum::enum_name(data_hub->Mode);
-			config["date"] = std::format("{:%Y-%m-%d}", data_hub->Date);
-			config["time"] = std::format("{:%H:%M:%S}", data_hub->Time);
+			// The clock of the panel. All three are null until the panel sends its time.
+			config["date"] = nullptr;
+			config["time"] = nullptr;
+			config["clock_difference_minutes"] = nullptr;
+			if (const auto& clock = data_hub->PanelClock; clock.has_value())
+			{
+				config["date"] = std::format("{:%Y-%m-%d}", clock->PanelTime);
+				config["time"] = std::format("{:%H:%M}:00", clock->PanelTime);
+			}
+			if (const auto difference = data_hub->PanelClockDifference(); difference.has_value())
+			{
+				config["clock_difference_minutes"] = difference->count();
+			}
 		}
 
 		return config;

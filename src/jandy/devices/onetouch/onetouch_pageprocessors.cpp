@@ -24,6 +24,7 @@
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
 #include "utility/jandy_pool_configuration_decoder.h"
+#include "utility/panel_date_time.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_manipulation.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
@@ -56,6 +57,13 @@ namespace AqualinkAutomate::Devices
 		*/
 
 		m_DataHub->Mode = Kernel::EquipmentMode::Normal;
+
+		constexpr std::size_t DATE_LINE{ 2 };
+		constexpr std::size_t TIME_LINE{ 3 };
+		if (const auto panel_time = Utility::ParsePanelDateTime(page[DATE_LINE].Text, page[TIME_LINE].Text); panel_time.has_value())
+		{
+			m_DataHub->NotePanelClock(panel_time.value());
+		}
 
 		// Parse the temperature readings on the home page and route each by its area label
 		// ("Air"/"Pool"/"Spa") rather than a fixed line number. The layout is model-dependent:

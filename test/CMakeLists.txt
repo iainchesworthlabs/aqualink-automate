@@ -311,6 +311,7 @@ target_sources(
 	unit/kernel/test_kernel_status_conversions.cpp
 	unit/kernel/test_kernel_system_boards.cpp
 	unit/utility/test_utility_string_manipulation.cpp
+	unit/utility/test_utility_panel_details.cpp
 	unit/utility/test_utility_pool_configuration_decoder.cpp
 	unit/utility/test_jandy_equipment_validator.cpp
 	unit/utility/test_utility_atomic_file.cpp
