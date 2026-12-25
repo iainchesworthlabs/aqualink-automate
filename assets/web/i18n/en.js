@@ -53,6 +53,7 @@
         'status.starting': 'Starting',
         'status.disconnected': 'Disconnected',
         'status.service_mode': 'Service Mode',
+        'status.timeout_mode': 'Timeout Mode',
         'status.monitor_only': 'Monitor-only',
         'status.ready': 'Ready',
         'status.operational': 'Operational',
@@ -151,10 +152,14 @@
         'banner.connecting': 'Connecting to server...',
         'banner.discovering': 'Discovering equipment...',
         'banner.service_mode': 'Service Mode active — commands are disabled',
+        'banner.timeout_mode': 'Timeout Mode active — commands are disabled',
         'service_modal.title': 'Service Mode Active',
         'service_modal.text': 'The pool controller is in Service Mode. You cannot send commands until the controller goes back to normal operation.',
         'service_modal.hint': 'To exit Service Mode, use the physical controller panel.',
         'service_modal.dismiss': 'Understood',
+        'timeout_modal.title': 'Timeout Mode Active',
+        'timeout_modal.text': 'The pool controller is in Timeout Mode. You cannot send commands until the controller goes back to normal operation.',
+        'timeout_modal.hint': 'The controller goes back to normal operation when the time ends. To exit Timeout Mode before that, use the physical controller panel.',
 
         // ---- Dashboard ---------------------------------------------------------
         'dash.summary_aria': 'Pool and spa temperature overview and equipment status',
@@ -780,6 +785,7 @@
 
         // ---- System state / durations --------------------------------------------------------
         'system.reason_service': 'Service Mode is active on the controller',
+        'system.reason_timeout': 'Timeout Mode is active on the controller',
         'system.reason_starting': 'System is starting up',
         'system.reason_disconnected': 'Connection to server lost',
         'system.reason_monitor': 'Monitor-only mode is enabled',

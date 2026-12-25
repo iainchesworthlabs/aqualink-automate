@@ -1011,6 +1011,9 @@
                 <span class="status-pill status-service" x-show="$store.system.state === 'ServiceMode'" x-cloak>
                     <span class="pill-dot" aria-hidden="true"></span> <span x-text="$t('status.service_mode')"></span>
                 </span>
+                <span class="status-pill status-service" x-show="$store.system.state === 'TimeoutMode'" x-cloak>
+                    <span class="pill-dot" aria-hidden="true"></span> <span x-text="$t('status.timeout_mode')"></span>
+                </span>
                 <span class="status-pill status-monitor" x-show="$store.system.state === 'MonitorOnly'" x-cloak>
                     <span class="pill-dot" aria-hidden="true"></span> <span x-text="$t('status.monitor_only')"></span>
                 </span>
@@ -1201,10 +1204,10 @@
         </div>
     </div>
 
-    <!-- ====== SERVICE MODE BANNER ====== -->
-    <div class="service-banner" x-show="$store.system.state === 'ServiceMode'" x-cloak x-transition.opacity>
+    <!-- ====== SERVICE / TIMEOUT MODE BANNER ====== -->
+    <div class="service-banner" x-show="$store.system.isInServiceOrTimeout" x-cloak x-transition.opacity>
         <div class="service-banner-inner">
-            &#x1F527; <span x-text="$t('banner.service_mode')"></span>
+            &#x1F527; <span x-text="$store.system.state === 'TimeoutMode' ? $t('banner.timeout_mode') : $t('banner.service_mode')"></span>
         </div>
     </div>
 
@@ -1384,9 +1387,9 @@
          @click.self="$store.system.dismissServiceModal()">
         <div class="modal-content">
             <div class="modal-icon" aria-hidden="true">&#x1F527;</div>
-            <h3 id="service-modal-title" class="modal-title" x-text="$t('service_modal.title')"></h3>
-            <p class="modal-text" x-text="$t('service_modal.text')"></p>
-            <p class="modal-hint" x-text="$t('service_modal.hint')"></p>
+            <h3 id="service-modal-title" class="modal-title" x-text="$store.system.state === 'TimeoutMode' ? $t('timeout_modal.title') : $t('service_modal.title')"></h3>
+            <p class="modal-text" x-text="$store.system.state === 'TimeoutMode' ? $t('timeout_modal.text') : $t('service_modal.text')"></p>
+            <p class="modal-hint" x-text="$store.system.state === 'TimeoutMode' ? $t('timeout_modal.hint') : $t('service_modal.hint')"></p>
             <button class="modal-dismiss" @click="$store.system.dismissServiceModal()" x-text="$t('service_modal.dismiss')"></button>
         </div>
     </div>

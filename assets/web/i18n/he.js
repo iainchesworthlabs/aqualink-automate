@@ -48,6 +48,7 @@
         'status.starting': 'מתחיל',
         'status.disconnected': 'מנותק',
         'status.service_mode': 'מצב שירות',
+        'status.timeout_mode': 'מצב פסק זמן',
         'status.monitor_only': 'ניטור בלבד',
         'status.ready': 'מוכן',
         'status.operational': 'פעיל',
@@ -146,10 +147,14 @@
         'banner.connecting': 'מתחבר לשרת...',
         'banner.discovering': 'מגלה ציוד...',
         'banner.service_mode': 'מצב שירות פעיל — פקודות מושבתות',
+        'banner.timeout_mode': 'מצב פסק זמן פעיל — פקודות מושבתות',
         'service_modal.title': 'מצב שירות פעיל',
         'service_modal.text': 'בקר הבריכה נכנס למצב שירות. כל הפקודות מושבתות עד שהבקר יחזור לפעולה רגילה.',
         'service_modal.hint': 'ליציאה ממצב שירות, השתמשו בלוח הבקר הפיזי.',
         'service_modal.dismiss': 'הבנתי',
+        'timeout_modal.title': 'מצב פסק זמן פעיל',
+        'timeout_modal.text': 'בקר הבריכה נמצא במצב פסק זמן. כל הפקודות מושבתות עד שהבקר יחזור לפעולה רגילה.',
+        'timeout_modal.hint': 'הבקר חוזר לפעולה רגילה כשהזמן מסתיים. ליציאה מוקדמת ממצב זה, השתמשו בלוח הבקר הפיזי.',
 
         // ---- Dashboard ---------------------------------------------------------
         'dash.summary_aria': 'סקירת טמפרטורות הבריכה והספא ומצב הציוד',
@@ -775,6 +780,7 @@
 
         // ---- System state / durations --------------------------------------------------------
         'system.reason_service': 'מצב שירות פעיל בבקר',
+        'system.reason_timeout': 'מצב פסק זמן פעיל בבקר',
         'system.reason_starting': 'המערכת בתהליך הפעלה',
         'system.reason_disconnected': 'החיבור לשרת אבד',
         'system.reason_monitor': 'מצב ניטור בלבד מופעל',

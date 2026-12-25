@@ -49,6 +49,7 @@
         'status.starting': 'Démarrage',
         'status.disconnected': 'Déconnecté',
         'status.service_mode': 'Mode service',
+        'status.timeout_mode': 'Mode temporisé',
         'status.monitor_only': 'Surveillance seule',
         'status.ready': 'Prêt',
         'status.operational': 'Opérationnel',
@@ -147,10 +148,14 @@
         'banner.connecting': 'Connexion au serveur...',
         'banner.discovering': 'Détection des équipements...',
         'banner.service_mode': 'Mode service actif — les commandes sont désactivées',
+        'banner.timeout_mode': 'Mode temporisé actif — les commandes sont désactivées',
         'service_modal.title': 'Mode service actif',
         'service_modal.text': 'Le contrôleur de piscine est passé en mode service. Toutes les commandes sont désactivées jusqu’au retour du contrôleur en fonctionnement normal.',
         'service_modal.hint': 'Pour quitter le mode service, utilisez le panneau physique du contrôleur.',
         'service_modal.dismiss': 'Compris',
+        'timeout_modal.title': 'Mode temporisé actif',
+        'timeout_modal.text': 'Le contrôleur de piscine est en mode temporisé (Timeout). Toutes les commandes sont désactivées jusqu’au retour du contrôleur en fonctionnement normal.',
+        'timeout_modal.hint': 'Le contrôleur revient en fonctionnement normal à la fin du délai. Pour quitter ce mode plus tôt, utilisez le panneau physique du contrôleur.',
 
         // ---- Dashboard ---------------------------------------------------------
         'dash.summary_aria': 'Vue d’ensemble des températures piscine et spa et de l’état des équipements',
@@ -776,6 +781,7 @@
 
         // ---- System state / durations --------------------------------------------------------
         'system.reason_service': 'Le mode service est actif sur le contrôleur',
+        'system.reason_timeout': 'Le mode temporisé est actif sur le contrôleur',
         'system.reason_starting': 'Le système démarre',
         'system.reason_disconnected': 'Connexion au serveur perdue',
         'system.reason_monitor': 'Le mode surveillance seule est activé',

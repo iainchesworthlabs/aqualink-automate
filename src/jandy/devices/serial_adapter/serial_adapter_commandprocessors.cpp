@@ -38,15 +38,15 @@ namespace AqualinkAutomate::Devices
 		switch (op_mode)
 		{
 		case Messages::SerialAdapter_SCS_OpModes::Auto:
-			JandyController::m_DataHub->Mode = Kernel::EquipmentMode::Normal;
+			JandyController::m_DataHub->Mode(Kernel::EquipmentMode::Normal);
 			break;
 
 		case Messages::SerialAdapter_SCS_OpModes::Service:
-			JandyController::m_DataHub->Mode = Kernel::EquipmentMode::Service;
+			JandyController::m_DataHub->Mode(Kernel::EquipmentMode::Service);
 			break;
 
 		case Messages::SerialAdapter_SCS_OpModes::Timeout:
-			JandyController::m_DataHub->Mode = Kernel::EquipmentMode::TimeOut;
+			JandyController::m_DataHub->Mode(Kernel::EquipmentMode::TimeOut);
 			break; 
 
 		case Messages::SerialAdapter_SCS_OpModes::Unknown:
