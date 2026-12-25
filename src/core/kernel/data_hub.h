@@ -101,8 +101,8 @@ namespace AqualinkAutomate::Kernel
 		Kernel::ConfigurationSource PoolConfigurationSource{ Kernel::ConfigurationSource::Auto };
 		Kernel::SystemBoards SystemBoard{ Kernel::SystemBoards::Unknown };
 		bool EmulationDisabled{ false };
-		// When true, the RSSA presence-gating (auto-suppress an emulated Serial Adapter
-		// on detecting a real one) is disabled. A safety opt-out: the detection can
+		// When true, presence-gating (auto-suppress an emulated Serial Adapter or iAqualink
+		// on detecting a real one) is disabled. A safety opt-out: the RSSA detection can
 		// false-positive on the controller's own status push to our emulated adapter.
 		bool PresenceGatingDisabled{ false };
 

@@ -463,7 +463,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. |
-| `--jandy-disable-presence-gating` | | flag | off | Disable RSSA presence-gating. The app then does not stop its emulated Serial Adapter when there can be a real one on the bus. |
+| `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
 | `--jandy-device-type` | | enum list | `onetouch iaq serialadapter` | Emulation types, with a space between them: `rs_keypad`, `onetouch`, `iaq`, `pda`, `serialadapter`, `spasideremote`, `unknown`. |
 | `--jandy-device-id` | | hex list | per-type (see below) | Hex device IDs (`0xNN`), with a space between them. Use the same sequence as `--jandy-device-type`. |
@@ -477,6 +477,8 @@ The app can read the chlorinator Pool/Spa % only from the Set AquaPure menu page
 - The output that the panel commands is different from the target in the app for several frames, and the app did not change the target itself. The app reads the page one time for each difference, and a maximum of one time each minute.
 
 If you do not set `--jandy-device-type`, the app emulates three devices: **OneTouch** to read the menus, **IAQ** for the status data, and **SerialAdapter** for commands.
+
+If there is a real iAqualink on the bus, the app finds it and stops its emulated IAQ. OneTouch and SerialAdapter continue. If you remove the real iAqualink, start the app again to use the emulated IAQ.
 
 If you do not set `--jandy-device-id`, the app uses these IDs:
 
