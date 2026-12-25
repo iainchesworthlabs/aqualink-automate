@@ -581,6 +581,7 @@ BOOST_AUTO_TEST_CASE(Test_EnergyHub_PublishesItsTopicAndRepublishesDiscoveryOnCh
 			const auto payload = nlohmann::json::parse(message.payload);
 			BOOST_CHECK_EQUAL(payload["power_w"], 1100.0);
 			BOOST_CHECK_EQUAL(payload["total_kwh"], 12.346);
+			BOOST_CHECK(!payload.contains("total_cost"));   // no tariff
 		}
 	}
 }

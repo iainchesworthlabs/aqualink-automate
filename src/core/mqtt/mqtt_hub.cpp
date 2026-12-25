@@ -826,12 +826,18 @@ namespace AqualinkAutomate::Mqtt
 
 	nlohmann::json MqttHub::SerializeEnergy(const Kernel::EnergyHub& energy_hub) const
 	{
-		return {
+		nlohmann::json energy = {
 			{"power_w", energy_hub.EstimatedWatts},
-			{"total_kwh", Utility::RoundToDecimalPlaces(energy_hub.TotalKwh, 3)},
-			{"total_cost", Utility::RoundToDecimalPlaces(energy_hub.TotalCost, 2)},
-			{"currency", energy_hub.Currency}
+			{"total_kwh", Utility::RoundToDecimalPlaces(energy_hub.TotalKwh, 3)}
 		};
+
+		// Without a tariff there is no cost to report, and a zero would read as one.
+		if (!energy_hub.Currency.empty())
+		{
+			energy["total_cost"] = Utility::RoundToDecimalPlaces(energy_hub.TotalCost, 2);
+			energy["currency"] = energy_hub.Currency;
+		}
+		return energy;
 	}
 
 	nlohmann::json MqttHub::SerializeCirculation() const
