@@ -1,0 +1,8 @@
+{
+  "name": "wall-dashboard-trial",
+  "private": true,
+  "dependencies": {
+    "postcss": "^8.5.0",
+    "postcss-preset-env": "^10.0.0"
+  }
+}
