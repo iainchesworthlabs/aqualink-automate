@@ -235,7 +235,7 @@ rg -n --pcre2 \
   src/
 ```
 
-Each result is an error. This check is mandatory for pull requests to `main` and `develop`.
+Each result is an error. This check is mandatory for all pull requests.
 
 **The OS macro check does not examine** `src/core/platform/**`, `cmake/toolchains/**`, `deps/**`,
 `third_party/**`, `**/vcpkg_installed/**`, and `build*/**`. But also in `src/core/platform/**`, code
