@@ -409,7 +409,7 @@ BOOST_AUTO_TEST_CASE(TestLabelAuxSubPageEdges)
 	BOOST_CHECK_EQUAL(select_edges[1]->label, "Light   Labels");
 	BOOST_CHECK(select_edges[1]->target == PageId::LightLabels);
 
-	BOOST_CHECK_EQUAL(select_edges[2]->label, "Waterfall Labels");
+	BOOST_CHECK_EQUAL(select_edges[2]->label, "Wtrfall Labels");
 	BOOST_CHECK(select_edges[2]->target == PageId::WaterfallLabels);
 }
 

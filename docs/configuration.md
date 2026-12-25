@@ -476,6 +476,8 @@ The app can read the chlorinator Pool/Spa % only from the Set AquaPure menu page
 - The chlorinator is online again after a loss of communication.
 - The output that the panel commands is different from the target in the app for several frames, and the app did not change the target itself. The app reads the page one time for each difference, and a maximum of one time each minute.
 
+The controller shows the Set AquaPure page only while it can see the chlorinator. If the page is not in the menu, for example because the chlorinator has no power, the app does not try again until the chlorinator is online.
+
 If you do not set `--jandy-device-type`, the app emulates three devices: **OneTouch** to read the menus, **IAQ** for the status data, and **SerialAdapter** for commands.
 
 If there is a real iAqualink on the bus, the app finds it and stops its emulated IAQ. OneTouch and SerialAdapter continue. If you remove the real iAqualink, start the app again to use the emulated IAQ.

@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -10,6 +12,9 @@
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/capabilities/actuation_types.h"
+
+#include "kernel/auxillary_traits/auxillary_traits_types.h"
+#include "kernel/data_hub.h"
 
 #include "scheduling/controller_schedule.h"
 
@@ -271,6 +276,43 @@ BOOST_AUTO_TEST_CASE(Read_NotEmulated_IsNotSupported)
 {
 	Test::SeamedOneTouchDevice passive(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, /*is_emulated*/ false);
 	BOOST_CHECK(passive.ReadControllerPrograms() == ActuationResult::NotSupported);
+}
+
+//=============================================================================
+// The periodic visit to Set AquaPure, against the same panel
+//=============================================================================
+
+BOOST_AUTO_TEST_CASE(SetpointRefresh_ChlorinatorOn_ReadsThePageAndLeavesIt)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+
+	device->EnableChlorinatorSetpointRefresh(std::chrono::seconds(300));
+	panel.Poll();
+	Finish(panel);
+	panel.Poll(3);
+
+	const auto chlorinators = this->Find<Kernel::DataHub>()->Chlorinators();
+	BOOST_REQUIRE_EQUAL(chlorinators.size(), 1u);
+	BOOST_CHECK_EQUAL(chlorinators.front()->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::ChlorinatorPoolSetpointTrait{}).value_or(0), 45);
+	BOOST_CHECK(Panel::Page::Menu == panel.page);   // not left open on a page with values
+	BOOST_CHECK_EQUAL(panel.set_time_opened, 0u);
+}
+
+BOOST_AUTO_TEST_CASE(SetpointRefresh_ChlorinatorOff_NeverOpensSetTime)
+{
+	Panel panel(Panel::RecordedPanel());
+	panel.chlorinator_on = false;
+	Start(panel);
+
+	device->EnableChlorinatorSetpointRefresh(std::chrono::seconds(300));
+	panel.Poll();
+	Finish(panel);
+	panel.Poll(50);
+
+	BOOST_CHECK_EQUAL(panel.set_time_opened, 0u);
+	BOOST_CHECK(Panel::Page::System == panel.page);
+	BOOST_CHECK_EQUAL(std::ranges::count(panel.keys, Panel::Keys::Select), 1);   // Menu / Help only
 }
 
 BOOST_AUTO_TEST_SUITE_END()

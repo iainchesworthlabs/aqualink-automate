@@ -58,6 +58,8 @@ namespace AqualinkAutomate::Navigation
 		m_RecoveryAttempts = 0;
 		m_RecoveryBackPresses = 0;
 		m_TransientWaitCount = 0;
+		m_RowWaitCount = 0;
+		m_TargetRowMissing = false;
 	}
 
 	void Navigator::NavigateToItem(PageId page, uint8_t menu_item_line, const std::string& item_label, PageId select_target)
@@ -82,6 +84,8 @@ namespace AqualinkAutomate::Navigation
 		m_RecoveryAttempts = 0;
 		m_RecoveryBackPresses = 0;
 		m_TransientWaitCount = 0;
+		m_RowWaitCount = 0;
+		m_TargetRowMissing = false;
 	}
 
 	void Navigator::OnStatusMessageReceived()
@@ -326,6 +330,8 @@ namespace AqualinkAutomate::Navigation
 		m_pCurrentContent = nullptr;
 		m_CurrentEdge = nullptr;
 		m_CursorMoveCount = 0;
+		m_RowWaitCount = 0;
+		m_TargetRowMissing = false;
 	}
 
 	void Navigator::ComputePath()
@@ -575,22 +581,14 @@ namespace AqualinkAutomate::Navigation
 		// First, ensure cursor is at the right position for Select steps
 		if (edge->trigger == EdgeTrigger::Select)
 		{
-			// Content-based line resolution: use label to find actual screen line
-			uint8_t target_line = edge->trigger_line;
-			if (!edge->label.empty())
+			const auto resolved_line = ResolveSelectLine(*edge);
+			if (!resolved_line.has_value())
 			{
-				auto resolved = FindLineByLabel(edge->label);
-				if (resolved.has_value())
-				{
-					if (resolved.value() != edge->trigger_line)
-					{
-						LogDebug(Channel::Navigation, [&edge, &resolved] { return std::format("Navigator: Content-based resolution: label '{}' at line {} (model says {})",
-							edge->label, resolved.value(), edge->trigger_line); });
-					}
-					target_line = resolved.value();
-				}
+				return WaitForMissingRow(*edge);
 			}
+			m_RowWaitCount = 0;
 
+			const auto target_line = resolved_line.value();
 			if (m_CursorLine != target_line)
 			{
 				LogTrace(Channel::Navigation, [this, &target_line] { return std::format("Navigator: Need to move cursor from {} to {} before Select",
@@ -993,22 +991,13 @@ namespace AqualinkAutomate::Navigation
 			{
 				if (edge.trigger == EdgeTrigger::Select && edge.target == PageId::System)
 				{
-					// Content-based resolution for System link
-					uint8_t target_line = edge.trigger_line;
-					if (!edge.label.empty())
+					const auto resolved_line = ResolveSelectLine(edge);
+					if (!resolved_line.has_value())
 					{
-						auto resolved = FindLineByLabel(edge.label);
-						if (resolved.has_value())
-						{
-							if (resolved.value() != edge.trigger_line)
-							{
-								LogDebug(Channel::Navigation, [&edge, &resolved] { return std::format("Navigator: Recovery: content-based resolution for '{}' at line {} (model says {})",
-									edge.label, resolved.value(), edge.trigger_line); });
-							}
-							target_line = resolved.value();
-						}
+						return WaitForMissingRow(edge);
 					}
 
+					const auto target_line = resolved_line.value();
 					LogInfo(Channel::Navigation, [&target_line] { return std::format("Navigator: Found System link at line {}", target_line); });
 					// Navigate to the System item
 					m_TargetCursorLine = target_line;
@@ -1057,6 +1046,51 @@ namespace AqualinkAutomate::Navigation
 		return NavKeyCommand::Back;
 	}
 
+	std::optional<uint8_t> Navigator::ResolveSelectLine(const MenuEdge& edge) const
+	{
+		// An edge without a label has a fixed line.
+		if (edge.label.empty())
+		{
+			return edge.trigger_line;
+		}
+
+		if (const auto resolved = FindLineByLabel(edge.label); resolved.has_value())
+		{
+			if (resolved.value() != edge.trigger_line)
+			{
+				LogDebug(Channel::Navigation, [&edge, &resolved] { return std::format("Navigator: Content-based resolution: label '{}' at line {} (model says {})",
+					edge.label, resolved.value(), edge.trigger_line); });
+			}
+			return resolved;
+		}
+
+		// Line 0 marks a page with only one action (the Diagnostics pages), so the cursor needs no move.
+		return (0 == edge.trigger_line) ? std::optional<uint8_t>{ m_CursorLine } : std::nullopt;
+	}
+
+	std::optional<NavKeyCommand> Navigator::WaitForMissingRow(const MenuEdge& edge)
+	{
+		// The panel leaves out the rows of equipment that it cannot see, and the rows below move up.
+		// Select on the line from the model then opens a different page: with the chlorinator off, the
+		// Set AquaPure line opened the editor of the controller's clock. So never press Select here.
+		const MenuPage* page = m_Model.GetPage(m_CurrentPage);
+		const bool panel_goes_home = page && (m_CurrentPage != PageId::System) && !page->SupportsKey(EdgeTrigger::Back);
+
+		if (++m_RowWaitCount <= (panel_goes_home ? MAX_RETURN_HOME_WAITS : MAX_ROW_WAITS))
+		{
+			m_Path.clear();
+			m_PathIndex = 0;
+			m_State = State::WaitingForPage;
+			return std::nullopt;
+		}
+
+		LogWarning(Channel::Navigation, [this, &edge] { return std::format("Navigator: Page {} has no row '{}' - failing navigation without a key press",
+			std::to_underlying(m_CurrentPage), edge.label); });
+		m_TargetRowMissing = (edge.target == m_TargetPage);
+		m_State = State::Failed;
+		return std::nullopt;
+	}
+
 	std::optional<uint8_t> Navigator::FindLineByLabel(const std::string& label) const
 	{
 		if (!m_pCurrentContent || label.empty())
@@ -1072,45 +1106,41 @@ namespace AqualinkAutomate::Navigation
 				continue;
 			}
 
-			// Trim leading and trailing whitespace without copying the row text: take a
-			// string_view over the original [start, end] range.
-			std::string_view trimmed{ row.Text };
-			const auto start = trimmed.find_first_not_of(" \t");
-			if (start == std::string_view::npos)
+			// Case-insensitive prefix match that ignores spaces: the panel pads its rows, for example
+			// "   Menu / Help  " and "OneTouch  ON/OFF".
+			const std::string_view text{ row.Text };
+			const auto is_space = [](char c) { return (' ' == c) || ('\t' == c); };
+			std::size_t at = 0;
+			bool prefix_match = true;
+			for (const char wanted : label)
 			{
-				continue;
-			}
-			const auto end = trimmed.find_last_not_of(" \t");
-			trimmed = trimmed.substr(start, end - start + 1);
-
-			// Case-insensitive prefix match
-			bool prefix_match = (trimmed.size() >= label.size());
-			if (prefix_match)
-			{
-				for (size_t ci = 0; ci < label.size(); ++ci)
+				if (is_space(wanted))
 				{
-					if (std::tolower(static_cast<unsigned char>(trimmed[ci])) != std::tolower(static_cast<unsigned char>(label[ci])))
-					{
-						prefix_match = false;
-						break;
-					}
+					continue;
 				}
+				while ((at < text.size()) && is_space(text[at]))
+				{
+					++at;
+				}
+				if ((at >= text.size()) || (std::tolower(static_cast<unsigned char>(text[at])) != std::tolower(static_cast<unsigned char>(wanted))))
+				{
+					prefix_match = false;
+					break;
+				}
+				++at;
 			}
+
 			if (prefix_match)
 			{
 				// Word-boundary check: ensure the label isn't a prefix of a longer word
 				// e.g., "Help" should match "Help           >" but NOT "HelpChoose..."
-				if (trimmed.size() > label.size())
+				if ((at < text.size()) && std::isalnum(static_cast<unsigned char>(text[at])))
 				{
-					char next_char = trimmed[label.size()];
-					if (std::isalnum(static_cast<unsigned char>(next_char)))
-					{
-						continue;  // Skip: label is prefix of a longer word
-					}
+					continue;  // Skip: label is prefix of a longer word
 				}
 
-				LogTrace(Channel::Navigation, [&label, &i, &trimmed] { return std::format("Navigator: FindLineByLabel('{}') matched line {} text '{}'",
-					label, i, trimmed); });
+				LogTrace(Channel::Navigation, [&label, &i, &text] { return std::format("Navigator: FindLineByLabel('{}') matched line {} text '{}'",
+					label, i, text); });
 				return static_cast<uint8_t>(i);
 			}
 		}

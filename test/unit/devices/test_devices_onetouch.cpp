@@ -652,6 +652,49 @@ namespace
 	}
 }
 
+BOOST_AUTO_TEST_CASE(TestQueuedSelect_NotValidOnceTheRowOrPageChanges)
+{
+	FaultableOneTouchDevice device(device_type, *this, true);
+	RecoverToNormalOperation(device);
+	device.RenderScreenLineForTest(5, "Row A");
+	device.RenderScreenLineForTest(6, "Row B");
+	device.SetHighlightedLineForTest(5);
+
+	device.QueueKeyForTest(Navigation::NavKeyCommand::Select);
+	BOOST_CHECK(device.QueuedKeyStillValidForTest());
+
+	// The cursor moved.
+	device.SetHighlightedLineForTest(6);
+	BOOST_CHECK(!device.QueuedKeyStillValidForTest());
+
+	// The cursor is back, but the row shows something else.
+	device.SetHighlightedLineForTest(5);
+	device.RenderScreenLineForTest(5, "Row C");
+	BOOST_CHECK(!device.QueuedKeyStillValidForTest());
+
+	// The controller changed to another page.
+	device.RenderScreenLineForTest(5, "Row A");
+	BOOST_CHECK(device.QueuedKeyStillValidForTest());
+	device.RenderScreenLineForTest(9, "");
+	device.RenderScreenLineForTest(3, "  Service Mode  ");
+	BOOST_CHECK(!device.QueuedKeyStillValidForTest());
+}
+
+BOOST_AUTO_TEST_CASE(TestQueuedArrowKey_ValidWhileThePageIsTheSame)
+{
+	FaultableOneTouchDevice device(device_type, *this, true);
+	RecoverToNormalOperation(device);
+	device.SetHighlightedLineForTest(5);
+
+	device.QueueKeyForTest(Navigation::NavKeyCommand::LineDown);
+	device.SetHighlightedLineForTest(6);
+	BOOST_CHECK(device.QueuedKeyStillValidForTest());
+
+	device.RenderScreenLineForTest(9, "");
+	device.RenderScreenLineForTest(3, "  Service Mode  ");
+	BOOST_CHECK(!device.QueuedKeyStillValidForTest());
+}
+
 BOOST_AUTO_TEST_CASE(TestGoal_SetpointEdit_ServicedAcrossFrames)
 {
 	FaultableOneTouchDevice device(device_type, *this, true);

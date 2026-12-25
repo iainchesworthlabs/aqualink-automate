@@ -163,22 +163,34 @@ BOOST_AUTO_TEST_CASE(StaleRequest_NotHonouredBeforeStartupOrWhenDisabled)
 	before_startup.LatchStaleRequest();
 	BOOST_CHECK(before_startup.Evaluate(true, false, true, BASE) == Action::None);   // startup crawl still owns the menu
 
-	auto disabled = MakeReady(300s, BASE);
-	disabled.Disable();
+	auto disabled = MakeReady(0s, BASE);
 	disabled.LatchStaleRequest();
 	BOOST_CHECK(disabled.Evaluate(true, false, true, BASE + 400s) == Action::None);
 }
 
-// --- Permanent disable -------------------------------------------------------
+// --- No Set AquaPure page on the panel ---------------------------------------
 
-BOOST_AUTO_TEST_CASE(Disable_PermanentlyStops)
+BOOST_AUTO_TEST_CASE(PageAbsent_HoldsUntilTheChlorinatorIsOnline)
 {
 	auto r = MakeReady(300s, BASE);
-	r.Disable();
-	BOOST_CHECK(!r.IsEnabled());
+	BOOST_CHECK(r.Evaluate(true, false, false, BASE) == Action::None);
+	r.SetPageAbsent(true);
+
+	// The panel shows no Set AquaPure page while the chlorinator is off, so there is nothing to read.
 	BOOST_CHECK(r.Evaluate(true, false, false, BASE + 400s) == Action::None);
-	// Even a recovery edge must not revive it.
-	BOOST_CHECK(r.Evaluate(true, false, true, BASE + 500s) == Action::None);
+	r.LatchStaleRequest();
+	BOOST_CHECK(r.Evaluate(true, false, false, BASE + 800s) == Action::None);
+
+	// It comes back: read at once.
+	BOOST_CHECK(r.Evaluate(true, false, true, BASE + 801s) == Action::Scrape);
+}
+
+BOOST_AUTO_TEST_CASE(PageAbsent_OnlineChlorinator_KeepsTheInterval)
+{
+	auto r = MakeReady(300s, BASE);
+	r.SetPageAbsent(true);
+	BOOST_CHECK(r.Evaluate(true, false, true, BASE + 10s) == Action::None);
+	BOOST_CHECK(r.Evaluate(true, false, true, BASE + 301s) == Action::Scrape);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -769,6 +769,7 @@ public:
 
 	void Execute(NavKeyCommand cmd)
 	{
+		m_IdleSteps = 0;
 		const MenuPage* page = m_Model.GetPage(m_CurrentPage);
 		if (!page) return;
 
@@ -788,33 +789,37 @@ public:
 				if (start != std::string::npos)
 				{
 					auto trimmed = text.substr(start);
+					// The longest label wins, so that "Program Group" is not taken for "Program".
+					const MenuEdge* best = nullptr;
 					for (const auto& edge : page->edges)
 					{
-						if (edge.trigger == EdgeTrigger::Select && !edge.label.empty())
+						if (edge.trigger == EdgeTrigger::Select && !edge.label.empty()
+							&& WithoutSpaces(trimmed).starts_with(WithoutSpaces(edge.label))
+							&& (!best || (edge.label.size() > best->label.size())))
 						{
-							if (trimmed.starts_with(edge.label))
-							{
-								m_CurrentPage = edge.target;
-								m_Cursor = 0;
-								return;
-							}
+							best = &edge;
 						}
+					}
+					if (best)
+					{
+						m_CurrentPage = best->target;
+						m_Cursor = 0;
+						return;
 					}
 				}
 			}
-			// Fallback: match by trigger_line == cursor position
-			// For pages where content doesn't match edge labels (e.g.,
-			// EquipmentOnOff with "^^ More vv" at line 11 instead of "System")
+			// A page with only one action (line 0 in the model) takes Select on any row.
 			for (const auto& edge : page->edges)
 			{
-				if (edge.trigger == EdgeTrigger::Select && edge.trigger_line == m_Cursor)
+				if (edge.trigger == EdgeTrigger::Select && edge.trigger_line == 0)
 				{
 					m_CurrentPage = edge.target;
 					m_Cursor = 0;
 					return;
 				}
 			}
-			break;  // No match - equipment toggle, no page change
+			++m_StraySelects;  // On a real panel this switches equipment or opens a page that was not asked for
+			break;
 		}
 		case NavKeyCommand::Back:
 		{
@@ -849,10 +854,32 @@ public:
 		return (it != m_Registry.end()) ? it->second : empty;
 	}
 
+	// A page without Back closes by itself when no key arrives for a while.
+	void Idle()
+	{
+		const MenuPage* page = m_Model.GetPage(m_CurrentPage);
+		if (!page || page->SupportsKey(EdgeTrigger::Back) || (++m_IdleSteps < 100))
+		{
+			return;
+		}
+		m_IdleSteps = 0;
+		m_CurrentPage = PageId::System;
+		m_Cursor = 9;
+	}
+
 	uint8_t GetCursor() const { return m_Cursor; }
 	PageId GetCurrentPage() const { return m_CurrentPage; }
+	int StraySelects() const { return m_StraySelects; }
 
 private:
+	static std::string WithoutSpaces(std::string text)
+	{
+		std::erase(text, ' ');
+		return text;
+	}
+
+	int m_IdleSteps{ 0 };
+	int m_StraySelects{ 0 };
 	const MenuModel& m_Model;
 	const std::unordered_map<PageId, ScreenDataPage>& m_Registry;
 	PageId m_CurrentPage;
@@ -930,7 +957,7 @@ BOOST_AUTO_TEST_SUITE_END()
 // =============================================================================
 BOOST_AUTO_TEST_SUITE(EndToEndScrape_TestSuite)
 
-BOOST_AUTO_TEST_CASE(TestFullDiscoveryCrawlVisits27Pages)
+BOOST_AUTO_TEST_CASE(TestFullDiscoveryCrawl_ChlorinatorOff_VisitsAllOtherPages)
 {
 	auto model = CreateOneTouchMenuModel();
 	auto registry = CreateOneTouchPageContentRegistry();
@@ -971,6 +998,10 @@ BOOST_AUTO_TEST_CASE(TestFullDiscoveryCrawlVisits27Pages)
 			}
 			controller.Execute(cmd.value());
 		}
+		else
+		{
+			controller.Idle();
+		}
 	}
 
 	// Verify completion
@@ -980,10 +1011,15 @@ BOOST_AUTO_TEST_CASE(TestFullDiscoveryCrawlVisits27Pages)
 
 	BOOST_CHECK(crawl_complete);
 
-	// Verify all 27 reachable pages were visited (now incl. the chlorinator pages
-	// SetAquapure + Boost, reachable from Menu/Help for chlorinator control).
+	// The menu in the registry is the one of a panel that cannot see its chlorinator, so it has no
+	// Set AquaPure and Boost Pool rows. Those two pages are reported as absent, and no other row
+	// is selected in their place.
 	const auto& visited = engine.GetVisitedPages();
-	BOOST_CHECK_EQUAL(visited.size(), 27);
+	BOOST_CHECK_EQUAL(visited.size(), 26);
+	BOOST_CHECK((engine.GetFailedPages() == std::set<PageId>{ PageId::SetAquapure, PageId::Boost }));
+	BOOST_CHECK_EQUAL(std::ranges::count(captured, PageId::SetAquapure), 0);
+	BOOST_CHECK_EQUAL(std::ranges::count(captured, PageId::Boost), 0);
+	BOOST_CHECK_EQUAL(controller.StraySelects(), 0);
 
 	// Check all expected reachable pages
 	std::vector<PageId> expected_reachable = {
@@ -991,7 +1027,7 @@ BOOST_AUTO_TEST_CASE(TestFullDiscoveryCrawlVisits27Pages)
 		PageId::MenuHelp, PageId::HelpSubmenu, PageId::HelpKeys, PageId::HelpService,
 		PageId::DiagnosticsSensors, PageId::DiagnosticsRemotes, PageId::DiagnosticsErrors,
 		PageId::DiagnosticsIAQStatus, PageId::DiagnosticsIAQRSSI,
-		PageId::Program, PageId::SetTemperature, PageId::SetTime,
+		PageId::Program, PageId::SetTemperature,
 		PageId::SetAquapure, PageId::Boost,
 		PageId::DisplayLight, PageId::Lockouts, PageId::PasswordSettings,
 		PageId::ProgramGroup, PageId::SystemSetup,
@@ -1009,7 +1045,8 @@ BOOST_AUTO_TEST_CASE(TestFullDiscoveryCrawlVisits27Pages)
 	std::vector<PageId> unreachable = {
 		PageId::MoreOneTouch, PageId::CustomLabel,
 		PageId::EquipmentStatus, PageId::FreezeProtect,
-		PageId::SelectSpeed
+		PageId::SelectSpeed,
+		PageId::SetTime   // the clock editor: never opened
 	};
 
 	for (PageId page : unreachable)
@@ -1017,6 +1054,51 @@ BOOST_AUTO_TEST_CASE(TestFullDiscoveryCrawlVisits27Pages)
 		BOOST_CHECK_MESSAGE(visited.count(page) == 0,
 			"Unreachable page " << static_cast<uint32_t>(page) << " was unexpectedly visited");
 	}
+}
+
+BOOST_AUTO_TEST_CASE(TestFullDiscoveryCrawl_ChlorinatorOn_ReadsTheChlorinatorPages)
+{
+	auto model = CreateOneTouchMenuModel();
+	auto registry = CreateOneTouchPageContentRegistry();
+
+	// Menu/Help as an RS-8 Combo shows it while the chlorinator has power.
+	auto& menu = registry.at(PageId::MenuHelp);
+	menu[0].Text = "      Menu  Help";
+	const std::vector<std::string> rows = {
+		"Help           >", "Program        >", "Set Temp       >", "Set Time       >", "Set AquaPure   >", "Display Light  >",
+		"Lockouts       >", "Password       >", "Program Group  >", "System Setup   >", "   Boost Pool   " };
+	for (std::size_t i = 0; i < rows.size(); ++i)
+	{
+		menu[i + 1].Text = rows[i];
+	}
+
+	Navigator nav(model);
+	SpiderEngine engine(model, nav);
+	std::vector<PageId> captured;
+	engine.StartCrawl(std::make_unique<FullDiscoveryVisitPolicy>([&](PageId page, const ScreenDataPage&) { captured.push_back(page); }, nullptr));
+	VirtualController controller(model, registry, PageId::System);
+
+	for (int i = 0; (i < 5000) && (engine.GetState() != SpiderEngine::State::Complete) && (engine.GetState() != SpiderEngine::State::Failed); ++i)
+	{
+		const auto cmd = engine.ProcessStep(controller.GetContent(), controller.GetCursor());
+		if (!cmd.has_value())
+		{
+			controller.Idle();
+			continue;
+		}
+		for (int status = 0; status < StatusMessageCount(cmd.value()); ++status)
+		{
+			nav.OnStatusMessageReceived();
+		}
+		controller.Execute(cmd.value());
+	}
+
+	BOOST_CHECK(engine.GetState() == SpiderEngine::State::Complete);
+	BOOST_CHECK(engine.GetFailedPages().empty());
+	BOOST_CHECK_EQUAL(std::ranges::count(captured, PageId::SetAquapure), 1);
+	BOOST_CHECK_EQUAL(std::ranges::count(captured, PageId::Boost), 1);
+	BOOST_CHECK_EQUAL(std::ranges::count(captured, PageId::SetTime), 0);
+	BOOST_CHECK_EQUAL(controller.StraySelects(), 0);
 }
 
 BOOST_AUTO_TEST_CASE(TestTargetedCrawlVisitsSubset)
@@ -1062,6 +1144,10 @@ BOOST_AUTO_TEST_CASE(TestTargetedCrawlVisitsSubset)
 				nav.OnStatusMessageReceived();
 			}
 			controller.Execute(cmd.value());
+		}
+		else
+		{
+			controller.Idle();
 		}
 	}
 
@@ -1127,15 +1213,19 @@ BOOST_AUTO_TEST_CASE(TestCrawlFromEquipmentOnOff)
 			}
 			controller.Execute(cmd.value());
 		}
+		else
+		{
+			controller.Idle();
+		}
 	}
 
 	BOOST_CHECK_MESSAGE(engine.GetState() == SpiderEngine::State::Complete,
 		"Spider engine starting from EquipmentOnOff did not complete: state="
 		<< static_cast<int>(engine.GetState()) << " after " << iterations << " iterations");
 
-	// Should still visit all 27 reachable pages (incl. the chlorinator SetAquapure + Boost).
 	const auto& visited = engine.GetVisitedPages();
-	BOOST_CHECK_EQUAL(visited.size(), 27);
+	BOOST_CHECK_EQUAL(visited.size(), 26);
+	BOOST_CHECK_EQUAL(controller.StraySelects(), 0);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

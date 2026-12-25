@@ -69,6 +69,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		static constexpr uint32_t STEP_LIMIT{ 500 };
 
+		// True while the page the edit started on is up and the value row still has its label.
+		bool OnValueRow(const KeypadContext& ctx) const;
+
+		std::string m_PageTitle;   // top line of the page when the cursor reached the row
 		Navigation::PageId m_Page;
 		uint8_t m_Line;         // row index of the value (cursor target + value read-back)
 		std::string m_Label;    // row label for content-based cursor positioning
@@ -147,6 +151,9 @@ namespace AqualinkAutomate::Devices::OneTouch
 		std::optional<GoalStatus> HandlePassNumberPage(KeypadContext& ctx);
 		std::optional<GoalStatus> HandleToRow(KeypadContext& ctx);
 		std::optional<GoalStatus> HandleCyclePicker(KeypadContext& ctx);
+
+		// True while this button's function picker is on the screen.
+		bool OnPicker(const KeypadContext& ctx) const;
 
 		uint8_t m_SwitchNumber;
 		uint8_t m_ButtonNumber;
