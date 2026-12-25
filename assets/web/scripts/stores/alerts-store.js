@@ -13,6 +13,7 @@ const ALERT_LABEL_KEYS = {
     chlorinator_warning: 'alert.chlorinator_warning',
     salt_low: 'alert.salt_low',
     service_mode: 'alert.service_mode',
+    timeout_mode: 'alert.timeout_mode',
     serial_comms_loss: 'alert.serial_comms_loss',
     temperature_stale: 'alert.temperature_stale',
     device_lost_comms: 'alert.device_lost_comms',
