@@ -1,1 +1,0 @@
-While the panel is in service mode or timeout mode, the app refuses all commands for the equipment. Before, only the schedules of the app stopped, and a command from the web UI, MQTT or Matter was still sent.
