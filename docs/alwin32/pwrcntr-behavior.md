@@ -85,9 +85,9 @@ instances 0–4; see [pwrcntr-master.md](pwrcntr-master.md) §1). Buffer layout:
 | **`0x23`** | `0x46ef4e` | `[pageType]` — **`0x2a`=EquipmentStatus (<10 items), `0x5b`=large list (≥10)** | **PageStart** |
 | **`0x24`** | `0x4554a4` | `[index][state][u16 field][label1\0][label2\0]` | **PageButton** (two labels) |
 | **`0x25`** | `0x4553d4` | `[lineIndex][text\0]` (cmd taken from caller's struct[0]) | **PageMessage — short** (1 prefix byte) |
-| **`0x26`** | `0x4556c7` | `[b1][b2][text\0]` | **PageMessage — long** (2 prefix bytes: line + attribute) |
+| **`0x26`** | `0x4556c7` | `[b1][b2][text\0]` | **TableMessage** (2 prefix bytes: group + row) |
 | **`0x27`** | `0x45577c` | `[p1][p2][p3][p4][p5]` (5 fixed bytes) | page sub-message / metadata |
-| **`0x28`** | `0x457460` | `[b1][b2][pageNo+'0' ASCII][b4][b5]` | **PageEnd** (carries an ASCII page-number digit) |
+| **`0x28`** | `0x457460` | `[month][day][year from 2000][hour][minute]` | **PageEnd** (carries the date and time of the panel; confirmed on a real panel, see below) |
 
 ### Resolution of the "PageMessage `0x25` vs `0x26`" discrepancy
 
@@ -100,7 +100,7 @@ it is called with **`0x25`** for short status lines (`{0x25, 4, "Spa Temp"}` `0x
 So:
 - **`0x25`** = page text line with **one** leading byte (line index) — the project's existing
   `PageMessage 0x25` is **CONFIRMED correct** for this variant.
-- **`0x26`** = page text line with **two** leading bytes (line + attribute/column) — a **second,
+- **`0x26`** = page text line with **two** leading bytes (group + row) — a **second,
   richer PageMessage the master also emits**, which the project's decoder should also accept.
 
 The master *transmits* `0x23/0x24/0x25/0x26/0x27/0x28`; `0x25` additionally appears as a local
@@ -110,8 +110,10 @@ message; flag for capture against the real panel.
 
 > **For aqualink-automate:** accept **both** `0x25` (1 prefix byte) and `0x26` (2 prefix bytes)
 > as page line messages, and treat `0x29`/`0x2a` as the same EquipmentStatus page family (the
-> byte differs by `ControllerType` kind, §2). PageEnd `0x28` byte[2] is an ASCII page-number
-> digit (`'0'`+n), not a binary count.
+> byte differs by `ControllerType` kind, §2). PageEnd `0x28` has the month, day, year, hour and
+> minute of the panel: recordings of a real panel (Rev T, 2026) have the correct date in each
+> message, and one message each minute. The earlier reading of byte[2] as an ASCII page number came
+> from the disassembly alone and was wrong.
 
 ## 4. The other host/config interfaces (from the sibling sims)
 

@@ -11,7 +11,7 @@ site_url: https://iainchesworthlabs.com/aqualink-automate/
 
 repo_url: https://github.com/iainchesworthlabs/aqualink-automate
 repo_name: iainchesworthlabs/aqualink-automate
-edit_uri: edit/main/docs/
+edit_uri: edit/develop/docs/
 
 # In-repo Markdown is the single source of truth; this builds a curated subset.
 docs_dir: docs
@@ -135,6 +135,7 @@ nav:
       - Home Assistant add-on: homeassistant-addon.md
       - Home Assistant companion package: homeassistant-companion.md
       - Matter (smart home): MATTER.md
+      - Android wall panel: wall-panel.md
       - Raspberry Pi: raspberry-pi.md
       - RS-485 wiring: hardware-rs485-connectivity.md
       - Server & hosting: hardware-server-automation.md
@@ -148,6 +149,7 @@ nav:
       - Self-hosted CI runners: ci-self-hosted-runners.md
       - Git worktrees: worktrees.md
       - Record / replay: RECORD_REPLAY.md
+      - Browser demo: browser-demo.md
       - Profiling: profiling.md
       - Logging sinks: logging-sinks-redesign.md
       - Platform isolation: platform-isolation.md

@@ -1,7 +1,5 @@
 #include <format>
 
-#include <magic_enum/magic_enum.hpp>
-
 #include "messages/chemlink/chemlink_message_response.h"
 #include "messages/jandy_message_ids.h"
 #include "messages/jandy_message_text_helpers.h"
@@ -19,19 +17,24 @@ namespace AqualinkAutomate::Messages
 	}
 
 
-	ChemlinkDataTag ChemlinkMessage_Response::DataTag() const
+	uint8_t ChemlinkMessage_Response::Command() const
 	{
-		return m_DataTag;
+		return m_Command;
 	}
 
-	uint16_t ChemlinkMessage_Response::RawValue() const
+	const std::optional<uint16_t>& ChemlinkMessage_Response::ORPMillivolts() const
 	{
-		return m_RawValue;
+		return m_ORPMillivolts;
+	}
+
+	const std::optional<float>& ChemlinkMessage_Response::pH() const
+	{
+		return m_pH;
 	}
 
 	std::string ChemlinkMessage_Response::ToString() const
 	{
-		return std::format("Packet: {} || Payload: DataTag: {}, RawValue: {}", ChemlinkMessage::ToString(), magic_enum::enum_name(m_DataTag), m_RawValue);
+		return std::format("Packet: {} || Payload: Command: 0x{:02x}, ORP: {}, pH: {}", ChemlinkMessage::ToString(), m_Command, m_ORPMillivolts.has_value() ? std::format("{} mV", m_ORPMillivolts.value()) : "none", m_pH.has_value() ? std::format("{:.1f}", m_pH.value()) : "none");
 	}
 
 	bool ChemlinkMessage_Response::SerializeContents(std::vector<uint8_t>& message_bytes) const
@@ -43,20 +46,22 @@ namespace AqualinkAutomate::Messages
 	{
 		LogTrace(Channel::Messages, [&message_bytes]() { return std::format("Deserialising {} bytes from span into ChemlinkMessage_Response type", message_bytes.size()); });
 
-		if (!Text::RequireIndex(message_bytes, Index_DataTag, "ChemlinkMessage_Response", "DataTag"))
+		m_ORPMillivolts.reset();
+		m_pH.reset();
+
+		if (!Text::RequireIndex(message_bytes, Index_Command, "ChemlinkMessage_Response", "Command"))
 		{
 			return false;
 		}
 
-		m_DataTag = magic_enum::enum_cast<ChemlinkDataTag>(Text::ReadU8(message_bytes, Index_DataTag)).value_or(ChemlinkDataTag::Unknown);
+		constexpr uint16_t ORP_SCALE{ 10 };
+		constexpr float PH_SCALE{ 10.0F };
 
-		if (message_bytes.size() > Index_ValueHigh)
+		m_Command = Text::ReadU8(message_bytes, Index_Command);
+		if ((COMMAND_READINGS == m_Command) && (message_bytes.size() > Index_pH + JandyMessage::PACKET_FOOTER_LENGTH))
 		{
-			m_RawValue = Text::ReadU16LE(message_bytes, Index_ValueLow);
-		}
-		else if (message_bytes.size() > Index_ValueLow)
-		{
-			m_RawValue = Text::ReadU8(message_bytes, Index_ValueLow);
+			m_ORPMillivolts = static_cast<uint16_t>(Text::ReadU8(message_bytes, Index_ORP) * ORP_SCALE);
+			m_pH = static_cast<float>(Text::ReadU8(message_bytes, Index_pH)) / PH_SCALE;
 		}
 
 		return true;

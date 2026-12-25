@@ -263,25 +263,33 @@ capture before trusting a byte layout. Do not fabricate one.
 
 ---
 
-## Reconciliation with aqualink-automate's ePump decoder (UNRESOLVED — capture-gated)
+## What a real pump sends (updated 2026-12-26)
 
-The app (`src/jandy/messages/epump/*`, `src/jandy/devices/epump_device.cpp`) and this sim
-**disagree**, and neither is validated against real hardware (the project's capture fixtures
-contain **no** ePump traffic — `0` frames to `0x78`–`0x7B` in any `test/fixtures/*.cap`).
+The app decodes the ePump from two sources that agree with each other:
 
-| | App's model | Simulator (this doc) |
+* **The requests of the panel** come from this simulator: `Pwrcntr.exe` (Rev T.0.1) and `ePump.exe`
+  exchanged them, and we compared them with the values in the ePump window.
+* **The replies of the pump** come from logs of AqualinkD users with real pumps, and from the values
+  that their panels showed. The simulator does not fill in the command of its replies (it sends
+  leftover memory), so it cannot confirm `0x1F`. We have no recording of our own.
+
+In the table, `lo hi` is a 16-bit value with the low byte first.
+
+| Panel to pump | Meaning | Reply to the panel (address `0x00`) |
 |---|---|---|
-| `0x44` | `EPUMP_RPM` — pump *reports* RPM; 16-bit LE at frame idx **6–7**, ÷4 | `'D'` master→pump **set-speed command**; RPM×4 LE at command-payload offset 1–2 (frame idx **5–6**) |
-| `0x45` | `EPUMP_Watts` — pump *reports* Watts; 16-bit LE at frame idx **7–8** | `'E'` master→pump **query command**; selector byte (0=RPM, 5=Watts) at payload offset 1 |
-| `0x41`/`0x42`/`0x43` | not recognised (→ `Unknown`) | `'A'` poll / `'B'` stop / `'C'` start (master→pump) |
-| pump reply | the app filters ePump msgs by dest = pump id `0x78` (it decodes frames *to* the pump) | 6-byte frame to master `0x00`; value at `obj+0x80/81` (frame idx **7–8**); **reply command byte `obj+0x7c` is undefined** (echoed inbound), so the sim does not say which cmd byte a pump status reply uses |
+| `44 00 lo hi` | set the speed, RPM x 4 | `1f 44 00 lo hi 00`: the speed, RPM x 4 |
+| `45 00 05` | ask for the power | `1f 45 00 05 lo hi`: watts |
+| `42` | stop; sent in place of the speed while the pump is off | `01 42 00`: acknowledgement |
+| `41` | poll | `01 41 00`: acknowledgement |
+| `43` | ask for the status | `1f 43 0b 00 00 00`; the panel expects `0b` |
+| `46 00 00 03` | ask for the firmware version | `20 46 00 00 03` and four characters |
 
-So the simulator **confirms the command side** (`0x41`–`0x45` are master→pump commands, `0x44`=
-set-speed with RPM×4, `0x45`=query) but **cannot resolve the report side** (its reply command
-byte is an echo artifact, and offsets differ from the app by ~1 byte). Decision: **leave the
-app's `0x44`/`0x45` decode unchanged** — flipping it would swap one unverified model for an
-incomplete one. Resolve with a **live ePump capture** (run `ePump.exe` + the PowerCenter master
-sim over com0com, or record real hardware), then settle: (a) does a real pump report RPM/Watts
-to its own id `0x78` or to the master `0x00`? (b) the exact value offsets, and (c) the report
-command byte(s). The sim-confirmed `0x41`/`0x42`/`0x43` poll/stop/start commands could be added
-as recognised messages once their direction is confirmed against that capture.
+Examples from the simulator: `10 02 78 44 00 10 00 27 05 10 03` is 2500 RPM (`0x2710` / 4), and
+`10 02 78 44 00 f8 2a f0 10 03` is 2750 RPM.
+
+A reply does not say which pump sent it. The app thus accepts it only if it answers the last request,
+and that request went to this pump (`EPumpDevice`). The app shows no pump until one replies, because
+the panel also sends requests to pumps that do not exist.
+
+Still to confirm with a recording of a real pump: the replies, and the addresses `0xE0` to `0xE3`
+that newer panels use (AqualinkD users report them from Rev Yg).

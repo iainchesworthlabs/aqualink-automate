@@ -63,6 +63,8 @@ BOOST_AUTO_TEST_CASE(Test_HttpRoutes_ApiEquipment_UninitialisedDataHub)
 			BOOST_REQUIRE(json_response["version"].contains("model_number"));
 
 			BOOST_CHECK_EQUAL("", json_response["version"]["fw_revision"]);
+			BOOST_CHECK(json_response["version"].at("panel_time").is_null());
+			BOOST_CHECK(json_response["version"].at("clock_difference_minutes").is_null());
 			BOOST_CHECK_EQUAL("", json_response["version"]["model_number"]);
 		}
 	}

@@ -24,6 +24,7 @@
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
 #include "utility/jandy_pool_configuration_decoder.h"
+#include "utility/panel_date_time.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_manipulation.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
@@ -55,7 +56,14 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 11 =    Menu / Help
 		*/
 
-		m_DataHub->Mode = Kernel::EquipmentMode::Normal;
+		m_DataHub->Mode(Kernel::EquipmentMode::Normal);
+
+		constexpr std::size_t DATE_LINE{ 2 };
+		constexpr std::size_t TIME_LINE{ 3 };
+		if (const auto panel_time = Utility::ParsePanelDateTime(page[DATE_LINE].Text, page[TIME_LINE].Text); panel_time.has_value())
+		{
+			m_DataHub->NotePanelClock(panel_time.value());
+		}
 
 		// Parse the temperature readings on the home page and route each by its area label
 		// ("Air"/"Pool"/"Spa") rather than a fixed line number. The layout is model-dependent:
@@ -116,7 +124,7 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 11 =
 		*/
 
-		m_DataHub->Mode = Kernel::EquipmentMode::Service;
+		m_DataHub->Mode(Kernel::EquipmentMode::Service);
 	}
 
 	void OneTouchScraper::PageProcessor_TimeOut(const Utility::ScreenDataPage& page) const
@@ -140,7 +148,7 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 11 =
 		*/
 
-		m_DataHub->Mode = Kernel::EquipmentMode::TimeOut;
+		m_DataHub->Mode(Kernel::EquipmentMode::TimeOut);
 		m_DataHub->TimeoutRemaining = Utility::TimeoutDurationStringConverter(Utility::TrimWhitespace(page[10].Text));
 	}
 
@@ -345,7 +353,7 @@ namespace AqualinkAutomate::Devices
 		*/
 
 		// The controller can show this page, and not the home page, when somebody ends service mode.
-		m_DataHub->Mode = Kernel::EquipmentMode::Normal;
+		m_DataHub->Mode(Kernel::EquipmentMode::Normal);
 
 		// Member-function-pointer table (built once, static const) replaces the previous
 		// per-call vector of nine std::bind closures (each a heap allocation per status
@@ -674,7 +682,10 @@ namespace AqualinkAutomate::Devices
 		}
 		else
 		{
-			m_DataHub->PoolConfiguration = pool_config_decoder.Configuration();
+			// This also adds the bodies of water, unless a user-specified configuration or the equipment
+			// cache added them before. An auto-detected single body is a pool: only the user can say
+			// that it is a spa.
+			m_DataHub->ApplyPoolConfiguration(pool_config_decoder.Configuration(), m_DataHub->PoolConfigurationSource);
 		}
 
 		m_DataHub->SystemBoard = pool_config_decoder.SystemBoard();
@@ -692,17 +703,6 @@ namespace AqualinkAutomate::Devices
 		if (const auto removed = Auxillaries::PruneAuxillariesOutsideSpan(m_DataHub->Devices, Auxillaries::AuxillaryModelSpan::FromDataHub(*m_DataHub)); 0 != removed)
 		{
 			LogInfo(Channel::Devices, [this, removed, &panel_type]() { return std::format("OneTouch ({}): Removed {} auxillary device(s) that a {} cannot have", DeviceId(), removed, panel_type); });
-		}
-
-		// Populate bodies if not already present (user config may have built them at startup).
-		// Reaching here with no bodies means the user did NOT specify a configuration (otherwise
-		// startup would have built them), so this is the auto-detected path: source is Auto and a
-		// SingleBody is treated as pool-only (spa-only is user-signalled only). Body-building lives
-		// in ApplyPoolConfiguration so every call site (startup user-config, this REV/splash decode)
-		// stays consistent - including marking the active body.
-		if (m_DataHub->Bodies().empty())
-		{
-			m_DataHub->ApplyPoolConfiguration(m_DataHub->PoolConfiguration, Kernel::ConfigurationSource::Auto);
 		}
 
 		LogInfo(Channel::Devices, [&model_number, &panel_type, &fw_revision]() { return std::format("Aqualink Power Center - Model: {}, Type: {}, Rev: {}", model_number, panel_type, fw_revision); });

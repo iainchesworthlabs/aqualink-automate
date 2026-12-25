@@ -55,17 +55,17 @@ The Docker build steps also try again after a failure, with a **maximum of 3 att
 
 Before you create a release, do these steps:
 
-1. Make sure that CI is successful on `main` for all platforms.
-2. Make sure that `main` contains all the necessary changes. Merge `develop` into `main` first, and then create the tag on `main`. The `resolve-version` job uses `git merge-base --is-ancestor`, and rejects a commit that is not in `origin/main`. A dry run does not have this limit, so you can do one from `develop`.
+1. Make sure that all the necessary changes are in `develop`.
+2. Create one branch from `develop` with the name `chore/release-<version>`, with hyphens and no dots (for example `chore/release-0-19-0-beta-1`). Do steps 3 to 9 on this branch. Then open one pull request into `develop` with the `no-changelog` label.
 3. Make sure that the example configurations in `examples/` are correct.
-4. Make the changelog. Create a branch from `develop`, with a checkout of `icl-common-infra` in the same parent directory. Then run the command below. It moves the fragments from `changelog.d/` into a new section of `CHANGELOG.md`. Open a pull request with the `no-changelog` label.
+4. Make the changelog, with a checkout of `icl-common-infra` in the same parent directory. The command below moves the fragments from `changelog.d/` into a new section of `CHANGELOG.md`.
 
    ```bash
    python3 ../icl-common-infra/scripts/changelog_tool.py assemble --version X.Y.Z --date YYYY-MM-DD
    ```
 5. Read the new section of [CHANGELOG.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md) and the titles of the pull requests. The release notes use them. The `github-release` job makes the first version of the notes with `gh release create --generate-notes`. This is **only a draft**. You must write the final notes after the release (see [Post-release](#post-release)).
 6. Do a local build, and examine the version: `./aqualink-automate --version`.
-7. Select the version. The `Suggest Version` workflow adds a comment with a **suggested tag** to the pull request from `develop` to `main`. The workflow uses `scripts/next-version.sh`, which reads the Conventional Commits and applies the rules below. You can also run this script locally (options: `--markdown`, `--tag`). The comment is only a suggestion. The workflow creates no tag.
+7. Select the version. The `Suggest Version` workflow adds a comment with a **suggested tag** to the pull request of the release branch. The workflow uses `scripts/next-version.sh`, which reads the Conventional Commits and applies the rules below. You can also run this script locally (options: `--markdown`, `--tag`). The comment is only a suggestion. The workflow creates no tag.
 
    | Change with the largest effect | New version (while 0.x) |
    |-----------------------|------------------|
@@ -81,7 +81,7 @@ Before you create a release, do these steps:
    ./scripts/sync-homeassistant-addon-version.ps1 -Channel <edge|stable> -Version <version>
    ```
 
-   Merge this change into `main` first. If the version in `config.yaml` of that channel is not the same as the tag, the `resolve-version` job fails before the builds. You must then delete the tag and create it again.
+   If the version in `config.yaml` of that channel is not the same as the tag, the `resolve-version` job fails before the builds. You must then delete the tag and create it again.
 9. Add a `## <version>` heading to `CHANGELOG.md` of the add-on. The `resolve-version` job also examines this heading (same script, `-Check` mode), because the Supervisor shows this text in its update window. The [`aqualink-automate-edge/`](homeassistant-addon.md) folder is a copy of `aqualink-automate/`. Thus, write the text in the **stable** add-on, and then run `scripts/gen-homeassistant-edge-addon.ps1`. The script keeps the version of each channel. `sync-homeassistant-addon-version.ps1 -Channel edge` also sets the version of the Matter bridge add-on (`aqualink-matter-edge/`), and the check fails if the two versions are different.
 
 ### Run the test suites by label
@@ -96,14 +96,20 @@ ctest --preset test-windows-msvc-debug -L perf          # smoke test of the benc
 
 `ctest --preset` accepts only a **test** preset. Use the preset with the same name as your configure preset, but with `test-` as an alternative to `config-` (see [INSTALL.md](INSTALL.md)). To run all the suites, do not use `-L`.
 
+## How main moves
+
+`main` is the last released commit. After a release, or a prerelease, the `promote-main` job of `release.yml` moves `main` forward to the tag. Do not merge or push to `main`. The ruleset `main-release-only` prevents it.
+
+`resolve-version` rejects a commit if it is not in `develop`, or if `main` is not in its history. A dry run does not have these limits.
+
 ## Option A: tag-based release
 
-This is the usual method. When you push a `v*` tag, the release workflow starts automatically.
+This is the usual method. When you push a `v*` tag, the release workflow starts automatically. Create the tag on the merge commit of the release pull request in `develop`.
 
 ```bash
-# Get the latest main
-git checkout main
-git pull origin main
+# Get the latest develop
+git checkout develop
+git pull origin develop
 
 # Create the tag and push it
 git tag v1.0.0
@@ -119,9 +125,15 @@ git push origin v1.0.0-beta.1
 
 To monitor the release, open **Actions > Release** in GitHub.
 
+### Approve the release
+
+A release does not build or publish until an owner approves it. GitHub sends an email to the owner. To approve the release, open the workflow run, select **Review deployments**, then `release`, and then **Approve and deploy**. One approval is sufficient for the full run, and you can approve a release that you started. A dry run does not require approval.
+
+If you reject a prerelease, the workflow deletes its tag. If nobody answers in 30 days, the run fails.
+
 ## Option B: manual dispatch
 
-You can also start a release in GitHub Actions. Use this method for a specific commit, or for a test. The commit must already be in `main`.
+You can also start a release in GitHub Actions. Use this method for a specific commit, or for a test. The commit must already be in `develop`. This method does not publish the guides on the site (see [Docs site](ci-cd.md#docs-site-docsyml)).
 
 1. Open **Actions > Release > Run workflow**.
 2. Set the inputs:
@@ -175,7 +187,7 @@ Each release includes:
 
 A release also has these files:
 
-- **Checksums:** a `.sha512` file for each package (`CPACK_PACKAGE_CHECKSUM SHA512`), and one `SHA512SUMS` file for all of them.
+- **Checksums:** a `.sha512` file for each package (`CPACK_PACKAGE_CHECKSUM SHA512`), and one `SHA512SUMS` file for all of them. The `.deb` names in them have a `.` where the package version has a `~`, because GitHub changes the name of the uploaded file.
 - **GPG signatures:** an `.asc` file for each package, a signed `SHA512SUMS.asc`, and the public key `aqualink-automate-signing-key.asc`. The key is `REPO_GPG_PRIVATE_KEY`, the same as for the APT and DNF repositories. Without this secret, there are no signatures.
 - **Build provenance:** SLSA provenance (Sigstore/OIDC) for each package and the Docker image. It proves that the release workflow of this repository made them from this commit. See [Verifying a download](#verifying-a-download).
 - **SBOM:** an SPDX SBOM for the packages and one for the Docker image, each with a signed attestation. The SBOM of the image is also in GHCR.
@@ -261,7 +273,7 @@ removes a package only if its GitHub release has it.
 
 ```bash
 gh workflow run publish-repos.yml -f tag=v0.17.0-beta.2
-# use the workflow file of a branch that is not in main yet:
+# use the workflow file of a branch that is not in develop yet:
 gh workflow run publish-repos.yml --ref ci/<fix-branch> -f tag=v0.17.0-beta.2
 # dry run: sign, build and examine with the real gh-pages branch, but push nothing:
 gh workflow run publish-repos.yml -f tag=v0.17.0-beta.2 -f dry_run=true
@@ -303,9 +315,17 @@ Make sure that the tags have the format `v<M>.<M>.<P>`. You can use lightweight 
 
 The file name has the prerelease suffix only if `PROJECT_VERSION_PRERELEASE` has a value. Make sure that the tag has a prerelease suffix (for example `v1.0.0-beta.1`).
 
-### Release fails because the commit is not on main
+### Release fails because the commit is not on develop
 
-The `resolve-version` job rejects a commit that is not in `origin/main`, unless you do a dry run. Merge your changes into `main` first, and then create the tag. To test the workflow from a different branch, do a dry run.
+The `resolve-version` job rejects a commit that is not in `origin/develop`, unless you do a dry run. Merge your changes into `develop` first, and then create the tag. To test the workflow from a different branch, do a dry run.
+
+### Release fails because the commit does not contain main
+
+`main` can only move forward. Thus, the job rejects a commit that is older than the last release. If `main` has a commit that is not in `develop`, merge `main` into `develop` through a pull request, and tag the new commit.
+
+### promote-main fails
+
+The release is already published, and there is no effect on it. But Home Assistant does not find the new version of the add-on. Correct the problem, for example a missing `RELEASE_BOT_PRIVATE_KEY` secret. Then select **Re-run failed jobs** in the workflow run.
 
 ### Docker build fails pulling a base image (rate limit or CDN timeout)
 

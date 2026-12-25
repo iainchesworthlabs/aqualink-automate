@@ -285,11 +285,11 @@ BOOST_AUTO_TEST_CASE(ServiceModeOnTheOneTouchScreen_StopsCommandsOfAllController
 	show_line(3, "  Service Mode  ");
 	show_line(5, " No  operations ");
 	show_line(6, "  allowed here  ");
-	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode);
+	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode());
 
 	// The first poll after the page is sufficient.
 	poll();
-	BOOST_REQUIRE(Kernel::EquipmentMode::Service == data_hub->Mode);
+	BOOST_REQUIRE(Kernel::EquipmentMode::Service == data_hub->Mode());
 	BOOST_CHECK(dispatcher.SetPoolSetpoint(84) == Result::NoSerialAdapter);
 	BOOST_CHECK(dispatcher.SetHeaterMode(Kernel::BodyOfWaterIds::Pool, true) == Result::NoSerialAdapter);
 	BOOST_CHECK(dispatcher.SetChlorinatorPercentage(50, Kernel::BodyOfWaterIds::Pool) == Result::NoSerialAdapter);
@@ -298,7 +298,7 @@ BOOST_AUTO_TEST_CASE(ServiceModeOnTheOneTouchScreen_StopsCommandsOfAllController
 	Frame(ONETOUCH_ID, PDA_Clear, { 0, 0 });
 	show_line(0, "Equipment Status");
 	poll();
-	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode);
+	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode());
 	BOOST_CHECK(dispatcher.SetPoolSetpoint(84) == Result::Success);
 }
 

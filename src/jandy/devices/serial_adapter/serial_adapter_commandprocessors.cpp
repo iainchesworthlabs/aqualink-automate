@@ -18,6 +18,7 @@
 #include "kernel/hub_events/data_hub_config_event_button_state_change.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "startup/jandy_panel_features.h"
+#include "utility/panel_model.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -25,13 +26,24 @@ namespace AqualinkAutomate::Devices
 {
 	void SerialAdapterDevice::Command_SerialAdapter_Model(const uint16_t model_type) const
 	{
-		// Surface the panel model the RS Serial Adapter reports so the start-up coordinator (and
-		// the diagnostics UI) can identify the controller without a menu scrape. The numeric
-		// model-code -> human-name mapping is still TODO; store the raw code so it is at least
-		// present and comparable.
-		if (JandyController::m_DataHub != nullptr)
+		if (nullptr == JandyController::m_DataHub)
 		{
-			JandyController::m_DataHub->EquipmentVersions.Set("Model", std::format("0x{:04x}", model_type));
+			return;
+		}
+
+		// Shows which panel this is without a menu scrape. The screens of a OneTouch or iAqualink
+		// give the same type and the part number of the CPU, so do not replace what they reported.
+		auto& versions = JandyController::m_DataHub->EquipmentVersions;
+		const auto type = Utility::PanelTypeFromModelNumber(model_type);
+
+		if (type.has_value() && versions.Get("Type").empty())
+		{
+			versions.Set("Type", std::string{ type.value() });
+		}
+
+		if (versions.Get("Model").empty())
+		{
+			versions.Set("Model", type.has_value() ? std::format("{}", model_type) : std::format("0x{:04x}", model_type));
 		}
 	}
 
@@ -40,15 +52,15 @@ namespace AqualinkAutomate::Devices
 		switch (op_mode)
 		{
 		case Messages::SerialAdapter_SCS_OpModes::Auto:
-			JandyController::m_DataHub->Mode = Kernel::EquipmentMode::Normal;
+			JandyController::m_DataHub->Mode(Kernel::EquipmentMode::Normal);
 			break;
 
 		case Messages::SerialAdapter_SCS_OpModes::Service:
-			JandyController::m_DataHub->Mode = Kernel::EquipmentMode::Service;
+			JandyController::m_DataHub->Mode(Kernel::EquipmentMode::Service);
 			break;
 
 		case Messages::SerialAdapter_SCS_OpModes::Timeout:
-			JandyController::m_DataHub->Mode = Kernel::EquipmentMode::TimeOut;
+			JandyController::m_DataHub->Mode(Kernel::EquipmentMode::TimeOut);
 			break; 
 
 		case Messages::SerialAdapter_SCS_OpModes::Unknown:

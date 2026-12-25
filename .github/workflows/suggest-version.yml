@@ -1,13 +1,13 @@
 name: Suggest Version
 
-# PROPOSE-ONLY. On a develop -> main release PR, compute the next tag from the
-# Conventional Commits being published (per SemVer) and post it as a sticky PR
-# comment plus a job summary. This NEVER creates or pushes a tag — a human still
-# decides when a release line advances and pushes the tag (see docs/releasing.md
-# and scripts/next-version.sh, which is also runnable locally).
+# PROPOSE-ONLY. On the pull request that prepares a release (a `chore/release-*` branch
+# into develop), compute the next tag from the Conventional Commits since the last tag (per
+# SemVer) and post it as a sticky PR comment plus a job summary. This NEVER creates or
+# pushes a tag — a human still decides when a release line advances and pushes the tag (see
+# docs/releasing.md and scripts/next-version.sh, which is also runnable locally).
 on:
   pull_request:
-    branches: ["main"]
+    branches: ["develop"]
     types: [opened, synchronize, reopened]
 
 permissions:
@@ -21,6 +21,7 @@ concurrency:
 jobs:
   suggest:
     name: Suggest next version
+    if: startsWith(github.head_ref, 'chore/release-') && github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       # Full history + tags so the script can anchor on the highest v* tag and

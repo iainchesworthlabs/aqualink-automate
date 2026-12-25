@@ -17,6 +17,7 @@
 #include "messages/chemlink/chemlink_message_response.h"
 #include "messages/epump/epump_message_status.h"
 #include "messages/epump/epump_message_rpm.h"
+#include "messages/epump/epump_message_stop.h"
 #include "messages/epump/epump_message_watts.h"
 #include "messages/heater/heater_message_request.h"
 #include "messages/heater/heater_message_status.h"
@@ -78,6 +79,7 @@ namespace AqualinkAutomate::Factory
 
 		// Register the ePump message types
 		REGISTER_MESSAGE(Messages::EPumpMessage_Status, Messages::JandyMessageIds::EPUMP_Status),
+		REGISTER_MESSAGE(Messages::EPumpMessage_Stop, Messages::JandyMessageIds::EPUMP_Stop),
 		REGISTER_MESSAGE(Messages::EPumpMessage_RPM, Messages::JandyMessageIds::EPUMP_RPM),
 		REGISTER_MESSAGE(Messages::EPumpMessage_Watts, Messages::JandyMessageIds::EPUMP_Watts),
 

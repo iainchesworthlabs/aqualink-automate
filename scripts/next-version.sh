@@ -45,11 +45,10 @@ if ! git rev-parse --git-dir >/dev/null 2>&1; then
 	exit 2
 fi
 
-# Anchor on the highest existing v* tag (version-sorted), NOT `git describe`:
-# release tags live on main merge commits and are often not reachable from a
-# develop checkout, so describe would miss them. The highest tag + `LAST..HEAD`
-# yields exactly the commits being published, in both a develop checkout and a
-# develop->main PR merge ref.
+# Anchor on the highest existing v* tag (version-sorted), NOT `git describe`: the
+# tags up to v0.18 are on merge commits of main, and describe can select an older one.
+# `LAST..HEAD` is exactly the commits being published, in a develop checkout and in the
+# merge ref of a pull request into develop.
 LAST="$(git tag --list 'v[0-9]*' | sort -V | tail -n1 || true)"
 
 CHANNEL="beta"   # default prerelease channel when starting fresh

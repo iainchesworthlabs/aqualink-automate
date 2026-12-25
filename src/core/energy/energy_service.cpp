@@ -144,14 +144,15 @@ namespace AqualinkAutomate::Energy
 
 	void EnergyService::Start()
 	{
-		if (m_IsRunning || m_Settings.db_path.empty())
+		if (m_IsRunning)
 		{
 			return;
 		}
 
 		// A second connection to the history database. Both services run on the main
 		// loop and finish each transaction before returning, so they never contend.
-		m_Db = std::make_unique<History::SqliteDb>(m_Settings.db_path);
+		const bool stored = !m_Settings.db_path.empty();
+		m_Db = std::make_unique<History::SqliteDb>(stored ? m_Settings.db_path : std::string{ ":memory:" });
 		m_Db->Exec("PRAGMA journal_mode=WAL;");
 		m_Db->Exec("PRAGMA synchronous=NORMAL;");
 		m_Db->Exec(
@@ -171,6 +172,7 @@ namespace AqualinkAutomate::Energy
 		m_IsRunning = true;
 		m_LastTs = m_Clock();
 		m_LastMessageCount = MessageCount();
+		m_EnergyHub->ResetTime = stored ? std::nullopt : std::optional<std::int64_t>(m_LastTs);
 
 		LoadTotals();
 		Snapshot();
@@ -186,7 +188,7 @@ namespace AqualinkAutomate::Energy
 
 		ScheduleTick();
 
-		LogInfo(Channel::Main, "Energy service started");
+		LogInfo(Channel::Main, [stored] { return std::format("Energy service started ({})", stored ? "totals in the history database" : "totals in memory only, because there is no history database"); });
 	}
 
 	// `priced` separates energy that cost nothing from energy used while there was no
@@ -386,6 +388,7 @@ namespace AqualinkAutomate::Energy
 	{
 		return {
 			.enabled = m_EnergyHub->Enabled,
+			.stored = !m_EnergyHub->ResetTime.has_value(),
 			.currency = m_EnergyHub->Currency,
 			.estimated_watts = m_EnergyHub->EstimatedWatts,
 			.total_kwh = m_EnergyHub->TotalKwh,

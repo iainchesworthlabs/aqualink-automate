@@ -7,12 +7,14 @@
 #include "kernel/hub_events/data_hub_config_event_pump_readings.h"
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/hub_events/equipment_hub_system_event_status_change.h"
+#include "platform/safe_ctime.h"
 #include "profiling/factories/profiler_factory.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "utility/case_insensitive_comparision.h"
 
 #include <algorithm>
 #include <cctype>
+#include <ctime>
 #include <utility>
 #include <magic_enum/magic_enum.hpp>
 #include <source_location>
@@ -66,6 +68,34 @@ namespace AqualinkAutomate::Kernel
 		auto update_event = std::make_shared<DataHub_ConfigEvent_Circulation>();
 		populate(*update_event);
 		ConfigUpdateSignal(update_event);
+	}
+
+	void DataHub::NotePanelClock(std::chrono::local_time<std::chrono::minutes> panel_time, std::chrono::system_clock::time_point read_at)
+	{
+		std::tm local{};
+		if (!Platform::SafeLocalTime(local, std::chrono::system_clock::to_time_t(read_at)))
+		{
+			return;
+		}
+
+		constexpr int TM_YEAR_BASE{ 1900 };
+		const std::chrono::year_month_day date{ std::chrono::year{ TM_YEAR_BASE + local.tm_year }, std::chrono::month{ static_cast<unsigned>(local.tm_mon + 1) }, std::chrono::day{ static_cast<unsigned>(local.tm_mday) } };
+
+		PanelClock = PanelClockReading{
+			.PanelTime = panel_time,
+			.LocalTime = std::chrono::local_days{ date } + std::chrono::hours{ local.tm_hour } + std::chrono::minutes{ local.tm_min },
+			.ReadAt = read_at
+		};
+	}
+
+	std::optional<std::chrono::minutes> DataHub::PanelClockDifference() const
+	{
+		if (IsReplay || !PanelClock.has_value())
+		{
+			return std::nullopt;
+		}
+
+		return PanelClock->Difference();
 	}
 
 	void DataHub::EmitButtonStateChange(const boost::uuids::uuid& button_id, std::string_view status, std::string_view label)
@@ -192,17 +222,43 @@ namespace AqualinkAutomate::Kernel
 		return m_CirculationModeReportedAt;
 	}
 
+	Kernel::EquipmentMode DataHub::Mode() const
+	{
+		return m_Mode;
+	}
+
+	void DataHub::Mode(Kernel::EquipmentMode mode)
+	{
+		m_ThreadChecker.Check();
+		if (mode == m_Mode)
+		{
+			return;
+		}
+
+		m_Mode = mode;
+		SystemStateSignal();
+	}
+
 	void DataHub::ApplyPoolConfiguration(PoolConfigurations config, ConfigurationSource source, BodyOfWaterIds single_body_kind)
 	{
 		m_ThreadChecker.Check();
+		const bool is_changed = (PoolConfiguration != config);
 		PoolConfiguration = config;
 		PoolConfigurationSource = source;
 
-		if (!m_Bodies.empty())
+		if (m_Bodies.empty())
 		{
-			return; // Bodies already populated
+			AddBodiesOfConfiguration(config, single_body_kind);
 		}
 
+		if (is_changed)
+		{
+			SystemStateSignal();
+		}
+	}
+
+	void DataHub::AddBodiesOfConfiguration(PoolConfigurations config, BodyOfWaterIds single_body_kind)
+	{
 		using enum PoolConfigurations;
 		switch (config)
 		{

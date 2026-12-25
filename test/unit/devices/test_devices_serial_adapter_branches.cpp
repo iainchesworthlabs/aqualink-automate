@@ -676,7 +676,7 @@ BOOST_AUTO_TEST_CASE(DevStatus_WithPresenceGatingDisabled_NeverSuppresses)
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), 0x00, static_cast<uint8_t>(SerialAdapter_SCS_OpModes::Service)));
 
 	BOOST_CHECK(!device.IsEmulationSuppressed());
-	BOOST_CHECK(harness.DataHub()->Mode == Kernel::EquipmentMode::Service);
+	BOOST_CHECK(harness.DataHub()->Mode() == Kernel::EquipmentMode::Service);
 	// The DevStatus processing ends with a controller update, which transmits when active.
 	BOOST_CHECK_EQUAL(recorder.acks.size(), 1u);
 }
@@ -803,12 +803,18 @@ BOOST_AUTO_TEST_CASE(DevStatus_ModelOpModeAndBattery_AreDecoded)
 
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::MODEL), 0x12, 0x34));
 	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Model"), std::string("0x1234"));
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Type"), std::string());
+
+	// 6520 is an RS-8 Combo. It does not replace a model that is already known.
+	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::MODEL), 0x19, 0x78));
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Type"), std::string("RS-8 Combo"));
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Model"), std::string("0x1234"));
 
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), 0x00, static_cast<uint8_t>(SerialAdapter_SCS_OpModes::Timeout)));
-	BOOST_CHECK(data_hub->Mode == Kernel::EquipmentMode::TimeOut);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::TimeOut);
 
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), 0x00, static_cast<uint8_t>(SerialAdapter_SCS_OpModes::Auto)));
-	BOOST_CHECK(data_hub->Mode == Kernel::EquipmentMode::Normal);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::Normal);
 
 	// VBAT is decoded by the message (low flag + voltage) and consumed as a no-op; must not throw.
 	BOOST_CHECK_NO_THROW(harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::VBAT), 0x05, 0x2C)));

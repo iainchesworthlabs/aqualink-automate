@@ -1,0 +1,1 @@
+**A simple screen for people who only want to use the pool or the spa.** It shows the temperature and tells you if there is a problem with the water. One button starts and heats the spa, and one button turns everything off again. Lights, jets, and water features have large buttons. Open it from **Settings**, and make it the start screen of a device if you want.

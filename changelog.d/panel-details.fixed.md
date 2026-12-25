@@ -1,0 +1,1 @@
+**The panel type, revision and part number show without a OneTouch.** The app reads them from the Help page of the iAqualink, and gets the type from the Serial Adapter. Before, it showed only a number such as `0x1978`.

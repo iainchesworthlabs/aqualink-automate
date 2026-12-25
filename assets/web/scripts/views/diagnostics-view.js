@@ -1062,11 +1062,13 @@ function _bwColorSet() {
     const cs = getComputedStyle(document.documentElement);
     const read = cs.getPropertyValue('--accent').trim() || '#10b981';
     const write = cs.getPropertyValue('--spa').trim() || '#3b82f6';
+    // The tokens are rgb(r g b), so the fill only adds the alpha value.
+    const translucent = (colour) => colour.replace(/^rgb\(([^/]+)\)$/, 'rgb($1 / 0.14)');
     return {
         read,
         write,
-        readFill: `color-mix(in srgb, ${read} 14%, transparent)`,
-        writeFill: `color-mix(in srgb, ${write} 14%, transparent)`
+        readFill: translucent(read),
+        writeFill: translucent(write)
     };
 }
 

@@ -332,7 +332,7 @@ These options are for the history that the Trends view shows.
 | `--history-summary-retention-days` | | uint32 | `1826` | Number of days that the app keeps hourly summaries (the default is five years). The app never deletes a summary before its samples. The value must be more than 0. |
 | `--history-flush-seconds` | | uint32 | `10` | Interval, in seconds, at which the app writes the samples to disk. The value must be more than 0. |
 
-The history is **off until you set `--history-db`**. Until then, the app records no samples, and the history API returns `503`. The app still raises alerts, but can list only the active ones. The same database contains the daily [energy totals](usage-and-api.md#energy). The app does not delete those totals.
+The history is **off until you set `--history-db`**. Until then, the app records no samples, and the history API returns `503`. The app still raises alerts, but can list only the active ones. The same database contains the daily [energy totals](usage-and-api.md#energy). The app does not delete those totals. Without a history database, the app keeps them only until it restarts.
 
 The app also stores a summary of each full hour. For a reading, this is the minimum, the maximum, the average, and the number of samples. For a device, it is the time on. Summaries are small, so the app keeps them for years. The Trends page uses them for ranges of more than 30 days, and when the samples are no longer available. After an upgrade, the first start makes summaries of the samples that are already in the database.
 
@@ -531,6 +531,16 @@ If you change the pool and the spa set point at almost the same time, both go in
 
 There are **no Pentair options**. The app detects the Pentair protocol from the bus automatically. The support is partial. See the [supported equipment list](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md#supported-equipment-and-protocols).
 
+## Time zone
+
+The app uses the local time of its host for its schedules, and compares the clock of the panel with it. There is no option for the time zone:
+
+- On a computer, the app uses the time zone of the operating system.
+- In a container, set the environment variable `TZ`, for example `TZ=Australia/Melbourne`. Without it, the local time of the container is UTC.
+- In the Home Assistant add-on, the Supervisor gives the time zone of Home Assistant to the app.
+
+If the two clocks differ by five minutes or more, the app shows the `panel_clock_wrong` alert (see [Alerts](mqtt-home-assistant.md)). The computer must get its time from the network (NTP), or the comparison has no meaning.
+
 ## Developer and replay options
 
 These options are for diagnostics, and to record and replay bus traffic. For the procedures, see [RECORD_REPLAY.md](RECORD_REPLAY.md).
@@ -539,6 +549,7 @@ These options are for diagnostics, and to record and replay bus traffic. For the
 | --- | --- | --- | --- | --- |
 | `--dev-mode` | | flag | off | Enable developer mode. `--replay-filename` requires it. |
 | `--replay-filename` | | string | none | Replay file that supplies the test data. |
+| `--simulated-pool` | | flag | off | Use a simulated controller and pool in place of a serial port, to try the app without a pool. `--simulated-pool` requires `--dev-mode`. See [Simulated pool](#simulated-pool). |
 | `--record-serial` | | string | none | Record the serial port data to a file, so that you can replay it later. A relative path starts from the working directory. `--capture-directory` does **not** apply. |
 | `--capture-directory` | | string | `captures` | Directory for the captures that you start from the Diagnostics page or `POST /api/diagnostics/recording`. A relative path starts from the working directory. The app makes the directory at the first recording. |
 | `--decode-to-master` | | flag | off | Decode and log the RS-485 frames that go to the master (`0x00`). This only observes the bus. |
@@ -687,7 +698,9 @@ The app checks two rules at startup. If your options break a rule, the app does 
 | Jandy | dependency | `--jandy-one-message-switching` requires `--jandy-fast-touch-panel` |
 | Jandy | dependency | `--jandy-change-notices` requires `--jandy-fast-touch-panel` |
 | Developer | conflict | `--replay-filename` ↔ `--record-serial` |
+| Developer | conflict | `--replay-filename` ↔ `--simulated-pool` |
 | Developer | dependency | `--replay-filename` requires `--dev-mode` |
+| Developer | dependency | `--simulated-pool` requires `--dev-mode` |
 | Developer | dependency | `--replay-filename` requires `--profiler` |
 | Developer | dependency | `--replay-filename` requires every `--loglevel-<channel>` |
 
@@ -734,6 +747,18 @@ aqualink-automate \
 ```
 
 **Security:** Without `--mqtt-tls`, the app sends the username and password without encryption. For the topics and entities, see [mqtt-home-assistant.md](mqtt-home-assistant.md).
+
+### Simulated pool
+
+This example starts the app with a simulated RS-8 Combo controller. No hardware is necessary, and the app does not open a serial port. The device options are the ones that the simulated controller answers. With `--history-db`, the app also adds 30 days of simulated data to an empty history. Use a new database file for this. The [browser demo](browser-demo.md) uses the same options.
+
+```bash
+aqualink-automate \
+  --dev-mode --simulated-pool \
+  --jandy-device-type onetouch serialadapter --jandy-device-id 0x41 0x48 \
+  --http-port 18080 --address 127.0.0.1 --disable-https \
+  --history-db simulated.db
+```
 
 ### Developer replay
 

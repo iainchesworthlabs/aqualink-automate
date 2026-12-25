@@ -221,6 +221,14 @@ views:
               - condition: state
                 entity: binary_sensor.aqualink_automate_replies_paused
                 state: "on"
+          - type: tile
+            entity: binary_sensor.aqualink_automate_panel_clock_wrong
+            name: Panel clock wrong
+            color: orange
+            visibility:
+              - condition: state
+                entity: binary_sensor.aqualink_automate_panel_clock_wrong
+                state: "on"
           - type: markdown
             content: >-
               No active alerts. Problems with the chlorinator, the salt level, the
@@ -249,6 +257,9 @@ views:
                 state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_replies_paused
+                state: "off"
+              - condition: state
+                entity: binary_sensor.aqualink_automate_panel_clock_wrong
                 state: "off"
 
       - type: grid

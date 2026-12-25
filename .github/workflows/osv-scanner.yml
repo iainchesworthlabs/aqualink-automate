@@ -12,14 +12,14 @@ name: OSV-Scanner
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "develop" ]
     paths:
       - 'vcpkg.json'
       - 'vcpkg-configuration.json'
       - '**/package-lock.json'
       - '.github/workflows/osv-scanner.yml'
   pull_request:
-    branches: [ "develop", "main" ]
+    branches: [ "develop" ]
     paths:
       - 'vcpkg.json'
       - 'vcpkg-configuration.json'
@@ -33,15 +33,11 @@ permissions: {}
 
 jobs:
   OSV_Scan:
-    # Skip a develop->main promotion PR (already scanned on develop entry), and skip
-    # fork PRs -- a fork PR runs with a read-only token, so the SARIF upload would
+    # Skip fork PRs -- a fork PR runs with a read-only token, so the SARIF upload would
     # fail regardless.
     if: >-
-      (github.event_name != 'pull_request' ||
-       github.event.pull_request.head.repo.full_name == github.repository) &&
-      (github.event_name != 'pull_request' ||
-       github.head_ref != 'develop' ||
-       github.base_ref != 'main')
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       actions: read
       contents: read

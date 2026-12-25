@@ -99,6 +99,7 @@ target_sources(
 	messages/chemlink/chemlink_message_response.cpp
 	messages/epump/epump_message.cpp
 	messages/epump/epump_message_status.cpp
+	messages/epump/epump_message_stop.cpp
 	messages/epump/epump_message_rpm.cpp
 	messages/epump/epump_message_watts.cpp
 	messages/heater/heater_message.cpp
@@ -151,6 +152,11 @@ target_sources(
 	options/validators/jandy_emulated_device_type_validator.cpp
 	options/validators/jandy_light_relay_validator.cpp
 	protocol/jandy_protocol_registration.cpp
+	simulator/simulated_onetouch.cpp
+	simulator/simulated_panel.cpp
+	simulator/simulated_past.cpp
+	simulator/simulated_pool.cpp
+	simulator/simulated_serial_port_impl.cpp
 	types/jandy_types.cpp
 	utility/filtered_slot.cpp 
 	utility/jandy_checksum.cpp
@@ -158,6 +164,8 @@ target_sources(
 	utility/jandy_null_handler.cpp
 	utility/jandy_pool_configuration_decoder.cpp
 	utility/screen_data_page.cpp
+	utility/panel_date_time.cpp
+	utility/panel_model.cpp
 	utility/spa_switch_assignment.cpp
 	utility/screen_data_page_graph/screen_data_page_graph_traverse.cpp
 	utility/screen_data_page_processor.cpp 

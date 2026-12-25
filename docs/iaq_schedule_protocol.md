@@ -39,7 +39,7 @@ page pushes (master→iAQ), dest `0x00` for the iAQ's control-data replies (mast
 
 - **TitleMessage `0x2d`**: `[ascii title]` — e.g. `Schedule Group A`.
 - **PageMessage `0x25`**: `[line_id][ascii text]` — used by the time picker (line 1 = `HH:MM`, line 2 = `AM`/`PM`).
-- **TableMessage `0x26`**: `[idx][state][ascii text]` — **no u16 field**. Used for list rows.
+- **TableMessage `0x26`**: `[group][row][ascii text]` — **no u16 field**. Used for list rows.
   `idx` = 0 (group id), `state` = 1-based entry/row number, text = the row.
 - **PageButton `0x24`**: `[idx][state][u16][ascii name]` — note the extra u16 vs TableMessage.
   `state` bit0 = selected/active (e.g. the current day-filter, the active program group).

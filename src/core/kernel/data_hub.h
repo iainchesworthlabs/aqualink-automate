@@ -25,6 +25,7 @@
 #include "utility/timeout_duration_string_converter.h"
 #include "kernel/device_graph/device_graph.h"
 #include "kernel/orp.h"
+#include "kernel/panel_clock.h"
 #include "kernel/ph.h"
 #include "kernel/pool_configurations.h"
 #include "kernel/powercenter.h"
@@ -75,6 +76,9 @@ namespace AqualinkAutomate::Kernel
 	public:
 		mutable boost::signals2::signal<void(std::shared_ptr<Kernel::DataHub_ConfigEvent>)> ConfigUpdateSignal;
 
+		// The pool configuration or the mode of the controller changed.
+		mutable boost::signals2::signal<void()> SystemStateSignal;
+
 	public:
 		// Emits a button-state-change event, de-duplicated per button. Status processors re-scrape
 		// and re-publish on every poll; this only fans out when the (status, label) for a button
@@ -96,7 +100,10 @@ namespace AqualinkAutomate::Kernel
 	//---------------------------------------------------------------------
 
 	public:
-		Kernel::EquipmentMode Mode{ Kernel::EquipmentMode::Normal };
+		// In Service mode and in Timeout mode, the controller accepts no commands.
+		Kernel::EquipmentMode Mode() const;
+		void Mode(Kernel::EquipmentMode mode);
+
 		Kernel::PoolConfigurations PoolConfiguration{ Kernel::PoolConfigurations::Unknown };
 		Kernel::ConfigurationSource PoolConfigurationSource{ Kernel::ConfigurationSource::Auto };
 		Kernel::SystemBoards SystemBoard{ Kernel::SystemBoards::Unknown };
@@ -124,8 +131,19 @@ namespace AqualinkAutomate::Kernel
 	//---------------------------------------------------------------------
 
 		Utility::TimeoutDurationStringConverter TimeoutRemaining;
-		std::chrono::year_month_day Date{ std::chrono::year{2000}, std::chrono::month{1}, std::chrono::day{1} };
-		std::chrono::hh_mm_ss<std::chrono::milliseconds> Time{ std::chrono::milliseconds(0) };
+
+		// The last date and time that the controller sent; empty until it sends one.
+		std::optional<Kernel::PanelClockReading> PanelClock{};
+
+		// Set while the app replays a recording: the controller time is then the time of the
+		// recording, and its difference to the local time has no meaning.
+		bool IsReplay{ false };
+
+		void NotePanelClock(std::chrono::local_time<std::chrono::minutes> panel_time, std::chrono::system_clock::time_point read_at = std::chrono::system_clock::now());
+
+		// How far the controller clock is ahead of the local time (negative: behind), or nullopt
+		// when this is not known.
+		std::optional<std::chrono::minutes> PanelClockDifference() const;
 
 	//---------------------------------------------------------------------
 	// EQUIPMENT VERSIONS
@@ -467,6 +485,12 @@ namespace AqualinkAutomate::Kernel
 		void EmitTemperatureEvent(const std::function<void(DataHub_ConfigEvent_Temperature&)>& populate) const;
 		void EmitChemistryEvent(const std::function<void(DataHub_ConfigEvent_Chemistry&)>& populate) const;
 		void EmitCirculationEvent(const std::function<void(DataHub_ConfigEvent_Circulation&)>& populate) const;
+
+	private:
+		Kernel::EquipmentMode m_Mode{ Kernel::EquipmentMode::Normal };
+
+	private:
+		void AddBodiesOfConfiguration(PoolConfigurations config, BodyOfWaterIds single_body_kind);
 
 	private:
 		// Last published (status, label) per button id, used to de-duplicate button-state changes.

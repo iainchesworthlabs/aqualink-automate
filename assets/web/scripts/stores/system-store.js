@@ -8,9 +8,10 @@
  *   Starting     — backend has not yet discovered equipment
  *   Disconnected — WebSocket connection lost
  *   ServiceMode  — controller is in service mode
+ *   TimeoutMode  — controller is in timeout mode
  *   MonitorOnly  — user-toggled read-only mode
  *
- * Priority: ServiceMode > Starting > Disconnected > MonitorOnly > Ready
+ * Priority: ServiceMode, TimeoutMode > Starting > Disconnected > MonitorOnly > Ready
  */
 document.addEventListener('alpine:init', () => {
     Alpine.store('system', {
@@ -26,8 +27,7 @@ document.addEventListener('alpine:init', () => {
         serverStartTime: null,
         uptimeSeconds: null,
 
-        // Transition tracking for service mode modal
-        _prevBackendState: null,
+        // The user closed the message about Service mode or Timeout mode
         _serviceModalDismissed: false,
 
         // Device status tracking (from SystemStatusChange events)
@@ -52,6 +52,7 @@ document.addEventListener('alpine:init', () => {
             const wsConnected = Alpine.store('ws').connected;
 
             if (this.backendState === 'service_mode') return 'ServiceMode';
+            if (this.backendState === 'timeout_mode') return 'TimeoutMode';
             if (this.backendState === 'starting') return 'Starting';
             if (!wsConnected) return 'Disconnected';
             if (this.monitorOnly) return 'MonitorOnly';
@@ -66,6 +67,7 @@ document.addEventListener('alpine:init', () => {
             const t = window.AquaI18n.t;
             switch (this.state) {
                 case 'ServiceMode': return t('system.reason_service');
+                case 'TimeoutMode': return t('system.reason_timeout');
                 case 'Starting': return t('system.reason_starting');
                 case 'Disconnected': return t('system.reason_disconnected');
                 case 'MonitorOnly': return t('system.reason_monitor');
@@ -73,11 +75,13 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        // Somebody works at the controller, which accepts no commands.
+        get isInServiceOrTimeout() {
+            return this.state === 'ServiceMode' || this.state === 'TimeoutMode';
+        },
+
         get showServiceModal() {
-            return this.state === 'ServiceMode' &&
-                   this._prevBackendState !== null &&
-                   this._prevBackendState !== 'service_mode' &&
-                   !this._serviceModalDismissed;
+            return this.isInServiceOrTimeout && !this._serviceModalDismissed;
         },
 
         toggleMonitorOnly() {
@@ -96,7 +100,6 @@ document.addEventListener('alpine:init', () => {
          */
         markReadyIfStarting() {
             if (this.backendState === 'starting') {
-                this._prevBackendState = this.backendState;
                 this.backendState = 'ready';
                 return true;
             }
@@ -110,14 +113,10 @@ document.addEventListener('alpine:init', () => {
                 const p = msg.payload;
                 if (!p) return;
 
-                this._prevBackendState = this.backendState;
-
-                if (p.state) {
+                // The server also sends the state when it did not change (example: a reconnect).
+                if (p.state && p.state !== this.backendState) {
                     this.backendState = p.state;
-                    // Reset service modal dismiss when leaving service mode
-                    if (p.state !== 'service_mode') {
-                        this._serviceModalDismissed = false;
-                    }
+                    this._serviceModalDismissed = false;
                 }
                 if (p.pool_configuration) this.poolConfiguration = p.pool_configuration;
                 if (p.equipment_mode) this.equipmentMode = p.equipment_mode;

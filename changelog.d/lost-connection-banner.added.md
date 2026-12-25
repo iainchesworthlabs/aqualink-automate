@@ -1,0 +1,1 @@
+**The web interface shows when its values are old.** If the connection to the server stops, a banner shows the time of the values. The page now also finds a server that lost power or its network, usually in less than 20 seconds. The data loads again when the connection returns.

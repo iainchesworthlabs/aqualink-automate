@@ -233,6 +233,7 @@ namespace AqualinkAutomate::Alerting
 		EvaluateTemperatureStale();
 		EvaluateDeviceLostComms();
 		EvaluateRepliesPaused();
+		EvaluatePanelClock();
 		EvaluateReminders();
 	}
 
@@ -393,7 +394,7 @@ namespace AqualinkAutomate::Alerting
 			return;
 		}
 
-		const bool in_service = (m_DataHub->Mode == Kernel::EquipmentMode::Service);
+		const bool in_service = (m_DataHub->Mode() == Kernel::EquipmentMode::Service);
 		SetCondition(ConditionKeys::ServiceMode, in_service,
 			in_service ? "Controller is in Service mode" : "Controller left Service mode",
 			in_service ? nlohmann::json{ { "mode", "Service" } } : nlohmann::json::object());
@@ -412,6 +413,58 @@ namespace AqualinkAutomate::Alerting
 				? std::format("The app sends no commands for {} s, because its replies reached the panel too late", paused_for->count())
 				: "The app sends commands again",
 			paused_for.has_value() ? nlohmann::json{ { "seconds", paused_for->count() } } : nlohmann::json::object());
+	}
+
+	void AlertMonitor::EvaluatePanelClock()
+	{
+		if (!m_DataHub)
+		{
+			return;
+		}
+
+		const std::int64_t now = m_Clock();
+		const auto difference = m_DataHub->PanelClockDifference();
+		if (!difference.has_value() || (now - std::chrono::system_clock::to_time_t(m_DataHub->PanelClock->ReadAt)) > PANEL_CLOCK_MAX_AGE_SECONDS)
+		{
+			// Nothing is known about the clock now, so the alert keeps its state.
+			m_PanelClockWrongSince.reset();
+			return;
+		}
+
+		const auto& clock = m_DataHub->PanelClock.value();
+		const auto size = std::chrono::abs(difference.value());
+
+		if (IsRaised(ConditionKeys::PanelClockWrong))
+		{
+			if (size <= PANEL_CLOCK_CLEAR_DIFFERENCE)
+			{
+				SetCondition(ConditionKeys::PanelClockWrong, false, "The panel clock agrees with the local time");
+			}
+			return;
+		}
+
+		if (size < PANEL_CLOCK_RAISE_DIFFERENCE)
+		{
+			m_PanelClockWrongSince.reset();
+			return;
+		}
+
+		if (!m_PanelClockWrongSince.has_value())
+		{
+			m_PanelClockWrongSince = now;
+		}
+
+		if ((now - m_PanelClockWrongSince.value()) < PANEL_CLOCK_GRACE_SECONDS)
+		{
+			return;
+		}
+
+		m_PanelClockWrongSince.reset();
+		const auto panel_time = std::format("{:%Y-%m-%d %H:%M}", clock.PanelTime);
+		const auto local_time = std::format("{:%Y-%m-%d %H:%M}", clock.LocalTime);
+		SetCondition(ConditionKeys::PanelClockWrong, true,
+			std::format("The panel clock showed {}, but the local time was {}. Programs in the panel start at the wrong time", panel_time, local_time),
+			{ { "panel_time", panel_time }, { "local_time", local_time }, { "difference_minutes", difference->count() } });
 	}
 
 	void AlertMonitor::EvaluateSerialCommsLoss()

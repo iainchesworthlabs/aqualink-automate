@@ -66,6 +66,9 @@ namespace AqualinkAutomate::Devices
 		// raises it straight away; this only has to outlast a slow page render.
 		inline static constexpr uint32_t IAQ_CONTROL_READY_POLL_LIMIT{ 40 };
 
+		// PageStart id of the Help page, which shows the type and the revision of the panel.
+		inline static const uint8_t IAQ_HELP_PAGE_ID = 0x0c;
+
 		// PageStart id of the controller's Schedule list ("Schedule Group A/B"): its
 		// TableMessage (0x26) rows are the controller's internal program entries. RE'd
 		// from a live capture (docs/iaq_schedule_protocol.md); the row parser rejects

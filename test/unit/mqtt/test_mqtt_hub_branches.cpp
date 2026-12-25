@@ -269,6 +269,34 @@ BOOST_AUTO_TEST_CASE(Test_EquipmentStatusChange_ArmsOnChangePublish_FlushedByPol
 	hub.Stop();
 }
 
+BOOST_AUTO_TEST_CASE(Test_ModeChange_ArmsOnChangePublish_FlushedByPoll)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeQuietPeriodicSettings();
+	settings.publish_on_change = true;
+	Mqtt::MqttHub hub(ioc, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	hub.ConnectDataHub(data_hub);
+
+	auto fake_now = std::chrono::steady_clock::time_point{} + std::chrono::hours(1);
+	hub.SetSteadyClock([&] { return fake_now; });
+
+	StartConnected(hub);
+
+	data_hub->Mode(Kernel::EquipmentMode::TimeOut);
+
+	fake_now += std::chrono::milliseconds(300);
+	hub.PublishWhatIsDue();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*hub.GetMqttClient());
+	const auto configuration = FindPayloadContaining(queue, "/pool/configuration");
+	BOOST_REQUIRE(configuration.has_value());
+	BOOST_CHECK_EQUAL("TimeOut", (*configuration)["equipment_mode"]);
+
+	hub.Stop();
+}
+
 BOOST_AUTO_TEST_CASE(Test_EquipmentStatusChange_BeforeStart_IsIgnored)
 {
 	boost::asio::io_context ioc;

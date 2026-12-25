@@ -34,7 +34,7 @@ const VIEWPORTS: { name: string; width: number; height: number; nav: NavPattern 
   { name: 'tablet-landscape', width: 1180, height: 820, nav: 'inline' },
   { name: 'desktop', width: 1280, height: 900, nav: 'inline' },
 ];
-const VIEWS = ['dashboard', 'detailed', 'trends', 'schedules', 'settings', 'diagnostics', 'about'];
+const VIEWS = ['dashboard', 'detailed', 'trends', 'schedules', 'settings', 'diagnostics', 'about', 'simple'];
 
 async function horizontalOverflow(page: Page): Promise<number> {
   return page.evaluate(() => {
@@ -244,8 +244,8 @@ test.describe('desktop dashboard structure (1280)', () => {
 });
 
 // iPad landscape (>= 1024, landscape, TOUCH primary input) gets the dedicated
-// grid: compact summary + consolidated chemistry paired on top, equipment as a
-// full-width band, heater & setpoints + circulation paired below. Emulate a
+// grid: compact summary, circulation, and heater & setpoints in the first column,
+// consolidated chemistry and equipment in the second. Emulate a
 // touch tablet so pointer: coarse matches (a desktop window at the same size,
 // covered above, does not).
 test.describe('iPad landscape dashboard structure (1194, touch)', () => {
@@ -260,6 +260,11 @@ test.describe('iPad landscape dashboard structure (1194, touch)', () => {
     expect(display, 'landscape: dash-view is a grid').toBe('grid');
     await expect(page.locator('.chem-compact'), 'landscape: consolidated chemistry').toBeVisible();
     await expect(page.locator('.gauge-card'), 'landscape: no circular dials').toHaveCount(0);
+    const [nav, summary, chemistry] = await Promise.all(['nav.app-nav', '.compact-summary', '.sec-chem']
+      .map((selector) => page.locator(selector).first().boundingBox()));
+    expect(summary!.y, 'landscape: space between the header and the first card')
+      .toBeGreaterThanOrEqual(nav!.y + nav!.height + 8);
+    expect(chemistry!.x, 'landscape: chemistry is beside the summary').toBeGreaterThan(summary!.x + summary!.width);
     const overflow = await horizontalOverflow(page);
     expect(overflow, `landscape overflows by ${overflow}px`).toBeLessThanOrEqual(1);
   });

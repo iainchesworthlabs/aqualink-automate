@@ -47,7 +47,7 @@ Scenarios shipped (extend `SCENARIOS` to add more):
 | fixture | exercises |
 |---------|-----------|
 | `chlorinator.cap` | AquaRite `0x14`/`0x11`/`0x16` → chlorinator in DataHub (mirrors `sample_session.cap`) |
-| `epump.cap` | Jandy ePump `'D'` set-speed (RPM×4 LE) + poll |
+| `epump.cap` | Jandy ePump: set speed (RPM×4 LE), poll, ask for the watts, and the replies |
 | `heater.cap` | LX heater `0x0C` enable+setpoints, `0x0D` status (Heating bit `0x08`) |
 | `iaq_page.cap` | IAQ page walk — PageStart `0x2a`, **both** PageMessage variants `0x25` *and* `0x26`, PageButton `0x24`, PageEnd `0x28` |
 | `intelliflo.cap` | Pentair `0xA5` IntelliFlo status (16-bit BE RPM) |
