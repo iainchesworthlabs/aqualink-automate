@@ -44,7 +44,10 @@ async function main(): Promise<void> {
   const statusServer = startStatusServer(bridge, { port: config.statusPort });
 
   const pairing = bridge.pairing();
-  if (pairing) {
+  if (bridge.isPaired) {
+    // The codes operate only for the first pairing.
+    log(`already paired (${bridge.fabricCount} fabric(s)); to add a system, share the bridge from a paired one`);
+  } else if (pairing) {
     log("================ Matter commissioning ================");
     log(`  QR payload:  ${pairing.qrPairingCode}`);
     log(`  Manual code: ${pairing.manualPairingCode}`);

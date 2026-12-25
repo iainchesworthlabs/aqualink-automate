@@ -234,7 +234,9 @@ Tell us what you did, and at what time.
 
 ## Notes
 
-- The Matter bridge in the container image is **disabled** in this add-on. Home Assistant
-  is already a Matter controller, and it gets your equipment through MQTT discovery.
+- This add-on has no Matter bridge. Home Assistant does not need one, because it gets your
+  equipment through MQTT discovery. For Apple Home and other Matter apps, install
+  **Aqualink Matter Bridge (Edge)** from the same repository. It operates with
+  **Aqualink Automate (Edge)**.
 - For the serial wiring, and for all options and topics, see the
   [project documentation](https://github.com/iainchesworthlabs/aqualink-automate/tree/main/docs).
