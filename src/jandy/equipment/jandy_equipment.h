@@ -2,6 +2,8 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -81,9 +83,11 @@ namespace AqualinkAutomate::Equipment
 
 		// Real iAqualink detection. More than one exchange is necessary, because a reply from
 		// some other device can arrive late, in the slot of an address where there is no device.
+		// They must be consecutive at one address: late replies that are days apart are not proof.
 		static constexpr std::uint8_t REAL_IAQUALINK_EXCHANGES{ 3 };
-		bool m_AwaitingIAqualinkAck{ false };
-		std::uint8_t m_IAqualinkExchanges{ 0 };
+		bool m_RealIAqualinkFound{ false };
+		std::optional<std::uint8_t> m_AwaitingIAqualinkAckFrom{};
+		std::unordered_map<std::uint8_t, std::uint8_t> m_IAqualinkExchanges{};
 
 		// --jandy-light-aux-map: the aux relay that switches each colour-light controller.
 		std::vector<Devices::JandyLightRelay> m_LightRelays;

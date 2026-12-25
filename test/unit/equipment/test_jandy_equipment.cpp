@@ -138,6 +138,40 @@ BOOST_AUTO_TEST_CASE(PollsWithoutAnAck_DoNotStopTheEmulatedIAQ)
 	BOOST_CHECK(iaq->IsEmulationActive());
 }
 
+BOOST_AUTO_TEST_CASE(OccasionalLateAcks_DoNotStopTheEmulatedIAQ)
+{
+	// A late reply from a different device can arrive in the slot of an address where there is no
+	// device. That can happen many times in weeks, but not for consecutive polls.
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+
+	for (int i = 0; i < 10; ++i)
+	{
+		EmitIAQPoll(0x31);
+		EmitAckTo(0x00);
+		EmitIAQPoll(0x31);
+		EmitStatus(0x48);
+	}
+	BOOST_CHECK(iaq->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_CASE(PollsToEmptyAddresses_DoNotHideARealIAqualink)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+
+	for (int i = 0; i < 3; ++i)
+	{
+		EmitIAQPoll(0x33);
+		EmitAckTo(0x00);
+		EmitIAQPoll(0x31);
+		EmitStatus(0x48);
+	}
+	BOOST_CHECK(!iaq->IsEmulationActive());
+}
+
 BOOST_AUTO_TEST_CASE(EchoOfOurOwnReplies_DoesNotStopTheEmulatedIAQ)
 {
 	Test::HubLocatorInjector hub_locator;

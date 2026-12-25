@@ -199,18 +199,25 @@ namespace AqualinkAutomate::Equipment
 		if (Ack == message.Id())
 		{
 			// An ACK does not name its sender: it belongs to the message immediately before it.
-			if (m_AwaitingIAqualinkAck && (m_IAqualinkExchanges < REAL_IAQUALINK_EXCHANGES))
+			if (m_AwaitingIAqualinkAckFrom.has_value())
 			{
-				++m_IAqualinkExchanges;
+				m_RealIAqualinkFound = m_RealIAqualinkFound || (++m_IAqualinkExchanges[*m_AwaitingIAqualinkAckFrom] >= REAL_IAQUALINK_EXCHANGES);
+				m_AwaitingIAqualinkAckFrom.reset();
 			}
-			m_AwaitingIAqualinkAck = false;
 
 			// Do this on each ACK, because auto-startup can add an emulated iAqualink later.
-			if ((m_IAqualinkExchanges >= REAL_IAQUALINK_EXCHANGES) && !m_DataHub->PresenceGatingDisabled)
+			if (m_RealIAqualinkFound && !m_DataHub->PresenceGatingDisabled)
 			{
 				SuppressEmulatedIAqualinks();
 			}
 			return;
+		}
+
+		// There was no ACK for the last poll or heartbeat, so start the count for that address again.
+		if (m_AwaitingIAqualinkAckFrom.has_value())
+		{
+			m_IAqualinkExchanges.erase(*m_AwaitingIAqualinkAckFrom);
+			m_AwaitingIAqualinkAckFrom.reset();
 		}
 
 		// The master polls the 0x30-0x33 half of an iAqualink, and sends a heartbeat to the
@@ -222,7 +229,10 @@ namespace AqualinkAutomate::Equipment
 			((IAQ_Heartbeat == message.Id()) && (Devices::DeviceClasses::IAQ == device_class));
 
 		// Some serial adapters echo what the app sends, so do not count our own replies.
-		m_AwaitingIAqualinkAck = is_iaqualink_exchange && !IsEmulatedIAqualink(message.Destination());
+		if (is_iaqualink_exchange && !IsEmulatedIAqualink(message.Destination()))
+		{
+			m_AwaitingIAqualinkAckFrom = message.Destination().Id()();
+		}
 	}
 
 	void JandyEquipment::IdentifyAndAddDevice(const Messages::JandyMessage& message)

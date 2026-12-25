@@ -35,8 +35,8 @@ Recordings from December 2026 show that the controller treats `0x30+n` and `0xA0
 probed `0xA0`, `0xA1` or `0xA2` only a few seconds after it started an exchange with `0x30`, `0x31`
 or `0x32`. The real unit in those recordings uses `0x33` and `0xA3`. The controller also sent polls
 to `0x30`, `0x31` and `0x32`, where there is no device, but no ACK followed one of them. The app
-uses this to find a real iAqualink: after three polls (`0x30`) or heartbeats (`0x53`) with an ACK, it
-stops its own emulated IAQ.
+uses this to find a real iAqualink: after three consecutive polls (`0x30`) or
+heartbeats (`0x53`) to one address with an ACK, it stops its own emulated IAQ.
 
 ## Init sequence (master → 0xa3, once at boot, before heartbeats)
 
