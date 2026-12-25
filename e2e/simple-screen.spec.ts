@@ -9,7 +9,7 @@ import { test, expect, type Page } from '@playwright/test';
 test.use({ serviceWorkers: 'block' });
 
 type Body = 'Pool' | 'Spa';
-interface Pool { bodies?: Body[]; salt?: number; ph?: number; orp?: number; spaTemp?: number; failHeater?: boolean; setup?: boolean; }
+interface Pool { bodies?: Body[]; salt?: number; ph?: number; orp?: number; spaTemp?: number; failHeater?: boolean; cooldown?: boolean; setup?: boolean; }
 
 const temperature = (celsius: number) =>
   ({ celsius, fahrenheit: celsius * 1.8 + 32, last_updated: Math.floor(Date.now() / 1000), stale: false });
@@ -18,6 +18,7 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   const bodies = pool.bodies ?? ['Pool', 'Spa'];
   const commands: string[] = [];
   let spaOn = false;
+  let coolingDown = false;
   let spaTarget = 38;
   const buttons = [
     ['Filter Pump', 'Pump', 'Running'], ['Spa Heat', 'Heater', 'Off'], ['Pool Light', 'Auxillary', 'On'],
@@ -38,7 +39,7 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   await page.route('**/api/equipment', (route) => route.fulfill({ json: {
     temperatures: { pool: temperature(28), spa: temperature(pool.spaTemp ?? 30), air: temperature(24), spa_setpoint: temperature(spaTarget) },
     chemistry: { salt_ppm: pool.salt ?? 3600, ph: pool.ph ?? null, orp_mv: pool.orp ?? null, chlorinator: null },
-    configuration: { pool_configuration: 'Known', bodies: bodies.map((id) => ({ id, label: id, is_active: (id === 'Spa') === spaOn })) },
+    configuration: { pool_configuration: 'Known', heater_cooldown: coolingDown, bodies: bodies.map((id) => ({ id, label: id, is_active: (id === 'Spa') === spaOn })) },
   } }));
   await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons } }));
 
@@ -54,10 +55,21 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
     button.status = status;
     notify('ButtonStateChange', { button_id: id, status, label: button.label });
   };
-  await page.route('**/api/equipment/circulation', (route) => accept(route, `water:${route.request().postDataJSON().mode}`, () => {
+  await page.route('**/api/equipment/commands/*', (route) => route.fulfill({ json: { command_id: route.request().url().split('/').pop(), state: 'Queued' } }));
+  await page.route('**/api/equipment/circulation', (route) => {
+    if (pool.cooldown && route.request().postDataJSON().mode === 'pool') {
+      // The panel accepts the command, but the spa stays on until the heater is cool.
+      commands.push('water:pool');
+      coolingDown = true;
+      notify('CirculationUpdate', { heater_cooldown: true, bodies: bodies.map((id) => ({ id, is_active: id === 'Spa' })) });
+      return route.fulfill({ json: { command_id: 'cooldown' } });
+    }
+    return changeCirculation(route);
+  });
+  const changeCirculation = (route: any) => accept(route, `water:${route.request().postDataJSON().mode}`, () => {
     spaOn = route.request().postDataJSON().mode === 'spa';
     notify('CirculationUpdate', { bodies: bodies.map((id) => ({ id, is_active: (id === 'Spa') === spaOn })) });
-  }));
+  });
   await page.route('**/api/equipment/heater', (route) => {
     if (pool.failHeater) return route.fulfill({ status: 503, json: { error: 'not available' } });
     const { enable } = route.request().postDataJSON();
@@ -117,6 +129,18 @@ test('starts the spa in order, and turns everything off again', async ({ page })
   await expect(spa(page)).toContainText('The spa is off', { timeout: 15_000 });
   // The pool light has no connection with the spa, so it stays on.
   expect(commands.slice(2)).toEqual(['heater:false', 'toggle:Spa Jets', 'water:pool']);
+});
+
+test('turning the spa off during a heater cooldown is not a failure', async ({ page }) => {
+  const commands = await openWith(page, { cooldown: true });
+  await spa(page).getByRole('button', { name: 'Start the spa' }).click();
+  await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
+  await expect(spa(page).getByRole('status')).toContainText('The heater cools down');
+  await expect(spa(page).getByRole('button', { name: 'Try again' })).toBeHidden();
+  expect(commands.filter((command) => command === 'water:pool')).toHaveLength(1);
+
+  await page.goto('/#dashboard');
+  await expect(page.getByText('Heater cooldown: the panel keeps the pump on')).toBeVisible();
 });
 
 test('changes the target temperature by one degree', async ({ page }) => {

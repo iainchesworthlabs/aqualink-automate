@@ -313,6 +313,11 @@ namespace AqualinkAutomate::Devices
 				const auto status = new_device->AuxillaryTraits.TryGet(PumpStatusTrait{});
 				if (!status.has_value() || Kernel::PumpStatuses::Unknown == status.value())
 				{
+					// A pump that is on and in transition goes off after a delay.
+					if (Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP == label.value())
+					{
+						m_DataHub->BeginHeaterCooldown(Kernel::DataHub::CooldownReason::FilterPumpOff);
+					}
 					continue;
 				}
 				existing->AuxillaryTraits.Set(PumpStatusTrait{}, status.value());

@@ -120,6 +120,8 @@ namespace AqualinkAutomate::Devices
 
 		void Enter(Stage stage);
 		bool IsConfirmed() const;
+		// The panel accepts the command to switch the pump or spa mode off, but does it later.
+		bool IsHeldByHeaterCooldown() const;
 		void Finish(std::string_view outcome);
 
 		// The panel did not do the command: let the next controller do it, where that is safe.

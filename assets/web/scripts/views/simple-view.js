@@ -213,6 +213,7 @@ function simpleView() {
         },
 
         get spaText() {
+            if (pool().heaterCooldown) return t('simple.cooldown');
             const target = pool()._displayTemp(pool().spaSetpoint);
             if (this.spaState === 'heating') return t('simple.spa_heating', { target });
             if (this.spaState === 'unheated') return t(this.spaHeater ? 'simple.spa_unheated' : 'simple.spa_on');
@@ -252,7 +253,8 @@ function simpleView() {
                     () => pool().toggleButton(id), { device: display_label || label }));
             }
             if (this.hasPool) {
-                steps.push(this._step('simple.step_spa_off', () => !pool().spaModeActive, () => pool().toggleSpaMode(false)));
+                steps.push(this._step('simple.step_spa_off', () => !pool().spaModeActive || pool().heaterCooldown,
+                    () => pool().toggleSpaMode(false)));
             }
             return this._run('stop', steps, false);
         },
@@ -274,7 +276,12 @@ function simpleView() {
                 if (job.failed && stopAtFailure) break;
                 step.state = 'running';
                 if (!step.isDone()) {
-                    await step.run();
+                    // The result comes some minutes later if the panel lets the heater cool down first.
+                    let isAnswered = false;
+                    const answer = step.run().finally(() => { isAnswered = true; });
+                    while (!isAnswered && !pool().heaterCooldown) {
+                        await Promise.race([answer, new Promise((resolve) => setTimeout(resolve, SIMPLE_STEP_POLL_MS))]);
+                    }
                     await this._waitUntil(step.isDone);
                 }
                 step.state = step.isDone() ? 'done' : 'failed';

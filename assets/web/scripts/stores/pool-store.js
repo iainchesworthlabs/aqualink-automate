@@ -34,9 +34,10 @@ const COMMAND_SENDING_TIMEOUT_MS = 5000;
 // the command_id from the response. Until then the command stays 'sending'. The event can be lost
 // (the socket reconnects), so the state is also polled at this interval.
 const COMMAND_OUTCOME_POLL_MS = 10000;
-// The server always ends a command: at most 5 minutes to send it and 1 minute to confirm it. This
-// limit only catches a server that restarted or became unreachable.
-const COMMAND_OUTCOME_TIMEOUT_MS = 7 * 60 * 1000;
+// The server always ends a command: at most 5 minutes to send it and 16 minutes to confirm it (the
+// panel can let a heater cool down first). This limit only catches a server that restarted or
+// became unreachable.
+const COMMAND_OUTCOME_TIMEOUT_MS = 22 * 60 * 1000;
 // Outcomes are kept for a short list of commands, because an event can overtake the HTTP response.
 const COMMAND_OUTCOMES_KEPT = 32;
 
@@ -196,6 +197,9 @@ document.addEventListener('alpine:init', () => {
         // ({ id: 'Pool'|'Spa'|..., label, is_active, ... }). The authoritative
         // source for circulation/spa-mode state — Spa body active == spa mode.
         bodies: [],
+        // The panel keeps switched-off equipment on for some minutes, to let the heater cool down.
+        heaterCooldown: false,
+
         commandStates: {},   // { [buttonId|'setpoint:pool'|'setpoint:spa'|'circulation']: { state, timer } }
         systemStatus: 'Unknown',
 
@@ -475,6 +479,7 @@ document.addEventListener('alpine:init', () => {
                 if (data.configuration && Array.isArray(data.configuration.bodies)) {
                     this.bodies = data.configuration.bodies;
                 }
+                this.heaterCooldown = data.configuration?.heater_cooldown === true;
 
                 // Update system store if pool configuration is known
                 if (data.configuration && data.configuration.pool_configuration &&
@@ -582,6 +587,7 @@ document.addEventListener('alpine:init', () => {
                 }
 
                 case 'CirculationUpdate':
+                    this.heaterCooldown = msg.payload?.heater_cooldown === true;
                     // Live circulation/active-body change. Merge the per-body active
                     // state into bodies[] (the source of truth for spaModeActive) by id;
                     // append any body we have not seen yet. Reassign the array so Alpine

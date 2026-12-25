@@ -203,6 +203,7 @@ namespace AqualinkAutomate::Devices
 
 		std::map<Auxillaries::JandyAuxillaryIds, LightCheck> m_LightChecks{};
 		std::optional<SerialAdapter::LightState> m_AppliedFilterPumpLight{};
+		bool m_IsFilterPumpLightFlashing{ false };
 		std::optional<SerialAdapter::LightState> m_AppliedSpaLight{};
 		std::map<std::string, Kernel::HeaterStatuses> m_AppliedHeaterLights{};
 		uint32_t m_SweepCount{ 0 };

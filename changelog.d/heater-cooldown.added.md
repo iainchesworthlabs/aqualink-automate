@@ -1,0 +1,1 @@
+**The app knows that the panel lets a heater cool down.** After heating, the panel keeps the pump on for some minutes when you turn it or the spa off. The app now waits for that and does not show the command as not confirmed. It does not send a second command, which could cancel the first. The dashboard, the simple screen, and a new Home Assistant sensor show the cooldown.
