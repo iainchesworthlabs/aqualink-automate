@@ -81,7 +81,7 @@ namespace AqualinkAutomate::Energy
 			std::string key;
 			std::string label;
 			double kwh{ 0.0 };
-			double cost{ 0.0 };
+			std::optional<double> cost;   // empty when there was no tariff
 			std::int64_t runtime_seconds{ 0 };
 		};
 
@@ -89,7 +89,7 @@ namespace AqualinkAutomate::Energy
 		{
 			std::string date;             // local date, YYYY-MM-DD
 			double kwh{ 0.0 };
-			double cost{ 0.0 };
+			std::optional<double> cost;   // empty when energy was used but none of it had a price
 			std::int64_t observed_seconds{ 0 };
 			bool complete{ false };
 			std::vector<DeviceTotal> devices;
@@ -101,7 +101,7 @@ namespace AqualinkAutomate::Energy
 			std::string currency;
 			double estimated_watts{ 0.0 };
 			double total_kwh{ 0.0 };
-			double total_cost{ 0.0 };
+			std::optional<double> total_cost;   // empty when there is no tariff
 		};
 
 		LiveTotals Live() const;
@@ -133,6 +133,7 @@ namespace AqualinkAutomate::Energy
 		void Advance();
 		void Record(std::int64_t now, std::int64_t seconds);
 		void Snapshot();
+		void AddPricedColumn();
 		void LoadTotals();
 		void PublishAvailability();
 		void OnConfigEvent(const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event);

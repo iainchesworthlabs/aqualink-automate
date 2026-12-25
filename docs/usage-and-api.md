@@ -78,7 +78,7 @@ The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/RE
 
 The app calculates an estimate of the electricity use: the run time multiplied by the rated watts. It does not measure the power, and it sends nothing to the equipment. This requires a history database (`--history-db`), which stores the totals.
 
-In **Settings → Energy**, enter the rated watts of each device. To see the cost, also enter a currency and a rate for each kWh. You can add other rates for specified days and times. The first applicable rate is used. If the end of a rate is not after its start, the rate continues after midnight. The dashboard then shows the current power and the use of today. The Trends view shows each of the last 30 days with its devices.
+In **Settings → Energy**, enter the rated watts of each device. To see the cost, also enter a currency and a rate for each kWh. The rates are optional: without a currency and a rate, the app gives the energy but no cost. You can add other rates for specified days and times. The first applicable rate is used. If the end of a rate is not after its start, the rate continues after midnight. The dashboard then shows the current power and the use of today. The Trends view shows each of the last 30 days with its devices.
 
 ![The energy card in the Trends view, with one bar per day and the devices of the selected day](assets/webui-energy.png)
 

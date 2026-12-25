@@ -166,6 +166,7 @@ namespace AqualinkAutomate::Energy
 			"CREATE TABLE IF NOT EXISTS energy_coverage ("
 			"  day TEXT PRIMARY KEY,"
 			"  observed_seconds INTEGER NOT NULL);");
+		AddPricedColumn();
 
 		m_IsRunning = true;
 		m_LastTs = m_Clock();
@@ -186,6 +187,25 @@ namespace AqualinkAutomate::Energy
 		ScheduleTick();
 
 		LogInfo(Channel::Main, "Energy service started");
+	}
+
+	// `priced` separates energy that cost nothing from energy used while there was no
+	// tariff. Databases written by 0.18.0-beta.1 do not have the column.
+	void EnergyService::AddPricedColumn()
+	{
+		{
+			History::SqliteStmt stmt(*m_Db, "SELECT COUNT(*) FROM pragma_table_info('energy_daily') WHERE name = 'priced'");
+			if (stmt.Step() && stmt.ColumnInt64(0) > 0)
+			{
+				return;
+			}
+		}
+
+		History::SqliteTransaction txn(*m_Db);
+		m_Db->Exec(
+			"ALTER TABLE energy_daily ADD COLUMN priced INTEGER NOT NULL DEFAULT 0;"
+			"UPDATE energy_daily SET priced = 1 WHERE cost > 0;");
+		txn.Commit();
 	}
 
 	void EnergyService::Stop()
@@ -267,7 +287,8 @@ namespace AqualinkAutomate::Energy
 		// at most TICK_SECONDS long, so the error at a boundary is negligible.
 		const std::tm start = LocalTime(now - seconds);
 		const std::string day = FormatDate(start);
-		const double rate = settings.RateAt((start.tm_wday + 6) % 7, (start.tm_hour * 60) + start.tm_min);
+		const bool priced = settings.HasTariff();
+		const double rate = priced ? settings.RateAt((start.tm_wday + 6) % 7, (start.tm_hour * 60) + start.tm_min) : 0.0;
 
 		double interval_kwh = 0.0;
 
@@ -275,9 +296,10 @@ namespace AqualinkAutomate::Energy
 		if (!m_RunningDevices.empty())
 		{
 			History::SqliteStmt upsert(*m_Db,
-				"INSERT INTO energy_daily(day, device, label, kwh, cost, runtime_seconds) VALUES(?, ?, ?, ?, ?, ?) "
+				"INSERT INTO energy_daily(day, device, label, kwh, cost, runtime_seconds, priced) VALUES(?, ?, ?, ?, ?, ?, ?) "
 				"ON CONFLICT(day, device) DO UPDATE SET label = excluded.label, kwh = kwh + excluded.kwh, "
-				"cost = cost + excluded.cost, runtime_seconds = runtime_seconds + excluded.runtime_seconds");
+				"cost = cost + excluded.cost, runtime_seconds = runtime_seconds + excluded.runtime_seconds, "
+				"priced = MAX(priced, excluded.priced)");
 			for (const auto& device : m_RunningDevices)
 			{
 				const double kwh = (device.watts * static_cast<double>(seconds)) / WATT_SECONDS_PER_KWH;
@@ -288,6 +310,7 @@ namespace AqualinkAutomate::Energy
 				upsert.Bind(4, kwh);
 				upsert.Bind(5, kwh * rate);
 				upsert.Bind(6, seconds);
+				upsert.Bind(7, static_cast<std::int64_t>(priced ? 1 : 0));
 				upsert.Step();
 				interval_kwh += kwh;
 			}
@@ -347,10 +370,11 @@ namespace AqualinkAutomate::Energy
 	void EnergyService::PublishAvailability()
 	{
 		const auto& settings = m_PreferencesHub->Energy;
-		const bool changed = (m_EnergyHub->Enabled != settings.Enabled()) || (m_EnergyHub->Currency != settings.currency);
+		const std::string currency = settings.HasTariff() ? settings.currency : std::string{};
+		const bool changed = (m_EnergyHub->Enabled != settings.Enabled()) || (m_EnergyHub->Currency != currency);
 
 		m_EnergyHub->Enabled = settings.Enabled();
-		m_EnergyHub->Currency = settings.currency;
+		m_EnergyHub->Currency = currency;
 
 		if (changed)
 		{
@@ -360,7 +384,13 @@ namespace AqualinkAutomate::Energy
 
 	EnergyService::LiveTotals EnergyService::Live() const
 	{
-		return { m_EnergyHub->Enabled, m_EnergyHub->Currency, m_EnergyHub->EstimatedWatts, m_EnergyHub->TotalKwh, m_EnergyHub->TotalCost };
+		return {
+			.enabled = m_EnergyHub->Enabled,
+			.currency = m_EnergyHub->Currency,
+			.estimated_watts = m_EnergyHub->EstimatedWatts,
+			.total_kwh = m_EnergyHub->TotalKwh,
+			.total_cost = m_EnergyHub->Currency.empty() ? std::nullopt : std::optional<double>(m_EnergyHub->TotalCost)
+		};
 	}
 
 	std::vector<EnergyService::DeviceStatus> EnergyService::Devices() const
@@ -405,6 +435,7 @@ namespace AqualinkAutomate::Energy
 		Tick();
 
 		const std::int64_t now = m_Clock();
+		const bool has_tariff = m_PreferencesHub->Energy.HasTariff();
 
 		{
 			// A day appears when either table has it: a day with every device off has
@@ -420,6 +451,7 @@ namespace AqualinkAutomate::Energy
 			{
 				DayTotal day;
 				day.date = stmt.ColumnText(0);
+				day.cost = has_tariff ? std::optional<double>(0.0) : std::nullopt;
 				day.observed_seconds = stmt.ColumnInt64(1);
 
 				const std::tm date = ParseDate(day.date);
@@ -430,7 +462,7 @@ namespace AqualinkAutomate::Energy
 		}
 
 		History::SqliteStmt stmt(*m_Db,
-			"SELECT day, device, label, kwh, cost, runtime_seconds FROM energy_daily "
+			"SELECT day, device, label, kwh, cost, runtime_seconds, priced FROM energy_daily "
 			"WHERE day >= ? AND day <= ? ORDER BY day, kwh DESC, device");
 		stmt.Bind(1, from);
 		stmt.Bind(2, to);
@@ -444,10 +476,24 @@ namespace AqualinkAutomate::Energy
 				++day;
 			}
 
-			DeviceTotal device{ stmt.ColumnText(1), stmt.ColumnText(2), stmt.ColumnDouble(3), stmt.ColumnDouble(4), stmt.ColumnInt64(5) };
+			DeviceTotal device{ stmt.ColumnText(1), stmt.ColumnText(2), stmt.ColumnDouble(3), std::nullopt, stmt.ColumnInt64(5) };
+			if (has_tariff && stmt.ColumnInt64(6) != 0)
+			{
+				device.cost = stmt.ColumnDouble(4);
+				day->cost = day->cost.value_or(0.0) + device.cost.value();
+			}
 			day->kwh += device.kwh;
-			day->cost += device.cost;
 			day->devices.push_back(std::move(device));
+		}
+
+		// Energy that was used before there was a tariff has no cost, which is not the
+		// same as a cost of zero.
+		for (auto& total : result)
+		{
+			if (!total.devices.empty() && std::ranges::none_of(total.devices, [](const DeviceTotal& device) { return device.cost.has_value(); }))
+			{
+				total.cost.reset();
+			}
 		}
 		return result;
 	}

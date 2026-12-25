@@ -108,7 +108,7 @@ These topics have the current state. They are **retained**, so a new subscriber 
 | `aqualink/pool/chemistry` | `orp.value_mv`, `ph.value`, `salt.value_ppm`. Each value is null until there is a reading. Home Assistant then shows the sensor as unknown. |
 | `aqualink/pool/circulation` | `mode`, `spa_mode`, `clean_mode`, `pool_configuration`, optional `active_body`, optional `timeout_remaining_seconds`. |
 | `aqualink/pool/configuration` | `pool_type`, `system_board`, `equipment_mode`, `date`, `time`. |
-| `aqualink/pool/energy` | `power_w`, `total_kwh`, `total_cost`, `currency`. These are estimates. The app publishes them only when a device has [rated watts](usage-and-api.md#energy). |
+| `aqualink/pool/energy` | `power_w`, `total_kwh`, and, with a tariff only, `total_cost` and `currency`. These are estimates. The app publishes them only when a device has [rated watts](usage-and-api.md#energy) and the history is on (`--history-db`). |
 | `aqualink/body/{body}/temperature` | One per body of water: `current`, `setpoint`, `is_active`. `{body}` is the name of the body in lowercase letters. |
 | `aqualink/device/{slug}` | Full JSON status of one device (see below). |
 | `aqualink/ha/{category}_{slug}` | Short state of one device, as one string (see below). *(only when `--home-assistant` is enabled)* |
@@ -298,9 +298,9 @@ The app always publishes these entities. If the system does not have a pool or a
 | Spa Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Clean Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Circulation Mode (select) | `select` | Dual-body systems only. Options `Pool`, `Spa`, `Spillover`. Command on `command/circulation/mode`. |
-| Estimated Power | `sensor` | `device_class: power`, unit W. The three energy sensors are available only after you set the rated watts of a device. Their values are [estimates](usage-and-api.md#energy). |
+| Estimated Power | `sensor` | `device_class: power`, unit W. The three energy sensors are available only after you set the rated watts of a device, and need the history (`--history-db`). Their values are [estimates](usage-and-api.md#energy). |
 | Estimated Energy | `sensor` | `device_class: energy`, `state_class: total_increasing`, unit kWh. You can add it to the Energy dashboard as an individual device. |
-| Estimated Energy Cost | `sensor` | `device_class: monetary`, `state_class: total`, unit = your currency. Available only if you set a currency. |
+| Estimated Energy Cost | `sensor` | `device_class: monetary`, `state_class: total`, unit = your currency. Available only if you set a tariff (a currency and a rate). Without it, you can calculate the cost in Home Assistant from Estimated Energy. |
 | Uptime | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. The start time of the app (`started_at`). Home Assistant shows it as a relative time. |
 | Alerts (8) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
 

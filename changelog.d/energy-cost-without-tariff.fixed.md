@@ -1,0 +1,1 @@
+**No energy cost is given when you have not set a tariff.** The API and MQTT gave a cost of 0, and a currency without a rate showed a cost of 0 in the app and in Home Assistant. Energy and power are still reported. If you set a tariff later, the days before it show energy without a cost.

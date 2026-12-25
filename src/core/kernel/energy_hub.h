@@ -20,7 +20,7 @@ namespace AqualinkAutomate::Kernel
 
 	public:
 		bool Enabled{ false };
-		std::string Currency;           // ISO 4217, empty when no price is entered
+		std::string Currency;           // ISO 4217, empty when there is no tariff and so no cost
 		double EstimatedWatts{ 0.0 };   // rated power of the devices that are on now
 		double TotalKwh{ 0.0 };         // sum of every stored day
 		double TotalCost{ 0.0 };
