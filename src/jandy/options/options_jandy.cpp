@@ -168,6 +168,22 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.allow_network_queries = OPTION_ALLOWNETWORKQUERIES->As<bool>(vm);
 		}
 
+		if (OPTION_FASTTOUCHPANEL->IsPresent(vm))
+		{
+			settings.fast_touch_panel = OPTION_FASTTOUCHPANEL->As<bool>(vm);
+		}
+
+		if (OPTION_ONEMESSAGESETPOINTS->IsPresent(vm))
+		{
+			settings.one_message_setpoints = OPTION_ONEMESSAGESETPOINTS->As<bool>(vm);
+		}
+
+		if (settings.one_message_setpoints && !settings.fast_touch_panel)
+		{
+			LogError(Channel::Options, "--jandy-one-message-setpoints also needs --jandy-fast-touch-panel");
+			return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
+		}
+
 		if (OPTION_AUTOSTARTUP->IsPresent(vm))
 		{
 			settings.auto_startup = OPTION_AUTOSTARTUP->As<bool>(vm);

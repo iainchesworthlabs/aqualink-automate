@@ -71,6 +71,39 @@ namespace AqualinkAutomate::Navigation
 		return !(m_SkipLabelPages && IsLabelPage(page));
 	}
 
+	uint32_t FullDiscoveryVisitPolicy::Order(PageId page) const
+	{
+		using enum PageId;
+		switch (page)
+		{
+		// The equipment, set points and chlorinator output, which people use most.
+		case System:
+		case EquipmentOnOff:
+		case SetTemperature:
+		case SetAquapure:
+			return 0;
+
+		// Pages that do not change what a person sees first. The panel model and revision are on the
+		// first screen that the panel sends, so they do not wait for these.
+		case HelpKeys:
+		case HelpService:
+		case Version:
+		case DiagnosticsSensors:
+		case DiagnosticsRemotes:
+		case DiagnosticsErrors:
+		case DiagnosticsIAQStatus:
+		case DiagnosticsIAQRSSI:
+		case Program:
+		case ProgramGroup:
+		case Lockouts:
+		case PasswordSettings:
+			return 2;
+
+		default:
+			return 1;
+		}
+	}
+
 	void FullDiscoveryVisitPolicy::OnPageReached(PageId page, const Utility::ScreenDataPage& content)
 	{
 		LogDebug(Channel::Scraping, std::format("FullDiscoveryVisitPolicy: Visited page {}",

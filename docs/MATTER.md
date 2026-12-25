@@ -36,7 +36,7 @@ start it yourself.
 A **command dispatcher** sends the commands to the RS-485 bus. Each active controller
 tells the dispatcher what it can do (`DeviceActuator`, `SetpointController`,
 `ChlorinatorController`, …). The dispatcher then uses the available controller that has the
-highest priority. The controllers have this sequence of priority:
+fastest route for the command (see `command_routes.cpp`). The usual sequence is:
 
 1. **Serial Adapter (RSSA, `0x48`/`0x49`)** — *High*. This is a direct command channel.
 2. **AqualinkTouch / iAqualink2 (`0x30–33`)** — *Medium*. To switch a device, it finds the

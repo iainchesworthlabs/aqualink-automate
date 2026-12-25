@@ -299,6 +299,32 @@ BOOST_AUTO_TEST_CASE(SetpointRefresh_ChlorinatorOn_ReadsThePageAndLeavesIt)
 	BOOST_CHECK_EQUAL(panel.set_time_opened, 0u);
 }
 
+// The command is done at once, and the app then reads the page that it had to leave.
+BOOST_AUTO_TEST_CASE(SetpointRefresh_InterruptedByACommand_RunsAgainAfterIt)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+
+	device->EnableChlorinatorSetpointRefresh(std::chrono::seconds(300));
+	panel.Poll(4);
+	BOOST_REQUIRE(device->KeypadBusyForTest());
+
+	BOOST_REQUIRE(device->DeleteControllerProgram(Spec("Spillway", 11, 0, 15, 0)) == ActuationResult::Accepted);
+	Finish(panel);
+	BOOST_CHECK(panel.equipment[11].programs.empty());
+	BOOST_CHECK(this->Find<Kernel::DataHub>()->Chlorinators().empty());
+
+	// The program page is not one that the refresh can start from, so the refresh waits.
+	panel.Poll(5);
+	BOOST_CHECK(!device->KeypadBusyForTest());
+
+	panel.ShowSystemPage();
+	panel.Poll();
+	BOOST_CHECK(device->KeypadBusyForTest());
+	Finish(panel);
+	BOOST_CHECK_EQUAL(this->Find<Kernel::DataHub>()->Chlorinators().size(), 1u);
+}
+
 BOOST_AUTO_TEST_CASE(SetpointRefresh_ChlorinatorOff_NeverOpensSetTime)
 {
 	Panel panel(Panel::RecordedPanel());

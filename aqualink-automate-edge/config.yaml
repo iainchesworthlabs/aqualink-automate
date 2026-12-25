@@ -142,6 +142,7 @@ options:
   pool_configuration: auto
   listen_only: false
   jandy_allow_network_queries: false
+  jandy_fast_commands: "off"
   jandy_device_type: auto
   jandy_device_id: ""
   install_companion_package: false
@@ -216,6 +217,10 @@ schema:
   # Network links only: send the routine Serial Adapter queries also when an iAqualink
   # reports the same values (--jandy-allow-network-queries).
   jandy_allow_network_queries: bool
+  # Test feature: emulate one more AqualinkTouch at a free address
+  # (--jandy-fast-touch-panel), and with `pages_and_setpoints`, send temperature set
+  # points in one message (--jandy-one-message-setpoints).
+  jandy_fast_commands: list(off|pages|pages_and_setpoints)
   # `auto` (default) emulates the app's full default device set — OneTouch (menu
   # scraping) + IAQ (status) + SerialAdapter (commands) — by omitting --jandy-device-type
   # entirely. Pick a single type to restrict emulation to just that device (e.g.

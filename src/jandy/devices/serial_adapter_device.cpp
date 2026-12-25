@@ -48,6 +48,15 @@ namespace AqualinkAutomate::Devices
 					std::get<SerialAdapter_SystemConfigurationStatuses>(v) == SerialAdapter_SystemConfigurationStatuses::SALT;
 			});
 
+		// Don't poll the heaters: the lights in each poll show them (see ApplyLights), and on the
+		// panels recorded so far, the reply to these queries is an error.
+		std::erase_if(m_StatusTypesCollection, [](const auto& v)
+			{
+				using enum SerialAdapter_SystemTemperatureCommands;
+				const auto* command = std::get_if<SerialAdapter_SystemTemperatureCommands>(&v);
+				return (nullptr != command) && ((POOLHT == *command) || (SPAHT == *command) || (SOLHT == *command));
+			});
+
 		// Move UNITS to the start of the STC section so temperature unit configuration is
 		// known before any temperature/setpoint values are decoded in the first poll cycle.
 		auto stc_begin = std::ranges::find_if(m_StatusTypesCollection,
@@ -229,8 +238,15 @@ namespace AqualinkAutomate::Devices
 		// Bound the aux sweep by the panel's own decoded model. Until the version page has been
 		// scraped the span is unknown and permits everything, so a not-yet-identified panel is
 		// still swept exhaustively -- which is what makes an RSSA-only rig work.
+		const auto aux_id = std::get<Auxillaries::JandyAuxillaryIds>(status_type);
 		const auto span = Auxillaries::AuxillaryModelSpan::FromDataHub(*JandyController::m_DataHub);
-		return span.Contains(std::get<Auxillaries::JandyAuxillaryIds>(status_type));
+		if (!span.Contains(aux_id))
+		{
+			return false;
+		}
+
+		// A light replaces the query, except in the sweeps that check the lights.
+		return !IsShownByLight(aux_id) || (0 == (m_SweepCount % LIGHT_CHECK_SWEEPS));
 	}
 
 	void SerialAdapterDevice::AdvanceStatusTypeIter()
@@ -239,6 +255,7 @@ namespace AqualinkAutomate::Devices
 		{
 			m_StatusTypesCollectionIter = m_StatusTypesCollection.cbegin();
 			m_FirstSweepComplete = true;
+			++m_SweepCount;
 
 			if (Devices::DeviceStatus_Initializing{} == Status())
 			{

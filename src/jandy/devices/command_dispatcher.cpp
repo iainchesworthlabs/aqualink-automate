@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <format>
 #include <memory>
 #include <optional>
@@ -20,6 +19,7 @@
 #include "devices/capabilities/setpoint_controller.h"
 #include "auxillaries/jandy_auxillary_id.h"
 #include "devices/command_dispatcher.h"
+#include "devices/setpoint_evidence.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "logging/logging.h"
 #include "scheduling/controller_schedule.h"
@@ -67,21 +67,6 @@ namespace AqualinkAutomate::Devices
 		{
 			const auto relay_id = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::DrivingRelayTrait{});
 			return relay_id.has_value() ? data_hub.Devices.FindById(relay_id.value()) : device;
-		}
-
-		// Has the panel reported this setpoint, in the units it was sent in, since `since`?
-		bool SetpointReported(const Kernel::DataHub& data_hub, const std::optional<Kernel::Temperature>& setpoint, const std::optional<std::chrono::system_clock::time_point>& updated_at, uint8_t expected, std::chrono::system_clock::time_point since)
-		{
-			if (!setpoint.has_value() || !updated_at.has_value() || (updated_at.value() < since))
-			{
-				return false;
-			}
-
-			const double reported = (Kernel::TemperatureUnits::Celsius == data_hub.SystemTemperatureUnits())
-				? setpoint->InCelsius().value()
-				: setpoint->InFahrenheit().value();
-
-			return std::lround(reported) == static_cast<long>(expected);
 		}
 
 		// Is the panel commanding the cell to this output while `body` is the active one? An idle cell
@@ -216,6 +201,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		return DispatchToCapable<Capabilities::DeviceActuator>(
+			CommandKind::SwitchAuxillary,
 			std::move(command),
 			[&target, &action](Capabilities::DeviceActuator& actuator) { return actuator.ActuateDevice(target, ToActuationAction(action)); },
 			CommandResult::NoSerialAdapter);
@@ -231,12 +217,13 @@ namespace AqualinkAutomate::Devices
 
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Setting pool setpoint to {}", temperature));
 		return DispatchToCapable<Capabilities::SetpointController>(
+			CommandKind::SetTemperature,
 			Kernel::CommandTracker::Request{
 				.description = std::format("set the pool setpoint to {}", temperature),
 				.target = "setpoint:pool",
 				.evidence = [data_hub = m_DataHub, temperature](std::chrono::system_clock::time_point since)
 				{
-					return SetpointReported(*data_hub, data_hub->PoolTempSetpoint(), data_hub->PoolTempSetpointUpdatedAt(), temperature, since);
+					return SetpointReported(*data_hub, Kernel::BodyOfWaterIds::Pool, temperature, since);
 				},
 				.evidence_only_after_sent = true },
 			[&temperature](Capabilities::SetpointController& controller) { return controller.SetPoolSetpoint(temperature); },
@@ -253,12 +240,13 @@ namespace AqualinkAutomate::Devices
 
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Setting spa setpoint to {}", temperature));
 		return DispatchToCapable<Capabilities::SetpointController>(
+			CommandKind::SetTemperature,
 			Kernel::CommandTracker::Request{
 				.description = std::format("set the spa setpoint to {}", temperature),
 				.target = "setpoint:spa",
 				.evidence = [data_hub = m_DataHub, temperature](std::chrono::system_clock::time_point since)
 				{
-					return SetpointReported(*data_hub, data_hub->SpaTempSetpoint(), data_hub->SpaTempSetpointUpdatedAt(), temperature, since);
+					return SetpointReported(*data_hub, Kernel::BodyOfWaterIds::Spa, temperature, since);
 				},
 				.evidence_only_after_sent = true },
 			[&temperature](Capabilities::SetpointController& controller) { return controller.SetSpaSetpoint(temperature); },
@@ -284,6 +272,7 @@ namespace AqualinkAutomate::Devices
 
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Setting {} chlorinator percentage to {}%", magic_enum::enum_name(body), percentage));
 		const auto result = DispatchToCapable<Capabilities::ChlorinatorController>(
+			CommandKind::SetChlorinator,
 			Kernel::CommandTracker::Request{
 				.description = std::format("set the {} chlorinator to {}%", magic_enum::enum_name(body), percentage),
 				.target = std::format("chlorinator:{}", magic_enum::enum_name(body)),
@@ -355,6 +344,7 @@ namespace AqualinkAutomate::Devices
 	{
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: {} chlorinator boost", enable ? "Enabling" : "Disabling"));
 		return DispatchToCapable<Capabilities::ChlorinatorController>(
+			CommandKind::BoostChlorinator,
 			Kernel::CommandTracker::Request{
 				.description = std::format("{} chlorinator boost", enable ? "enable" : "disable"),
 				.target = "chlorinator:boost",
@@ -372,6 +362,7 @@ namespace AqualinkAutomate::Devices
 	{
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Selecting IAQ page button index {}", static_cast<int>(button_index)));
 		return DispatchToCapable<Capabilities::PageNavigator>(
+			CommandKind::PressPageButton,
 			Kernel::CommandTracker::Request{ .description = std::format("select page button {}", static_cast<int>(button_index)) },
 			[&button_index](Capabilities::PageNavigator& navigator) { return navigator.ActuatePageButton(button_index); },
 			CommandResult::DeviceNotFound);
@@ -380,6 +371,7 @@ namespace AqualinkAutomate::Devices
 	CommandDispatcher::CommandResult CommandDispatcher::SetCirculationMode(Kernel::CirculationModes mode)
 	{
 		return DispatchToCapable<Capabilities::CirculationController>(
+			CommandKind::SetCirculation,
 			Kernel::CommandTracker::Request{
 				.description = std::format("set circulation mode to {}", magic_enum::enum_name(mode)),
 				.target = "circulation",
@@ -395,6 +387,7 @@ namespace AqualinkAutomate::Devices
 	CommandDispatcher::CommandResult CommandDispatcher::SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable)
 	{
 		return DispatchToCapable<Capabilities::HeaterController>(
+			CommandKind::SwitchHeater,
 			Kernel::CommandTracker::Request{
 				.description = std::format("{} {} heater", enable ? "enable" : "disable", magic_enum::enum_name(heater_body)),
 				.target = std::format("heater:{}", magic_enum::enum_name(heater_body)),
@@ -414,6 +407,7 @@ namespace AqualinkAutomate::Devices
 	CommandDispatcher::CommandResult CommandDispatcher::CreateControllerProgram(const Scheduling::ControllerSchedule& program)
 	{
 		return DispatchToCapable<Capabilities::ControllerScheduleWriter>(
+			CommandKind::WriteProgram,
 			Kernel::CommandTracker::Request{ .description = std::format("create controller program for '{}'", program.target), .sent_is_confirmation = true },
 			[&program](Capabilities::ControllerScheduleWriter& writer) { return writer.CreateControllerProgram(program); },
 			CommandResult::NoSerialAdapter);
@@ -422,6 +416,7 @@ namespace AqualinkAutomate::Devices
 	CommandDispatcher::CommandResult CommandDispatcher::DeleteControllerProgram(const Scheduling::ControllerSchedule& program)
 	{
 		return DispatchToCapable<Capabilities::ControllerScheduleWriter>(
+			CommandKind::WriteProgram,
 			Kernel::CommandTracker::Request{ .description = std::format("delete controller program for '{}'", program.target), .sent_is_confirmation = true },
 			[&program](Capabilities::ControllerScheduleWriter& writer) { return writer.DeleteControllerProgram(program); },
 			CommandResult::NoSerialAdapter);
@@ -430,6 +425,7 @@ namespace AqualinkAutomate::Devices
 	CommandDispatcher::CommandResult CommandDispatcher::EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired)
 	{
 		return DispatchToCapable<Capabilities::ControllerScheduleWriter>(
+			CommandKind::WriteProgram,
 			Kernel::CommandTracker::Request{ .description = std::format("edit controller program for '{}'", existing.target), .sent_is_confirmation = true },
 			[&existing, &desired](Capabilities::ControllerScheduleWriter& writer) { return writer.EditControllerProgram(existing, desired); },
 			CommandResult::NoSerialAdapter);
@@ -438,6 +434,7 @@ namespace AqualinkAutomate::Devices
 	CommandDispatcher::CommandResult CommandDispatcher::ReadControllerPrograms()
 	{
 		return DispatchToCapable<Capabilities::ControllerScheduleWriter>(
+			CommandKind::ReadProgram,
 			Kernel::CommandTracker::Request{ .description = "read controller programs", .sent_is_confirmation = true },
 			[](Capabilities::ControllerScheduleWriter& reader) { return reader.ReadControllerPrograms(); },
 			CommandResult::NoSerialAdapter);

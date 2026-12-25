@@ -123,6 +123,7 @@ exclude_docs: |
   iaqualink2_init_handshake.md
   to_master_decoding.md
   onetouch_schedule_protocol.md
+  serial_adapter_lights.md
 
 nav:
   - Home: index.md
