@@ -55,6 +55,8 @@ namespace AqualinkAutomate::Test
 		// seams), so a test can drive the WatchdogTimeoutOccurred() op-state transitions.
 		void FireWatchdogTimeoutForTest() { CheckWatchdog(Now() + GetTimeout() + std::chrono::seconds(1)); }
 
+		using Devices::OneTouchDevice::StartClockGoal;
+
 		// Hold a key as a crawl step does between two Status frames, and ask if it may still be sent.
 		void QueueKeyForTest(Navigation::NavKeyCommand key) { QueueKey(key); }
 		bool QueuedKeyStillValidForTest() const { return IsQueuedKeyStillValid(); }

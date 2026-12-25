@@ -16,6 +16,8 @@ This page tells you how to start the app and use the web UI. It also describes t
 - [Prometheus metrics](#prometheus-metrics)
 - [Viewing the API spec](#viewing-the-api-spec)
 
+To see the web UI before you install the app, open the [demo in your browser](https://iainchesworthlabs.com/aqualink-automate/demo/). It has a simulated pool.
+
 ## Quickstart: first run
 
 The app connects to the AquaLink panel over RS-485, through a local serial port or a network adapter. Use the procedure for your hardware.
@@ -64,7 +66,7 @@ When the page opens, it does these steps:
 3. It gets the current state from the REST API. Then it opens the WebSocket connections.
 4. If the WebSocket connection stops, it gets the data from the REST API every 30 seconds.
 
-The page opens `/ws/equipment` and `/ws/equipment/stats`, with `ws://` for HTTP and `wss://` for HTTPS. After a disconnect, it connects again. The time between attempts increases from 1 second to 30 seconds. If there is a token, the page sends it in the WebSocket subprotocols `['aqualink', 'bearer.<token>']`.
+The page opens `/ws/equipment` and `/ws/equipment/stats`, with `ws://` for HTTP and `wss://` for HTTPS. After a disconnect, it connects again. The time between attempts increases from 1 second to 30 seconds. If there is no message for 10 seconds, the page requests `/api/health`. If there is no answer in 5 seconds, it treats the connection as lost. While there is no connection, the controls are locked, and a banner shows the time of the values. If there is a token, the page sends it in the WebSocket subprotocols `['aqualink', 'bearer.<token>']`.
 
 The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md) shows the dashboard. The UI also has these views: Trends for the recorded history (`--history-db`) and the [estimated energy use](#energy), Schedules for the app scheduler (`--schedules-file`), and Settings.
 
@@ -74,9 +76,24 @@ The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/RE
 
 ![The Settings view — appearance (theme, accent, language, units) and server-side system preferences](assets/webui-settings-language.png)
 
+### Simple screen
+
+The simple screen is for people who only want to use the pool or the spa. To open it, go to **Settings > Simple screen**, or add `#simple` to the address.
+
+![The simple screen — pool and spa temperatures, the water state, the spa button, and equipment](assets/webui-simple.png)
+
+- **Water.** The screen shows only a result if there are no problems. If a value is out of its limits, or if the chlorinator reports a problem, it tells you what is wrong. The limits are the "Bad" limits in **Settings**. The screen also lists the values that your system does not measure. Test those values by hand.
+- **Start the spa.** One button sends the water to the spa and turns on the spa heater. The screen then shows if the spa is heating or ready.
+- **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
+- **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
+
+The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Simple screen**, you can select the equipment to show, and the equipment to turn off with the spa. The server stores this selection. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+
+The spa buttons use the circulation and heater commands, so they have the same requirements. See [Equipment](#equipment).
+
 ### Energy
 
-The app calculates an estimate of the electricity use: the run time multiplied by the rated watts. It does not measure the power, and it sends nothing to the equipment. This requires a history database (`--history-db`), which stores the totals.
+The app calculates an estimate of the electricity use: the run time multiplied by the rated watts. It does not measure the power, and it sends nothing to the equipment. With a history database (`--history-db`), the app keeps the totals. Without one, the totals start again from zero each time the app restarts.
 
 In **Settings → Energy**, enter the rated watts of each device. To see the cost, also enter a currency and a rate for each kWh. The rates are optional: without a currency and a rate, the app gives the energy but no cost. You can add other rates for specified days and times. The first applicable rate is used. If the end of a rate is not after its start, the rate continues after midnight. The dashboard then shows the current power and the use of today. The Trends view shows each of the last 30 days with its devices.
 
@@ -180,7 +197,7 @@ See [Sessions](#sessions-slice-2), [Guest mode](#guest-mode), and [Administratio
 
 **Note:** In replay or developer mode, there is no serial adapter. The command routes (`POST`) then usually return `503` while `PoolConfiguration` is `Unknown`. This tells you that the system is not ready. It is not a fault.
 
-The command routes also return `503`, and send nothing to the panel, while the panel is in service mode or timeout mode (alert `service_mode`), and while the app sends no commands because its replies reached the panel too late (alert `replies_paused`).
+The command routes also return `503`, and send nothing to the panel, while the panel is in service mode (alert `service_mode`) or timeout mode (alert `timeout_mode`), and while the app sends no commands because its replies reached the panel too late (alert `replies_paused`).
 
 ## Route reference by tag
 
@@ -205,7 +222,7 @@ These routes are available when the web server is enabled.
 |---|---|---|---|
 | GET | `/api/equipment` | `200` JSON | Full state block (temperatures, chemistry, configuration, devices, stats, version). |
 | GET | `/api/equipment/devices` | `200` JSON | Devices grouped as `auxillaries`, `heaters`, `pumps`. |
-| GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`. |
+| GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`, `panel_time`, `clock_difference_minutes` (how far the clock of the panel is ahead of the server, null if not known). |
 | POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 | GET | `/api/equipment/commands/{command_id}` | `200` JSON | The result of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. For all other methods, the server returns `405`. |
 | POST | `/api/equipment/heater` | `200` JSON | Enable/disable a heater by body of water (`pool`/`spa`/`solar`). `400` (bad value), `409` (controller busy, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
@@ -267,7 +284,7 @@ The read-only diagnostics routes accept only `GET`. For other methods, the serve
 | POST | `/api/alerts/webhook` | `202` | Sends a test notification. `409` if there is no webhook URL. Requires `system.admin`. |
 | GET | `/api/history/series` | `200` JSON | `503` when history is disabled; `404` unknown key; `400` if `to` < `from`. |
 | GET | `/api/history/export` | `200` CSV | The same as above. Also `400` without a `key` or with an unknown `resolution`, and `413` for more than 200,000 rows. |
-| GET | `/api/energy` | `200` JSON | `503` if the history is off; `400` incorrect date range. See [Energy](#energy). |
+| GET | `/api/energy` | `200` JSON | `503` if the energy service did not start; `400` incorrect date range. See [Energy](#energy). |
 
 ### Schedules
 
@@ -346,7 +363,7 @@ other services. All persons who can read `/api/preferences` can read the locatio
 
 `next_run_local` is the next time of the schedule, in the local time of the server. It is null
 if the schedule is disabled or has no next time. All schedule times use the time zone of the
-server, so set the time zone of a container.
+server, so [set the time zone](configuration.md#time-zone) of a container.
 
 After a schedule operates, it has a read-only `last_result`: `{status, at, reason?, action?}`.
 `at` is in Unix seconds. `action` is the position of the action in a scene for this status. The
@@ -925,10 +942,10 @@ Each frame is a JSON object with two fields:
 - `HeaterUpdate` — a heater that reports on the bus started or stopped, its faults changed, or it stopped reporting
 - `ButtonStateChange`
 - `SystemStatusChange`
-- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
+- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
 - `CommandOutcome` — the final result of an accepted command
 
-When a client connects, `/ws/equipment` sends one `SystemStateUpdate` with the current state:
+`/ws/equipment` sends a `SystemStateUpdate` with the current state when a client connects, and when one of these changes: the pool configuration (during start-up, when the panel gives its model), or the mode of the controller (Normal, Service, or Timeout):
 
 ```json
 {
@@ -942,7 +959,7 @@ When a client connects, `/ws/equipment` sends one `SystemStateUpdate` with the c
 }
 ```
 
-`state` is `ready`, `starting`, or `service_mode`. `alerts` lists the active alerts, in the format of `AlertTransition`. If the client has alerts from an earlier connection, replace them with this list.
+`state` is `ready`, `starting`, `service_mode`, or `timeout_mode`. In the last two, the controller accepts no commands. `alerts` lists the active alerts, in the format of `AlertTransition`. If the client has alerts from an earlier connection, replace them with this list.
 
 `/ws/equipment/stats` sends `StatisticsUpdate` frames.
 

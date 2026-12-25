@@ -14,6 +14,7 @@
 function adminView() {
     return {
         open: false,
+        created: false,      // The content is created when the overlay first opens, and then stays.
         tab: 'users',   // 'users' | 'groups' | 'entitlements' | 'apikeys' | 'kiosk' | 'backup' | 'signin'
 
         // Tab captions resolve through the catalog at render time (x-text="$t(t.labelKey)").
@@ -35,6 +36,7 @@ function adminView() {
         show() {
             // Defensive: never open for a non-admin even if the event fires.
             if (!this.$store.auth.can('system.admin')) { return; }
+            this.created = true;
             this.open = true;
             if (!this.vocabLoaded) { this.fetchVocabulary(); }
         },

@@ -1768,6 +1768,14 @@ BOOST_AUTO_TEST_CASE(Test_EnergySensors_FollowTheEnergyHub)
 	cmps = components();
 	BOOST_CHECK_EQUAL(cmps["estimated_energy_cost"]["unit_of_measurement"], "AUD");
 	BOOST_CHECK_EQUAL(cmps["estimated_energy_cost"]["state_class"], "total");
+	BOOST_CHECK(!cmps["estimated_energy_cost"].contains("last_reset_value_template"));
+
+	// Totals kept in memory begin again at zero, which only the cost must announce:
+	// Home Assistant refuses a last reset on a total_increasing sensor.
+	energy_hub->ResetTime = 1'770'000'000;
+	cmps = components();
+	BOOST_CHECK_EQUAL(cmps["estimated_energy_cost"]["last_reset_value_template"], "{{ value_json.last_reset }}");
+	BOOST_CHECK(!cmps["estimated_energy"].contains("last_reset_value_template"));
 
 	// Turned off: each sensor is reduced to its platform, which removes it from Home Assistant.
 	energy_hub->Enabled = false;

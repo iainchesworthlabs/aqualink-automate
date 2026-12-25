@@ -12,11 +12,21 @@
 namespace AqualinkAutomate::Messages
 {
 
+	// What a command for the auxiliary does. Only a relay is a simple on/off switch.
+	enum class AuxSwitchKinds : uint8_t
+	{
+		Relay = 0x00,
+		Dimmer = 0x01,
+		ColourLight = 0x02,
+		Level = 0x03          // it has a level in steps of 5; the type of equipment is not known
+	};
+
 	struct AuxDeviceInfo
 	{
 		uint8_t device_index{0};
 		bool is_on{false};
 		uint8_t type{0};
+		AuxSwitchKinds kind{AuxSwitchKinds::Relay};
 		std::string name;
 	};
 

@@ -280,6 +280,63 @@ BOOST_AUTO_TEST_CASE(TestSpiderEngineSyncThenCrawl)
 	BOOST_CHECK(captured[0] == PageId::System);
 }
 
+// A command can use the menus in the middle of a crawl.
+BOOST_AUTO_TEST_CASE(TestSpiderEnginePause_ContinuesWithThePagesThatRemain)
+{
+	auto model = CreateOneTouchMenuModel();
+	Navigator nav(model);
+	nav.StartSync();
+	SyncNavigatorToPage(nav, model, PageId::System);
+
+	std::vector<PageId> captured;
+	SpiderEngine engine(model, nav);
+	engine.StartCrawl(std::make_unique<TargetedVisitPolicy>(
+		std::set<PageId>{ PageId::System, PageId::MenuHelp },
+		[&](PageId page, const ScreenDataPage&) { captured.push_back(page); }));
+
+	const auto system_content = MakePageContent(model, PageId::System);
+	engine.ProcessStep(system_content, 0);
+	BOOST_REQUIRE_EQUAL(captured.size(), 1u);
+
+	engine.Pause();
+	BOOST_CHECK(SpiderEngine::State::Paused == engine.GetState());
+	BOOST_CHECK(!engine.ProcessStep(system_content, 0).has_value());
+
+	engine.Resume();
+	BOOST_CHECK(SpiderEngine::State::Syncing == engine.GetState());
+	const auto menu_content = MakePageContent(model, PageId::MenuHelp);
+	for (uint32_t i = 0; (i < 10) && (SpiderEngine::State::Complete != engine.GetState()); ++i)
+	{
+		engine.ProcessStep(menu_content, 0);
+	}
+	BOOST_CHECK(SpiderEngine::State::Complete == engine.GetState());
+	BOOST_REQUIRE_EQUAL(captured.size(), 2u);
+	BOOST_CHECK(PageId::MenuHelp == captured[1]);
+}
+
+BOOST_AUTO_TEST_CASE(TestSpiderEnginePause_WithNoCrawl_DoesNothing)
+{
+	auto model = CreateOneTouchMenuModel();
+	Navigator nav(model);
+	SpiderEngine engine(model, nav);
+
+	engine.Pause();
+	engine.Resume();
+	BOOST_CHECK(SpiderEngine::State::Idle == engine.GetState());
+}
+
+BOOST_AUTO_TEST_CASE(TestFullDiscoveryPolicy_ReadsThePagesOfCommonTasksFirst)
+{
+	const FullDiscoveryVisitPolicy policy;
+
+	for (const auto first : { PageId::EquipmentOnOff, PageId::SetTemperature, PageId::SetAquapure })
+	{
+		BOOST_CHECK_LT(policy.Order(first), policy.Order(PageId::SetTime));
+		BOOST_CHECK_LT(policy.Order(first), policy.Order(PageId::DiagnosticsSensors));
+	}
+	BOOST_CHECK_LT(policy.Order(PageId::SetTime), policy.Order(PageId::Program));
+}
+
 // =============================================================================
 // Crawl Target Filtering Tests
 // =============================================================================
@@ -592,7 +649,7 @@ static std::unordered_map<PageId, ScreenDataPage> CreateOneTouchPageContentRegis
 	// --- EquipmentStatus ---
 	{
 		ScreenDataPage p(12);
-		p[0].Text = "EQUIPMENT STATUS";      // detector (uppercase)
+		p[0].Text = "Equipment Status";      // detector
 		p[2].Text = "Intelliflo VS 3";
 		p[3].Text = "   RPM: 2750";
 		p[4].Text = "    Watts: 600";

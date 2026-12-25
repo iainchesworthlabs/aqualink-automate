@@ -9,7 +9,8 @@ namespace AqualinkAutomate::Application
 	// OS-neutral hooks the application body (RunApplication) uses to talk to whatever
 	// service manager is hosting it. Every field is optional: in console mode (and on
 	// POSIX) they are all empty, so each call site is guarded and behaviour is identical
-	// to running as a plain process. Only the Windows service host populates them.
+	// to running as a plain process. Only the Windows service host populates them,
+	// except DriveMainLoop, which only the browser host sets.
 	//
 	struct AppHostHooks
 	{
@@ -29,6 +30,13 @@ namespace AqualinkAutomate::Application
 		// ordered shutdown as a console Ctrl-C. Passing nullptr clears it (the app MUST
 		// clear it before the captured io_context is destroyed).
 		std::function<void(std::function<void()> request_stop)> PublishStopRequester;
+
+		// Take over the main loop, for a host that must not block its thread (a browser
+		// page). The application then calls this once instead of its own loop, and the
+		// host calls `run_ready_handler` again and again. Each call runs one handler that is
+		// ready, and returns false, without waiting, when there is none. The application
+		// shuts down when DriveMainLoop returns.
+		std::function<void(std::function<bool()> run_ready_handler)> DriveMainLoop;
 	};
 
 	//
@@ -43,7 +51,8 @@ namespace AqualinkAutomate::Application
 	// Windows this attempts Service Control Manager dispatch and, when the process was
 	// NOT launched by the SCM, falls through to a direct console run. On POSIX it simply
 	// calls `entry` with empty hooks. Returns the application exit code. Implemented
-	// per-OS (platform/windows/windows_service.cpp, platform/posix/service_host.cpp).
+	// per-OS (platform/windows/windows_service.cpp, platform/posix/service_host.cpp,
+	// platform/emscripten/service_host.cpp).
 	//
 	int RunHosted(int argc, char** argv, const AppEntry& entry);
 

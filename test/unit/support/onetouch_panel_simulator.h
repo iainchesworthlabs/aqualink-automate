@@ -1,8 +1,10 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -15,6 +17,7 @@
 #include "jandy/messages/jandy_message_status.h"
 #include "jandy/messages/pda/pda_message_clear.h"
 #include "jandy/messages/pda/pda_message_highlight.h"
+#include "jandy/messages/pda/pda_message_highlight_chars.h"
 #include "jandy/messages/pda/pda_message_shiftlines.h"
 
 namespace AqualinkAutomate::Test
@@ -117,6 +120,8 @@ namespace AqualinkAutomate::Test
 		std::size_t drop_every{ 0 };     // lose every n-th key (0 = none)
 		bool chlorinator_on{ true };     // without power the menu has no Set AquaPure and Boost Pool rows
 		std::size_t set_time_opened{ 0 };
+		std::array<int, 5> clock{ 12, 25, 26, 15, 19 };   // month, day, year, hour, minute
+		std::optional<std::size_t> clock_field_stuck;     // Select does not leave this field
 
 	private:
 		static constexpr uint8_t FIRST_ROW{ 2 };
@@ -142,8 +147,8 @@ namespace AqualinkAutomate::Test
 			case Page::ProgramDetail: PressOnDetail(key); break;
 			case Page::Editor:        PressInEditor(key); break;
 			case Page::ProgramGroup:
-			case Page::SetAquapure:
-			case Page::SetTime:       if (Keys::Back_Or_Select2 == key) { ShowMenu(FirstMenuRow()); } break;
+			case Page::SetAquapure:   if (Keys::Back_Or_Select2 == key) { ShowMenu(FirstMenuRow()); } break;
+			case Page::SetTime:       PressOnSetTime(key); break;
 			}
 		}
 
@@ -282,11 +287,56 @@ namespace AqualinkAutomate::Test
 			++set_time_opened;
 			Clear();
 			Text(0, "    Set Time    ");
-			Text(3, "  12/25/26 Fri  ");
-			Text(4, "     3:19 PM    ");
 			Text(7, "Use Arrow Keys");
 			Text(8, "to set value.");
 			Text(9, "Then SELECT.");
+			m_ClockDraft = clock;
+			m_ClockField = 0;
+			ShowClockDraft();
+		}
+
+		// The recording shows the page as it opens, with the highlight on the month. The places of the
+		// other highlights, and what the last Select does, come from the notes of the AqualinkD project.
+		void ShowClockDraft()
+		{
+			const auto [month, day, year, hour, minute] = m_ClockDraft;
+			Text(3, std::format("  {:02}/{:02}/{:02} Fri  ", month, day, year));
+			Text(4, std::format("    {:>2}:{:02} {}    ", (0 == (hour % 12)) ? 12 : (hour % 12), minute, (hour < 12) ? "AM" : "PM"));
+			HighlightChars(3, 2, 9, false);
+			HighlightChars(4, 2, 9, false);
+
+			static constexpr std::array<std::array<uint8_t, 3>, 5> PLACES{ { { 3, 2, 3 }, { 3, 5, 6 }, { 3, 8, 9 }, { 4, 4, 5 }, { 4, 7, 8 } } };
+			const auto& place = PLACES[m_ClockField];
+			HighlightChars(place[0], place[1], place[2], true);
+		}
+
+		void PressOnSetTime(Keys key)
+		{
+			if (Keys::Back_Or_Select2 == key) { ShowMenu(FirstMenuRow()); return; }
+			if (Keys::Select == key)
+			{
+				if (clock_field_stuck == m_ClockField) { return; }
+				if (++m_ClockField < 5) { ShowClockDraft(); return; }
+				m_ClockField = 0;
+				clock = m_ClockDraft;
+				ShowMenu(FirstMenuRow());
+				return;
+			}
+
+			static constexpr std::array<int, 5> LOWEST{ 1, 1, 0, 0, 0 };
+			static constexpr std::array<int, 5> COUNT{ 12, 31, 100, 24, 60 };
+			const int step = (Keys::LineUp == key) ? 1 : -1;
+			auto& value = m_ClockDraft[m_ClockField];
+			value = LOWEST[m_ClockField] + ((value - LOWEST[m_ClockField] + step + COUNT[m_ClockField]) % COUNT[m_ClockField]);
+			ShowClockDraft();
+		}
+
+		void HighlightChars(uint8_t line, uint8_t first, uint8_t last, bool on)
+		{
+			const std::vector<uint8_t> frame{ 0x10, 0x02, 0x00, 0x10, line, first, last, static_cast<uint8_t>(on ? 1 : 0), 0x00, 0x10, 0x03 };
+			Messages::PDAMessage_HighlightChars message;
+			message.DeserializeContents(frame);
+			message.Signal_MessageWasReceived();
 		}
 
 		void ShowList(uint8_t cursor)
@@ -410,6 +460,8 @@ namespace AqualinkAutomate::Test
 		uint8_t m_ListCursor{ FIRST_ROW };
 		bool m_Adding{ false };
 		int m_Field{ 0 };
+		std::array<int, 5> m_ClockDraft{};
+		std::size_t m_ClockField{ 0 };
 		Program m_Draft;
 		Keys m_Key{ Keys::NoKeyCommand };
 		boost::signals2::scoped_connection m_Connection;

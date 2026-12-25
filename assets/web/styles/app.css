@@ -87,7 +87,9 @@ html.dark {
 }
 
 /* ============================================================================
-   Reskin design tokens — "calm-premium" (OKLCH, data-theme + data-accent).
+   Reskin design tokens — "calm-premium" (data-theme + data-accent).
+   Colours are rgb(): wall panels can have browser engines without oklch() and
+   color-mix() (Chromium before 111). For a translucent colour, use the -rgb token.
    Scoped under :root[data-theme=...] so they out-specify the legacy html.dark
    rules above. Legacy tokens (--bg-primary, --text-primary, ...) remain until
    each view is migrated; new surfaces use the tokens below.
@@ -119,55 +121,61 @@ html[lang='zh'] {
 
 :root[data-theme="dark"],
 :root:not([data-theme]) {
-    --bg: oklch(0.165 0.014 250);
-    --bg-glow: oklch(0.24 0.035 215);
-    --surface-1: oklch(0.205 0.015 250);
-    --surface-2: oklch(0.235 0.016 250);
-    --surface-3: oklch(0.275 0.017 250);
-    --nav-bg: oklch(0.18 0.014 250 / 0.78);
-    --border: oklch(0.36 0.018 250 / 0.55);
-    --border-strong: oklch(0.42 0.02 250 / 0.7);
-    --text: oklch(0.96 0.006 250);
-    --text-dim: oklch(0.745 0.012 250);
-    --text-faint: oklch(0.57 0.014 250);
-    --accent: oklch(0.745 0.105 200);
-    --accent-soft: oklch(0.745 0.105 200 / 0.15);
-    --spa: oklch(0.77 0.105 42);
-    --good: oklch(0.78 0.12 162);
-    --warn: oklch(0.83 0.11 82);
-    --bad: oklch(0.68 0.16 25);
-    --shadow-md: 0 1px 0 oklch(1 0 0 / .045) inset, 0 12px 32px -18px oklch(0 0 0 / .75);
-    --shadow-lg: 0 1px 0 oklch(1 0 0 / .06) inset, 0 28px 64px -26px oklch(0 0 0 / .85);
+    --bg: rgb(10 15 20);
+    --bg-glow: rgb(7 35 42);
+    --surface-1: rgb(18 24 30);
+    --surface-2: rgb(24 31 37);
+    --surface-3: rgb(33 40 48);
+    --nav-bg: rgb(13 18 24 / 0.78);
+    --border: rgb(54 62 70 / 0.55);
+    --border-strong: rgb(69 78 88 / 0.7);
+    --text: rgb(239 242 246);
+    --text-dim: rgb(167 173 180);
+    --text-faint: rgb(113 120 128);
+    --accent-rgb: 73 192 198;
+    --on-accent: #06232b;   /* text and icons on a background of --accent */
+    --accent: rgb(var(--accent-rgb));
+    --accent-soft: rgb(73 192 198 / 0.15);
+    --spa: rgb(237 158 127);
+    --good: rgb(103 207 160);
+    --warn: rgb(235 192 112);
+    --bad-rgb: 234 106 100;
+    --bad: rgb(var(--bad-rgb));
+    --shadow-md: 0 1px 0 rgb(255 255 255 / .045) inset, 0 12px 32px -18px rgb(0 0 0 / .75);
+    --shadow-lg: 0 1px 0 rgb(255 255 255 / .06) inset, 0 28px 64px -26px rgb(0 0 0 / .85);
     color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-    --bg: oklch(0.975 0.006 240);
-    --bg-glow: oklch(0.95 0.022 210);
-    --surface-1: oklch(1 0 0);
-    --surface-2: oklch(0.985 0.005 240);
-    --surface-3: oklch(0.96 0.006 240);
-    --nav-bg: oklch(1 0 0 / 0.8);
-    --border: oklch(0.905 0.008 240);
-    --border-strong: oklch(0.84 0.01 240);
-    --text: oklch(0.26 0.02 250);
-    --text-dim: oklch(0.46 0.018 250);
-    --text-faint: oklch(0.605 0.015 250);
-    --accent: oklch(0.56 0.12 205);
-    --accent-soft: oklch(0.56 0.12 205 / 0.1);
-    --spa: oklch(0.6 0.13 40);
-    --good: oklch(0.58 0.13 162);
-    --warn: oklch(0.66 0.13 78);
-    --bad: oklch(0.56 0.17 25);
-    --shadow-md: 0 1px 2px oklch(0 0 0 / .04), 0 14px 30px -20px oklch(0.4 0.05 250 / .35);
-    --shadow-lg: 0 2px 6px oklch(0 0 0 / .05), 0 30px 64px -30px oklch(0.4 0.05 250 / .4);
+    --bg: rgb(243 247 250);
+    --bg-glow: rgb(223 243 247);
+    --surface-1: rgb(255 255 255);
+    --surface-2: rgb(247 251 253);
+    --surface-3: rgb(238 242 245);
+    --nav-bg: rgb(255 255 255 / 0.8);
+    --border: rgb(219 224 228);
+    --border-strong: rgb(197 203 208);
+    --text: rgb(29 37 45);
+    --text-dim: rgb(81 89 98);
+    --text-faint: rgb(123 131 139);
+    --accent-rgb: 0 126 140;
+    --on-accent: #fff;   /* text and icons on a background of --accent */
+    --accent: rgb(var(--accent-rgb));
+    --accent-soft: rgb(0 126 140 / 0.1);
+    --spa: rgb(192 98 64);
+    --good: rgb(0 145 98);
+    --warn: rgb(189 135 28);
+    --bad-rgb: 196 63 62;
+    --bad: rgb(var(--bad-rgb));
+    --shadow-md: 0 1px 2px rgb(0 0 0 / .04), 0 14px 30px -20px rgb(51 74 98 / .35);
+    --shadow-lg: 0 2px 6px rgb(0 0 0 / .05), 0 30px 64px -30px rgb(51 74 98 / .4);
     color-scheme: light;
 }
 
 /* Accent variants (applied regardless of theme). Default (teal) needs no attr. */
-:root[data-accent="azure"]  { --accent: oklch(0.7 0.115 238);  --accent-soft: oklch(0.7 0.115 238 / .15); }
-:root[data-accent="aqua"]   { --accent: oklch(0.78 0.1 178);   --accent-soft: oklch(0.78 0.1 178 / .15); }
-:root[data-accent="violet"] { --accent: oklch(0.66 0.13 292);  --accent-soft: oklch(0.66 0.13 292 / .15); }
+:root[data-accent="azure"]  { --on-accent: #06232b; --accent-rgb: 80 168 221; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(80 168 221 / .15); }
+:root[data-accent="aqua"]   { --on-accent: #06232b; --accent-rgb: 104 205 183; --accent: rgb(var(--accent-rgb));   --accent-soft: rgb(104 205 183 / .15); }
+:root[data-accent="violet"] { --on-accent: #06232b; --accent-rgb: 148 130 219; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(148 130 219 / .15); }
 
 /* Motion — gated behind prefers-reduced-motion below. */
 @keyframes floatIn   { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
@@ -539,7 +547,7 @@ nav .nav-controls {
     width: 100%;
     padding: 0.6rem;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-sm, 8px);
     font-weight: 600;
@@ -626,7 +634,7 @@ nav .nav-controls {
     flex: 0 0 44px;
     border-radius: 50%;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -650,7 +658,7 @@ nav .nav-controls {
     width: 100%;
     padding: 0.6rem;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-sm, 8px);
     font-weight: 600;
@@ -811,7 +819,7 @@ nav .nav-controls {
 .sched-new-btn {
     padding: 0.45rem 0.9rem;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-sm, 8px);
     font-weight: 600;
@@ -852,7 +860,7 @@ nav .nav-controls {
     cursor: pointer;
     font-size: 0.75rem;
 }
-.sched-day-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.sched-day-chip.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .sched-form-actions { display: flex; gap: 0.5rem; align-items: center; }
 
 /* ---- Schedules: unified view (controller + app) ------------------------- */
@@ -866,7 +874,7 @@ nav .nav-controls {
     cursor: pointer;
     font-size: 0.78rem;
 }
-.sched-view-toggle button.active { background: var(--accent); color: #fff; }
+.sched-view-toggle button.active { background: var(--accent); color: var(--on-accent); }
 
 .sched-owner-tag {
     display: inline-block;
@@ -879,8 +887,8 @@ nav .nav-controls {
     margin-inline-end: 0.4rem;
     vertical-align: 0.05rem;
 }
-.sched-owner-tag.tag-controller { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent-hover); }
-.sched-owner-tag.tag-app { background: color-mix(in srgb, var(--spa-water) 22%, transparent); color: var(--spa-water-deep); }
+.sched-owner-tag.tag-controller { background: rgb(var(--accent-rgb) / .18); color: var(--accent-hover); }
+.sched-owner-tag.tag-app { background: rgb(167 139 250 / .22); color: var(--spa-water-deep); }
 
 .sched-enable-locked { color: var(--text-muted, #94a3b8); display: inline-flex; align-items: center; }
 .sched-row-disabled { opacity: 0.55; }
@@ -900,7 +908,7 @@ nav .nav-controls {
     margin: 0.5rem 0;
     padding: 0.5rem 0.75rem;
     border-radius: var(--radius-sm, 8px);
-    background: color-mix(in srgb, var(--gauge-bad) 12%, transparent);
+    background: rgb(239 68 68 / .12);
     color: var(--gauge-bad);
 }
 .sched-conflict-count { font-weight: 600; }
@@ -927,7 +935,7 @@ nav .nav-controls {
 .sched-grid { position: absolute; top: 0; bottom: 0; width: 0; border-inline-start: 1px dashed var(--border-color); }
 .sched-bar {
     position: absolute; top: 7px; height: 20px;
-    background: color-mix(in srgb, var(--accent) 55%, transparent);
+    background: rgb(var(--accent-rgb) / .55);
     border: 1px solid var(--accent);
     border-radius: 4px;
     box-sizing: border-box;
@@ -941,7 +949,7 @@ nav .nav-controls {
     border-radius: 2px;
 }
 .sched-mk-off { opacity: 0.4; }
-.sched-mk-conflict { background: var(--gauge-bad); box-shadow: 0 0 0 3px color-mix(in srgb, var(--gauge-bad) 30%, transparent); }
+.sched-mk-conflict { background: var(--gauge-bad); box-shadow: 0 0 0 3px rgb(239 68 68 / .3); }
 
 /* ---- Preferences form ---------------------------------------------------- */
 .prefs-form { display: flex; flex-direction: column; gap: 0.6rem; max-width: 460px; margin: 0.5rem 0 1rem; }
@@ -1100,7 +1108,7 @@ nav .nav-controls {
 
 .modal-dismiss {
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-md);
     padding: 0.6rem 1.5rem;
@@ -1632,7 +1640,7 @@ nav.app-nav .nav-controls { gap: 6px; }
     white-space: nowrap;
 }
 .conn-chip .conn-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-faint); }
-.conn-chip.is-online  .conn-dot { background: var(--good); box-shadow: 0 0 0 3px oklch(0.78 0.12 162 / .18); }
+.conn-chip.is-online  .conn-dot { background: var(--good); box-shadow: 0 0 0 3px rgb(103 207 160 / .18); }
 .conn-chip.is-online  { color: var(--text); }
 .conn-chip.is-offline .conn-dot { background: var(--bad); animation: cmdPulse 1.4s ease-in-out infinite; }
 .conn-chip.is-offline { color: var(--bad); border-color: var(--bad); }
@@ -1649,10 +1657,10 @@ nav.app-nav .nav-controls { gap: 6px; }
     border: 1px solid transparent;
 }
 .status-pill .pill-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
-.status-pill.status-ready        { color: var(--good); background: oklch(0.78 0.12 162 / .14); }
-.status-pill.status-starting     { color: var(--warn); background: oklch(0.83 0.11 82 / .14); }
-.status-pill.status-disconnected { color: var(--bad);  background: oklch(0.68 0.16 25 / .14); }
-.status-pill.status-service      { color: var(--warn); background: oklch(0.83 0.11 82 / .14); }
+.status-pill.status-ready        { color: var(--good); background: rgb(103 207 160 / .14); }
+.status-pill.status-starting     { color: var(--warn); background: rgb(235 192 112 / .14); }
+.status-pill.status-disconnected { color: var(--bad);  background: rgb(234 106 100 / .14); }
+.status-pill.status-service      { color: var(--warn); background: rgb(235 192 112 / .14); }
 .status-pill.status-monitor      { color: var(--text-dim); background: var(--surface-3); }
 .status-pill .pill-spinner {
     width: 11px; height: 11px; border-radius: 50%;
@@ -1763,8 +1771,8 @@ nav .nav-inner { position: relative; }
     padding: 11px 24px;
     font: 600 13.5px/1.3 var(--font-ui);
 }
-.startup-banner { background: oklch(0.83 0.11 82 / .12); color: var(--warn); border-bottom: 1px solid var(--border); }
-.service-banner { background: oklch(0.83 0.11 82 / .14); color: var(--warn); border-bottom: 1px solid var(--border); }
+.startup-banner { background: rgb(235 192 112 / .12); color: var(--warn); border-bottom: 1px solid var(--border); }
+.service-banner { background: rgb(235 192 112 / .14); color: var(--warn); border-bottom: 1px solid var(--border); }
 
 /* ---- Administration overlay (Slice 2 Wave B) ---------------------------- */
 /* Mirrors the .account-overlay / .account-card language, widened for the
@@ -1888,7 +1896,7 @@ nav .nav-inner { position: relative; }
 }
 .admin-badge-off { background: rgba(239, 68, 68, 0.15); color: #ef4444; }
 .admin-badge-builtin { background: var(--accent-soft, rgba(14, 165, 233, 0.15)); color: var(--accent); }
-.admin-badge-guest { background: oklch(0.83 0.11 82 / .18); color: var(--warn, #d97706); }
+.admin-badge-guest { background: rgb(235 192 112 / .18); color: var(--warn, #d97706); }
 
 .ent-chip { font-family: var(--font-mono, monospace); }
 
@@ -1976,8 +1984,8 @@ nav .nav-inner { position: relative; }
     font-size: 0.82rem;
     line-height: 1.4;
     color: var(--text-primary);
-    background: oklch(0.83 0.11 82 / .14);
-    border: 1px solid oklch(0.83 0.11 82 / .35);
+    background: rgb(235 192 112 / .14);
+    border: 1px solid rgb(235 192 112 / .35);
     border-radius: var(--radius-sm, 8px);
     padding: 0.6rem 0.75rem;
     margin: 0 0 0.75rem;
@@ -2096,7 +2104,7 @@ nav.app-nav .nav-hamburger:hover { color: var(--text); background: var(--surface
 
 .sheet-backdrop {
     position: fixed; inset: 0; z-index: 300;
-    background: oklch(0.1 0.02 250 / 0.55);
+    background: rgb(1 4 8 / 0.55);
     display: flex; align-items: flex-end; justify-content: center;
 }
 .sheet-bottom {

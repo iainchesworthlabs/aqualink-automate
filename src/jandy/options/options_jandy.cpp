@@ -168,6 +168,37 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.allow_network_queries = OPTION_ALLOWNETWORKQUERIES->As<bool>(vm);
 		}
 
+		if (OPTION_FASTTOUCHPANEL->IsPresent(vm))
+		{
+			settings.fast_touch_panel = OPTION_FASTTOUCHPANEL->As<bool>(vm);
+		}
+
+		if (OPTION_ONEMESSAGESETPOINTS->IsPresent(vm))
+		{
+			settings.one_message_setpoints = OPTION_ONEMESSAGESETPOINTS->As<bool>(vm);
+		}
+
+		if (OPTION_ONEMESSAGESWITCHING->IsPresent(vm))
+		{
+			settings.one_message_switching = OPTION_ONEMESSAGESWITCHING->As<bool>(vm);
+		}
+
+		if (OPTION_CHANGENOTICES->IsPresent(vm))
+		{
+			settings.change_notices = OPTION_CHANGENOTICES->As<bool>(vm);
+		}
+
+		if ((settings.one_message_setpoints || settings.one_message_switching || settings.change_notices) && !settings.fast_touch_panel)
+		{
+			LogError(Channel::Options, "--jandy-one-message-setpoints, --jandy-one-message-switching, and --jandy-change-notices also need --jandy-fast-touch-panel");
+			return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
+		}
+
+		if (OPTION_CORRECTPANELCLOCK->IsPresent(vm))
+		{
+			settings.correct_panel_clock = OPTION_CORRECTPANELCLOCK->As<bool>(vm);
+		}
+
 		if (OPTION_AUTOSTARTUP->IsPresent(vm))
 		{
 			settings.auto_startup = OPTION_AUTOSTARTUP->As<bool>(vm);

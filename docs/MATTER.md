@@ -36,7 +36,7 @@ start it yourself.
 A **command dispatcher** sends the commands to the RS-485 bus. Each active controller
 tells the dispatcher what it can do (`DeviceActuator`, `SetpointController`,
 `ChlorinatorController`, …). The dispatcher then uses the available controller that has the
-highest priority. The controllers have this sequence of priority:
+fastest route for the command (see `command_routes.cpp`). The usual sequence is:
 
 1. **Serial Adapter (RSSA, `0x48`/`0x49`)** — *High*. This is a direct command channel.
 2. **AqualinkTouch / iAqualink2 (`0x30–33`)** — *Medium*. To switch a device, it finds the
@@ -127,6 +127,12 @@ available only on Linux. On Docker Desktop (macOS or Windows), disable Matter wi
    - **Apple Home:** Home app → **+** → *Add Accessory* → scan the QR code. As an
      alternative, select *More options…* and type the manual code. Then accept the
      "uncertified accessory" message. It shows because the bridge uses a test vendor ID.
+   - **Home Assistant:** the bridge uses a test certificate, and the Matter Server app refuses it
+     by default. In **Matter Server → Configuration**, set **Enable test-net DCL usage** to on,
+     and restart that app. Then go to **Settings → Connectivity → Matter → Add device**, and
+     scan the QR code. After you pair, set the option to off, because it permits test
+     certificates from all new devices. If the equipment is already in Home Assistant through
+     MQTT, you do not need Matter there.
    - **Alexa:** Alexa app → *Devices* → **+** → *Add Device* → *Other* → *Matter* → scan
      the QR code, or type the manual code.
    - **Google Home:** first register the test vendor ID `0xFFF1` and the product ID `0x8000`

@@ -792,6 +792,7 @@ BOOST_AUTO_TEST_CASE(TestEveryNonSpecialPageHasLineUpDownSelfLoops)
 		PageId::Service,
 		PageId::TimeOut,
 		PageId::CustomLabel,  // Only has Back edge (interactive editor)
+		PageId::EquipmentStatus,  // Line Down leaves this page
 	};
 
 	for (const auto& [id, page] : pages)

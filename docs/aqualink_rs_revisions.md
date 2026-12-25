@@ -1,9 +1,10 @@
 # Jandy AquaLink RS — Software / PPD / CPU Revision History
 
-Reference for the firmware-revision feature gates the emulation start-up coordinator uses
-(`src/jandy/startup/jandy_revision_capabilities.{h,cpp}`). The panel reports its **software
-revision** as e.g. `REV T.0.1`; the **leading letter is the major revision** and is what gates
-protocol/device support. Double-letter / suffixed revisions (`GG`, `HH`, `HH 232`, `II`, `JJ`,
+Reference for the minimum panel revision of each command and behaviour. The table that the app uses is
+`FEATURE_RULES` in `src/jandy/startup/jandy_panel_features.cpp`. The panel reports its **software
+revision** as e.g. `REV T.0.1`. The **leading letter is the major revision**, but the app compares the
+complete text, because some support changes in a minor revision:
+`M` < `MMM` < `T` < `T.0.1` < `T.2` < `Y` < `Yg`. Double-letter / suffixed revisions (`GG`, `HH`, `HH 232`, `II`, `JJ`,
 `MM`, `MMM`) are corrections or minor additions on their major letter.
 
 > Transcribed from the TroubleFreePool wiki "Jandy Aqualink RS" page; further detail in the
@@ -61,6 +62,27 @@ Rev N is a **complete PCB redesign** — the operating chip is no longer a PPD, 
 | Xg | — | unknown |
 | **Y** | — | Jandy **Infinite WaterColors** LED light controller requires Rev Y+ |
 | Yg | 2024 | 24 virtual auxiliary assignments |
+
+## Minimum revision of a command
+
+To make a command or behaviour depend on the revision:
+
+1. Add a `PanelFeature` in `jandy_panel_features.h`, and its minimum revision in `FEATURE_RULES`. The
+   last column says if the app may use it while the revision is not known. Use `false` if a wrong
+   guess sends messages that the panel does not expect.
+2. For a command, add its route in `src/jandy/devices/command_routes.cpp`. The dispatcher leaves out a
+   route that the panel does not support.
+3. For other behaviour, call `IsFeatureUsable()`.
+
+These limits come from AqualinkD (its source code and notes) and are **not tested** by this project:
+
+| Item | Limit |
+|------|-------|
+| Temperature set point in one message | Works on T.2. Not known on T. It works on the training emulator (T.0.1). |
+| On/off command in one message, change notices | Not known on a panel. They work on the training emulator (T.0.1). |
+| Chlorinator output in one message | Recorded on Yg. Does not work on T.2. The app does not have this route. |
+| Pump speed in one message | Recorded on Yg. Does not work on T.2. The app does not have this route. |
+| Virtual auxiliaries | Yg |
 
 ## How the coordinator uses this
 

@@ -8,6 +8,70 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-beta.3] - 2026-12-26
+
+### Added
+
+- **You can try the app in your browser, without a pool and without an installation.** The [demo](https://iainchesworthlabs.com/aqualink-automate/demo/) is the app of the latest release with a simulated pool, and it operates fully in the page. For a test on your own computer, the new option `--simulated-pool` (with `--dev-mode`) starts the app with the same simulated pool.
+
+- **Test feature: on/off commands in one message, and change notices from the panel.** With `--jandy-one-message-switching`, the app can switch equipment on a Jandy panel also when it has no Serial Adapter. With `--jandy-change-notices`, the panel reports each change of the equipment to the app. In the Home Assistant add-on, set `jandy_fast_commands` to `pages_and_notices` or `all`. Both are off by default, and are not tested on a real panel.
+
+- **Test feature: faster chlorinator and set point commands beside a real iAqualink.** With `--jandy-fast-touch-panel`, the app emulates one more AqualinkTouch panel, which sends the complete chlorinator value and not steps of 5%. With `--jandy-one-message-setpoints`, it also sends temperature set points in one message. In the Home Assistant add-on, use `jandy_fast_commands`. Both are off by default. Do not use them on a slow network link.
+
+- **The web interface shows when its values are old.** If the connection to the server stops, a banner shows the time of the values. The page now also finds a server that lost power or its network, usually in less than 20 seconds. The data loads again when the connection returns.
+
+- **The app warns you when the clock of the panel is wrong.** The new alert `panel_clock_wrong` starts when the panel and the local time differ by five minutes or more for ten minutes, for example after a daylight saving change. Programs in the panel then start at the wrong time. The dashboard details, the API, and the Home Assistant sensor *Panel Clock Difference* show the difference in minutes. The app does not change the clock of the panel, unless you turn on `--jandy-correct-panel-clock`.
+
+- **The app can correct the clock of the panel.** This is a test feature, and it is off by default. With `--jandy-correct-panel-clock` (`jandy_correct_panel_clock` in the add-on), the app sets the date and time of the panel to the local time when they are wrong, for example after a daylight saving change. It waits until no program of the panel starts or stops near that time. We did not test it with a real panel yet.
+
+- **A simple screen for people who only want to use the pool or the spa.** It shows the temperature and tells you if there is a problem with the water. One button starts and heats the spa, and one button turns everything off again. Lights, jets, and water features have large buttons. The first time, it shows what it found and asks you to confirm it. Open it from **Settings**, and make it the start screen of a device if you want.
+
+- **The app now raises an alert when the controller goes into Timeout mode, as it does for Service mode.** The alert `timeout_mode` shows in the web interface and in the history, and goes to the webhook and to MQTT. Home Assistant gets the new sensor "Timeout Mode". The "Equipment problem" blueprint and the dashboards of the companion package include it.
+
+- **An Android app shows the web interface on a wall panel.** It uses the full screen and can start with the device. It finds the server in your network, tests the connection, and tells you the cause if it cannot connect. It is a trial that you build from the source code. See `docs/wall-panel.md`.
+
+### Changed
+
+- **Energy use works without the history database.** The app and Home Assistant show the estimated power and energy after you enter the rated watts of a device. Without `--history-db` (the add-on option `enable_history`), the totals start again from zero when the app restarts, and Home Assistant continues to add them up in its own statistics.
+
+- **The app shows changes of the equipment and does commands faster on Jandy panels.** It now reads the equipment lights that the panel sends in each Serial Adapter poll, so it sees a change at once and sends fewer queries. At start, it reads the equipment, temperature, and chlorinator pages first. A command no longer waits until the app has read all pages.
+
+- **The web interface opens faster on slow devices.** The page now creates each view when you first open it, and not all the views at the start.
+
+- **The address of the Home Assistant add-on repository now ends with `#main`.** It selects the released versions. If you already added the repository, do not change the address, because Home Assistant continues to use the released versions.
+
+- **The dashboard uses the space better on tablets and wall displays.** The temperatures are larger. In landscape, all the cards of a pool and spa system fit on one screen.
+
+### Fixed
+
+- **Text on teal buttons is easier to read.** The dark theme now uses dark text, and the light theme uses white text. The dashboard also no longer shows "No reading yet" below a temperature that has a value.
+
+- **A Jandy ChemLink shows ORP and pH.** The app read the ORP incorrectly and did not read the pH. We tested this with the Jandy simulator, and not with a real ChemLink.
+
+- **The chlorinator controls stay inside their card.** Before, the labels and the Set buttons went past the edges. The sliders now have the full width of the card.
+
+- **The container and the Home Assistant add-on use your time zone.** Before, the image had no time zone data, so the app operated in UTC, also when `TZ` had a different value. The schedules of the app, and conditions that use the local time, now use your time zone. If you changed their times to agree with UTC, change them back.
+
+- **The checksum file now finds the downloaded `.deb` files.** `SHA512SUMS` and the `.sha512` files had a `~` in the names of the prerelease `.deb` packages, and the download page has a `.`. Thus `sha512sum -c` did not find the files.
+
+- **A Jandy ePump shows the speed and power that the pump reports.** The app read the requests of the panel as if they came from the pump, and showed no pump. Now it shows each pump that replies, also in Home Assistant, and tells you when it stops replying. The layout of the replies comes from the AqualinkD project, and we did not test it with a real ePump.
+
+- **The web interface shows its own fonts when it is behind a path prefix.** Before, for example in the Home Assistant sidebar, the browser could not find the font files and used a system font.
+
+- **The web interface shows its colours in older browsers.** Before, browsers before Chrome 111 showed no backgrounds, borders, or button colours.
+
+- **Commands through the OneTouch menus are no longer slow or refused at random.** The app did not recognize the "Equipment Status" page, which the panel shows by itself about half of the time. It also refused commands while it read the chlorinator setting, every five minutes.
+
+- **The date and time of the panel on MQTT are correct.** The topic `pool/configuration` always had `2000-01-01` and `00:00:00`. It now has the values that the panel sends, or null if the app does not know them.
+
+- **The panel type, revision and part number show without a OneTouch.** The app reads them from the Help page of the iAqualink, and gets the type from the Serial Adapter. Before, it showed only a number such as `0x1978`.
+
+- **A page that is open while the app starts now shows when the app is ready.** Before, the web interface could stay on "Starting", with its controls disabled, until you loaded the page again.
+
+- **An open page shows immediately that the controller goes into or out of Service mode, and now also Timeout mode.** Before, the web interface showed Service mode only after you loaded the page again, and it did not show Timeout mode, although the controller accepts no commands in it. MQTT and Home Assistant also get the change of `equipment_mode` immediately.
+
+- **The minus button decreases the temperature setpoint again.** It sent the same value, because half a degree was rounded up.
+
 ## [0.18.0-beta.2] - 2026-12-25
 
 ### Added

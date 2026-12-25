@@ -43,6 +43,10 @@ namespace AqualinkAutomate::Options::Developer
 		std::string replay_file;
 		std::string recording_file;
 
+		// Use a simulated controller and pool in place of a serial port (developer mode only).
+		bool simulated_pool{ false };
+		bool UsesSimulatedPool() const { return dev_mode_enabled && simulated_pool; }
+
 		// Where the on-demand (runtime-toggled) captures live.  NOT used by
 		// `--record-serial`, whose path is operator-supplied and taken as given.
 		std::string capture_directory{ DEFAULT_CAPTURE_DIRECTORY };
@@ -66,6 +70,7 @@ namespace AqualinkAutomate::Options::Developer
 	private:
 		AppOptionPtr OPTION_DEVMODE{ make_appoption("dev-mode", "Enable developer mode", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_DEVREPLAYFILE{ make_appoption("replay-filename", "Developer replay file that supplies the test data", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_SIMULATEDPOOL{ make_appoption("simulated-pool", "DEV: use a simulated controller and pool in place of a serial port, to try the app without a pool. Use it with --dev-mode", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_DEVRECORDFILE{ make_appoption("record-serial", "Record the serial port data to a file, so that you can replay it later", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_CAPTUREDIRECTORY{ make_appoption("capture-directory", "Directory for the serial captures that you start from the diagnostics UI or API. You also download the captures from this directory. This does not change --record-serial", boost::program_options::value<std::string>()->default_value(std::string{ DEFAULT_CAPTURE_DIRECTORY })) };
 		AppOptionPtr OPTION_DECODE_TO_MASTER{ make_appoption("decode-to-master", "DEV: decode and log the RS-485 frames that go TO the master (0x00). This only observes the bus, and does not emulate or replay", boost::program_options::bool_switch()->default_value(false)) };

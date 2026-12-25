@@ -45,7 +45,7 @@ jobs:
       is_dry_run: ${{ steps.resolve.outputs.is_dry_run }}
 
     steps:
-      # Needed for the "cut from main" guard below (merge-base ancestry check).
+      # Needed for the "cut from develop" guard below (merge-base ancestry check).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -120,22 +120,25 @@ jobs:
           fi
           echo "Tag ${TAG} is available."
 
-      # Real releases must be cut from main: develop is the integration branch,
-      # only main holds released code. The release commit must be contained in
-      # origin/main (works for both a v* tag push and a workflow_dispatch).
-      # Dry-runs are EXEMPT so the pipeline can be validated from any branch
-      # (e.g. develop) without merging to main first.
-      - name: Enforce releases are cut from main
+      # Real releases must be cut from develop, where the merge queue has tested every
+      # commit. main then moves to the released commit (`promote-main` below), so main must
+      # be in the history of that commit: a move that is not a fast-forward would fail after
+      # the release is published. Dry runs are EXEMPT so the pipeline can be validated from
+      # any branch.
+      - name: Enforce releases are cut from develop
         if: steps.resolve.outputs.is_dry_run != 'true'
         shell: bash
         run: |
-          git fetch --no-tags origin main
-          if git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
-            echo "Release commit $GITHUB_SHA is contained in main — OK."
-          else
-            echo "::error::Release commit $GITHUB_SHA is not on main. Cut releases from main (merge develop -> main, then tag main)."
+          git fetch --no-tags origin develop main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/develop; then
+            echo "::error::Release commit $GITHUB_SHA is not on develop. Merge the change into develop first, then tag that commit."
             exit 1
           fi
+          if ! git merge-base --is-ancestor origin/main "$GITHUB_SHA"; then
+            echo "::error::Release commit $GITHUB_SHA does not contain main, so main cannot move to it. Merge main into develop, or tag a newer commit."
+            exit 1
+          fi
+          echo "Release commit $GITHUB_SHA is on develop and contains main."
 
       # Version lock-step: the Home Assistant add-on wraps the image this very release
       # publishes, so the RELEASED channel's config.yaml `version` MUST equal the release
@@ -163,6 +166,24 @@ jobs:
     secrets:
       ORG_RUNNERS_TOKEN: ${{ secrets.ORG_RUNNERS_TOKEN }}
 
+  # An owner approves each real release here: the environment `release` has a required
+  # reviewer (docs/releasing.md, "Approve the release"). This is before the builds, so a
+  # release that nobody approves uses no runner time, and one approval is sufficient for
+  # the full run. GitHub makes an environment that does not exist, WITHOUT a reviewer, so
+  # apply .github/repo-settings.json before the first release.
+  approve:
+    name: Approve the release
+    needs: [resolve-version]
+    if: needs.resolve-version.outputs.is_dry_run != 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    environment: release
+    steps:
+      - name: Record the approval
+        env:
+          TAG: ${{ needs.resolve-version.outputs.version_tag }}
+        run: echo "The release of $TAG is approved." >> "$GITHUB_STEP_SUMMARY"
+
   # Build + test + package on every platform via the same reusable workflow CI
   # uses, so the suites can never diverge between CI and release. do_package adds
   # cpack + the per-OS install/extract smoke test + the package artifact upload.
@@ -170,7 +191,11 @@ jobs:
   # threaded through this call so that internal job can list runners.
   build-packages:
     name: Package
-    needs: [resolve-version]
+    needs: [resolve-version, approve]
+    # A dry run skips `approve`, because it publishes nothing.
+    if: >-
+      !cancelled() && needs.resolve-version.result == 'success' &&
+      (needs.approve.result == 'success' || needs.resolve-version.outputs.is_dry_run == 'true')
     uses: ./.github/workflows/_build.yml
     permissions:
       contents: read
@@ -536,6 +561,16 @@ jobs:
           pattern: packages-*
           merge-multiple: true
 
+      # GitHub changes `~` in the name of an uploaded file to `.`. Use that name before the checksums are made, so that
+      # `sha512sum -c` finds the downloaded .deb files. The version in the package keeps its `~`.
+      - name: Give the .deb files their download names
+        run: |
+          set -euo pipefail
+          cd release-artifacts
+          shopt -s nullglob
+          for f in *~*; do mv -- "$f" "${f//\~/.}"; done
+          for f in *.deb.sha512; do sed -i 's/~/./g' "$f"; done
+
       # Bundle the Home Assistant companion package (blueprints + helpers package
       # + dashboard) as a versioned release asset. Dropped into release-artifacts/
       # ahead of the signing/attestation steps below, whose *.zip globs pick it up
@@ -686,18 +721,45 @@ jobs:
       RELEASE_BOT_APP_ID: ${{ secrets.RELEASE_BOT_APP_ID }}
       RELEASE_BOT_PRIVATE_KEY: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
 
+  # main is the released code: this moves it to the released commit, for a prerelease too,
+  # because the Edge channel of the Home Assistant add-on is a prerelease. Home Assistant
+  # reads the add-on from main, so main moves only after the add-on image exists. Only the
+  # release bot can move main (ruleset main-release-only), and only forward (force=false).
+  promote-main:
+    name: Move main to the release
+    needs: [resolve-version, homeassistant-addon-publish, github-release]
+    if: needs.resolve-version.outputs.is_dry_run != 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Create a token for the release bot
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}
+          permission-contents: write
+      - name: Move main
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api --method PATCH "repos/$REPO/git/refs/heads/main" -f sha="$GITHUB_SHA" -F force=false --silent
+          echo "main is now at $GITHUB_SHA." >> "$GITHUB_STEP_SUMMARY"
+
   # If a real PRERELEASE run did not complete, delete its orphaned tag so a re-tag
   # can retry cleanly (automates the by-hand beta.2/beta.3 cleanup). Never touches a
   # stable tag, a dry-run, or a tag that already has a published release.
   cleanup-failed-prerelease:
     name: Clean up orphaned prerelease tag
-    needs: [resolve-version, build-packages, docker-publish, github-release]
+    needs: [resolve-version, approve, build-packages, docker-publish, github-release]
     if: >-
       always() &&
       needs.resolve-version.result == 'success' &&
       needs.resolve-version.outputs.is_dry_run != 'true' &&
       needs.resolve-version.outputs.is_prerelease == 'true' &&
-      (needs.build-packages.result == 'failure' ||
+      (needs.approve.result == 'failure' ||
+       needs.build-packages.result == 'failure' ||
        needs.docker-publish.result == 'failure' ||
        needs.github-release.result == 'failure')
     runs-on: ubuntu-latest

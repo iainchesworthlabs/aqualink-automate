@@ -571,6 +571,7 @@ BOOST_AUTO_TEST_CASE(Test_EnergyHub_PublishesItsTopicAndRepublishesDiscoveryOnCh
 	energy_hub->Enabled = true;
 	energy_hub->EstimatedWatts = 1100.0;
 	energy_hub->TotalKwh = 12.34567;
+	energy_hub->ResetTime = 1'770'000'000;
 	energy_hub->AvailabilityChangedSignal();
 	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), before + 1);
 
@@ -584,6 +585,7 @@ BOOST_AUTO_TEST_CASE(Test_EnergyHub_PublishesItsTopicAndRepublishesDiscoveryOnCh
 			BOOST_CHECK_EQUAL(payload["power_w"], 1100.0);
 			BOOST_CHECK_EQUAL(payload["total_kwh"], 12.346);
 			BOOST_CHECK(!payload.contains("total_cost"));   // no tariff
+			BOOST_CHECK_EQUAL(payload["last_reset"], "2026-02-02T02:40:00Z");
 		}
 	}
 }

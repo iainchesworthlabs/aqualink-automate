@@ -1,0 +1,27 @@
+.demo-notice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.75rem;
+    padding: 0.4rem 1rem;
+    font-size: 0.85rem;
+    color: var(--text-primary);
+    background: var(--bg-secondary);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.demo-notice a {
+    color: inherit;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.demo-notice button {
+    min-width: 1.75rem;
+    min-height: 1.75rem;
+    font-size: 1.1rem;
+    color: inherit;
+    background: none;
+    border: 0;
+    cursor: pointer;
+}

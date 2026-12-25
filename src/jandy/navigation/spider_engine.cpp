@@ -1,6 +1,7 @@
 #include "navigation/spider_engine.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <source_location>
 #include <utility>
 
@@ -26,6 +27,27 @@ namespace AqualinkAutomate::Navigation
 		m_CurrentTarget = PageId::Unknown;
 		m_CurrentMultiEdge = std::nullopt;
 		m_State = State::Idle;
+	}
+
+	void SpiderEngine::Pause()
+	{
+		using enum State;
+		if ((Syncing == m_State) || (NavigatingToNext == m_State) || (CapturingPage == m_State))
+		{
+			m_Navigator.Reset();
+			m_CurrentTarget = PageId::Unknown;
+			m_CurrentMultiEdge = std::nullopt;
+			m_State = Paused;
+		}
+	}
+
+	void SpiderEngine::Resume()
+	{
+		if (State::Paused == m_State)
+		{
+			m_Navigator.StartSync();
+			m_State = State::Syncing;
+		}
 	}
 
 	void SpiderEngine::StartCrawl(std::unique_ptr<VisitPolicy> policy)
@@ -63,6 +85,7 @@ namespace AqualinkAutomate::Navigation
 		switch (m_State)
 		{
 		case State::Idle:
+		case State::Paused:
 		case State::Complete:
 		case State::Failed:
 			return std::nullopt;
@@ -285,51 +308,46 @@ namespace AqualinkAutomate::Navigation
 			return std::nullopt;
 		}
 
-		// Find the nearest candidate by path length
+		// Find the first candidate in the policy's order that can be reached, and the nearest one
+		// among candidates with the same order.
 		PageId nearest = PageId::Unknown;
-		size_t shortest_path = SIZE_MAX;
+		std::pair<uint32_t, size_t> best{ UINT32_MAX, SIZE_MAX };
 
 		for (PageId candidate : candidates)
 		{
-			// For multi-instance pages, compute path to the parent page (via specific edge)
+			const uint32_t order = m_Policy->Order(candidate);
+			PageId destination = candidate;
+			size_t extra_steps = 0;
+
+			// A multi-instance page is reached through a specific item of its parent page.
 			if (const MenuPage* page = m_Model.GetPage(candidate); page && page->multi_instance)
 			{
-				if (auto next_edge = GetNextUnvisitedMultiEdge(candidate); next_edge.has_value())
+				const auto next_edge = GetNextUnvisitedMultiEdge(candidate);
+				if (!next_edge.has_value())
 				{
-					auto path = m_Model.FindPath(current, next_edge.value()->source);
-					// Path to parent + 1 step to select item
-					std::size_t total = path.size() + 1;
-					if (path.empty() && (current != next_edge.value()->source))
-					{
-						total = SIZE_MAX;
-					}
-
-					if (total < shortest_path)
-					{
-						shortest_path = total;
-						nearest = candidate;
-					}
+					continue;
 				}
+				destination = next_edge.value()->source;
+				extra_steps = 1;
+			}
+
+			const auto path = m_Model.FindPath(current, destination);
+			if (path.empty() && (current != destination))
+			{
 				continue;
 			}
 
-			auto path = m_Model.FindPath(current, candidate);
-			if (!path.empty() && path.size() < shortest_path)
+			if (const auto cost = std::pair{ order, path.size() + extra_steps }; cost < best)
 			{
-				shortest_path = path.size();
+				best = cost;
 				nearest = candidate;
-			}
-			else if (current == candidate)
-			{
-				// Already on this page
-				return candidate;
 			}
 		}
 
 		if (nearest != PageId::Unknown)
 		{
 			LogTrace(Channel::Scraping, std::format("SpiderEngine: Nearest unvisited target is page {} ({} steps away)",
-				std::to_underlying(nearest), shortest_path));
+				std::to_underlying(nearest), best.second));
 		}
 
 		return (nearest != PageId::Unknown) ? std::optional<PageId>(nearest) : std::nullopt;

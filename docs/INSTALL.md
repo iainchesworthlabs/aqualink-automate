@@ -176,7 +176,7 @@ choco install git cmake ninja visualstudio2022buildtools
 
 ## CMake presets
 
-Presets are named `config-<platform>-<compiler>[-debug|-coverage]`. There are 12 configure presets. Each one has a `build-*` preset and a `test-*` preset. Only the **Release** presets have a `pack-*` preset.
+Presets are named `config-<platform>-<compiler>[-debug|-coverage]`. There are 12 configure presets for the app. Each one has a `build-*` preset and a `test-*` preset. Only the **Release** presets have a `pack-*` preset.
 
 | Configure preset | Platform | Compiler | Build type | Notable flags | `build-*` | `test-*` | `pack-*` |
 |------------------|----------|----------|-----------|---------------|:---------:|:--------:|:--------:|
@@ -192,6 +192,8 @@ Presets are named `config-<platform>-<compiler>[-debug|-coverage]`. There are 12
 | `config-linux-llvm-debug` | Linux | Clang/LLVM | Debug | ASan + UBSan | yes | yes | — |
 | `config-macos-llvm` | macOS | Clang/LLVM | Release | — | yes | yes | yes |
 | `config-macos-llvm-debug` | macOS | Clang/LLVM | Debug | ASan + UBSan | yes | yes | — |
+
+`config-emscripten` and `build-emscripten` compile the app for the [browser demo](browser-demo.md).
 
 To get the name of the related preset, replace the `config-` prefix (for example, `config-linux-gcc` → `build-linux-gcc`, `test-linux-gcc`, `pack-linux-gcc`).
 

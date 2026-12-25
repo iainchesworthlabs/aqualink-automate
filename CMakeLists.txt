@@ -138,11 +138,15 @@ endif()
 #   - iostreams/log/log_setup/program_options/url : compiled libs linked in src/core
 #   - regex                : compiled lib (jandy onetouch + string converters)
 #   - system               : compiled lib (core serial / errors / http)
-#   - unit_test_framework  : compiled lib linked in test/
+#   - unit_test_framework  : compiled lib linked in test/ (only with ENABLE_TESTS)
 # regex/system are currently pulled in transitively; the explicit per-target link
 # edits live in WU-CORE-CMAKE-CLEANUP (src/core/CMakeLists.txt). This COMPONENTS
 # list is the single source of truth for what is requested.
-find_package(Boost REQUIRED COMPONENTS graph iostreams log log_setup program_options regex system unit_test_framework url)
+set(AQ_BOOST_COMPONENTS graph iostreams log log_setup program_options regex system url)
+if(ENABLE_TESTS)
+	list(APPEND AQ_BOOST_COMPONENTS unit_test_framework)
+endif()
+find_package(Boost REQUIRED COMPONENTS ${AQ_BOOST_COMPONENTS})
 find_package(jwt-cpp CONFIG REQUIRED)
 find_package(magic_enum REQUIRED)
 find_package(OpenSSL REQUIRED)

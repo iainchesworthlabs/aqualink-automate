@@ -22,6 +22,9 @@ namespace AqualinkAutomate::Navigation
 		// Should this page be visited during the crawl?
 		virtual bool ShouldVisit(PageId page, const MenuPage& info) const = 0;
 
+		// Pages with a lower number are read first. The nearest page is first among equal numbers.
+		virtual uint32_t Order(PageId page) const { return 0; }
+
 		// Called when the spider reaches a page and captures its content
 		virtual void OnPageReached(PageId page, const Utility::ScreenDataPage& content) = 0;
 
@@ -39,6 +42,7 @@ namespace AqualinkAutomate::Navigation
 			Syncing,            // Waiting for Navigator to sync
 			NavigatingToNext,   // Navigator is moving to the next target page
 			CapturingPage,      // Arrived at target, capturing page data
+			Paused,             // Something else uses the menus
 			Complete,           // All desired pages visited
 			Failed              // Unrecoverable error
 		};
@@ -53,6 +57,11 @@ namespace AqualinkAutomate::Navigation
 
 		// Stop the crawl. The next StartCrawl() starts from the beginning.
 		void Cancel();
+
+		// Stop for a time, so that something else can use the menus. Resume() continues with the
+		// pages that remain, from the page that is then on display.
+		void Pause();
+		void Resume();
 
 		// Process one step of the crawl
 		// Returns the next key command to send (or nullopt if waiting/done)

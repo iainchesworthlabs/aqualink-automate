@@ -194,6 +194,18 @@ namespace AqualinkAutomate::HTTP::JSON
 		version_info["model_number"] = versions.ModelNumber();
 		version_info["fw_revision"] = versions.FirmwareRevision();
 
+		// The clock of the panel; both are null while they are not known.
+		version_info["panel_time"] = nullptr;
+		version_info["clock_difference_minutes"] = nullptr;
+		if (const auto& clock = data_hub->PanelClock; clock.has_value())
+		{
+			version_info["panel_time"] = std::format("{:%Y-%m-%dT%H:%M}", clock->PanelTime);
+		}
+		if (const auto difference = data_hub->PanelClockDifference(); difference.has_value())
+		{
+			version_info["clock_difference_minutes"] = difference->count();
+		}
+
 		LogDebug(Channel::Web, std::format("Equipment version: {} field(s)", versions.Fields.size()));
 
 		return version_info;

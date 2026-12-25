@@ -93,7 +93,7 @@ namespace AqualinkAutomate::Utility
 			{
 				auto& ctx = this->template context<StateMachine<PAGE_TYPE>>();
 
-				ctx().HighlightChars(ev.LineId(), ev.StartIndex(), ev.StopIndex());
+				ctx().HighlightChars(ev.LineId(), ev.StartIndex(), ev.StopIndex(), ev.IsOn());
 
 				return this->template transit<Tracking<PAGE_TYPE>>();
 			}

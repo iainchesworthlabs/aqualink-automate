@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.18.0-beta.3
+
+**Read this before you start this version.** Its new control functions were tested with recorded and simulated panels only, not with a real panel. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. The app then sends nothing to the panel. Allow control only when you are at the panel and can see the equipment. This version contains the safety changes of 0.18.0-beta.2.
+
+**Examine these items:**
+
+- **The add-on now uses your time zone.** Before, it operated in UTC. If you changed the times of the app's schedules to agree with UTC, change them back.
+- **The simple screen sends real commands.** Its buttons operate the spa, the heater, the lights and the jets. There is no option to disable it.
+
+**Added:**
+
+- **A simple screen for people who only want to use the pool or the spa.** Open it from **Settings**.
+- **Alerts for a wrong panel clock and for Timeout mode.** Each has a sensor in Home Assistant.
+- **A banner shows when the values are old**, because the connection to the server stopped.
+- **Test features, off by default.** `jandy_fast_commands` sends some commands faster beside a real iAqualink. `jandy_correct_panel_clock` corrects the clock of the panel. Do not use them on a slow network link.
+
+**Changed:**
+
+- **The app shows changes sooner and does commands faster.** This is on for all users. If a state in the app is different from the panel, please report it.
+- **Energy use works without the history database.** Enter the rated watts of a device to see it.
+- **The dashboard uses the space better on tablets and wall displays, and opens faster.**
+
+**Corrected:**
+
+- **Commands through the OneTouch menus are no longer slow or refused at random.**
+- **An open page shows Service mode and Timeout mode immediately.**
+- **The minus button decreases the temperature set point again.**
+- **Jandy ePump and ChemLink readings are decoded correctly.** We did not test them with real devices.
+
+For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md).
+
 ## 0.18.0-beta.2
 
 **Read this if `serial_protocol` is `rfc2217` or `rawtcp`.** On a slow network link, a message from the app can reach the panel too late. The panel can take it as a button on a keypad or a spa remote, and switch equipment that nobody selected. This version makes that less likely, but cannot fully prevent it. A USB adapter is safer. To send nothing to the panel, turn on the new option `listen_only`.

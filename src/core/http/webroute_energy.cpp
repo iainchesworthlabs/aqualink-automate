@@ -115,6 +115,7 @@ namespace AqualinkAutomate::HTTP
 		const auto live = m_Service->Live();
 		const nlohmann::json body = {
 			{ "enabled", live.enabled },
+			{ "stored", live.stored },
 			{ "currency", live.currency },
 			{ "estimated_watts", live.estimated_watts },
 			{ "total_kwh", live.total_kwh },

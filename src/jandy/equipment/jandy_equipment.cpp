@@ -15,6 +15,7 @@
 #include "devices/epump_device.h"
 #include "devices/heater_device.h"
 #include "devices/iaq_device.h"
+#include "devices/iaq_direct_device.h"
 #include "devices/keypad_device.h"
 #include "devices/lights_device.h"
 #include "devices/onetouch_device.h"
@@ -63,6 +64,7 @@
 #include "messages/pda/pda_message_shiftlines.h"
 #include "messages/serial_adapter/serial_adapter_message_dev_ready.h"
 #include "messages/serial_adapter/serial_adapter_message_dev_status.h"
+#include "startup/jandy_panel_features.h"
 #include "types/jandy_types.h"
 #include "logging/logging.h"
 
@@ -70,11 +72,12 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Equipment
 {
-	JandyEquipment::JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master, std::vector<Devices::JandyLightRelay> light_relays) :
+	JandyEquipment::JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master, std::vector<Devices::JandyLightRelay> light_relays, ExtraPanels extra_panels) :
 		IEquipment(),
 		IStatusPublisher(Equipment::EquipmentStatus_Unknown{}),
 		m_HubLocator(hub_locator),
 		m_DecodeToMaster(decode_to_master),
+		m_ExtraPanels(extra_panels),
 		m_LightRelays(std::move(light_relays))
 	{
 		m_DataHub = m_HubLocator.Find<Kernel::DataHub>();
@@ -97,6 +100,7 @@ namespace AqualinkAutomate::Equipment
 			Messages::JandyMessage_Unknown,
 			Messages::ChemlinkMessage_Response,
 			Messages::EPumpMessage_Status,
+			Messages::EPumpMessage_Stop,
 			Messages::EPumpMessage_RPM,
 			Messages::EPumpMessage_Watts,
 			Messages::HeaterMessage_Request,
@@ -186,16 +190,16 @@ namespace AqualinkAutomate::Equipment
 	{
 		return nullptr != m_EquipmentHub->FindDevice([&device_id](const Interfaces::IDevice& device)
 			{
-				const auto* iaq = dynamic_cast<const Devices::IAQDevice*>(&device);
-				return (nullptr != iaq) && iaq->IsEmulated() && (device.DeviceId() == device_id);
+				const auto* emulated = dynamic_cast<const Devices::Capabilities::Emulated*>(&device);
+				return (nullptr != emulated) && emulated->IsEmulated() && (device.DeviceId() == device_id);
 			});
 	}
 
 	void JandyEquipment::SuppressEmulatedIAqualinks() const
 	{
-		m_EquipmentHub->ForEachDevice([](Interfaces::IDevice& device)
+		m_EquipmentHub->ForEachDevice([this](Interfaces::IDevice& device)
 			{
-				if (auto* iaq = dynamic_cast<Devices::IAQDevice*>(&device); (nullptr != iaq) && iaq->IsEmulationActive())
+				if (auto* iaq = dynamic_cast<Devices::IAQDevice*>(&device); (nullptr != iaq) && iaq->IsEmulationActive() && (iaq->DeviceId().Id()() != m_FastTouchPanel))
 				{
 					LogNotify(Channel::Equipment, [iaq] { return std::format("There is a real iAqualink on the bus; the app stops its emulated iAqualink ({})", iaq->DeviceId()); });
 
@@ -249,6 +253,55 @@ namespace AqualinkAutomate::Equipment
 		}
 	}
 
+	void JandyEquipment::AddExtraPanels(const Messages::JandyMessage& message)
+	{
+		using namespace Jandy::Startup;
+
+		if (!m_ExtraPanels.fast_touch || m_FastTouchPanel.has_value())
+		{
+			return;
+		}
+
+		m_FastTouchAddress.OnMessage(message.Destination(), message.Id());
+
+		const auto revision = m_DataHub->EquipmentVersions.FirmwareRevision();
+		if (!IsFeatureUsable(PanelFeature::FastTouchPanel, revision))
+		{
+			return;
+		}
+
+		// The controller treats 0x30+n and 0xA0+n as one unit, so both must be free.
+		static constexpr std::uint8_t DIRECT_HALF_OFFSET{ 0xA0 - 0x30 };
+		const auto address = std::ranges::find_if(FastTouchAddress::CANDIDATES, [this](std::uint8_t candidate)
+			{
+				return m_FastTouchAddress.IsFree(candidate)
+					&& !m_EquipmentHub->DeviceExists(Devices::JandyDeviceType{ Devices::JandyDeviceId{ candidate } })
+					&& !m_EquipmentHub->DeviceExists(Devices::JandyDeviceType{ Devices::JandyDeviceId{ static_cast<std::uint8_t>(candidate + DIRECT_HALF_OFFSET) } });
+			});
+		if (FastTouchAddress::CANDIDATES.end() == address)
+		{
+			return;
+		}
+
+		m_FastTouchPanel = *address;
+		LogNotify(Channel::Equipment, std::format("The app adds an emulated AqualinkTouch at 0x{:02x} for faster commands", *address));
+
+		const Devices::DirectPanelFeatures features
+		{
+			.setpoints = m_ExtraPanels.direct_setpoints && IsFeatureUsable(PanelFeature::DirectSetpoints, revision),
+			.switching = m_ExtraPanels.direct_switching && IsFeatureUsable(PanelFeature::DirectSwitching, revision),
+			.change_notices = m_ExtraPanels.change_notices && IsFeatureUsable(PanelFeature::ChangeNotices, revision)
+		};
+		if (features.setpoints || features.switching || features.change_notices)
+		{
+			const Devices::JandyDeviceId direct_id{ static_cast<std::uint8_t>(*address + DIRECT_HALF_OFFSET) };
+			LogNotify(Channel::Equipment, std::format("The app adds an emulated iAqualink at {} (set points: {}, on/off commands: {}, change notices: {})", direct_id, features.setpoints, features.switching, features.change_notices));
+			m_EquipmentHub->AddDevice(std::make_unique<Devices::IAQDirectDevice>(std::make_shared<Devices::JandyDeviceType>(direct_id), m_HubLocator, features));
+		}
+
+		m_EquipmentHub->AddDevice(std::make_unique<Devices::IAQDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId{ *address }), m_HubLocator, true));
+	}
+
 	void JandyEquipment::WatchForLateReplies(const Messages::JandyMessage& message)
 	{
 		using Devices::Capabilities::ReplyLimit;
@@ -298,6 +351,7 @@ namespace AqualinkAutomate::Equipment
 	{
 		WatchForLateReplies(message);
 		DetectRealIAqualink(message);
+		AddExtraPanels(message);
 
 		if (Messages::JandyMessageIds::Probe == message.Id() || m_EquipmentHub->DeviceExists(message.Destination()))
 		{
@@ -374,12 +428,12 @@ namespace AqualinkAutomate::Equipment
 			case Devices::DeviceClasses::Jandy_ePump:
 			case Devices::DeviceClasses::Jandy_ePump_Ext:
 				LogInfo(Channel::Equipment, std::format("Adding new ePump device with id: {}", message.Destination().Id()));
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::EPumpDevice>(std::move(device_id)));
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::EPumpDevice>(std::move(device_id), m_HubLocator));
 				break;
 
 			case Devices::DeviceClasses::Chemlink:
 				LogInfo(Channel::Equipment, std::format("Adding new Chemlink device with id: {}", message.Destination().Id()));
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::ChemlinkDevice>(std::move(device_id)));
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::ChemlinkDevice>(std::move(device_id), m_HubLocator));
 				break;
 
 			case Devices::DeviceClasses::Jandy_Light:

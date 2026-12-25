@@ -59,7 +59,7 @@ namespace AqualinkAutomate::Devices
 		LogDebug(Channel::Devices, "PDA device received a PDAMessage_HighlightChars signal.");
 
 		ScreenMode(Capabilities::ScreenModes::Updating);
-		ProcessScreenEvent(Utility::ScreenDataPageUpdaterImpl::evHighlightChars(msg.LineId(), msg.StartIndex(), msg.StopIndex()));
+		ProcessScreenEvent(Utility::ScreenDataPageUpdaterImpl::evHighlightChars(msg.LineId(), msg.StartIndex(), msg.StopIndex(), msg.IsOn()));
 
 		Signal_AckMessage(Messages::AckTypes::V1_Normal, KeyCommands::NoKeyCommand);
 		ProcessControllerUpdates();

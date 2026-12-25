@@ -5,16 +5,15 @@ on:
   # self-hosted big Linux runner, MSVC analysis ~110-150 min on the big Windows pair).
   # It used to run per-PR, but that put the heaviest legs in the way of every merge
   # and contended with other repos on the org's shared self-hosted "big" pool
-  # (iainchesworthlabs/ci-runners). It now runs as a NIGHTLY branch matrix instead:
-  #   * schedule -> nightly, matrixed over `main` and `develop` (see the `branch`
-  #       axis on every job below). A nightly run against `main` on its own ref also
-  #       keeps the default-branch security baseline (the Security tab / CodeQL "tool
-  #       status") current -- the old dedicated `push: main` trigger existed only for
-  #       that, and is redundant now that main is scanned every night regardless.
-  #   * workflow_dispatch -> on demand (also runs both branches)
+  # (iainchesworthlabs/ci-runners). It now runs NIGHTLY instead:
+  #   * schedule -> nightly, for `develop` (see the `branch` axis on every job below).
+  #       develop is the default branch, so this also keeps the security baseline (the
+  #       Security tab / CodeQL "tool status") current. `main` is not scanned: it is
+  #       always a commit of develop that a release already moved past.
+  #   * workflow_dispatch -> on demand
   # ci.yml's build/test/e2e matrix remains the per-PR correctness gate; this workflow
-  # is detection, not a merge gate -- neither branch's required status checks
-  # reference any job here (verified via `gh api .../branches/<branch>/protection`).
+  # is detection, not a merge gate -- the required status check of develop does not
+  # include any job here.
   schedule:
     # 04:07 UTC -- odd minute dodges top-of-hour cron congestion; offset from
     # ac3forge's 02:00-04:00 UTC window on the same shared self-hosted fleet.
@@ -63,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         language: [ 'c-cpp' ]
-        branch: [ 'main', 'develop' ]
+        branch: [ 'develop' ]
 
     steps:
     # BEFORE checkout so a dirty tree cannot fail actions/checkout's git-clean. A
@@ -98,7 +97,7 @@ jobs:
     # `schedule` (and `workflow_dispatch`) always report github.sha/github.ref as the
     # DEFAULT branch's tip, regardless of the `ref:` checked out above — capture the
     # real commit so the SARIF upload below is attributed to the branch actually
-    # scanned, not silently mis-attributed to main.
+    # scanned, not to the branch that started the run.
     - name: Resolve checked-out SHA
       id: resolve-sha
       shell: bash
@@ -225,7 +224,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [ 'main', 'develop' ]
+        branch: [ 'develop' ]
 
     steps:
     # No submodules: JS/TS analysis needs none of the C++ deps under deps/.
@@ -237,7 +236,7 @@ jobs:
     # `schedule` (and `workflow_dispatch`) always report github.sha/github.ref as the
     # DEFAULT branch's tip, regardless of the `ref:` checked out above -- capture the
     # real commit so the analysis upload below is attributed to the branch actually
-    # scanned, not silently mis-attributed to main.
+    # scanned, not to the branch that started the run.
     - name: Resolve checked-out SHA
       id: resolve-sha
       shell: bash
@@ -283,7 +282,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [ 'main', 'develop' ]
+        branch: [ 'develop' ]
 
     steps:
     # BEFORE checkout so a dirty tree cannot fail actions/checkout's git-clean. A
@@ -605,7 +604,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [ 'main', 'develop' ]
+        branch: [ 'develop' ]
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -730,7 +729,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        branch: [ 'main', 'develop' ]
+        branch: [ 'develop' ]
     steps:
     # BEFORE checkout so a dirty tree cannot fail actions/checkout. (The
     # root-owned-file recovery only applies to Linux self-hosted runners; on Windows
@@ -763,7 +762,7 @@ jobs:
     # `schedule` (and `workflow_dispatch`) always report github.sha/github.ref as the
     # DEFAULT branch's tip, regardless of the `ref:` checked out above — capture the
     # real commit so the SARIF upload below is attributed to the branch actually
-    # scanned, not silently mis-attributed to main.
+    # scanned, not to the branch that started the run.
     - name: Resolve checked-out SHA
       id: resolve-sha
       shell: bash
@@ -773,7 +772,7 @@ jobs:
     # (github.sha: the dispatched branch's tip, or the default branch's for a
     # schedule), NOT from the scanned tree checked out above. Otherwise a manual
     # dispatch of a branch that adds or changes the script would still run
-    # whatever the scanned branch (main/develop) carries -- and fail outright on a
+    # whatever the scanned branch carries -- and fail outright on a
     # branch that does not have the script yet. Fetched early so a bad ref fails in
     # seconds rather than after the ~1 h build, into its own directory: it is an
     # untracked nested checkout that the scanned repo's `git describe` (no
@@ -909,32 +908,32 @@ jobs:
       uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
       with:
         engine: CodeQL C++
-        detail: The CodeQL C++ job failed for main, develop or both. A failed build looks the same as a failed scan, so read the job log first.
+        detail: The CodeQL C++ job failed. A failed build looks the same as a failed scan, so read the job log first.
 
     - name: Report CodeQL JavaScript
       if: ${{ !cancelled() && needs.CodeScanning_CodeQL_JS.result == 'failure' }}
       uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
       with:
         engine: CodeQL JavaScript
-        detail: The CodeQL JavaScript job failed for main, develop or both. Read the job log.
+        detail: The CodeQL JavaScript job failed. Read the job log.
 
     - name: Report End-to-end coverage
       if: ${{ !cancelled() && needs.CodeScanning_E2ECoverage.result == 'failure' }}
       uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
       with:
         engine: End-to-end coverage
-        detail: The end-to-end coverage job failed for main, develop or both, so SonarCloud reports lower coverage. Read the job log.
+        detail: The end-to-end coverage job failed, so SonarCloud reports lower coverage. Read the job log.
 
     - name: Report SonarCloud
       if: ${{ !cancelled() && needs.CodeScanning_SonarCloud.result == 'failure' }}
       uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
       with:
         engine: SonarCloud
-        detail: The SonarCloud job failed for main, develop or both. Read the job log, then the SonarCloud project.
+        detail: The SonarCloud job failed. Read the job log, then the SonarCloud project.
 
     - name: Report PREfast
       if: ${{ !cancelled() && needs.CodeScanning_MSVCCodeAnalysis.result == 'failure' }}
       uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
       with:
         engine: PREfast
-        detail: The MSVC code analysis job failed for main, develop or both. Read the job log.
+        detail: The MSVC code analysis job failed. Read the job log.

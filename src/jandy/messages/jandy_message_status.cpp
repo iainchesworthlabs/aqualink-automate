@@ -119,6 +119,12 @@ namespace AqualinkAutomate::Messages
 			m_RawPayload.assign(payload.begin(), payload.end());
 		}
 
+		if (Devices::DeviceClasses::Chemlink == Destination().Class())
+		{
+			// For a ChemLink, this command asks for its readings, so the payload is not a status image.
+			return true;
+		}
+
 		if (message_bytes.size() < static_cast<uint64_t>(JandyMessage::MINIMUM_PACKET_LENGTH + STATUS_PAYLOAD_LENGTH))
 		{
 			LogWarning(Channel::Messages, std::format("Failed during JandyMessage_Status deserialising; payload size mismatch: {} vs {}", STATUS_PAYLOAD_LENGTH, message_bytes.size()));

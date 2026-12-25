@@ -180,8 +180,8 @@ Three response command bytes (= `data[0]`):
 * **`0x21` — short data reply**:
   * cmd `0x09` (len 3): `[0x21][0x09][value=+0x95]` (`0x41579B`–`0x4157B8`).
   * cmd `0x02` (len 7): `[0x21][0x02][0x00][+0x7E][0x00][+0x89][0x00]` — two readings
-    interleaved with zero pad bytes (`0x415800`–`0x415846`). INFERRED: the two payload bytes
-    are a pH and an ORP/cal reading (the `0x00` pads look like high bytes of 16-bit fields).
+    interleaved with zero pad bytes (`0x415800`–`0x415846`). CONFIRMED by running the simulator
+    (2026-12-26): the first is **ORP / 10** and the second is **pH x 10**. See "Readings" below.
 * **`0x22` — full status block**:
   * cmd `0x20` (len 12): `[0x22][0x20][10 bytes copied from struct+0x7B]`
     (`0x4156B3`–`0x4156E1`). The `0x20` is a fixed sub-type byte at `[+0x9A]`.
@@ -201,6 +201,26 @@ Three response command bytes (= `data[0]`):
 `ORP SETUP`, `PH SETUP`. These name the readable fields the `0x22`/`0x21` blocks transport:
 pH/ORP set-points and alerts, acid/base feeder mode + feed/overfeed/delay timers, salt level,
 a level (water/tank) switch state, and a "next clean"/calibration schedule.
+
+### Readings (confirmed 2026-12-26)
+
+`Pwrcntr.exe` (Rev T.0.1) and `wtrMatic.exe` exchanged these messages while we changed one value at a
+time in the ChemLink window:
+
+| Message | ORP | pH |
+|---|---|---|
+| panel: `10 02 80 02 94 10 03` | | |
+| reply: `10 02 00 21 02 4b 00 46 00 00 c6 10 03` | `4b` = 750 mV | `46` = 7.0 |
+| reply: `10 02 00 21 02 4e 00 4a 00 00 cd 10 03` | `4e` = 780 mV | `4a` = 7.4 |
+
+`ChemlinkDevice` decodes this reply. The simulator returns its set points as the readings, so a real
+unit must still confirm the values. The only other frame we know, from the AqualinkD source, is the
+same as the first reply here, so it is possibly also from the simulator. A forum post shows a different
+layout with pairs of a tag and a value, but its checksum is wrong, so we do not use it.
+
+In the `0x22` / `0x20` block, `02 07 2d 4b 50 3c 00 01 0c 16` is: delay 45 min (`2d`), set point 750
+(`4b`), high alert 800 (`50`), low alert 600 (`3c`), stop pH on (`01`), next clean 22 December
+(`0c 16`). The app does not decode this block.
 
 ### Net for the project
 * Confirms ChemLink address `0x80`/`0x81` (sim only emulates the two-instance pair).

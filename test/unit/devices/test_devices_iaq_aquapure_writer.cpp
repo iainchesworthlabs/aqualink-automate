@@ -56,8 +56,9 @@ namespace
 	public:
 		void IssueCommand(uint8_t command) override { last = command; if (command != CMD_DWELL) { issued.push_back(command); } }
 		void ArmControlValue(std::string value) override { control_value = std::move(value); }
-		bool IsBusy() const override { return false; }
+		bool IsBusy() const override { return is_busy; }
 
+		bool is_busy{ false };
 		uint8_t last{ CMD_DWELL };
 		std::vector<uint8_t> issued;              // non-dwell commands, in order
 		std::optional<std::string> control_value; // the armed control-data payload
@@ -331,6 +332,58 @@ BOOST_AUTO_TEST_CASE(Boost_PressesTheBoostRowAndSubmitsNoValue)
 	BOOST_REQUIRE_GE(sink.issued.size(), 1u);
 	BOOST_CHECK_EQUAL(sink.issued[0], PressFor(2));
 	BOOST_CHECK(!sink.control_value.has_value());
+}
+
+//-----------------------------------------------------------------------------
+// Speed: go on when the panel has answered, and not after a fixed number of polls
+//-----------------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(APanelThatAnswersAtOnce_NeedsOnePollForEachStep)
+{
+	// The order of a recorded change from 30 to 70 % (chlorinator_rs485.cap).
+	IAQ::PageModel page;
+	const auto show = [&page](uint8_t id, const std::vector<std::string>& buttons)
+	{
+		page.OnPageStart(id);
+		for (uint8_t i = 0; i < buttons.size(); ++i)
+		{
+			page.UpsertButton(i, buttons[i], Messages::ButtonStatuses::Off);
+		}
+		page.OnPageEnd();
+	};
+	const auto poll = [&] { writer.ProcessStep(page, sink, device_id); return sink.last; };
+
+	show(IAQ_PAGE_HOME, { "Filter Pump" });
+	BOOST_REQUIRE(writer.QueuePercentage(70, POOL, true, false, device_id) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK_EQUAL(poll(), CMD_MENU_OR_BACK);
+
+	show(IAQ_PAGE_MENU, {});
+	BOOST_CHECK_EQUAL(poll(), CMD_MENU_TO_AQUAPURE);
+
+	// The page is not complete, so do not press its buttons yet.
+	page.OnPageStart(IAQ_PAGE_SET_SWG);
+	BOOST_CHECK_EQUAL(poll(), CMD_DWELL);
+	show(IAQ_PAGE_SET_SWG, { "Pool 30%", "Spa 30%", "Quick Boost" });
+	poll();
+	BOOST_CHECK_EQUAL(poll(), PressFor(0));
+
+	page.UpsertButton(0, "Pool 30%", Messages::ButtonStatuses::On);
+	BOOST_CHECK_EQUAL(poll(), CMD_SUBMIT);
+	BOOST_CHECK_EQUAL(sink.control_value.value_or(""), "170");
+
+	// The panel has not collected the value. A key now can make it drop the value.
+	sink.is_busy = true;
+	for (int i = 0; i < 10; ++i)
+	{
+		BOOST_CHECK_EQUAL(poll(), CMD_DWELL);
+	}
+	sink.is_busy = false;
+	page.UpsertButton(0, "Pool 70%", Messages::ButtonStatuses::On);
+	BOOST_CHECK_EQUAL(poll(), CMD_MENU_OR_BACK);
+
+	show(IAQ_PAGE_HOME, { "Filter Pump" });
+	poll();
+	BOOST_CHECK(!writer.HasPendingGoal());
 }
 
 //-----------------------------------------------------------------------------

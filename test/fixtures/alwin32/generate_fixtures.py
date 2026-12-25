@@ -99,15 +99,19 @@ def chlorinator():
 
 
 def epump():
-    """Jandy ePump (0x78): master 'D' set-speed (RPM x4 LE) + 'A' poll, pump status."""
+    """Jandy ePump (0x78): the panel sets the speed and asks for the watts; the pump replies."""
     rpm = 2400
     v = rpm * 4
-    c = Cap("Jandy ePump (0x78) set 2400 RPM then poll",
-            ["'D'(0x44) set speed = RPM*4 little-endian; 'A'(0x41) poll;",
-             "pump status echoes mode + value (see docs/alwin32/epump.md)."])
-    c.master(0x78, 0x44, [v & 0xFF, (v >> 8) & 0xFF])   # set speed
-    c.master(0x78, 0x41)                                 # poll
-    c.device(0x41, [0x0B, v & 0xFF, (v >> 8) & 0xFF, 0, 0])  # status-ish
+    watts = 610
+    c = Cap("Jandy ePump (0x78) set 2400 RPM, then ask for the watts",
+            ["0x44 = set speed, RPM*4 little-endian; 0x41 = poll; 0x45 with 0x05 = ask for watts;",
+             "0x1F = reply of the pump to the panel (see docs/alwin32/epump.md)."])
+    c.master(0x78, 0x44, [0x00, v & 0xFF, v >> 8])                      # set speed
+    c.device(0x1F, [0x44, 0x00, v & 0xFF, v >> 8, 0x00])               # speed
+    c.master(0x78, 0x41)                                                # poll
+    c.device(0x01, [0x41, 0x00])                                        # acknowledge
+    c.master(0x78, 0x45, [0x00, 0x05])                                  # ask for watts
+    c.device(0x1F, [0x45, 0x00, 0x05, watts & 0xFF, watts >> 8])       # watts
     return c
 
 
@@ -126,15 +130,15 @@ def iaq_page():
     -> PageButton 0x24 -> PageEnd 0x28. Exercises BOTH page-message variants."""
     c = Cap("IAQ EquipmentStatus page walk (master -> AqualinkTouch 0x33)",
             ["0x23 PageStart payload 0x2a=EquipmentStatus; 0x25 short line [line][text];",
-             "0x26 long line [line][attr][text]; 0x24 PageButton [idx][state][u16][l1][l2];",
-             "0x28 PageEnd [b1][b2][pageNo+'0'][b4][b5]. See docs/alwin32/pwrcntr-behavior.md."])
+             "0x26 long line [group][row][text]; 0x24 PageButton [idx][state][u16][l1][l2];",
+             "0x28 PageEnd [month][day][year][hour][minute]. See docs/alwin32/pwrcntr-behavior.md."])
     def s(text): return [ord(ch) for ch in text] + [0]
     c.master(0x33, 0x23, [0x2a])                       # PageStart, EquipmentStatus
     c.master(0x33, 0x25, [0x00] + s("EQUIPMENT"))      # short line 0: title
-    c.master(0x33, 0x26, [0x01, 0x00] + s("Pool Pump  ON"))   # long line 1
-    c.master(0x33, 0x26, [0x02, 0x00] + s("Spa        OFF"))  # long line 2
+    c.master(0x33, 0x26, [0x00, 0x01] + s("Pool Pump  ON"))   # long line 1
+    c.master(0x33, 0x26, [0x00, 0x02] + s("Spa        OFF"))  # long line 2
     c.master(0x33, 0x24, [0x01, 0x01, 0x00, 0x00] + s("Pool") + s("ON"))  # button
-    c.master(0x33, 0x28, [0x00, 0x00, ord('1'), 0x00, 0x00])  # PageEnd, page "1"
+    c.master(0x33, 0x28, [1, 18, 11, 19, 13])  # PageEnd, 18 January 2011 19:13
     return c
 
 

@@ -32,9 +32,12 @@ and `aqualink-automate-edge/`, with `repository.yaml`. For the reasons for the d
 
 ## Install
 
+The address ends with `#main`, which is the branch with the released versions. Without it,
+Home Assistant uses the development branch, and can show a version before its image exists.
+
 1. Go to **Settings → Add-ons → Add-on Store**.
 2. Open **⋮ → Repositories** and add
-   `https://github.com/iainchesworthlabs/aqualink-automate`.
+   `https://github.com/iainchesworthlabs/aqualink-automate#main`.
 3. Install **Aqualink Automate**.
 4. Set the configuration (see below).
 5. Click **Start**.

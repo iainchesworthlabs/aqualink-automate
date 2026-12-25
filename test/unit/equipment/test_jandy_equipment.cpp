@@ -9,6 +9,7 @@
 #include "interfaces/idevice.h"
 #include "jandy/jandy.h"
 #include "jandy/devices/iaq_device.h"
+#include "jandy/devices/iaq_direct_device.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/jandy_emulated_device_types.h"
@@ -19,6 +20,7 @@
 #include "kernel/statistics_hub.h"
 #include "messages/jandy_message_ack.h"
 #include "messages/jandy_message_ids.h"
+#include "messages/jandy_message_probe.h"
 #include "messages/jandy_message_status.h"
 #include "messages/serial_adapter/serial_adapter_message_dev_status.h"
 #include "messages/iaq/iaq_message_heartbeat.h"
@@ -317,6 +319,133 @@ BOOST_AUTO_TEST_CASE(PresenceGatingDisabled_KeepsTheEmulatedIAQ)
 		EmitAckTo(0x00);
 	}
 	BOOST_CHECK(iaq->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(JandyEquipment_ExtraPanels_TestSuite)
+
+namespace
+{
+	struct ExtraPanelsFixture : public Test::HubLocatorInjector
+	{
+		void ShowRevision(const std::string& revision) { Find<Kernel::DataHub>()->EquipmentVersions.Set("Revision", revision); }
+
+		static void Probe(uint8_t address) { EmitTo<Messages::JandyMessage_Probe>(address, Messages::JandyMessageIds::Probe); }
+
+		// The controller probes the address, gets no answer, and goes on.
+		static void ProbeWithNoAnswer(uint8_t address, int times = 3)
+		{
+			for (int i = 0; i < times; ++i)
+			{
+				Probe(address);
+				EmitStatus(0x48);
+			}
+		}
+
+		const Interfaces::IDevice* DeviceAt(uint8_t address)
+		{
+			return Find<Kernel::EquipmentHub>()->FindDevice([address](const Interfaces::IDevice& device)
+				{
+					return device.DeviceId() == Devices::JandyDeviceType(Devices::JandyDeviceId(address));
+				});
+		}
+	};
+
+	constexpr Equipment::ExtraPanels TOUCH_ONLY{ .fast_touch = true };
+	constexpr Equipment::ExtraPanels BOTH{ .fast_touch = true, .direct_setpoints = true };
+}
+
+BOOST_FIXTURE_TEST_CASE(AFreeAddress_GetsAnEmulatedPanel_AlsoBesideARealIAqualink, ExtraPanelsFixture)
+{
+	Equipment::JandyEquipment equipment(*this, false, {}, TOUCH_ONLY);
+	ShowRevision("REV T");
+
+	ProbeWithNoAnswer(0x30, 2);
+	BOOST_CHECK(nullptr == DeviceAt(0x30));
+	ProbeWithNoAnswer(0x30, 1);
+
+	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
+	BOOST_REQUIRE(nullptr != panel);
+	BOOST_CHECK(nullptr == DeviceAt(0xA0));
+
+	for (int i = 0; i < 5; ++i)
+	{
+		EmitIAQPoll(0x33);
+		EmitAckTo(0x00);
+	}
+	BOOST_CHECK(panel->IsEmulationActive());
+
+	// One is sufficient.
+	ProbeWithNoAnswer(0x31);
+	BOOST_CHECK(nullptr == DeviceAt(0x31));
+}
+
+BOOST_FIXTURE_TEST_CASE(NoPanel_IfOffOrTheRevisionIsTooOldOrNotKnown, ExtraPanelsFixture)
+{
+	{
+		Equipment::JandyEquipment equipment(*this);
+		ShowRevision("REV T");
+		ProbeWithNoAnswer(0x30);
+		BOOST_CHECK(nullptr == DeviceAt(0x30));
+	}
+
+	Equipment::JandyEquipment equipment(*this, false, {}, TOUCH_ONLY);
+	for (const auto* revision : { "", "REV P" })
+	{
+		ShowRevision(revision);
+		ProbeWithNoAnswer(0x30);
+		BOOST_CHECK(nullptr == DeviceAt(0x30));
+	}
+}
+
+BOOST_FIXTURE_TEST_CASE(AnAddressInUse_IsNotTaken, ExtraPanelsFixture)
+{
+	Equipment::JandyEquipment equipment(*this, false, {}, BOTH);
+	ShowRevision("REV T");
+
+	// A real panel answers at 0x30, and the app already emulates 0xA1, the other half of 0x31.
+	AddEmulatedIAQ(*this, 0xA1);
+	Probe(0x30);
+	EmitAckTo(0x00);
+	ProbeWithNoAnswer(0x30);
+	ProbeWithNoAnswer(0x31);
+	BOOST_CHECK(nullptr == DeviceAt(0x30));
+	BOOST_CHECK(nullptr == DeviceAt(0x31));
+
+	ProbeWithNoAnswer(0x32);
+	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x32)));
+	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA2)));
+}
+
+BOOST_FIXTURE_TEST_CASE(TheDirectPanel_HasOnlyTheFeaturesThatAreOn, ExtraPanelsFixture)
+{
+	Equipment::JandyEquipment equipment(*this, false, {}, { .fast_touch = true, .change_notices = true });
+	ShowRevision("REV T");
+	ProbeWithNoAnswer(0x30);
+
+	const auto* direct = dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA0));
+	BOOST_REQUIRE(nullptr != direct);
+	const auto diagnostics = direct->DescribeDiagnostics();
+	BOOST_CHECK(!diagnostics["setpoints"].get<bool>());
+	BOOST_CHECK(!diagnostics["switching"].get<bool>());
+	BOOST_CHECK(diagnostics["change_notices"].get<bool>());
+}
+
+// The heartbeats that the app answers do not show a real iAqualink.
+BOOST_FIXTURE_TEST_CASE(EchoOfTheDirectPanel_IsNotARealIAqualink, ExtraPanelsFixture)
+{
+	Equipment::JandyEquipment equipment(*this, false, {}, BOTH);
+	ShowRevision("REV T");
+	ProbeWithNoAnswer(0x30);
+	const auto* other = AddEmulatedIAQ(*this, 0xA1);
+
+	for (int i = 0; i < 5; ++i)
+	{
+		EmitIAQHeartbeat(0xA0);
+		EmitAckTo(0x00);
+	}
+	BOOST_CHECK(other->IsEmulationActive());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

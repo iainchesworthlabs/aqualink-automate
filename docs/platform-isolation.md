@@ -80,6 +80,7 @@ There are four reasons for this rule.
 | `src/core/platform/posix/` | The **shared Unix** code, for Linux **and** macOS. |
 | `src/core/platform/linux/` | **Only** the files that must be different on Linux. |
 | `src/core/platform/macos/` | **Only** the files that must be different on macOS. |
+| `src/core/platform/emscripten/` | The files for the [browser demo](browser-demo.md) (WebAssembly). The demo also uses files of `posix/`. |
 
 Use `linux/` or `macos/` **only** if `posix/` is not possible. Examples are
 `physical_serial_port_timeout.cpp` (termios and IOKit) and the log sinks (`native_log_sink.cpp`,
@@ -119,6 +120,8 @@ target_sources(libaqualink-automate PRIVATE
     ...)
 endif(APPLE)
 ```
+
+An `if(EMSCRIPTEN)` block does the same for the browser demo.
 
 The Linux and Apple blocks **both** list the same `platform/posix/<name>.cpp` files. Each block also
 lists its own files.
@@ -235,7 +238,7 @@ rg -n --pcre2 \
   src/
 ```
 
-Each result is an error. This check is mandatory for pull requests to `main` and `develop`.
+Each result is an error. This check is mandatory for all pull requests.
 
 **The OS macro check does not examine** `src/core/platform/**`, `cmake/toolchains/**`, `deps/**`,
 `third_party/**`, `**/vcpkg_installed/**`, and `build*/**`. But also in `src/core/platform/**`, code

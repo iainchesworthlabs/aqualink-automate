@@ -1,5 +1,6 @@
 {
   "gcc": "16",
   "llvm": "23",
-  "msvc_toolset": "14.51"
+  "msvc_toolset": "14.51",
+  "emscripten": "7.0.5"
 }

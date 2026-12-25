@@ -632,7 +632,8 @@ namespace AqualinkAutomate::Navigation
 		case EdgeTrigger::LineDown:
 			LogTrace(Channel::Navigation, "Navigator: EXECUTING LineDown");
 			cmd = NavKeyCommand::LineDown;
-			m_PendingStatusMessages = 1;
+			// Usually this moves the cursor, but on some pages it opens a different page.
+			m_PendingStatusMessages = edge->IsPageTransition() ? 2 : 1;
 			break;
 
 		case EdgeTrigger::PageUp:
@@ -986,9 +987,21 @@ namespace AqualinkAutomate::Navigation
 			LogDebug(Channel::Navigation, [this, &current_page] { return std::format("Navigator: Page {}({}) doesn't support Back - looking for System navigation",
 				std::to_underlying(m_CurrentPage), current_page->name); });
 
-			// Look for a Select edge that goes to System
+			// Look for an edge that goes to System
 			for (const auto& edge : current_page->edges)
 			{
+				if (edge.trigger == EdgeTrigger::LineDown && edge.target == PageId::System)
+				{
+					if (++m_RecoveryBackPresses > MAX_BACK_PRESSES)
+					{
+						LogError(Channel::Navigation, "Navigator: Cannot recover - LineDown does not open the System page");
+						m_State = State::Failed;
+						return std::nullopt;
+					}
+					m_PendingStatusMessages = 2;
+					return NavKeyCommand::LineDown;
+				}
+
 				if (edge.trigger == EdgeTrigger::Select && edge.target == PageId::System)
 				{
 					const auto resolved_line = ResolveSelectLine(edge);

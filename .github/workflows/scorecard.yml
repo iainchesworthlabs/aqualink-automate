@@ -17,7 +17,7 @@ on:
   schedule:
     - cron: '27 22 * * 2'   # weekly, Tuesday 22:27 UTC (offset from the codescanning cron)
   push:
-    branches: [ "main" ]
+    branches: [ "develop" ]   # Scorecard grades the default branch only
   workflow_dispatch:
 
 # Least-privilege by default; the job elevates only what it needs.

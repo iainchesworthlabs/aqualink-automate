@@ -36,7 +36,7 @@ namespace AqualinkAutomate::Messages
 	{
 		LogTrace(Channel::Messages, [&message_bytes]() { return std::format("Deserialising {} bytes from span into EPumpMessage_RPM type", message_bytes.size()); });
 
-		if (!Text::RequireIndex(message_bytes, Index_RPM_High, "EPumpMessage_RPM", "RPM"))
+		if (!Text::RequireIndex(message_bytes, Index_RPM_High + JandyMessage::PACKET_FOOTER_LENGTH, "EPumpMessage_RPM", "RPM"))
 		{
 			return false;
 		}

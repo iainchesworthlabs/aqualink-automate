@@ -51,12 +51,12 @@ const TREND_COLORS = {
     'swg/percent': 'var(--accent)',
 };
 // Equipment lanes need several distinguishable hues; the reskin has no discrete
-// per-device tokens, so this palette is a fixed set of oklch hues chosen to read
+// per-device tokens, so this palette is a fixed set of hues chosen to read
 // on both the light and dark surfaces.
 const DEVICE_PALETTE = [
-    'oklch(0.72 0.13 250)', 'oklch(0.78 0.13 82)', 'oklch(0.76 0.12 162)',
-    'oklch(0.72 0.13 330)', 'oklch(0.68 0.16 25)', 'oklch(0.74 0.11 200)',
-    'oklch(0.70 0.14 300)', 'oklch(0.76 0.13 130)',
+    'rgb(96 170 243)', 'rgb(225 175 74)', 'rgb(96 201 154)',
+    'rgb(210 133 203)', 'rgb(234 106 100)', 'rgb(62 191 198)',
+    'rgb(172 137 232)', 'rgb(150 193 102)',
 ];
 
 // Catalog keys for the well-known analog series; resolved at display time so a

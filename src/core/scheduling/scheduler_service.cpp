@@ -457,9 +457,9 @@ namespace AqualinkAutomate::Scheduling
 		using enum Interfaces::ICommandDispatcher::CommandResult;
 
 		// Someone is working at the panel: automation must not run the equipment.
-		if (m_DataHub && m_DataHub->Mode != Kernel::EquipmentMode::Normal)
+		if (m_DataHub && m_DataHub->Mode() != Kernel::EquipmentMode::Normal)
 		{
-			LogWarning(Channel::Main, [this, &schedule] { return std::format("Scheduler: skipping '{}' — controller is in {} mode", schedule.name, magic_enum::enum_name(m_DataHub->Mode)); });
+			LogWarning(Channel::Main, [this, &schedule] { return std::format("Scheduler: skipping '{}' — controller is in {} mode", schedule.name, magic_enum::enum_name(m_DataHub->Mode())); });
 			m_BusyRetries.erase(schedule.uuid);
 			Record(schedule, RunStatus::Suppressed, {}, run.next_action);
 			return;
