@@ -67,6 +67,23 @@ BOOST_AUTO_TEST_CASE(HelpPageRows_GiveTypeModelAndRevision)
 	BOOST_CHECK_EQUAL(versions.Fields.size(), 3u);
 }
 
+BOOST_AUTO_TEST_CASE(HelpPageRows_WithOtherText_HaveNoEffect)
+{
+	Kernel::EquipmentVersions versions;
+
+	versions.Set("Type", "RS-8 Combo");
+	versions.Set("Revision", "REV T");
+	BOOST_CHECK(!Utility::NotePanelDetail(versions, "Model:?Cover-Pools"));
+	BOOST_CHECK(!Utility::NotePanelDetail(versions, "AquaLink:?OneTouch"));
+	BOOST_CHECK_EQUAL(versions.Get("Type"), "RS-8 Combo");
+	BOOST_CHECK_EQUAL(versions.Get("Revision"), "REV T");
+
+	BOOST_CHECK(Utility::IsPanelType("RS-2/14 Dual"));
+	BOOST_CHECK(Utility::IsPanelType("PD-8 Only"));
+	BOOST_CHECK(!Utility::IsPanelType("RS-"));
+	BOOST_CHECK(!Utility::IsPanelType("RS InterLink"));
+}
+
 BOOST_AUTO_TEST_CASE(HelpPageRevision_KeepsAMoreExactOne)
 {
 	Kernel::EquipmentVersions versions;

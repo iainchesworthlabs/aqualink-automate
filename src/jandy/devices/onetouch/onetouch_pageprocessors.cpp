@@ -23,8 +23,10 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
+#include "startup/jandy_panel_features.h"
 #include "utility/jandy_pool_configuration_decoder.h"
 #include "utility/panel_date_time.h"
+#include "utility/panel_model.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_manipulation.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
@@ -668,6 +670,14 @@ namespace AqualinkAutomate::Devices
 		const auto model_number = Utility::TrimWhitespace(page[4].Text);
 		const auto panel_type = Utility::TrimWhitespace(page[5].Text);
 		const auto fw_revision = Utility::TrimWhitespace(page[7].Text);
+
+		// The rows of a menu that scrolls can also match the detectors of these pages. Ignore such a
+		// page, so that it does not replace the details that the panel gave before.
+		if (!Utility::IsPanelType(panel_type) || !Jandy::Startup::ParsePanelRevision(fw_revision).has_value())
+		{
+			LogDebug(Channel::Devices, [this, &panel_type, &fw_revision]() { return std::format("OneTouch ({}): Not a version page: type '{}', revision '{}'", DeviceId(), panel_type, fw_revision); });
+			return;
+		}
 
 		Utility::PoolConfigurationDecoder pool_config_decoder(panel_type);
 

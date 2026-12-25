@@ -2,6 +2,7 @@
 
 #include "logging/logging.h"
 #include "devices/pda_device.h"
+#include "startup/jandy_panel_features.h"
 #include "utility/string_manipulation.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -86,6 +87,12 @@ namespace AqualinkAutomate::Devices
 
 		const auto model_number = Utility::TrimWhitespace(page[1].Text);
 		const auto fw_revision = Utility::TrimWhitespace(page[6].Text);
+
+		if (!Jandy::Startup::ParsePanelRevision(fw_revision).has_value())
+		{
+			LogDebug(Channel::Devices, std::format("PDA: Not a version page: revision '{}'", fw_revision));
+			return;
+		}
 
 		JandyController::m_DataHub->EquipmentVersions.Set("Model", model_number);
 		JandyController::m_DataHub->EquipmentVersions.Set("Revision", fw_revision);
