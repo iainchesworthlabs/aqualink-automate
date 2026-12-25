@@ -746,6 +746,14 @@ namespace AqualinkAutomate::Devices
 			return;
 		}
 
+		// The crawl can only start from a page of the menu model. A command can end on another page (a
+		// controller program, for example), and the panel leaves that page by itself. Until then, a
+		// crawl would only keep the keypad busy.
+		if (Navigation::PageId::Unknown == m_MenuModel.DetectPage(DisplayedPage()))
+		{
+			return;
+		}
+
 		LogInfo(Channel::Scraping, std::format("OneTouch ({}): starting read-only Set AquaPure setpoint refresh", DeviceId()));
 
 		auto policy = std::make_unique<Navigation::TargetedVisitPolicy>(

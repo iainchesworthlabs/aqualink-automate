@@ -66,6 +66,8 @@ namespace
 	constexpr uint8_t CMD_TYPE_SET_ON = 0x81;
 	constexpr uint8_t CMD_TYPE_READY_SP = 0x35;
 
+	constexpr uint8_t DEVICE_REPLY = 0x03;   // status type of a reply about a relay
+
 	constexpr uint8_t AUX_ID_OFFSET = SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET;
 
 	using Frame = std::vector<uint8_t>;
@@ -79,7 +81,17 @@ namespace
 		{
 			data[(light - 1) / 4] |= static_cast<uint8_t>(0x01 << (2 * ((light - 1) % 4)));
 		}
-		return Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_STATUS, data);
+
+		// On the wire, a zero follows each data byte 0x10. The light of a pump that runs is 0x10.
+		const auto message = Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_STATUS, data);
+		std::vector<uint8_t> frame(message.begin(), message.begin() + 4);
+		for (auto it = message.begin() + 4; it != message.end() - 2; ++it)
+		{
+			frame.push_back(*it);
+			if (0x10 == *it) { frame.push_back(0x00); }
+		}
+		frame.insert(frame.end(), message.end() - 2, message.end());
+		return frame;
 	}
 
 	Frame StatusPoll() { return Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_STATUS, { 0x00, 0x00, 0x00, 0x00, 0x00 }); }
@@ -287,7 +299,7 @@ BOOST_AUTO_TEST_CASE(Lights_ReplaceTheQueriesOfARelay_OnceTheyAgreeWithTheReply)
 	BOOST_CHECK(nullptr == data_hub->Devices.FindById(Auxillaries::AuxStableId(JandyAuxillaryIds::Aux_5)));
 
 	// The panel says "off" for the relay, and the next poll agrees.
-	harness.Replay(DevStatus(0x00, 0x00, aux_5));
+	harness.Replay(DevStatus(DEVICE_REPLY, 0x00, 0x00, aux_5));
 	BOOST_CHECK(!is_on());
 	harness.Replay(StatusPoll());
 
@@ -312,9 +324,10 @@ BOOST_AUTO_TEST_CASE(Lights_ThatDisagreeWithTheReply_AreNotUsed)
 	IdentifyAsRS8Combo(*data_hub);
 
 	const uint8_t aux_5 = static_cast<uint8_t>(JandyAuxillaryIds::Aux_5) + AUX_ID_OFFSET;
+	harness.Replay(StatusPoll());   // the app answers, so the replies are for the app
 	for (int i = 0; i < 3; ++i)
 	{
-		harness.Replay(DevStatus(0x00, 0x01, aux_5));   // on
+		harness.Replay(DevStatus(DEVICE_REPLY, 0x00, 0x01, aux_5));   // on
 		harness.Replay(StatusPoll());                   // the light is off
 	}
 
@@ -336,6 +349,7 @@ BOOST_AUTO_TEST_CASE(Lights_ShowThePumpSpaAndHeaters)
 	data_hub->PoolConfiguration = Kernel::PoolConfigurations::DualBody_SharedEquipment;
 
 	const auto pump = MakeTypedDevice(Traits::AuxillaryTypes::Pump, "Filter Pump");
+	pump->AuxillaryTraits.Set(Traits::PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
 	const auto heater = MakeTypedDevice(Traits::AuxillaryTypes::Heater, "Pool Heat");
 	data_hub->Devices.Add(pump);
 	data_hub->Devices.Add(heater);
