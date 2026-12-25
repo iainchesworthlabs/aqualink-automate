@@ -182,6 +182,12 @@ configuration:
       pages_and_setpoints, it also sends temperature set points in one message. Do not
       use this on a slow network link, because a late reply can operate the wrong
       equipment.
+  jandy_correct_panel_clock:
+    name: Correct the panel clock (test feature)
+    description: >-
+      Off by default. When on, the app sets the date and time of the panel to the time of
+      Home Assistant if they differ by three minutes or more. It uses the Set Time menu,
+      and only when no program of the panel starts or stops near that time.
   jandy_device_type:
     name: Jandy device type (advanced)
     description: >-

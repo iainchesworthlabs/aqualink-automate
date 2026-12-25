@@ -465,6 +465,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. Use this if the serial link is slow. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-fast-touch-panel` | | flag | off | Test feature. Emulate one more AqualinkTouch at a free `0x30` to `0x32` address, also beside a real iAqualink. See [Faster commands](#faster-commands-test-feature). |
 | `--jandy-one-message-setpoints` | | flag | off | Test feature. Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-correct-panel-clock` | | flag | off | Test feature. Set the clock of the panel to the local time when it is wrong. See [Correct the clock of the panel](#correct-the-clock-of-the-panel-test-feature). |
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
@@ -531,6 +532,20 @@ The app uses the local time of its host for its schedules, and compares the cloc
 - In the Home Assistant add-on, the Supervisor gives the time zone of Home Assistant to the app.
 
 If the two clocks differ by five minutes or more, the app shows the `panel_clock_wrong` alert (see [Alerts](mqtt-home-assistant.md)). The computer must get its time from the network (NTP), or the comparison has no meaning.
+
+### Correct the clock of the panel (test feature)
+
+With `--jandy-correct-panel-clock`, the app sets the date and time of the panel to the local time. It uses the Set Time page of the emulated OneTouch. It is off by default, because we did not test it with a real panel yet.
+
+The app sets the clock only when all these conditions are true:
+
+- The clocks differ by three minutes or more, and this continues for ten minutes.
+- The operating system tells that a time service (NTP) keeps its clock correct. Only Linux tells this. With `chrony`, the `rtcsync` setting is necessary.
+- The app has a time zone. If it operates in UTC, it changes nothing. A place with no offset must use a name such as `Europe/London`.
+- The app has read all the programs of the panel, and no program starts or stops between the two times, or in the five minutes before or after them. Otherwise the panel could miss a start or do it two times.
+- The hour does not change in the next five minutes.
+
+The app presses a key only when the panel highlights the field that it expects. In all other cases, it leaves the page and tries again after an hour. After three tries without a good result, it stops until the next restart. The log gives the reason when the app waits (`devices` channel, `Panel clock:`).
 
 ## Developer and replay options
 

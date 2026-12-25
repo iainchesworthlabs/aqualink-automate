@@ -184,6 +184,11 @@ namespace AqualinkAutomate::Jandy::Options
 			return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
 		}
 
+		if (OPTION_CORRECTPANELCLOCK->IsPresent(vm))
+		{
+			settings.correct_panel_clock = OPTION_CORRECTPANELCLOCK->As<bool>(vm);
+		}
+
 		if (OPTION_AUTOSTARTUP->IsPresent(vm))
 		{
 			settings.auto_startup = OPTION_AUTOSTARTUP->As<bool>(vm);

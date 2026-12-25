@@ -246,6 +246,7 @@ target_sources(
 	unit/devices/test_devices_chemlink.cpp
 	unit/devices/test_devices_command_dispatcher.cpp
 	unit/devices/test_devices_command_routes.cpp
+	unit/devices/test_devices_panel_clock_correction.cpp
 	unit/devices/test_devices_emulated_factory.cpp
 	unit/devices/test_devices_epump.cpp
 	unit/devices/test_devices_heater.cpp

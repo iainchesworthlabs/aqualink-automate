@@ -2,6 +2,7 @@
 
 #include <array>
 #include <chrono>
+#include <functional>
 #include <list>
 #include <map>
 #include <memory>
@@ -14,6 +15,7 @@
 #include "devices/jandy_controller.h"
 #include "devices/jandy_device_types.h"
 #include "devices/chlorinator_setpoint_refresh.h"
+#include "devices/panel_clock_correction.h"
 #include "devices/onetouch/onetouch_goals.h"
 #include "devices/onetouch/onetouch_keypad.h"
 #include "devices/onetouch/onetouch_message_router.h"
@@ -176,6 +178,9 @@ namespace AqualinkAutomate::Devices
 		// mid-refresh be rejected rather than corrupt the in-flight navigation.
 		bool GoalInProgress() const;
 
+		// Start to set the clock of the panel. `time_now` gives the time to set.
+		void StartClockGoal(std::function<std::optional<OneTouch::SetClockGoal::LocalMinute>()> time_now);
+
 		// Stop what the app reads for itself (the chlorinator % and, after start-up, the controller
 		// programs), so that a person's command does not wait for it. The app reads it again later.
 		void InterruptBackgroundReading();
@@ -240,6 +245,10 @@ namespace AqualinkAutomate::Devices
 		// and submits NO value (read-only). m_RefreshInProgress makes it count as a goal so a
 		// user command cannot interleave on the single shared Navigator.
 		void SetpointRefresh_ProcessStep();
+
+		// Set the clock of the panel when it is wrong and PanelClockCorrection permits it. Off unless
+		// DataHub::CorrectPanelClock is set.
+		void CorrectPanelClock();
 
 		// Press Back once, if the page on display supports it, so that it does not stay open.
 		void LeaveMenuPage();
@@ -329,6 +338,10 @@ namespace AqualinkAutomate::Devices
 		// with m_RefreshStepCount as a frame backstop.
 		ChlorinatorSetpointRefresh m_RefreshState;
 		bool m_RefreshInProgress{ false };
+		PanelClockCorrection m_ClockCorrection;
+		std::shared_ptr<Scheduling::ControllerScheduleStore> m_ScheduleStore;
+		std::chrono::steady_clock::time_point m_NextClockCheck{};
+		PanelClockCorrection::Decision m_LastClockDecision{ PanelClockCorrection::Decision::Correct };
 		bool m_StartupProgramReadPending{ false };
 		bool m_StartupProgramReadActive{ false };
 		uint32_t m_RefreshStepCount{ 0 };

@@ -20,6 +20,7 @@
 #include "kernel/system_boards.h"
 #include "navigation/onetouch_menu_model.h"
 #include "navigation/visit_policies.h"
+#include "platform/system_clock_sync.h"
 #include "scheduling/promotion_constraints.h"
 #include "utility/case_insensitive_comparision.h"
 #include "utility/jandy_equipment_validator.h"
@@ -55,7 +56,8 @@ namespace AqualinkAutomate::Devices
 		// accumulation) lives in the OneTouchScraper collaborator. Build it with the shared DataHub
 		// and the (optional) controller-schedule store, then register its processors into the Screen
 		// capability - each processor closure is bound to the scraper.
-		m_Scraper = std::make_unique<OneTouchScraper>(device_id, m_DataHub, hub_locator.TryFind<Scheduling::ControllerScheduleStore>(), m_PreferencesHub);
+		m_ScheduleStore = hub_locator.TryFind<Scheduling::ControllerScheduleStore>();
+		m_Scraper = std::make_unique<OneTouchScraper>(device_id, m_DataHub, m_ScheduleStore, m_PreferencesHub);
 		PageProcessors(m_Scraper->MakeProcessors());
 		LogTrace(Channel::Devices, std::format("OneTouch ({}): Registered {} page processors for OneTouchDevice", DeviceId(), PageProcessors().size()));
 
@@ -262,6 +264,7 @@ namespace AqualinkAutomate::Devices
 			if (is_status_message) { ServiceActiveGoal(); }
 			SetpointRefresh_ProcessStep();
 			if (is_status_message) { ReadProgramsAfterStartup(); }
+			if (is_status_message) { CorrectPanelClock(); }
 			break;
 		}
 
@@ -1076,6 +1079,53 @@ namespace AqualinkAutomate::Devices
 
 		// Process the first step immediately
 		Scraping_ProcessStep();
+	}
+
+	void OneTouchDevice::CorrectPanelClock()
+	{
+		constexpr std::chrono::seconds CHECK_INTERVAL{ 10 };
+
+		const auto steady_now = std::chrono::steady_clock::now();
+		if (!m_DataHub || !m_DataHub->CorrectPanelClock || m_DataHub->IsReplay || !IsEmulationActive() || GoalInProgress() || (steady_now < m_NextClockCheck))
+		{
+			return;
+		}
+		m_NextClockCheck = steady_now + CHECK_INTERVAL;
+
+		// The goal can only start from a page of the menu model.
+		if (Navigation::PageId::Unknown == m_MenuModel.DetectPage(DisplayedPage()))
+		{
+			return;
+		}
+
+		const auto now = std::chrono::system_clock::now();
+		const auto decision = m_ClockCorrection.Evaluate({
+			.now = now,
+			.reading = m_DataHub->PanelClock,
+			.clock_synchronised = Platform::IsSystemClockSynchronised(),
+			.time_zone_known = PanelClockCorrection::IsLocalTimeZoneKnown(now),
+			.programs = m_ScheduleStore.get()
+		});
+
+		if (decision != std::exchange(m_LastClockDecision, decision))
+		{
+			LogInfo(Channel::Devices, std::format("OneTouch ({}): Panel clock: {}", DeviceId(), PanelClockCorrection::Describe(decision)));
+		}
+		if (PanelClockCorrection::Decision::SetClock != decision)
+		{
+			return;
+		}
+
+		LogWarning(Channel::Devices, std::format("OneTouch ({}): The clock of the panel is {} minutes wrong - setting it to the local time", DeviceId(), m_DataHub->PanelClock->Difference().count()));
+		m_ClockCorrection.NoteAttempt(now);
+
+		// The panel starts the new minute when it gets the time, so round to the nearest minute.
+		StartClockGoal([]() { return Kernel::ToLocalMinute(std::chrono::system_clock::now() + std::chrono::seconds{ 30 }); });
+	}
+
+	void OneTouchDevice::StartClockGoal(std::function<std::optional<OneTouch::SetClockGoal::LocalMinute>()> time_now)
+	{
+		m_Runner.TryStart(std::make_unique<OneTouch::SetClockGoal>(std::move(time_now)));
 	}
 
 	bool OneTouchDevice::ServiceGoalDuringScrape(bool is_status_message)

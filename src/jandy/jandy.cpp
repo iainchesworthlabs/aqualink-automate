@@ -111,6 +111,16 @@ namespace AqualinkAutomate::Jandy
 			}
 		}
 
+		if (jandy_settings.correct_panel_clock)
+		{
+			auto data_hub = hub_locator.Find<Kernel::DataHub>();
+			if (nullptr != data_hub)
+			{
+				data_hub->CorrectPanelClock = true;
+				LogInfo(Channel::Main, "The app sets the clock of the panel to the local time when it is wrong");
+			}
+		}
+
 		if (jandy_settings.auto_startup)
 		{
 			// The JandyStartupService (wired in aqualink-automate.cpp on the io_context) detects

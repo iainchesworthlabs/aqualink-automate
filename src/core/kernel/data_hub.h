@@ -402,6 +402,9 @@ namespace AqualinkAutomate::Kernel
 		static constexpr std::chrono::seconds IAQUALINK_STATUS_PERIOD{ 120 };
 		bool AdapterQueriesLimited{ false };
 
+		// Let an emulated OneTouch set the clock of the panel when it is wrong (--jandy-correct-panel-clock).
+		bool CorrectPanelClock{ false };
+
 		// True if the app controls the pool through a network serial link.
 		bool IsNetworkLink{ false };
 
