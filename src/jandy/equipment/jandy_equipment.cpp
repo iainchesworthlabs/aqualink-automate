@@ -168,8 +168,77 @@ namespace AqualinkAutomate::Equipment
 		}
 	}
 
+	bool JandyEquipment::IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id) const
+	{
+		return nullptr != m_EquipmentHub->FindDevice([&device_id](const Interfaces::IDevice& device)
+			{
+				const auto* iaq = dynamic_cast<const Devices::IAQDevice*>(&device);
+				return (nullptr != iaq) && iaq->IsEmulated() && (device.DeviceId() == device_id);
+			});
+	}
+
+	void JandyEquipment::SuppressEmulatedIAqualinks() const
+	{
+		m_EquipmentHub->ForEachDevice([](Interfaces::IDevice& device)
+			{
+				if (auto* iaq = dynamic_cast<Devices::IAQDevice*>(&device); (nullptr != iaq) && iaq->IsEmulationActive())
+				{
+					LogNotify(Channel::Equipment, [iaq] { return std::format("There is a real iAqualink on the bus; the app stops its emulated iAqualink ({})", iaq->DeviceId()); });
+
+					// Not HandleEmulationCollision(): that moves the emulation to a different
+					// address, and the aim here is to have no emulated iAqualink at all.
+					iaq->SuppressEmulation();
+				}
+			});
+	}
+
+	void JandyEquipment::DetectRealIAqualink(const Messages::JandyMessage& message)
+	{
+		using enum Messages::JandyMessageIds;
+
+		if (Ack == message.Id())
+		{
+			// An ACK does not name its sender: it belongs to the message immediately before it.
+			if (m_AwaitingIAqualinkAckFrom.has_value())
+			{
+				m_RealIAqualinkFound = m_RealIAqualinkFound || (++m_IAqualinkExchanges[*m_AwaitingIAqualinkAckFrom] >= REAL_IAQUALINK_EXCHANGES);
+				m_AwaitingIAqualinkAckFrom.reset();
+			}
+
+			// Do this on each ACK, because auto-startup can add an emulated iAqualink later.
+			if (m_RealIAqualinkFound && !m_DataHub->PresenceGatingDisabled)
+			{
+				SuppressEmulatedIAqualinks();
+			}
+			return;
+		}
+
+		// There was no ACK for the last poll or heartbeat, so start the count for that address again.
+		if (m_AwaitingIAqualinkAckFrom.has_value())
+		{
+			m_IAqualinkExchanges.erase(*m_AwaitingIAqualinkAckFrom);
+			m_AwaitingIAqualinkAckFrom.reset();
+		}
+
+		// The master polls the 0x30-0x33 half of an iAqualink, and sends a heartbeat to the
+		// 0xA0-0xA3 half. It can send a poll to an address where there is no device, but then
+		// there is no ACK.
+		const auto device_class = message.Destination().Class();
+		const bool is_iaqualink_exchange =
+			((IAQ_Poll == message.Id()) && (Devices::DeviceClasses::AqualinkTouch == device_class)) ||
+			((IAQ_Heartbeat == message.Id()) && (Devices::DeviceClasses::IAQ == device_class));
+
+		// Some serial adapters echo what the app sends, so do not count our own replies.
+		if (is_iaqualink_exchange && !IsEmulatedIAqualink(message.Destination()))
+		{
+			m_AwaitingIAqualinkAckFrom = message.Destination().Id()();
+		}
+	}
+
 	void JandyEquipment::IdentifyAndAddDevice(const Messages::JandyMessage& message)
 	{
+		DetectRealIAqualink(message);
+
 		if (Messages::JandyMessageIds::Probe == message.Id() || m_EquipmentHub->DeviceExists(message.Destination()))
 		{
 			// A probe message is just the Aqualink master looking for a (potentially non-existant) device,

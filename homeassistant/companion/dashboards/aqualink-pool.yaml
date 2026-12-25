@@ -27,6 +27,25 @@ views:
             heading: Water
             heading_style: title
             icon: mdi:thermometer
+          # Shows only when the dashboard cannot get its data, and tells you why.
+          - type: markdown
+            show_empty: false
+            text_only: true
+            content: |
+              {% set found = states.sensor | map(attribute='entity_id')
+                 | select('match', 'sensor\.aqualink_automate_uptime(_\d+)?$') | list %}
+              {% if 'sensor.aqualink_automate_uptime' in found -%}
+                {% if is_state('sensor.aqualink_automate_uptime', 'unavailable') -%}
+              <ha-alert alert-type="error" title="Aqualink Automate is offline">The dashboard cannot show or control the pool. Make sure that the app and the MQTT broker operate.</ha-alert>
+                {%- elif is_state('sensor.aqualink_automate_pool_temperature', 'unavailable')
+                      and is_state('sensor.aqualink_automate_air_temperature', 'unavailable') -%}
+              <ha-alert alert-type="error" title="No data from the pool controller">The app operates, but it gets no data from the controller. Examine the serial connection.</ha-alert>
+                {%- endif %}
+              {%- elif found -%}
+              <ha-alert alert-type="warning" title="The entity ids have a suffix">Home Assistant has <code>{{ found | first }}</code>, but this dashboard uses ids without the suffix. <a href="https://iainchesworthlabs.com/aqualink-automate/homeassistant-companion/#entities-with-a-suffix">Correct the entity ids</a>.</ha-alert>
+              {%- else -%}
+              <ha-alert alert-type="warning" title="Home Assistant has no Aqualink Automate entities">Make sure that MQTT and Home Assistant discovery are on in the app.</ha-alert>
+              {%- endif %}
           - type: tile
             entity: sensor.aqualink_automate_pool_temperature
             name: Pool
@@ -196,30 +215,30 @@ views:
                 state: "on"
           - type: markdown
             content: >-
-              No active alerts — chlorinator, salt, comms, and sensor-freshness
-              problems will appear here.
+              No active alerts. Problems with the chlorinator, the salt level, the
+              communication, and the sensors show here.
             visibility:
               - condition: state
                 entity: binary_sensor.aqualink_automate_chlorinator_fault
-                state_not: "on"
+                state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_chlorinator_warning
-                state_not: "on"
+                state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_salt_low
-                state_not: "on"
+                state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_service_mode
-                state_not: "on"
+                state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_serial_comms_loss
-                state_not: "on"
+                state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_temperature_stale
-                state_not: "on"
+                state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_device_not_responding
-                state_not: "on"
+                state: "off"
 
       - type: grid
         cards:
@@ -228,11 +247,14 @@ views:
             heading_style: title
             icon: mdi:pump
           - type: markdown
-            content: >-
-              Your panel's pumps, aux circuits, chlorinator and heaters appear as
-              switches on the **aqualink-automate** MQTT device (Settings ->
-              Devices & Services -> MQTT). Their ids follow your panel labels, so
-              add tiles for them here — examples are in this dashboard's YAML.
+            content: |
+              Add tiles for your equipment here. The ids come from your panel labels.
+              There are examples in the YAML of this dashboard.
+
+              {% set device = device_id('sensor.aqualink_automate_uptime') -%}
+              {% for id in device_entities(device) | select('match', '(switch|climate|light)\.') | sort -%}
+              - `{{ id }}`
+              {% endfor %}
           # Examples — replace the entity ids with YOUR devices, then uncomment:
           # - type: tile
           #   entity: switch.aqualink_automate_filter_pump
@@ -244,11 +266,20 @@ views:
           #   entity: switch.aqualink_automate_aquapure
           #   name: Chlorinator
           # - type: tile
-          #   entity: number.aqualink_automate_aquapure_generating_setpoint
+          #   entity: number.aqualink_automate_aquapure_pool_output
           #   name: Chlorinator output
           #   features:
           #     - type: numeric-input
           #       style: slider
+          # - type: thermostat    # only if the pool or the spa has its own heater
+          #   entity: climate.aqualink_automate_pool
+          #
+          # A tap on the icon of a tile switches the equipment immediately. To confirm
+          # it first, for example for the pump, add:
+          #   icon_tap_action:
+          #     action: toggle
+          #     confirmation:
+          #       text: "Switch the filter pump?"
 
   - title: Trends
     path: trends

@@ -236,6 +236,22 @@ BOOST_AUTO_TEST_CASE(PlaceholderForADifferentAuxIsNotPruned)
 	BOOST_CHECK_EQUAL(devices.CountByLabel("Aux5"), 1u);
 }
 
+BOOST_AUTO_TEST_CASE(PlaceholderForAnotherAuxWithTheSameLabelIsNotPruned)
+{
+	Kernel::DevicesGraph devices;
+
+	auto cached = MakeAux("Swim Jet", /*with_aux_id=*/false, Auxillaries::JandyAuxillaryIds::Aux_3);
+	cached->AuxillaryTraits.Set(Traits::HardwareLabelTrait{}, std::string{ "Aux3" });
+	auto live = MakeAux("Swim Jet", /*with_aux_id=*/true, Auxillaries::JandyAuxillaryIds::Aux_2);
+	Auxillaries::EnsureAuxIdentity(live, Auxillaries::JandyAuxillaryIds::Aux_2);
+	devices.Add(cached);
+	devices.Add(live);
+
+	Auxillaries::RemoveOrphanAuxPlaceholders(devices, Auxillaries::JandyAuxillaryIds::Aux_2, live);
+
+	BOOST_CHECK_EQUAL(devices.CountByLabel("Swim Jet"), 2u);
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 //=============================================================================

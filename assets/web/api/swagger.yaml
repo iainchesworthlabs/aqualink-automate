@@ -5151,8 +5151,9 @@ components:
           type: boolean
           description: >-
             Emulation suppressed at runtime because a real device was detected at
-            this bus address (presence gating). When true the device is a passive
-            decoder and never transmits. Emitted by every controller type.
+            this bus address, or a real iAqualink at any address (presence gating).
+            When true the device is a passive decoder and never transmits. Emitted
+            by every controller type.
         scrape_state:
           type: string
           description: PDA scrape state

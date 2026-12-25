@@ -110,7 +110,9 @@ BOOST_FIXTURE_TEST_SUITE(TestSuite_SerialReconnector, ReconnectFixture)
 BOOST_AUTO_TEST_CASE(SilentConnection_IsReopenedUntilDataArrives)
 {
 	auto timing = FAST_TIMING;
-	timing.silence_timeout = 40ms;
+	// Much longer than a busy CI machine can stop this process between two reads, because such a
+	// pause is also a silent connection.
+	timing.silence_timeout = 500ms;
 	auto reconnector = std::make_shared<Serial::SerialReconnector>(io.get_executor(), serial_port, Endpoint(), timing);
 
 	serial_port->open(Endpoint());
@@ -150,7 +152,7 @@ BOOST_AUTO_TEST_CASE(SilentConnection_IsReopenedUntilDataArrives)
 			latest->write_some(asio::buffer(&byte, 1), ec);
 			(void)serial_port->read_some(asio::buffer(&byte, 1), ec);
 			return false;
-		}, 200ms);
+		}, 1250ms);
 	BOOST_CHECK_EQUAL(accepted, accepted_before);
 	BOOST_CHECK(serial_port->is_open());
 

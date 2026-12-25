@@ -176,14 +176,16 @@ configuration:
       the default address of that type, leave this field empty. The add-on ignores
       this field when the type is "auto".
   install_companion_package:
-    name: Install Home Assistant blueprints
+    name: Install the Home Assistant companion package
     description: >-
-      Off by default. When this is on, the add-on copies its Home Assistant
-      blueprints into the blueprints folder of Home Assistant at each start. The
-      blueprints then show in Settings → Automations & Scenes → Blueprints, and a
-      manual import is not necessary. For this, the add-on uses read and write
-      access to the configuration directory of Home Assistant. This is more access
-      than the add-on needs for its other functions. It only adds or updates files
-      in blueprints/. It does not change configuration.yaml or other files.
+      Off by default. When this is on, the add-on copies its blueprints, helpers
+      package, and dashboards into the configuration directory of Home Assistant
+      at each start. The blueprints then show in Settings → Automations & Scenes →
+      Blueprints, and a manual import is not necessary. The helpers package and the
+      dashboards go into aqualink-automate/, and have no effect until you add them
+      to configuration.yaml. For this, the add-on uses read and write access to the
+      configuration directory of Home Assistant. This is more access than the add-on
+      needs for its other functions. It only adds or updates files in blueprints/ and
+      aqualink-automate/. It does not change configuration.yaml or other files.
 network:
   8099/tcp: Optional direct web UI and HTTP API on your LAN (no authentication, unless you enable the login option)

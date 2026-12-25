@@ -466,6 +466,61 @@ BOOST_AUTO_TEST_CASE(ExtraAuxIsStillDiscoverable)
 	BOOST_CHECK(nullptr != harness.DataHub()->Devices.FindById(Aux::AuxStableId(Aux::JandyAuxillaryIds::ExtraAux)));
 }
 
+// The panel reports solar heat and Extra Aux with the same device id, and has only one of them.
+BOOST_AUTO_TEST_CASE(ExtraAuxIsRemovedOnceSolarHeatIsSeenEnabled)
+{
+	using namespace AqualinkAutomate::Kernel;
+
+	AqualinkAutomate::Test::MockReplayHarness harness;
+	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(RSSA_DEVICE_ID));
+	SerialAdapterDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto& devices = harness.DataHub()->Devices;
+	const auto extra_aux_id = Aux::AuxStableId(Aux::JandyAuxillaryIds::ExtraAux);
+
+	auto solar = std::make_shared<AuxillaryDevice>(AuxillaryTraitsTypes::AuxillaryTypes::Heater, "Solar Heat");
+	solar->AuxillaryTraits.Set(AuxillaryTraitsTypes::HeaterStatusTrait{}, HeaterStatuses::Off);
+	devices.Add(solar);
+
+	// "Off" does not prove that the panel has solar heat, so a real relay must stay.
+	harness.Replay(MakeAuxStatusFrame(Aux::JandyAuxillaryIds::ExtraAux, /*is_on=*/false));
+	BOOST_REQUIRE(nullptr != devices.FindById(extra_aux_id));
+
+	solar->AuxillaryTraits.Set(AuxillaryTraitsTypes::HeaterStatusTrait{}, HeaterStatuses::Enabled);
+	harness.Replay(MakeAuxStatusFrame(Aux::JandyAuxillaryIds::ExtraAux, /*is_on=*/true));
+	BOOST_CHECK(nullptr == devices.FindById(extra_aux_id));
+
+	// It does not come back when solar heat is turned off, and other relays are not affected.
+	solar->AuxillaryTraits.Set(AuxillaryTraitsTypes::HeaterStatusTrait{}, HeaterStatuses::Off);
+	harness.Replay(MakeAuxStatusFrame(Aux::JandyAuxillaryIds::ExtraAux, /*is_on=*/false));
+	harness.Replay(MakeAuxStatusFrame(Aux::JandyAuxillaryIds::Aux_5, /*is_on=*/true));
+	BOOST_CHECK(nullptr == devices.FindById(extra_aux_id));
+	BOOST_CHECK(nullptr != devices.FindById(Aux::AuxStableId(Aux::JandyAuxillaryIds::Aux_5)));
+	BOOST_CHECK(!devices.FindByLabel("Solar Heat").empty());
+}
+
+BOOST_AUTO_TEST_CASE(ExtraAuxWithAnOperatorNameIsKeptWhenSolarHeatIsEnabled)
+{
+	using namespace AqualinkAutomate::Kernel;
+
+	AqualinkAutomate::Test::MockReplayHarness harness;
+	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(RSSA_DEVICE_ID));
+	SerialAdapterDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto& devices = harness.DataHub()->Devices;
+	const auto extra_aux_id = Aux::AuxStableId(Aux::JandyAuxillaryIds::ExtraAux);
+
+	harness.Replay(MakeAuxStatusFrame(Aux::JandyAuxillaryIds::ExtraAux, /*is_on=*/false));
+	auto extra_aux = devices.FindById(extra_aux_id);
+	BOOST_REQUIRE(nullptr != extra_aux);
+	extra_aux->AuxillaryTraits.Set(AuxillaryTraitsTypes::LabelTrait{}, std::string{ "Garden Lights" });
+
+	auto solar = std::make_shared<AuxillaryDevice>(AuxillaryTraitsTypes::AuxillaryTypes::Heater, "Solar Heat");
+	solar->AuxillaryTraits.Set(AuxillaryTraitsTypes::HeaterStatusTrait{}, HeaterStatuses::Enabled);
+	devices.Add(solar);
+
+	harness.Replay(MakeAuxStatusFrame(Aux::JandyAuxillaryIds::ExtraAux, /*is_on=*/true));
+	BOOST_CHECK(nullptr != devices.FindById(extra_aux_id));
+}
+
 BOOST_AUTO_TEST_CASE(BeforeThePanelIsIdentified_EveryRelayIsStillDiscoverable)
 {
 	// An RSSA-only rig has no other enumerating source, and until the version page has been

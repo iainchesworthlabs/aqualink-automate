@@ -84,7 +84,7 @@ namespace AqualinkAutomate::Jandy
 			if (nullptr != data_hub)
 			{
 				data_hub->PresenceGatingDisabled = true;
-				LogInfo(Channel::Main, "RSSA presence-gating disabled; an emulated Serial Adapter will not auto-suppress on a suspected real adapter");
+				LogInfo(Channel::Main, "Presence-gating disabled; an emulated Serial Adapter or iAqualink will not auto-suppress on a suspected real one");
 			}
 		}
 

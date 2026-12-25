@@ -17,8 +17,8 @@ HTTP/WebSocket API and shows the equipment as a Matter *Aggregator*. The bridge 
 [`@matter/main`](https://www.npmjs.com/package/@matter/main) and `ws`, and it needs
 Node.js. For the versions, see `matter-bridge/package.json`.
 
-Only the Docker image includes and starts the bridge. The Home Assistant add-on uses the same
-image, but always sets the bridge to off. For other installations, build and
+Only the Docker image includes and starts the bridge. In Home Assistant, a separate
+add-on operates the bridge (see [Matter in Home Assistant](homeassistant-addon.md#matter)). For other installations, build and
 start it yourself.
 
 ```

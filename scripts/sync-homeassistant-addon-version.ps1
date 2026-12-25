@@ -40,6 +40,12 @@ $channelDirs = [ordered]@{
     edge   = Join-Path $Root 'aqualink-automate-edge'
 }
 
+# The Matter bridge add-on runs the image of its channel's main add-on, so it always has
+# the same version. It has no stable channel yet.
+$matterDirs = @{
+    edge = Join-Path $Root 'aqualink-matter-edge'
+}
+
 # Accepted release version (no leading 'v'): M.M.P[-(alpha|beta|rc).N], mirroring
 # release.yml's resolve-version regex.
 $semverPattern = '^[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$'
@@ -108,6 +114,7 @@ function Test-ChannelChangelog([string]$name, [string]$dir, [string]$expected) {
 if ($Version -and -not $Check) {
     $ch = if ($Channel) { $Channel } else { 'stable' }
     Set-ChannelVersion $channelDirs[$ch] $Version
+    if ($matterDirs.ContainsKey($ch)) { Set-ChannelVersion $matterDirs[$ch] $Version }
     exit 0
 }
 
@@ -128,6 +135,10 @@ foreach ($name in $channelsToCheck) {
     $expected = if ($Channel -and $Version) { $Version } else { $null }
     if (-not (Test-ChannelVersion $name $dir $expected)) { $ok = $false }
     if ($expected -and -not (Test-ChannelChangelog $name $dir $expected)) { $ok = $false }
+    if ($matterDirs.ContainsKey($name)) {
+        $mainVersion = [regex]::Match((Get-Content -Raw -LiteralPath (Join-Path $dir 'config.yaml')), $configVersionRe).Groups['ver'].Value
+        if (-not (Test-ChannelVersion $name $matterDirs[$name] $mainVersion)) { $ok = $false }
+    }
 }
 
 if (-not $ok) { exit 1 }

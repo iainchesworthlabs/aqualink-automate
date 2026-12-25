@@ -1,0 +1,48 @@
+# Aqualink Matter Bridge (Edge)
+
+This add-on makes your pool equipment available to Apple Home and other Matter apps. It gets
+the equipment from the **Aqualink Automate (Edge)** add-on.
+
+You do not need it for Home Assistant. The main add-on already supplies the equipment through
+MQTT, with more data than Matter permits.
+
+## Before you start
+
+- Install and start **Aqualink Automate (Edge)**.
+- Make sure that IPv6 is on in **Settings → System → Network**.
+- Connect your phone to the same network as Home Assistant. Discovery often does not operate
+  between different networks or VLANs.
+
+## Pair with Apple Home
+
+1. Start this add-on, and open its **Log** tab.
+2. Find the line `Manual code` below `Matter commissioning`.
+3. In the Home app, select **+ → Add Accessory → More options**. Select the bridge, and type
+   the code.
+4. Accept the "Uncertified Accessory" message. It shows because the bridge uses a test vendor
+   ID.
+
+The code operates only for the first pairing. To add a second system, use the share or pairing
+mode function of the first one. For other apps, and for the list of devices, see the
+[Matter guide](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/MATTER.md).
+
+## Security
+
+- A person on your network who has the pairing code can control the pool until the first
+  pairing is complete. The code is in the log. Do not publish the log before you pair.
+- This add-on uses the host network, because Matter requires it. It does not make the web UI
+  available on your network.
+
+## Problems
+
+- **The log shows "aqualink API not ready yet".** Start the main add-on. If its web UI login is
+  on, set **API key** in the configuration of this add-on.
+- **The log shows an MdnsService error.** IPv6 is off on the host, or a different program uses
+  the Matter port.
+- **The app cannot find the bridge.** Make sure that the phone and Home Assistant are on the
+  same network.
+- **The Matter card in the main web UI shows "Matter disabled".** This is correct. The card
+  shows only a bridge in the same container.
+
+To remove the pairing, remove the bridge from each app. If you uninstall this add-on, you must
+pair again.
