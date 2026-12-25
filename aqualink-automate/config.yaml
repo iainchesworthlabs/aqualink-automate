@@ -217,10 +217,10 @@ schema:
   jandy_allow_network_queries: bool
   # Test feature: emulate one more AqualinkTouch at a free address
   # (--jandy-fast-touch-panel), and with `pages_and_setpoints`, send temperature set
-  # points in one message (--jandy-one-message-setpoints). `all` also sends on/off commands
-  # in one message (--jandy-one-message-switching) and asks for change notices
-  # (--jandy-change-notices).
-  jandy_fast_commands: list(off|pages|pages_and_setpoints|all)
+  # points in one message (--jandy-one-message-setpoints). `pages_and_notices`
+  # asks the panel to report each change (--jandy-change-notices). `all` does all of these,
+  # and also sends on/off commands in one message (--jandy-one-message-switching).
+  jandy_fast_commands: list(off|pages|pages_and_notices|pages_and_setpoints|all)
   # `auto` (default) emulates the app's full default device set — OneTouch (menu
   # scraping) + IAQ (status) + SerialAdapter (commands) — by omitting --jandy-device-type
   # entirely. Pick a single type to restrict emulation to just that device (e.g.

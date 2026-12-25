@@ -180,8 +180,9 @@ configuration:
       Off by default. With pages, the app emulates one more AqualinkTouch panel at a
       free address, so that chlorinator changes and other commands are faster. With
       pages_and_setpoints, it also sends temperature set points in one message. With
-      all, it also sends on/off commands in one message when the Serial Adapter cannot,
-      and asks the panel to report each change of the equipment. Do not use this on a slow network link, because a late reply can operate the wrong
+      pages_and_notices, it asks the panel to report each change of the equipment, and
+      sends no one-message commands. With all, it does all of these, and also sends on/off
+      commands in one message when the Serial Adapter cannot. Do not use this on a slow network link, because a late reply can operate the wrong
       equipment.
   jandy_device_type:
     name: Jandy device type (advanced)
