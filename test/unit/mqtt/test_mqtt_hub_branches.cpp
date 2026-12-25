@@ -293,6 +293,7 @@ BOOST_AUTO_TEST_CASE(Test_ModeChange_ArmsOnChangePublish_FlushedByPoll)
 	const auto configuration = FindPayloadContaining(queue, "/pool/configuration");
 	BOOST_REQUIRE(configuration.has_value());
 	BOOST_CHECK_EQUAL("TimeOut", (*configuration)["equipment_mode"]);
+	BOOST_CHECK((*configuration)["freeze_protection_active"].is_null());
 
 	hub.Stop();
 }

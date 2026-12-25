@@ -230,6 +230,8 @@
         'detail.panel_clock_ahead': '{minutes} min fast',
         'detail.panel_clock_behind': '{minutes} min slow',
         'detail.panel_clock_correct': 'Correct',
+        'detail.freeze_protection': 'Freeze protection',
+        'detail.onetouch_buttons': 'OneTouch buttons on',
         'detail.started': 'Started',
         'detail.uptime': 'Uptime',
 

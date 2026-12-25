@@ -223,6 +223,8 @@
         'detail.panel_clock_ahead': '{minutes} מינ׳ צו פֿרי',
         'detail.panel_clock_behind': '{minutes} מינ׳ צו שפּעט',
         'detail.panel_clock_correct': 'ריכטיק',
+        'detail.freeze_protection': 'פֿראָסט־שוץ',
+        'detail.onetouch_buttons': 'אַקטיווע OneTouch־קנעפּלעך',
         'detail.started': 'אָנגעהויבן',
         'detail.uptime': 'לויף-צײַט',
 

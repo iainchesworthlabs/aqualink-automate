@@ -224,6 +224,8 @@
         'detail.panel_clock_ahead': '快 {minutes} 分钟',
         'detail.panel_clock_behind': '慢 {minutes} 分钟',
         'detail.panel_clock_correct': '准确',
+        'detail.freeze_protection': '防冻保护',
+        'detail.onetouch_buttons': '已开启的 OneTouch 按钮',
         'detail.started': '启动时间',
         'detail.uptime': '运行时长',
 

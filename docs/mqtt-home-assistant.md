@@ -107,7 +107,7 @@ These topics have the current state. They are **retained**, so a new subscriber 
 | `aqualink/pool/temperatures` | `air`, `pool`, `spa`, `freeze_protect`, `pool_setpoint`, `pool_setpoint_2`, `spa_setpoint`, `pool_heater_2_enabled`. Each temperature is an object with `celsius` and `fahrenheit`, or null if there is no value. All except `pool_setpoint_2` also have a `last_updated` timestamp and a `stale` flag. The flag can be true only for `air`, `pool`, and `spa`. |
 | `aqualink/pool/chemistry` | `orp.value_mv`, `ph.value`, `salt.value_ppm`. Each value is null until there is a reading. Home Assistant then shows the sensor as unknown. |
 | `aqualink/pool/circulation` | `mode`, `spa_mode`, `clean_mode`, `pool_configuration`, optional `active_body`, optional `timeout_remaining_seconds`. |
-| `aqualink/pool/configuration` | `pool_type`, `system_board`, `equipment_mode`, `date`, `time`, `clock_difference_minutes`. The last three are for the clock of the panel, and are null if the app does not know it. |
+| `aqualink/pool/configuration` | `pool_type`, `system_board`, `equipment_mode`, `freeze_protection_active` (null until the panel sends it), `date`, `time`, `clock_difference_minutes`. The last three are for the clock of the panel, and are null if the app does not know it. |
 | `aqualink/pool/energy` | `power_w`, `total_kwh`, and, with a tariff only, `total_cost` and `currency`. These are estimates. The app publishes them only when a device has [rated watts](usage-and-api.md#energy). Without a history database (`--history-db`), the totals start again from zero when the app restarts, and `last_reset` gives the time of that start. |
 | `aqualink/body/{body}/temperature` | One per body of water: `current`, `setpoint`, `is_active`. `{body}` is the name of the body in lowercase letters. |
 | `aqualink/device/{slug}` | Full JSON status of one device (see below). |
@@ -295,6 +295,7 @@ The app always publishes these entities. If the system does not have a pool or a
 | Salt Level | `sensor` | unit ppm. |
 | Circulation Mode | `sensor` | `device_class: enum`. From `pool/circulation`. |
 | Equipment Mode | `sensor` | `device_class: enum`, `entity_category: diagnostic`. From `pool/configuration` (Normal / Service / TimeOut). |
+| Freeze Protection | `binary_sensor` | On while the panel operates equipment to protect it from freezing. From `pool/configuration`. It is unknown if the app does not read the iAqualink pages of the panel. |
 | Panel Clock Difference | `sensor` | `state_class: measurement`, `entity_category: diagnostic`, unit min. How far the clock of the panel is ahead of the local time of the app. Negative if it is behind, and `unknown` if the app does not know it. |
 | Spa Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Clean Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |

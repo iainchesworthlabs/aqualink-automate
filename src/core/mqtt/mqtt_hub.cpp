@@ -873,6 +873,9 @@ namespace AqualinkAutomate::Mqtt
 			// WebSocket; surfaced here so an MQTT/Home-Assistant-only consumer can see when the
 			// panel is in Service or Timeout (no control is possible in those modes).
 			config["equipment_mode"] = magic_enum::enum_name(data_hub->Mode());
+			// Null until the panel sends it.
+			const auto freeze_protection = data_hub->FreezeProtectionActive();
+			config["freeze_protection_active"] = freeze_protection.has_value() ? nlohmann::json(freeze_protection.value()) : nlohmann::json(nullptr);
 			// The clock of the panel. All three are null until the panel sends its time.
 			config["date"] = nullptr;
 			config["time"] = nullptr;

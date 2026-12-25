@@ -225,6 +225,8 @@
         'detail.panel_clock_ahead': 'متقدمة {minutes} د',
         'detail.panel_clock_behind': 'متأخرة {minutes} د',
         'detail.panel_clock_correct': 'صحيحة',
+        'detail.freeze_protection': 'الحماية من التجمد',
+        'detail.onetouch_buttons': 'أزرار OneTouch المشغّلة',
         'detail.started': 'بدأ في',
         'detail.uptime': 'مدة التشغيل',
 

@@ -25,6 +25,7 @@
 #include "utility/timeout_duration_string_converter.h"
 #include "kernel/device_graph/device_graph.h"
 #include "kernel/orp.h"
+#include "kernel/onetouch_button.h"
 #include "kernel/panel_clock.h"
 #include "kernel/ph.h"
 #include "kernel/pool_configurations.h"
@@ -103,6 +104,16 @@ namespace AqualinkAutomate::Kernel
 		// In Service mode and in Timeout mode, the controller accepts no commands.
 		Kernel::EquipmentMode Mode() const;
 		void Mode(Kernel::EquipmentMode mode);
+
+		// True while the panel operates equipment to protect it from freezing; empty until the panel
+		// sends this.
+		std::optional<bool> FreezeProtectionActive() const;
+		void FreezeProtectionActive(bool is_active);
+
+		// The OneTouch buttons as the panel last sent them; empty until it does. The panel sends
+		// them seldom, so a state can be old.
+		const std::vector<Kernel::OneTouchButton>& OneTouchButtons() const;
+		void OneTouchButtons(std::vector<Kernel::OneTouchButton> buttons);
 
 		Kernel::PoolConfigurations PoolConfiguration{ Kernel::PoolConfigurations::Unknown };
 		Kernel::ConfigurationSource PoolConfigurationSource{ Kernel::ConfigurationSource::Auto };
@@ -491,6 +502,8 @@ namespace AqualinkAutomate::Kernel
 
 	private:
 		Kernel::EquipmentMode m_Mode{ Kernel::EquipmentMode::Normal };
+		std::optional<bool> m_FreezeProtectionActive{};
+		std::vector<Kernel::OneTouchButton> m_OneTouchButtons{};
 
 	private:
 		void AddBodiesOfConfiguration(PoolConfigurations config, BodyOfWaterIds single_body_kind);

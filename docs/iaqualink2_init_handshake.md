@@ -124,8 +124,18 @@ The payload is a count, that many field IDs, then one value per ID in the same o
 | `0x06` | Spa setpoint | 2, big-endian |
 | `0x07` | Air temperature | 2, big-endian |
 | `0x08` | Water temperature of the circulating body; present only while the pump runs | 2, big-endian |
-| `0x0e`, `0x0f`, `0x1a` | Not decoded | 1 |
+| `0x0e` | Panel type (`0x00` Combo, `0x01` Only, `0x02` Dual) | 1 |
+| `0x0f` | Temperature units (`0x00` Fahrenheit, `0x01` Celsius) | 1 |
+| `0x1a` | Freeze protection is active | 1 |
 
-Checked against the RS-8 Combo captures in `test/fixtures/`. `0x09` is decoded as a water temperature too, on the **hypothesis** that it is the spa's reading; no capture confirms it.
+Checked against the RS-8 Combo captures in `test/fixtures/`. `0x09` is decoded as a water temperature too, on the **hypothesis** that it is the spa's reading; no capture confirms it. `0x0e`, `0x0f` and `0x1a` come from the training emulator of the manufacturer (revision T.0.1). The captures agree with the first two (a Combo panel set to Celsius), and `0x1a` was always `0x00` in them.
 
-Temperatures are whole degrees in the panel's own units. No field is known to state the units, so the decoder infers them: a setpoint above 40, or a measured temperature above 60, means Fahrenheit.
+Temperatures are whole degrees in the panel's own units, which `0x0f` gives. No capture shows `0x0f` on a Fahrenheit panel, so the values have priority: a setpoint above 40, or a measured temperature above 60, means Fahrenheit.
+
+## OneTouch buttons (`0x71`)
+
+The payload is a count, that many button numbers, then for each button its state (`0x00` off), the length of its name, and the name. A capture from an RS-8 Combo has `All OFF`, `Spa Mode`, `Clean Mode` and `OneTouch 4`. The AqualinkD project shows that panels with revision Yg also send a different list, with one ID and many pump names. The app does not decode that list.
+
+## Pop-up message (`0x2c`)
+
+The payload is two bytes, the text, and the texts of the buttons. Each text ends with `0x00`, and `0x0a` starts a new line. The layout comes from logs of the AqualinkD project (`Invalid Pump Speed` with an `Ok` button). The two bytes are not decoded. The app writes the text to its log.

@@ -210,6 +210,32 @@ BOOST_AUTO_TEST_CASE(MainStatus_RecoversFromFaultAndNotPresent)
 	}
 }
 
+// The status of an RS-8 Combo, with the freeze protection on.
+BOOST_AUTO_TEST_CASE(MainStatus_PanelFieldsReachTheDataHub)
+{
+	Test::MockReplayHarness harness;
+	TestIAQDevice device(std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID)), harness.HubLocatorRef(), /*is_emulated=*/true);
+	const auto& hub = harness.DataHub();
+
+	auto send = [&harness](AqualinkAutomate::Messages::JandyMessageIds id, const std::vector<uint8_t>& payload)
+	{
+		harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, static_cast<uint8_t>(id), payload));
+	};
+
+	BOOST_CHECK(!hub->FreezeProtectionActive().has_value());
+
+	send(AqualinkAutomate::Messages::JandyMessageIds::IAQ_MainStatus, {
+		0x0b, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x0e, 0x0f, 0x1a,
+		0x00, 0x00, 0x00, 0x00, 0x03, 0x00, 0x1e, 0x00, 0x26, 0x00, 0x02, 0x00, 0x01, 0x01 });
+	BOOST_CHECK(hub->PoolConfiguration == Kernel::PoolConfigurations::DualBody_SharedEquipment);
+	BOOST_CHECK(hub->SystemTemperatureUnits() == Kernel::TemperatureUnits::Celsius);
+	BOOST_CHECK(hub->FreezeProtectionActive() == true);
+
+	send(AqualinkAutomate::Messages::JandyMessageIds::IAQ_OneTouchStatus, { 0x01, 0x02, 0x01, 0x08, 'S', 'p', 'a', ' ', 'M', 'o', 'd', 'e' });
+	BOOST_REQUIRE_EQUAL(hub->OneTouchButtons().size(), 1u);
+	BOOST_CHECK((hub->OneTouchButtons().front() == Kernel::OneTouchButton{ .Id = 2, .Label = "Spa Mode", .IsOn = true }));
+}
+
 BOOST_AUTO_TEST_CASE(MainStatus_RendersKnownSystemStatusPage)
 {
 	Test::MockReplayHarness harness;

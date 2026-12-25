@@ -541,6 +541,8 @@ Returns the full state of the equipment:
   "configuration": {
     "pool_configuration": "PoolOnly",
     "configuration_source": "DataHub",
+    "freeze_protection_active": false,
+    "onetouch_buttons": [ { "id": 2, "label": "Spa Mode", "is_on": false } ],
     "expected_auxillary_count": 6,
     "expected_power_center_count": 1,
     "validation": {
@@ -945,7 +947,7 @@ Each frame is a JSON object with two fields:
 - `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
 - `CommandOutcome` — the final result of an accepted command
 
-`/ws/equipment` sends a `SystemStateUpdate` with the current state when a client connects, and when one of these changes: the pool configuration (during start-up, when the panel gives its model), or the mode of the controller (Normal, Service, or Timeout):
+`/ws/equipment` sends a `SystemStateUpdate` with the current state when a client connects, and when one of these changes: the pool configuration (during start-up, when the panel gives its model), the mode of the controller (Normal, Service, or Timeout), the freeze protection, or a OneTouch button:
 
 ```json
 {
@@ -954,12 +956,14 @@ Each frame is a JSON object with two fields:
     "state": "ready",
     "pool_configuration": "PoolOnly",
     "equipment_mode": "Normal",
+    "freeze_protection_active": false,
+    "onetouch_buttons": [ { "id": 2, "label": "Spa Mode", "is_on": false } ],
     "alerts": []
   }
 }
 ```
 
-`state` is `ready`, `starting`, `service_mode`, or `timeout_mode`. In the last two, the controller accepts no commands. `alerts` lists the active alerts, in the format of `AlertTransition`. If the client has alerts from an earlier connection, replace them with this list.
+`state` is `ready`, `starting`, `service_mode`, or `timeout_mode`. In the last two, the controller accepts no commands. `freeze_protection_active` is `true` while the panel operates equipment to protect it from freezing, and `null` until the panel sends it. `onetouch_buttons` lists the OneTouch buttons as the panel last sent them. The panel sends them seldom, so a state can be old. Both come from the iAqualink pages of the panel. `alerts` lists the active alerts, in the format of `AlertTransition`. If the client has alerts from an earlier connection, replace them with this list.
 
 `/ws/equipment/stats` sends `StatisticsUpdate` frames.
 
@@ -974,7 +978,7 @@ These are the fields that the UI uses from each `payload`:
 | `PumpUpdate` | `device_id`, `label`, `rpm`, `power_watts`, `flow_gpm`, `readings_last_updated` (Unix seconds). If the pump stops reporting, all the readings are `null`. This event does not confirm a command. `ButtonStateChange` does that |
 | `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_cooling`, `heater_faults` (array of fault names). If the heater stops reporting, the three values are `null` |
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |
-| `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode` |
+| `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode`, `freeze_protection_active`, `onetouch_buttons` |
 | `SystemStatusChange` | `status_type`, `source_name`, `source_type` |
 | `CommandOutcome` | `command_id`, `description`, `state` (`Applied`, `Unconfirmed` or `Failed`), `detail`, `queued_at`, `sent_at`, `finished_at` — the same object as `GET /api/equipment/commands/{command_id}` |
 

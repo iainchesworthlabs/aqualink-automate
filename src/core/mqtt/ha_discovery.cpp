@@ -602,6 +602,17 @@ namespace AqualinkAutomate::Mqtt
 			{"entity_category", "diagnostic"}
 		};
 
+		cmps["freeze_protection"] = {
+			{"p", "binary_sensor"},
+			{"name", "Freeze Protection"},
+			{"unique_id", UniqueId("freeze_protection")},
+			{"state_topic", ConfigurationTopic()},
+			{"value_template", "{{ 'None' if value_json.freeze_protection_active is none else ('ON' if value_json.freeze_protection_active else 'OFF') }}"},
+			{"payload_on", "ON"},
+			{"payload_off", "OFF"},
+			{"icon", "mdi:snowflake-alert"}
+		};
+
 		// How far the clock of the panel is ahead (negative: behind), from the same topic. Programs
 		// that are stored in the panel start by this clock.
 		cmps["panel_clock_difference"] = {

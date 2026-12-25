@@ -226,6 +226,8 @@
         'detail.panel_clock_ahead': 'avance de {minutes} min',
         'detail.panel_clock_behind': 'retard de {minutes} min',
         'detail.panel_clock_correct': 'Correcte',
+        'detail.freeze_protection': 'Protection antigel',
+        'detail.onetouch_buttons': 'Boutons OneTouch actifs',
         'detail.started': 'Démarré',
         'detail.uptime': 'Temps de fonctionnement',
 

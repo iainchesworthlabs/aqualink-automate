@@ -25,6 +25,7 @@
     { "entity_id": "sensor.aqualink_automate_circulation_mode", "platform": "sensor", "name": "Circulation Mode", "cmps_key": "circulation_mode", "condition": "always" },
     { "entity_id": "sensor.aqualink_automate_equipment_mode", "platform": "sensor", "name": "Equipment Mode", "cmps_key": "equipment_mode", "condition": "always" },
     { "entity_id": "sensor.aqualink_automate_panel_clock_difference", "platform": "sensor", "name": "Panel Clock Difference", "cmps_key": "panel_clock_difference", "condition": "always" },
+    { "entity_id": "binary_sensor.aqualink_automate_freeze_protection", "platform": "binary_sensor", "name": "Freeze Protection", "cmps_key": "freeze_protection", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_spa_mode", "platform": "binary_sensor", "name": "Spa Mode", "cmps_key": "spa_mode", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_clean_mode", "platform": "binary_sensor", "name": "Clean Mode", "cmps_key": "clean_mode", "condition": "always" },
     { "entity_id": "switch.aqualink_automate_spa_mode", "platform": "switch", "name": "Spa Mode", "cmps_key": "spa_mode_switch", "condition": "dual_body" },
