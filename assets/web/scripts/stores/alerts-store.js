@@ -17,6 +17,7 @@ const ALERT_LABEL_KEYS = {
     temperature_stale: 'alert.temperature_stale',
     device_lost_comms: 'alert.device_lost_comms',
     replies_paused: 'alert.replies_paused',
+    panel_clock_wrong: 'alert.panel_clock_wrong',
 };
 
 // Catalog keys for the device kinds that device_lost_comms can name.

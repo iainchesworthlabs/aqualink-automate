@@ -207,7 +207,7 @@ These routes are available when the web server is enabled.
 |---|---|---|---|
 | GET | `/api/equipment` | `200` JSON | Full state block (temperatures, chemistry, configuration, devices, stats, version). |
 | GET | `/api/equipment/devices` | `200` JSON | Devices grouped as `auxillaries`, `heaters`, `pumps`. |
-| GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`. |
+| GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`, `panel_time`, `clock_difference_minutes` (how far the clock of the panel is ahead of the server, null if not known). |
 | POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 | GET | `/api/equipment/commands/{command_id}` | `200` JSON | The result of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. For all other methods, the server returns `405`. |
 | POST | `/api/equipment/heater` | `200` JSON | Enable/disable a heater by body of water (`pool`/`spa`/`solar`). `400` (bad value), `409` (controller busy, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
@@ -348,7 +348,7 @@ other services. All persons who can read `/api/preferences` can read the locatio
 
 `next_run_local` is the next time of the schedule, in the local time of the server. It is null
 if the schedule is disabled or has no next time. All schedule times use the time zone of the
-server, so set the time zone of a container.
+server, so [set the time zone](configuration.md#time-zone) of a container.
 
 After a schedule operates, it has a read-only `last_result`: `{status, at, reason?, action?}`.
 `at` is in Unix seconds. `action` is the position of the action in a scene for this status. The

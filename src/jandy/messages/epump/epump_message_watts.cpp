@@ -17,14 +17,14 @@ namespace AqualinkAutomate::Messages
 	}
 
 
-	uint16_t EPumpMessage_Watts::Watts() const
+	uint8_t EPumpMessage_Watts::Selector() const
 	{
-		return m_Watts;
+		return m_Selector;
 	}
 
 	std::string EPumpMessage_Watts::ToString() const
 	{
-		return std::format("Packet: {} || Payload: Watts: {}", EPumpMessage::ToString(), m_Watts);
+		return std::format("Packet: {} || Payload: Selector: {}", EPumpMessage::ToString(), m_Selector);
 	}
 
 	bool EPumpMessage_Watts::SerializeContents(std::vector<uint8_t>& message_bytes) const
@@ -36,12 +36,12 @@ namespace AqualinkAutomate::Messages
 	{
 		LogTrace(Channel::Messages, [&message_bytes]() { return std::format("Deserialising {} bytes from span into EPumpMessage_Watts type", message_bytes.size()); });
 
-		if (!Text::RequireIndex(message_bytes, Index_Watts_High, "EPumpMessage_Watts", "Watts"))
+		if (!Text::RequireIndex(message_bytes, Index_Selector + JandyMessage::PACKET_FOOTER_LENGTH, "EPumpMessage_Watts", "Selector"))
 		{
 			return false;
 		}
 
-		m_Watts = Text::ReadU16LE(message_bytes, Index_Watts_Low);
+		m_Selector = Text::ReadU8(message_bytes, Index_Selector);
 
 		return true;
 	}

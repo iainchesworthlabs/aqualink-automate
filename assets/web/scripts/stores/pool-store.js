@@ -201,6 +201,16 @@ document.addEventListener('alpine:init', () => {
 
         // Translated display text for the canonical systemStatus token; falls
         // back to the raw token for values with no catalog entry.
+        get panelClockLabel() {
+            const difference = this.panelClockDifference;
+            if (difference == null) return '';
+
+            // The panel sends only full minutes, so one minute has no meaning.
+            if (Math.abs(difference) <= 1) return window.AquaI18n.t('detail.panel_clock_correct');
+            const key = difference > 0 ? 'detail.panel_clock_ahead' : 'detail.panel_clock_behind';
+            return window.AquaI18n.t(key, { minutes: Math.abs(difference) });
+        },
+
         get systemStatusLabel() {
             const key = {
                 'Operational': 'status.operational',
@@ -211,6 +221,8 @@ document.addEventListener('alpine:init', () => {
             return key ? window.AquaI18n.t(key) : this.systemStatus;
         },
         equipmentVersion: [],
+        // Minutes that the panel clock is ahead (negative: behind); null when not known.
+        panelClockDifference: null,
         softwareVersion: '--',
         gitCommit: '',
         gitDate: '',
@@ -435,6 +447,8 @@ document.addEventListener('alpine:init', () => {
 
                 // Equipment version — use generic fields array if available
                 if (data.version) {
+                    this.panelClockDifference = data.version.clock_difference_minutes ?? null;
+
                     if (Array.isArray(data.version.fields) && data.version.fields.length > 0) {
                         this.equipmentVersion = data.version.fields.filter(f => f.value);
                     } else {

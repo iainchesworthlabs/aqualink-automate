@@ -700,6 +700,91 @@ BOOST_AUTO_TEST_CASE(RepliesPaused_TracksThePause)
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::RepliesPaused), 2u);
 }
 
+// panel_clock_wrong: a difference that continues raises the alert, and one that is small enough
+// clears it.
+BOOST_AUTO_TEST_CASE(PanelClock_RaisesForAContinuousDifference_ClearsWithHysteresis)
+{
+	using std::chrono::minutes;
+
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+
+	AlertMonitor monitor(io, *this, settings);
+	SinkRecorder rec;
+	monitor.AddSink(rec.AsSink());
+
+	const auto start = std::chrono::system_clock::now();
+	std::int64_t elapsed_seconds = 0;
+	monitor.SetClock([&] { return static_cast<std::int64_t>(std::chrono::system_clock::to_time_t(start)) + elapsed_seconds; });
+
+	auto data_hub = Find<Kernel::DataHub>();
+	const auto read_clock = [&](minutes difference)
+		{
+			const auto read_at = start + std::chrono::seconds(elapsed_seconds);
+			data_hub->NotePanelClock({}, read_at);
+			data_hub->NotePanelClock(data_hub->PanelClock->LocalTime + difference, read_at);
+			monitor.EvaluatePanelClock();
+		};
+
+	// Nothing is known yet.
+	monitor.EvaluatePanelClock();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+
+	// The panel did not change to daylight saving time: one hour behind.
+	read_clock(minutes(-60));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+
+	elapsed_seconds += AlertMonitor::PANEL_CLOCK_GRACE_SECONDS;
+	read_clock(minutes(-60));
+	BOOST_REQUIRE(monitor.IsRaised(ConditionKeys::PanelClockWrong));
+	BOOST_CHECK_EQUAL(-60, rec.transitions.back().params.at("difference_minutes").get<int>());
+	BOOST_CHECK(rec.transitions.back().params.contains("panel_time"));
+	BOOST_CHECK(rec.transitions.back().params.contains("local_time"));
+
+	read_clock(minutes(-4));
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::PanelClockWrong));
+
+	read_clock(minutes(3));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::PanelClockWrong), 2u);
+}
+
+BOOST_AUTO_TEST_CASE(PanelClock_ShortOrOldDifference_DoesNotRaise)
+{
+	using std::chrono::minutes;
+
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+
+	AlertMonitor monitor(io, *this, settings);
+
+	const auto start = std::chrono::system_clock::now();
+	std::int64_t elapsed_seconds = 0;
+	monitor.SetClock([&] { return static_cast<std::int64_t>(std::chrono::system_clock::to_time_t(start)) + elapsed_seconds; });
+
+	auto data_hub = Find<Kernel::DataHub>();
+	const auto read_clock = [&](minutes difference)
+		{
+			const auto read_at = start + std::chrono::seconds(elapsed_seconds);
+			data_hub->NotePanelClock({}, read_at);
+			data_hub->NotePanelClock(data_hub->PanelClock->LocalTime + difference, read_at);
+			monitor.EvaluatePanelClock();
+		};
+
+	// The difference goes away before the grace period ends, and then starts again.
+	read_clock(minutes(60));
+	elapsed_seconds += AlertMonitor::PANEL_CLOCK_GRACE_SECONDS / 2;
+	read_clock(minutes(0));
+	elapsed_seconds += AlertMonitor::PANEL_CLOCK_GRACE_SECONDS;
+	read_clock(minutes(60));
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+
+	// The panel sends no more times.
+	elapsed_seconds += AlertMonitor::PANEL_CLOCK_MAX_AGE_SECONDS + 1;
+	monitor.EvaluatePanelClock();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::PanelClockWrong));
+}
+
 // BuildStateJson reports every catalogue condition as a "true"/"false" string
 // matching the latched state (read by the HA binary_sensors).
 BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
@@ -721,6 +806,7 @@ BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::TemperatureStale }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::DeviceLostComms }], "false");
 	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::RepliesPaused }], "false");
+	BOOST_CHECK_EQUAL(state[std::string{ ConditionKeys::PanelClockWrong }], "false");
 }
 
 // AddSink ignores a null sink: the guard drops it, so a subsequent transition is

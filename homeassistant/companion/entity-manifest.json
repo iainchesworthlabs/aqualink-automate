@@ -24,6 +24,7 @@
     { "entity_id": "sensor.aqualink_automate_estimated_energy_cost", "platform": "sensor", "name": "Estimated Energy Cost", "cmps_key": "estimated_energy_cost", "condition": "energy_price" },
     { "entity_id": "sensor.aqualink_automate_circulation_mode", "platform": "sensor", "name": "Circulation Mode", "cmps_key": "circulation_mode", "condition": "always" },
     { "entity_id": "sensor.aqualink_automate_equipment_mode", "platform": "sensor", "name": "Equipment Mode", "cmps_key": "equipment_mode", "condition": "always" },
+    { "entity_id": "sensor.aqualink_automate_panel_clock_difference", "platform": "sensor", "name": "Panel Clock Difference", "cmps_key": "panel_clock_difference", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_spa_mode", "platform": "binary_sensor", "name": "Spa Mode", "cmps_key": "spa_mode", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_clean_mode", "platform": "binary_sensor", "name": "Clean Mode", "cmps_key": "clean_mode", "condition": "always" },
     { "entity_id": "switch.aqualink_automate_spa_mode", "platform": "switch", "name": "Spa Mode", "cmps_key": "spa_mode_switch", "condition": "dual_body" },
@@ -36,7 +37,8 @@
     { "entity_id": "binary_sensor.aqualink_automate_serial_comms_loss", "platform": "binary_sensor", "name": "Serial Comms Loss", "cmps_key": "alert_serial_comms_loss", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_temperature_stale", "platform": "binary_sensor", "name": "Temperature Stale", "cmps_key": "alert_temperature_stale", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_device_not_responding", "platform": "binary_sensor", "name": "Device Not Responding", "cmps_key": "alert_device_lost_comms", "condition": "always" },
-    { "entity_id": "binary_sensor.aqualink_automate_replies_paused", "platform": "binary_sensor", "name": "Replies Paused", "cmps_key": "alert_replies_paused", "condition": "always" }
+    { "entity_id": "binary_sensor.aqualink_automate_replies_paused", "platform": "binary_sensor", "name": "Replies Paused", "cmps_key": "alert_replies_paused", "condition": "always" },
+    { "entity_id": "binary_sensor.aqualink_automate_panel_clock_wrong", "platform": "binary_sensor", "name": "Panel Clock Wrong", "cmps_key": "alert_panel_clock_wrong", "condition": "always" }
   ],
   "dynamic_entity_note": "Panel-label-driven devices (pumps, auxiliaries, chlorinators, heaters) produce install-specific entity ids of the form <platform>.aqualink_automate_<panel label slug> and are NOT listed here. The thermostats climate.aqualink_automate_pool and climate.aqualink_automate_spa have fixed ids but exist only when that body has its own heater. Companion YAML must only reference them in commented examples or as blueprint inputs without defaults."
 }

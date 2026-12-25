@@ -25,6 +25,7 @@
 #include "utility/timeout_duration_string_converter.h"
 #include "kernel/device_graph/device_graph.h"
 #include "kernel/orp.h"
+#include "kernel/panel_clock.h"
 #include "kernel/ph.h"
 #include "kernel/pool_configurations.h"
 #include "kernel/powercenter.h"
@@ -130,8 +131,19 @@ namespace AqualinkAutomate::Kernel
 	//---------------------------------------------------------------------
 
 		Utility::TimeoutDurationStringConverter TimeoutRemaining;
-		std::chrono::year_month_day Date{ std::chrono::year{2000}, std::chrono::month{1}, std::chrono::day{1} };
-		std::chrono::hh_mm_ss<std::chrono::milliseconds> Time{ std::chrono::milliseconds(0) };
+
+		// The last date and time that the controller sent; empty until it sends one.
+		std::optional<Kernel::PanelClockReading> PanelClock{};
+
+		// Set while the app replays a recording: the controller time is then the time of the
+		// recording, and its difference to the local time has no meaning.
+		bool IsReplay{ false };
+
+		void NotePanelClock(std::chrono::local_time<std::chrono::minutes> panel_time, std::chrono::system_clock::time_point read_at = std::chrono::system_clock::now());
+
+		// How far the controller clock is ahead of the local time (negative: behind), or nullopt
+		// when this is not known.
+		std::optional<std::chrono::minutes> PanelClockDifference() const;
 
 	//---------------------------------------------------------------------
 	// EQUIPMENT VERSIONS

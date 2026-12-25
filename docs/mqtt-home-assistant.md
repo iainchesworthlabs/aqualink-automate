@@ -107,7 +107,7 @@ These topics have the current state. They are **retained**, so a new subscriber 
 | `aqualink/pool/temperatures` | `air`, `pool`, `spa`, `freeze_protect`, `pool_setpoint`, `pool_setpoint_2`, `spa_setpoint`, `pool_heater_2_enabled`. Each temperature is an object with `celsius` and `fahrenheit`, or null if there is no value. All except `pool_setpoint_2` also have a `last_updated` timestamp and a `stale` flag. The flag can be true only for `air`, `pool`, and `spa`. |
 | `aqualink/pool/chemistry` | `orp.value_mv`, `ph.value`, `salt.value_ppm`. Each value is null until there is a reading. Home Assistant then shows the sensor as unknown. |
 | `aqualink/pool/circulation` | `mode`, `spa_mode`, `clean_mode`, `pool_configuration`, optional `active_body`, optional `timeout_remaining_seconds`. |
-| `aqualink/pool/configuration` | `pool_type`, `system_board`, `equipment_mode`, `date`, `time`. |
+| `aqualink/pool/configuration` | `pool_type`, `system_board`, `equipment_mode`, `date`, `time`, `clock_difference_minutes`. The last three are for the clock of the panel, and are null if the app does not know it. |
 | `aqualink/pool/energy` | `power_w`, `total_kwh`, and, with a tariff only, `total_cost` and `currency`. These are estimates. The app publishes them only when a device has [rated watts](usage-and-api.md#energy). Without a history database (`--history-db`), the totals start again from zero when the app restarts, and `last_reset` gives the time of that start. |
 | `aqualink/body/{body}/temperature` | One per body of water: `current`, `setpoint`, `is_active`. `{body}` is the name of the body in lowercase letters. |
 | `aqualink/device/{slug}` | Full JSON status of one device (see below). |
@@ -295,6 +295,7 @@ The app always publishes these entities. If the system does not have a pool or a
 | Salt Level | `sensor` | unit ppm. |
 | Circulation Mode | `sensor` | `device_class: enum`. From `pool/circulation`. |
 | Equipment Mode | `sensor` | `device_class: enum`, `entity_category: diagnostic`. From `pool/configuration` (Normal / Service / TimeOut). |
+| Panel Clock Difference | `sensor` | `state_class: measurement`, `entity_category: diagnostic`, unit min. How far the clock of the panel is ahead of the local time of the app. Negative if it is behind, and `unknown` if the app does not know it. |
 | Spa Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Clean Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Circulation Mode (select) | `select` | Dual-body systems only. Options `Pool`, `Spa`, `Spillover`. Command on `command/circulation/mode`. |
@@ -302,11 +303,11 @@ The app always publishes these entities. If the system does not have a pool or a
 | Estimated Energy | `sensor` | `device_class: energy`, `state_class: total_increasing`, unit kWh. You can add it to the Energy dashboard as an individual device. |
 | Estimated Energy Cost | `sensor` | `device_class: monetary`, `state_class: total`, unit = your currency. Available only if you set a tariff (a currency and a rate). Without it, you can calculate the cost in Home Assistant from Estimated Energy. |
 | Uptime | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. The start time of the app (`started_at`). Home Assistant shows it as a relative time. |
-| Alerts (8) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
+| Alerts (9) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
 
 ### Alert binary sensors
 
-Eight `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
+Nine `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
 
 | Key | Display name |
 | --- | --- |
@@ -318,14 +319,21 @@ Eight `binary_sensor` entities (`device_class: problem`, `entity_category: diagn
 | `temperature_stale` | Temperature Stale |
 | `device_lost_comms` | Device Not Responding |
 | `replies_paused` | Replies Paused |
+| `panel_clock_wrong` | Panel Clock Wrong |
 
 `temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. When the pump is off, no water flows past the sensor, so there is no alert.
 
-The app raises `device_lost_comms` when a device stops replying on the RS-485 bus for more than five minutes, but there is other traffic. This applies to Jandy chlorinators, chemistry controllers, heaters, and lights, and to Pentair chlorinators, pumps, and controllers. It does not apply to Jandy ePumps, because the app cannot identify their replies yet. If there is no traffic on the bus, the app raises only `serial_comms_loss`.
+The app raises `device_lost_comms` when a device stops replying on the RS-485 bus for more than five minutes, but there is other traffic. This applies to Jandy chlorinators, chemistry controllers, heaters, lights, and ePumps, and to Pentair chlorinators, pumps, and controllers. If there is no traffic on the bus, the app raises only `serial_comms_loss`.
 
 A chlorinator, heater, or chemistry controller can lose power when the filter pump stops. The app thus counts the time only while the filter pump operates. The alert stays on until the device replies.
 
 `replies_paused` is on while the app sends no commands, because its replies possibly reach the panel too late. See [Late replies](hardware-rs485-connectivity.md#late-replies).
+
+`panel_clock_wrong` is on when the clock of the panel and the local time of the app differ by five minutes or more for ten minutes. The usual causes are a daylight saving change that nobody set on the panel, and a clock that slowly loses time. Programs in the panel then start at the wrong time. The alert goes off when the difference is three minutes or less. The app does not change the clock of the panel.
+
+The sensor *Panel Clock Difference* shows the difference in minutes at all times. It is negative if the panel is behind. The app gets the time of the panel from an iAqualink or a OneTouch (a real one, or the one that the app emulates).
+
+If the difference is many hours, the time zone of the app is probably wrong. See [Time zone](configuration.md#time-zone).
 
 ### Dynamic device entities
 

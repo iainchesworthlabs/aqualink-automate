@@ -359,6 +359,16 @@ views:
           - type: conditional
             conditions:
               - condition: state
+                entity: binary_sensor.aqualink_automate_panel_clock_wrong
+                state: "on"
+            card:
+              type: custom:button-card
+              template: aq_chip
+              entity: binary_sensor.aqualink_automate_panel_clock_wrong
+              label: Panel clock wrong
+          - type: conditional
+            conditions:
+              - condition: state
                 entity: binary_sensor.aqualink_automate_temperature_stale
                 state: "on"
             card:

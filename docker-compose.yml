@@ -18,6 +18,9 @@ services:
       # still runs; this mirrors --matter false).
       - MATTER_ENABLED=true
       - MATTER_STORAGE_PATH=/data/matter
+      # Your time zone, for the schedules of the app and for the check of the panel clock.
+      # Without it, the container uses UTC.
+      - TZ=${TZ:-UTC}
     # Liveness health check. The image already bakes in an identical HEALTHCHECK,
     # so this block is optional -- it is spelled out here so it is visible and easy
     # to tune. It probes the unauthenticated GET /api/health liveness endpoint, so

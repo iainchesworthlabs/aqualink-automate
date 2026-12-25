@@ -18,14 +18,14 @@ namespace AqualinkAutomate::Messages
 	}
 
 
-	uint8_t IAQMessage_TableMessage::LineId() const
+	uint8_t IAQMessage_TableMessage::Group() const
 	{
-		return m_LineId;
+		return m_Group;
 	}
 
-	uint8_t IAQMessage_TableMessage::Attribute() const
+	uint8_t IAQMessage_TableMessage::Row() const
 	{
-		return m_Attribute;
+		return m_Row;
 	}
 
 	std::string IAQMessage_TableMessage::Line() const
@@ -35,7 +35,7 @@ namespace AqualinkAutomate::Messages
 
 	std::string IAQMessage_TableMessage::ToString() const
 	{
-		return std::format("Packet: {} || Payload: LineId: {}, Attribute: {}, Line: '{}'", IAQMessage::ToString(), m_LineId, m_Attribute, m_Line);
+		return std::format("Packet: {} || Payload: Group: {}, Row: {}, Line: '{}'", IAQMessage::ToString(), m_Group, m_Row, m_Line);
 	}
 
 	bool IAQMessage_TableMessage::SerializeContents(std::vector<uint8_t>& message_bytes) const
@@ -47,7 +47,7 @@ namespace AqualinkAutomate::Messages
 	{
 		LogTrace(Channel::Messages, [&message_bytes]() { return std::format("Deserialising {} bytes from span into IAQMessage_TableMessage type", message_bytes.size()); });
 
-		if (!Text::RequireIndex(message_bytes, Index_LineId, "IAQMessage_TableMessage", "LineId"))
+		if (!Text::RequireIndex(message_bytes, Index_Group, "IAQMessage_TableMessage", "Group"))
 		{
 			return false;
 		}
@@ -61,12 +61,12 @@ namespace AqualinkAutomate::Messages
 			return false;
 		}
 
-		m_LineId = Text::ReadU8(message_bytes, Index_LineId);
-		m_Attribute = Text::ReadU8(message_bytes, Index_Attribute);
+		m_Group = Text::ReadU8(message_bytes, Index_Group);
+		m_Row = Text::ReadU8(message_bytes, Index_Row);
 		// Display line: NUL pad -> space / trailing pad stripped, leading spaces kept.
 		m_Line = Text::ExtractTrailingDisplayLine(message_bytes, Index_LineText);
 
-		LogDebug(Channel::Messages, [this]() { return std::format("Deserialised IAQMessage_TableMessage: LineId -> {}, Attribute -> {}, LineText -> '{}' ({} chars)", m_LineId, m_Attribute, m_Line, m_Line.length()); });
+		LogDebug(Channel::Messages, [this]() { return std::format("Deserialised IAQMessage_TableMessage: Group -> {}, Row -> {}, LineText -> '{}' ({} chars)", m_Group, m_Row, m_Line, m_Line.length()); });
 
 		return true;
 	}

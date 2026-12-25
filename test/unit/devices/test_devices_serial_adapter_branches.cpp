@@ -803,6 +803,12 @@ BOOST_AUTO_TEST_CASE(DevStatus_ModelOpModeAndBattery_AreDecoded)
 
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::MODEL), 0x12, 0x34));
 	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Model"), std::string("0x1234"));
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Type"), std::string());
+
+	// 6520 is an RS-8 Combo. It does not replace a model that is already known.
+	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::MODEL), 0x19, 0x78));
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Type"), std::string("RS-8 Combo"));
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Model"), std::string("0x1234"));
 
 	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), 0x00, static_cast<uint8_t>(SerialAdapter_SCS_OpModes::Timeout)));
 	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::TimeOut);

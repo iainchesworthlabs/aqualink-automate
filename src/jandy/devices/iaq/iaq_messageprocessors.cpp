@@ -13,6 +13,7 @@
 #include "devices/iaq_device.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
+#include "utility/panel_model.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_manipulation.h"
 
@@ -133,7 +134,7 @@ namespace AqualinkAutomate::Devices
 		Restartable::Kick();
 	}
 
-	void IAQDevice::Slot_IAQ_PageEnd([[maybe_unused]] const Messages::IAQMessage_PageEnd& msg)
+	void IAQDevice::Slot_IAQ_PageEnd(const Messages::IAQMessage_PageEnd& msg)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::Slot_IAQ_PageEnd", std::source_location::current(), UnitColours::Red);
 
@@ -141,6 +142,11 @@ namespace AqualinkAutomate::Devices
 
 		m_SM_PageUpdate.process_event(Utility::ScreenDataPageUpdaterImpl::evSequenceEnd());
 		m_PageModel.OnPageEnd();
+
+		if ((nullptr != m_DataHub) && msg.PanelTime().has_value())
+		{
+			m_DataHub->NotePanelClock(msg.PanelTime().value());
+		}
 
 		// A completed Schedule list page -> parse the accumulated rows into the
 		// controller-schedule store (the /api/controller/schedules source).
@@ -314,38 +320,42 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::Slot_IAQ_TableMessage", std::source_location::current(), UnitColours::Red);
 
-		LogTrace(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): Received IAQMessage_TableMessage: line_id={}, content='{}'", DeviceId(), msg.LineId(), msg.Line()); });
+		LogTrace(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): Received IAQMessage_TableMessage: group={}, row={}, content='{}'", DeviceId(), msg.Group(), msg.Row(), msg.Line()); });
 
-		if (IAQ_MESSAGE_TABLE_LINES <= msg.LineId())
+		if (IAQ_MESSAGE_TABLE_LINES <= msg.Row())
 		{
-			LogWarning(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): TableMessage for unsupported line: line_id={} (max={}), content='{}'", DeviceId(), msg.LineId(), IAQ_MESSAGE_TABLE_LINES - 1, msg.Line()); });
+			LogWarning(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): TableMessage for unsupported row: row={} (max={}), content='{}'", DeviceId(), msg.Row(), IAQ_MESSAGE_TABLE_LINES - 1, msg.Line()); });
 		}
-		else
+		else if (0x00 == msg.Group())
 		{
-			m_TableInfo[msg.LineId()].Text = msg.Line();
+			m_TableInfo[msg.Row()].Text = msg.Line();
 		}
 
-		// On the Schedule list page each program entry is a TableMessage keyed by its
-		// Attribute (1-based entry ordinal); LineId is a constant 0 across the rows so
-		// cannot separate them. Accumulate by Attribute; PageEnd parses the batch.
+		// The Help page has the type, the revision and the part number of the panel.
+		if ((nullptr != m_DataHub) && (IAQ_HELP_PAGE_ID == m_PageModel.PageId()) && (0x00 == msg.Group()))
+		{
+			Utility::NotePanelDetail(m_DataHub->EquipmentVersions, msg.Line());
+		}
+
+		// On the Schedule list page, each program entry is one row (from 1). PageEnd parses them.
 		if (IAQ_SCHEDULE_PAGE_ID == m_PageModel.PageId())
 		{
-			m_PageModel.SetScheduleRow(msg.Attribute(), msg.Line());
+			m_PageModel.SetScheduleRow(msg.Row(), msg.Line());
 		}
 
-		// On the schedule editor's device picker, the selectable equipment are group-0 (LineId 0)
-		// TableMessages keyed by Attribute (0 = the "Devices" header). The schedule writer reads
+		// On the schedule editor's device picker, the selectable equipment are the group-0
+		// rows (row 0 = the "Devices" header). The schedule writer reads
 		// these to decide whether the target device is visible on the current picker page.
-		if (IAQ_DEVICE_PICKER_PAGE_ID == m_PageModel.PageId() && 0x00 == msg.LineId() && 0x00 != msg.Attribute())
+		if (IAQ_DEVICE_PICKER_PAGE_ID == m_PageModel.PageId() && 0x00 == msg.Group() && 0x00 != msg.Row())
 		{
-			m_PageModel.SetDevicePickerRow(msg.Attribute(), msg.Line());
+			m_PageModel.SetDevicePickerRow(msg.Row(), msg.Line());
 		}
 
 		// Spa-side switch button assignments appear on the iAQ "Spa Remotes" config page as
 		// group-0x00 table rows "<switch>:<button>\t<function>" (the function picker is group
 		// 0x01). Decode them into the controller-agnostic DataHub map. The parser only accepts the
 		// "N:M <function>" shape, so non-assignment group-0 rows are safely ignored.
-		if ((nullptr != m_DataHub) && (0x00 == msg.LineId()))
+		if ((nullptr != m_DataHub) && (0x00 == msg.Group()))
 		{
 			if (const auto assignment = Utility::ParseSpaSwitchAssignmentLine(msg.Line()))
 			{
@@ -356,11 +366,11 @@ namespace AqualinkAutomate::Devices
 
 		// Group-0x01 rows are the device/function PICKER on the 4-Function Spa Switch detail. The
 		// spa-switch writer reads + scrolls these to find the target function, then commits at its
-		// slot. Attribute 0 is the "Devices /" header = the start of a fresh picker batch (clear so a
-		// scrolled page replaces, not accumulates); attributes 1..N are the functions at those slots.
-		if (0x01 == msg.LineId())
+		// slot. Row 0 is the "Devices /" header = the start of a fresh picker batch (clear so a
+		// scrolled page replaces, not accumulates); rows 1..N are the functions at those slots.
+		if (0x01 == msg.Group())
 		{
-			if (0x00 == msg.Attribute())
+			if (0x00 == msg.Row())
 			{
 				m_PageModel.ClearSpaSwitchPickerRows();
 			}
@@ -371,7 +381,7 @@ namespace AqualinkAutomate::Devices
 				// names contain no '?', so truncating at the first one is safe.
 				std::string function = msg.Line();
 				if (const auto q = function.find('?'); q != std::string::npos) { function.erase(q); }
-				m_PageModel.SetSpaSwitchPickerRow(msg.Attribute(), Utility::TrimWhitespace(function));
+				m_PageModel.SetSpaSwitchPickerRow(msg.Row(), Utility::TrimWhitespace(function));
 			}
 		}
 
