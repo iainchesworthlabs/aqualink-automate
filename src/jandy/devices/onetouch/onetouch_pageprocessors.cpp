@@ -674,7 +674,10 @@ namespace AqualinkAutomate::Devices
 		}
 		else
 		{
-			m_DataHub->PoolConfiguration = pool_config_decoder.Configuration();
+			// This also adds the bodies of water, unless a user-specified configuration or the equipment
+			// cache added them before. An auto-detected single body is a pool: only the user can say
+			// that it is a spa.
+			m_DataHub->ApplyPoolConfiguration(pool_config_decoder.Configuration(), m_DataHub->PoolConfigurationSource);
 		}
 
 		m_DataHub->SystemBoard = pool_config_decoder.SystemBoard();
@@ -692,17 +695,6 @@ namespace AqualinkAutomate::Devices
 		if (const auto removed = Auxillaries::PruneAuxillariesOutsideSpan(m_DataHub->Devices, Auxillaries::AuxillaryModelSpan::FromDataHub(*m_DataHub)); 0 != removed)
 		{
 			LogInfo(Channel::Devices, [this, removed, &panel_type]() { return std::format("OneTouch ({}): Removed {} auxillary device(s) that a {} cannot have", DeviceId(), removed, panel_type); });
-		}
-
-		// Populate bodies if not already present (user config may have built them at startup).
-		// Reaching here with no bodies means the user did NOT specify a configuration (otherwise
-		// startup would have built them), so this is the auto-detected path: source is Auto and a
-		// SingleBody is treated as pool-only (spa-only is user-signalled only). Body-building lives
-		// in ApplyPoolConfiguration so every call site (startup user-config, this REV/splash decode)
-		// stays consistent - including marking the active body.
-		if (m_DataHub->Bodies().empty())
-		{
-			m_DataHub->ApplyPoolConfiguration(m_DataHub->PoolConfiguration, Kernel::ConfigurationSource::Auto);
 		}
 
 		LogInfo(Channel::Devices, [&model_number, &panel_type, &fw_revision]() { return std::format("Aqualink Power Center - Model: {}, Type: {}, Rev: {}", model_number, panel_type, fw_revision); });

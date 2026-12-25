@@ -63,6 +63,31 @@ target_link_libraries(
 
 #------------------------------------------------------------------------------
 #
+#  BROWSER DEMO (docs/browser-demo.md)
+#  ===================================
+#
+#  The WebAssembly module and its loader. The JavaScript side is in tools/demo/.
+#
+#------------------------------------------------------------------------------
+
+if(EMSCRIPTEN)
+	target_link_options(
+		aqualink-automate
+		PRIVATE
+		-sMODULARIZE=1
+		-sEXPORT_NAME=createAqualinkAutomate
+		-sENVIRONMENT=worker,node
+		-sINVOKE_RUN=0
+		-sALLOW_MEMORY_GROWTH=1
+		-sSTACK_SIZE=2MB
+		-sFORCE_FILESYSTEM=1
+		-sEXPORTED_RUNTIME_METHODS=callMain,ccall,FS,HEAPU8,getExceptionMessage,decrementExceptionRefcount
+		-sEXPORTED_FUNCTIONS=_main,_malloc,_free,_AqualinkDemo_IsRunning,_AqualinkDemo_RunReadyHandlers,_AqualinkDemo_Request,_AqualinkDemo_SocketOpen,_AqualinkDemo_SocketMessage,_AqualinkDemo_SocketClose
+	)
+endif()
+
+#------------------------------------------------------------------------------
+#
 #  APPLICATION WEB SERVER ASSETS
 #  =============================
 #

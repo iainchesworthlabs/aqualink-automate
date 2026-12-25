@@ -23,15 +23,17 @@ This table has all the workflows and composite actions in `.github/`, and the re
 | `.github/workflows/dependabot-auto-merge.yml` | Workflow | Puts Dependabot pull requests that are not major updates in the merge queue, if the secret `MERGE_QUEUE_TOKEN` is there. |
 | `.github/workflows/strip-footers.yml` | Workflow | Removes attribution footers from pull requests, issues, comments, and reviews. |
 | `.github/workflows/docs.yml` | Workflow | Builds and examines the site for pull requests that change it, with a preview. A push to the branch `site` publishes it to `https://iainchesworthlabs.com/aqualink-automate/`. See [Docs site](#docs-site-docsyml). |
+| `.github/workflows/browser-demo.yml` | Workflow | Builds and tests the [browser demo](browser-demo.md). See [Browser demo](#browser-demo-browser-demoyml). |
 | `.github/workflows/publish-site.yml` | Workflow | Copies a change to the product pages from `develop` to the branch `site`. The change is thus published before the next release. |
 | `.github/workflows/homeassistant-addon.yml` | Workflow | Examines the Home Assistant add-on (YAML, shellcheck, translations, generated Edge channel, version) for pushes and pull requests that change it. |
 | `.github/workflows/ha-companion.yml` | Workflow | Examines the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity names in `entity-manifest.json`, and `check_config` in the official Home Assistant container. |
 | `.github/workflows/wall-panel.yml` | Workflow | Builds, tests, and lints the Android wall panel (`android/wall-panel/`). See [Android wall panel](#android-wall-panel-wall-panelyml). |
 | `.github/actions/setup-cpp-toolchain` | Composite action | Installs the compiler and the build tools for the platform. |
-| `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. |
+| `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. A job with a different triplet gives a `binary-cache-name`, to have its own cache. |
+| `.github/actions/build-demo` | Composite action | Compiles the app to WebAssembly and assembles the browser demo. `browser-demo.yml` and `docs.yml` use it. |
 | `.github/rulesets/`, `.github/repo-settings.json` | Repository settings | The rules for the branches and tags, and the merge queue. An owner applies them with `admin/apply.sh` of `icl-common-infra`. See [Branches and the merge queue](#branches-and-the-merge-queue). |
 | `tools/ci/plan_ci.py` | Script (CI job `changes`) | Decides if a run must build. See [When CI builds](#when-ci-builds). |
-| `.github/toolchain-versions.json` | Version pins | The major versions of GCC and LLVM, and the minimum MSVC toolset. See [setup-cpp-toolchain behavior](#setup-cpp-toolchain-behavior). |
+| `.github/toolchain-versions.json` | Version pins | The major versions of GCC and LLVM, the minimum MSVC toolset, and the version of Emscripten. See [setup-cpp-toolchain behavior](#setup-cpp-toolchain-behavior). |
 | `scripts/run-msvc-code-analysis.ps1` | Script (nightly `CodeScanning_MSVCCodeAnalysis` job) | Runs MSVC C++ Code Analysis (`cl.exe /analyze`) for each source file in `compile_commands.json` of the Release build. It then makes one SARIF file. See [MSVC code analysis driver](#msvc-code-analysis-driver). |
 | `scripts/check-vcpkg-cleanup.ps1` | Script (CI job *vcpkg Disk Hygiene*) | Fails if `VCPKG_INSTALL_OPTIONS` is not in the `core` preset, if a preset does not inherit `core`, or if a workflow uses the option as a `-D` argument. See [vcpkg disk hygiene](#vcpkg-disk-hygiene). |
 | `.github/actions/ensure-gcovr` | Composite action | Makes `gcovr` available on `PATH`, and installs it if necessary. Run it **before** the configure step of a coverage preset. With `ENABLE_COVERAGE`, `CodeCoverage.cmake` stops at *configure* time with `gcovr not found!` if there is no `gcovr`. |
@@ -500,6 +502,7 @@ The site <https://iainchesworthlabs.com/aqualink-automate/> has the product page
 - **Production** is the branch `site`. A push to it builds the site and publishes it. Two workflows move the branch, with the App token of the release bot:
   - `release.yml` moves it to the tag of each release, betas included. This requires a tag event. A release that you start manually with `workflow_dispatch` does not move `site`.
   - `publish-site.yml` copies the files in `tools/docs/site_paths.json` from `develop` when they change. These are the product pages and the theme. The guides are not in the list, because a guide describes the behaviour of a release, and is published with it.
+- **The `demo` job** builds the [browser demo](browser-demo.md) for a push to `site`, and the `build` job puts it at `demo/`. The build is long. If the push changes only the product pages, the job uses the demo from its cache.
 - **The `guard` job** rejects a push to `site` that changes other files, unless the push moves the branch to a release.
 - **Old address.** The documentation was at `https://iainchesworthlabs.github.io/aqualink-automate/`. After each deploy, the `redirects` job makes sure that the new site is available, and then replaces the old pages with redirects to the same path (`tools/docs/build_redirects.py`). The signed APT/DNF repositories stay at the old address, because each installed system has it in its package manager.
 - **Checks.** `tools/docs/check_site.py` checks the links in the built HTML, the canonical addresses, and that no page loads a resource from another site. See [tools/docs/README.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/tools/docs/README.md).
@@ -524,6 +527,12 @@ Do these steps one time. Without the secrets, the deploy job gives a warning and
 4. Create the branch `site` from `develop` to publish immediately. As an alternative, the next release creates it. The secrets `RELEASE_BOT_APP_ID` and `RELEASE_BOT_PRIVATE_KEY`, which the workflows use to move the branch, come from the organisation.
 5. Add the ruleset `site-publish-only`, the same as in the other product repositories: only the release bot can create, move or delete the branch `site`. Do this after step 4, because the ruleset prevents it.
 6. Run `site-deploy` in icl-site again, so that the tile on the company site links to the new pages.
+
+## Browser demo (browser-demo.yml)
+
+This workflow compiles the app to WebAssembly, assembles the [browser demo](browser-demo.md), and tests it with Playwright on a desktop and on a phone. The build is long. A pull request thus runs it only if it changes a part that is specific to the demo. A push to `develop` runs it for each change to the code or the web interface. If it fails there, correct the fault before the next release, because `docs.yml` does not publish the site without the demo.
+
+You can download the result from the artifact `browser-demo`.
 
 ## Home Assistant add-on validation (homeassistant-addon.yml)
 

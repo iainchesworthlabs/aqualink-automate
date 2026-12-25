@@ -1312,5 +1312,11 @@
         'admin.error_network_disable_pin': 'Network error. Cannot disable the kiosk PIN.',
         'admin.error_network': 'Network error. Try again.',
         'admin.error_request_failed': 'Request failed ({status}).',
+
+        // Browser demo (tools/demo/notice.html)
+        'demo.starting': 'Starting the simulated pool…',
+        'demo.running': 'Demo with a simulated pool. It controls no real equipment.',
+        'demo.failed': 'The demo could not start in this browser. Try the latest version of Chrome, Edge, Firefox or Safari.',
+        'demo.about': 'About the app',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1305,5 +1305,11 @@
         'admin.error_network_disable_pin': 'Netzwerkfehler beim Deaktivieren der Kiosk-PIN.',
         'admin.error_network': 'Netzwerkfehler — bitte versuchen Sie es erneut.',
         'admin.error_request_failed': 'Anfrage fehlgeschlagen ({status}).',
+
+        // Browser demo (tools/demo/notice.html)
+        'demo.starting': 'Der simulierte Pool wird gestartet…',
+        'demo.running': 'Demo mit einem simulierten Pool. Sie steuert keine echten Geräte.',
+        'demo.failed': 'Die Demo konnte in diesem Browser nicht gestartet werden. Versuchen Sie die neueste Version von Chrome, Edge, Firefox oder Safari.',
+        'demo.about': 'Über die App',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1304,5 +1304,11 @@
         'admin.error_network_disable_pin': 'خطأ في الشبكة أثناء تعطيل رمز PIN للكشك.',
         'admin.error_network': 'خطأ في الشبكة — يرجى المحاولة مرة أخرى.',
         'admin.error_request_failed': 'فشل الطلب ({status}).',
+
+        // Browser demo (tools/demo/notice.html)
+        'demo.starting': 'جارٍ تشغيل المسبح المُحاكى…',
+        'demo.running': 'عرض توضيحي بمسبح مُحاكى. لا يتحكم في أي معدات حقيقية.',
+        'demo.failed': 'تعذّر تشغيل العرض التوضيحي في هذا المتصفح. جرّب أحدث إصدار من Chrome أو Edge أو Firefox أو Safari.',
+        'demo.about': 'حول التطبيق',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

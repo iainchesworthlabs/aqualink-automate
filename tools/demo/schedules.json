@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Garden light at sunset",
+    "enabled": true,
+    "trigger": { "type": "sun", "event": "sunset", "offset_minutes": 0, "days_of_week": 127 },
+    "action": { "type": "button_on", "target": "Garden Light" }
+  },
+  {
+    "name": "Garden light off",
+    "enabled": true,
+    "days_of_week": 127,
+    "time_local": "23:00",
+    "action": { "type": "button_off", "target": "Garden Light" }
+  },
+  {
+    "name": "Fountain on weekends",
+    "enabled": true,
+    "days_of_week": 96,
+    "time_local": "12:00",
+    "action": { "type": "button_on", "target": "Fountain" }
+  }
+]

@@ -75,6 +75,9 @@ namespace AqualinkAutomate::Kernel
 	public:
 		mutable boost::signals2::signal<void(std::shared_ptr<Kernel::DataHub_ConfigEvent>)> ConfigUpdateSignal;
 
+		// The pool configuration changed, usually because the panel told the app its model.
+		mutable boost::signals2::signal<void()> PoolConfigurationSignal;
+
 	public:
 		// Emits a button-state-change event, de-duplicated per button. Status processors re-scrape
 		// and re-publish on every poll; this only fans out when the (status, label) for a button
@@ -467,6 +470,9 @@ namespace AqualinkAutomate::Kernel
 		void EmitTemperatureEvent(const std::function<void(DataHub_ConfigEvent_Temperature&)>& populate) const;
 		void EmitChemistryEvent(const std::function<void(DataHub_ConfigEvent_Chemistry&)>& populate) const;
 		void EmitCirculationEvent(const std::function<void(DataHub_ConfigEvent_Circulation&)>& populate) const;
+
+	private:
+		void AddBodiesOfConfiguration(PoolConfigurations config, BodyOfWaterIds single_body_kind);
 
 	private:
 		// Last published (status, label) per button id, used to de-duplicate button-state changes.

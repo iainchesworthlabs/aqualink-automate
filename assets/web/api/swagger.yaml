@@ -57,8 +57,8 @@ info:
 
     **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode",
     "pool_configuration": <string>, "equipment_mode": <string>, "alerts": [ <AlertTransition
-    payload>, ... ] }`. The server sends it one time, when a client connects. `alerts` lists
-    the active alerts.
+    payload>, ... ] }`. The server sends it when a client connects, and when the pool
+    configuration changes. `alerts` lists the active alerts.
 
     **`PumpUpdate`** is `{ "device_id": <string>, "label": <string>, "rpm": <integer|null>,
     "power_watts": <integer|null>, "flow_gpm": <number|null>, "readings_last_updated":

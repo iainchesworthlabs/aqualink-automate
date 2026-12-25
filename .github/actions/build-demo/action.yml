@@ -1,0 +1,50 @@
+name: Build the browser demo
+description: >-
+  Compiles the application to WebAssembly and assembles the browser demo in build/demo, a folder of
+  static files (docs/browser-demo.md). One definition for the check of a change (browser-demo.yml)
+  and for the website (docs.yml). The caller does the checkout, with submodules and the full history:
+  the About page of the demo shows the version, which comes from the nearest tag.
+
+runs:
+  using: composite
+  steps:
+    - name: Read the Emscripten version
+      id: versions
+      shell: bash
+      run: echo "emscripten=$(jq -r .emscripten .github/toolchain-versions.json)" >> "$GITHUB_OUTPUT"
+
+    - name: Install Emscripten
+      uses: emscripten-core/setup-emsdk@4528d102f7230f0e7b276855c01ea1159be0e984 # v16
+      with:
+        version: ${{ steps.versions.outputs.emscripten }}
+
+    # vcpkg builds libsodium with these.
+    - name: Install build tools
+      shell: bash
+      run: sudo apt-get update -qq && sudo apt-get install -y -qq autoconf autoconf-archive automake libtool ninja-build
+
+    - uses: ./.github/actions/setup-vcpkg-cache
+      with:
+        binary-cache-name: wasm32
+
+    # vcpkg builds the dependencies in the configure step. If a download fails, the next attempt
+    # continues from what is already built.
+    - name: Configure
+      shell: bash
+      env:
+        VCPKG_BINARY_SOURCES: "clear;default,readwrite"
+      run: |
+        for attempt in 1 2 3; do
+          if cmake --preset config-emscripten; then exit 0; fi
+          echo "::warning::The configure step failed (attempt $attempt of 3)."
+          sleep 30
+        done
+        exit 1
+
+    - name: Build
+      shell: bash
+      run: cmake --build --preset build-emscripten
+
+    - name: Assemble the demo
+      shell: bash
+      run: python3 tools/demo/build_demo.py

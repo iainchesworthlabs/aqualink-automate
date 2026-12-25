@@ -549,6 +549,14 @@ document.addEventListener('alpine:init', () => {
                     }
                     break;
 
+                case 'SystemStateUpdate':
+                    // The app now knows the pool, and did not when the page loaded.
+                    if (this.bodies.length === 0 && msg.payload?.pool_configuration !== 'Unknown') {
+                        this._fetchEquipment();
+                        this._fetchButtons();
+                    }
+                    break;
+
                 case 'SystemStatusChange': {
                     const statusType = msg.payload?.status_type;
                     this.systemStatus = _normaliseSystemStatus(statusType);

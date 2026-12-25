@@ -2,6 +2,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdlib>
+#include <ctime>
 #include <exception>
 #include <expected>
 #include <filesystem>
@@ -181,6 +182,8 @@
 #include "jandy/devices/command_dispatcher.h"
 #include "jandy/devices/spaside_remote_controller.h"
 #include "jandy/options/options_jandy.h"
+#include "jandy/simulator/simulated_past.h"
+#include "jandy/simulator/simulated_serial_port_impl.h"
 #include "jandy/startup/jandy_startup_service.h"
 #include "jandy/jandy.h"
 #include "jandy/messages/jandy_message_ack.h"
@@ -578,6 +581,9 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		std::shared_ptr<AqualinkAutomate::Serial::SerialPort> serial_port;
 
+		// Whether the port tells when data arrives, as every port except a capture file does.
+		bool port_waits_for_data{ true };
+
 		// Reopens a real port that closes after startup (not used for capture replay).
 		std::shared_ptr<AqualinkAutomate::Serial::SerialReconnector> serial_reconnector;
 
@@ -649,6 +655,16 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					auto serial_port_impl = std::make_unique<AqualinkAutomate::Developer::MockSerialPortImpl>();
 					serial_port = std::make_shared<AqualinkAutomate::Serial::SerialPort>(std::move(serial_port_impl), hub_locator);
 					serial_port->open(developer_settings.replay_file);
+					port_waits_for_data = false;
+				}
+				else if (developer_settings.UsesSimulatedPool())
+				{
+					LogInfo(Channel::Main, "Using a simulated controller and pool; no serial port is opened");
+
+					auto serial_port_impl = install_recording_decorator(std::make_unique<AqualinkAutomate::Simulator::SimulatedSerialPortImpl>(executor));
+					serial_port = std::make_shared<AqualinkAutomate::Serial::SerialPort>(std::move(serial_port_impl), hub_locator);
+					serial_port->open("simulated-pool");
+					serial_port->ReportConnected(true);
 				}
 				else if (serial_settings.UsingPhysicalSerialPort())
 				{
@@ -907,6 +923,25 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		{
 			LogError(Channel::Main, std::format("Energy service failed to start (continuing without it): {}", ex.what()));
 			energy_service.reset();
+		}
+
+		// A simulated pool also has a simulated past, so that the trends and the energy use
+		// have something to show.
+		if (auto developer_settings = settings.Get<Options::Developer::DeveloperSettings>(); history_service && developer_settings && developer_settings->get().UsesSimulatedPool())
+		{
+			try
+			{
+				const auto now = static_cast<std::int64_t>(std::time(nullptr));
+				AqualinkAutomate::Simulator::AddSimulatedPast(*history_service, now);
+				if (energy_service)
+				{
+					AqualinkAutomate::Simulator::AddSimulatedEnergyUse(settings.Get<Options::History::HistorySettings>().value().get().db_path, preferences_hub->Energy, now);
+				}
+			}
+			catch (const std::exception& ex)
+			{
+				LogWarning(Channel::Main, std::format("Could not add the past of the simulated pool: {}", ex.what()));
+			}
 		}
 
 		//---------------------------------------------------------------------
@@ -1580,6 +1615,10 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				}
 			});
 		}
+		else if (port_waits_for_data)
+		{
+			protocol_task->StartReading(io_context.get_executor());
+		}
 		else
 		{
 			// Without a fixed period, the whole capture is read at once.
@@ -1597,9 +1636,24 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		// Run every event handler on this thread, and sleep while there is none: serial data,
 		// timers, HTTP, WebSocket and MQTT.  Each handler is one frame for the profiler.
-		while (io_context.run_one() > 0)
+		if (hooks.DriveMainLoop)
 		{
-			profiler.Get()->EmitFrameMark("MainLoop");
+			hooks.DriveMainLoop([&io_context, &profiler]()
+			{
+				const bool has_run = (io_context.poll_one() > 0);
+				if (has_run)
+				{
+					profiler.Get()->EmitFrameMark("MainLoop");
+				}
+				return has_run;
+			});
+		}
+		else
+		{
+			while (io_context.run_one() > 0)
+			{
+				profiler.Get()->EmitFrameMark("MainLoop");
+			}
 		}
 
 		//---------------------------------------------------------------------

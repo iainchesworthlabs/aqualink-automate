@@ -1306,5 +1306,11 @@
         'admin.error_network_disable_pin': '禁用自助终端 PIN 时发生网络错误。',
         'admin.error_network': '网络错误 — 请重试。',
         'admin.error_request_failed': '请求失败（{status}）。',
+
+        // Browser demo (tools/demo/notice.html)
+        'demo.starting': '正在启动模拟泳池…',
+        'demo.running': '使用模拟泳池的演示，不会控制任何真实设备。',
+        'demo.failed': '演示无法在此浏览器中启动。请尝试最新版本的 Chrome、Edge、Firefox 或 Safari。',
+        'demo.about': '关于本应用',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

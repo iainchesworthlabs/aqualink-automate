@@ -1308,5 +1308,11 @@
         'admin.error_network_disable_pin': 'Erreur réseau lors de la désactivation du code PIN kiosque.',
         'admin.error_network': 'Erreur réseau — veuillez réessayer.',
         'admin.error_request_failed': 'Échec de la requête ({status}).',
+
+        // Browser demo (tools/demo/notice.html)
+        'demo.starting': 'Démarrage de la piscine simulée…',
+        'demo.running': 'Démonstration avec une piscine simulée. Elle ne commande aucun équipement réel.',
+        'demo.failed': 'La démonstration n\'a pas pu démarrer dans ce navigateur. Essayez la dernière version de Chrome, Edge, Firefox ou Safari.',
+        'demo.about': 'À propos de l\'application',
     };
 })(typeof window !== 'undefined' ? window : globalThis);
