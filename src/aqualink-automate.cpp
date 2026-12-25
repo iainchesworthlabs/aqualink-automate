@@ -895,20 +895,18 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		//---------------------------------------------------------------------
 		// ENERGY SERVICE (energy and cost from run time)
 		//---------------------------------------------------------------------
-		// Stores its daily totals in the history database, so it needs --history-db too.
+		// Stores its daily totals in the history database. If there is none, or if it did
+		// not open, the totals are kept in memory until the app stops.
 		std::shared_ptr<AqualinkAutomate::Energy::EnergyService> energy_service;
-		if (history_service)
+		try
 		{
-			try
-			{
-				energy_service = std::make_shared<AqualinkAutomate::Energy::EnergyService>(io_context, hub_locator, settings.Get<Options::History::HistorySettings>().value().get());
-				energy_service->Start();
-			}
-			catch (const std::exception& ex)
-			{
-				LogError(Channel::Main, std::format("Energy service failed to start (continuing without it): {}", ex.what()));
-				energy_service.reset();
-			}
+			energy_service = std::make_shared<AqualinkAutomate::Energy::EnergyService>(io_context, hub_locator, history_service ? settings.Get<Options::History::HistorySettings>().value().get() : Options::History::HistorySettings{});
+			energy_service->Start();
+		}
+		catch (const std::exception& ex)
+		{
+			LogError(Channel::Main, std::format("Energy service failed to start (continuing without it): {}", ex.what()));
+			energy_service.reset();
 		}
 
 		//---------------------------------------------------------------------

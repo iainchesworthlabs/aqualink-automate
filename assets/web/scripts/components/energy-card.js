@@ -15,7 +15,7 @@ function energyCard() {
 
     return {
         data: null,            // last /api/energy body
-        available: true,       // false once the server answers 503 (history disabled)
+        available: true,       // false once the server answers 503 (energy service not running)
         selectedDate: null,    // day picked in the chart; null follows today
 
         onShown() {
@@ -34,7 +34,7 @@ function energyCard() {
             try {
                 const resp = await fetch('/api/energy');
                 if (resp.status === 503) {
-                    // No history database: it cannot appear without a restart.
+                    // The energy service did not start: it cannot appear without a restart.
                     this.available = false;
                     this.data = null;
                     this.onHidden();
@@ -47,6 +47,8 @@ function energyCard() {
         },
 
         get enabled() { return !!(this.data && this.data.enabled); },
+        // Without a history database the totals last only until the app restarts.
+        get notStored() { return !!(this.data && this.data.stored === false); },
         // The server gives no currency when there is no tariff. A cost is null for
         // energy that was used before a tariff was entered.
         get hasCost() { return !!(this.data && this.data.currency); },
