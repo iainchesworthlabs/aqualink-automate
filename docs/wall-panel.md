@@ -68,6 +68,10 @@ To open the panel settings, hold the top left corner of the screen for 4 seconds
 | Home app | Selects the app that starts with the device. |
 | Android settings | Opens the settings of Android. You need this when the panel is the home app. |
 
+## Show the simple screen
+
+For a panel that all the family uses, open **Settings** in the web interface on the panel. Under **Simple screen**, set **Start with this screen on this device**. See [Simple screen](usage-and-api.md#simple-screen).
+
 ## If there is no connection
 
 When the panel cannot load the interface, it shows the cause and the time of the last connection. It makes a difference between no network on the panel and no answer from the server. The panel tries again after 5 seconds, and increases the interval to a maximum of 1 minute. **Try now** starts an attempt immediately. The panel also tries immediately when its network connection returns.

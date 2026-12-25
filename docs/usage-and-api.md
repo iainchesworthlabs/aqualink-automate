@@ -76,6 +76,21 @@ The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/RE
 
 ![The Settings view — appearance (theme, accent, language, units) and server-side system preferences](assets/webui-settings-language.png)
 
+### Simple screen
+
+The simple screen is for people who only want to use the pool or the spa. To open it, go to **Settings > Simple screen**, or add `#simple` to the address.
+
+![The simple screen — pool and spa temperatures, the water state, the spa button, and equipment](assets/webui-simple.png)
+
+- **Water.** The screen shows only a result if there are no problems. If a value is out of its limits, or if the chlorinator reports a problem, it tells you what is wrong. The limits are the "Bad" limits in **Settings**. The screen also lists the values that your system does not measure. Test those values by hand.
+- **Start the spa.** One button sends the water to the spa and turns on the spa heater. The screen then shows if the spa is heating or ready.
+- **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
+- **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
+
+The screen adapts to a pool, a spa, or both. In **Settings > Simple screen**, you can select the equipment to show, and the equipment to turn off with the spa. The server stores this selection. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+
+The spa buttons use the circulation and heater commands, so they have the same requirements. See [Equipment](#equipment).
+
 ### Energy
 
 The app calculates an estimate of the electricity use: the run time multiplied by the rated watts. It does not measure the power, and it sends nothing to the equipment. With a history database (`--history-db`), the app keeps the totals. Without one, the totals start again from zero each time the app restarts.

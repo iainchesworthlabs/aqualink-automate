@@ -240,3 +240,24 @@ test('the style sheets use only colours that older browser engines support', asy
     expect(rules).not.toMatch(/oklch\(|color-mix\(/);
   }
 });
+
+test('the setpoint buttons change the target by one degree in both directions', async ({ page }) => {
+  await page.goto('/');
+  await expect
+    .poll(() => page.evaluate(() => (window as any).Alpine?.store('system')?.commandsEnabled))
+    .toBe(true);
+  const sent: unknown[] = [];
+  await page.route('**/api/equipment/setpoints', (route) => {
+    sent.push(route.request().postDataJSON());
+    return route.fulfill({ status: 503, json: { error: 'test' } });
+  });
+  // The replay fixture reports no setpoint, so give the store one.
+  await page.evaluate(() => {
+    (window as any).Alpine.store('pool').poolSetpoint = { celsius: 27, fahrenheit: 80.6 };
+  });
+  const buttons = page.locator('.setpoint-row:visible').first().locator('.setpoint-btn');
+  await buttons.first().click();
+  await expect.poll(() => sent).toEqual([{ pool: 26 }]);
+  await buttons.last().click();
+  await expect.poll(() => sent).toEqual([{ pool: 26 }, { pool: 28 }]);
+});

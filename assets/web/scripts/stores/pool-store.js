@@ -276,6 +276,7 @@ document.addEventListener('alpine:init', () => {
                 const resp = await fetch('/api/preferences');
                 if (!resp.ok) return;
                 const p = await resp.json();
+                Alpine.store('simple').apply(p.ui && p.ui.simple);
                 if (p.temperature_units === 'Celsius' || p.temperature_units === 'Fahrenheit') {
                     this.displayUnits = p.temperature_units;
                 }

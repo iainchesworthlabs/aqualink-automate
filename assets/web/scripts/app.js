@@ -37,6 +37,8 @@ function app() {
                 this._onRouteActivated(this.route);
             });
 
+            this._returnWhenIdle();
+
             // Gate data fetches + WebSocket on the auth check: with no token
             // configured this resolves immediately (200) and behaves as before;
             // with a token it shows the login overlay until the user authenticates.
@@ -44,6 +46,19 @@ function app() {
             Alpine.store('auth').check().then((ok) => {
                 if (ok) this._startApp();
             });
+        },
+
+        // A display that starts with the simple screen goes back to it when nobody uses it.
+        _returnWhenIdle() {
+            let timer = null;
+            const restart = () => {
+                clearTimeout(timer);
+                timer = setTimeout(() => {
+                    if (Alpine.store('simple').startHere && this.route !== 'simple') this.navigate('simple');
+                }, SIMPLE_RETURN_MS);
+            };
+            ['pointerdown', 'keydown', 'wheel', 'hashchange'].forEach((name) => window.addEventListener(name, restart, { passive: true }));
+            restart();
         },
 
         // Begin live operation. Idempotent: runs once whether triggered by an
@@ -65,8 +80,9 @@ function app() {
 
         _getRouteFromHash() {
             const hash = window.location.hash.replace('#', '');
-            const valid = ['dashboard', 'detailed', 'diagnostics', 'trends', 'schedules', 'settings', 'about'];
-            return valid.includes(hash) ? hash : 'dashboard';
+            const valid = ['dashboard', 'detailed', 'diagnostics', 'trends', 'schedules', 'settings', 'about', 'simple'];
+            if (valid.includes(hash)) return hash;
+            return Alpine.store('simple').startHere ? 'simple' : 'dashboard';
         },
 
         /**
@@ -79,6 +95,7 @@ function app() {
             this._lastRefresh = now;
 
             switch (route) {
+                case 'simple':
                 case 'dashboard':
                     // Re-fetch equipment state and buttons to pick up
                     // any changes that occurred while on another tab
