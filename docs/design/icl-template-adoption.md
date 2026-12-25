@@ -30,7 +30,7 @@ This repository is older than the standard and is adopted in steps, one pull req
 | Licensing | `LICENSE.txt` | SPDX lines in each source file, `REUSE.toml`, `reuse lint` | No |
 | Nightly analysis | `automated-codescanning.yml` | Shared `codeql.yml` | No |
 | Dependabot auto-merge | `dependabot-auto-merge.yml`, ready for the token | Shared workflow | `MERGE_QUEUE_TOKEN` as a Dependabot secret |
-| Release | `release.yml` | `release-publish.yml`, a `release` environment with approval | The environment |
+| Release | `release.yml`, with the `release` environment and approval | `release-publish.yml` | No |
 
 vcpkg comes after the switch to the branch model, in its own pull request. `setup-vcpkg` of the standard saves its caches only from the default branch, so it needs `develop` in that position first. It also changes each build path (presets, Dockerfile, code scanning and the self-hosted cache), and a failure would be hard to separate from a failure of the merge queue.
 
@@ -43,6 +43,7 @@ vcpkg comes after the switch to the branch model, in its own pull request. `setu
 | Reuse of results | `find-proof`, with a `plan.json` of groups | `tools/ci/plan_ci.py`, equal files only | One group is sufficient here, and no proof artifact is necessary |
 | `main` moves | Final releases only | Prereleases too | The project publishes betas, and Home Assistant reads the Edge add-on from `main` |
 | Tags | Only the bot and the owners create `v*` tags | Tags can be created and deleted, but not moved | `release.yml` creates the tag of a manual release, and deletes the tag of a failed prerelease, with the Actions token |
+| Approval | Each release waits for an owner | The same, before the builds (chosen by the owner, 2026-12-25) | It replaces the review that the old protection of `main` required. Merges into `develop` require no review |
 | Branch names | Ruleset | `Branch Name` job | The repository keeps its own prefixes |
 
 ## Cost in CI runs
@@ -74,20 +75,23 @@ Do these steps in this sequence, after the release of the second beta of 0.18.0.
 
    ```bash
    export RELEASE_BOT_APP_ID=5426061 OWNER_USER=iainchesworth
-   ../icl-common-infra/admin/apply.sh --repo iainchesworthlabs/aqualink-automate --only settings,rulesets
-   ../icl-common-infra/admin/apply.sh --repo iainchesworthlabs/aqualink-automate --only settings,rulesets --apply
+   ../icl-common-infra/admin/apply.sh --repo iainchesworthlabs/aqualink-automate --only settings,rulesets,environments
+   ../icl-common-infra/admin/apply.sh --repo iainchesworthlabs/aqualink-automate --only settings,rulesets,environments --apply
    ```
+   The environment `release` must have its reviewer before the next release. If it does not, GitHub makes the environment without a reviewer, and the release does not wait.
+
 4. Delete the old protection rules. The rule of `main` requires a review and checks, so the release bot could not move the branch:
 
    ```bash
    gh api -X DELETE repos/iainchesworthlabs/aqualink-automate/branches/main/protection
    gh api -X DELETE repos/iainchesworthlabs/aqualink-automate/branches/develop/protection
    ```
-5. Make sure that the default branch is `develop`, and that the list has the rulesets `develop-protection`, `merge-queue-develop`, `main-release-only`, `tags` and `site-publish-only`:
+5. Make sure that the default branch is `develop`, and that the list has the rulesets `develop-protection`, `merge-queue-develop`, `main-release-only`, `tags` and `site-publish-only`. The last command must show the login of the owner:
 
    ```bash
    gh api repos/iainchesworthlabs/aqualink-automate --jq .default_branch
    gh api repos/iainchesworthlabs/aqualink-automate/rulesets --jq '.[].name'
+   gh api repos/iainchesworthlabs/aqualink-automate/environments/release --jq '.protection_rules[].reviewers[]?.reviewer.login'
    ```
 6. Put a small pull request in the queue. Its queue run must show **CI Status**, and the push to `develop` must not build.
 7. At the next release, make sure that `promote-main` moves `main`, and that Home Assistant offers the new Edge version.

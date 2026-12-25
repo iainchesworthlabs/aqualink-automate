@@ -254,8 +254,8 @@ To start a release, push a `v*` tag, or start the workflow manually. The concurr
 ### Job graph
 
 ```
-resolve-version ──> build-packages (_build.yml) ──> docker-publish ──┬─> homeassistant-addon-publish
-                                                                     └─> github-release ──> publish-repos (publish-repos.yml) ──> site
+resolve-version ──> approve ──> build-packages (_build.yml) ──> docker-publish ──┬─> homeassistant-addon-publish
+                                                                                 └─> github-release ──> publish-repos (publish-repos.yml) ──> site
 ```
 
 `promote-main` starts after `homeassistant-addon-publish` and `github-release`.
@@ -265,6 +265,7 @@ In a dry run (`is_dry_run == 'true'`), only `resolve-version` and `build-package
 | Job | What it does |
 |-----|--------------|
 | `resolve-version` | Gets the version, and examines the tag and the conditions for a release (below). It also runs `scripts/sync-homeassistant-addon-version.ps1 -Check -Channel <c> -Version <v>`. The `config.yaml` version and the `CHANGELOG.md` of the Home Assistant add-on channel must agree with the tag. |
+| `approve` | Waits until an owner approves the release (environment `release`). See [Approve the release](releasing.md#approve-the-release). |
 | `build-packages` | Uses `_build.yml` with `do_package: true`, `upload_installtree: true`, `fetch_depth: 0`, and the `version_tag`. |
 | `docker-publish` | Makes the `runtime` image for the two architectures from the installations, and pushes it. Then does a smoke test of the published image on each architecture. |
 | `homeassistant-addon-publish` | Builds and pushes the Home Assistant add-on images (`homeassistant-amd64` and `homeassistant-aarch64`), which use the new app image. Adds the attestations. Then does a smoke test (bashio and `run.sh` must be there). |

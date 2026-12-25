@@ -125,6 +125,12 @@ git push origin v1.0.0-beta.1
 
 To monitor the release, open **Actions > Release** in GitHub.
 
+### Approve the release
+
+A release does not build or publish until an owner approves it. GitHub sends an email to the owner. To approve the release, open the workflow run, select **Review deployments**, then `release`, and then **Approve and deploy**. One approval is sufficient for the full run, and you can approve a release that you started. A dry run does not require approval.
+
+If you reject a prerelease, the workflow deletes its tag. If nobody answers in 30 days, the run fails.
+
 ## Option B: manual dispatch
 
 You can also start a release in GitHub Actions. Use this method for a specific commit, or for a test. The commit must already be in `develop`. This method does not publish the guides on the site (see [Docs site](ci-cd.md#docs-site-docsyml)).

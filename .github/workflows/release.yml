@@ -166,6 +166,24 @@ jobs:
     secrets:
       ORG_RUNNERS_TOKEN: ${{ secrets.ORG_RUNNERS_TOKEN }}
 
+  # An owner approves each real release here: the environment `release` has a required
+  # reviewer (docs/releasing.md, "Approve the release"). This is before the builds, so a
+  # release that nobody approves uses no runner time, and one approval is sufficient for
+  # the full run. GitHub makes an environment that does not exist, WITHOUT a reviewer, so
+  # apply .github/repo-settings.json before the first release.
+  approve:
+    name: Approve the release
+    needs: [resolve-version]
+    if: needs.resolve-version.outputs.is_dry_run != 'true'
+    runs-on: ubuntu-latest
+    permissions: {}
+    environment: release
+    steps:
+      - name: Record the approval
+        env:
+          TAG: ${{ needs.resolve-version.outputs.version_tag }}
+        run: echo "The release of $TAG is approved." >> "$GITHUB_STEP_SUMMARY"
+
   # Build + test + package on every platform via the same reusable workflow CI
   # uses, so the suites can never diverge between CI and release. do_package adds
   # cpack + the per-OS install/extract smoke test + the package artifact upload.
@@ -173,7 +191,11 @@ jobs:
   # threaded through this call so that internal job can list runners.
   build-packages:
     name: Package
-    needs: [resolve-version]
+    needs: [resolve-version, approve]
+    # A dry run skips `approve`, because it publishes nothing.
+    if: >-
+      !cancelled() && needs.resolve-version.result == 'success' &&
+      (needs.approve.result == 'success' || needs.resolve-version.outputs.is_dry_run == 'true')
     uses: ./.github/workflows/_build.yml
     permissions:
       contents: read
@@ -720,13 +742,14 @@ jobs:
   # stable tag, a dry-run, or a tag that already has a published release.
   cleanup-failed-prerelease:
     name: Clean up orphaned prerelease tag
-    needs: [resolve-version, build-packages, docker-publish, github-release]
+    needs: [resolve-version, approve, build-packages, docker-publish, github-release]
     if: >-
       always() &&
       needs.resolve-version.result == 'success' &&
       needs.resolve-version.outputs.is_dry_run != 'true' &&
       needs.resolve-version.outputs.is_prerelease == 'true' &&
-      (needs.build-packages.result == 'failure' ||
+      (needs.approve.result == 'failure' ||
+       needs.build-packages.result == 'failure' ||
        needs.docker-publish.result == 'failure' ||
        needs.github-release.result == 'failure')
     runs-on: ubuntu-latest
