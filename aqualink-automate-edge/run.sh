@@ -6,13 +6,17 @@
 # base image's docker-entrypoint.sh (which owns privilege handling + process launch).
 set -euo pipefail
 
+# The Matter bridge add-on uses this same image, and sets its role in config.yaml.
+if [ "${AQUALINK_ADDON_ROLE:-app}" = "matter-bridge" ]; then
+    exec /run-matter.sh
+fi
+
 # Run as root inside the add-on (the Home Assistant norm — simplest for serial-device
 # and /data access), so skip the base image's PUID/PGID privilege drop.
 export PUID=0 PGID=0
 
-# The Matter bridge sidecar is not part of the Phase 1 add-on: Home Assistant is
-# already a Matter controller, and mDNS commissioning needs host networking. Devices
-# surface through MQTT discovery instead. (Matter is a later phase.)
+# No Matter bridge here: pairing needs the host network, which this add-on does not use.
+# The separate Matter bridge add-on (run-matter.sh) supplies it.
 export MATTER_ENABLED=false
 
 # /data is the add-on's persistent volume — state written here survives restarts and

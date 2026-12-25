@@ -169,8 +169,33 @@ local build with the same `host:port`.
 **Important:** Do not operate the add-on and the local build at the same time. They use
 the same bus addresses.
 
+## Matter
+
+To use the equipment in Apple Home, Google Home, Alexa or SmartThings, install a second
+add-on from the same repository: **Aqualink Matter Bridge (Edge)**. It operates only with
+**Aqualink Automate (Edge)**. The stable channel has no Matter add-on yet.
+
+1. Install and start **Aqualink Matter Bridge (Edge)**. The defaults are correct for most
+   installations.
+2. Open its **Log** tab, and find the manual pairing code.
+3. Type the code in your smart-home app. See [Pairing](MATTER.md#pairing).
+
+| Option | Function |
+|---|---|
+| `app_url` | Address of the app. If it is empty, the add-on finds **Aqualink Automate (Edge)** on the same Home Assistant. |
+| `api_token` | API key. Necessary only if `enable_auth` is on in the main add-on. |
+| `matter_port` | UDP port for Matter on the host (default `5540`). |
+
+It is a separate add-on because Matter requires the host network. On the host network, the main
+add-on would lose its network isolation and its **Network** port settings. Only persons who
+install the bridge use the host network. The bridge uses the image of the main add-on. Its
+status port (`48099`) is available only on the host itself.
+
+The Matter card in the main web UI continues to show "Matter disabled", because the bridge is
+in a different container.
+
 ## Notes
 
-- The **Matter** bridge is disabled in the add-on. Home Assistant is already a Matter
-  controller, and it gets the equipment through MQTT discovery.
+- This add-on does not contain an active **Matter** bridge. Home Assistant does not need one,
+  because it gets the equipment through MQTT. For Apple Home, see [Matter](#matter).
 - The add-on has the same version as the app release that it uses.

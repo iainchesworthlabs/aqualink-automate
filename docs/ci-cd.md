@@ -476,7 +476,7 @@ Do these steps one time. Without the secrets, the deploy job gives a warning and
 
 ## Home Assistant add-on validation (homeassistant-addon.yml)
 
-This workflow examines the Home Assistant add-on: `repository.yaml`, the stable `aqualink-automate/` folder, and the generated `aqualink-automate-edge/` folder (see [homeassistant-addon.md](homeassistant-addon.md)). It runs for pushes to `main` and `develop`, and for pull requests into them, if the add-on or its scripts change.
+This workflow examines the Home Assistant add-on: `repository.yaml`, the stable `aqualink-automate/` folder, the generated `aqualink-automate-edge/` folder, and the Matter bridge add-on in `aqualink-matter-edge/` (see [homeassistant-addon.md](homeassistant-addon.md)). It runs for pushes to `main` and `develop`, and for pull requests into them, if the add-on or its scripts change.
 
 The `validate` job does these checks:
 
