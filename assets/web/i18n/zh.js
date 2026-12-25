@@ -476,7 +476,7 @@
         'energy.day_incomplete': '当天有部分时间未观测到，实际数值可能更高。',
         'energy.partial_legend': '当天有部分时间未观测到',
         'energy.settings_desc': '用于根据每台设备的运行时长估算能耗和费用。控制面板不测量功率。',
-        'energy.needs_history_html': '能耗总计保存在历史数据库中。请使用 <code>--history-db &lt;path&gt;</code> 启动服务器以启用此功能。',
+        'energy.not_stored_html': '能耗总计仅保留到应用重新启动为止。如需保存，请使用 <code>--history-db &lt;path&gt;</code> 启动服务器。',
         'energy.rated_watts': '额定功率',
         'energy.rated_watts_hint': '请抄录每台设备铭牌上的数值。留空或填 0 则不计入该设备。',
         'energy.tariff': '电价',

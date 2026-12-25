@@ -1,89 +1,63 @@
 name: CI
 
 on:
-  # Only the long-lived branches build on push; feature branches build via their
-  # pull_request (a WIP push to a branch without a PR runs nothing, and a push to
-  # a branch WITH a PR is covered by the PR run). This removes the per-WIP-push
-  # full-matrix runs and the push+PR double-run on every feature branch.
-  push:
-    branches: ["main", "develop"]
+  # A branch builds when it has a pull request into develop, and again in the merge queue
+  # (merge_group), which tests it together with the newest develop. The push to develop
+  # then repeats nothing: see the `changes` job. main needs no trigger, because release.yml
+  # only moves it to a released commit of develop. See docs/ci-cd.md, "When CI builds".
   pull_request:
-    branches: ["develop", "main"]
+    branches: ["develop"]
+  merge_group:
+  push:
+    branches: ["develop"]
+  # Saves the vcpkg caches of develop again if GitHub evicted them, and finds a build that a
+  # new runner image breaks.
+  schedule:
+    - cron: '37 9 * * 6'   # weekly, Saturday 09:37 UTC
+  workflow_dispatch:
 
-# Group by the source branch across BOTH event types (head_ref is set for PRs,
-# ref_name for pushes), so a branch can only have one CI run in flight. This
-# collapses the push run and the pull_request run of the same commit into one
-# lane — notably on a develop->main promotion, where the develop push and the
-# PR both target commit on `develop` and would otherwise run two Windows MSVC
-# builds at once on the single self-hosted runner and collide.
+# One run at a time for each branch. A new push to a pull request cancels the older run. The
+# merge queue makes a new branch for each group, so its runs do not cancel each other.
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  # Classify the change so docs-only work can skip the build/test matrix. The
-  # binary is unaffected by Markdown, the docs/ tree, the MkDocs config, or the
-  # docs publish workflow, so the heavy jobs below are gated on `code == 'true'`.
-  # The "CI Status" aggregator still runs and reports, so a required check is
-  # never left pending. Classification uses the GitHub API (no checkout / no
-  # fetch-depth juggling) and is conservative: anything not clearly docs is code.
+  # Decide what this run must do. Documentation does not affect the binary, so a change
+  # to documentation only skips the build and test jobs. The merge queue and the push to
+  # develop also skip them if an earlier run tested exactly the same files. The jobs below
+  # use `build == 'true'`. "CI Status" always reports, so a required check is never left
+  # pending. The rules and their tests are in tools/ci/plan_ci.py.
   changes:
     name: Detect changes
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pull-requests: read
+      actions: read # find the earlier run
     outputs:
-      code: ${{ steps.detect.outputs.code }}
+      build: ${{ steps.plan.outputs.build }}
+      tested_run: ${{ steps.plan.outputs.tested_run }}
     steps:
-      - name: Classify changed files
-        id: detect
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/ci
+      - name: Test the script
+        run: python3 -m unittest discover -s tools/ci -p 'test_*.py'
+      - name: Decide what to run
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          # Paths that NEVER affect the build/test matrix.
-          docs_re='^(docs/|overrides/|tools/docs/|mkdocs\.yml$|\.github/workflows/(docs|publish-site)\.yml$|LICENSE|.*\.md$)'
-
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            files=$(gh api --paginate "repos/$REPO/pulls/${{ github.event.pull_request.number }}/files" --jq '.[].filename')
-          else
-            before='${{ github.event.before }}'
-            if [ -z "$before" ] || [ "$before" = "0000000000000000000000000000000000000000" ]; then
-              files=$(gh api "repos/$REPO/commits/${{ github.sha }}" --jq '.files[].filename')
-            else
-              files=$(gh api "repos/$REPO/compare/$before...${{ github.sha }}" --jq '.files[].filename')
-            fi
-          fi
-
-          echo "Changed files:"; printf '%s\n' "$files" | sed 's/^/  /'
-
-          code=false
-          while IFS= read -r f; do
-            if [ -z "$f" ]; then continue; fi
-            if ! printf '%s\n' "$f" | grep -qE "$docs_re"; then code=true; break; fi
-          done <<< "$files"
-          # No detectable files (defensive) -> run the full matrix.
-          if [ -z "$files" ]; then code=true; fi
-
-          echo "code=$code" >> "$GITHUB_OUTPUT"
-          echo "Build/test matrix needed: $code"
+        run: python3 tools/ci/plan_ci.py
 
   # Enforce the branch naming convention on every PR. Branches must be
   # <type>/<name> with an allowed Conventional Commit type (see CONTRIBUTING.md).
-  # develop/main are accepted as PR heads so the develop->main release-promotion
-  # PR (head_ref == develop) is never blocked, and dependabot/** is accepted
-  # because Dependabot's branch names are not configurable (and this check being
-  # required would otherwise permanently block every Dependabot PR — see the
-  # dependabot-auto-merge workflow). This "Branch Name" check is a required
-  # status check on develop/main, so a misnamed branch cannot merge. (A
-  # server-side branch-name ruleset would also block at push/creation time, but
-  # that rule type needs a GitHub organization plan — unavailable on a user repo.)
+  # dependabot/** is accepted because Dependabot's branch names are not configurable.
+  # "CI Status" includes this job, so a misnamed branch cannot merge.
   branch-name:
     name: Branch Name
     if: github.event_name == 'pull_request'
@@ -94,10 +68,6 @@ jobs:
         env:
           HEAD_REF: ${{ github.head_ref }}
         run: |
-          if [[ "$HEAD_REF" == "develop" || "$HEAD_REF" == "main" ]]; then
-            echo "Core branch '$HEAD_REF' — allowed (release promotion)."
-            exit 0
-          fi
           if [[ "$HEAD_REF" == dependabot/* ]]; then
             echo "Dependabot branch '$HEAD_REF' — allowed (branch names are not configurable)."
             exit 0
@@ -111,11 +81,10 @@ jobs:
           fi
 
   # Static checks that need no build: branch name, commit and pull request text, action
-  # pinning and the changelog fragment. Skipped for the develop -> main promotion, whose
-  # commits and CHANGELOG.md edit were each checked on their way into develop.
+  # pinning and the changelog fragment.
   policy:
     name: Policy
-    if: github.event_name == 'pull_request' && github.base_ref == 'develop'
+    if: github.event_name == 'pull_request'
     permissions:
       contents: read
     uses: iainchesworthlabs/icl-common-infra/.github/workflows/policy.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
@@ -210,7 +179,7 @@ jobs:
   build-and-test:
     name: Build & Test
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: needs.changes.outputs.build == 'true'
     uses: ./.github/workflows/_build.yml
     permissions:
       contents: read
@@ -231,7 +200,7 @@ jobs:
     # run on the persistent self-hosted runners (untrusted code on a long-lived
     # host). Same-repo PRs and push/release events are unaffected.
     if: >-
-      needs.changes.outputs.code == 'true' &&
+      needs.changes.outputs.build == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     # MUST use build-and-test's own resolved linux_runner (_build.yml's output), NOT an
     # independent check-runners call — this job downloads and runs the binary
@@ -354,7 +323,7 @@ jobs:
     # Skip for docs-only changes; otherwise keep the fork guard (untrusted code
     # must not run on the persistent self-hosted runners).
     if: >-
-      needs.changes.outputs.code == 'true' &&
+      needs.changes.outputs.build == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(needs.check-runners.outputs.linux_runner) }}
     defaults:
@@ -384,41 +353,33 @@ jobs:
       - name: Unit tests
         run: npm test
 
-  version-check:
-    name: Version Check
+  # Keep the performance baseline of develop when the push did not build: copy the arm64
+  # build of the run that tested the same files. When the push builds, _build.yml saves the
+  # baseline itself. Report only, so it can never fail the run.
+  perf-baseline:
+    name: Performance baseline
     needs: changes
-    if: needs.changes.outputs.code == 'true' && github.event_name == 'pull_request' && github.base_ref == 'main'
+    if: github.event_name == 'push' && needs.changes.outputs.tested_run != ''
     runs-on: ubuntu-latest
-
+    continue-on-error: true
+    permissions:
+      actions: read # download the artifact of the other run
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the tested build
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          persist-credentials: false
-          fetch-depth: 0
-
-      - name: Check version bump
-        shell: bash
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          # The project version is derived from git tags (see GitVersionDerivation.cmake),
-          # not from a literal in CMakeLists.txt, so compare what `git describe` resolves on
-          # the PR head versus the base branch.
-          HEAD_DESCRIBE=$(git describe --tags --match "v*" --always HEAD 2>/dev/null || echo "none")
-          BASE_DESCRIBE=$(git describe --tags --match "v*" --always "origin/${BASE_REF}" 2>/dev/null || echo "none")
-
-          echo "Base (${BASE_REF}): $BASE_DESCRIBE"
-          echo "Head: $HEAD_DESCRIBE"
-
-          # A PR into main is a release promotion. Block (don't just warn) when the
-          # resolved version is identical to the base — i.e. there is nothing new to
-          # release. Distinct `git describe` output (a different commit distance or a
-          # new tag) is enough to pass; this only fails a genuinely empty promotion.
-          if [[ "$HEAD_DESCRIBE" == "$BASE_DESCRIBE" ]]; then
-            echo "::error::Version is unchanged between ${BASE_REF} ($BASE_DESCRIBE) and this PR head ($HEAD_DESCRIBE). Nothing new to release."
-            exit 1
-          fi
-          echo "Version advances: base=$BASE_DESCRIBE -> head=$HEAD_DESCRIBE"
+          name: perf-build-linux-arm64
+          run-id: ${{ needs.changes.outputs.tested_run }}
+          github-token: ${{ github.token }}
+      - name: Save it as the baseline of develop
+        if: steps.download.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-baseline-linux-arm64
+          path: perf-baseline.tar.gz
+          retention-days: 90
 
   # Cold, from-source Docker build kept deliberately as the gate that the
   # multi-stage Dockerfile + vcpkg toolchain still build end to end (the assembled
@@ -430,7 +391,7 @@ jobs:
     # Skip for docs-only changes; otherwise keep the fork guard (untrusted code
     # must not run on the persistent self-hosted runners).
     if: >-
-      needs.changes.outputs.code == 'true' &&
+      needs.changes.outputs.build == 'true' &&
       (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ${{ fromJSON(needs.check-runners.outputs.linux_runner) }}
     # Surfaced so the "Login to Docker Hub" step's `if:` can gate on the optional
@@ -531,16 +492,15 @@ jobs:
             echo companion-present
           "
 
-  # Single aggregated gate. This is the required status check on develop/main (alongside
-  # "Branch Name") instead of the individual matrix legs, because those come from the
-  # reusable _build.yml and never report when the caller is skipped, which would leave a
-  # required check pending on a docs-only change. `expected` says which jobs this change
-  # should have run: a job that failed, was cancelled, or was skipped although expected
-  # fails the gate. version-check is left out so that it stays advisory.
+  # Single aggregated gate. This is the required status check on develop instead of the
+  # individual matrix legs, because those come from the reusable _build.yml and never report
+  # when the caller is skipped, which would leave a required check pending on a docs-only
+  # change. `expected` says which jobs this change should have run: a job that failed, was
+  # cancelled, or was skipped although expected fails the gate.
   ci-status:
     name: CI Status
     if: always()
-    needs: [changes, policy, zizmor, dependency-scan, build-and-test, e2e-ui, matter-bridge, docker-verify, i18n-catalogs, platform-macros, vcpkg-cleanup]
+    needs: [changes, branch-name, policy, zizmor, dependency-scan, build-and-test, e2e-ui, matter-bridge, docker-verify, i18n-catalogs, platform-macros, vcpkg-cleanup]
     runs-on: ubuntu-latest
     steps:
       - name: Gate on required job results
@@ -549,10 +509,11 @@ jobs:
           needs: ${{ toJSON(needs) }}
           expected: >-
             {
-              "policy": ${{ github.event_name == 'pull_request' && github.base_ref == 'develop' }},
+              "branch-name": ${{ github.event_name == 'pull_request' }},
+              "policy": ${{ github.event_name == 'pull_request' }},
               "dependency-scan": ${{ github.event_name == 'pull_request' }},
-              "build-and-test": ${{ needs.changes.outputs.code == 'true' }},
-              "e2e-ui": ${{ needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }},
-              "matter-bridge": ${{ needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }},
-              "docker-verify": ${{ needs.changes.outputs.code == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+              "build-and-test": ${{ needs.changes.outputs.build == 'true' }},
+              "e2e-ui": ${{ needs.changes.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }},
+              "matter-bridge": ${{ needs.changes.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }},
+              "docker-verify": ${{ needs.changes.outputs.build == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
             }

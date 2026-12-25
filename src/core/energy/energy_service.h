@@ -51,6 +51,9 @@ namespace AqualinkAutomate::Energy
 	// Daily totals live in their own tables of the history database. They are
 	// not samples, so the history retention purge does not touch them. Cost is
 	// stored per day, so a new tariff does not rewrite earlier days.
+	//
+	// Without a history database the same tables are kept in memory, so the
+	// totals start again from zero each time the app starts.
 	//=========================================================================
 	class EnergyService
 	{
@@ -98,6 +101,7 @@ namespace AqualinkAutomate::Energy
 		struct LiveTotals
 		{
 			bool enabled{ false };
+			bool stored{ false };               // false when the totals last only until the app stops
 			std::string currency;
 			double estimated_watts{ 0.0 };
 			double total_kwh{ 0.0 };

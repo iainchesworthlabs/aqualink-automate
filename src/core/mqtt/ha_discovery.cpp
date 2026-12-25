@@ -564,6 +564,14 @@ namespace AqualinkAutomate::Mqtt
 				{"unit_of_measurement", energy_hub->Currency},
 				{"state_class", "total"}
 			};
+
+			// Totals kept in memory begin again when the app restarts. Home Assistant sees
+			// that in a total_increasing sensor, but takes a lower "total" as a negative
+			// cost unless the time of the reset changes.
+			if (energy_hub->ResetTime.has_value())
+			{
+				cmps["estimated_energy_cost"]["last_reset_value_template"] = "{{ value_json.last_reset }}";
+			}
 		}
 	}
 

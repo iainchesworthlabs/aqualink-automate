@@ -76,7 +76,7 @@ The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/RE
 
 ### Energy
 
-The app calculates an estimate of the electricity use: the run time multiplied by the rated watts. It does not measure the power, and it sends nothing to the equipment. This requires a history database (`--history-db`), which stores the totals.
+The app calculates an estimate of the electricity use: the run time multiplied by the rated watts. It does not measure the power, and it sends nothing to the equipment. With a history database (`--history-db`), the app keeps the totals. Without one, the totals start again from zero each time the app restarts.
 
 In **Settings → Energy**, enter the rated watts of each device. To see the cost, also enter a currency and a rate for each kWh. The rates are optional: without a currency and a rate, the app gives the energy but no cost. You can add other rates for specified days and times. The first applicable rate is used. If the end of a rate is not after its start, the rate continues after midnight. The dashboard then shows the current power and the use of today. The Trends view shows each of the last 30 days with its devices.
 
@@ -267,7 +267,7 @@ The read-only diagnostics routes accept only `GET`. For other methods, the serve
 | POST | `/api/alerts/webhook` | `202` | Sends a test notification. `409` if there is no webhook URL. Requires `system.admin`. |
 | GET | `/api/history/series` | `200` JSON | `503` when history is disabled; `404` unknown key; `400` if `to` < `from`. |
 | GET | `/api/history/export` | `200` CSV | The same as above. Also `400` without a `key` or with an unknown `resolution`, and `413` for more than 200,000 rows. |
-| GET | `/api/energy` | `200` JSON | `503` if the history is off; `400` incorrect date range. See [Energy](#energy). |
+| GET | `/api/energy` | `200` JSON | `503` if the energy service did not start; `400` incorrect date range. See [Energy](#energy). |
 
 ### Schedules
 

@@ -2835,65 +2835,6 @@
                         <span class="text-muted text-xs" x-show="series.length === 0 && !loading" x-text="$t('trends.no_series')"></span>
                     </div>
 
-                    <!-- Energy: run time x rated watts, per local day -->
-                    <section class="energy-card" x-data="energyCard()" x-show="available" x-effect="route === 'trends' ? onShown() : onHidden()">
-                        <div class="energy-head">
-                            <div class="section-title" style="margin:0" x-text="$t('energy.title')"></div>
-                            <span class="settings-hint" x-text="$t('energy.estimate_note')"></span>
-                        </div>
-                        <p class="settings-hint" x-show="data && !enabled" x-cloak x-text="$t('energy.not_set_up')"></p>
-
-                        <div class="trends-stats" x-show="enabled || hasDays" x-cloak>
-                            <div class="trends-stat">
-                                <div class="trends-stat-label" x-text="$t('energy.now')"></div>
-                                <div class="trends-stat-value" x-text="wattsLabel"></div>
-                            </div>
-                            <div class="trends-stat">
-                                <div class="trends-stat-label" x-text="$t('energy.today')"></div>
-                                <div class="trends-stat-value" x-text="kwh(todayKwh)"></div>
-                                <div class="trends-stat-sub" x-show="hasCost && todayCost !== null" x-text="cost(todayCost)"></div>
-                            </div>
-                            <div class="trends-stat">
-                                <div class="trends-stat-label" x-text="$t('energy.last_30_days')"></div>
-                                <div class="trends-stat-value" x-text="kwh(periodKwh)"></div>
-                                <div class="trends-stat-sub" x-show="hasCost && periodCost !== null" x-text="cost(periodCost)"></div>
-                            </div>
-                        </div>
-
-                        <div class="energy-chart" x-show="hasDays" x-cloak>
-                            <div class="energy-chart-max" x-text="kwh(maxKwh)"></div>
-                            <!-- One tab stop; the arrow keys move between days and the detail below is announced. -->
-                            <div class="energy-bars" tabindex="0" role="group" :aria-label="$t('energy.chart_aria')"
-                                 @keydown.left.prevent="moveSelection(-1)" @keydown.right.prevent="moveSelection(1)">
-                                <template x-for="entry in days" :key="entry.date">
-                                    <div class="energy-bar-slot" :class="{ selected: isSelected(entry) }"
-                                         @mouseenter="select(entry)" @click="select(entry)">
-                                        <div class="energy-bar" :class="{ partial: isPartial(entry) }" :style="`height:${barHeight(entry)}%`"></div>
-                                    </div>
-                                </template>
-                            </div>
-                            <div class="energy-axis" aria-hidden="true">
-                                <span x-text="days.length ? dateLabel(days[0].date) : ''"></span>
-                                <span x-text="days.length ? dateLabel(days[days.length - 1].date) : ''"></span>
-                            </div>
-                            <div class="energy-detail" aria-live="polite">
-                                <strong x-text="selectedSummary"></strong>
-                                <span class="settings-hint" x-show="selected && isPartial(selected)" x-text="$t('energy.day_incomplete')"></span>
-                                <template x-for="device in selectedDevices" :key="device.key">
-                                    <div class="energy-device">
-                                        <span x-text="deviceName(device)" data-i18n-exempt></span>
-                                        <span x-text="runtime(device.runtime_seconds)"></span>
-                                        <span x-text="amount(device.kwh, device.cost)"></span>
-                                    </div>
-                                </template>
-                            </div>
-                            <div class="energy-legend settings-hint" x-show="hasPartial">
-                                <span class="energy-legend-swatch" aria-hidden="true"></span>
-                                <span x-text="$t('energy.partial_legend')"></span>
-                            </div>
-                        </div>
-                    </section>
-
                     <div class="trends-alerts">
                         <div class="trends-group-label" x-text="$t('trends.alert_history')"></div>
                         <p class="trends-alerts-empty" x-show="alertEvents.length === 0" x-text="$t('trends.no_alerts')"></p>
@@ -2910,6 +2851,66 @@
                     </div>
                 </div>
             </template>
+
+            <!-- Energy: run time x rated watts, per local day. Outside the block above, because it does not need the history. -->
+            <section class="energy-card" x-data="energyCard()" x-show="available" x-effect="route === 'trends' ? onShown() : onHidden()">
+                <div class="energy-head">
+                    <div class="section-title" style="margin:0" x-text="$t('energy.title')"></div>
+                    <span class="settings-hint" x-text="$t('energy.estimate_note')"></span>
+                </div>
+                <p class="settings-hint" x-show="data && !enabled" x-cloak x-text="$t('energy.not_set_up')"></p>
+                <p class="settings-hint" x-show="enabled && notStored" x-cloak x-html="$t('energy.not_stored_html')"></p>
+
+                <div class="trends-stats" x-show="enabled || hasDays" x-cloak>
+                    <div class="trends-stat">
+                        <div class="trends-stat-label" x-text="$t('energy.now')"></div>
+                        <div class="trends-stat-value" x-text="wattsLabel"></div>
+                    </div>
+                    <div class="trends-stat">
+                        <div class="trends-stat-label" x-text="$t('energy.today')"></div>
+                        <div class="trends-stat-value" x-text="kwh(todayKwh)"></div>
+                        <div class="trends-stat-sub" x-show="hasCost && todayCost !== null" x-text="cost(todayCost)"></div>
+                    </div>
+                    <div class="trends-stat">
+                        <div class="trends-stat-label" x-text="$t('energy.last_30_days')"></div>
+                        <div class="trends-stat-value" x-text="kwh(periodKwh)"></div>
+                        <div class="trends-stat-sub" x-show="hasCost && periodCost !== null" x-text="cost(periodCost)"></div>
+                    </div>
+                </div>
+
+                <div class="energy-chart" x-show="hasDays" x-cloak>
+                    <div class="energy-chart-max" x-text="kwh(maxKwh)"></div>
+                    <!-- One tab stop; the arrow keys move between days and the detail below is announced. -->
+                    <div class="energy-bars" tabindex="0" role="group" :aria-label="$t('energy.chart_aria')"
+                         @keydown.left.prevent="moveSelection(-1)" @keydown.right.prevent="moveSelection(1)">
+                        <template x-for="entry in days" :key="entry.date">
+                            <div class="energy-bar-slot" :class="{ selected: isSelected(entry) }"
+                                 @mouseenter="select(entry)" @click="select(entry)">
+                                <div class="energy-bar" :class="{ partial: isPartial(entry) }" :style="`height:${barHeight(entry)}%`"></div>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="energy-axis" aria-hidden="true">
+                        <span x-text="days.length ? dateLabel(days[0].date) : ''"></span>
+                        <span x-text="days.length ? dateLabel(days[days.length - 1].date) : ''"></span>
+                    </div>
+                    <div class="energy-detail" aria-live="polite">
+                        <strong x-text="selectedSummary"></strong>
+                        <span class="settings-hint" x-show="selected && isPartial(selected)" x-text="$t('energy.day_incomplete')"></span>
+                        <template x-for="device in selectedDevices" :key="device.key">
+                            <div class="energy-device">
+                                <span x-text="deviceName(device)" data-i18n-exempt></span>
+                                <span x-text="runtime(device.runtime_seconds)"></span>
+                                <span x-text="amount(device.kwh, device.cost)"></span>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="energy-legend settings-hint" x-show="hasPartial">
+                        <span class="energy-legend-swatch" aria-hidden="true"></span>
+                        <span x-text="$t('energy.partial_legend')"></span>
+                    </div>
+                </div>
+            </section>
         </div>
 
         <!-- ====== SCHEDULES VIEW (WS4) ====== -->
@@ -3525,15 +3526,15 @@
             <div class="card mb-2 settings-card" id="settings-energy">
                 <div class="card-header card-header-split">
                     <span x-text="$t('energy.title')"></span>
-                    <div class="settings-card-actions" x-show="energyAvailable">
+                    <div class="settings-card-actions">
                         <span class="badge badge-good" x-show="energySaved" x-cloak x-text="$t('settings.saved')"></span>
                         <button class="sched-new-btn" @click="saveEnergy()" x-text="$t('common.save')"></button>
                     </div>
                 </div>
                 <div class="card-body">
                     <p class="settings-card-desc" x-text="$t('energy.settings_desc')"></p>
-                    <p class="settings-hint" x-show="!energyAvailable" x-cloak x-html="$t('energy.needs_history_html')"></p>
-                    <div x-show="energyAvailable">
+                    <p class="settings-hint" x-show="!energyStored" x-cloak x-html="$t('energy.not_stored_html')"></p>
+                    <div>
                         <div class="settings-group-label" x-text="$t('energy.rated_watts')"></div>
                         <p class="settings-hint" x-text="$t('energy.rated_watts_hint')"></p>
                         <div class="settings-name-grid energy-watts-grid">

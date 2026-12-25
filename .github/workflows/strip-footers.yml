@@ -5,7 +5,7 @@
 # remove takes no runner, and an edit made with the Actions token starts no new run, so it cannot
 # loop.
 #
-# GitHub runs the issues and issue_comment events from the default branch (main) only.
+# GitHub runs the issues and issue_comment events from the default branch (develop) only.
 #
 # Commits are not touched: .claude/settings.json keeps the trailers out of the commits of a session
 # that reads it.

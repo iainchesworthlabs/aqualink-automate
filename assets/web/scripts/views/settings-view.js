@@ -70,7 +70,7 @@ function settingsView() {
         // Energy card. `energy` is the form; `energyDevices` the devices to list.
         energy: { currency: '', default_rate: 0, windows: [], rated_watts: {} },
         energyDevices: [],
-        energyAvailable: true,
+        energyStored: true,   // false when there is no history database to keep the totals
         energyError: '',
         energySaved: false,
 
@@ -472,10 +472,10 @@ function settingsView() {
         async fetchEnergyDevices() {
             try {
                 const resp = await fetch('/api/energy');
-                // 503: no history database, so there is nowhere to keep the totals.
-                if (resp.status === 503) { this.energyAvailable = false; return; }
                 if (!resp.ok) return;
-                this.energyDevices = (await resp.json()).devices || [];
+                const body = await resp.json();
+                this.energyStored = body.stored !== false;
+                this.energyDevices = body.devices || [];
                 this._mergeEnergyDevices();
             } catch (_) { /* offline: keep empty */ }
         },

@@ -11,7 +11,7 @@ site_url: https://iainchesworthlabs.com/aqualink-automate/
 
 repo_url: https://github.com/iainchesworthlabs/aqualink-automate
 repo_name: iainchesworthlabs/aqualink-automate
-edit_uri: edit/main/docs/
+edit_uri: edit/develop/docs/
 
 # In-repo Markdown is the single source of truth; this builds a curated subset.
 docs_dir: docs

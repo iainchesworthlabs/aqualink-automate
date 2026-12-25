@@ -478,7 +478,7 @@
         'energy.day_incomplete': 'Parte de este día no se observó, por lo que la cifra real puede ser mayor.',
         'energy.partial_legend': 'Parte del día no se observó',
         'energy.settings_desc': 'Se usa para estimar la energía y el coste según el tiempo que funciona cada equipo. El panel no mide la potencia.',
-        'energy.needs_history_html': 'Los totales de energía se guardan en la base de datos del historial. Inicie el servidor con <code>--history-db &lt;path&gt;</code> para usarlos.',
+        'energy.not_stored_html': 'Los totales de energía solo se conservan hasta que se reinicia la aplicación. Para guardarlos, inicie el servidor con <code>--history-db &lt;path&gt;</code>.',
         'energy.rated_watts': 'Potencia nominal',
         'energy.rated_watts_hint': 'Copie el valor de la placa de características de cada equipo. Déjelo en blanco o ponga 0 para excluirlo.',
         'energy.tariff': 'Tarifa eléctrica',

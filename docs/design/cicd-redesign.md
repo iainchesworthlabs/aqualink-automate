@@ -21,6 +21,10 @@
 > pool, not by the compile-count-reduction argument Phase 4 was built on. Phase 4's rationale
 > and MUST-FIX items below are kept for the historical record but are **no longer live
 > direction** — see [ci-cd.md](../ci-cd.md#automated-codescanningyml) for the current design.
+>
+> *2026-12-25:* the branch model below is replaced. `develop` is the default branch with a merge
+> queue, `release.yml` moves `main` to the tag, and `auto-tag.yml` and `version-check` are removed. See
+> [ci-cd.md](../ci-cd.md#branches-and-the-merge-queue).
 
 ## Status banner — what has shipped
 

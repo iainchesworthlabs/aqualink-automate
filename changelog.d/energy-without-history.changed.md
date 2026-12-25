@@ -1,0 +1,1 @@
+**Energy use works without the history database.** The app and Home Assistant show the estimated power and energy after you enter the rated watts of a device. Without `--history-db` (the add-on option `enable_history`), the totals start again from zero when the app restarts, and Home Assistant continues to add them up in its own statistics.

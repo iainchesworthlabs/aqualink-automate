@@ -816,6 +816,12 @@ namespace AqualinkAutomate::Mqtt
 			energy["total_cost"] = Utility::RoundToDecimalPlaces(energy_hub.TotalCost, 2);
 			energy["currency"] = energy_hub.Currency;
 		}
+
+		// Home Assistant needs this to see that the cost began again at zero.
+		if (energy_hub.ResetTime.has_value())
+		{
+			energy["last_reset"] = std::format("{:%FT%TZ}", std::chrono::sys_seconds{ std::chrono::seconds{ energy_hub.ResetTime.value() } });
+		}
 		return energy;
 	}
 
