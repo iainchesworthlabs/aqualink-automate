@@ -51,14 +51,28 @@ async function readDemoData() {
     return { preferences, schedules };
 }
 
+// build_demo.py compresses the application. The browser compiles it while it arrives.
+async function compileApplication() {
+    const response = await fetch('aqualink-automate.wasm.packed');
+    if (!response.ok) { throw new Error(`the application: ${response.status}`); }
+    const unpacked = response.body.pipeThrough(new DecompressionStream('gzip'));
+    return WebAssembly.compileStreaming(new Response(unpacked, { headers: { 'Content-Type': 'application/wasm' } }));
+}
+
 async function start() {
+    const [data, application] = await Promise.all([readDemoData(), compileApplication()]);
     const module = {
+        instantiateWasm: (imports, onInstance) => {
+            const instance = new WebAssembly.Instance(application, imports);
+            onInstance(instance, application);
+            return instance.exports;
+        },
         print: (text) => console.debug(text),
         printErr: (text) => console.debug(text),
         onResponse: (id, bytes) => postMessage({ type: 'response', id, bytes }, [bytes.buffer]),
         onSocketMessage: (id, text) => postMessage({ type: 'socket-message', id, text }),
     };
-    const [data] = await Promise.all([readDemoData(), createAqualinkAutomate(module)]);
+    await createAqualinkAutomate(module);
 
     module.FS.mkdirTree(`${DATA_DIRECTORY}/captures`);
     module.FS.writeFile(`${DATA_DIRECTORY}/preferences.json`, JSON.stringify(data.preferences));
