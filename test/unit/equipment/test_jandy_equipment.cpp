@@ -418,6 +418,20 @@ BOOST_FIXTURE_TEST_CASE(AnAddressInUse_IsNotTaken, ExtraPanelsFixture)
 	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA2)));
 }
 
+BOOST_FIXTURE_TEST_CASE(TheDirectPanel_HasOnlyTheFeaturesThatAreOn, ExtraPanelsFixture)
+{
+	Equipment::JandyEquipment equipment(*this, false, {}, { .fast_touch = true, .change_notices = true });
+	ShowRevision("REV T");
+	ProbeWithNoAnswer(0x30);
+
+	const auto* direct = dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA0));
+	BOOST_REQUIRE(nullptr != direct);
+	const auto diagnostics = direct->DescribeDiagnostics();
+	BOOST_CHECK(!diagnostics["setpoints"].get<bool>());
+	BOOST_CHECK(!diagnostics["switching"].get<bool>());
+	BOOST_CHECK(diagnostics["change_notices"].get<bool>());
+}
+
 // The heartbeats that the app answers do not show a real iAqualink.
 BOOST_FIXTURE_TEST_CASE(EchoOfTheDirectPanel_IsNotARealIAqualink, ExtraPanelsFixture)
 {

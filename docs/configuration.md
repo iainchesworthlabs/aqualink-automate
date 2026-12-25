@@ -465,6 +465,8 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. Use this if the serial link is slow. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-fast-touch-panel` | | flag | off | Test feature. Emulate one more AqualinkTouch at a free `0x30` to `0x32` address, also beside a real iAqualink. See [Faster commands](#faster-commands-test-feature). |
 | `--jandy-one-message-setpoints` | | flag | off | Test feature. Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-one-message-switching` | | flag | off | Test feature. Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-change-notices` | | flag | off | Test feature. Ask the panel to report each change of the equipment. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
@@ -505,7 +507,8 @@ For each command, the app uses the fastest route that the panel supports, and tr
 
 | Command | Routes, fastest first |
 | --- | --- |
-| Switch an auxiliary | Serial Adapter, AqualinkTouch, OneTouch |
+| Switch an auxiliary | Serial Adapter, one message (test feature), AqualinkTouch, OneTouch |
+| Switch a heater, or select pool or spa | Serial Adapter, one message (test feature) |
 | Temperature set point | One message (test feature), Serial Adapter, AqualinkTouch, OneTouch |
 | Chlorinator output and boost | AqualinkTouch, OneTouch |
 | Controller programs | AqualinkTouch, OneTouch |
@@ -515,6 +518,12 @@ The OneTouch changes the chlorinator output by 5% for each key press. The Aquali
 `--jandy-fast-touch-panel` adds one more emulated AqualinkTouch. The app adds it only if the panel is Rev Q or later, and only at an address that the panel probed three times without an answer. The address `0x33` is for a real iAqualink, so the app does not use it.
 
 `--jandy-one-message-setpoints` also adds the `0xA0` to `0xA2` half of that panel. The app then sends a temperature set point in one message. If the panel does not report the new value in approximately 8 seconds, the app sends the command through the next route, and uses that route until you start it again.
+
+If you change the pool and the spa set point at almost the same time, both go in one message.
+
+`--jandy-one-message-switching` sends on/off commands for the filter pump, the heaters, the spa mode, and the auxiliaries in one message. The panel changes the state each time it gets such a command, so a repeated command switches the wrong way. The app thus reads the state immediately before the command, sends nothing if the state is already correct, and never sends a command again. Before the first command, it sends a refresh, which switches nothing. If the panel does not do that, the app sends no on/off commands on this route. The app does not use this route for dimmers and colour lights, or for heaters on a panel that is not a combination pool and spa panel.
+
+`--jandy-change-notices` asks the panel to report each change of the equipment. After a report, the app reads the status at the next poll. The panel keeps only one list of devices to report, and this list replaces the list of a real iAqualink.
 
 **Warning:** No recording shows that a panel accepts these emulated panels beside a real iAqualink. Each more address is also one more place where a late reply can operate the wrong equipment. Do not use these options on a slow network link. See [Late replies](hardware-rs485-connectivity.md#late-replies).
 
@@ -675,6 +684,8 @@ The app checks two rules at startup. If your options break a rule, the app does 
 | Jandy | conflict | `--jandy-disable-emulation` ↔ `--jandy-device-id` |
 | Jandy | dependency | `--jandy-device-id` requires `--jandy-device-type` |
 | Jandy | dependency | `--jandy-one-message-setpoints` requires `--jandy-fast-touch-panel` |
+| Jandy | dependency | `--jandy-one-message-switching` requires `--jandy-fast-touch-panel` |
+| Jandy | dependency | `--jandy-change-notices` requires `--jandy-fast-touch-panel` |
 | Developer | conflict | `--replay-filename` ↔ `--record-serial` |
 | Developer | dependency | `--replay-filename` requires `--dev-mode` |
 | Developer | dependency | `--replay-filename` requires `--profiler` |

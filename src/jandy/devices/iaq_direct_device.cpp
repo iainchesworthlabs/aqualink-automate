@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <format>
 #include <functional>
 #include <optional>
@@ -11,7 +12,13 @@
 #include "devices/command_routes.h"
 #include "devices/iaq_direct_device.h"
 #include "devices/setpoint_evidence.h"
+#include "devices/jandy_device_id.h"
 #include "formatters/jandy_device_formatters.h"
+#include "auxillaries/jandy_auxillary_id.h"
+#include "auxillaries/jandy_auxillary_traits_types.h"
+#include "kernel/auxillary_devices/heater_status.h"
+#include "kernel/auxillary_traits/auxillary_traits_helpers.h"
+#include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/data_hub.h"
 #include "logging/logging.h"
 #include "messages/iaq/iaq_message_control_data_response.h"
@@ -24,12 +31,15 @@ namespace AqualinkAutomate::Devices
 
 	namespace
 	{
-		// Heartbeat replies. A real module on a REV T panel sends the first two. AqualinkD sends the
-		// third, which does not occur in our recordings.
+		// Heartbeat replies. The controller sends its status only if the first byte is 0x1F or 0x3F.
+		// A real module on a REV T panel sends 0x1F. AqualinkD sends 0x3F to ask for a turn.
 		constexpr uint8_t PRESENT{ 0x1F };
-		constexpr uint8_t SEND_MAIN_STATUS{ 0x08 };
 		constexpr uint8_t PRESENT_WITH_COMMAND{ 0x3F };
+		constexpr uint8_t ASK_WHICH_CHANGES{ 0x02 };
+		constexpr uint8_t SEND_MAIN_STATUS{ 0x08 };
+		constexpr uint8_t SEND_AUX_STATUS{ 0x18 };
 		constexpr uint8_t GIVE_ME_A_TURN{ 0x20 };
+		// Never send 0x80. On a Rev T.0.1 controller it can turn heaters on again.
 
 		constexpr uint8_t NOTHING{ 0x00 };
 
@@ -40,55 +50,183 @@ namespace AqualinkAutomate::Devices
 		constexpr uint8_t INIT_FLAG_59{ 0x59 };
 		constexpr uint8_t INIT_CONFIG{ 0x61 };
 		constexpr uint8_t QUERY_FIRMWARE{ 0x55 };
-		constexpr uint8_t QUERY_58{ 0x58 };
+		constexpr uint8_t QUERY_CHANGES{ 0x58 };
 
-		// The fields of a set point command. The numbers are also the field IDs of MainStatus.
-		constexpr uint8_t FIELD_POOL_SETPOINT{ 0x05 };
-		constexpr uint8_t FIELD_SPA_SETPOINT{ 0x06 };
+		// Sent to the page half: a list of items that changed, or a report at a fixed interval.
+		constexpr uint8_t REPORT{ 0x60 };
+		constexpr uint8_t REPORT_OF_CHANGES{ 0x02 };
+
+		// One bit for each of the 35 devices that the panel can report.
+		constexpr std::array<uint8_t, 5> ALL_DEVICES{ 0xFF, 0xFF, 0xFF, 0xFF, 0x07 };
+
+		// Command IDs. The first ones are also the field IDs of MainStatus.
+		constexpr uint8_t ID_PUMP{ 0x00 };
+		constexpr uint8_t ID_POOL_HEATER{ 0x01 };
+		constexpr uint8_t ID_SPA_MODE{ 0x02 };
+		constexpr uint8_t ID_SPA_HEATER{ 0x03 };
+		constexpr uint8_t ID_SOLAR_HEATER{ 0x04 };
+		constexpr uint8_t ID_POOL_SETPOINT{ 0x05 };
+		constexpr uint8_t ID_SPA_SETPOINT{ 0x06 };
+		constexpr uint8_t ID_BEFORE_AUX_1{ 0x20 };
+		constexpr uint8_t ID_REFRESH{ 0x41 };
+
+		constexpr uint8_t HALF_OFFSET{ 0xA0 - 0x30 };
+
+		bool IsAuxiliary(uint8_t id)
+		{
+			return ID_BEFORE_AUX_1 < id;
+		}
 
 		void SendLong(const std::string& contents)
 		{
 			Messages::IAQMessage_ControlDataResponse(contents).Signal_MessageToSend();
 		}
 
-		std::string SetpointMessage(Kernel::BodyOfWaterIds body, uint8_t temperature)
+		// The number of commands, then all their IDs, then all their values.
+		std::string CommandMessage(std::string_view ids, std::string_view values)
 		{
-			const uint8_t field = (Kernel::BodyOfWaterIds::Spa == body) ? FIELD_SPA_SETPOINT : FIELD_POOL_SETPOINT;
-			return
-			{
-				static_cast<char>(Messages::JandyMessageIds::IAQ_CommandReady), '\x01',
-				static_cast<char>(field), '\x00', static_cast<char>(temperature)
-			};
+			std::string message;
+			message += static_cast<char>(Messages::JandyMessageIds::IAQ_CommandReady);
+			message += static_cast<char>(ids.size());
+			message += ids;
+			message += values;
+			return message;
 		}
 	}
 	// unnamed namespace
 
-	IAQDirectDevice::IAQDirectDevice(const std::shared_ptr<JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator) :
+	IAQDirectDevice::IAQDirectDevice(const std::shared_ptr<JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, DirectPanelFeatures features) :
 		JandyController(device_id, hub_locator),
 		Capabilities::Restartable(TIMEOUT_DURATION),
 		Capabilities::Emulated(true),
-		m_EquipmentHub(hub_locator.Find<Kernel::EquipmentHub>().get())
+		m_EquipmentHub(hub_locator.Find<Kernel::EquipmentHub>().get()),
+		m_Features(features)
 	{
 		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::JandyMessage_Probe>(std::bind_front(&IAQDirectDevice::Slot_Probe, this), DeviceId().Id());
 		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_DeviceId>(std::bind_front(&IAQDirectDevice::Slot_DeviceId, this), DeviceId().Id());
 		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_Heartbeat>(std::bind_front(&IAQDirectDevice::Slot_Heartbeat, this), DeviceId().Id());
 		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_CommandReady>(std::bind_front(&IAQDirectDevice::Slot_CommandReady, this), DeviceId().Id());
 		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::JandyMessage_Unknown>(std::bind_front(&IAQDirectDevice::Slot_Unknown, this), DeviceId().Id());
+
+		const JandyDeviceId page_half{ static_cast<uint8_t>(DeviceId().Id()() - HALF_OFFSET) };
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_MainStatus>(std::bind_front(&IAQDirectDevice::Slot_MainStatus, this), page_half);
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_AuxStatus>(std::bind_front(&IAQDirectDevice::Slot_AuxStatus, this), page_half);
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::JandyMessage_Unknown>(std::bind_front(&IAQDirectDevice::Slot_PageHalfUnknown, this), page_half);
 	}
 
 	Capabilities::ActuationResult IAQDirectDevice::SetPoolSetpoint(uint8_t temperature)
 	{
-		return Queue(Kernel::BodyOfWaterIds::Pool, temperature);
+		return Queue(Setpoint{ .body = Kernel::BodyOfWaterIds::Pool, .temperature = temperature });
 	}
 
 	Capabilities::ActuationResult IAQDirectDevice::SetSpaSetpoint(uint8_t temperature)
 	{
-		return Queue(Kernel::BodyOfWaterIds::Spa, temperature);
+		return Queue(Setpoint{ .body = Kernel::BodyOfWaterIds::Spa, .temperature = temperature });
 	}
 
-	Capabilities::ActuationResult IAQDirectDevice::Queue(Kernel::BodyOfWaterIds body, uint8_t temperature)
+	Capabilities::ActuationResult IAQDirectDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction action)
 	{
-		if (!IsEmulationActive() || !IsRunning() || m_RefusedByPanel || (m_Heartbeats < HEARTBEATS_BEFORE_COMMANDS))
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		if (nullptr == device)
+		{
+			return Capabilities::ActuationResult::MappingFailed;
+		}
+
+		std::optional<bool> on;
+		if (Capabilities::ActuationAction::Toggle != action)
+		{
+			on = (Capabilities::ActuationAction::On == action);
+		}
+		else if (const auto before = ReportedOnState(*device); before.has_value())
+		{
+			on = !before.value();
+		}
+		if (!on.has_value())
+		{
+			return Capabilities::ActuationResult::MappingFailed;
+		}
+
+		if (const auto aux = device->AuxillaryTraits.TryGet(Auxillaries::JandyAuxillaryId{}); aux.has_value())
+		{
+			// The Extra Aux can be the solar heater, so its command is not certain.
+			if (Auxillaries::JandyAuxillaryIds::ExtraAux == aux.value())
+			{
+				return Capabilities::ActuationResult::MappingFailed;
+			}
+			return Queue(Switch{ .id = static_cast<uint8_t>(ID_BEFORE_AUX_1 + std::to_underlying(aux.value())), .on = on.value() });
+		}
+
+		const auto label = device->AuxillaryTraits.TryGet(LabelTrait{}).value_or("");
+		if ((device->AuxillaryTraits.TryGet(AuxillaryTypeTrait{}) == AuxillaryTypes::Pump) && label.contains("Filter"))
+		{
+			return Queue(Switch{ .id = ID_PUMP, .on = on.value() });
+		}
+		return Capabilities::ActuationResult::MappingFailed;
+	}
+
+	Capabilities::ActuationResult IAQDirectDevice::SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable)
+	{
+		// The other panel types use these IDs for different heaters.
+		if ((nullptr == m_DataHub) || (Kernel::PoolConfigurations::DualBody_SharedEquipment != m_DataHub->PoolConfiguration))
+		{
+			return Capabilities::ActuationResult::MappingFailed;
+		}
+
+		switch (heater_body)
+		{
+		case Kernel::BodyOfWaterIds::Pool:
+			return Queue(Switch{ .id = ID_POOL_HEATER, .on = enable });
+		case Kernel::BodyOfWaterIds::Spa:
+			return Queue(Switch{ .id = ID_SPA_HEATER, .on = enable });
+		case Kernel::BodyOfWaterIds::Shared:
+			return Queue(Switch{ .id = ID_SOLAR_HEATER, .on = enable });
+		default:
+			return Capabilities::ActuationResult::MappingFailed;
+		}
+	}
+
+	Capabilities::ActuationResult IAQDirectDevice::SetCirculationMode(Kernel::CirculationModes mode)
+	{
+		if ((Kernel::CirculationModes::Pool != mode) && (Kernel::CirculationModes::Spa != mode))
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		return Queue(Switch{ .id = ID_SPA_MODE, .on = (Kernel::CirculationModes::Spa == mode) });
+	}
+
+	bool IAQDirectDevice::CanAcceptCommands() const
+	{
+		return IsEmulationActive() && IsRunning() && !m_RefusedByPanel && (m_Heartbeats >= HEARTBEATS_BEFORE_COMMANDS);
+	}
+
+	Capabilities::ActuationResult IAQDirectDevice::Queue(const Setpoint& setpoint)
+	{
+		if (!m_Features.setpoints || !CanAcceptCommands())
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+
+		if (!m_Command.has_value())
+		{
+			m_Command = Command{ .setpoints = { setpoint } };
+			return Capabilities::ActuationResult::Accepted;
+		}
+
+		// The other set point can go in the same message, if that is not sent yet.
+		auto& command = m_Command.value();
+		const bool is_unsent = (Stage::AskForTurn == command.stage) || (Stage::AwaitCommandReady == command.stage);
+		if ((1 == command.setpoints.size()) && (setpoint.body != command.setpoints.front().body) && is_unsent)
+		{
+			command.setpoints.push_back(setpoint);
+			return Capabilities::ActuationResult::Accepted;
+		}
+		return Capabilities::ActuationResult::Busy;
+	}
+
+	Capabilities::ActuationResult IAQDirectDevice::Queue(const Switch& power)
+	{
+		if (!m_Features.switching || !CanAcceptCommands())
 		{
 			return Capabilities::ActuationResult::NotSupported;
 		}
@@ -98,52 +236,158 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::Busy;
 		}
 
-		m_Command = SetpointCommand{ .body = body, .temperature = temperature };
+		m_Command = Command{ .power = power, .stage = m_CommandsWork ? Stage::AskForState : Stage::AskForTurn };
 		return Capabilities::ActuationResult::Accepted;
+	}
+
+	void IAQDirectDevice::Enter(Stage stage)
+	{
+		m_Command->stage = stage;
+		m_Command->heartbeats = 0;
+	}
+
+	bool IAQDirectDevice::IsConfirmed() const
+	{
+		if (m_Command->power.has_value())
+		{
+			const auto state = m_States.find(m_Command->power->id);
+			return (m_States.end() != state) && (state->second == m_Command->power->on);
+		}
+		return (nullptr != m_DataHub) && std::ranges::all_of(m_Command->setpoints, [this](const Setpoint& setpoint)
+			{
+				return SetpointReported(*m_DataHub, setpoint.body, setpoint.temperature, m_Command->sent_at);
+			});
+	}
+
+	void IAQDirectDevice::Finish(std::string_view outcome)
+	{
+		LogInfo(Channel::Devices, std::format("IAQ ({}): One-message command complete: {}", DeviceId(), outcome));
+		m_Command.reset();
+	}
+
+	void IAQDirectDevice::AnswerIdleHeartbeat()
+	{
+		if (!IsEmulationActive())
+		{
+			Signal_AckMessage(PRESENT, NOTHING);
+		}
+		else if (m_Features.change_notices && !m_AskedForNotices && (m_Heartbeats >= HEARTBEATS_BEFORE_COMMANDS))
+		{
+			m_AskedForNotices = true;
+			Signal_AckMessage(PRESENT, ASK_WHICH_CHANGES);
+		}
+		else if (std::exchange(m_WantMainStatus, false))
+		{
+			Signal_AckMessage(PRESENT, SEND_MAIN_STATUS);
+		}
+		else if (std::exchange(m_WantAuxStatus, false))
+		{
+			Signal_AckMessage(PRESENT, SEND_AUX_STATUS);
+		}
+		else
+		{
+			Signal_AckMessage(PRESENT, NOTHING);
+		}
 	}
 
 	void IAQDirectDevice::AnswerHeartbeat()
 	{
 		if (!m_Command.has_value())
 		{
-			Signal_AckMessage(PRESENT, NOTHING);
+			AnswerIdleHeartbeat();
 			return;
 		}
 
 		auto& command = m_Command.value();
+		const uint8_t send_status = (command.power.has_value() && IsAuxiliary(command.power->id)) ? SEND_AUX_STATUS : SEND_MAIN_STATUS;
+		const auto waited_for = [&command](uint32_t heartbeats) { return ++command.heartbeats >= heartbeats; };
+
 		switch (command.stage)
 		{
+		case Stage::AskForState:
+			m_States.clear();
+			Signal_AckMessage(PRESENT, send_status);
+			Enter(Stage::AwaitState);
+			break;
+
+		case Stage::AwaitState:
+			Signal_AckMessage(PRESENT, NOTHING);
+			if (waited_for(HEARTBEATS_TO_CONFIRM))
+			{
+				HandOver("it did not report the state of the equipment");
+			}
+			break;
+
 		case Stage::AskForTurn:
 			Signal_AckMessage(PRESENT_WITH_COMMAND, GIVE_ME_A_TURN);
-			command.stage = Stage::AwaitCommandReady;
+			Enter(Stage::AwaitCommandReady);
 			break;
 
 		case Stage::AwaitCommandReady:
 			Signal_AckMessage(PRESENT, NOTHING);
-			if (++command.heartbeats >= HEARTBEATS_TO_GET_A_TURN)
+			if (waited_for(HEARTBEATS_TO_GET_A_TURN))
 			{
 				HandOver("it gave no turn to send the command");
 			}
 			break;
 
-		case Stage::AskForStatus:
-			Signal_AckMessage(PRESENT, SEND_MAIN_STATUS);
-			command.stage = Stage::AwaitReport;
-			command.heartbeats = 0;
+		case Stage::AwaitProof:
+			Signal_AckMessage(PRESENT, NOTHING);
+			if (waited_for(HEARTBEATS_TO_CONFIRM))
+			{
+				HandOver("it did not answer a refresh");
+			}
+			break;
+
+		case Stage::AskForReport:
+			Signal_AckMessage(PRESENT, send_status);
+			Enter(Stage::AwaitReport);
 			break;
 
 		case Stage::AwaitReport:
 			Signal_AckMessage(PRESENT, NOTHING);
-			if ((nullptr != m_DataHub) && SetpointReported(*m_DataHub, command.body, command.temperature, command.sent_at))
+			if (IsConfirmed())
 			{
-				LogInfo(Channel::Devices, std::format("IAQ ({}): The panel reports the {} set point {}", DeviceId(), magic_enum::enum_name(command.body), command.temperature));
-				m_Command.reset();
+				m_CommandsWork = true;
+				Finish("the panel reports the change");
 			}
-			else if (++command.heartbeats >= HEARTBEATS_TO_CONFIRM)
+			else if (waited_for(HEARTBEATS_TO_CONFIRM))
 			{
-				HandOver("it did not report the new set point");
+				HandOver("it did not report the change");
 			}
 			break;
+		}
+	}
+
+	void IAQDirectDevice::OnStates(bool is_auxiliaries)
+	{
+		if (!m_Command.has_value() || !m_Command->power.has_value())
+		{
+			return;
+		}
+
+		if ((Stage::AwaitProof == m_Command->stage) && !is_auxiliaries)
+		{
+			m_CommandsWork = true;
+			Enter(Stage::AskForState);
+		}
+		else if ((Stage::AwaitState == m_Command->stage) && (is_auxiliaries == IsAuxiliary(m_Command->power->id)))
+		{
+			if (!m_States.contains(m_Command->power->id))
+			{
+				// For a dimmer or a colour light, the command also sets the level or the colour.
+				m_Command.reset();
+				ReportCommandAbandoned("the panel does not report this equipment as an on/off switch");
+			}
+			else if (IsConfirmed())
+			{
+				ReportCommandSent();
+				Finish("the equipment was already in that state, so the app sent nothing");
+			}
+			else
+			{
+				Enter(Stage::AskForTurn);
+			}
 		}
 	}
 
@@ -152,18 +396,25 @@ namespace AqualinkAutomate::Devices
 		m_RefusedByPanel = true;
 		LogWarning(Channel::Devices, std::format("IAQ ({}): The panel did not do a one-message command: {}. The app uses a different route from now on", DeviceId(), reason));
 
-		const auto command = std::exchange(m_Command, std::nullopt);
-		if (command.has_value() && GiveToNextController(command.value()))
+		const auto command = std::exchange(m_Command, std::nullopt).value();
+		if (command.power.has_value())
 		{
-			ReportCommandSent();
+			ReportCommandAbandoned("the panel did not do the one-message command");
 		}
-		else
+		for (const auto& setpoint : command.setpoints)
 		{
-			ReportCommandAbandoned("the panel did not do the one-message command, and no other controller could do it");
+			if (GiveToNextController(setpoint))
+			{
+				ReportCommandSent();
+			}
+			else
+			{
+				ReportCommandAbandoned("the panel did not do the one-message command, and no other controller could do it");
+			}
 		}
 	}
 
-	bool IAQDirectDevice::GiveToNextController(const SetpointCommand& command)
+	bool IAQDirectDevice::GiveToNextController(const Setpoint& setpoint)
 	{
 		const std::string panel_revision{ (nullptr != m_DataHub) ? m_DataHub->EquipmentVersions.FirmwareRevision() : std::string{} };
 
@@ -182,11 +433,11 @@ namespace AqualinkAutomate::Devices
 			});
 		std::ranges::stable_sort(controllers, {}, &std::pair<RouteRank, Capabilities::SetpointController*>::first);
 
-		return std::ranges::any_of(controllers, [&command](const auto& candidate)
+		return std::ranges::any_of(controllers, [&setpoint](const auto& candidate)
 			{
-				const auto result = (Kernel::BodyOfWaterIds::Spa == command.body)
-					? candidate.second->SetSpaSetpoint(command.temperature)
-					: candidate.second->SetPoolSetpoint(command.temperature);
+				const auto result = (Kernel::BodyOfWaterIds::Spa == setpoint.body)
+					? candidate.second->SetSpaSetpoint(setpoint.temperature)
+					: candidate.second->SetPoolSetpoint(setpoint.temperature);
 				return Capabilities::ActuationResult::Accepted == result;
 			});
 	}
@@ -194,6 +445,7 @@ namespace AqualinkAutomate::Devices
 	void IAQDirectDevice::WatchdogTimeoutOccurred()
 	{
 		m_Heartbeats = 0;
+		m_AskedForNotices = false;
 		DropPendingWork("the panel stopped contact with the controller");
 	}
 
@@ -224,17 +476,47 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_CommandReady(const Messages::IAQMessage_CommandReady& msg)
 	{
-		if (IsEmulationActive() && m_Command.has_value() && (Stage::AwaitCommandReady == m_Command->stage))
+		if (!IsEmulationActive() || !m_Command.has_value() || (Stage::AwaitCommandReady != m_Command->stage))
 		{
-			LogInfo(Channel::Devices, std::format("IAQ ({}): Sending the {} set point {} in one message", DeviceId(), magic_enum::enum_name(m_Command->body), m_Command->temperature));
-			m_Command->sent_at = std::chrono::system_clock::now();
-			m_Command->stage = Stage::AskForStatus;
-			SendLong(SetpointMessage(m_Command->body, m_Command->temperature));
+			Signal_AckMessage(msg.RawId(), NOTHING);
+		}
+		else if (m_Command->power.has_value() && !m_CommandsWork)
+		{
+			LogInfo(Channel::Devices, std::format("IAQ ({}): Sending a refresh, to see if the panel does one-message commands", DeviceId()));
+			SendLong(CommandMessage(std::string(1, static_cast<char>(ID_REFRESH)), std::string(1, '\0')));
+			Enter(Stage::AwaitProof);
+		}
+		else if (m_Command->power.has_value() && IsConfirmed())
+		{
+			// It changed after the device read the state. The command would change it back.
+			Signal_AckMessage(msg.RawId(), NOTHING);
 			ReportCommandSent();
+			Finish("the equipment is now in that state, so the app sent nothing");
 		}
 		else
 		{
-			Signal_AckMessage(msg.RawId(), NOTHING);
+			std::string ids;
+			std::string values;
+			if (const auto& power = m_Command->power; power.has_value())
+			{
+				LogInfo(Channel::Devices, std::format("IAQ ({}): Switching item 0x{:02x} {} in one message", DeviceId(), power->id, power->on ? "on" : "off"));
+				ids += static_cast<char>(power->id);
+				values += '\0';
+				ReportCommandSent();
+			}
+			for (const auto& setpoint : m_Command->setpoints)
+			{
+				LogInfo(Channel::Devices, std::format("IAQ ({}): Sending the {} set point {} in one message", DeviceId(), magic_enum::enum_name(setpoint.body), setpoint.temperature));
+				ids += static_cast<char>((Kernel::BodyOfWaterIds::Spa == setpoint.body) ? ID_SPA_SETPOINT : ID_POOL_SETPOINT);
+				values += '\0';
+				values += static_cast<char>(setpoint.temperature);
+				ReportCommandSent();
+			}
+
+			m_States.clear();
+			m_Command->sent_at = std::chrono::system_clock::now();
+			SendLong(CommandMessage(ids, values));
+			Enter(Stage::AskForReport);
 		}
 		Restartable::Kick();
 	}
@@ -251,10 +533,21 @@ namespace AqualinkAutomate::Devices
 			break;
 
 		case QUERY_FIRMWARE:
-		case QUERY_58:
-			if (IsEmulationActive())
+					if (IsEmulationActive())
 			{
 				SendLong(std::string(1, static_cast<char>(id)));
+			}
+			break;
+
+		case QUERY_CHANGES:
+			if (IsEmulationActive())
+			{
+				std::string answer(1, static_cast<char>(id));
+				if (m_Features.change_notices)
+				{
+					answer.append(ALL_DEVICES.begin(), ALL_DEVICES.end());
+				}
+				SendLong(answer);
 			}
 			break;
 
@@ -263,6 +556,63 @@ namespace AqualinkAutomate::Devices
 			break;
 		}
 		Restartable::Kick();
+	}
+
+	void IAQDirectDevice::Slot_MainStatus(const Messages::IAQMessage_MainStatus& msg)
+	{
+		const auto& reported = msg.DeviceIds();
+		if (std::ranges::contains(reported, ID_PUMP))
+		{
+			m_States[ID_PUMP] = msg.PumpOn();
+		}
+		if (std::ranges::contains(reported, ID_SPA_MODE))
+		{
+			m_States[ID_SPA_MODE] = msg.SpaMode();
+		}
+
+		const auto store_heater = [this](uint8_t id, Kernel::HeaterStatuses status)
+		{
+			if (Kernel::HeaterStatuses::Unknown != status)
+			{
+				m_States[id] = (Kernel::HeaterStatuses::Off != status);
+			}
+		};
+		store_heater(ID_POOL_HEATER, msg.PoolHeaterStatus());
+		store_heater(ID_SPA_HEATER, msg.SpaHeaterStatus());
+		store_heater(ID_SOLAR_HEATER, msg.SolarHeaterStatus());
+
+		OnStates(false);
+	}
+
+	void IAQDirectDevice::Slot_AuxStatus(const Messages::IAQMessage_AuxStatus& msg)
+	{
+		for (const auto& aux : msg.Devices())
+		{
+			if (Messages::AuxSwitchKinds::Relay == aux.kind)
+			{
+				m_States[static_cast<uint8_t>(ID_BEFORE_AUX_1 + aux.device_index)] = aux.is_on;
+			}
+		}
+
+		OnStates(true);
+	}
+
+	void IAQDirectDevice::Slot_PageHalfUnknown(const Messages::JandyMessage_Unknown& msg)
+	{
+		if (REPORT != msg.RawId())
+		{
+			return;
+		}
+
+		// The page half does not know this message, and the panel sends it again without an answer.
+		Signal_AckMessage(REPORT, NOTHING);
+
+		if (!msg.Payload().empty() && (REPORT_OF_CHANGES == msg.Payload().front()))
+		{
+			// The status messages are already decoded, so read them and not the list of changes.
+			m_WantMainStatus = true;
+			m_WantAuxStatus = true;
+		}
 	}
 
 	nlohmann::json IAQDirectDevice::DescribeDiagnostics() const
@@ -276,6 +626,9 @@ namespace AqualinkAutomate::Devices
 		j["is_running"] = IsRunning();
 		j["heartbeats"] = m_Heartbeats;
 		j["refused_by_panel"] = m_RefusedByPanel;
+		j["setpoints"] = m_Features.setpoints;
+		j["switching"] = m_Features.switching;
+		j["change_notices"] = m_Features.change_notices;
 
 		return j;
 	}

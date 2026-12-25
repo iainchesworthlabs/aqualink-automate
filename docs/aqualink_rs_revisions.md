@@ -78,7 +78,8 @@ These limits come from AqualinkD (its source code and notes) and are **not teste
 
 | Item | Limit |
 |------|-------|
-| Temperature set point in one message | Works on T.2. Not known on T. |
+| Temperature set point in one message | Works on T.2. Not known on T. It works on the training emulator (T.0.1). |
+| On/off command in one message, change notices | Not known on a panel. They work on the training emulator (T.0.1). |
 | Chlorinator output in one message | Recorded on Yg. Does not work on T.2. The app does not have this route. |
 | Pump speed in one message | Recorded on Yg. Does not work on T.2. The app does not have this route. |
 | Virtual auxiliaries | Yg |

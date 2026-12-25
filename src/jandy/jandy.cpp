@@ -70,7 +70,9 @@ namespace AqualinkAutomate::Jandy
 		const Equipment::ExtraPanels extra_panels
 		{
 			.fast_touch = jandy_settings.fast_touch_panel && !jandy_settings.disable_emulation,
-			.direct_setpoints = jandy_settings.one_message_setpoints && !jandy_settings.disable_emulation
+			.direct_setpoints = jandy_settings.one_message_setpoints && !jandy_settings.disable_emulation,
+			.direct_switching = jandy_settings.one_message_switching && !jandy_settings.disable_emulation,
+			.change_notices = jandy_settings.change_notices && !jandy_settings.disable_emulation
 		};
 		equipment_hub->AddEquipment(std::make_unique<Equipment::JandyEquipment>(hub_locator, decode_to_master, jandy_settings.light_relays, extra_panels));
 

@@ -21,7 +21,9 @@ namespace AqualinkAutomate::Devices
 
 		constexpr std::array COMMAND_ROUTES
 		{
+			// The Serial Adapter sets a state. The direct panel can only change it, so it comes second.
 			CommandRoute{ SwitchAuxillary,  SerialAdapter, PanelFeature::SerialAdapter, OneMessage },
+			CommandRoute{ SwitchAuxillary,  DirectPanel,   PanelFeature::DirectSwitching, OneMessage },
 			CommandRoute{ SwitchAuxillary,  TouchPanel,    PanelFeature::AqualinkTouch, OneMessage },
 			CommandRoute{ SwitchAuxillary,  OneTouch,      PanelFeature::OneTouch,      Menus },
 
@@ -38,7 +40,9 @@ namespace AqualinkAutomate::Devices
 			CommandRoute{ BoostChlorinator, OneTouch,      PanelFeature::OneTouch,      Menus },
 
 			CommandRoute{ SetCirculation,   SerialAdapter, PanelFeature::SerialAdapter, OneMessage },
+			CommandRoute{ SetCirculation,   DirectPanel,   PanelFeature::DirectSwitching, OneMessage },
 			CommandRoute{ SwitchHeater,     SerialAdapter, PanelFeature::SerialAdapter, OneMessage },
+			CommandRoute{ SwitchHeater,     DirectPanel,   PanelFeature::DirectSwitching, OneMessage },
 			CommandRoute{ PressPageButton,  TouchPanel,    PanelFeature::AqualinkTouch, OneMessage },
 
 			CommandRoute{ WriteProgram,     TouchPanel,    PanelFeature::AqualinkTouch, Pages },

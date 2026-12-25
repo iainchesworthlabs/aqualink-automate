@@ -101,6 +101,7 @@ fi
 case "$(bashio::config 'jandy_fast_commands')" in
     pages) args+=("--jandy-fast-touch-panel") ;;
     pages_and_setpoints) args+=("--jandy-fast-touch-panel" "--jandy-one-message-setpoints") ;;
+    all) args+=("--jandy-fast-touch-panel" "--jandy-one-message-setpoints" "--jandy-one-message-switching" "--jandy-change-notices") ;;
 esac
 
 # ── MQTT ───────────────────────────────────────────────────────────────────────
