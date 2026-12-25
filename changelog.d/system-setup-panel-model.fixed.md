@@ -1,0 +1,1 @@
+**The System Setup menu on a OneTouch no longer changes the panel model in the app.** When a user scrolled that menu, the app could read "Cover-Pools" as the panel type. It then lost the pool configuration until it read the panel model again.

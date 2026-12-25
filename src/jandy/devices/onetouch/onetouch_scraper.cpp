@@ -5,6 +5,8 @@
 
 #include "logging/logging.h"
 #include "devices/onetouch/onetouch_scraper.h"
+#include "utility/jandy_pool_configuration_decoder.h"
+#include "utility/string_manipulation.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -88,6 +90,15 @@ namespace AqualinkAutomate::Devices
 	void OneTouchScraper::PageProcessor_StartUp(const Utility::ScreenDataPage& page)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_StartUp", std::source_location::current());
+
+		// The matcher looks only for a "-" on the line of the panel type. Menu text can have one there
+		// too, for example "Cover-Pools" when a user scrolls the System Setup page.
+		constexpr std::size_t PANEL_TYPE_LINE{ 5 };
+		if (const Utility::PoolConfigurationDecoder decoder(Utility::TrimWhitespace(page[PANEL_TYPE_LINE].Text)); Kernel::PoolConfigurations::Unknown == decoder.Configuration())
+		{
+			LogDebug(Channel::Devices, std::format("OneTouch ({}): Not a cold start splash screen, because it does not show a known panel type", DeviceId()));
+			return;
+		}
 
 		LogDebug(Channel::Devices, std::format("OneTouch ({}): Processing cold start splash screen", DeviceId()));
 
