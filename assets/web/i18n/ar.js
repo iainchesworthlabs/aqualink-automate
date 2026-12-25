@@ -48,6 +48,7 @@
         'status.starting': 'جارٍ البدء',
         'status.disconnected': 'منقطع',
         'status.service_mode': 'وضع الصيانة',
+        'status.timeout_mode': 'وضع المهلة',
         'status.monitor_only': 'مراقبة فقط',
         'status.ready': 'جاهز',
         'status.operational': 'يعمل',
@@ -147,10 +148,14 @@
         'banner.discovering': 'جارٍ اكتشاف المعدات...',
         'banner.service_mode': 'وضع الصيانة نشط — الأوامر معطّلة',
         'banner.offline': 'لا يوجد اتصال بالخادم. هذه القيم من {time}. عناصر التحكم مقفلة حتى يعود الاتصال.',
+        'banner.timeout_mode': 'وضع المهلة نشط — الأوامر معطّلة',
         'service_modal.title': 'وضع الصيانة نشط',
         'service_modal.text': 'دخلت وحدة تحكم المسبح في وضع الصيانة. جميع الأوامر معطّلة حتى تعود وحدة التحكم إلى التشغيل العادي.',
         'service_modal.hint': 'للخروج من وضع الصيانة، استخدم لوحة وحدة التحكم الفعلية.',
         'service_modal.dismiss': 'فهمت',
+        'timeout_modal.title': 'وضع المهلة نشط',
+        'timeout_modal.text': 'وحدة تحكم المسبح في وضع المهلة. جميع الأوامر معطّلة حتى تعود وحدة التحكم إلى التشغيل العادي.',
+        'timeout_modal.hint': 'تعود وحدة التحكم إلى التشغيل العادي عند انتهاء المهلة. للخروج من هذا الوضع قبل ذلك، استخدم لوحة وحدة التحكم الفعلية.',
 
         // ---- Dashboard ---------------------------------------------------------
         'dash.summary_aria': 'نظرة عامة على حرارة المسبح والسبا وحالة المعدات',
@@ -776,6 +781,7 @@
 
         // ---- System state / durations --------------------------------------------------------
         'system.reason_service': 'وضع الصيانة نشط على وحدة التحكم',
+        'system.reason_timeout': 'وضع المهلة نشط على وحدة التحكم',
         'system.reason_starting': 'النظام قيد البدء',
         'system.reason_disconnected': 'فُقد الاتصال بالخادم',
         'system.reason_monitor': 'وضع المراقبة فقط مفعّل',

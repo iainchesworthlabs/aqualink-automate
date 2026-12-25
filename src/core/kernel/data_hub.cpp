@@ -192,6 +192,23 @@ namespace AqualinkAutomate::Kernel
 		return m_CirculationModeReportedAt;
 	}
 
+	Kernel::EquipmentMode DataHub::Mode() const
+	{
+		return m_Mode;
+	}
+
+	void DataHub::Mode(Kernel::EquipmentMode mode)
+	{
+		m_ThreadChecker.Check();
+		if (mode == m_Mode)
+		{
+			return;
+		}
+
+		m_Mode = mode;
+		SystemStateSignal();
+	}
+
 	void DataHub::ApplyPoolConfiguration(PoolConfigurations config, ConfigurationSource source, BodyOfWaterIds single_body_kind)
 	{
 		m_ThreadChecker.Check();
@@ -206,7 +223,7 @@ namespace AqualinkAutomate::Kernel
 
 		if (is_changed)
 		{
-			PoolConfigurationSignal();
+			SystemStateSignal();
 		}
 	}
 

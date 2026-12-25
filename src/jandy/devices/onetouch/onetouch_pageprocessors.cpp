@@ -55,7 +55,7 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 11 =    Menu / Help
 		*/
 
-		m_DataHub->Mode = Kernel::EquipmentMode::Normal;
+		m_DataHub->Mode(Kernel::EquipmentMode::Normal);
 
 		// Parse the temperature readings on the home page and route each by its area label
 		// ("Air"/"Pool"/"Spa") rather than a fixed line number. The layout is model-dependent:
@@ -116,7 +116,7 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 11 =
 		*/
 
-		m_DataHub->Mode = Kernel::EquipmentMode::Service;
+		m_DataHub->Mode(Kernel::EquipmentMode::Service);
 	}
 
 	void OneTouchScraper::PageProcessor_TimeOut(const Utility::ScreenDataPage& page) const
@@ -140,7 +140,7 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 11 =
 		*/
 
-		m_DataHub->Mode = Kernel::EquipmentMode::TimeOut;
+		m_DataHub->Mode(Kernel::EquipmentMode::TimeOut);
 		m_DataHub->TimeoutRemaining = Utility::TimeoutDurationStringConverter(Utility::TrimWhitespace(page[10].Text));
 	}
 
@@ -345,7 +345,7 @@ namespace AqualinkAutomate::Devices
 		*/
 
 		// The controller can show this page, and not the home page, when somebody ends service mode.
-		m_DataHub->Mode = Kernel::EquipmentMode::Normal;
+		m_DataHub->Mode(Kernel::EquipmentMode::Normal);
 
 		// Member-function-pointer table (built once, static const) replaces the previous
 		// per-call vector of nine std::bind closures (each a heap allocation per status

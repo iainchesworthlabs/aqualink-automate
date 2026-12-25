@@ -146,7 +146,7 @@ namespace AqualinkAutomate::Devices
 		{
 			return std::nullopt;
 		}
-		if (Kernel::EquipmentMode::Normal != m_DataHub->Mode)
+		if (Kernel::EquipmentMode::Normal != m_DataHub->Mode())
 		{
 			return "the controller is in service mode or timeout mode";
 		}

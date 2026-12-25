@@ -366,11 +366,11 @@ BOOST_AUTO_TEST_CASE(ServiceMode_TracksEquipmentMode)
 
 	auto data_hub = Find<Kernel::DataHub>();
 
-	data_hub->Mode = Kernel::EquipmentMode::Service;
+	data_hub->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateServiceMode();
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
 
-	data_hub->Mode = Kernel::EquipmentMode::Normal;
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
 	monitor.EvaluateServiceMode();
 	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::ServiceMode));
 
@@ -650,7 +650,7 @@ BOOST_AUTO_TEST_CASE(EvaluateAll_DispatchesToEveryEvaluator)
 	SinkRecorder rec;
 	monitor.AddSink(rec.AsSink());
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 
 	BOOST_CHECK_NO_THROW(monitor.EvaluateAll());
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
@@ -709,7 +709,7 @@ BOOST_AUTO_TEST_CASE(BuildStateJson_ReflectsLatchedState)
 
 	AlertMonitor monitor(io, *this, settings);
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateServiceMode();
 
 	auto state = monitor.BuildStateJson();
@@ -740,7 +740,7 @@ BOOST_AUTO_TEST_CASE(AddSink_NullSink_IsIgnored)
 	SinkRecorder rec;
 	monitor.AddSink(rec.AsSink());
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateServiceMode();
 
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
@@ -782,14 +782,14 @@ BOOST_AUTO_TEST_CASE(Start_SubscribesHubSignals_EvaluateOnFire)
 	// Put the controller into Service mode, then fire the DataHub config signal; the
 	// subscription lambda installed by Start() calls EvaluateAll(), raising service_mode.
 	// The AlertMonitor lambda ignores the event payload, so a null shared_ptr is fine.
-	data_hub->Mode = Kernel::EquipmentMode::Service;
+	data_hub->Mode(Kernel::EquipmentMode::Service);
 	data_hub->ConfigUpdateSignal(nullptr);
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::ServiceMode));
 	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 1u);
 
 	// Leaving Service mode and firing the EquipmentHub signal re-evaluates and clears it,
 	// proving the second subscription lambda is likewise wired.
-	data_hub->Mode = Kernel::EquipmentMode::Normal;
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
 	equipment_hub->EquipmentStatusChangeSignal(nullptr);
 	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::ServiceMode));
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 2u);
@@ -813,7 +813,7 @@ BOOST_AUTO_TEST_CASE(Reminder_RepeatsWhileRaised)
 	monitor.SetClock([&now] { return now; });
 	Find<Kernel::PreferencesHub>()->AlertWebhookRepeatHours = 24;
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateAll();
 	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::ServiceMode), 1u);
 
@@ -833,7 +833,7 @@ BOOST_AUTO_TEST_CASE(Reminder_RepeatsWhileRaised)
 	monitor.EvaluateAll();
 	BOOST_CHECK_EQUAL(reminders.transitions.size(), 2u);
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Normal;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Normal);
 	monitor.EvaluateAll();
 	now += 48 * 3600;
 	monitor.EvaluateAll();
@@ -852,7 +852,7 @@ BOOST_AUTO_TEST_CASE(Reminder_ZeroHoursDisables)
 	std::int64_t now = 1'000'000;
 	monitor.SetClock([&now] { return now; });
 	Find<Kernel::PreferencesHub>()->AlertWebhookRepeatHours = 0;
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	monitor.EvaluateAll();
 	now += 1000 * 3600;
 	monitor.EvaluateAll();

@@ -52,7 +52,7 @@ namespace AqualinkAutomate::HTTP
 			// the /api/equipment 'Unknown' readiness check).
 			c["pool_configuration"] = Kernel::ToDisplayString(data_hub->PoolConfiguration);
 			c["system_board"] = Kernel::ToDisplayString(data_hub->SystemBoard);
-			c["mode"] = std::string{ magic_enum::enum_name(data_hub->Mode) };
+			c["mode"] = std::string{ magic_enum::enum_name(data_hub->Mode()) };
 			c["emulation_disabled"] = data_hub->EmulationDisabled;
 
 			if (data_hub->EquipmentValidationResult.has_value())

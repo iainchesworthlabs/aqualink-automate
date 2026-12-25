@@ -48,6 +48,7 @@
         'status.starting': '起動中',
         'status.disconnected': '切断',
         'status.service_mode': 'サービスモード',
+        'status.timeout_mode': 'タイムアウトモード',
         'status.monitor_only': '監視専用',
         'status.ready': '準備完了',
         'status.operational': '稼働中',
@@ -147,10 +148,14 @@
         'banner.discovering': '機器を検出中...',
         'banner.service_mode': 'サービスモード有効 — コマンドは無効です',
         'banner.offline': 'サーバーに接続できません。これらの値は {time} のものです。接続が回復するまで操作はロックされます。',
+        'banner.timeout_mode': 'タイムアウトモード有効 — コマンドは無効です',
         'service_modal.title': 'サービスモード有効',
         'service_modal.text': 'プールコントローラーがサービスモードに入りました。コントローラーが通常運転に戻るまで、すべてのコマンドは無効です。',
         'service_modal.hint': 'サービスモードを終了するには、コントローラー本体のパネルを操作してください。',
         'service_modal.dismiss': '了解',
+        'timeout_modal.title': 'タイムアウトモード有効',
+        'timeout_modal.text': 'プールコントローラーはタイムアウトモードです。コントローラーが通常運転に戻るまで、すべてのコマンドは無効です。',
+        'timeout_modal.hint': '時間が終了すると、コントローラーは通常運転に戻ります。それより前に終了するには、コントローラー本体のパネルを操作してください。',
 
         // ---- Dashboard ---------------------------------------------------------
         'dash.summary_aria': 'プールとスパの温度概要および機器ステータス',
@@ -776,6 +781,7 @@
 
         // ---- System state / durations --------------------------------------------------------
         'system.reason_service': 'コントローラーでサービスモードが有効です',
+        'system.reason_timeout': 'コントローラーでタイムアウトモードが有効です',
         'system.reason_starting': 'システムを起動中です',
         'system.reason_disconnected': 'サーバーとの接続が失われました',
         'system.reason_monitor': '監視専用モードが有効です',

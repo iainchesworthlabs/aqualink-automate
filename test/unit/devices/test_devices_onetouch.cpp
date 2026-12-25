@@ -843,7 +843,7 @@ BOOST_AUTO_TEST_CASE(TestPageProcessor_Service_SetsServiceMode)
 	device.RenderScreenLineForTest(3, "Service Mode");
 	CompleteScreen(device);
 
-	BOOST_CHECK(data_hub->Mode == Kernel::EquipmentMode::Service);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::Service);
 }
 
 BOOST_AUTO_TEST_CASE(TestPageProcessor_TimeOut_SetsTimeOutMode)
@@ -854,7 +854,7 @@ BOOST_AUTO_TEST_CASE(TestPageProcessor_TimeOut_SetsTimeOutMode)
 	device.RenderScreenLineForTest(3, "Timeout Mode");
 	CompleteScreen(device);
 
-	BOOST_CHECK(data_hub->Mode == Kernel::EquipmentMode::TimeOut);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::TimeOut);
 }
 
 // =============================================================================

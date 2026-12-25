@@ -75,8 +75,8 @@ namespace AqualinkAutomate::Kernel
 	public:
 		mutable boost::signals2::signal<void(std::shared_ptr<Kernel::DataHub_ConfigEvent>)> ConfigUpdateSignal;
 
-		// The pool configuration changed, usually because the panel told the app its model.
-		mutable boost::signals2::signal<void()> PoolConfigurationSignal;
+		// The pool configuration or the mode of the controller changed.
+		mutable boost::signals2::signal<void()> SystemStateSignal;
 
 	public:
 		// Emits a button-state-change event, de-duplicated per button. Status processors re-scrape
@@ -99,7 +99,10 @@ namespace AqualinkAutomate::Kernel
 	//---------------------------------------------------------------------
 
 	public:
-		Kernel::EquipmentMode Mode{ Kernel::EquipmentMode::Normal };
+		// In Service mode and in Timeout mode, the controller accepts no commands.
+		Kernel::EquipmentMode Mode() const;
+		void Mode(Kernel::EquipmentMode mode);
+
 		Kernel::PoolConfigurations PoolConfiguration{ Kernel::PoolConfigurations::Unknown };
 		Kernel::ConfigurationSource PoolConfigurationSource{ Kernel::ConfigurationSource::Auto };
 		Kernel::SystemBoards SystemBoard{ Kernel::SystemBoards::Unknown };
@@ -470,6 +473,9 @@ namespace AqualinkAutomate::Kernel
 		void EmitTemperatureEvent(const std::function<void(DataHub_ConfigEvent_Temperature&)>& populate) const;
 		void EmitChemistryEvent(const std::function<void(DataHub_ConfigEvent_Chemistry&)>& populate) const;
 		void EmitCirculationEvent(const std::function<void(DataHub_ConfigEvent_Circulation&)>& populate) const;
+
+	private:
+		Kernel::EquipmentMode m_Mode{ Kernel::EquipmentMode::Normal };
 
 	private:
 		void AddBodiesOfConfiguration(PoolConfigurations config, BodyOfWaterIds single_body_kind);

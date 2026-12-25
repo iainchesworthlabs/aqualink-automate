@@ -152,7 +152,7 @@ BOOST_AUTO_TEST_CASE(Tick_SuppressedInServiceMode)
 	service.SetClock([now] { return now; });
 	service.Create(ScheduleAt(now, Action{ ActionType::PoolSetpoint, "", 28 }));
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 
 	service.Tick();
 	BOOST_CHECK_EQUAL(mock->calls, 0);

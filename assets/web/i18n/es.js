@@ -49,6 +49,7 @@
         'status.starting': 'Iniciando',
         'status.disconnected': 'Desconectado',
         'status.service_mode': 'Modo de servicio',
+        'status.timeout_mode': 'Modo de tiempo de espera',
         'status.monitor_only': 'Solo monitoreo',
         'status.ready': 'Listo',
         'status.operational': 'Operativo',
@@ -148,10 +149,14 @@
         'banner.discovering': 'Detectando equipos...',
         'banner.service_mode': 'Modo de servicio activo — los comandos están deshabilitados',
         'banner.offline': 'Sin conexión con el servidor. Estos valores son del {time}. Los controles están bloqueados hasta que vuelva la conexión.',
+        'banner.timeout_mode': 'Modo de tiempo de espera activo — los comandos están deshabilitados',
         'service_modal.title': 'Modo de servicio activo',
         'service_modal.text': 'El controlador de la piscina ha entrado en modo de servicio. Todos los comandos están deshabilitados hasta que el controlador vuelva al funcionamiento normal.',
         'service_modal.hint': 'Para salir del modo de servicio, use el panel físico del controlador.',
         'service_modal.dismiss': 'Entendido',
+        'timeout_modal.title': 'Modo de tiempo de espera activo',
+        'timeout_modal.text': 'El controlador de la piscina está en modo de tiempo de espera. Todos los comandos están deshabilitados hasta que el controlador vuelva al funcionamiento normal.',
+        'timeout_modal.hint': 'El controlador vuelve al funcionamiento normal cuando termina el tiempo. Para salir antes de este modo, use el panel físico del controlador.',
 
         // ---- Dashboard ---------------------------------------------------------
         'dash.summary_aria': 'Resumen de temperaturas de piscina y spa y estado de los equipos',
@@ -777,6 +782,7 @@
 
         // ---- System state / durations --------------------------------------------------------
         'system.reason_service': 'El modo de servicio está activo en el controlador',
+        'system.reason_timeout': 'El modo de tiempo de espera está activo en el controlador',
         'system.reason_starting': 'El sistema se está iniciando',
         'system.reason_disconnected': 'Se perdió la conexión con el servidor',
         'system.reason_monitor': 'El modo de solo monitoreo está activado',

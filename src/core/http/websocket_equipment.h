@@ -58,7 +58,7 @@ namespace AqualinkAutomate::HTTP
 		// are disconnected when this handler is destroyed, preventing a use-after-free
 		// if a hub outlives the handler and fires a signal during/after teardown.
 		boost::signals2::scoped_connection m_ConfigChangeSlot;
-		boost::signals2::scoped_connection m_PoolConfigurationSlot;
+		boost::signals2::scoped_connection m_SystemStateSlot;
 		boost::signals2::scoped_connection m_StatusChangeSlot;
 		boost::signals2::scoped_connection m_AlertSlot;
 		boost::signals2::scoped_connection m_CommandFinishedSlot;

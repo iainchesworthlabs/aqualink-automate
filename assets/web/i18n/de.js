@@ -49,6 +49,7 @@
         'status.starting': 'Startet',
         'status.disconnected': 'Getrennt',
         'status.service_mode': 'Servicemodus',
+        'status.timeout_mode': 'Timeout-Modus',
         'status.monitor_only': 'Nur Überwachung',
         'status.ready': 'Bereit',
         'status.operational': 'In Betrieb',
@@ -148,10 +149,14 @@
         'banner.discovering': 'Geräte werden erkannt...',
         'banner.service_mode': 'Servicemodus aktiv — Befehle sind deaktiviert',
         'banner.offline': 'Keine Verbindung zum Server. Diese Werte sind vom {time}. Die Bedienelemente sind gesperrt, bis die Verbindung wieder besteht.',
+        'banner.timeout_mode': 'Timeout-Modus aktiv — Befehle sind deaktiviert',
         'service_modal.title': 'Servicemodus aktiv',
         'service_modal.text': 'Die Poolsteuerung befindet sich im Servicemodus. Alle Befehle sind deaktiviert, bis die Steuerung in den Normalbetrieb zurückkehrt.',
         'service_modal.hint': 'Um den Servicemodus zu beenden, verwenden Sie das physische Bedienfeld der Steuerung.',
         'service_modal.dismiss': 'Verstanden',
+        'timeout_modal.title': 'Timeout-Modus aktiv',
+        'timeout_modal.text': 'Die Poolsteuerung befindet sich im Timeout-Modus. Alle Befehle sind deaktiviert, bis die Steuerung in den Normalbetrieb zurückkehrt.',
+        'timeout_modal.hint': 'Die Steuerung kehrt nach Ablauf der Zeit in den Normalbetrieb zurück. Um den Timeout-Modus vorher zu beenden, verwenden Sie das physische Bedienfeld der Steuerung.',
 
         // ---- Dashboard ---------------------------------------------------------
         'dash.summary_aria': 'Übersicht der Pool- und Spa-Temperaturen sowie Gerätestatus',
@@ -777,6 +782,7 @@
 
         // ---- System state / durations --------------------------------------------------------
         'system.reason_service': 'Der Servicemodus ist am Controller aktiv',
+        'system.reason_timeout': 'Der Timeout-Modus ist am Controller aktiv',
         'system.reason_starting': 'Das System startet',
         'system.reason_disconnected': 'Verbindung zum Server verloren',
         'system.reason_monitor': 'Der Nur-Überwachung-Modus ist aktiviert',

@@ -47,6 +47,7 @@
         'status.starting': '正在启动',
         'status.disconnected': '已断开',
         'status.service_mode': '维护模式',
+        'status.timeout_mode': '暂停模式',
         'status.monitor_only': '仅监视',
         'status.ready': '就绪',
         'status.operational': '运行中',
@@ -146,10 +147,14 @@
         'banner.discovering': '正在检测设备...',
         'banner.service_mode': '维护模式已激活 — 命令已禁用',
         'banner.offline': '无法连接到服务器。这些数值来自 {time}。连接恢复之前，控件已锁定。',
+        'banner.timeout_mode': '暂停模式已激活 — 命令已禁用',
         'service_modal.title': '维护模式已激活',
         'service_modal.text': '泳池控制器已进入维护模式。在控制器恢复正常运行之前，所有命令均被禁用。',
         'service_modal.hint': '如需退出维护模式，请操作控制器的实体面板。',
         'service_modal.dismiss': '知道了',
+        'timeout_modal.title': '暂停模式已激活',
+        'timeout_modal.text': '泳池控制器处于暂停模式。在控制器恢复正常运行之前，所有命令均被禁用。',
+        'timeout_modal.hint': '时间结束后，控制器会恢复正常运行。如需提前退出暂停模式，请操作控制器的实体面板。',
 
         // ---- Dashboard ---------------------------------------------------------
         'dash.summary_aria': '泳池和水疗池温度概览及设备状态',
@@ -775,6 +780,7 @@
 
         // ---- System state / durations --------------------------------------------------------
         'system.reason_service': '控制器上的维护模式已激活',
+        'system.reason_timeout': '控制器上的暂停模式已激活',
         'system.reason_starting': '系统正在启动',
         'system.reason_disconnected': '与服务器的连接已断开',
         'system.reason_monitor': '仅监视模式已启用',

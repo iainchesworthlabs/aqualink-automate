@@ -60,8 +60,7 @@ namespace AqualinkAutomate::HTTP
 					Broadcast(payload);
 				});
 
-			// A client that connected during start-up waits for this.
-			m_PoolConfigurationSlot = m_DataHub->PoolConfigurationSignal.connect(
+			m_SystemStateSlot = m_DataHub->SystemStateSignal.connect(
 				[this]()
 				{
 					if (!m_Connections.empty())
@@ -166,12 +165,14 @@ namespace AqualinkAutomate::HTTP
 		std::string state = "ready";
 		if (!m_DataHub->EmulationDisabled && m_DataHub->PoolConfiguration == Kernel::PoolConfigurations::Unknown)
 			state = "starting";
-		if (m_DataHub->Mode == Kernel::EquipmentMode::Service)
+		if (m_DataHub->Mode() == Kernel::EquipmentMode::Service)
 			state = "service_mode";
+		if (m_DataHub->Mode() == Kernel::EquipmentMode::TimeOut)
+			state = "timeout_mode";
 
 		state_payload["state"] = state;
 		state_payload["pool_configuration"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfiguration) };
-		state_payload["equipment_mode"] = std::string{ magic_enum::enum_name(m_DataHub->Mode) };
+		state_payload["equipment_mode"] = std::string{ magic_enum::enum_name(m_DataHub->Mode()) };
 
 		// AlertTransition frames carry edges only. Send the alerts that are raised
 		// now, so a client that connects during a fault (or reconnects after it
