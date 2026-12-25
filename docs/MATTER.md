@@ -127,6 +127,12 @@ available only on Linux. On Docker Desktop (macOS or Windows), disable Matter wi
    - **Apple Home:** Home app → **+** → *Add Accessory* → scan the QR code. As an
      alternative, select *More options…* and type the manual code. Then accept the
      "uncertified accessory" message. It shows because the bridge uses a test vendor ID.
+   - **Home Assistant:** the bridge uses a test certificate, and the Matter Server app refuses it
+     by default. In **Matter Server → Configuration**, set **Enable test-net DCL usage** to on,
+     and restart that app. Then go to **Settings → Connectivity → Matter → Add device**, and
+     scan the QR code. After you pair, set the option to off, because it permits test
+     certificates from all new devices. If the equipment is already in Home Assistant through
+     MQTT, you do not need Matter there.
    - **Alexa:** Alexa app → *Devices* → **+** → *Add Device* → *Other* → *Matter* → scan
      the QR code, or type the manual code.
    - **Google Home:** first register the test vendor ID `0xFFF1` and the product ID `0x8000`
