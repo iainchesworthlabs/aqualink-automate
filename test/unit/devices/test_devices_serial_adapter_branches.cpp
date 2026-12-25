@@ -188,6 +188,35 @@ BOOST_AUTO_TEST_CASE(StatusPoll_DrainsQueuedCommand_ThenQueriesNextStatusType)
 	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPMODE));
 }
 
+// A late query can act as "line down" in the OneTouch's slot, so none is sent while that device
+// uses the menu. A command is still sent.
+BOOST_AUTO_TEST_CASE(StatusPoll_WhileTheMenuIsInUse_SendsCommandsButNoQueries)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto data_hub = harness.HubLocatorRef().Find<Kernel::DataHub>();
+	const auto now = Kernel::DataHub::MenuClock::now();
+
+	data_hub->NoteMenuInUse(now);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 1u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[0].first), 0);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[0].second), 0);
+	BOOST_CHECK(data_hub->IsAdapterQuiet());
+
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].second), 82);
+
+	// When the menu is free again, the rotation continues where it stopped.
+	data_hub->NoteMenuInUse(now - Kernel::DataHub::MENU_QUIET_PERIOD);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 3u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPTIONS));
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].second), static_cast<int>(CMD_TYPE_QUERY));
+	BOOST_CHECK(!data_hub->IsAdapterQuiet());
+}
+
 BOOST_AUTO_TEST_CASE(StatusPolls_WrapTheRotation_AndMarkTheDeviceNormal)
 {
 	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
