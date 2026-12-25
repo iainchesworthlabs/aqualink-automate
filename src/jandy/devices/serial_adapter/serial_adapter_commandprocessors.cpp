@@ -1,4 +1,7 @@
+#include <algorithm>
 #include <format>
+#include <string>
+#include <string_view>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -18,7 +21,7 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Devices
 {
-	void SerialAdapterDevice::Command_SerialAdapter_Model(const uint16_t model_type)
+	void SerialAdapterDevice::Command_SerialAdapter_Model(const uint16_t model_type) const
 	{
 		// Surface the panel model the RS Serial Adapter reports so the start-up coordinator (and
 		// the diagnostics UI) can identify the controller without a menu scrape. The numeric
@@ -30,7 +33,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode)
+	void SerialAdapterDevice::Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode) const
 	{
 		switch (op_mode)
 		{
@@ -52,17 +55,17 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_Options([[maybe_unused]] const Messages::SerialAdapter_SCS_Options& options)
+	void SerialAdapterDevice::Command_SerialAdapter_Options([[maybe_unused]] const Messages::SerialAdapter_SCS_Options& options) const
 	{
 		// Intentionally empty: the reported system options are not yet consumed by the DataHub.
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_BatteryCondition([[maybe_unused]] const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition)
+	void SerialAdapterDevice::Command_SerialAdapter_BatteryCondition([[maybe_unused]] const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition) const
 	{
 		// Intentionally empty: the reported battery condition is not yet consumed by the DataHub.
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_AirTemperature(const Kernel::Temperature& temperature)
+	void SerialAdapterDevice::Command_SerialAdapter_AirTemperature(const Kernel::Temperature& temperature) const
 	{
 		if (SERIALADAPTER_INVALID_TEMPERATURE_CUTOFF < temperature.InCelsius().value())
 		{
@@ -70,7 +73,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_PoolTemperature(const Kernel::Temperature& temperature)
+	void SerialAdapterDevice::Command_SerialAdapter_PoolTemperature(const Kernel::Temperature& temperature) const
 	{
 		if (SERIALADAPTER_INVALID_TEMPERATURE_CUTOFF < temperature.InCelsius().value())
 		{
@@ -78,7 +81,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_SpaTemperature(const Kernel::Temperature& temperature)
+	void SerialAdapterDevice::Command_SerialAdapter_SpaTemperature(const Kernel::Temperature& temperature) const
 	{
 		if (SERIALADAPTER_INVALID_TEMPERATURE_CUTOFF < temperature.InCelsius().value())
 		{
@@ -86,10 +89,29 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_SolarTemperature([[maybe_unused]] const Kernel::Temperature& temperature)
+	void SerialAdapterDevice::Command_SerialAdapter_SolarTemperature([[maybe_unused]] const Kernel::Temperature& temperature) const
 	{
 		// Intentionally empty: solar temperature is reported by the adapter but not yet
 		// surfaced to the DataHub.
+	}
+
+	bool SerialAdapterDevice::IsSolarHeatReportedAsExtraAux()
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		// Only an enabled solar heater is proof that the panel has one: the iAqualink status also
+		// lists solar heat as "off", and it is not known if it does so on a panel without it.
+		if (!m_SolarHeatConfirmed)
+		{
+			m_SolarHeatConfirmed = std::ranges::any_of(JandyController::m_DataHub->DevicesOfType(AuxillaryTypes::Heater), [](const auto& heater)
+			{
+				const auto status = heater->AuxillaryTraits.TryGet(HeaterStatusTrait{});
+				return ("Solar Heat" == heater->AuxillaryTraits.TryGet(LabelTrait{}).value_or(std::string{}))
+					&& ((Kernel::HeaterStatuses::Enabled == status) || (Kernel::HeaterStatuses::Heating == status));
+			});
+		}
+
+		return m_SolarHeatConfirmed;
 	}
 
 	void SerialAdapterDevice::Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status)
@@ -120,6 +142,27 @@ namespace AqualinkAutomate::Devices
 		{
 			LogDebug(Channel::Devices, std::format("Ignoring auxillary status for {}; forced absent by operator override", magic_enum::enum_name(aux_id)));
 			return;
+		}
+
+		// The panel has either solar heat or an Extra Aux relay, and reports both with the same
+		// device id. With solar heat, the value is the solar setting, which the Solar Heat entry
+		// already shows. An entry that the operator named or forced present stays.
+		if (Auxillaries::JandyAuxillaryIds::ExtraAux == aux_id)
+		{
+			const bool is_forced_present = (nullptr != JandyController::m_PreferencesHub) && Auxillaries::IsForcedPresent(aux_id, JandyController::m_PreferencesHub->AuxPresenceOverrides);
+			const auto extra_aux = JandyController::m_DataHub->Devices.FindById(Auxillaries::AuxStableId(aux_id));
+			const auto label = (nullptr != extra_aux) ? extra_aux->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}) : std::nullopt;
+			const bool is_named = label.has_value() && !Auxillaries::ParseAuxId(std::string_view{ label.value() }).has_value();
+
+			if (!is_forced_present && !is_named && IsSolarHeatReportedAsExtraAux())
+			{
+				if (nullptr != extra_aux)
+				{
+					LogInfo(Channel::Devices, "Removing the Extra Aux entry; on this panel the value is the solar heat setting");
+					JandyController::m_DataHub->Devices.Remove(extra_aux);
+				}
+				return;
+			}
 		}
 
 		//

@@ -21,7 +21,7 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::HTTP::Responses
 {
-    inline constexpr auto hash_djb2a(const std::string_view sv) 
+    constexpr auto hash_djb2a(const std::string_view sv) 
     {
         unsigned long hash{ 5381 };
 
@@ -33,7 +33,7 @@ namespace AqualinkAutomate::HTTP::Responses
         return hash;
     }
 
-    inline constexpr auto operator""_sh(const char* str, std::size_t len)
+    constexpr auto operator""_sh(const char* str, std::size_t len)
     {
         return hash_djb2a(std::string_view{ str, len });
     }

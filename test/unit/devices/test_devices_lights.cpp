@@ -11,9 +11,12 @@
 #include "kernel/data_hub.h"
 
 #include "devices/capabilities/restartable.h"
+#include "jandy/auxillaries/jandy_auxillary_id.h"
+#include "jandy/auxillaries/jandy_auxillary_status.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/lights_device.h"
+#include "jandy/factories/jandy_auxillary_factory.h"
 #include "jandy/messages/jandy_message_ids.h"
 #include "jandy/messages/light/light_message_status.h"
 
@@ -231,6 +234,32 @@ BOOST_AUTO_TEST_CASE(WatchdogTimeout_WithNoLight_DoesNotThrow)
 	device->RearmAtEpoch();
 
 	BOOST_CHECK_NO_THROW(Devices::Capabilities::Restartable::PollAll());
+}
+
+//-----------------------------------------------------------------------------
+// A light is linked to its operator-named relay once that relay is discovered.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Replay_DrivingRelay_LinkedOnceDiscovered)
+{
+	Test::MockReplayHarness harness;
+
+	LightsDevice device(std::make_shared<JandyDeviceType>(JandyDeviceId(LIGHT_DEVICE_ID)), harness.HubLocatorRef(), Auxillaries::JandyAuxillaryIds::Aux_3);
+
+	const auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(LIGHT_DEVICE_ID, CMD_LIGHT_STATUS, { 0x01, 0x07 });
+
+	harness.Replay(frame);
+	auto lights = harness.DataHub()->Lights();
+	BOOST_REQUIRE_EQUAL(lights.size(), 1u);
+	BOOST_CHECK(!lights.front()->AuxillaryTraits.Has(DrivingRelayTrait{}));
+
+	auto relay = Factory::JandyAuxillaryFactory::Instance().SerialAdapterDevice_CreateDevice(Auxillaries::JandyAuxillaryIds::Aux_3, Auxillaries::JandyAuxillaryStatuses::On);
+	BOOST_REQUIRE(relay.has_value());
+	harness.DataHub()->Devices.Add(relay.value());
+
+	harness.Replay(frame);
+	const auto linked = lights.front()->AuxillaryTraits.TryGet(DrivingRelayTrait{});
+	BOOST_REQUIRE(linked.has_value());
+	BOOST_CHECK(linked.value() == Auxillaries::AuxStableId(Auxillaries::JandyAuxillaryIds::Aux_3));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

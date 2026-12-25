@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "interfaces/imessagesignal_recv.h"
-//#include "factories/jandy_message_factory_registration.h"
 #include "messages/jandy_message.h"
 
 namespace AqualinkAutomate::Messages

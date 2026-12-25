@@ -12,43 +12,27 @@
 namespace AqualinkAutomate::Messages
 {
 
-	enum class HeaterStates : uint8_t
-	{
-		Off = 0x00,
-		Heating = 0x08,
-		HeatPumpOff = 0x40,
-		HeatPumpHeating = 0x48,
-		HeatPumpCooling = 0x68,
-		Unknown = 0xFF
-	};
-
-	enum class HeaterErrors : uint8_t
-	{
-		None = 0x00,
-		SensorFault = 0x02,
-		AuxMonitor = 0x08,
-		HighLimit = 0x10,
-		Unknown = 0xFF
-	};
-
+	// A heater's reply to the master's Heater_Request. Both bytes are bitfields, and what the
+	// bits mean depends on the class of heater. The reply is addressed to the master and does
+	// not name the heater, so the bits are decoded by HeaterDevice.
 	class HeaterMessage_Status : public HeaterMessage, public Interfaces::IMessageSignalRecv<HeaterMessage_Status>
 	{
 	public:
-		static const uint8_t Index_HeaterState = 4;
-		static const uint8_t Index_ErrorCode = 6;
+		static const uint8_t Index_StateBits = 4;
+		static const uint8_t Index_FaultBits = 6;
 
 	public:
 		HeaterMessage_Status() noexcept;
 		~HeaterMessage_Status() override = default;
-		HeaterStates HeaterState() const;
-		HeaterErrors ErrorCode() const;
+		uint8_t StateBits() const;
+		uint8_t FaultBits() const;
 		std::string ToString() const override;
 		bool SerializeContents(std::vector<uint8_t>& message_bytes) const override;
 		bool DeserializeContents(std::span<const uint8_t> message_bytes) override;
 
 	private:
-		HeaterStates m_HeaterState{ HeaterStates::Unknown };
-		HeaterErrors m_ErrorCode{ HeaterErrors::Unknown };
+		uint8_t m_StateBits{ 0 };
+		uint8_t m_FaultBits{ 0 };
 	};
 
 }

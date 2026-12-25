@@ -24,8 +24,8 @@ If you're tempted to add a compiler/platform conditional to a `src/` CMakeLists,
 - **`platform/posix/` is the shared Unix impl** — list it in *both* the `if(LINUX)` and `if(APPLE)` blocks. Leaf `platform/linux/` / `platform/macos/` files exist **only** on genuine per-Unix divergence (e.g. `physical_serial_port_timeout.cpp`, the native log sinks).
 - **Windows-only defines/link-libs** (`-D_WIN32_WINNT=…`, `comsuppw`/`ole32`) stay scoped *inside* the `if(WIN32)` block, never the shared unconditional `target_compile_definitions()`.
 - **Reusing a seam is free:** adding `SafeGmTime`/`SafeLocalTime` to `platform/safe_ctime.h` needs **zero** CMake change (`safe_ctime.cpp` already compiles in all three blocks). Adding a genuinely-divergent function needs a new leaf `.cpp` added to the matching block.
-- **Allowed exceptions** (NOT OS selection, so permitted): compiler macros (`_MSC_VER` — pragmas/intrinsics), arch macros (`__x86_64__` — ISA intrinsics), build-feature macros (`TRACY_ENABLE` — CMake `option()` switches). The whole-file `#if defined(TRACY_ENABLE)` guard is fine; when extracting a platform `.cpp` from such a TU, carry the same feature guard (or add it to CMake only when the feature is on).
-- **Enforcement:** `scripts/check-os-macros.ps1` (CI job **Platform Macros**, a required check) greps `#if`/`#ifdef`/`#ifndef`/`#elif` lines for OS tokens (`_WIN32`, `__APPLE__`, `__linux__`, …) across `src/`, exempting `src/core/platform/**`, `cmake/**`, `deps/**`, vendored trees. It does NOT flag compiler/arch/feature macros. Run locally: `pwsh scripts/check-os-macros.ps1 -Root .`.
+- **Allowed exception:** build-feature macros only (`TRACY_ENABLE` — CMake `option()` switches). The whole-file `#if defined(TRACY_ENABLE)` guard is fine; when extracting a platform `.cpp` from such a TU, carry the same feature guard (or add it to CMake only when the feature is on). Compiler (`_MSC_VER`), arch (`__x86_64__`) and standard-library macros are NOT allowed in a condition, tests included: change the code, set a per-file option in CMake, or let CMake select the file.
+- **Enforcement:** `scripts/check-os-macros.ps1` (CI job **Platform Macros**, a required check) greps `#if`/`#ifdef`/`#ifndef`/`#elif` lines for OS tokens (`_WIN32`, `__APPLE__`, `__linux__`, …) across `src/`, exempting `src/core/platform/**`, `cmake/**`, `deps/**`, vendored trees. Run locally: `pwsh scripts/check-os-macros.ps1 -Root .`. The **Policy** job runs `check_no_preprocessor.py` from `icl-common-infra`, which also fails compiler/arch/stdlib conditions and limits the other directives per file (`tools/preprocessor-baseline.json`).
 
 ## 1. Root `CMakeLists.txt`
 
@@ -41,8 +41,8 @@ Selected via `VCPKG_CHAINLOAD_TOOLCHAIN_FILE` in each configure preset; mirrored
 
 | Toolchain | Compiler discovery | Notable flags / specifics |
 |---|---|---|
-| `linux.gcc` | `find_program` gcc/g++ `gcc-15…10`, REQUIRED | `-m64`, coloured diagnostics, `add_link_options(-pthread)` |
-| `linux.llvm` | `find_program` clang `clang-21…15`; finds `ld.lld-*` | `-fuse-ld=lld` if found |
+| `linux.gcc` | `find_program` gcc/g++ `gcc-16…10`, REQUIRED | `-m64`, coloured diagnostics, `add_link_options(-pthread)` |
+| `linux.llvm` | `find_program` clang `clang-23…15`; finds `ld.lld-*` | `-fuse-ld=lld` if found |
 | `macos.llvm` | `find_program` clang (Homebrew/MacPorts) | `-arch arm64/x86_64`; **uses LLVM's own libc++** (`-nostdinc++ -isystem`), `CMAKE_OSX_DEPLOYMENT_TARGET 13.3` (for `std::to_chars`); LLD intentionally avoided |
 | `windows.msvc` | **none** — lets vcpkg do standard MSVC detection | only `/utf-8` and `/bigobj`. "Minimal customization" by design — relies on an active VS environment |
 | `windows.llvm` | `find_program clang-cl.exe`, REQUIRED | uses MSVC **`link.exe`** (not lld-link) found via `$ENV{VCToolsInstallDir}`; forces `/MD` (release CRT) for **all** configs incl. Debug, because ASan needs `/MD` not `/MDd` |

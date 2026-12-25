@@ -39,6 +39,9 @@ namespace AqualinkAutomate::Pentair::Equipment
 		void IdentifyAndAddChlorinator(const Messages::PentairChlorinatorMessage_Status& message);
 		void IdentifyAndAddController(const Messages::PentairControllerMessage_Status& message);
 
+		// Record a decoded message in the StatisticsHub.
+		void CountMessage(Messages::PentairMessageIds message_id);
+
 		// Shared device-discovery helper.  Validates the wire FROM address against
 		// the supplied predicate (so only addresses inside the device's documented
 		// range can ever create a device — an out-of-range / spoofed FROM is
@@ -71,6 +74,9 @@ namespace AqualinkAutomate::Pentair::Equipment
 
 	private:
 		std::vector<boost::signals2::connection> m_MessageConnections;
+
+		// Limits the "controller detected but not decoded" warning to one per run.
+		bool m_ControllerSeen{ false };
 
 		Kernel::HubLocator& m_HubLocator;
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };

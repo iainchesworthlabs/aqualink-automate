@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <format>
 #include <functional>
 #include <numeric>
+#include <optional>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -8,6 +10,7 @@
 
 #include "equipment/equipment_status.h"
 #include "devices/aquarite_device.h"
+#include "devices/capabilities/emulated.h"
 #include "devices/chemlink_device.h"
 #include "devices/epump_device.h"
 #include "devices/heater_device.h"
@@ -67,11 +70,12 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Equipment
 {
-	JandyEquipment::JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master) :
+	JandyEquipment::JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master, std::vector<Devices::JandyLightRelay> light_relays) :
 		IEquipment(),
 		IStatusPublisher(Equipment::EquipmentStatus_Unknown{}),
 		m_HubLocator(hub_locator),
-		m_DecodeToMaster(decode_to_master)
+		m_DecodeToMaster(decode_to_master),
+		m_LightRelays(std::move(light_relays))
 	{
 		m_DataHub = m_HubLocator.Find<Kernel::DataHub>();
 		m_EquipmentHub = m_HubLocator.Find<Kernel::EquipmentHub>().get();
@@ -125,12 +129,25 @@ namespace AqualinkAutomate::Equipment
 			Messages::SerialAdapterMessage_DevStatus
 		>();
 
-		m_MessageConnections.push_back(Messages::JandyMessage_Unknown::GetSignal()->connect(std::bind(&JandyEquipment::DisplayUnknownMessages, this, std::placeholders::_1)));
+		m_MessageConnections.push_back(Messages::JandyMessage_Ack::GetPublisher()->connect(
+			[this](std::reference_wrapper<const Messages::JandyMessage_Ack> reply)
+			{
+				// Not AckType(): it gives the same value for each type that it does not know.
+				std::vector<std::uint8_t> contents;
+				if (reply.get().SerializeContents(contents) && (2 <= contents.size()))
+				{
+					// Only on a network link: a replayed recording does not have the speed of the bus.
+					const auto sent_at = m_DataHub->IsNetworkLink ? std::optional{ LateReplyGuard::Clock::now() } : std::nullopt;
+					m_LateReplyGuard.OnReplySent(contents[0], contents[1], sent_at);
+				}
+			}));
+
+		m_MessageConnections.push_back(Messages::JandyMessage_Unknown::GetSignal()->connect(std::bind_front(&JandyEquipment::DisplayUnknownMessages, this)));
 	}
 
 	JandyEquipment::~JandyEquipment()
 	{
-		for (auto& connection : m_MessageConnections)
+		for (const auto& connection : m_MessageConnections)
 		{
 			connection.disconnect();
 		}
@@ -165,8 +182,123 @@ namespace AqualinkAutomate::Equipment
 		}
 	}
 
+	bool JandyEquipment::IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id) const
+	{
+		return nullptr != m_EquipmentHub->FindDevice([&device_id](const Interfaces::IDevice& device)
+			{
+				const auto* iaq = dynamic_cast<const Devices::IAQDevice*>(&device);
+				return (nullptr != iaq) && iaq->IsEmulated() && (device.DeviceId() == device_id);
+			});
+	}
+
+	void JandyEquipment::SuppressEmulatedIAqualinks() const
+	{
+		m_EquipmentHub->ForEachDevice([](Interfaces::IDevice& device)
+			{
+				if (auto* iaq = dynamic_cast<Devices::IAQDevice*>(&device); (nullptr != iaq) && iaq->IsEmulationActive())
+				{
+					LogNotify(Channel::Equipment, [iaq] { return std::format("There is a real iAqualink on the bus; the app stops its emulated iAqualink ({})", iaq->DeviceId()); });
+
+					// Not HandleEmulationCollision(): that moves the emulation to a different
+					// address, and the aim here is to have no emulated iAqualink at all.
+					iaq->SuppressEmulation();
+				}
+			});
+	}
+
+	void JandyEquipment::DetectRealIAqualink(const Messages::JandyMessage& message)
+	{
+		using enum Messages::JandyMessageIds;
+
+		if (Ack == message.Id())
+		{
+			// An ACK does not name its sender: it belongs to the message immediately before it.
+			if (m_AwaitingIAqualinkAckFrom.has_value())
+			{
+				m_RealIAqualinkFound = m_RealIAqualinkFound || (++m_IAqualinkExchanges[*m_AwaitingIAqualinkAckFrom] >= REAL_IAQUALINK_EXCHANGES);
+				m_AwaitingIAqualinkAckFrom.reset();
+			}
+
+			// Do this on each ACK, because auto-startup can add an emulated iAqualink later.
+			if (m_RealIAqualinkFound && !m_DataHub->PresenceGatingDisabled)
+			{
+				SuppressEmulatedIAqualinks();
+			}
+			return;
+		}
+
+		// There was no ACK for the last poll or heartbeat, so start the count for that address again.
+		if (m_AwaitingIAqualinkAckFrom.has_value())
+		{
+			m_IAqualinkExchanges.erase(*m_AwaitingIAqualinkAckFrom);
+			m_AwaitingIAqualinkAckFrom.reset();
+		}
+
+		// The master polls the 0x30-0x33 half of an iAqualink, and sends a heartbeat to the
+		// 0xA0-0xA3 half. It can send a poll to an address where there is no device, but then
+		// there is no ACK.
+		const auto device_class = message.Destination().Class();
+		const bool is_iaqualink_exchange =
+			((IAQ_Poll == message.Id()) && (Devices::DeviceClasses::AqualinkTouch == device_class)) ||
+			((IAQ_Heartbeat == message.Id()) && (Devices::DeviceClasses::IAQ == device_class));
+
+		// Some serial adapters echo what the app sends, so do not count our own replies.
+		if (is_iaqualink_exchange && !IsEmulatedIAqualink(message.Destination()))
+		{
+			m_AwaitingIAqualinkAckFrom = message.Destination().Id()();
+		}
+	}
+
+	void JandyEquipment::WatchForLateReplies(const Messages::JandyMessage& message)
+	{
+		using Devices::Capabilities::ReplyLimit;
+
+		bool is_emulating{ false };
+		bool is_our_address{ false };
+		m_EquipmentHub->ForEachDevice([&](const Interfaces::IDevice& device)
+			{
+				if (const auto* emulated = dynamic_cast<const Devices::Capabilities::Emulated*>(&device); (nullptr != emulated) && emulated->IsEmulated())
+				{
+					is_emulating = true;
+					is_our_address = is_our_address || (device.DeviceId() == message.Destination());
+				}
+			});
+
+		if (!is_emulating)
+		{
+			return;
+		}
+
+		const auto now = LateReplyGuard::Clock::now();
+		if (const auto pause = m_LateReplyGuard.OnMessage(message.Destination(), message.Id(), is_our_address, now); pause.has_value())
+		{
+			LogWarning(Channel::Equipment, std::format("The app sends {} for {} seconds, because its replies possibly reach the panel too late: {}. A late reply can operate equipment. Check the serial link",
+				(ReplyLimit::Silent == pause->limit) ? "nothing" : "no commands", pause->duration.count(), pause->reason));
+			m_DataHub->RepliesPausedFor = pause->duration;
+		}
+
+		const auto limit = m_LateReplyGuard.Limit(now);
+		if ((ReplyLimit::None == limit) && m_DataHub->RepliesPausedFor.has_value())
+		{
+			LogNotify(Channel::Equipment, "The app sends replies and commands again");
+			m_DataHub->RepliesPausedFor.reset();
+		}
+
+		// Do this on each message, because auto-startup can add an emulated device later.
+		m_EquipmentHub->ForEachDevice([limit](Interfaces::IDevice& device)
+			{
+				if (auto* emulated = dynamic_cast<Devices::Capabilities::Emulated*>(&device); (nullptr != emulated) && (emulated->CurrentReplyLimit() != limit))
+				{
+					emulated->LimitReplies(limit);
+				}
+			});
+	}
+
 	void JandyEquipment::IdentifyAndAddDevice(const Messages::JandyMessage& message)
 	{
+		WatchForLateReplies(message);
+		DetectRealIAqualink(message);
+
 		if (Messages::JandyMessageIds::Probe == message.Id() || m_EquipmentHub->DeviceExists(message.Destination()))
 		{
 			// A probe message is just the Aqualink master looking for a (potentially non-existant) device,
@@ -231,7 +363,7 @@ namespace AqualinkAutomate::Equipment
 				// All three heater classes map to the same HeaterDevice; the wire
 				// class is preserved in the device id so they remain distinguishable.
 				LogInfo(Channel::Equipment, [&message] { return std::format("Adding new {} device with id: {}", magic_enum::enum_name(message.Destination().Class()), message.Destination().Id()); });
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::HeaterDevice>(std::move(device_id)));
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::HeaterDevice>(std::move(device_id), m_HubLocator));
 				break;
 
 			case Devices::DeviceClasses::SWG_Aquarite:
@@ -252,7 +384,14 @@ namespace AqualinkAutomate::Equipment
 
 			case Devices::DeviceClasses::Jandy_Light:
 				LogInfo(Channel::Equipment, std::format("Adding new Jandy Light device with id: {}", message.Destination().Id()));
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::LightsDevice>(std::move(device_id), m_HubLocator));
+				{
+					std::optional<Auxillaries::JandyAuxillaryIds> relay;
+					if (const auto it = std::ranges::find(m_LightRelays, message.Destination().Id()(), [](const auto& mapping) { return mapping.Light(); }); m_LightRelays.end() != it)
+					{
+						relay = it->Relay;
+					}
+					m_EquipmentHub->AddDevice(std::make_unique<Devices::LightsDevice>(std::move(device_id), m_HubLocator, relay));
+				}
 				break;
 
 			default:
@@ -284,7 +423,7 @@ namespace AqualinkAutomate::Equipment
 		LogTrace(Channel::Equipment, [&message_counter, &message_id] { return std::format("Stats: {} messages of type {} received", message_counter, magic_enum::enum_name(message_id)); });
 	}
 
-	void JandyEquipment::DisplayUnknownMessages(const Messages::JandyMessage& message)
+	void JandyEquipment::DisplayUnknownMessages(const Messages::JandyMessage& message) const
 	{
 		LogDebug(
 			Channel::Equipment,

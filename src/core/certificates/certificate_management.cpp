@@ -314,7 +314,8 @@ namespace AqualinkAutomate::Certificates
 
 		boost::system::error_code ec;
 
-		if (ctx.use_certificate_file(resolved->certificate.string(), boost::asio::ssl::context::pem, ec); ec)
+		ctx.use_certificate_file(resolved->certificate.string(), boost::asio::ssl::context::pem, ec);
+		if (ec)
 		{
 			LogWarning(Channel::Certificates, std::format("Certificates::LoadCertificates Failure: Cannot Load Certificate File - Error: {}", ec.message()));
 			throw Exceptions::Certificate_InvalidFormat();

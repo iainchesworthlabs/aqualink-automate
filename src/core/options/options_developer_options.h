@@ -28,7 +28,7 @@ namespace AqualinkAutomate::Options::Developer
 	// add-on points it at its user-browsable app_config share.
 	inline constexpr std::string_view DEFAULT_CAPTURE_DIRECTORY{ "captures" };
 
-	typedef struct tagDeveloperSettings
+	struct tagDeveloperSettings
 	{
 		static const std::string& AreaName()
 		{
@@ -55,8 +55,8 @@ namespace AqualinkAutomate::Options::Developer
 		// replay_speed scales that period (>1 faster, <1 slower).
 		std::uint32_t replay_frame_period_ms{ 15 };
 		double replay_speed{ 1.0 };
-	}
-	DeveloperSettings;
+	};
+	using DeveloperSettings = tagDeveloperSettings;
 
 	class OptionsProcessor
 	{
@@ -65,13 +65,13 @@ namespace AqualinkAutomate::Options::Developer
 
 	private:
 		AppOptionPtr OPTION_DEVMODE{ make_appoption("dev-mode", "Enable developer mode", boost::program_options::bool_switch()->default_value(false)) };
-		AppOptionPtr OPTION_DEVREPLAYFILE{ make_appoption("replay-filename", "Developer replay file from which to source test data", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_DEVRECORDFILE{ make_appoption("record-serial", "Record serial port data to file for later replay", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_CAPTUREDIRECTORY{ make_appoption("capture-directory", "Directory that on-demand serial captures (started from the diagnostics UI/API) are written to and downloaded from; does not affect --record-serial", boost::program_options::value<std::string>()->default_value(std::string{ DEFAULT_CAPTURE_DIRECTORY })) };
-		AppOptionPtr OPTION_DECODE_TO_MASTER{ make_appoption("decode-to-master", "DEV: decode and log RS-485 frames addressed TO the master (0x00); observe-only, no emulation/replay", boost::program_options::bool_switch()->default_value(false)) };
-		AppOptionPtr OPTION_REPLAY_FRAME_PERIOD{ make_appoption("replay-frame-period", "DEV: capture-replay inter-frame period in milliseconds (paces --replay-filename to the bus's natural rate; 0 = unpaced / as fast as possible)", boost::program_options::value<std::uint32_t>()->default_value(15)) };
-		AppOptionPtr OPTION_REPLAY_SPEED{ make_appoption("replay-speed", "DEV: capture-replay speed factor scaling --replay-frame-period (>1 faster, <1 slower)", boost::program_options::value<double>()->default_value(1.0)) };
-		AppOptionPtr OPTION_PROFILER{ make_appoption("profiler", "DEV: select the profiling backend to activate at startup: tracy, uprof, or vtune (case-insensitive). Requires a profiling-enabled build (ENABLE_PROFILING=ON) with that backend compiled in; otherwise it is reported as unavailable and profiling stays disabled", boost::program_options::value<AqualinkAutomate::Types::ProfilerTypes>()->multitoken()) };
+		AppOptionPtr OPTION_DEVREPLAYFILE{ make_appoption("replay-filename", "Developer replay file that supplies the test data", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_DEVRECORDFILE{ make_appoption("record-serial", "Record the serial port data to a file, so that you can replay it later", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_CAPTUREDIRECTORY{ make_appoption("capture-directory", "Directory for the serial captures that you start from the diagnostics UI or API. You also download the captures from this directory. This does not change --record-serial", boost::program_options::value<std::string>()->default_value(std::string{ DEFAULT_CAPTURE_DIRECTORY })) };
+		AppOptionPtr OPTION_DECODE_TO_MASTER{ make_appoption("decode-to-master", "DEV: decode and log the RS-485 frames that go TO the master (0x00). This only observes the bus, and does not emulate or replay", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_REPLAY_FRAME_PERIOD{ make_appoption("replay-frame-period", "DEV: time between frames in a capture replay, in milliseconds. This makes --replay-filename run at the usual rate of the bus (0 = as fast as possible)", boost::program_options::value<std::uint32_t>()->default_value(15)) };
+		AppOptionPtr OPTION_REPLAY_SPEED{ make_appoption("replay-speed", "DEV: speed factor of a capture replay, applied to --replay-frame-period (>1 faster, <1 slower)", boost::program_options::value<double>()->default_value(1.0)) };
+		AppOptionPtr OPTION_PROFILER{ make_appoption("profiler", "DEV: select the profiling backend to start at startup: tracy, uprof, or vtune (not case-sensitive). The build must have ENABLE_PROFILING=ON and must include that backend. If not, the app reports that the backend is unavailable, and profiling stays disabled", boost::program_options::value<AqualinkAutomate::Types::ProfilerTypes>()->multitoken()) };
 
 		// One `--loglevel-<channel>` option per Logging::Channel value, built in
 		// the constructor by enumerating the Channel enum (no manual per-channel

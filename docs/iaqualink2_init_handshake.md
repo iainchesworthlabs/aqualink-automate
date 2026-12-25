@@ -2,14 +2,14 @@
 
 ## Status & caveats
 
-Reverse-engineered from a **single** live controller power-cycle capture
+Reverse-engineered from a live controller power-cycle capture
 (`test/fixtures/iaq_boot_sequence.cap`). It is **undocumented** in the Jandy RS-485 spec and
 in AqualinkD — and AqualinkD is itself a reverse-engineering project that logs these same
 commands as `Unknown`, so it is **not** an authority for their meaning.
 
 > **Read this table as: byte STRUCTURE = observed fact; semantic LABEL = working hypothesis.**
-> The meanings below are inferred only from what is visible on the wire in one capture, on one
-> unit. Confirm against more captures / a second iAqualink2 before trusting any label.
+> The meanings below are inferred only from what is visible on the wire of one
+> controller. Confirm against a second iAqualink2 before trusting any label.
 
 ## Discovery: configured, not range-probed
 
@@ -29,6 +29,15 @@ to expect one at that address. The master does not auto-discover one by scanning
 `0xA0–0xA3` range. (The earlier `iaq_onetouch_startup.cap` capture missed this because it began
 after the master had already booted.)
 
+## One iAqualink, two addresses
+
+Recordings from December 2026 show that the controller treats `0x30+n` and `0xA0+n` as one unit. It
+probed `0xA0`, `0xA1` or `0xA2` only a few seconds after it started an exchange with `0x30`, `0x31`
+or `0x32`. The real unit in those recordings uses `0x33` and `0xA3`. The controller also sent polls
+to `0x30`, `0x31` and `0x32`, where there is no device, but no ACK followed one of them. The app
+uses this to find a real iAqualink: after three consecutive polls (`0x30`) or
+heartbeats (`0x53`) to one address with an ACK, it stops its own emulated IAQ.
+
 ## Init sequence (master → 0xa3, once at boot, before heartbeats)
 
 | cmd  | payload (observed)               | structure (FACT)                  | meaning (HYPOTHESIS)                 |
@@ -38,14 +47,33 @@ after the master had already booted.)
 | 0x50 | `20 20 20 20 20 20 20 20 20 00`  | 10-byte NUL-terminated ASCII (blank) | a name/label field, empty here — *tentative* |
 | 0x51 | `"1BA62825B7C69A4C" 00`          | NUL-terminated ASCII, 16 hex chars | device serial / identity — *tentative* |
 | 0x59 | `01`                             | 1 byte                            | flag — **UNKNOWN**                   |
-| 0x52 | `..`                             | 1 byte                            | flag — **UNKNOWN**                   |
+| 0x52 | `03`                             | 1 byte                            | flag — **UNKNOWN**                   |
 | 0x53 | …                                | heartbeat (repeats ~1/sec)        | poll / keepalive (master → device)   |
+
+A live recording in December 2026, from the same controller, has this sequence three more times: after
+each of two controller restarts, and once with no restart and no new probe of `0xa3`. The order and
+the bytes were the same as in the first capture. So the values are constant for this unit, and the
+sequence is not limited to a boot. Constant values do not show what `0x61`, `0x59` and `0x52` mean.
 
 ## Heartbeat (steady state)
 
 `0x53` master → device, ~1/sec. The device replies (our emulation answers with an ACK,
 type `0x1f` / cmd `0x00`). Per AqualinkD `iaqualink.c` (also RE'd): after a number of beats the
 device requests MainStatus, which returns as `0x70` / `0x73`.
+
+## Firmware query (`0x55`)
+
+Four captures in `test/fixtures` (for example `onetouch_chlorinator.cap`) contain one `0x55` frame
+from the master to `0xa3`. The device answers with command `0x24` and the payload `55` followed by
+the ASCII text `4.0.6-e`. The panel shows the same text on a OneTouch page as `FW Rev. 4.0.6-e`, so
+this is the module's firmware version. The app does not decode it. The simulator's command-name
+table calls `0x55` `ENCRYPT`, which does not fit this traffic.
+
+## Command `0x58`
+
+Seen once, in the December 2026 recording, with no payload. The device answered with command `0x24`
+and the payload `58` followed by zeros, which is the form of the `0x55` answer. Its meaning is
+**UNKNOWN**. The controller restarted 11 seconds later, but one example does not show a connection.
 
 ## Decoded in code so far
 
@@ -63,3 +91,24 @@ device requests MainStatus, which returns as `0x70` / `0x73`.
   messages (`0x50`/`0x51`/…), and the heartbeat (`0x53`) to be adopted. Requires the
   panel-config step on the controller + iteration against the live wire.
 - Confirm every field meaning above against additional captures / a different unit.
+
+## MainStatus (`0x70`) layout
+
+The payload is a count, that many field IDs, then one value per ID in the same order. The panel leaves out fields it has no equipment for, so the offset of a value depends on the ID list.
+
+| ID | Value | Width |
+| --- | --- | --- |
+| `0x00` | Pump on | 1 |
+| `0x01` | Pool heater (`0x00` off, `0x01` heating, `0x03` enabled) | 1 |
+| `0x02` | Spa mode on | 1 |
+| `0x03` | Spa heater | 1 |
+| `0x04` | Solar heater | 1 |
+| `0x05` | Pool setpoint | 2, big-endian |
+| `0x06` | Spa setpoint | 2, big-endian |
+| `0x07` | Air temperature | 2, big-endian |
+| `0x08` | Water temperature of the circulating body; present only while the pump runs | 2, big-endian |
+| `0x0e`, `0x0f`, `0x1a` | Not decoded | 1 |
+
+Checked against the RS-8 Combo captures in `test/fixtures/`. `0x09` is decoded as a water temperature too, on the **hypothesis** that it is the spa's reading; no capture confirms it.
+
+Temperatures are whole degrees in the panel's own units. No field is known to state the units, so the decoder infers them: a setpoint above 40, or a measured temperature above 60, means Fahrenheit.

@@ -9,7 +9,7 @@
 template<>
 struct std::formatter<AqualinkAutomate::Utility::ScreenDataPage>
 {
-	constexpr auto parse(std::format_parse_context& ctx)
+	constexpr auto parse(std::format_parse_context& ctx) const
 	{
 		return ctx.begin();
 	}
@@ -24,7 +24,7 @@ struct std::formatter<AqualinkAutomate::Utility::ScreenDataPage>
 
 		auto out = ctx.out();
 
-		out = std::copy(HEADER_FOOTER.begin(), HEADER_FOOTER.end(), out);
+		out = std::ranges::copy(HEADER_FOOTER, out).out;
 
 		for (const auto& row : page.m_Rows)
 		{
@@ -32,7 +32,7 @@ struct std::formatter<AqualinkAutomate::Utility::ScreenDataPage>
 			out = std::vformat_to(out, PAGE_ROW, std::make_format_args(row.Text, highlight_arrow));
 		}
 
-		out = std::copy(HEADER_FOOTER.begin(), HEADER_FOOTER.end(), out);
+		out = std::ranges::copy(HEADER_FOOTER, out).out;
 
 		return out;
 	}

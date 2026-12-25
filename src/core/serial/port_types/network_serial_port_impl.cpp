@@ -1,4 +1,6 @@
+#include <chrono>
 #include <cstdint>
+#include <memory>
 #include <span>
 #include <utility>
 
@@ -6,9 +8,11 @@
 #include <boost/asio/connect.hpp>
 #include <boost/asio/error.hpp>
 #include <boost/asio/ip/tcp.hpp>
+#include <boost/asio/steady_timer.hpp>
 #include <boost/asio/write.hpp>
 
 #include "logging/logging.h"
+#include "platform/tcp_keep_alive.h"
 #include "serial/port_types/network_serial_port_impl.h"
 #include "serial/rfc2217/rfc2217_protocol_handler.h"
 #include "utility/endpoint_parser.h"
@@ -18,6 +22,11 @@ using namespace AqualinkAutomate::Profiling;
 
 namespace AqualinkAutomate::Serial::PortTypes
 {
+
+	namespace
+	{
+		constexpr std::chrono::seconds CONNECT_TIMEOUT{ 10 };
+	}
 
 	NetworkSerialPortImpl::NetworkSerialPortImpl(boost::asio::any_io_executor executor, bool use_rfc2217) :
 		m_Executor(std::move(executor)),
@@ -85,7 +94,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		boost::system::error_code ec;
 
-		if (open(endpoint_name, ec); ec)
+		open(endpoint_name, ec);
+		if (ec)
 		{
 			LogFatal(Channel::Serial, std::format("Failed to open network serial port '{}': {}", endpoint_name, ec.message()));
 			throw boost::system::system_error(ec);
@@ -117,7 +127,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 			LogDebug(Channel::Serial, std::format("Resolving endpoint: {}:{}", host, service));
 			boost::asio::ip::tcp::resolver resolver(m_Executor);
 
-			if (auto results = resolver.resolve(host, service, ec); ec)
+			auto results = resolver.resolve(host, service, ec);
+			if (ec)
 			{
 				LogWarning(Channel::Serial, std::format("Failed to resolve endpoint '{}:{}': {}", host, service, ec.message()));
 			}
@@ -125,7 +136,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 			{
 				auto connect_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("NetworkSerialPortImpl::open -> connect", std::source_location::current());
 
-				if (boost::asio::connect(m_Socket, results, ec); ec)
+				boost::asio::connect(m_Socket, results, ec);
+				if (ec)
 				{
 					LogWarning(Channel::Serial, std::format("Failed to connect to '{}:{}': {}", host, service, ec.message()));
 				}
@@ -137,6 +149,112 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 	}
 
+	struct NetworkSerialPortImpl::PendingOpen
+	{
+		PendingOpen(NetworkSerialPortImpl& port, const boost::asio::any_io_executor& executor, std::string endpoint, OpenHandler open_handler) :
+			owner(&port),
+			endpoint_name(std::move(endpoint)),
+			handler(std::move(open_handler)),
+			resolver(executor),
+			socket(executor),
+			deadline(executor)
+		{
+		}
+
+		NetworkSerialPortImpl* owner;
+		std::string endpoint_name;
+		OpenHandler handler;
+		boost::asio::ip::tcp::resolver resolver;
+		boost::asio::ip::tcp::socket socket;
+		boost::asio::steady_timer deadline;
+	};
+
+	void NetworkSerialPortImpl::async_open(const std::string& endpoint_name, OpenHandler handler)
+	{
+		if (is_open() || m_PendingOpen)
+		{
+			handler(boost::asio::error::already_open);
+			return;
+		}
+
+		const auto [host, service] = Utility::ParseEndpoint(endpoint_name);
+		if (host.empty() || service.empty())
+		{
+			handler(boost::asio::error::invalid_argument);
+			return;
+		}
+
+		LogDebug(Channel::Serial, std::format("Connecting to network serial port: {}", endpoint_name));
+
+		auto pending = std::make_shared<PendingOpen>(*this, m_Executor, endpoint_name, std::move(handler));
+		m_PendingOpen = pending;
+
+		// One deadline covers name resolution and connection, so an unreachable host is
+		// reported in seconds rather than after the operating system's own timeout.
+		pending->deadline.expires_after(CONNECT_TIMEOUT);
+		pending->deadline.async_wait([pending](const boost::system::error_code& ec)
+			{
+				if (!ec && (nullptr != pending->owner))
+				{
+					pending->owner->FinishOpen(pending, boost::asio::error::timed_out);
+				}
+			});
+
+		pending->resolver.async_resolve(host, service,
+			[pending](const boost::system::error_code& resolve_ec, const boost::asio::ip::tcp::resolver::results_type& results)
+			{
+				if (nullptr == pending->owner)
+				{
+					return;
+				}
+
+				if (resolve_ec)
+				{
+					pending->owner->FinishOpen(pending, resolve_ec);
+					return;
+				}
+
+				boost::asio::async_connect(pending->socket, results,
+					[pending](const boost::system::error_code& connect_ec, const boost::asio::ip::tcp::endpoint&)
+					{
+						if (nullptr != pending->owner)
+						{
+							pending->owner->FinishOpen(pending, connect_ec);
+						}
+					});
+			});
+	}
+
+	void NetworkSerialPortImpl::FinishOpen(const std::shared_ptr<PendingOpen>& pending, boost::system::error_code ec)
+	{
+		if (!ec)
+		{
+			m_Socket = std::move(pending->socket);
+		}
+
+		AbandonPendingOpen();
+
+		if (!ec)
+		{
+			InitialiseConnectedSocket(pending->endpoint_name, ec);
+		}
+
+		pending->handler(ec);
+	}
+
+	void NetworkSerialPortImpl::AbandonPendingOpen()
+	{
+		if (auto pending = std::exchange(m_PendingOpen, nullptr); pending)
+		{
+			pending->owner = nullptr;
+
+			boost::system::error_code ignored;
+			pending->resolver.cancel();
+			pending->socket.close(ignored);
+			pending->deadline.cancel();
+		}
+	}
+
 	void NetworkSerialPortImpl::InitialiseConnectedSocket(const std::string& endpoint_name, boost::system::error_code& ec)
 	{
 		auto init_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("NetworkSerialPortImpl::open -> initialise_protocol", std::source_location::current());
@@ -145,7 +263,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		m_IsOpen = true;
 
 		// Set socket to non-blocking so read_some returns would_block
-		// instead of blocking the frame loop when no data is available
+		// instead of blocking the application when no data is available
 		m_Socket.non_blocking(true, ec);
 		if (ec)
 		{
@@ -162,6 +280,15 @@ namespace AqualinkAutomate::Serial::PortTypes
 		if (ec)
 		{
 			LogWarning(Channel::Serial, std::format("Failed to set TCP_NODELAY on '{}': {}", endpoint_name, ec.message()));
+			ec = {};
+		}
+
+		// The bus can be silent for long periods, so without keep-alive probes a peer that
+		// lost power (and never closed the connection) would look like an idle bus for ever.
+		Platform::EnableTcpKeepAlive(m_Socket.native_handle(), ec);
+		if (ec)
+		{
+			LogWarning(Channel::Serial, std::format("Failed to enable TCP keep-alive on '{}': {}", endpoint_name, ec.message()));
 			ec = {};
 		}
 
@@ -189,7 +316,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		boost::system::error_code ec;
 
-		if (close(ec); ec)
+		close(ec);
+		if (ec)
 		{
 			LogWarning(Channel::Serial, std::format("Error during network serial port close: {}", ec.message()));
 			throw boost::system::system_error(ec);
@@ -210,6 +338,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 
 		ec = {};
+
+		AbandonPendingOpen();
 
 		m_EndpointName.clear();
 		m_IsOpen = false;
@@ -239,7 +369,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		boost::system::error_code ec;
 
-		if (cancel(ec); ec)
+		cancel(ec);
+		if (ec)
 		{
 			LogWarning(Channel::Serial, std::format("Error during cancel operation: {}", ec.message()));
 			throw boost::system::system_error(ec);
@@ -282,7 +413,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set baud rate but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set baud rate but protocol handler is null");
 		}
 
 		ec = {};
@@ -301,7 +432,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set character size but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set character size but protocol handler is null");
 		}
 
 		ec = {};
@@ -320,7 +451,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set flow control but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set flow control but protocol handler is null");
 		}
 
 		ec = {};
@@ -339,7 +470,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set parity but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set parity but protocol handler is null");
 		}
 
 		ec = {};
@@ -358,7 +489,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 		else
 		{
-			LogWarning(Channel::Serial, "Attempted to set stop bits but protocol handler is null");
+			LogDebug(Channel::Serial, "Attempted to set stop bits but protocol handler is null");
 		}
 
 		ec = {};
@@ -384,12 +515,35 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		if (!is_open())
 		{
-			LogWarning(Channel::Serial, "Attempted to read from closed network serial port");
 			ec = boost::asio::error::bad_descriptor;
 			return 0;
 		}
 
-		auto bytes_read = m_Socket.read_some(boost::asio::buffer(b), ec);
+		const auto bytes_read = m_Socket.read_some(boost::asio::buffer(b), ec);
+		return CompleteRead(b, bytes_read, ec);
+	}
+
+	void NetworkSerialPortImpl::async_read_some(const boost::asio::mutable_buffer& b, ReadHandler handler)
+	{
+		m_Socket.async_read_some(boost::asio::buffer(b),
+			[this, lifetime = std::weak_ptr<int>(m_Lifetime), b, handler = std::move(handler)](boost::system::error_code ec, std::size_t bytes_read)
+			{
+				if (lifetime.expired())
+				{
+					return;
+				}
+
+				// A cancelled read says nothing about the connection.
+				if (boost::asio::error::operation_aborted != ec)
+				{
+					bytes_read = CompleteRead(b, bytes_read, ec);
+				}
+				handler(ec, bytes_read);
+			});
+	}
+
+	std::size_t NetworkSerialPortImpl::CompleteRead(const boost::asio::mutable_buffer& b, std::size_t bytes_read, boost::system::error_code& ec)
+	{
 		if (ec)
 		{
 			if (ec == boost::asio::error::would_block || ec == boost::asio::error::try_again)
@@ -453,7 +607,6 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		if (!is_open())
 		{
-			LogWarning(Channel::Serial, "Attempted to write to closed network serial port");
 			ec = boost::asio::error::bad_descriptor;
 			return 0;
 		}
@@ -472,7 +625,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 			// A hard socket error means the peer is gone; mark the port closed once
 			// so the engine can observe the disconnect and reconnect, and so the
-			// per-frame loop does not flood the log with the same warning.
+			// log does not fill up with the same warning.
 			if (m_IsOpen)
 			{
 				LogWarning(Channel::Serial, std::format("Network serial port '{}' disconnected during write: {}", m_EndpointName, ec.message()));

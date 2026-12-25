@@ -2,32 +2,84 @@
 #include <utility>
 #include <vector>
 
+#include <magic_enum/magic_enum.hpp>
+
 #include "logging/logging.h"
 #include "devices/onetouch/onetouch_goals.h"
+#include "devices/onetouch/onetouch_program_reader.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "formatters/jandy_device_formatters.h"
 #include "navigation/menu_model.h"
+#include "utility/case_insensitive_comparision.h"
+#include "utility/string_conversion/auxillary_state_string_converter.h"
+#include "utility/string_manipulation.h"
 
 using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Devices::OneTouch
 {
 
-	ToggleGoal::ToggleGoal(std::string label) :
+	ToggleGoal::ToggleGoal(std::string label, std::optional<bool> want_on) :
 		m_Label(std::move(label)),
-		m_Desc(std::format("toggle '{}'", m_Label))
+		m_Desc(want_on.has_value() ? std::format("turn {} '{}'", want_on.value() ? "on" : "off", m_Label) : std::format("toggle '{}'", m_Label)),
+		m_WantOn(want_on)
 	{
+	}
+
+	GoalStatus ToggleGoal::SelectIfStateDiffers(KeypadContext& ctx)
+	{
+		// Select is a pure toggle, so the row the panel shows NOW decides whether to press it. The
+		// app's own record can be missing or old: a heater turned on at the panel, for example.
+		//
+		// The label is checked too: rows are found by prefix, so "Spa" can land on "Spa Heat".
+		const Utility::AuxillaryStateStringConverter row{ (ctx.highlighted_line < ctx.page.Size())
+			? Utility::TrimWhitespace(ctx.page[ctx.highlighted_line].Text)
+			: std::string{} };
+
+		if (!row.Label().has_value() || !row.State().has_value() || !Utility::EqualsCaseInsensitive(row.Label().value(), m_Label))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Cannot read the state of '{}' on the panel - not pressing Select", ctx.DeviceId(), m_Label));
+			return GoalStatus::Failed;
+		}
+
+		const auto state = row.State().value();
+		if (Kernel::AuxillaryStatuses::Pending == state)
+		{
+			if (++m_RowSettleCount > ROW_SETTLE_LIMIT)
+			{
+				LogWarning(Channel::Devices, std::format("OneTouch ({}): '{}' did not settle - not pressing Select", ctx.DeviceId(), m_Label));
+				return GoalStatus::Failed;
+			}
+			return GoalStatus::Running;
+		}
+
+		if ((Kernel::AuxillaryStatuses::Off != state) == m_WantOn.value())
+		{
+			LogInfo(Channel::Devices, std::format("OneTouch ({}): The panel already shows '{}' as {} - nothing to do", ctx.DeviceId(), m_Label, magic_enum::enum_name(state)));
+			return GoalStatus::Done;
+		}
+
+		ctx.Emit(Navigation::NavKeyCommand::Select);
+		m_Pressed = true;
+		return GoalStatus::Running;
 	}
 
 	GoalStatus ToggleGoal::Step(KeypadContext& ctx)
 	{
-		// Kick off the navigation goal once: drive to the Equipment ON/OFF page, find the row whose
-		// label matches the target device, and Select it.
+		if (m_Pressed)
+		{
+			return GoalStatus::Done;   // the one Select went out last cycle
+		}
+
+		// Kick off the navigation goal once: drive to the Equipment ON/OFF page and find the row whose
+		// label matches the target device. A toggle Selects it straight away; an explicit On/Off stops
+		// on the row so that its state can be read first.
 		if (!m_Started)
 		{
 			LogInfo(Channel::Devices, std::format("OneTouch ({}): Beginning {} navigation", ctx.DeviceId(), m_Desc));
-			ctx.navigator.NavigateToItem(Navigation::PageId::EquipmentOnOff, 0, m_Label, Navigation::PageId::EquipmentOnOff);
+			ctx.navigator.NavigateToItem(Navigation::PageId::EquipmentOnOff, 0, m_Label,
+				m_WantOn.has_value() ? Navigation::PageId::Unknown : Navigation::PageId::EquipmentOnOff);
 			m_Started = true;
 			m_StepCount = 0;
 		}
@@ -42,6 +94,11 @@ namespace AqualinkAutomate::Devices::OneTouch
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} exceeded {} steps", ctx.DeviceId(), m_Desc, STEP_LIMIT));
 			return GoalStatus::Failed;
+		}
+
+		if (m_WantOn.has_value() && ctx.navigator.IsComplete() && ctx.navigator.IsSuccess())
+		{
+			return SelectIfStateDiffers(ctx);
 		}
 
 		if (ctx.navigator.IsComplete())
@@ -59,6 +116,11 @@ namespace AqualinkAutomate::Devices::OneTouch
 		m_Target(target),
 		m_Desc(std::move(desc))
 	{
+	}
+
+	bool ValueEditGoal::OnValueRow(const KeypadContext& ctx) const
+	{
+		return (LineText(ctx.page, 0) == m_PageTitle) && RowHasLabel(ctx.page, m_Line, m_Label);
 	}
 
 	GoalStatus ValueEditGoal::Step(KeypadContext& ctx)
@@ -101,6 +163,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 				if (ctx.navigator.IsSuccess())
 				{
 					LogInfo(Channel::Devices, std::format("OneTouch ({}): Cursor on '{}' row - entering value editor", ctx.DeviceId(), m_Label));
+					m_PageTitle = LineText(ctx.page, 0);
 					m_Phase = Phase::BeginEdit;
 				}
 				else
@@ -113,6 +176,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		case Phase::BeginEdit:
 		{
+			// The panel can change the page or move the cursor between two polls, for example when the
+			// controller restarts. Select on another row could switch equipment, so wait for this one.
+			if (!OnValueRow(ctx) || (ctx.highlighted_line != m_Line)) { break; }
+
 			// Skip the edit entirely if the row already shows the target value (avoids a pointless
 			// enter/exit-edit toggle). Wait if the value isn't readable yet.
 			if (auto current = DisplayedValue(ctx.page, m_Line); current.has_value() && (current.value() == m_Target))
@@ -131,6 +198,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		case Phase::Stepping:
 		{
+			if (!OnValueRow(ctx)) { break; }
+
 			// In edit mode, step toward the target per status cycle: LineUp increments, LineDown
 			// decrements (the device applies its own increment - 1 degree for setpoints, 5% for
 			// chlorinator). If the value isn't parseable yet (page mid-render), wait for the next.
@@ -155,6 +224,15 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		case Phase::Commit:
 		{
+			// Save only what the panel shows now: the page or the value can have changed since the
+			// last poll.
+			if (!OnValueRow(ctx)) { break; }
+			if (DisplayedValue(ctx.page, m_Line) != m_Target)
+			{
+				m_Phase = Phase::Stepping;
+				break;
+			}
+
 			// Press Select once to COMMIT the edited value and leave the editor (verified vs
 			// hardware: each edit is bracketed Select...Select, NOT Back).
 			LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to commit '{}'", ctx.DeviceId(), m_Label));
@@ -398,12 +476,17 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return std::nullopt;   // else: still transitioning -- wait
 	}
 
+	bool SpaSwitchGoal::OnPicker(const KeypadContext& ctx) const
+	{
+		return LineText(ctx.page, 1).contains("Button") && LineText(ctx.page, 1).contains(m_RowTag);
+	}
+
 	std::optional<GoalStatus> SpaSwitchGoal::HandleCyclePicker(KeypadContext& ctx)
 	{
 		// The per-button picker (line 1 == "Button <S:B>"). Cycle (LineUp) until the selected
 		// function (line 3) matches the target, then commit. Wrap-detect to bail if the target
 		// is not offered by this controller.
-		if (LineText(ctx.page, 1).contains("Button") && LineText(ctx.page, 1).contains(m_RowTag))
+		if (OnPicker(ctx))
 		{
 			auto current = DisplayedFunctionOnRow(ctx.page, PICKER_FUNCTION_LINE);
 			if (!current.has_value())
@@ -445,30 +528,40 @@ namespace AqualinkAutomate::Devices::OneTouch
 			return GoalStatus::Failed;
 		}
 
+		using enum Phase;
 		switch (m_Phase)
 		{
-		case Phase::ToSystemSetup:
+		case ToSystemSetup:
 			if (auto s = HandleToSystemSetup(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::SelectSpaSwitch:
+		case SelectSpaSwitch:
 			if (auto s = HandleSelectSpaSwitch(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::PassNumberPage:
+		case PassNumberPage:
 			if (auto s = HandlePassNumberPage(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::ToRow:
+		case ToRow:
 			if (auto s = HandleToRow(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::CyclePicker:
+		case CyclePicker:
 			if (auto s = HandleCyclePicker(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::Commit:
+		case Commit:
 		{
+			// Save only the function that the picker shows now. It can have changed since the last
+			// poll, and so can the page.
+			if (!OnPicker(ctx)) { break; }
+			if (const auto current = DisplayedFunctionOnRow(ctx.page, PICKER_FUNCTION_LINE); !current.has_value() || !EqualsCaseInsensitive(current.value(), m_Function))
+			{
+				m_Phase = CyclePicker;
+				break;
+			}
+
 			// Select writes the chosen function and leaves the picker (back to the Button Setup
 			// list, which then shows "S:B  <function>").
 			ctx.Emit(Navigation::NavKeyCommand::Select);
@@ -484,8 +577,9 @@ namespace AqualinkAutomate::Devices::OneTouch
 	// docs/onetouch_schedule_protocol.md (write path).
 	//=========================================================================
 
-	ScheduleWriteGoal::ScheduleWriteGoal(ScheduleWriteOp op, Scheduling::ControllerSchedule program, std::string desc) :
+	ScheduleWriteGoal::ScheduleWriteGoal(ScheduleWriteOp op, Scheduling::ControllerSchedule existing, Scheduling::ControllerSchedule program, std::string desc) :
 		m_Op(op),
+		m_Existing(std::move(existing)),
 		m_Program(std::move(program)),
 		m_Desc(std::move(desc))
 	{
@@ -494,10 +588,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 	bool ScheduleWriteGoal::OnDetailPage(const KeypadContext& ctx) const
 	{
 		// The LIST's line 0 is the "Program" title; the detail page's line 0 is the equipment name
-		// and it carries either "Pgm N of M" (line 2), "No Programs" (line 4), or a Change row.
+		// and it carries either "Pgm N of M" (line 2), a "No Programs" row, or a Change row.
 		if (LineText(ctx.page, 0).contains("Program")) { return false; }
 		return LineText(ctx.page, 2).contains("Pgm ")
-			|| LineText(ctx.page, 4).contains("No Programs")
+			|| IsNoProgramsPage(ctx.page)
 			|| LineText(ctx.page, CHANGE_ROW).contains("Change");
 	}
 
@@ -516,7 +610,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		// Reuse the read-path parser: hand the line to ParseProgramDetailLines shaped as a minimal
 		// detail page and read back the field we asked for (ONE 12h->24h decode, no duplicate here).
-		std::vector<std::string> lines(6, std::string{});
+		std::vector lines(6, std::string{});
 		lines[0] = "X";              // non-empty target so the parse is not rejected
 		lines[3] = "ON  1:00 AM";    // placeholder for the row we are NOT reading
 		lines[4] = "OFF 1:00 AM";
@@ -631,10 +725,23 @@ namespace AqualinkAutomate::Devices::OneTouch
 			m_Phase = Phase::ChooseAction;
 			return GoalStatus::Running;
 		}
-		if (auto line = FindLineStartingWith(ctx.page, m_Program.target); line.has_value() && (line.value() != 0))
+
+		// Match the whole name: "Spa" is also how "Spa Heat" and "Spa Jets" start.
+		std::vector<uint8_t> rows;
+		for (uint8_t row = PROGRAM_LIST_FIRST_ROW; row <= PROGRAM_LIST_LAST_ROW; ++row)
+		{
+			if (EqualsCaseInsensitive(LineText(ctx.page, row), m_Program.target)) { rows.push_back(row); }
+		}
+
+		if (rows.size() > 1)
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} refused -- the panel lists more than one '{}'", ctx.DeviceId(), m_Desc, m_Program.target));
+			return GoalStatus::Failed;
+		}
+		if (!rows.empty())
 		{
 			m_FieldStep = 0;
-			if (ctx.MoveCursorToward(line.value()))
+			if (ctx.MoveCursorToward(rows.front()))
 			{
 				ctx.Emit(Navigation::NavKeyCommand::Select);
 				m_Phase = Phase::ChooseAction;
@@ -658,14 +765,30 @@ namespace AqualinkAutomate::Devices::OneTouch
 		// immediate removal (NO confirm). Create: cursor to Add; Edit: cursor to Change -> editor.
 		if (!OnDetailPage(ctx)) { return std::nullopt; }   // still transitioning -- wait
 
+		// Change and Delete act on whichever program is on screen, and Delete has no confirmation.
+		// So press nothing until the screen shows the right equipment and, for Edit/Delete, the
+		// program the caller named. An equipment can hold several programs; paging to another one
+		// is not decoded, so a request for a program that is not on screen is refused.
+		const bool right_equipment = EqualsCaseInsensitive(LineText(ctx.page, 0), m_Program.target);
+		if (right_equipment && (m_Op == ScheduleWriteOp::Delete) && IsNoProgramsPage(ctx.page))
+		{
+			return GoalStatus::Done;   // nothing to delete -- treat as done
+		}
+		if (!right_equipment || ((m_Op != ScheduleWriteOp::Create) && !ShowsExistingProgram(ctx)))
+		{
+			if (++m_MismatchFrames <= MISMATCH_LIMIT) { return std::nullopt; }   // may still be rendering
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} refused -- the panel shows '{}' ({}), not the requested program",
+				ctx.DeviceId(), m_Desc, LineText(ctx.page, 0), LineText(ctx.page, 2)));
+			return GoalStatus::Failed;
+		}
+		m_MismatchFrames = 0;
+
 		if (m_Op == ScheduleWriteOp::Delete)
 		{
-			if (LineText(ctx.page, 4).contains("No Programs"))
-			{
-				return GoalStatus::Done;   // nothing to delete -- treat as done
-			}
 			if (ctx.MoveCursorToward(DELETE_ROW))
 			{
+				int index = 0;
+				ParseProgramDetailPage(ctx.page, &index, &m_ProgramCount);
 				ctx.Emit(Navigation::NavKeyCommand::Select);   // immediate delete, no confirm
 				m_Phase = Phase::VerifyGone;
 			}
@@ -679,6 +802,12 @@ namespace AqualinkAutomate::Devices::OneTouch
 			m_Phase = Phase::EnterEditor;
 		}
 		return std::nullopt;
+	}
+
+	bool ScheduleWriteGoal::ShowsExistingProgram(const KeypadContext& ctx) const
+	{
+		const auto parsed = ParseProgramDetailPage(ctx.page);
+		return parsed.has_value() && Scheduling::IsSameProgram(parsed.value(), m_Existing);
 	}
 
 	std::optional<GoalStatus> ScheduleWriteGoal::HandleSetDays(KeypadContext& ctx)
@@ -706,14 +835,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		// The program saved and the panel returned to the detail page. Re-parse it and confirm it
 		// now carries the target program (target + on/off + days). Dwell until it renders.
 		if (!OnDetailPage(ctx)) { return std::nullopt; }
-		int idx = 0;
-		int count = 0;
-		if (const auto parsed = ParseProgramDetailPage(ctx.page, &idx, &count);
-			parsed.has_value()
-			&& EqualsCaseInsensitive(parsed->target, m_Program.target)
-			&& parsed->days_of_week == (m_Program.days_of_week & DayMask::AllDays)
-			&& parsed->on_hour == m_Program.on_hour && parsed->on_minute == m_Program.on_minute
-			&& parsed->off_hour == m_Program.off_hour && parsed->off_minute == m_Program.off_minute)
+		if (const auto parsed = ParseProgramDetailPage(ctx.page); parsed.has_value() && Scheduling::IsSameProgram(parsed.value(), m_Program))
 		{
 			return GoalStatus::Done;
 		}
@@ -723,13 +845,17 @@ namespace AqualinkAutomate::Devices::OneTouch
 	std::optional<GoalStatus> ScheduleWriteGoal::HandleVerifyGone(KeypadContext& ctx)
 	{
 		// Delete complete once the detail page shows "No Programs" (or no longer parses as a
-		// program-detail). Dwell until the panel re-renders.
+		// program-detail), or -- when the equipment had several -- shows a different program or a
+		// lower "of M" count. Dwell until the panel re-renders.
 		if (!OnDetailPage(ctx)) { return std::nullopt; }
-		if (LineText(ctx.page, 4).contains("No Programs"))
+		if (IsNoProgramsPage(ctx.page))
 		{
 			return GoalStatus::Done;
 		}
-		if (const auto parsed = ParseProgramDetailPage(ctx.page); !parsed.has_value())
+		int index = 0;
+		int count = 0;
+		if (const auto parsed = ParseProgramDetailPage(ctx.page, &index, &count);
+			!parsed.has_value() || !Scheduling::IsSameProgram(parsed.value(), m_Existing) || (count < m_ProgramCount))
 		{
 			return GoalStatus::Done;
 		}
@@ -750,21 +876,22 @@ namespace AqualinkAutomate::Devices::OneTouch
 			return GoalStatus::Failed;
 		}
 
+		using enum Phase;
 		switch (m_Phase)
 		{
-		case Phase::ToProgramMenu:
+		case ToProgramMenu:
 			if (auto s = HandleToProgramMenu(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::SelectEquipment:
+		case SelectEquipment:
 			if (auto s = HandleSelectEquipment(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::ChooseAction:
+		case ChooseAction:
 			if (auto s = HandleChooseAction(ctx); s.has_value()) { return s.value(); }
 			break;
 
-		case Phase::EnterEditor:
+		case EnterEditor:
 		{
 			// Wait for the Add/Change editor to render, then begin field entry at ON-hour. The panel
 			// reports NO field highlight, so the active field is tracked purely by phase progression.

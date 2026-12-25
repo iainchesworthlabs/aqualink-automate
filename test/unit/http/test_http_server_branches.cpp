@@ -87,14 +87,13 @@ namespace
 	// out.  Never blocks indefinitely, so a broken expectation fails the test
 	// rather than hanging it.
 	template<typename PRED>
-	bool PumpUntil(boost::asio::io_context& ioc, HTTP::HttpServer& server, PRED pred, std::chrono::milliseconds budget = std::chrono::seconds(3))
+	bool PumpUntil(boost::asio::io_context& ioc, PRED pred, std::chrono::milliseconds budget = std::chrono::seconds(3))
 	{
 		const auto deadline = std::chrono::steady_clock::now() + budget;
 
 		while (!pred() && (std::chrono::steady_clock::now() < deadline))
 		{
 			ioc.run_one_for(std::chrono::milliseconds(5));
-			server.Poll();
 		}
 
 		return pred();
@@ -165,7 +164,7 @@ namespace
 	}
 
 	// One request/response exchange over an already-connected socket.
-	HTTP::Response Exchange(boost::asio::io_context& ioc, HTTP::HttpServer& server, boost::asio::ip::tcp::socket& socket, HTTP::Request& req)
+	HTTP::Response Exchange(boost::asio::io_context& ioc, boost::asio::ip::tcp::socket& socket, HTTP::Request& req)
 	{
 		bool written = false;
 		boost::system::error_code write_ec;
@@ -175,7 +174,7 @@ namespace
 				written = true;
 			});
 
-		BOOST_REQUIRE_MESSAGE(PumpUntil(ioc, server, [&written] { return written; }), "Timed out writing the request");
+		BOOST_REQUIRE_MESSAGE(PumpUntil(ioc, [&written] { return written; }), "Timed out writing the request");
 		BOOST_REQUIRE_MESSAGE(!write_ec, "Failed to write the request: " + write_ec.message());
 
 		HTTP::Response res;
@@ -188,7 +187,7 @@ namespace
 				read = true;
 			});
 
-		BOOST_REQUIRE_MESSAGE(PumpUntil(ioc, server, [&read] { return read; }), "Timed out reading the response");
+		BOOST_REQUIRE_MESSAGE(PumpUntil(ioc, [&read] { return read; }), "Timed out reading the response");
 		BOOST_REQUIRE_MESSAGE(!read_ec, "Failed to read the response: " + read_ec.message());
 
 		return res;
@@ -214,23 +213,20 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_Start_BindFailureReturnsFalse, S
 
 	BOOST_CHECK(!server.Start());
 
-	// A server that never started must tolerate Poll()/Stop() regardless.
-	server.Poll();
+	// A server that never started must tolerate Stop() regardless.
 	server.Stop();
 }
 
-// Poll()/Stop() before Start(), and Stop() twice, are all no-ops.
-BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_PollAndStopAreSafeWithoutStart, ServerFixture)
+// Stop() before Start(), and Stop() twice, are no-ops.
+BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_StopIsSafeWithoutStart, ServerFixture)
 {
 	HTTP::HttpServer server(Ioc, Endpoint);
 
-	server.Poll();
 	server.Stop();
 	server.Stop();
 
 	// ...and Start() still works afterwards.
 	BOOST_CHECK(server.Start());
-	server.Poll();   // no sessions yet -> early-out
 	server.Stop();
 }
 
@@ -248,14 +244,37 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_ServesRegisteredRoute, ServerFix
 	auto socket = Connect();
 
 	auto req = MakeRequest(boost::beast::http::verb::get, "/hsb/ping");
-	auto res = Exchange(Ioc, server, socket, req);
+	auto res = Exchange(Ioc, socket, req);
 
 	BOOST_CHECK(boost::beast::http::status::ok == res.result());
 	BOOST_CHECK_EQUAL("pong", res.body());
 
 	// Keep-alive: a second request on the SAME connection is served too.
-	auto second = Exchange(Ioc, server, socket, req);
+	auto second = Exchange(Ioc, socket, req);
 	BOOST_CHECK(boost::beast::http::status::ok == second.result());
+
+	server.Stop();
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_RequestBodyLimit, ServerFixture)
+{
+	HTTP::Routing::Add(std::make_unique<HsbPingRoute>());
+
+	HTTP::HttpServer server(Ioc, Endpoint);
+	BOOST_REQUIRE(server.Start());
+
+	auto socket = Connect();
+
+	auto req = MakeRequest(boost::beast::http::verb::post, "/hsb/ping");
+	req.body() = std::string(Interfaces::IWebRouteBase::DEFAULT_MAX_BODY_BYTES, 'x');
+	req.prepare_payload();
+	BOOST_CHECK(boost::beast::http::status::ok == Exchange(Ioc, socket, req).result());
+
+	req.body() += 'x';
+	req.prepare_payload();
+	const auto refused = Exchange(Ioc, socket, req);
+	BOOST_CHECK(boost::beast::http::status::payload_too_large == refused.result());
+	BOOST_CHECK(!refused.keep_alive());
 
 	server.Stop();
 }
@@ -270,15 +289,15 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_UnknownPathReturns404, ServerFix
 	auto socket = Connect();
 
 	auto req = MakeRequest(boost::beast::http::verb::get, "/hsb/nope");
-	auto res = Exchange(Ioc, server, socket, req);
+	auto res = Exchange(Ioc, socket, req);
 
 	BOOST_CHECK(boost::beast::http::status::not_found == res.result());
 
 	server.Stop();
 }
 
-// A "Connection: close" exchange retires the session; the next Poll() sweeps it
-// out of the server's session table.
+// A "Connection: close" exchange retires the session and removes it
+// from the server's session table.
 BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_ConnectionCloseRetiresSession, ServerFixture)
 {
 	HTTP::Routing::Add(std::make_unique<HsbPingRoute>());
@@ -289,7 +308,7 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_ConnectionCloseRetiresSession, S
 	auto socket = Connect();
 
 	auto req = MakeRequest(boost::beast::http::verb::get, "/hsb/ping", false);
-	auto res = Exchange(Ioc, server, socket, req);
+	auto res = Exchange(Ioc, socket, req);
 
 	BOOST_CHECK(boost::beast::http::status::ok == res.result());
 	BOOST_CHECK(!res.keep_alive());
@@ -304,7 +323,7 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_ConnectionCloseRetiresSession, S
 			completed = true;
 		});
 
-	BOOST_CHECK(PumpUntil(Ioc, server, [&completed] { return completed; }));
+	BOOST_CHECK(PumpUntil(Ioc, [&completed] { return completed; }));
 	BOOST_CHECK(static_cast<bool>(eof_ec));
 
 	server.Stop();
@@ -326,7 +345,7 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_MalformedRequestIsRejected, Serv
 	bool written = false;
 	boost::asio::async_write(socket, boost::asio::buffer(GARBAGE.data(), GARBAGE.size()),
 		[&written](boost::system::error_code, std::size_t) { written = true; });
-	BOOST_REQUIRE(PumpUntil(Ioc, server, [&written] { return written; }));
+	BOOST_REQUIRE(PumpUntil(Ioc, [&written] { return written; }));
 
 	char scratch[64]{};
 	bool completed = false;
@@ -337,7 +356,7 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_MalformedRequestIsRejected, Serv
 
 	// Either an error response arrives or the peer closes; both are acceptable,
 	// but the session must not simply stall.
-	BOOST_CHECK(PumpUntil(Ioc, server, [&completed] { return completed; }));
+	BOOST_CHECK(PumpUntil(Ioc, [&completed] { return completed; }));
 
 	server.Stop();
 }
@@ -367,7 +386,7 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_PerIpConnectionCapClosesSurplus,
 	}
 
 	// Let the acceptor take every one of them before the surplus arrives.
-	PumpUntil(Ioc, server, [] { return false; }, std::chrono::milliseconds(200));
+	PumpUntil(Ioc, [] { return false; }, std::chrono::milliseconds(200));
 
 	sockets.emplace_back(Connect());
 
@@ -380,12 +399,12 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_PerIpConnectionCapClosesSurplus,
 			completed = true;
 		});
 
-	BOOST_REQUIRE_MESSAGE(PumpUntil(Ioc, server, [&completed] { return completed; }), "The surplus connection was never closed");
+	BOOST_REQUIRE_MESSAGE(PumpUntil(Ioc, [&completed] { return completed; }), "The surplus connection was never closed");
 	BOOST_CHECK_MESSAGE(static_cast<bool>(surplus_ec), "The surplus connection should have been closed by the server");
 
 	// The connections inside the cap are unaffected and still serve requests.
 	auto req = MakeRequest(boost::beast::http::verb::get, "/hsb/ping");
-	auto res = Exchange(Ioc, server, sockets.front(), req);
+	auto res = Exchange(Ioc, sockets.front(), req);
 	BOOST_CHECK(boost::beast::http::status::ok == res.result());
 
 	server.Stop();
@@ -407,7 +426,7 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_WsUpgradeUnknownTargetReturns404
 	auto socket = Connect();
 
 	auto req = MakeUpgradeRequest("/hsb/not-a-socket", "aqualink");
-	auto res = Exchange(Ioc, server, socket, req);
+	auto res = Exchange(Ioc, socket, req);
 
 	BOOST_CHECK(boost::beast::http::status::not_found == res.result());
 
@@ -432,7 +451,7 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_WsUpgradeRejectedByPolicy, Serve
 
 		// Offers the marker subprotocol but no credential.
 		auto req = MakeUpgradeRequest("/hsb/ws", "aqualink");
-		auto res = Exchange(Ioc, server, socket, req);
+		auto res = Exchange(Ioc, socket, req);
 
 		BOOST_CHECK(boost::beast::http::status::unauthorized == res.result());
 	}
@@ -443,7 +462,7 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_WsUpgradeRejectedByPolicy, Serve
 		// A credential that does not match is refused just the same - and the
 		// entry list is scanned past the marker to find it.
 		auto req = MakeUpgradeRequest("/hsb/ws", "aqualink, bearer.wrong-token");
-		auto res = Exchange(Ioc, server, socket, req);
+		auto res = Exchange(Ioc, socket, req);
 
 		BOOST_CHECK(boost::beast::http::status::unauthorized == res.result());
 	}
@@ -468,14 +487,14 @@ BOOST_FIXTURE_TEST_CASE(Test_HttpServerBranches_SecurityConfigInstalledOnStart, 
 	{
 		auto socket = Connect();
 		auto req = MakeRequest(boost::beast::http::verb::get, "/hsb/ping");
-		BOOST_CHECK(boost::beast::http::status::unauthorized == Exchange(Ioc, server, socket, req).result());
+		BOOST_CHECK(boost::beast::http::status::unauthorized == Exchange(Ioc, socket, req).result());
 	}
 
 	{
 		auto socket = Connect();
 		auto req = MakeRequest(boost::beast::http::verb::get, "/hsb/ping");
 		req.set(boost::beast::http::field::authorization, "Bearer hsb-token");
-		auto res = Exchange(Ioc, server, socket, req);
+		auto res = Exchange(Ioc, socket, req);
 		BOOST_CHECK(boost::beast::http::status::ok == res.result());
 		BOOST_CHECK_EQUAL("pong", res.body());
 	}

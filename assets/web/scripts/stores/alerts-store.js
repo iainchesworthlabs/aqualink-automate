@@ -4,6 +4,7 @@
  *
  * WebSocket payload mapping (/ws/equipment):
  *   AlertTransition -> { condition, state: "raised"|"cleared", ts, detail }
+ *   SystemStateUpdate (sent on connect) -> { alerts: [ <AlertTransition payload>, ... ] }
  */
 
 // Catalog keys for the known condition keys (falls back to the raw key).
@@ -14,6 +15,18 @@ const ALERT_LABEL_KEYS = {
     service_mode: 'alert.service_mode',
     serial_comms_loss: 'alert.serial_comms_loss',
     temperature_stale: 'alert.temperature_stale',
+    device_lost_comms: 'alert.device_lost_comms',
+    replies_paused: 'alert.replies_paused',
+};
+
+// Catalog keys for the device kinds that device_lost_comms can name.
+const ALERT_DEVICE_KEYS = {
+    chlorinator: 'alert_device.chlorinator',
+    heater: 'alert_device.heater',
+    chemistry_controller: 'alert_device.chemistry_controller',
+    light: 'alert_device.light',
+    pump: 'alert_device.pump',
+    controller: 'alert_device.controller',
 };
 
 document.addEventListener('alpine:init', () => {
@@ -46,6 +59,15 @@ document.addEventListener('alpine:init', () => {
                     const bk = { pool: 'common.pool', spa: 'common.spa' }[String(params.body).toLowerCase()];
                     params.body = bk ? api.t(bk) : params.body;
                 }
+                // device_lost_comms lists the silent devices as { kind, id }; map
+                // each kind to its translated name and keep the bus address, which
+                // tells two devices of the same kind apart.
+                if (Array.isArray(params.devices)) {
+                    params.devices = params.devices.map((device) => {
+                        const dk = ALERT_DEVICE_KEYS[device.kind];
+                        return `${dk ? api.t(dk) : device.kind} (${device.id})`;
+                    }).join(', ');
+                }
                 return api.t(key, params);
             }
             return (entry && entry.detail) || '';
@@ -73,7 +95,22 @@ document.addEventListener('alpine:init', () => {
         },
 
         handleEvent(msg) {
-            if (!msg || msg.type !== 'AlertTransition') return;
+            if (!msg) return;
+
+            // The connect frame lists the alerts that are raised now. Replace the
+            // whole set, so an alert that cleared while this page was disconnected
+            // goes away. These are not new events, so no toast is shown.
+            if (msg.type === 'SystemStateUpdate' && Array.isArray(msg.payload?.alerts)) {
+                const current = {};
+                for (const alert of msg.payload.alerts) {
+                    if (!alert || !alert.condition) continue;
+                    current[alert.condition] = { detail: alert.detail || '', params: alert.params || null, ts: alert.ts || 0 };
+                }
+                this.active = current;
+                return;
+            }
+
+            if (msg.type !== 'AlertTransition') return;
 
             const p = msg.payload || {};
             const condition = p.condition;

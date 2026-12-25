@@ -156,6 +156,13 @@
                         <p class="login-error" x-show="$store.auth.error" x-cloak x-text="$store.auth.error" role="alert"></p>
                     </form>
 
+                    <!-- SINGLE SIGN-ON: a trusted proxy or an OpenID Connect provider. -->
+                    <div class="login-sso" x-show="$store.auth.proxySignIn || $store.auth.oidcEnabled" x-cloak>
+                        <div class="login-divider"><span x-text="$t('auth.or')"></span></div>
+                        <button class="login-sso-submit" type="button" @click="$store.auth.loginWithSso()"
+                                :disabled="$store.auth.busy" x-text="$t('auth.sign_in_sso')"></button>
+                    </div>
+
                     <!-- KIOSK PIN: quick elevation on a shared wall tablet. -->
                     <div class="login-pin" x-show="$store.auth.kioskEnabled" x-cloak>
                         <div class="login-divider"><span x-text="$t('auth.or_use_pin')"></span></div>
@@ -198,7 +205,7 @@
             </section>
 
             <!-- Change password -->
-            <section class="account-section">
+            <section class="account-section" x-show="!$store.auth.isExternalAccount">
                 <h3 class="account-subhead" x-text="$t('account.change_password')"></h3>
                 <form @submit.prevent="changePassword()">
                     <input class="login-input" type="password" :placeholder="$t('account.new_password_min_placeholder', { min: passwordMin })"
@@ -355,10 +362,14 @@
                                     <div class="admin-row-title">
                                         <span data-i18n-exempt x-text="u.username"></span>
                                         <span class="admin-badge admin-badge-off" x-show="u.disabled" x-cloak x-text="$t('common.disabled')"></span>
+                                        <span class="admin-badge admin-badge-builtin" x-show="u.provider !== 'Local'" x-cloak x-text="$t('admin.single_sign_on')"></span>
                                     </div>
                                     <div class="admin-row-meta">
                                         <template x-for="g in (u.groups || [])" :key="g">
                                             <span class="account-group-chip" data-i18n-exempt x-text="g"></span>
+                                        </template>
+                                        <template x-for="g in (u.provider_groups || [])" :key="'provider:' + g">
+                                            <span class="account-group-chip" data-i18n-exempt :title="$t('admin.provider_group_title')" x-text="g"></span>
                                         </template>
                                         <template x-for="e in (u.direct_entitlements || [])" :key="e">
                                             <span class="account-group-chip ent-chip" data-i18n-exempt x-text="describeEnt(e)"></span>
@@ -368,7 +379,7 @@
                                 </div>
                                 <div class="admin-row-actions">
                                     <button class="admin-mini-btn" @click="openEdit(u)" x-text="$t('common.edit')"></button>
-                                    <button class="admin-mini-btn" @click="openPassword(u)" x-text="$t('admin.password')"></button>
+                                    <button class="admin-mini-btn" x-show="u.provider === 'Local'" @click="openPassword(u)" x-text="$t('admin.password')"></button>
                                     <button class="admin-mini-btn admin-mini-danger" @click="openDelete(u)" x-text="$t('common.delete')"></button>
                                 </div>
 
@@ -774,6 +785,57 @@
                     </div>
                 </section>
 
+                <!-- ===== SIGN-IN TAB (read-only) ===== -->
+                <section role="tabpanel" x-show="tab === 'signin'" x-data="adminSignInView()"
+                         x-effect="if (open && tab === 'signin') refresh()">
+                    <div class="admin-section-head">
+                        <h3 class="admin-subhead" x-text="$t('admin.single_sign_on')"></h3>
+                        <div class="admin-section-actions">
+                            <button class="account-btn admin-btn-inline" @click="refresh()" :disabled="loading" x-text="$t('admin.refresh')"></button>
+                        </div>
+                    </div>
+                    <p class="account-muted" x-text="$t('admin.sign_in_explainer')"></p>
+                    <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+
+                    <template x-for="p in providers" :key="p.id">
+                        <div class="admin-panel">
+                            <div class="admin-kiosk-status">
+                                <h4 class="admin-panel-title admin-signin-title" x-text="$t(p.titleKey)"></h4>
+                                <span class="admin-badge" :class="p.enabled ? 'admin-badge-builtin' : 'admin-badge-off'"
+                                      x-text="p.enabled ? $t('common.enabled') : $t('common.disabled')"></span>
+                            </div>
+                            <template x-if="p.enabled">
+                                <div>
+                                    <dl class="admin-signin-options" data-i18n-exempt dir="ltr">
+                                        <template x-for="(o, i) in p.options" :key="i">
+                                            <div><dt x-text="o.name"></dt><dd x-text="o.value"></dd></div>
+                                        </template>
+                                    </dl>
+                                    <div class="admin-group-label" x-text="$t('admin.groups')"></div>
+                                    <p class="account-muted" x-show="p.groups.length === 0" x-text="$t('admin.sign_in_no_groups')"></p>
+                                    <ul class="admin-signin-groups" x-show="p.groups.length > 0">
+                                        <template x-for="(g, i) in p.groups" :key="i">
+                                            <li>
+                                                <span :data-i18n-exempt="g.provider_group ? '' : null" x-text="g.provider_group || $t('admin.sign_in_everyone')"></span>
+                                                <span aria-hidden="true" data-i18n-exempt>&rarr;</span>
+                                                <span class="account-group-chip" data-i18n-exempt x-text="g.app_group"></span>
+                                                <span class="admin-badge admin-badge-off" x-show="!g.exists" x-text="$t('admin.sign_in_group_missing')"></span>
+                                            </li>
+                                        </template>
+                                    </ul>
+                                    <template x-if="p.last_failure">
+                                        <div role="status">
+                                            <div class="admin-group-label" x-text="$t('admin.sign_in_last_failure', { time: failureTime(p.last_failure) })"></div>
+                                            <!-- Server diagnostic, rendered verbatim -->
+                                            <p class="login-error admin-signin-failure" data-i18n-exempt dir="ltr" x-text="p.last_failure.reason"></p>
+                                        </div>
+                                    </template>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </section>
+
                 <!-- ===== KIOSK TAB ===== -->
                 <section role="tabpanel" x-show="tab === 'kiosk'" x-data="adminKioskView()"
                          x-effect="if (open && tab === 'kiosk') ensureLoaded()">
@@ -824,6 +886,83 @@
                             <span class="account-ok" x-show="okFlash" x-cloak x-text="$t('settings.saved')"></span>
                         </div>
                         <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+                    </div>
+                </section>
+
+                <!-- ===== BACKUP TAB ===== -->
+                <section role="tabpanel" x-show="tab === 'backup'" x-data="adminBackupView()"
+                         x-effect="if (open && tab === 'backup') ensureLoaded()">
+                    <div class="admin-section-head">
+                        <h3 class="admin-subhead" x-text="$t('admin.backup_and_restore')"></h3>
+                        <div class="admin-section-actions">
+                            <button class="account-btn admin-btn-inline" @click="refresh()" :disabled="loading" x-text="$t('admin.refresh')"></button>
+                        </div>
+                    </div>
+                    <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+
+                    <!-- Restore that waits for a restart -->
+                    <div class="admin-panel" id="backup-pending" x-show="pending" x-cloak>
+                        <h4 class="admin-panel-title" x-text="$t('admin.restore_pending_title')"></h4>
+                        <p x-text="$t('admin.restore_pending', { time: formatTime(pending && pending.created_unix) })"></p>
+                        <div class="admin-panel-actions">
+                            <button class="account-btn account-btn-secondary" @click="cancelPending()" :disabled="restoring" x-text="$t('admin.restore_cancel')"></button>
+                        </div>
+                    </div>
+                    <p class="admin-guest-note" style="display:block" x-show="lastRestore" x-cloak x-text="lastRestoreText()"></p>
+
+                    <!-- Create -->
+                    <div class="admin-panel" id="backup-create">
+                        <h4 class="admin-panel-title" x-text="$t('admin.backup_create')"></h4>
+                        <p class="account-muted" x-text="$t('admin.backup_explainer')"></p>
+                        <label class="admin-field">
+                            <span class="admin-field-label" x-text="$t('admin.backup_passphrase', { min: minPassphrase })"></span>
+                            <input class="login-input" type="password" autocomplete="new-password" x-model="passphrase">
+                        </label>
+                        <label class="admin-field">
+                            <span class="admin-field-label" x-text="$t('admin.backup_confirm_passphrase')"></span>
+                            <input class="login-input" type="password" autocomplete="new-password" x-model="confirmPassphrase">
+                        </label>
+                        <p class="login-hint" x-show="passphraseTooShort" x-cloak x-text="$t('error.backup_passphrase_weak')"></p>
+                        <p class="login-hint" x-show="confirmPassphrase.length > 0 && passphrase !== confirmPassphrase" x-cloak x-text="$t('admin.backup_passphrases_no_match')"></p>
+                        <div class="admin-section-actions">
+                            <button class="account-btn admin-btn-inline" @click="create()" :disabled="!canCreate" x-text="$t('admin.backup_download')"></button>
+                        </div>
+                        <p class="login-error" x-show="createError" x-cloak x-text="createError" role="alert"></p>
+                    </div>
+
+                    <!-- Restore -->
+                    <div class="admin-panel" id="backup-restore">
+                        <h4 class="admin-panel-title" x-text="$t('admin.restore_title')"></h4>
+                        <p class="account-muted" x-text="$t('admin.restore_explainer')"></p>
+                        <label class="admin-field">
+                            <span class="admin-field-label" x-text="$t('admin.restore_file')"></span>
+                            <input class="login-input" type="file" accept=".json,application/json" x-ref="backupFile" @change="chooseFile($event)">
+                        </label>
+                        <label class="admin-field" x-show="fileEncrypted" x-cloak>
+                            <span class="admin-field-label" x-text="$t('admin.restore_passphrase')"></span>
+                            <input class="login-input" type="password" autocomplete="off" x-model="restorePassphrase" @input="checked = null">
+                        </label>
+                        <div class="admin-section-actions" x-show="!checked">
+                            <button class="account-btn admin-btn-inline" @click="check()" :disabled="!canCheck" x-text="$t('admin.restore_check')"></button>
+                        </div>
+
+                        <div class="admin-panel admin-panel-inline admin-panel-danger" id="backup-restore-confirm" x-show="checked" x-cloak>
+                            <p class="admin-confirm-text" x-text="$t('admin.restore_replaces', { time: formatTime(checked && checked.created_unix) })"></p>
+                            <ul>
+                                <template x-for="name in sectionNames(checked && checked.sections)" :key="name">
+                                    <li x-text="name"></li>
+                                </template>
+                            </ul>
+                            <label class="admin-check-chip">
+                                <input type="checkbox" x-model="keepSchedules">
+                                <span x-text="$t('admin.restore_keep_schedules')"></span>
+                            </label>
+                            <div class="admin-panel-actions">
+                                <button class="account-btn account-btn-secondary" @click="clearRestore()" x-text="$t('common.cancel')"></button>
+                                <button class="account-btn account-btn-danger" @click="confirmRestore()" :disabled="restoring" x-text="$t('admin.restore_confirm')"></button>
+                            </div>
+                        </div>
+                        <p class="login-error" x-show="restoreError" x-cloak x-text="restoreError" role="alert"></p>
                     </div>
                 </section>
 
@@ -1069,6 +1208,176 @@
         </div>
     </div>
 
+    <!-- ====== SETUP BANNER + OVERLAY (connection to the controller) ====== -->
+    <div x-data="setupView()" @setup:open.window="show()">
+        <div class="service-banner" id="setup-banner" x-show="bannerVisible" x-cloak role="status">
+            <div class="service-banner-inner setup-banner-inner">
+                <span x-text="status && status.restart_required ? $t('setup.restart_needed') : $t('setup.no_controller')"></span>
+                <button class="admin-mini-btn" @click="show()" x-text="$t('setup.open')"></button>
+            </div>
+        </div>
+
+        <div class="admin-overlay" x-show="open" x-cloak @keydown.escape.window="open && hide()">
+            <div class="setup-card" id="setup-overlay" role="dialog" aria-modal="true" :aria-label="$t('setup.title')">
+                <div class="admin-head">
+                    <h2 class="admin-title" x-text="$t('setup.title')"></h2>
+                    <button class="account-close" @click="hide()" :aria-label="$t('common.close')">&times;</button>
+                </div>
+
+                <div class="admin-body">
+                    <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+                    <p class="admin-guest-note" x-show="status && status.change_blocked" x-cloak
+                       x-text="status && status.change_blocked ? $t('error.' + status.change_blocked) : ''"></p>
+
+                    <template x-if="form && !saved">
+                    <fieldset class="setup-form" :disabled="!canChange">
+                        <p class="account-muted" x-text="$t('setup.step', { number: stepNumber, total: steps.length })"></p>
+
+                        <!-- 1. Connection -->
+                        <section x-show="step === 'connection'">
+                            <h3 class="admin-subhead" x-text="$t('setup.connection')"></h3>
+                            <p class="admin-guest-note" x-show="status.connection_error" x-cloak x-text="$t('setup.connection_error', { reason: status.connection_error })"></p>
+                            <p class="account-muted" x-show="locked('connection')" x-text="$t('setup.locked')"></p>
+                            <fieldset class="setup-form" :disabled="locked('connection')">
+                                <div class="admin-chip-set" role="radiogroup" :aria-label="$t('setup.connection')">
+                                    <label class="admin-check-chip" :class="{ on: form.connection.type === 'local' }">
+                                        <input type="radio" name="setup-connection" value="local" x-model="form.connection.type" @change="_clearTest()">
+                                        <span x-text="$t('setup.connection_local')"></span>
+                                    </label>
+                                    <label class="admin-check-chip" :class="{ on: form.connection.type === 'network' }">
+                                        <input type="radio" name="setup-connection" value="network" x-model="form.connection.type" @change="_clearTest()">
+                                        <span x-text="$t('setup.connection_network')"></span>
+                                    </label>
+                                </div>
+
+                                <div x-show="form.connection.type === 'local'">
+                                    <label class="admin-field" x-show="ports.length > 0">
+                                        <span class="admin-field-label" x-text="$t('setup.port')"></span>
+                                        <select class="login-input" id="setup-port" @change="choosePort($event.target.value)">
+                                            <template x-for="port in ports" :key="port.name">
+                                                <option data-i18n-exempt :value="port.name" :selected="!otherPort && port.name === form.connection.serial_port" x-text="portLabel(port)"></option>
+                                            </template>
+                                            <option value="" :selected="otherPort" x-text="$t('setup.port_other')"></option>
+                                        </select>
+                                    </label>
+                                    <p class="login-hint" x-show="ports.length === 0" x-text="$t('setup.no_ports')"></p>
+                                    <label class="admin-field" x-show="otherPort || ports.length === 0">
+                                        <span class="admin-field-label" x-text="$t('setup.port_name')"></span>
+                                        <input class="login-input" id="setup-port-name" type="text" autocomplete="off" spellcheck="false" x-model="form.connection.serial_port" @input="_clearTest()">
+                                    </label>
+                                </div>
+
+                                <div x-show="form.connection.type === 'network'">
+                                    <label class="admin-field">
+                                        <span class="admin-field-label" x-text="$t('setup.address')"></span>
+                                        <input class="login-input" id="setup-address" type="text" autocomplete="off" spellcheck="false" x-model="form.connection.remote_serial_port" @input="_clearTest()">
+                                    </label>
+                                    <label class="admin-field">
+                                        <span class="admin-field-label" x-text="$t('setup.transport')"></span>
+                                        <select class="login-input" id="setup-transport" x-model="form.connection.transport" @change="_clearTest()">
+                                            <option value="rfc2217" x-text="$t('setup.transport_rfc2217')"></option>
+                                            <option value="raw" x-text="$t('setup.transport_raw')"></option>
+                                        </select>
+                                    </label>
+                                    <p class="login-hint" id="setup-network-warning" x-text="$t('setup.network_warning')"></p>
+                                </div>
+
+                                <p class="account-muted" x-text="$t('setup.test_explainer')"></p>
+                                <button class="account-btn admin-btn-inline" id="setup-test" type="button" @click="test()" :disabled="!canTest"
+                                        x-text="testing ? $t('setup.testing') : $t('setup.test')"></button>
+                                <p class="setup-test-result" :class="{ 'is-good': testResult && testResult.outcome === 'messages' }"
+                                   x-show="testResult" x-cloak x-text="testText()" role="status"></p>
+                                <p class="login-error" x-show="testError" x-cloak x-text="testError" role="alert"></p>
+                            </fieldset>
+                        </section>
+
+                        <!-- 2. Control -->
+                        <section x-show="step === 'control'" x-cloak>
+                            <h3 class="admin-subhead" x-text="$t('setup.control')"></h3>
+                            <p class="account-muted" x-show="locked('emulation')" x-text="$t('setup.locked')"></p>
+                            <fieldset class="setup-form setup-choices" :disabled="locked('emulation')">
+                                <label class="setup-choice">
+                                    <input type="radio" name="setup-control" :checked="!form.emulation.enabled" @change="form.emulation.enabled = false">
+                                    <span><strong x-text="$t('setup.control_monitor')"></strong><small x-text="$t('setup.control_monitor_hint')"></small></span>
+                                </label>
+                                <label class="setup-choice">
+                                    <input type="radio" name="setup-control" id="setup-control-on" :checked="form.emulation.enabled" @change="form.emulation.enabled = true">
+                                    <span><strong x-text="$t('setup.control_on')"></strong><small x-text="$t('setup.control_on_hint')"></small></span>
+                                </label>
+                            </fieldset>
+                        </section>
+
+                        <!-- 3. Services -->
+                        <section x-show="step === 'services'" x-cloak>
+                            <h3 class="admin-subhead" x-text="$t('setup.services')"></h3>
+                            <fieldset class="setup-form" :disabled="locked('mqtt')">
+                                <label class="setup-choice">
+                                    <input type="checkbox" id="setup-mqtt" x-model="form.mqtt.enabled">
+                                    <span><strong x-text="$t('setup.mqtt')"></strong><small x-text="locked('mqtt') ? $t('setup.locked') : $t('setup.mqtt_hint')"></small></span>
+                                </label>
+                                <div class="admin-form-grid setup-mqtt" x-show="form.mqtt.enabled">
+                                    <label class="admin-field"><span x-text="$t('setup.mqtt_host')"></span>
+                                        <input class="login-input" id="setup-mqtt-host" type="text" autocomplete="off" spellcheck="false" x-model="form.mqtt.host">
+                                    </label>
+                                    <label class="admin-field"><span x-text="$t('setup.mqtt_port')"></span>
+                                        <input class="login-input" type="number" min="1" max="65535" x-model.number="form.mqtt.port">
+                                    </label>
+                                    <label class="admin-field"><span x-text="$t('setup.mqtt_username')"></span>
+                                        <input class="login-input" type="text" autocomplete="off" x-model="form.mqtt.username">
+                                    </label>
+                                    <label class="admin-field"><span x-text="form.mqtt.password_set ? $t('setup.mqtt_password_keep') : $t('setup.mqtt_password')"></span>
+                                        <input class="login-input" type="password" autocomplete="new-password" x-model="password">
+                                    </label>
+                                    <label class="admin-check-chip"><input type="checkbox" x-model="form.mqtt.tls"><span x-text="$t('setup.mqtt_tls')"></span></label>
+                                    <label class="admin-check-chip"><input type="checkbox" x-model="form.mqtt.home_assistant"><span x-text="$t('setup.mqtt_home_assistant')"></span></label>
+                                </div>
+                            </fieldset>
+                            <label class="setup-choice">
+                                <input type="checkbox" x-model="form.history.enabled" :disabled="locked('history')">
+                                <span><strong x-text="$t('setup.history')"></strong><small x-text="locked('history') ? $t('setup.locked') : $t('setup.history_hint')"></small></span>
+                            </label>
+                            <label class="setup-choice">
+                                <input type="checkbox" x-model="form.schedules.enabled" :disabled="locked('schedules')">
+                                <span><strong x-text="$t('setup.schedules')"></strong><small x-text="locked('schedules') ? $t('setup.locked') : $t('setup.schedules_hint')"></small></span>
+                            </label>
+                        </section>
+
+                        <!-- 4. Finish -->
+                        <section x-show="step === 'finish'" x-cloak>
+                            <h3 class="admin-subhead" x-text="$t('setup.finish')"></h3>
+                            <dl class="setup-summary">
+                                <dt x-text="$t('setup.connection')"></dt>
+                                <dd data-i18n-exempt x-text="form.connection.type === 'network' ? form.connection.remote_serial_port : form.connection.serial_port"></dd>
+                                <dt x-text="$t('setup.control')"></dt>
+                                <dd x-text="form.emulation.enabled ? $t('setup.control_on') : $t('setup.control_monitor')"></dd>
+                                <dt x-text="$t('setup.mqtt')"></dt>
+                                <dd x-text="form.mqtt.enabled ? $t('common.on') : $t('common.off')"></dd>
+                                <dt x-text="$t('setup.history')"></dt>
+                                <dd x-text="form.history.enabled ? $t('common.on') : $t('common.off')"></dd>
+                                <dt x-text="$t('setup.schedules')"></dt>
+                                <dd x-text="form.schedules.enabled ? $t('common.on') : $t('common.off')"></dd>
+                            </dl>
+                            <p class="account-muted" x-text="$t('setup.finish_hint')"></p>
+                        </section>
+                    </fieldset>
+                    </template>
+
+                    <!-- Saved -->
+                    <div x-show="saved" x-cloak id="setup-saved" role="status">
+                        <h3 class="admin-subhead" x-text="$t('setup.saved')"></h3>
+                        <p x-text="$t('setup.saved_hint')"></p>
+                    </div>
+
+                    <div class="admin-panel-actions" x-show="form && !saved" x-cloak>
+                        <button class="account-btn account-btn-secondary" type="button" x-show="stepNumber > 1" @click="go(-1)" x-text="$t('setup.back')"></button>
+                        <button class="account-btn" id="setup-next" type="button" x-show="step !== 'finish'" @click="go(1)" x-text="$t('setup.next')"></button>
+                        <button class="account-btn" id="setup-save" type="button" x-show="step === 'finish'" @click="save()" :disabled="!canSave" x-text="$t('common.save')"></button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- ====== SERVICE MODE MODAL ====== -->
     <div class="modal-overlay" x-show="$store.system.showServiceModal" x-cloak x-transition.opacity
          role="dialog" aria-modal="true" aria-labelledby="service-modal-title"
@@ -1244,7 +1553,7 @@
                         <div class="circ-feedback">
                             <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('circulation') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                             <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('circulation') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
-                            <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('circulation') === 'timedout'" x-transition.opacity x-text="$t('cmd.timedout')"></span>
+                            <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('circulation') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                             <span class="cmd-badge cmd-blocked" x-show="$store.pool.getCommandState('circulation') === 'blocked'" x-transition.opacity x-text="$store.system.disableReason || $t('cmd.blocked')"></span>
                         </div>
                     </div>
@@ -1264,6 +1573,8 @@
                         <span class="setpoint-feedback">
                             <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('setpoint:pool') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                             <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('setpoint:pool') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
+                            <span class="cmd-badge cmd-pending" x-show="$store.pool.getCommandState('setpoint:pool') === 'sending'" x-cloak x-text="$t('cmd.applying')"></span>
+                            <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:pool') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         </span>
                         <div class="setpoint-stepper">
                             <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -0.5)">&minus;</button>
@@ -1277,6 +1588,8 @@
                         <span class="setpoint-feedback">
                             <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('setpoint:spa') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                             <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('setpoint:spa') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
+                            <span class="cmd-badge cmd-pending" x-show="$store.pool.getCommandState('setpoint:spa') === 'sending'" x-cloak x-text="$t('cmd.applying')"></span>
+                            <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:spa') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         </span>
                         <div class="setpoint-stepper">
                             <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -0.5)">&minus;</button>
@@ -1363,9 +1676,9 @@
                                 <button class="swg-boost-btn" :class="{ active: boost }" @click="toggleBoost()"
                                         :disabled="locked" :aria-pressed="boost" x-text="$t('dash.boost')"></button>
                                 <span class="cmd-badge cmd-applied" x-show="feedback === 'applied'" x-transition.opacity x-text="$t('cmd.set_ok')"></span>
-                                <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected'" x-transition.opacity x-text="$t('cmd.failed')"></span>
+                                <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected' && !reason" x-transition.opacity x-text="$t('cmd.failed')"></span>
                                 <span class="cmd-badge cmd-pending" x-show="isPending" x-cloak x-text="$t('cmd.applying')"></span>
-                                <span class="cmd-badge cmd-timedout" x-show="feedback === 'sent'" x-transition.opacity x-text="$t('cmd.sent')"></span>
+                                <span class="cmd-badge cmd-timedout" x-show="feedback === 'unconfirmed'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 <span class="cmd-badge cmd-rejected cmd-reason" x-show="reason" x-cloak x-text="reason"></span>
                             </div>
                         </template>
@@ -1413,9 +1726,9 @@
                                     <button class="swg-boost-btn" :class="{ active: boost }" @click="toggleBoost()"
                                             :disabled="locked" :aria-pressed="boost" x-text="$t('dash.boost')"></button>
                                     <span class="cmd-badge cmd-applied" x-show="feedback === 'applied'" x-transition.opacity x-text="$t('cmd.set_ok')"></span>
-                                    <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected'" x-transition.opacity x-text="$t('cmd.failed')"></span>
+                                    <span class="cmd-badge cmd-rejected" x-show="feedback === 'rejected' && !reason" x-transition.opacity x-text="$t('cmd.failed')"></span>
                                     <span class="cmd-badge cmd-pending" x-show="isPending" x-cloak x-text="$t('cmd.applying')"></span>
-                                    <span class="cmd-badge cmd-timedout" x-show="feedback === 'sent'" x-transition.opacity x-text="$t('cmd.sent')"></span>
+                                    <span class="cmd-badge cmd-timedout" x-show="feedback === 'unconfirmed'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                     <span class="cmd-badge cmd-rejected cmd-reason" x-show="reason" x-cloak x-text="reason"></span>
                                 </div>
                             </template>
@@ -1474,7 +1787,7 @@
                                 <!-- Command feedback -->
                                 <span class="cmd-badge cmd-applied" x-show="cmdState(button) === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                                 <span class="cmd-badge cmd-rejected" x-show="cmdState(button) === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
-                                <span class="cmd-badge cmd-timedout" x-show="cmdState(button) === 'timedout'" x-transition.opacity x-text="$t('cmd.timedout')"></span>
+                                <span class="cmd-badge cmd-timedout" x-show="cmdState(button) === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                             </div>
                         </template>
                     </div>
@@ -1489,6 +1802,8 @@
                                 <span class="setpoint-feedback">
                                     <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('setpoint:pool') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                                     <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('setpoint:pool') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
+                                    <span class="cmd-badge cmd-pending" x-show="$store.pool.getCommandState('setpoint:pool') === 'sending'" x-cloak x-text="$t('cmd.applying')"></span>
+                                    <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:pool') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 </span>
                                 <div class="setpoint-stepper">
                                     <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -0.5)">&minus;</button>
@@ -1501,6 +1816,8 @@
                                 <span class="setpoint-feedback">
                                     <span class="cmd-badge cmd-applied" x-show="$store.pool.getCommandState('setpoint:spa') === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                                     <span class="cmd-badge cmd-rejected" x-show="$store.pool.getCommandState('setpoint:spa') === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
+                                    <span class="cmd-badge cmd-pending" x-show="$store.pool.getCommandState('setpoint:spa') === 'sending'" x-cloak x-text="$t('cmd.applying')"></span>
+                                    <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:spa') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 </span>
                                 <div class="setpoint-stepper">
                                     <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -0.5)">&minus;</button>
@@ -1546,7 +1863,7 @@
                         <!-- Command feedback -->
                         <span class="cmd-badge cmd-applied" x-show="cmdState(button) === 'applied'" x-transition.opacity x-text="$t('cmd.applied')"></span>
                         <span class="cmd-badge cmd-rejected" x-show="cmdState(button) === 'rejected'" x-transition.opacity x-text="$t('cmd.rejected')"></span>
-                        <span class="cmd-badge cmd-timedout" x-show="cmdState(button) === 'timedout'" x-transition.opacity x-text="$t('cmd.timedout')"></span>
+                        <span class="cmd-badge cmd-timedout" x-show="cmdState(button) === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         <span class="cmd-badge cmd-blocked" x-show="cmdState(button) === 'blocked'" x-transition.opacity x-text="$store.system.disableReason || $t('cmd.blocked')"></span>
                         <span class="cmd-spinner-overlay" x-show="cmdState(button) === 'sending'" aria-hidden="true">
                             <span class="cmd-spinner"></span>
@@ -1570,6 +1887,17 @@
                     </div>
                 </div>
             </template>
+
+            <!-- Energy summary (estimated). Hidden until a device has a rated wattage. -->
+            <section class="dsec sec-energy" x-data="energyCard()" x-show="enabled" x-cloak
+                     x-effect="(route === 'dashboard' && $store.auth.ready && $store.auth.can('equipment.view')) ? onShown() : onHidden()">
+                <div class="section-title" x-text="$t('energy.title')"></div>
+                <a class="energy-summary card mb-2" href="#trends">
+                    <span class="energy-summary-item"><span class="energy-summary-label" x-text="$t('energy.now')"></span><span class="energy-summary-value" x-text="wattsLabel"></span></span>
+                    <span class="energy-summary-item"><span class="energy-summary-label" x-text="$t('energy.today')"></span><span class="energy-summary-value" x-text="kwh(todayKwh)"></span></span>
+                    <span class="energy-summary-item" x-show="hasCost && todayCost !== null"><span class="energy-summary-label" x-text="$t('energy.cost_today')"></span><span class="energy-summary-value" x-text="cost(todayCost)"></span></span>
+                </a>
+            </section>
 
             <!-- Freshness pill -->
             <div class="freshness-wrap" x-show="lastUpdateText">
@@ -1629,7 +1957,16 @@
                             <div class="kv-row"><span class="kv-k" x-text="$t('detail.body')"></span><span class="kv-v" x-text="$t('common.pool')"></span></div>
                         </template>
                         <template x-for="b in ($store.pool.buttons || []).filter(x => /pump|filter|spillway/i.test(x.label))" :key="b.id">
-                            <div class="kv-row"><span class="kv-k" x-text="b.display_label || b.label"></span><span class="kv-v" x-text="window.AquaUI.buttonStatusLabel(b.status)"></span></div>
+                            <div>
+                                <div class="kv-row"><span class="kv-k" x-text="b.display_label || b.label"></span><span class="kv-v" x-text="window.AquaUI.buttonStatusLabel(b.status)"></span></div>
+                                <template x-if="'rpm' in b">
+                                    <div data-testid="pump-readings">
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('pump.speed')"></span><span class="kv-v" x-text="b.rpm == null ? '--' : $t('pump.speed_value', { value: b.rpm })"></span></div>
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('pump.power')"></span><span class="kv-v" x-text="b.power_watts == null ? '--' : $t('pump.power_value', { value: b.power_watts })"></span></div>
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('pump.flow')"></span><span class="kv-v" x-text="b.flow_gpm == null ? '--' : $t('pump.flow_value', { value: b.flow_gpm })"></span></div>
+                                    </div>
+                                </template>
+                            </div>
                         </template>
                     </div>
                 </div>
@@ -1641,7 +1978,15 @@
                     <div class="detail-kv">
                         <div class="kv-row"><span class="kv-k" x-text="$t('detail.heat_source')"></span><span class="kv-v" x-text="(() => { const h = ($store.pool.buttons || []).find(b => /heat|solar/i.test(b.label) && b.status && !/off/i.test(b.status)); return h ? (h.display_label || h.label) : $t('common.none'); })()"></span></div>
                         <template x-for="b in ($store.pool.buttons || []).filter(x => /heat|solar/i.test(x.label))" :key="b.id">
-                            <div class="kv-row"><span class="kv-k" x-text="b.display_label || b.label"></span><span class="kv-v" x-text="window.AquaUI.buttonStatusLabel(b.status)"></span></div>
+                            <div>
+                                <div class="kv-row"><span class="kv-k" x-text="b.display_label || b.label"></span><span class="kv-v" x-text="window.AquaUI.buttonStatusLabel(b.status)"></span></div>
+                                <template x-if="'heater_faults' in b">
+                                    <div data-testid="heater-report">
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('detail.heater_running')"></span><span class="kv-v" x-text="b.heater_running == null ? '--' : $t(b.heater_running ? 'common.on' : 'common.off')"></span></div>
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('detail.heater_faults')"></span><span class="kv-v" x-text="b.heater_faults == null ? '--' : window.AquaUI.heaterFaultsLabel(b.heater_faults)"></span></div>
+                                    </div>
+                                </template>
+                            </div>
                         </template>
                     </div>
                 </div>
@@ -2242,9 +2587,9 @@
                                     <div class="diag-cmd-list">
                                         <template x-for="(cmd, ci) in recentCommands(selectedDevice())" :key="ci">
                                             <div class="diag-cmd-row">
-                                                <span class="diag-cmd-dot" :class="cmdOutcomeClass(cmd.outcome)"></span>
+                                                <span class="diag-cmd-dot" :class="cmdOutcomeClass(cmd)"></span>
                                                 <span class="diag-cmd-desc" x-text="cmd.description"></span>
-                                                <span class="diag-cmd-outcome" :class="cmdOutcomeClass(cmd.outcome)" x-text="cmd.outcome"></span>
+                                                <span class="diag-cmd-outcome" :class="cmdOutcomeClass(cmd)" x-text="cmdOutcomeLabel(cmd)" :title="cmd.detail"></span>
                                                 <span class="diag-cmd-age" x-text="fmtAge(cmd.age_seconds)"></span>
                                             </div>
                                         </template>
@@ -2390,13 +2735,16 @@
              the canvas (panel labels, axis digits, tick abbreviations, temp
              unit) redraws when they change while the view is open; route
              re-entry covers the picker-in-Settings case. -->
-        <div class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; if (route === 'trends') onShown()">
+        <div class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; $store.alerts.active; if (route === 'trends') onShown()">
             <div class="trends-head">
                 <div class="section-title" style="margin:0" x-text="$t('trends.title')"></div>
-                <div class="trends-ranges" x-show="available">
-                    <template x-for="r in ranges" :key="r.label">
-                        <button class="trends-range-btn" :class="{ active: rangeSeconds === r.seconds }" @click="setRange(r.seconds)" x-text="r.label"></button>
-                    </template>
+                <div class="trends-actions" x-show="available">
+                    <div class="trends-ranges">
+                        <template x-for="r in ranges" :key="r.label">
+                            <button class="trends-range-btn" :class="{ active: rangeSeconds === r.seconds }" @click="setRange(r.seconds)" x-text="r.label"></button>
+                        </template>
+                    </div>
+                    <button class="trends-export-btn" :disabled="!canExport" @click="exportCsv()" x-text="$t('trends.export_csv')" :title="$t('trends.export_csv_title')"></button>
                 </div>
             </div>
 
@@ -2457,6 +2805,19 @@
                             </div>
                         </div>
 
+                        <div class="trends-group" x-show="groupSeries('pump').length">
+                            <div class="trends-group-label" x-text="$t('trends.pump_readings')"></div>
+                            <div class="trends-chips">
+                                <template x-for="s in groupSeries('pump')" :key="s.key">
+                                    <button class="trends-chip" :class="{ on: selected[s.key] }" @click="toggleSeries(s.key)">
+                                        <span class="trends-swatch" :style="selected[s.key] ? `background:${s.color}` : `border:1px solid ${s.color}`"></span>
+                                        <span x-text="s.name"></span>
+                                        <span class="trends-chip-val" x-show="selected[s.key] && currentLabel(s)" x-text="currentLabel(s)"></span>
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+
                         <div class="trends-group" x-show="groupSeries('device').length || inactiveCount">
                             <div class="trends-group-label" x-text="$t('trends.equipment_runtime')"></div>
                             <div class="trends-chips">
@@ -2473,6 +2834,80 @@
 
                         <span class="text-muted text-xs" x-show="series.length === 0 && !loading" x-text="$t('trends.no_series')"></span>
                     </div>
+
+                    <!-- Energy: run time x rated watts, per local day -->
+                    <section class="energy-card" x-data="energyCard()" x-show="available" x-effect="route === 'trends' ? onShown() : onHidden()">
+                        <div class="energy-head">
+                            <div class="section-title" style="margin:0" x-text="$t('energy.title')"></div>
+                            <span class="settings-hint" x-text="$t('energy.estimate_note')"></span>
+                        </div>
+                        <p class="settings-hint" x-show="data && !enabled" x-cloak x-text="$t('energy.not_set_up')"></p>
+
+                        <div class="trends-stats" x-show="enabled || hasDays" x-cloak>
+                            <div class="trends-stat">
+                                <div class="trends-stat-label" x-text="$t('energy.now')"></div>
+                                <div class="trends-stat-value" x-text="wattsLabel"></div>
+                            </div>
+                            <div class="trends-stat">
+                                <div class="trends-stat-label" x-text="$t('energy.today')"></div>
+                                <div class="trends-stat-value" x-text="kwh(todayKwh)"></div>
+                                <div class="trends-stat-sub" x-show="hasCost && todayCost !== null" x-text="cost(todayCost)"></div>
+                            </div>
+                            <div class="trends-stat">
+                                <div class="trends-stat-label" x-text="$t('energy.last_30_days')"></div>
+                                <div class="trends-stat-value" x-text="kwh(periodKwh)"></div>
+                                <div class="trends-stat-sub" x-show="hasCost && periodCost !== null" x-text="cost(periodCost)"></div>
+                            </div>
+                        </div>
+
+                        <div class="energy-chart" x-show="hasDays" x-cloak>
+                            <div class="energy-chart-max" x-text="kwh(maxKwh)"></div>
+                            <!-- One tab stop; the arrow keys move between days and the detail below is announced. -->
+                            <div class="energy-bars" tabindex="0" role="group" :aria-label="$t('energy.chart_aria')"
+                                 @keydown.left.prevent="moveSelection(-1)" @keydown.right.prevent="moveSelection(1)">
+                                <template x-for="entry in days" :key="entry.date">
+                                    <div class="energy-bar-slot" :class="{ selected: isSelected(entry) }"
+                                         @mouseenter="select(entry)" @click="select(entry)">
+                                        <div class="energy-bar" :class="{ partial: isPartial(entry) }" :style="`height:${barHeight(entry)}%`"></div>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="energy-axis" aria-hidden="true">
+                                <span x-text="days.length ? dateLabel(days[0].date) : ''"></span>
+                                <span x-text="days.length ? dateLabel(days[days.length - 1].date) : ''"></span>
+                            </div>
+                            <div class="energy-detail" aria-live="polite">
+                                <strong x-text="selectedSummary"></strong>
+                                <span class="settings-hint" x-show="selected && isPartial(selected)" x-text="$t('energy.day_incomplete')"></span>
+                                <template x-for="device in selectedDevices" :key="device.key">
+                                    <div class="energy-device">
+                                        <span x-text="deviceName(device)" data-i18n-exempt></span>
+                                        <span x-text="runtime(device.runtime_seconds)"></span>
+                                        <span x-text="amount(device.kwh, device.cost)"></span>
+                                    </div>
+                                </template>
+                            </div>
+                            <div class="energy-legend settings-hint" x-show="hasPartial">
+                                <span class="energy-legend-swatch" aria-hidden="true"></span>
+                                <span x-text="$t('energy.partial_legend')"></span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <div class="trends-alerts">
+                        <div class="trends-group-label" x-text="$t('trends.alert_history')"></div>
+                        <p class="trends-alerts-empty" x-show="alertEvents.length === 0" x-text="$t('trends.no_alerts')"></p>
+                        <ul class="trends-alerts-list" x-show="alertEvents.length">
+                            <template x-for="e in alertEvents" :key="e.id">
+                                <li class="trends-alert" :class="{ active: e.state === 'raised' }">
+                                    <div class="trends-alert-title" x-text="$store.alerts.label(e.condition)"></div>
+                                    <div class="trends-alert-detail" x-text="$store.alerts.detailText(e.condition, e)"></div>
+                                    <div class="trends-alert-when" x-text="alertWhen(e)"></div>
+                                </li>
+                            </template>
+                        </ul>
+                        <button class="trends-inactive-btn" x-show="alertsHaveMore" @click="loadAlerts(true)" x-text="$t('trends.older_alerts')"></button>
+                    </div>
                 </div>
             </template>
         </div>
@@ -2487,6 +2922,8 @@
                         <button :class="{ active: view === 'list' }" @click="setView('list')" x-text="$t('sched.list')"></button>
                         <button :class="{ active: view === 'timeline' }" @click="setView('timeline')" x-text="$t('sched.timeline')"></button>
                     </div>
+                   <button class="sched-form-cancel" x-show="!controllerUnsupported" @click="refreshController()" :disabled="!canWritePrograms" :title="$t('sched.refresh_hint')" x-text="$t('sched.refresh')"></button>
+                    <button class="sched-form-cancel" x-show="!controllerUnsupported" @click="newProgram()" :disabled="!canWritePrograms" x-text="$t('sched.program_new')"></button>
                     <button class="sched-new-btn" @click="newSchedule()" :disabled="monitorOnly || !appAvailable">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
                         <span x-text="$t('sched.new')"></span>
@@ -2506,10 +2943,10 @@
                 <div class="sched-empty-pill">GET /api/schedules · 503 Service Unavailable</div>
             </div>
 
-            <div x-show="appAvailable">
+            <div x-show="appAvailable || hasControllerSchedules || formOpen">
 
             <!-- Conflict banner: app actions that contradict a controller program -->
-            <div class="sched-conflict-banner" x-show="conflicts.length > 0 && editing === null" x-cloak>
+            <div class="sched-conflict-banner" x-show="conflicts.length > 0 && !formOpen" x-cloak>
                 <span class="sched-conflict-icon" aria-hidden="true">
                     <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01"/></svg>
                 </span>
@@ -2524,14 +2961,14 @@
             </div>
 
             <!-- ===== LIST VIEW (editing surface) ===== -->
-            <div x-show="view === 'list' && editing === null">
+            <div x-show="view === 'list' && !formOpen">
 
                 <div class="sched-list">
                     <!-- rows -->
                     <template x-for="e in unifiedEntries" :key="e.key">
                         <div class="sched-row" :class="{ 'sched-row-conflict': e.conflict, 'sched-row-disabled': !e.enabled }">
                             <div class="sched-time-col">
-                                <div class="sched-time" :class="{ 'sched-time-controller': e.owner === 'controller' }" x-text="fmtMin(e.start)"></div>
+                                <div class="sched-time" :class="{ 'sched-time-controller': e.owner === 'controller' }" x-text="e.start === null ? '—' : fmtMin(e.start)"></div>
                                 <div class="sched-time-end" x-show="e.owner === 'controller' && e.end !== null" x-text="$t('sched.to_time', { time: fmtMin(e.end) })"></div>
                             </div>
                             <div class="sched-divider"></div>
@@ -2543,15 +2980,17 @@
                                     <span class="sched-conflict-flag" x-show="e.conflict" :title="e.conflictMsg" x-text="$t('sched.conflict')"></span>
                                 </div>
                                 <div class="sched-meta">
-                                    <span x-text="daySummary(e.days)"></span> · <span x-text="e.summary"></span>
+                                    <span x-text="whenSummary(e)"></span> · <span x-text="e.summary"></span><span x-show="conditionsSummary(e.raw)" x-text="' · ' + conditionsSummary(e.raw)"></span>
                                 </div>
+                                <div class="sched-last-run sched-last-run-failed" x-show="needsLocation(e)" x-cloak x-text="$t('sched.location_needed')"></div>
+                                <div class="sched-last-run" :class="{ 'sched-last-run-failed': lastRunFailed(e.raw) }" x-show="e.owner === 'app' && lastRunSummary(e.raw)" x-cloak x-text="lastRunSummary(e.raw)"></div>
                                 <div class="sched-row-conflict-msg" x-show="e.conflict && e.conflictMsg" x-cloak x-text="e.conflictMsg"></div>
                             </div>
                             <div class="sched-actions" x-show="e.owner === 'app'">
                                 <button type="button" class="sched-switch" :class="{ on: e.enabled }" @click="toggleEnabled(e.raw)" :disabled="monitorOnly" :title="e.enabled ? $t('sched.enabled') : $t('sched.disabled')" role="switch" :aria-checked="e.enabled">
                                     <span class="sched-switch-knob"></span>
                                 </button>
-                                <button type="button" class="sched-icon-btn sched-icon-btn-promote" x-show="promotableApp(e.raw)" x-cloak @click="promote(e.raw)" :disabled="monitorOnly" :title="$t('sched.promote')" :aria-label="$t('sched.promote')">
+                                <button type="button" class="sched-icon-btn sched-icon-btn-promote" x-show="promotableApp(e.raw)" x-cloak @click="promote(e.raw)" :disabled="!canWritePrograms" :title="$t('sched.promote')" :aria-label="$t('sched.promote')">
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
                                 </button>
                                 <button type="button" class="sched-icon-btn" @click="editSchedule(e.raw)" :disabled="monitorOnly" :title="$t('common.edit')" :aria-label="$t('common.edit')">
@@ -2561,7 +3000,18 @@
                                     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
                                 </button>
                             </div>
-                            <div class="sched-readonly" x-show="e.owner === 'controller'">
+                            <div class="sched-actions" x-show="e.owner === 'controller' && !controllerUnsupported">
+                                <button type="button" class="sched-icon-btn" x-show="appAvailable" @click="adopt(e.raw)" :disabled="!canWritePrograms" :title="$t('sched.adopt')" :aria-label="$t('sched.adopt')">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+                                </button>
+                                <button type="button" class="sched-icon-btn" @click="editProgram(e.raw)" :disabled="!canWritePrograms" :title="$t('common.edit')" :aria-label="$t('common.edit')">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                                </button>
+                                <button type="button" class="sched-icon-btn" @click="removeProgram(e.raw)" :disabled="!canWritePrograms" :title="$t('common.delete')" :aria-label="$t('common.delete')">
+                                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
+                                </button>
+                            </div>
+                            <div class="sched-readonly" x-show="e.owner === 'controller' && controllerUnsupported">
                                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V7a4 4 0 0 1 8 0v4"/></svg>
                                 <span x-text="$t('common.read_only')"></span>
                             </div>
@@ -2580,7 +3030,7 @@
                     <!-- controller status note -->
                     <div class="sched-note sched-note-muted" x-show="hasControllerSchedules && controllerActiveGroup" x-cloak>
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-                        <span x-text="$t('sched.active_group_note', { group: controllerActiveGroup })"></span>
+                        <span><span x-text="$t('sched.active_group_note', { group: controllerActiveGroup })"></span> <span x-text="autoSwitchNote"></span> <span x-text="unreadProgramsNote"></span></span>
                     </div>
                     <div class="sched-note" x-show="controllerPending" x-cloak>
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg>
@@ -2591,7 +3041,7 @@
             </div>
 
             <!-- ===== TIMELINE VIEW (read-only day view) ===== -->
-            <div x-show="view === 'timeline' && editing === null" x-cloak class="sched-timeline-card">
+            <div x-show="view === 'timeline' && !formOpen" x-cloak class="sched-timeline-card">
                 <div class="sched-days">
                     <template x-for="d in days" :key="d.bit">
                         <button type="button" class="sched-day-chip" :class="{ active: timelineDay === d.bit }" @click="setTimelineDay(d.bit)" x-text="d.label"></button>
@@ -2646,6 +3096,45 @@
                 </p>
             </div>
 
+            <!-- ===== CONTROLLER PROGRAM FORM ===== -->
+            <div x-show="editingProgram !== null" x-cloak class="sched-form-card" data-testid="program-form">
+                <div class="sched-form-head">
+                    <span class="sched-form-title" x-text="editingProgram === 'new' ? $t('sched.program_new') : $t('sched.program_edit')"></span>
+                    <button type="button" class="sched-form-close" @click="cancel()" :aria-label="$t('common.close')">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                    </button>
+                </div>
+                <div class="sched-form-body">
+                    <p class="sched-meta" x-text="$t('sched.program_hint')"></p>
+                    <label class="sched-field">
+                        <span class="sched-field-label" x-text="$t('sched.target_device')"></span>
+                        <select x-model="program.target" class="sched-input" :disabled="editingProgram !== 'new'">
+                            <template x-for="b in programTargets" :key="b"><option :value="b" :selected="b === program.target" x-text="b"></option></template>
+                        </select>
+                    </label>
+                    <div class="sched-form-row-time sched-form-row-span">
+                        <label class="sched-field">
+                            <span class="sched-field-label" x-text="$t('sched.on_time')"></span>
+                            <input type="time" x-model="program.on" class="sched-input">
+                        </label>
+                        <label class="sched-field">
+                            <span class="sched-field-label" x-text="$t('sched.off_time')"></span>
+                            <input type="time" x-model="program.off" class="sched-input">
+                        </label>
+                    </div>
+                    <label class="sched-field">
+                        <span class="sched-field-label" x-text="$t('sched.days')"></span>
+                        <select x-model.number="program.days" class="sched-input">
+                            <template x-for="d in programDays" :key="d.mask"><option :value="d.mask" :selected="d.mask === program.days" x-text="d.label"></option></template>
+                        </select>
+                    </label>
+                    <div class="sched-form-actions">
+                        <button type="button" class="sched-form-cancel" @click="cancel()" x-text="$t('common.cancel')"></button>
+                        <button type="button" class="sched-form-save" @click="saveProgram()" :disabled="!canWritePrograms" x-text="$t('sched.program_save')"></button>
+                    </div>
+                </div>
+            </div>
+
             <!-- ===== EDIT / NEW FORM ===== -->
             <div x-show="editing !== null" x-cloak class="sched-form-card">
                 <div class="sched-form-head">
@@ -2668,6 +3157,60 @@
                         </label>
                     </div>
                     <div class="sched-field">
+                        <label class="sched-field-label" for="sched-trigger" x-text="$t('sched.trigger')"></label>
+                        <select id="sched-trigger" x-model="form.triggerType" class="sched-input">
+                            <template x-for="x in triggerTypes" :key="x.value">
+                                <option :value="x.value" x-text="x.label" :selected="x.value === form.triggerType"></option>
+                            </template>
+                        </select>
+                    </div>
+                    <div class="sched-form-row-time" x-show="form.triggerType === 'sun'">
+                        <div class="sched-field">
+                            <label class="sched-field-label" for="sched-offset" x-text="$t('sched.offset')"></label>
+                            <input id="sched-offset" type="number" min="-360" max="360" step="5" x-model.number="form.offset" class="sched-input">
+                        </div>
+                        <div class="sched-field">
+                            <label class="sched-field-label" for="sched-sun-event" x-text="$t('sched.sun_event')"></label>
+                            <select id="sched-sun-event" x-model="form.sunEvent" class="sched-input">
+                                <template x-for="x in sunEvents" :key="x.value">
+                                    <option :value="x.value" x-text="x.label" :selected="x.value === form.sunEvent"></option>
+                                </template>
+                            </select>
+                        </div>
+                    </div>
+                    <p class="sched-form-hint" x-show="form.triggerType === 'sun'" x-text="locationSet ? $t('sched.offset_hint') : $t('sched.location_needed')"></p>
+                    <div class="sched-field" x-show="form.triggerType === 'once'">
+                        <label class="sched-field-label" for="sched-date" x-text="$t('sched.date')"></label>
+                        <input id="sched-date" type="date" x-model="form.date" class="sched-input">
+                    </div>
+                    <div class="sched-field" x-show="form.triggerType === 'threshold'" id="sched-threshold">
+                        <span class="sched-field-label" x-text="$t('sched.reading')"></span>
+                        <div class="sched-condition">
+                            <select class="sched-input" x-model="form.threshold.reading" @change="readingChanged(form.threshold)" :aria-label="$t('sched.reading')">
+                                <template x-for="x in readings" :key="x.value">
+                                    <option :value="x.value" x-text="x.label" :selected="x.value === form.threshold.reading"></option>
+                                </template>
+                            </select>
+                            <select class="sched-input" x-model="form.threshold.op" :aria-label="$t('sched.comparison')">
+                                <option value="above" x-text="$t('sched_op.above')" :selected="form.threshold.op === 'above'"></option>
+                                <option value="below" x-text="$t('sched_op.below')" :selected="form.threshold.op === 'below'"></option>
+                            </select>
+                            <input type="number" step="any" class="sched-input" x-model.number="form.threshold.value" :aria-label="$t('sched.value')">
+                            <span class="sched-unit" x-text="unitLabel(form.threshold)"></span>
+                        </div>
+                    </div>
+                    <div class="sched-form-row-half" x-show="form.triggerType === 'threshold'">
+                        <div class="sched-field">
+                            <label class="sched-field-label" for="sched-margin" x-text="$t('sched.margin')"></label>
+                            <input id="sched-margin" type="number" min="0" step="any" x-model.number="form.margin" class="sched-input">
+                        </div>
+                        <div class="sched-field">
+                            <label class="sched-field-label" for="sched-hold" x-text="$t('sched.hold')"></label>
+                            <input id="sched-hold" type="number" min="0" max="1440" x-model.number="form.hold" class="sched-input">
+                        </div>
+                    </div>
+                    <p class="sched-form-hint" x-show="form.triggerType === 'threshold'" x-text="$t('sched.threshold_hint')"></p>
+                    <div class="sched-field" x-show="form.triggerType === 'weekly' || form.triggerType === 'sun'">
                         <span class="sched-field-label" x-text="$t('sched.days')"></span>
                         <div class="sched-days">
                             <template x-for="d in days" :key="d.bit">
@@ -2675,34 +3218,66 @@
                             </template>
                         </div>
                     </div>
-                    <div class="sched-form-row-time">
+                    <div class="sched-form-row-time" x-show="hasTime">
                         <div class="sched-field">
                             <span class="sched-field-label" x-text="$t('sched.time')"></span>
                             <input type="time" x-model="form.time" class="sched-input">
                         </div>
-                        <div class="sched-field">
-                            <span class="sched-field-label" x-text="$t('sched.action')"></span>
-                            <select x-model="form.actionType" class="sched-input">
-                                <template x-for="a in actionTypes" :key="a.value">
-                                    <option :value="a.value" x-text="a.label"></option>
-                                </template>
-                            </select>
-                        </div>
                     </div>
-                    <div class="sched-field" x-show="isButtonAction(form.actionType)">
-                        <span class="sched-field-label" x-text="$t('sched.target_device')"></span>
-                        <select x-model="form.target" class="sched-input">
-                            <template x-for="b in buttons" :key="b"><option :value="b" x-text="b"></option></template>
-                        </select>
+                    <div class="sched-field" id="sched-actions">
+                        <span class="sched-field-label" x-text="$t('sched.action')"></span>
+                        <template x-for="(a, index) in form.actions" :key="index">
+                            <div class="sched-action">
+                                <select x-model="a.type" @change="actionTypeChanged(a)" class="sched-input" :aria-label="$t('sched.action')">
+                                    <template x-for="x in actionTypes" :key="x.value">
+                                        <option :value="x.value" x-text="x.label" :selected="x.value === a.type"></option>
+                                    </template>
+                                </select>
+                                <select x-show="isButtonAction(a.type)" x-model="a.target" class="sched-input" :aria-label="$t('sched.target_device')">
+                                    <template x-for="b in buttons" :key="b"><option :value="b" x-text="b" :selected="b === a.target"></option></template>
+                                </select>
+                                <select x-show="isHeaterAction(a.type)" x-model="a.target" class="sched-input sched-action-heater" :aria-label="$t('sched.target_device')">
+                                    <template x-for="x in heaters" :key="x.value"><option :value="x.value" x-text="x.label" :selected="x.value === a.target"></option></template>
+                                </select>
+                                <input x-show="a.type === 'circulation_mode'" type="text" x-model="a.target" class="sched-input" :placeholder="$t('sched.mode_placeholder')" :aria-label="$t('sched.mode')">
+                                <input x-show="isValueAction(a.type)" type="number" x-model.number="a.value" class="sched-input sched-action-value" :aria-label="$t('sched.value')">
+                                <span class="sched-action-buttons" x-show="form.actions.length > 1">
+                                    <button type="button" class="sched-icon-btn" @click="moveActionUp(index)" :disabled="index === 0" :title="$t('sched.move_action_up')" :aria-label="$t('sched.move_action_up')">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+                                    </button>
+                                    <button type="button" class="sched-icon-btn" @click="removeAction(index)" :title="$t('sched.remove_action')" :aria-label="$t('sched.remove_action')">
+                                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                    </button>
+                                </span>
+                            </div>
+                        </template>
+                        <button type="button" class="sched-add-condition" x-show="canAddAction" @click="addAction()" x-text="$t('sched.add_action')"></button>
                     </div>
-                    <div class="sched-field" x-show="form.actionType === 'circulation_mode'">
-                        <span class="sched-field-label" x-text="$t('sched.mode')"></span>
-                        <input type="text" x-model="form.target" class="sched-input" :placeholder="$t('sched.mode_placeholder')">
+                    <p class="sched-form-hint" x-show="form.actions.length > 1" x-text="$t('sched.scene_hint')"></p>
+                    <p class="sched-form-hint" x-show="needsSerialAdapter" x-text="$t('sched.serial_adapter_hint')"></p>
+                    <div class="sched-field" id="sched-conditions">
+                        <span class="sched-field-label" x-text="$t('sched.conditions')"></span>
+                        <template x-for="(c, index) in form.conditions" :key="index">
+                            <div class="sched-condition">
+                                <select class="sched-input" x-model="c.reading" @change="readingChanged(c)" :aria-label="$t('sched.reading')">
+                                    <template x-for="x in readings" :key="x.value">
+                                        <option :value="x.value" x-text="x.label" :selected="x.value === c.reading"></option>
+                                    </template>
+                                </select>
+                                <select class="sched-input" x-model="c.op" :aria-label="$t('sched.comparison')">
+                                    <option value="above" x-text="$t('sched_op.above')" :selected="c.op === 'above'"></option>
+                                    <option value="below" x-text="$t('sched_op.below')" :selected="c.op === 'below'"></option>
+                                </select>
+                                <input type="number" step="any" class="sched-input" x-model.number="c.value" :aria-label="$t('sched.value')">
+                                <span class="sched-unit" x-text="unitLabel(c)"></span>
+                                <button type="button" class="sched-icon-btn" @click="removeCondition(index)" :title="$t('sched.remove_condition')" :aria-label="$t('sched.remove_condition')">
+                                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>
+                                </button>
+                            </div>
+                        </template>
+                        <button type="button" class="sched-add-condition" x-show="canAddCondition" @click="addCondition()" x-text="$t('sched.add_condition')"></button>
                     </div>
-                    <div class="sched-field" x-show="isValueAction(form.actionType)">
-                        <span class="sched-field-label" x-text="$t('sched.value')"></span>
-                        <input type="number" x-model.number="form.value" class="sched-input">
-                    </div>
+                    <p class="sched-form-hint" x-show="form.conditions.length > 0 || form.triggerType === 'threshold'" x-text="$t('sched.conditions_hint')"></p>
                     <div class="sched-form-actions">
                         <button type="button" class="sched-form-cancel" @click="cancel()" x-text="$t('common.cancel')"></button>
                         <button type="button" class="sched-form-save" @click="save()" :disabled="monitorOnly" x-text="$t('sched.save')"></button>
@@ -2710,7 +3285,7 @@
                 </div>
             </div>
 
-            </div><!-- /appAvailable -->
+            </div><!-- /schedules content -->
         </div>
 
         <!-- ====== SETTINGS VIEW ====== -->
@@ -2794,13 +3369,60 @@
                                 <input id="pref-comms" type="number" min="1" x-model.number="prefs.comms_timeout_seconds" class="settings-input">
                                 <span class="settings-hint" x-text="$t('settings.comms_timeout_hint')"></span>
                             </div>
+                            <div class="settings-field">
+                                <label for="pref-latitude"><span x-text="$t('settings.latitude')"></span> <span class="settings-unit" x-text="$t('settings.optional')"></span></label>
+                                <input id="pref-latitude" type="number" min="-90" max="90" step="any" x-model="prefs.latitude" class="settings-input">
+                                <span class="settings-hint" x-text="$t('settings.location_hint')"></span>
+                            </div>
+                            <div class="settings-field">
+                                <label for="pref-longitude"><span x-text="$t('settings.longitude')"></span> <span class="settings-unit" x-text="$t('settings.optional')"></span></label>
+                                <input id="pref-longitude" type="number" min="-180" max="180" step="any" x-model="prefs.longitude" class="settings-input">
+                                <span class="settings-hint" x-text="$t('settings.longitude_hint')"></span>
+                            </div>
                             <div class="settings-field settings-field-full">
                                 <label for="pref-webhook"><span x-text="$t('settings.webhook')"></span> <span class="settings-unit" x-text="$t('settings.optional')"></span></label>
                                 <input id="pref-webhook" type="text" x-model="prefs.webhook_url" class="settings-input" placeholder="https://example.com/hook">
                                 <span class="settings-hint" x-text="$t('settings.webhook_hint')"></span>
                             </div>
+                            <div class="settings-field">
+                                <label for="pref-webhook-format" x-text="$t('settings.webhook_format')"></label>
+                                <select id="pref-webhook-format" class="settings-input" x-model="prefs.webhook_format">
+                                    <option value="json" x-text="$t('settings.webhook_format_json')"></option>
+                                    <option value="ntfy" x-text="$t('settings.webhook_format_ntfy')"></option>
+                                </select>
+                                <span class="settings-hint" x-text="$t('settings.webhook_format_hint')"></span>
+                            </div>
+                            <div class="settings-field">
+                                <label for="pref-webhook-repeat"><span x-text="$t('settings.webhook_repeat')"></span> <span class="settings-unit" x-text="$t('settings.hours_unit')"></span></label>
+                                <input id="pref-webhook-repeat" type="number" min="0" max="720" x-model.number="prefs.webhook_repeat_hours" class="settings-input">
+                                <span class="settings-hint" x-text="$t('settings.webhook_repeat_hint')"></span>
+                            </div>
+                            <div class="settings-field settings-field-full">
+                                <label for="pref-webhook-auth"><span x-text="$t('settings.webhook_authorization')"></span> <span class="settings-unit" x-text="$t('settings.optional')"></span></label>
+                                <input id="pref-webhook-auth" type="password" autocomplete="off" x-model="webhookAuthorization" class="settings-input"
+                                       :placeholder="webhookAuthorizationSet ? $t('settings.webhook_authorization_set') : ''">
+                                <span class="settings-hint" x-text="$t('settings.webhook_authorization_hint')"></span>
+                            </div>
+                            <div class="settings-field settings-field-full settings-webhook-actions">
+                                <button type="button" class="settings-reset-btn" :disabled="webhookTest.busy || !prefs.webhook_url" @click="testWebhook()" x-text="$t('settings.webhook_test')"></button>
+                                <button type="button" class="settings-reset-btn" x-show="webhookAuthorizationSet" x-cloak @click="clearWebhookAuthorization()" x-text="$t('settings.webhook_authorization_clear')"></button>
+                                <span class="settings-hint" role="status" x-show="webhookTest.text" x-cloak :class="{ 'is-ok': webhookTest.ok, 'is-bad': !webhookTest.ok && !webhookTest.busy }" x-text="webhookTest.text"></span>
+                            </div>
                         </div>
                         <p class="trends-error" x-show="prefsError" x-cloak x-text="prefsError"></p>
+                    </div>
+                </div>
+
+                <!-- Setup of the connection and services -->
+                <div class="card mb-2 settings-card" x-show="$store.auth.can('system.admin')">
+                    <div class="card-header card-header-split">
+                        <span x-text="$t('setup.title')"></span>
+                        <div class="settings-card-actions">
+                            <button class="sched-new-btn" id="settings-open-setup" @click="window.dispatchEvent(new CustomEvent('setup:open'))" x-text="$t('setup.open')"></button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p class="settings-card-desc" x-text="$t('setup.settings_hint')"></p>
                     </div>
                 </div>
             </div>
@@ -2896,6 +3518,67 @@
                             </label>
                         </div>
                     </template>
+                </div>
+            </div>
+
+            <!-- Energy: rated watts per device and the electricity tariff -->
+            <div class="card mb-2 settings-card" id="settings-energy">
+                <div class="card-header card-header-split">
+                    <span x-text="$t('energy.title')"></span>
+                    <div class="settings-card-actions" x-show="energyAvailable">
+                        <span class="badge badge-good" x-show="energySaved" x-cloak x-text="$t('settings.saved')"></span>
+                        <button class="sched-new-btn" @click="saveEnergy()" x-text="$t('common.save')"></button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <p class="settings-card-desc" x-text="$t('energy.settings_desc')"></p>
+                    <p class="settings-hint" x-show="!energyAvailable" x-cloak x-html="$t('energy.needs_history_html')"></p>
+                    <div x-show="energyAvailable">
+                        <div class="settings-group-label" x-text="$t('energy.rated_watts')"></div>
+                        <p class="settings-hint" x-text="$t('energy.rated_watts_hint')"></p>
+                        <div class="settings-name-grid energy-watts-grid">
+                            <template x-for="device in energyDevices" :key="device.key">
+                                <div class="settings-name-field">
+                                    <label :for="'watts-' + device.key"><span x-text="energyDeviceName(device)" data-i18n-exempt></span> <span class="settings-unit" x-text="$t('energy.watts_unit')"></span></label>
+                                    <input :id="'watts-' + device.key" type="number" min="0" max="50000" class="settings-input" x-model="energy.rated_watts[device.key]">
+                                </div>
+                            </template>
+                        </div>
+                        <p class="settings-hint" x-show="energyDevices.length === 0" x-text="$t('settings.no_devices')"></p>
+
+                        <div class="settings-group-label" x-text="$t('energy.tariff')"></div>
+                        <div class="settings-grid">
+                            <div class="settings-field">
+                                <label for="energy-currency"><span x-text="$t('energy.currency')"></span> <span class="settings-unit" x-text="$t('settings.optional')"></span></label>
+                                <input id="energy-currency" type="text" maxlength="3" autocapitalize="characters" class="settings-input" x-model="energy.currency">
+                                <span class="settings-hint" x-text="$t('energy.currency_hint')"></span>
+                            </div>
+                            <div class="settings-field">
+                                <label for="energy-rate"><span x-text="$t('energy.default_rate')"></span> <span class="settings-unit" x-text="$t('energy.per_kwh')"></span></label>
+                                <input id="energy-rate" type="number" min="0" step="any" class="settings-input" x-model="energy.default_rate">
+                                <span class="settings-hint" x-text="$t('energy.default_rate_hint')"></span>
+                            </div>
+                        </div>
+                        <template x-for="(tariff, index) in energy.windows" :key="index">
+                            <div class="energy-window" role="group" :aria-label="$t('energy.window_aria', { n: index + 1 })">
+                                <div class="sched-days">
+                                    <template x-for="d in energyDays" :key="d.bit">
+                                        <button type="button" class="sched-day-chip" :class="{ active: hasEnergyDay(tariff, d.bit) }"
+                                                :aria-pressed="hasEnergyDay(tariff, d.bit)" @click="toggleEnergyDay(tariff, d.bit)" x-text="d.label"></button>
+                                    </template>
+                                </div>
+                                <div class="energy-window-fields">
+                                    <label><span x-text="$t('energy.from')"></span><input type="time" class="settings-input" x-model="tariff.start"></label>
+                                    <label><span x-text="$t('energy.to')"></span><input type="time" class="settings-input" x-model="tariff.end"></label>
+                                    <label><span x-text="$t('energy.rate')"></span><input type="number" min="0" step="any" class="settings-input" x-model="tariff.rate"></label>
+                                    <button type="button" class="btn btn-ghost btn-sm" @click="removeEnergyWindow(index)" x-text="$t('common.delete')"></button>
+                                </div>
+                            </div>
+                        </template>
+                        <button type="button" class="btn btn-secondary btn-sm" @click="addEnergyWindow()" x-text="$t('energy.add_window')"></button>
+                        <p class="settings-hint" x-show="energy.windows.length > 1" x-text="$t('energy.window_order_hint')"></p>
+                        <p class="trends-error" x-show="energyError" x-cloak x-text="energyError"></p>
+                    </div>
                 </div>
             </div>
 
@@ -3193,6 +3876,7 @@
     <script src="scripts/components/equipment-button.js"></script>
     <script src="scripts/components/device-card.js"></script>
     <script src="scripts/components/entitlement-editor.js"></script>
+    <script src="scripts/components/energy-card.js"></script>
     <!-- View scripts -->
     <script src="scripts/views/dashboard-view.js"></script>
     <script src="scripts/views/diagnostics-view.js"></script>
@@ -3206,6 +3890,9 @@
     <script src="scripts/views/admin-groups-view.js"></script>
     <script src="scripts/views/admin-apikeys-view.js"></script>
     <script src="scripts/views/admin-kiosk-view.js"></script>
+    <script src="scripts/views/admin-backup-view.js"></script>
+    <script src="scripts/views/setup-view.js"></script>
+    <script src="scripts/views/admin-signin-view.js"></script>
     <!-- App init -->
     <script src="scripts/app.js"></script>
     <!-- Progressive Web App: register the service worker -->

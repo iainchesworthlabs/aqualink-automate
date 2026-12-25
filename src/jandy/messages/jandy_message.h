@@ -41,7 +41,7 @@ namespace AqualinkAutomate::Messages
 		explicit JandyMessage(const JandyMessageIds& msg_id);
 		~JandyMessage() override = default;
 
-		const Devices::JandyDeviceType Destination() const;
+		Devices::JandyDeviceType Destination() const;
 		uint8_t RawId() const;
 		uint8_t MessageLength() const;
 		uint8_t ChecksumValue() const;

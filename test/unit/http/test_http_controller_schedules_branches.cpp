@@ -55,6 +55,8 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule& p) override { created.push_back(p); return result_to_return; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule& p) override { deleted.push_back(p); return result_to_return; }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override { edited.emplace_back(existing, desired); return result_to_return; }
+		CommandResult ReadControllerPrograms() override { return CommandResult::Success; }
+		bool HasControllerProgramSource() const override { return true; }
 	};
 
 	HTTP::Request MakeRequest(boost::beast::http::verb verb, const std::string& target, const std::string& body = {})

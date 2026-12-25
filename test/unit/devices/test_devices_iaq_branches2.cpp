@@ -126,7 +126,7 @@ namespace
 	// Current (no-sentinel) MainStatus: device ids, flags, pool/spa targets + air + water.
 	Frame MainStatus_Current(bool pump_on = true)
 	{
-		std::vector<uint8_t> payload{ 0x03, 0x01, 0x02, 0x08 };
+		std::vector<uint8_t> payload{ 0x09, 0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08 };
 		payload.push_back(pump_on ? 0x01 : 0x00);
 		payload.push_back(0x01);   // pool heater = Heating
 		payload.push_back(0x00);   // pool mode
@@ -281,8 +281,9 @@ BOOST_AUTO_TEST_CASE(PageButton_WithABlankName_ClearsThatSlot)
 	BOOST_CHECK(device.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::Accepted);
 
 	// The master re-pushes the slot with a blank name -> the entry is gone, so the same request
-	// can no longer be mapped and the dispatcher falls back to another controller.
-	harness.Replay({ PageButton(4, 0x00, "   ") });
+	// can no longer be mapped and the dispatcher falls back to another controller. The poll sends
+	// the first press, which frees the command channel.
+	harness.Replay({ Poll(), PageButton(4, 0x00, "   ") });
 	BOOST_CHECK(device.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::MappingFailed);
 }
 

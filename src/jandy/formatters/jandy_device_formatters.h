@@ -19,7 +19,7 @@ namespace AqualinkAutomate::Devices
 template<>
 struct std::formatter<AqualinkAutomate::Devices::JandyDeviceId>
 {
-	constexpr auto parse(std::format_parse_context& ctx) 
+	constexpr auto parse(std::format_parse_context& ctx) const 
 	{ 
 		return ctx.begin(); 
 	}
@@ -35,7 +35,7 @@ struct std::formatter<AqualinkAutomate::Devices::JandyDeviceId>
 template<>
 struct std::formatter<AqualinkAutomate::Devices::JandyDeviceType>
 {
-	constexpr auto parse(std::format_parse_context& ctx)
+	constexpr auto parse(std::format_parse_context& ctx) const
 	{
 		return ctx.begin();
 	}

@@ -4,86 +4,106 @@
 openapi: 3.0.3
 info:
   title: Aqualink Automate API
-  description: |
-    REST API for controlling and monitoring Aqualink pool automation equipment.
-    This API provides endpoints for retrieving equipment status, managing buttons/devices,
-    controlling temperature setpoints, and managing diagnostics.
+  description: |-
+    This REST API controls and monitors Aqualink pool equipment. It gives the status of the
+    equipment, controls the devices and the temperature setpoints, and supplies diagnostics.
 
     ## Authentication
 
-    Authentication is **optional and disabled by default**. When the server is
-    started without an API auth token (the `--api-auth-token` CLI flag /
-    `api-auth-token` config key is unset), every endpoint is reachable without
-    credentials and the documented `401` responses never occur — fully
-    backward-compatible behaviour.
+    Authentication is **off by default**. Without `--api-auth-token` (configuration key
+    `api-auth-token`), all routes are available without credentials, and there are no `401`
+    responses.
 
-    When an API auth token is configured, every `/api` request must carry an
-    `Authorization: Bearer <token>` header. A request with a missing or
-    mismatched token is rejected with `401`. This is the `bearerAuth` security
-    scheme below; the top-level `security` requirement is declared as optional
-    (`{}` alternative) to reflect that auth is opt-in.
+    If you set a token, each `/api` request must have the header `Authorization: Bearer
+    <token>`. If the token is missing or incorrect, the server returns `401`. This is the
+    `bearerAuth` scheme below. The `security` entry also permits no authentication (`{}`),
+    because the token is optional.
 
-    **Static assets are exempt** — only `/api`, `/metrics` and the `/ws`
-    upgrade are protected, so `index.html` / scripts / styles always load (to
-    render the login screen). `GET /api/auth/check` lets a client discover its
-    auth state: it returns `200` when authorized (or when auth is disabled) and
-    `401` otherwise.
+    **Static files do not require the token.** Only `/api`, `/metrics`, and the `/ws` upgrade
+    do. The browser can thus always load the login screen. To see if authentication is
+    necessary, use `GET /api/auth/check`. It returns `200` if the client is authorized or if
+    authentication is off. If not, it returns `401`.
 
-    **`GET /api/health` is also exempt** — the liveness probe is always
-    unauthenticated so a container/orchestrator health check can reach it without
-    the bearer token. It carries no sensitive data. The richer
-    `GET /api/health/detailed` is **not** exempt — it exposes internal subsystem
-    state and is gated like every other route.
+    **`GET /api/health` does not require the token.** Health checks of containers can thus use
+    it. It has no sensitive data. `GET /api/health/detailed` requires the token, because it
+    shows internal data.
 
-    **WebSocket auth:** browsers cannot set an `Authorization` header on a
-    WebSocket upgrade, so the client offers the token via the
-    `Sec-WebSocket-Protocol` header as `aqualink, bearer.<token>`. The server
-    constant-time-compares the `bearer.<token>` entry and, on success, completes
-    the handshake echoing the `aqualink` subprotocol. Non-browser clients may
-    still use the `Authorization: Bearer <token>` header on the upgrade.
+    **WebSocket authentication:** a browser cannot set the `Authorization` header on a
+    WebSocket upgrade. Send the token in the `Sec-WebSocket-Protocol` header, as `aqualink,
+    bearer.<token>`. If the token is correct, the server answers with the `aqualink`
+    subprotocol. Other clients can also use the `Authorization: Bearer <token>` header.
 
     ## WebSocket Endpoints
 
-    These are not part of the OpenAPI spec but are documented here for reference:
+    These routes are not part of the OpenAPI specification:
 
-    - `GET /ws/equipment` - Real-time equipment status updates via WebSocket.
-    - `GET /ws/equipment/stats` - Real-time equipment statistics streaming via WebSocket.
+    - `GET /ws/equipment` sends changes to the equipment.
+    - `GET /ws/equipment/stats` sends changes to the statistics.
 
-    WebSocket frames are JSON objects `{ "type": <string>, "payload": <object> }`.
-    Message types on `/ws/equipment` include `ChemistryUpdate`, `TemperatureUpdate`,
-    `CirculationUpdate`, `ButtonStateChange`, `SystemStatusChange`,
-    `SystemStateUpdate`, and `AlertTransition`. The `ChemistryUpdate` payload carries
-    `ph`, `orp` and `salt_level`, plus a `chlorinator` object (the same shape as
-    `chemistry.chlorinator` in `GET /api/equipment`) whenever the chlorinator's setpoints,
-    output or health change; `chlorinator` may be `null` (chlorinator gone) and must be
-    detected by key presence. The `CirculationUpdate` payload
-    (circulation/active-body changes) is `{ "mode": <string>, "spa_mode": <bool>,
-    "active_body": <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`,
-    where `mode` is one of `Pool`, `Spa`, `SpaFill`, `SpaDrain`, `Spillover` and
-    `active_body`/`bodies[].id` are body-of-water ids (`Pool`, `Spa`, `Shared`).
-    The `AlertTransition` payload (fault-detection alerts) is
-    `{ "condition": <string>, "state": "raised"|"cleared", "ts": <unix-seconds>,
-    "detail": <string>, "params": <object, optional> }`, where `condition` is one
-    of `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
-    `serial_comms_loss`, `temperature_stale`. `detail` is the human-readable
-    ENGLISH description (stable contract); `params` carries the structured values
-    behind it — e.g. `{"salt_ppm": 2400, "threshold_ppm": 2700}` for `salt_low` or
-    `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for the
-    chlorinator conditions — so consumers (the web UI's translated alerts,
-    automations) can act on the data without parsing prose. The same shape is
-    POSTed by the alert webhook. `chlorinator_warning` covers the cell warnings
-    (no flow, low/high salt, clean cell, low/high voltage/current, low
-    temperature); `chlorinator_fault`/`chlorinator_warning` can both be raised
-    at once, since the cell's status byte is a bitfield and can report a hard
-    fault and a warning simultaneously. `params.health` is the single
-    worst-of-the-set flag relevant to THIS condition (raw enum name);
-    `params.health_flags` is every flag relevant to this condition, in case more
-    than one warning (or, rarely, more than one fault) is active at once.
-    `temperature_stale` raises when the filter pump is running but the active
-    body's water temperature has not refreshed within the staleness threshold
-    (`--temperature-staleness-threshold`); pump-off staleness is expected and
-    never raises. Its `params` are `{"body": "pool"|"spa",
-    "threshold_seconds": <int>}`.
+    Each frame is a JSON object `{ "type": <string>, "payload": <object> }`. The types on
+    `/ws/equipment` include `ChemistryUpdate`, `TemperatureUpdate`, `CirculationUpdate`,
+    `PumpUpdate`, `HeaterUpdate`, `ButtonStateChange`, `SystemStatusChange`,
+    `SystemStateUpdate`, `AlertTransition`, and `CommandOutcome`.
+
+    **`ChemistryUpdate`** has `ph`, `orp`, and `salt_level`. It also has a `chlorinator`
+    object when the setpoints, the output, or the health of the chlorinator change. The object
+    is the same as `chemistry.chlorinator` in `GET /api/equipment`. If it is `null`, the
+    chlorinator is no longer available. A client must thus examine if the key is there.
+
+    **`CirculationUpdate`** is `{ "mode": <string>, "spa_mode": <bool>, "active_body":
+    <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`. `mode` is `Pool`,
+    `Spa`, `SpaFill`, `SpaDrain`, or `Spillover`. `active_body` and `bodies[].id` are `Pool`,
+    `Spa`, or `Shared`.
+
+    **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode",
+    "pool_configuration": <string>, "equipment_mode": <string>, "alerts": [ <AlertTransition
+    payload>, ... ] }`. The server sends it one time, when a client connects. `alerts` lists
+    the active alerts.
+
+    **`PumpUpdate`** is `{ "device_id": <string>, "label": <string>, "rpm": <integer|null>,
+    "power_watts": <integer|null>, "flow_gpm": <number|null>, "readings_last_updated":
+    <unix-seconds|null> }`. The server sends it when the speed, the power, or the flow of a
+    variable-speed pump changes. If the pump stops reporting, the server sends it one time
+    with null values.
+
+    **`HeaterUpdate`** is `{ "device_id": <string>, "label": <string>, "heater_running":
+    <bool|null>, "heater_faults": <string[]|null> }`. The values are the same as in the
+    HeaterReport schema. The server sends it when the report of a heater changes. If the
+    heater stops reporting, the server sends it one time with null values.
+
+    **`CommandOutcome`** is a `TrackedCommand` (see Schemas). The server sends it one time for
+    each accepted command, when the command gets to a final state. It can come before the HTTP
+    response that has its `command_id`.
+
+    **`AlertTransition`** is `{ "condition": <string>, "state": "raised"|"cleared", "ts":
+    <unix-seconds>, "detail": <string>, "params": <object, optional> }`. The alert webhook
+    sends the same object when its format is `json`. If an alert is still active, the webhook
+    sends it again with `"reminder": true`.
+
+    - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
+      `serial_comms_loss`, `temperature_stale`, `device_lost_comms`, or `replies_paused`.
+    - `detail` is the description in English. Its text is a stable contract.
+    - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
+      `salt_low`, and `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for
+      the chlorinator.
+
+    `chlorinator_warning` is for the warnings of the cell: no flow, low or high salt, clean
+    cell, low or high voltage or current, and low temperature. `chlorinator_fault` and
+    `chlorinator_warning` can be active at the same time. `params.health` is the most
+    important flag for the condition, and `params.health_flags` has all its flags.
+
+    `temperature_stale` occurs when the filter pump operates, but the water temperature of the
+    active body is older than `--temperature-staleness-threshold`. It does not occur when the
+    pump is off. Its `params` are `{"body": "pool"|"spa", "threshold_seconds": <int>}`.
+
+    `device_lost_comms` occurs when one or more devices do not reply for more than five
+    minutes, but there is other traffic on the bus. Its `params` are `{"devices": [ { "kind":
+    "chlorinator"|"heater"|"chemistry_controller"|"light"|"pump"|"controller", "id": <bus
+    address, example: "0x50"> } ]}`. When the list of devices changes, the server sends the
+    alert as `raised` again.
+
+    `replies_paused` is active while the app sends no commands, because its replies possibly
+    reach the panel too late. Its `params` are `{"seconds": <int>}`, the length of the pause.
   version: 1.0.0
   contact:
     name: Aqualink Automate
@@ -155,12 +175,10 @@ paths:
       tags:
         - Metrics
       summary: Prometheus metrics exposition
-      description: >
-        Serial/message/latency statistics in Prometheus text exposition format
-        (version 0.0.4) for scraping. Served at the root (NOT under /api) per
-        Prometheus convention. Always available; subject to the same bearer-token
-        enforcement as every other route when --api-auth-token is configured
-        (Prometheus scrapers support bearer auth natively).
+      description: |-
+        Serial, message, and latency statistics in the Prometheus text format (version 0.0.4). The
+        route is at the root, and not in /api. If you use --api-auth-token, it requires the bearer
+        token.
       operationId: getMetrics
       responses:
         '200':
@@ -225,22 +243,14 @@ paths:
       tags:
         - Authentication
       summary: Get the resolved subject for the calling request
-      description: >
-        Returns the identity the request resolved to — the global identity-system
-        posture (`--auth-mode`), the subject id, whether the caller is
-        authenticated, the credential provider, group memberships, and the
-        effective entitlements — so a client (the SPA) can gate its affordances
-        (lock icons, hidden admin navigation) from one source of truth. The
-        server-side policy engine remains the actual enforcement point.
-
-        When `--auth-mode enabled`, this route deliberately declares no
-        entitlement requirement: an anonymous/guest caller can always ask
-        "who am I and what may I do?" (the answer being the Guest scope).
-        With auth-mode disabled the subject is root-anonymous and
-        `entitlements` is empty — everything is permitted by posture, so
-        entitlements are not enumerated. The documented `401` occurs only under
-        the legacy shared-token model (auth-mode disabled with an API auth token
-        configured), where this route is bearer-gated like every other route.
+      description: |-
+        Returns the user of the request: the authentication mode (`--auth-mode`), the subject id,
+        the credential provider, the groups, and the entitlements. A client can use this to select
+        which controls to show. The server always examines the entitlements itself.
+        With `--auth-mode enabled`, this route requires no entitlement. Without a login, it
+        returns the entitlements of the Guest group. With `--auth-mode disabled`, all requests are
+        permitted, and `entitlements` is empty. The `401` occurs only if `--auth-mode` is disabled
+        and there is an API token.
       operationId: getAuthMe
       responses:
         '200':
@@ -253,23 +263,27 @@ paths:
                   posture:
                     type: string
                     enum: [disabled, enabled]
-                    description: Global identity-system posture (--auth-mode)
+                    description: The authentication mode (--auth-mode)
                   setup_required:
                     type: boolean
                     description: True while first-run setup is open (auth-mode enabled + zero users)
                   kiosk_enabled:
                     type: boolean
                     description: True when kiosk PIN elevation is configured (offer PIN entry on the login screen)
+                  proxy_sign_in:
+                    type: boolean
+                    description: True if POST /api/auth/proxy can accept the identity headers of this request
+                  oidc_enabled:
+                    type: boolean
+                    description: True when sign-in through OpenID Connect is available
                   id:
                     type: string
                     description: Stable subject identity ("anonymous" when unauthenticated)
                   username:
                     type: string
-                    description: >-
-                      Human-readable name for the subject — the local account's
-                      username, or an API key's label. Empty when the provider
-                      has no natural name (anonymous, kiosk PIN sessions);
-                      clients should fall back to `id`.
+                    description: |-
+                      The name of the subject: the username of the account, or the label of the API key. If it
+                      is empty, use `id`. It is empty without a login and for kiosk PIN sessions.
                   authenticated:
                     type: boolean
                     description: True only when a valid credential was presented and verified
@@ -304,15 +318,11 @@ paths:
       tags:
         - Authentication
       summary: Log in with a username and password
-      description: >
-        Verifies a local account and, on success, issues a short-lived access
-        JWT plus a rotating refresh token. Available only when `--auth-mode
-        enabled`. Declares no entitlement requirement — this is how a subject
-        acquires a credential. The password is verified with argon2id off the
-        kernel thread; an unknown username is verified against a decoy hash so
-        response timing does not reveal whether the account exists. Failed
-        attempts are counted per account and lock the account out after a
-        threshold.
+      description: |-
+        Examines the username and the password. The response is a short-lived access JWT and a
+        refresh token. Available only with `--auth-mode enabled`. Requires no entitlement. The
+        response time is the same for an unknown username. After too many failures, the server
+        locks the account.
       operationId: authLogin
       security:
         - {}
@@ -331,7 +341,7 @@ paths:
               password: a-long-enough-password
       responses:
         '200':
-          description: Authenticated; the session credentials
+          description: Signed in. Returns the session credentials
           content:
             application/json:
               schema:
@@ -350,21 +360,20 @@ paths:
         '401': { description: Invalid username or password }
         '405': { description: Method not allowed (POST required) }
         '429':
-          description: >
-            The account is locked out after too many failed attempts; retry
-            after the window (Retry-After header).
+          description: |-
+            The account is locked after too many failures. Wait for the time in the Retry-After
+            header.
 
   /api/auth/refresh:
     post:
       tags:
         - Authentication
       summary: Exchange a refresh token for a fresh token pair
-      description: >
-        Rotates the (single-use) refresh token and mints a new access token.
-        Available only when `--auth-mode enabled`. Declares no entitlement
-        requirement — the refresh token IS the credential. Replaying a
-        rotated-out token is treated as theft: the whole session is revoked and
-        the reuse is audited.
+      description: |-
+        Gives a new access token and a new refresh token. You can use each refresh token one time
+        only. Available only with `--auth-mode enabled`. Requires no entitlement, because the
+        refresh token is the credential. If a client uses an old refresh token again, the server
+        stops the full session and writes this to the audit trail.
       operationId: authRefresh
       security:
         - {}
@@ -395,7 +404,7 @@ paths:
                 refresh_token: "art_..."
                 token_type: Bearer
         '400': { description: Missing or non-string refresh_token }
-        '401': { description: Invalid/expired session, or a revoked (reused) token }
+        '401': { description: "The session is invalid or expired, or the token is revoked (used again)" }
         '405': { description: Method not allowed (POST required) }
 
   /api/auth/logout:
@@ -403,13 +412,10 @@ paths:
       tags:
         - Authentication
       summary: Log out a session (or every session)
-      description: >
-        Revokes the session identified by the presented refresh token. Always
-        answers 204 — it never discloses whether the token was live. With
-        `{"everywhere": true}` it revokes every session for the authenticated
-        caller and bumps the token version so outstanding access tokens die
-        too; that variant requires an authenticated subject. Available only
-        when `--auth-mode enabled`.
+      description: |-
+        Stops the session of the refresh token. Always returns 204, also if the token is unknown.
+        With `{"everywhere": true}`, it stops all the sessions and access tokens of the user. This
+        requires a login. Available only with `--auth-mode enabled`.
       operationId: authLogout
       security:
         - {}
@@ -439,12 +445,10 @@ paths:
       tags:
         - Authentication
       summary: Create the first administrator (first-run setup)
-      description: >
-        Self-sealing first-run setup: creates the first administrator when the
-        user store is empty. Once any user exists it answers 403 and is gone
-        for good, so it can never mint a second admin. Available only when
-        `--auth-mode enabled`. The password is hashed with argon2id off the
-        kernel thread and must satisfy the policy (at least 12 characters).
+      description: |-
+        Creates the first administrator, if there are no users. If a user exists, it returns 403.
+        Available only with `--auth-mode enabled`. The password must have a minimum of 12
+        characters.
       operationId: authSetup
       security:
         - {}
@@ -474,7 +478,7 @@ paths:
               example:
                 user_id: "0f8fad5b-d9cb-469f-a165-70867728950e"
                 username: admin
-        '400': { description: Missing fields, empty username, or a password under 12 characters }
+        '400': { description: "A field is missing, the username is empty, or the password has fewer than 12 characters" }
         '403': { description: Setup has already been completed }
         '405': { description: Method not allowed (POST required) }
 
@@ -483,13 +487,12 @@ paths:
       tags:
         - Authentication
       summary: Kiosk PIN elevation (guest mode)
-      description: >
-        Elevate an anonymous visitor into the admin-configured target group by
-        PIN. On success returns an ordinary session (provider = KioskPin,
-        revocable and session-listed under the `kiosk` subject id). The PIN is
-        verified with argon2id off the kernel thread, timing-equalised against a
-        decoy so a disabled kiosk is indistinguishable, and rate-limited with a
-        lockout. Available only when `--auth-mode enabled`.
+      description: |-
+        Starts a session in the target group with a PIN. The administrator selects the group. The
+        session is a usual session (provider KioskPin), and shows in the session list with the
+        subject id `kiosk`. The response is the same if the PIN is incorrect or if the kiosk is
+        disabled. After too many failures, the server locks the PIN. Available only with
+        `--auth-mode enabled`.
       operationId: authPin
       security:
         - {}
@@ -505,7 +508,7 @@ paths:
             example: { pin: "2468" }
       responses:
         '200':
-          description: Elevated; a kiosk session in the target group
+          description: Signed in. Returns a kiosk session in the target group
           content:
             application/json:
               schema:
@@ -517,7 +520,100 @@ paths:
                   token_type: { type: string, example: Bearer }
         '400': { description: Missing or malformed pin }
         '401': { description: Wrong PIN or kiosk not enabled (one indistinguishable error) }
-        '429': { description: Too many attempts; see Retry-After }
+        '429': { description: "Too many attempts. See Retry-After" }
+
+  /api/auth/oidc/start:
+    post:
+      tags:
+        - Authentication
+      summary: Start a sign-in through OpenID Connect
+      description: |-
+        Returns the address of the provider. The client stores `state`, sends the browser to that
+        address, and compares `state` when the browser comes back. Available only with
+        `--auth-provider-oidc`. The request has no body.
+      operationId: authOidcStart
+      security:
+        - {}
+      responses:
+        '200':
+          description: Send the browser to authorization_url
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  authorization_url: { type: string, format: uri }
+                  state: { type: string }
+        '405': { description: Only POST is supported }
+        '502': { description: "The server cannot connect to the provider, or the provider setup is incorrect" }
+
+  /api/auth/oidc/finish:
+    post:
+      tags:
+        - Authentication
+      summary: Finish a sign-in through OpenID Connect
+      description: |-
+        Send the code from the provider to get a session. The first sign-in creates the account.
+        Before this, the client must make sure that `state` is the value from
+        `/api/auth/oidc/start`.
+      operationId: authOidcFinish
+      security:
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, state]
+              properties:
+                code: { type: string }
+                state: { type: string }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  refresh_token: { type: string }
+                  session_id: { type: string }
+                  token_type: { type: string, example: Bearer }
+        '400': { description: "The code or the state is missing or incorrect" }
+        '401': { description: "The sign-in is unknown, expired, or already used, or the provider refused it (the error is the same for all causes)" }
+        '403': { description: "The account is disabled, or the server cannot create it" }
+        '405': { description: Only POST is supported }
+
+  /api/auth/proxy:
+    post:
+      tags:
+        - Authentication
+      summary: Sign in through a trusted reverse proxy
+      description: |-
+        Uses the identity headers of a trusted reverse proxy (`--auth-proxy-header`,
+        `--auth-proxy-id-header`, `--auth-proxy-groups-header`) to start a session. The first
+        sign-in creates the account. Available only with `--auth-provider-proxy`. The connection
+        must come from an address in `--auth-proxy-trusted-cidr`. The request has no body.
+      operationId: authProxy
+      security:
+        - {}
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  access_token: { type: string }
+                  refresh_token: { type: string }
+                  session_id: { type: string }
+                  token_type: { type: string, example: Bearer }
+        '401': { description: "The request is not from a trusted proxy, or the user header is missing, repeated, or too long (the error is the same for all causes)" }
+        '403': { description: "The account is disabled, or the server cannot create it" }
+        '405': { description: Only POST is supported }
 
   /api/kiosk:
     get:
@@ -544,11 +640,9 @@ paths:
     put:
       tags: [Administration]
       summary: Set or replace the kiosk PIN
-      description: >
-        Configure kiosk PIN elevation into `target_group`. The PIN (min 4
-        characters) is hashed with argon2id off the kernel thread. Bumps the
-        kiosk token version — invalidating any outstanding kiosk access tokens —
-        and revokes prior kiosk refresh sessions. Requires `system.admin`.
+      description: |-
+        Sets the kiosk PIN and its `target_group`. The PIN must have a minimum of 4 characters.
+        This stops all the existing kiosk sessions and tokens. Requires `system.admin`.
       operationId: kioskPut
       requestBody:
         required: true
@@ -563,7 +657,7 @@ paths:
             example: { pin: "2468", target_group: Household }
       responses:
         '204': { description: The kiosk PIN was set }
-        '400': { description: PIN under 4 characters, or an unknown target group }
+        '400': { description: "The PIN has fewer than 4 characters, or the target group is unknown" }
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
     delete:
@@ -578,15 +672,267 @@ paths:
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
 
+  /api/backup:
+    get:
+      tags: [Administration]
+      summary: Get backup and restore status
+      description: |-
+        Requires `system.admin`. With `--auth-mode disabled`, the two flags are false and the
+        other fields are null.
+      operationId: backupGet
+      responses:
+        '200':
+          description: Backup and restore status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  secrets_allowed: { type: boolean }
+                  restore_allowed: { type: boolean }
+                  pending_restore:
+                    type: object
+                    nullable: true
+                    description: The restore that the app does at its next start
+                    properties:
+                      requested_unix: { type: integer }
+                      keep_schedules_enabled: { type: boolean }
+                      created_unix: { type: integer }
+                      application_version: { type: string }
+                      sections:
+                        type: array
+                        items: { $ref: '#/components/schemas/BackupSection' }
+                  last_restore:
+                    type: object
+                    nullable: true
+                    description: |-
+                      The result of the last restore. If `success` is false, `error`, `code`, and `params` are
+                      there. If it is true, the other fields are there.
+                    properties:
+                      applied_unix: { type: integer }
+                      success: { type: boolean }
+                      previous_state: { type: string }
+                      configuration_copy: { type: string }
+                      sections:
+                        type: array
+                        items: { $ref: '#/components/schemas/BackupSection' }
+                      error: { type: string }
+                      code: { type: string }
+                      params: { type: object }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+    post:
+      tags: [Administration]
+      summary: Create a backup
+      description: |-
+        Returns the backup file. With a passphrase, the server encrypts the file and includes
+        users, API keys, and other secrets. Requires `system.admin`. With `--auth-mode disabled`,
+        you cannot use a passphrase.
+      operationId: backupCreate
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                passphrase: { type: string, minLength: 12 }
+      responses:
+        '200':
+          description: The backup file, as an attachment
+          content:
+            application/json:
+              schema: { type: object }
+        '400': { description: "The body is incorrect, or the passphrase is too short" }
+        '401': { description: Anonymous request }
+        '403': { description: "The user does not have system.admin, or there is a passphrase but authentication is disabled" }
+        '500': { description: "The server cannot read a state file" }
+
+  /api/backup/restore:
+    post:
+      tags: [Administration]
+      summary: "Examine a backup, or restore it at the next start"
+      description: |-
+        Examines the full backup and tells you what a restore replaces. If `confirm` is true, the
+        server keeps the backup and restores it at the next start. The maximum size is 16 MiB.
+        Requires `system.admin` and `--auth-mode enabled`.
+      operationId: backupRestore
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [backup]
+              properties:
+                backup: { type: object, description: The content of the backup file }
+                passphrase: { type: string }
+                keep_schedules_enabled: { type: boolean, default: false }
+                confirm: { type: boolean, default: false }
+      responses:
+        '200':
+          description: The backup is valid
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  saved: { type: boolean, description: "True if the app restores the backup at its next start" }
+                  created_unix: { type: integer }
+                  application_version: { type: string }
+                  sections:
+                    type: array
+                    items: { $ref: '#/components/schemas/BackupSection' }
+        '400': { description: The request body is not valid }
+        '401': { description: Anonymous request }
+        '403': { description: "The user does not have system.admin, or authentication is disabled" }
+        '413': { description: The request body is too large }
+        '422': { description: "The backup is not valid, or its passphrase is missing or incorrect" }
+        '500': { description: "The server cannot save the backup" }
+    delete:
+      tags: [Administration]
+      summary: Cancel the restore that waits for a restart
+      description: Requires `system.admin` and `--auth-mode enabled`.
+      operationId: backupRestoreCancel
+      responses:
+        '204': { description: "There is no restore to cancel" }
+        '401': { description: Anonymous request }
+        '403': { description: "The user does not have system.admin, or authentication is disabled" }
+
+  /api/setup:
+    get:
+      tags: [Administration]
+      summary: Get the setup of the connection and the main services
+      description: |-
+        The settings for the next start, and a flag that is true while the app receives messages
+        from a controller. Requires `system.admin`.
+      operationId: setupGet
+      responses:
+        '200':
+          description: The setup
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  needed: { type: boolean, description: "True until the app receives the first message from a controller" }
+                  connected: { type: boolean, description: True when the serial port is open }
+                  connection_error: { type: string, nullable: true, description: "The reason why the serial port is not open" }
+                  messages_received: { type: integer, description: "Since the app started" }
+                  change_blocked:
+                    type: string
+                    nullable: true
+                    enum: [no_settings_file, authentication_needed]
+                    description: "The reason why you cannot use `PUT`, or null if you can"
+                  restart_required: { type: boolean, description: "True if the saved settings require a restart" }
+                  locked:
+                    type: array
+                    description: The groups that are set on the command line
+                    items: { type: string, enum: [connection, emulation, history, mqtt, schedules] }
+                  settings: { $ref: '#/components/schemas/SetupSettings' }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+        '500': { description: "The server cannot read the settings" }
+    put:
+      tags: [Administration]
+      summary: Save the setup for the next start
+      description: |-
+        Send only the groups that you want to change. The server replaces each group fully. If you
+        send a new `connection`, also send `emulation`. If you do not send `mqtt.password`, the
+        server keeps the password for the same host. Requires `system.admin`.
+      operationId: setupSave
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetupSettings' }
+      responses:
+        '200':
+          description: The server saved the settings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  restart_required: { type: boolean }
+        '400': { description: The request body is not valid }
+        '401': { description: Anonymous request }
+        '403': { description: "The user does not have system.admin, or a controller is connected and authentication is disabled" }
+        '409': { description: "The command line sets one of the groups, or there is no settings file" }
+        '422': { description: "The app cannot start with these settings" }
+        '500': { description: "The server cannot save the settings" }
+
+  /api/setup/serial-ports:
+    get:
+      tags: [Administration]
+      summary: List the serial ports of the computer
+      description: "The server does not open the ports. Requires `system.admin`."
+      operationId: setupSerialPorts
+      responses:
+        '200':
+          description: The serial ports
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ports:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string, description: The value for `serial_port` }
+                        description: { type: string }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+
+  /api/setup/test:
+    post:
+      tags: [Administration]
+      summary: Listen for a controller on a connection
+      description: |-
+        Opens the connection, listens for a maximum of 10 seconds, and closes it. The server does
+        not send data to the controller, and does not save the settings. The response comes at the
+        end of the test. Requires `system.admin`.
+      operationId: setupTest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetupConnection' }
+      responses:
+        '200':
+          description: The result of the test
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  outcome:
+                    type: string
+                    enum: [messages, unreadable, silent, open_failed]
+                    description: |-
+                      `messages`: the server received a message from a controller. `unreadable`: there was data,
+                      but no correct message. `silent`: there was no data. `open_failed`: `detail` has the
+                      reason.
+                  detail: { type: string, nullable: true }
+                  bytes_received: { type: integer }
+                  messages_received: { type: integer }
+        '400': { description: The request body is not valid }
+        '401': { description: Anonymous request }
+        '403': { description: "The user does not have system.admin, or a controller is connected and authentication is disabled" }
+        '409': { description: "The app uses this connection now, a different test is in progress, or there is no settings file" }
+
   /api/users:
     get:
       tags: [Administration]
       summary: List user accounts
-      description: >
-        Returns every local account: id, username, group memberships, direct
-        entitlements, disabled flag and token version. Password hashes are
-        never returned. Requires the `system.admin` entitlement (`403`
-        otherwise; `401` when anonymous), like every Administration route.
+      description: |-
+        Returns all the accounts: id, username, groups, direct entitlements, disabled flag, and
+        token version. It also returns the provider of the account (`Local`, `Proxy`, or `Oidc`)
+        and the groups from that provider. It does not return password hashes. As all
+        Administration routes, it requires `system.admin` (`403` without it, `401` without a
+        login).
       operationId: listUsers
       responses:
         '200':
@@ -597,6 +943,8 @@ paths:
                 - id: "0f8fad5b-d9cb-469f-a165-70867728950e"
                   username: alice
                   groups: [Administrators]
+                  provider: Local
+                  provider_groups: []
                   direct_entitlements: []
                   disabled: false
                   tokver: 3
@@ -605,10 +953,9 @@ paths:
     post:
       tags: [Administration]
       summary: Create a user account
-      description: >
-        Creates a local account. The password must satisfy the policy (at
-        least 12 characters; the hash is computed off the kernel thread) and
-        every direct entitlement must parse and use a known vocabulary action.
+      description: |-
+        Creates a local account. The password must have a minimum of 12 characters. Each direct
+        entitlement must have the correct format and a known action.
       operationId: createUser
       requestBody:
         required: true
@@ -620,8 +967,8 @@ paths:
               groups: [Staff]
               direct_entitlements: ["equipment.view"]
       responses:
-        '201': { description: Created; the new user record (no password material) }
-        '400': { description: Weak password, or unknown/malformed entitlements (listed in the error) }
+        '201': { description: "Created. Returns the new user, without the password" }
+        '400': { description: "The password is too short, or an entitlement is unknown or incorrect (the error lists it)" }
         '409': { description: Username already exists }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -644,14 +991,12 @@ paths:
     put:
       tags: [Administration]
       summary: Update a user account
-      description: >
-        Partial update: `username`, `groups`, `direct_entitlements` and
-        `disabled` may each be supplied. A groups/entitlements change bumps the
-        user's token version so outstanding access tokens go stale immediately
-        (still-valid refresh tokens re-mint with the new grants); `disabled:
-        true` additionally revokes every session. A change that would remove
-        the last enabled administrator - or claim an existing username - is
-        refused with `409`.
+      description: |-
+        Changes `username`, `groups`, `direct_entitlements`, or `disabled`. A change of groups or
+        entitlements makes the access tokens of the user invalid immediately. The client then uses
+        its refresh token to get new ones. `disabled: true` also stops all the sessions of the
+        user. The server returns `409` if the username already exists, or if the change removes
+        the last enabled administrator.
       operationId: updateUser
       requestBody:
         required: true
@@ -664,16 +1009,15 @@ paths:
         '200': { description: The updated user record }
         '400': { description: Validation error (unknown entitlements are listed) }
         '404': { description: Unknown user }
-        '409': { description: Duplicate username, or last-admin protection refused the change }
+        '409': { description: "The username already exists, or this is the last administrator" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
     delete:
       tags: [Administration]
       summary: Delete a user account
-      description: >
-        Removes the account and revokes its refresh sessions; audit entries
-        are retained (keyed by the former user id). Deleting the last enabled
-        administrator is refused with `409`.
+      description: |-
+        Deletes the account and its sessions. The audit entries stay, with the id of the user. For
+        the last enabled administrator, the server returns `409`.
       operationId: deleteUser
       responses:
         '204': { description: Deleted }
@@ -691,13 +1035,11 @@ paths:
     put:
       tags: [Administration]
       summary: Set a user's password
-      description: >
-        An administrator (`system.admin`) may set anyone's password; any other
-        authenticated subject may only set their OWN (`403` otherwise). On
-        success the user's token version is bumped and every refresh session
-        is revoked - a password change invalidates everything - and the change
-        is audited (`auth.password_changed`). Unlike the other Administration
-        routes this one is gated only on being authenticated (`prefs.self`).
+      description: |-
+        An administrator (`system.admin`) can set the password of all users. Other users can set
+        only their OWN password (`403`). The change stops all the sessions and tokens of the user,
+        and is in the audit trail (`auth.password_changed`). This route requires only a login
+        (`prefs.self`).
       operationId: setUserPassword
       requestBody:
         required: true
@@ -706,10 +1048,11 @@ paths:
             example:
               password: a-brand-new-password
       responses:
-        '204': { description: Password changed; every session and token for the user is now invalid }
+        '204': { description: "The password is changed. All the sessions and tokens of the user are invalid" }
         '400': { description: Password fails the policy (minimum 12 characters) }
         '403': { description: A non-admin subject may only set their own password }
         '404': { description: Unknown user }
+        '409': { description: The account signs in through an identity provider and has no password }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
   /api/groups:
@@ -737,12 +1080,11 @@ paths:
     post:
       tags: [Administration]
       summary: Create or update a group
-      description: >
-        Upserts a group by name. Every entitlement must parse
-        (`<domain>.<action>[:<selector>]`) and use a known vocabulary action
-        (`GET /api/entitlements`); rejects are listed in the `400` error.
-        Changing a group's entitlements bumps every member's token version so
-        the grant change propagates within one request.
+      description: |-
+        Creates or changes a group. Each entitlement must have the format
+        `<domain>.<action>[:<selector>]` and a known action (`GET /api/entitlements`). The `400`
+        error lists the incorrect ones. A change of entitlements applies to all the members at
+        their next request.
       operationId: upsertGroup
       requestBody:
         required: true
@@ -766,10 +1108,9 @@ paths:
     delete:
       tags: [Administration]
       summary: Delete a group
-      description: >
-        Removes a (non-built-in) group. Member users keep their membership
-        reference, which degrades safely to no entitlements; their token
-        versions are bumped so the lost grants propagate immediately.
+      description: |-
+        Deletes a group. This is not possible for a built-in group. The members immediately lose
+        the entitlements that came from the group.
       operationId: deleteGroup
       responses:
         '204': { description: Deleted }
@@ -797,14 +1138,52 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
+  /api/signin-providers:
+    get:
+      tags: [Administration]
+      summary: Show how single sign-on is set up
+      description: |-
+        Returns the startup options for sign-in through a reverse proxy and through OpenID
+        Connect, and the app group for each provider group. Read-only. The response does not
+        include the client secret. An empty `provider_group` applies to all persons who sign in
+        that way.
+      operationId: getSignInProviders
+      responses:
+        '200':
+          description: The setup of each provider
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proxy, oidc]
+                properties:
+                  proxy: { $ref: '#/components/schemas/SignInProvider' }
+                  oidc:
+                    allOf:
+                      - $ref: '#/components/schemas/SignInProvider'
+                      - type: object
+                        required: [last_failure]
+                        properties:
+                          last_failure:
+                            type: object
+                            nullable: true
+                            description: |-
+                              The reason why the last sign-in was not successful. It is null if there was no failure
+                              after startup, or after the last successful sign-in.
+                            properties:
+                              reason: { type: string }
+                              time_unix: { type: integer, format: int64 }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
   /api/apikeys:
     get:
       tags: [Administration]
       summary: List API keys
-      description: >
-        Returns every key's metadata - id, label, entitlements, expiry,
-        last-used and revoked flag. The secret (and its digest) is never
-        returned; it is shown exactly once, at creation.
+      description: |-
+        Returns the data of all the API keys: id, label, entitlements, expiry, last use, and
+        revoked flag. It does not return the secret. The server shows the secret only one time,
+        when you create the key.
       operationId: listApiKeys
       responses:
         '200':
@@ -823,12 +1202,10 @@ paths:
     post:
       tags: [Administration]
       summary: Create an API key
-      description: >
-        Creates an entitlement-scoped machine credential. The response carries
-        the ONE-TIME secret (`aak_...`) plus a `warning` field; only its
-        digest is persisted, so the secret can never be retrieved again.
-        Entitlements are validated like a group's. `expiry_unix` is optional
-        (0 or absent = never expires).
+      description: |-
+        Creates an API key with entitlements. The response has the secret (`aak_...`) and a
+        `warning`. The server shows the secret only this ONE time, because it stores only a
+        digest. `expiry_unix` is optional. If it is 0 or missing, the key does not expire.
       operationId: createApiKey
       requestBody:
         required: true
@@ -840,7 +1217,7 @@ paths:
               expiry_unix: 1798761600
       responses:
         '201':
-          description: Created; includes the shown-once secret
+          description: "Created. Includes the secret, which the server shows only one time"
           content:
             application/json:
               example:
@@ -852,7 +1229,7 @@ paths:
                 revoked: false
                 secret: "aak_..."
                 warning: "Store this secret now; it cannot be retrieved again"
-        '400': { description: Missing label, or unknown/malformed entitlements (listed in the error) }
+        '400': { description: "The label is missing, or an entitlement is unknown or incorrect (the error lists it)" }
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
 
@@ -879,12 +1256,10 @@ paths:
     get:
       tags: [Administration]
       summary: List active sessions
-      description: >
-        Returns the refresh-token sessions ("active devices"): id, user id,
-        issued/expiry/last-seen timestamps, user agent and peer address. A
-        subject holding `system.admin` sees every session; any other
-        authenticated subject sees only their OWN (the route is gated on
-        `prefs.self`, i.e. simply being authenticated).
+      description: |-
+        Returns the active sessions: id, user id, the times of issue, expiry, and last use, the
+        user agent, and the peer address. An administrator (`system.admin`) sees all sessions.
+        Other users see only their OWN sessions (`prefs.self`).
       operationId: listSessions
       responses:
         '200':
@@ -910,14 +1285,13 @@ paths:
     delete:
       tags: [Administration]
       summary: Revoke a session ("log out that browser")
-      description: >
-        Terminates one refresh session. An admin (`system.admin`) may revoke
-        ANY session; any other authenticated subject only their OWN - a
-        non-owned id answers `404`, indistinguishable from an unknown one, so
-        session ids are not enumerable. Audited.
+      description: |-
+        Stops one session. An administrator (`system.admin`) can stop ALL sessions, and other
+        users only their OWN. For the session of a different user, the server returns `404`, the
+        same as for an unknown id. The action is in the audit trail.
       operationId: revokeSession
       responses:
-        '204': { description: Revoked; the session's refresh token is dead }
+        '204': { description: "Stopped. The refresh token of the session is invalid" }
         '404': { description: Unknown session (or not owned by a non-admin caller) }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -926,17 +1300,11 @@ paths:
       tags:
         - Health
       summary: Liveness probe for container/orchestrator health checks
-      description: >
-        Lightweight liveness check intended for Docker HEALTHCHECK, Kubernetes
-        liveness probes, and load balancers. Returns 200 with a tiny JSON body as
-        long as the process is alive and the HTTP server is responding; a hung
-        event loop simply never answers, which a probe treats as unhealthy.
-
-        Unlike every other endpoint this route is **always unauthenticated** — it
-        is reachable without the bearer token even when `--api-auth-token` is set,
-        so an orchestrator's health check needs no secret. The body deliberately
-        carries no version/build details (those live behind the gated
-        `GET /api/version`), so nothing sensitive is exposed.
+      description: |-
+        A small check that the app operates. Use it for the Docker HEALTHCHECK, Kubernetes
+        liveness probes, and load balancers. It returns 200 if the HTTP server can answer.
+        This route **never requires authentication**, also if you use `--api-auth-token`. It does
+        not show the version or the build. For these, use `GET /api/version`.
       operationId: getHealth
       security: []
       responses:
@@ -955,21 +1323,16 @@ paths:
       tags:
         - Health
       summary: Detailed health / readiness report
-      description: >
-        Richer health view for operators and monitoring, complementing the bare
-        liveness probe at `GET /api/health`. Reports overall readiness plus a
-        per-subsystem breakdown (configuration + equipment validation, discovered
-        equipment count, and MQTT connectivity).
-
-        **Readiness drives the status code:** `200` once the system has determined
-        its pool configuration (the same gate the command endpoints use), `503`
-        while it is still starting / unconfigured — so this endpoint can serve as a
-        Kubernetes readiness probe (distinct from `/api/health`'s liveness role).
-
-        Unlike `/api/health` this route is **subject to the bearer-token policy**
-        (it exposes internal subsystem state), so it returns `401` when a token is
-        required and not supplied. Serial/protocol counters are not duplicated here
-        — those live in the Prometheus exposition at `GET /metrics`.
+      description: |-
+        Shows if the app is ready, with a check of each subsystem: the configuration, the
+        equipment, the number of devices, the serial connection, and the MQTT connection.
+        The serial connection has no effect on the status code.
+        **The status code shows if the app is ready:** `200` when the app knows the pool
+        configuration, and `503` before that. You can use this route as a Kubernetes readiness
+        probe.
+        This route **can require the bearer token**, because it shows internal data. It then
+        returns `401` if the token is missing. For the serial and protocol counters, use `GET
+        /metrics`.
       operationId: getHealthDetailed
       responses:
         '200':
@@ -1004,12 +1367,16 @@ paths:
                   equipment:
                     status: ok
                     device_count: 7
+                  serial:
+                    status: ok
+                    connected: true
+                    seconds_since_data: 0
                   mqtt:
                     enabled: true
                     running: true
                     connected: true
         '503':
-          description: The system is alive but not yet ready (e.g. pool configuration not yet determined).
+          description: "The app operates but is not ready (example: it does not know the pool configuration yet)."
           content:
             application/json:
               schema:
@@ -1039,18 +1406,124 @@ paths:
         '405':
           description: Method not allowed (use GET).
 
+  /api/alerts:
+    get:
+      tags:
+        - History
+      summary: List active alerts and recorded alerts
+      description: |-
+        Returns the active alerts and the recorded alerts, with the newest first. Without a
+        history database (`--history-db`), `history_enabled` is false and `events` is empty. One
+        event is for the full time of an alert. Its `detail` and `params` come from the last
+        `raised` change (see the `AlertTransition` payload).
+      operationId: getAlerts
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema: { type: integer, default: 50, minimum: 1, maximum: 200 }
+          description: Maximum number of events in the response.
+        - name: before
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+          description: |-
+            Return only the events from before this time, in Unix seconds. Use it to read older pages.
+      responses:
+        '200':
+          description: Active alerts and recorded events
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [active, history_enabled, events]
+                properties:
+                  active:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        condition: { type: string, example: salt_low }
+                        ts: { type: integer, format: int64, description: "The time when the app raised the alert, in Unix seconds" }
+                        detail: { type: string }
+                        params: { type: object }
+                  history_enabled: { type: boolean }
+                  events:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        condition: { type: string, example: salt_low }
+                        state:
+                          type: string
+                          enum: [raised, cleared, unknown]
+                          description: |-
+                            `unknown` means that the app stopped while the alert was active, and did not raise it
+                            again after the restart. There is thus no record of the end.
+                        raised_ts: { type: integer, format: int64 }
+                        cleared_ts: { type: integer, format: int64, nullable: true }
+                        detail: { type: string }
+                        params: { type: object }
+        '405':
+          description: Method not allowed (use GET).
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/alerts/webhook:
+    get:
+      tags:
+        - History
+      summary: Result of the last alert webhook request
+      description: Requires `system.admin`.
+      operationId: getAlertWebhookStatus
+      responses:
+        '200':
+          description: Delivery status
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pending: { type: boolean, description: A request is in progress }
+                  last_delivery:
+                    type: object
+                    nullable: true
+                    description: Null if the app sent no request after it started.
+                    properties:
+                      ts: { type: integer, format: int64, description: "The time when the request ended, in Unix seconds" }
+                      ok: { type: boolean, description: "The server returned 2xx" }
+                      http_status: { type: integer, nullable: true, description: "Null if the server did not answer" }
+                      error: { type: string, nullable: true, description: "The reason why the app cannot connect to the server" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - History
+      summary: Send a test notification to the alert webhook
+      description: |-
+        Sends a test with the saved webhook settings. This takes time. Read the result with GET
+        until `pending` is false. Requires `system.admin`.
+      operationId: testAlertWebhook
+      responses:
+        '202': { description: "The test is in the queue" }
+        '409': { description: "There is no webhook URL (code `webhook_not_configured`)" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/history/series:
     get:
       tags:
         - History
       summary: List history series or fetch downsampled samples
-      description: >
-        With no `key`, returns metadata for every recorded series. With a `key`,
-        returns server-side bucket-averaged (time-bucket mean) samples for that
-        series between `from` and `to`. Series keys contain `/` (e.g.
-        `temp/pool`), so the key travels as a query parameter, not a path
-        segment. Returns 503 when history is disabled (no `--history-db`), 404
-        for an unknown key, and 400 when `to` < `from`.
+      description: |-
+        Without `key`, returns the data about each series. With `key`, returns the data of that
+        series between `from` and `to`. For a reading, this is the average of each period and a
+        `summary` of the full range. For an on/off series (unit `state`), this is the list of
+        changes, the state at the start (`initial`, null if not known), and the time on
+        (`on_seconds`). For ranges of more than 30 days and for deleted samples, the server uses
+        the hourly summaries. A key can contain `/` (example: `temp/pool`), so it is a query
+        parameter. Returns 503 if the history is off (no `--history-db`), 404 for an unknown key,
+        and 400 if `to` < `from`.
       operationId: getHistory
       parameters:
         - name: key
@@ -1072,7 +1545,9 @@ paths:
           in: query
           required: false
           schema: { type: integer, default: 500, maximum: 2000 }
-          description: Maximum buckets returned (capped at 2000).
+          description: |-
+            Maximum number of points (not more than 2000). If an on/off series has more changes, the
+            server ignores short pauses.
       responses:
         '200':
           description: Series list (no key) or downsampled points (with key)
@@ -1081,15 +1556,15 @@ paths:
               examples:
                 seriesList:
                   summary: Series list (no key)
-                  description: >
-                    Each entry carries a `label` (friendly display name). Device
-                    series are keyed by the stable button UUID (`device/<uuid>`)
-                    and carry their current label; analog series (temperatures,
-                    chemistry, SWG) use an empty label.
+                  description: |-
+                    Each entry has a `label`, which is the name to show. The key of a device series is the
+                    UUID of its button (`device/<uuid>`). The series of a variable-speed pump
+                    (`pump/<uuid>/rpm`, `/power`, `/flow`) have the label of the pump. All other analog series
+                    (temperatures, chemistry, SWG) have an empty label.
                   value:
-                    - { key: "temp/pool", unit: "C", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60 }
-                    - { key: "chem/salt_ppm", unit: "ppm", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60 }
-                    - { key: "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90", unit: "state", label: "Pool Light", first_ts: 1717000000, last_ts: 1717003600, count: 18 }
+                    - { key: "temp/pool", unit: "C", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60, last_value: 28.6 }
+                    - { key: "chem/salt_ppm", unit: "ppm", label: "", first_ts: 1717000000, last_ts: 1717003600, count: 60, last_value: 3100 }
+                    - { key: "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90", unit: "state", label: "Pool Light", first_ts: 1717000000, last_ts: 1717003600, count: 18, last_value: 0 }
                 points:
                   summary: Downsampled points (with key)
                   value:
@@ -1100,12 +1575,169 @@ paths:
                     points:
                       - { ts: 1717000000, value: 28.5 }
                       - { ts: 1717000060, value: 28.6 }
+                    summary: { min: 28.4, max: 28.7, avg: 28.5 }
+                states:
+                  summary: Changes of an on/off series (with key)
+                  value:
+                    key: "device/4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b90"
+                    from: 1717000000
+                    to: 1717003600
+                    max_points: 2000
+                    points:
+                      - { ts: 1717001000, value: 0 }
+                    initial: 1
+                    on_seconds: 1000
         '400':
           description: Bad range (to < from)
         '404':
           description: Unknown series key
         '503':
-          description: History is disabled (no --history-db configured)
+          description: The history is off (no --history-db)
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/history/export:
+    get:
+      tags:
+        - History
+      summary: Download stored samples as CSV
+      description: |-
+        Returns all the stored samples of the series, without averages. The columns are
+        `time_utc`, `series`, `name`, `value`, and `unit`. With `resolution=hour`, it returns the
+        hourly summaries. The columns are then `time_utc`, `series`, `name`, `min`, `max`, `avg`,
+        `count`, `on_seconds`, and `unit`. Temperatures are in °C.
+      operationId: exportHistory
+      parameters:
+        - name: key
+          in: query
+          required: true
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+          description: Series key. Repeat it for more series.
+        - name: resolution
+          in: query
+          required: false
+          schema: { type: string, enum: [sample, hour], default: sample }
+        - name: from
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+          description: Start of the window, unix seconds (default 0).
+        - name: to
+          in: query
+          required: false
+          schema: { type: integer, format: int64 }
+          description: End of the window, unix seconds (default now).
+      responses:
+        '200':
+          description: The samples
+          content:
+            text/csv:
+              schema: { type: string }
+        '400':
+          description: "There is no key, the resolution is unknown, or the range is incorrect (to < from)"
+        '404':
+          description: Unknown series key
+        '413':
+          description: More than 200,000 rows (code `export_too_large`)
+  /api/energy:
+    get:
+      tags:
+        - History
+      summary: Estimated energy and cost
+      description: |-
+        The server calculates the energy from the run time of each device and its rated watts
+        (`energy` in `/api/preferences`). A day is a calendar day in the time zone of the server.
+        The oldest day is first, and days without data are not in the list. The cost uses the rate
+        that applied when the device used the energy. `complete` is false if there is no data for
+        part of the day. This occurs if the app was off, if the bus was silent, or if the state of
+        a device was unknown. For the current day, it applies to the time until now. The history
+        database stores the totals, and the retention period does not delete them. Returns 503 if
+        there is no `--history-db`.
+      operationId: getEnergy
+      parameters:
+        - name: from
+          in: query
+          required: false
+          schema: { type: string, format: date }
+          description: First local date (default 29 days before today).
+        - name: to
+          in: query
+          required: false
+          schema: { type: string, format: date }
+          description: Last local date (default today).
+      responses:
+        '200':
+          description: "Current values, known devices, and daily totals"
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  enabled: { type: boolean, description: "True if one or more devices have rated watts." }
+                  currency: { type: string, description: "ISO 4217 code, or empty if there is no currency." }
+                  estimated_watts: { type: number, description: "Rated watts of the devices that operate now." }
+                  total_kwh: { type: number, description: "Total since the start of the records." }
+                  total_cost: { type: number, nullable: true, description: "Total since the start of the records. Null when there is no tariff." }
+                  today: { type: string, format: date }
+                  from: { type: string, format: date }
+                  to: { type: string, format: date }
+                  devices:
+                    type: array
+                    description: "All the known devices, with or without rated watts."
+                    items:
+                      type: object
+                      properties:
+                        key: { type: string, description: "Key for `energy.rated_watts`: the aux id, or the panel label if there is no aux id." }
+                        label: { type: string }
+                        rated_watts: { type: number, nullable: true }
+                        active: { type: boolean, nullable: true, description: "Null if the state is not known." }
+                  days:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        date: { type: string, format: date }
+                        kwh: { type: number }
+                        cost: { type: number, nullable: true, description: "Null when there is no tariff, or there was none when the energy was used." }
+                        observed_seconds: { type: integer }
+                        complete: { type: boolean }
+                        devices:
+                          type: array
+                          items:
+                            type: object
+                            properties:
+                              key: { type: string }
+                              label: { type: string }
+                              kwh: { type: number }
+                              cost: { type: number, nullable: true, description: "Null as for the day." }
+                              runtime_seconds: { type: integer }
+              example:
+                enabled: true
+                currency: "AUD"
+                estimated_watts: 1100
+                total_kwh: 412.6
+                total_cost: 118.4
+                today: "2026-12-24"
+                from: "2026-12-23"
+                to: "2026-12-24"
+                devices:
+                  - { key: "Filter Pump", label: "Filter Pump", rated_watts: 1100, active: true }
+                  - { key: "Aux5", label: "Pool Light", rated_watts: null, active: false }
+                days:
+                  - date: "2026-12-23"
+                    kwh: 8.8
+                    cost: 2.64
+                    observed_seconds: 86400
+                    complete: true
+                    devices:
+                      - { key: "Filter Pump", label: "Filter Pump", kwh: 8.8, cost: 2.64, runtime_seconds: 28800 }
+        '400':
+          description: |-
+            Incorrect range (`invalid_date_range`): a date is not YYYY-MM-DD, or `to` is before `from`
+        '503':
+          description: The history is off (no --history-db)
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1114,12 +1746,17 @@ paths:
       tags:
         - Schedules
       summary: List all schedules
-      description: >
-        Returns the full list of schedules. A schedule fires an
-        ICommandDispatcher action at a local wall-clock time on the selected
-        days. Returns 503 when the scheduler is disabled (no --schedules-file).
-        Note on DST: recomputing local time each tick means a spring-forward
-        02:30 simply never fires; an ambiguous fall-back time fires once.
+      description: |-
+        Returns all the app schedules. A schedule does an action at a local time on the selected
+        days. Returns 503 if the scheduler is off (no --schedules-file). Daylight saving time: if
+        the clock goes forward and the time does not exist on that day, the schedule does not
+        operate. If the clock goes back and the time occurs two times, it operates one time.
+
+        After a schedule operates, it has a `last_result` (see the ScheduleRunResult schema).
+        `next_run_local` is the next time of the schedule as "YYYY-MM-DDTHH:MM", in the local time
+        of the server. It is null if the schedule is disabled or already done, or if a sun
+        schedule has no location in the preferences. The two fields are read-only, and the server
+        ignores them in a request body.
       operationId: listSchedules
       responses:
         '200':
@@ -1133,6 +1770,14 @@ paths:
                   days_of_week: 31
                   time_local: "08:00"
                   action: { type: "button_on", target: "Pool Pump" }
+                  last_result: { status: "accepted", at: 1766563200 }
+                  next_run_local: "2026-12-28T08:00"
+                - uuid: "b7c4..."
+                  name: "Pool lights at dusk"
+                  enabled: true
+                  trigger: { type: "sun", event: "sunset", offset_minutes: -15, days_of_week: 127 }
+                  action: { type: "button_on", target: "Pool Light" }
+                  next_run_local: "2026-12-26T20:28"
         '503': { description: Scheduler is disabled }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1140,26 +1785,62 @@ paths:
       tags:
         - Schedules
       summary: Create a schedule
-      description: >
-        Creates a schedule; the server assigns the uuid. The action variant
-        mirrors ICommandDispatcher: button_on/button_off/button_toggle
-        (target = device label), pool_setpoint/spa_setpoint (value 1..104),
-        chlorinator_percent (value 0..100), circulation_mode (target = mode).
-        days_of_week is a bitmask (bit0=Mon..bit6=Sun); time_local is "HH:MM".
+      description: |-
+        Creates a schedule. The server supplies the uuid. The actions are button_on, button_off,
+        and button_toggle (target = device label), pool_setpoint and spa_setpoint (value 1..104),
+        chlorinator_percent and spa_chlorinator_percent (value 0..100), chlorinator_boost_on and
+        chlorinator_boost_off, heater_on and heater_off (target = pool, spa or solar), and
+        circulation_mode (target = mode).
+
+        A scene has `actions` (a maximum of 10) as an alternative to `action`. The server sends
+        them in the given order, and the controller must accept each one before the next. If the
+        controller refuses an action, the scene stops.
+
+        days_of_week is a bit mask (bit0=Mon..bit6=Sun). time_local is "HH:MM". A schedule without
+        `trigger` is weekly. For the other types, send `trigger` (see the ScheduleTrigger schema),
+        and do not send days_of_week and time_local at the top level. `conditions` is an optional
+        array with a maximum of 8 ScheduleCondition objects. All of them must be true at the time
+        of the schedule.
       operationId: createSchedule
       requestBody:
         required: true
         content:
           application/json:
-            example:
-              name: "Spa warm"
-              enabled: true
-              days_of_week: 64
-              time_local: "17:00"
-              action: { type: "spa_setpoint", value: 38 }
+            examples:
+              weekly:
+                value:
+                  name: "Spa warm"
+                  enabled: true
+                  days_of_week: 64
+                  time_local: "17:00"
+                  action: { type: "spa_setpoint", value: 38 }
+              once:
+                value:
+                  name: "Party lights"
+                  enabled: true
+                  trigger: { type: "once", date: "2026-12-31", time_local: "20:00" }
+                  action: { type: "button_on", target: "Pool Light" }
+              conditional:
+                value:
+                  name: "Waterfall on hot days"
+                  enabled: true
+                  trigger: { type: "weekly", days_of_week: 127, time_local: "14:00" }
+                  conditions:
+                    - { reading: "air_temp", op: "above", value: 30, unit: "C" }
+                  action: { type: "button_on", target: "Waterfall" }
+              scene:
+                value:
+                  name: "Spa evening"
+                  enabled: true
+                  days_of_week: 32
+                  time_local: "18:00"
+                  actions:
+                    - { type: "circulation_mode", target: "Spa" }
+                    - { type: "spa_setpoint", value: 38 }
+                    - { type: "heater_on", target: "spa" }
       responses:
         '201': { description: Created (returns the schedule with its uuid) }
-        '400': { description: Validation error (bad time/action/value) }
+        '400': { description: "The time, trigger, action, or value is incorrect, or the time of an enabled one-time schedule is in the past" }
         '503': { description: Scheduler is disabled }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1189,7 +1870,7 @@ paths:
           application/json: {}
       responses:
         '200': { description: Updated schedule }
-        '400': { description: Validation error }
+        '400': { description: "Validation error. This includes a body without `trigger` for a one-time or sun schedule (to make it weekly, send a `weekly` trigger). It also includes a body without `conditions` for a schedule that has them (to remove them, send an empty array)" }
         '404': { description: Unknown schedule }
         '503': { description: Scheduler is disabled }
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1207,13 +1888,16 @@ paths:
     post:
       tags: [Schedules]
       summary: Promote an app schedule to the controller
-      description: >
-        Pair this app schedule (a button_on or button_off point) with its
-        complement — the matching button_off/on on the same target and days — into
-        an on→off SPAN, check it against the controller's constraints, and, if
-        representable, create it on the controller (async, via the same POST
-        /api/controller/schedules write path). This is the "promote to controller"
-        action of the two-tier schedules model. Requires `schedules.edit`.
+      description: |-
+        Moves an app schedule to the controller. The app finds the opposite schedule (button_on
+        and button_off) for the same device and days, and makes one period from the two. If the
+        period continues after midnight, the OFF schedule must be on the next days. If there is
+        more than one possible schedule, the app uses the shortest period. If the controller can
+        store this period, the app writes it in the same way as POST /api/controller/schedules.
+
+        The two app schedules stay active until the controller lists the program. The app then
+        removes them. If this does not occur in 10 minutes, the app keeps them. Requires
+        `schedules.edit`.
       operationId: promoteSchedule
       parameters:
         - name: uuid
@@ -1227,6 +1911,7 @@ paths:
             application/json:
               example:
                 status: "queued"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
                 schedule: { target: "Filter Pump", days_of_week: 127, on_local: "09:00", off_local: "17:00" }
         '400':
           description: The paired span is not representable on the controller
@@ -1234,8 +1919,15 @@ paths:
             application/json:
               example: { error: "the paired span is not representable on the controller", blockers: ["day_selection_not_expressible"] }
         '404': { description: Unknown schedule }
-        '409': { description: A capable writer is still applying an earlier program change; retry shortly }
-        '422': { description: Non-button action, or no complementary on/off schedule to form a span }
+        '409':
+          description: |-
+            The previous panel command is still in progress (try again soon). As an alternative,
+            `reason` is `promotion_pending` (the promotion of this schedule is in progress) or
+            `already_on_controller` (the controller already has the program)
+          content:
+            application/json:
+              example: { status: "rejected", reason: "already_on_controller" }
+        '422': { description: "The action is not on or off, the schedule is disabled or not weekly, or there is no opposite schedule" }
         '503': { description: Scheduler disabled / no capable writer }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -1244,19 +1936,19 @@ paths:
       tags:
         - Schedules
       summary: List the controller's internal schedules (read-only)
-      description: >
-        Returns the schedules stored inside the AquaLink controller itself (its
-        built-in timers/programs that turn equipment on/off). These are not
-        observable from the passive RS-485 stream; they are read by navigating
-        the OneTouch/IAQ "Program" menu pages. `status` reports source
-        availability: `available` (parsed and listed), `pending_capture` (a
-        capable device is present but the page parser is not yet wired) or
-        `unsupported` (no device exposes a schedule menu). Each entry is a SPAN
-        (on_local..off_local) rather than a point action, distinguishing it from
-        the app-side /api/schedules entries in a unified view. The controller
-        stores two program groups (A/B); only the currently-active group's
-        schedules are observable, so `active_group` names the group the listed
-        entries belong to and each entry carries its `group`.
+      description: |-
+        Returns the schedules that the AquaLink controller stores (its built-in programs). The app
+        reads them from the "Program" menu of the OneTouch or iAQ panel. `status` is `available`,
+        `pending_capture` (a panel is connected, but did not show the programs yet), or
+        `unsupported` (no panel can read them). `revision` increases by one after each reading, so
+        a client can see when a refresh is completed.
+
+        Each entry is a PERIOD (on_local..off_local), and not one action as in /api/schedules. The
+        controller has two program groups (A/B), and the app can read only the active group.
+        `active_group` gives its name, and each entry has its `group`. `auto_switch` tells you if
+        the controller changes the active group by date. It is `null` until an AqualinkTouch shows
+        its Program Group page. `unread_programs` is the number of programs that a OneTouch has but
+        the app could not read (a OneTouch gives only the first program of each equipment item).
       operationId: listControllerSchedules
       responses:
         '200':
@@ -1266,6 +1958,9 @@ paths:
               example:
                 status: "available"
                 active_group: "A"
+                auto_switch: false
+                revision: 3
+                unread_programs: 0
                 schedules:
                   - id: "iaq-A-1"
                     name: "Filter Pump"
@@ -1282,15 +1977,13 @@ paths:
       tags:
         - Schedules
       summary: Create a controller program (async)
-      description: >
-        Creates a new program inside the controller by driving a capable panel's
-        (AqualinkTouch/IAQ) Program menu over RS-485. The write is ASYNCHRONOUS: a
-        `200` means the write was accepted and queued, not that it is applied —
-        poll `GET` to observe the new program appear. The body is one span; only a
-        controller-representable program is accepted (single equipment on/off, an
-        expressible day selection — all/weekdays/weekends/one day). A body that the
-        controller cannot represent is rejected `400` with a `blockers` array of
-        stable codes (e.g. `day_selection_not_expressible`). Requires `schedules.edit`.
+      description: |-
+        Creates a program in the controller, through the Program menu of the panel
+        (AqualinkTouch/iAQ). This takes time. A `200` tells you only that the change is in the
+        queue, so use `GET` to see the result. The body is one period. The controller can store
+        only on and off for one equipment item, and the days all, weekdays, weekends, or one day.
+        If the controller cannot store the program, the server returns `400` with a list of
+        `blockers` (example: `day_selection_not_expressible`). Requires `schedules.edit`.
       operationId: createControllerSchedule
       requestBody:
         required: true
@@ -1310,6 +2003,7 @@ paths:
             application/json:
               example:
                 status: "queued"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
                 schedule: { target: "Filter Pump", days_of_week: 127, on_local: "09:00", off_local: "17:00" }
         '400':
           description: Invalid body, or not representable on the controller
@@ -1318,8 +2012,31 @@ paths:
               example:
                 error: "program is not representable on the controller"
                 blockers: ["day_selection_not_expressible"]
-        '409': { description: A capable writer is still applying an earlier program change; retry shortly }
+        '409': { description: "The controller is busy with an earlier program change. Try again soon" }
         '503': { description: No controller schedule store / no capable writer present }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/controller/schedules/refresh:
+    post:
+      tags:
+        - Schedules
+      summary: Read the programs of the controller again (async)
+      description: |-
+        A panel (AqualinkTouch/iAQ) opens its Program pages, reads the programs, and goes back to
+        its home page. This changes nothing in the controller. A `200` tells you only that the
+        request is in the queue. Send `GET /api/controller/schedules` until `revision` increases.
+        The app also does this one time at startup. A OneTouch cannot do this yet, and its
+        programs are listed when the panel shows them. Requires `schedules.edit`.
+      operationId: refreshControllerSchedules
+      responses:
+        '200':
+          description: The request is in the queue
+          content:
+            application/json:
+              example: { status: "queued", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
+        '409': { description: "The previous request to the panel is still in progress. Try again soon" }
+        '503': { description: No connected panel can read the programs }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1328,16 +2045,17 @@ paths:
       tags:
         - Schedules
       summary: Edit a controller program (async)
-      description: >
-        Edits the controller program whose `id` matches a currently-listed
-        controller schedule (resolved from the latest read snapshot), by driving
-        the panel's Program menu over RS-485. The body is one span carrying the
-        DESIRED field values (same shape as the create body); only a
-        controller-representable program is accepted (single equipment on/off, an
-        expressible day selection — all/weekdays/weekends/one day). The write is
-        ASYNCHRONOUS: a `200` means the edit was queued, not applied — poll `GET`
-        to observe the change. A body the controller cannot represent is rejected
-        `400` with a `blockers` array. Requires `schedules.edit`.
+      description: |-
+        Changes the controller program with this `id` (from the last list), through the Program
+        menu of the panel. The body is one period with the NEW values, the same as for a new
+        program. The same limits apply. This takes time. A `200` tells you only that the change is
+        in the queue, so use `GET` to see the result. If the controller cannot store the program,
+        the server returns `400` with a list of `blockers`.
+
+        `target` must be the same as in the program, because a panel cannot move a program to
+        different equipment. For a different `target`, the server returns `400`. If a OneTouch
+        does not show the program, the app stops the change. This can occur if the equipment has
+        more than one program. Requires `schedules.edit`.
       operationId: editControllerSchedule
       parameters:
         - name: id
@@ -1362,16 +2080,17 @@ paths:
             application/json:
               example:
                 status: "queued"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
                 schedule: { target: "Filter Pump", days_of_week: 127, on_local: "09:00", off_local: "18:00" }
         '400':
-          description: Invalid body, or not representable on the controller
+          description: "The body is incorrect, the controller cannot store the program, or `target` is different"
           content:
             application/json:
               example:
                 error: "program is not representable on the controller"
                 blockers: ["day_selection_not_expressible"]
         '404': { description: Unknown program id }
-        '409': { description: A capable writer is still applying an earlier program change; retry shortly }
+        '409': { description: "The controller is busy with an earlier program change. Try again soon" }
         '503': { description: No controller schedule store / no capable writer present }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1379,11 +2098,12 @@ paths:
       tags:
         - Schedules
       summary: Delete a controller program (async)
-      description: >
-        Removes the controller program whose `id` matches a currently-listed
-        controller schedule (resolved from the latest read snapshot), by driving
-        the panel's Program menu. Asynchronous — a `200` means the delete was
-        queued; poll `GET` to confirm the program is gone. Requires `schedules.edit`.
+      description: |-
+        Deletes the controller program with this `id` (from the last list), through the Program
+        menu of the panel. This takes time. A `200` tells you only that the change is in the
+        queue, so use `GET` to see the result. If a OneTouch does not show the program, the app
+        does not delete it. This can occur if the equipment has more than one program. Requires
+        `schedules.edit`.
       operationId: deleteControllerSchedule
       parameters:
         - name: id
@@ -1395,10 +2115,48 @@ paths:
           description: Delete queued
           content:
             application/json:
-              example: { status: "queued" }
+              example: { status: "queued", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
         '404': { description: Unknown program id }
-        '409': { description: A capable writer is still applying an earlier program change; retry shortly }
+        '409': { description: "The controller is busy with an earlier program change. Try again soon" }
         '503': { description: No controller schedule store / no capable writer present }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/controller/schedules/{id}/adopt:
+    post:
+      tags:
+        - Schedules
+      summary: Move a controller program to the app (async)
+      description: |-
+        Makes an ON and an OFF app schedule from the controller program, and then deletes the
+        program from the controller. If the controller does not accept the deletion, the server
+        removes the app schedules again. A `200` tells you that the server saved the app schedules
+        and that the deletion is in the queue. Send `GET /api/controller/schedules` until the
+        program is no longer there. If the panel cannot delete the program, the two copies stay.
+        Requires `schedules.edit` and the entitlement to control the device.
+      operationId: adoptControllerSchedule
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: "The server saved the app schedules, and the deletion is in the queue"
+          content:
+            application/json:
+              example:
+                status: "queued"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
+                schedules:
+                  - { uuid: "4b0c1d2e", name: "Filter Pump", enabled: true, days_of_week: 127, time_local: "09:00", action: { type: "button_on", target: "Filter Pump" } }
+                  - { uuid: "9d1e3f4a", name: "Filter Pump", enabled: true, days_of_week: 127, time_local: "17:00", action: { type: "button_off", target: "Filter Pump" } }
+        '403': { description: "The user does not have the entitlement to control the device" }
+        '404': { description: Unknown program id }
+        '409': { description: "The previous panel command is still in progress. Try again soon" }
+        '422': { description: "The on time and the off time of the program are the same" }
+        '500': { description: "The server cannot save the app schedules, and changed nothing" }
+        '503': { description: "The scheduler is off, or no panel can delete programs" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1407,11 +2165,10 @@ paths:
       tags:
         - Preferences
       summary: Get user/admin preferences
-      description: >
-        Returns the current preferences. The typed fields (temperature units,
-        alert thresholds, history retention) are read LIVE by the backend
-        services, so a change applies without a restart. `ui` is an opaque blob
-        the backend does not interpret (e.g. the chemistry gauge bands).
+      description: |-
+        Returns the preferences. A change to the temperature units, the alert limits, or the
+        history retention applies immediately, without a restart. The server stores `ui`, but does
+        not use its contents (example: the chemistry ranges).
       operationId: getPreferences
       responses:
         '200':
@@ -1420,11 +2177,18 @@ paths:
             application/json:
               example:
                 temperature_units: "Celsius"
-                alert: { salt_low_ppm: 2600, comms_timeout_seconds: 60, webhook_url: "" }
+                alert: { salt_low_ppm: 2600, comms_timeout_seconds: 60, webhook_url: "", webhook_format: "json", webhook_authorization_set: false, webhook_repeat_hours: 24 }
                 history: { retention_days: 90 }
+                location: { latitude: -37.81, longitude: 144.96 }
                 label_overrides: { "Aux1": "Pool Light", "Aux2": "Waterfall" }
                 aux_presence_overrides: { "Aux5": "present" }
                 show_aux_id_in_label: false
+                energy:
+                  currency: "AUD"
+                  default_rate: 0.30
+                  windows:
+                    - { days_of_week: 31, start: "15:00", end: "21:00", rate: 0.45 }
+                  rated_watts: { "Filter Pump": 1100, "Aux5": 60 }
                 ui: { chemistryBands: {}, locale: "en" }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -1432,24 +2196,44 @@ paths:
       tags:
         - Preferences
       summary: Update (partial) preferences
-      description: >
-        Validates and applies a partial preferences document, then persists it
-        (when --preferences-file is set). Ranges enforced: salt_low_ppm 0..6000
-        (0 disables), comms_timeout_seconds > 0, retention_days > 0, webhook_url
-        empty or absolute http/https, temperature_units Celsius|Fahrenheit,
-        label_overrides an object of canonical-label -> friendly-name strings,
-        aux_presence_overrides an object of aux-id -> "present"/"absent" (an
-        operator override of live aux-presence detection; applying it also
-        reconciles the live device graph immediately, same as the dedicated
-        `PUT /api/equipment/aux-slots/{aux_id}` route, which is the friendlier
-        single-slot entry point for the Settings UI),
-        show_aux_id_in_label a boolean (when true the display name is suffixed with
-        the protocol aux id, e.g. "Pool Light (Aux5)"; affects display only, not the
-        canonical label used for dispatch/MQTT/Home Assistant). The opaque `ui`
-        object merges shallowly at its top level: a PUT of `{ui: {locale: "fr"}}`
-        updates only `ui.locale` and leaves other `ui.*` keys (e.g.
-        `ui.chemistryBands`) intact; a top-level `ui.*` value of null deletes that
-        key. A single invalid field rejects the whole request (nothing is applied).
+      description: |-
+        Changes one or more preferences, and stores them if you use --preferences-file. If one
+        field is incorrect, the server rejects the full request.
+
+        - `salt_low_ppm`: 0..6000 (0 disables the alert)
+        - `comms_timeout_seconds` and `retention_days`: more than 0
+        - `webhook_url`: empty, or a full http or https URL
+        - `webhook_format`: `json`|`ntfy`
+        - `webhook_authorization`: printable ASCII. You cannot read it. GET returns only
+          `webhook_authorization_set`. An empty string removes it. If you change `webhook_url` to
+          a different server and do not send a new value, the server also removes it
+        - `webhook_repeat_hours`: 0..720 (0 disables the reminders)
+        - `temperature_units`: Celsius|Fahrenheit
+        - `location`: null, or an object with latitude -90..90 and longitude -180..180
+        - `label_overrides`: an object of label -> name
+        - `aux_presence_overrides`: an object of aux id -> "present"/"absent". The change applies
+          immediately. To change only one slot, use `PUT /api/equipment/aux-slots/{aux_id}`
+        - `show_aux_id_in_label`: a boolean. If it is true, the name has the aux id at its end
+          (example: "Pool Light (Aux5)"). This changes only the name to show, and not the label
+          for commands, MQTT, or Home Assistant.
+        - `energy`: the electricity rates and the rated watts of each device (the keys are the
+          same as in `GET /api/energy`).
+
+        The fields of `energy` are:
+
+        - `currency`: empty, or a three-letter ISO 4217 code
+        - `default_rate`: the rate for each kWh, zero or more
+        - `windows`: a maximum of 24 entries with `days_of_week` (bit mask, bit0 = Monday, default
+          127), `start` and `end` (HH:MM), and `rate`. If `end` is not after `start`, the entry
+          continues after midnight. The first applicable entry sets the rate
+        - `rated_watts`: 0..50000 (0 removes the device).
+
+        The server replaces `windows` and `rated_watts` fully. If you do not send one of the other
+        `energy` fields, it does not change.
+
+        The server merges the `ui` object at its top level. For example, `{ui: {locale: "fr"}}`
+        changes only `ui.locale`, and `ui.chemistryBands` stays the same. To delete a `ui.*` key,
+        set it to null.
       operationId: updatePreferences
       requestBody:
         required: true
@@ -1550,7 +2334,10 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Button'
+                allOf:
+                  - $ref: '#/components/schemas/Button'
+                  - $ref: '#/components/schemas/PumpReadings'
+                  - $ref: '#/components/schemas/HeaterReport'
               example:
                 id: "550e8400-e29b-41d4-a716-446655440000"
                 label: "Pool Light"
@@ -1593,6 +2380,7 @@ paths:
                 label: "Pool Light"
                 status: "On"
                 command: "toggled"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
         '401':
           $ref: '#/components/responses/Unauthorized'
         '404':
@@ -1603,10 +2391,7 @@ paths:
                 type: string
               example: "'550e8400-e29b-41d4-a716-446655440000' is an invalid button id"
         '409':
-          description: >
-            A capable controller exists but is still applying an earlier command on the same
-            shared channel (e.g. an overlapping toggle landed mid-actuation): transient, so
-            retry shortly rather than reading this as the button/equipment being unavailable.
+          description: "The previous command is still in progress. The equipment is available, so try again soon."
           content:
             text/plain:
               schema:
@@ -1627,14 +2412,12 @@ paths:
       tags:
         - Equipment
       summary: Get the full addressable auxiliary-slot space
-      description: >
-        Returns one row per addressable auxiliary id (up to 32: power centre A's
-        Aux1..Aux7, B/C/D's AuxB1..B8/AuxC1..C8/AuxD1..D8, plus ExtraAux), bounded
-        to the detected panel model's slots once known (unknown model -> every
-        id). Merges live device state with the operator's presence-override and
-        label-override preferences, so a slot the bus has never confirmed still
-        gets a row (`detected: false`). Backs the Settings "Device Names" table's
-        "Other aux slots" tab.
+      description: |-
+        Returns one row for each aux id (a maximum of 32: Aux1..Aux7, AuxB1..B8, AuxC1..C8,
+        AuxD1..D8, and ExtraAux). If the app knows the panel model, it returns only the slots of
+        that model. Each row has the device state, and the presence and label overrides. A slot
+        that the app did not detect has `detected: false`. The "Device Names" section in Settings
+        uses this route.
       operationId: getEquipmentAuxSlots
       responses:
         '200':
@@ -1665,26 +2448,20 @@ paths:
       tags:
         - Equipment
       summary: Set (or clear) one aux slot's presence override
-      description: >
-        Overrides whether an auxiliary slot is treated as existing at all,
-        independent of what live detection concludes -- NOT a relay on/off
-        control. `"present"` synthesizes a device for a slot the bus has never
-        confirmed (it then also becomes controllable normally); `"absent"`
-        removes any device for the slot and keeps it from being recreated by a
-        later wire reply; `"auto"` clears the override back to live detection.
-        Persists via the same pipeline as every other preference
-        (`label_overrides` included) and reconciles the live device graph
-        before responding, so the change is immediately visible over REST,
-        WebSocket, MQTT and Home Assistant discovery. Requires `system.admin`.
+      description: |-
+        Changes the detection of an auxiliary slot. It does NOT switch the relay. `"present"` adds
+        a device for the slot, and you can then control it. `"absent"` removes the device, and the
+        app does not add it again. `"auto"` uses the automatic detection. The app stores the
+        change with the other preferences. It applies immediately to REST, WebSocket, MQTT, and
+        Home Assistant. Requires `system.admin`.
       operationId: setEquipmentAuxSlotPresence
       parameters:
         - name: aux_id
           in: path
           required: true
-          description: >
-            The auxiliary's protocol id, e.g. "Aux5" or "Aux B1" (URL-encode the
-            space as %20); tolerant of the no-space/single-space bank spelling
-            variants and "Extra Aux"/"ExtraAux".
+          description: |-
+            The protocol id of the auxiliary, for example "Aux5" or "Aux B1" (write the space as %20
+            in the URL). You can write the id with or without the space.
           schema:
             type: string
           example: "Aux5"
@@ -1762,26 +2539,17 @@ paths:
       tags:
         - Equipment
       summary: Set the chlorinator (SWG) output
-      description: >
-        Commands the salt-water generator. `percentage` and `boost` are both optional and
-        may be sent together. `percentage` (0..100) sets the output level via
-        ICommandDispatcher::SetChlorinatorPercentage; `boost` toggles boost mode via
-        SetChlorinatorBoost.
+      description: |-
+        Controls the salt-water chlorinator. `percentage` (0..100) sets the output, and `boost`
+        sets the boost mode. The two fields are optional, and you can send them together.
 
+        The panel has a SEPARATE output setpoint for the pool and for the spa. `body` selects the
+        setpoint that `percentage` changes. It is `Pool` (default) or `Spa`, in upper or lower
+        case. For other values, the server returns 400.
 
-        The panel keeps an INDEPENDENT output setpoint per body of water -- you can run the
-        spa at 70% while the pool sits at 40% -- so `body` selects which one `percentage`
-        applies to. It is optional and defaults to `Pool`, which is what the single-value
-        form has always driven, so existing callers are unaffected. Only `Pool` and `Spa`
-        are accepted (matched case-insensitively); any other body is a 400, because there
-        is no row on the panel to write.
-
-
-        400 on a bad value; 409 when a capable controller exists but is still applying an
-        earlier chlorinator command (e.g. an overlapping/duplicate "Set" click landed while
-        the panel menu-walk from a prior request was still in flight) -- retry shortly; 503
-        when no commandable chlorinator is present at all (e.g. no iAQ device); 200 with a
-        per-field status body otherwise.
+        The codes are: 200 with the status of each field, 400 for an incorrect value, 409 if the
+        previous chlorinator command is still in progress (try again soon), and 503 if no
+        chlorinator is available.
       operationId: setChlorinator
       requestBody:
         required: true
@@ -1797,20 +2565,19 @@ paths:
           content:
             application/json:
               example:
-                percentage: { status: "success", value: 60, body: "Spa" }
-        '400': { description: Invalid value (percentage out of 0..100, body not Pool/Spa, or wrong type) }
+                percentage: { status: "success", value: 60, body: "Spa", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
+        '400': { description: "Incorrect value (percentage not from 0 to 100, body not Pool or Spa, or the type is wrong)" }
         '409':
-          description: >
-            A capable controller is still applying an earlier chlorinator command; retry
-            shortly. The body carries `error` (human-readable) and `code: "chlorinator_busy"`
-            alongside the usual per-field envelope.
+          description: |-
+            The previous chlorinator command is still in progress. Try again soon. The body has
+            `error` and `code: "chlorinator_busy"`, and also the status of each field.
           content:
             application/json:
               example:
                 percentage: { status: "error", value: 60, body: "Spa" }
                 error: "A previous chlorinator command is still being applied; try again shortly"
                 code: chlorinator_busy
-        '503': { description: No commandable chlorinator / dispatcher available }
+        '503': { description: "No commandable chlorinator / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1819,13 +2586,12 @@ paths:
       tags:
         - Equipment
       summary: Drive the AqualinkTouch (0x33) page UI
-      description: >
-        Navigates the emulated AqualinkTouch's page UI. `select_button` (0..255) presses
-        the on-screen PageButton at that index (the index carried in the master's
-        IAQMessage_PageButton frames) via ICommandDispatcher::SelectIAQPageButton, so the
-        master navigates pages / toggles equipment exactly as a physical touch would.
-        400 on a bad value; 409 when a capable controller is still applying an earlier
-        command (retry shortly); 503 when no commandable IAQ/AqualinkTouch device is present.
+      description: |-
+        Presses a button on the page of the emulated AqualinkTouch. `select_button` (0..255) is
+        the index of the button, as in the IAQMessage_PageButton messages of the controller. The
+        controller then changes the page or switches the equipment, the same as after a touch on
+        the panel. Returns 400 for an incorrect value, 409 if the previous command is still in
+        progress (try again soon), and 503 if no iAQ or AqualinkTouch device is available.
       operationId: driveIAQ
       requestBody:
         required: true
@@ -1839,10 +2605,10 @@ paths:
           content:
             application/json:
               example:
-                select_button: { status: "success", value: 2 }
-        '400': { description: Invalid value (select_button out of 0..255, or wrong type) }
-        '409': { description: 'A capable controller is still applying an earlier command; retry shortly. Body additionally carries `error`/`code: "iaq_busy"`.' }
-        '503': { description: No commandable IAQ/AqualinkTouch device / dispatcher available }
+                select_button: { status: "success", value: 2, command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
+        '400': { description: "Incorrect value (select_button not from 0 to 255, or the type is wrong)" }
+        '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"iaq_busy\"`." }
+        '503': { description: "No commandable IAQ/AqualinkTouch device / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1851,14 +2617,12 @@ paths:
       tags:
         - Equipment
       summary: Enable or disable a heater
-      description: >
-        Enables or disables a heater, identified by its body of water, via
-        ICommandDispatcher::SetHeaterMode. `body` is one of "pool", "spa" (the pool/spa
-        heater) or "solar" (the solar heater, modelled on the Shared body); `enable` turns
-        the heater's thermostat on or off (the controller decides when to actually fire based
-        on body temperature vs setpoint). 400 on a bad value; 409 when a capable controller is
-        still applying an earlier command (retry shortly); 503 when no commandable
-        controller is present.
+      description: |-
+        Enables or disables a heater. `body` is "pool", "spa", or "solar" (the shared solar
+        heater). `enable` sets the heater to on or off. The controller then compares the water
+        temperature with the setpoint and operates the heater. Returns 400 for an incorrect value,
+        409 if the previous command is still in progress (try again soon), and 503 if no
+        controller is available.
       operationId: setHeaterMode
       requestBody:
         required: true
@@ -1885,9 +2649,10 @@ paths:
                 body: spa
                 enable: true
                 status: "success"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
         '400': { description: Invalid value (bad/missing body or enable) }
-        '409': { description: 'A capable controller is still applying an earlier command; retry shortly. Body additionally carries `error`/`code: "heater_busy"`.' }
-        '503': { description: No commandable controller / dispatcher available }
+        '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"heater_busy\"`." }
+        '503': { description: "No commandable controller / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -1896,11 +2661,11 @@ paths:
       tags:
         - Equipment
       summary: Set the circulation mode
-      description: >
-        Sets the circulation mode via ICommandDispatcher::SetCirculationMode. `mode` is one of
-        "pool", "spa" or "spillover" (only available on combo/dual-body systems with the right
-        equipment). 400 on a bad value; 409 when a capable controller is still applying an
-        earlier command (retry shortly); 503 when no commandable controller is present.
+      description: |-
+        Sets the circulation mode. `mode` is "pool", "spa", or "spillover". Spillover is available
+        only on systems with two bodies of water and the correct equipment. Returns 400 for an
+        incorrect value, 409 if the previous command is still in progress (try again soon), and
+        503 if no controller is available.
       operationId: setCirculationMode
       requestBody:
         required: true
@@ -1923,38 +2688,72 @@ paths:
               example:
                 mode: spa
                 status: "success"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
         '400': { description: Invalid value (bad/missing mode) }
-        '409': { description: 'A capable controller is still applying an earlier command; retry shortly. Body additionally carries `error`/`code: "circulation_busy"`.' }
-        '503': { description: No commandable controller / dispatcher available }
+        '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"circulation_busy\"`." }
+        '503': { description: "No commandable controller / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
+
+  /api/equipment/commands/{command_id}:
+    get:
+      tags:
+        - Equipment
+      summary: Get the result of a command
+      description: |-
+        Returns the result of an accepted command. A `200` from a command route tells you only
+        that a controller accepted the command. That response has the `command_id` to use here.
+        The `CommandOutcome` event on `/ws/equipment` gives the final state. The server keeps a
+        minimum of the last 64 commands, until the app restarts.
+      operationId: getCommand
+      parameters:
+        - name: command_id
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        '200':
+          description: The command and its current state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TrackedCommand'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The server has no command with this id
+          content:
+            application/json:
+              example:
+                error: "No command with this id is remembered"
+                code: unknown_command
 
   /api/equipment/spaside-remotes:
     get:
       tags:
         - Equipment
       summary: List spa-side remotes (Dual Spa Switch / Spa Link)
-      description: >
-        Returns every spa-side remote known on the bus with its decoded state: bus
-        address, device class, whether we emulate it (so its buttons can be pressed),
-        the number of physical keys, how many times the master has polled it, the last
-        decoded button press, and the indicator LEDs the master is pushing to it
-        (`leds`: one of "off"/"on"/"blink" per indicator; `led_image` the raw bytes).
+      description: |-
+        Returns all the spa-side remotes on the bus. For each remote, there is the bus address,
+        the device class, the number of keys, the number of polls from the controller, the last
+        button press, and the state of the indicators. The response also shows if the app emulates
+        the remote, because you can press buttons only on an emulated remote. `leds` has "off",
+        "on", or "blink" for each indicator, and `led_image` has the raw bytes.
 
+        Each remote has a `buttons` array with these fields for each key:
 
-        Each remote also carries a per-key `buttons` array: `index` is the wire press code
-        (1..button_count); `switch`/`button` are the controller config coordinate used to
-        program the key (0 when the class's mapping is not decoded); `assignable` is true
-        only when that mapping is known (so the key is programmable); `pressable` mirrors
-        `emulated`; `function` is the live decoded function the key runs (empty if none);
-        `requested` is a user-requested function not yet confirmed, with `pending` true
-        while it differs from the live function.
+        - `index`: the code of the key (1..button_count)
+        - `switch` and `button`: the position in the controller configuration, or 0 if the app
+          does not know it
+        - `assignable`: true if the app knows the position, and can thus program the key
+        - `pressable`: the same as `emulated`
+        - `function`: the function of the key, or empty
+        - `requested`: a new function that the controller did not confirm yet
+        - `pending`: true while `requested` is different from `function`.
 
-
-        Top-level `available_functions` is the set of functions a connected controller can
-        assign to a button (its picker list), unioned with any function already in use, so a
-        UI can offer only valid choices without ever hiding a current assignment. Empty list
-        / empty arrays when no spa-side stack is running (e.g. dev-mode/replay).
+        `available_functions` lists the functions that you can give to a button. It includes the
+        functions that are in use now. If there is no spa-side equipment (example: developer or
+        replay mode), the lists are empty.
       operationId: getSpasideRemotes
       responses:
         '200':
@@ -2005,28 +2804,20 @@ paths:
       tags:
         - Equipment
       summary: Press a button, or program a button's function, on a spa-side remote
-      description: >
-        Two actions, selected by the `action` field.
+      description: |-
+        The `action` field selects one of two actions. After a success, the two actions return the
+        new list of remotes. If no spa-side controller is available, the server returns 503.
 
+        `action: "press"` presses a button on the EMULATED remote at `address`. The controller
+        then does the function of that button. `address` and `button` are unsigned bytes (`button`
+        is 1..button_count). Returns 404 if there is no remote at that address, 409 if the remote
+        is a real device, and 400 for an incorrect value.
 
-        `action: "press"` injects a momentary button press on the EMULATED spa-side
-        remote at `address`, so the master actuates whatever function that button is
-        mapped to on the controller. `address` and `button` are unsigned bytes (`button`
-        is 1..button_count for that remote). 404 if no remote at that address; 409 if the
-        remote is a real device we only observe (cannot be actuated); 400 on a bad value.
-
-
-        `action: "assign"` programs a spa-side switch button's FUNCTION over the bus by
-        driving the controller's Spa Switch / Spa Remotes config menu. `switch` (1..3) and
-        `button` (1..N) are unsigned; `function` is the function name as the controller's
-        picker lists it (e.g. "Pool Light"). Performed by whichever controller can write it
-        (OneTouch today); 400 on a bad value; 409 if a controller op is in progress; 503 if
-        no controller can program assignments (e.g. an iAQ-only system whose function-write
-        is not yet decoded, or dev-mode/replay).
-
-
-        Either action returns the refreshed remotes list on success. 503 when no spa-side
-        controller is available at all.
+        `action: "assign"` gives a FUNCTION to a switch button, through the Spa Switch or Spa
+        Remotes menu of the controller. `switch` is 1..3, `button` is 1..N, and `function` is the
+        name in the menu of the controller (example: "Pool Light"). At this time, only OneTouch
+        can do this. Returns 400 for an incorrect value, 409 if the controller is busy, and 503 if
+        no controller can store the function.
       operationId: commandSpasideRemote
       requestBody:
         required: true
@@ -2048,11 +2839,11 @@ paths:
                   function: "Pool Light"
       responses:
         '200':
-          description: Command queued; returns the refreshed remotes list
+          description: The command is in the queue. Returns the new list of remotes
         '400': { description: Invalid JSON / missing or unknown action / out-of-range fields }
         '404': { description: No spa-side remote at that address (press) }
-        '409': { description: Real-only remote (press), or a controller op is in progress (assign) }
-        '503': { description: No spa-side controller can perform the action (dev-mode/replay, or undecoded) }
+        '409': { description: "A real remote (press), or the previous command is still in progress (assign)" }
+        '503': { description: "No spa-side controller can do the action (dev-mode/replay, or not decoded)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -2083,13 +2874,12 @@ paths:
       tags:
         - Setpoints
       summary: Set temperature setpoints
-      description: |
-        Set pool and/or spa temperature setpoints. Values are in Celsius.
-        Either or both fields may be provided; omitted fields are left unchanged.
+      description: |-
+        Sets the temperature setpoints of the pool, the spa, or the two together. The values are
+        in Celsius. If you do not send a field, its setpoint does not change.
 
-        Each provided value must be a finite JSON number within the accepted
-        Celsius range (-10.0 to 50.0). A non-numeric, non-finite, or out-of-range
-        value is rejected with `400` before any command is dispatched.
+        Each value must be a number from -10.0 to 50.0. If a value is incorrect, the server
+        returns `400` and sends no command.
       operationId: setSetpoints
       requestBody:
         required: true
@@ -2111,14 +2901,15 @@ paths:
                 pool:
                   status: "success"
                   celsius: 26.5
+                  command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
                 spa:
                   status: "success"
                   celsius: 38.0
+                  command_id: "0b6f8f0a-52c3-4c7e-8b0d-2f4f0f7f9a3e"
         '400':
-          description: |
-            Invalid request. Returned for malformed JSON, a setpoint field that is
-            not a number, or a numeric value that is non-finite or outside the
-            accepted Celsius range (-10.0 to 50.0). No command is dispatched.
+          description: |-
+            Incorrect request. The JSON is incorrect, or a setpoint is not a number from -10.0 to 50.0
+            (Celsius). The server sends no command.
           content:
             text/plain:
               schema:
@@ -2139,11 +2930,11 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
         '409':
-          description: >
-            A capable controller exists but is still applying an earlier setpoint command
-            (e.g. an overlapping request landed mid menu-walk); retry shortly. The body
-            additionally carries a top-level `error`/`code: "setpoint_busy"` alongside the
-            usual per-field envelope.
+          description: |-
+            The previous setpoint command is still in progress. Try again soon. The body has `error`
+            and `code: "setpoint_busy"`, and also the status of each field. Examine each field,
+            because `pool` can be successful while `spa` is busy. Send only the field that was not
+            successful again.
           content:
             application/json:
               schema:
@@ -2155,11 +2946,10 @@ paths:
                 error: "A previous setpoint command is still being applied; try again shortly"
                 code: setpoint_busy
         '500':
-          description: |
-            At least one accepted setpoint could not be dispatched to the
-            equipment for a reason other than a busy controller (409, above) or no
-            commandable controller (503, below). The per-field response body still
-            reports each field's individual `status` ("success" or "error").
+          description: |-
+            The server cannot send one or more of the setpoints to the equipment. The cause is not a
+            busy controller (409) or a missing controller (503). The body has the `status` of each
+            field ("success" or "error").
           content:
             application/json:
               schema:
@@ -2169,7 +2959,7 @@ paths:
                   status: "error"
                   celsius: 26.5
         '503':
-          description: Command dispatcher not available, or no commandable controller can act
+          description: "Command dispatcher not available, or no commandable controller can act, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)"
           content:
             text/plain:
               schema:
@@ -2364,12 +3154,11 @@ paths:
       tags:
         - Diagnostics
       summary: Get Matter bridge status diagnostics
-      description: >
-        Live status of the Matter bridge sidecar: whether it is enabled, running and
-        paired, the number of commissioned fabrics, and the commissioning QR payload +
-        manual pairing code for adding the bridge to a smart-home ecosystem. Returns
-        { "enabled": false } when Matter is opted out, and { "enabled": true,
-        "reachable": false } when enabled but the sidecar is not yet answering.
+      description: |-
+        Returns the status of the Matter bridge: if it is enabled, if it operates, if it is
+        paired, and the number of fabrics. It also returns the QR code and the manual code for
+        pairing. If Matter is off, the response is { "enabled": false }. If the bridge does not
+        answer yet, the response is { "enabled": true, "reachable": false }.
       operationId: getMatterDiagnostics
       responses:
         '200':
@@ -2449,18 +3238,15 @@ paths:
       tags:
         - Diagnostics
       summary: Get actual (real, non-emulated) device diagnostics
-      description: |
-        Returns diagnostic state for all active *real* (non-emulated)
-        bus-discovered devices — e.g. a passively-snooped iAqualink2 (via the
-        0x33 AqualinkTouch snoop), a real OneTouch, and any others. Each device
-        reports its internal operating state, screen content, navigation
-        progress, command queues, and other device-specific information.
+      description: |-
+        Returns the diagnostic data of all the active *real* devices on the bus. The app does not
+        emulate these devices. Examples are an iAqualink2 (from the 0x33 AqualinkTouch messages)
+        and a OneTouch. The data includes the state, the screen, the navigation, and the command
+        queues.
 
-        The response schema is identical to `/api/diagnostics/emulated-devices`
-        (shared `EmulatedDeviceDiagnostics` schema); the only difference is the
-        emulation filter (this endpoint emits only devices where
-        `IsEmulated() == false`). Real devices are passive snoopers and never
-        transmit on the RS-485 bus.
+        The schema is the same as for `/api/diagnostics/emulated-devices`
+        (`EmulatedDeviceDiagnostics`). This route returns only devices with `IsEmulated() ==
+        false`. For these devices, the app only listens to the RS-485 bus and does not transmit.
       operationId: getActualDevices
       responses:
         '200':
@@ -2498,13 +3284,11 @@ paths:
       tags:
         - Diagnostics
       summary: Get profiler status
-      description: |
-        Returns the state of the performance profiler: whether any backend was
-        compiled into this build (`enabled`), whether capture is currently running
-        (resumed) versus paused (`running`), the active backend, and the list of
-        compiled-in backends. Profiling backends (Tracy / Intel VTune / AMD uProf)
-        are present only in a profiling-enabled build (`ENABLE_PROFILING=ON`);
-        otherwise `enabled` is false and `available` is empty.
+      description: |-
+        Returns the state of the profiler. `enabled` shows if the build contains a backend, and
+        `running` shows if the capture is active. The response also has the active backend and the
+        list of backends. The backends (Tracy, Intel VTune, AMD uProf) are only in a build with
+        `ENABLE_PROFILING=ON`. In other builds, `enabled` is false and `available` is empty.
       operationId: getProfiling
       responses:
         '200':
@@ -2524,16 +3308,14 @@ paths:
       tags:
         - Diagnostics
       summary: Control the profiler at runtime
-      description: |
-        Pause or resume capture, or select the active backend, at runtime. Provide
-        `{"action":"start"}` to resume capture, `{"action":"stop"}` to pause it, or
-        `{"action":"select","backend":"tracy|vtune|uprof"}` to switch the active
-        backend (only backends compiled into this build can be selected). Returns
-        the resulting profiler status.
+      description: |-
+        Controls the profiler, and returns its new status. Send `{"action":"start"}` to resume the
+        capture, or `{"action":"stop"}` to pause it. To change the backend, send
+        `{"action":"select","backend":"tracy|vtune|uprof"}`. The build must contain the backend.
 
-        Pause/resume map to the backend's native gating (Intel VTune
-        `__itt_pause`/`__itt_resume`, AMD uProf `amdProfilePause`/`Resume`); Tracy
-        is client-driven so they are no-ops for it.
+        Pause and resume use `__itt_pause` and `__itt_resume` for Intel VTune, and
+        `amdProfilePause` and `amdProfileResume` for AMD uProf. They have no effect for Tracy,
+        because its GUI controls the capture.
       operationId: setProfiling
       requestBody:
         required: true
@@ -2557,7 +3339,7 @@ paths:
                   backend: "vtune"
       responses:
         '200':
-          description: Action applied; returns the new profiler status
+          description: The action is complete. Returns the new profiler status
           content:
             application/json:
               schema:
@@ -2568,7 +3350,9 @@ paths:
                 backend: "tracy"
                 available: ["tracy"]
         '400':
-          description: Invalid request (bad JSON; missing/invalid action; 'select' without a backend)
+          description: |-
+            Incorrect request (incorrect JSON, a missing or incorrect action, or 'select' without a
+            backend)
           content:
             application/json:
               schema:
@@ -2632,11 +3416,10 @@ paths:
       tags:
         - Diagnostics
       summary: Get the auxiliary "clear & rediscover" status
-      description: >
-        Reports whether a rediscovery crawl is currently running and how many
-        auxiliaries the most recent one cleared. `in_progress: false` /
-        `last_cleared_count: 0` when no OneTouch controller is attached (e.g.
-        an IAQ-only/RSSA-only rig, or dev-mode/replay).
+      description: |-
+        Shows if a rediscovery is in progress, and how many auxiliaries the last one removed. If
+        there is no OneTouch controller, the values are `in_progress: false` and
+        `last_cleared_count: 0`.
       operationId: getAuxRediscovery
       responses:
         '200':
@@ -2652,17 +3435,15 @@ paths:
       tags:
         - Diagnostics
       summary: Clear every auto-detected auxiliary and rediscover from scratch
-      description: >
-        Removes every auto-detected auxiliary device (sparing any the operator
-        has forced Present), resets the decoded panel-model facts to Unknown,
-        and starts a fresh full-discovery crawl -- the same one that runs at
-        startup. Destructive by nature; requires `system.admin`. Refuses with
-        `409` if a crawl is already in progress or the controller is not
-        actively emulating.
+      description: |-
+        Removes all the automatically detected auxiliaries, and the data about the panel model.
+        Then it starts the full discovery again, as at startup. It does not remove the auxiliaries
+        that you forced Present. Requires `system.admin`. Returns `409` if discovery is already in
+        progress, or if the emulated controller is not active.
       operationId: postAuxRediscovery
       responses:
         '200':
-          description: Rediscovery started; returns the new status
+          description: The rediscovery is in progress. Returns the new status
           content:
             application/json:
               example:
@@ -2675,22 +3456,19 @@ paths:
         '409':
           description: A rediscovery crawl is already in progress, or the controller is not currently active
         '503':
-          description: No OneTouch controller is registered (e.g. dev-mode/replay)
+          description: "There is no OneTouch controller (example: developer or replay mode)"
 
   /api/diagnostics/recording:
     get:
       tags:
         - Diagnostics
       summary: Get serial-recording status
-      description: |
-        Returns the current state of on-demand serial-traffic recording: whether
-        a capture is in progress, the active capture file's basename, and the
-        number of wire bytes written so far. Recording is OFF by default and is
-        controlled at runtime via the POST endpoint. The captured file is in the
-        recorder format (replayable with `--dev-mode --replay-filename`).
+      description: |-
+        Returns the state of the serial recording: if a recording is in progress, the name of the
+        file, and the number of bytes. Recording is off by default. To start it, use POST. You can
+        replay the file with `--dev-mode --replay-filename`.
 
-        Only the file's basename is returned; the absolute server-side path is
-        never disclosed. Finished captures can be listed and downloaded through
+        The response does not show the path on the server. To list and download the captures, use
         `/api/diagnostics/recording/captures`.
       operationId: getRecording
       responses:
@@ -2710,17 +3488,14 @@ paths:
       tags:
         - Diagnostics
       summary: Start or stop serial recording
-      description: |
-        Start or stop recording the raw RS-485 serial traffic exchanged with the
-        hardware. Provide `{"action":"start","filename":"..."}` to begin a capture
-        or `{"action":"stop"}` to end it. Returns the resulting recording status.
+      description: |-
+        Starts or stops a recording of the raw RS-485 data, and returns the new status. Send
+        `{"action":"start","filename":"..."}` or `{"action":"stop"}`.
 
-        The `filename` must be a bare `*.cap` basename. It is jailed to the
-        server's capture directory (`--capture-directory`, default
-        `<cwd>/captures`): path separators, drive letters, leading separators,
-        `..`, control characters, quotes, and any extension other than `.cap` are
-        rejected with `400`. The capture is always written inside that directory,
-        never to a client-chosen path.
+        The `filename` must be a `*.cap` name without a path. The server writes the file to the
+        capture directory (`--capture-directory`, default `<cwd>/captures`). It returns `400` for
+        path separators, drive letters, `..`, control characters, quotes, and all extensions other
+        than `.cap`.
       operationId: setRecording
       requestBody:
         required: true
@@ -2742,7 +3517,7 @@ paths:
                   action: "stop"
       responses:
         '200':
-          description: Recording started/stopped successfully; returns the new status
+          description: The recording started or stopped. Returns the new status
           content:
             application/json:
               schema:
@@ -2752,13 +3527,10 @@ paths:
                 file: "capture.cap"
                 bytes: 0
         '400':
-          description: |
-            Invalid request: bad JSON; missing/invalid action; a missing, empty,
-            or rejected filename. The filename must be a bare `*.cap` basename
-            (no path separators, drive letter, leading separator, `..`, control
-            characters, or quotes): it is jailed to the server's capture
-            directory, so any path-traversal attempt is rejected here rather than
-            written to disk.
+          description: |-
+            Incorrect request: incorrect JSON, a missing or incorrect action, or an incorrect
+            filename. The filename must be a `*.cap` name without a path. Path separators, drive
+            letters, `..`, control characters, and quotes are not permitted.
           content:
             application/json:
               schema:
@@ -2805,7 +3577,7 @@ paths:
                   value:
                     error: "Not currently recording"
         '503':
-          description: Recording is not available in the current mode (e.g. dev-mode/replay)
+          description: "Recording is not available in this mode (example: developer or replay mode)"
           content:
             application/json:
               schema:
@@ -2830,14 +3602,13 @@ paths:
       tags:
         - Diagnostics
       summary: List the captures on the server
-      description: |
-        Lists the capture files sitting in the server's capture directory
-        (`--capture-directory`, default `<cwd>/captures`), newest first. Only
-        basenames are reported - the server-side directory is never disclosed.
+      description: |-
+        Lists the captures in the capture directory (`--capture-directory`, default
+        `<cwd>/captures`), with the newest first. The response has only the names, and not the
+        directory on the server.
 
-        Only files the download endpoint would actually serve are listed: regular
-        files (never symlinks) whose names pass the same jail as the recording
-        filename.
+        The list includes only files that you can download. These are usual files (not symbolic
+        links) with a permitted name.
       operationId: listCaptures
       responses:
         '200':
@@ -2869,17 +3640,16 @@ paths:
       tags:
         - Diagnostics
       summary: Download one capture
-      description: |
-        Returns one capture file as a download, so a capture can be retrieved
-        without shell access to the host (the Home Assistant add-on has none).
-        The response carries `Content-Disposition: attachment` with the capture's
-        name.
+      description: |-
+        Downloads one capture. Use this if you do not have a shell on the machine, as with the
+        Home Assistant add-on. The response has the header `Content-Disposition: attachment` with
+        the name of the capture.
 
-        `filename` is jailed exactly like the recording filename, so this endpoint
-        cannot be used to read arbitrary files from the host.
+        The rules for `filename` are the same as for a recording, so a client cannot read other
+        files.
 
-        The response body is buffered, so a capture larger than 64 MiB is refused
-        with `413`; copy those out of the capture directory directly.
+        If the capture is larger than 64 MiB, the server returns `413`. Copy it directly from the
+        capture directory.
       operationId: getCapture
       parameters:
         - name: filename
@@ -2971,16 +3741,176 @@ paths:
 
 components:
   schemas:
+    SetupConnection:
+      type: object
+      required: [type]
+      properties:
+        type: { type: string, enum: [local, network] }
+        serial_port: { type: string, description: For `local`, example: /dev/ttyUSB0 }
+        remote_serial_port: { type: string, description: 'For `network`: host and port', example: '192.168.1.50:8899' }
+        transport: { type: string, enum: [rfc2217, raw], default: rfc2217, description: For `network` }
+
+    SetupSettings:
+      type: object
+      properties:
+        connection: { $ref: '#/components/schemas/SetupConnection' }
+        emulation:
+          type: object
+          description: "If true, the app sends data on the bus of the controller"
+          properties:
+            enabled: { type: boolean }
+        mqtt:
+          type: object
+          properties:
+            enabled: { type: boolean }
+            host: { type: string }
+            port: { type: integer, minimum: 1, maximum: 65535, default: 1883 }
+            username: { type: string }
+            password: { type: string, writeOnly: true }
+            password_set: { type: boolean, readOnly: true }
+            tls: { type: boolean, default: false }
+            home_assistant: { type: boolean, default: false, description: Home Assistant discovery }
+        history:
+          type: object
+          properties:
+            enabled: { type: boolean }
+        schedules:
+          type: object
+          properties:
+            enabled: { type: boolean }
+
+    BackupSection:
+      type: object
+      properties:
+        name:
+          type: string
+          enum: [schedules, preferences, equipment_cache, groups, user_preferences, users, api_keys, kiosk, saved_settings, configuration]
+        outcome:
+          type: string
+          enum: [done, not_configured, not_present, needs_passphrase]
+
+    ScheduleTrigger:
+      description: |-
+        The condition that starts a schedule.
+
+        - `once`: a local date and time. The app then disables the schedule.
+        - `sun`: sunrise or sunset plus an offset, on the days of that sunrise or sunset. It
+          requires `location` in the preferences.
+        - `threshold`: the schedule operates one time when a reading passes the value and stays
+          there for hold_minutes. It can operate again after the reading goes back by the margin.
+          The first reading after a start or an edit does not start it.
+        - `weekly`: the default. Its days_of_week and time_local can be here or at the top level
+          of the schedule. The server returns them here only if the schedule has conditions.
+      oneOf:
+        - type: object
+          required: [type]
+          properties:
+            type: { type: string, enum: [weekly] }
+            days_of_week: { type: integer, minimum: 0, maximum: 127 }
+            time_local: { type: string, example: "14:00" }
+        - type: object
+          required: [type, date, time_local]
+          properties:
+            type: { type: string, enum: [once] }
+            date: { type: string, format: date }
+            time_local: { type: string, example: "20:00" }
+        - type: object
+          required: [type, event, days_of_week]
+          properties:
+            type: { type: string, enum: [sun] }
+            event: { type: string, enum: [sunrise, sunset] }
+            offset_minutes: { type: integer, minimum: -360, maximum: 360, default: 0 }
+            days_of_week: { type: integer, minimum: 0, maximum: 127 }
+        - allOf:
+            - $ref: '#/components/schemas/ScheduleCondition'
+            - type: object
+              required: [type]
+              properties:
+                type: { type: string, enum: [threshold] }
+                margin:
+                  type: number
+                  exclusiveMinimum: true
+                  minimum: 0
+                  description: Maximum 20 degrees (default 1) or 1000 ppm (default 100)
+                hold_minutes: { type: integer, minimum: 0, maximum: 1440, default: 5 }
+    ScheduleCondition:
+      type: object
+      description: |-
+        Compares a current reading with a value. The condition is false if there is no reading, if
+        it is stale, or if its body of water does not circulate.
+      required: [reading, op, value, unit]
+      properties:
+        reading: { type: string, enum: [air_temp, pool_temp, spa_temp, salt] }
+        op: { type: string, enum: [above, below] }
+        value: { type: number, description: "-40 to 60 °C, -40 to 140 °F, or 0 to 10000 ppm" }
+        unit: { type: string, enum: [C, F, ppm], description: "C or F for a temperature, ppm for salt" }
+    ScheduleRunResult:
+      type: object
+      readOnly: true
+      description: |-
+        Result of the last run of a schedule.
+
+        - `accepted`: a controller accepted the command, and the result is not known yet.
+        - `applied`: the panel reported the requested state.
+        - `unconfirmed`: the panel did not report the requested state.
+        - `failed`: the controller rejected the command. If the reason is `not_sent`, a controller
+          accepted the command, but the app did not send it.
+        - `retrying`: all the applicable controllers are busy. After 5 minutes, the status becomes
+          `busy`.
+        - `suppressed`: the panel was in service or time-out mode.
+        - `superseded`: a later schedule sent a command to the same equipment during the retry
+          time.
+        - `missed`: a one-time schedule was more than 10 minutes late, because the app was off.
+        - `skipped`: a condition was false.
+      required: [status, at]
+      properties:
+        status:
+          type: string
+          enum: [accepted, applied, unconfirmed, retrying, busy, suppressed, superseded, missed, skipped, failed]
+        at:
+          type: integer
+          format: int64
+          description: "The time of the status, in Unix seconds (UTC)"
+        reason:
+          type: string
+          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value, not_sent, condition_not_met, reading_unavailable]
+          description: Present only when `status` is `failed` or `skipped`
+        action:
+          type: integer
+          minimum: 1
+          description: "For a scene, the position of the action for this status. Not included if the status is for the full scene"
+    SignInProvider:
+      type: object
+      required: [enabled, options, groups]
+      properties:
+        enabled: { type: boolean }
+        options:
+          type: array
+          description: Startup options that have a value, by long name.
+          items:
+            type: object
+            properties:
+              name: { type: string, example: oidc-issuer }
+              value: { type: string }
+        groups:
+          type: array
+          items:
+            type: object
+            properties:
+              provider_group: { type: string }
+              app_group: { type: string }
+              exists:
+                type: boolean
+                description: False if the app group does not exist. The map then gives no access.
+
     ApiError:
       type: object
-      description: >
-        Structured error body returned by JSON endpoints on 4xx/5xx (additive
-        contract): `error` is the stable human-readable ENGLISH message,
-        `code` is a stable snake_case identifier the web UI maps to a
-        translated message (catalog key `error.<code>`, see docs/i18n.md),
-        and `params` carries any values that translation interpolates
-        (omitted when empty). New codes must be added to every locale
-        catalog (enforced by the i18n-catalogs CI job).
+      description: |-
+        The JSON body of an error (4xx or 5xx). `error` is the message in ENGLISH, and is a stable
+        contract. `code` is a stable identifier. The web UI uses it to find the translated message
+        (`error.<code>`, see docs/i18n.md). `params` has the values for the translation, and is
+        missing if there are none. If you add a code, add it to each catalog (CI job
+        i18n-catalogs).
       required: [error, code]
       properties:
         error:
@@ -3007,7 +3937,7 @@ components:
               example: "Aqualink Automate"
             version:
               type: string
-              description: Full project version including prerelease label (e.g. "1.0.0", "1.0.0-beta.1")
+              description: "The full version, with the prerelease label (examples: \"1.0.0\", \"1.0.0-beta.1\")"
               example: "1.0.0"
             description:
               type: string
@@ -3081,7 +4011,7 @@ components:
           example: ok
         ready:
           type: boolean
-          description: True once the pool configuration has been determined. Mirrors the HTTP status (200 vs 503).
+          description: True when the app knows the pool configuration. Agrees with the HTTP status (200 or 503).
           example: true
         uptime_seconds:
           type: integer
@@ -3116,11 +4046,11 @@ components:
                   type: boolean
                 pool_configuration:
                   type: string
-                  description: Human-readable pool configuration label (e.g. "Single Body", "Dual Body (Shared Equipment)").
+                  description: "Name of the pool configuration (examples: \"Single Body\", \"Dual Body (Shared Equipment)\")."
                   example: "Single Body"
                 system_board:
                   type: string
-                  description: Human-readable system board label (e.g. "RS-8 Combo").
+                  description: "Name of the system board (example: \"RS-8 Combo\")."
                   example: "RS-8 Only"
                 mode:
                   type: string
@@ -3129,7 +4059,7 @@ components:
                   type: boolean
                 equipment_validation:
                   type: object
-                  description: Present once the startup equipment scrape has completed.
+                  description: Available when the app has read the full equipment data at startup.
                   properties:
                     passed:
                       type: boolean
@@ -3154,6 +4084,25 @@ components:
                 device_count:
                   type: integer
                   example: 7
+            serial:
+              type: object
+              properties:
+                status:
+                  type: string
+                  description: >
+                    `ok`: there is data. `no_data`: there is a connection, but no data for 30 seconds.
+                    `disconnected`: there is no connection to the port or the network adapter.
+                    `unavailable`: the app does not use a real port (replay of a recording).
+                  enum: [ok, no_data, disconnected, unavailable]
+                connected:
+                  type: boolean
+                  description: Not included if the status is `unavailable`.
+                seconds_since_data:
+                  type: integer
+                  nullable: true
+                  description: >
+                    Number of seconds after the last data. Null if there was no data after startup.
+                    Not included if the status is `unavailable`.
             mqtt:
               type: object
               properties:
@@ -3167,11 +4116,11 @@ components:
     Temperature:
       type: object
       nullable: true
-      description: >-
-        Temperature value in both Celsius and Fahrenheit. Null when sensor is unavailable.
-        The controller only reports a temperature while the filter pump runs (and, for a combo
-        system, only for the active body), so a value can outlive its freshness; `last_updated`
-        and `stale` let consumers detect that without losing the last-known reading.
+      description: |-
+        A temperature in Celsius and in Fahrenheit. It is null if the sensor is not available. The
+        controller reports a temperature only while the filter pump operates, and only for the
+        active body on a combo system. A value can thus be old. `last_updated` and `stale` show
+        this.
       properties:
         celsius:
           type: number
@@ -3193,11 +4142,80 @@ components:
           example: 1782600000
         stale:
           type: boolean
-          description: >-
-            True when the value is older than the configured staleness threshold
-            (--temperature-staleness-threshold). Always false for an inactive combo body (its
-            dormancy is expected) and for configured values (setpoints, freeze-protect).
+          description: |-
+            True if the value is older than --temperature-staleness-threshold. Always false for the
+            inactive body of a combo system, and for configured values (setpoints, freeze protection).
           example: false
+
+    PumpReadings:
+      type: object
+      description: Current readings of a variable-speed pump
+      properties:
+        rpm:
+          type: integer
+          nullable: true
+          description: |-
+            Speed of the pump. Only for variable-speed pumps. It is null until the pump reports, and
+            again when it stops reporting. If a pump is off but reports, it sends 0. This also applies
+            to power_watts and flow_gpm.
+          example: 2750
+        power_watts:
+          type: integer
+          nullable: true
+          description: "Power of the pump, in watts (variable-speed pumps only)"
+          example: 1456
+        flow_gpm:
+          type: number
+          nullable: true
+          description: "Flow of the pump, in US gallons per minute (variable-speed pumps only)"
+          example: 60
+        readings_last_updated:
+          type: integer
+          format: int64
+          nullable: true
+          description: "The time of the last report of the pump, in Unix seconds (variable-speed pumps only)"
+          example: 1782600000
+
+    HeaterReport:
+      type: object
+      description: The data that a heater reports on the RS-485 bus
+      properties:
+        heater_running:
+          type: boolean
+          nullable: true
+          description: |-
+            True while the heater reports that it operates. This is different from state/status, which
+            comes from the panel. The field is there only after a heater reports. If the heater stops
+            reporting, it is null.
+          example: true
+        heater_faults:
+          type: array
+          nullable: true
+          description: |-
+            All the faults that the heater reports, or empty if there are none. The field is there
+            only after a heater reports. If the heater stops reporting, it is null.
+          items:
+            type: string
+            enum:
+              - "PressureSwitch"
+              - "HighLimit"
+              - "ExternalSwitch1"
+              - "ExternalSwitch2"
+              - "AirFlowSwitch"
+              - "GasSwitch"
+              - "FieldInterlock"
+              - "TemperatureSensor"
+              - "WaterSensorShorted"
+              - "WaterSensorOpen"
+              - "WaterTooHot"
+              - "AirSensorShorted"
+              - "CoilSensorShorted"
+              - "CoilSensorOpen"
+              - "LowRefrigerantPressure"
+              - "HighRefrigerantPressure"
+              - "Offline"
+              - "Unknown"
+          example: ["HighLimit"]
 
     Button:
       type: object
@@ -3215,32 +4233,29 @@ components:
           example: "Aux1"
         display_label:
           type: string
-          description: >
-            User-facing name to show in UIs: the preferences label_overrides entry
-            for this canonical label, or the canonical label itself when none is set,
-            optionally suffixed with the aux id ("Pool Light (Aux5)") when the
-            show_aux_id_in_label preference is enabled.
+          description: |-
+            The name to show. It is the name from label_overrides, or the label of the device if there
+            is no override. If show_aux_id_in_label is on, the name has the aux id at its end ("Pool
+            Light (Aux5)").
           example: "Pool Light"
         hardware_id:
           type: string
-          description: >
-            The protocol-native short id of the device ("Aux5"), when known. Present for
-            Jandy auxiliaries; absent for devices without a hardware aux id. Lets a UI show
-            "friendly name (aux id)" and resolve a device by its hardware label.
+          description: |-
+            The aux id of the device in the protocol ("Aux5"), if the app knows it. Only Jandy
+            auxiliaries have this field. A client can use it to find a device by its hardware label.
           example: "Aux5"
         controllable:
           type: boolean
-          description: >
-            True when the device is operated by an on/off toggle (pumps, aux relays,
-            cleaner, spillover, sprinkler, heater). False for configurable/
-            informational devices (chlorinator — a % setpoint surfaced in chemistry —
-            and Unknown-type devices), which UIs show read-only.
+          description: |-
+            True if you can switch the device on and off (pumps, aux relays, cleaner, spillover,
+            sprinkler, heater). False for the chlorinator, which has a setpoint in %, and for devices
+            of an unknown type.
 
-            Also false for `Light`. A light is a separate RS-485 colour-light
-            controller, not the aux relay that switches it; that relay appears in
-            this same list as a controllable `Auxillary`. A light carries no hardware
-            aux id and only a synthetic label, so no controller can map an actuation
-            to it and a toggle would always return 422.
+            A `Light` is an RS-485 colour-light controller, and not the aux relay that switches the
+            light. The relay is in the same list as an `Auxillary`, and you can control it. You can
+            control a light only if `--jandy-light-aux-map` links it to its relay. The app then sends
+            the command to that relay. If there is no link, this field is false, and a command returns
+            422.
           example: true
         status:
           type: string
@@ -3255,6 +4270,8 @@ components:
     ButtonWithDeviceType:
       allOf:
         - $ref: '#/components/schemas/Button'
+        - $ref: '#/components/schemas/PumpReadings'
+        - $ref: '#/components/schemas/HeaterReport'
         - type: object
           properties:
             device_type:
@@ -3281,6 +4298,10 @@ components:
               type: string
               description: The command that was executed
               example: "toggled"
+            command_id:
+              type: string
+              format: uuid
+              description: Use with `GET /api/equipment/commands/{command_id}`
 
     ButtonsResponse:
       type: object
@@ -3304,16 +4325,15 @@ components:
           description: Canonical label for the device (drives command dispatch, MQTT and Home Assistant)
         display_label:
           type: string
-          description: >
-            User-facing name to show in UIs: the preferences label_overrides entry
-            for this canonical label, or the canonical label itself when none is set,
-            optionally suffixed with the aux id ("Pool Light (Aux5)") when the
-            show_aux_id_in_label preference is enabled.
+          description: |-
+            The name to show. It is the name from label_overrides, or the label of the device if there
+            is no override. If show_aux_id_in_label is on, the name has the aux id at its end ("Pool
+            Light (Aux5)").
         hardware_id:
           type: string
-          description: >
-            The protocol-native short id of the device ("Aux5"), when known. Present for
-            Jandy auxiliaries; absent for devices without a hardware aux id.
+          description: |-
+            The aux id of the device in the protocol ("Aux5"), if the app knows it. Only Jandy
+            auxiliaries have this field.
         state:
           type: string
           description: Current state of the device (same values as Button status)
@@ -3341,12 +4361,10 @@ components:
             - "Unknown"
         chlorinator_health_flags:
           type: array
-          description: >-
-            Every chlorinator health flag currently active simultaneously (the wire status
-            byte is a true bitfield, so e.g. a low-salt warning and a high-current warning
-            can both be active at once). chlorinator_health above remains the single
-            worst-of-the-set value for backward compatibility; this carries the full set.
-            Present only for chlorinators.
+          description: |-
+            All the health flags that are active for the chlorinator. More than one can be active at
+            the same time (example: low salt and high current). chlorinator_health has only the most
+            important one. Only for chlorinators.
           items:
             type: string
             enum:
@@ -3380,12 +4398,16 @@ components:
         heaters:
           type: array
           items:
-            $ref: '#/components/schemas/Device'
+            allOf:
+              - $ref: '#/components/schemas/Device'
+              - $ref: '#/components/schemas/HeaterReport'
           description: Heater devices
         pumps:
           type: array
           items:
-            $ref: '#/components/schemas/Device'
+            allOf:
+              - $ref: '#/components/schemas/Device'
+              - $ref: '#/components/schemas/PumpReadings'
           description: Pump devices
 
     BodyOfWater:
@@ -3393,7 +4415,7 @@ components:
       properties:
         id:
           type: string
-          description: Body of water identifier (e.g. Pool, Spa)
+          description: "Id of the body of water (examples: Pool, Spa)"
         label:
           type: string
           description: Display label
@@ -3420,25 +4442,24 @@ components:
             pool_setpoint:
               $ref: '#/components/schemas/Temperature'
             pool_setpoint_2:
-              description: >-
-                Second pool setpoint (POOLSP2 / panel "TEMP2" maintenance temperature),
-                present only on single-body (Pool-Only/Spa-Only) systems; null otherwise.
+              description: |-
+                The second pool setpoint (POOLSP2, or "TEMP2" on the panel). Only for systems with one
+                body of water (Pool-Only/Spa-Only). In other systems, it is null.
               $ref: '#/components/schemas/Temperature'
             pool_heater_2_enabled:
               type: boolean
               nullable: true
-              description: >-
-                Whether the "TEMP2" maintenance heating (POOLHT2) is enabled; null when
-                not reported. Read-only (decode documented but not yet live-validated).
+              description: |-
+                Shows if "TEMP2" maintenance heating (POOLHT2) is enabled. It is null if the controller
+                does not report it. Read-only. This value is not confirmed on real hardware yet.
             spa_setpoint:
               $ref: '#/components/schemas/Temperature'
             staleness_threshold_seconds:
               type: integer
               format: int64
-              description: >-
-                The server's staleness threshold (--temperature-staleness-threshold, default
-                600) that the per-temperature `stale` flags are computed against. Surfaced so
-                clients can age readings live between fetches with the same clock.
+              description: |-
+                The limit in seconds (--temperature-staleness-threshold, default 600) that the `stale`
+                flags use. A client can use it to calculate the age of a value between requests.
               example: 600
         chemistry:
           type: object
@@ -3455,35 +4476,36 @@ components:
             orp_mv:
               type: integer
               nullable: true
-              description: Oxidation-Reduction Potential in mV; null when no ORP sensor is present
+              description: Oxidation-reduction potential (ORP) in mV. It is null if there is no ORP sensor
               example: 650
             ph:
               type: number
               format: double
               nullable: true
-              description: Water pH level; null when no pH sensor is present
+              description: pH of the water. It is null if there is no pH sensor
               example: 7.4
             chlorinator:
               type: object
               nullable: true
-              description: Salt-water generator (SWG) state; null when no chlorinator is discovered
+              description: |-
+                State of the salt-water chlorinator (SWG). It is null if the app did not find a
+                chlorinator
               properties:
                 generating_percent:
                   type: integer
                   nullable: true
                   minimum: 0
                   maximum: 100
-                  description: >-
-                    Instantaneous chlorinator output percentage (0-100). This is 0 whenever the cell
-                    is idle, which on its own cannot distinguish a chlorinator that is switched off
-                    from one that is configured and healthy but has no flow - see generating_reason.
+                  description: |-
+                    Output of the chlorinator at this moment, in percent (0-100). It is 0 when the cell does
+                    not operate. For the reason, see generating_reason.
                   example: 50
                 generating_reason:
                   type: string
-                  description: >-
-                    Why the cell is at its current output. Derived server-side from the instantaneous
-                    output, the configured setpoint, the cell health and whether a filter pump is
-                    running, so the web UI, MQTT and Home Assistant all report the same state.
+                  description: |-
+                    The reason for the output of the cell. The server calculates it from the output, the
+                    setpoint, the health of the cell, and the state of the filter pump. The web UI, MQTT, and
+                    Home Assistant thus show the same reason.
                   enum:
                     - Generating       # producing chlorine
                     - 'Off'            # configured output is 0% - deliberately turned off
@@ -3505,33 +4527,35 @@ components:
                   nullable: true
                   minimum: 0
                   maximum: 100
-                  description: Configured Pool output setpoint percentage (0-100), scraped from the Set AquaPure menu; null until known
+                  description: |-
+                    Configured output for the Pool in percent (0-100), from the Set AquaPure menu. It is null
+                    until the app knows it
                   example: 45
                 spa_setpoint_percent:
                   type: integer
                   nullable: true
                   minimum: 0
                   maximum: 100
-                  description: Configured Spa output setpoint percentage (0-100), scraped from the Set AquaPure menu; null until known
+                  description: |-
+                    Configured output for the Spa in percent (0-100), from the Set AquaPure menu. It is null
+                    until the app knows it
                   example: 50
                 setpoint_percent:
                   type: integer
                   nullable: true
                   minimum: 0
                   maximum: 100
-                  description: >-
-                    Headline configured output setpoint percentage for the currently active body of water
-                    (resolves to pool_setpoint_percent or spa_setpoint_percent; falls back to the last-known
-                    generating percentage when no menu scrape is available). Null when no setpoint is known.
+                  description: |-
+                    Configured output for the active body of water, in percent. It is pool_setpoint_percent or
+                    spa_setpoint_percent. If the app did not read the menu, it is the last known output. It is
+                    null if the app knows no setpoint.
                   example: 45
                 setpoints_cached:
                   type: boolean
-                  description: >-
-                    True while a reported pool_setpoint_percent / spa_setpoint_percent is still the value
-                    remembered from the last run (restored from the equipment cache) and has not yet been
-                    confirmed by reading the panel or by a command from this app. The panel may have been
-                    changed in the meantime, so a client should present the target as "last known".
-                    False once both reported targets are live.
+                  description: |-
+                    True if pool_setpoint_percent or spa_setpoint_percent comes from the equipment cache, and
+                    the app did not confirm it yet. A person can change the value at the panel while the app
+                    is off, so show it as "last known". False when the two values are confirmed.
                   example: false
                 status:
                   type: string
@@ -3560,12 +4584,9 @@ components:
                   example: Ok
                 health_flags:
                   type: array
-                  description: >-
-                    Every health flag currently active simultaneously (the wire status byte
-                    is a true bitfield, so e.g. a low-salt warning and a high-current warning
-                    can both be active at once). health above remains the single
-                    worst-of-the-set value for backward compatibility; this carries the full
-                    set.
+                  description: |-
+                    All the health flags that are active. More than one can be active at the same time
+                    (example: low salt and high current). health has only the most important one.
                   items:
                     type: string
                     enum:
@@ -3588,7 +4609,7 @@ components:
           properties:
             pool_configuration:
               type: string
-              description: Pool configuration type (e.g. Pool, PoolAndSpa)
+              description: "Type of the pool configuration (examples: Pool, PoolAndSpa)"
             configuration_source:
               type: string
               description: How the configuration was determined
@@ -3766,27 +4787,25 @@ components:
         pool_setpoint:
           $ref: '#/components/schemas/Temperature'
         pool_setpoint_2:
-          description: |
-            Second pool setpoint (POOLSP2 / panel "TEMP2", the maintenance/low
-            temperature). Present only on single-body (Pool-Only/Spa-Only) systems;
-            null otherwise. Read-only -- it cannot be set via the POST request.
+          description: |-
+            The second pool setpoint (POOLSP2, or "TEMP2" on the panel). Only for systems with one
+            body of water (Pool-Only/Spa-Only). In other systems, it is null. Read-only. You cannot
+            set it with POST.
           $ref: '#/components/schemas/Temperature'
         pool_heater_2_enabled:
           type: boolean
           nullable: true
-          description: |
-            Whether the "TEMP2" maintenance heating (POOLHT2) is enabled. Read-only;
-            null when not reported. Note: the decode is documented but not yet
-            validated against live hardware.
+          description: |-
+            Shows if "TEMP2" maintenance heating (POOLHT2) is enabled. It is null if the controller
+            does not report it. Read-only. This value is not confirmed on real hardware yet.
         spa_setpoint:
           $ref: '#/components/schemas/Temperature'
 
     SetpointsPostRequest:
       type: object
-      description: |
-        Set one or both temperature setpoints. Values are in Celsius and must be
-        finite numbers within the accepted range (-10.0 to 50.0); out-of-range or
-        non-numeric values are rejected with 400.
+      description: |-
+        Set one or two temperature setpoints. Each value must be a number from -10.0 to 50.0
+        (Celsius). If a value is incorrect, the server returns 400.
       properties:
         pool:
           type: number
@@ -3803,6 +4822,25 @@ components:
           description: Spa temperature setpoint in Celsius
           example: 38.0
 
+    TrackedCommand:
+      type: object
+      description: An accepted command and its result
+      properties:
+        command_id: { type: string, format: uuid }
+        description: { type: string, example: "toggle 'Pool Light'" }
+        state:
+          type: string
+          enum: [Queued, Applied, Unconfirmed, Failed]
+          description: |-
+            `Queued`: a controller accepted the command, and the result is not known yet. The other
+            states are final. `Applied`: the panel reported the requested state. `Unconfirmed`: the
+            app sent the command, but the panel did not report the requested state in time, or cannot
+            report it. `Failed`: the app did not send the command.
+        detail: { type: string, description: "Reason for `Unconfirmed` or `Failed`. Empty for the other states" }
+        queued_at: { type: integer, description: "Unix seconds" }
+        sent_at: { type: integer, nullable: true, description: "Unix seconds. Null until the app sends the command" }
+        finished_at: { type: integer, nullable: true, description: "Unix seconds. Null until the state is final" }
+
     SetpointsPostResponse:
       type: object
       description: Per-field result of the setpoint update
@@ -3816,6 +4854,10 @@ components:
             celsius:
               type: number
               format: double
+            command_id:
+              type: string
+              format: uuid
+              description: "The field is there if `status` is `success`"
         spa:
           type: object
           properties:
@@ -3825,6 +4867,10 @@ components:
             celsius:
               type: number
               format: double
+            command_id:
+              type: string
+              format: uuid
+              description: "The field is there if `status` is `success`"
 
     LoggingGetResponse:
       type: object
@@ -3879,7 +4925,7 @@ components:
           example: true
         running:
           type: boolean
-          description: True while capture is resumed; false while paused or when no backend is active.
+          description: "True while the capture operates. False if it is paused, or if no backend is active."
           example: true
         backend:
           type: string
@@ -3908,7 +4954,7 @@ components:
         backend:
           type: string
           enum: [tracy, uprof, vtune]
-          description: Backend to activate; required when `action` is `select`, ignored otherwise.
+          description: "The backend to use. Necessary if `action` is `select`. If not, the server ignores it."
           example: "vtune"
 
     RecordingStatus:
@@ -3944,11 +4990,9 @@ components:
         filename:
           type: string
           pattern: '^[^/\\:]+\.cap$'
-          description: |
-            Bare basename of the capture file to write (must end in `.cap`). Path
-            separators, drive letters, leading separators, and `..` are rejected
-            with 400; the file is created inside a fixed server-side capture
-            directory.
+          description: |-
+            Name of the capture file, without a path. It must end in `.cap`. The server returns 400
+            for path separators, drive letters, and `..`. It writes the file to the capture directory.
           example: "capture.cap"
 
     RecordingStop:
@@ -4062,10 +5106,9 @@ components:
               example: "SetTemperature"
             label_scrape_skipped:
               type: boolean
-              description: >-
-                True when aux labels were already present on the DataHub (e.g.
-                seeded by a real iAqualink2 on the bus) so the slow Label Aux
-                menu crawl was skipped at startup.
+              description: |-
+                True if the app already knew the aux labels at startup (example: from a real iAqualink2 on
+                the bus). It then did not read the slow Label Aux menu.
         scraping_stall_counter:
           type: integer
           description: OneTouch stall counter
@@ -4111,8 +5154,9 @@ components:
           type: boolean
           description: >-
             Emulation suppressed at runtime because a real device was detected at
-            this bus address (presence gating). When true the device is a passive
-            decoder and never transmits. Emitted by every controller type.
+            this bus address, or a real iAqualink at any address (presence gating).
+            When true the device is a passive decoder and never transmits. Emitted
+            by every controller type.
         scrape_state:
           type: string
           description: PDA scrape state
@@ -4137,27 +5181,44 @@ components:
                 example: "toggle 'Pool Light'"
               outcome:
                 type: string
-                description: CommandResult enumerator name
+                description: |-
+                  Name of the CommandResult value. It tells you if the controller accepted the command.
+                  `state` gives the result of an accepted command.
                 example: "Success"
+              command_id:
+                type: string
+                format: uuid
+                description: |-
+                  Id of an accepted command. This field, `state`, and `detail` are not there if the
+                  controller did not accept the command, or if the command is too old. After a restart, the
+                  ids are not valid.
+              state:
+                type: string
+                enum: [Queued, Applied, Unconfirmed, Failed]
+                description: |-
+                  `Queued`: a controller accepted the command, and the result is not known yet. `Applied`:
+                  the panel reported the requested state. `Unconfirmed`: the app sent the command, but the
+                  panel did not report the requested state in time, or cannot report it. `Failed`: the app
+                  did not send the command.
+              detail:
+                type: string
+                description: "Reason for `Unconfirmed` or `Failed`. Empty for the other states"
+                example: "the panel stopped polling the controller"
 
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
-      description: |
-        Optional shared API auth token. Enabled only when the server is started
-        with an API auth token configured (`--api-auth-token` /
-        `api-auth-token`); unset by default, in which case no authentication is
-        required and this scheme has no effect. When enabled, supply the token as
-        `Authorization: Bearer <token>` on every API request and on the WebSocket
-        upgrade.
+      description: |-
+        An optional shared API token. It is off by default, and authentication is then not
+        necessary. To enable it, set `--api-auth-token` (`api-auth-token`). Then send
+        `Authorization: Bearer <token>` with each API request and with the WebSocket upgrade.
 
   responses:
     Unauthorized:
-      description: |
-        Missing or invalid `Authorization: Bearer <token>` header. Only returned
-        when an API auth token is configured on the server; when auth is disabled
-        (the default) this response never occurs.
+      description: |-
+        The `Authorization: Bearer <token>` header is missing or incorrect. This occurs only if
+        the server has an API token.
       content:
         text/plain:
           schema:
@@ -4165,10 +5226,9 @@ components:
             example: "Unauthorized"
 
     Forbidden:
-      description: |
-        The request was authenticated but the subject lacks the route's
-        required entitlement (Administration routes require `system.admin`).
-        Only returned when the identity system (`--auth-mode enabled`) is on.
+      description: |-
+        The client is signed in, but does not have the necessary entitlement (`system.admin` for
+        Administration routes). This occurs only with `--auth-mode enabled`.
       content:
         text/plain:
           schema:
@@ -4195,7 +5255,7 @@ components:
         Retry-After:
           schema:
             type: integer
-          description: Number of seconds to wait before retrying
+          description: Number of seconds to wait before you try again
       content:
         text/plain:
           schema:

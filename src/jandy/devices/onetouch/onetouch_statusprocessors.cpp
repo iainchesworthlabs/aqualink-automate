@@ -1,5 +1,8 @@
 #include <array>
 #include <cctype>
+#include <map>
+#include <string>
+#include <utility>
 
 #include <boost/regex.hpp>
 
@@ -17,7 +20,7 @@ using namespace AqualinkAutomate::Logging;
 namespace AqualinkAutomate::Devices
 {
 
-	bool OneTouchScraper::StatusProcessor_ShouldSkipLineProcessing(const HintArrayType& hint_array, const std::string_view line_to_process) const
+	bool OneTouchScraper::StatusProcessor_ShouldSkipLineProcessing(const HintArrayType& hint_array, const std::string_view line_to_process)
 	{
 		// ASSUMPTIONS:
 		//
@@ -44,6 +47,53 @@ namespace AqualinkAutomate::Devices
 		return !(first_matches && second_matches);
 	}
 
+	void OneTouchScraper::TurnOffUnlistedEquipment(const Utility::ScreenDataPage& page)
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		std::string page_text;
+		for (std::size_t line_index = 1; line_index < page.Size(); ++line_index)
+		{
+			page_text += Utility::TrimWhitespace(page[line_index].Text);
+			page_text += '\n';
+		}
+
+		std::erase_if(m_ListedEquipment, [this, &page_text](auto& entry)
+		{
+			auto& [label, listing] = entry;
+
+			if (std::exchange(listing.OnThisPage, false) || (++listing.PagesWithoutIt[page_text] < UNLISTED_PAGE_REPEATS))
+			{
+				return false;
+			}
+
+			LogDebug(Channel::Devices, [this, &label]() { return std::format("OneTouch ({}): '{}' has left the Equipment Status pages; it is off", DeviceId(), label); });
+
+			const bool is_filter_pump = (LabelTrait::COMMON_LABEL_FILTER_PUMP == label);
+			for (const auto& device : is_filter_pump ? m_DataHub->FilterPumps() : m_DataHub->Devices.FindByLabel(label))
+			{
+				const auto pump_status = device->AuxillaryTraits.TryGet(PumpStatusTrait{});
+				const auto heater_status = device->AuxillaryTraits.TryGet(HeaterStatusTrait{});
+
+				if (Kernel::PumpStatuses::Running == pump_status)
+				{
+					device->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Off);
+				}
+				else if (Kernel::HeaterStatuses::Heating == heater_status || Kernel::HeaterStatuses::Enabled == heater_status)
+				{
+					device->AuxillaryTraits.Set(HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
+				}
+				else
+				{
+					continue;
+				}
+
+				m_DataHub->EmitButtonStateChange(device->Id(), ConvertStatusToString(device), label);
+			}
+			return true;
+		});
+	}
+
 	void OneTouchScraper::StatusProcessor_FilterPump(const Utility::ScreenDataPage& page, const uint8_t line_id)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::StatusProcessor_FilterPump", std::source_location::current());
@@ -63,23 +113,23 @@ namespace AqualinkAutomate::Devices
 		}
 		else
 		{
+			m_ListedEquipment[Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP] = { .OnThisPage = true };
+
 			// A pump restored from the equipment cache is a Pump named "Filter Pump" with NO
 			// PumpTypeTrait, so FilterPumps() cannot see it. Adopt it BEFORE concluding there is
 			// none: otherwise the replacement built below is rejected by the device graph as a
 			// duplicate (same type + label) and the status is silently never written.
-			if (0 == m_DataHub->FilterPumps().size() && 0 == m_DataHub->AdoptUntypedFilterPumps())
+			if (m_DataHub->FilterPumps().empty() && 0 == m_DataHub->AdoptUntypedFilterPumps())
 			{
 				// No primary filter pump...add it
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Pump);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Pump, Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpSpeedTrait{}, Kernel::PumpSpeeds::Unknown);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpStatusTrait{}, Kernel::PumpStatuses::Unknown);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
 				m_DataHub->Devices.Add(std::move(ptr));
 			}
 
-			for (auto& pump : m_DataHub->FilterPumps())
+			for (const auto& pump : m_DataHub->FilterPumps())
 			{
 				// AquaLink RS Equipment Status shows a single "Filter Pump" line;
 				// individual pump identification requires Intelliflo-specific messages.
@@ -127,12 +177,12 @@ namespace AqualinkAutomate::Devices
 
 			const std::string pool_heater_label{ "Pool Heat" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(pool_heater_label).size())
+			m_ListedEquipment[pool_heater_label] = { .OnThisPage = true };
+
+			if (m_DataHub->Devices.FindByLabel(pool_heater_label).empty())
 			{
 				// Check for installed pool heating.  If it doesn't exist, add it.
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, pool_heater_label);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater, pool_heater_label);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Pool);
 				m_DataHub->Devices.Add(std::move(ptr));
@@ -185,12 +235,12 @@ namespace AqualinkAutomate::Devices
 
 			const std::string spa_heater_label{ "Spa Heat" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(spa_heater_label).size())
+			m_ListedEquipment[spa_heater_label] = { .OnThisPage = true };
+
+			if (m_DataHub->Devices.FindByLabel(spa_heater_label).empty())
 			{
 				// Check for installed spa heating.  If it doesn't exist, add it.
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, spa_heater_label);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater, spa_heater_label);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Spa);
 				m_DataHub->Devices.Add(std::move(ptr));
@@ -243,12 +293,12 @@ namespace AqualinkAutomate::Devices
 
 			const std::string solar_heater_label{ "Solar Heat" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(solar_heater_label).size())
+			m_ListedEquipment[solar_heater_label] = { .OnThisPage = true };
+
+			if (m_DataHub->Devices.FindByLabel(solar_heater_label).empty())
 			{
 				// Check for installed solar heating.  If it doesn't exist, add it.
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, solar_heater_label);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater, solar_heater_label);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 				m_DataHub->Devices.Add(std::move(ptr));
@@ -301,12 +351,12 @@ namespace AqualinkAutomate::Devices
 
 			const std::string heat_pump_label{ "Heat Pump" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(heat_pump_label).size())
+			m_ListedEquipment[heat_pump_label] = { .OnThisPage = true };
+
+			if (m_DataHub->Devices.FindByLabel(heat_pump_label).empty())
 			{
 				// Check for installed heat pump heating.  If it doesn't exist, add it.
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, heat_pump_label);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater, heat_pump_label);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 				m_DataHub->Devices.Add(std::move(ptr));
@@ -359,12 +409,12 @@ namespace AqualinkAutomate::Devices
 
 			const std::string chiller_label{ "ChillerCooling" };
 
-			if (0 == m_DataHub->Devices.FindByLabel(chiller_label).size())
+			m_ListedEquipment[chiller_label] = { .OnThisPage = true };
+
+			if (m_DataHub->Devices.FindByLabel(chiller_label).empty())
 			{
 				// Check for installed chiller cooling.  If it doesn't exist, add it.
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, chiller_label);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater, chiller_label);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 				m_DataHub->Devices.Add(std::move(ptr));
@@ -428,13 +478,11 @@ namespace AqualinkAutomate::Devices
 
 			const std::string chlorinator_label{"AquaPure"};
 
-			if (0 == m_DataHub->Devices.FindByLabel(chlorinator_label).size())
+			if (m_DataHub->Devices.FindByLabel(chlorinator_label).empty())
 			{
 				// Check for an installed chlorinator.  If one doesn't exist, add one.
 				// Default to Off; actual status comes from AquaRite RS-485 messages.
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, chlorinator_label);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator, chlorinator_label);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::ChlorinatorStatusTrait{}, Kernel::ChlorinatorStatuses::Off);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 				m_DataHub->Devices.Add(std::move(ptr));
@@ -506,13 +554,11 @@ namespace AqualinkAutomate::Devices
 		{
 			const std::string chlorinator_label{"AquaPure"};
 
-			if (0 == m_DataHub->Devices.FindByLabel(chlorinator_label).size())
+			if (m_DataHub->Devices.FindByLabel(chlorinator_label).empty())
 			{
 				// Check for an installed chlorinator.  If one doesn't exist, add one.
 				// Default to Off; actual status comes from AquaRite RS-485 messages.
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, chlorinator_label);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator, chlorinator_label);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::ChlorinatorStatusTrait{}, Kernel::ChlorinatorStatuses::Off);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 				m_DataHub->Devices.Add(std::move(ptr));

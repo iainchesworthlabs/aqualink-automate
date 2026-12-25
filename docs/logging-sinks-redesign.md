@@ -250,7 +250,7 @@ Registration is an **install-time job** that the packaging does not do (§11).
 
 All sinks are `synchronous_sink`, and the application is single-threaded
 cooperative (see `kernel-architecture`): a slow Event Log or file write stalls
-the main poll loop, which is also servicing the RS-485 protocol. stderr with
+the main event loop, which is also servicing the RS-485 protocol. stderr with
 `auto_flush` is acceptable; heavier backends are not.
 
 ### 3.5 Missing capabilities

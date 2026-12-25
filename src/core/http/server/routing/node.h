@@ -8,14 +8,6 @@
 #include <boost/url/decode_view.hpp>
 #include <boost/url/segments_encoded_view.hpp>
 
-// PREfast C26449: pct_string_view→string_view conversion is safe because
-// pct_string_view is a view into the URL's stable storage, not a temporary
-// owning buffer.  PREfast cannot see through the Boost.URL abstraction.
-#if defined(_MSC_VER)
-#pragma warning(push)
-#pragma warning(disable: 26449)
-#endif
-
 #include "http/server/routing/child_idx_vector.h"
 #include "http/server/routing/segment_template.h"
 #include "logging/logging.h"
@@ -359,6 +351,9 @@ namespace AqualinkAutomate::HTTP::Routing
 		// returned. Otherwise nullptr is returned with match_any left false (the
 		// caller then discounts a level). matches / ids advance and rewind exactly as
 		// before via the cursor references.
+		//
+		// s is the segment at it, and views the URL's own storage, so a capture made
+		// from s stays valid after this function returns.
 		node<HANDLER_TYPE> const* match_children(boost::urls::pct_string_view s, boost::urls::segments_encoded_view::const_iterator it, boost::urls::segments_encoded_view::const_iterator end, node<HANDLER_TYPE> const*& cur, int level, MatchCursors cursors, bool& match_any) const
 		{
 			// Alias the bundled cursors so the body below reads exactly as before.
@@ -434,7 +429,7 @@ namespace AqualinkAutomate::HTTP::Routing
 						{
 							auto matches0 = matches;
 							auto ids0 = ids;
-							WriteCapture(matches, matches_end, *it);
+							WriteCapture(matches, matches_end, s);
 							WriteCapture(ids, ids_end, c.seg.id());
 							r = try_match(std::next(it), end, &c, level, MatchCursors{ matches, ids, matches_end, ids_end });
 							if (r)
@@ -451,7 +446,7 @@ namespace AqualinkAutomate::HTTP::Routing
 						else
 						{
 							// only path possible
-							WriteCapture(matches, matches_end, *it);
+							WriteCapture(matches, matches_end, s);
 							WriteCapture(ids, ids_end, c.seg.id());
 							cur = &c;
 							match_any = true;
@@ -469,7 +464,7 @@ namespace AqualinkAutomate::HTTP::Routing
 						// match
 						auto matches0 = matches;
 						auto ids0 = ids;
-						WriteCapture(matches, matches_end, *it);
+						WriteCapture(matches, matches_end, s);
 						WriteCapture(ids, ids_end, c.seg.id());
 						r = try_match(std::next(it), end, &c, level, MatchCursors{ matches, ids, matches_end, ids_end });
 						if (r)
@@ -524,7 +519,7 @@ namespace AqualinkAutomate::HTTP::Routing
 						// segments
 						auto matches0 = matches;
 						auto ids0 = ids;
-						WriteCapture(matches, matches_end, *it);
+						WriteCapture(matches, matches_end, s);
 						WriteCapture(ids, ids_end, c.seg.id());
 
 						// if this is a plus seg, we
@@ -554,7 +549,7 @@ namespace AqualinkAutomate::HTTP::Routing
 								// coalesce the captured range when that slot is in bounds.
 								if (matches_end == nullptr || matches0 < matches_end)
 								{
-									std::string_view prev = *std::prev(start);
+									const boost::urls::pct_string_view prev = *std::prev(start);
 									*matches0 = std::string_view{ matches0->data(), prev.data() + prev.size() };
 								}
 								break;
@@ -630,7 +625,3 @@ namespace AqualinkAutomate::HTTP::Routing
 
 }
 // namespace AqualinkAutomate::HTTP::Routing
-
-#if defined(_MSC_VER)
-#pragma warning(pop)
-#endif

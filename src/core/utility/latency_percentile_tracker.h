@@ -18,7 +18,7 @@ namespace AqualinkAutomate::Utility
 	/// window statistics.
 	///
 	/// NOTE: This type is NOT thread-safe. The application runs a single-threaded
-	/// cooperative poll() loop, so no synchronisation is required; recording a
+	/// cooperative event loop, so no synchronisation is required; recording a
 	/// sample is an amortised O(1) ring-buffer push with no per-sample allocation.
 	template<typename CLOCK_TYPE = std::chrono::steady_clock>
 	class LatencyPercentileTracker

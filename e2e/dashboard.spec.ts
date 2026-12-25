@@ -72,6 +72,15 @@ test('chlorinator output control: API validates, and the slider renders when pre
   }
 });
 
+const COMMAND_ID = '7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11';
+
+// Deliver the event that the server sends when an accepted command reaches a final state.
+const finishCommand = (page: any, state: string) =>
+  page.evaluate(([command_id, state]: string[]) => {
+    // @ts-expect-error Alpine is a global injected by alpine.min.js
+    window.Alpine.store('pool').handleEvent({ type: 'CommandOutcome', payload: { command_id, state } });
+  }, [COMMAND_ID, state]);
+
 test('chlorinator target sliders stay adjustable while a set is being applied', async ({ page }) => {
   // The command endpoint answers as soon as a set is QUEUED; the panel then walks its menus for
   // 10-20 s before the value is on the wire. That window is what is under test, so stub a
@@ -80,7 +89,7 @@ test('chlorinator target sliders stay adjustable while a set is being applied', 
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      body: JSON.stringify({ percentage: { status: 'success', value: 25, body: 'Pool' } }),
+      body: JSON.stringify({ percentage: { status: 'success', value: 25, body: 'Pool', command_id: COMMAND_ID } }),
     }),
   );
 
@@ -109,7 +118,47 @@ test('chlorinator target sliders stay adjustable while a set is being applied', 
   await expect(slider).toBeEnabled();
   await slider.fill(String(first + 5));
   await expect(slider).toHaveValue(String(first + 5));
+
+  // Only the reported outcome ends the "Applying" state and releases the submit controls.
+  await finishCommand(page, 'Applied');
+  await expect(card.locator('.cmd-pending')).toBeHidden();
+  await expect(card.locator('.cmd-applied')).toBeVisible();
+  await expect(setBtn).toBeEnabled();
 });
+
+for (const [state, badge] of [['Applied', '.cmd-applied'], ['Unconfirmed', '.cmd-timedout'], ['Failed', '.cmd-rejected']]) {
+  test(`a setpoint change shows the outcome ${state} that the server reports`, async ({ page }) => {
+    await page.route('**/api/equipment/setpoints', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ pool: { status: 'success', celsius: 28, command_id: COMMAND_ID } }),
+      }),
+    );
+
+    await page.goto('/');
+    await expect
+      // @ts-expect-error Alpine is a global injected by alpine.min.js
+      .poll(() => page.evaluate(() => window.Alpine?.store('system')?.commandsEnabled))
+      .toBe(true);
+
+    // The replay fixture reports no setpoint, so give the store one.
+    await page.evaluate(() => {
+      // @ts-expect-error Alpine is a global injected by alpine.min.js
+      window.Alpine.store('pool').poolSetpoint = { celsius: 27, fahrenheit: 80.6 };
+    });
+    const row = page.locator('.setpoint-row:visible').first();
+    await row.locator('.setpoint-btn').last().click();
+
+    // Accepted is not applied.
+    await expect(row.locator('.cmd-pending')).toBeVisible();
+    await expect(row.locator('.cmd-applied')).toBeHidden();
+
+    await finishCommand(page, state);
+    await expect(row.locator(badge)).toBeVisible();
+    await expect(row.locator('.cmd-pending')).toBeHidden();
+  });
+}
 
 test('equipment controls render as switches for controllable devices only', async ({ page, request }) => {
   const buttons = (await (await request.get('/api/equipment/buttons')).json()).buttons;

@@ -100,6 +100,17 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return std::nullopt;
 	}
 
+	bool RowHasLabel(const Utility::ScreenDataPage& page, std::size_t line_id, std::string_view label)
+	{
+		auto without_spaces = [](std::string text)
+		{
+			std::erase(text, ' ');
+			return text;
+		};
+		const std::string wanted = without_spaces(ToLower(label));
+		return !wanted.empty() && without_spaces(ToLower(LineText(page, line_id))).starts_with(wanted);
+	}
+
 	std::string LineText(const Utility::ScreenDataPage& page, std::size_t line_id)
 	{
 		return (line_id < page.Size()) ? SanitiseFunctionText(page[line_id].Text) : std::string{};

@@ -8,137 +8,196 @@ configuration:
   serial_protocol:
     name: Serial protocol
     description: >-
-      How Aqualink Automate reaches the panel: "usb" for a local serial device on this
-      host (a USB-RS485 adapter or a built-in UART), or "rfc2217" / "rawtcp" for a
-      serial-to-ethernet adapter on your LAN. "rfc2217" suits most adapters; "rawtcp" is
-      a plain TCP stream. This decides how the address below is used.
+      How Aqualink Automate connects to the panel. Use "usb" for a local serial
+      device on this host (a USB-RS485 adapter or a built-in UART). Use "rfc2217" or
+      "rawtcp" for a serial-to-ethernet adapter on your LAN. "rfc2217" is correct
+      for most adapters. "rawtcp" is a plain TCP stream. This selection controls how
+      the app uses the address below.
   serial_port:
     name: Serial device or network address
     description: >-
-      For "usb": a local device path — /dev/serial/by-id/usb-... (preferred; it survives
-      reboots) or /dev/ttyUSB0 (USB adapters are mapped in automatically). For "rfc2217"
-      or "rawtcp": the adapter's address as host:port (e.g. 192.168.1.50:8899).
+      For "usb", type a local device path. We recommend /dev/serial/by-id/usb-...,
+      because it does not change after a restart. You can also use /dev/ttyUSB0. The
+      add-on makes USB adapters available automatically. For "rfc2217" or "rawtcp",
+      type the address of the adapter as host:port (example: 192.168.1.50:8899).
   mqtt_mode:
     name: MQTT mode
     description: >-
-      "auto" discovers the broker Home Assistant already uses (e.g. the Mosquitto
-      add-on) — nothing else to fill in. "manual" uses the broker fields below.
-      "disabled" turns MQTT off.
+      "auto" finds the broker that Home Assistant already uses (example: the
+      Mosquitto add-on). No other MQTT settings are necessary. "manual" uses the
+      broker fields below. "disabled" sets MQTT to off.
   mqtt_host:
     name: MQTT broker host
-    description: Broker hostname or IP. Used only when MQTT mode is "manual".
+    description: >-
+      Host name or IP address of the broker. Used only when MQTT mode is "manual".
   mqtt_port:
     name: MQTT broker port
-    description: Broker port (usually 1883, or 8883 for TLS). Used only when MQTT mode is "manual".
+    description: >-
+      Port of the broker (usually 1883, or 8883 for TLS). Used only when MQTT mode
+      is "manual".
   mqtt_username:
     name: MQTT username
-    description: Broker username, if required. Used only when MQTT mode is "manual".
+    description: >-
+      Username for the broker, if the broker requires one. Used only when MQTT mode
+      is "manual".
   mqtt_password:
     name: MQTT password
-    description: Broker password. Sent only alongside a username. Used only when MQTT mode is "manual".
+    description: >-
+      Password for the broker. The app sends it only if you also set a username.
+      Used only when MQTT mode is "manual".
   mqtt_tls:
     name: MQTT TLS
-    description: Connect to the broker over TLS. Used only when MQTT mode is "manual" (auto mode takes TLS from the broker Home Assistant provides).
+    description: >-
+      Connect to the broker with TLS. Used only when MQTT mode is "manual". In
+      "auto" mode, Home Assistant supplies this setting.
   mqtt_tls_skip_verify:
     name: MQTT TLS — skip verification
     description: >-
-      Do not verify the broker's certificate. Handy for a self-signed broker on your LAN,
-      but insecure — prefer providing a CA certificate below.
+      Do not verify the certificate of the broker. You can use this for a
+      self-signed broker on your LAN, but it is not secure. We recommend a CA
+      certificate (below) as an alternative.
   mqtt_ca_cert:
     name: MQTT CA certificate
     description: >-
-      Filename of a CA certificate in Home Assistant's /ssl share, used to verify a
-      broker with a private/self-signed certificate. Leave empty for public CAs.
+      File name of a CA certificate in the /ssl share of Home Assistant. The app
+      uses it to verify a broker that has a private or self-signed certificate. For
+      public CAs, leave this field empty.
   mqtt_client_cert:
     name: MQTT client certificate
     description: >-
-      Filename of a client certificate in /ssl for mutual TLS. Set together with the
-      client key below (both or neither).
+      File name of a client certificate in /ssl for mutual TLS. If you set this
+      field, you must also set the client key below.
   mqtt_client_key:
     name: MQTT client key
-    description: Filename of the client private key in /ssl for mutual TLS. Pairs with the client certificate.
+    description: >-
+      File name of the client private key in /ssl for mutual TLS. If you set this
+      field, you must also set the client certificate.
   home_assistant_discovery:
     name: Home Assistant discovery
     description: >-
-      Publish MQTT auto-discovery so your pool equipment appears in Home Assistant
-      automatically. Requires MQTT to be enabled.
+      Publish MQTT discovery data, so that your pool equipment shows in Home
+      Assistant automatically. MQTT must be enabled.
+  ha_device_id:
+    name: Home Assistant device ID
+    description: >-
+      To use the ID that the add-on made for this installation, keep this field empty.
+      After a new installation, a move to a different computer, or a change between the
+      stable and edge channels, enter the ID of the earlier installation. This keeps
+      its entities and history. The add-on log shows the current ID at each start.
+  ha_child_devices:
+    name: Separate pool, spa and chlorinator devices
+    description: >-
+      Show the pool, the spa, and each chlorinator as separate devices below the main
+      device. This requires Home Assistant 2026.11 or later. For an earlier version,
+      keep this off, because Home Assistant then rejects all the entities.
   enable_auth:
     name: Require web UI login
     description: >-
-      Off by default — ingress already secures the UI with Home Assistant's login. Turn
-      this on to require a login on the direct LAN port (which is otherwise
-      unauthenticated), or if you want app-level users. Set a password below; the admin
-      account is created the first time this is enabled.
+      Off by default, because the Home Assistant login already protects the UI
+      through ingress. Set this to on to require a login on the direct LAN port,
+      which has no authentication by default. Also set it to on if you want users in
+      the app. Then set a password below. The app creates the admin account the
+      first time that you enable this option.
   auth_username:
     name: Admin username
-    description: Username for the administrator created when web UI login is first enabled.
+    description: >-
+      Username of the administrator that the app creates when you first enable the
+      web UI login.
   auth_password:
     name: Admin password
     description: >-
-      Password for that administrator (required when login is enabled; at least 12
-      characters). The app stores it hashed; changing it here later does NOT change an
-      already-created account.
+      Password of that administrator. It is necessary when the login is enabled, and
+      must have a minimum of 12 characters. The app stores only a hash of the
+      password. If you change this field later, the password of an account that
+      already exists does NOT change.
+  home_assistant_sign_in:
+    name: Sign in with Home Assistant
+    description: >-
+      "Require web UI login" must be on. The app then uses the Home Assistant user of
+      each person who opens the web UI from the Home Assistant sidebar, and does not
+      show a second login. The direct LAN port still requires a username and password.
+  home_assistant_sign_in_group:
+    name: Group for Home Assistant users
+    description: >-
+      The app group for all persons who sign in with Home Assistant (example:
+      Administrators, for full control). If the field is empty, they get no access by
+      default. An administrator can then give access to each user in the web UI.
   log_level:
     name: Log level
     description: >-
-      Logging verbosity. Output appears in this add-on's Log tab. Use "debug" or
-      "trace" only when diagnosing an issue. To raise just one area without flooding
-      the log, leave this at "info" and use "Log channel levels" below.
+      The quantity of detail in the log. The log shows in the Log tab of this
+      add-on. Use "debug" or "trace" only to find the cause of a problem. To get
+      more detail for one area only, keep this at "info" and use "Log channel
+      levels" below.
   log_to_file:
     name: Also write a log file
     description: >-
-      Off by default. When on, also writes a rotating JSON log file (about 50 MB at
-      most, with a timestamp on every line) to the add-on's config folder under
-      logs/, in addition to the Log tab. It survives restarts and updates, and you can
-      open it with the Samba or File editor add-ons. Use it when the Log tab's short
-      window is not enough to diagnose a problem.
+      Off by default. When this is on, the add-on also writes a JSON log file to
+      logs/ in its config folder. Each line has a timestamp. The add-on rotates the
+      file and keeps a maximum of approximately 50 MB. The file stays after restarts
+      and updates, and you can open it with the Samba or File editor add-on. Use it
+      when the Log tab does not show sufficient history to find a problem.
   log_channels:
     name: Log channel levels (advanced)
     description: >-
-      Optional. Raise the logging of individual areas without turning the whole add-on
-      to debug: a comma-separated list of channel=level, for example
-      "devices=debug,navigation=debug". Channels: certificates, coroutines, developer,
-      devices, equipment, exceptions, main, messages, mqtt, navigation, options,
-      platform, profiling, protocol, scraping, serial, signals, web. Levels: trace,
-      debug, info, notify, warning, error, fatal. Unknown entries are skipped with a
-      warning in the Log tab.
+      Optional. Get more detail for specific areas, and keep the other areas at the
+      usual level. Type a comma-separated list of channel=level (example:
+      "devices=debug,navigation=debug"). Channels: certificates, coroutines,
+      developer, devices, equipment, exceptions, main, messages, mqtt, navigation,
+      options, platform, profiling, protocol, scraping, serial, signals, web.
+      Levels: trace, debug, info, notify, warning, error, fatal. The add-on ignores
+      unknown entries and writes a warning in the Log tab.
   enable_history:
     name: Enable app history
     description: >-
-      Off by default — Home Assistant's Recorder/History is the expected source. Turn
-      on to record the app's own time-series history under /data.
+      Off by default, because Home Assistant usually records the history. Set this
+      to on if you want the app to record its own history in /data.
   enable_scheduler:
     name: Enable app scheduler
     description: >-
-      Off by default — use Home Assistant automations/schedules. Turn on to use the
-      app's own schedules, persisted under /data.
+      Off by default, because Home Assistant has its own automations and schedules.
+      Set this to on to use the schedules of the app. The app stores them in /data.
   pool_configuration:
     name: Pool configuration
     description: >-
-      Installation type. Leave "auto" to detect it from the bus, or force pool-only,
-      spa-only, combo, or dual.
+      Type of installation. Keep "auto" to detect it from the bus, or select
+      pool-only, spa-only, combo, or dual.
+  listen_only:
+    name: Listen only
+    description: >-
+      Off by default. When on, the app shows the pool status but sends nothing to the
+      panel, so it cannot operate the equipment. Use this if the serial adapter is on a
+      slow network: a late message can operate the wrong equipment.
+  jandy_allow_network_queries:
+    name: Serial Adapter queries on a network link (advanced)
+    description: >-
+      Off by default. Only for a network serial adapter. When on, the app sends its
+      routine queries also when an iAqualink reports the same values. If the network is
+      slow, a late query can operate the wrong equipment.
   jandy_device_type:
     name: Jandy device type (advanced)
     description: >-
-      What the software emulates on the RS-485 bus. "auto" (default, recommended) stands
-      up the full default set — OneTouch, IAQ, and Serial Adapter — which suits most
-      panels. Pick a single type (e.g. "onetouch") only to restrict emulation to that one
-      device.
+      The device that the app emulates on the RS-485 bus. We recommend "auto" (the
+      default). It emulates OneTouch, IAQ, and Serial Adapter, which is correct for
+      most panels. Select one type (example: "onetouch") only if the app must
+      emulate only that device.
   jandy_device_id:
     name: Jandy device ID (advanced)
     description: >-
-      Optional bus address for a single chosen device type (e.g. 0x41). Leave blank to
-      use that type's default, and ignored entirely when the type is "auto".
+      Optional. The bus address for one selected device type (example: 0x41). To use
+      the default address of that type, leave this field empty. The add-on ignores
+      this field when the type is "auto".
   install_companion_package:
-    name: Install Home Assistant blueprints
+    name: Install the Home Assistant companion package
     description: >-
-      Off by default. When on, installs the bundled Home Assistant companion
-      blueprints (dashboard/automation helpers) directly into Home Assistant's
-      blueprints folder on every start, so they appear under Settings →
-      Automations & Scenes → Blueprints without a manual import. This requests a
-      read-write view of Home Assistant's own configuration directory — a
-      materially broader permission than this add-on otherwise needs — and only
-      ever adds or updates files under blueprints/; it never touches
-      configuration.yaml or anything else in your config.
+      Off by default. When this is on, the add-on copies its blueprints, helpers
+      package, and dashboards into the configuration directory of Home Assistant
+      at each start. The blueprints then show in Settings → Automations & Scenes →
+      Blueprints, and a manual import is not necessary. The helpers package and the
+      dashboards go into aqualink-automate/, and have no effect until you add them
+      to configuration.yaml. For this, the add-on uses read and write access to the
+      configuration directory of Home Assistant. This is more access than the add-on
+      needs for its other functions. It only adds or updates files in blueprints/ and
+      aqualink-automate/. It does not change configuration.yaml or other files.
 network:
-  8099/tcp: Optional direct web UI / HTTP API on your LAN (unauthenticated unless you enable the login option)
+  8099/tcp: Optional direct web UI and HTTP API on your LAN (no authentication, unless you enable the login option)

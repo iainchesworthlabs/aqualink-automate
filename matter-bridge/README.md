@@ -1,13 +1,12 @@
 # aqualink-matter-bridge
 
-A Matter (smart-home) bridge **sidecar** for
-[aqualink-automate](../README.md). It runs as a small Node.js/TypeScript process
-alongside the C++ application, consumes the existing HTTP + WebSocket equipment API,
-and exposes the pool equipment as a Matter **Aggregator (bridge)** so it pairs with
-**Apple Home, Google Home, Alexa and SmartThings** by scanning a QR code.
+A Matter bridge for [aqualink-automate](../README.md). It is a small Node.js/TypeScript
+process that operates together with the C++ app. It reads the pool equipment through the HTTP
+and WebSocket API, and shows it as a Matter **Aggregator (bridge)**. You scan a QR code to add
+the pool to **Apple Home, Google Home, Alexa, or SmartThings**.
 
-It does **not** link into the C++ build — it talks to it purely over HTTP/WS. This
-keeps the MSVC/C++ build untouched and the runtime image small.
+The bridge is **not** part of the C++ build. It uses only HTTP and WebSocket to communicate
+with the app.
 
 ## How it fits together
 
@@ -22,81 +21,71 @@ keeps the MSVC/C++ build untouched and the runtime image small.
  └──────────────────────┘                 └─────────────────────────┘
 ```
 
-- `src/aqualink-client.ts` — REST (`GET /api/equipment`, `/api/equipment/devices`) for
-  discovery + initial state; `/ws/equipment` for live updates; commands via
-  `POST /api/equipment/buttons/{uuid}`, `/setpoints`, `/chlorinator`. Reconnects with
-  backoff and degrades gracefully while the controller reports "starting".
-- `src/device-map.ts` — pure mapping from the equipment JSON onto Matter device kinds.
-- `src/bridge.ts` — the matter.js `ServerNode` + `Aggregator`, one bridged endpoint per
-  device, cluster command handlers → command API, and persistence of fabric state.
-- `src/status-server.ts` — serves the commissioning **QR payload + manual code** on
-  `GET /matter/status` (the C++ `/api/diagnostics/matter` route fetches this for the UI).
-- `src/index.ts` — wires it together and keeps the bridge live.
+- `src/aqualink-client.ts` communicates with the app. It reads `GET /api/equipment` and
+  `/api/equipment/buttons` at the start, and then gets changes from `/ws/equipment`. It sends
+  commands with `POST /api/equipment/buttons/{uuid}`, `/setpoints`, `/heater`,
+  `/circulation`, and `/chlorinator`. After a disconnect, it connects again, with more time
+  between each attempt.
+- `src/command-channel.ts` sends one command at a time for each control. It tries again while
+  the controller is busy, and ignores old reports until the panel shows the change.
+- `src/device-map.ts` converts the equipment JSON to Matter device types.
+- `src/bridge.ts` contains the matter.js `ServerNode` and `Aggregator`, with one endpoint for
+  each device. It converts Matter commands to API commands, and stores the pairing data.
+- `src/status-server.ts` supplies the **QR code and the manual code** at `GET /matter/status`.
+  The route `/api/diagnostics/matter` of the app gets them from there for the web UI.
+- `src/index.ts` starts all the parts.
 
 ## Device mapping
 
-| Aqualink device            | Matter device type        | Notes                                    |
-| -------------------------- | ------------------------- | ---------------------------------------- |
-| Pump                       | On/Off Plug-in Unit       | on/off only (VSP speed not a command yet)|
-| Aux / Cleaner / Spillover / Sprinkler | On/Off Plug-in Unit | toggle                                 |
-| Light                      | On/Off Plug-in Unit (v1)  | dimmable/colour pending JSON enhancement |
-| Heater                     | Thermostat (heat)         | setpoint per body (pool/spa)             |
-| Chlorinator (SWG)          | On/Off + Level Control    | level = generating %; boost = 101        |
-| Pool / Spa / Air temp      | Temperature Sensor        | read-only                                |
+See [docs/MATTER.md](../docs/MATTER.md#device-mapping).
 
 ## Configuration (environment)
 
-| Variable                     | Default                  | Meaning                                  |
+| Variable                     | Default                  | Function                                 |
 | ---------------------------- | ------------------------ | ---------------------------------------- |
-| `AQUALINK_API_URL`           | `http://127.0.0.1:80`    | C++ API base URL                         |
-| `AQUALINK_API_TOKEN`         | _(unset)_                | bearer token if `--api-auth-token` is set|
-| `MATTER_PASSCODE`            | _auto-generated_         | commissioning passcode (see below)       |
-| `MATTER_DISCRIMINATOR`       | _auto-generated_         | commissioning discriminator (see below)  |
-| `MATTER_UNIQUE_ID`           | _auto-generated_         | stable Matter node id (see below)        |
+| `AQUALINK_API_URL`           | `http://127.0.0.1:80`    | URL of the app                           |
+| `AQUALINK_API_TOKEN`         | _(unset)_                | Bearer token, if you use `--api-auth-token` |
+| `MATTER_PASSCODE`            | _auto-generated_         | Pairing passcode (see below)             |
+| `MATTER_DISCRIMINATOR`       | _auto-generated_         | Pairing discriminator (see below)        |
+| `MATTER_UNIQUE_ID`           | _auto-generated_         | Id of the Matter node (see below)        |
 | `MATTER_PORT`                | `5540`                   | Matter UDP port                          |
-| `MATTER_STORAGE_PATH`        | `/data/matter`           | fabric/commissioning persistence (volume)|
-| `MATTER_BRIDGE_STATUS_PORT`  | `8099`                   | status/QR HTTP port (for the C++ UI)     |
-| `MATTER_ENABLED`             | `true`                   | read by the Docker entrypoint (opt-out)  |
+| `MATTER_STORAGE_PATH`        | `/data/matter`           | Folder for the pairing data (use a volume) |
+| `MATTER_BRIDGE_STATUS_PORT`  | `8099`                   | HTTP port for the status and the QR code |
+| `MATTER_ENABLED`             | `true`                   | The Docker entrypoint reads this. To disable the bridge, set `false`. |
 
 ### Commissioning credentials (passcode / discriminator / unique id)
 
-The commissioning **passcode**, **discriminator** and node **unique id** are *not*
-hardcoded. On first boot the sidecar generates cryptographically-random,
-per-install values (Node's `crypto`, not `Math.random`) and **persists** them to
-`bridge-credentials.json` under `MATTER_STORAGE_PATH` (the mounted volume), then reuses
-them on every subsequent boot so pairing — and the node identity — survive restarts.
+At the first start, the bridge makes a random **passcode**, **discriminator**, and **unique
+id** with the `crypto` module of Node.js. It stores them in `bridge-credentials.json` in
+`MATTER_STORAGE_PATH`, and uses them again after each restart. The pairing thus stays valid.
 
-This matters for security: Matter commissioning happens over the LAN (UDP 5540 + mDNS)
-and the container runs with host networking, so any device on the network that knows the
-passcode can pair and control pool equipment. A fixed, publicly-known default (such as the
-matter.js example `20202021`) would let anyone on the LAN commission the bridge — so there
-is deliberately no default.
+**Security:** A device on your network that has the passcode can pair with the bridge and
+control the pool. For this reason, there is no default passcode. Protect the
+`MATTER_STORAGE_PATH` volume, because it contains the passcode.
 
-- The generated passcode is uniformly random in the Matter-valid range (`1..99999998`),
-  excluding the spec-invalid trivial values and the `20202021` example.
-- The discriminator is a random 12-bit value (`0..4095`); the unique id is a random UUID.
-- You may pin any of these via the `MATTER_*` env vars (e.g. to migrate an existing
-  pairing); an explicit value is persisted too, and the sidecar **refuses to start** if
-  the resolved passcode is the well-known `20202021` example.
-- The credentials file holds the pairing secret, so the bridged `MATTER_STORAGE_PATH`
-  volume should be protected like any other secret material.
+- The passcode is a random number in the range that Matter permits (`1..99999998`). It is
+  never one of the values that Matter does not permit, or the example `20202021`.
+- The discriminator is a random 12-bit value (`0..4095`), and the unique id is a random UUID.
+- To use your own values, set the `MATTER_*` variables. For example, do this to move an
+  existing pairing. The bridge also stores these values. If the passcode is `20202021`, the
+  bridge **does not start**.
 
 ## Networking requirement (important)
 
-Matter commissioning needs **IPv6 mDNS** (UDP 5540 + 5353). Docker bridge networking
-breaks this, so the container **must run with `network_mode: host`** (see the repo
-`docker-compose.yml`). The fabric state directory (`MATTER_STORAGE_PATH`) must be a
-persistent volume so pairing survives restarts.
+To pair, Matter needs **IPv6 mDNS** (UDP 5540 and 5353). The bridge network of Docker does not
+permit this. Thus the container **must use `network_mode: host`** (see `docker-compose.yml` in
+the repository). `MATTER_STORAGE_PATH` must be a persistent volume, so that the pairing stays
+after a restart.
 
 ## Develop / test
 
 ```bash
 npm ci
 npm run build       # tsc -> dist/
-npm test            # node:test over the pure logic (device-map + client)
+npm test            # node:test
 npm run typecheck   # tsc --noEmit
 npm start           # run dist/index.js
 ```
 
-The `device-map` and `aqualink-client` unit tests have no matter.js dependency, so they
-run fast and in CI without a Matter stack.
+`test/bridge.test.ts` uses the real matter.js endpoints offline. A recorder replaces the API.
+The other tests do not use matter.js.

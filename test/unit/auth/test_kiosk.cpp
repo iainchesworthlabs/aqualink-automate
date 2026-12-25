@@ -20,8 +20,10 @@
 #include "auth/kiosk_service.h"
 #include "auth/kiosk_store.h"
 #include "auth/password_hasher.h"
+#include "auth/session_service.h"
 #include "auth/session_store.h"
 #include "auth/subject_resolver.h"
+#include "auth/user_store.h"
 #include "http/server/server_types.h"
 #include "utility/offload_pool.h"
 
@@ -254,6 +256,19 @@ BOOST_FIXTURE_TEST_CASE(Test_KioskService_LockoutAfterMaxFailures, KioskFixture)
 	BOOST_CHECK(ok.Success);
 }
 
+BOOST_FIXTURE_TEST_CASE(Test_KioskService_OldFailuresDoNotAddUpToALockout, KioskFixture)
+{
+	BOOST_REQUIRE(SetPin("2468", "Household").Success);
+
+	for (int i = 0; i < 4; ++i)   // MaxFailures == 3.
+	{
+		BOOST_CHECK(!LoginWithPin("0000").Success);
+		Now += 16min;
+	}
+
+	BOOST_CHECK(LoginWithPin("2468").Success);
+}
+
 BOOST_FIXTURE_TEST_CASE(Test_KioskService_ClearPinDisablesAndRevokesSessions, KioskFixture)
 {
 	BOOST_REQUIRE(SetPin("2468", "Household").Success);
@@ -270,6 +285,39 @@ BOOST_FIXTURE_TEST_CASE(Test_KioskService_ClearPinDisablesAndRevokesSessions, Ki
 	BOOST_CHECK(!Kiosk->Enabled());
 	BOOST_CHECK(!Service->Enabled());
 	BOOST_CHECK_EQUAL(Sessions->ForUser(std::string{ Auth::KioskService::SubjectId }).size(), 0u);
+}
+
+// Regression: Refresh() looked the kiosk up in the user store, found nothing and
+// revoked the session, so a kiosk was signed out once its access token expired.
+BOOST_FIXTURE_TEST_CASE(Test_KioskService_SessionRefreshes, KioskFixture)
+{
+	Auth::SessionService::Config config;
+	config.HashParams = Auth::PasswordHasher::TestParams();
+	config.Now = [this]() { return Now; };
+
+	auto users = std::make_shared<Auth::UserStore>(Auth::UserStore::Load(Dir / "users.json"));
+	Auth::SessionService session_service(users, Groups, Sessions, Codec, Offload, *Audit, std::move(config));
+	session_service.SetKioskMinter([this]() { return Service->MintForRefresh(); });
+
+	BOOST_REQUIRE(SetPin("2468", "Household").Success);
+	const auto login = LoginWithPin("2468");
+	BOOST_REQUIRE(login.Success);
+
+	Now += 20min;   // Past the access token's lifetime.
+	BOOST_REQUIRE(!Resolve(login.AccessToken).Authenticated);
+
+	const auto refreshed = session_service.Refresh(login.RefreshToken, "10.0.0.2");
+	BOOST_REQUIRE_MESSAGE(refreshed.Success, refreshed.Error);
+
+	const auto subject = Resolve(refreshed.AccessToken);
+	BOOST_CHECK(subject.Authenticated);
+	BOOST_CHECK(Auth::SubjectProvider::KioskPin == subject.Provider);
+	BOOST_CHECK(subject.Entitlements.Permits("equipment.control.aux", "AUX3"));
+
+	// Disabled without the session sweep: the refresh itself must refuse.
+	Kiosk->Disable();
+	BOOST_CHECK(!session_service.Refresh(refreshed.RefreshToken, "10.0.0.2").Success);
+	BOOST_CHECK(Sessions->All().empty());
 }
 
 //-----------------------------------------------------------------------------

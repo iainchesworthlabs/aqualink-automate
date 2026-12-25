@@ -1,15 +1,16 @@
 #include <algorithm>
+#include <any>
 #include <filesystem>
 #include <format>
-#include <fstream>
 #include <string>
-#include <unordered_set>
-#include <vector>
+#include <string_view>
+#include <utility>
 
 #include <boost/program_options/errors.hpp>
-#include <boost/program_options/parsers.hpp>
 
+#include "application/secure_runtime_paths.h"
 #include "logging/logging.h"
+#include "options/helpers/config_file_helper.h"
 #include "options/options_config_file.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -19,219 +20,149 @@ namespace AqualinkAutomate::Options
 
 	namespace
 	{
-		/// Trim leading and trailing whitespace from a string.
-		std::string Trim(const std::string& s)
-		{
-			auto start = s.find_first_not_of(" \t\r\n");
-			if (start == std::string::npos) return {};
-			auto end = s.find_last_not_of(" \t\r\n");
-			return s.substr(start, end - start + 1);
-		}
+		namespace fs = std::filesystem;
 
-		/// Build the set of option long-names that are zero-token (bool_switch).
-		std::unordered_set<std::string> BuildZeroTokenSet(
-			const boost::program_options::options_description& desc)
+		constexpr std::string_view SETTINGS_FILE_OPTION{ "settings-file" };
+
+		enum class SavedSettingsUse { Ignore, Apply };
+
+		// --settings-file, from the command line or the configuration file, otherwise
+		// settings.conf in the persistent state directory.
+		fs::path FindSettingsFile(const boost::program_options::variables_map& vm, const ConfigFileEntries& config_entries)
 		{
-			std::unordered_set<std::string> zero_token_options;
-			for (const auto& opt : desc.options())
+			if (const auto it = vm.find(std::string{ SETTINGS_FILE_OPTION }); vm.end() != it)
 			{
-				if (opt->semantic()->max_tokens() == 0)
-				{
-					zero_token_options.insert(opt->long_name());
-				}
+				return it->second.as<std::string>();
 			}
-			return zero_token_options;
-		}
-
-		/// Check if a string represents a truthy value.
-		bool IsTruthy(const std::string& value)
-		{
-			std::string lower = value;
-			std::ranges::transform(lower, lower.begin(),
-				[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			return lower == "true" || lower == "yes" || lower == "on" || lower == "1";
-		}
-
-		/// Parse an INI-style config file into key-value pairs.
-		/// Returns the pairs and logs warnings for malformed lines.
-		std::vector<std::pair<std::string, std::string>> ReadConfigFile(
-			const std::filesystem::path& path)
-		{
-			std::vector<std::pair<std::string, std::string>> entries;
-			std::ifstream file(path);
-			std::string line;
-			int line_number = 0;
-
-			while (std::getline(file, line))
+			if (const auto it = std::ranges::find(config_entries, SETTINGS_FILE_OPTION, &ConfigFileEntries::value_type::first); config_entries.end() != it)
 			{
-				++line_number;
-				auto trimmed = Trim(line);
-
-				// Skip blank lines and comments
-				if (trimmed.empty() || trimmed[0] == '#')
-				{
-					continue;
-				}
-
-				auto eq_pos = trimmed.find('=');
-				if (eq_pos == std::string::npos)
-				{
-					LogWarning(Channel::Options, std::format(
-						"Config file line {}: no '=' found, skipping: {}", line_number, trimmed));
-					continue;
-				}
-
-				auto key = Trim(trimmed.substr(0, eq_pos));
-				auto value = Trim(trimmed.substr(eq_pos + 1));
-
-				if (key.empty())
-				{
-					LogWarning(Channel::Options, std::format(
-						"Config file line {}: empty key, skipping", line_number));
-					continue;
-				}
-
-				entries.emplace_back(std::move(key), std::move(value));
+				return it->second;
 			}
 
-			return entries;
+			const auto directory = Application::PersistentStateDirectory();
+			return directory.empty() ? fs::path{} : directory / "settings.conf";
 		}
 
-		/// Convert config file entries to a synthetic argv for boost parsing.
-		/// Zero-token (bool_switch) options are handled specially:
-		///   truthy value -> "--key" flag
-		///   falsy value  -> omitted entirely
-		/// Normal options -> "--key" "value"
-		std::vector<std::string> BuildSyntheticArgv(
-			const std::vector<std::pair<std::string, std::string>>& entries,
-			const std::unordered_set<std::string>& zero_token_options)
+		// Put the saved settings into `vm`. Returns those that apply: the ones that the
+		// command line does not decide.
+		SettingsEntries StoreSavedSettings(const SavedSettings& saved, const boost::program_options::options_description& desc, boost::program_options::variables_map& vm)
 		{
-			std::vector<std::string> argv;
-			argv.emplace_back("config-file"); // program name placeholder
+			SettingsEntries applied{ saved.Entries };
+			std::erase_if(applied, [&saved](const auto& entry) { return saved.IsLocked(entry.first); });
 
-			for (const auto& [key, value] : entries)
-			{
-				if (zero_token_options.contains(key))
-				{
-					if (IsTruthy(value))
-					{
-						argv.push_back("--" + key);
-					}
-					// Falsy values: omit entirely (flag not set)
-				}
-				else
-				{
-					argv.push_back("--" + key);
-					argv.push_back(value);
-				}
-			}
-
-			return argv;
+			Helper_StoreConfigFileEntries({ applied.begin(), applied.end() }, desc, vm, "Saved settings");
+			return applied;
 		}
 
-		/// Body of the ParseConfigFile() transform, extracted so the returned
-		/// lambda stays small. Behaviour is identical to the inline lambda:
-		/// takes the pipeline State by value, reads/stores into its vm, and
-		/// returns the (possibly mutated) State or an OptionsParsingFailed error.
-		Result DoParseConfigFile(State state)
+		Result DoParse(State state, SavedSettingsUse use, const std::optional<SettingsEntries>& candidate = std::nullopt)
 		{
 			auto& [desc, vm, settings, validators] = state;
 
+			SavedSettings saved;
+			for (const auto& [name, value] : vm)
+			{
+				if (!value.defaulted())
+				{
+					saved.CommandLineOptions.insert(name);
+				}
+			}
+
 			try
 			{
-				// If --config was not provided on the CLI, just notify and return.
-				if (!vm.count("config"))
+				ConfigFileEntries config_entries;
+				if (const auto config = vm.find("config"); vm.end() != config)
 				{
-					boost::program_options::notify(vm);
-					return state;
+					const fs::path config_file{ config->second.as<std::string>() };
+					if (!fs::exists(config_file))
+					{
+						LogError(Channel::Options, std::format("Configuration file not found: {}", config_file.string()));
+						return std::unexpected(Error::OptionsParsingFailed);
+					}
+
+					LogInfo(Channel::Options, std::format("Loading configuration from: {}", config_file.string()));
+					config_entries = Helper_ReadConfigFile(config_file);
 				}
 
-				auto config_path = std::filesystem::path(vm["config"].as<std::string>());
-
-				if (!std::filesystem::exists(config_path))
+				if (SavedSettingsUse::Apply == use)
 				{
-					LogError(Channel::Options, std::format(
-						"Configuration file not found: {}", config_path.string()));
-					return std::unexpected(Error::OptionsParsingFailed);
+					saved.File = FindSettingsFile(vm, config_entries);
 				}
 
-				LogInfo(Channel::Options, std::format(
-					"Loading configuration from: {}", config_path.string()));
-
-				// Read INI file
-				auto entries = ReadConfigFile(config_path);
-
-				// Build zero-token set from registered options
-				auto zero_token_set = BuildZeroTokenSet(*desc);
-
-				// Convert to synthetic argv
-				auto synthetic_argv = BuildSyntheticArgv(entries, zero_token_set);
-
-				// Build raw argv pointers. command_line_parser takes char** (the C main()
-				// signature) even though it never writes through them, so the pointers are
-				// taken as std::string::data() on the mutable, locally-owned synthetic_argv
-				// rather than as c_str() cast back to non-const: casting away constness to
-				// satisfy the signature would be undefined behaviour the moment anything did
-				// write, whereas these buffers are genuinely writable.
-				std::vector<char*> raw_argv;
-				raw_argv.reserve(synthetic_argv.size());
-				for (auto& arg : synthetic_argv)
+				if (candidate.has_value())
 				{
-					raw_argv.push_back(arg.data());
+					saved.Entries = *candidate;
+				}
+				else if (auto entries = ReadSavedSettings(saved.File); entries.has_value())
+				{
+					saved.Entries = std::move(*entries);
+				}
+				else
+				{
+					LogError(Channel::Options, std::format("The saved settings are not used: {}", entries.error()));
 				}
 
-				// Parse with allow_unregistered to catch unknown keys
-				auto parsed = boost::program_options::command_line_parser(
-					static_cast<int>(raw_argv.size()),
-					raw_argv.data())
-					.options(*desc)
-					.allow_unregistered()
-					.run();
-
-				// Log warnings for unrecognized options
-				auto unrecognized = boost::program_options::collect_unrecognized(
-					parsed.options, boost::program_options::include_positional);
-				for (const auto& unknown : unrecognized)
+				SettingsEntries applied;
+				if (candidate.has_value())
 				{
-					LogWarning(Channel::Options, std::format(
-						"Config file: unrecognized option '{}'", unknown));
+					applied = StoreSavedSettings(saved, *desc, vm);
+				}
+				else
+				{
+					try
+					{
+						// On a copy, so that a bad value does not leave half of the settings applied.
+						auto with_saved = vm;
+						applied = StoreSavedSettings(saved, *desc, with_saved);
+						vm = std::move(with_saved);
+					}
+					catch (const boost::program_options::error& e)
+					{
+						// The application must still start, because this file is corrected in its web UI.
+						LogError(Channel::Options, std::format("The saved settings in {} are not used: {}", saved.File.string(), e.what()));
+					}
 				}
 
-				// Store into vm (first-write-wins: CLI values already present take precedence)
-				boost::program_options::store(parsed, vm);
+				std::erase_if(config_entries, [&applied](const auto& entry)
+					{
+						return std::ranges::any_of(SavedOptionGroup(entry.first), [&applied](std::string_view name) { return applied.contains(name); });
+					});
+				Helper_StoreConfigFileEntries(config_entries, *desc, vm, "Config file");
 				boost::program_options::notify(vm);
 
+				settings.Set(SavedSettings::AreaName(), std::any{ std::move(saved) });
 				return state;
 			}
 			catch (const boost::program_options::error& e)
 			{
-				// boost::program_options::error is the common base of every
-				// parser/store/notify failure (unknown option, invalid value,
-				// ambiguous option, multiple occurrences, ...).
-				LogError(Channel::Options, std::format(
-					"Failed to parse configuration file: {}", e.what()));
+				LogError(Channel::Options, std::format("Failed to parse the settings: {}", e.what()));
 				return std::unexpected(Error::OptionsParsingFailed);
 			}
-			catch (const std::filesystem::filesystem_error& e)
+			catch (const fs::filesystem_error& e)
 			{
-				// path construction / exists() query on the config path.
-				LogError(Channel::Options, std::format(
-					"Failed to parse configuration file: {}", e.what()));
+				LogError(Channel::Options, std::format("Failed to read the settings: {}", e.what()));
 				return std::unexpected(Error::OptionsParsingFailed);
 			}
 		}
 	}
-	// anonymous namespace
+	// unnamed namespace
 
-	[[nodiscard]] Transform ParseConfigFile()
+	Transform ParseConfigFile()
 	{
 		return [](State state) -> Result
 			{
-				return DoParseConfigFile(std::move(state));
+				return DoParse(std::move(state), SavedSettingsUse::Ignore);
 			};
 	}
 
-	[[nodiscard]] Transform Notify()
+	Transform ParseSavedSettingsAndConfigFile(std::optional<SettingsEntries> candidate)
+	{
+		return [candidate = std::move(candidate)](State state) -> Result
+			{
+				return DoParse(std::move(state), SavedSettingsUse::Apply, candidate);
+			};
+	}
+
+	Transform Notify()
 	{
 		return [](State state) -> Result
 			{

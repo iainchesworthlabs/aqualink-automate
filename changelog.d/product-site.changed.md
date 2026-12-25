@@ -1,1 +1,0 @@
-**The documentation has a new address: <https://iainchesworthlabs.com/aqualink-automate/>.** The site also has new product, support and privacy pages. The pages at the old address redirect to the new ones. The APT and DNF package repositories do not move, so installed systems continue to get updates and you do not have to do anything.

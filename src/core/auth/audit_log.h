@@ -62,7 +62,7 @@ namespace AqualinkAutomate::Auth
 		void Record(const AuditEvent& event);
 
 	private:
-		void AppendJsonl(const AuditEvent& event);
+		void AppendJsonl(const AuditEvent& event) const;
 		void RotateIfNeeded(std::uintmax_t incoming_bytes) const;
 
 	private:

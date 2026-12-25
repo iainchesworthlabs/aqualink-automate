@@ -55,13 +55,13 @@ set(_LLVM_BIN_HINTS
 )
 
 find_program(CMAKE_C_COMPILER
-    NAMES clang-21 clang
+    NAMES clang-23 clang-21 clang
     HINTS ${_LLVM_BIN_HINTS}
     REQUIRED
 )
 
 find_program(CMAKE_CXX_COMPILER
-    NAMES clang++-21 clang++
+    NAMES clang++-23 clang++-21 clang++
     HINTS ${_LLVM_BIN_HINTS}
     REQUIRED
 )

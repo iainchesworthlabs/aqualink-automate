@@ -50,6 +50,7 @@ target_sources(
 	devices/onetouch/onetouch_goals.cpp
 	devices/onetouch/onetouch_keypad.cpp
 	devices/onetouch/onetouch_pageprocessors.cpp
+	devices/onetouch/onetouch_program_reader.cpp
 	devices/onetouch/onetouch_schedule_parser.cpp
 	devices/onetouch/onetouch_scraper.cpp
 	devices/onetouch/onetouch_screen_reader.cpp
@@ -70,6 +71,7 @@ target_sources(
 	devices/serial_adapter/serial_adapter_commandprocessors.cpp 
 	devices/serial_adapter/serial_adapter_messageprocessors.cpp 
 	equipment/jandy_equipment.cpp
+	equipment/late_reply_guard.cpp
 	equipment/master_traffic_snoop.cpp
 	errors/jandy_errors_auxillary_factory.cpp
 	errors/jandy_errors_scrapeable.cpp
@@ -141,6 +143,7 @@ target_sources(
 	options/options_jandy.cpp
 	options/validators/jandy_device_id_validator.cpp
 	options/validators/jandy_emulated_device_type_validator.cpp
+	options/validators/jandy_light_relay_validator.cpp
 	protocol/jandy_protocol_registration.cpp
 	types/jandy_types.cpp
 	utility/filtered_slot.cpp 

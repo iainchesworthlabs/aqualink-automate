@@ -159,7 +159,7 @@ namespace AqualinkAutomate::Utility
                 // Only split if there are no additional colons in host_part
                 // If multiple colons exist, treat entire input as unbracketed IPv6
                 // Users MUST use brackets for IPv6 with port: [ipv6]:port
-                if (host_part.find(':') == std::string_view::npos)
+                if (!host_part.contains(':'))
                 {
                     // safe to split (hostname:port or IPv4:port)
                     out.host = host_part;

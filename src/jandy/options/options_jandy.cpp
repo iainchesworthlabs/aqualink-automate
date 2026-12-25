@@ -163,6 +163,11 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.disable_presence_gating = OPTION_DISABLEPRESENCEGATING->As<bool>(vm);
 		}
 
+		if (OPTION_ALLOWNETWORKQUERIES->IsPresent(vm))
+		{
+			settings.allow_network_queries = OPTION_ALLOWNETWORKQUERIES->As<bool>(vm);
+		}
+
 		if (OPTION_AUTOSTARTUP->IsPresent(vm))
 		{
 			settings.auto_startup = OPTION_AUTOSTARTUP->As<bool>(vm);
@@ -182,12 +187,27 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.chlorinator_setpoint_refresh_interval = OPTION_CHLORINATORSETPOINTREFRESH->As<std::uint32_t>(vm);
 		}
 
+		if (OPTION_LIGHTRELAYS->IsPresent(vm))
+		{
+			settings.light_relays = OPTION_LIGHTRELAYS->As<std::vector<Devices::JandyLightRelay>>(vm);
+
+			std::set<std::uint8_t> mapped_lights;
+			for (const auto& mapping : settings.light_relays)
+			{
+				if (!mapped_lights.insert(mapping.Light()).second)
+				{
+					LogError(Channel::Options, std::format("Invalid light relay mapping: light 0x{:02x} is mapped more than once", mapping.Light()));
+					return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
+				}
+			}
+		}
+
 		if (!OPTION_EMULATEDDEVICETYPE->IsPresent(vm))
 		{
 			// No explicit device types specified — use default set.
 			// OneTouch for menu scraping, IAQ for status data, SerialAdapter for commands.
 			using enum JandyEmulatedDeviceTypes;
-			static const std::vector<JandyEmulatedDeviceTypes> DEFAULT_DEVICE_TYPES
+			static const std::vector DEFAULT_DEVICE_TYPES
 			{
 				OneTouch,
 				IAQ,

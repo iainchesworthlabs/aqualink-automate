@@ -51,6 +51,9 @@ namespace AqualinkAutomate::Navigation
 		// Start a crawl with the given visit policy
 		void StartCrawl(std::unique_ptr<VisitPolicy> policy);
 
+		// Stop the crawl. The next StartCrawl() starts from the beginning.
+		void Cancel();
+
 		// Process one step of the crawl
 		// Returns the next key command to send (or nullopt if waiting/done)
 		std::optional<NavKeyCommand> ProcessStep(

@@ -1,13 +1,16 @@
 #include <algorithm>
 #include <cctype>
 #include <memory>
+#include <utility>
 
 #include <boost/uuid/random_generator.hpp>
 #include <boost/uuid/uuid_io.hpp>
+#include <magic_enum/magic_enum.hpp>
 
 #include "auth/auth_store_file.h"
 #include "auth/entitlement_vocabulary.h"
 #include "auth/user_store.h"
+#include "exceptions/exception_auth_storeerror.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -22,14 +25,16 @@ namespace AqualinkAutomate::Auth
 				});
 		}
 
-		bool ResolvesSystemAdmin(const UserRecord& user, const GroupRegistry& registry)
+		// External accounts never count: an identity-provider outage or a group
+		// change at the provider must not be able to remove the last way in.
+		bool IsLocalAdmin(const UserRecord& user, const GroupRegistry& registry)
 		{
-			return registry.ResolveEffectiveEntitlements(user.DirectEntitlements, user.Groups).Permits(Vocabulary::SYSTEM_ADMIN);
+			return !user.External.has_value() && registry.ResolveEffectiveEntitlements(user.DirectEntitlements, user.Groups).Permits(Vocabulary::SYSTEM_ADMIN);
 		}
 
 		nlohmann::json ToJson(const UserRecord& user)
 		{
-			return {
+			nlohmann::json json = {
 				{ "id", user.Id },
 				{ "username", user.Username },
 				{ "password_hash", user.PasswordHash },
@@ -38,6 +43,25 @@ namespace AqualinkAutomate::Auth
 				{ "tokver", user.TokenVersion },
 				{ "disabled", user.Disabled }
 			};
+
+			// Written only for external accounts, so the file is unchanged for
+			// installations that use local accounts alone.
+			if (user.External.has_value())
+			{
+				json["external"] = {
+					{ "provider", magic_enum::enum_name(user.External->Provider) },
+					{ "issuer", user.External->Issuer },
+					{ "subject", user.External->Subject }
+				};
+				json["provider_groups"] = user.ProviderGroups;
+			}
+
+			return json;
+		}
+
+		bool IsExternalProvider(SubjectProvider provider)
+		{
+			return (SubjectProvider::Oidc == provider) || (SubjectProvider::Proxy == provider);
 		}
 
 		UserRecord FromJson(const nlohmann::json& json)
@@ -50,10 +74,41 @@ namespace AqualinkAutomate::Auth
 			user.DirectEntitlements = EntitlementSet::Parse(json.value("direct_entitlements", std::vector<std::string>{}));
 			user.TokenVersion = json.value("tokver", std::uint32_t{ 1 });
 			user.Disabled = json.value("disabled", false);
+
+			if (const auto external = json.find("external"); json.end() != external)
+			{
+				const auto provider = magic_enum::enum_cast<SubjectProvider>(external->value("provider", ""));
+
+				if (!provider.has_value() || !IsExternalProvider(*provider))
+				{
+					// Dropping the link would turn the record into an unusable
+					// local account; identity data is never silently discarded.
+					throw Exceptions::Auth_StoreError("User store holds an external identity with an unknown provider");
+				}
+
+				user.External = ExternalIdentity{ .Provider = *provider, .Issuer = external->value("issuer", ""), .Subject = external->value("subject", "") };
+				user.ProviderGroups = json.value("provider_groups", std::vector<std::string>{});
+			}
+
 			return user;
 		}
 	}
 	// anonymous namespace
+
+	std::vector<std::string> UserRecord::EffectiveGroups() const
+	{
+		auto effective = Groups;
+
+		for (const auto& group : ProviderGroups)
+		{
+			if (!std::ranges::contains(effective, group))
+			{
+				effective.push_back(group);
+			}
+		}
+
+		return effective;
+	}
 
 	UserStore UserStore::Load(const std::filesystem::path& file)
 	{
@@ -83,9 +138,41 @@ namespace AqualinkAutomate::Auth
 		return (m_Users.end() == it) ? std::nullopt : std::optional{ *it };
 	}
 
+	std::optional<UserRecord> UserStore::FindByExternalIdentity(const ExternalIdentity& identity) const
+	{
+		const auto it = std::ranges::find_if(m_Users, [&](const auto& user) { return user.External == identity; });
+		return (m_Users.end() == it) ? std::nullopt : std::optional{ *it };
+	}
+
 	bool UserStore::Create(UserRecord user, std::string& error)
 	{
-		if (user.Username.empty() || user.PasswordHash.empty())
+		if (user.External.has_value())
+		{
+			if (user.Username.empty() || user.External->Subject.empty() || !IsExternalProvider(user.External->Provider))
+			{
+				error = "Username, identity provider and external id are required";
+				return false;
+			}
+
+			if (!user.PasswordHash.empty())
+			{
+				error = "An external user cannot have a password";
+				return false;
+			}
+
+			if (Empty())
+			{
+				error = "An administrator must be set up first";
+				return false;
+			}
+
+			if (FindByExternalIdentity(*user.External).has_value())
+			{
+				error = "External identity already exists";
+				return false;
+			}
+		}
+		else if (user.Username.empty() || user.PasswordHash.empty())
 		{
 			error = "Username and password are required";
 			return false;
@@ -177,7 +264,7 @@ namespace AqualinkAutomate::Auth
 	{
 		return std::ranges::any_of(m_Users, [&](const auto& user)
 			{
-				return !user.Disabled && ResolvesSystemAdmin(user, registry);
+				return !user.Disabled && IsLocalAdmin(user, registry);
 			});
 	}
 
@@ -195,7 +282,7 @@ namespace AqualinkAutomate::Auth
 				effective = replacement;  // nullptr == removal.
 			}
 
-			if ((nullptr != effective) && !effective->Disabled && ResolvesSystemAdmin(*effective, registry))
+			if ((nullptr != effective) && !effective->Disabled && IsLocalAdmin(*effective, registry))
 			{
 				++admins_after;
 			}

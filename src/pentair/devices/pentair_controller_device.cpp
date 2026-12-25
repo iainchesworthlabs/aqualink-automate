@@ -16,6 +16,7 @@ namespace AqualinkAutomate::Pentair::Devices
 	PentairControllerDevice::PentairControllerDevice(const std::shared_ptr<PentairDeviceId>& device_id, Kernel::HubLocator& hub_locator) :
 		PentairDevice(device_id),
 		Capabilities::Restartable(CONTROLLER_TIMEOUT_DURATION),
+		Capabilities::CommsReporting(Capabilities::CommsDeviceKind::Controller, (nullptr != device_id) ? (*device_id)() : static_cast<uint8_t>(0)),
 		m_Address((nullptr != device_id) ? (*device_id)() : static_cast<uint8_t>(0)),
 		m_DataHub(hub_locator.Find<Kernel::DataHub>())
 	{
@@ -38,6 +39,8 @@ namespace AqualinkAutomate::Pentair::Devices
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairControllerDevice::WatchdogTimeoutOccurred", std::source_location::current());
 
 		LogWarning(Channel::Devices, [this] { return std::format("Pentair controller (0x{:02x}) watchdog expired", m_Address); });
+
+		ReportCommsLost();
 	}
 
 	void PentairControllerDevice::Slot_Controller_Status(const Messages::PentairControllerMessage_Status& msg)
@@ -59,6 +62,7 @@ namespace AqualinkAutomate::Pentair::Devices
 		PushStatusToDataHub(msg);
 
 		Capabilities::Restartable::Kick();
+		ReportCommsActive();
 	}
 
 	void PentairControllerDevice::PushStatusToDataHub(const Messages::PentairControllerMessage_Status& msg) const

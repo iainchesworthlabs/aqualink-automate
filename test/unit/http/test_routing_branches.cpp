@@ -732,11 +732,68 @@ BOOST_FIXTURE_TEST_CASE(Test_RoutingBranches_EffectiveClientIp_TrimsForwardedEnt
 	}
 
 	{
-		// A first hop that is nothing but whitespace is unusable -> peer wins.
+		// The nearest hop is nothing but whitespace -> unusable, so peer wins.
 		auto req = MakeRequest(boost::beast::http::verb::get, "/rb/ping");
-		req.set("X-Forwarded-For", " \t , 198.51.100.20");
+		req.set("X-Forwarded-For", "198.51.100.20, \t ");
 		BOOST_CHECK_EQUAL("10.0.0.1", HTTP::Routing::EffectiveClientIp(req, "10.0.0.1"));
 	}
+}
+
+// Regression: the FIRST entry used to win, but a proxy appends to whatever the
+// client sent, so a client could choose its own address.
+BOOST_FIXTURE_TEST_CASE(Test_RoutingBranches_EffectiveClientIp_ClientCannotForgeAddress, RoutingFixture)
+{
+	HTTP::Routing::SecurityConfig config;
+	config.TrustedProxyCidrs = { "10.0.0.0/8" };
+	HTTP::Routing::SetSecurityConfig(std::move(config));
+
+	{
+		// The client sent "1.2.3.4"; the proxy appended the address it saw.
+		auto req = MakeRequest(boost::beast::http::verb::get, "/rb/ping");
+		req.set("X-Forwarded-For", "1.2.3.4, 198.51.100.20");
+		BOOST_CHECK_EQUAL("198.51.100.20", HTTP::Routing::EffectiveClientIp(req, "10.0.0.1"));
+	}
+
+	{
+		// Same, from a proxy that adds its own header line.
+		auto req = MakeRequest(boost::beast::http::verb::get, "/rb/ping");
+		req.insert("X-Forwarded-For", "1.2.3.4");
+		req.insert("X-Forwarded-For", "198.51.100.20");
+		BOOST_CHECK_EQUAL("198.51.100.20", HTTP::Routing::EffectiveClientIp(req, "10.0.0.1"));
+	}
+
+	{
+		// Two trusted proxies in a chain are both skipped.
+		auto req = MakeRequest(boost::beast::http::verb::get, "/rb/ping");
+		req.set("X-Forwarded-For", "1.2.3.4, 198.51.100.20, 10.0.0.2");
+		BOOST_CHECK_EQUAL("198.51.100.20", HTTP::Routing::EffectiveClientIp(req, "10.0.0.1"));
+	}
+
+	{
+		// An unparseable hop ends the walk at the last proxy that vouched for it.
+		auto req = MakeRequest(boost::beast::http::verb::get, "/rb/ping");
+		req.set("X-Forwarded-For", "1.2.3.4, unknown, 10.0.0.2");
+		BOOST_CHECK_EQUAL("10.0.0.2", HTTP::Routing::EffectiveClientIp(req, "10.0.0.1"));
+	}
+
+	{
+		// Every hop trusted -> the one furthest from us.
+		auto req = MakeRequest(boost::beast::http::verb::get, "/rb/ping");
+		req.set("X-Forwarded-For", "10.0.0.3, 10.0.0.2");
+		BOOST_CHECK_EQUAL("10.0.0.3", HTTP::Routing::EffectiveClientIp(req, "10.0.0.1"));
+	}
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_RoutingBranches_EffectiveClientIp_IPv4MappedPeer, RoutingFixture)
+{
+	HTTP::Routing::SecurityConfig config;
+	config.TrustedProxyCidrs = { "10.0.0.0/8" };
+	HTTP::Routing::SetSecurityConfig(std::move(config));
+
+	// A dual-stack listener reports an IPv4 proxy in mapped form.
+	auto req = MakeRequest(boost::beast::http::verb::get, "/rb/ping");
+	req.set("X-Forwarded-For", "198.51.100.20");
+	BOOST_CHECK_EQUAL("198.51.100.20", HTTP::Routing::EffectiveClientIp(req, "::ffff:10.0.0.1"));
 }
 
 //=============================================================================

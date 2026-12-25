@@ -202,8 +202,11 @@ i.e. the raw 3 inbound parameter bytes echoed back — a short acknowledge, not 
   frame* (it has only one physical framer). So this RE confirms the **IntelliFlo
   application-layer payload** (preamble, type, length, RPM fields, mode/run bytes, BE
   encoding) but does **not** validate the real Pentair physical framing/16-bit checksum —
-  that part of `src/pentair/pentair_checksum.h` must still be checked against real hardware
-  or AqualinkD, not this sim.
+  that comes from elsewhere. A status frame published by an IntelliFlo owner
+  ([Cocoontech, page 4](https://cocoontech.com/threads/intelliflow-pump-rs485-protocol.13548/page-4))
+  confirms the 16-bit sum and the header `A5 00 dest src cmd len`, including the version byte
+  at idx 4 above. It also carries watts at data bytes 3-4 and RPM at 5-6, which is the layout
+  `src/pentair/` decodes. This simulator instead puts the running RPM in data bytes 3-4 (§4).
 
 ---
 

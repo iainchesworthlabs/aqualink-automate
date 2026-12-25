@@ -7,6 +7,8 @@
 #include <string_view>
 #include <vector>
 
+#include "auth/subject.h"
+
 namespace AqualinkAutomate::Auth
 {
 
@@ -36,6 +38,7 @@ namespace AqualinkAutomate::Auth
 		std::int64_t LastSeenUnix{ 0 };
 		std::string UserAgent{};
 		std::string PeerIp{};
+		SubjectProvider Provider{ SubjectProvider::Local };   // How the session was opened.
 	};
 
 	class SessionStore
@@ -47,7 +50,7 @@ namespace AqualinkAutomate::Auth
 		std::vector<SessionRecord> ForUser(std::string_view user_id) const;
 
 		// Open a session; returns the one-time refresh secret ("art_...").
-		std::string Create(std::string user_id, std::int64_t expiry_unix, std::string user_agent, std::string peer_ip, std::int64_t now_unix, std::string& out_session_id);
+		std::string Create(std::string user_id, std::int64_t expiry_unix, std::string user_agent, std::string peer_ip, std::int64_t now_unix, std::string& out_session_id, SubjectProvider provider = SubjectProvider::Local);
 
 		struct RotateResult
 		{
@@ -56,6 +59,7 @@ namespace AqualinkAutomate::Auth
 			std::string NewRefreshSecret{};
 			std::string SessionId{};
 			std::string UserId{};
+			SubjectProvider Provider{ SubjectProvider::Local };
 		};
 
 		// Exchange a presented refresh secret for a fresh one (single use).

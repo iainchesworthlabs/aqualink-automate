@@ -248,6 +248,18 @@
         }
     };
 
+    // Format a Date (or epoch/ISO input) as a locale-correct date without a time.
+    api.formatDate = function (value) {
+        const d = (value instanceof Date) ? value : new Date(value);
+        if (isNaN(d.getTime())) return String(value);
+        const locale = activeFormatLocale();
+        try {
+            return cachedFormat('dd', locale, null, () => new Intl.DateTimeFormat(locale, { dateStyle: 'medium' })).format(d);
+        } catch (_) {
+            return d.toLocaleDateString();
+        }
+    };
+
     api.formatDateTime = function (value) {
         const d = (value instanceof Date) ? value : new Date(value);
         if (isNaN(d.getTime())) return String(value);
@@ -256,6 +268,30 @@
             return cachedFormat('dt', locale, null, () => new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'medium' })).format(d);
         } catch (_) {
             return d.toLocaleString();
+        }
+    };
+
+    // Money in the active locale. `currency` is an ISO 4217 code; one that the
+    // browser does not know is shown as the plain number and the code.
+    api.formatCurrency = function (value, currency) {
+        const locale = activeFormatLocale();
+        try {
+            return cachedFormat('c', locale, { currency }, () => new Intl.NumberFormat(locale, { style: 'currency', currency })).format(value);
+        } catch (_) {
+            return api.formatNumber(value, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + currency;
+        }
+    };
+
+    // Day and month of a calendar date written as YYYY-MM-DD. The date has no
+    // time zone, so it is formatted in UTC to stay on the same day everywhere.
+    api.formatDay = function (date) {
+        const d = new Date(date + 'T00:00:00Z');
+        if (isNaN(d.getTime())) return String(date);
+        const locale = activeFormatLocale();
+        try {
+            return cachedFormat('day', locale, null, () => new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', timeZone: 'UTC' })).format(d);
+        } catch (_) {
+            return String(date);
         }
     };
 

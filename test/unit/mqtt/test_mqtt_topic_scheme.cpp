@@ -1,8 +1,10 @@
 #include <boost/test/unit_test.hpp>
 
 #include <chrono>
+#include <map>
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <boost/asio/io_context.hpp>
 #include <nlohmann/json.hpp>
@@ -185,6 +187,55 @@ BOOST_AUTO_TEST_CASE(Test_AuxiliaryCategory_ReconciledToAux)
 	BOOST_CHECK_EQUAL(cmps["aux_pool_light"]["state_topic"].get<std::string>(), "aqualink/ha/aux_pool_light");
 }
 
+// Circuits that share a label must not share an entity or a topic: with one topic, each circuit
+// overwrites the state of the others, and only one of them can be switched.
+BOOST_AUTO_TEST_CASE(Test_SameLabelOnTwoCircuits_EachHasItsOwnEntityAndTopics)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeSchemeTestSettings();
+	settings.status_publish_interval = std::chrono::seconds(3600);
+	settings.statistics_publish_interval = std::chrono::seconds(3600);
+
+	Mqtt::MqttHub hub(ioc, settings);
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	auto client = StartConnectedHub(hub, data_hub);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+	ha.ConnectDataHub(data_hub);
+
+	for (const auto& [hardware_label, status] : { std::pair{ "Aux3", Kernel::AuxillaryStatuses::On }, std::pair{ "Aux2", Kernel::AuxillaryStatuses::Off } })
+	{
+		auto jet = MakeDevice(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Auxillary, "Swim Jet");
+		jet->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}, std::string{ hardware_label });
+		jet->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryStatusTrait{}, status);
+		data_hub->Devices.Add(jet);
+	}
+
+	hub.PublishAllStatus();
+	ha.PublishDiscoveryConfigs();
+	ha.PublishDeviceStates();
+
+	std::map<std::string, std::string> published;
+	for (const auto& message : Test::MqttClientPacketTest::GetPublishQueue(*client))
+	{
+		published[message.topic] = message.payload;
+	}
+
+	BOOST_CHECK_EQUAL(published["aqualink/ha/aux_swim_jet"], "Off");
+	BOOST_CHECK_EQUAL(published["aqualink/ha/aux_swim_jet_aux3"], "On");
+	BOOST_CHECK(published.contains("aqualink/device/swim_jet"));
+	BOOST_CHECK(published.contains("aqualink/device/swim_jet_aux3"));
+
+	const auto cmps = nlohmann::json::parse(published.at("homeassistant/device/aqualink_aqualink/config"))["cmps"];
+	BOOST_REQUIRE(cmps.contains("aux_swim_jet"));
+	BOOST_REQUIRE(cmps.contains("aux_swim_jet_aux3"));
+	BOOST_CHECK_EQUAL(cmps["aux_swim_jet"]["name"].get<std::string>(), "Swim Jet");
+	BOOST_CHECK_EQUAL(cmps["aux_swim_jet_aux3"]["name"].get<std::string>(), "Swim Jet (Aux3)");
+	BOOST_CHECK_EQUAL(cmps["aux_swim_jet_aux3"]["state_topic"].get<std::string>(), "aqualink/ha/aux_swim_jet_aux3");
+	BOOST_CHECK_EQUAL(cmps["aux_swim_jet_aux3"]["command_topic"].get<std::string>(), "aqualink/command/device/swim_jet_aux3");
+
+	hub.Stop();
+}
+
 //-----------------------------------------------------------------------------
 // Lights are published READ-ONLY.
 //
@@ -256,7 +307,7 @@ BOOST_AUTO_TEST_SUITE_END()
 BOOST_AUTO_TEST_SUITE(TestSuite_MqttHub_PublishOnChange)
 
 // A config change must NOT publish synchronously from the (hot-path) signal handler:
-// publishing is deferred to Poll() and debounced. Asserting the queue is unchanged
+// publishing is deferred and debounced. Asserting the queue is unchanged
 // immediately after a burst of changes pins the "no inline publish on the decode hot
 // path" design regardless of broker/socket state.
 BOOST_AUTO_TEST_CASE(Test_OnChange_EnabledDoesNotPublishInline)

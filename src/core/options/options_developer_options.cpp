@@ -68,9 +68,9 @@ namespace AqualinkAutomate::Options::Developer
 		};
 
 		DeveloperOptionsCollection.reserve(DeveloperOptionsCollection.size() + OPTION_LOGLEVELS.size());
-		for (const auto& entry : OPTION_LOGLEVELS)
+		for (const auto& [_, option] : OPTION_LOGLEVELS)
 		{
-			DeveloperOptionsCollection.push_back(entry.second);
+			DeveloperOptionsCollection.push_back(option);
 		}
 	}
 
@@ -87,9 +87,9 @@ namespace AqualinkAutomate::Options::Developer
 
 		// Every per-channel log-level option is a developer-mode dependency of
 		// the replay file (mirrors the historical hand-written dependency list).
-		for (const auto& entry : OPTION_LOGLEVELS)
+		for (const auto& [_, option] : OPTION_LOGLEVELS)
 		{
-			Helper_ValidateOptionDependencies(vm, OPTION_DEVREPLAYFILE, entry.second);
+			Helper_ValidateOptionDependencies(vm, OPTION_DEVREPLAYFILE, option);
 		}
 	}
 

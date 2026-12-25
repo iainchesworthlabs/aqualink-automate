@@ -205,21 +205,18 @@ auto device = std::make_shared<AqualinkDevice>(port_config);
 
 ## 3. Concurrency & Async Model
 
-**This project is single-threaded.** There are no `std::thread`/`std::jthread` and no `io_context::run()`. One `boost::asio::io_context` is driven by a cooperative `poll()` loop in `src/aqualink-automate.cpp`:
+**This project is single-threaded.** One thread runs every handler of one `boost::asio::io_context`, in `src/aqualink-automate.cpp`:
 
 ```cpp
-while (!shutdown) {
-    io_context.poll();          // drain ready Asio handlers (non-blocking)
-    protocol_task->Poll();      // RS-485 read/process/write
-    http_server->Poll();
-    mqtt_integration->Poll();
+while (io_context.run_one() > 0) {  // sleeps until there is a handler to run
+    // ...
 }
 ```
 
-Each subsystem exposes a non-blocking `Poll()` that does bounded work per frame and returns. See the `kernel-architecture` skill for the full model. Consequences for new code:
+Everything is a handler: serial data (`ProtocolTask::StartReading()`), timers (`Utility::CallbackTimer`), HTTP, WebSocket and MQTT. See the `kernel-architecture` skill for the full model. Consequences for new code:
 
-- **Don't introduce threads.** Long-running work belongs in a subsystem `Poll()` step (do a little, return), or as an Asio async operation on the shared `io_context` — not a background `std::thread`/`jthread` and not a blocking call in the loop.
-- **Shared state (the kernel hubs) is intentionally unsynchronised** — no mutexes, no `std::atomic` — because all access is on the one loop thread. `boost::signals2` slots fire synchronously, inline.
+- **Don't introduce threads.** Work belongs in an Asio async operation or a timer on the shared `io_context` — not a background `std::thread`/`jthread` and not a blocking call in a handler.
+- **Shared state (the kernel hubs) is intentionally unsynchronised** — no mutexes, no `std::atomic` — because all access is on the one loop thread. Debug builds check this with `Utility::ThreadChecker`. `boost::signals2` slots fire synchronously, inline.
 - If a multi-threaded model is ever genuinely required, introduce it deliberately (e.g. a single `boost::asio::strand` guarding hub access) and guard the affected containers first — see the note over `EquipmentHub::ForEachDevice`. Do **not** sprinkle `std::atomic`/`std::mutex` ad hoc.
 
 ---
@@ -527,5 +524,5 @@ When reviewing or writing code, verify:
 7. **Resources are RAII-managed** — serial ports, files, GPIO, sockets.
    - **Rule of Zero or Rule of Five, never the Rule of Three** — a class owning no resource declares no special members; one that does declares all five. A user destructor without declared move operations silently degrades moves to copies.
 8. **`constexpr` where possible** — protocol constants, CRC tables, default configs.
-9. **No new threads** — the app is single-threaded (one `io_context` + cooperative `poll()` loop); shared hub state is unsynchronised by design. Don't add `std::thread`/`std::jthread` or ad-hoc `std::atomic`/`std::mutex` (see `kernel-architecture`).
+9. **No new threads** — the app is single-threaded (one `io_context`, one thread); shared hub state is unsynchronised by design. Don't add `std::thread`/`std::jthread` or ad-hoc `std::atomic`/`std::mutex` (see `kernel-architecture`).
 10. **Naming follows conventions** — see section 10.

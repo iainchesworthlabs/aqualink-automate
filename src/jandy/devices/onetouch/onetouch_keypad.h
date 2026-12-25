@@ -76,8 +76,12 @@ namespace AqualinkAutomate::Devices::OneTouch
 		bool TryStart(std::unique_ptr<IKeypadGoal> goal);
 
 		// Drive the active goal one cycle. On Done/Failed, resets the Navigator and clears the
-		// goal so the keypad is free again. No-op when idle.
-		void Service(KeypadContext& ctx);
+		// goal so the keypad is free again. No-op when idle. Returns Done / Failed when the goal
+		// finished in this cycle, else nullopt.
+		std::optional<GoalStatus> Service(KeypadContext& ctx);
+
+		// Abandon the active goal, if any (the master stopped polling this device).
+		void Cancel(Navigation::Navigator& navigator, const JandyDeviceType& device_id);
 
 	private:
 		std::unique_ptr<IKeypadGoal> m_ActiveGoal;

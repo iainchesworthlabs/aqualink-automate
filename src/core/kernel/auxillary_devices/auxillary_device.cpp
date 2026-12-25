@@ -1,7 +1,11 @@
+#include <format>
+
 #include <boost/uuid/uuid_io.hpp>
 #include <boost/uuid/uuid_generators.hpp>
+#include <magic_enum/magic_enum.hpp>
 
 #include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/stable_id.h"
 
 namespace AqualinkAutomate::Kernel
 {
@@ -13,6 +17,13 @@ namespace AqualinkAutomate::Kernel
 	AuxillaryDevice::AuxillaryDevice(std::string_view label) :
 		AuxillaryDevice()
 	{
+		AuxillaryTraits.Set(AuxillaryTraitsTypes::LabelTrait{}, std::string{label});
+	}
+
+	AuxillaryDevice::AuxillaryDevice(AuxillaryTraitsTypes::AuxillaryTypes type, std::string_view label) :
+		m_Id(DeriveStableUuid(std::format("equipment:{}:{}", magic_enum::enum_name(type), label)))
+	{
+		AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, type);
 		AuxillaryTraits.Set(AuxillaryTraitsTypes::LabelTrait{}, std::string{label});
 	}
 
@@ -29,7 +40,15 @@ namespace AqualinkAutomate::Kernel
 	bool AuxillaryDevice::operator==(const AuxillaryDevice& other) const
 	{
 		using AuxillaryTraitsTypes::AuxillaryTypeTrait;
+		using AuxillaryTraitsTypes::HardwareLabelTrait;
 		using AuxillaryTraitsTypes::LabelTrait;
+
+		// The user can give two circuits the same label. The circuits are still different devices.
+		if (const auto hardware1 = AuxillaryTraits.TryGet(HardwareLabelTrait{}), hardware2 = other.AuxillaryTraits.TryGet(HardwareLabelTrait{});
+			hardware1.has_value() && hardware2.has_value() && (hardware1 != hardware2))
+		{
+			return false;
+		}
 
 		bool trait_check_performed = false;
 		bool matches = true;
@@ -77,16 +96,11 @@ namespace AqualinkAutomate::Kernel
 
 			return (Id() == uuid);
 		}
-		catch (const std::runtime_error& ex_re)
+		catch (const std::runtime_error&)
 		{
 			// The string is invalid did not decode into a UUID correctly.
 			return false;
 		}
-	}
-
-	bool AuxillaryDevice::operator!=(const AuxillaryDevice& other) const
-	{
-		return !operator==(other);
 	}
 
 	AuxillaryHealthStates AuxillaryDevice::Health() const

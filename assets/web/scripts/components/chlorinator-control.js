@@ -13,14 +13,12 @@
  * healthy but not producing because the filter pump is not running.
  */
 function chlorinatorControl() {
-    // The server answers as soon as a set is QUEUED; the panel then walks its menus before the
-    // new value is on the wire (measured ~11 s for a 5% step and ~17 s for a 15% change).
-    // CONFIRM: how long to wait for the wire to show the requested value before saying "sent"
-    // rather than "applied". UNVERIFIABLE: the body the panel is NOT currently commanding cannot
-    // be seen on the wire at all, so just hold the controls for roughly one walk.
-    const CONFIRM_TIMEOUT_MS = 45000;
-    const UNVERIFIABLE_WINDOW_MS = 25000;
-    // The POST itself only queues the set, so it answers in well under a second; a request that
+    // The server answers as soon as a command is QUEUED; the panel then walks its menus before the
+    // new value is on the wire (measured ~11 s for a 5% step and ~17 s for a 15% change). The
+    // submit controls are held for about one walk. The confirmation can take longer than that, so
+    // after the hold a new command is allowed while the old one is still being followed.
+    const SUBMIT_HOLD_MS = 25000;
+    // The POST itself only queues the command, so it answers in well under a second; a request that
     // has not answered after this long is dead, and must not leave `busy` (and the controls) held.
     const POST_TIMEOUT_MS = 15000;
 
@@ -46,25 +44,26 @@ function chlorinatorControl() {
         touched: { pool: false, spa: false },
         boost: false,
         busy: false,
-        feedback: '',    // '' | 'applied' | 'rejected' | 'sent'
+        feedback: '',    // '' | 'applied' | 'rejected' | 'unconfirmed'
         // Why the last command was refused, shown inline beside the control. A toast alone is
         // easy to miss (it can sit behind other fixed UI), and "still being applied" is
         // exactly the message a user needs to see at the moment they click Set again.
         reason: '',
-        // body -> { requested, startedAt } while a queued set has not yet been seen on the wire.
-        pending: { pool: null, spa: null },
+        // target ('pool' | 'spa' | 'boost') -> id of its accepted command while the result is not known.
+        pending: { pool: null, spa: null, boost: null },
+        holding: false,
         _timer: null,
-        _pendTimer: null,
+        _holdTimer: null,
         _reasonTimer: null,
 
-        get isPending() { return this.pending.pool !== null || this.pending.spa !== null; },
+        get isPending() { return Object.values(this.pending).some(id => id !== null); },
 
         // The SUBMIT controls (Set, Boost) are held while a request is in flight OR the panel is
         // still applying one: the panel takes one goal at a time, so a second click mid-walk is a
         // guaranteed 409. The target SLIDERS are deliberately not held by a pending set -- dragging
-        // one sends nothing, and freezing both rows for the whole menu walk (up to 45 s) read as
+        // one sends nothing, and freezing both rows for the whole menu walk read as
         // "I can't change the target any more". They are held only while a request is in flight.
-        get locked() { return this.busy || this.isPending; },
+        get locked() { return this.busy || (this.isPending && this.holding); },
 
         get present() {
             return Alpine.store('pool').chlorinatorPresent === true;
@@ -152,7 +151,7 @@ function chlorinatorControl() {
 
         destroy() {
             if (this._timer) { clearInterval(this._timer); this._timer = null; }
-            if (this._pendTimer) { clearInterval(this._pendTimer); this._pendTimer = null; }
+            if (this._holdTimer) { clearTimeout(this._holdTimer); this._holdTimer = null; }
             if (this._reasonTimer) { clearTimeout(this._reasonTimer); this._reasonTimer = null; }
         },
 
@@ -167,61 +166,43 @@ function chlorinatorControl() {
 
         async setPercent(body) {
             const requested = Number(this.targets[body]);
-            if (await this._post({ percentage: requested, body: body })) {
-                this._beginPending(body, requested);
-            }
+            const accepted = await this._post({ percentage: requested, body: body });
+            if (accepted) { await this._follow(body, accepted.percentage?.command_id); }
         },
 
-        _beginPending(body, requested) {
-            this.pending[body] = { requested: requested, startedAt: Date.now() };
+        // Show "Applying" until the server reports what became of the accepted command.
+        // Resolves with that outcome, or with null when a newer command for the target took over.
+        async _follow(target, commandId) {
+            this.pending[target] = commandId ?? '';
             this.feedback = '';
             this.reason = '';
-            if (!this._pendTimer) {
-                this._pendTimer = setInterval(() => this._tickPending(), 1000);
+            this.holding = true;
+            if (this._holdTimer) { clearTimeout(this._holdTimer); }
+            this._holdTimer = setTimeout(() => { this.holding = false; this._holdTimer = null; }, SUBMIT_HOLD_MS);
+
+            const outcome = await Alpine.store('pool').awaitCommandOutcome(commandId);
+            if (this.pending[target] !== (commandId ?? '')) { return null; }
+            this.pending[target] = null;
+
+            if (outcome === 'Applied') {
+                this._showFeedback('applied', 2500);
+            } else if (outcome === 'Failed') {
+                this._showFeedback('rejected', 6000);
+                this._showReason(window.AquaI18n.t('toast.command_not_sent'));
+            } else {
+                this._showFeedback('unconfirmed', 6000);
             }
-        },
 
-        _tickPending() {
-            // The wire (generating %) carries the setpoint of the body the panel is currently
-            // commanding, so only THAT body's change can be confirmed from it.
-            const commanded = Alpine.store('pool').spaModeActive ? 'spa' : 'pool';
-            const wire = actualNum();
-            // ...and only while the cell is actually producing: with the filter pump off (or the
-            // cell idle) the wire reads 0 whatever was requested, so it can neither confirm nor
-            // refute the set. Waiting the full confirm timeout for a confirmation that cannot
-            // come would hold the controls ~20 s longer than the menu walk needs.
-            const wireIsInformative = !this.reasonIsIdle;
-
-            for (const body of ['pool', 'spa']) {
-                const p = this.pending[body];
-                if (!p) { continue; }
-
-                const confirmable = (body === commanded) && wireIsInformative;
-                const elapsed = Date.now() - p.startedAt;
-
-                if (confirmable && wire === p.requested) {
-                    this._endPending(body, 'applied');
-                } else if (elapsed >= (confirmable ? CONFIRM_TIMEOUT_MS : UNVERIFIABLE_WINDOW_MS)) {
-                    this._endPending(body, 'sent');
-                }
-            }
-        },
-
-        _endPending(body, outcome) {
-            this.pending[body] = null;
-            this.feedback = outcome;
-            setTimeout(() => { if (this.feedback === outcome) { this.feedback = ''; } }, outcome === 'applied' ? 2500 : 6000);
-
-            if (outcome === 'sent') {
-                // Not seen on the wire in time: re-read the server's view rather than leave the
-                // screen on whatever the last push said.
+            if (outcome !== 'Applied') {
+                // Re-read the server's view rather than leave the screen on whatever the last push said.
                 Alpine.store('pool')._fetchEquipment();
             }
+            return outcome;
+        },
 
-            if (!this.isPending && this._pendTimer) {
-                clearInterval(this._pendTimer);
-                this._pendTimer = null;
-            }
+        _showFeedback(feedback, durationMs) {
+            this.feedback = feedback;
+            setTimeout(() => { if (this.feedback === feedback) { this.feedback = ''; } }, durationMs);
         },
 
         _showReason(reason) {
@@ -232,16 +213,21 @@ function chlorinatorControl() {
 
         async toggleBoost() {
             const next = !this.boost;
-            if (await this._post({ boost: next })) { this.boost = next; }
+            const accepted = await this._post({ boost: next });
+            if (!accepted) { return; }
+
+            this.boost = next;
+            if (await this._follow('boost', accepted.boost?.command_id) === 'Failed') { this.boost = !next; }
         },
 
+        // Resolves with the response body of an accepted command, or with null.
         async _post(payload) {
             // Belt-and-suspenders alongside the button's :disabled="busy" binding: a second
             // click landing before Alpine re-renders that attribute (or any other reentrant
             // call) is a no-op rather than firing a duplicate request the panel is still
             // mid-way through the first one -- the exact overlap that used to surface as a
             // misleading "rejected" once the server had no way to say "busy, try again".
-            if (this.busy) { return false; }
+            if (this.busy) { return null; }
             this.busy = true;
             this.feedback = '';
             const abort = new AbortController();
@@ -253,15 +239,8 @@ function chlorinatorControl() {
                     body: JSON.stringify(payload),
                     signal: abort.signal,
                 });
-                const ok = resp.ok;
-                // A percentage set reports through the pending/confirm flow rather than an
-                // instant "Set ✓" (the server has only QUEUED it); a boost toggle has no wire
-                // confirmation, so it keeps the immediate badge.
-                const isSet = (payload.percentage !== undefined);
-                const posted = ok ? (isSet ? '' : 'applied') : 'rejected';
-                this.feedback = posted;
-                setTimeout(() => { if (this.feedback === posted) { this.feedback = ''; } }, 2500);
-                if (!ok) {
+                if (!resp.ok) {
+                    this._showFeedback('rejected', 2500);
                     // A rejected command is an expected operational outcome (e.g. a previous
                     // chlorinator command is still being applied — HTTP 409), not a UI fault —
                     // warn, don't error, and tell the user why so a same-value retry a moment
@@ -270,14 +249,14 @@ function chlorinatorControl() {
                     console.warn(`Chlorinator command rejected (HTTP ${resp.status}):`, reason);
                     Alpine.store('toast').show(window.AquaI18n.t('toast.chlorinator_failed_reason', { reason }), 'error');
                     this._showReason(reason);
+                    return null;
                 }
-                return ok;
+                return await resp.json();
             } catch (e) {
-                this.feedback = 'rejected';
-                setTimeout(() => { this.feedback = ''; }, 2500);
+                this._showFeedback('rejected', 2500);
                 Alpine.store('toast').show(window.AquaI18n.t('toast.chlorinator_failed_conn'), 'error');
                 this._showReason(window.AquaI18n.t('toast.chlorinator_failed_conn'));
-                return false;
+                return null;
             } finally {
                 clearTimeout(abortTimer);
                 this.busy = false;

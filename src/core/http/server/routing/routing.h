@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -42,7 +43,8 @@ namespace AqualinkAutomate::HTTP::Routing
 		/// CIDR blocks (e.g. "10.0.0.0/8", "::1/128") of TRUSTED reverse proxies.
 		/// Only when the connecting peer is inside one of these does the router
 		/// honour X-Forwarded-For to derive the real client address (for the
-		/// failed-auth rate limiter and audit identity).  Empty (the default):
+		/// failed-auth rate limiter and audit identity).  List every proxy in the
+		/// chain: the client is the last hop that is NOT in this list.  Empty (the default):
 		/// XFF is ignored entirely — an untrusted client cannot spoof its way
 		/// out of (or someone else into) a rate-limit bucket.
 		std::vector<std::string> TrustedProxyCidrs{};
@@ -75,8 +77,10 @@ namespace AqualinkAutomate::HTTP::Routing
 
 	/// Derive the effective client address for rate-limiting/audit: the peer
 	/// address, unless the peer is a trusted proxy (SecurityConfig::
-	/// TrustedProxyCidrs) offering X-Forwarded-For — then the FIRST forwarded
-	/// hop.  Exposed for tests; HTTP_OnRequest applies it automatically.
+	/// TrustedProxyCidrs) offering X-Forwarded-For — then the RIGHTMOST forwarded
+	/// hop that is not itself a trusted proxy.  Each proxy appends the address it
+	/// saw, so entries further left are client-supplied and prove nothing.
+	/// Exposed for tests; HTTP_OnRequest applies it automatically.
 	std::string EffectiveClientIp(const HTTP::Request& req, std::string_view peer_ip);
 
 	/// The Subject resolved for the request currently being dispatched.  Valid
@@ -92,6 +96,12 @@ namespace AqualinkAutomate::HTTP::Routing
 	/// dispatched (see EffectiveClientIp); same validity rules as
 	/// CurrentSubject.  Used for audit identity on auth flows.
 	std::string_view CurrentPeerIp();
+
+	/// True when the connecting peer of the request being dispatched is inside
+	/// SecurityConfig::TrustedProxyCidrs.  Judged on the socket's address, never on
+	/// X-Forwarded-For.  The precondition for believing any identity header; same
+	/// validity rules as CurrentSubject.
+	bool CurrentPeerIsTrustedProxy();
 
 	void Clear();
 
@@ -117,6 +127,23 @@ namespace AqualinkAutomate::HTTP::Routing
 	/// called exactly once.
 	using DispatchCompletion = std::function<void(HTTP::Message&&)>;
 	void HTTP_OnRequestDispatch(HTTP::Request req, std::string_view peer_ip, DispatchCompletion complete);
+
+	/// The largest request body that any route may accept (see
+	/// IWebRouteBase::MaxBodyBytes).
+	inline constexpr std::uint64_t MAX_BODY_BYTES{ 20 * 1024 * 1024 };
+
+	struct BodyDecision
+	{
+		std::uint64_t MaxBytes{ Interfaces::IWebRouteBase::DEFAULT_MAX_BODY_BYTES };
+
+		/// Set when the body must not be read: send this, then close the connection.
+		std::optional<HTTP::Response> Refusal{ std::nullopt };
+	};
+
+	/// Decide, from the request header alone, how large a body to accept.
+	/// `content_length` is empty when the client did not declare one.
+	BodyDecision EvaluateRequestBody(const HTTP::Request& header, std::optional<std::uint64_t> content_length);
+
 	Interfaces::IWebSocketBase* WS_OnAccept(const std::string_view target);
 
 	/// Evaluate the security policy against a WebSocket upgrade request.

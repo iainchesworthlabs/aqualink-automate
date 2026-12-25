@@ -432,6 +432,67 @@ BOOST_AUTO_TEST_CASE(ValueEdit_ValueBlankedMidRender_Waits)
 	BOOST_CHECK(!r.key.has_value());
 }
 
+BOOST_AUTO_TEST_CASE(ValueEdit_PageOrCursorChangesBeforeEdit_NoSelect)
+{
+	ValueEditGoal goal(PageId::SetTemperature, 2, "Pool Heat", 82, "pool setpoint");
+
+	ShowSetTemperaturePage(80);
+	cursor = 2;
+	Step(goal);                 // navigate (arrives)
+
+	// The controller restarted: the cursor line now holds equipment.
+	ShowEquipmentOnOffPage();
+	auto r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+
+	// The right page again, but the cursor is on another row.
+	ShowSetTemperaturePage(80);
+	cursor = 3;
+	r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+
+	cursor = 2;
+	r = Step(goal);
+	BOOST_REQUIRE(r.key.has_value());
+	BOOST_CHECK(r.key.value() == NavKeyCommand::Select);
+}
+
+BOOST_AUTO_TEST_CASE(ValueEdit_PageOrValueChangesBeforeCommit_DoesNotSaveIt)
+{
+	ValueEditGoal goal(PageId::SetTemperature, 2, "Pool Heat", 82, "pool setpoint");
+
+	ShowSetTemperaturePage(80);
+	cursor = 2;
+	Step(goal);                 // navigate (arrives)
+	Step(goal);                 // BeginEdit -> Select
+	ShowSetTemperaturePage(82);
+	Step(goal);                 // target reached
+
+	// Another page: no key at all.
+	ShowEquipmentOnOffPage();
+	auto r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+
+	// A stray key changed the value: correct it first, then save.
+	ShowSetTemperaturePage(81);
+	r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+	r = Step(goal);
+	BOOST_REQUIRE(r.key.has_value());
+	BOOST_CHECK(r.key.value() == NavKeyCommand::LineUp);
+
+	ShowSetTemperaturePage(82);
+	Step(goal);
+	r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_REQUIRE(r.key.has_value());
+	BOOST_CHECK(r.key.value() == NavKeyCommand::Select);
+}
+
 BOOST_AUTO_TEST_CASE(ValueEdit_NavigationFails_GoalFails)
 {
 	ValueEditGoal goal(PageId::SetTemperature, 2, "Pool Heat", 82, "pool setpoint");
@@ -595,6 +656,28 @@ BOOST_AUTO_TEST_CASE(SpaSwitch_FullWalk_CyclesPickerAndCommits)
 	BOOST_CHECK(r.key.value() == NavKeyCommand::Select);
 }
 
+BOOST_AUTO_TEST_CASE(SpaSwitch_PickerChangesBeforeCommit_DoesNotSaveIt)
+{
+	SpaSwitchGoal goal(1, 2, "Pool Light");
+	DriveToPicker(*this, goal, "   Pool Light   ");
+	Step(goal);                 // target shown -> Commit next cycle
+
+	// Another page: no key.
+	ShowEquipmentOnOffPage();
+	auto r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+
+	// Another function: cycle again instead of saving it.
+	ShowPickerPage("      Spa       ");
+	r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+	r = Step(goal);
+	BOOST_REQUIRE(r.key.has_value());
+	BOOST_CHECK(r.key.value() == NavKeyCommand::LineUp);
+}
+
 BOOST_AUTO_TEST_CASE(SpaSwitch_PickerWraps_FunctionNotOffered_Fails)
 {
 	SpaSwitchGoal goal(1, 2, "Waterfall");
@@ -707,7 +790,7 @@ BOOST_AUTO_TEST_CASE(SpaSwitch_NavigationFails_GoalFails)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_NavigatorEmitsKeyOnTheWayToProgramMenu)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Create, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Create, {}, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
 	BOOST_CHECK_EQUAL(std::string(goal.Description()), "create");
 
 	// On the Menu/Help page with the cursor on "Program": the navigator Selects it.
@@ -733,7 +816,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_NavigatorEmitsKeyOnTheWayToProgramMenu)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_DetailPageAlreadyRendered_SkipsToChooseAction)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Create, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Create, {}, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
 
 	ShowProgramListPage(true);
 	Step(goal);                      // arrive on the Program list
@@ -754,7 +837,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_DetailPageAlreadyRendered_SkipsToChooseAction
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_EquipmentNotInList_ScrollsThenFails)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Create, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Create, {}, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "create");
 
 	ShowProgramListPage(false);
 	Step(goal);                      // arrive on the Program list
@@ -773,7 +856,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_EquipmentNotInList_ScrollsThenFails)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_Delete_NoPrograms_IsDone)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Delete, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "delete");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Delete, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "delete");
 
 	ShowProgramListPage(true);
 	Step(goal);                      // arrive on the list
@@ -786,7 +869,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_Delete_NoPrograms_IsDone)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_Delete_VerifyGone_UnparseableDetail_IsDone)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Delete, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "delete");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Delete, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "delete");
 
 	ShowProgramListPage(true);
 	Step(goal);                      // arrive on the list
@@ -814,7 +897,7 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_Delete_VerifyGone_UnparseableDetail_IsDone)
 
 BOOST_AUTO_TEST_CASE(ScheduleWrite_NavigationFails_GoalFails)
 {
-	ScheduleWriteGoal goal(ScheduleWriteOp::Edit, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "edit");
+	ScheduleWriteGoal goal(ScheduleWriteOp::Edit, ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), ProgramSpec("Pool Light", 11, 0, 14, 0, 0x7f), "edit");
 
 	ShowServicePage();
 	auto r = Step(goal);

@@ -1,0 +1,129 @@
+import { test, expect, type Page } from '@playwright/test';
+
+/**
+ * E2E — controller programs on the Schedules page.
+ *
+ * The replay boots without an emulated panel, so no controller accepts a write. The controller
+ * and app schedule endpoints are answered here by a small in-memory controller instead; the
+ * server's side of each route has its own unit tests.
+ */
+
+// The app's service worker would otherwise make the requests, out of reach of page.route().
+test.use({ serviceWorkers: 'block' });
+
+// The page looks for the result of a panel request every three seconds.
+const CONFIRM = { timeout: 15_000 };
+
+type Program = { id: string; name: string; target: string; group: string; enabled: boolean; days_of_week: number; on_local: string; off_local: string };
+
+const pump: Program = { id: 'iaq-A-1', name: 'Filter Pump', target: 'Filter Pump', group: 'A', enabled: true, days_of_week: 127, on_local: '08:00', off_local: '17:00' };
+
+async function fakeController(page: Page, status = 'available', unread = 0) {
+  const state = { programs: [{ ...pump }] as Program[], app: [] as unknown[], revision: 1, requests: [] as { method: string; path: string; body: any }[] };
+
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [{ label: 'Filter Pump' }, { label: 'Pool Light' }] } }));
+  await page.route('**/api/schedules', (route) => route.fulfill({ json: state.app }));
+  await page.route('**/api/controller/schedules**', async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (req.method() === 'GET') {
+      await route.fulfill({ json: { status, active_group: 'A', auto_switch: false, unread_programs: unread, revision: state.revision, schedules: state.programs } });
+      return;
+    }
+    const body = req.postDataJSON();
+    state.requests.push({ method: req.method(), path, body });
+    state.revision += 1;
+    if (path.endsWith('/adopt')) { state.programs = []; state.app = [{ uuid: 'a1', name: 'Filter Pump', enabled: true, days_of_week: 127, time_local: '08:00', action: { type: 'button_on', target: 'Filter Pump' } }]; }
+    else if (req.method() === 'POST' && !path.endsWith('/refresh')) { state.programs.push({ ...pump, ...body, name: body.target, id: `iaq-A-${state.programs.length + 1}` }); }
+    else if (req.method() === 'PUT') { state.programs[0] = { ...state.programs[0], ...body }; }
+    else if (req.method() === 'DELETE') { state.programs = []; }
+    await route.fulfill({ json: { status: 'queued' } });
+  });
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+  return state;
+}
+
+test('a controller program can be created with the day choices the controller accepts', async ({ page }) => {
+  const state = await fakeController(page);
+  await page.getByRole('button', { name: 'New controller program' }).click();
+
+  const form = page.getByTestId('program-form');
+  await expect(form.getByLabel('Days').locator('option')).toHaveCount(10);
+  await form.getByLabel('Target device').selectOption('Pool Light');
+  await form.getByLabel('On time').fill('19:00');
+  await form.getByLabel('Off time').fill('22:30');
+  await form.getByLabel('Days').selectOption({ label: 'Weekends' });
+  await form.getByRole('button', { name: 'Send to controller' }).click();
+
+  await expect(page.locator('.sched-row', { hasText: 'Pool Light' })).toBeVisible(CONFIRM);
+  await expect(page.getByText('The controller confirmed the change.')).toBeVisible(CONFIRM);
+  expect(state.requests).toEqual([{ method: 'POST', path: '/api/controller/schedules', body: { target: 'Pool Light', on_local: '19:00', off_local: '22:30', days_of_week: 96 } }]);
+});
+
+test('editing keeps the device fixed and sends only a real change', async ({ page }) => {
+  const state = await fakeController(page);
+  const row = page.locator('.sched-row', { hasText: 'Filter Pump' });
+  const form = page.getByTestId('program-form');
+
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await expect(form.getByLabel('Target device')).toBeDisabled();
+  await expect(form.getByLabel('Target device')).toHaveValue('Filter Pump');
+  await expect(form.getByLabel('Days')).toHaveValue('127');
+  await form.getByRole('button', { name: 'Send to controller' }).click();
+  await expect(form).toBeHidden();
+  expect(state.requests).toEqual([]);
+
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await form.getByLabel('Off time').fill('08:00');
+  await form.getByRole('button', { name: 'Send to controller' }).click();
+  await expect(page.getByText(/on time and an off time that are different/)).toBeVisible();
+  await form.getByLabel('Off time').fill('18:00');
+  await form.getByRole('button', { name: 'Send to controller' }).click();
+  await expect(page.getByText('The controller confirmed the change.')).toBeVisible(CONFIRM);
+  expect(state.requests).toEqual([{ method: 'PUT', path: '/api/controller/schedules/iaq-A-1', body: { target: 'Filter Pump', on_local: '08:00', off_local: '18:00', days_of_week: 127 } }]);
+});
+
+test('delete and move to app ask first', async ({ page }) => {
+  const state = await fakeController(page);
+  const row = page.locator('.sched-row', { hasText: 'Filter Pump' });
+
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await row.getByRole('button', { name: 'Delete' }).click();
+  expect(state.requests).toEqual([]);
+
+  page.once('dialog', (dialog) => dialog.accept());
+  await row.getByRole('button', { name: 'Move to app' }).click();
+  await expect(row.locator('.tag-app')).toBeVisible(CONFIRM);
+  await expect(row.locator('.tag-controller')).toHaveCount(0);
+  expect(state.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['POST /api/controller/schedules/iaq-A-1/adopt']);
+});
+
+test('programs can be read again, and the page says when no panel can', async ({ page }) => {
+  const state = await fakeController(page);
+  await page.getByRole('button', { name: 'Read programs' }).click();
+  await expect(page.getByRole('button', { name: 'Read programs' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Read programs' })).toBeEnabled(CONFIRM);
+  expect(state.requests.map((r) => r.path)).toEqual(['/api/controller/schedules/refresh']);
+  await expect(page.getByText('Auto switch is off.')).toBeVisible();
+
+  await page.unroute('**/api/controller/schedules**');
+  await fakeController(page, 'unsupported');
+  await expect(page.getByText('No connected panel can read the controller programs.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Read programs' })).toBeHidden();
+  await expect(page.locator('.sched-row').getByRole('button', { name: 'Edit' })).toBeHidden();
+});
+
+test('the refresh route is not taken for a program id', async ({ request }) => {
+  // This replay has no emulated panel, so the real refresh handler answers 503. The item route
+  // would refuse POST with 405.
+  const resp = await request.post('/api/controller/schedules/refresh');
+  expect(resp.status()).not.toBe(405);
+  expect(resp.status()).not.toBe(404);
+});
+
+test('the page tells how many programs the panel has that the app cannot read', async ({ page }) => {
+  await fakeController(page, 'available', 2);
+  await expect(page.getByText('The panel has more programs that the app cannot read (2).')).toBeVisible();
+});

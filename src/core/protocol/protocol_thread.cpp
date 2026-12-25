@@ -2,6 +2,7 @@
 #include <array>
 #include <chrono>
 #include <format>
+#include <span>
 
 #include <boost/asio/buffer.hpp>
 #include <boost/asio/error.hpp>
@@ -26,7 +27,27 @@ namespace AqualinkAutomate::Protocol
 		// A single message taking longer than this to parse + dispatch is flagged
 		// as slow.  Lifted from a bare literal so the threshold has one named home.
 		constexpr long long SLOW_MESSAGE_THRESHOLD_US = 2000;
+
+		// How long to wait before the rest of a partly accepted message is offered again.
+		constexpr std::chrono::milliseconds WRITE_RETRY_DELAY{ 5 };
+
+		// A frame starts with DLE STX.  Bytes between frames (padding) do not count.
+		constexpr std::array<uint8_t, 2> FRAME_START{ 0x10, 0x02 };
+
+		bool ContainsFrameStart(const ReadOps_SerialBufferType& buffer)
+		{
+			return buffer.end() != std::search(buffer.begin(), buffer.end(), FRAME_START.begin(), FRAME_START.end());
+		}
 	}
+
+	struct ProtocolTask::PendingRead
+	{
+		explicit PendingRead(ProtocolTask& task) : owner(&task) {}
+
+		ProtocolTask* owner;
+		bool waiting{ false };
+		std::array<uint8_t, Constants::SERIAL_READ_CHUNK_SIZE> buffer{};
+	};
 
 	ProtocolTask::ProtocolTask(std::shared_ptr<Serial::SerialPort> serial_port,
 							   std::shared_ptr<Kernel::StatisticsHub> statistics_hub,
@@ -41,31 +62,109 @@ namespace AqualinkAutomate::Protocol
 	ProtocolTask::~ProtocolTask()
 	{
 		m_WriteSignalConnections.clear();
+
+		if (m_PendingRead)
+		{
+			m_PendingRead->owner = nullptr;
+		}
 	}
 
-	void ProtocolTask::DrainWrites()
+	void ProtocolTask::StartReading(const boost::asio::any_io_executor& executor)
 	{
+		m_ThreadChecker.Check();
+
+		if (!m_PendingRead)
+		{
+			m_PendingRead = std::make_shared<PendingRead>(*this);
+			m_WriteRetryTimer.emplace(executor, [this]
+				{
+					DrainWrites();
+					DiscardBuffersIfClosed();
+				});
+		}
+
+		WaitForData();
+	}
+
+	void ProtocolTask::StartReplay(const boost::asio::any_io_executor& executor, std::chrono::steady_clock::duration period)
+	{
+		m_ReplayTimer.emplace(executor, [this] { (void)Poll(); });
+		m_ReplayTimer->StartRepeating(period);
+	}
+
+	void ProtocolTask::WaitForData()
+	{
+		if (m_PendingRead->waiting || !m_SerialPort->is_open())
+		{
+			return;
+		}
+
+		m_PendingRead->waiting = true;
+		m_SerialPort->async_read_some(boost::asio::buffer(m_PendingRead->buffer),
+			[read = m_PendingRead](const boost::system::error_code& ec, std::size_t bytes_read)
+			{
+				if (nullptr != read->owner)
+				{
+					read->owner->OnDataArrived(ec, bytes_read);
+				}
+			});
+	}
+
+	void ProtocolTask::OnDataArrived(const boost::system::error_code& ec, std::size_t bytes_read)
+	{
+		m_ThreadChecker.Check();
+
+		m_PendingRead->waiting = false;
+
+		if (!ec)
+		{
+			AppendReceivedBytes(std::span{ m_PendingRead->buffer }.first(bytes_read));
+		}
+
+		// Poll() also reads what has arrived since, which tells it whether the bus has moved on,
+		// and notices a port that has closed.
+		(void)Poll();
+
+		// Go on after a cancelled read, because the port is still usable.  A port that fails
+		// closes itself, so any other error here means that it cannot wait for data.
+		if (ec && (ec != boost::asio::error::operation_aborted) && m_SerialPort->is_open())
+		{
+			LogError(Channel::Serial, [&ec] { return std::format("Cannot wait for serial data: {}", ec.message()); });
+			return;
+		}
+
+		WaitForData();
+	}
+
+	std::size_t ProtocolTask::DrainWrites()
+	{
+		std::size_t total_bytes_written = 0;
+
 		while (!m_WriteQueue.empty())
 		{
 			auto& buffer = m_WriteQueue.front();
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolThread::write_some", std::source_location::current());
 
 			std::size_t bytes_written_this_call = 0;
+			bool failed = false;
 
 			while (m_WriteOffset < buffer.size())
 			{
 				boost::system::error_code ec;
-				auto bytes_written = m_SerialPort->write_some(
+				const auto bytes_written = m_SerialPort->write_some(
 					boost::asio::buffer(buffer.data() + m_WriteOffset, buffer.size() - m_WriteOffset), ec);
 
-				if (ec)
+				if (ec && (ec != boost::asio::error::would_block) && (ec != boost::asio::error::try_again))
 				{
-					if (ec == boost::asio::error::would_block || ec == boost::asio::error::try_again)
-					{
-						break;  // Try again next iteration
-					}
-					LogWarning(Channel::Serial, [&ec] { return std::format("Serial write error: {}", ec.message()); });
+					LogWarning(Channel::Serial, [&ec] { return std::format("Serial write error; dropping the message: {}", ec.message()); });
 					if (m_StatisticsHub) { ++m_StatisticsHub->Serial.TransmissionFailures; }
+					failed = true;
+					break;
+				}
+
+				// The ports report a full send buffer as zero bytes without an error.
+				if (ec || (0 == bytes_written))
+				{
 					break;
 				}
 
@@ -73,25 +172,45 @@ namespace AqualinkAutomate::Protocol
 				m_WriteOffset += bytes_written;
 			}
 
+			total_bytes_written += bytes_written_this_call;
+
 			zone->Value(bytes_written_this_call);
 			Factory::ProfilerFactory::Instance().Get()->PlotValue("Serial Bytes Written", static_cast<int64_t>(bytes_written_this_call));
 
-			if (m_WriteOffset >= buffer.size())
-			{
-				LogTrace(Channel::Serial, [&buffer] { return std::format("Successfully wrote all {} bytes to serial port", buffer.size()); });
-				m_WriteQueue.pop_front();
-				m_WriteOffset = 0;
-			}
-			else if (bytes_written_this_call > 0)
+			if (!failed && (m_WriteOffset < buffer.size()))
 			{
 				LogDebug(Channel::Serial, [this, &buffer] { return std::format("Write incomplete: wrote {} of {} bytes", m_WriteOffset, buffer.size()); });
-				break;  // Partial write; retry remainder next iteration
+				if (m_WriteRetryTimer)
+				{
+					m_WriteRetryTimer->StartOnce(WRITE_RETRY_DELAY);
+				}
+				break;
 			}
-			else
+
+			if (!failed)
 			{
-				break;  // No progress; retry next iteration
+				LogTrace(Channel::Serial, [&buffer] { return std::format("Successfully wrote all {} bytes to serial port", buffer.size()); });
 			}
+
+			m_WriteQueue.pop_front();
+			m_WriteOffset = 0;
 		}
+
+		return total_bytes_written;
+	}
+
+	void ProtocolTask::DiscardBuffersIfClosed()
+	{
+		if (m_SerialPort->is_open() || (m_WriteQueue.empty() && m_SerialBuffer.empty()))
+		{
+			return;
+		}
+
+		LogDebug(Channel::Serial, [this] { return std::format("Serial port closed; discarding {} unsent message(s) and {} unparsed byte(s)", m_WriteQueue.size(), m_SerialBuffer.size()); });
+
+		m_WriteQueue.clear();
+		m_WriteOffset = 0;
+		m_SerialBuffer.clear();
 	}
 
 	void ProtocolTask::DrainReads()
@@ -117,13 +236,10 @@ namespace AqualinkAutomate::Protocol
 				{
 					LogTrace(Channel::Serial, "Serial read cancelled (shutdown)");
 				}
-				else if (ec == boost::asio::error::eof)
+				else if (!m_ReadFailureLogged && m_SerialPort->is_open())  // A port that closes itself logs why.
 				{
-					LogWarning(Channel::Serial, "Serial port connection closed by peer");
-				}
-				else
-				{
-					LogTrace(Channel::Serial, [&ec] { return std::format("Serial read returned: {}", ec.message()); });
+					m_ReadFailureLogged = true;
+					LogWarning(Channel::Serial, [&ec] { return std::format("Serial read failed: {}", ec.message()); });
 				}
 				break;
 			}
@@ -133,32 +249,14 @@ namespace AqualinkAutomate::Protocol
 				break;
 			}
 
-			// Bound the copy to the space that actually fits.  The circular buffer
-			// would otherwise EVICT bytes from its FRONT — i.e. the in-flight packet
-			// currently being assembled — to make room for the newest bytes,
-			// silently corrupting a partially-buffered frame.  Instead, drop the
-			// EXCESS NEW bytes (the tail of this read) and count only what is truly
-			// discarded.  These dropped bytes are recoverable: a well-formed frame
-			// that does not fit now is re-sent by the bus / re-read next poll once
-			// the parser has drained the buffer.
-			const auto space_available = m_SerialBuffer.capacity() - m_SerialBuffer.size();
-			const auto bytes_to_insert = std::min(bytes_read, space_available);
+			m_ReadFailureLogged = false;
 
-			if (bytes_read > space_available)
-			{
-				const auto bytes_discarded = bytes_read - space_available;
-				if (m_StatisticsHub) { m_StatisticsHub->MessageErrors.BufferOverflows += bytes_discarded; }
-				LogWarning(Channel::Protocol, [bytes_discarded] { return std::format("Serial circular buffer full - {} new bytes dropped (in-flight packet preserved)", bytes_discarded); });
-			}
+			total_bytes_read += bytes_read;
+			AppendReceivedBytes(std::span{ m_ReadBuffer }.first(bytes_read));
 
-			total_bytes_read += bytes_to_insert;
-
-			m_SerialBuffer.insert(m_SerialBuffer.end(),
-				m_ReadBuffer.begin(), m_ReadBuffer.begin() + static_cast<std::ptrdiff_t>(bytes_to_insert));
-
-			// Capture-replay pacing: deliver only one chunk per Poll() so the
-			// application's frame loop (which steps at a fixed processing period)
-			// spaces frame delivery at the bus rate.  Without this bound a replayed
+			// Capture-replay pacing: deliver only one chunk per Poll() so that
+			// StartReplay(), which polls at a fixed period, spaces frame delivery
+			// at the bus rate.  Without this bound a replayed
 			// file is consumed in a single frame — defeating pacing AND overflowing
 			// the circular buffer, since nothing is parsed/consumed between
 			// back-to-back reads.  A real serial port self-paces (read_some reports
@@ -181,38 +279,69 @@ namespace AqualinkAutomate::Protocol
 		}
 	}
 
-	bool ProtocolTask::Poll()
+	void ProtocolTask::AppendReceivedBytes(std::span<const uint8_t> bytes)
 	{
-		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::Poll", std::source_location::current());
+		// Bound the copy to the space that actually fits.  The circular buffer
+		// would otherwise EVICT bytes from its FRONT — i.e. the in-flight packet
+		// currently being assembled — to make room for the newest bytes,
+		// silently corrupting a partially-buffered frame.  Instead, drop the
+		// EXCESS NEW bytes (the tail of this read) and count only what is truly
+		// discarded.  These dropped bytes are recoverable: a well-formed frame
+		// that does not fit now is re-sent by the bus / re-read next poll once
+		// the parser has drained the buffer.
+		const auto space_available = m_SerialBuffer.capacity() - m_SerialBuffer.size();
+		const auto accepted = bytes.first(std::min(bytes.size(), space_available));
 
-		// Tight loop: read → process → write, so responses are sent in
-		// the same frame as the message that triggered them.  Pacing (if any) is
-		// owned by the caller's frame loop — never inside read_some, which would
-		// break the async read / frame-sync and decode zero frames.
-
-		// 1. Drain any writes queued from the previous frame first.
-		DrainWrites();
-
-		// 2. Read → Process → Write loop.
-		DrainReads();
-
-		std::size_t messages_parsed = 0;
-		if (!m_SerialBuffer.empty())
+		if (bytes.size() > space_available)
 		{
-			// Linearize so that packet subranges are contiguous in memory,
-			// enabling zero-copy deserialization via span.
-			if (!m_SerialBuffer.is_linearized())
-			{
-				m_SerialBuffer.linearize();
-			}
-
-			messages_parsed = ProcessMessages(m_SerialBuffer);
-
-			// Immediately drain any responses that were queued by message handlers.
-			DrainWrites();
+			const auto bytes_discarded = bytes.size() - space_available;
+			if (m_StatisticsHub) { m_StatisticsHub->MessageErrors.BufferOverflows += bytes_discarded; }
+			LogWarning(Channel::Protocol, [bytes_discarded] { return std::format("Serial circular buffer full - {} new bytes dropped (in-flight packet preserved)", bytes_discarded); });
 		}
 
-		// 3. Sample per-frame metrics for profiler and statistics.
+		m_SerialBuffer.insert(m_SerialBuffer.end(), accepted.begin(), accepted.end());
+	}
+
+	std::size_t ProtocolTask::ProcessReceivedBytes()
+	{
+		if (m_SerialBuffer.empty())
+		{
+			return 0;
+		}
+
+		// Linearize so that packet subranges are contiguous in memory,
+		// enabling zero-copy deserialization via span.
+		if (!m_SerialBuffer.is_linearized())
+		{
+			m_SerialBuffer.linearize();
+		}
+
+		struct DispatchGuard
+		{
+			bool& flag;
+			explicit DispatchGuard(bool& f) : flag(f) { flag = true; }
+			~DispatchGuard() { flag = false; }
+		} guard{ m_IsDispatching };
+
+		return ProcessMessages(m_SerialBuffer);
+	}
+
+	bool ProtocolTask::Receive(std::span<const uint8_t> bytes)
+	{
+		m_ThreadChecker.Check();
+
+		AppendReceivedBytes(bytes);
+		const auto messages_parsed = ProcessReceivedBytes();
+		const auto bytes_written = DrainWrites();
+
+		DiscardBuffersIfClosed();
+		SampleMetrics(messages_parsed);
+
+		return (messages_parsed > 0) || (bytes_written > 0);
+	}
+
+	void ProtocolTask::SampleMetrics(std::size_t messages_parsed) const
+	{
 		auto profiler = Factory::ProfilerFactory::Instance().Get();
 		profiler->PlotValue("Write Queue Depth", static_cast<int64_t>(m_WriteQueue.size()));
 		profiler->PlotValue("Messages Parsed", static_cast<int64_t>(messages_parsed));
@@ -229,26 +358,79 @@ namespace AqualinkAutomate::Protocol
 			profiler->PlotValue("Overlapping Packets", static_cast<int64_t>(m_StatisticsHub->MessageErrors.OverlappingPackets));
 			profiler->PlotValue("Buffer Overflows", static_cast<int64_t>(m_StatisticsHub->MessageErrors.BufferOverflows));
 		}
+	}
 
-		return (messages_parsed > 0) || !m_WriteQueue.empty();
+	bool ProtocolTask::Poll()
+	{
+		m_ThreadChecker.Check();
+
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::Poll", std::source_location::current());
+
+		// Tight loop: read → process → write, so responses are sent in
+		// the same call as the message that triggered them.
+
+		// Nothing can be read or sent until the port has been reopened.
+		if (!m_SerialPort->is_open())
+		{
+			DiscardBuffersIfClosed();
+			return false;
+		}
+
+		// 1. Send what the port did not accept earlier.
+		std::size_t bytes_written = DrainWrites();
+
+		// 2. Read → Process → Write loop.
+		DrainReads();
+
+		std::size_t messages_parsed = 0;
+		if (!m_SerialBuffer.empty())
+		{
+			messages_parsed = ProcessReceivedBytes();
+
+			// Immediately drain any responses that were queued by message handlers.
+			bytes_written += DrainWrites();
+		}
+
+		// The port may have closed during this poll, and can be reopened before the next.
+		DiscardBuffersIfClosed();
+
+		SampleMetrics(messages_parsed);
+
+		return (messages_parsed > 0) || (bytes_written > 0);
 	}
 
 	void ProtocolTask::EnqueueWrite(std::vector<uint8_t> buffer)
 	{
+		m_ThreadChecker.Check();
+
+		if (m_IsReplyTooLate)
+		{
+			LogDebug(Channel::Protocol, [&buffer] { return std::format("Dropping a {}-byte reply; the bus has already moved on to another message", buffer.size()); });
+			return;
+		}
+
 		m_WriteQueue.push_back(std::move(buffer));
+
+		if (!m_IsDispatching)
+		{
+			DrainWrites();
+			DiscardBuffersIfClosed();
+		}
 	}
 
 	void ProtocolTask::HandleParsedMessage(const ProtocolMessagePtr& message,
 										   std::chrono::steady_clock::time_point msg_processing_start,
-										   const Types::ProfilerTypePtr& profiler)
+										   const Types::ProfilerTypePtr& profiler) const
 	{
+		if (m_StatisticsHub) { ++m_StatisticsHub->Serial.MessagesReceived; }
+
 		// Successfully parsed a message — fire the signal.
 		//
 		// Exception barrier: the handler fans the message out to every registered
 		// device/status-processor slot via boost::signals2, and the default combiner
 		// does NOT swallow exceptions.  A single throwing slot (out_of_range,
 		// bad_variant_access, length_error, bad_alloc from an attacker-influenced
-		// reserve, …) would otherwise propagate out of the poll loop and terminate
+		// reserve, …) would otherwise propagate out of the event loop and terminate
 		// the whole daemon — a remote DoS over the RS-485 / remote-serial transport.
 		// Mirror the protection the HTTP router already has (routing.cpp): log,
 		// count, and keep polling.  A bus frame must never be able to kill the process.
@@ -284,7 +466,7 @@ namespace AqualinkAutomate::Protocol
 
 	bool ProtocolTask::HandleGenerationError(const ProtocolErrorCode& error,
 											 const ReadOps_SerialBufferType& circular_buffer,
-											 std::size_t size_before)
+											 std::size_t size_before) const
 	{
 		ProtocolHandler_ReadOp_ErrorHandler(error, m_StatisticsHub);
 
@@ -350,7 +532,9 @@ namespace AqualinkAutomate::Protocol
 			if (message)
 			{
 				++messages_parsed;
+				m_IsReplyTooLate = ContainsFrameStart(circular_buffer);
 				HandleParsedMessage(*message, msg_processing_start, profiler);
+				m_IsReplyTooLate = false;
 			}
 			else if (HandleGenerationError(message.error(), circular_buffer, size_before))
 			{

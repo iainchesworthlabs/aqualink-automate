@@ -16,6 +16,7 @@
 #include "kernel/device_graph/device_graph_types.h"
 #include "logging/logging.h"
 #include "profiling/profiling.h"
+#include "utility/thread_checker.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -84,6 +85,7 @@ namespace AqualinkAutomate::Kernel
 		template<typename Filter>
 		auto MakeFilteredView(const Filter& filter) const
 		{
+			m_ThreadChecker.Check();
 			return boost::filtered_graph<DevicesGraphType, boost::keep_all, Filter>(m_DevicesGraph, boost::keep_all{}, filter);
 		}
 
@@ -157,13 +159,14 @@ namespace AqualinkAutomate::Kernel
 		// NOTE: The device graph is intentionally unsynchronised. Device
 		// registration (from the protocol task) and queries (from the
 		// HTTP/diagnostics handlers) both run on the single application thread
-		// driven by the main poll() loop, so no locking is required. If a
+		// driven by the main event loop, so no locking is required. If a
 		// multi-threaded execution model is ever reintroduced, this container
 		// must be guarded before concurrent iteration/mutation.
 
 	private:
 		DevicesGraphType m_DevicesGraph;
 		DeviceVertexType m_RootVertexId;
+		Utility::ThreadChecker m_ThreadChecker;
 	};
 	
 

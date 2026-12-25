@@ -9,7 +9,6 @@
 #include "kernel/auxillary_devices/auxillary_status.h"
 #include "kernel/auxillary_devices/heater_status.h"
 #include "kernel/auxillary_devices/pump_status.h"
-//#include "factories/jandy_message_factory_registration.h"
 #include "messages/jandy_message.h"
 
 namespace AqualinkAutomate::Messages

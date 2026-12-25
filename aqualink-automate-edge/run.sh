@@ -6,13 +6,17 @@
 # base image's docker-entrypoint.sh (which owns privilege handling + process launch).
 set -euo pipefail
 
+# The Matter bridge add-on uses this same image, and sets its role in config.yaml.
+if [ "${AQUALINK_ADDON_ROLE:-app}" = "matter-bridge" ]; then
+    exec /run-matter.sh
+fi
+
 # Run as root inside the add-on (the Home Assistant norm — simplest for serial-device
 # and /data access), so skip the base image's PUID/PGID privilege drop.
 export PUID=0 PGID=0
 
-# The Matter bridge sidecar is not part of the Phase 1 add-on: Home Assistant is
-# already a Matter controller, and mDNS commissioning needs host networking. Devices
-# surface through MQTT discovery instead. (Matter is a later phase.)
+# No Matter bridge here: pairing needs the host network, which this add-on does not use.
+# The separate Matter bridge add-on (run-matter.sh) supplies it.
 export MATTER_ENABLED=false
 
 # /data is the add-on's persistent volume — state written here survives restarts and
@@ -31,6 +35,8 @@ args=("--address" "0.0.0.0" "--http-port" "8099" "--disable-https")
 # HA does not replace, so always persist them under /data.
 args+=("--preferences-file" "${DATA}/preferences.json")
 args+=("--equipment-cache-file" "${DATA}/equipment-cache.json")
+# What the setup screen saves. The options of this add-on win over it.
+args+=("--settings-file" "${DATA}/settings.conf")
 
 # ── Serial captures (always under app_config; not surfaced in the form) ────────
 # On-demand RS-485 captures (started from the web UI's Diagnostics page) default to
@@ -47,7 +53,7 @@ readonly CAPTURES=/config/captures
 # Pre-create it purely so the folder is visible in the share before the first
 # recording; the app creates it on demand anyway. Non-fatal on purpose -- `set -e`
 # would otherwise turn an unwritable /config into a total start-up failure.
-mkdir -p "${CAPTURES}" || bashio::log.warning "Could not pre-create ${CAPTURES}; it will be created when you start a recording."
+mkdir -p "${CAPTURES}" || bashio::log.warning "Cannot make ${CAPTURES} now. The app makes it when you start a recording."
 args+=("--capture-directory" "${CAPTURES}")
 
 # ── Serial protocol (one explicit choice: usb / rfc2217 / rawtcp) ───────────────
@@ -78,11 +84,18 @@ args+=("--pool-configuration" "$(bashio::config 'pool_configuration')")
 # emulation to that one device; jandy_device_id optionally overrides its bus address
 # (blank = the type's default, e.g. OneTouch -> 0x41).
 jandy_device_type="$(bashio::config 'jandy_device_type')"
-if [ "${jandy_device_type}" != "auto" ]; then
+if bashio::config.true 'listen_only'; then
+    # The app does not accept a device type together with this flag.
+    args+=("--jandy-disable-emulation")
+elif [ "${jandy_device_type}" != "auto" ]; then
     args+=("--jandy-device-type" "${jandy_device_type}")
     if bashio::config.has_value 'jandy_device_id'; then
         args+=("--jandy-device-id" "$(bashio::config 'jandy_device_id')")
     fi
+fi
+
+if bashio::config.true 'jandy_allow_network_queries'; then
+    args+=("--jandy-allow-network-queries")
 fi
 
 # ── MQTT ───────────────────────────────────────────────────────────────────────
@@ -99,9 +112,9 @@ if [ "${mqtt_mode}" = "auto" ]; then
         if [ "$(bashio::services 'mqtt' 'ssl')" = "true" ]; then
             args+=("--mqtt-tls")
         fi
-        bashio::log.info "MQTT auto-configured from the Home Assistant broker."
+        bashio::log.info "MQTT uses the settings of the Home Assistant broker."
     else
-        bashio::log.warning "mqtt_mode=auto but no MQTT service is available; running without MQTT."
+        bashio::log.warning "mqtt_mode is auto, but no MQTT service is available. The add-on operates without MQTT."
     fi
 elif [ "${mqtt_mode}" = "manual" ]; then
     if ! bashio::config.has_value 'mqtt_host'; then
@@ -139,30 +152,42 @@ fi
 # Home Assistant MQTT discovery rides on top of MQTT (never valid when disabled).
 if [ "${mqtt_mode}" != "disabled" ] && bashio::config.true 'home_assistant_discovery'; then
     # Stable, unique device identity. HA groups all discovered entities under one
-    # device keyed by --ha-device-id. Persist a random id to /data on first boot so it
-    # stays constant across restarts AND add-on updates (unlike anything derived from
-    # the serial endpoint or container state, which would orphan the device on change),
-    # and is unique per install so two add-on instances on one broker never collide.
-    # Regenerates only if /data is wiped (a full uninstall).
-    ha_device_id_file="${DATA}/ha-device-id"
-    if [ ! -s "${ha_device_id_file}" ]; then
-        printf 'aqualink_%s\n' "$(tr -d '-' < /proc/sys/kernel/random/uuid | cut -c1-12)" > "${ha_device_id_file}"
-        bashio::log.warning "Generating a new Home Assistant device identity (no ${ha_device_id_file} found). If this is a fresh install, ignore this. If you're re-adding this add-on after a reinstall, host migration, or switching between the stable and edge channels, your previous Aqualink entities are now orphaned in Home Assistant — remove the old 'aqualink-automate' device(s) under Settings -> Devices & Services -> Devices to stop stale 'offline' entities."
+    # device keyed by --ha-device-id, and builds every entity's unique ID from it. Use the
+    # ID from the options if there is one. Otherwise persist a random ID to /data on first
+    # boot so it stays constant across restarts AND add-on updates (unlike anything derived
+    # from the serial endpoint or container state, which would orphan the device on change),
+    # and is unique per install so two add-on instances on one broker never collide. The
+    # generated ID is lost if /data is wiped (a full uninstall), and each channel has its own.
+    if bashio::config.has_value 'ha_device_id'; then
+        ha_device_id="$(bashio::config 'ha_device_id')"
+    else
+        ha_device_id_file="${DATA}/ha-device-id"
+        if [ ! -s "${ha_device_id_file}" ]; then
+            printf 'aqualink_%s\n' "$(tr -d '-' < /proc/sys/kernel/random/uuid | cut -c1-12)" > "${ha_device_id_file}"
+            bashio::log.warning "The add-on made a new Home Assistant device ID. If this is a new installation, ignore this message. If you installed the add-on again, moved it to a different computer, or changed between the stable and edge channels, you can keep the earlier entities and history. Set 'Home Assistant device ID' in the add-on configuration to the ID of the earlier installation. See the add-on documentation."
+        fi
+        ha_device_id="$(cat "${ha_device_id_file}")"
     fi
-    args+=("--home-assistant" "--ha-device-id" "$(cat "${ha_device_id_file}")")
+    bashio::log.info "Home Assistant device ID: ${ha_device_id}"
+    args+=("--home-assistant" "--ha-device-id" "${ha_device_id}")
+    if bashio::config.true 'ha_child_devices'; then
+        args+=("--ha-child-devices")
+    fi
 fi
 
 # ── Home Assistant companion package (opt-in) ────────────────────────────────
-# Installs the blueprints already bundled in this image (built from
-# homeassistant/companion/ — see docs/homeassistant-companion.md) directly into
-# Home Assistant's own blueprints/ folder, so they appear under Settings ->
-# Automations & Scenes -> Blueprints without a manual import. Off by default:
+# Installs the content already bundled in this image (built from
+# homeassistant/companion/ — see docs/homeassistant-companion.md). The blueprints go
+# directly into Home Assistant's own blueprints/ folder, so they appear under
+# Settings -> Automations & Scenes -> Blueprints without a manual import. The helpers
+# package and the dashboards go into aqualink-automate/, where they have no effect
+# until the user includes them from configuration.yaml. Off by default:
 # turning it on requires the homeassistant_config map (see config.yaml), a
 # read-write view of Home Assistant's own /config. Idempotent — a restart or
 # add-on update just re-syncs the current files — and additive only: it never
 # touches configuration.yaml, and never removes a blueprint you've deleted.
 if bashio::config.true 'install_companion_package'; then
-    companion_blueprints="/opt/aqualink-automate/share/aqualink-automate/web/homeassistant/blueprints"
+    companion="/opt/aqualink-automate/share/aqualink-automate/web/homeassistant"
     # The Supervisor mounts an unqualified map `type:` at /<type-name> by default
     # (https://developers.home-assistant.io/docs/apps/configuration/#map)  —
     # confirmed against the same rule this add-on already relies on for `ssl`
@@ -171,26 +196,27 @@ if bashio::config.true 'install_companion_package'; then
     # /homeassistant_config, NOT /homeassistant.
     ha_config="/homeassistant_config"
     if [ ! -d "${ha_config}" ]; then
-        bashio::log.warning "install_companion_package is on but ${ha_config} is not mounted (is the homeassistant_config map missing?) — skipping."
-    elif [ ! -d "${companion_blueprints}" ]; then
-        bashio::log.warning "No companion blueprints found in this image at ${companion_blueprints} — skipping."
+        bashio::log.warning "install_companion_package is on, but ${ha_config} is not available. The add-on did not install the package. Make sure that the homeassistant_config map is there."
+    elif [ ! -d "${companion}/blueprints" ]; then
+        bashio::log.warning "There is no companion package in ${companion}. The add-on did not install the package."
     else
-        mkdir -p "${ha_config}/blueprints"
-        cp -r "${companion_blueprints}/." "${ha_config}/blueprints/"
-        bashio::log.info "Installed the Home Assistant companion blueprints into ${ha_config}/blueprints/."
+        mkdir -p "${ha_config}/blueprints" "${ha_config}/aqualink-automate"
+        cp -r "${companion}/blueprints/." "${ha_config}/blueprints/"
+        cp -r "${companion}/packages" "${companion}/dashboards" "${ha_config}/aqualink-automate/"
+        bashio::log.info "Installed the Home Assistant companion blueprints into ${ha_config}/blueprints/, and the helpers package and the dashboards into ${ha_config}/aqualink-automate/."
     fi
 fi
 
 # ── History (opt-in; default OFF → use HA's Recorder) ──────────────────────────
 if bashio::config.true 'enable_history'; then
     args+=("--history-db" "${DATA}/history.db")
-    bashio::log.info "App history enabled (${DATA}/history.db)."
+    bashio::log.info "App history is on (${DATA}/history.db)."
 fi
 
 # ── Scheduler (opt-in; default OFF → use HA automations) ───────────────────────
 if bashio::config.true 'enable_scheduler'; then
     args+=("--schedules-file" "${DATA}/schedules.json")
-    bashio::log.info "App scheduler enabled (${DATA}/schedules.json)."
+    bashio::log.info "App scheduler is on (${DATA}/schedules.json)."
 fi
 
 # ── Web UI authentication (opt-in; default OFF → ingress provides login) ────────
@@ -211,7 +237,22 @@ if bashio::config.true 'enable_auth'; then
     args+=("--auth-mode" "enabled" "--auth-state-dir" "${DATA}/auth")
     args+=("--bootstrap-admin" "$(bashio::config 'auth_username')")
     export AQUALINK_BOOTSTRAP_ADMIN_PASSWORD="${auth_password}"
-    bashio::log.info "Web UI authentication enabled (admin: $(bashio::config 'auth_username'))."
+    bashio::log.info "Web UI login is on (admin: $(bashio::config 'auth_username'))."
+
+    # Sign in through ingress. The Supervisor names the signed-in Home Assistant user in
+    # X-Remote-User-* and removes any copy the browser sent. 172.30.32.2 is its fixed
+    # address on the add-on network, the only one ingress connects from; the direct LAN
+    # port arrives from another address, so these headers are ignored there.
+    if bashio::config.true 'home_assistant_sign_in'; then
+        args+=("--auth-provider-proxy" "--auth-proxy-trusted-cidr" "172.30.32.2/32")
+        args+=("--auth-proxy-header" "X-Remote-User-Name" "--auth-proxy-id-header" "X-Remote-User-Id")
+        if bashio::config.has_value 'home_assistant_sign_in_group'; then
+            args+=("--auth-proxy-default-group" "$(bashio::config 'home_assistant_sign_in_group')")
+        fi
+        bashio::log.info "The sidebar signs in Home Assistant users automatically."
+    fi
+elif bashio::config.true 'home_assistant_sign_in'; then
+    bashio::log.warning "home_assistant_sign_in has no effect because enable_auth is off."
 fi
 
 # ── Log level ──────────────────────────────────────────────────────────────────
@@ -244,16 +285,16 @@ if bashio::config.has_value 'log_channels'; then
         if [ "${channel}" = "${spec}" ] \
             || [[ "${KNOWN_LOG_CHANNELS}" != *" ${channel} "* ]] \
             || [[ "${KNOWN_LOG_LEVELS}" != *" ${level} "* ]]; then
-            bashio::log.warning "log_channels: ignoring '${spec}' — expected channel=level (channels:${KNOWN_LOG_CHANNELS}| levels:${KNOWN_LOG_LEVELS})."
+            bashio::log.warning "log_channels: '${spec}' is incorrect and has no effect. Use channel=level (channels:${KNOWN_LOG_CHANNELS}| levels:${KNOWN_LOG_LEVELS})."
             continue
         fi
         if [[ "${seen_log_channels}" == *" ${channel} "* ]]; then
-            bashio::log.warning "log_channels: '${channel}' is listed more than once; ignoring '${spec}'."
+            bashio::log.warning "log_channels: '${channel}' is in the list more than one time. '${spec}' has no effect."
             continue
         fi
         seen_log_channels+="${channel} "
         args+=("--loglevel-${channel}" "${level}")
-        bashio::log.info "Log channel '${channel}' set to '${level}'."
+        bashio::log.info "Log channel '${channel}' is set to '${level}'."
     done
 fi
 
@@ -269,9 +310,9 @@ if bashio::config.true 'log_to_file'; then
     readonly LOG_DIR=/config/logs
     if mkdir -p "${LOG_DIR}"; then
         args+=("--log-file" "${LOG_DIR}/aqualink-automate.log" "--log-file-format" "json")
-        bashio::log.info "Writing a rotating JSON log to ${LOG_DIR}/aqualink-automate.log."
+        bashio::log.info "The app writes a JSON log to ${LOG_DIR}/aqualink-automate.log."
     else
-        bashio::log.warning "Could not create ${LOG_DIR}; continuing without a log file."
+        bashio::log.warning "Cannot make ${LOG_DIR}. The app operates without a log file."
     fi
 fi
 

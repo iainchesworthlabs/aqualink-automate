@@ -108,6 +108,17 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_DeviceTypes_InvalidType_ReturnsError)
 	BOOST_CHECK(!result.has_value());
 }
 
+BOOST_AUTO_TEST_CASE(Test_Jandy_AllowNetworkQueries)
+{
+	auto without = RunFullPipeline({ "program" });
+	BOOST_REQUIRE(without.has_value());
+	BOOST_CHECK(!without.value().Get<Jandy::Options::JandySettings>().value().get().allow_network_queries);
+
+	auto with = RunFullPipeline({ "program", "--jandy-allow-network-queries" });
+	BOOST_REQUIRE(with.has_value());
+	BOOST_CHECK(with.value().Get<Jandy::Options::JandySettings>().value().get().allow_network_queries);
+}
+
 //=============================================================================
 // PRESENCE GATING opt-out (--jandy-disable-presence-gating)
 //=============================================================================
@@ -273,6 +284,34 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_ChlorinatorSetpointRefresh_ZeroDisables)
 	auto jandy = result.value().Get<Jandy::Options::JandySettings>();
 	BOOST_REQUIRE(jandy.has_value());
 	BOOST_CHECK_EQUAL(jandy.value().get().chlorinator_setpoint_refresh_interval, 0u);
+}
+
+//=============================================================================
+// LIGHT RELAYS: --jandy-light-aux-map
+//=============================================================================
+
+BOOST_AUTO_TEST_CASE(Test_Jandy_LightAuxMap_ParsesPairs)
+{
+	auto result = RunFullPipeline({ "program", "--jandy-light-aux-map", "0xf0=Aux3", "0xF1=AuxB1" });
+	BOOST_REQUIRE(result.has_value());
+
+	auto jandy = result.value().Get<Jandy::Options::JandySettings>();
+	BOOST_REQUIRE(jandy.has_value());
+
+	const auto& relays = jandy.value().get().light_relays;
+	BOOST_REQUIRE_EQUAL(relays.size(), 2);
+	BOOST_CHECK_EQUAL(relays[0].Light(), 0xF0);
+	BOOST_CHECK(relays[0].Relay == Auxillaries::JandyAuxillaryIds::Aux_3);
+	BOOST_CHECK_EQUAL(relays[1].Light(), 0xF1);
+	BOOST_CHECK(relays[1].Relay == Auxillaries::JandyAuxillaryIds::Aux_B1);
+}
+
+BOOST_AUTO_TEST_CASE(Test_Jandy_LightAuxMap_RejectsBadPairs)
+{
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-light-aux-map", "0xf0" }).has_value());          // no relay
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-light-aux-map", "0x41=Aux3" }).has_value());     // not a light id
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-light-aux-map", "0xf0=Spa" }).has_value());      // not an aux
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-light-aux-map", "0xf0=Aux3", "0xf0=Aux4" }).has_value());   // mapped twice
 }
 
 BOOST_AUTO_TEST_SUITE_END()

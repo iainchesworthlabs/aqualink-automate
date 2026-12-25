@@ -22,7 +22,7 @@ namespace AqualinkAutomate::Devices
 
 		// Appends a RemoteState for a device IF it is a SpasideRemoteDevice (otherwise no-op). Extracted
 		// verbatim from the ForEachDevice lambda in Remotes() to keep that lambda within the line budget.
-		void AppendSpasideRemoteState(Interfaces::IDevice& device, std::vector<Interfaces::ISpasideRemoteController::RemoteState>& remotes)
+		void AppendSpasideRemoteState(const Interfaces::IDevice& device, std::vector<Interfaces::ISpasideRemoteController::RemoteState>& remotes)
 		{
 			const auto* spaside = dynamic_cast<const SpasideRemoteDevice*>(&device);
 			if (nullptr == spaside)
@@ -106,7 +106,7 @@ namespace AqualinkAutomate::Devices
 		// Only an emulated remote can be actuated: for a passively-observed real remote WE are not
 		// the transmitter (the press would be silently dropped by Capabilities::Emulated), so reject
 		// it explicitly rather than pretend it worked.
-		if (!target->IsEmulated())
+		if (!target->IsEmulationActive())
 		{
 			return PressResult::NotEmulated;
 		}

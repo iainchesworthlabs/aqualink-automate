@@ -1,4 +1,6 @@
 import { test, expect } from '@playwright/test';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 
 /**
  * E2E — user/admin preferences (server-backed Settings).
@@ -52,6 +54,24 @@ test('label override produces a display_label on the buttons endpoint', async ({
   expect(cleared.find((b: any) => b.label === canonical).display_label).toBe(canonical);
 });
 
+test('Settings shows the stored values, so that Save does not reset them', async ({ page, request }) => {
+  const url = 'https://example.com/hooks/aqualink';
+  await request.put('/api/preferences', { data: { alert: { webhook_url: url } } });
+  try {
+    await page.goto('/');
+    await page.locator('.nav-link', { hasText: 'Settings' }).click();
+    await expect(page.locator('#pref-webhook')).toHaveValue(url);
+
+    const sysCard = page.locator('.settings-card', { hasText: 'System Preferences' });
+    await sysCard.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(sysCard.getByText('Saved ✓')).toBeVisible({ timeout: 5_000 });
+    const after = await (await request.get('/api/preferences')).json();
+    expect(after.alert.webhook_url).toBe(url);
+  } finally {
+    await request.put('/api/preferences', { data: { alert: { webhook_url: '' } } });
+  }
+});
+
 test('Settings view shows and saves server preferences', async ({ page }) => {
   await page.goto('/');
   await page.locator('.nav-link', { hasText: 'Settings' }).click();
@@ -75,9 +95,58 @@ test('Settings view shows and saves server preferences', async ({ page }) => {
   // Save button and confirms with a "Saved" flash.
   const sysCard = page.locator('.settings-card', { hasText: 'System Preferences' });
   await sysCard.locator('#pref-retention').fill('120');
-  await sysCard.getByRole('button', { name: 'Save' }).click();
+  await sysCard.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(sysCard.getByText('Saved ✓')).toBeVisible({ timeout: 5_000 });
 
   const after = await (await page.request.get('/api/preferences')).json();
   expect(after.history.retention_days).toBe(120);
+});
+
+test('Settings sends a test alert to an ntfy topic and shows the result', async ({ page, request }) => {
+  // A stand-in for the ntfy server. The application, not the browser, sends to it.
+  const received: { headers: http.IncomingHttpHeaders; body: string }[] = [];
+  let status = 200;
+  const server = http.createServer((req, res) => {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      received.push({ headers: req.headers, body });
+      res.writeHead(status, { 'Content-Length': '0', Connection: 'close' });
+      res.end();
+    });
+  });
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve); });
+
+  try {
+    await page.goto('/');
+    await page.locator('.nav-link', { hasText: 'Settings' }).click();
+
+    await page.locator('#pref-webhook').fill(`http://127.0.0.1:${(server.address() as AddressInfo).port}/pool`);
+    await page.locator('#pref-webhook-format').selectOption('ntfy');
+    await page.locator('#pref-webhook-auth').fill('Bearer tk_e2e');
+    await page.getByRole('button', { name: 'Save and send test' }).click();
+
+    await expect(page.getByText('The webhook server received the test.')).toBeVisible({ timeout: 15_000 });
+    expect(received).toHaveLength(1);
+    expect(received[0].headers.authorization).toBe('Bearer tk_e2e');
+    expect(received[0].headers.title).toBeTruthy();
+    expect(received[0].body).not.toContain('{');
+
+    // The secret is stored but never returned.
+    await expect(page.locator('#pref-webhook-auth')).toHaveValue('');
+    const prefs = await (await request.get('/api/preferences')).json();
+    expect(prefs.alert.webhook_authorization_set).toBe(true);
+    expect(JSON.stringify(prefs)).not.toContain('tk_e2e');
+
+    // A refusal by the server is reported with its status.
+    status = 403;
+    await page.getByRole('button', { name: 'Save and send test' }).click();
+    await expect(page.getByText('The webhook server refused the test (HTTP 403).')).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole('button', { name: 'Remove authorization' }).click();
+    await expect(page.getByRole('button', { name: 'Remove authorization' })).toBeHidden();
+  } finally {
+    await request.put('/api/preferences', { data: { alert: { webhook_url: '', webhook_format: 'json', webhook_authorization: '' } } });
+    server.close();
+  }
 });

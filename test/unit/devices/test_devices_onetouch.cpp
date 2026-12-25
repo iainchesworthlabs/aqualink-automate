@@ -3,7 +3,9 @@
 #include <memory>
 #include <set>
 #include <string>
+#include <vector>
 
+#include <boost/signals2.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <nlohmann/json.hpp>
@@ -13,6 +15,7 @@
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/auxillaries/jandy_auxillary_id.h"
 #include "jandy/auxillaries/jandy_auxillary_traits_types.h"
+#include "jandy/messages/jandy_message_ack.h"
 
 #include "kernel/data_hub.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
@@ -198,6 +201,35 @@ namespace
 	}
 }
 
+BOOST_AUTO_TEST_CASE(TestActuate_PollingStopped_RefusedAndGoalAbandoned)
+{
+	// Key presses only ride the ACK to a master poll. With no polling a goal would sit unserviced
+	// while the caller was told it had been accepted.
+	auto aux = MakeLabelledAux();
+
+	FaultableOneTouchDevice device(device_type, *this, true);
+	RenderRecognisedPage(device);
+	BOOST_REQUIRE(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
+	BOOST_REQUIRE(device.SetPoolSetpoint(84) == Capabilities::ActuationResult::Busy);
+
+	device.FireWatchdogTimeoutForTest();
+	BOOST_CHECK(device.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(!device.DescribeDiagnostics()["is_running"].get<bool>());
+
+	// Polling resumes: the abandoned goal does not hold the keypad. The device faulted because the
+	// silence came during start-up, so it must first see recognised pages again.
+	device.ResumePollingForTest();
+	BOOST_CHECK(device.DescribeDiagnostics()["is_running"].get<bool>());
+	for (int i = 0; i < 20 && !device.IsInNormalOperationForTest(); ++i)
+	{
+		RenderRecognisedPage(device);
+		device.DeliverStatusFrameForTest();
+	}
+	BOOST_REQUIRE(device.IsInNormalOperationForTest());
+	BOOST_CHECK(device.SetPoolSetpoint(84) == Capabilities::ActuationResult::Accepted);
+}
+
 BOOST_AUTO_TEST_CASE(TestActuate_FaultState_Refused)
 {
 	using namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes;
@@ -243,6 +275,42 @@ BOOST_AUTO_TEST_CASE(TestActuate_FaultState_Refused)
 // NormalOperation and accept actuation again. Recovery is gated by hysteresis so a noisy or
 // permanently-broken controller never thrashes us out of the fault.
 // =============================================================================
+
+// The app must not press a key, or choose one, while a late Serial Adapter query can still move the
+// cursor. See DataHub::NoteMenuInUse.
+BOOST_AUTO_TEST_CASE(TestMenuGoal_WaitsUntilTheSerialAdapterIsQuiet)
+{
+	using Clock = Kernel::DataHub::MenuClock;
+
+	auto aux = MakeLabelledAux();
+	std::vector<uint8_t> keys;
+	boost::signals2::scoped_connection connection = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&keys](std::reference_wrapper<const Messages::JandyMessage_Ack> ack) { keys.push_back(ack.get().Command()); });
+
+	FaultableOneTouchDevice device(device_type, *this, true);
+	device.ForceScrapingFaultedForTest();
+	RenderRecognisedPage(device);
+	for (int i = 0; i < 3; ++i) { device.DeliverStatusFrameForTest(); }
+	BOOST_REQUIRE(device.IsInNormalOperationForTest());
+
+	// With no menu work, the device does not ask for the bus.
+	BOOST_CHECK(!data_hub->IsMenuInUse());
+
+	data_hub->NoteAdapterQuery(Clock::now());
+	BOOST_REQUIRE(device.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::Accepted);
+	keys.clear();
+	for (int i = 0; i < 5; ++i) { device.DeliverStatusFrameForTest(); }
+	BOOST_CHECK_EQUAL(keys.size(), 5u);
+	BOOST_CHECK(std::ranges::all_of(keys, [](uint8_t key) { return 0x00 == key; }));
+	BOOST_CHECK(data_hub->IsMenuInUse());
+	BOOST_CHECK(device.KeypadBusyForTest());
+
+	// The last query is now old enough.
+	data_hub->NoteAdapterQuery(Clock::now() - Kernel::DataHub::MENU_QUIET_PERIOD);
+	keys.clear();
+	for (int i = 0; i < 5; ++i) { device.DeliverStatusFrameForTest(); }
+	BOOST_CHECK(std::ranges::any_of(keys, [](uint8_t key) { return 0x00 != key; }));
+}
 
 BOOST_AUTO_TEST_CASE(TestFaultRecovery_ScrapingFaulted_RecoversOnSustainedComms)
 {
@@ -582,6 +650,49 @@ namespace
 		}
 		return device;
 	}
+}
+
+BOOST_AUTO_TEST_CASE(TestQueuedSelect_NotValidOnceTheRowOrPageChanges)
+{
+	FaultableOneTouchDevice device(device_type, *this, true);
+	RecoverToNormalOperation(device);
+	device.RenderScreenLineForTest(5, "Row A");
+	device.RenderScreenLineForTest(6, "Row B");
+	device.SetHighlightedLineForTest(5);
+
+	device.QueueKeyForTest(Navigation::NavKeyCommand::Select);
+	BOOST_CHECK(device.QueuedKeyStillValidForTest());
+
+	// The cursor moved.
+	device.SetHighlightedLineForTest(6);
+	BOOST_CHECK(!device.QueuedKeyStillValidForTest());
+
+	// The cursor is back, but the row shows something else.
+	device.SetHighlightedLineForTest(5);
+	device.RenderScreenLineForTest(5, "Row C");
+	BOOST_CHECK(!device.QueuedKeyStillValidForTest());
+
+	// The controller changed to another page.
+	device.RenderScreenLineForTest(5, "Row A");
+	BOOST_CHECK(device.QueuedKeyStillValidForTest());
+	device.RenderScreenLineForTest(9, "");
+	device.RenderScreenLineForTest(3, "  Service Mode  ");
+	BOOST_CHECK(!device.QueuedKeyStillValidForTest());
+}
+
+BOOST_AUTO_TEST_CASE(TestQueuedArrowKey_ValidWhileThePageIsTheSame)
+{
+	FaultableOneTouchDevice device(device_type, *this, true);
+	RecoverToNormalOperation(device);
+	device.SetHighlightedLineForTest(5);
+
+	device.QueueKeyForTest(Navigation::NavKeyCommand::LineDown);
+	device.SetHighlightedLineForTest(6);
+	BOOST_CHECK(device.QueuedKeyStillValidForTest());
+
+	device.RenderScreenLineForTest(9, "");
+	device.RenderScreenLineForTest(3, "  Service Mode  ");
+	BOOST_CHECK(!device.QueuedKeyStillValidForTest());
 }
 
 BOOST_AUTO_TEST_CASE(TestGoal_SetpointEdit_ServicedAcrossFrames)

@@ -54,7 +54,7 @@ namespace AqualinkAutomate::Devices
 		Capabilities::Emulated(is_emulated),
 		m_SM_PageUpdate(m_StatusPage),
 		m_SM_TableUpdate(m_TableInfo),
-		m_ProfilingDomain(std::move(Factory::ProfilingUnitFactory::Instance().CreateDomain("IAQDevice")))
+		m_ProfilingDomain(Factory::ProfilingUnitFactory::Instance().CreateDomain("IAQDevice"))
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::IAQDevice", std::source_location::current());
 
@@ -69,23 +69,23 @@ namespace AqualinkAutomate::Devices
 		m_SM_PageUpdate.initiate();
 		m_SM_TableUpdate.initiate();
 
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_AuxStatus>(std::bind(&IAQDevice::Slot_IAQ_AuxStatus, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_CommandReady>(std::bind(&IAQDevice::Slot_IAQ_CommandReady, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_ControlReady>(std::bind(&IAQDevice::Slot_IAQ_ControlReady, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_Heartbeat>(std::bind(&IAQDevice::Slot_IAQ_Heartbeat, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_MainStatus>(std::bind(&IAQDevice::Slot_IAQ_MainStatus, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_MessageLong>(std::bind(&IAQDevice::Slot_IAQ_MessageLong, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_OneTouchStatus>(std::bind(&IAQDevice::Slot_IAQ_OneTouchStatus, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageButton>(std::bind(&IAQDevice::Slot_IAQ_PageButton, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageContinue>(std::bind(&IAQDevice::Slot_IAQ_PageContinue, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageEnd>(std::bind(&IAQDevice::Slot_IAQ_PageEnd, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageMessage>(std::bind(&IAQDevice::Slot_IAQ_PageMessage, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageStart>(std::bind(&IAQDevice::Slot_IAQ_PageStart, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_Poll>(std::bind(&IAQDevice::Slot_IAQ_Poll, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::JandyMessage_Probe>(std::bind(&IAQDevice::Slot_IAQ_Probe, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_StartUp>(std::bind(&IAQDevice::Slot_IAQ_StartUp, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_TableMessage>(std::bind(&IAQDevice::Slot_IAQ_TableMessage, this, std::placeholders::_1), DeviceId().Id());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_TitleMessage>(std::bind(&IAQDevice::Slot_IAQ_TitleMessage, this, std::placeholders::_1), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_AuxStatus>(std::bind_front(&IAQDevice::Slot_IAQ_AuxStatus, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_CommandReady>(std::bind_front(&IAQDevice::Slot_IAQ_CommandReady, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_ControlReady>(std::bind_front(&IAQDevice::Slot_IAQ_ControlReady, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_Heartbeat>(std::bind_front(&IAQDevice::Slot_IAQ_Heartbeat, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_MainStatus>(std::bind_front(&IAQDevice::Slot_IAQ_MainStatus, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_MessageLong>(std::bind_front(&IAQDevice::Slot_IAQ_MessageLong, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_OneTouchStatus>(std::bind_front(&IAQDevice::Slot_IAQ_OneTouchStatus, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageButton>(std::bind_front(&IAQDevice::Slot_IAQ_PageButton, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageContinue>(std::bind_front(&IAQDevice::Slot_IAQ_PageContinue, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageEnd>(std::bind_front(&IAQDevice::Slot_IAQ_PageEnd, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageMessage>(std::bind_front(&IAQDevice::Slot_IAQ_PageMessage, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_PageStart>(std::bind_front(&IAQDevice::Slot_IAQ_PageStart, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_Poll>(std::bind_front(&IAQDevice::Slot_IAQ_Poll, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::JandyMessage_Probe>(std::bind_front(&IAQDevice::Slot_IAQ_Probe, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_StartUp>(std::bind_front(&IAQDevice::Slot_IAQ_StartUp, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_TableMessage>(std::bind_front(&IAQDevice::Slot_IAQ_TableMessage, this), DeviceId().Id());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_TitleMessage>(std::bind_front(&IAQDevice::Slot_IAQ_TitleMessage, this), DeviceId().Id());
 
 		LogInfo(Channel::Devices, std::format("IAQ ({}): IAQDevice construction complete - device ready", DeviceId()));
 	}
@@ -148,6 +148,10 @@ namespace AqualinkAutomate::Devices
 		LogInfo(Channel::Devices, [this, &commands]() { return std::format("IAQ ({}): Home established -> starting page survey ({} command(s) over {} target page(s))",
 			DeviceId(), commands.size(), m_PageSurvey.TargetCount()); });
 		m_CommandQueue.assign(commands.begin(), commands.end());
+
+		// The schedule list hangs off the menu, not the home page, so the button-path survey cannot
+		// reach it; the page-gated schedule walk does, once the survey has drained.
+		m_StartupScheduleReadPending = true;
 	}
 
 	Capabilities::ActuationResult IAQDevice::SetChlorinatorPercentage(uint8_t percentage, Kernel::BodyOfWaterIds body)
@@ -157,12 +161,36 @@ namespace AqualinkAutomate::Devices
 		// the ABSOLUTE value -- the fast path, versus the OneTouch writer's 5%-per-keypress
 		// stepping. The command channel's busy state (a draining sequence or an in-flight
 		// control-data handshake) gates a fresh goal, mirroring the writer's one-goal-at-a-time rule.
-		return m_AquaPureWriter.QueuePercentage(percentage, body, IsEmulationActive(), ChannelBusy(), DeviceId());
+		return m_AquaPureWriter.QueuePercentage(percentage, body, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	Capabilities::ActuationResult IAQDevice::SetChlorinatorBoost(bool enable)
 	{
-		return m_AquaPureWriter.QueueBoost(enable, IsEmulationActive(), ChannelBusy(), DeviceId());
+		// Quick Boost is a toggle and the AquaPure page does not say whether boost is running, so
+		// take the state from the chlorinator's own frames.
+		if (CanTransmit())
+		{
+			std::optional<Kernel::ChlorinatorBoostModes> mode;
+			if (const auto chlorinators = (nullptr != m_DataHub) ? m_DataHub->Chlorinators() : std::vector<std::shared_ptr<Kernel::AuxillaryDevice>>{}; !chlorinators.empty())
+			{
+				mode = chlorinators.front()->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::BoostModeTrait{});
+			}
+
+			if (mode.has_value() && ((Kernel::ChlorinatorBoostModes::Boost == mode.value()) == enable))
+			{
+				LogInfo(Channel::Devices, [this, enable]() { return std::format("IAQ ({}): Chlorinator boost is already {} - nothing to do", DeviceId(), enable ? "on" : "off"); });
+				return Capabilities::ActuationResult::Accepted;
+			}
+
+			if (!mode.has_value() && !enable)
+			{
+				// Pressing could START boost. The OneTouch reads its own boost page, so let it try.
+				LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Cannot tell whether boost is running - not pressing Quick Boost to stop it", DeviceId()); });
+				return Capabilities::ActuationResult::NotSupported;
+			}
+		}
+
+		return m_AquaPureWriter.QueueBoost(enable, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	bool IAQDevice::ChannelBusy() const
@@ -170,15 +198,34 @@ namespace AqualinkAutomate::Devices
 		// ONE poll-ACK command channel serves every writer, so a goal in any of them blocks the
 		// rest -- otherwise two page-gated walks would interleave their key presses and could
 		// commit a value on whichever screen happened to be showing. IsBusy() covers the legacy
-		// command queue and an open control-data handshake.
+		// command queue and an open control-data handshake; m_PendingCommand is a button press
+		// still waiting for its poll.
 		return m_AquaPureWriter.HasPendingGoal()
 			|| m_SpaSwitchWriter.HasPendingGoal()
 			|| m_ScheduleWriter.HasPendingGoal()
+			|| (0x00 != m_PendingCommand)
 			|| IsBusy();
+	}
+
+	bool IAQDevice::CanTransmit() const
+	{
+		return IsEmulationActive() && IsRunning();
 	}
 
 	Capabilities::ActuationResult IAQDevice::ActuatePageButton(uint8_t button_index)
 	{
+		if (!CanTransmit())
+		{
+			LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Not actively emulating or not being polled - cannot press a page button", DeviceId()); });
+			return Capabilities::ActuationResult::NotSupported;
+		}
+
+		if (ChannelBusy())
+		{
+			LogWarning(Channel::Devices, [this, button_index]() { return std::format("IAQ ({}): Busy - rejecting press of page button {}", DeviceId(), button_index); });
+			return Capabilities::ActuationResult::Busy;
+		}
+
 		SelectPageButton(button_index);
 		return Capabilities::ActuationResult::Accepted;
 	}
@@ -193,10 +240,11 @@ namespace AqualinkAutomate::Devices
 		// A passive IAQ never transmits, so it cannot actuate. This is true both for a
 		// non-emulated instance AND for an emulated one that has been presence-suppressed
 		// (a real device answered at its address), so gate on IsEmulationActive() rather
-		// than IsEmulated(). Report NotSupported so the dispatcher can fall back.
-		if (!IsEmulationActive())
+		// than IsEmulated(). Nor can one the master is not polling: commands ride the poll ACK.
+		// Report NotSupported so the dispatcher can fall back.
+		if (!CanTransmit())
 		{
-			LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Not actively emulating - cannot actuate equipment", DeviceId()); });
+			LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): Not actively emulating or not being polled - cannot actuate equipment", DeviceId()); });
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
@@ -207,6 +255,14 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::MappingFailed;
 		}
 		const std::string target_label{ Utility::TrimWhitespace(label.value()) };
+
+		// Mid-sequence the panel may be showing any page, so neither the button lookup below nor a
+		// press would be reliable -- and a press would overwrite the sequence's next command.
+		if (ChannelBusy())
+		{
+			LogWarning(Channel::Devices, [this, &target_label]() { return std::format("IAQ ({}): Busy - rejecting request for '{}'", DeviceId(), target_label); });
+			return Capabilities::ActuationResult::Busy;
+		}
 
 		// LIMITATION (capture-gated follow-up): the IAQ can only actuate a device whose
 		// button is on the CURRENTLY-rendered page. If the target isn't visible we report
@@ -248,10 +304,16 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDevice::QueueSetpoint(uint8_t select_field_command, uint8_t temperature, const char* body_name)
 	{
-		if (!IsEmulationActive())
+		if (!CanTransmit())
 		{
-			LogWarning(Channel::Devices, [this, body_name]() { return std::format("IAQ ({}): Not actively emulating - cannot set {} setpoint", DeviceId(), body_name); });
+			LogWarning(Channel::Devices, [this, body_name]() { return std::format("IAQ ({}): Not actively emulating or not being polled - cannot set {} setpoint", DeviceId(), body_name); });
 			return Capabilities::ActuationResult::NotSupported;
+		}
+
+		if (ChannelBusy())
+		{
+			LogWarning(Channel::Devices, [this, body_name]() { return std::format("IAQ ({}): Busy - rejecting {} setpoint request", DeviceId(), body_name); });
+			return Capabilities::ActuationResult::Busy;
 		}
 
 		LogInfo(Channel::Devices, [this, body_name, temperature]() { return std::format("IAQ ({}): Set {} setpoint -> {} - queuing value-submit sequence", DeviceId(), body_name, static_cast<int>(temperature)); });
@@ -265,8 +327,7 @@ namespace AqualinkAutomate::Devices
 		m_CommandQueue.push_back(select_field_command);
 		m_CommandQueue.push_back(IAQ_CMD_SUBMIT_VALUE);
 
-		m_AwaitingControlReady = true;
-		m_ControlDataValue = std::format("{}{}", IAQ_BUTTON_INDEX_POOL, temperature);
+		ArmControlValue(std::format("{}{}", IAQ_BUTTON_INDEX_POOL, temperature));
 
 		return Capabilities::ActuationResult::Accepted;
 	}
@@ -286,7 +347,7 @@ namespace AqualinkAutomate::Devices
 		// Delegate to the extracted spa-switch write state machine. The command channel's busy state
 		// (a draining sequence or an in-flight control-data handshake) gates a fresh goal, mirroring
 		// the writer's own one-goal-at-a-time rule.
-		return m_SpaSwitchWriter.Queue(switch_number, button_number, function, IsEmulationActive(), ChannelBusy(), DeviceId());
+		return m_SpaSwitchWriter.Queue(switch_number, button_number, function, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	std::vector<std::string> IAQDevice::AvailableFunctions() const
@@ -302,21 +363,28 @@ namespace AqualinkAutomate::Devices
 
 		// Delegate to the extracted controller-schedule write state machine. Busy = another writer or
 		// the command channel is occupied; the writer applies its own passive / feasibility gates.
-		return m_ScheduleWriter.QueueCreate(program, IsEmulated(), ChannelBusy(), DeviceId());
+		return m_ScheduleWriter.QueueCreate(program, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	Capabilities::ActuationResult IAQDevice::DeleteControllerProgram(const Scheduling::ControllerSchedule& program)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::DeleteControllerProgram", std::source_location::current());
 
-		return m_ScheduleWriter.QueueDelete(program, IsEmulated(), ChannelBusy(), DeviceId());
+		return m_ScheduleWriter.QueueDelete(program, CanTransmit(), ChannelBusy(), DeviceId());
 	}
 
 	Capabilities::ActuationResult IAQDevice::EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::EditControllerProgram", std::source_location::current());
 
-		return m_ScheduleWriter.QueueEdit(existing, desired, IsEmulated(), ChannelBusy(), DeviceId());
+		return m_ScheduleWriter.QueueEdit(existing, desired, CanTransmit(), ChannelBusy(), DeviceId());
+	}
+
+	Capabilities::ActuationResult IAQDevice::ReadControllerPrograms()
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::ReadControllerPrograms", std::source_location::current());
+
+		return m_ScheduleWriter.QueueRead(IsEmulationActive(), ChannelBusy(), DeviceId());
 	}
 
 	void IAQDevice::ProcessControllerUpdates()
@@ -336,7 +404,7 @@ namespace AqualinkAutomate::Devices
 		m_HasReceivedData = true;
 
 		// Non-emulated devices skip straight to NormalOperation on the first update.
-		if (!IsEmulated() && m_OpState == OperatingStates::StartUp)
+		if (!IsEmulated() && IsAwaitingValidData())
 		{
 			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): Non-emulated device detected - entering NormalOperation", DeviceId()); });
 			m_OpState = OperatingStates::NormalOperation;
@@ -394,12 +462,24 @@ namespace AqualinkAutomate::Devices
 			m_AquaPureWriter.ProcessStep(m_PageModel, *this, DeviceId());
 		}
 
+		// Read the controller's programs once at start-up, as soon as the page survey is finished.
+		if (is_poll_message && m_StartupScheduleReadPending && !ChannelBusy())
+		{
+			m_StartupScheduleReadPending = false;
+			ReadControllerPrograms();
+		}
+
 		// Service an in-flight controller-schedule write goal (create a program) the same way:
 		// it inspects the current page + decoded picker rows and sets m_PendingCommand to the next
 		// command. Poll only, and mutually exclusive with the spa-switch goal / command queue.
 		if (is_poll_message && m_ScheduleWriter.HasPendingGoal())
 		{
 			m_ScheduleWriter.ProcessStep(m_PageModel, m_StatusPage, *this, DeviceId());
+		}
+
+		if (is_poll_message)
+		{
+			ExpireControlReadyWait();
 		}
 
 		// Commands can only be sent in response to IAQ_Poll messages.
@@ -416,6 +496,12 @@ namespace AqualinkAutomate::Devices
 			LogDebug(Channel::Devices, [this]() { return std::format("IAQ ({}): Sending command in Poll ACK: 0x{:02x}", DeviceId(), m_PendingCommand); });
 			Signal_AckMessage(static_cast<uint8_t>(0x00), m_PendingCommand);
 			m_PendingCommand = 0x00;
+
+			// A writer goal reports its own end; any other pending command is a complete button press.
+			if (!m_AquaPureWriter.HasPendingGoal() && !m_SpaSwitchWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
+			{
+				ReportCommandSent();
+			}
 		}
 		else
 		{
@@ -423,9 +509,49 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
+	void IAQDevice::GoalFinished(bool ok)
+	{
+		if (ok)
+		{
+			ReportCommandSent();
+		}
+		else
+		{
+			ReportCommandAbandoned("the controller could not complete the menu steps");
+		}
+	}
+
+	void IAQDevice::ExpireControlReadyWait()
+	{
+		// Only time the wait once the sequence has been sent: until then the master has not been
+		// asked for anything.
+		if (!m_AwaitingControlReady || !m_CommandQueue.empty())
+		{
+			return;
+		}
+
+		if (++m_ControlReadyWaitPolls <= IAQ_CONTROL_READY_POLL_LIMIT)
+		{
+			return;
+		}
+
+		// The master never opened the handshake. Holding the value would leave the command channel
+		// busy for good, and would submit a stale value into whichever handshake opened next.
+		LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): No ControlReady within {} polls - discarding undelivered value '{}'", DeviceId(), IAQ_CONTROL_READY_POLL_LIMIT, m_ControlDataValue); });
+		m_AwaitingControlReady = false;
+		m_ControlDataValue.clear();
+
+		if (!m_AquaPureWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
+		{
+			ReportCommandAbandoned("the panel did not ask for the new value");
+		}
+	}
+
 	void IAQDevice::WatchdogTimeoutOccurred()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::WatchdogTimeoutOccurred", std::source_location::current());
+
+		DropPendingWork("the panel stopped polling the controller");
 
 		if (m_OpState == OperatingStates::NotPresent)
 		{
@@ -457,9 +583,28 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void IAQDevice::Signal_ControlDataResponse(const std::string& ascii_data)
+	void IAQDevice::DropPendingWork(std::string_view reason)
 	{
-		if (!IsEmulated())
+		ReportAllCommandsAbandoned(std::string{ reason });
+
+		// Drop everything still in flight: a command must not take effect at some arbitrary
+		// later time.
+		m_AquaPureWriter.Cancel(*this, DeviceId());
+		m_SpaSwitchWriter.Cancel(*this, DeviceId());
+		m_ScheduleWriter.Cancel(*this, DeviceId());
+		if ((0x00 != m_PendingCommand) || IsBusy())
+		{
+			LogWarning(Channel::Devices, [this, reason]() { return std::format("IAQ ({}): Discarding undelivered command(s): {}", DeviceId(), reason); });
+			m_PendingCommand = 0x00;
+			m_CommandQueue.clear();
+			m_AwaitingControlReady = false;
+			m_ControlDataValue.clear();
+		}
+	}
+
+	void IAQDevice::Signal_ControlDataResponse(const std::string& ascii_data) const
+	{
+		if (!IsEmulationActive())
 		{
 			return;
 		}

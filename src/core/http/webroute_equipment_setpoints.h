@@ -13,6 +13,7 @@
 #include "auth/entitlement_vocabulary.h"
 #include "interfaces/icommanddispatcher.h"
 #include "interfaces/iwebroute.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
 
@@ -38,7 +39,7 @@ namespace AqualinkAutomate::HTTP
 		}
 
 	private:
-		HTTP::Response HandleGet(const HTTP::Request& req);
+		HTTP::Response HandleGet(const HTTP::Request& req) const;
 		HTTP::Response HandlePost(const HTTP::Request& req);
 
 		// Converts a single Celsius setpoint field to a wire value and dispatches it.
@@ -59,6 +60,7 @@ namespace AqualinkAutomate::HTTP
 	private:
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_CommandDispatcher{ nullptr };
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker{ nullptr };
 	};
 
 }

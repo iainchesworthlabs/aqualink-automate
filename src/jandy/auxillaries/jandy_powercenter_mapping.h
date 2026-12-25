@@ -15,7 +15,7 @@ namespace AqualinkAutomate::Auxillaries
 	// (0x00) is a dedicated shared relay that belongs to no numbered centre, so it returns
 	// nullopt. Driving attribution off the id (i.e. the scraped label) rather than a count
 	// is what makes it correct for dual-equipment models and DIP-repurposed relays.
-	inline constexpr std::optional<Kernel::PowerCenterIds> PowerCenterForAuxId(JandyAuxillaryIds id)
+	constexpr std::optional<Kernel::PowerCenterIds> PowerCenterForAuxId(JandyAuxillaryIds id)
 	{
 		using enum Kernel::PowerCenterIds;
 

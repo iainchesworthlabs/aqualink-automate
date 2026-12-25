@@ -1,64 +1,55 @@
 # Serial record / replay
 
-*For contributors capturing real RS-485 traffic and replaying it (live or as a test fixture). Full developer-option semantics live in [docs/configuration.md](configuration.md); the runtime recording routes live in [docs/usage-and-api.md](usage-and-api.md).*
+*For contributors who record RS-485 data and replay it, for development or as a test fixture. For the options, see [docs/configuration.md](configuration.md). For the API routes, see [docs/usage-and-api.md](usage-and-api.md).*
 
-Aqualink-Automate can **record** the raw RS-485 serial traffic it exchanges with
-real hardware to a capture file, and later **replay** that file instead of a real
-port. The recorder and replayer share one on-disk format, so a capture records
-cleanly and replays as-is — including as a reusable test fixture.
+The app can **record** the raw RS-485 data to a capture file. Later, it can **replay** the
+file as an alternative to a serial port. The two functions use the same format, so you can
+replay a recording without a conversion. You can also use it as a test fixture.
 
 - Recorder: `src/core/developer/recording_serial_port_impl.cpp`
 - Replayer: `src/core/developer/mock_serial_port_impl.cpp` (`HandleFileRead` / `DecodeReplayLine`)
 
-CLI options are written with their leading dashes (e.g. `--replay-filename`).
-Config-file keys are the same long name without the dashes (`replay-filename`).
+This page shows the options with their dashes (example: `--replay-filename`). In the
+configuration file, use the same name without the dashes (`replay-filename`).
 
 ---
 
 ## 1. Record against real hardware
 
-Recording wraps the *real* serial port (physical or network), so you must point
-the app at actual hardware as well as giving it a capture path:
+To record, the app must have a *real* serial port. Set the port and the path of the capture file:
 
 ```bash
 # Physical RS-485 adapter
 aqualink-automate --serial-port /dev/ttyUSB0 --record-serial session.cap
 
-# Networked RS-485 (RFC2217 / raw socket)
+# Network adapter (RFC 2217)
 aqualink-automate --remote-serial-port 192.168.1.50:6638 --rfc2217 --record-serial session.cap
 ```
 
-Every byte read from the bus is appended to `session.cap` as it arrives (writes
-the app sends are recorded too — see R/W below). The file is flushed per line, so
-a capture is usable even if the process is killed.
+The app adds the data to `session.cap` when it arrives. It also records the data that the app
+sends (see R and W below). It writes each line immediately, so the file is usable also if the
+process stops suddenly.
 
-`--record-serial` conflicts with `--replay-filename` (you cannot record and
-replay at once).
+You cannot use `--record-serial` and `--replay-filename` together.
 
 ## 2. Replay a capture
 
-Replaying touches no hardware, but `--replay-filename` has hard option
-dependencies that **every** replay command must satisfy or option validation
-rejects the invocation:
+A replay does not use hardware. `--replay-filename` operates only if you also use these
+options:
 
-- `--dev-mode` — replay is a developer-mode feature.
-- `--profiler <tool>` — accepts `tracy`, `uprof`, or `vtune`. Tracy is not
-  compiled into a normal build, so the profiler factory falls back to a no-op
-  profiler; the value still has to be present to clear the dependency.
-- **Every** per-channel `--loglevel-<channel> <severity>` option. These options
-  carry no default, so the dependency only clears when each of the 18 channels is
-  passed explicitly. The 18 channels are: `certificates`, `coroutines`,
-  `developer`, `devices`, `equipment`, `exceptions`, `main`, `messages`, `mqtt`,
-  `navigation`, `options`, `platform`, `profiling`, `protocol`, `scraping`,
-  `serial`, `signals`, `web`. Each takes a `Severity`: one of `trace`, `debug`,
-  `info`, `notify`, `warning`, `error`, `fatal`.
+- `--dev-mode`.
+- `--profiler <tool>`, with `tracy`, `uprof`, or `vtune`. A usual build does not contain a
+  profiler, and the option then has no effect. But it must be there.
+- **Each** `--loglevel-<channel> <severity>` option. The 18 channels are `certificates`,
+  `coroutines`, `developer`, `devices`, `equipment`, `exceptions`, `main`, `messages`,
+  `mqtt`, `navigation`, `options`, `platform`, `profiling`, `protocol`, `scraping`,
+  `serial`, `signals`, and `web`. The severities are `trace`, `debug`, `info`, `notify`,
+  `warning`, `error`, and `fatal`.
 
-**Important:** a bare `aqualink-automate --dev-mode --replay-filename session.cap`
-**fails** dependency validation. It is missing `--profiler` and the per-channel
-log levels. Use a complete command like the one below.
+**Important:** the command `aqualink-automate --dev-mode --replay-filename session.cap`
+**fails**, because it does not have `--profiler` and the log levels.
 
-A complete, validation-passing replay command (mirrors the working invocation in
-`playwright.config.ts`):
+This is a full command, the same as in `playwright.config.ts`:
 
 ```bash
 aqualink-automate \
@@ -85,60 +76,50 @@ aqualink-automate \
   --loglevel-web info
 ```
 
-The app feeds the capture's **R-direction** bytes into the decode pipeline
-exactly as if they had arrived from a real device.
+The app decodes the **R** data as if it came from a real device.
 
-**Tip:** scripting the log levels is less error-prone than typing all 18 by
-hand. The Playwright config does exactly this — it generates one
-`--loglevel-<channel> info` per channel and appends them to the command.
+**Tip:** Use a script to make the 18 log level options. The Playwright configuration does
+this.
 
 ### Replay pacing
 
-A real bus delivers bytes at a fixed rate; a capture file does not, so by
-default the replayer paces itself to roughly the bus's natural inter-frame
-period instead of consuming the whole file as fast as the parser will accept it.
+A real bus supplies data at a fixed speed, but a file does not. By default, the replay thus
+operates at approximately the speed of the bus.
 
-The application already runs a fixed-period **frame loop** (it steps every
-subsystem once per frame). Replay reuses it: the loop steps at the configured
-processing period, and within each frame the protocol task reads just one serial
-chunk. Pacing is therefore the frame loop's job — the serial read is never
-blocked, so framing/sync is identical to a live port. The per-frame read bound
-also keeps the read aligned with the fixed-size circular buffer; an unpaced
-replay of a long capture slurps the whole file in one frame and overruns the
-buffer, losing everything but the tail.
+With a real port, the app reads data when it arrives. In a replay, a timer reads one **frame**
+(one block of data from the file) in each period. The decoding is the same as with a real port.
+
+If there is no fixed period, a long capture can fill the circular buffer, and the app loses
+all the data except the end.
 
 | Option | Short | Type | Default | Description |
 |--------|-------|------|---------|-------------|
-| `--replay-frame-period` | | `uint32` (ms) | `15` | Wall-clock period per replay frame. `0` = unpaced (free-running, as fast as possible — the old behaviour). |
-| `--replay-speed` | | `double` | `1.0` | Scales the period: `>1` faster, `<1` slower (e.g. `--replay-speed 10` ≈ 1.5 ms/frame). |
+| `--replay-frame-period` | | `uint32` (ms) | `15` | Time for each frame. `0` = no fixed period (as fast as possible). |
+| `--replay-speed` | | `double` | `1.0` | Changes the period: `>1` is faster, `<1` is slower. Example: `--replay-speed 10` is approximately 1.5 ms for each frame. |
 
-Because the same dependency rules apply, the pacing examples below carry the full
-`--profiler` + per-channel `--loglevel-*` set. The log-level block is collapsed
-to `--loglevel-... info` for readability — substitute the 18 explicit options
-from the complete command above.
+In these examples, `--loglevel-... info` is the 18 log level options from the full command
+above.
 
 ```bash
-# Default ≈15 ms/frame pacing
+# Default: approximately 15 ms for each frame
 aqualink-automate --dev-mode --replay-filename session.cap \
   --profiler tracy --loglevel-... info   # ... = the 18 --loglevel-<channel> info options
 
-# 10x faster (still paced; no buffer overflow)
+# 10 times faster (fixed period, no buffer overflow)
 aqualink-automate --dev-mode --replay-filename session.cap \
   --profiler tracy --loglevel-... info \
   --replay-speed 10
 
-# Unpaced — consume the capture as fast as possible
+# No fixed period, as fast as possible
 aqualink-automate --dev-mode --replay-filename session.cap \
   --profiler tracy --loglevel-... info \
   --replay-frame-period 0
 ```
 
-Pacing applies only to the `--replay-filename` path; real serial ports already
-self-pace (the frame loop keeps its normal adaptive, low-latency step), and the
-unit-test replay harness runs unbounded for speed.
+The fixed period applies only to `--replay-filename`. It does not apply to real serial ports,
+or to the replay harness of the unit tests.
 
-For the full semantics of these developer options, see
-[docs/configuration.md](configuration.md).
+For all the developer options, see [docs/configuration.md](configuration.md).
 
 ---
 
@@ -155,46 +136,40 @@ A capture is a UTF-8 text file:
 [       310] W 0x10|0x02|0x50|0x11|0x28|0x9b|0x10|0x03
 ```
 
-Line kinds:
+The types of line are:
 
-| Line                              | Meaning                                             | On replay |
+| Line                              | Meaning                                             | In a replay |
 |-----------------------------------|-----------------------------------------------------|-----------|
-| `# ...`                           | comment / header / metadata                         | ignored   |
-| *(blank / whitespace-only)*       | spacing                                             | ignored   |
-| `[<ts>] R 0x##\|0x##\|...`         | bytes **read from** the device (the incoming stream) | **replayed** |
-| `[<ts>] W 0x##\|0x##\|...`         | bytes the app **wrote to** the device (its own output) | ignored  |
-| `0x##\|0x##\|...`                  | legacy bare format (no timestamp/direction)         | **replayed** (back-compat) |
+| `# ...`                           | Comment or header                                   | ignored   |
+| *(blank)*                         | Space                                               | ignored   |
+| `[<ts>] R 0x##\|0x##\|...`         | Data that the app **read from** the device          | **used**  |
+| `[<ts>] W 0x##\|0x##\|...`         | Data that the app **wrote to** the device           | ignored   |
+| `0x##\|0x##\|...`                  | Old format, without a time or a direction           | **used**  |
 
-- `<ts>` is milliseconds since recording start (informational; replay does not
-  reproduce the recorded timestamps — it paces to a fixed `--replay-frame-period`
-  instead; see *Replay pacing* above).
-- Each byte token is exactly `0x##` (two hex digits). Pipe-separated.
-- **Only `R` lines and legacy bare lines are replayed.** `W` lines are the
-  application's *past output*; feeding them back as input would corrupt the
-  stream, so they are skipped. Malformed tokens are skipped individually; the
-  rest of the line still replays.
+- `<ts>` is the number of milliseconds since the start of the recording. The replay does not
+  use it (see [Replay pacing](#replay-pacing)).
+- Each byte is `0x##` (two hexadecimal digits). The separator is `|`.
+- **The replay ignores `W` lines,** because they are the old output of the app and not input.
+- If one byte in a line is incorrect, the replay ignores only that byte.
 
 ---
 
 ## 4. Use a capture as a test fixture
 
-Drop a capture under `test/fixtures/` (CMake copies that directory next to the
-test executables as a POST_BUILD step, so it resolves from the test working
-directory). A reference capture lives at `test/fixtures/sample_session.cap`
-(an AquaRite SWG identification + status session that populates a chlorinator in
-the DataHub).
+Put the capture in `test/fixtures/`. CMake copies this directory to the directory of the test
+executables. For an example, see `test/fixtures/sample_session.cap`. It contains the
+identification and the status of an AquaRite SWG, and puts a chlorinator into the DataHub.
 
-Load it with the helper in `test/unit/support/unit_test_loadfixture.h`:
+To load a capture, use `test/unit/support/unit_test_loadfixture.h`:
 
 ```cpp
 #include "support/unit_test_loadfixture.h"
 #include "support/unit_test_mockreplayharness.h"
 
-// (a) Just the bytes (R-direction only), parsed by the SAME production reader
-//     used by --replay-filename, so it is byte-for-byte what a live replay sees:
+// (a) Get only the bytes (R lines). This uses the same reader as --replay-filename:
 std::vector<uint8_t> bytes = Test::LoadFixture("fixtures/sample_session.cap");
 
-// (b) Or replay straight through the full Jandy decode stack and assert state:
+// (b) Or replay through the full Jandy decoder and examine the state:
 Test::MockReplayHarness harness;
 auto device_id = std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId(0x50));
 auto& swg = harness.AddDevice<Devices::AquariteDevice>(device_id);
@@ -205,79 +180,68 @@ BOOST_REQUIRE_EQUAL(harness.DataHub()->Chlorinators().size(), 1u);
 BOOST_CHECK_EQUAL(harness.DataHub()->SaltLevel().value(), 3200.0);
 ```
 
-Helper API (`AqualinkAutomate::Test`):
+The functions are in `AqualinkAutomate::Test`:
 
-- `std::vector<uint8_t> LoadFixture(const std::string& path)` — returns the
-  replayable bytes; throws `std::runtime_error` if the file is missing.
-- `std::vector<uint8_t> ReplayFixture(MockReplayHarness&, const std::string& path)`
-  — `LoadFixture` then `harness.Replay(...)`; returns the bytes replayed.
+- `std::vector<uint8_t> LoadFixture(const std::string& path)` returns the bytes. If the file
+  is missing, it throws `std::runtime_error`.
+- `std::vector<uint8_t> ReplayFixture(MockReplayHarness&, const std::string& path)` calls
+  `LoadFixture` and then `harness.Replay(...)`. It returns the bytes.
 
-Relative paths resolve against the test working directory; absolute paths are
-used as-is.
+Relative paths start at the working directory of the test. Absolute paths do not change.
 
 ### Recording a fixture from a session you captured
 
-A file produced by `--record-serial` (section 1) is already in this exact format
-— copy it straight into `test/fixtures/` and load it with `LoadFixture`. No
-conversion step is needed; that round-trip (record → replay-as-fixture) is
-covered by `test/unit/protocol/test_record_replay_roundtrip.cpp`.
+A file from `--record-serial` (section 1) has the correct format. Copy it to `test/fixtures/`
+and load it with `LoadFixture`. The test
+`test/unit/protocol/test_record_replay_roundtrip.cpp` examines this sequence.
 
-You can also start and stop recording on a **running** system through the
-diagnostics web UI / REST route rather than from boot — see section 5 below and
-the recording routes in [docs/usage-and-api.md](usage-and-api.md).
+You can also record on a **running** system (see section 5, and the recording routes in
+[docs/usage-and-api.md](usage-and-api.md)).
 
 ---
 
 ## 5. Record at runtime, and get the file back
 
-`--record-serial` records from boot to a path you choose. The **Diagnostics page**
-of the web UI records on demand against a system that is already running, which is
-usually what you want when chasing a behaviour you can reproduce live.
+`--record-serial` records from startup, to a path that you select. On the **Diagnostics page**
+of the web UI, you can start and stop a recording at any time. This is usually better if you
+can cause the problem again on a running system.
 
 ### Where those captures go
 
-On-demand captures are confined to one directory — `--capture-directory`, default
-`captures` under the working directory. Everything about that directory is
-deliberate:
+The app writes these recordings to one directory, `--capture-directory`. The default is
+`captures` in the working directory.
 
-- The filename you type in the UI (or send as `POST /api/diagnostics/recording`
-  `{"action":"start","filename":"..."}`) is treated as a **bare `*.cap` basename**
-  and jailed into the directory. Path separators, drive letters, leading
-  separators, `..`, control characters, and quotes are rejected with `400`, so the
-  endpoint can never be steered at another file on the host.
-- The directory is created on the first recording, so a fresh install leaves
-  nothing behind until you actually record.
-- `--record-serial` is **not** affected: it is an operator-supplied path on the
-  command line and is used exactly as given.
+- The `filename` (in the UI, or in `POST /api/diagnostics/recording`
+  `{"action":"start","filename":"..."}`) must be a **`*.cap` name without a path**. The server
+  returns `400` for path separators, drive letters, `..`, control characters, and quotes. A
+  client thus cannot write to other files on the machine.
+- The app makes the directory at the first recording.
+- These rules do **not** apply to `--record-serial`. The app uses that path without a change.
 
-Point `--capture-directory` somewhere you can reach when the app runs where you
-cannot get a shell. That is precisely what the **Home Assistant add-on** does: it
-passes `--capture-directory /config/captures`, which is the add-on's `app_config`
-map — reachable on the host at `/app_configs/aqualink_automate/captures`
-(`/addon_configs/...` before Supervisor 2026.07) through the Samba or File editor
-add-ons. See [docs/homeassistant-addon.md](homeassistant-addon.md).
+If you do not have a shell on the machine, set `--capture-directory` to a directory that you
+can open. The **Home Assistant add-on** uses `--capture-directory /config/captures`. On the
+host, this is `/app_configs/aqualink_automate/captures` (`/addon_configs/...` before Supervisor
+2026.07). You can open it with the Samba or File editor add-on. See
+[docs/homeassistant-addon.md](homeassistant-addon.md).
 
 ### Getting the capture off the machine
 
-The Diagnostics page's **Serial Recording** card lists the captures already on the
-server (name, size, timestamp) with a **Download** button on each, so a finished
-capture reaches your machine without a shell on the host. The same surface is
-available directly:
+The **Serial Recording** card on the Diagnostics page lists the captures on the server (name,
+size, time). Each one has a **Download** button. You can also use the API:
 
 ```bash
-# List what is there
+# List the captures
 curl -s http://<host>/api/diagnostics/recording/captures
 
-# Pull one down
+# Download one capture
 curl -sOJ http://<host>/api/diagnostics/recording/captures/session.cap
 ```
 
-The download route applies the **same** jail as the recording route, so it only
-ever serves a capture from the capture directory (and never a symlink pointing out
-of it). Because the response is buffered rather than streamed, a capture larger
-than **64 MiB** is refused with `413` — at the bus's ~5 KB/s of capture text that
-is a multi-hour recording; copy those straight out of the capture directory
-instead.
+The download route uses the **same** rules for names as the recording route. It supplies only
+captures from the capture directory, and does not follow symbolic links to other directories.
 
-A downloaded capture is byte-for-byte the format in section 3, so it replays with
-`--replay-filename` and drops straight into `test/fixtures/` as a fixture.
+If a capture is larger than **64 MiB**, the server returns `413`. A capture of this size is a
+recording of many hours. Copy it directly from the capture directory.
+
+The file has the format in section 3. You can use it with `--replay-filename`, or as a fixture
+in `test/fixtures/`.

@@ -643,4 +643,19 @@ BOOST_AUTO_TEST_CASE(Test_DiagnosticsBranches_CaptureDirectory_BasenameRules)
 	BOOST_CHECK(HTTP::CaptureDirectory::IsAcceptableBasename("session-2026-09-04.cap", reason));
 }
 
+// Automatic start-up attaches the OneTouch controller after the routes are built.
+BOOST_AUTO_TEST_CASE(Test_DiagnosticsBranches_AuxRediscovery_FindsAControllerThatAttachesLater)
+{
+	Kernel::HubLocator hub_locator;
+	HTTP::WebRoute_Diagnostics_AuxRediscovery route{ hub_locator, nullptr };
+
+	BOOST_CHECK(boost::beast::http::status::service_unavailable == route.OnRequest(MakeRequest(POST, "/api/diagnostics/aux-rediscovery")).result());
+
+	auto controller = std::make_shared<FakeDiscoveryController>();
+	hub_locator.Register<Interfaces::IEquipmentDiscoveryController>(controller);
+
+	BOOST_CHECK(boost::beast::http::status::ok == route.OnRequest(MakeRequest(POST, "/api/diagnostics/aux-rediscovery")).result());
+	BOOST_CHECK_EQUAL(controller->request_calls, 1);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

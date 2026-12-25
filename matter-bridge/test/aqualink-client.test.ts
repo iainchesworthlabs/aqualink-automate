@@ -26,17 +26,45 @@ function makeFetch(captured: Captured[], response: { ok?: boolean; status?: numb
   }) as unknown as typeof fetch;
 }
 
-test("getDevices GETs /api/equipment/devices and returns parsed JSON", async () => {
+test("getButtons GETs /api/equipment/buttons and unwraps the list", async () => {
   const captured: Captured[] = [];
   const client = new AqualinkClient({
     apiUrl: "http://127.0.0.1:80/",
-    fetchImpl: makeFetch(captured, { json: { auxillaries: [{ id: "a1" }] } }),
+    fetchImpl: makeFetch(captured, { json: { buttons: [{ id: "a1", device_type: "Pump" }] } }),
   });
 
-  const devices = await client.getDevices();
-  assert.deepEqual(devices, { auxillaries: [{ id: "a1" }] });
-  assert.equal(captured[0]!.url, "http://127.0.0.1:80/api/equipment/devices");
+  assert.deepEqual(await client.getButtons(), [{ id: "a1", device_type: "Pump" }]);
+  assert.equal(captured[0]!.url, "http://127.0.0.1:80/api/equipment/buttons");
   assert.equal(captured[0]!.method, "GET");
+});
+
+test("setButton skips the toggle when the device is already in the wanted state", async () => {
+  const captured: Captured[] = [];
+  const client = new AqualinkClient({ apiUrl: "http://h", fetchImpl: makeFetch(captured, { json: { status: "Running" } }) });
+
+  assert.equal((await client.setButton("u", true, true)).ok, true);
+  assert.deepEqual(captured.map((c) => c.method), ["GET"]);
+
+  await client.setButton("u", false, true);
+  assert.deepEqual(captured.map((c) => c.method), ["GET", "GET", "POST"]);
+
+  await client.setButton("u", true, false); // the reported state is not to be trusted
+  assert.deepEqual(captured.map((c) => c.method), ["GET", "GET", "POST", "POST"]);
+});
+
+test("setHeater names the heater, and commands carry the CSRF header", async () => {
+  const captured: Captured[] = [];
+  const client = new AqualinkClient({ apiUrl: "http://h", fetchImpl: makeFetch(captured, {}) });
+
+  await client.setHeater("solar", true);
+  assert.equal(captured[0]!.url, "http://h/api/equipment/heater");
+  assert.deepEqual(JSON.parse(captured[0]!.body!), { body: "solar", enable: true });
+  assert.ok(captured[0]!.headers["X-Requested-With"]);
+
+  await client.setSpaMode(true);
+  await client.setSpaMode(false);
+  assert.equal(captured[1]!.url, "http://h/api/equipment/circulation");
+  assert.deepEqual(captured.slice(1).map((c) => JSON.parse(c.body!)), [{ mode: "spa" }, { mode: "pool" }]);
 });
 
 test("toggleButton POSTs to the uuid path", async () => {

@@ -21,6 +21,7 @@
 #include "navigation/onetouch_menu_model.h"
 #include "navigation/visit_policies.h"
 #include "scheduling/promotion_constraints.h"
+#include "utility/case_insensitive_comparision.h"
 #include "utility/jandy_equipment_validator.h"
 #include "utility/jandy_pool_configuration_decoder.h"
 #include "utility/screen_data_page_processor.h"
@@ -42,7 +43,7 @@ namespace AqualinkAutomate::Devices
 		m_MenuModel(Navigation::CreateOneTouchMenuModel()),
 		m_Navigator(std::make_unique<Navigation::Navigator>(m_MenuModel)),
 		m_SpiderEngine(std::make_unique<Navigation::SpiderEngine>(m_MenuModel, *m_Navigator)),
-		m_ProfilingDomain(std::move(Factory::ProfilingUnitFactory::Instance().CreateDomain("OneTouchDevice")))
+		m_ProfilingDomain(Factory::ProfilingUnitFactory::Instance().CreateDomain("OneTouchDevice"))
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::OneTouchDevice", std::source_location::current());
 
@@ -59,20 +60,20 @@ namespace AqualinkAutomate::Devices
 		LogTrace(Channel::Devices, std::format("OneTouch ({}): Registered {} page processors for OneTouchDevice", DeviceId(), PageProcessors().size()));
 
 		LogDebug(Channel::Devices, std::format("OneTouch ({}): Registering OneTouchDevice message slot handlers", DeviceId()));
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_MessageLong>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_MessageLong, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Probe>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Probe, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Status>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Status, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Clear>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Clear, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Highlight>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Highlight, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_HighlightChars>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_HighlightChars, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_ShiftLines>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_ShiftLines, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_DisplayUpdate>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_DisplayUpdate, &m_Router, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Unknown>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Unknown, &m_Router, std::placeholders::_1), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_MessageLong>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_MessageLong, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Probe>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Probe, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Status>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Status, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Clear>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Clear, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Highlight>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Highlight, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_HighlightChars>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_HighlightChars, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_ShiftLines>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_ShiftLines, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_DisplayUpdate>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_DisplayUpdate, &m_Router), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Unknown>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Unknown, &m_Router), (*device_id)());
 
 		if (!IsEmulated())
 		{
 			LogTrace(Channel::Devices, std::format("OneTouch ({}): Registering ACK handler for non-emulated device", DeviceId()));
-			m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Ack>(std::bind(&OneTouchMessageRouter::Slot_OneTouch_Ack, &m_Router, std::placeholders::_1), (*device_id)());
+			m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Ack>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Ack, &m_Router), (*device_id)());
 		}
 
 		// NOTE: this device does NOT self-register as an IEquipmentDiscoveryController -- the
@@ -136,7 +137,7 @@ namespace AqualinkAutomate::Devices
 		auto policy = std::make_unique<Navigation::FullDiscoveryVisitPolicy>(
 			[this](Navigation::PageId page, [[maybe_unused]] const Utility::ScreenDataPage& content)
 			{
-				LogDebug(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine visited page {}", DeviceId(), static_cast<uint32_t>(page)));
+				LogDebug(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine visited page {}", DeviceId(), std::to_underlying(page)));
 			},
 			[this]()
 			{
@@ -153,6 +154,23 @@ namespace AqualinkAutomate::Devices
 		status.in_progress = m_SpiderEngine && (Navigation::SpiderEngine::State::Idle != m_SpiderEngine->GetState());
 		status.last_cleared_count = m_LastRediscoveryClearedCount;
 		return status;
+	}
+
+	bool OneTouchDevice::IsMenuReady() const
+	{
+		const bool uses_menu = IsEmulationActive() && (
+			(OperatingStates::StartUp == m_OpState) ||
+			(OperatingStates::Scraping == m_OpState) ||
+			GoalInProgress() ||
+			(KeyCommands::NoKeyCommand != m_KeyCommand_ToSend));
+
+		if (!uses_menu || (nullptr == m_DataHub))
+		{
+			return true;
+		}
+
+		m_DataHub->NoteMenuInUse();
+		return m_DataHub->IsAdapterQuiet();
 	}
 
 	void OneTouchDevice::ProcessControllerUpdates()
@@ -182,6 +200,20 @@ namespace AqualinkAutomate::Devices
 			Status(Devices::DeviceStatus_Normal{});
 		}
 
+		if (Capabilities::ReplyLimit::None != CurrentReplyLimit())
+		{
+			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
+			return;
+		}
+
+		if (!IsMenuReady())
+		{
+			// A late Serial Adapter query can still move the cursor: press nothing, and decide
+			// nothing from a screen that can still change. A key that waits stays queued.
+			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
+			return;
+		}
+
 		switch (m_OpState)
 		{
 		case OperatingStates::ColdStart:
@@ -198,7 +230,7 @@ namespace AqualinkAutomate::Devices
 				// Controller has moved past splash to a real page - start spider
 				LogInfo(Channel::Devices, std::format("OneTouch ({}): Controller ready - proceeding to StartUp", DeviceId()));
 				m_OpState = OperatingStates::StartUp;
-				Scraping_ProcessStep_StartUp();
+				if (IsMenuReady()) { Scraping_ProcessStep_StartUp(); }
 			}
 			// else: Unknown page - stay in ColdStart, waiting for recognisable screen
 			break;
@@ -224,8 +256,12 @@ namespace AqualinkAutomate::Devices
 		{
 			auto normal_operation_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ProcessControllerUpdates -> normal_operation", std::source_location::current());
 			LogTrace(Channel::Devices, std::format("OneTouch ({}): Processing NormalOperation state", DeviceId()));
-			ServiceActiveGoal();
+			// A goal acts on Status polls only. The controller polls again when the page is complete,
+			// so at any other frame the screen can be half drawn. A key chosen there would also wait
+			// for the next poll, where the goal's next step would replace it.
+			if (is_status_message) { ServiceActiveGoal(); }
 			SetpointRefresh_ProcessStep();
+			if (is_status_message) { ReadProgramsAfterStartup(); }
 			break;
 		}
 
@@ -251,6 +287,12 @@ namespace AqualinkAutomate::Devices
 
 		// Key commands can ONLY be sent in response to Status messages.
 		// The controller ignores key commands in ACKs for other message types.
+		if (is_status_message && (m_KeyCommand_ToSend != KeyCommands::NoKeyCommand) && !IsQueuedKeyStillValid())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch({}) : The screen changed before {} could be sent - not sending it", DeviceId(), magic_enum::enum_name(m_KeyCommand_ToSend)));
+			m_KeyCommand_ToSend = KeyCommands::NoKeyCommand;
+		}
+
 		if (is_status_message && m_KeyCommand_ToSend != KeyCommands::NoKeyCommand)
 		{
 			LogTrace(Channel::Devices, std::format("OneTouch({}) : Sending key command in Status ACK: {}", DeviceId(), magic_enum::enum_name(m_KeyCommand_ToSend)));
@@ -278,6 +320,8 @@ namespace AqualinkAutomate::Devices
 
 		LogWarning(Channel::Devices, std::format("OneTouch({}) : Watchdog timeout occurred: state={}, timeout_duration={}s", DeviceId(), magic_enum::enum_name(m_OpState), ONETOUCH_TIMEOUT_DURATION.count()));
 
+		CancelCommands("the panel stopped polling the controller");
+
 		if (m_OpState == Scraping)
 		{
 			// Scraping was in progress when the watchdog fired.  Abandon the
@@ -299,6 +343,43 @@ namespace AqualinkAutomate::Devices
 			LogWarning(Channel::Devices, std::format("OneTouch({}) : No valid page received during startup -> entering FaultHasOccurred", DeviceId()));
 			m_OpState = FaultHasOccurred;
 			Status(Devices::DeviceStatus_FaultOccurred{});
+		}
+	}
+
+	void OneTouchDevice::CancelCommands(std::string_view reason)
+	{
+		// A command must not take effect at some arbitrary later time when polling resumes.
+		if (m_Navigator)
+		{
+			m_Runner.Cancel(*m_Navigator, DeviceId());
+			m_Scraper->HoldProgramUpdates(false);
+		}
+		ReportAllCommandsAbandoned(std::string{ reason });
+	}
+
+	void OneTouchDevice::DropPendingWork(std::string_view reason)
+	{
+		CancelCommands(reason);
+		m_KeyCommand_ToSend = KeyCommands::NoKeyCommand;
+
+		if (m_RefreshInProgress)
+		{
+			// The menu is on a different page after the pause. The next visit starts from there.
+			m_SpiderEngine->Cancel();
+			m_Navigator->Reset();
+			m_RefreshInProgress = false;
+			m_RefreshState.NotifyScrapeFinished(std::chrono::steady_clock::now());
+		}
+
+		if ((OperatingStates::StartUp == m_OpState) || (OperatingStates::Scraping == m_OpState))
+		{
+			// The controller starts again at its first screen after the pause, so read the menus
+			// again from the start.
+			LogInfo(Channel::Devices, std::format("OneTouch ({}): Stopping the start-up scrape; it starts again later", DeviceId()));
+			m_SpiderEngine->Cancel();
+			m_Navigator->Reset();
+			m_ScrapingStallCounter = 0;
+			m_OpState = OperatingStates::ColdStart;
 		}
 	}
 
@@ -358,6 +439,30 @@ namespace AqualinkAutomate::Devices
 		m_ScrapingStallCounter = 0;
 		m_FaultRecoveryStatusCount = 0;
 		Status(Devices::DeviceStatus_Normal{});
+	}
+
+	void OneTouchDevice::QueueKey(Navigation::NavKeyCommand nav_cmd)
+	{
+		m_KeyCommand_ToSend = ConvertNavKeyCommand(nav_cmd);
+		m_KeyQueuedOn = CurrentKeyContext();
+	}
+
+	OneTouchDevice::KeyContext OneTouchDevice::CurrentKeyContext() const
+	{
+		return { m_MenuModel.DetectPage(DisplayedPage()), m_HighlightedLine, OneTouch::LineText(DisplayedPage(), m_HighlightedLine) };
+	}
+
+	bool OneTouchDevice::IsQueuedKeyStillValid() const
+	{
+		// A key chosen between two polls waits for the next one. If the controller restarts or closes
+		// the page in that time, the same key acts on another page. Select acts on the row under the
+		// cursor, so that row must be the same too.
+		const auto now = CurrentKeyContext();
+		if (now.page != m_KeyQueuedOn.page)
+		{
+			return false;
+		}
+		return (KeyCommands::Select != m_KeyCommand_ToSend) || (now == m_KeyQueuedOn);
 	}
 
 	OneTouchDevice::KeyCommands OneTouchDevice::ConvertNavKeyCommand(Navigation::NavKeyCommand nav_cmd)
@@ -427,8 +532,12 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::Busy;
 		}
 
-		m_Runner.TryStart(std::make_unique<OneTouch::ToggleGoal>(target_label));
-		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued toggle of '{}'", DeviceId(), target_label));
+		const auto want_on = (action == Capabilities::ActuationAction::Toggle)
+			? std::nullopt
+			: std::optional<bool>{ action == Capabilities::ActuationAction::On };
+
+		m_Runner.TryStart(std::make_unique<OneTouch::ToggleGoal>(target_label, want_on));
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued {} of '{}'", DeviceId(), magic_enum::enum_name(action), target_label));
 		return Capabilities::ActuationResult::Accepted;
 	}
 
@@ -454,6 +563,9 @@ namespace AqualinkAutomate::Devices
 		{
 			return (s.value() == Kernel::AuxillaryStatuses::On);
 		}
+
+		// A heater ends here on purpose. Its recorded state changes only when the panel happens to
+		// show the right page, so ToggleGoal reads the row itself before it presses anything.
 		return std::nullopt;
 	}
 
@@ -470,10 +582,23 @@ namespace AqualinkAutomate::Devices
 		// shared Navigator. The goal drives it and emits at most one key, which we translate into the
 		// wire KeyCommands (actually sent on the next Status message by ProcessControllerUpdates).
 		OneTouch::KeypadContext ctx{ DeviceId(), DisplayedPage(), m_HighlightedLine, *m_Navigator };
-		m_Runner.Service(ctx);
+		const auto finished = m_Runner.Service(ctx);
+		if (finished.has_value())
+		{
+			m_Scraper->HoldProgramUpdates(false);
+		}
+		if (OneTouch::GoalStatus::Done == finished)
+		{
+			ReportCommandSent();
+		}
+		else if (OneTouch::GoalStatus::Failed == finished)
+		{
+			ReportCommandAbandoned("the controller could not complete the menu steps");
+		}
+
 		if (ctx.emitted_key.has_value())
 		{
-			m_KeyCommand_ToSend = ConvertNavKeyCommand(ctx.emitted_key.value());
+			QueueKey(ctx.emitted_key.value());
 		}
 	}
 
@@ -490,6 +615,14 @@ namespace AqualinkAutomate::Devices
 		if (!IsEmulationActive())
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): Not actively emulating - cannot {}", DeviceId(), what));
+			return Capabilities::ActuationResult::NotSupported;
+		}
+
+		// Key commands only ride the ACK to a master Status poll. When the master is not polling this
+		// address a goal would never be serviced, so refuse it and let the dispatcher fall back.
+		if (!IsRunning())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): master is not polling this address - cannot {}", DeviceId(), what));
 			return Capabilities::ActuationResult::NotSupported;
 		}
 
@@ -513,6 +646,18 @@ namespace AqualinkAutomate::Devices
 			DeviceId(), m_RefreshState.IsEnabled() ? "enabled" : "disabled", interval.count()));
 	}
 
+	void OneTouchDevice::LeaveMenuPage()
+	{
+		// An open page accepts keys until the controller closes it, about a minute later. On a page
+		// with values, a stray key in that time can change one.
+		const auto detected = m_MenuModel.DetectPage(DisplayedPage());
+		const auto* page = m_MenuModel.GetPage(detected);
+		if (page && (detected != Navigation::PageId::System) && page->SupportsKey(Navigation::EdgeTrigger::Back))
+		{
+			QueueKey(Navigation::NavKeyCommand::Back);
+		}
+	}
+
 	void OneTouchDevice::SetpointRefresh_ProcessStep()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::SetpointRefresh_ProcessStep", std::source_location::current());
@@ -523,7 +668,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		// Drive an in-flight read-only refresh crawl (visit Set AquaPure so its page processor
-		// re-scrapes the configured %, then let the controller time out back to its default screen).
+		// re-scrapes the configured %, then leave that page).
 		if (m_RefreshInProgress)
 		{
 			if (++m_RefreshStepCount > ONETOUCH_SETPOINT_REFRESH_STEP_LIMIT)
@@ -532,6 +677,7 @@ namespace AqualinkAutomate::Devices
 				m_Navigator->Reset();
 				m_RefreshInProgress = false;
 				m_RefreshState.NotifyScrapeFinished(std::chrono::steady_clock::now());
+				LeaveMenuPage();
 				return;
 			}
 
@@ -542,15 +688,17 @@ namespace AqualinkAutomate::Devices
 					DeviceId(),
 					(state == Navigation::SpiderEngine::State::Complete) ? "complete" : "failed",
 					m_SpiderEngine->GetVisitedPages().size()));
+				m_RefreshState.SetPageAbsent(m_SpiderEngine->GetFailedPages().contains(Navigation::PageId::SetAquapure));
 				m_Navigator->Reset();
 				m_RefreshInProgress = false;
 				m_RefreshState.NotifyScrapeFinished(std::chrono::steady_clock::now());
+				LeaveMenuPage();
 				return;
 			}
 
 			if (nav_cmd.has_value())
 			{
-				m_KeyCommand_ToSend = ConvertNavKeyCommand(nav_cmd.value());
+				QueueKey(nav_cmd.value());
 			}
 			return;
 		}
@@ -581,11 +729,16 @@ namespace AqualinkAutomate::Devices
 		m_RefreshStepCount = 0;
 		m_RefreshState.NotifyScrapeStarted(std::chrono::steady_clock::now());
 
+		if (!IsMenuReady())
+		{
+			return;
+		}
+
 		// Drive the first step immediately (mirrors Scraping_ProcessStep_StartUp).
 		const auto nav_cmd = m_SpiderEngine->ProcessStep(DisplayedPage(), m_HighlightedLine);
 		if (nav_cmd.has_value())
 		{
-			m_KeyCommand_ToSend = ConvertNavKeyCommand(nav_cmd.value());
+			QueueKey(nav_cmd.value());
 		}
 	}
 
@@ -706,13 +859,21 @@ namespace AqualinkAutomate::Devices
 	// captures/onetouch_program.cap; see docs/onetouch_schedule_protocol.md.
 	//=========================================================================
 
-	Capabilities::ActuationResult OneTouchDevice::QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& program, std::string desc)
+	Capabilities::ActuationResult OneTouchDevice::QueueScheduleWrite(OneTouch::ScheduleWriteOp op, const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& program, std::string desc)
 	{
 		// Passive/suppressed or in a dead-end fault state: refuse honestly (a queued goal would be
 		// stranded) so the dispatcher can fall back to another writer.
 		if (auto reason = ReasonCannotActuate(desc); reason.has_value())
 		{
 			return reason.value();
+		}
+
+		// The panel lists the equipment by name only. If two entries have this name, the app cannot
+		// tell which one the request is for.
+		if (m_Scraper->IsDuplicateProgramTarget(program.target))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): cannot {} -- the panel lists more than one '{}'", DeviceId(), desc, program.target));
+			return Capabilities::ActuationResult::NotSupported;
 		}
 
 		// One goal at a time on the single shared keypad.
@@ -723,7 +884,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued {}", DeviceId(), desc));
-		m_Runner.TryStart(std::make_unique<OneTouch::ScheduleWriteGoal>(op, program, std::move(desc)));
+		m_Runner.TryStart(std::make_unique<OneTouch::ScheduleWriteGoal>(op, existing, program, std::move(desc)));
 		return Capabilities::ActuationResult::Accepted;
 	}
 
@@ -744,7 +905,7 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
-		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Create, program, std::format("create controller program '{}'", program.target));
+		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Create, program, program, std::format("create controller program '{}'", program.target));
 	}
 
 	Capabilities::ActuationResult OneTouchDevice::DeleteControllerProgram(const Scheduling::ControllerSchedule& program)
@@ -761,7 +922,7 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
-		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Delete, program, std::format("delete controller program '{}'", program.target));
+		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Delete, program, program, std::format("delete controller program '{}'", program.target));
 	}
 
 	Capabilities::ActuationResult OneTouchDevice::EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired)
@@ -784,10 +945,51 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::InvalidValue;
 		}
 
-		// The field phases + Verify use the desired program; it locates the same equipment by target.
-		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Edit, desired, std::format("edit controller program '{}'", existing.target));
+		// The panel's Change Program editor has no equipment field, so an edit cannot move a program.
+		if (!Utility::EqualsCaseInsensitive(existing.target, desired.target))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): EditControllerProgram rejected -- cannot move a program from '{}' to '{}'", DeviceId(), existing.target, desired.target));
+			return Capabilities::ActuationResult::InvalidValue;
+		}
+
+		return QueueScheduleWrite(OneTouch::ScheduleWriteOp::Edit, existing, desired, std::format("edit controller program '{}'", existing.target));
 	}
 
+
+	Capabilities::ActuationResult OneTouchDevice::ReadControllerPrograms()
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ReadControllerPrograms", std::source_location::current());
+
+		if (auto reason = ReasonCannotActuate("read controller programs"); reason.has_value())
+		{
+			return reason.value();
+		}
+		if (GoalInProgress())
+		{
+			LogDebug(Channel::Devices, std::format("OneTouch ({}): Busy actuating; rejecting a read of the controller programs", DeviceId()));
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued a read of the controller programs", DeviceId()));
+		m_Scraper->HoldProgramUpdates(true);
+		m_Runner.TryStart(std::make_unique<OneTouch::ProgramReadGoal>([this](const OneTouch::ProgramList& list) { m_Scraper->PublishProgramList(list); }));
+		return Capabilities::ActuationResult::Accepted;
+	}
+
+	void OneTouchDevice::ReadProgramsAfterStartup()
+	{
+		if (!m_StartupProgramReadPending || GoalInProgress())
+		{
+			return;
+		}
+		m_StartupProgramReadPending = false;
+
+		// Another panel (an AqualinkTouch, which is faster) may already have read them.
+		if (!m_Scraper->HasFullProgramList())
+		{
+			ReadControllerPrograms();
+		}
+	}
 
 	void OneTouchDevice::Scraping_ProcessStep_StartUp()
 	{
@@ -819,7 +1021,7 @@ namespace AqualinkAutomate::Devices
 				[this](Navigation::PageId page, [[maybe_unused]] const Utility::ScreenDataPage& content)
 				{
 					LogDebug(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine visited page {}",
-						DeviceId(), static_cast<uint32_t>(page)));
+						DeviceId(), std::to_underlying(page)));
 				},
 				[this]()
 				{
@@ -864,14 +1066,13 @@ namespace AqualinkAutomate::Devices
 			// The startup crawl already visited Set AquaPure (its page processor scraped the
 			// configured %), so mark startup complete and seed the refresh timer from now - the
 			// first periodic re-scrape is then a full interval away rather than immediate. If the
-			// crawl could not reach Set AquaPure, there is no chlorinator on this panel, so disable
-			// periodic refresh entirely (it would only ever fail).
-			if (m_SpiderEngine->GetFailedPages().contains(Navigation::PageId::SetAquapure))
-			{
-				m_RefreshState.Disable();
-			}
+			// crawl could not reach Set AquaPure, the panel cannot see a chlorinator, so hold the refresh
+			// until one is online.
+			m_RefreshState.SetPageAbsent(m_SpiderEngine->GetFailedPages().contains(Navigation::PageId::SetAquapure));
 			m_RefreshState.MarkStartupComplete();
 			m_RefreshState.NotifyScrapeFinished(std::chrono::steady_clock::now());
+
+			m_StartupProgramReadPending = true;
 
 			m_Navigator->Reset();
 			m_OpState = OperatingStates::NormalOperation;
@@ -890,7 +1091,7 @@ namespace AqualinkAutomate::Devices
 		// If we got a command, convert and queue it
 		if (nav_cmd.has_value())
 		{
-			m_KeyCommand_ToSend = ConvertNavKeyCommand(nav_cmd.value());
+			QueueKey(nav_cmd.value());
 			m_ScrapingStallCounter = 0;
 			LogDebug(Channel::Scraping, std::format("OneTouch ({}): Sending navigation command: {}",
 				DeviceId(), magic_enum::enum_name(m_KeyCommand_ToSend)));

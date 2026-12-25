@@ -83,7 +83,7 @@ namespace AqualinkAutomate::HTTP
 		return view.dump();
 	}
 
-	HTTP::Response WebRoute_Preferences::HandlePutRequest(const HTTP::Request& req, const Auth::Subject& subject, bool per_user_active)
+	HTTP::Response WebRoute_Preferences::HandlePutRequest(const HTTP::Request& req, const Auth::Subject& subject, bool per_user_active) const
 	{
 		auto json = nlohmann::json::parse(req.body(), nullptr, /*allow_exceptions=*/false);
 		if (!json.is_object())

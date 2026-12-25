@@ -15,7 +15,7 @@ using namespace AqualinkAutomate::Options;
 namespace AqualinkAutomate::Pentair::Options
 {
 
-	typedef struct tagPentairSettings
+	struct tagPentairSettings
 	{
 		static const std::string& AreaName()
 		{
@@ -23,11 +23,9 @@ namespace AqualinkAutomate::Pentair::Options
 			return AREA_NAME;
 		}
 
-		tagPentairSettings()
-		{
-		}
-	}
-	PentairSettings;
+		tagPentairSettings() = default;
+	};
+	using PentairSettings = tagPentairSettings;
 
 	class OptionsProcessor
 	{

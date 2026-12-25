@@ -37,17 +37,17 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return true;
 	}
 
-	void OneTouchGoalRunner::Service(KeypadContext& ctx)
+	std::optional<GoalStatus> OneTouchGoalRunner::Service(KeypadContext& ctx)
 	{
 		if (nullptr == m_ActiveGoal)
 		{
-			return;
+			return std::nullopt;
 		}
 
 		const auto status = m_ActiveGoal->Step(ctx);
 		if (GoalStatus::Running == status)
 		{
-			return;
+			return std::nullopt;
 		}
 
 		if (GoalStatus::Done == status)
@@ -61,6 +61,20 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		// The keypad is free again: reset the shared Navigator so the next goal starts clean.
 		ctx.navigator.Reset();
+		m_ActiveGoal.reset();
+		return status;
+	}
+
+	void OneTouchGoalRunner::Cancel(Navigation::Navigator& navigator, const JandyDeviceType& device_id)
+	{
+		if (nullptr == m_ActiveGoal)
+		{
+			return;
+		}
+
+		LogWarning(Channel::Devices, std::format("OneTouch ({}): {} abandoned - the master stopped polling this device", device_id, m_ActiveGoal->Description()));
+
+		navigator.Reset();
 		m_ActiveGoal.reset();
 	}
 

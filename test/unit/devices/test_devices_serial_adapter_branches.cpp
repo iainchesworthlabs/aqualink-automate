@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -133,6 +134,13 @@ namespace
 		return device;
 	}
 
+	// Fires the watchdog exactly as Restartable::PollAll() would after the timeout has elapsed.
+	struct ExpirableSerialAdapterDevice : public SerialAdapterDevice
+	{
+		using SerialAdapterDevice::SerialAdapterDevice;
+		void FireWatchdogTimeout() { CheckWatchdog(Now() + GetTimeout() + std::chrono::seconds(1)); }
+	};
+
 	struct AdapterFixture
 	{
 		AdapterFixture() :
@@ -178,6 +186,105 @@ BOOST_AUTO_TEST_CASE(StatusPoll_DrainsQueuedCommand_ThenQueriesNextStatusType)
 	harness.Replay(StatusPoll());
 	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 3u);
 	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPMODE));
+}
+
+// A late query can act as "line down" in the OneTouch's slot, so none is sent while that device
+// uses the menu. A command is still sent.
+BOOST_AUTO_TEST_CASE(StatusPoll_WhileTheMenuIsInUse_SendsCommandsButNoQueries)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto data_hub = harness.HubLocatorRef().Find<Kernel::DataHub>();
+	const auto now = Kernel::DataHub::MenuClock::now();
+
+	data_hub->NoteMenuInUse(now);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 1u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[0].first), 0);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[0].second), 0);
+	BOOST_CHECK(data_hub->IsAdapterQuiet());
+
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].second), 82);
+
+	// When the menu is free again, the rotation continues where it stopped.
+	data_hub->NoteMenuInUse(now - Kernel::DataHub::MENU_QUIET_PERIOD);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 3u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPTIONS));
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].second), static_cast<int>(CMD_TYPE_QUERY));
+	BOOST_CHECK(!data_hub->IsAdapterQuiet());
+}
+
+// A limit cancels the commands that wait, and the sweep continues where it stopped.
+BOOST_AUTO_TEST_CASE(ReplyLimit_CancelsCommands_AndSendsNoQueries)
+{
+	using Capabilities::ReplyLimit;
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	device.LimitReplies(ReplyLimit::EmptyOnly);
+	BOOST_CHECK(!device.DescribeDiagnostics()["has_pending_command"].get<bool>());
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	BOOST_CHECK(!device.DescribeDiagnostics()["has_pending_command"].get<bool>());
+
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 1u);
+	BOOST_CHECK((std::pair<uint8_t, uint8_t>{ 0x00, 0x00 } == recorder.acks[0]));
+
+	device.LimitReplies(ReplyLimit::Silent);
+	harness.Replay(StatusPoll());
+	BOOST_CHECK_EQUAL(recorder.acks.size(), 1u);
+
+	device.LimitReplies(ReplyLimit::None);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPTIONS));
+}
+
+// On a network link, an iAqualink replaces the routine queries after the first full sweep.
+BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTheFirstSweep)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto data_hub = harness.HubLocatorRef().Find<Kernel::DataHub>();
+	const auto now = Kernel::DataHub::MenuClock::now();
+
+	const auto last_reply_is_a_query = [&]
+	{
+		harness.Replay(StatusPoll());
+		return std::pair<uint8_t, uint8_t>{ 0x00, 0x00 } != recorder.acks.back();
+	};
+
+	data_hub->AdapterQueriesLimited = true;
+	data_hub->NoteIAqualinkStatus(now);
+	data_hub->NoteOneTouchPoll(now);
+
+	// The first sweep is complete, but the units are not known.
+	for (int i = 0; i < 60; ++i)
+	{
+		BOOST_REQUIRE(last_reply_is_a_query());
+	}
+	harness.Replay(TempStatus(SerialAdapter_SystemTemperatureCommands::UNITS, 0x00));
+	BOOST_CHECK(!last_reply_is_a_query());
+
+	// A command is still sent.
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	harness.Replay(StatusPoll());
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks.back().second), 82);
+
+	// The iAqualink is silent, or the person allows the queries.
+	data_hub->NoteIAqualinkStatus(now - Kernel::DataHub::IAQUALINK_STATUS_PERIOD);
+	BOOST_CHECK(last_reply_is_a_query());
+	data_hub->NoteIAqualinkStatus(now);
+	BOOST_CHECK(!last_reply_is_a_query());
+
+	// No OneTouch shows the operating mode, so only the adapter can see service mode.
+	data_hub->NoteOneTouchPoll(now - Kernel::DataHub::ONETOUCH_POLL_PERIOD);
+	BOOST_CHECK(last_reply_is_a_query());
+	data_hub->NoteOneTouchPoll(now);
+	data_hub->AdapterQueriesLimited = false;
+	BOOST_CHECK(last_reply_is_a_query());
 }
 
 BOOST_AUTO_TEST_CASE(StatusPolls_WrapTheRotation_AndMarkTheDeviceNormal)
@@ -295,6 +402,105 @@ BOOST_AUTO_TEST_CASE(DevReady_AfterAddressClaimed_DrainsTheSetSpStep)
 	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 0u);
 }
 
+//-----------------------------------------------------------------------------
+// Queueing several commands between polls
+//-----------------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(PoolThenSpaSetpoint_BothReachTheWire)
+{
+	// Regression: queueing the spa setpoint discarded the pool one, although both callers had
+	// been told their command was accepted.
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	BOOST_REQUIRE(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
+	BOOST_REQUIRE(device.SetSpaSetpoint(100) == Capabilities::ActuationResult::Accepted);
+
+	harness.Replay(StatusPoll());
+	harness.Replay(DevReady());
+	harness.Replay(StatusPoll());
+	harness.Replay(DevReady());
+
+	const std::vector<std::pair<uint8_t, uint8_t>> expected{
+		{ static_cast<uint8_t>(SerialAdapter_SystemTemperatureCommands::POOLSP), CMD_TYPE_READY_SP }, { 0x00, 82 },
+		{ static_cast<uint8_t>(SerialAdapter_SystemTemperatureCommands::SPASP), CMD_TYPE_READY_SP }, { 0x00, 100 } };
+	BOOST_CHECK(recorder.acks == expected);
+}
+
+BOOST_AUTO_TEST_CASE(SecondCommandForTheSameTarget_ReplacesTheFirst)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	device.QueueAuxToggleWrite(Auxillaries::JandyAuxillaryIds::Aux_1, true);
+	device.QueueAuxToggleWrite(Auxillaries::JandyAuxillaryIds::Aux_2, true);
+	device.QueueAuxToggleWrite(Auxillaries::JandyAuxillaryIds::Aux_1, false);
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 2u);
+
+	harness.Replay(StatusPoll());
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[0].first), static_cast<int>(CMD_TYPE_SET_ON));
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].first), static_cast<int>(CMD_TYPE_SET_OFF));
+	BOOST_CHECK(recorder.acks[0].second != recorder.acks[1].second);
+
+	// The same holds for a setpoint whose first step has not been sent yet.
+	recorder.acks.clear();
+	device.SetPoolSetpoint(80);
+	device.SetPoolSetpoint(84);
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 2u);
+	harness.Replay(StatusPoll());
+	harness.Replay(DevReady());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].second), 84);
+}
+
+BOOST_AUTO_TEST_CASE(CommandsQueuedMidHandshake_DoNotDisturbTheSetSpStep)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	device.SetPoolSetpoint(80);
+	harness.Replay(StatusPoll());   // readySP sent; the controller now asks for the value
+
+	device.QueueAuxToggleWrite(Auxillaries::JandyAuxillaryIds::Aux_1, true);
+	device.SetPoolSetpoint(84);     // only the value changes: no second readySP
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 2u);
+
+	harness.Replay(DevReady());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].first), 0x00);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].second), 84);
+
+	// A further DEV_READY must not be answered with the aux command: the controller would read
+	// it as a setpoint value. The command waits for the next CMD_STATUS.
+	harness.Replay(DevReady());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 3u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].first), 0x00);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].second), 0x00);
+
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 4u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[3].first), static_cast<int>(CMD_TYPE_SET_ON));
+}
+
+BOOST_AUTO_TEST_CASE(PollingStopsThenResumes_DropsQueuedWorkAndAcceptsAgain)
+{
+	ExpirableSerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	BOOST_REQUIRE(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
+	device.FireWatchdogTimeout();
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 0u);
+	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::NotSupported);
+
+	// The master polls again: a status query goes out, not the discarded setpoint.
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 1u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[0].second), static_cast<int>(CMD_TYPE_QUERY));
+	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
+}
+
+//-----------------------------------------------------------------------------
+// DEV_READY before the address is claimed
+//-----------------------------------------------------------------------------
+
 BOOST_AUTO_TEST_CASE(DevReady_Unsolicited_SuppressesEmulationAndDropsQueuedWork)
 {
 	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
@@ -372,8 +578,11 @@ BOOST_AUTO_TEST_CASE(DevStatus_Options_RewritesTheCleanerAndSpilloverQueries_And
 	bool saw_spillover = false;
 	for (const auto& [type, data] : recorder.acks)
 	{
-		if ((type == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::CLEANR)) && (data == CMD_TYPE_QUERY)) { saw_cleaner = true; }
-		if ((type == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::SPILLOVER)) && (data == CMD_TYPE_QUERY)) { saw_spillover = true; }
+		// {0x10, 0x05} is the SALT query, not a cleaner query, and salt is never polled.
+		BOOST_CHECK(!((type == static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::SALT)) && (data == CMD_TYPE_QUERY)));
+
+		if ((type == 0x00) && (data == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::CLEANR))) { saw_cleaner = true; }
+		if ((type == 0x00) && (data == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::SPILLOVER))) { saw_spillover = true; }
 		if (type == 0x00)
 		{
 			BOOST_CHECK(data != static_cast<uint8_t>(AUX_ID_OFFSET + 1));   // Aux1 never asked raw
@@ -643,6 +852,36 @@ BOOST_AUTO_TEST_CASE(DescribeDiagnostics_ReportsQueueAndEmulationState)
 	BOOST_CHECK(j["has_pending_command"].get<bool>());
 	BOOST_CHECK_EQUAL(j["pending_command_count"].get<uint32_t>(), 1u);
 	BOOST_CHECK(j["emulation_suppressed"].get<bool>());
+}
+
+BOOST_AUTO_TEST_CASE(ActuateDevice_HeaterAndSpaPump_SendNothing)
+{
+	// "Spa Heat" used to match the word "Spa" and drive spa mode; "Spa Pump" drove the filter pump.
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), true);
+	for (const auto& [type, label] : { std::pair{ Traits::AuxillaryTypes::Heater, "Spa Heat" }, std::pair{ Traits::AuxillaryTypes::Heater, "Pool Heat" }, std::pair{ Traits::AuxillaryTypes::Pump, "Spa Pump" } })
+	{
+		BOOST_CHECK(device.ActuateDevice(MakeTypedDevice(type, label), Capabilities::ActuationAction::Off) == Capabilities::ActuationResult::MappingFailed);
+	}
+
+	harness.Replay(StatusPoll());
+	for (const auto& ack : recorder.acks)
+	{
+		BOOST_CHECK_NE(static_cast<int>(ack.second), static_cast<int>(SerialAdapter_SystemPumpCommands::SPA));
+		BOOST_CHECK_NE(static_cast<int>(ack.second), static_cast<int>(SerialAdapter_SystemPumpCommands::PUMP));
+	}
+}
+
+BOOST_AUTO_TEST_CASE(SetCirculationMode_SpilloverToPool_TurnsSpilloverOff)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), true);
+	device.SetCirculationMode(Kernel::CirculationModes::Spillover);
+	for (int i = 0; i < 3; ++i) { harness.Replay(StatusPoll()); }
+	recorder.acks.clear();
+	device.SetCirculationMode(Kernel::CirculationModes::Pool);
+	for (int i = 0; i < 3; ++i) { harness.Replay(StatusPoll()); }
+	bool off = false;
+	for (const auto& a : recorder.acks) { off = off || (a.first == CMD_TYPE_SET_OFF && a.second == static_cast<uint8_t>(SerialAdapter_SystemPumpCommands::SPILLOVER)); }
+	BOOST_CHECK(off);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

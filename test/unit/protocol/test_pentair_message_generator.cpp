@@ -7,6 +7,7 @@
 #include "pentair/messages/pentair_message_constants.h"
 #include "pentair/messages/pentair_message_ids.h"
 #include "pentair/messages/pentair_message_unknown.h"
+#include "pentair/messages/pump/pentair_pump_message_status.h"
 #include "pentair/utility/pentair_checksum.h"
 
 #include "errors/protocol_errors.h"
@@ -367,6 +368,73 @@ BOOST_AUTO_TEST_CASE(Replay_ValidJandyThenCorruptPentair_JandyStillDecodes)
 	// ... and the leading Jandy frame was re-offered and DECODED into the DataHub
 	// rather than being destroyed alongside the bad Pentair preamble.
 	BOOST_CHECK_EQUAL(harness.DataHub()->SaltLevel().value(), static_cast<double>(salt_ppm));
+}
+
+//-----------------------------------------------------------------------------
+// REGRESSION: the parser omitted the version byte that follows the 0xA5 SOF, so
+// every frame from real equipment failed its checksum.  Unlike the tests above,
+// these bytes are NOT produced by a builder in this repository, so a mistake
+// shared by the parser and the builder cannot hide here.
+//
+// Source: a status frame posted by an IntelliFlo owner
+// (https://cocoontech.com/threads/intelliflow-pump-rs485-protocol.13548/page-4),
+// where it is listed from DEST onwards; the preamble, SOF and 0x00 version byte
+// are restored here and are covered by the frame's own checksum (0x01D3).
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Replay_CapturedIntelliFloStatus_Decodes)
+{
+	Test::MockReplayHarness harness;
+
+	std::shared_ptr<const Pentair::Messages::PentairPumpMessage_Status> captured;
+	auto connection = Pentair::Messages::PentairPumpMessage_Status::GetSignal()->connect(
+		[&captured](const Pentair::Messages::PentairPumpMessage_Status& msg)
+		{
+			captured = std::make_shared<Pentair::Messages::PentairPumpMessage_Status>(msg);
+		});
+
+	harness.Replay(std::vector<uint8_t>{
+		0xFF, 0x00, 0xFF, 0xA5, 0x00, 0x10, 0x60, 0x07, 0x0F,
+		0x0A, 0x00, 0x00, 0x02, 0x52, 0x08, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x09, 0x36,
+		0x01, 0xD3 });
+
+	connection.disconnect();
+
+	BOOST_TEST(harness.StatisticsHub()->MessageErrors.ChecksumFailures == 0u);
+	BOOST_REQUIRE(captured != nullptr);
+	BOOST_CHECK_EQUAL(captured->From(), PUMP_60);
+	BOOST_CHECK_EQUAL(captured->Destination(), CONTROLLER);
+	BOOST_CHECK(captured->IsRunning());
+	BOOST_CHECK_EQUAL(captured->Watts(), 594u);
+	BOOST_CHECK_EQUAL(captured->RPM(), 2050u);
+}
+
+//-----------------------------------------------------------------------------
+// REGRESSION: a zero-length poll and a short command (both from the same public
+// source or its checksum rule) must be consumed as soon as they are complete.
+// With the header one byte short, LEN was read from the CMD byte, so the parser
+// waited for bytes that belonged to the next frame.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Generator_ShortControllerFrames_AreConsumedWhole)
+{
+	const std::vector<std::vector<uint8_t>> frames = {
+		{ 0xFF, 0x00, 0xFF, 0xA5, 0x00, 0x60, 0x10, 0x07, 0x00, 0x01, 0x1C },             // status poll
+		{ 0xFF, 0x00, 0xFF, 0xA5, 0x00, 0x60, 0x10, 0x04, 0x01, 0xFF, 0x02, 0x19 },       // take remote control
+		{ 0xFF, 0x00, 0xFF, 0xA5, 0x00, 0x60, 0x10, 0x01, 0x04, 0x03, 0x27, 0x02, 0xEE, 0x02, 0x34 }, // register write
+	};
+
+	for (const auto& frame : frames)
+	{
+		boost::circular_buffer<uint8_t> buffer(256);
+		for (auto b : frame) { buffer.push_back(b); }
+
+		auto result = Generators::GenerateMessageFromRawData(buffer);
+
+		BOOST_REQUIRE(result.has_value());
+		BOOST_CHECK(buffer.empty());
+		BOOST_CHECK_EQUAL(result.value()->Destination(), PUMP_60);
+		BOOST_CHECK_EQUAL(result.value()->From(), CONTROLLER);
+		BOOST_CHECK_EQUAL(result.value()->RawCommand(), frame[7]);
+	}
 }
 
 BOOST_AUTO_TEST_SUITE_END()

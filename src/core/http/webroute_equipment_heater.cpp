@@ -38,7 +38,8 @@ namespace AqualinkAutomate::HTTP
 	// unnamed namespace
 
 	WebRoute_Equipment_Heater::WebRoute_Equipment_Heater(Kernel::HubLocator& hub_locator)
-		: m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>())
+		: m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>()),
+		m_CommandTracker(hub_locator.TryFind<Kernel::CommandTracker>())
 	{
 	}
 
@@ -52,7 +53,7 @@ namespace AqualinkAutomate::HTTP
 		});
 	}
 
-	HTTP::Response WebRoute_Equipment_Heater::HandleHeaterCommand(const HTTP::Request& req, const nlohmann::json& payload)
+	HTTP::Response WebRoute_Equipment_Heater::HandleHeaterCommand(const HTTP::Request& req, const nlohmann::json& payload) const
 	{
 		try
 		{
@@ -81,6 +82,7 @@ namespace AqualinkAutomate::HTTP
 				{ "enable", enable },
 				{ "status", r == CommandResult::Success ? "success" : "error" }
 			};
+			NoteCommandId(result, r, m_CommandTracker);
 			NoteBusyReason(result, r, "heater_busy", "A previous heater command is still being applied; try again shortly");
 
 			return MakeJsonResponse(req, StatusForCommandResult(r), result.dump());

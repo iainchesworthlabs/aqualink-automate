@@ -32,6 +32,8 @@
 #include "kernel/system_boards.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
+#include "kernel/auxillary_devices/heater_report.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "logging/logging.h"
 #include "types/units_dimensionless.h"
 
@@ -79,6 +81,16 @@ namespace AqualinkAutomate::Kernel
 		// actually differs from the last published value, avoiding redundant WebSocket/MQTT churn.
 		void EmitButtonStateChange(const boost::uuids::uuid& button_id, std::string_view status, std::string_view label);
 
+		// Stores a variable-speed pump's latest readings on the device (std::nullopt when the
+		// pump has stopped reporting) and fans out an event when a value differs from the last
+		// stored one. Pumps report every few seconds, so an unchanged report only refreshes the
+		// stored time.
+		void UpdatePumpReadings(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::optional<PumpReadings>& readings) const;
+
+		// Stores what the heater unit at a bus address reports (std::nullopt once it has gone
+		// silent) on a panel heater entry, and fans out an event when that changes the entry.
+		void UpdateHeaterReport(const std::shared_ptr<Kernel::AuxillaryDevice>& device, uint8_t unit_address, const std::optional<HeaterReport>& report) const;
+
 	//---------------------------------------------------------------------
 	// EQUIPMENT CONFIGURATION
 	//---------------------------------------------------------------------
@@ -89,10 +101,14 @@ namespace AqualinkAutomate::Kernel
 		Kernel::ConfigurationSource PoolConfigurationSource{ Kernel::ConfigurationSource::Auto };
 		Kernel::SystemBoards SystemBoard{ Kernel::SystemBoards::Unknown };
 		bool EmulationDisabled{ false };
-		// When true, the RSSA presence-gating (auto-suppress an emulated Serial Adapter
-		// on detecting a real one) is disabled. A safety opt-out: the detection can
+		// When true, presence-gating (auto-suppress an emulated Serial Adapter or iAqualink
+		// on detecting a real one) is disabled. A safety opt-out: the RSSA detection can
 		// false-positive on the controller's own status push to our emulated adapter.
 		bool PresenceGatingDisabled{ false };
+
+		// Set while the app sends no commands, because its replies reach the bus too late: the length
+		// of that pause. See Equipment::LateReplyGuard.
+		std::optional<std::chrono::seconds> RepliesPausedFor{};
 
 		// Expected equipment layout for the detected model (from PoolConfigurationDecoder);
 		// 0 until the version page is scraped. Used to validate the discovered equipment set.
@@ -145,6 +161,9 @@ namespace AqualinkAutomate::Kernel
 		// only when the resolved state actually changes (callers may invoke it every
 		// status poll). This is the single authority for live circulation-state changes.
 		void SetCirculationMode(CirculationModes mode);
+
+		// When a controller last reported the mode; nullopt while CirculationMode is still the default.
+		std::optional<std::chrono::system_clock::time_point> CirculationModeReportedAt() const;
 
 		bool SpaMode() const
 		{
@@ -339,6 +358,53 @@ namespace AqualinkAutomate::Kernel
 		void NoteChlorinatorSetpointCommand();
 		bool ChlorinatorSetpointCommandWithin(std::chrono::seconds window) const;
 
+		// ---- Menu work and Serial Adapter queries ----------------------------------------------
+		// The controller can take a late reply as the answer of the address that it polls next. A
+		// Serial Adapter query ends in 0x05, which is the OneTouch key "line down": in the wrong
+		// slot, it moves the cursor, and the app's next Select then acts on the wrong row. The delay
+		// can be outside the app (serial converter, network), so the app cannot see it.
+		//
+		// Thus the two emulated devices take turns. The OneTouch asks for the bus on each poll while
+		// it uses the menu, and presses no key until the last query is this old. The Serial Adapter
+		// sends no queries until the last request is this old, which also covers a last Back key.
+		using MenuClock = std::chrono::steady_clock;
+		static constexpr std::chrono::milliseconds MENU_QUIET_PERIOD{ 2000 };
+
+		void NoteMenuInUse(MenuClock::time_point now = MenuClock::now()) { m_MenuLastUsedAt = now; }
+		bool IsMenuInUse(MenuClock::time_point now = MenuClock::now()) const { return m_MenuLastUsedAt.has_value() && ((now - m_MenuLastUsedAt.value()) < MENU_QUIET_PERIOD); }
+
+		void NoteAdapterQuery(MenuClock::time_point now = MenuClock::now()) { m_AdapterLastQueryAt = now; }
+		bool IsAdapterQuiet(MenuClock::time_point now = MenuClock::now()) const { return !m_AdapterLastQueryAt.has_value() || ((now - m_AdapterLastQueryAt.value()) >= MENU_QUIET_PERIOD); }
+
+		// ---- Routine Serial Adapter queries on a network link ------------------------------------
+		// Each routine query is a reply that can count as a button at a different address if it
+		// is late. On a network serial link, the adapter thus sends none while an iAqualink (a
+		// real one or ours) reports the same values. It reports them approximately every 18
+		// seconds, but a gap of 100 seconds is possible.
+		static constexpr std::chrono::seconds IAQUALINK_STATUS_PERIOD{ 120 };
+		bool AdapterQueriesLimited{ false };
+
+		// True if the app controls the pool through a network serial link.
+		bool IsNetworkLink{ false };
+
+		void NoteIAqualinkStatus(MenuClock::time_point now = MenuClock::now()) { m_IAqualinkLastStatusAt = now; }
+		bool IsIAqualinkReporting(MenuClock::time_point now = MenuClock::now()) const { return m_IAqualinkLastStatusAt.has_value() && ((now - m_IAqualinkLastStatusAt.value()) < IAQUALINK_STATUS_PERIOD); }
+
+		// The iAqualink status has no operating mode. Without the queries, only the screen of a
+		// OneTouch (a real one or ours) shows that somebody put the controller in service mode, or
+		// that they are finished. Thus the adapter also asks if no OneTouch gets a poll.
+		static constexpr std::chrono::seconds ONETOUCH_POLL_PERIOD{ 120 };
+
+		void NoteOneTouchPoll(MenuClock::time_point now = MenuClock::now()) { m_OneTouchLastPollAt = now; }
+		bool IsOneTouchPolled(MenuClock::time_point now = MenuClock::now()) const { return m_OneTouchLastPollAt.has_value() && ((now - m_OneTouchLastPollAt.value()) < ONETOUCH_POLL_PERIOD); }
+
+	private:
+		std::optional<MenuClock::time_point> m_IAqualinkLastStatusAt{};
+		std::optional<MenuClock::time_point> m_OneTouchLastPollAt{};
+		std::optional<MenuClock::time_point> m_MenuLastUsedAt{};
+		std::optional<MenuClock::time_point> m_AdapterLastQueryAt{};
+
+	public:
 		// ---- Cached ("last known") configured targets ------------------------------------------
 		// The configured Pool/Spa % can only be learned by scraping a menu page, so after a restart
 		// there is nothing truthful to show until the startup crawl has walked there. The equipment
@@ -351,6 +417,11 @@ namespace AqualinkAutomate::Kernel
 		void MarkChlorinatorSetpointCached(BodyOfWaterIds body);
 		void ConfirmChlorinatorSetpoint(BodyOfWaterIds body);
 		bool ChlorinatorSetpointsCached() const;
+
+		// The configured target as last READ FROM THE PANEL. The setpoint traits cannot serve as
+		// proof that the panel took a new target, because a queued command writes them at once.
+		void NoteChlorinatorSetpointReported(BodyOfWaterIds body, uint8_t percentage);
+		bool ChlorinatorSetpointReportedSince(BodyOfWaterIds body, uint8_t percentage, std::chrono::system_clock::time_point since) const;
 
 		// Why the cell is (or is not) producing right now -- "0%" alone cannot distinguish a
 		// chlorinator that is switched off from one that is simply waiting for the filter pump.
@@ -378,6 +449,15 @@ namespace AqualinkAutomate::Kernel
 		bool m_ChlorinatorPoolSetpointCached{ false };
 		bool m_ChlorinatorSpaSetpointCached{ false };
 		std::optional<std::chrono::steady_clock::time_point> m_LastChlorinatorSetpointCommand;
+
+		struct ReportedChlorinatorSetpoint
+		{
+			uint8_t percentage{ 0 };
+			std::chrono::system_clock::time_point at;
+		};
+		std::map<BodyOfWaterIds, ReportedChlorinatorSetpoint> m_ReportedChlorinatorSetpoints;
+
+		std::optional<std::chrono::system_clock::time_point> m_CirculationModeReportedAt;
 
 	//---------------------------------------------------------------------
 	// CONFIG-UPDATE EVENT EMITTERS

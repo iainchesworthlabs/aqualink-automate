@@ -1,122 +1,87 @@
 # Server and hosting requirements
 
-*For pool owners choosing where to run Aqualink Automate. This covers the host machine and operating system; the physical RS-485 wiring to the panel lives in [Hardware requirements for connectivity](hardware-rs485-connectivity.md), and step-by-step install lives in [INSTALL.md](INSTALL.md).*
-
-Aqualink Automate runs continuously, polling the RS-485 bus and serving the web UI. This page helps you pick a machine to host it on, from a cheap single-board computer to an existing always-on server, and explains the operating-system and deployment trade-offs.
-
-This document is about **hosting** — where the software runs. It is distinct from **connectivity** — how the host reaches the pool panel over RS-485 — which is covered separately in [Hardware requirements for connectivity](hardware-rs485-connectivity.md).
+*For pool owners who select a machine for Aqualink Automate. This page is about the machine and its operating system. For the RS-485 wiring, see [RS-485 connectivity and wiring](hardware-rs485-connectivity.md). For the installation procedure, see [INSTALL.md](INSTALL.md).*
 
 ## Choosing a host
 
-Aqualink Automate is a long-running service. It is most useful when it is always on: it tracks equipment state, publishes to MQTT/Home Assistant, and (optionally) bridges to Matter. Picking a host is mostly about one requirement and a few trade-offs.
+Aqualink Automate operates continuously. It reads the equipment status from the RS-485 bus, publishes data to MQTT and Home Assistant, and can supply a Matter bridge. The machine must have these properties:
 
-- **Always-on.** The machine must stay powered and running. A desktop you switch off at night will miss state changes and break automations that depend on live data.
-- **A free serial path to the panel.** Either a USB-to-RS485 adapter the host can reach, or a serial-over-ethernet adapter on the same network. See [connectivity](hardware-rs485-connectivity.md) for the options.
-- **Low resource needs.** The application is a single native binary with a small footprint, so the CPU/RAM budget is modest. The host choices below all have enough headroom.
+- **It is always on.** If you set the machine to off at night, the app does not see changes, and automations that use its data stop.
+- **It has a connection to the panel.** Use a USB-to-RS485 adapter on the machine, or a serial-over-ethernet adapter on the same network.
+- **It has a small quantity of free CPU and memory.** The app is one native binary and does not need much. All the machines below are sufficient.
 
-The options below run from cheapest to most capable. Any of them works; pick based on what you already own and whether you want Matter (which constrains the choice — see [Deployment paths](#deployment-paths)).
+If you want Matter, also read [Deployment paths](#deployment-paths), because Matter has more requirements.
 
 ## Single-board computers
 
-A single-board computer (SBC) is the cheapest dedicated host. It draws little power, runs silently, and is easy to leave on permanently next to the pool equipment.
+A single-board computer (SBC) has the lowest cost and uses little power. You can keep it near the pool equipment.
 
-- **Raspberry Pi Zero (or equivalent).** The lowest-cost option. It is enough to run the application and serve the web UI to your LAN. Suitable when you want a small, low-power box dedicated to pool control and nothing else.
-- **Full-size Raspberry Pi (Pi 4/5 or equivalent).** More CPU, RAM, and I/O headroom. Worth it if you also want to run the Docker image with the bundled Matter bridge, or co-host other home services on the same board. The Pi has a wired Ethernet port, which is the most reliable choice for Matter (see below).
+- **Raspberry Pi Zero 2 W (or equivalent).** This is sufficient for the app and the web UI.
+- **Raspberry Pi 4/5 (or equivalent).** This has more CPU and memory. Select it if you want to use the Docker image with the Matter bridge, or other home services on the same board. It has a wired Ethernet port, which is the most reliable connection for Matter.
 
-**Note:** Both run Linux, so they support the native binary *and* the Docker image, including the Matter bridge. An SBC is the natural home for a "set and forget" pool controller.
+These boards use Linux, so they support the native binary and the Docker image. For the procedure, see the [Raspberry Pi guide](raspberry-pi.md).
 
 ## x86 mini-PC, NAS, or existing always-on server
 
-If you already run an always-on machine, you may not need to buy anything.
+If you already have a machine that is always on, you can use it.
 
-- **x86 mini-PC.** A small fanless mini-PC running Linux gives more performance than an SBC for a similar footprint, and is a good fit if you want everything in one tidy Docker stack.
-- **NAS.** Many NAS devices run Docker (or a container manager). If yours does and it stays on, it can host the runtime image. Confirm your NAS can attach a USB serial adapter or reach a serial-over-ethernet adapter on the LAN.
-- **Existing home server.** If you already run a Linux home server (for Home Assistant, media, etc.), add Aqualink Automate there — native or in a container — rather than buying separate hardware.
+- **x86 mini-PC.** A small mini-PC with Linux is faster than an SBC and has almost the same dimensions.
+- **NAS.** You can use a NAS that supports Docker. Make sure that it can use a USB serial adapter, or that it can connect to a serial-over-ethernet adapter on the LAN.
+- **Home server.** If you have a Linux server for other services (for example, Home Assistant), install Aqualink Automate there.
 
-**Important:** If you want Matter and you are deploying with Docker, the host must be **Linux** and Docker must support **host networking**. NAS appliances and mini-PCs running native Linux Docker qualify; Docker Desktop on macOS/Windows does not (see [Deployment paths](#deployment-paths)).
+**Important:** For Matter with Docker, the machine must have **Linux**, and Docker must support the **host network**. Docker Desktop on macOS or Windows does not support this.
 
 ## Operating system and footprint
 
-Aqualink Automate is cross-platform. Native binaries are published for **Windows, Linux, and macOS** — the project's original goal was a Windows/macOS-capable variant of [AqualinkD](https://github.com/sfeakes/AqualinkD). Install packages are produced per platform:
+There are native binaries for Windows, Linux, and macOS:
 
 | Platform | Package types | Best for |
 |----------|---------------|----------|
-| Linux | `.deb`, `.rpm`, `.tgz` | Servers and SBCs — the primary, always-on target |
-| Windows | `.exe` (NSIS installer), `.zip` | Desktop use and Windows-only households |
+| Linux | `.deb`, `.rpm`, `.tgz` | Servers and SBCs that are always on (recommended) |
+| Windows | `.exe` (NSIS installer), `.zip` | Desktop use, or a [Windows service](configuration.md#running-as-a-windows-service) |
 | macOS | `.dmg`, `.tgz` | Desktop use on a Mac |
 
-Download links and per-platform install steps are in [INSTALL.md](INSTALL.md#pre-built-binaries).
+For the downloads and the installation steps, see [INSTALL.md](INSTALL.md#pre-built-binaries).
 
-- **Linux is the primary hosting target.** It runs as a lightweight background service, supports the Docker image, and is the only platform where the Matter bridge can be commissioned. Choose Linux for any headless, always-on deployment.
-- **Windows and macOS are for desktop use.** The native binaries are real and supported, which makes a desktop a fine place to run or evaluate the application. They are not ideal as a 24/7 unattended host, and they cannot commission Matter over Docker (the host-networking requirement is Linux-only).
+We recommend Linux for a machine that is always on. The app operates there as a background service. Linux is also the only platform where you can pair the Matter bridge in Docker.
 
-**Footprint:** the runtime is a single native binary plus its bundled web assets and shared libraries. The Docker runtime image is based on `ubuntu:26.04` and runs the application as a non-root user (uid/gid `10000`, named `aqualink`). It bundles the Matter bridge sidecar and exposes HTTP on port `80`. A Raspberry Pi or any always-on Linux host can run it.
+The Docker image uses `ubuntu:26.04`. The app in the image uses the `aqualink` user (uid/gid `10000`), which is not root. The image includes the Matter bridge, and its HTTP port is `80`.
 
 ## Deployment paths
 
-There are two ways to run Aqualink Automate. Full instructions for both are in [INSTALL.md](INSTALL.md); this section covers how the choice affects your host.
+There are two methods to operate Aqualink Automate. For the full procedures, see [INSTALL.md](INSTALL.md).
 
 ### Native binary
 
-Install the package for your platform and run the binary directly. This works on Linux, Windows, and macOS, and is the simplest path for desktop use or a single SBC. The Matter bridge is a separate Node.js sidecar that is **bundled in the Docker image**, not in the native packages — so if you want Matter, use Docker on Linux.
+Install the package for your platform. This is the easiest method for a desktop or an SBC. The native packages do **not** include the Matter bridge. If you want Matter, use Docker on Linux.
 
-By default the server binds to **`127.0.0.1`** (localhost only) for security. On a headless server you almost always want to reach the web UI from another machine on your LAN, so bind to all interfaces:
+By default, the server binds to **`127.0.0.1`**, so you can open the web UI only on the same machine. To open it from other machines on your LAN, bind to all interfaces:
 
 ```bash
-# Expose the web UI on the LAN (default is 127.0.0.1, localhost-only)
+# Make the web UI available on the LAN
 aqualink-automate --address 0.0.0.0 --disable-https
 ```
 
-**Security:** binding to `0.0.0.0` makes the web UI reachable by anything on your network. API authentication is off by default. Run the server on a trusted network, and consider enabling the bearer-token auth (`--api-auth-token`) if you expose it more widely.
+**Security:** With `0.0.0.0`, all devices on your network can open the web UI, and authentication is off by default. Before you do this, enable authentication (see [SECURITY.md](SECURITY.md)).
 
-CLI options can also be supplied from a config file. Config-file keys are the option long names **without the leading dashes** — so `--address 0.0.0.0` on the command line is `address = 0.0.0.0` in the file. See the worked examples in [`examples/config-network.conf`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/examples/config-network.conf) and [`examples/config-docker.conf`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/examples/config-docker.conf), and run `aqualink-automate --help` for the full option list.
+You can also put the options in a configuration file. See the [Configuration reference](configuration.md#config-file-format-and-example).
 
 ### Docker
 
-The runtime image packages the application *and* the Matter bridge. It is the recommended path on a Linux host, especially if you want smart-home (Matter) integration.
+The Docker image includes the app and the Matter bridge. We recommend this method on a Linux machine if you want Matter. For the commands, see [Docker](INSTALL.md#docker) in the installation guide.
 
-```bash
-# Build and run the production image (bridge-network port mapping).
-# The image sets MATTER_ENABLED=true, so the Matter sidecar still starts — it just
-# cannot be commissioned over bridge networking (see the host-networking section
-# below). Add -e MATTER_ENABLED=false to skip the sidecar entirely.
-docker build --target runtime -t aqualink-automate .
-docker run -p 80:80 aqualink-automate
-```
-
-The container binds port `80` as the non-root `aqualink` user (uid `10000`). On most hosts the published port maps fine, but some require `CAP_NET_BIND_SERVICE` or a low `net.ipv4.ip_unprivileged_port_start` for a non-root process to bind below 1024 — or just remap the host side, e.g. `-p 8080:80`.
-
-To pass a physical serial adapter into the container:
-
-```bash
-# Map a USB-to-RS485 adapter into the container
-docker run -p 80:80 --device /dev/ttyUSB0 aqualink-automate --serial-port /dev/ttyUSB0
-```
-
-The image already runs the application with `--address 0.0.0.0 --disable-https`, so the web UI is reachable on the mapped port without extra flags.
+The app in the container binds to port `80`, and its user is not root. On some machines, this user cannot bind to a port below 1024. If this occurs, add the `CAP_NET_BIND_SERVICE` capability, or decrease `net.ipv4.ip_unprivileged_port_start`.
 
 ### Host networking for Matter
 
-Matter commissioning uses **IPv6 mDNS (UDP `5540` + `5353`)**. Docker's bridge network driver does not forward that link-local multicast traffic, so a port-mapped container cannot be paired. The container must therefore run with **host networking**:
+Matter uses **IPv6 mDNS (UDP `5540` and `5353`)** to find and pair devices. The bridge network of Docker does not send this traffic, so the container must use the **host network**. The [`docker-compose.yml`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docker-compose.yml) file already has this setting.
 
-```bash
-# Compose sets network_mode: host + a persistent matter-data volume
-docker compose up
-```
+**Important:** The host network is available **only on Linux**. On Docker Desktop (macOS or Windows), you cannot pair Matter from the LAN. There, set `MATTER_ENABLED=false` and use the usual `-p 80:80` port mapping. The app then operates without Matter.
 
-```bash
-# Equivalent plain-docker form
-docker run --network host -v aqualink-matter:/data/matter aqualink-automate
-```
-
-The bundled [`docker-compose.yml`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docker-compose.yml) already sets `network_mode: host` and a `matter-data` volume mounted at `/data/matter`, so commissioned fabrics survive container restarts. Open the web UI's **Diagnostics → Matter** panel to scan the pairing QR.
-
-**Important — this constrains your host choice:** host networking is **Linux-only**. On Docker Desktop (macOS/Windows), host networking is limited and Matter **cannot be commissioned from the LAN**. If you want Matter, host on Linux (an SBC, mini-PC, NAS, or server). On macOS/Windows, disable the bridge with `MATTER_ENABLED=false` (equivalently `--matter false`) and keep the normal `-p 80:80` port mapping; the application still runs, just without Matter.
-
-For the full Matter pairing walkthrough and networking detail, see [Matter integration](MATTER.md#networking-requirement-docker).
+For the pairing procedure, see [Matter integration](MATTER.md#networking-requirement-docker).
 
 ## See also
 
-- [Hardware requirements for connectivity](hardware-rs485-connectivity.md) — wiring the host to the pool panel over RS-485.
-- [INSTALL.md](INSTALL.md) — installing pre-built binaries, building from source, and Docker.
-- [Matter integration](MATTER.md) — the bundled smart-home bridge and its host-networking requirement.
+- [RS-485 connectivity and wiring](hardware-rs485-connectivity.md) — the connection between the machine and the pool panel.
+- [INSTALL.md](INSTALL.md) — binaries, builds from source, and Docker.
+- [Matter integration](MATTER.md) — the Matter bridge and its network requirement.

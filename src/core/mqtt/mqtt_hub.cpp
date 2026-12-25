@@ -8,16 +8,16 @@
 #include "http/json/json_data_hub.h"
 #include "logging/logging.h"
 #include "logging/log_sanitize.h"
+#include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_hub.h"
 #include "mqtt/mqtt_topic_scheme.h"
 #include "profiling/factories/profiler_factory.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "utility/json_serialization_helpers.h"
-#include "utility/slugify.h"
+#include "utility/transparent_string_hash.h"
 #include "version/version.h"
 
 using namespace AqualinkAutomate::Logging;
-using AqualinkAutomate::Utility::Slugify;
 using AqualinkAutomate::Utility::NanosToMicros;
 using AqualinkAutomate::Utility::SerializeLatency;
 
@@ -27,6 +27,7 @@ namespace AqualinkAutomate::Mqtt
 	MqttHub::MqttHub(boost::asio::io_context& io_context, const Options::Mqtt::MqttSettings& settings)
 		: m_Settings(settings)
 		, m_Client(std::make_shared<MqttClient>(io_context, settings))
+		, m_DeadlineTimer(io_context.get_executor(), [this] { PublishWhatIsDue(); })
 	{
 		LogInfo(Channel::Mqtt, "MQTT Hub initialized");
 	}
@@ -75,6 +76,8 @@ namespace AqualinkAutomate::Mqtt
 
 			// Publish initial status on connect
 			PublishAllStatus();
+
+			ScheduleNextDeadline();
 		});
 
 		m_ClientMessageConnection = m_Client->OnMessageReceived.connect(
@@ -106,6 +109,7 @@ namespace AqualinkAutomate::Mqtt
 		LogInfo(Channel::Mqtt, "Stopping MQTT Hub");
 
 		m_Running = false;
+		m_DeadlineTimer.Stop();
 
 		m_ClientConnectedConnection.disconnect();
 		m_ClientMessageConnection.disconnect();
@@ -117,18 +121,9 @@ namespace AqualinkAutomate::Mqtt
 		LogInfo(Channel::Mqtt, "MQTT Hub stopped");
 	}
 
-	void MqttHub::Poll()
+	void MqttHub::PublishWhatIsDue()
 	{
-		if (!m_Running)
-		{
-			return;
-		}
-
-		// Advance the MQTT client state machine
-		m_Client->Poll();
-
-		// Handle periodic publishing only when connected
-		if (!m_Client->IsConnected())
+		if (!IsRunning())
 		{
 			return;
 		}
@@ -171,6 +166,27 @@ namespace AqualinkAutomate::Mqtt
 			PublishStatistics();
 			m_PublishSchedule.NextStatsPublish = now + m_Settings.statistics_publish_interval;
 		}
+
+		ScheduleNextDeadline();
+	}
+
+	void MqttHub::ScheduleNextDeadline()
+	{
+		auto next = std::min(m_PublishSchedule.NextStatusPublish, m_PublishSchedule.NextStatsPublish);
+
+		if (m_PublishSchedule.OnChangePending)
+		{
+			next = std::min(next, m_PublishSchedule.OnChangeDeadline);
+		}
+
+		if (m_RetainedReconcile.Pending)
+		{
+			next = std::min(next, m_RetainedReconcile.Deadline);
+		}
+
+		// A publish interval of zero is accepted, so the delay needs a lower limit.
+		constexpr std::chrono::steady_clock::duration MINIMUM_DELAY = std::chrono::milliseconds(1);
+		m_DeadlineTimer.StartOnce(std::max(next - m_SteadyNow(), MINIMUM_DELAY));
 	}
 
 	bool MqttHub::IsRunning() const
@@ -216,6 +232,12 @@ namespace AqualinkAutomate::Mqtt
 		LogDebug(Channel::Mqtt, "MQTT Hub connected to Statistics Hub");
 	}
 
+	void MqttHub::ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub)
+	{
+		m_EnergyHub = energy_hub;
+		LogDebug(Channel::Mqtt, "MQTT Hub connected to Energy Hub");
+	}
+
 	void MqttHub::RegisterCommand(const std::string& command, CommandHandler handler)
 	{
 		m_CommandHandlers[command] = std::move(handler);
@@ -232,7 +254,7 @@ namespace AqualinkAutomate::Mqtt
 
 	bool MqttHub::HasCommand(const std::string& command) const
 	{
-		return m_CommandHandlers.find(command) != m_CommandHandlers.end();
+		return m_CommandHandlers.contains(command);
 	}
 
 	std::size_t MqttHub::CommandCount() const noexcept
@@ -256,7 +278,7 @@ namespace AqualinkAutomate::Mqtt
 		PublishStatistics();
 	}
 
-	void MqttHub::PublishCustom(const std::string& subtopic, const nlohmann::json& payload)
+	void MqttHub::PublishCustom(const std::string& subtopic, const nlohmann::json& payload) const
 	{
 		if (!IsRunning())
 		{
@@ -296,11 +318,12 @@ namespace AqualinkAutomate::Mqtt
 	{
 		// Debounce: the first change in a quiet window arms the deadline; subsequent
 		// changes within the window keep the existing (earlier) deadline so a burst
-		// coalesces into a single deferred publish flushed by Poll().
+		// coalesces into a single deferred publish.
 		if (!m_PublishSchedule.OnChangePending)
 		{
 			m_PublishSchedule.OnChangePending = true;
 			m_PublishSchedule.OnChangeDeadline = m_SteadyNow() + ON_CHANGE_DEBOUNCE;
+			ScheduleNextDeadline();
 		}
 	}
 
@@ -347,7 +370,7 @@ namespace AqualinkAutomate::Mqtt
 		}
 	}
 
-	void MqttHub::PublishPoolStatus()
+	void MqttHub::PublishPoolStatus() const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttHub::PublishPoolStatus", std::source_location::current());
 
@@ -358,6 +381,11 @@ namespace AqualinkAutomate::Mqtt
 
 			auto chemistry_payload = SerializeChemistry().dump();
 			m_Client->Publish(m_Client->BuildTopic("pool/chemistry"), chemistry_payload, /*retain=*/true);
+
+			if (auto energy_hub = m_EnergyHub.lock(); energy_hub && energy_hub->Enabled)
+			{
+				m_Client->Publish(m_Client->BuildTopic("pool/energy"), SerializeEnergy(*energy_hub).dump(), /*retain=*/true);
+			}
 
 			auto circulation_payload = SerializeCirculation().dump();
 			m_Client->Publish(m_Client->BuildTopic("pool/circulation"), circulation_payload, /*retain=*/true);
@@ -371,7 +399,7 @@ namespace AqualinkAutomate::Mqtt
 				for (const auto& body : data_hub->Bodies())
 				{
 					auto body_name = std::string{ magic_enum::enum_name(body.Id()) };
-					std::transform(body_name.begin(), body_name.end(), body_name.begin(),
+					std::ranges::transform(body_name, body_name.begin(),
 						[](unsigned char c) { return std::tolower(c); });
 
 					// Resolve freshness for this body's current temperature from the matching channel
@@ -426,7 +454,7 @@ namespace AqualinkAutomate::Mqtt
 
 			// Topics published this sweep; diffed against the previous sweep below to clear any
 			// that vanished (device removed, or relabelled so its slug changed).
-			std::unordered_set<std::string> current_topics;
+			Utility::StringSet current_topics;
 
 			if (auto data_hub = m_DataHub.lock())
 			{
@@ -439,34 +467,31 @@ namespace AqualinkAutomate::Mqtt
 				LogDebug(Channel::Mqtt, [&auxillaries, &heaters, &pumps, &chlorinators, &lights] { return std::format("Publishing device status: {} auxillaries, {} heaters, {} pumps, {} chlorinators, {} lights",
 					auxillaries.size(), heaters.size(), pumps.size(), chlorinators.size(), lights.size()); });
 
-				for (const auto& device : auxillaries)
+				for (const auto& identity : IdentifyDevices(auxillaries))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Auxillary, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Auxillary, identity, total_size, device_count, current_topics);
 				}
 
-				for (const auto& device : heaters)
+				for (const auto& identity : IdentifyDevices(heaters))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Heater, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Heater, identity, total_size, device_count, current_topics);
 				}
 
-				for (const auto& device : pumps)
+				for (const auto& identity : IdentifyDevices(pumps))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Pump, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Pump, identity, total_size, device_count, current_topics);
 				}
 
-				for (const auto& device : chlorinators)
+				for (const auto& identity : IdentifyDevices(chlorinators))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Chlorinator, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Chlorinator, identity, total_size, device_count, current_topics);
 				}
 
 				// Lights are a SEPARATE RS-485 colour-light controller (bus ids 0xF0-0xF4), not the
 				// aux relay that switches them -- that relay is published in its own right above.
-				// Published read-only: a light carries no JandyAuxillaryId and only a synthetic
-				// label, so no controller can map an actuation to it (see MqttIntegration, which
-				// deliberately registers no command topic for this category).
-				for (const auto& device : lights)
+				for (const auto& identity : IdentifyDevices(lights))
 				{
-					PublishOneDevice(TopicScheme::DeviceCategory::Light, device, total_size, device_count, current_topics);
+					PublishOneDevice(TopicScheme::DeviceCategory::Light, identity, total_size, device_count, current_topics);
 				}
 			}
 
@@ -493,24 +518,11 @@ namespace AqualinkAutomate::Mqtt
 		}
 	}
 
-	void MqttHub::PublishOneDevice(TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& device,
-		std::size_t& total_size, std::size_t& device_count, std::unordered_set<std::string>& current_topics)
+	void MqttHub::PublishOneDevice(TopicScheme::DeviceCategory category, const DeviceIdentity& identity,
+		std::size_t& total_size, std::size_t& device_count, Utility::StringSet& current_topics) const
 	{
-		if (!device)
-		{
-			return;
-		}
-
+		const auto& device = identity.device;
 		const std::string type{ TopicScheme::CategoryName(category) };
-
-		auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{});
-		if (!label.has_value())
-		{
-			LogDebug(Channel::Mqtt, [&type] { return std::format("Skipping {} device with no label trait", type); });
-			return;
-		}
-
-		auto slug = Slugify(label.value());
 
 		nlohmann::json j;
 		Kernel::to_json(j, *device);
@@ -549,15 +561,15 @@ namespace AqualinkAutomate::Mqtt
 
 		auto payload = j.dump();
 		total_size += payload.size();
-		auto topic = m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug));
+		auto topic = m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(identity.slug));
 		m_Client->Publish(topic, payload, /*retain=*/true);
 		current_topics.insert(std::move(topic));
 		++device_count;
 	}
 
-	std::unordered_set<std::string> MqttHub::ComputeOwnedDeviceTopics() const
+	Utility::StringSet MqttHub::ComputeOwnedDeviceTopics() const
 	{
-		std::unordered_set<std::string> owned;
+		Utility::StringSet owned;
 
 		auto data_hub = m_DataHub.lock();
 		if (!data_hub)
@@ -565,30 +577,23 @@ namespace AqualinkAutomate::Mqtt
 			return owned;
 		}
 
-		auto add = [&](TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& device)
+		auto add = [&](TopicScheme::DeviceCategory category, const std::vector<std::shared_ptr<Kernel::AuxillaryDevice>>& devices)
 		{
-			if (!device)
+			for (const auto& identity : IdentifyDevices(devices))
 			{
-				return;
-			}
-			auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{});
-			if (!label.has_value())
-			{
-				return;
-			}
-			auto slug = Slugify(label.value());
-			owned.insert(m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug)));
-			if (m_Settings.home_assistant_enabled)
-			{
-				owned.insert(m_Client->BuildTopic(TopicScheme::DeviceStateSubtopic(category, slug)));
+				owned.insert(m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(identity.slug)));
+				if (m_Settings.home_assistant_enabled)
+				{
+					owned.insert(m_Client->BuildTopic(TopicScheme::DeviceStateSubtopic(category, identity.slug)));
+				}
 			}
 		};
 
-		for (const auto& device : data_hub->Auxillaries())   { add(TopicScheme::DeviceCategory::Auxillary, device); }
-		for (const auto& device : data_hub->Heaters())       { add(TopicScheme::DeviceCategory::Heater, device); }
-		for (const auto& device : data_hub->Pumps())         { add(TopicScheme::DeviceCategory::Pump, device); }
-		for (const auto& device : data_hub->Chlorinators())  { add(TopicScheme::DeviceCategory::Chlorinator, device); }
-		for (const auto& device : data_hub->Lights())        { add(TopicScheme::DeviceCategory::Light, device); }
+		add(TopicScheme::DeviceCategory::Auxillary, data_hub->Auxillaries());
+		add(TopicScheme::DeviceCategory::Heater, data_hub->Heaters());
+		add(TopicScheme::DeviceCategory::Pump, data_hub->Pumps());
+		add(TopicScheme::DeviceCategory::Chlorinator, data_hub->Chlorinators());
+		add(TopicScheme::DeviceCategory::Light, data_hub->Lights());
 
 		return owned;
 	}
@@ -618,7 +623,7 @@ namespace AqualinkAutomate::Mqtt
 		m_RetainedReconcile.SeenTopics.clear();
 	}
 
-	void MqttHub::PublishStatistics()
+	void MqttHub::PublishStatistics() const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttHub::PublishStatistics", std::source_location::current());
 
@@ -677,7 +682,8 @@ namespace AqualinkAutomate::Mqtt
 			}
 			catch (const nlohmann::json::parse_error& ex)
 			{
-				LogWarning(Channel::Mqtt, std::format("Failed to parse command payload as JSON: {}", ex.what()));
+				// Expected: Home Assistant switches and selects send plain text such as "ON".
+				LogDebug(Channel::Mqtt, [&ex] { return std::format("Command payload is not JSON, using it as plain text: {}", ex.what()); });
 				json_payload = { {"raw", payload} };
 			}
 		}
@@ -708,14 +714,21 @@ namespace AqualinkAutomate::Mqtt
 	// Serialization helpers
 	//=========================================================================
 
-	nlohmann::json MqttHub::SerializeSystemStatus() const
+	nlohmann::json MqttHub::SerializeSystemStatus()
 	{
 		auto uptime = std::chrono::duration_cast<std::chrono::seconds>(
 			m_SteadyNow() - m_StartTime);
 
+		const auto started_at = m_SystemNow() - uptime;
+		if (!m_StartedAt.has_value() || std::chrono::abs(started_at - *m_StartedAt) > STARTED_AT_TOLERANCE)
+		{
+			m_StartedAt = started_at;
+		}
+
 		return {
 			{"online", true},
-			{"uptime_seconds", uptime.count()}
+			{"uptime_seconds", uptime.count()},
+			{"started_at", std::chrono::duration_cast<std::chrono::seconds>(m_StartedAt->time_since_epoch()).count()}
 		};
 	}
 
@@ -770,19 +783,40 @@ namespace AqualinkAutomate::Mqtt
 
 		if (auto data_hub = m_DataHub.lock())
 		{
+			// The DataHub holds 0 until a sensor reports, so 0 means "no reading". Publish null
+			// (Home Assistant shows "unknown") rather than a pH or ORP of 0, which reads as a real
+			// and alarming measurement. The objects themselves are always present.
+			const auto value_or_null = [](const double value) { return (value > 0.0) ? nlohmann::json(value) : nlohmann::json(nullptr); };
+
 			chemistry["orp"] = {
-				{"value_mv", data_hub->ORP()().value()}
+				{"value_mv", value_or_null(data_hub->ORP()().value())}
 			};
 			chemistry["ph"] = {
 				// Re-round the float32 pH; a raw promotion to double emits noise (7.1 -> 7.0999999...).
-				{"value", Utility::RoundToDecimalPlaces(static_cast<double>(data_hub->pH()()), 1)}
+				{"value", value_or_null(Utility::RoundToDecimalPlaces(static_cast<double>(data_hub->pH()()), 1))}
 			};
 			chemistry["salt"] = {
-				{"value_ppm", data_hub->SaltLevel().value()}
+				{"value_ppm", value_or_null(data_hub->SaltLevel().value())}
 			};
 		}
 
 		return chemistry;
+	}
+
+	nlohmann::json MqttHub::SerializeEnergy(const Kernel::EnergyHub& energy_hub) const
+	{
+		nlohmann::json energy = {
+			{"power_w", energy_hub.EstimatedWatts},
+			{"total_kwh", Utility::RoundToDecimalPlaces(energy_hub.TotalKwh, 3)}
+		};
+
+		// Without a tariff there is no cost to report, and a zero would read as one.
+		if (!energy_hub.Currency.empty())
+		{
+			energy["total_cost"] = Utility::RoundToDecimalPlaces(energy_hub.TotalCost, 2);
+			energy["currency"] = energy_hub.Currency;
+		}
+		return energy;
 	}
 
 	nlohmann::json MqttHub::SerializeCirculation() const
@@ -917,17 +951,17 @@ namespace AqualinkAutomate::Mqtt
 		return m_Client->BuildTopic(std::format("{}/{}", COMMAND_PREFIX, action));
 	}
 
-	bool MqttHub::IsCommandTopic(const std::string& topic) const
+	bool MqttHub::IsCommandTopic(std::string_view topic) const
 	{
 		std::string prefix = m_Client->BuildTopic(std::format("{}/", COMMAND_PREFIX));
-		return topic.find(prefix) == 0;
+		return topic.starts_with(prefix);
 	}
 
-	std::string MqttHub::ExtractCommand(const std::string& topic) const
+	std::string MqttHub::ExtractCommand(std::string_view topic) const
 	{
-		if (std::string prefix = m_Client->BuildTopic(std::format("{}/", COMMAND_PREFIX)); topic.find(prefix) == 0)
+		if (std::string prefix = m_Client->BuildTopic(std::format("{}/", COMMAND_PREFIX)); topic.starts_with(prefix))
 		{
-			return topic.substr(prefix.length());
+			return std::string{ topic.substr(prefix.length()) };
 		}
 
 		return "";

@@ -85,6 +85,12 @@ BOOST_AUTO_TEST_CASE(Replay_PumpStatus_DecodesAndSurfacesToDataHub)
 	auto speed_kind = pumps.front()->AuxillaryTraits.TryGet(PumpSpeedTrait{});
 	BOOST_REQUIRE(speed_kind.has_value());
 	BOOST_CHECK(speed_kind.value() == Kernel::PumpSpeeds::VariableSpeed);
+
+	auto readings = pumps.front()->AuxillaryTraits.TryGet(PumpReadingsTrait{});
+	BOOST_REQUIRE(readings.has_value());
+	BOOST_CHECK_EQUAL(readings->RPM.value(), 2750u);
+	BOOST_CHECK_EQUAL(readings->PowerWatts.value(), 1456u);
+	BOOST_CHECK_CLOSE(readings->Flow.value().InGPM().value(), 60.0, 0.01);
 }
 
 //-----------------------------------------------------------------------------

@@ -205,15 +205,20 @@ BOOST_AUTO_TEST_CASE(Test_BuildAvailability_HasCorrectStructure)
 	auto availability = ha.BuildAvailability();
 
 	BOOST_REQUIRE(availability.is_array());
-	BOOST_REQUIRE_EQUAL(availability.size(), 1);
+	BOOST_REQUIRE_EQUAL(availability.size(), 2);
+	BOOST_CHECK_EQUAL(availability[0]["topic"], "aqualink/status/availability");
+	BOOST_CHECK_EQUAL(availability[1]["topic"], "aqualink/status/panel");
 
-	auto entry = availability[0];
-	BOOST_CHECK(entry.contains("topic"));
-	BOOST_CHECK(entry.contains("payload_available"));
-	BOOST_CHECK(entry.contains("payload_not_available"));
-	BOOST_CHECK_EQUAL(entry["topic"], "aqualink/status/availability");
-	BOOST_CHECK_EQUAL(entry["payload_available"], "online");
-	BOOST_CHECK_EQUAL(entry["payload_not_available"], "offline");
+	for (const auto& entry : availability)
+	{
+		BOOST_CHECK_EQUAL(entry["payload_available"], "online");
+		BOOST_CHECK_EQUAL(entry["payload_not_available"], "offline");
+	}
+
+	// Entities about the application itself do not depend on the panel topic.
+	auto app_availability = ha.BuildAppAvailability();
+	BOOST_REQUIRE_EQUAL(app_availability.size(), 1);
+	BOOST_CHECK_EQUAL(app_availability[0]["topic"], "aqualink/status/availability");
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -557,6 +562,116 @@ BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_BooleanBinarySensorsCoerceLowe
 	}
 }
 
+// pool/chemistry carries null for a reading that has not been taken. Home Assistant treats
+// the "None" a bare template renders from null as unknown, so the sensors must stay
+// announced and must not default the value to a number.
+BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_ChemistrySensorsPassNullThrough)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	const auto cmps = nlohmann::json::parse(queue[0].payload).at("cmps");
+
+	BOOST_CHECK_EQUAL(cmps.at("orp").at("value_template"), "{{ value_json.orp.value_mv }}");
+	BOOST_CHECK_EQUAL(cmps.at("ph").at("value_template"), "{{ value_json.ph.value }}");
+	BOOST_CHECK_EQUAL(cmps.at("salt_level").at("value_template"), "{{ value_json.salt.value_ppm }}");
+}
+
+BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_VariableSpeedPumpHasReadingSensors)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	ha.ConnectDataHub(data_hub);
+
+	auto add_pump = [&data_hub](const std::string& label, Kernel::PumpSpeeds speed)
+	{
+		auto pump = std::make_shared<Kernel::AuxillaryDevice>();
+		pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Pump);
+		pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+		pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpSpeedTrait{}, speed);
+		data_hub->Devices.Add(pump);
+	};
+	add_pump("Main Pump", Kernel::PumpSpeeds::VariableSpeed);
+	add_pump("Old Pump", Kernel::PumpSpeeds::Unknown);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	const auto cmps = nlohmann::json::parse(queue[0].payload).at("cmps");
+
+	// The switch keeps its key.
+	BOOST_REQUIRE(cmps.contains("pump_main_pump"));
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump"]["p"], "switch");
+
+	BOOST_REQUIRE(cmps.contains("pump_main_pump_speed"));
+	const auto& speed = cmps["pump_main_pump_speed"];
+	BOOST_CHECK_EQUAL(speed["p"], "sensor");
+	BOOST_CHECK_EQUAL(speed["name"], "Main Pump Speed");
+	BOOST_CHECK_EQUAL(speed["state_topic"], "aqualink/device/main_pump");
+	BOOST_CHECK_EQUAL(speed["value_template"], "{{ value_json.rpm }}");
+	BOOST_CHECK_EQUAL(speed["unit_of_measurement"], "rpm");
+	BOOST_CHECK(!speed.contains("device_class"));
+
+	BOOST_REQUIRE(cmps.contains("pump_main_pump_power"));
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump_power"]["device_class"], "power");
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump_power"]["unit_of_measurement"], "W");
+
+	BOOST_REQUIRE(cmps.contains("pump_main_pump_flow"));
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump_flow"]["device_class"], "volume_flow_rate");
+	BOOST_CHECK_EQUAL(cmps["pump_main_pump_flow"]["unit_of_measurement"], "gal/min");
+
+	BOOST_CHECK(cmps.contains("pump_old_pump"));
+	BOOST_CHECK(!cmps.contains("pump_old_pump_speed"));
+}
+
+BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_ReportingHeaterHasRunningAndFaults)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	ha.ConnectDataHub(data_hub);
+
+	auto add_heater = [&data_hub](const std::string& label)
+	{
+		auto heater = std::make_shared<Kernel::AuxillaryDevice>();
+		heater->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
+		heater->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+		data_hub->Devices.Add(heater);
+		return heater;
+	};
+	data_hub->UpdateHeaterReport(add_heater("Pool Heat"), 0x68, Kernel::HeaterReport{});
+	add_heater("Solar Heat");
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	const auto cmps = nlohmann::json::parse(queue[0].payload).at("cmps");
+
+	BOOST_REQUIRE(cmps.contains("heater_pool_heat_running"));
+	BOOST_CHECK_EQUAL(cmps["heater_pool_heat_running"]["p"], "binary_sensor");
+	BOOST_CHECK_EQUAL(cmps["heater_pool_heat_running"]["state_topic"], "aqualink/device/pool_heat");
+	BOOST_REQUIRE(cmps.contains("heater_pool_heat_faults"));
+	BOOST_CHECK_EQUAL(cmps["heater_pool_heat_faults"]["p"], "sensor");
+
+	BOOST_CHECK(cmps.contains("heater_solar_heat"));
+	BOOST_CHECK(!cmps.contains("heater_solar_heat_faults"));
+}
+
 BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_SwitchEntitiesHaveCommandTopic)
 {
 	boost::asio::io_context ioc;
@@ -826,6 +941,43 @@ BOOST_AUTO_TEST_CASE(Test_RemovedDevice_TombstonesDiscoveryComponent)
 	BOOST_CHECK_EQUAL(cmps["aux_aux5"]["p"], "switch");
 }
 
+BOOST_AUTO_TEST_CASE(Test_UnchangedConfig_IsPublishedOnce)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	ha.ConnectDataHub(data_hub);
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+
+	ha.PublishDiscoveryConfigs();
+	ha.PublishDiscoveryConfigs();
+	BOOST_CHECK_EQUAL(queue.size(), 1);
+
+	// A new device changes the payload.
+	auto aux = MakeAuxOn("Aux5");
+	data_hub->Devices.Add(aux);
+	ha.PublishDiscoveryConfigs();
+	ha.PublishDiscoveryConfigs();
+	BOOST_CHECK_EQUAL(queue.size(), 2);
+
+	// Removing it publishes a tombstone, then one more payload without the tombstone, so the
+	// retained copy does not keep it.
+	data_hub->Devices.Remove(aux);
+	ha.PublishDiscoveryConfigs();
+	ha.PublishDiscoveryConfigs();
+	ha.PublishDiscoveryConfigs();
+	BOOST_REQUIRE_EQUAL(queue.size(), 4);
+	BOOST_CHECK(!nlohmann::json::parse(queue.back().payload)["cmps"].contains("aux_aux5"));
+
+	// After a reconnect the broker may have lost the retained copy.
+	ha.ForgetPublishedConfig();
+	ha.PublishDiscoveryConfigs();
+	BOOST_CHECK_EQUAL(queue.size(), 5);
+}
+
 BOOST_AUTO_TEST_CASE(Test_RemovedDevice_ClearsRetainedStateTopic)
 {
 	boost::asio::io_context ioc;
@@ -955,9 +1107,77 @@ BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_NoDuplicateDeviceInComponents)
 			"Component should not contain 'device' (it's at root level): " + key);
 		BOOST_CHECK_MESSAGE(!cmp.contains("origin"),
 			"Component should not contain 'origin' (it's at root level): " + key);
-		BOOST_CHECK_MESSAGE(!cmp.contains("availability"),
-			"Component should not contain 'availability' (it's at root level): " + key);
+		// Only the entities about the application itself override the root availability.
+		const bool about_the_app = (key == "uptime") || key.starts_with("alert_");
+		BOOST_CHECK_MESSAGE(cmp.contains("availability") == about_the_app,
+			"Unexpected 'availability' handling (it's at root level, except for app entities): " + key);
 	}
+}
+
+// Pool entities need both the application and the panel; the alerts and the start time
+// must stay available while the panel is silent, because they report that condition.
+BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_AvailabilityNeedsPanelExceptForAppEntities)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	auto payload = nlohmann::json::parse(queue[0].payload);
+
+	BOOST_CHECK_EQUAL(payload["availability"], ha.BuildAvailability());
+	BOOST_CHECK_EQUAL(payload["availability_mode"], "all");
+	BOOST_CHECK_EQUAL(payload["cmps"]["uptime"]["availability"], ha.BuildAppAvailability());
+	BOOST_CHECK_EQUAL(payload["cmps"]["alert_serial_comms_loss"]["availability"], ha.BuildAppAvailability());
+}
+
+// Home Assistant ignores an empty string from an MQTT sensor or number and keeps the old
+// value, so a missing reading must render as none.
+BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_MissingReadingsRenderNone)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	auto payload = nlohmann::json::parse(queue[0].payload);
+
+	for (const auto& [key, cmp] : payload["cmps"].items())
+	{
+		const auto value_template = cmp.value("value_template", "");
+		BOOST_CHECK_MESSAGE(value_template.find("else ''") == std::string::npos,
+			"value_template falls back to an empty string: " + key);
+	}
+	BOOST_CHECK_EQUAL(payload["cmps"]["pool_temp"]["value_template"], "{{ value_json.pool.celsius if value_json.pool else none }}");
+	BOOST_CHECK_EQUAL(payload["cmps"]["pool_setpoint"]["value_template"], "{{ value_json.pool_setpoint.celsius if value_json.pool_setpoint else none }}");
+}
+
+// The start time is a timestamp: a running count would change state on every status publish.
+BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_UptimeIsStartTimestamp)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+	auto uptime = nlohmann::json::parse(queue[0].payload)["cmps"]["uptime"];
+
+	BOOST_CHECK_EQUAL(uptime["device_class"], "timestamp");
+	BOOST_CHECK(!uptime.contains("unit_of_measurement"));
+	BOOST_CHECK(!uptime.contains("state_class"));
+	BOOST_CHECK_EQUAL(uptime["value_template"], "{{ as_datetime(value_json.started_at) if value_json.started_at else none }}");
 }
 
 BOOST_AUTO_TEST_CASE(Test_DeviceDiscoveryPayload_AllComponentsHavePlatform)
@@ -1456,7 +1676,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_LabelledChlorinator_EmitsRichEnt
 		BOOST_CHECK_EQUAL(gen["p"], "sensor");
 		BOOST_CHECK_EQUAL(gen["unit_of_measurement"], "%");
 		BOOST_CHECK_EQUAL(gen["state_class"], "measurement");
-		BOOST_CHECK_EQUAL(gen["value_template"], "{{ value_json.generating_percentage }}");
+		BOOST_CHECK_EQUAL(gen["value_template"], "{{ value_json.generating_percentage | default(none) }}");
 	}
 
 	BOOST_REQUIRE(cmps.contains("chlorinator_aquapure_boost"));
@@ -1470,7 +1690,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_LabelledChlorinator_EmitsRichEnt
 
 	BOOST_REQUIRE(cmps.contains("chlorinator_aquapure_health"));
 	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health"]["p"], "sensor");
-	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health"]["value_template"], "{{ value_json.chlorinator_health }}");
+	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health"]["value_template"], "{{ value_json.chlorinator_health | default(none) }}");
 
 	// The "every active flag" sensor - the wire status byte is a true bitfield, so more
 	// than one health flag can be reported simultaneously; this comma-joins the full set
@@ -1478,7 +1698,7 @@ BOOST_AUTO_TEST_CASE(Test_ChlorinatorComponents_LabelledChlorinator_EmitsRichEnt
 	BOOST_REQUIRE(cmps.contains("chlorinator_aquapure_health_flags"));
 	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health_flags"]["p"], "sensor");
 	BOOST_CHECK_EQUAL(cmps["chlorinator_aquapure_health_flags"]["value_template"],
-		"{{ value_json.chlorinator_health_flags | join(', ') }}");
+		"{{ value_json.chlorinator_health_flags | default([]) | join(', ') }}");
 	BOOST_CHECK(!cmps["chlorinator_aquapure_health_flags"].contains("unit_of_measurement"));
 	BOOST_CHECK(!cmps["chlorinator_aquapure_health_flags"].contains("state_class"));
 
@@ -1512,6 +1732,51 @@ BOOST_AUTO_TEST_SUITE_END()
 
 
 //=============================================================================
+// Energy sensors
+//=============================================================================
+
+BOOST_AUTO_TEST_SUITE(TestSuite_HaDiscovery_Energy)
+
+BOOST_AUTO_TEST_CASE(Test_EnergySensors_FollowTheEnergyHub)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+	auto energy_hub = std::make_shared<Kernel::EnergyHub>();
+	ha.ConnectEnergyHub(energy_hub);
+
+	const auto components = [&ha, &client]()
+	{
+		ha.PublishDiscoveryConfigs();
+		return nlohmann::json::parse(Test::MqttClientPacketTest::GetPublishQueue(*client).back().payload)["cmps"];
+	};
+
+	BOOST_CHECK(!components().contains("estimated_energy"));
+
+	energy_hub->Enabled = true;
+	auto cmps = components();
+	BOOST_REQUIRE(cmps.contains("estimated_energy"));
+	BOOST_CHECK_EQUAL(cmps["estimated_energy"]["state_topic"], "aqualink/pool/energy");
+	BOOST_CHECK_EQUAL(cmps["estimated_energy"]["device_class"], "energy");
+	BOOST_CHECK_EQUAL(cmps["estimated_energy"]["state_class"], "total_increasing");
+	BOOST_CHECK_EQUAL(cmps["estimated_energy"]["unit_of_measurement"], "kWh");
+	BOOST_CHECK_EQUAL(cmps["estimated_power"]["device_class"], "power");
+	BOOST_CHECK(!cmps.contains("estimated_energy_cost"));   // no price entered
+
+	energy_hub->Currency = "AUD";
+	cmps = components();
+	BOOST_CHECK_EQUAL(cmps["estimated_energy_cost"]["unit_of_measurement"], "AUD");
+	BOOST_CHECK_EQUAL(cmps["estimated_energy_cost"]["state_class"], "total");
+
+	// Turned off: each sensor is reduced to its platform, which removes it from Home Assistant.
+	energy_hub->Enabled = false;
+	BOOST_CHECK_EQUAL(components()["estimated_energy"].size(), 1);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
 // Companion package entity-manifest lock
 //=============================================================================
 
@@ -1540,6 +1805,12 @@ BOOST_AUTO_TEST_CASE(Test_StaticEntityIds_MatchCompanionManifest)
 	auto data_hub = std::make_shared<Kernel::DataHub>();
 	data_hub->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_SharedEquipment, Kernel::ConfigurationSource::UserSpecified);
 	ha.ConnectDataHub(data_hub);
+
+	// Energy tracking with a price adds its three sensors.
+	auto energy_hub = std::make_shared<Kernel::EnergyHub>();
+	energy_hub->Enabled = true;
+	energy_hub->Currency = "AUD";
+	ha.ConnectEnergyHub(energy_hub);
 
 	ha.PublishDiscoveryConfigs();
 

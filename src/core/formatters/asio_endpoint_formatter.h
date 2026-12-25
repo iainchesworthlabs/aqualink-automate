@@ -21,7 +21,7 @@ namespace AqualinkAutomate
 template<>
 struct std::formatter<boost::asio::ip::tcp::endpoint>
 {
-	constexpr auto parse(std::format_parse_context& ctx)
+	constexpr auto parse(std::format_parse_context& ctx) const
 	{
 		return ctx.begin();
 	}

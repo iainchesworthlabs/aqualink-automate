@@ -33,33 +33,33 @@ namespace AqualinkAutomate::Devices
 
 		PageProcessors(
 			{
-				Utility::ScreenDataPage_Processor(Page_System, {0, "   MAIN MENU    "}, std::bind(&PDADevice::PageProcessor_System, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_EquipmentStatus, { 0, "EQUIPMENT STATUS" }, std::bind(&PDADevice::PageProcessor_EquipmentStatus, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_SetPoolHeat, { 0, "   POOL HEAT    " }, std::bind(&PDADevice::PageProcessor_PoolHeat, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_SetSpaHeat, { 0, "    SPA HEAT    " }, std::bind(&PDADevice::PageProcessor_SpaHeat, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_SetTemperature, { 0, "    SET TEMP    " }, std::bind(&PDADevice::PageProcessor_SetTemperature, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_SetTime, { 0, "    SET TIME    " }, std::bind(&PDADevice::PageProcessor_SetTime, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_FreezeProtect, { 0, " FREEZE PROTECT " }, std::bind(&PDADevice::PageProcessor_FreezeProtect, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_Boost, { 0, "BOOST" }, std::bind(&PDADevice::PageProcessor_Boost, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_SetAquapure, { 0, "  SET AquaPure  " }, std::bind(&PDADevice::PageProcessor_AquaPure, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_Version, { 3, "Firmware Version" }, std::bind(&PDADevice::PageProcessor_FirmwareVersion, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_Version, { 1, "    AquaPalm" }, std::bind(&PDADevice::PageProcessor_FirmwareVersion, this, std::placeholders::_1)),
-				Utility::ScreenDataPage_Processor(Page_Version, { 1, " PDA-P" }, std::bind(&PDADevice::PageProcessor_FirmwareVersion, this, std::placeholders::_1))
+				Utility::ScreenDataPage_Processor(Page_System, {0, "   MAIN MENU    "}, std::bind_front(&PDADevice::PageProcessor_System, this)),
+				Utility::ScreenDataPage_Processor(Page_EquipmentStatus, { 0, "EQUIPMENT STATUS" }, std::bind_front(&PDADevice::PageProcessor_EquipmentStatus, this)),
+				Utility::ScreenDataPage_Processor(Page_SetPoolHeat, { 0, "   POOL HEAT    " }, std::bind_front(&PDADevice::PageProcessor_PoolHeat, this)),
+				Utility::ScreenDataPage_Processor(Page_SetSpaHeat, { 0, "    SPA HEAT    " }, std::bind_front(&PDADevice::PageProcessor_SpaHeat, this)),
+				Utility::ScreenDataPage_Processor(Page_SetTemperature, { 0, "    SET TEMP    " }, std::bind_front(&PDADevice::PageProcessor_SetTemperature, this)),
+				Utility::ScreenDataPage_Processor(Page_SetTime, { 0, "    SET TIME    " }, std::bind_front(&PDADevice::PageProcessor_SetTime, this)),
+				Utility::ScreenDataPage_Processor(Page_FreezeProtect, { 0, " FREEZE PROTECT " }, std::bind_front(&PDADevice::PageProcessor_FreezeProtect, this)),
+				Utility::ScreenDataPage_Processor(Page_Boost, { 0, "BOOST" }, std::bind_front(&PDADevice::PageProcessor_Boost, this)),
+				Utility::ScreenDataPage_Processor(Page_SetAquapure, { 0, "  SET AquaPure  " }, std::bind_front(&PDADevice::PageProcessor_AquaPure, this)),
+				Utility::ScreenDataPage_Processor(Page_Version, { 3, "Firmware Version" }, std::bind_front(&PDADevice::PageProcessor_FirmwareVersion, this)),
+				Utility::ScreenDataPage_Processor(Page_Version, { 1, "    AquaPalm" }, std::bind_front(&PDADevice::PageProcessor_FirmwareVersion, this)),
+				Utility::ScreenDataPage_Processor(Page_Version, { 1, " PDA-P" }, std::bind_front(&PDADevice::PageProcessor_FirmwareVersion, this))
 			}
 		);
 
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Clear>(std::bind(&PDADevice::Slot_PDA_Clear, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Highlight>(std::bind(&PDADevice::Slot_PDA_Highlight, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_HighlightChars>(std::bind(&PDADevice::Slot_PDA_HighlightChars, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Probe>(std::bind(&PDADevice::Slot_PDA_Probe, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_MessageLong>(std::bind(&PDADevice::Slot_PDA_MessageLong, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Status>(std::bind(&PDADevice::Slot_PDA_Status, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_ShiftLines>(std::bind(&PDADevice::Slot_PDA_ShiftLines, this, std::placeholders::_1), (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Unknown>(std::bind(&PDADevice::Slot_PDA_Unknown_PDA_1B, this, std::placeholders::_1), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Clear>(std::bind_front(&PDADevice::Slot_PDA_Clear, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_Highlight>(std::bind_front(&PDADevice::Slot_PDA_Highlight, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_HighlightChars>(std::bind_front(&PDADevice::Slot_PDA_HighlightChars, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Probe>(std::bind_front(&PDADevice::Slot_PDA_Probe, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_MessageLong>(std::bind_front(&PDADevice::Slot_PDA_MessageLong, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Status>(std::bind_front(&PDADevice::Slot_PDA_Status, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<PDAMessage_ShiftLines>(std::bind_front(&PDADevice::Slot_PDA_ShiftLines, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Unknown>(std::bind_front(&PDADevice::Slot_PDA_Unknown_PDA_1B, this), (*device_id)());
 
 		if (!IsEmulated())
 		{
-			m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Ack>(std::bind(&PDADevice::Slot_PDA_Ack, this, std::placeholders::_1), (*device_id)());
+			m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Ack>(std::bind_front(&PDADevice::Slot_PDA_Ack, this), (*device_id)());
 		}
 	}
 

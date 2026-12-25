@@ -9,14 +9,10 @@
 
 import WebSocket from "ws";
 
-import type { RawDevices } from "./device-map.js";
+import { stateIsOn, type EquipmentSnapshot, type HeaterBody, type OutputBody, type RawButton } from "./device-map.js";
 
-export interface EquipmentSnapshot {
-  temperatures?: Record<string, number | null>;
-  chemistry?: Record<string, unknown>;
-  configuration?: Record<string, unknown>;
-  devices?: RawDevices;
-}
+/** A request that takes longer than this counts as failed. */
+const REQUEST_TIMEOUT_MS = 10_000;
 
 /** A parsed /ws/equipment event: { type, payload }. */
 export interface WsEvent {
@@ -54,18 +50,23 @@ export class AqualinkClient {
 
   // ---- REST: discovery + state -------------------------------------------
 
-  /** GET /api/equipment - the full snapshot (temperatures, chemistry, devices). */
-  async getEquipment(): Promise<EquipmentSnapshot> {
-    const res = await this.fetchImpl(`${this.apiUrl}/api/equipment`, { headers: this.headers() });
-    if (!res.ok) throw new Error(`GET /api/equipment failed: ${res.status}`);
-    return (await res.json()) as EquipmentSnapshot;
+  private async getJson<T>(path: string): Promise<T> {
+    const res = await this.fetchImpl(`${this.apiUrl}${path}`, {
+      headers: this.headers(),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`GET ${path} failed: ${res.status}`);
+    return (await res.json()) as T;
   }
 
-  /** GET /api/equipment/devices - just the device buckets. */
-  async getDevices(): Promise<RawDevices> {
-    const res = await this.fetchImpl(`${this.apiUrl}/api/equipment/devices`, { headers: this.headers() });
-    if (!res.ok) throw new Error(`GET /api/equipment/devices failed: ${res.status}`);
-    return (await res.json()) as RawDevices;
+  /** GET /api/equipment - the full snapshot (temperatures, chemistry, devices). */
+  async getEquipment(): Promise<EquipmentSnapshot> {
+    return this.getJson<EquipmentSnapshot>("/api/equipment");
+  }
+
+  /** GET /api/equipment/buttons - every device with its type. */
+  async getButtons(): Promise<RawButton[]> {
+    return (await this.getJson<{ buttons?: RawButton[] | null }>("/api/equipment/buttons")).buttons ?? [];
   }
 
   /** True once the system is past "starting" and the API serves equipment. */
@@ -80,33 +81,52 @@ export class AqualinkClient {
 
   // ---- REST: commands -----------------------------------------------------
 
-  /** POST /api/equipment/buttons/{uuid} - toggle an aux/pump/light on/off. */
-  async toggleButton(uuid: string): Promise<CommandOutcome> {
-    const res = await this.fetchImpl(`${this.apiUrl}/api/equipment/buttons/${encodeURIComponent(uuid)}`, {
+  private async post(path: string, body?: unknown): Promise<CommandOutcome> {
+    const res = await this.fetchImpl(`${this.apiUrl}${path}`, {
       method: "POST",
-      headers: this.headers({ "Content-Type": "application/json" }),
+      // X-Requested-With satisfies --api-require-csrf-header deployments.
+      headers: this.headers({ "Content-Type": "application/json", "X-Requested-With": "aqualink-matter-bridge" }),
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     return { ok: res.ok, status: res.status };
+  }
+
+  /** POST /api/equipment/buttons/{uuid} - toggle an aux or pump. */
+  async toggleButton(uuid: string): Promise<CommandOutcome> {
+    return this.post(`/api/equipment/buttons/${encodeURIComponent(uuid)}`);
+  }
+
+  /**
+   * Switch an aux or pump on or off. The API only offers a toggle, so when `checkFirst`
+   * is set the current state is read and the toggle is skipped if nothing would change.
+   */
+  async setButton(uuid: string, on: boolean, checkFirst: boolean): Promise<CommandOutcome> {
+    if (checkFirst) {
+      const { status } = await this.getJson<{ status?: string }>(`/api/equipment/buttons/${encodeURIComponent(uuid)}`);
+      if (stateIsOn(status) === on) return { ok: true, status: 200 };
+    }
+    return this.toggleButton(uuid);
   }
 
   /** POST /api/equipment/setpoints - body is Celsius { pool?, spa? }. */
   async setSetpoints(body: { pool?: number; spa?: number }): Promise<CommandOutcome> {
-    const res = await this.fetchImpl(`${this.apiUrl}/api/equipment/setpoints`, {
-      method: "POST",
-      headers: this.headers({ "Content-Type": "application/json" }),
-      body: JSON.stringify(body),
-    });
-    return { ok: res.ok, status: res.status };
+    return this.post("/api/equipment/setpoints", body);
   }
 
-  /** POST /api/equipment/chlorinator - { percentage?, boost? }. */
-  async setChlorinator(body: { percentage?: number; boost?: boolean }): Promise<CommandOutcome> {
-    const res = await this.fetchImpl(`${this.apiUrl}/api/equipment/chlorinator`, {
-      method: "POST",
-      headers: this.headers({ "Content-Type": "application/json" }),
-      body: JSON.stringify(body),
-    });
-    return { ok: res.ok, status: res.status };
+  /** POST /api/equipment/heater - enable or disable one heater. */
+  async setHeater(body: HeaterBody, enable: boolean): Promise<CommandOutcome> {
+    return this.post("/api/equipment/heater", { body, enable });
+  }
+
+  /** POST /api/equipment/circulation - make the spa or the pool the active body. */
+  async setSpaMode(on: boolean): Promise<CommandOutcome> {
+    return this.post("/api/equipment/circulation", { mode: on ? "spa" : "pool" });
+  }
+
+  /** POST /api/equipment/chlorinator - { percentage?, body?, boost? }. */
+  async setChlorinator(body: { percentage?: number; body?: OutputBody; boost?: boolean }): Promise<CommandOutcome> {
+    return this.post("/api/equipment/chlorinator", body);
   }
 
   // ---- WebSocket: live updates -------------------------------------------

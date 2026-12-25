@@ -61,12 +61,12 @@ namespace AqualinkAutomate::Options::Matter
 		//   --matter               -> true   (implicit)
 		//   --matter false / =false-> false
 		//   matter = false (config)-> false
-		AppOptionPtr OPTION_ENABLE{ make_appoption("matter", "Enable the Matter bridge sidecar (default: on; use --matter false to opt out)", boost::program_options::value<bool>()->default_value(true)->implicit_value(true)) };
+		AppOptionPtr OPTION_ENABLE{ make_appoption("matter", "Enable the Matter bridge sidecar (default: on. To disable it, use --matter false)", boost::program_options::value<bool>()->default_value(true)->implicit_value(true)) };
 
-		AppOptionPtr OPTION_STORAGE_PATH{ make_appoption("matter-storage-path", "Directory the Matter bridge persists fabric state to", boost::program_options::value<std::string>()->default_value("/data/matter")) };
-		AppOptionPtr OPTION_STATUS_PORT{ make_appoption("matter-status-port", "Port the Matter bridge status/QR server listens on", boost::program_options::value<uint16_t>()->default_value(8099)) };
-		AppOptionPtr OPTION_PASSCODE{ make_appoption("matter-passcode", "Matter commissioning passcode (8 digits; 0 = generate)", boost::program_options::value<uint32_t>()->default_value(0)) };
-		AppOptionPtr OPTION_DISCRIMINATOR{ make_appoption("matter-discriminator", "Matter commissioning discriminator (0-4095; 0 = generate)", boost::program_options::value<uint16_t>()->default_value(0)) };
+		AppOptionPtr OPTION_STORAGE_PATH{ make_appoption("matter-storage-path", "Directory where the Matter bridge stores the fabric state", boost::program_options::value<std::string>()->default_value("/data/matter")) };
+		AppOptionPtr OPTION_STATUS_PORT{ make_appoption("matter-status-port", "Port of the Matter bridge status and QR server", boost::program_options::value<uint16_t>()->default_value(8099)) };
+		AppOptionPtr OPTION_PASSCODE{ make_appoption("matter-passcode", "Matter commissioning passcode (8 digits, 0 = generate)", boost::program_options::value<uint32_t>()->default_value(0)) };
+		AppOptionPtr OPTION_DISCRIMINATOR{ make_appoption("matter-discriminator", "Matter commissioning discriminator (0-4095, 0 = generate)", boost::program_options::value<uint16_t>()->default_value(0)) };
 
 		const std::vector<AppOptionPtr> MatterOptionsCollection
 		{

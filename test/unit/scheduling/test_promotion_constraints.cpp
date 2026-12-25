@@ -29,6 +29,45 @@ namespace
 
 BOOST_AUTO_TEST_SUITE(TestSuite_PromotionConstraints)
 
+BOOST_AUTO_TEST_CASE(SplitProgram_RoundTripsThroughBuildPromotionCandidate)
+{
+	ControllerSchedule day;
+	day.target = "Filter Pump"; day.days_of_week = 0x1f; day.on_hour = 8; day.off_hour = 17; day.off_minute = 30;
+	ControllerSchedule overnight = day;
+	overnight.days_of_week = 0x41;   // Monday + Sunday
+	overnight.on_hour = 22; overnight.off_hour = 6;
+
+	for (const auto& program : { day, overnight })
+	{
+		std::string error;
+		const auto pair = SplitProgram(program, error);
+		BOOST_REQUIRE_MESSAGE(pair.has_value(), error);
+		BOOST_CHECK(pair->on.action.type == ActionType::ButtonOn);
+		BOOST_CHECK(pair->off.action.type == ActionType::ButtonOff);
+		BOOST_CHECK(pair->on.enabled && pair->off.enabled);
+
+		const auto rebuilt = BuildPromotionCandidate(pair->on, pair->off, error);
+		BOOST_REQUIRE_MESSAGE(rebuilt.has_value(), error);
+		BOOST_CHECK(IsSameProgram(*rebuilt, program));
+	}
+
+	// An overnight span ends on the following days: Monday + Sunday -> Tuesday + Monday.
+	std::string error;
+	BOOST_CHECK_EQUAL(static_cast<int>(SplitProgram(overnight, error)->off.days_of_week), 0x03);
+}
+
+BOOST_AUTO_TEST_CASE(SplitProgram_WithoutASpan_IsRejected)
+{
+	std::string error;
+	ControllerSchedule program;
+	program.target = "Spa"; program.days_of_week = 0x7f; program.on_hour = 13; program.off_hour = 13;
+	BOOST_CHECK(!SplitProgram(program, error).has_value());
+	BOOST_CHECK(!error.empty());
+
+	program.off_hour = 14; program.days_of_week = 0;
+	BOOST_CHECK(!SplitProgram(program, error).has_value());
+}
+
 //=============================================================================
 // Day-selection classification — the controller's core limitation.
 //=============================================================================

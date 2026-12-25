@@ -9,6 +9,10 @@ commands). The app connects as a TCP serial client:
     aqualink-automate --remote-serial-port 127.0.0.1:9999 --rawtcp \
         --record-serial roundtrip.cap --loglevel-messages info
 
+The feeder does not wait for replies, and can send two messages at the same time. The
+app takes this as a sign of a slow link, and stops its replies and commands for a time
+(the replies_paused alert). Decoding continues. To send commands, use a paced source.
+
 This drives the *live* app (full decode stack, DataHub, web/MQTT) with specific
 device/behaviour traffic without any virtual-serial driver. The simulators
 themselves share an in-memory bus inside NetIO.dll (a Shared PE section) and use

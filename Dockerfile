@@ -4,14 +4,14 @@
 
 FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS base
 
-ARG GCC_VERSION=15
+ARG GCC_VERSION=16
 ARG LLVM_VERSION=21
 ARG CMAKE_VERSION=3.31.12
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Install build toolchain (all from the Ubuntu 26.04 repos):
-#   - GCC 15 (default in Ubuntu 26.04)
+#   - GCC 16 from universe, the version pinned in .github/toolchain-versions.json
 #   - LLVM/Clang 21 from universe (compiler, linker, libc++, clang-tidy) -- the
 #     stock Ubuntu packages, so no third-party apt.llvm.org repo is needed.
 #   - CMake 3.31+ via official binary (project requires 3.31)
@@ -33,7 +33,7 @@ RUN apt-get update \
         unzip \
         wget \
         zip \
-    # GCC (default toolchain in Ubuntu 26.04)
+    # GCC (Ubuntu 26.04 universe)
         build-essential \
         gcc-${GCC_VERSION} \
         g++-${GCC_VERSION} \

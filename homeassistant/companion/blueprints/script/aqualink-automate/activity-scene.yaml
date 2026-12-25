@@ -1,21 +1,22 @@
 blueprint:
   name: "AquaLink Automate: Activity scene"
   description: >-
-    A reusable start/stop scene for a pool activity (swim, spa, jet pool, whatever
-    you like) — not tied to any specific aqualink-automate entity, so it works with
-    any switches you point it at. Turns your chosen equipment on, optionally starts
-    a countdown timer, and optionally turns on extra lighting but only after dark.
-    Toggling re-runs with the opposite action, so one script instance covers both a
-    dashboard tile's tap (toggle) and its hold (call with the `turn_off` field) —
-    pair it with the companion "Activity scene auto-off" automation blueprint so a
-    timer running out turns everything off automatically.
+    Starts and stops the equipment for a pool activity (example: swim, spa, jet pool).
+    You can use it with all switches, and not only with those of aqualink-automate. It
+    switches on the equipment that you select. It can also start a timer, and switch
+    on lights when it is dark. If you run the script again, it stops the activity. To
+    always stop the activity, call the script with the `turn_off` field. To stop it
+    automatically at the end of the timer, use the "Activity scene auto-off"
+    automation blueprint. If equipment is not available, the activity does not start.
+    If equipment stays on when the activity stops, the indicator also stays on. In the
+    two conditions, Home Assistant shows a notification.
   domain: script
   author: aqualink-automate
   source_url: https://github.com/iainchesworthlabs/aqualink-automate/blob/main/homeassistant/companion/blueprints/script/aqualink-automate/activity-scene.yaml
   input:
     equipment:
       name: Equipment
-      description: Switches to turn on/off for this activity (e.g. a jet pump, an aux circuit).
+      description: "The switches for this activity (examples: a jet pump, an aux circuit)."
       selector:
         entity:
           multiple: true
@@ -24,9 +25,8 @@ blueprint:
     activity_boolean:
       name: Activity indicator
       description: >-
-        An input_boolean tracking whether this activity is active. Create one
-        under Settings -> Devices & Services -> Helpers before using this
-        blueprint.
+        An input_boolean helper that shows if the activity is on. Before you use this
+        blueprint, create one in Settings -> Devices & Services -> Helpers.
       selector:
         entity:
           filter:
@@ -34,9 +34,8 @@ blueprint:
     duration_timer:
       name: Duration timer (optional)
       description: >-
-        An optional timer helper started when the activity begins. Pair with the
-        "Activity scene auto-off" automation blueprint so it turns everything off
-        when the timer finishes.
+        A timer helper that starts with the activity. To switch off all the equipment when
+        it stops, use the "Activity scene auto-off" automation blueprint.
       default: ""
       selector:
         entity:
@@ -44,7 +43,7 @@ blueprint:
             - domain: timer
     lights:
       name: Lighting (optional, dark-only)
-      description: Extra lights/switches turned on only while the sun is below the horizon.
+      description: "Lights or switches that come on only when it is dark."
       default: []
       selector:
         entity:
@@ -68,6 +67,7 @@ mode: single
 max_exceeded: silent
 
 variables:
+  equipment: !input equipment
   activity_boolean: !input activity_boolean
   duration_timer: !input duration_timer
   lights: !input lights
@@ -75,6 +75,11 @@ variables:
   turn_off: >-
     {{ requested_action == 'turn_off'
        or (requested_action == 'toggle' and is_state(activity_boolean, 'on')) }}
+  # Switches that Home Assistant does not know (a wrong or old entity id) or cannot
+  # operate now. An action on them does nothing and gives no error.
+  equipment_missing: >-
+    {{ equipment | select('is_state', 'unavailable') | list
+       + equipment | reject('in', states.switch | map(attribute='entity_id') | list) | list }}
 
 sequence:
   - choose:
@@ -93,10 +98,46 @@ sequence:
               - action: timer.cancel
                 target:
                   entity_id: "{{ duration_timer }}"
+          # The panel can need some seconds to do the commands and report the new state.
+          - wait_template: "{{ equipment | reject('is_state', 'off') | list | count == 0 }}"
+            timeout:
+              minutes: 2
+            continue_on_timeout: true
+          - if: "{{ not wait.completed }}"
+            then:
+              - action: persistent_notification.create
+                data:
+                  notification_id: "aqualink_{{ activity_boolean | replace('.', '_') }}"
+                  title: "The activity did not stop"
+                  message: >-
+                    This equipment is not off:
+                    {{ equipment | reject('is_state', 'off') | join(', ') }}.
+                    Examine it at the panel. Then stop the activity again.
+              - stop: "Some equipment is not off."
+                error: true
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: "aqualink_{{ activity_boolean | replace('.', '_') }}"
           - action: input_boolean.turn_off
             target:
               entity_id: "{{ activity_boolean }}"
     default:
+      - if: "{{ equipment_missing | count > 0 }}"
+        then:
+          - action: persistent_notification.create
+            data:
+              notification_id: "aqualink_{{ activity_boolean | replace('.', '_') }}"
+              title: "The activity did not start"
+              message: >-
+                This equipment is not available in Home Assistant:
+                {{ equipment_missing | join(', ') }}.
+                Make sure that the app is online, and that the entity ids in the script
+                are correct.
+          - stop: "Some equipment is not available."
+            error: true
+      - action: persistent_notification.dismiss
+        data:
+          notification_id: "aqualink_{{ activity_boolean | replace('.', '_') }}"
       - action: input_boolean.turn_on
         target:
           entity_id: "{{ activity_boolean }}"

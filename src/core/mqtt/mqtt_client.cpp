@@ -11,6 +11,7 @@
 
 #include <boost/asio/consign.hpp>
 #include <boost/asio/detached.hpp>
+#include <boost/asio/post.hpp>
 #include <boost/asio/ssl.hpp>
 #include <boost/asio/ssl/host_name_verification.hpp>
 #include <boost/asio/steady_timer.hpp>
@@ -118,7 +119,7 @@ namespace AqualinkAutomate::Mqtt
 				return;
 			}
 
-			Factory::ProfilerFactory::Instance().Get()->Message("MQTT: Connecting to broker", static_cast<uint32_t>(UnitColours::Cyan));
+			Factory::ProfilerFactory::Instance().Get()->Message("MQTT: Connecting to broker", std::to_underlying(UnitColours::Cyan));
 
 			if (m_Tls)
 			{
@@ -268,7 +269,7 @@ namespace AqualinkAutomate::Mqtt
 				m_Owner.m_Settings.broker_host, m_Owner.m_Settings.broker_port,
 				m_Owner.m_Settings.tls.use_tls ? " (TLS)" : "",
 				Options::Mqtt::ToString(m_Owner.m_Settings.protocol_version)); });
-			Factory::ProfilerFactory::Instance().Get()->Message("MQTT: Connected", static_cast<uint32_t>(UnitColours::Green));
+			Factory::ProfilerFactory::Instance().Get()->Message("MQTT: Connected", std::to_underlying(UnitColours::Green));
 
 			m_Owner.OnConnected();
 
@@ -286,7 +287,7 @@ namespace AqualinkAutomate::Mqtt
 					if (!IsCurrent(ep)) { return; }
 					if (ec)
 					{
-						Factory::ProfilerFactory::Instance().Get()->Message("MQTT: Disconnected", static_cast<uint32_t>(UnitColours::Orange));
+						Factory::ProfilerFactory::Instance().Get()->Message("MQTT: Disconnected", std::to_underlying(UnitColours::Orange));
 						ScheduleReconnect(std::format("Connection lost: {}", ec.message()), /*emit_disconnect=*/true);
 						return;
 					}
@@ -612,18 +613,15 @@ namespace AqualinkAutomate::Mqtt
 		OnDisconnected("Client stopped");
 	}
 
-	void MqttClient::Poll()
+	void MqttClient::SendQueued()
 	{
 		if (!m_Running)
 		{
 			return;
 		}
 
-		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttClient::Poll", std::source_location::current());
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttClient::SendQueued", std::source_location::current());
 
-		// Drain any queued publishes once connected. async_mqtt's completion
-		// handlers (handshake/recv/keepalive/reconnect) advance via the host
-		// io_context.poll(); nothing else is pumped here.
 		m_Impl->FlushIfConnected();
 	}
 
@@ -654,11 +652,33 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttClient::Publish(const std::string& topic, const std::string& payload, bool retain)
 	{
+		m_ThreadChecker.Check();
 		m_Impl->Enqueue(topic, payload, retain);
+		ScheduleSend();
+	}
+
+	void MqttClient::ScheduleSend()
+	{
+		// While disconnected the messages stay queued; connecting sends them.
+		if (m_SendScheduled || !IsConnected())
+		{
+			return;
+		}
+
+		m_SendScheduled = true;
+		boost::asio::post(m_IoContext, [weak_self = weak_from_this()]
+			{
+				if (auto self = weak_self.lock())
+				{
+					self->m_SendScheduled = false;
+					self->SendQueued();
+				}
+			});
 	}
 
 	void MqttClient::Subscribe(const std::string& topic_filter, uint8_t qos)
 	{
+		m_ThreadChecker.Check();
 		if (m_State != State::Connected)
 		{
 			LogWarning(Channel::Mqtt, [&topic_filter] { return std::format("Cannot subscribe to '{}': not connected", topic_filter); });
@@ -684,7 +704,7 @@ namespace AqualinkAutomate::Mqtt
 	std::string MqttClient::GenerateClientId() const
 	{
 		std::random_device rd;
-		std::uniform_int_distribution<> dis(0, 15);
+		std::uniform_int_distribution dis(0, 15);
 
 		const char* hex = "0123456789abcdef";
 		std::string result = "aqualink-";
@@ -707,7 +727,7 @@ namespace AqualinkAutomate::Mqtt
 		delay = std::min(delay, max_delay);
 
 		std::random_device rd;
-		std::uniform_int_distribution<> jitter(0, static_cast<int>(delay / 4));
+		std::uniform_int_distribution jitter(0, static_cast<int>(delay / 4));
 		delay += jitter(rd);
 
 		return std::chrono::seconds(delay);

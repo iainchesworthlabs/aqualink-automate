@@ -25,7 +25,6 @@ namespace AqualinkAutomate::Utility
 		{
 		}
 
-	public:
 		void operator()(const DEBOUNCED_VALUE_TYPE& future_value)
 		{
 			Update(future_value);

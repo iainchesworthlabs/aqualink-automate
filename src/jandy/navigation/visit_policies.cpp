@@ -47,7 +47,7 @@ namespace AqualinkAutomate::Navigation
 
 	bool FullDiscoveryVisitPolicy::ShouldVisit(PageId page, const MenuPage& info) const
 	{
-		// Visit all pages except special system pages
+		// Visit all pages except special system pages and the clock editor
 		using enum PageId;
 
 		switch (page)
@@ -57,6 +57,9 @@ namespace AqualinkAutomate::Navigation
 		case Service:
 		case TimeOut:
 		case EnterPassword:
+		// Set Time opens as an editor, so a stray key changes the controller's clock, and the app
+		// reads nothing from it.
+		case SetTime:
 			return false;
 
 		default:
@@ -105,7 +108,7 @@ namespace AqualinkAutomate::Navigation
 
 	bool TargetedVisitPolicy::ShouldVisit(PageId page, const MenuPage& info) const
 	{
-		return m_TargetPages.count(page) > 0;
+		return m_TargetPages.contains(page);
 	}
 
 	void TargetedVisitPolicy::OnPageReached(PageId page, const Utility::ScreenDataPage& content)

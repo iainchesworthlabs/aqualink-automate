@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.18.0-beta.2
+
+**Read this if `serial_protocol` is `rfc2217` or `rawtcp`.** On a slow network link, a message from the app can reach the panel too late. The panel can take it as a button on a keypad or a spa remote, and switch equipment that nobody selected. This version makes that less likely, but cannot fully prevent it. A USB adapter is safer. To send nothing to the panel, turn on the new option `listen_only`.
+
+**Changed:**
+
+- **The app stops when its messages reach the panel too late.** It cancels the commands that wait, and sends no commands for at least one minute. The new sensor "Replies Paused" shows this.
+- **The app sends fewer messages on a network link.** It can need approximately 20 seconds to show a change that you make at the panel. To send the messages again, turn on `jandy_allow_network_queries`.
+- **The app sends no commands while the panel is in service mode or timeout mode.**
+- **If there is a real iAqualink on the bus, the app stops the one that it emulates.** The OneTouch and Serial Adapter that it emulates continue.
+- **`install_companion_package` also installs the helpers package and the dashboards.**
+
+**Corrected:**
+
+- **The app selects the correct item in the OneTouch menus.** It examines the screen again immediately before it presses a key. If an item is missing, it presses nothing.
+- **Circuits with the same label have separate switches in Home Assistant.** The circuit with the lowest number keeps its entity. The others get the circuit name, for example **Swim Jet (Aux3)**.
+- **The app shows no energy cost if you did not set a tariff.** Before, the cost was 0.
+- **The app no longer shows the solar heat setting as an "Extra Aux" switch.**
+
+To add your pool equipment to Apple Home or a different Matter app, install the new add-on **Aqualink Matter Bridge (Edge)**.
+
+For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md).
+
+## 0.18.0-beta.1
+
+**Before you update, examine these items:**
+
+- **Automations that control pool equipment.** Before, the app rejected all commands from Home Assistant. Automations that had no effect now control the equipment.
+- **Automations that use the Uptime entity as a number.** The entity is now the time when the app started.
+- **Automations that use the state of a pool entity.** The entities now become unavailable when the pool controller does not send data. Before, they kept their last values.
+
+**New:**
+
+- **Home Assistant shows a thermostat for the pool and for the spa.** The existing setpoint and heater entities stay.
+- **The app reads, creates, edits, and deletes the programs of the pool controller.** Use the Schedules page. A OneTouch gives only the first program of each equipment item. The app refuses to change a program if the panel has more than one item with that name.
+- **The app shows if the panel applied a command.** If the panel does not confirm a change, the dashboard shows "Not confirmed".
+- **App schedules can do more.** They can start one time on a date, or at sunrise or sunset. They can have temperature and salt conditions, and do more than one action in sequence.
+- **Alerts have a history, and can go to a phone.** There is also an alert for one device that does not respond.
+- **The app calculates the approximate electricity use and cost.** Type the power of each device in Settings.
+- **You can make and restore a backup in the web UI.** This requires `enable_auth`.
+- **New options:** `home_assistant_sign_in` signs people in with their Home Assistant user. `ha_child_devices` shows the pool, the spa, and each chlorinator as separate devices. `ha_device_id` keeps your entities when you install the add-on again.
+
+**Corrected:**
+
+- **Switches and other controls in Home Assistant now operate.** The app rejected all commands from Home Assistant.
+- **The app connects again when the serial connection stops or sends no data.** You do not have to restart the add-on. It also starts without a connection to the controller.
+- **Temperatures from an iAqualink interface are correct** for Fahrenheit panels, and for panels without all the heaters.
+- **The app presses the correct keys in the OneTouch menus,** and no longer replies to the controller too late.
+
+For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md).
+
 ## 0.17.0-beta.2
 
 - **The chlorinator target sliders work again right after you press Set.** The previous release froze both Pool and Spa sliders (and could leave them frozen for 45 seconds) while the panel applied a change, which looked like the target could no longer be changed. The sliders now stay usable; **Set** and **Boost** still wait for the panel, and give up sooner when the panel can't confirm (for example with the pump off).

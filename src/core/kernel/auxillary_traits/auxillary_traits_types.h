@@ -4,17 +4,19 @@
 #include <string>
 
 #include <boost/system/error_code.hpp>
+#include <boost/uuid/uuid.hpp>
 
 #include "kernel/auxillary_devices/auxillary_status.h"
 #include "kernel/auxillary_devices/chlorinator_boost_mode.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
+#include "kernel/auxillary_devices/heater_report.h"
 #include "kernel/auxillary_devices/heater_status.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_devices/pump_speed.h"
 #include "kernel/auxillary_devices/pump_status.h"
 #include "kernel/auxillary_devices/pump_type.h"
 #include "kernel/auxillary_traits/auxillary_traits_base.h"
 #include "kernel/body_of_water_ids.h"
-#include "kernel/flow_rate.h"
 #include "kernel/temperature.h"
 
 namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
@@ -168,6 +170,13 @@ namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
 		TraitKey Name() const final { return std::string{"HeaterStatusTrait"}; }
 	};
 
+	// What the heater units behind this entry report about themselves. Absent until one does.
+	class HeaterReportsTrait : public MutableTraitType<HeaterReports>
+	{
+	public:
+		TraitKey Name() const final { return std::string{"HeaterReportsTrait"}; }
+	};
+
 	class TargetTemperatureTrait : public MutableTraitType<Temperature>
 	{
 	public:
@@ -188,6 +197,14 @@ namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
 	{
 	public:
 		TraitKey Name() const final { return std::string{"ColourTrait"}; }
+	};
+
+	// The id of the relay device that switches a light. A light controller only reports state,
+	// so commands for the light go to this relay; a light without the trait is read-only.
+	class DrivingRelayTrait : public MutableTraitType<boost::uuids::uuid>
+	{
+	public:
+		TraitKey Name() const final { return std::string{"DrivingRelayTrait"}; }
 	};
 
 	//---------------------------------------------------------------------
@@ -212,10 +229,12 @@ namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
 		TraitKey Name() const final { return std::string{ "PumpTypeTrait" }; }
 	};
 
-	class FlowRateTrait : public MutableTraitType<Kernel::FlowRate>
+	// The pump's live speed, power and flow. Absent when the pump has not reported, and
+	// removed when it stops reporting.
+	class PumpReadingsTrait : public MutableTraitType<PumpReadings>
 	{
 	public:
-		TraitKey Name() const final { return std::string{"FlowRateTrait"}; }
+		TraitKey Name() const final { return std::string{"PumpReadingsTrait"}; }
 	};
 
 	//---------------------------------------------------------------------

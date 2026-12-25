@@ -326,12 +326,22 @@ SonarCloud gate. No slice merges without covering its part of the full-surface m
     admin-chosen target group. PIN sessions are ordinary JWTs (`prv=KioskPin`), revocable and session-listed,
     validated by the resolver against the kiosk store's enabled flag + `TokenVersion` (no user record, no
     `prefs.self`). Endpoints: `POST /api/auth/pin` (public login), `GET|PUT|DELETE /api/kiosk` (system.admin).
-- **Slice 4 — OIDC / OAuth2 / (external) JWT.** In-app OIDC client (discovery, auth-code + PKCE, JWKS
-  validation, redirect), validation of external tokens, group-claim → group → entitlement mapping,
-  auto-provision, OIDC settings UI.
-- **Slice 5 — Forwarded auth (proxy).** Trusted reverse-proxy forward-auth: header extraction
-  (`Remote-User`/configurable + groups header), trusted-CIDR gate + spoof rejection, header → group →
-  entitlements, XFF-aware rate-limit/audit identity, proxy settings UI.
+- **Order changed 2026-12-24:** Slice 5 (proxy) is built before Slice 4 (OIDC), reversing D19. It is smaller
+  and also covers Home Assistant ingress, where OIDC cannot register a fixed redirect URI. The shared groundwork
+  is in place: `UserRecord::External` and `ProviderGroups`, a provider on each `SessionRecord`, and
+  `SessionService::Refresh` minting per provider. External accounts do not count towards last-admin protection,
+  and none can be created before the first administrator exists.
+- **Slice 4 — OIDC / OAuth2 / (external) JWT.** ✅ **Delivered 2026-12-24**: `OidcClient`
+  (discovery, auth-code + PKCE, user information), `VerifyIdToken` (JWKS validation), and
+  `POST /api/auth/oidc/start` and `/finish`. Signing keys are fetched for each sign-in instead of cached, which
+  handles key rotation without a refresh interval. The web UI's root page takes the return from the provider
+  (`takeOidcReturn` in `auth.js`). The Administration overlay shows both providers' settings read-only
+  (`WebRoute_SignInProviders`). Not planned: accepting external tokens as bearer credentials.
+- **Slice 5 — Forwarded auth (proxy).** ✅ **Delivered 2026-12-24**. The settings are startup
+  options, not editable in the UI, because they decide who is trusted. The browser exchanges the headers for a
+  session at `POST /api/auth/proxy` (`WebRoute_AuthProxy`, `SessionService::LoginExternal`) instead of being
+  resolved on each request, so revocation, refresh and the WebSocket credential work as for a password login.
+  See [SECURITY.md](SECURITY.md#sign-in-through-a-reverse-proxy).
 - **Cross-cutting (folded into the relevant slice):** audit events, TLS-required enforcement for auth
   off-loopback, doc + swagger updates.
 

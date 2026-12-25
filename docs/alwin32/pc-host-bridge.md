@@ -167,6 +167,43 @@ device id.
 >   configuration.**
 > * AqualinkD does **not** decode these bits at all (`source/serialadapter.c` logs `OPTIONS`
 >   only as a raw value), so it is not a cross-check here.
+> * One captured panel (RS-8 Combo, Rev T; `test/fixtures/iaq_onetouch_startup.cap`) reports
+>   `0x80`. The two maps read bit 7 differently (heat pump or spillover). The owner confirms that
+>   this panel has a heat pump. Its spillway is a plain relay on AUX 7, and AUX 3 answers normally
+>   by relay id. So bit 7 is the heat pump switch, as in the manual. The state of S1 DIP #8 itself
+>   was not inspected. Bits 5 and 6 are clear and stay unconfirmed.
+> * This bit does not mean that the heat pump is on the RS-485 bus. No capture from this panel has a
+>   reply from the heat pump addresses (`0x70` to `0x73`), so its heat pump is probably
+>   controlled by a relay. `[INFERRED]`
+
+#### 1.4.2 RS-485 query forms seen on a real panel `[CAPTURED]`
+
+The adapter at `0x48` sends its query in the two data bytes of its ACK. The panel answers with a
+`0x13` frame. From `iaq_onetouch_startup.cap` and `iaq_chlorinator_set.cap` in `test/fixtures`
+(RS-8 Combo, Rev T):
+
+| query | reply | meaning |
+|-------|-------|---------|
+| `<type> 05` | `<type> <hi> <lo> 00` | value of a status type (temperature, setpoint, `OPMODE`, ...) |
+| `10 05` | `10 0B 54 00`, `10 0F A0 00` | **salt**, 2900 and 4000 ppm; matches the chlorinator's `0x16` frames |
+| `00 <device>` | `03 00 <state> <device>` | on/off state of a device, seen for relays from `0x14` up |
+| `00 14` | `03 00 <state> 14` | **solar heat**: `00` when off, `01` when enabled (`ENA`), also while the pump is off |
+| `00 <device>` | `02 00 11 <device>` | error: relay not installed |
+| `11 05` to `14 05` | `02 ...` | error: the heaters do not answer in this form |
+
+The solar heat states match the solar field of the iAqualink `0x70` page: `0` in the two fixtures, and
+`3` (enabled) in a live recording from December 2026. The app also uses device `0x14` for the relay
+that it calls Extra Aux. A panel has one or the other: the adapter has the error text
+`EXTRA AUX UNAVAIL: SOLAR PRESENT`. When the app has seen solar heat enabled, it removes the
+Extra Aux entry and ignores this value. Until then it keeps the entry, because "off" alone does not show
+which of the two the panel has.
+
+For the water temperatures, `<hi>` is `01` with a reading and `02` with none. With the pump off, the
+panel answered `08 02 00 00` and `0B 02 00 00`. The app ignores a reading of zero.
+
+A status type and a device id can share a value. `0x10` is salt as a type and the cleaner as a
+device, so the app queries the cleaner and spillover as devices (`00 10`, `00 0F`). That form is
+captured for relays only. `[INFERRED]` for the cleaner, spillover and heaters.
 
 **Adapter status / diagnostics:**
 

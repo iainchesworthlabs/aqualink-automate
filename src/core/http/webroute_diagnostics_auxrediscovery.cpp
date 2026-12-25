@@ -25,13 +25,15 @@ namespace AqualinkAutomate::HTTP
 	}
 	// anonymous namespace
 
-	// TryFind (not Find): the discovery controller is only present once a OneTouch controller has
-	// attached. In dev-mode/replay (or an IAQ-only/RSSA-only rig) there is none, and the route
-	// should still construct and report in_progress=false rather than throw.
 	WebRoute_Diagnostics_AuxRediscovery::WebRoute_Diagnostics_AuxRediscovery(Kernel::HubLocator& hub_locator, std::shared_ptr<EquipmentCache::EquipmentCacheService> equipment_cache_service)
-		: m_DiscoveryController(hub_locator.TryFind<Interfaces::IEquipmentDiscoveryController>())
+		: m_HubLocator(hub_locator)
 		, m_EquipmentCacheService(std::move(equipment_cache_service))
 	{
+	}
+
+	std::shared_ptr<Interfaces::IEquipmentDiscoveryController> WebRoute_Diagnostics_AuxRediscovery::DiscoveryController() const
+	{
+		return m_HubLocator.TryFind<Interfaces::IEquipmentDiscoveryController>();
 	}
 
 	HTTP::Response WebRoute_Diagnostics_AuxRediscovery::OnRequest(const HTTP::Request& req)
@@ -54,9 +56,9 @@ namespace AqualinkAutomate::HTTP
 	HTTP::Response WebRoute_Diagnostics_AuxRediscovery::HandleGet(const HTTP::Request& req) const
 	{
 		Interfaces::IEquipmentDiscoveryController::DiscoveryStatusSnapshot status;
-		if (m_DiscoveryController)
+		if (const auto controller = DiscoveryController(); nullptr != controller)
 		{
-			status = m_DiscoveryController->DiscoveryStatus();
+			status = controller->DiscoveryStatus();
 		}
 		// When no controller is registered the default-constructed status reports
 		// in_progress=false / last_cleared_count=0, which is the correct picture.
@@ -66,13 +68,14 @@ namespace AqualinkAutomate::HTTP
 
 	HTTP::Response WebRoute_Diagnostics_AuxRediscovery::HandlePost(const HTTP::Request& req) const
 	{
-		if (!m_DiscoveryController)
+		const auto controller = DiscoveryController();
+		if (nullptr == controller)
 		{
 			LogWarning(Channel::Web, "Aux rediscovery requested but no discovery controller is available (no OneTouch controller attached?)");
 			return MakeErrorResponse(req, HTTP::Status::service_unavailable, "aux_rediscovery_unavailable", "Rediscovery is not available in this mode");
 		}
 
-		if (!m_DiscoveryController->RequestFullRediscovery())
+		if (!controller->RequestFullRediscovery())
 		{
 			LogInfo(Channel::Web, "Aux rediscovery requested via web UI but refused (already in progress, or the controller is not actively emulating)");
 			return MakeErrorResponse(req, HTTP::Status::conflict, "aux_rediscovery_busy", "A rediscovery crawl is already in progress, or the controller is not currently active");
@@ -87,7 +90,7 @@ namespace AqualinkAutomate::HTTP
 			m_EquipmentCacheService->SaveNow();
 		}
 
-		return MakeJsonResponse(req, HTTP::Status::ok, StatusToJson(m_DiscoveryController->DiscoveryStatus()).dump());
+		return MakeJsonResponse(req, HTTP::Status::ok, StatusToJson(controller->DiscoveryStatus()).dump());
 	}
 
 }

@@ -20,7 +20,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 	class ToggleGoal : public IKeypadGoal
 	{
 	public:
-		explicit ToggleGoal(std::string label);
+		// `want_on` is the state an explicit On/Off asks for; without it the row is simply toggled.
+		explicit ToggleGoal(std::string label, std::optional<bool> want_on = std::nullopt);
 
 		GoalStatus Step(KeypadContext& ctx) override;
 		std::string_view Description() const override { return m_Desc; }
@@ -30,10 +31,18 @@ namespace AqualinkAutomate::Devices::OneTouch
 		// own timeouts normally drive it to Failed first).
 		static constexpr uint32_t STEP_LIMIT{ 500 };
 
+		// How long to wait for a row that shows a change in progress ("***") to settle.
+		static constexpr uint32_t ROW_SETTLE_LIMIT{ 100 };
+
+		GoalStatus SelectIfStateDiffers(KeypadContext& ctx);
+
 		std::string m_Label;
 		std::string m_Desc;
+		std::optional<bool> m_WantOn;
 		bool m_Started{ false };
+		bool m_Pressed{ false };
 		uint32_t m_StepCount{ 0 };
+		uint32_t m_RowSettleCount{ 0 };
 	};
 
 	// On-screen VALUE EDITOR (SetpointController + chlorinator %): the Navigator positions the
@@ -60,6 +69,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		static constexpr uint32_t STEP_LIMIT{ 500 };
 
+		// True while the page the edit started on is up and the value row still has its label.
+		bool OnValueRow(const KeypadContext& ctx) const;
+
+		std::string m_PageTitle;   // top line of the page when the cursor reached the row
 		Navigation::PageId m_Page;
 		uint8_t m_Line;         // row index of the value (cursor target + value read-back)
 		std::string m_Label;    // row label for content-based cursor positioning
@@ -139,6 +152,9 @@ namespace AqualinkAutomate::Devices::OneTouch
 		std::optional<GoalStatus> HandleToRow(KeypadContext& ctx);
 		std::optional<GoalStatus> HandleCyclePicker(KeypadContext& ctx);
 
+		// True while this button's function picker is on the screen.
+		bool OnPicker(const KeypadContext& ctx) const;
+
 		uint8_t m_SwitchNumber;
 		uint8_t m_ButtonNumber;
 		std::string m_Function;   // target function name (as the controller's picker lists it)
@@ -167,7 +183,9 @@ namespace AqualinkAutomate::Devices::OneTouch
 	class ScheduleWriteGoal : public IKeypadGoal
 	{
 	public:
-		ScheduleWriteGoal(ScheduleWriteOp op, Scheduling::ControllerSchedule program, std::string desc);
+		// `existing` is the program Edit/Delete must find on screen before it changes anything; it is
+		// unused by Create. `program` is what Create/Edit write (Delete ignores it).
+		ScheduleWriteGoal(ScheduleWriteOp op, Scheduling::ControllerSchedule existing, Scheduling::ControllerSchedule program, std::string desc);
 
 		GoalStatus Step(KeypadContext& ctx) override;
 		std::string_view Description() const override { return m_Desc; }
@@ -185,11 +203,13 @@ namespace AqualinkAutomate::Devices::OneTouch
 			SetOffMinute,    // closed-loop step the OFF minute, Select to advance
 			SetDays,         // step the days wheel, Select -> SAVES + returns to detail
 			Verify,          // re-parse the returned detail page; confirm the program is present
-			VerifyGone,      // (delete) confirm the detail page now shows "No Programs"
+			VerifyGone,      // (delete) confirm the detail page no longer shows the deleted program
 		};
 
 		static constexpr uint32_t STEP_LIMIT{ 900 };   // menu walk + list scroll + full field entry
 		static constexpr uint32_t MAX_STEP{ 40 };      // per-field wheel-step / list-scroll bound
+		// Frames a wrong equipment/program must persist before giving up (a page renders line by line).
+		static constexpr uint32_t MISMATCH_LIMIT{ 10 };
 		// Editor line layout (verified vs captures/onetouch_program.cap): title on 1, ON on 3, OFF
 		// on 4, days on 5. Detail-page action rows: Add on 9, Delete on 10, Change on 11.
 		static constexpr uint8_t TITLE_LINE{ 1 };
@@ -216,17 +236,22 @@ namespace AqualinkAutomate::Devices::OneTouch
 		std::optional<GoalStatus> HandleToProgramMenu(KeypadContext& ctx);
 		std::optional<GoalStatus> HandleSelectEquipment(KeypadContext& ctx);
 		std::optional<GoalStatus> HandleChooseAction(KeypadContext& ctx);
+		// Is the program on screen the one the caller asked to edit/delete?
+		bool ShowsExistingProgram(const KeypadContext& ctx) const;
 		std::optional<GoalStatus> HandleSetDays(KeypadContext& ctx);
 		std::optional<GoalStatus> HandleVerify(KeypadContext& ctx);
 		std::optional<GoalStatus> HandleVerifyGone(KeypadContext& ctx);
 
 		ScheduleWriteOp m_Op;
-		Scheduling::ControllerSchedule m_Program;   // the program to write (create/edit) / locate (delete)
+		Scheduling::ControllerSchedule m_Existing;  // the program to locate (edit/delete)
+		Scheduling::ControllerSchedule m_Program;   // the program to write (create/edit)
 		std::string m_Desc;
 		Phase m_Phase{ Phase::ToProgramMenu };
 		bool m_Started{ false };
 		uint32_t m_StepCount{ 0 };   // overall frame backstop
 		uint32_t m_FieldStep{ 0 };   // per-field wheel-step / list-scroll bound
+		uint32_t m_MismatchFrames{ 0 };   // consecutive frames showing the wrong equipment/program
+		int m_ProgramCount{ 0 };          // "of M" on the detail page when Delete was pressed
 	};
 
 }
