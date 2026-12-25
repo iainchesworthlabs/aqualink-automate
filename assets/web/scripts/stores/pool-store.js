@@ -71,6 +71,9 @@ function _normaliseSystemStatus(raw) {
     }
 }
 
+// A larger difference between two ticks means that the clock of the device changed.
+const CLOCK_JUMP_MS = 30000;
+
 document.addEventListener('alpine:init', () => {
     Alpine.store('pool', {
         // Temperatures hold the RAW wire value ({celsius, fahrenheit} object,
@@ -174,7 +177,18 @@ document.addEventListener('alpine:init', () => {
         // events (staleness onset generates no WebSocket event of its own).
         _tick: 0,
         init() {
-            setInterval(() => { this._tick++; }, 1000);
+            // A device can start with the wrong time and correct it later. Then the ages
+            // on the screen are wrong until the data loads again.
+            const clockOffset = () => Date.now() - performance.now();
+            let offset = clockOffset();
+            setInterval(() => {
+                this._tick++;
+                const current = clockOffset();
+                if (Math.abs(current - offset) > CLOCK_JUMP_MS && Alpine.store('ws').connected) {
+                    this.fetchInitial();
+                }
+                offset = current;
+            }, 1000);
         },
 
         buttons: [],
@@ -262,6 +276,7 @@ document.addEventListener('alpine:init', () => {
                 const resp = await fetch('/api/preferences');
                 if (!resp.ok) return;
                 const p = await resp.json();
+                Alpine.store('simple').apply(p.ui && p.ui.simple);
                 if (p.temperature_units === 'Celsius' || p.temperature_units === 'Fahrenheit') {
                     this.displayUnits = p.temperature_units;
                 }
@@ -395,6 +410,7 @@ document.addEventListener('alpine:init', () => {
                 const resp = await fetch('/api/equipment');
                 const data = await resp.json();
                 if (!data || Object.keys(data).length === 0) return;
+                if (resp.ok) this.lastUpdate = new Date();
 
                 // Temperatures — store the raw wire values; display formatting
                 // happens in the poolTemp/spaTemp/airTemp getters.
@@ -469,7 +485,10 @@ document.addEventListener('alpine:init', () => {
                 }
             } catch (e) {
                 console.error('Failed to fetch equipment:', e);
-                Alpine.store('toast').show(window.AquaI18n.t('toast.load_equipment_failed'), 'error');
+                // Without a connection, the banner gives the reason, and this repeats regularly.
+                if (!Alpine.store('ws').lost) {
+                    Alpine.store('toast').show(window.AquaI18n.t('toast.load_equipment_failed'), 'error');
+                }
             }
         },
 
@@ -542,6 +561,14 @@ document.addEventListener('alpine:init', () => {
                         // PRESENCE (not truthiness) is the signal: an explicit null means the
                         // chlorinator is gone and must clear it.
                         if (Object.prototype.hasOwnProperty.call(msg.payload, 'chlorinator')) { this._applyChlorinator(msg.payload.chlorinator); }
+                    }
+                    break;
+
+                case 'SystemStateUpdate':
+                    // The app now knows the pool, and did not when the page loaded.
+                    if (this.bodies.length === 0 && msg.payload?.pool_configuration !== 'Unknown') {
+                        this._fetchEquipment();
+                        this._fetchButtons();
                     }
                     break;
 

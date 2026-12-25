@@ -8,10 +8,10 @@ name: HA Companion Package
 # of every blueprint through a CI automation instantiating it).
 on:
   push:
-    branches: ["main", "develop"]
+    branches: ["develop"]
     paths: ["homeassistant/companion/**", "scripts/check-ha-companion-entities.ps1", ".github/workflows/ha-companion.yml"]
   pull_request:
-    branches: ["develop", "main"]
+    branches: ["develop"]
     paths: ["homeassistant/companion/**", "scripts/check-ha-companion-entities.ps1", ".github/workflows/ha-companion.yml"]
 
 concurrency:

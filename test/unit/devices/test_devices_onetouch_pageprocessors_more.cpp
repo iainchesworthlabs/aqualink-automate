@@ -148,12 +148,12 @@ BOOST_AUTO_TEST_CASE(InertPages_HeatSetpointAndLabelMenus_AreRecognised)
 
 BOOST_AUTO_TEST_CASE(ServicePage_PutsTheEquipmentIntoServiceMode)
 {
-	BOOST_REQUIRE(data_hub->Mode == Kernel::EquipmentMode::Normal);
+	BOOST_REQUIRE(data_hub->Mode() == Kernel::EquipmentMode::Normal);
 
 	ShowPage({ { 3, "  Service Mode  " }, { 5, "No  operations  " }, { 6, "  allowed here  " } });
 
 	BOOST_CHECK(device.DisplayedPageType() == SDP::ScreenDataPageTypes::Page_Service);
-	BOOST_CHECK(data_hub->Mode == Kernel::EquipmentMode::Service);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::Service);
 }
 
 BOOST_AUTO_TEST_CASE(TimeoutPage_PutsTheEquipmentIntoTimeoutMode)
@@ -161,7 +161,7 @@ BOOST_AUTO_TEST_CASE(TimeoutPage_PutsTheEquipmentIntoTimeoutMode)
 	ShowPage({ { 3, "  Timeout Mode  " }, { 10, "    02:57:39    " } });
 
 	BOOST_CHECK(device.DisplayedPageType() == SDP::ScreenDataPageTypes::Page_TimeOut);
-	BOOST_CHECK(data_hub->Mode == Kernel::EquipmentMode::TimeOut);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::TimeOut);
 }
 
 //=============================================================================
@@ -181,7 +181,7 @@ BOOST_AUTO_TEST_CASE(SystemPage_WaterTemperatures_AreRoutedByArea)
 		{ 11, "   Menu / Help  " }
 	});
 
-	BOOST_CHECK(data_hub->Mode == Kernel::EquipmentMode::Normal);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::Normal);
 
 	auto pool = data_hub->PoolTemp();
 	BOOST_REQUIRE(pool.has_value());

@@ -43,6 +43,9 @@ namespace AqualinkAutomate::HTTP
 
 	private:
 		void Broadcast(const std::shared_ptr<const std::string>& payload);
+
+		// The full state, as a SystemStateUpdate frame. Needs the DataHub.
+		std::shared_ptr<const std::string> SystemStatePayload() const;
 		void BroadcastCommandOutcome(const Kernel::TrackedCommand& command);
 		void BroadcastAlert(const std::string& condition, bool raised, std::int64_t ts, const std::string& detail, const nlohmann::json& params);
 
@@ -55,6 +58,7 @@ namespace AqualinkAutomate::HTTP
 		// are disconnected when this handler is destroyed, preventing a use-after-free
 		// if a hub outlives the handler and fires a signal during/after teardown.
 		boost::signals2::scoped_connection m_ConfigChangeSlot;
+		boost::signals2::scoped_connection m_SystemStateSlot;
 		boost::signals2::scoped_connection m_StatusChangeSlot;
 		boost::signals2::scoped_connection m_AlertSlot;
 		boost::signals2::scoped_connection m_CommandFinishedSlot;

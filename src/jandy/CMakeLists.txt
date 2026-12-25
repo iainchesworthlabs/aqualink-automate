@@ -154,6 +154,11 @@ target_sources(
 	options/validators/jandy_emulated_device_type_validator.cpp
 	options/validators/jandy_light_relay_validator.cpp
 	protocol/jandy_protocol_registration.cpp
+	simulator/simulated_onetouch.cpp
+	simulator/simulated_panel.cpp
+	simulator/simulated_past.cpp
+	simulator/simulated_pool.cpp
+	simulator/simulated_serial_port_impl.cpp
 	types/jandy_types.cpp
 	utility/filtered_slot.cpp 
 	utility/jandy_checksum.cpp

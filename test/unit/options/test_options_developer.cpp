@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <exception>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
@@ -184,6 +185,35 @@ BOOST_AUTO_TEST_CASE(Test_DeveloperOptions_LogLevel_EmptyValueDoesNotCrash)
 	BOOST_CHECK_THROW(
 		(void)ParseDeveloperOptions(processor, { "program", "--loglevel-main", "" }),
 		boost::program_options::error);
+}
+
+//-----------------------------------------------------------------------------
+// SIMULATED POOL
+//-----------------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(Test_DeveloperOptions_SimulatedPool)
+{
+	Options::Developer::OptionsProcessor processor;
+
+	auto no_options = ParseDeveloperOptions(processor, { "program" });
+	auto defaults = processor.Process(no_options);
+	BOOST_REQUIRE(defaults.has_value());
+	BOOST_CHECK(!defaults.value().UsesSimulatedPool());
+
+	auto vm = ParseDeveloperOptions(processor, { "program", "--dev-mode", "--simulated-pool" });
+	BOOST_CHECK_NO_THROW(processor.Validate(vm));
+
+	auto result = processor.Process(vm);
+	BOOST_REQUIRE(result.has_value());
+	BOOST_CHECK(result.value().UsesSimulatedPool());
+}
+
+BOOST_AUTO_TEST_CASE(Test_DeveloperOptions_SimulatedPool_NeedsDevModeAndNoReplay)
+{
+	Options::Developer::OptionsProcessor processor;
+
+	BOOST_CHECK_THROW(processor.Validate(ParseDeveloperOptions(processor, { "program", "--simulated-pool" })), std::exception);
+	BOOST_CHECK_THROW(processor.Validate(ParseDeveloperOptions(processor, { "program", "--dev-mode", "--simulated-pool", "--replay-filename", "a.cap" })), std::exception);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -1,0 +1,6 @@
+    <!-- Browser demo: tells the visitor that the pool is not real. -->
+    <aside class="demo-notice" x-data="{ isShown: true }" x-show="isShown" role="status">
+        <span x-text="$t('demo.' + $store.demo.state)"></span>
+        <a href="../" x-text="$t('demo.about')"></a>
+        <button type="button" @click="isShown = false" :aria-label="$t('common.dismiss')">&times;</button>
+    </aside>

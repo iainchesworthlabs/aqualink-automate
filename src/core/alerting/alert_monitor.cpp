@@ -394,7 +394,7 @@ namespace AqualinkAutomate::Alerting
 			return;
 		}
 
-		const bool in_service = (m_DataHub->Mode == Kernel::EquipmentMode::Service);
+		const bool in_service = (m_DataHub->Mode() == Kernel::EquipmentMode::Service);
 		SetCondition(ConditionKeys::ServiceMode, in_service,
 			in_service ? "Controller is in Service mode" : "Controller left Service mode",
 			in_service ? nlohmann::json{ { "mode", "Service" } } : nlohmann::json::object());

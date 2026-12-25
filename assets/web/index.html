@@ -255,6 +255,7 @@
     <!-- ====== ADMINISTRATION OVERLAY (Slice 2 Wave B) ====== -->
     <div class="admin-overlay" x-data="adminView()" x-show="open" x-cloak
          @admin:open.window="show()" @keydown.escape.window="hide()">
+        <template x-if="created">
         <div class="admin-card" role="dialog" aria-modal="true" :aria-label="$t('admin.title')">
             <div class="admin-head">
                 <h2 class="admin-title" x-text="$t('admin.title')"></h2>
@@ -968,10 +969,11 @@
 
             </div>
         </div>
+        </template>
     </div>
 
     <!-- ====== NAV ====== -->
-    <nav class="app-nav" x-data :aria-label="$t('nav.main_aria')">
+    <nav class="app-nav" x-data x-show="route !== 'simple'" :aria-label="$t('nav.main_aria')">
         <div class="nav-inner">
             <!-- Tablet hamburger (640–1023px): toggles the nav drawer of routes -->
             <button class="nav-hamburger" type="button"
@@ -1010,6 +1012,9 @@
                 </span>
                 <span class="status-pill status-service" x-show="$store.system.state === 'ServiceMode'" x-cloak>
                     <span class="pill-dot" aria-hidden="true"></span> <span x-text="$t('status.service_mode')"></span>
+                </span>
+                <span class="status-pill status-service" x-show="$store.system.state === 'TimeoutMode'" x-cloak>
+                    <span class="pill-dot" aria-hidden="true"></span> <span x-text="$t('status.timeout_mode')"></span>
                 </span>
                 <span class="status-pill status-monitor" x-show="$store.system.state === 'MonitorOnly'" x-cloak>
                     <span class="pill-dot" aria-hidden="true"></span> <span x-text="$t('status.monitor_only')"></span>
@@ -1092,7 +1097,7 @@
 
     <!-- ====== MOBILE NAV SHELL (Phase 1) ====== -->
     <!-- Phone bottom tab bar (<640px, CSS-shown): primary routes + a More sheet -->
-    <nav class="mobile-tab-bar" :aria-label="$t('nav.main_aria')">
+    <nav class="mobile-tab-bar" x-show="route !== 'simple'" :aria-label="$t('nav.main_aria')">
         <button class="tab-item" type="button" :class="{ active: isRoute('dashboard') }" @click="navigate('dashboard')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></svg>
             <span x-text="$t('nav.dashboard')"></span>
@@ -1201,10 +1206,17 @@
         </div>
     </div>
 
-    <!-- ====== SERVICE MODE BANNER ====== -->
-    <div class="service-banner" x-show="$store.system.state === 'ServiceMode'" x-cloak x-transition.opacity>
+    <!-- ====== SERVICE / TIMEOUT MODE BANNER ====== -->
+    <div class="service-banner" x-show="$store.system.isInServiceOrTimeout" x-cloak x-transition.opacity>
         <div class="service-banner-inner">
-            &#x1F527; <span x-text="$t('banner.service_mode')"></span>
+            &#x1F527; <span x-text="$store.system.state === 'TimeoutMode' ? $t('banner.timeout_mode') : $t('banner.service_mode')"></span>
+        </div>
+    </div>
+
+    <!-- ====== NO CONNECTION BANNER ====== -->
+    <div class="service-banner" id="offline-banner" x-show="$store.ws.lost && $store.system.state !== 'Starting'" x-cloak role="status">
+        <div class="service-banner-inner">
+            <span x-text="$t('banner.offline', { time: $store.pool.lastUpdate ? window.AquaI18n.formatDateTime($store.pool.lastUpdate) : '--' })"></span>
         </div>
     </div>
 
@@ -1384,9 +1396,9 @@
          @click.self="$store.system.dismissServiceModal()">
         <div class="modal-content">
             <div class="modal-icon" aria-hidden="true">&#x1F527;</div>
-            <h3 id="service-modal-title" class="modal-title" x-text="$t('service_modal.title')"></h3>
-            <p class="modal-text" x-text="$t('service_modal.text')"></p>
-            <p class="modal-hint" x-text="$t('service_modal.hint')"></p>
+            <h3 id="service-modal-title" class="modal-title" x-text="$store.system.state === 'TimeoutMode' ? $t('timeout_modal.title') : $t('service_modal.title')"></h3>
+            <p class="modal-text" x-text="$store.system.state === 'TimeoutMode' ? $t('timeout_modal.text') : $t('service_modal.text')"></p>
+            <p class="modal-hint" x-text="$store.system.state === 'TimeoutMode' ? $t('timeout_modal.hint') : $t('service_modal.hint')"></p>
             <button class="modal-dismiss" @click="$store.system.dismissServiceModal()" x-text="$t('service_modal.dismiss')"></button>
         </div>
     </div>
@@ -1394,6 +1406,103 @@
     <!-- ====== MAIN ====== -->
     <main class="app-container" :class="{ 'commands-disabled': !$store.system.commandsEnabled }"
           :data-disable-reason="$store.system.disableReason">
+
+        <!-- ====== SIMPLE VIEW ====== -->
+        <template x-if="opened.simple">
+        <div class="simple-view" x-show="route === 'simple'" x-cloak x-data="simpleView()">
+            <div class="simple-top">
+                <span class="simple-lock" x-show="!$store.system.commandsEnabled" x-cloak role="status" x-text="$store.system.disableReason"></span>
+                <a class="simple-link" href="#dashboard" x-text="$t('simple.all_controls')"></a>
+            </div>
+
+            <div class="simple-cards" :class="{ 'is-single': !hasSpa }">
+                <!-- Is the pool good for a swim: the temperature and the water quality -->
+                <section class="simple-card" :aria-label="$t(hasPool ? 'common.pool' : 'simple.water')">
+                    <h2 class="simple-name" x-text="$t(hasPool ? 'common.pool' : 'simple.water')"></h2>
+                    <template x-if="hasPool">
+                        <div>
+                            <div class="simple-temp simple-temp--pool" :class="{ 'is-old': note('poolTemp') }" x-text="$store.pool.poolTemp"></div>
+                            <div class="simple-note" x-show="note('poolTemp')" x-text="note('poolTemp')"></div>
+                        </div>
+                    </template>
+                    <div class="simple-water" :class="'is-' + water.state" role="status">
+                        <span class="simple-water-mark" aria-hidden="true"></span>
+                        <div>
+                            <div class="simple-water-title" x-text="$t('simple.water_' + water.state)"></div>
+                            <template x-for="problem in water.problems" :key="problem">
+                                <div class="simple-water-problem" x-text="problem"></div>
+                            </template>
+                            <div class="simple-note" x-show="water.missing.length && water.state !== 'unknown'"
+                                 x-text="$t('simple.water_missing', { list: water.missing.join(', ') })"></div>
+                        </div>
+                    </div>
+                </section>
+
+                <template x-if="hasSpa">
+                    <section class="simple-card simple-card--spa" :class="'is-' + spaState" :aria-label="$t('common.spa')">
+                        <h2 class="simple-name" x-text="$t('common.spa')"></h2>
+                        <div class="simple-spa-row">
+                            <div class="simple-temp" :class="{ 'is-old': note('spaTemp') }" x-text="$store.pool.spaTemp"></div>
+                            <div class="simple-target" x-show="spaHeater" role="group" :aria-label="$t('simple.target')">
+                                <span class="simple-target-label" x-text="$t('simple.target')"></span>
+                                <button class="simple-step-btn" :disabled="!canUseSpa" @click="$store.pool.adjustSetpoint('spa', -1)"
+                                        :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })">&minus;</button>
+                                <span class="simple-target-value" x-text="$store.pool._displayTemp($store.pool.spaSetpoint)"></span>
+                                <button class="simple-step-btn" :disabled="!canUseSpa" @click="$store.pool.adjustSetpoint('spa', 1)"
+                                        :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })">+</button>
+                            </div>
+                        </div>
+                        <div class="simple-note" x-show="note('spaTemp')" x-text="note('spaTemp')"></div>
+
+                        <div class="simple-status" role="status" x-show="!job">
+                            <span class="simple-dot" aria-hidden="true"></span>
+                            <span x-text="spaText"></span>
+                        </div>
+                        <template x-if="job">
+                            <div class="simple-job" role="status">
+                                <div class="simple-status" x-text="$t(job.failed && job.finished ? 'simple.not_finished' : (job.kind === 'start' ? 'simple.starting' : 'simple.stopping'))"></div>
+                                <ul class="simple-steps">
+                                    <template x-for="(step, index) in job.steps" :key="index">
+                                        <li :class="'is-' + step.state">
+                                            <span class="simple-step-mark" aria-hidden="true"></span>
+                                            <span x-text="step.label"></span>
+                                            <span class="simple-step-failed" x-show="step.state === 'failed'" x-text="$t('simple.step_failed')"></span>
+                                        </li>
+                                    </template>
+                                </ul>
+                            </div>
+                        </template>
+
+                        <div class="simple-actions">
+                            <button class="simple-main-btn" x-show="!job && (spaState === 'off' || (spaState === 'unheated' && spaHeater))"
+                                    :disabled="!canUseSpa" @click="startSpa()"
+                                    x-text="$t(spaState === 'off' ? 'simple.start_spa' : 'simple.heat_spa')"></button>
+                            <button class="simple-main-btn is-stop" x-show="!job && spaState !== 'off'"
+                                    :disabled="!canUseSpa" @click="stopSpa()" x-text="$t('simple.stop_spa')"></button>
+                            <button class="simple-main-btn" x-show="job && job.finished && job.failed"
+                                    :disabled="!canUseSpa" @click="retry()" x-text="$t('simple.try_again')"></button>
+                            <button class="simple-main-btn is-stop" x-show="job && job.finished && job.failed"
+                                    @click="job = null" x-text="$t('common.close')"></button>
+                        </div>
+                    </section>
+                </template>
+            </div>
+
+            <div class="simple-tiles" x-show="tiles.length > 0">
+                <template x-for="button in tiles" :key="button.id">
+                    <button class="simple-tile" x-data="equipmentButton()"
+                            :class="{ active: isActive(button), 'is-busy': cmdState(button) === 'sending' }"
+                            :aria-pressed="isActive(button)"
+                            :disabled="!$store.system.commandsEnabled || !$store.auth.can('equipment.control.aux', button.id)"
+                            @click="toggle(button)">
+                        <svg aria-hidden="true" viewBox="0 0 24 24"><use :href="'#icon-' + iconKey(asTile(button))"></use></svg>
+                        <span class="simple-tile-name" x-text="button.display_label || button.label"></span>
+                        <span class="simple-tile-state" x-text="statusLabel(button)"></span>
+                    </button>
+                </template>
+            </div>
+        </div>
+        </template>
 
         <!-- ====== DASHBOARD VIEW ====== -->
         <div class="dash-view" x-show="route === 'dashboard'" x-cloak x-data="dashboardView()">
@@ -1441,7 +1550,7 @@
                         </span>
                     </div>
                 </div>
-                <div class="csum-caption" x-show="$store.pool.tempReason('poolTemp')" x-cloak
+                <div class="csum-caption" x-show="!$store.pool.tempHas('poolTemp')" x-cloak
                      x-text="$store.pool.tempReason('poolTemp')"></div>
             </div>
 
@@ -1577,9 +1686,9 @@
                             <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:pool') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         </span>
                         <div class="setpoint-stepper">
-                            <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -0.5)">&minus;</button>
+                            <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -1)">&minus;</button>
                             <span class="setpoint-row-value" x-text="$store.pool.poolSetpointDisplay"></span>
-                            <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', 0.5)">+</button>
+                            <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', 1)">+</button>
                         </div>
                     </div>
                     <!-- Spa setpoint -->
@@ -1592,9 +1701,9 @@
                             <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:spa') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                         </span>
                         <div class="setpoint-stepper">
-                            <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -0.5)">&minus;</button>
+                            <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -1)">&minus;</button>
                             <span class="setpoint-row-value" x-text="$store.pool.spaSetpointDisplay"></span>
-                            <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', 0.5)">+</button>
+                            <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', 1)">+</button>
                         </div>
                     </div>
                 </div>
@@ -1806,9 +1915,9 @@
                                     <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:pool') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 </span>
                                 <div class="setpoint-stepper">
-                                    <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -0.5)">&minus;</button>
+                                    <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', -1)">&minus;</button>
                                     <span class="setpoint-row-value" x-text="$store.pool.poolSetpointDisplay"></span>
-                                    <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', 0.5)">+</button>
+                                    <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.pool') })" @click="$store.pool.adjustSetpoint('pool', 1)">+</button>
                                 </div>
                             </div>
                             <div class="setpoint-row" x-show="$store.pool.spaSetpoint !== '--'">
@@ -1820,9 +1929,9 @@
                                     <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('setpoint:spa') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                                 </span>
                                 <div class="setpoint-stepper">
-                                    <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -0.5)">&minus;</button>
+                                    <button class="setpoint-btn" :aria-label="$t('dash.decrease_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', -1)">&minus;</button>
                                     <span class="setpoint-row-value" x-text="$store.pool.spaSetpointDisplay"></span>
-                                    <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', 0.5)">+</button>
+                                    <button class="setpoint-btn" :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })" @click="$store.pool.adjustSetpoint('spa', 1)">+</button>
                                 </div>
                             </div>
                         </div>
@@ -1909,6 +2018,7 @@
         </div>
 
         <!-- ====== DETAILED VIEW ====== -->
+        <template x-if="opened.detailed">
         <div x-show="route === 'detailed'" x-cloak>
             <div class="section-title" x-text="$t('detail.live_system_state')"></div>
             <div class="detail-grid">
@@ -2009,8 +2119,10 @@
 
             </div>
         </div>
+        </template>
 
         <!-- ====== DIAGNOSTICS VIEW ====== -->
+        <template x-if="opened.diagnostics">
         <div x-show="route === 'diagnostics'" x-cloak
              x-data="diagnosticsView()"
              x-effect="if (route === 'diagnostics') { initChart() } else { destroyChart() }">
@@ -2730,12 +2842,14 @@
                 </div>
             </template>
         </div>
+        </template>
 
         <!-- ====== TRENDS VIEW (WS2) ====== -->
         <!-- The effect reads the i18n revision/locale and the display units so
              the canvas (panel labels, axis digits, tick abbreviations, temp
              unit) redraws when they change while the view is open; route
              re-entry covers the picker-in-Settings case. -->
+        <template x-if="opened.trends">
         <div class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; $store.alerts.active; if (route === 'trends') onShown()">
             <div class="trends-head">
                 <div class="section-title" style="margin:0" x-text="$t('trends.title')"></div>
@@ -2836,65 +2950,6 @@
                         <span class="text-muted text-xs" x-show="series.length === 0 && !loading" x-text="$t('trends.no_series')"></span>
                     </div>
 
-                    <!-- Energy: run time x rated watts, per local day -->
-                    <section class="energy-card" x-data="energyCard()" x-show="available" x-effect="route === 'trends' ? onShown() : onHidden()">
-                        <div class="energy-head">
-                            <div class="section-title" style="margin:0" x-text="$t('energy.title')"></div>
-                            <span class="settings-hint" x-text="$t('energy.estimate_note')"></span>
-                        </div>
-                        <p class="settings-hint" x-show="data && !enabled" x-cloak x-text="$t('energy.not_set_up')"></p>
-
-                        <div class="trends-stats" x-show="enabled || hasDays" x-cloak>
-                            <div class="trends-stat">
-                                <div class="trends-stat-label" x-text="$t('energy.now')"></div>
-                                <div class="trends-stat-value" x-text="wattsLabel"></div>
-                            </div>
-                            <div class="trends-stat">
-                                <div class="trends-stat-label" x-text="$t('energy.today')"></div>
-                                <div class="trends-stat-value" x-text="kwh(todayKwh)"></div>
-                                <div class="trends-stat-sub" x-show="hasCost && todayCost !== null" x-text="cost(todayCost)"></div>
-                            </div>
-                            <div class="trends-stat">
-                                <div class="trends-stat-label" x-text="$t('energy.last_30_days')"></div>
-                                <div class="trends-stat-value" x-text="kwh(periodKwh)"></div>
-                                <div class="trends-stat-sub" x-show="hasCost && periodCost !== null" x-text="cost(periodCost)"></div>
-                            </div>
-                        </div>
-
-                        <div class="energy-chart" x-show="hasDays" x-cloak>
-                            <div class="energy-chart-max" x-text="kwh(maxKwh)"></div>
-                            <!-- One tab stop; the arrow keys move between days and the detail below is announced. -->
-                            <div class="energy-bars" tabindex="0" role="group" :aria-label="$t('energy.chart_aria')"
-                                 @keydown.left.prevent="moveSelection(-1)" @keydown.right.prevent="moveSelection(1)">
-                                <template x-for="entry in days" :key="entry.date">
-                                    <div class="energy-bar-slot" :class="{ selected: isSelected(entry) }"
-                                         @mouseenter="select(entry)" @click="select(entry)">
-                                        <div class="energy-bar" :class="{ partial: isPartial(entry) }" :style="`height:${barHeight(entry)}%`"></div>
-                                    </div>
-                                </template>
-                            </div>
-                            <div class="energy-axis" aria-hidden="true">
-                                <span x-text="days.length ? dateLabel(days[0].date) : ''"></span>
-                                <span x-text="days.length ? dateLabel(days[days.length - 1].date) : ''"></span>
-                            </div>
-                            <div class="energy-detail" aria-live="polite">
-                                <strong x-text="selectedSummary"></strong>
-                                <span class="settings-hint" x-show="selected && isPartial(selected)" x-text="$t('energy.day_incomplete')"></span>
-                                <template x-for="device in selectedDevices" :key="device.key">
-                                    <div class="energy-device">
-                                        <span x-text="deviceName(device)" data-i18n-exempt></span>
-                                        <span x-text="runtime(device.runtime_seconds)"></span>
-                                        <span x-text="amount(device.kwh, device.cost)"></span>
-                                    </div>
-                                </template>
-                            </div>
-                            <div class="energy-legend settings-hint" x-show="hasPartial">
-                                <span class="energy-legend-swatch" aria-hidden="true"></span>
-                                <span x-text="$t('energy.partial_legend')"></span>
-                            </div>
-                        </div>
-                    </section>
-
                     <div class="trends-alerts">
                         <div class="trends-group-label" x-text="$t('trends.alert_history')"></div>
                         <p class="trends-alerts-empty" x-show="alertEvents.length === 0" x-text="$t('trends.no_alerts')"></p>
@@ -2911,9 +2966,71 @@
                     </div>
                 </div>
             </template>
+
+            <!-- Energy: run time x rated watts, per local day. Outside the block above, because it does not need the history. -->
+            <section class="energy-card" x-data="energyCard()" x-show="available" x-effect="route === 'trends' ? onShown() : onHidden()">
+                <div class="energy-head">
+                    <div class="section-title" style="margin:0" x-text="$t('energy.title')"></div>
+                    <span class="settings-hint" x-text="$t('energy.estimate_note')"></span>
+                </div>
+                <p class="settings-hint" x-show="data && !enabled" x-cloak x-text="$t('energy.not_set_up')"></p>
+                <p class="settings-hint" x-show="enabled && notStored" x-cloak x-html="$t('energy.not_stored_html')"></p>
+
+                <div class="trends-stats" x-show="enabled || hasDays" x-cloak>
+                    <div class="trends-stat">
+                        <div class="trends-stat-label" x-text="$t('energy.now')"></div>
+                        <div class="trends-stat-value" x-text="wattsLabel"></div>
+                    </div>
+                    <div class="trends-stat">
+                        <div class="trends-stat-label" x-text="$t('energy.today')"></div>
+                        <div class="trends-stat-value" x-text="kwh(todayKwh)"></div>
+                        <div class="trends-stat-sub" x-show="hasCost && todayCost !== null" x-text="cost(todayCost)"></div>
+                    </div>
+                    <div class="trends-stat">
+                        <div class="trends-stat-label" x-text="$t('energy.last_30_days')"></div>
+                        <div class="trends-stat-value" x-text="kwh(periodKwh)"></div>
+                        <div class="trends-stat-sub" x-show="hasCost && periodCost !== null" x-text="cost(periodCost)"></div>
+                    </div>
+                </div>
+
+                <div class="energy-chart" x-show="hasDays" x-cloak>
+                    <div class="energy-chart-max" x-text="kwh(maxKwh)"></div>
+                    <!-- One tab stop; the arrow keys move between days and the detail below is announced. -->
+                    <div class="energy-bars" tabindex="0" role="group" :aria-label="$t('energy.chart_aria')"
+                         @keydown.left.prevent="moveSelection(-1)" @keydown.right.prevent="moveSelection(1)">
+                        <template x-for="entry in days" :key="entry.date">
+                            <div class="energy-bar-slot" :class="{ selected: isSelected(entry) }"
+                                 @mouseenter="select(entry)" @click="select(entry)">
+                                <div class="energy-bar" :class="{ partial: isPartial(entry) }" :style="`height:${barHeight(entry)}%`"></div>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="energy-axis" aria-hidden="true">
+                        <span x-text="days.length ? dateLabel(days[0].date) : ''"></span>
+                        <span x-text="days.length ? dateLabel(days[days.length - 1].date) : ''"></span>
+                    </div>
+                    <div class="energy-detail" aria-live="polite">
+                        <strong x-text="selectedSummary"></strong>
+                        <span class="settings-hint" x-show="selected && isPartial(selected)" x-text="$t('energy.day_incomplete')"></span>
+                        <template x-for="device in selectedDevices" :key="device.key">
+                            <div class="energy-device">
+                                <span x-text="deviceName(device)" data-i18n-exempt></span>
+                                <span x-text="runtime(device.runtime_seconds)"></span>
+                                <span x-text="amount(device.kwh, device.cost)"></span>
+                            </div>
+                        </template>
+                    </div>
+                    <div class="energy-legend settings-hint" x-show="hasPartial">
+                        <span class="energy-legend-swatch" aria-hidden="true"></span>
+                        <span x-text="$t('energy.partial_legend')"></span>
+                    </div>
+                </div>
+            </section>
         </div>
+        </template>
 
         <!-- ====== SCHEDULES VIEW (WS4) ====== -->
+        <template x-if="opened.schedules">
         <div x-show="route === 'schedules'" x-cloak x-data="schedulesView()" x-effect="if (route === 'schedules') onShown()">
             <!-- Header: title + List/Timeline toggle + New schedule (reachable from both views) -->
             <div class="sched-header">
@@ -3288,8 +3405,10 @@
 
             </div><!-- /schedules content -->
         </div>
+        </template>
 
         <!-- ====== SETTINGS VIEW ====== -->
+        <template x-if="opened.settings">
         <div x-show="route === 'settings'" x-cloak x-data="settingsView()">
 
             <div class="section-title mt-2" x-text="$t('settings.title')"></div>
@@ -3428,6 +3547,41 @@
                 </div>
             </div>
 
+            <!-- Simple screen -->
+            <div class="card mb-2 settings-card" id="settings-simple">
+                <div class="card-header card-header-split">
+                    <span x-text="$t('simple.title')"></span>
+                    <a class="btn" href="#simple" x-text="$t('simple.open')"></a>
+                </div>
+                <div class="card-body">
+                    <p class="settings-card-desc" x-text="$t('simple.settings_desc')"></p>
+                    <label class="settings-toggle-row">
+                        <div class="settings-toggle-text">
+                            <div class="settings-toggle-title" x-text="$t('simple.start_here')"></div>
+                            <div class="settings-toggle-sub" x-text="$t('simple.start_here_sub')"></div>
+                        </div>
+                        <input type="checkbox" class="settings-switch" :checked="$store.simple.startHere"
+                               @change="$store.simple.setStartHere($event.target.checked)" :aria-label="$t('simple.start_here')">
+                    </label>
+                    <template x-if="$store.simple.candidates().length > 0">
+                        <div class="simple-choices">
+                            <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
+                            <template x-for="button in $store.simple.candidates()" :key="button.id">
+                                <div class="simple-choice">
+                                    <span x-text="button.display_label || button.label"></span>
+                                    <input type="checkbox" class="settings-switch" :checked="$store.simple.isShown(button)"
+                                           @change="$store.simple.choose('show', button, $event.target.checked)"
+                                           :aria-label="(button.display_label || button.label) + ': ' + $t('simple.show')">
+                                    <input type="checkbox" class="settings-switch" :checked="$store.simple.stopsWithSpa(button)"
+                                           @change="$store.simple.choose('spaOff', button, $event.target.checked)"
+                                           :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_off_too')">
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
             <!-- Device Names -->
             <div class="card mb-2 settings-card">
                 <div class="card-header card-header-split">
@@ -3526,15 +3680,15 @@
             <div class="card mb-2 settings-card" id="settings-energy">
                 <div class="card-header card-header-split">
                     <span x-text="$t('energy.title')"></span>
-                    <div class="settings-card-actions" x-show="energyAvailable">
+                    <div class="settings-card-actions">
                         <span class="badge badge-good" x-show="energySaved" x-cloak x-text="$t('settings.saved')"></span>
                         <button class="sched-new-btn" @click="saveEnergy()" x-text="$t('common.save')"></button>
                     </div>
                 </div>
                 <div class="card-body">
                     <p class="settings-card-desc" x-text="$t('energy.settings_desc')"></p>
-                    <p class="settings-hint" x-show="!energyAvailable" x-cloak x-html="$t('energy.needs_history_html')"></p>
-                    <div x-show="energyAvailable">
+                    <p class="settings-hint" x-show="!energyStored" x-cloak x-html="$t('energy.not_stored_html')"></p>
+                    <div>
                         <div class="settings-group-label" x-text="$t('energy.rated_watts')"></div>
                         <p class="settings-hint" x-text="$t('energy.rated_watts_hint')"></p>
                         <div class="settings-name-grid energy-watts-grid">
@@ -3693,8 +3847,10 @@
                 </template>
             </div>
         </div>
+        </template>
 
         <!-- ====== ABOUT VIEW ====== -->
+        <template x-if="opened.about">
         <div x-show="route === 'about'" x-cloak x-data="aboutView()">
 
             <!-- Branding hero (compact only — the mockup leads About with an identity
@@ -3837,6 +3993,7 @@
             </div>
 
         </div>
+        </template>
 
     </main>
 
@@ -3879,6 +4036,7 @@
     <script src="scripts/components/entitlement-editor.js"></script>
     <script src="scripts/components/energy-card.js"></script>
     <!-- View scripts -->
+    <script src="scripts/views/simple-view.js"></script>
     <script src="scripts/views/dashboard-view.js"></script>
     <script src="scripts/views/diagnostics-view.js"></script>
     <script src="scripts/views/trends-view.js"></script>

@@ -244,7 +244,7 @@ BOOST_AUTO_TEST_CASE(TimeOutMode_SuppressesFiring)
 	auto service = MakeService();
 	const auto schedule = service->Create(DueIn(0min, pump_on));
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::TimeOut;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::TimeOut);
 	service->Tick();
 	BOOST_CHECK(mock->buttons.empty());
 	BOOST_CHECK(RunStatus::Suppressed == StatusOf(*service, schedule));
@@ -258,13 +258,13 @@ BOOST_AUTO_TEST_CASE(LeavingNormalMode_CancelsAWaitingRetry)
 	mock->answer = CommandResult::Busy;
 	service->Tick();
 
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Service;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Service);
 	now += 65s;
 	service->Tick();
 	BOOST_CHECK(RunStatus::Suppressed == StatusOf(*service, schedule));
 
 	// Returning to normal mode must not start the equipment by itself.
-	Find<Kernel::DataHub>()->Mode = Kernel::EquipmentMode::Normal;
+	Find<Kernel::DataHub>()->Mode(Kernel::EquipmentMode::Normal);
 	mock->answer = CommandResult::Success;
 	now += 5s;
 	service->Tick();

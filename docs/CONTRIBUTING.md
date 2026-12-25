@@ -9,6 +9,7 @@
 - [Commit message format](#commit-message-format)
 - [Allowed types and scopes](#allowed-types-and-scopes)
 - [No attribution trailers](#no-attribution-trailers)
+- [Commit identity](#commit-identity)
 - [Release tagging](#release-tagging)
 - [Building and testing before you push](#building-and-testing-before-you-push)
 - [Keeping documentation in sync](#keeping-documentation-in-sync)
@@ -24,10 +25,10 @@ The repository has two primary branches:
 
 | Branch    | Purpose                                                    |
 |-----------|-----------------------------------------------------------|
-| `main`    | Production. Contains only released code with a tag.        |
-| `develop` | Integration. All changes other than hotfixes merge here first. |
+| `develop` | The default branch. All pull requests go into it.         |
+| `main`    | The last released commit. Only the release workflow moves it. |
 
-For a release, we merge `develop` into `main` and create a tag on `main` (see [Release tagging](#release-tagging)).
+For a release, we create a tag on `develop`. The release workflow then moves `main` to that tag (see [Release tagging](#release-tagging)).
 
 ### Branch naming
 
@@ -42,20 +43,26 @@ git switch -c feat/spaside-led-map        # a new feature
 git switch -c fix/heater-setpoint-decode  # a bug fix
 ```
 
-The **Branch Name** check examines each pull request. It is a [required status check](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches#require-status-checks-before-merging) on `develop` and `main`, so a branch with an incorrect name cannot merge. The check also accepts `develop`, `main`, and `dependabot/**`. The **Policy** check rejects names with dots or underscores.
+The **Branch Name** check examines each pull request, so a branch with an incorrect name cannot merge. The check also accepts `dependabot/**`. The **Policy** check rejects names with dots or underscores.
 
-CI builds a `push` only on `main` and `develop`. It builds other branches only when they have a **pull request** into `develop` or `main` (see `.github/workflows/ci.yml`).
+CI builds a branch only when it has a **pull request** into `develop` (see `.github/workflows/ci.yml`).
 
-### Hotfix branches
+### Urgent corrections
 
-A hotfix is an urgent correction that cannot wait for the next release from `develop`. Create the branch from `main`:
+An urgent correction uses the same procedure as all other changes. Create a `fix/<name>` branch from `develop`, and open a pull request. Then make a new release from `develop`.
+
+### Integration branches
+
+A full CI run takes more than one hour, and there are few runners. If you have more than one change, combine the branches locally, and open one pull request:
 
 ```bash
-git switch main
-git switch -c fix/crash-on-empty-config
+git switch develop && git pull
+git switch -c feat/pump-and-schedule-updates
+git merge --no-ff feat/pump-readings
+git merge --no-ff fix/schedule-time-zone
 ```
 
-Merge a hotfix into `main`, which then gets a tag. Also merge it into `develop`, so that the next release includes it.
+Before the last CI run, merge the newest `develop` into the branch. The merge queue then does not build the same files again (see [When CI builds](ci-cd.md#when-ci-builds)).
 
 ### Worktrees for parallel work
 
@@ -63,21 +70,13 @@ To work on more than one branch at the same time on one machine, use git worktre
 
 ## Submitting a pull request
 
-For a change that is **not a hotfix**:
-
 1. Create a branch from `develop` (for example `feat/my-new-feature`).
 2. Make your change. **Include tests**, and **update the documentation that describes the behaviour** (see [Keeping documentation in sync](#keeping-documentation-in-sync)).
 3. Run the full test suite. Make sure that all tests pass (see [Building and testing before you push](#building-and-testing-before-you-push)).
 4. If a user can see the change, add a [changelog fragment](#changelog-fragments).
 5. Commit in the [Conventional Commits format](#commit-message-format).
 6. Run the static checks: `python3 tools/ci/precheck.py`. This requires a checkout of `icl-common-infra` in the same parent directory. As an alternative, set `ICL_COMMON_INFRA` to its path. If you change C++ files, ignore the `clang-format` failures. This repository has no `.clang-format` file, and CI does not examine the format.
-7. Open a pull request into `develop`, and answer the review comments.
-
-For a **hotfix**:
-
-1. Create a branch from `main`.
-2. Open a pull request into `main`.
-3. After it merges into `main`, also merge the correction into `develop`.
+7. Open a pull request into `develop`, and answer the review comments. If the pull request corrects an issue, write `Closes #<number>` in its text. GitHub then closes the issue after the merge.
 
 Each pull request must include tests for the change, and all tests must pass. CI runs the C++ build and tests, the Playwright tests of the web UI, the Matter bridge checks, and a check of the Docker image. For a description of each job, see [docs/ci-cd.md](ci-cd.md). For the current list of checks, see [`.github/workflows/ci.yml`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/.github/workflows/ci.yml).
 
@@ -89,14 +88,9 @@ If a pull request changes code and has no fragment, the **Policy** check fails. 
 
 ## Merging
 
-The default is **Squash and Merge** into `develop`. Each feature or bug fix is then one commit, which is easy to read and easy to revert.
+To merge a pull request, select **Merge when ready**. GitHub puts it in the merge queue. The queue tests it with the newest `develop`, and then merges it with a merge commit. For the rules, see [Branches and the merge queue](ci-cd.md#branches-and-the-merge-queue).
 
-Before you merge, make sure that the title of the pull request is a valid [Conventional Commit](#commit-message-format). The title becomes the subject of the commit.
-
-If a pull request contains more than one feature or fix, select one of these:
-
-- **Squash and Merge** makes one commit on `develop`.
-- **Create a merge commit** keeps the commits of your branch. Use it only if the separate commits are important.
+The commits of your branch stay in the history. Thus, each commit must have a correct [message](#commit-message-format), and must contain one complete change. The release notes and the suggested version use these messages.
 
 ## Commit message format
 
@@ -185,11 +179,23 @@ There is no fixed list of **scopes**, but use the names that are already in the 
 
 Do not add attribution or co-author trailers to commit messages, pull request descriptions, or generated text. The **Policy** check examines each commit and the body of the pull request. It permits only the trailers `Signed-off-by`, `Changelog`, and `Checks`. `.claude/settings.json` disables the trailers of Claude Code. The [`strip-footers.yml`](ci-cd.md#attribution-footers-strip-footersyml) workflow removes footers from pull requests, issues, comments, and reviews.
 
+## Commit identity
+
+The owner is the author and the committer of each commit in this repository. A tool must not be one of these. Cloud development containers can have the name of a tool in their global git configuration. Before the first commit, set the identity in the clone:
+
+```bash
+git config user.name iainchesworth
+git config user.email iainchesworth@users.noreply.github.com
+git config commit.gpgsign false   # only in a cloud container: its key is not the key of the owner
+```
+
+The **Commit Identity** check examines each commit of a pull request. To run it locally, use `python3 tools/ci/check_commit_identity.py --range origin/develop..HEAD`. If you contribute from a fork, commit with your own name. The check does not run for forks.
+
 ## Release tagging
 
-A release has a semantic version tag on `main` with the prefix `v`, for example `v1.0.0`, or `v1.0.0-beta.1` for a prerelease. When you push a `v*` tag, the release pipeline (`.github/workflows/release.yml`) starts. It builds the packages, publishes the Docker image, and creates the GitHub release.
+A release has a semantic version tag on `develop` with the prefix `v`, for example `v1.0.0`, or `v1.0.0-beta.1` for a prerelease. When you push a `v*` tag, the release pipeline (`.github/workflows/release.yml`) starts. It builds the packages, publishes the Docker image, and creates the GitHub release.
 
-The pipeline rejects a tag that is not `v<MAJOR>.<MINOR>.<PATCH>[-(alpha|beta|rc).<N>]`. It also rejects a tag if its commit is not in `main`. Do not use the old names `release-YYYYMMDD-vX.Y.Z`.
+The pipeline rejects a tag that is not `v<MAJOR>.<MINOR>.<PATCH>[-(alpha|beta|rc).<N>]`. It also rejects a tag if its commit is not in `develop`. Do not use the old names `release-YYYYMMDD-vX.Y.Z`.
 
 For the version rules and the release procedure, see [docs/releasing.md](releasing.md). Most contributors do not create releases.
 

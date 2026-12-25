@@ -219,17 +219,43 @@ namespace AqualinkAutomate::Kernel
 		return m_CirculationModeReportedAt;
 	}
 
+	Kernel::EquipmentMode DataHub::Mode() const
+	{
+		return m_Mode;
+	}
+
+	void DataHub::Mode(Kernel::EquipmentMode mode)
+	{
+		m_ThreadChecker.Check();
+		if (mode == m_Mode)
+		{
+			return;
+		}
+
+		m_Mode = mode;
+		SystemStateSignal();
+	}
+
 	void DataHub::ApplyPoolConfiguration(PoolConfigurations config, ConfigurationSource source, BodyOfWaterIds single_body_kind)
 	{
 		m_ThreadChecker.Check();
+		const bool is_changed = (PoolConfiguration != config);
 		PoolConfiguration = config;
 		PoolConfigurationSource = source;
 
-		if (!m_Bodies.empty())
+		if (m_Bodies.empty())
 		{
-			return; // Bodies already populated
+			AddBodiesOfConfiguration(config, single_body_kind);
 		}
 
+		if (is_changed)
+		{
+			SystemStateSignal();
+		}
+	}
+
+	void DataHub::AddBodiesOfConfiguration(PoolConfigurations config, BodyOfWaterIds single_body_kind)
+	{
 		using enum PoolConfigurations;
 		switch (config)
 		{

@@ -8,28 +8,32 @@ This table has all the workflows and composite actions in `.github/`, and the re
 
 | File | Kind | Purpose |
 |------|------|---------|
-| `.github/workflows/ci.yml` | Workflow | Build, test, end-to-end tests, and Docker check for pushes and pull requests. |
+| `.github/workflows/ci.yml` | Workflow | Build, test, end-to-end tests, and Docker check for pull requests and the merge queue. |
 | `.github/workflows/_build.yml` | Reusable workflow (`workflow_call`) | The shared configure, build, test, and package matrix. `ci.yml` and `release.yml` use it. |
 | `.github/workflows/_check-runners.yml` | Reusable workflow (`workflow_call`) | Examines if a self-hosted runner is available. `_build.yml`, `ci.yml`, `release.yml`, `fuzzing.yml`, and `automated-codescanning.yml` use it. See [Self-hosted runners](#self-hosted-runners) and [ci-self-hosted-runners.md](ci-self-hosted-runners.md). |
 | `.github/workflows/release.yml` | Workflow | For a `v*` tag: build the packages, publish the Docker and Home Assistant add-on images, create the GitHub release, and publish the APT and DNF repositories. |
 | `.github/workflows/publish-repos.yml` | Reusable workflow (`workflow_call`) + dispatch | Publish the signed APT and DNF repositories to `gh-pages`. `release.yml` starts it after the release. You can also start it manually for a tag. |
-| `.github/workflows/auto-tag.yml` | Workflow | Optional (repository variable `AUTO_TAG_ENABLED`). Increases the prerelease counter of the tag after a code push to `main`, which starts `release.yml`. It is off by default, and we create the tags manually. |
-| `.github/workflows/suggest-version.yml` | Workflow | Adds a comment with a suggested version to the release pull request from `develop` to `main`. It never creates a tag. |
-| `.github/workflows/automated-codescanning.yml` | Workflow | CodeQL (C/C++ and JavaScript/TypeScript), SonarCloud, and MSVC code analysis. Runs each night for `main` and `develop`, and not on pull requests. |
+| `.github/workflows/suggest-version.yml` | Workflow | Adds a comment with a suggested version to the pull request that prepares a release (a `chore/release-*` branch). It never creates a tag. |
+| `.github/workflows/automated-codescanning.yml` | Workflow | CodeQL (C/C++ and JavaScript/TypeScript), SonarCloud, and MSVC code analysis. Runs each night for `develop`, and not on pull requests. |
 | `.github/workflows/cache-prune.yml` | Workflow | Deletes the Actions caches that no workflow can use. |
 | `.github/workflows/trivy.yml` | Workflow | Trivy scan of the runtime container image (OS packages and Node dependencies). The results are in the Security tab. |
 | `.github/workflows/osv-scanner.yml` | Workflow | OSV-Scanner check of the declared dependencies for known vulnerabilities, with the vcpkg C++ manifest. The results are in the Security tab. |
 | `.github/workflows/scorecard.yml` | Workflow | OpenSSF Scorecard check of the supply-chain security. The results are in the Security tab. |
 | `.github/workflows/fuzzing.yml` | Workflow | A libFuzzer run with a time limit for the parsers that read data that is not trusted (RS-485, JSON, configuration, web, and authentication). Runs each week, and on pull requests that change the parsers. The Scorecard Fuzzing check uses it. See [fuzzing.md](fuzzing.md). |
-| `.github/workflows/dependabot-auto-merge.yml` | Workflow | Enables GitHub auto-merge for Dependabot pull requests that are not major updates. They merge into `develop` after the required checks pass. |
+| `.github/workflows/dependabot-auto-merge.yml` | Workflow | Puts Dependabot pull requests that are not major updates in the merge queue, if the secret `MERGE_QUEUE_TOKEN` is there. |
 | `.github/workflows/strip-footers.yml` | Workflow | Removes attribution footers from pull requests, issues, comments, and reviews. |
 | `.github/workflows/docs.yml` | Workflow | Builds and examines the site for pull requests that change it, with a preview. A push to the branch `site` publishes it to `https://iainchesworthlabs.com/aqualink-automate/`. See [Docs site](#docs-site-docsyml). |
+| `.github/workflows/browser-demo.yml` | Workflow | Builds and tests the [browser demo](browser-demo.md). See [Browser demo](#browser-demo-browser-demoyml). |
 | `.github/workflows/publish-site.yml` | Workflow | Copies a change to the product pages from `develop` to the branch `site`. The change is thus published before the next release. |
 | `.github/workflows/homeassistant-addon.yml` | Workflow | Examines the Home Assistant add-on (YAML, shellcheck, translations, generated Edge channel, version) for pushes and pull requests that change it. |
 | `.github/workflows/ha-companion.yml` | Workflow | Examines the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity names in `entity-manifest.json`, and `check_config` in the official Home Assistant container. |
+| `.github/workflows/wall-panel.yml` | Workflow | Builds, tests, and lints the Android wall panel (`android/wall-panel/`). See [Android wall panel](#android-wall-panel-wall-panelyml). |
 | `.github/actions/setup-cpp-toolchain` | Composite action | Installs the compiler and the build tools for the platform. |
-| `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. |
-| `.github/toolchain-versions.json` | Version pins | The major versions of GCC and LLVM, and the minimum MSVC toolset. See [setup-cpp-toolchain behavior](#setup-cpp-toolchain-behavior). |
+| `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. A job with a different triplet gives a `binary-cache-name`, to have its own cache. |
+| `.github/actions/build-demo` | Composite action | Compiles the app to WebAssembly and assembles the browser demo. `browser-demo.yml` and `docs.yml` use it. |
+| `.github/rulesets/`, `.github/repo-settings.json` | Repository settings | The rules for the branches and tags, and the merge queue. An owner applies them with `admin/apply.sh` of `icl-common-infra`. See [Branches and the merge queue](#branches-and-the-merge-queue). |
+| `tools/ci/plan_ci.py` | Script (CI job `changes`) | Decides if a run must build. See [When CI builds](#when-ci-builds). |
+| `.github/toolchain-versions.json` | Version pins | The major versions of GCC and LLVM, the minimum MSVC toolset, and the version of Emscripten. See [setup-cpp-toolchain behavior](#setup-cpp-toolchain-behavior). |
 | `scripts/run-msvc-code-analysis.ps1` | Script (nightly `CodeScanning_MSVCCodeAnalysis` job) | Runs MSVC C++ Code Analysis (`cl.exe /analyze`) for each source file in `compile_commands.json` of the Release build. It then makes one SARIF file. See [MSVC code analysis driver](#msvc-code-analysis-driver). |
 | `scripts/check-vcpkg-cleanup.ps1` | Script (CI job *vcpkg Disk Hygiene*) | Fails if `VCPKG_INSTALL_OPTIONS` is not in the `core` preset, if a preset does not inherit `core`, or if a workflow uses the option as a `-D` argument. See [vcpkg disk hygiene](#vcpkg-disk-hygiene). |
 | `.github/actions/ensure-gcovr` | Composite action | Makes `gcovr` available on `PATH`, and installs it if necessary. Run it **before** the configure step of a coverage preset. With `ENABLE_COVERAGE`, `CodeCoverage.cmake` stops at *configure* time with `gcovr not found!` if there is no `gcovr`. |
@@ -46,31 +50,73 @@ python3 tools/ci/repin.py --infra ../icl-common-infra --version v0.1.N
 
 For the parts that this repository uses, and the parts that it does not use yet, see [docs/design/icl-template-adoption.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/icl-template-adoption.md).
 
+## Branches and the merge queue
+
+`develop` is the default branch, and all pull requests go into it. `main` is the last released commit. `release.yml` moves it forward with the token of the release bot, and no person merges into it.
+
+| Ruleset (`.github/rulesets/`) | What it does |
+|---|---|
+| `develop-protection` | A change to `develop` requires a pull request and the check **CI Status**. No person can delete the branch or change its history. |
+| `merge-queue-develop` | A pull request goes into `develop` through the merge queue, with a merge commit. The queue tests one pull request at a time. |
+| `main-release-only` | Only the release bot can move `main`, and only forward. |
+| `tags` | A `v*` tag cannot move to a different commit. |
+
+The template of `icl-common-infra` uses squash commits, and tests four pull requests in the queue together. This repository uses other values to decrease the number of CI runs:
+
+- **Merge commits.** To use one CI run for more than one change, we combine branches locally in one integration branch, and open one pull request for it. A squash would put all these changes in one commit. The queue also needs a merge commit to find the earlier run (see [When CI builds](#when-ci-builds)).
+- **One pull request at a time.** If the queue tests more, and the first one fails, the other runs have no value.
+
+To put a pull request in the queue, select **Merge when ready**. If the run in the queue fails, GitHub removes the pull request from the queue, and `develop` does not change.
+
 ## ci.yml
 
-`ci.yml` builds pushes only on `main` and `develop`. It builds all other branches through their pull request into `develop` or `main`.
+`ci.yml` builds a branch only when it has a pull request into `develop`. It runs again in the merge queue.
 
 ### Triggers
 
 ```yaml
 on:
-  push:
-    branches: ["main", "develop"]
   pull_request:
-    branches: ["develop", "main"]
+    branches: ["develop"]
+  merge_group:
+  push:
+    branches: ["develop"]
+  schedule:
+    - cron: '37 9 * * 6'
+  workflow_dispatch:
 ```
 
-If you push to a branch that has no open pull request, no CI runs. If the branch has a pull request, only the run for the pull request starts.
+If you push to a branch that has no open pull request, no CI runs. A new push to a pull request cancels the current run of that pull request. Other runs are not cancelled.
 
-There is one concurrency group for each pull request branch, with `cancel-in-progress: true`. A new push thus cancels the current run of the same branch.
+### When CI builds
+
+A full run uses four operating systems and takes more than one hour. The job `changes` runs `tools/ci/plan_ci.py`, which prevents a second build of the same files:
+
+| Event | What runs |
+|---|---|
+| Pull request | The full run. For a change to the documentation only, no build. |
+| Merge queue | No build, if the pull request run tested the same files. If not, the full run. |
+| Push to `develop` | No build, if the pull request run or the queue run tested the same files. If a vcpkg dependency changed, the full run, because only `develop` can save a cache that all branches can use. |
+| Each week, and manual | The full run. The weekly run makes the vcpkg caches again if GitHub deleted them. GitHub deletes a cache that no run uses for seven days. |
+
+The files are the same if the branch of the pull request contains the newest `develop`. **Thus, merge `develop` into your branch before the last CI run.** The queue then adds less than one minute. If the branch is behind `develop`, the queue does the full run on the merged code.
+
+The script uses an earlier run only if all these conditions are true. If one is false, or if there is an error, CI builds.
+
+- The merge commit has the same files (git tree) as the pull request branch, and `develop` is in the history of that branch.
+- The run is from this repository, and not from a fork. It is a maximum of 48 hours old.
+- **CI Status** and the Linux build were successful in that run.
+
+The quick checks (`zizmor`, `i18n-catalogs`, `platform-macros`, and `vcpkg-cleanup`) run for each event.
 
 ### Jobs
 
 | Job | Runs on | What it does |
 |-----|---------|--------------|
-| `changes` | `ubuntu-latest` | Examines the changed files with the GitHub API. These have no effect on the binary: `docs/**`, `overrides/**`, `tools/docs/**`, `mkdocs.yml`, `docs.yml`, `publish-site.yml`, `LICENSE`, and `*.md`. All other files are code. The large jobs below run only if `code == 'true'`. |
-| `branch-name` | `ubuntu-latest` | Only for pull requests. The branch must have the name `<type>/<name>` with a permitted commit type. The job also accepts `develop`, `main`, and `dependabot/**` (see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming)). A **required** status check on `develop` and `main`. |
-| `policy` | `ubuntu-24.04` | Only for pull requests into `develop`. Static checks from `icl-common-infra`: branch name, text of commits and pull requests, pinned actions, the preprocessor rule (see [platform-isolation.md](platform-isolation.md#enforcement)), and the changelog fragment. The job reads the text of the pull request from the API. If you edit that text, run the job again. It does not run for `develop` -> `main`, because it already examined those commits. |
+| `changes` | `ubuntu-latest` | Runs `tools/ci/plan_ci.py` (see [When CI builds](#when-ci-builds)) and its tests. These files have no effect on the binary: `docs/**`, `overrides/**`, `tools/docs/**`, `mkdocs.yml`, `docs.yml`, `publish-site.yml`, `LICENSE`, and `*.md`. All other files are code. The large jobs below run only if `build == 'true'`. |
+| `branch-name` | `ubuntu-latest` | Only for pull requests. The branch must have the name `<type>/<name>` with a permitted commit type. The job also accepts `dependabot/**` (see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming)). Part of `ci-status`. |
+| `policy` | `ubuntu-24.04` | Only for pull requests. Static checks from `icl-common-infra`: branch name, text of commits and pull requests, pinned actions, the preprocessor rule (see [platform-isolation.md](platform-isolation.md#enforcement)), and the changelog fragment. The job reads the text of the pull request from the API. If you edit that text, run the job again. |
+| `commit-identity` | `ubuntu-latest` | Only for pull requests from this repository. Runs `tools/ci/check_commit_identity.py`. The author and the committer of each commit must be the owner, with Dependabot as a permitted author and GitHub as a permitted committer (see [CONTRIBUTING.md](CONTRIBUTING.md#commit-identity)). Part of `ci-status`. |
 | `zizmor` | `ubuntu-24.04` | Security analysis of the workflows and composite actions. Fails if there is a problem of medium severity or higher. |
 | `dependency-scan` | `ubuntu-latest` | Only for pull requests. Fails if the change adds a dependency with a known vulnerability of moderate severity or higher. |
 | `build-and-test` | Matrix of operating systems (see [_build.yml](#_buildyml)) | Uses `_build.yml` without packages. Configures, builds, and runs the full test suite on Linux, Windows, and macOS. |
@@ -78,11 +124,11 @@ There is one concurrency group for each pull request branch, with `cancel-in-pro
 | `matter-bridge` | Linux | Node job in `matter-bridge/`: `npm ci`, type check (with the matter.js bridge), build, and unit tests. |
 | `i18n-catalogs` | `ubuntu-latest` | Runs `scripts/check-i18n-keys.ps1`. Each key in the web UI code must be in `en.js`, and each language must have the same keys and placeholders as English (see `docs/i18n.md`). Part of `ci-status`. |
 | `platform-macros` | `ubuntu-latest` | Runs `scripts/check-os-macros.ps1`. Shared source files must not have OS preprocessor macros (see [platform-isolation.md](platform-isolation.md)). Part of `ci-status`. |
-| `version-check` | `ubuntu-latest` | Only for pull requests into `main`. Compares the result of `git describe` for the pull request and for the base. **If the version is the same, the job fails** (`exit 1`). But it is not in the `needs` list of `ci-status`, so it does not stop the merge. |
+| `perf-baseline` | `ubuntu-latest` | Only for a push to `develop` that does not build. Copies the arm64 build of the earlier run as the performance baseline (see [Comparison with develop](#comparison-with-develop)). Never causes the run to fail. |
 | `docker-verify` | Linux | Builds the `ci` and `runtime` Docker targets, and runs the runtime image with `--version`. Makes sure that the image contains the Matter sidecar and the Home Assistant companion package (`blueprints/`, `packages/`, `dashboards/`, and `entity-manifest.json` in `share/aqualink-automate/web/homeassistant/`). An incorrect `.dockerignore` rule removed that package from the image in the past (see [docs/design/ha-companion-package.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/ha-companion-package.md)). |
-| `ci-status` | `ubuntu-latest` | The **required** status check for all the jobs above, but not for `branch-name` and `version-check`. It always runs (`if: always()`). It fails if a job failed, was cancelled, or was skipped when the change needed it. A change to the documentation or a pull request from a fork can skip some jobs, and the check then still gives a result. |
+| `ci-status` | `ubuntu-latest` | The **required** status check for all the jobs above, but not for `perf-baseline`. It always runs (`if: always()`). It fails if a job failed, was cancelled, or was skipped when the change needed it. A change to the documentation or a pull request from a fork can skip some jobs, and the check then still gives a result. |
 
-**Changes to documentation only.** `build-and-test`, `e2e-ui`, `matter-bridge`, `version-check`, and `docker-verify` run only if `changes` gives `code == 'true'`. A change to the documentation thus skips them, and `ci-status` is successful. `branch-name`, `policy`, `zizmor`, `dependency-scan`, `i18n-catalogs`, and `platform-macros` always run, because they are quick.
+**Changes to documentation only.** `build-and-test`, `e2e-ui`, `matter-bridge`, and `docker-verify` run only if `changes` gives `build == 'true'`. A change to the documentation thus skips them, and `ci-status` is successful. `branch-name`, `policy`, `commit-identity`, `zizmor`, `dependency-scan`, `i18n-catalogs`, and `platform-macros` always run, because they are quick.
 
 **Modes of e2e-ui.** An environment variable selects the mode in `playwright.config.ts`. The three identity tests each run in a separate step with a new `--auth-state-dir`, because each one requires a different initial state. `auth.spec` needs no users, `admin.spec` creates an administrator, and `guest.spec` configures the Guest group.
 
@@ -116,7 +162,7 @@ This job builds the full `Dockerfile` from source. The `docker-publish` job in a
 |-------|------|---------|---------|
 | `do_package` | boolean | `false` | Also make the packages with `cpack`, do a smoke test of each one, and upload them. `true` for a release. |
 | `version_tag` | string | `""` | The `v*` tag for `DERIVED_VERSION_OVERRIDE` (see [Version stamping](#version-stamping)). Empty in CI. |
-| `fetch_depth` | number | `1` | Checkout depth. CI uses `1`. A release uses `0`, because `git describe` and the check of `main` need the full history and the tags. |
+| `fetch_depth` | number | `1` | Checkout depth. CI uses `1`. A release uses `0`, because `git describe` and the check of the commit need the full history and the tags. |
 | `upload_installtree` | boolean | `false` | On Linux, run `cmake --install` and upload the installation. `e2e-ui` and the release image use it, and do not compile again. `true` for CI and for a release. |
 
 ### The matrix
@@ -163,11 +209,11 @@ GitHub supplies more than one type of arm64 machine, and CPU figures can differ 
 
 ### Comparison with develop
 
-A push to `develop` saves its arm64 binaries and libraries as `perf-baseline-linux-arm64`, for 90 days. A pull request into `develop` downloads the newest one. `scripts/perf/compare_builds.py` then runs the old build and the new build one after the other on the same machine, five times. The result is a table in the job summary of the **Linux GCC (arm64)** job.
+Each run that builds keeps its arm64 binaries and libraries. After the merge, the push to `develop` saves them as `perf-baseline-linux-arm64`, for 90 days (job `perf-baseline`). A pull request into `develop` downloads the newest one. `scripts/perf/compare_builds.py` then runs the old build and the new build one after the other on the same machine, five times. The result is a table in the job summary of the **Linux GCC (arm64)** job.
 
 - The table has five benchmarks, and the CPU time and allocated memory of the app in the three scenarios. A lower value is better.
 - **Clear change** has a value only if the change is a minimum of 2%, and if all the samples of one build are above all the samples of the other. Ignore all other differences.
-- The baseline is the newest build of `develop`. It can be older or newer than the base of the pull request. The table shows the two commits.
+- The baseline is the newest build of `develop`. It can be older or newer than the base of the pull request. The table shows the two commits. If the baseline comes from a pull request run, its commit is the last commit of that pull request.
 - If there is no baseline, the summary tells you, and the job continues.
 
 To compare two local Linux Release builds, put each one in a directory, and then compare the two directories:
@@ -207,26 +253,30 @@ on:
       dry_run:     # boolean — build packages but create no release
 ```
 
-A push to `main` does **not** start a release. To start one, push a `v*` tag, or start the workflow manually. The concurrency group is `release-<version>` with `cancel-in-progress: false`. A second run of the same version thus never cancels the first one.
+To start a release, push a `v*` tag, or start the workflow manually. The concurrency group is `release-<version>` with `cancel-in-progress: false`. A second run of the same version thus never cancels the first one.
 
 ### Job graph
 
 ```
-resolve-version ──> build-packages (_build.yml) ──> docker-publish ──┬─> homeassistant-addon-publish
-                                                                     └─> github-release ──> publish-repos (publish-repos.yml) ──> site
+resolve-version ──> approve ──> build-packages (_build.yml) ──> docker-publish ──┬─> homeassistant-addon-publish
+                                                                                 └─> github-release ──> publish-repos (publish-repos.yml) ──> site
 ```
+
+`promote-main` starts after `homeassistant-addon-publish` and `github-release`.
 
 In a dry run (`is_dry_run == 'true'`), only `resolve-version` and `build-packages` run. The `cleanup-failed-prerelease` job always runs at the end (`if: always()`).
 
 | Job | What it does |
 |-----|--------------|
 | `resolve-version` | Gets the version, and examines the tag and the conditions for a release (below). It also runs `scripts/sync-homeassistant-addon-version.ps1 -Check -Channel <c> -Version <v>`. The `config.yaml` version and the `CHANGELOG.md` of the Home Assistant add-on channel must agree with the tag. |
+| `approve` | Waits until an owner approves the release (environment `release`). See [Approve the release](releasing.md#approve-the-release). |
 | `build-packages` | Uses `_build.yml` with `do_package: true`, `upload_installtree: true`, `fetch_depth: 0`, and the `version_tag`. |
 | `docker-publish` | Makes the `runtime` image for the two architectures from the installations, and pushes it. Then does a smoke test of the published image on each architecture. |
 | `homeassistant-addon-publish` | Builds and pushes the Home Assistant add-on images (`homeassistant-amd64` and `homeassistant-aarch64`), which use the new app image. Adds the attestations. Then does a smoke test (bashio and `run.sh` must be there). |
 | `github-release` | Pushes the tag for a manual start, downloads the packages, and creates the GitHub release. |
-| `publish-repos` | Uses `publish-repos.yml` (with `contents: write` and `secrets: inherit`) to sign and publish the APT and DNF repositories. See [Release helpers](#release-helpers-auto-tagyml-suggest-versionyml-publish-reposyml). |
+| `publish-repos` | Uses `publish-repos.yml` (with `contents: write` and `secrets: inherit`) to sign and publish the APT and DNF repositories. See [Release helpers](#release-helpers-suggest-versionyml-publish-reposyml). |
 | `site` | Only for a tag event. Moves the branch `site` to the tag, which publishes the site for this release (see [Docs site](#docs-site-docsyml)). It also runs if `publish-repos` fails. |
+| `promote-main` | Moves `main` forward to the released commit, for a prerelease too. Home Assistant reads the add-on from `main`. Thus, this job waits for the add-on images. |
 | `cleanup-failed-prerelease` | If a **prerelease** fails after its tag exists, deletes the tag, so that you can use the same version again. It never deletes a stable tag, or a tag with a published release. It does nothing in a dry run. |
 
 ### resolve-version guards
@@ -234,7 +284,7 @@ In a dry run (`is_dry_run == 'true'`), only `resolve-version` and `build-package
 `resolve-version` rejects an incorrect release before the builds start:
 
 - **Format of the tag.** The tag must match `^v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0-9]+)?$` (for example `v1.2.3` or `v1.2.3-rc.1`).
-- **Commit in main.** The commit must be in `origin/main` (`git merge-base --is-ancestor`). This does not apply to a dry run, so you can test the workflow from all branches.
+- **Commit in develop.** The commit must be in `origin/develop` (`git merge-base --is-ancestor`), and `origin/main` must be in its history. If not, `main` cannot move forward to it. This does not apply to a dry run, so you can test the workflow from all branches.
 - **Existing tag.** For a manual start that is not a dry run, the job fails if the tag already exists.
 
 ### docker-publish
@@ -259,19 +309,13 @@ This job does not run in a dry run. It has `contents: write` for the tag and the
 
 For the user procedure, see [SECURITY.md > Verifying build authenticity](SECURITY.md#verifying-build-authenticity). For the release procedure, see [docs/releasing.md](releasing.md).
 
-## Release helpers (auto-tag.yml, suggest-version.yml, publish-repos.yml)
+## Release helpers (suggest-version.yml, publish-repos.yml)
 
-These three workflows help with releases. None of them is a required check for a pull request.
+These two workflows help with releases. None of them is a required check for a pull request.
 
 ### suggest-version.yml
 
-This workflow runs for a release pull request from `develop` to `main` (types opened, synchronize, and reopened). It runs `scripts/next-version.sh --markdown` with the full history and the tags. The result is a comment on the pull request, and a job summary. The workflow **never creates a tag**. You select the version and push the tag (see the checklist in [releasing.md](releasing.md)). You can also run the script locally.
-
-### auto-tag.yml
-
-This workflow starts on each push to `main`, but its job runs **only if the repository variable `AUTO_TAG_ENABLED` is `"true"`**. By default, it does nothing, and we create the tags manually.
-
-If it is enabled, it increases **only the prerelease counter** (`vX.Y.Z-<channel>.N` → `.N+1`). The channel is `AUTO_TAG_CHANNEL`, and the default is `beta`. It then pushes the tag, which starts `release.yml`. It never makes a first tag, changes the base version, or changes the channel. It does nothing if there are no new commits after the last tag, or if they change only the documentation (the same rules as the `changes` job in `ci.yml`).
+This workflow runs for a pull request into `develop` from a `chore/release-*` branch, which prepares a release. It runs `scripts/next-version.sh --markdown` with the full history and the tags. The result is a comment on the pull request, and a job summary. The workflow **never creates a tag**. You select the version and push the tag (see the checklist in [releasing.md](releasing.md)). You can also run the script locally.
 
 ### publish-repos.yml
 
@@ -303,7 +347,7 @@ To test only the signature step, use a container with the operating system of th
 
 ## automated-codescanning.yml
 
-Code scanning takes much time, because each scanner compiles the full project. It thus does not run on pull requests. It runs **each night** for `main` and `develop`, on the self-hosted runners that the repositories of the organisation share (see [ci-self-hosted-runners.md](ci-self-hosted-runners.md)). It finds problems, but it is not a condition for a merge. The build and the tests in `ci.yml` are that condition.
+Code scanning takes much time, because each scanner compiles the full project. It thus does not run on pull requests. It runs **each night** for `develop`, on the self-hosted runners that the repositories of the organisation share (see [ci-self-hosted-runners.md](ci-self-hosted-runners.md)). It finds problems, but it is not a condition for a merge. The build and the tests in `ci.yml` are that condition.
 
 ### Triggers
 
@@ -314,25 +358,25 @@ on:
   workflow_dispatch:
 ```
 
-The time 04:07 UTC prevents a conflict with other workflows that start on the full hour, and with the `ac3forge` repository. That repository uses the same runners from 02:00 to 04:00 UTC. The scan of `main` each night also keeps the results of the **default branch** in the Security tab current.
+The time 04:07 UTC prevents a conflict with other workflows that start on the full hour, and with the `ac3forge` repository. That repository uses the same runners from 02:00 to 04:00 UTC. `develop` is the default branch, so each scan also updates the results in the Security tab. There is no scan of `main`, because `main` is always a commit of `develop`.
 
-None of these jobs is a required status check on `develop` or `main`.
+None of these jobs is a required status check.
 
 ### Branch matrix
 
-Each job has the axis `strategy.matrix.branch: ['main', 'develop']`. For `schedule` and `workflow_dispatch`, `github.sha` and `github.ref` always refer to the **default branch**, and not to the branch that the job examines. Each job thus does these steps:
+Each job has the axis `strategy.matrix.branch: ['develop']`. To scan one more branch, for example a branch with corrections for an old release, add it to the list. For `schedule` and `workflow_dispatch`, `github.sha` and `github.ref` always refer to the **default branch**, and not to the branch that the job examines. Each job thus does these steps:
 
 1. Check out `ref: ${{ matrix.branch }}`.
 2. Get the commit immediately after that, in the step `Resolve checked-out SHA` (`git rev-parse HEAD`).
 3. Give the branch and the commit to the tools that upload results. These are `ref` and `sha` for `codeql-action/upload-sarif` and `codeql-action/analyze`, and `-Dsonar.branch.name=${{ matrix.branch }}` for SonarCloud.
 
-The artifacts (`e2e-coverage-xml`, `sarif-results`, and `sarif-file`) have the suffix `-${{ matrix.branch }}`, so that the two branches do not use the same name.
+The artifacts (`e2e-coverage-xml`, `sarif-results`, and `sarif-file`) have the suffix `-${{ matrix.branch }}`, so that two branches do not use the same name.
 
 ### Jobs
 
 | Job | Runs on | Scanner |
 |-----|---------|---------|
-| `CodeScanning_CodeQL` | Linux (**`big`**) | CodeQL (`c-cpp`). Does a full build, keeps only the results for `src/**`, and uploads them to the Security tab. It uses `linux_runner_big`, because GitHub-hosted runners stopped this job two times during the build (after 108 minutes, and after 2 h 33 min). There is only **one** large Linux runner. The jobs for `main` and `develop` thus run one after the other (approximately 170 to 240 minutes together). See [ci-self-hosted-runners.md](ci-self-hosted-runners.md). |
+| `CodeScanning_CodeQL` | Linux (**`big`**) | CodeQL (`c-cpp`). Does a full build, keeps only the results for `src/**`, and uploads them to the Security tab. It uses `linux_runner_big`, because GitHub-hosted runners stopped this job two times during the build (after 108 minutes, and after 2 h 33 min). There is only **one** large Linux runner. The job takes approximately 85 to 120 minutes. See [ci-self-hosted-runners.md](ci-self-hosted-runners.md). |
 | `CodeScanning_CodeQL_JS` | Linux (GitHub-hosted) | CodeQL (`javascript-typescript`, `build-mode: none`) for the web UI (`assets/web/scripts`, `sw.js`) and the Matter sidecar (`matter-bridge/src`). There is no compilation, so it uses `ubuntu-latest`. `.github/codeql/codeql-config-js.yml` excludes third-party libraries and the `i18n/` data. |
 | `CodeScanning_E2ECoverage` | Linux | Builds `aqualink-automate` with gcov (`config-linux-gcc-coverage`), and runs the Playwright tests in all modes (see below). `gcovr` then makes a coverage report (`coverage-e2e.xml`), which the job uploads as `e2e-coverage-xml-<branch>`. |
 | `CodeScanning_SonarCloud` | Linux (**GitHub-hosted, pinned**) | SonarCloud with build-wrapper and a coverage build (`config-linux-gcc-coverage`, `-DUSE_SONARQUBE=ON`). Compiles the full project, makes the coverage report of the unit and integration tests, and downloads the end-to-end report. The scan uses the **two** reports (`sonar.coverageReportPaths`). SonarCloud shows `main` and `develop` as two branches. |
@@ -358,7 +402,7 @@ If a scheduled run fails, the job `report-failures` opens an issue with the labe
 
 A failure is a job that did not complete, for example a build error. New results of a scan do not cause a job to fail, and are only in the Security tab or in SonarCloud. A manual run opens no issue. `fuzzing.yml` does the same for its weekly run, with the job `report-failure`.
 
-GitHub runs scheduled workflows from the default branch, so a change to these jobs has an effect only after it is in `main`.
+GitHub runs scheduled workflows from the default branch, so a change to these jobs has an effect only after it is in `develop`.
 
 ### MSVC code analysis driver
 
@@ -382,7 +426,7 @@ The script examines more than one file at the same time. The default number is `
     -Include 'src/jandy/devices/*' -OutputPath $env:TEMP/results.sarif
 ```
 
-**Start the workflow from a branch.** The script comes from the branch of the *workflow*, and not from the branch that the job examines. The step `Fetch MSVC analysis driver (workflow ref)` checks out only the script at `github.sha` into `.msvc-analysis-tools/`. `-SourceRoot` refers to the code of `matrix.branch`. You can thus test a changed script on your branch with the code of `main` and `develop`. The composite actions in `.github/actions/` are different. They come from the examined branch, so a new one must first be in `main` and `develop`. A manual run also uploads its results for the examined branch, the same as the nightly run.
+**Start the workflow from a branch.** The script comes from the branch of the *workflow*, and not from the branch that the job examines. The step `Fetch MSVC analysis driver (workflow ref)` checks out only the script at `github.sha` into `.msvc-analysis-tools/`. `-SourceRoot` refers to the code of `matrix.branch`. You can thus test a changed script on your branch with the code of `develop`. The composite actions in `.github/actions/` are different. They come from the examined branch, so a new one must first be in `main` and `develop`. A manual run also uploads its results for the examined branch, the same as the nightly run.
 
 ## Supply-chain scanning (trivy.yml, osv-scanner.yml, scorecard.yml)
 
@@ -392,7 +436,7 @@ These three workflows examine the supply chain, which `automated-codescanning.ym
 |----------|---------|--------|----------|
 | `trivy.yml` | [Trivy](https://github.com/aquasecurity/trivy-action) | The runtime **container image**: Ubuntu packages, Node, and the `node_modules` of the Matter sidecar. Builds only the `runtime-base` stage. Reports HIGH and CRITICAL problems that have a correction. `runtime-base` runs `apt-get upgrade`, so the next build of the image usually corrects a problem in an Ubuntu package. | Pull request or push that changes `Dockerfile`, `matter-bridge/**`, and related files; each week; manual |
 | `osv-scanner.yml` | [OSV-Scanner](https://github.com/google/osv-scanner-action) | The declared **dependencies**, compared with the OSV database. It reads the npm lockfiles and the **vcpkg C++ manifest** (`vcpkg.json`). No other scanner here reads the vcpkg manifest. Uses the reusable workflow of the OSV project. | Pull request or push that changes `vcpkg.json`, `**/package-lock.json`, and related files; each week; manual |
-| `scorecard.yml` | [OpenSSF Scorecard](https://github.com/ossf/scorecard-action) | The **security settings of the repository**: pinned actions, branch protection, token permissions, dangerous workflows, and dependency tools. With `publish_results: true`, the public Scorecard badge shows the result. | `branch_protection_rule`; push to `main`; each week; manual |
+| `scorecard.yml` | [OpenSSF Scorecard](https://github.com/ossf/scorecard-action) | The **security settings of the repository**: pinned actions, branch protection, token permissions, dangerous workflows, and dependency tools. With `publish_results: true`, the public Scorecard badge shows the result. | `branch_protection_rule`; push to `develop`; each week; manual |
 
 Each tool has a different function:
 
@@ -401,7 +445,7 @@ Each tool has a different function:
 - **OSV-Scanner** examines the vcpkg dependencies, which Dependabot cannot read. This includes the C++ libraries in the image, because Trivy finds no package data for them.
 - **Trivy** examines the layers of the image.
 
-`trivy.yml` and `osv-scanner.yml` run on pull requests, but not for a `develop` to `main` pull request, and with limits for forks. `scorecard.yml` does not run on pull requests, because it needs a token that a fork does not have. The weekly runs start at 22:17, 22:27, and 22:37 UTC.
+`trivy.yml` and `osv-scanner.yml` run on pull requests, but not on pull requests from forks. `scorecard.yml` does not run on pull requests, because it needs a token that a fork does not have. The weekly runs start at 22:17, 22:27, and 22:37 UTC.
 
 ### Scorecard hardening applied
 
@@ -434,11 +478,11 @@ This workflow keeps the Actions cache below its limit of 10 GB. It uses the `pru
 
 `.github/dependabot.yml` opens one pull request each week for each group (GitHub Actions, npm root, npm `matter-bridge/`, and Docker digests) into `develop`. A new release of a dependency must be seven days old (`cooldown`) before Dependabot suggests it.
 
-`dependabot-auto-merge.yml` runs for each of these pull requests. If the update is not a major one, it enables GitHub **auto-merge** with `gh pr merge --auto` (squash). GitHub then merges the pull request only after all the **required** checks pass ("Branch Name" and "CI Status").
+`dependabot-auto-merge.yml` runs for each of these pull requests. If the update is not a major one, it enables GitHub **auto-merge**. GitHub then puts the pull request in the merge queue after **CI Status** passes.
 
+- **This requires the secret `MERGE_QUEUE_TOKEN`.** It is a fine-grained personal access token with write access to Contents and Pull requests. Store it as a **Dependabot** secret of the organisation or the repository. GitHub does not put a pull request in the queue if the token of the workflow enabled auto-merge. Without the secret, the workflow does nothing.
+- **Without the secret, combine these pull requests** in an integration branch with other changes. This also uses fewer CI runs.
 - **You must merge major updates manually.** `dependabot/fetch-metadata` gives the *highest* type of update in a group. If a group contains a major update, the pull request stays open. A major update of a GitHub Action has its own pull request, so it does not stop the others. Updates of Docker digests have no version type, and merge automatically.
-- **SonarCloud fails on Dependabot pull requests.** This is expected, because these runs do not get secrets such as `SONAR_TOKEN`. It is not a required check.
-- The commit gets the title of the pull request, which already has the correct format (`ci:` or `build:`).
 - The repository setting **Allow auto-merge** (Settings > General > Pull Requests) must be on.
 
 ## Attribution footers (strip-footers.yml)
@@ -446,7 +490,7 @@ This workflow keeps the Actions cache below its limit of 10 GB. It uses the `pru
 Claude Code web sessions add an attribution footer to each pull request, issue, comment, and review that they save. The settings of the repository cannot prevent this. `strip-footers.yml` uses the workflow with the same name in [`icl-common-infra`](https://github.com/iainchesworthlabs/icl-common-infra), which removes the footer immediately after that.
 
 - It removes only full lines of attribution. It does not change the same words in a sentence or in a code block. If a comment contains only a footer, it deletes the comment.
-- GitHub runs the `issues` and `issue_comment` events only from the default branch. A change to these triggers thus applies only after it is in `main`.
+- GitHub runs the `issues` and `issue_comment` events only from the default branch. A change to these triggers thus applies only after it is in `develop`.
 - It cannot change pull requests from a fork or from Dependabot, because the token is read-only there.
 - It does not change commits. `.claude/settings.json` disables the attribution in commits and pull requests. For the rule, see [CONTRIBUTING.md](CONTRIBUTING.md#no-attribution-trailers).
 
@@ -454,10 +498,11 @@ Claude Code web sessions add an attribution footer to each pull request, issue, 
 
 The site <https://iainchesworthlabs.com/aqualink-automate/> has the product pages (home, Support, Privacy) and the documentation. **Zensical** builds it from the Markdown in `docs/`. It reads `mkdocs.yml`, where `nav` selects the pages. The site is one of the product sites of [icl-site](https://github.com/iainchesworthlabs/icl-site), which has the bucket, the CloudFront distribution, the deploy roles, and the shared header, footer and stylesheet.
 
-- **Pull requests** into `develop` or `main` that change the site build it, check it, and publish a preview at `https://iainchesworthlabs.com/_preview/aqualink-automate/pr-<n>/`. The preview is deleted when the pull request closes. A pull request from a fork or from Dependabot gets no preview.
+- **Pull requests** that change the site build it, check it, and publish a preview at `https://iainchesworthlabs.com/_preview/aqualink-automate/pr-<n>/`. The preview is deleted when the pull request closes. A pull request from a fork or from Dependabot gets no preview.
 - **Production** is the branch `site`. A push to it builds the site and publishes it. Two workflows move the branch, with the App token of the release bot:
   - `release.yml` moves it to the tag of each release, betas included. This requires a tag event. A release that you start manually with `workflow_dispatch` does not move `site`.
   - `publish-site.yml` copies the files in `tools/docs/site_paths.json` from `develop` when they change. These are the product pages and the theme. The guides are not in the list, because a guide describes the behaviour of a release, and is published with it.
+- **The `demo` job** builds the [browser demo](browser-demo.md) for a push to `site`, and the `build` job puts it at `demo/`. The build is long. If the push changes only the product pages, the job uses the demo from its cache.
 - **The `guard` job** rejects a push to `site` that changes other files, unless the push moves the branch to a release.
 - **Old address.** The documentation was at `https://iainchesworthlabs.github.io/aqualink-automate/`. After each deploy, the `redirects` job makes sure that the new site is available, and then replaces the old pages with redirects to the same path (`tools/docs/build_redirects.py`). The signed APT/DNF repositories stay at the old address, because each installed system has it in its package manager.
 - **Checks.** `tools/docs/check_site.py` checks the links in the built HTML, the canonical addresses, and that no page loads a resource from another site. See [tools/docs/README.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/tools/docs/README.md).
@@ -483,9 +528,15 @@ Do these steps one time. Without the secrets, the deploy job gives a warning and
 5. Add the ruleset `site-publish-only`, the same as in the other product repositories: only the release bot can create, move or delete the branch `site`. Do this after step 4, because the ruleset prevents it.
 6. Run `site-deploy` in icl-site again, so that the tile on the company site links to the new pages.
 
+## Browser demo (browser-demo.yml)
+
+This workflow compiles the app to WebAssembly, assembles the [browser demo](browser-demo.md), and tests it with Playwright on a desktop and on a phone. The build is long. A pull request thus runs it only if it changes a part that is specific to the demo. A push to `develop` runs it for each change to the code or the web interface. If it fails there, correct the fault before the next release, because `docs.yml` does not publish the site without the demo.
+
+You can download the result from the artifact `browser-demo`.
+
 ## Home Assistant add-on validation (homeassistant-addon.yml)
 
-This workflow examines the Home Assistant add-on: `repository.yaml`, the stable `aqualink-automate/` folder, the generated `aqualink-automate-edge/` folder, and the Matter bridge add-on in `aqualink-matter-edge/` (see [homeassistant-addon.md](homeassistant-addon.md)). It runs for pushes to `main` and `develop`, and for pull requests into them, if the add-on or its scripts change.
+This workflow examines the Home Assistant add-on: `repository.yaml`, the stable `aqualink-automate/` folder, the generated `aqualink-automate-edge/` folder, and the Matter bridge add-on in `aqualink-matter-edge/` (see [homeassistant-addon.md](homeassistant-addon.md)). It runs for pushes to `develop`, and for pull requests, if the add-on or its scripts change.
 
 The `validate` job does these checks:
 
@@ -499,7 +550,7 @@ The `homeassistant-addon-publish` job in `release.yml` publishes the add-on **im
 
 ## Home Assistant companion package validation (ha-companion.yml)
 
-This workflow examines the blueprints, the helpers package, and the dashboard in `homeassistant/companion/` (see [homeassistant-companion.md](homeassistant-companion.md)). It runs for pushes to `main` and `develop`, and for pull requests into them, if these files, `scripts/check-ha-companion-entities.ps1`, or the workflow change.
+This workflow examines the blueprints, the helpers package, and the dashboard in `homeassistant/companion/` (see [homeassistant-companion.md](homeassistant-companion.md)). It runs for pushes to `develop`, and for pull requests, if these files, `scripts/check-ha-companion-entities.ps1`, or the workflow change.
 
 The `validate` job does these checks:
 
@@ -508,6 +559,12 @@ The `validate` job does these checks:
 3. **Home Assistant check:** the job makes a temporary configuration with the helpers package, all the blueprints (through the `test-harness/` automations), and the `history_stats` examples. It then runs `hass --script check_config` in the official Home Assistant container. The step fails if the exit code is not zero, **or if the log has an ERROR line**. The second condition is necessary, because the exit code is 0 when a blueprint makes an incorrect automation.
 
 `release.yml` publishes the companion **package** (`aqualink-automate-homeassistant-companion-<version>.zip`). See [releasing.md](releasing.md).
+
+## Android wall panel (wall-panel.yml)
+
+This workflow builds the [Android wall panel](wall-panel.md), runs its unit tests, and runs Android lint. The tests also make a picture of each screen, in the artifact `wall-panel-screens`. The workflow runs for pushes to `main` and `develop`, and for pull requests into them, if `android/wall-panel/`, `tools/wall-dashboard-trial/`, or the workflow change. It uses the JDK and the Android SDK of the `ubuntu-latest` image.
+
+The artifact `wall-panel-debug` has the app package. Each run signs it with a new debug key, so uninstall the previous package before you install a new one. `release.yml` does not publish the app.
 
 ## Self-hosted runners
 

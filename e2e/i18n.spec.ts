@@ -17,7 +17,7 @@ import { test, expect, Page } from '@playwright/test';
  *        string that bypassed i18n entirely).
  */
 
-const ROUTES = ['dashboard', 'detailed', 'trends', 'schedules', 'settings', 'about', 'diagnostics'];
+const ROUTES = ['dashboard', 'detailed', 'trends', 'schedules', 'settings', 'about', 'diagnostics', 'simple'];
 
 async function walkRoutes(page: Page) {
   for (const route of ROUTES) {

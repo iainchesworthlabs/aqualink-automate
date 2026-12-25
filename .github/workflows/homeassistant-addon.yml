@@ -8,10 +8,10 @@ name: Home Assistant Add-on
 # drift that would otherwise ship a broken repository.yaml or a mismatched image.
 on:
   push:
-    branches: ["main", "develop"]
+    branches: ["develop"]
     paths: ["repository.yaml", "aqualink-automate/**", "aqualink-automate-edge/**", "aqualink-matter-edge/**", "scripts/gen-homeassistant-edge-addon.ps1", "scripts/sync-homeassistant-addon-version.ps1", ".github/workflows/homeassistant-addon.yml"]
   pull_request:
-    branches: ["develop", "main"]
+    branches: ["develop"]
     paths: ["repository.yaml", "aqualink-automate/**", "aqualink-automate-edge/**", "aqualink-matter-edge/**", "scripts/gen-homeassistant-edge-addon.ps1", "scripts/sync-homeassistant-addon-version.ps1", ".github/workflows/homeassistant-addon.yml"]
 
 concurrency:

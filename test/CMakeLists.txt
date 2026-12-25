@@ -190,6 +190,9 @@ target_sources(
 	unit/mqtt/test_mqtt_hub_branches.cpp
 	unit/mqtt/test_mqtt_integration_branches.cpp
 	unit/mqtt/test_mqtt_client_branches2.cpp
+	unit/simulator/test_simulated_panel.cpp
+	unit/simulator/test_simulated_past.cpp
+	unit/simulator/test_simulated_pool.cpp
 	unit/protocol/test_protocol_handler.cpp
 	unit/protocol/test_mock_replay_validation.cpp
 	unit/protocol/test_replay_pacing.cpp

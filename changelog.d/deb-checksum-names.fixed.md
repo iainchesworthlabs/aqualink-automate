@@ -1,0 +1,1 @@
+**The checksum file now finds the downloaded `.deb` files.** `SHA512SUMS` and the `.sha512` files had a `~` in the names of the prerelease `.deb` packages, and the download page has a `.`. Thus `sha512sum -c` did not find the files.

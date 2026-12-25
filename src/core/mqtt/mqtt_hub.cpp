@@ -114,6 +114,7 @@ namespace AqualinkAutomate::Mqtt
 		m_ClientConnectedConnection.disconnect();
 		m_ClientMessageConnection.disconnect();
 		m_DataHubConnection.disconnect();
+		m_SystemStateConnection.disconnect();
 		m_EquipmentHubConnection.disconnect();
 
 		m_Client->Stop();
@@ -204,6 +205,15 @@ namespace AqualinkAutomate::Mqtt
 				[this](const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event)
 				{
 					OnDataHubConfigChanged(event);
+				});
+
+			m_SystemStateConnection = locked_hub->SystemStateSignal.connect(
+				[this]()
+				{
+					if (IsRunning() && m_Settings.publish_on_change)
+					{
+						RequestOnChangePublish();
+					}
 				});
 
 			LogDebug(Channel::Mqtt, "MQTT Hub connected to Data Hub");
@@ -816,6 +826,12 @@ namespace AqualinkAutomate::Mqtt
 			energy["total_cost"] = Utility::RoundToDecimalPlaces(energy_hub.TotalCost, 2);
 			energy["currency"] = energy_hub.Currency;
 		}
+
+		// Home Assistant needs this to see that the cost began again at zero.
+		if (energy_hub.ResetTime.has_value())
+		{
+			energy["last_reset"] = std::format("{:%FT%TZ}", std::chrono::sys_seconds{ std::chrono::seconds{ energy_hub.ResetTime.value() } });
+		}
 		return energy;
 	}
 
@@ -856,7 +872,7 @@ namespace AqualinkAutomate::Mqtt
 			// Controller operating mode (Normal / Service / TimeOut). Previously only on the
 			// WebSocket; surfaced here so an MQTT/Home-Assistant-only consumer can see when the
 			// panel is in Service or Timeout (no control is possible in those modes).
-			config["equipment_mode"] = magic_enum::enum_name(data_hub->Mode);
+			config["equipment_mode"] = magic_enum::enum_name(data_hub->Mode());
 			// The clock of the panel. All three are null until the panel sends its time.
 			config["date"] = nullptr;
 			config["time"] = nullptr;

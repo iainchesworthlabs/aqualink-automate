@@ -55,10 +55,10 @@ info:
     `Spa`, `SpaFill`, `SpaDrain`, or `Spillover`. `active_body` and `bodies[].id` are `Pool`,
     `Spa`, or `Shared`.
 
-    **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode",
+    **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode"|"timeout_mode",
     "pool_configuration": <string>, "equipment_mode": <string>, "alerts": [ <AlertTransition
-    payload>, ... ] }`. The server sends it one time, when a client connects. `alerts` lists
-    the active alerts.
+    payload>, ... ] }`. The server sends it when a client connects, and when the pool
+    configuration or the mode of the controller changes. `alerts` lists the active alerts.
 
     **`PumpUpdate`** is `{ "device_id": <string>, "label": <string>, "rpm": <integer|null>,
     "power_watts": <integer|null>, "flow_gpm": <number|null>, "readings_last_updated":
@@ -1659,8 +1659,9 @@ paths:
         that applied when the device used the energy. `complete` is false if there is no data for
         part of the day. This occurs if the app was off, if the bus was silent, or if the state of
         a device was unknown. For the current day, it applies to the time until now. The history
-        database stores the totals, and the retention period does not delete them. Returns 503 if
-        there is no `--history-db`.
+        database stores the totals, and the retention period does not delete them. If there is no
+        `--history-db`, the server keeps the totals in memory, they start again from zero at each
+        restart, and `stored` is false. Returns 503 if the energy service did not start.
       operationId: getEnergy
       parameters:
         - name: from
@@ -1682,6 +1683,7 @@ paths:
                 type: object
                 properties:
                   enabled: { type: boolean, description: "True if one or more devices have rated watts." }
+                  stored: { type: boolean, description: "False if the server keeps the totals only until it restarts, because there is no history database." }
                   currency: { type: string, description: "ISO 4217 code, or empty if there is no currency." }
                   estimated_watts: { type: number, description: "Rated watts of the devices that operate now." }
                   total_kwh: { type: number, description: "Total since the start of the records." }
@@ -1721,6 +1723,7 @@ paths:
                               runtime_seconds: { type: integer }
               example:
                 enabled: true
+                stored: true
                 currency: "AUD"
                 estimated_watts: 1100
                 total_kwh: 412.6
@@ -2238,7 +2241,8 @@ paths:
         `energy` fields, it does not change.
 
         The server merges the `ui` object at its top level. For example, `{ui: {locale: "fr"}}`
-        changes only `ui.locale`, and `ui.chemistryBands` stays the same. To delete a `ui.*` key,
+        changes only `ui.locale`, and `ui.chemistryBands` stays the same. `ui.simple` has the equipment
+        selection of the simple screen: `{show: {<label>: true}, spaOff: {<label>: true}}`. To delete a `ui.*` key,
         set it to null.
       operationId: updatePreferences
       requestBody:

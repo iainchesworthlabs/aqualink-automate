@@ -1,11 +1,13 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <utility>
 
 #include <boost/asio/any_io_executor.hpp>
 #include <boost/asio/post.hpp>
 #include <boost/asio/thread_pool.hpp>
+#include <boost/system/system_error.hpp>
 
 namespace AqualinkAutomate::Utility
 {
@@ -29,14 +31,22 @@ namespace AqualinkAutomate::Utility
 	class OffloadPool
 	{
 	public:
-		explicit OffloadPool(std::size_t threads = 1) :
-			m_Pool(threads)
+		explicit OffloadPool(std::size_t threads = 1)
 		{
+			try
+			{
+				m_Pool.emplace(threads);
+			}
+			catch (const boost::system::system_error&)
+			{
+				// The platform has no threads, as in a web browser.  Run() then does the work on
+				// the completion executor.
+			}
 		}
 
 		~OffloadPool()
 		{
-			m_Pool.join();
+			Join();
 		}
 
 		OffloadPool(const OffloadPool&) = delete;
@@ -48,7 +58,9 @@ namespace AqualinkAutomate::Utility
 		template<typename Work, typename Completion>
 		void Run(boost::asio::any_io_executor completion_executor, Work&& work, Completion&& completion)
 		{
-			boost::asio::post(m_Pool,
+			const boost::asio::any_io_executor work_executor = m_Pool.has_value() ? boost::asio::any_io_executor(m_Pool->get_executor()) : completion_executor;
+
+			boost::asio::post(work_executor,
 				[completion_executor = std::move(completion_executor), work = std::forward<Work>(work), completion = std::forward<Completion>(completion)]() mutable
 				{
 					auto result = work();
@@ -65,11 +77,14 @@ namespace AqualinkAutomate::Utility
 		// destructor calls it implicitly via join).
 		void Join()
 		{
-			m_Pool.join();
+			if (m_Pool.has_value())
+			{
+				m_Pool->join();
+			}
 		}
 
 	private:
-		boost::asio::thread_pool m_Pool;
+		std::optional<boost::asio::thread_pool> m_Pool;
 	};
 
 }

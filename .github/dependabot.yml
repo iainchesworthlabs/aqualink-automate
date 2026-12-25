@@ -2,8 +2,7 @@
 # SHA-pinned GitHub Actions (see the `uses: <owner>/<repo>@<40-char-sha> # vX.Y.Z`
 # pins across .github/workflows/**) so the pins do not silently rot.
 #
-# PRs target the `develop` integration branch (not the default `main`) so updates
-# flow through the normal develop -> main release path, and each ecosystem's bumps
+# PRs target `develop`, the default branch, and each ecosystem's bumps
 # are collapsed into a single grouped weekly PR rather than one PR per dependency. A major
 # update of an action gets its own PR. The cooldown leaves a new release a week to be
 # withdrawn before it is proposed here.

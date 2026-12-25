@@ -81,6 +81,10 @@ class Check(Temporary):
         self.page("INSTALL/index.html", '<h2 id="linux">x</h2>')
         self.assertEqual(check_site.check(self.site, URL), [])
 
+    def test_a_link_into_the_demo_is_not_followed(self) -> None:
+        self.page("index.html", f'<a href="demo/">x</a><a href="{URL}demo/">x</a>')
+        self.assertEqual(check_site.check(self.site, URL), [])
+
     def test_problems_are_found(self) -> None:
         self.page("index.html", '<a href="gone/">x</a><a href="INSTALL/#gone">x</a><img src="https://cdn.example/x.png">')
         write(self.site / "support/index.html", '<link rel="canonical" href="https://example.com/">')

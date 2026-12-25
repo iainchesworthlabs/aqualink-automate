@@ -3,9 +3,8 @@ import { test, expect, Page } from '@playwright/test';
 /**
  * E2E: estimated energy use (dashboard summary, Trends card, Settings card).
  *
- * The default run has no history database, so /api/energy answers 503 and the
- * figures are stubbed here. trends.spec.ts covers the real endpoint in the
- * history-enabled run.
+ * The figures are stubbed, except in the test without a history database.
+ * trends.spec.ts covers the real endpoint in the history-enabled run.
  */
 
 // The service worker proxies /api fetches, which Playwright cannot intercept.
@@ -23,7 +22,7 @@ function day(date: string, hours: number, complete: boolean) {
 }
 
 const ENERGY = {
-  enabled: true, currency: 'AUD', estimated_watts: 1100, total_kwh: 100, total_cost: 30,
+  enabled: true, stored: true, currency: 'AUD', estimated_watts: 1100, total_kwh: 100, total_cost: 30,
   today: '2026-06-05', from: '2026-05-07', to: '2026-06-05',
   devices: DEVICES,
   // 3 June has no record at all; 2 June was only partly observed.
@@ -62,17 +61,30 @@ test('no cost is shown without a tariff, or for energy used before there was one
   }
 });
 
-test('the dashboard has no energy summary when nothing is rated or history is off', async ({ page }) => {
+test('the dashboard has no energy summary when nothing is rated', async ({ page }) => {
   await stubEnergy(page, { ...ENERGY, enabled: false, days: [] });
   await page.goto('/');
   await expect(page.locator('.dash-view .section-title').first()).toBeVisible();
   await expect(page.locator('.energy-summary')).toBeHidden();
+});
 
-  await page.unroute('**/api/energy*');
-  const off = page.waitForResponse((r) => r.url().includes('/api/energy'));
-  await page.reload();
-  expect((await off).status()).toBe(503);
-  await expect(page.locator('.energy-summary')).toBeHidden();
+test('energy works without a history database, and the app says that the totals are not kept', async ({ page, request }) => {
+  test.skip(!!process.env.AQUALINK_HISTORY_DB, 'this run has a history database');
+  const note = /keeps the energy totals only until it restarts/;
+  try {
+    await request.put('/api/preferences', { data: { energy: { rated_watts: { 'Filter Pump': 1100 } } } });
+    const body = await (await request.get('/api/energy')).json();
+    expect(body).toMatchObject({ enabled: true, stored: false, total_cost: null });
+
+    await page.goto('/#trends');
+    await expect(page.locator('.energy-card')).toContainText(note);
+    await expect(page.locator('.energy-card .trends-stats')).toBeVisible();
+    await page.goto('/#settings');
+    await expect(page.locator('#settings-energy')).toContainText(note);
+    await expect(page.locator('#settings-energy').getByRole('button', { name: 'Save' })).toBeVisible();
+  } finally {
+    await request.put('/api/preferences', { data: { energy: { rated_watts: {} } } });
+  }
 });
 
 test('Trends charts each day and explains the selected one', async ({ page }) => {

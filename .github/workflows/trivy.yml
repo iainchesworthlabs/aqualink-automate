@@ -19,7 +19,7 @@ name: Container Image Scanning
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "develop" ]
     paths:
       - 'Dockerfile'
       - '.dockerignore'
@@ -27,7 +27,7 @@ on:
       - 'matter-bridge/**'
       - '.github/workflows/trivy.yml'
   pull_request:
-    branches: [ "develop", "main" ]
+    branches: [ "develop" ]
     paths:
       - 'Dockerfile'
       - '.dockerignore'
@@ -47,15 +47,10 @@ permissions:
 
 jobs:
   Trivy_Image:
-    # Skip a develop->main promotion PR (the image was already scanned on develop
-    # entry), and skip fork PRs -- a fork PR runs with a read-only token, so the
-    # SARIF upload to the Security tab would fail regardless.
+    # Skip fork PRs -- a fork PR runs with a read-only token, so the SARIF upload to the Security tab would fail regardless.
     if: >-
-      (github.event_name != 'pull_request' ||
-       github.event.pull_request.head.repo.full_name == github.repository) &&
-      (github.event_name != 'pull_request' ||
-       github.head_ref != 'develop' ||
-       github.base_ref != 'main')
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
