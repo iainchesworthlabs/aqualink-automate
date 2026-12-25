@@ -258,6 +258,7 @@ BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTh
 
 	data_hub->AdapterQueriesLimited = true;
 	data_hub->NoteIAqualinkStatus(now);
+	data_hub->NoteOneTouchPoll(now);
 
 	// The first sweep is complete, but the units are not known.
 	for (int i = 0; i < 60; ++i)
@@ -276,6 +277,12 @@ BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTh
 	data_hub->NoteIAqualinkStatus(now - Kernel::DataHub::IAQUALINK_STATUS_PERIOD);
 	BOOST_CHECK(last_reply_is_a_query());
 	data_hub->NoteIAqualinkStatus(now);
+	BOOST_CHECK(!last_reply_is_a_query());
+
+	// No OneTouch shows the operating mode, so only the adapter can see service mode.
+	data_hub->NoteOneTouchPoll(now - Kernel::DataHub::ONETOUCH_POLL_PERIOD);
+	BOOST_CHECK(last_reply_is_a_query());
+	data_hub->NoteOneTouchPoll(now);
 	data_hub->AdapterQueriesLimited = false;
 	BOOST_CHECK(last_reply_is_a_query());
 }

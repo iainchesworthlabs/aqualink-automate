@@ -387,8 +387,17 @@ namespace AqualinkAutomate::Kernel
 		void NoteIAqualinkStatus(MenuClock::time_point now = MenuClock::now()) { m_IAqualinkLastStatusAt = now; }
 		bool IsIAqualinkReporting(MenuClock::time_point now = MenuClock::now()) const { return m_IAqualinkLastStatusAt.has_value() && ((now - m_IAqualinkLastStatusAt.value()) < IAQUALINK_STATUS_PERIOD); }
 
+		// The iAqualink status has no operating mode. Without the queries, only the screen of a
+		// OneTouch (a real one or ours) shows that somebody put the controller in service mode, or
+		// that they are finished. Thus the adapter also asks if no OneTouch gets a poll.
+		static constexpr std::chrono::seconds ONETOUCH_POLL_PERIOD{ 120 };
+
+		void NoteOneTouchPoll(MenuClock::time_point now = MenuClock::now()) { m_OneTouchLastPollAt = now; }
+		bool IsOneTouchPolled(MenuClock::time_point now = MenuClock::now()) const { return m_OneTouchLastPollAt.has_value() && ((now - m_OneTouchLastPollAt.value()) < ONETOUCH_POLL_PERIOD); }
+
 	private:
 		std::optional<MenuClock::time_point> m_IAqualinkLastStatusAt{};
+		std::optional<MenuClock::time_point> m_OneTouchLastPollAt{};
 		std::optional<MenuClock::time_point> m_MenuLastUsedAt{};
 		std::optional<MenuClock::time_point> m_AdapterLastQueryAt{};
 

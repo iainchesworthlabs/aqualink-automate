@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -258,6 +259,64 @@ BOOST_AUTO_TEST_CASE(OneTouchPollingStops_TheGoalFails)
 	BOOST_REQUIRE(dispatcher.SetPoolSetpoint(82) == Result::Success);
 	onetouch->FireWatchdogTimeoutForTest();
 	BOOST_CHECK(CommandState::Failed == Last().state);
+}
+
+// With no routine Serial Adapter queries, only the OneTouch screen shows service mode. The frames
+// are the ones that a real panel sent.
+BOOST_AUTO_TEST_CASE(ServiceModeOnTheOneTouchScreen_StopsCommandsOfAllControllers)
+{
+	using enum Messages::JandyMessageIds;
+
+	constexpr uint8_t ONETOUCH_ID{ 0x41 };
+	const auto show_line = [this](uint8_t line, std::string_view text)
+	{
+		std::vector<uint8_t> payload{ line };
+		payload.insert(payload.end(), text.begin(), text.end());
+		Frame(ONETOUCH_ID, MessageLong, payload);
+	};
+	const auto poll = [this] { Frame(ONETOUCH_ID, Status, { 0, 0, 0, 0, 0 }); };
+
+	AddController<ExpirableSerialAdapter>(RSSA_ID);
+	AddController<OneTouchDevice>(ONETOUCH_ID);
+	SerialAdapterStatusPoll();
+	BOOST_REQUIRE(dispatcher.SetPoolSetpoint(82) == Result::Success);
+
+	Frame(ONETOUCH_ID, PDA_Clear, { 0, 0 });
+	show_line(3, "  Service Mode  ");
+	show_line(5, " No  operations ");
+	show_line(6, "  allowed here  ");
+	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode);
+
+	// The first poll after the page is sufficient.
+	poll();
+	BOOST_REQUIRE(Kernel::EquipmentMode::Service == data_hub->Mode);
+	BOOST_CHECK(dispatcher.SetPoolSetpoint(84) == Result::NoSerialAdapter);
+	BOOST_CHECK(dispatcher.SetHeaterMode(Kernel::BodyOfWaterIds::Pool, true) == Result::NoSerialAdapter);
+	BOOST_CHECK(dispatcher.SetChlorinatorPercentage(50, Kernel::BodyOfWaterIds::Pool) == Result::NoSerialAdapter);
+
+	// The panel shows this page first when somebody ends service mode.
+	Frame(ONETOUCH_ID, PDA_Clear, { 0, 0 });
+	show_line(0, "Equipment Status");
+	poll();
+	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode);
+	BOOST_CHECK(dispatcher.SetPoolSetpoint(84) == Result::Success);
+}
+
+BOOST_AUTO_TEST_CASE(RepliesPaused_CommandsAreRefused_AndTheWaitingOneFails)
+{
+	auto* adapter = AddController<ExpirableSerialAdapter>(RSSA_ID);
+	SerialAdapterStatusPoll();
+	BOOST_REQUIRE(dispatcher.SetPoolSetpoint(82) == Result::Success);
+
+	data_hub->RepliesPausedFor = 60s;
+	adapter->LimitReplies(Capabilities::ReplyLimit::EmptyOnly);
+	BOOST_CHECK(CommandState::Failed == Last().state);
+	BOOST_CHECK(dispatcher.SetPoolSetpoint(84) == Result::NoSerialAdapter);
+	BOOST_CHECK(dispatcher.SetChlorinatorPercentage(50, Kernel::BodyOfWaterIds::Pool) == Result::NoSerialAdapter);
+
+	data_hub->RepliesPausedFor.reset();
+	adapter->LimitReplies(Capabilities::ReplyLimit::None);
+	BOOST_CHECK(dispatcher.SetPoolSetpoint(84) == Result::Success);
 }
 
 BOOST_AUTO_TEST_CASE(CirculationMode_TheDefaultModeIsNotEvidence)

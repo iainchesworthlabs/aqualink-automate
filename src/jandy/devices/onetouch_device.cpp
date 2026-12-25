@@ -362,6 +362,15 @@ namespace AqualinkAutomate::Devices
 		CancelCommands(reason);
 		m_KeyCommand_ToSend = KeyCommands::NoKeyCommand;
 
+		if (m_RefreshInProgress)
+		{
+			// The menu is on a different page after the pause. The next visit starts from there.
+			m_SpiderEngine->Cancel();
+			m_Navigator->Reset();
+			m_RefreshInProgress = false;
+			m_RefreshState.NotifyScrapeFinished(std::chrono::steady_clock::now());
+		}
+
 		if ((OperatingStates::StartUp == m_OpState) || (OperatingStates::Scraping == m_OpState))
 		{
 			// The controller starts again at its first screen after the pause, so read the menus
