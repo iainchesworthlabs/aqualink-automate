@@ -81,6 +81,7 @@ mode: single
 max_exceeded: silent
 
 variables:
+  pump_entity: !input pump_switch
   runtime_entity: !input runtime_sensor
   target_entity: !input runtime_target_helper
   quiet_start: !input quiet_hours_start
@@ -127,13 +128,23 @@ actions:
           - action: switch.turn_on
             target:
               entity_id: !input pump_switch
+          # The panel can need some seconds to do the command and report the new state.
+          - wait_template: "{{ is_state(pump_entity, 'on') }}"
+            timeout:
+              minutes: 2
+            continue_on_timeout: true
           - action: !input notify_service
             data:
-              title: "Pool pump switched on again"
+              title: >-
+                {{ 'Pool pump switched on again' if wait.completed else 'Pool pump did not come on' }}
               message: >-
                 The filter pump operated for {{ runtime_hours | round(1) }} h today. The
-                target is {{ target_hours | round(1) }} h. The automation switched the
-                pump on again.
+                target is {{ target_hours | round(1) }} h.
+                {% if wait.completed -%}
+                  The automation switched the pump on again.
+                {%- else -%}
+                  The automation sent the command, but the pump is not on. Examine it at the panel.
+                {%- endif %}
     default:
       - action: !input notify_service
         data:

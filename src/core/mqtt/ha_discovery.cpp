@@ -15,6 +15,7 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "logging/logging.h"
 #include "mqtt/ha_discovery.h"
+#include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_topic_scheme.h"
 #include "utility/slugify.h"
 #include "utility/transparent_string_hash.h"
@@ -169,53 +170,28 @@ namespace AqualinkAutomate::Mqtt
 			// State topics published this cycle; diffed below to clear any that vanished.
 			Utility::StringSet current_state_topics;
 
-			auto publish_device_state = [&](TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& device)
+			auto publish_device_states = [&](TopicScheme::DeviceCategory category, const std::vector<std::shared_ptr<Kernel::AuxillaryDevice>>& devices)
 			{
-				if (!device)
+				for (const auto& identity : IdentifyDevices(devices))
 				{
-					return;
+					auto state_topic = m_Client->BuildTopic(TopicScheme::DeviceStateSubtopic(category, identity.slug));
+					auto state = std::string(Kernel::AuxillaryTraitsTypes::ConvertStatusToString(identity.device));
+
+					m_Client->Publish(state_topic, state, /*retain=*/true);
+					current_state_topics.insert(std::move(state_topic));
+					++device_count;
 				}
-
-				auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{});
-				if (!label.has_value())
-				{
-					LogDebug(Channel::Mqtt, [&category] { return std::format("Skipping HA state for {} device with no label trait", TopicScheme::CategoryName(category)); });
-					return;
-				}
-
-				auto slug = Slugify(label.value());
-				auto state_topic = m_Client->BuildTopic(TopicScheme::DeviceStateSubtopic(category, slug));
-				auto state = std::string(Kernel::AuxillaryTraitsTypes::ConvertStatusToString(device));
-
-				m_Client->Publish(state_topic, state, /*retain=*/true);
-				current_state_topics.insert(std::move(state_topic));
-				++device_count;
 			};
 
-			for (const auto& device : data_hub->Pumps())
-			{
-				publish_device_state(TopicScheme::DeviceCategory::Pump, device);
-			}
+			publish_device_states(TopicScheme::DeviceCategory::Pump, data_hub->Pumps());
 
-			for (const auto& device : data_hub->Heaters())
-			{
-				publish_device_state(TopicScheme::DeviceCategory::Heater, device);
-			}
+			publish_device_states(TopicScheme::DeviceCategory::Heater, data_hub->Heaters());
 
-			for (const auto& device : data_hub->Chlorinators())
-			{
-				publish_device_state(TopicScheme::DeviceCategory::Chlorinator, device);
-			}
+			publish_device_states(TopicScheme::DeviceCategory::Chlorinator, data_hub->Chlorinators());
 
-			for (const auto& device : data_hub->Auxillaries())
-			{
-				publish_device_state(TopicScheme::DeviceCategory::Auxillary, device);
-			}
+			publish_device_states(TopicScheme::DeviceCategory::Auxillary, data_hub->Auxillaries());
 
-			for (const auto& device : data_hub->Lights())
-			{
-				publish_device_state(TopicScheme::DeviceCategory::Light, device);
-			}
+			publish_device_states(TopicScheme::DeviceCategory::Light, data_hub->Lights());
 
 			// Clear (empty retained payload) any state topic published last cycle that is gone now,
 			// so a removed or relabelled device leaves no stale retained state behind.
@@ -715,25 +691,18 @@ namespace AqualinkAutomate::Mqtt
 	}
 
 	void HomeAssistantDiscovery::AddDeviceSwitch(nlohmann::json& cmps, TopicScheme::DeviceCategory category,
-		const std::shared_ptr<Kernel::AuxillaryDevice>& dev,
+		const DeviceIdentity& identity,
 		const std::string& state_on, const std::string& state_off) const
 	{
-		auto label = DeviceLabel(dev);
-		if (!label.has_value())
-		{
-			return;
-		}
-
-		auto slug = Slugify(label.value());
-		auto key = std::format("{}_{}", TopicScheme::CategoryName(category), slug);
-		auto state_topic = m_Client->BuildTopic(TopicScheme::DeviceStateSubtopic(category, slug));
+		auto key = std::format("{}_{}", TopicScheme::CategoryName(category), identity.slug);
+		auto state_topic = m_Client->BuildTopic(TopicScheme::DeviceStateSubtopic(category, identity.slug));
 
 		cmps[key] = {
 			{"p", "switch"},
-			{"name", label.value()},
+			{"name", identity.name},
 			{"unique_id", UniqueId(key)},
 			{"state_topic", state_topic},
-			{"command_topic", DeviceCommandTopic(slug)},
+			{"command_topic", DeviceCommandTopic(identity.slug)},
 			{"payload_on", "ON"},
 			{"payload_off", "OFF"},
 			{"state_on", state_on},
@@ -748,12 +717,6 @@ namespace AqualinkAutomate::Mqtt
 		{
 			return;
 		}
-
-		auto add_switch = [&](TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& dev,
-			const std::string& state_on, const std::string& state_off)
-		{
-			AddDeviceSwitch(cmps, category, dev, state_on, state_off);
-		};
 
 		auto add_sensor = [&](TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& dev)
 		{
@@ -776,23 +739,23 @@ namespace AqualinkAutomate::Mqtt
 		};
 
 		// Pumps -> switch (Running / Off)
-		for (const auto& dev : data_hub->Pumps())
+		for (const auto& identity : IdentifyDevices(data_hub->Pumps()))
 		{
-			add_switch(TopicScheme::DeviceCategory::Pump, dev, "Running", "Off");
-			AddPumpReadingComponents(cmps, dev);
+			AddDeviceSwitch(cmps, TopicScheme::DeviceCategory::Pump, identity, "Running", "Off");
+			AddPumpReadingComponents(cmps, identity.device);
 		}
 
 		// Chlorinators -> switch (On / Off) + extra entities reading the JSON state blob.
-		for (const auto& dev : data_hub->Chlorinators())
+		for (const auto& identity : IdentifyDevices(data_hub->Chlorinators()))
 		{
-			add_switch(TopicScheme::DeviceCategory::Chlorinator, dev, "On", "Off");
-			AddChlorinatorComponents(cmps, dev);
+			AddDeviceSwitch(cmps, TopicScheme::DeviceCategory::Chlorinator, identity, "On", "Off");
+			AddChlorinatorComponents(cmps, identity.device);
 		}
 
 		// Auxiliaries -> switch (On / Off)
-		for (const auto& dev : data_hub->Auxillaries())
+		for (const auto& identity : IdentifyDevices(data_hub->Auxillaries()))
 		{
-			add_switch(TopicScheme::DeviceCategory::Auxillary, dev, "On", "Off");
+			AddDeviceSwitch(cmps, TopicScheme::DeviceCategory::Auxillary, identity, "On", "Off");
 		}
 
 		// Lights. A light is a separate RS-485 colour-light controller (bus ids 0xF0-0xF4) that

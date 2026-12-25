@@ -76,7 +76,8 @@ namespace
 		bool throw_on_toggle_label{ false };          // std::logic_error -> the handler's outer catch
 		bool throw_runtime_on_toggle_uuid{ false };   // std::runtime_error -> the UUID-parse fallback catch
 		bool throw_on_setpoint{ false };
-		bool throw_on_command_by_label{ false };
+		bool throw_on_device_command{ false };
+		std::shared_ptr<Kernel::DataHub> data_hub;   // finds the device that a UUID names
 		bool throw_on_heater{ false };
 
 		std::vector<boost::uuids::uuid> uuid_calls;
@@ -100,13 +101,13 @@ namespace
 			label_calls.push_back(label);
 			return toggle_result;
 		}
-		CommandResult CommandByUuid(const boost::uuids::uuid&, DeviceAction) override { return CommandResult::Success; }
-		CommandResult CommandByLabel(const std::string& label, DeviceAction action) override
+		CommandResult CommandByUuid(const boost::uuids::uuid& uuid, DeviceAction action) override
 		{
-			if (throw_on_command_by_label) { throw std::runtime_error("scripted device failure"); }
-			device_calls.emplace_back(label, action);
+			if (throw_on_device_command) { throw std::runtime_error("scripted device failure"); }
+			device_calls.emplace_back(*(data_hub->Devices.FindById(uuid)->AuxillaryTraits[Traits::LabelTrait{}]), action);
 			return toggle_result;
 		}
+		CommandResult CommandByLabel(const std::string&, DeviceAction) override { return CommandResult::Success; }
 		CommandResult SetPoolSetpoint(std::uint8_t value) override
 		{
 			if (throw_on_setpoint) { throw std::runtime_error("scripted setpoint failure"); }
@@ -184,6 +185,7 @@ namespace
 		BranchFixture()
 			: integration(ioc, MakeBranchSettings())
 		{
+			dispatcher->data_hub = data_hub;
 		}
 
 		~BranchFixture()
@@ -463,7 +465,7 @@ BOOST_AUTO_TEST_CASE(Test_DynamicCommands_NoDispatcher_AreRegisteredAndRejectSaf
 BOOST_AUTO_TEST_CASE(Test_DynamicDeviceCommand_DispatcherThrows_IsContained)
 {
 	AddAux("Pool Light");
-	dispatcher->throw_on_command_by_label = true;
+	dispatcher->throw_on_device_command = true;
 	auto& hub = ConnectAndPublish();
 	BOOST_REQUIRE(hub.HasCommand("device/pool_light"));
 
@@ -519,8 +521,8 @@ BOOST_AUTO_TEST_CASE(Test_DynamicCommands_SecondPass_SkipsAlreadyRegistered)
 	BOOST_CHECK(dispatcher->heater_calls[0].second);
 }
 
-// Two devices carrying the SAME label are not a slug collision (no warning, no
-// shadowing): the topic is registered once and drives that label.
+// Two devices with the SAME label and no hardware label cannot be told apart: the topic is
+// registered once and drives the first of them.
 BOOST_AUTO_TEST_CASE(Test_DynamicDeviceCommand_DuplicateLabels_RegisterOnce)
 {
 	AddAux("Pool Light");

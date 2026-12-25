@@ -174,7 +174,7 @@ There are three ways to get them. Only the last one uses the settings of the add
 
 | Option | Description |
 |---|---|
-| `install_companion_package` | Off by default. When this is on, the add-on copies its blueprints into the `blueprints/` folder of Home Assistant at each start. They then show in **Settings → Automations & Scenes → Blueprints**, and an import is not necessary. **For this, the add-on uses read and write access to the configuration directory of Home Assistant.** This is more access than its other functions need, so the option is off by default. The add-on only adds or updates files in `blueprints/`. It does not change `configuration.yaml` or other files. |
+| `install_companion_package` | Off by default. When this is on, the add-on copies the package into the configuration directory of Home Assistant at each start. The blueprints go to `blueprints/`. They then show in **Settings → Automations & Scenes → Blueprints**, and an import is not necessary. The helpers package and the dashboards go to `aqualink-automate/`. They have no effect until you [add them to `configuration.yaml`](https://iainchesworthlabs.com/aqualink-automate/homeassistant-companion/#add-on-auto-install-optional). **For this, the add-on uses read and write access to the configuration directory of Home Assistant.** This is more access than its other functions need, so the option is off by default. The add-on only adds or updates files in these two folders. It does not change `configuration.yaml` or other files. |
 
 ## Recording the RS-485 bus
 

@@ -3,8 +3,11 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <iterator>
+#include <memory>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <boost/uuid/string_generator.hpp>
 
@@ -16,6 +19,7 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/circulation.h"
 #include "logging/logging.h"
+#include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_integration.h"
 #include "mqtt/mqtt_payload_parsing.h"
 #include "utility/slugify.h"
@@ -297,15 +301,47 @@ namespace AqualinkAutomate::Mqtt
 			}
 		}
 
-		/// Body of a dynamic device/{slug} command handler. Parses an ON/OFF/Toggle action from
-		/// the payload and dispatches it by device label. Extracted verbatim from the registered
-		/// lambda; the captured device label is passed through as a parameter.
+		/// Every device that has a device/{slug} command topic, in the order that decides which one
+		/// gets the commands when two of them share a topic.
+		std::vector<DeviceIdentity> CommandableDevices(const Kernel::DataHub& data_hub)
+		{
+			// A light can only be commanded once it is linked to the aux relay that switches it
+			// (--jandy-light-aux-map); the dispatcher then sends the command to that relay.
+			auto lights = data_hub.Lights();
+			std::erase_if(lights, [](const auto& light) { return !light || !light->AuxillaryTraits.Has(Kernel::AuxillaryTraitsTypes::DrivingRelayTrait{}); });
+
+			std::vector<DeviceIdentity> commandable;
+			for (const auto& devices : { data_hub.Pumps(), data_hub.Chlorinators(), data_hub.Auxillaries(), lights })
+			{
+				auto identities = IdentifyDevices(devices);
+				std::ranges::move(identities, std::back_inserter(commandable));
+			}
+
+			return commandable;
+		}
+
+		/// Body of a dynamic device/{slug} command handler. Parses an ON/OFF action from the
+		/// payload and dispatches it to the device that has this slug NOW: the panel can report
+		/// the labels after the topic was registered.
 		void HandleDynamicDeviceCommand(
 			const CommandResponder& responder,
 			const std::weak_ptr<Interfaces::ICommandDispatcher>& weak_dispatcher,
-			const std::string& label,
+			const std::weak_ptr<Kernel::DataHub>& weak_data_hub,
+			const std::string& slug,
 			const nlohmann::json& payload)
 		{
+			std::shared_ptr<Kernel::AuxillaryDevice> device;
+			std::string label{ slug };
+			if (auto data_hub = weak_data_hub.lock(); data_hub)
+			{
+				const auto devices = CommandableDevices(*data_hub);
+				if (const auto it = std::ranges::find(devices, slug, &DeviceIdentity::slug); it != devices.end())
+				{
+					device = it->device;
+					label = it->name;
+				}
+			}
+
 			LogDebug(Channel::Mqtt, std::format("Received device command for '{}'", label));
 			try
 			{
@@ -336,7 +372,9 @@ namespace AqualinkAutomate::Mqtt
 					return;
 				}
 
-				auto result = dispatcher->CommandByLabel(label, action);
+				const auto result = device
+					? dispatcher->CommandByUuid(device->Id(), action)
+					: Interfaces::ICommandDispatcher::CommandResult::DeviceNotFound;
 
 				LogDebug(Channel::Mqtt, std::format("Device command for '{}': action={}, result={}",
 					label, action_str, std::to_underlying(result)));
@@ -899,81 +937,35 @@ namespace AqualinkAutomate::Mqtt
 		const CommandResponder responder{ m_Hub, m_CommandTracker };
 		std::weak_ptr<Interfaces::ICommandDispatcher> weak_dispatcher = m_CommandDispatcher;
 
-		// Track which device label claimed each command slug this pass so a collision
-		// (two distinct labels that Slugify to the same key) is detected rather than
-		// silently shadowing the second device.
-		Utility::StringMap<std::string> claimed_slugs;
+		// The name that claimed each command topic in this pass. Two devices can still share a topic
+		// (for example a light and a circuit with similar labels). The first device gets the
+		// commands, so tell the user to rename one.
+		Utility::StringMap<std::string> claimed_topics;
 
-		auto register_device = [&](const std::shared_ptr<Kernel::AuxillaryDevice>& dev)
+		for (const auto& identity : CommandableDevices(*data_hub))
 		{
-			if (!dev)
+			const auto command_key = std::format("device/{}", identity.slug);
+			if (auto [it, claimed] = claimed_topics.try_emplace(command_key, identity.name); !claimed)
 			{
-				return;
-			}
-
-			auto label_opt = dev->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{});
-			if (!label_opt.has_value())
-			{
-				return;
-			}
-
-			auto label = label_opt.value();
-			auto slug = Utility::Slugify(label);
-			auto command_key = std::format("device/{}", slug);
-
-			// Slug-collision guard: two distinct device labels that Slugify to the same
-			// key share one MQTT/HA command topic. The first device to claim it wins;
-			// a later colliding device would otherwise be SILENTLY uncontrollable. Warn
-			// (naming both) so the operator can rename one, instead of a confusing
-			// silent misroute where the topic only ever drives the first device.
-			if (auto it = claimed_slugs.find(command_key); it != claimed_slugs.end())
-			{
-				if (it->second != label)
+				if (it->second != identity.name)
 				{
 					LogWarning(Channel::Mqtt, std::format(
 						"MQTT device-command slug collision: labels '{}' and '{}' both map to topic 'command/{}'; only '{}' is controllable via that topic. Rename one device.",
-						it->second, label, command_key, it->second));
+						it->second, identity.name, command_key, it->second));
 				}
-				return;
+				continue;
 			}
-			claimed_slugs[command_key] = label;
 
-			// Skip if already registered
 			if (m_Hub->HasCommand(command_key))
 			{
-				return;
+				continue;
 			}
 
 			m_Hub->RegisterCommand(command_key,
-				[responder, weak_dispatcher, label](std::string_view /*topic*/, const nlohmann::json& payload)
+				[responder, weak_dispatcher, weak_data_hub = m_DataHub, slug = identity.slug](std::string_view /*topic*/, const nlohmann::json& payload)
 				{
-					HandleDynamicDeviceCommand(responder, weak_dispatcher, label, payload);
+					HandleDynamicDeviceCommand(responder, weak_dispatcher, weak_data_hub, slug, payload);
 				});
-		};
-
-		for (const auto& dev : data_hub->Pumps())
-		{
-			register_device(dev);
-		}
-
-		for (const auto& dev : data_hub->Chlorinators())
-		{
-			register_device(dev);
-		}
-
-		for (const auto& dev : data_hub->Auxillaries())
-		{
-			register_device(dev);
-		}
-
-		// A light can only be commanded once it is linked to the aux relay that switches it
-		// (--jandy-light-aux-map); the dispatcher then sends the command to that relay.
-		for (const auto& dev : data_hub->Lights())
-		{
-			if (dev && dev->AuxillaryTraits.Has(Kernel::AuxillaryTraitsTypes::DrivingRelayTrait{}))
-			{
-				register_device(dev);
-			}
 		}
 
 		// Heater enable/disable handlers. Heaters are not actuated through the generic

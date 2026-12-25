@@ -165,16 +165,18 @@ if [ "${mqtt_mode}" != "disabled" ] && bashio::config.true 'home_assistant_disco
 fi
 
 # ── Home Assistant companion package (opt-in) ────────────────────────────────
-# Installs the blueprints already bundled in this image (built from
-# homeassistant/companion/ — see docs/homeassistant-companion.md) directly into
-# Home Assistant's own blueprints/ folder, so they appear under Settings ->
-# Automations & Scenes -> Blueprints without a manual import. Off by default:
+# Installs the content already bundled in this image (built from
+# homeassistant/companion/ — see docs/homeassistant-companion.md). The blueprints go
+# directly into Home Assistant's own blueprints/ folder, so they appear under
+# Settings -> Automations & Scenes -> Blueprints without a manual import. The helpers
+# package and the dashboards go into aqualink-automate/, where they have no effect
+# until the user includes them from configuration.yaml. Off by default:
 # turning it on requires the homeassistant_config map (see config.yaml), a
 # read-write view of Home Assistant's own /config. Idempotent — a restart or
 # add-on update just re-syncs the current files — and additive only: it never
 # touches configuration.yaml, and never removes a blueprint you've deleted.
 if bashio::config.true 'install_companion_package'; then
-    companion_blueprints="/opt/aqualink-automate/share/aqualink-automate/web/homeassistant/blueprints"
+    companion="/opt/aqualink-automate/share/aqualink-automate/web/homeassistant"
     # The Supervisor mounts an unqualified map `type:` at /<type-name> by default
     # (https://developers.home-assistant.io/docs/apps/configuration/#map)  —
     # confirmed against the same rule this add-on already relies on for `ssl`
@@ -184,12 +186,13 @@ if bashio::config.true 'install_companion_package'; then
     ha_config="/homeassistant_config"
     if [ ! -d "${ha_config}" ]; then
         bashio::log.warning "install_companion_package is on, but ${ha_config} is not available. The add-on did not install the package. Make sure that the homeassistant_config map is there."
-    elif [ ! -d "${companion_blueprints}" ]; then
-        bashio::log.warning "There are no companion blueprints in ${companion_blueprints}. The add-on did not install the package."
+    elif [ ! -d "${companion}/blueprints" ]; then
+        bashio::log.warning "There is no companion package in ${companion}. The add-on did not install the package."
     else
-        mkdir -p "${ha_config}/blueprints"
-        cp -r "${companion_blueprints}/." "${ha_config}/blueprints/"
-        bashio::log.info "Installed the Home Assistant companion blueprints into ${ha_config}/blueprints/."
+        mkdir -p "${ha_config}/blueprints" "${ha_config}/aqualink-automate"
+        cp -r "${companion}/blueprints/." "${ha_config}/blueprints/"
+        cp -r "${companion}/packages" "${companion}/dashboards" "${ha_config}/aqualink-automate/"
+        bashio::log.info "Installed the Home Assistant companion blueprints into ${ha_config}/blueprints/, and the helpers package and the dashboards into ${ha_config}/aqualink-automate/."
     fi
 fi
 
