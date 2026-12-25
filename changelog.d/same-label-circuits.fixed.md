@@ -1,0 +1,1 @@
+**Circuits that have the same label on the panel are now separate in MQTT and Home Assistant.** Before, they shared one switch, which showed the state of any of them and operated only one. The circuit with the lowest number keeps its topics and its entity. The others get the circuit name, for example `swim_jet_aux3` and **Swim Jet (Aux3)**.

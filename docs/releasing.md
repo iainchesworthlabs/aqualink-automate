@@ -82,7 +82,7 @@ Before you create a release, do these steps:
    ```
 
    If the version in `config.yaml` of that channel is not the same as the tag, the `resolve-version` job fails before the builds. You must then delete the tag and create it again.
-9. Add a `## <version>` heading to `CHANGELOG.md` of the add-on. The `resolve-version` job also examines this heading (same script, `-Check` mode), because the Supervisor shows this text in its update window. The [`aqualink-automate-edge/`](homeassistant-addon.md) folder is a copy of `aqualink-automate/`. Thus, write the text in the **stable** add-on, and then run `scripts/gen-homeassistant-edge-addon.ps1`. The script keeps the version of each channel.
+9. Add a `## <version>` heading to `CHANGELOG.md` of the add-on. The `resolve-version` job also examines this heading (same script, `-Check` mode), because the Supervisor shows this text in its update window. The [`aqualink-automate-edge/`](homeassistant-addon.md) folder is a copy of `aqualink-automate/`. Thus, write the text in the **stable** add-on, and then run `scripts/gen-homeassistant-edge-addon.ps1`. The script keeps the version of each channel. `sync-homeassistant-addon-version.ps1 -Channel edge` also sets the version of the Matter bridge add-on (`aqualink-matter-edge/`), and the check fails if the two versions are different.
 
 ### Run the test suites by label
 

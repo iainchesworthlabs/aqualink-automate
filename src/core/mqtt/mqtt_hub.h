@@ -17,6 +17,7 @@
 #include "kernel/energy_hub.h"
 #include "kernel/statistics_hub.h"
 #include "mqtt/mqtt_client.h"
+#include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_topic_scheme.h"
 #include "options/options_mqtt_options.h"
 #include "utility/callback_timer.h"
@@ -181,9 +182,8 @@ namespace AqualinkAutomate::Mqtt
 		void PublishStatistics() const;
 
 		/// Publish a single device's retained JSON topic, accumulating its size/count and
-		/// recording its topic. Extracted from PublishDeviceStatus()'s per-device sweep; a
-		/// null device or one with no label trait is skipped (matching the prior lambda).
-		void PublishOneDevice(TopicScheme::DeviceCategory category, const std::shared_ptr<Kernel::AuxillaryDevice>& device,
+		/// recording its topic.
+		void PublishOneDevice(TopicScheme::DeviceCategory category, const DeviceIdentity& identity,
 			std::size_t& total_size, std::size_t& device_count, Utility::StringSet& current_topics) const;
 
 		//---------------------------------------------------------------------
@@ -192,7 +192,7 @@ namespace AqualinkAutomate::Mqtt
 
 		/// The full set of per-device retained topics the current device set owns: the JSON
 		/// topic for every device plus (when HA is enabled) its HA short-state topic. Computed
-		/// with the same Slugify + TopicScheme the publishers use, so it matches them exactly.
+		/// with the same IdentifyDevices + TopicScheme the publishers use, so it matches them exactly.
 		Utility::StringSet ComputeOwnedDeviceTopics() const;
 
 		/// One-shot, post-connect sweep: clear (empty retained) every retained device/HA-state

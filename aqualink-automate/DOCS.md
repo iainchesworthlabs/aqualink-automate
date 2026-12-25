@@ -178,7 +178,7 @@ There are three ways to get them. Only the last one uses the settings of the add
 
 | Option | Description |
 |---|---|
-| `install_companion_package` | Off by default. When this is on, the add-on copies its blueprints into the `blueprints/` folder of Home Assistant at each start. They then show in **Settings → Automations & Scenes → Blueprints**, and an import is not necessary. **For this, the add-on uses read and write access to the configuration directory of Home Assistant.** This is more access than its other functions need, so the option is off by default. The add-on only adds or updates files in `blueprints/`. It does not change `configuration.yaml` or other files. |
+| `install_companion_package` | Off by default. When this is on, the add-on copies the package into the configuration directory of Home Assistant at each start. The blueprints go to `blueprints/`. They then show in **Settings → Automations & Scenes → Blueprints**, and an import is not necessary. The helpers package and the dashboards go to `aqualink-automate/`. They have no effect until you [add them to `configuration.yaml`](https://iainchesworthlabs.com/aqualink-automate/homeassistant-companion/#add-on-auto-install-optional). **For this, the add-on uses read and write access to the configuration directory of Home Assistant.** This is more access than its other functions need, so the option is off by default. The add-on only adds or updates files in these two folders. It does not change `configuration.yaml` or other files. |
 
 ## Recording the RS-485 bus
 
@@ -238,7 +238,9 @@ Tell us what you did, and at what time.
 
 ## Notes
 
-- The Matter bridge in the container image is **disabled** in this add-on. Home Assistant
-  is already a Matter controller, and it gets your equipment through MQTT discovery.
+- This add-on has no Matter bridge. Home Assistant does not need one, because it gets your
+  equipment through MQTT discovery. For Apple Home and other Matter apps, install
+  **Aqualink Matter Bridge (Edge)** from the same repository. It operates with
+  **Aqualink Automate (Edge)**.
 - For the serial wiring, and for all options and topics, see the
   [project documentation](https://github.com/iainchesworthlabs/aqualink-automate/tree/main/docs).

@@ -9,10 +9,10 @@ name: Home Assistant Add-on
 on:
   push:
     branches: ["develop"]
-    paths: ["repository.yaml", "aqualink-automate/**", "aqualink-automate-edge/**", "scripts/gen-homeassistant-edge-addon.ps1", "scripts/sync-homeassistant-addon-version.ps1", ".github/workflows/homeassistant-addon.yml"]
+    paths: ["repository.yaml", "aqualink-automate/**", "aqualink-automate-edge/**", "aqualink-matter-edge/**", "scripts/gen-homeassistant-edge-addon.ps1", "scripts/sync-homeassistant-addon-version.ps1", ".github/workflows/homeassistant-addon.yml"]
   pull_request:
     branches: ["develop"]
-    paths: ["repository.yaml", "aqualink-automate/**", "aqualink-automate-edge/**", "scripts/gen-homeassistant-edge-addon.ps1", "scripts/sync-homeassistant-addon-version.ps1", ".github/workflows/homeassistant-addon.yml"]
+    paths: ["repository.yaml", "aqualink-automate/**", "aqualink-automate-edge/**", "aqualink-matter-edge/**", "scripts/gen-homeassistant-edge-addon.ps1", "scripts/sync-homeassistant-addon-version.ps1", ".github/workflows/homeassistant-addon.yml"]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
@@ -36,8 +36,8 @@ jobs:
       - name: YAML parses
         run: |
           for f in repository.yaml \
-                   aqualink-automate*/config.yaml \
-                   aqualink-automate*/translations/*.yaml; do
+                   aqualink-automate*/config.yaml aqualink-matter-edge/config.yaml \
+                   aqualink-automate*/translations/*.yaml aqualink-matter-edge/translations/*.yaml; do
             echo "::group::$f"
             python3 -c "import sys, yaml; yaml.safe_load(open(sys.argv[1]))" "$f"
             echo "OK"
@@ -69,27 +69,28 @@ jobs:
         run: |
           python3 - <<'PY'
           import glob, sys, yaml
-          cfg = yaml.safe_load(open('aqualink-automate/config.yaml'))
-          # Key off the SCHEMA (the complete field list) — optional (`?`) fields are
-          # intentionally absent from `options` per the HA app schema.
-          options = set((cfg.get('schema') or {}).keys())
-          ports = set((cfg.get('ports') or {}).keys())
           rc = 0
-          for path in sorted(glob.glob('aqualink-automate/translations/*.yaml')):
-              tr = yaml.safe_load(open(path)) or {}
-              conf = set((tr.get('configuration') or {}).keys())
-              net = set((tr.get('network') or {}).keys())
-              for label, have, want in (('configuration', conf, options), ('network', net, ports)):
-                  missing, extra = want - have, have - want
-                  if missing: print(f"::error file={path}::{label}: missing {sorted(missing)}"); rc = 1
-                  if extra:   print(f"::error file={path}::{label}: unknown {sorted(extra)}"); rc = 1
-              if not (conf ^ options) and not (net ^ ports):
-                  print(f"OK {path}")
+          for addon in ('aqualink-automate', 'aqualink-matter-edge'):
+              cfg = yaml.safe_load(open(f'{addon}/config.yaml'))
+              # Key off the SCHEMA (the complete field list) — optional (`?`) fields are
+              # intentionally absent from `options` per the HA app schema.
+              options = set((cfg.get('schema') or {}).keys())
+              ports = set((cfg.get('ports') or {}).keys())
+              for path in sorted(glob.glob(f'{addon}/translations/*.yaml')):
+                  tr = yaml.safe_load(open(path)) or {}
+                  conf = set((tr.get('configuration') or {}).keys())
+                  net = set((tr.get('network') or {}).keys())
+                  for label, have, want in (('configuration', conf, options), ('network', net, ports)):
+                      missing, extra = want - have, have - want
+                      if missing: print(f"::error file={path}::{label}: missing {sorted(missing)}"); rc = 1
+                      if extra:   print(f"::error file={path}::{label}: unknown {sorted(extra)}"); rc = 1
+                  if not (conf ^ options) and not (net ^ ports):
+                      print(f"OK {path}")
           sys.exit(rc)
           PY
 
-      - name: run.sh passes shellcheck
-        run: shellcheck --shell=bash aqualink-automate/run.sh
+      - name: Start scripts pass shellcheck
+        run: shellcheck --shell=bash aqualink-automate/run.sh aqualink-automate/run-matter.sh
 
       # BOTH channels carry a readable config.yaml `version`. Same script the release
       # pipeline uses as the single writer (set mode) — here in check mode. Note this

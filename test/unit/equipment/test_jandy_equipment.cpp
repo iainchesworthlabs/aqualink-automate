@@ -7,6 +7,7 @@
 #include "equipment/jandy_equipment.h"
 #include "interfaces/idevice.h"
 #include "jandy/jandy.h"
+#include "jandy/devices/iaq_device.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/jandy_emulated_device_types.h"
@@ -16,6 +17,9 @@
 #include "kernel/statistics_hub.h"
 #include "messages/jandy_message_ack.h"
 #include "messages/jandy_message_ids.h"
+#include "messages/jandy_message_status.h"
+#include "messages/iaq/iaq_message_heartbeat.h"
+#include "messages/iaq/iaq_message_poll.h"
 #include "options/options_developer_options.h"
 #include "options/options_settings.h"
 
@@ -51,6 +55,153 @@ namespace
 		return count;
 	}
 }
+
+namespace
+{
+	template<typename MESSAGE>
+	void EmitTo(uint8_t destination, Messages::JandyMessageIds id, const std::vector<uint8_t>& payload = {})
+	{
+		const auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(destination, static_cast<uint8_t>(id), payload);
+
+		MESSAGE message;
+		BOOST_REQUIRE(message.Deserialize(std::as_bytes(std::span<const uint8_t>(frame.data(), frame.size()))));
+		(*MESSAGE::GetSignal())(message);
+	}
+
+	void EmitIAQPoll(uint8_t destination) { EmitTo<Messages::IAQMessage_Poll>(destination, Messages::JandyMessageIds::IAQ_Poll); }
+	void EmitIAQHeartbeat(uint8_t destination) { EmitTo<Messages::IAQMessage_Heartbeat>(destination, Messages::JandyMessageIds::IAQ_Heartbeat, { 0x08 }); }
+	void EmitStatus(uint8_t destination) { EmitTo<Messages::JandyMessage_Status>(destination, Messages::JandyMessageIds::Status, { 0x00, 0x00, 0x00, 0x00, 0x00 }); }
+
+	// Stands up an emulated IAQ; the hub owns it.
+	Devices::IAQDevice* AddEmulatedIAQ(Test::HubLocatorInjector& hub_locator, uint8_t id)
+	{
+		auto device = std::make_unique<Devices::IAQDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId(id)), hub_locator, true);
+		auto* raw = device.get();
+		hub_locator.Find<Kernel::EquipmentHub>()->AddDevice(std::move(device));
+		return raw;
+	}
+}
+
+BOOST_AUTO_TEST_SUITE(JandyEquipment_RealIAqualink_TestSuite)
+
+BOOST_AUTO_TEST_CASE(AnsweredPolls_StopTheEmulatedIAQ)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+
+	for (int i = 0; i < 2; ++i)
+	{
+		EmitIAQPoll(0x33);
+		EmitAckTo(0x00);
+	}
+	BOOST_CHECK(iaq->IsEmulationActive());
+
+	EmitIAQPoll(0x33);
+	EmitAckTo(0x00);
+	BOOST_CHECK(!iaq->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_CASE(AnsweredHeartbeats_StopTheEmulatedIAQ_AlsoOneAddedLater)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+
+	for (int i = 0; i < 3; ++i)
+	{
+		EmitIAQHeartbeat(0xA3);
+		EmitAckTo(0x00);
+	}
+
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+	BOOST_CHECK(iaq->IsEmulationActive());
+
+	EmitIAQHeartbeat(0xA3);
+	EmitAckTo(0x00);
+	BOOST_CHECK(!iaq->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_CASE(PollsWithoutAnAck_DoNotStopTheEmulatedIAQ)
+{
+	// The controller polls 0x31 although there is no device there. The ACKs that follow
+	// belong to the Serial Adapter.
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+
+	for (int i = 0; i < 10; ++i)
+	{
+		EmitIAQPoll(0x31);
+		EmitStatus(0x48);
+		EmitAckTo(0x00);
+	}
+	BOOST_CHECK(iaq->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_CASE(OccasionalLateAcks_DoNotStopTheEmulatedIAQ)
+{
+	// A late reply from a different device can arrive in the slot of an address where there is no
+	// device. That can happen many times in weeks, but not for consecutive polls.
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+
+	for (int i = 0; i < 10; ++i)
+	{
+		EmitIAQPoll(0x31);
+		EmitAckTo(0x00);
+		EmitIAQPoll(0x31);
+		EmitStatus(0x48);
+	}
+	BOOST_CHECK(iaq->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_CASE(PollsToEmptyAddresses_DoNotHideARealIAqualink)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+
+	for (int i = 0; i < 3; ++i)
+	{
+		EmitIAQPoll(0x33);
+		EmitAckTo(0x00);
+		EmitIAQPoll(0x31);
+		EmitStatus(0x48);
+	}
+	BOOST_CHECK(!iaq->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_CASE(EchoOfOurOwnReplies_DoesNotStopTheEmulatedIAQ)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0x33);
+
+	for (int i = 0; i < 10; ++i)
+	{
+		EmitIAQPoll(0x33);
+		EmitAckTo(0x00);
+	}
+	BOOST_CHECK(iaq->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_CASE(PresenceGatingDisabled_KeepsTheEmulatedIAQ)
+{
+	Test::HubLocatorInjector hub_locator;
+	hub_locator.Find<Kernel::DataHub>()->PresenceGatingDisabled = true;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+
+	for (int i = 0; i < 10; ++i)
+	{
+		EmitIAQPoll(0x33);
+		EmitAckTo(0x00);
+	}
+	BOOST_CHECK(iaq->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_AUTO_TEST_SUITE(JandyEquipment_TestSuite)
 

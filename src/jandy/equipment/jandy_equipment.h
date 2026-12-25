@@ -1,6 +1,9 @@
 #pragma once
 
+#include <cstdint>
 #include <memory>
+#include <optional>
+#include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
@@ -31,6 +34,13 @@ namespace AqualinkAutomate::Equipment
 
 	private:
 		void IdentifyAndAddDevice(const Messages::JandyMessage& message);
+
+		// One iAqualink at a time: count the exchanges that a REAL iAqualink completes (a poll
+		// or a heartbeat from the master, then an ACK), and stop our emulated one if there is
+		// a real one at a different address.
+		void DetectRealIAqualink(const Messages::JandyMessage& message);
+		void SuppressEmulatedIAqualinks() const;
+		bool IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id) const;
 
 		// Connect IdentifyAndAddDevice as a slot of every supplied message type's
 		// static signal in one fold expression, replacing the 38 byte-identical
@@ -70,6 +80,14 @@ namespace AqualinkAutomate::Equipment
 		// --decode-to-master diagnostic: when true, frames addressed to the master (0x00)
 		// are decoded and logged (observe-only). Off in normal operation.
 		bool m_DecodeToMaster{ false };
+
+		// Real iAqualink detection. More than one exchange is necessary, because a reply from
+		// some other device can arrive late, in the slot of an address where there is no device.
+		// They must be consecutive at one address: late replies that are days apart are not proof.
+		static constexpr std::uint8_t REAL_IAQUALINK_EXCHANGES{ 3 };
+		bool m_RealIAqualinkFound{ false };
+		std::optional<std::uint8_t> m_AwaitingIAqualinkAckFrom{};
+		std::unordered_map<std::uint8_t, std::uint8_t> m_IAqualinkExchanges{};
 
 		// --jandy-light-aux-map: the aux relay that switches each colour-light controller.
 		std::vector<Devices::JandyLightRelay> m_LightRelays;

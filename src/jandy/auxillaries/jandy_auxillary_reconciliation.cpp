@@ -62,9 +62,13 @@ namespace AqualinkAutomate::Auxillaries
 				return true;
 			}
 			if (auto hw = orphan->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{});
-				hw.has_value() && ParseAuxId(std::string_view{ hw.value() }) == aux_id)
+				hw.has_value())
 			{
-				return true;
+				if (const auto orphan_id = ParseAuxId(std::string_view{ hw.value() }); orphan_id.has_value())
+				{
+					// Another circuit can have the same label, so do not compare the labels.
+					return orphan_id == aux_id;
+				}
 			}
 			if (keep_label.has_value() && orphan_label == keep_label)
 			{
