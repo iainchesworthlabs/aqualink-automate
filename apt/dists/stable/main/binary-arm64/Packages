@@ -3,15 +3,15 @@ Architecture: arm64
 Depends: libc6 (>= 2.36), systemd
 Priority: optional
 Section: net
-Filename: pool/main/a/aqualink-automate/aqualink-automate_0.17.0~beta.2_arm64.deb
-Size: 13624768
-SHA256: d9c7fc022270c00e8fa003106a34781896e975fa5d3434fc7a2558dd111fb5e3
-SHA1: 631713eb319ffa6d325184f0d7e627d33d735646
-MD5sum: c045b267f864bc5b1cf06e8b74659f05
+Filename: pool/main/a/aqualink-automate/aqualink-automate_0.18.0~beta.1_arm64.deb
+Size: 14366410
+SHA256: 02185a29baa946e126b4d6a1de771b6c0a0b6349a3d9a666f71a717a6cd083ee
+SHA1: 7ae93e50408f7aa61f38055dbc06bc8f10b93fc7
+MD5sum: 06d9e26d5b796b3b13a6fa538fda133f
 Description: Control Jandy Aqualink RS pool equipment via common IoT integrations
  # Aqualink Automate
  .
- Local control of Jandy/Zodiac (Fluidra) Aqualink RS pool controllers over RS-485 — Web UI, HTTP API, MQTT, and a Matter bridge, with no cloud service required.
+ Aqualink Automate gives you local control of Jandy/Zodiac (Fluidra) Aqualink RS pool controllers over RS-485. It has a web UI, an HTTP API, MQTT, and a Matter bridge. No cloud service is necessary.
  .
  &lt;!-- Build &amp; code health --&gt;
  [![CI](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/ci.yml/badge.svg)](https://github.com/iainchesworthlabs/aqualink-automate/actions/workflows/ci.yml)
@@ -25,7 +25,14 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  [![Latest release](https://img.shields.io/github/v/release/iainchesworthlabs/aqualink-automate?include_prereleases&amp;sort=semver)](https://github.com/iainchesworthlabs/aqualink-automate/releases/latest)
  [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE.txt)
  .
- Aqualink Automate is a C++ service that talks to your pool equipment over an RS-485 serial link and exposes it on your own network. It reads status from the panel and lets you control it through a built-in Web UI, an HTTP and WebSocket API, MQTT (with Home Assistant discovery), and a Matter bridge for Apple Home, Google Home, Alexa, and SmartThings. Everything runs on hardware you own; nothing is sent to a vendor cloud.
+ Aqualink Automate is a C++ service that connects to your pool equipment through an RS-485 serial link. It makes the equipment available on your own network. The service reads the status from the panel, and you can control the panel through these interfaces:
+ .
+ - a web UI
+ - an HTTP and WebSocket API
+ - MQTT, with Home Assistant discovery
+ - a Matter bridge for Apple Home, Google Home, Alexa, and SmartThings.
+ .
+ All the software operates on your own hardware. It does not send data to a vendor cloud.
  .
  ![The Aqualink Automate web dashboard — temperatures, circulation, water chemistry, and equipment controls](docs/assets/aqualink-automate-dashboard.png)
  .
@@ -42,22 +49,22 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  .
  ## Features
  .
- - Local control of your pool system over RS-485, with no cloud service required.
- - Two RS-485 protocols supported: Jandy/Zodiac (Fluidra) Aqualink RS and Pentair. The active protocol is auto-detected from the wire traffic.
- - A built-in web user interface for control and monitoring, responsive from phone to desktop (bottom tab bar on phones, hamburger drawer on tablets, full inline navigation on desktop) with a light and dark theme.
- - The web UI speaks nine languages (English, German, Spanish, French, Arabic, Hebrew, Japanese, Simplified Chinese, Yiddish) with full right-to-left support and locale-aware formatting — and [community translations are easy to add](docs/CONTRIBUTING.md#contributing-translations).
- - HTTP and WebSocket API for custom integrations.
- - Opt-in authentication and authorization: local user accounts and groups with fine-grained entitlements, scoped API keys, anonymous guest browsing, and kiosk PIN elevation for shared terminals — see [SECURITY.md](docs/SECURITY.md).
- - MQTT publishing with Home Assistant auto-discovery.
- - A Matter bridge so the pool can be paired into Apple Home, Google Home, Alexa, or SmartThings by scanning a QR code. On by default — see [docs/MATTER.md](docs/MATTER.md).
- - Connectivity over a physical USB-to-RS485 adapter or a remote serial port (serial-over-ethernet) using RFC2217 or raw TCP.
- - Detailed status reporting for your Aqualink RS system.
+ - Local control of your pool system over RS-485, without a cloud service.
+ - Two RS-485 protocols. The app controls Jandy/Zodiac (Fluidra) Aqualink RS equipment. For Pentair, it can only read IntelliFlo pumps at this time. See [supported equipment](#supported-equipment-and-protocols).
+ - A web UI for control and monitoring, with a light theme and a dark theme. The layout changes for phones, tablets, and desktops.
+ - Nine web UI languages: English, German, Spanish, French, Arabic, Hebrew, Japanese, Simplified Chinese, and Yiddish. The UI has full right-to-left support, and shows numbers and dates in the format of the language. You can also [add a translation](docs/CONTRIBUTING.md#contributing-translations).
+ - An HTTP and WebSocket API for your own integrations.
+ - Optional authentication and authorization. The app has local user accounts, groups, entitlements, API keys, guest access, and a kiosk PIN for shared devices. See [SECURITY.md](docs/SECURITY.md).
+ - MQTT, with automatic Home Assistant discovery.
+ - A Matter bridge. To pair the pool with Apple Home, Google Home, Alexa, or SmartThings, scan a QR code. The bridge is on by default. See [docs/MATTER.md](docs/MATTER.md).
+ - Connection through a USB-to-RS485 adapter or a remote serial port (serial-over-ethernet). A remote port uses RFC 2217 or raw TCP.
+ - Detailed status data for your Aqualink RS system.
  .
- **Security:** By default the web server binds to `127.0.0.1` (localhost only) and authentication is off. Enable the identity system with `--auth-mode enabled` (first-run wizard, users/groups/entitlements, API keys, guest and kiosk access) before exposing the service on your network — review [SECURITY.md](docs/SECURITY.md) and the [configuration reference](docs/configuration.md).
+ **Security:** By default, the web server binds to `127.0.0.1` (localhost only), and authentication is off. Before you make the service available on your network, enable the identity system with `--auth-mode enabled`. Also read [SECURITY.md](docs/SECURITY.md) and the [configuration reference](docs/configuration.md).
  .
  ## Quick start
  .
- Clone the repository (with submodules) and run the build script for your platform. The scripts validate dependencies, bootstrap vcpkg, and run configure, build, and test.
+ Clone the repository with its submodules. Then run the build script for your platform. The script checks the dependencies, prepares vcpkg, then configures, builds, and tests the app.
  .
  ```bash
  git clone --recurse-submodules https://github.com/iainchesworthlabs/aqualink-automate.git
@@ -72,20 +79,20 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  .\cicd\build.ps1
  ```
  .
- For pre-built binaries, dev containers, Docker deployment, and the full build-from-source walkthrough, see [INSTALL.md](docs/INSTALL.md).
+ For prebuilt binaries, dev containers, Docker, and the full procedure to build from source, see [INSTALL.md](docs/INSTALL.md).
  .
- Every release binary and container image carries a keyless [build-provenance attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations) (and a GPG signature), so you can confirm a download really came from this pipeline and not a tampered build:
+ Each release binary and container image has a keyless [build-provenance attestation](https://docs.github.com/actions/security-guides/using-artifact-attestations). Use the attestation to make sure that a download came from the pipeline of this project:
  .
  ```bash
  gh attestation verify &lt;downloaded-file&gt; --repo iainchesworthlabs/aqualink-automate
  gh attestation verify oci://ghcr.io/iainchesworthlabs/aqualink-automate:&lt;version&gt; --repo iainchesworthlabs/aqualink-automate
  ```
  .
- See [SECURITY.md &gt; Verifying build authenticity](docs/SECURITY.md#verifying-build-authenticity) for the full walkthrough.
+ See [SECURITY.md &gt; Verifying build authenticity](docs/SECURITY.md#verifying-build-authenticity) for the full procedure and the GPG signatures.
  .
  ## Documentation
  .
- 📖 **[Read the documentation online](https://iainchesworthlabs.github.io/aqualink-automate/)** — the same guides below, rendered and searchable.
+ 📖 **[Read the documentation online](https://iainchesworthlabs.com/aqualink-automate/).** The site has the same guides, with a search function.
  .
  | Guide | What it covers |
  |-------|----------------|
@@ -100,34 +107,40 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  | [SECURITY.md](docs/SECURITY.md) | Security policy and reporting. |
  | [docs/releasing.md](docs/releasing.md) | Cutting and publishing a release. |
  | [docs/ci-cd.md](docs/ci-cd.md) | CI/CD workflows and self-hosted runner configuration. |
+ | [docs/writing-style.md](docs/writing-style.md) | The rules for text in the app and the documentation. |
  | [CHANGELOG.md](CHANGELOG.md) | Notable changes per release. |
  .
  ## Supported equipment and protocols
  .
- Aqualink Automate decodes two RS-485 wire protocols and selects the right one automatically from the traffic on the bus:
+ Aqualink Automate decodes two RS-485 protocols. It selects the correct protocol automatically from the bus traffic.
  .
- - **Jandy/Zodiac (Fluidra) Aqualink RS** — the primary target: control panels, OneTouch interfaces, equipment, and the AquaPure/AquaRite salt-water chlorinator.
- - **Pentair** — a full implemented stack covering the VSP/IntelliFlo pump, IntelliChlor salt-water generator, and the IntelliCenter/EasyTouch controller. Pentair frames are recognized by their `0xFF 0x00 0xFF 0xA5` preamble, and the Pentair message generator is registered ahead of the Jandy one so it can lift a Pentair frame out of the buffer before Jandy processing runs.
+ - **Jandy/Zodiac (Fluidra) Aqualink RS** is the primary target. The app supports control panels, OneTouch interfaces, equipment, and the AquaPure/AquaRite salt-water chlorinator.
+ - **Pentair** support is partial and read-only:
+   - **IntelliFlo variable-speed pumps:** the app detects the pump and shows if it operates. It also reads the speed (RPM), the power (watts), and the flow. An owner of an IntelliFlo pump published a status frame, and the values agree with it. A recording from a live system is still necessary.
+   - **IntelliChlor chlorinators and IntelliCenter/EasyTouch controllers** do not work yet. There is code for the two, but it does not agree with the published message layouts. The app thus does not show the controller readings, because they can be incorrect.
+   - **Control** of Pentair equipment is not available.
  .
- Connect the panel to the host through a physical USB-to-RS485 adapter or a remote serial port. Remote ports default to RFC2217 and can also use raw TCP. For wiring details and adapter options, see [docs/hardware-rs485-connectivity.md](docs/hardware-rs485-connectivity.md).
+   If you have Pentair equipment, you can help. Attach a [serial recording](docs/RECORD_REPLAY.md) to an issue. The app identifies Pentair frames by their `0xFF 0x00 0xFF 0xA5` preamble. It looks for a Pentair frame before it looks for a Jandy frame.
+ .
+ Connect the panel to the host through a USB-to-RS485 adapter or a remote serial port. Remote ports use RFC2217 by default, and can also use raw TCP. For the wiring and the adapter options, see [docs/hardware-rs485-connectivity.md](docs/hardware-rs485-connectivity.md).
  .
  ## Contributing
  .
- Contributions are welcome — new features and bug fixes alike. Open an issue in the tracker or send a pull request. See [CONTRIBUTING.md](docs/CONTRIBUTING.md) for how to get set up and what the project is working toward.
+ You can contribute new features and bug fixes. Open an issue in the tracker, or send a pull request. [CONTRIBUTING.md](docs/CONTRIBUTING.md) tells you how to prepare your environment and how the project works. For text, obey the [writing style](docs/writing-style.md).
  .
  ## Changelog
  .
- Notable changes are recorded in [CHANGELOG.md](CHANGELOG.md), which follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+ [CHANGELOG.md](CHANGELOG.md) records the important changes. It follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
  .
  ## License
  .
- This project is licensed under the GNU General Public License v3.0. The full text is in [LICENSE.txt](LICENSE.txt).
+ The licence of this project is the GNU General Public License v3.0. The full text is in [LICENSE.txt](LICENSE.txt).
  .
  ## Credits and references
  .
- This project was influenced by sfeakes&apos; [AqualinkD](https://github.com/sfeakes/AqualinkD). The original goal was a variant that also runs on Windows and macOS.
+ The [AqualinkD](https://github.com/sfeakes/AqualinkD) project by sfeakes gave the initial idea for this project. The initial goal was an equivalent app that also operates on Windows and macOS.
 Homepage: https://github.com/iainchesworthlabs/aqualink-automate
 Maintainer: Iain Chesworth
-Version: 0.17.0~beta.2
-Installed-Size: 63538
+Version: 0.18.0~beta.1
+Installed-Size: 65670
 
