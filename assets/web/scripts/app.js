@@ -15,6 +15,9 @@ const EQUIPMENT_FALLBACK_POLL_MS = 30000;
 function app() {
     return {
         route: 'dashboard',
+        // Views that the user opened. The page creates a view when it first opens, and then keeps it.
+        // Without this, a slow device sets up all the views before it can show the dashboard.
+        opened: {},
         _prevRoute: null,
         _lastRefresh: 0,
         _refreshDebounceMs: 2000,
@@ -24,11 +27,13 @@ function app() {
         init() {
             // Set initial route from hash
             this.route = this._getRouteFromHash();
+            this.opened[this.route] = true;
 
             // Listen for hash changes
             window.addEventListener('hashchange', () => {
                 this._prevRoute = this.route;
                 this.route = this._getRouteFromHash();
+                this.opened[this.route] = true;
                 this._onRouteActivated(this.route);
             });
 

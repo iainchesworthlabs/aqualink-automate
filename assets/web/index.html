@@ -255,6 +255,7 @@
     <!-- ====== ADMINISTRATION OVERLAY (Slice 2 Wave B) ====== -->
     <div class="admin-overlay" x-data="adminView()" x-show="open" x-cloak
          @admin:open.window="show()" @keydown.escape.window="hide()">
+        <template x-if="created">
         <div class="admin-card" role="dialog" aria-modal="true" :aria-label="$t('admin.title')">
             <div class="admin-head">
                 <h2 class="admin-title" x-text="$t('admin.title')"></h2>
@@ -968,6 +969,7 @@
 
             </div>
         </div>
+        </template>
     </div>
 
     <!-- ====== NAV ====== -->
@@ -1205,6 +1207,13 @@
     <div class="service-banner" x-show="$store.system.state === 'ServiceMode'" x-cloak x-transition.opacity>
         <div class="service-banner-inner">
             &#x1F527; <span x-text="$t('banner.service_mode')"></span>
+        </div>
+    </div>
+
+    <!-- ====== NO CONNECTION BANNER ====== -->
+    <div class="service-banner" id="offline-banner" x-show="$store.ws.lost && $store.system.state !== 'Starting'" x-cloak role="status">
+        <div class="service-banner-inner">
+            <span x-text="$t('banner.offline', { time: $store.pool.lastUpdate ? window.AquaI18n.formatDateTime($store.pool.lastUpdate) : '--' })"></span>
         </div>
     </div>
 
@@ -1909,6 +1918,7 @@
         </div>
 
         <!-- ====== DETAILED VIEW ====== -->
+        <template x-if="opened.detailed">
         <div x-show="route === 'detailed'" x-cloak>
             <div class="section-title" x-text="$t('detail.live_system_state')"></div>
             <div class="detail-grid">
@@ -2008,8 +2018,10 @@
 
             </div>
         </div>
+        </template>
 
         <!-- ====== DIAGNOSTICS VIEW ====== -->
+        <template x-if="opened.diagnostics">
         <div x-show="route === 'diagnostics'" x-cloak
              x-data="diagnosticsView()"
              x-effect="if (route === 'diagnostics') { initChart() } else { destroyChart() }">
@@ -2729,12 +2741,14 @@
                 </div>
             </template>
         </div>
+        </template>
 
         <!-- ====== TRENDS VIEW (WS2) ====== -->
         <!-- The effect reads the i18n revision/locale and the display units so
              the canvas (panel labels, axis digits, tick abbreviations, temp
              unit) redraws when they change while the view is open; route
              re-entry covers the picker-in-Settings case. -->
+        <template x-if="opened.trends">
         <div class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; $store.alerts.active; if (route === 'trends') onShown()">
             <div class="trends-head">
                 <div class="section-title" style="margin:0" x-text="$t('trends.title')"></div>
@@ -2912,8 +2926,10 @@
                 </div>
             </section>
         </div>
+        </template>
 
         <!-- ====== SCHEDULES VIEW (WS4) ====== -->
+        <template x-if="opened.schedules">
         <div x-show="route === 'schedules'" x-cloak x-data="schedulesView()" x-effect="if (route === 'schedules') onShown()">
             <!-- Header: title + List/Timeline toggle + New schedule (reachable from both views) -->
             <div class="sched-header">
@@ -3288,8 +3304,10 @@
 
             </div><!-- /schedules content -->
         </div>
+        </template>
 
         <!-- ====== SETTINGS VIEW ====== -->
+        <template x-if="opened.settings">
         <div x-show="route === 'settings'" x-cloak x-data="settingsView()">
 
             <div class="section-title mt-2" x-text="$t('settings.title')"></div>
@@ -3693,8 +3711,10 @@
                 </template>
             </div>
         </div>
+        </template>
 
         <!-- ====== ABOUT VIEW ====== -->
+        <template x-if="opened.about">
         <div x-show="route === 'about'" x-cloak x-data="aboutView()">
 
             <!-- Branding hero (compact only — the mockup leads About with an identity
@@ -3837,6 +3857,7 @@
             </div>
 
         </div>
+        </template>
 
     </main>
 

@@ -91,6 +91,7 @@ See [SECURITY.md > Verifying build authenticity](docs/SECURITY.md#verifying-buil
 | [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md) | MQTT topics and Home Assistant discovery. |
 | [docs/MATTER.md](docs/MATTER.md) | Pairing the Matter bridge into a smart-home platform. |
 | [docs/hardware-rs485-connectivity.md](docs/hardware-rs485-connectivity.md) | RS-485 wiring and serial connectivity. |
+| [docs/wall-panel.md](docs/wall-panel.md) | Show the web interface on an Android tablet or photo frame on a wall. |
 | [docs/hardware-server-automation.md](docs/hardware-server-automation.md) | Host and server hosting requirements. |
 | [CONTRIBUTING.md](docs/CONTRIBUTING.md) | How to contribute code and report issues. |
 | [SECURITY.md](docs/SECURITY.md) | Security policy and reporting. |

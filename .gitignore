@@ -55,6 +55,10 @@ blob-report/
 # ── Zensical build output (published by docs.yml) ────────────────────────────
 /site/
 
+# ── Android wall panel (android/wall-panel) ───────────────────────────────────
+.gradle/
+local.properties
+
 # ── Python (seed-corpus / helper scripts) ───────────────────────────────────
 __pycache__/
 *.pyc

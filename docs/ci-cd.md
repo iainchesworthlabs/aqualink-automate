@@ -26,6 +26,7 @@ This table has all the workflows and composite actions in `.github/`, and the re
 | `.github/workflows/publish-site.yml` | Workflow | Copies a change to the product pages from `develop` to the branch `site`. The change is thus published before the next release. |
 | `.github/workflows/homeassistant-addon.yml` | Workflow | Examines the Home Assistant add-on (YAML, shellcheck, translations, generated Edge channel, version) for pushes and pull requests that change it. |
 | `.github/workflows/ha-companion.yml` | Workflow | Examines the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity names in `entity-manifest.json`, and `check_config` in the official Home Assistant container. |
+| `.github/workflows/wall-panel.yml` | Workflow | Builds, tests, and lints the Android wall panel (`android/wall-panel/`). See [Android wall panel](#android-wall-panel-wall-panelyml). |
 | `.github/actions/setup-cpp-toolchain` | Composite action | Installs the compiler and the build tools for the platform. |
 | `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. |
 | `.github/rulesets/`, `.github/repo-settings.json` | Repository settings | The rules for the branches and tags, and the merge queue. An owner applies them with `admin/apply.sh` of `icl-common-infra`. See [Branches and the merge queue](#branches-and-the-merge-queue). |
@@ -549,6 +550,12 @@ The `validate` job does these checks:
 3. **Home Assistant check:** the job makes a temporary configuration with the helpers package, all the blueprints (through the `test-harness/` automations), and the `history_stats` examples. It then runs `hass --script check_config` in the official Home Assistant container. The step fails if the exit code is not zero, **or if the log has an ERROR line**. The second condition is necessary, because the exit code is 0 when a blueprint makes an incorrect automation.
 
 `release.yml` publishes the companion **package** (`aqualink-automate-homeassistant-companion-<version>.zip`). See [releasing.md](releasing.md).
+
+## Android wall panel (wall-panel.yml)
+
+This workflow builds the [Android wall panel](wall-panel.md), runs its unit tests, and runs Android lint. The tests also make a picture of each screen, in the artifact `wall-panel-screens`. The workflow runs for pushes to `main` and `develop`, and for pull requests into them, if `android/wall-panel/`, `tools/wall-dashboard-trial/`, or the workflow change. It uses the JDK and the Android SDK of the `ubuntu-latest` image.
+
+The artifact `wall-panel-debug` has the app package. Each run signs it with a new debug key, so uninstall the previous package before you install a new one. `release.yml` does not publish the app.
 
 ## Self-hosted runners
 

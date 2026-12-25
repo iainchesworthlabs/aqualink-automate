@@ -64,7 +64,7 @@ When the page opens, it does these steps:
 3. It gets the current state from the REST API. Then it opens the WebSocket connections.
 4. If the WebSocket connection stops, it gets the data from the REST API every 30 seconds.
 
-The page opens `/ws/equipment` and `/ws/equipment/stats`, with `ws://` for HTTP and `wss://` for HTTPS. After a disconnect, it connects again. The time between attempts increases from 1 second to 30 seconds. If there is a token, the page sends it in the WebSocket subprotocols `['aqualink', 'bearer.<token>']`.
+The page opens `/ws/equipment` and `/ws/equipment/stats`, with `ws://` for HTTP and `wss://` for HTTPS. After a disconnect, it connects again. The time between attempts increases from 1 second to 30 seconds. If there is no message for 10 seconds, the page requests `/api/health`. If there is no answer in 5 seconds, it treats the connection as lost. While there is no connection, the controls are locked, and a banner shows the time of the values. If there is a token, the page sends it in the WebSocket subprotocols `['aqualink', 'bearer.<token>']`.
 
 The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/README.md) shows the dashboard. The UI also has these views: Trends for the recorded history (`--history-db`) and the [estimated energy use](#energy), Schedules for the app scheduler (`--schedules-file`), and Settings.
 

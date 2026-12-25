@@ -147,6 +147,7 @@
         'banner.connecting': 'Verbindung zum Server wird hergestellt...',
         'banner.discovering': 'Geräte werden erkannt...',
         'banner.service_mode': 'Servicemodus aktiv — Befehle sind deaktiviert',
+        'banner.offline': 'Keine Verbindung zum Server. Diese Werte sind vom {time}. Die Bedienelemente sind gesperrt, bis die Verbindung wieder besteht.',
         'service_modal.title': 'Servicemodus aktiv',
         'service_modal.text': 'Die Poolsteuerung befindet sich im Servicemodus. Alle Befehle sind deaktiviert, bis die Steuerung in den Normalbetrieb zurückkehrt.',
         'service_modal.hint': 'Um den Servicemodus zu beenden, verwenden Sie das physische Bedienfeld der Steuerung.',

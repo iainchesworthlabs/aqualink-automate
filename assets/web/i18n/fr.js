@@ -147,6 +147,7 @@
         'banner.connecting': 'Connexion au serveur...',
         'banner.discovering': 'Détection des équipements...',
         'banner.service_mode': 'Mode service actif — les commandes sont désactivées',
+        'banner.offline': 'Aucune connexion au serveur. Ces valeurs datent du {time}. Les commandes sont verrouillées jusqu’au retour de la connexion.',
         'service_modal.title': 'Mode service actif',
         'service_modal.text': 'Le contrôleur de piscine est passé en mode service. Toutes les commandes sont désactivées jusqu’au retour du contrôleur en fonctionnement normal.',
         'service_modal.hint': 'Pour quitter le mode service, utilisez le panneau physique du contrôleur.',

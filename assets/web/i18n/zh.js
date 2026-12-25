@@ -145,6 +145,7 @@
         'banner.connecting': '正在连接服务器...',
         'banner.discovering': '正在检测设备...',
         'banner.service_mode': '维护模式已激活 — 命令已禁用',
+        'banner.offline': '无法连接到服务器。这些数值来自 {time}。连接恢复之前，控件已锁定。',
         'service_modal.title': '维护模式已激活',
         'service_modal.text': '泳池控制器已进入维护模式。在控制器恢复正常运行之前，所有命令均被禁用。',
         'service_modal.hint': '如需退出维护模式，请操作控制器的实体面板。',

@@ -1,0 +1,78 @@
+plugins {
+    id 'com.android.application' version '8.13.0'
+}
+
+def repoRoot = rootProject.file('../..')
+def demoAssets = layout.buildDirectory.dir('generated/demoAssets')
+
+// Demo mode shows the web interface from this checkout with mocked pool data.
+def prepareDemo = tasks.register('prepareDemo', Sync) {
+    from(new File(repoRoot, 'assets/web')) {
+        exclude 'api/**', 'sw.js'
+        filesMatching('index.html') {
+            filteringCharset = 'UTF-8'
+            filter { line ->
+                line.replace('<script src="scripts/base-path.js">',
+                             '<script src="demo.js"></script><script src="scripts/base-path.js">')
+            }
+        }
+    }
+    from(new File(repoRoot, 'tools/wall-dashboard-trial/demo.js'))
+    into demoAssets.map { it.dir('demo') }
+}
+
+android {
+    namespace 'com.iainchesworthlabs.aqualink.wallpanel'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.iainchesworthlabs.aqualink.wallpanel'
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName '0.2.0'
+    }
+
+    signingConfigs {
+        release {
+            def store = System.getenv('WALL_PANEL_KEYSTORE')
+            if (store) {
+                storeFile file(store)
+                storePassword System.getenv('WALL_PANEL_KEYSTORE_PASSWORD')
+                keyAlias System.getenv('WALL_PANEL_KEY_ALIAS')
+                keyPassword System.getenv('WALL_PANEL_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig System.getenv('WALL_PANEL_KEYSTORE') ? signingConfigs.release : null
+        }
+    }
+
+    sourceSets.main.assets.srcDir demoAssets
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    testOptions.unitTests {
+        includeAndroidResources = true
+        all {
+            systemProperty 'screenshots', layout.buildDirectory.dir('screenshots').get().asFile.path
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.robolectric:robolectric:4.16'
+}
+
+tasks.named('preBuild') { dependsOn prepareDemo }
