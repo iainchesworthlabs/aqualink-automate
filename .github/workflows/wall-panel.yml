@@ -5,7 +5,7 @@ name: Wall Panel
 # The job uses the Android SDK and the JDK of the runner image.
 on:
   push:
-    branches: ["main", "develop", "feat/wall-panel"]
+    branches: ["main", "develop"]
     paths: ["android/wall-panel/**", "tools/wall-dashboard-trial/**", ".github/workflows/wall-panel.yml"]
   pull_request:
     branches: ["develop", "main"]

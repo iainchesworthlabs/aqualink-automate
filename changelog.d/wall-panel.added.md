@@ -1,0 +1,1 @@
+**An Android app shows the web interface on a wall panel.** It uses the full screen, can start with the device, and tries again if the server does not answer. It is a trial that you build from the source code. See `docs/wall-panel.md`.
