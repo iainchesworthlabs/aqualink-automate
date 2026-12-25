@@ -11,6 +11,7 @@ parts (manifest and service worker), which would make a browser offer the demo a
 from __future__ import annotations
 
 import argparse
+import gzip
 import shutil
 import sys
 from pathlib import Path
@@ -81,8 +82,11 @@ def build(module: Path, libraries: Path, output: Path) -> None:
     for name in PART_FILES:
         shutil.copy2(PARTS / name, output / "demo" / name)
     (output / "demo" / "LICENCES.txt").write_text(licence_text, encoding="utf-8", newline="\n")
-    for name in MODULE_FILES:
-        shutil.copy2(module / name, output / "demo" / name)
+    shutil.copy2(module / "aqualink-automate.js", output / "demo" / "aqualink-automate.js")
+    # The website does not compress a file of this size, so worker.js unpacks it.
+    # The name does not end with .gz, because a server can tell the browser to unpack such a file too.
+    packed = gzip.compress((module / "aqualink-automate.wasm").read_bytes(), compresslevel=9, mtime=0)
+    (output / "demo" / "aqualink-automate.wasm.packed").write_bytes(packed)
 
 
 def main() -> int:
