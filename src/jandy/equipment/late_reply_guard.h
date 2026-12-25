@@ -7,13 +7,14 @@
 #include <unordered_map>
 #include <unordered_set>
 
+#include "devices/capabilities/reply_limit.h"
 #include "devices/jandy_device_types.h"
 #include "messages/jandy_message_ids.h"
 
 namespace AqualinkAutomate::Equipment
 {
 
-	// Tells the app when to stop replying, because its replies reach the bus too late.
+	// Tells the app when to limit its replies, because its replies reach the bus too late.
 	//
 	// A reply does not name its sender: the controller gives it to the address that it polls at
 	// that moment. A late reply thus counts as the reply of a different panel, and its value can
@@ -25,20 +26,25 @@ namespace AqualinkAutomate::Equipment
 	//   2. The controller sends a status message to a panel address where nothing replies. It
 	//      heard a reply there, and that reply was possibly ours.
 	//
-	// Either one starts a pause. Each pause is twice as long as the one before it, until the bus
-	// has had no such sign for an hour. This makes a wrong button press less likely. It cannot
-	// prevent the first late reply.
+	// One missed answer also occurs on a link that is usually good (approximately one in 10
+	// minutes on a network link). The app then sends only empty replies for a time, which press no
+	// button. A silent panel, or a second missed answer soon after the first, makes the app fully
+	// silent. Each such pause is twice as long as the one before it, until there was no sign for
+	// some time. This makes a wrong button press less likely. It cannot prevent the first late
+	// reply.
 	class LateReplyGuard
 	{
 	public:
 		using Clock = std::chrono::steady_clock;
 
 		static constexpr std::chrono::seconds FIRST_PAUSE{ 60 };
-		static constexpr std::chrono::seconds LONGEST_PAUSE{ 900 };
-		static constexpr std::chrono::seconds CLEAN_PERIOD{ 3600 };
+		static constexpr std::chrono::seconds LONGEST_PAUSE{ 300 };
+		static constexpr std::chrono::seconds CLEAN_PERIOD{ 600 };
+		static constexpr std::chrono::seconds REPEAT_PERIOD{ 300 };
 
 		struct Pause
 		{
+			Devices::Capabilities::ReplyLimit limit;
 			std::string reason;
 			std::chrono::seconds duration;
 		};
@@ -49,7 +55,7 @@ namespace AqualinkAutomate::Equipment
 		// The app received a message. Gives a value if a pause starts now.
 		std::optional<Pause> OnMessage(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id, bool is_our_address, Clock::time_point now);
 
-		bool IsPaused(Clock::time_point now) const;
+		Devices::Capabilities::ReplyLimit Limit(Clock::time_point now) const;
 
 	private:
 		// An address with at least this many replies has a real panel. Each missed reply takes
@@ -63,10 +69,9 @@ namespace AqualinkAutomate::Equipment
 			bool is_panel_status{ false };
 		};
 
-		std::optional<std::string> FindProblem(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id, bool is_our_address);
 		std::optional<std::string> FindMissedAnswer(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id);
 		std::optional<std::string> FindSilentPanel(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id, bool is_our_address);
-		Pause StartPause(std::string reason, Clock::time_point now);
+		Pause GoSilent(std::string reason, Clock::time_point now);
 
 		// Serial Adapter messages: only one that the controller answered before is a sign.
 		// It never answers some of them.
@@ -77,8 +82,10 @@ namespace AqualinkAutomate::Equipment
 		std::optional<Contact> m_LastContact{};
 		std::unordered_map<std::uint8_t, std::uint8_t> m_PanelReplies{};
 
-		std::chrono::seconds m_LastDuration{ 0 };
-		std::optional<Clock::time_point> m_PausedUntil{};
+		std::optional<Clock::time_point> m_LastMissedAnswer{};
+		std::optional<Clock::time_point> m_EmptyOnlyUntil{};
+		std::optional<Clock::time_point> m_SilentUntil{};
+		std::chrono::seconds m_LastSilence{ 0 };
 	};
 
 }

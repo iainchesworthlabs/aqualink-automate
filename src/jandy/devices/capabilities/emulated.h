@@ -7,6 +7,7 @@
 
 #include <magic_enum/magic_enum.hpp>
 
+#include "devices/capabilities/reply_limit.h"
 #include "interfaces/iemulateddevice.h"
 #include "messages/jandy_message_ack.h"
 #include "logging/logging.h"
@@ -38,14 +39,18 @@ namespace AqualinkAutomate::Devices::Capabilities
 	private:
 		void Signal_AckMessage_Impl(uint8_t ack_value, uint8_t data_value_to_send) const
 		{
-			if (!IsEmulationActive())
+			if (!m_IsEmulated || m_EmulationSuppressed || (ReplyLimit::Silent == m_ReplyLimit))
 			{
 				// Don't send ACK messages for any equipment/devices that we're not
 				// emulating, OR for which emulation has been suppressed at runtime
 				// (presence gating: a real device was detected answering at this
 				// address, so the emulated instance has gone permanently passive to
-				// avoid two transmitters colliding on the same bus address), OR while replies
-				// are paused (see PauseEmulation).
+				// avoid two transmitters colliding on the same bus address), OR while the
+				// device must be silent (see LimitReplies).
+			}
+			else if ((ReplyLimit::EmptyOnly == m_ReplyLimit) && (0x00 != data_value_to_send))
+			{
+				LogDebug(Channel::Devices, std::format("Emulated device does not send command {:02x}: only empty replies are possible at this time", data_value_to_send));
 			}
 			else
 			{
@@ -79,11 +84,11 @@ namespace AqualinkAutomate::Devices::Capabilities
 		bool IsEmulationSuppressed() const;
 		bool IsEmulationActive() const;
 
-		// Stops all replies for a time, because they reach the bus too late (see
-		// Equipment::LateReplyGuard). Unlike SuppressEmulation(), this ends.
-		void PauseEmulation();
-		void ResumeEmulation();
-		bool IsEmulationPaused() const;
+		// Limits the replies for a time, because they reach the bus too late. Unlike
+		// SuppressEmulation(), this ends. While there is a limit, IsEmulationActive() is false,
+		// so that the device accepts no commands.
+		void LimitReplies(ReplyLimit limit);
+		ReplyLimit CurrentReplyLimit() const;
 
 		// A collision handler is the address manager's hook for preferring RELOCATION over
 		// suppression. When this instance detects a real device at its address, the handler is
@@ -108,7 +113,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 	private:
 		const bool m_IsEmulated;
 		bool m_EmulationSuppressed{ false };
-		bool m_EmulationPaused{ false };
+		ReplyLimit m_ReplyLimit{ ReplyLimit::None };
 		CollisionHandler m_CollisionHandler;
 	};
 

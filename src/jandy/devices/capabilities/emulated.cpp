@@ -29,26 +29,21 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 	bool Emulated::IsEmulationActive() const
 	{
-		return m_IsEmulated && !m_EmulationSuppressed && !m_EmulationPaused;
+		return m_IsEmulated && !m_EmulationSuppressed && (ReplyLimit::None == m_ReplyLimit);
 	}
 
-	void Emulated::PauseEmulation()
+	void Emulated::LimitReplies(ReplyLimit limit)
 	{
-		if (IsEmulationActive())
+		if ((ReplyLimit::None != limit) && IsEmulationActive())
 		{
 			DropPendingWork("the replies of the app reached the panel too late");
 		}
-		m_EmulationPaused = true;
+		m_ReplyLimit = limit;
 	}
 
-	void Emulated::ResumeEmulation()
+	ReplyLimit Emulated::CurrentReplyLimit() const
 	{
-		m_EmulationPaused = false;
-	}
-
-	bool Emulated::IsEmulationPaused() const
-	{
-		return m_EmulationPaused;
+		return m_ReplyLimit;
 	}
 
 	void Emulated::SetCollisionHandler(CollisionHandler handler)

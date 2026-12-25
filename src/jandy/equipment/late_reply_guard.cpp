@@ -7,6 +7,8 @@
 namespace AqualinkAutomate::Equipment
 {
 
+	using Devices::Capabilities::ReplyLimit;
+
 	namespace
 	{
 		// The addresses where the controller accepts a button. Heaters, pumps and iAqualinks are
@@ -42,21 +44,6 @@ namespace AqualinkAutomate::Equipment
 
 	std::optional<LateReplyGuard::Pause> LateReplyGuard::OnMessage(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id, bool is_our_address, Clock::time_point now)
 	{
-		auto problem = FindProblem(destination, id, is_our_address);
-		if (!problem.has_value() || IsPaused(now))
-		{
-			return std::nullopt;
-		}
-		return StartPause(std::move(*problem), now);
-	}
-
-	bool LateReplyGuard::IsPaused(Clock::time_point now) const
-	{
-		return m_PausedUntil.has_value() && (now < *m_PausedUntil);
-	}
-
-	std::optional<std::string> LateReplyGuard::FindProblem(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id, bool is_our_address)
-	{
 		if (Devices::DeviceClasses::AqualinkMaster == destination.Class())
 		{
 			// A reply: it belongs to the message immediately before it.
@@ -72,7 +59,36 @@ namespace AqualinkAutomate::Equipment
 		// Both must see each message, because both keep a record.
 		auto missed_answer = FindMissedAnswer(destination, id);
 		auto silent_panel = FindSilentPanel(destination, id, is_our_address);
-		return missed_answer.has_value() ? std::move(missed_answer) : std::move(silent_panel);
+
+		if (ReplyLimit::Silent == Limit(now))
+		{
+			return std::nullopt;
+		}
+		if (silent_panel.has_value())
+		{
+			return GoSilent(std::move(*silent_panel), now);
+		}
+		if (!missed_answer.has_value())
+		{
+			return std::nullopt;
+		}
+
+		const auto previous = std::exchange(m_LastMissedAnswer, now);
+		if (previous.has_value() && ((now - *previous) < REPEAT_PERIOD))
+		{
+			return GoSilent(std::move(*missed_answer), now);
+		}
+		m_EmptyOnlyUntil = now + FIRST_PAUSE;
+		return Pause{ .limit = ReplyLimit::EmptyOnly, .reason = std::move(*missed_answer), .duration = FIRST_PAUSE };
+	}
+
+	Devices::Capabilities::ReplyLimit LateReplyGuard::Limit(Clock::time_point now) const
+	{
+		if (m_SilentUntil.has_value() && (now < *m_SilentUntil))
+		{
+			return ReplyLimit::Silent;
+		}
+		return (m_EmptyOnlyUntil.has_value() && (now < *m_EmptyOnlyUntil)) ? ReplyLimit::EmptyOnly : ReplyLimit::None;
 	}
 
 	std::optional<std::string> LateReplyGuard::FindMissedAnswer(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id)
@@ -118,13 +134,14 @@ namespace AqualinkAutomate::Equipment
 		return std::format("the controller spoke to a panel at address 0x{:02x}, but nothing replies there", previous->address);
 	}
 
-	LateReplyGuard::Pause LateReplyGuard::StartPause(std::string reason, Clock::time_point now)
+	LateReplyGuard::Pause LateReplyGuard::GoSilent(std::string reason, Clock::time_point now)
 	{
-		const bool was_clean = !m_PausedUntil.has_value() || ((now - *m_PausedUntil) >= CLEAN_PERIOD);
-		m_LastDuration = was_clean ? FIRST_PAUSE : std::min(m_LastDuration * 2, LONGEST_PAUSE);
-		m_PausedUntil = now + m_LastDuration;
+		const bool was_clean = !m_SilentUntil.has_value() || ((now - *m_SilentUntil) >= CLEAN_PERIOD);
+		m_LastSilence = was_clean ? FIRST_PAUSE : std::min(m_LastSilence * 2, LONGEST_PAUSE);
+		m_SilentUntil = now + m_LastSilence;
+		m_EmptyOnlyUntil.reset();
 
-		return { .reason = std::move(reason), .duration = m_LastDuration };
+		return { .limit = ReplyLimit::Silent, .reason = std::move(reason), .duration = m_LastSilence };
 	}
 
 }

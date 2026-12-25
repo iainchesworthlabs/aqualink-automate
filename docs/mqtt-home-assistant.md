@@ -325,7 +325,7 @@ The app raises `device_lost_comms` when a device stops replying on the RS-485 bu
 
 A chlorinator, heater, or chemistry controller can lose power when the filter pump stops. The app thus counts the time only while the filter pump operates. The alert stays on until the device replies.
 
-`replies_paused` is on while the app sends no replies or commands, because its replies possibly reach the panel too late. See [Late replies](hardware-rs485-connectivity.md#late-replies).
+`replies_paused` is on while the app sends no commands, because its replies possibly reach the panel too late. See [Late replies](hardware-rs485-connectivity.md#late-replies).
 
 ### Dynamic device entities
 

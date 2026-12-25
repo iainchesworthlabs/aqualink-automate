@@ -87,9 +87,11 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::ProcessControllerUpdates", std::source_location::current());
 
-		if (IsEmulationPaused())
+		if (Capabilities::ReplyLimit::None != CurrentReplyLimit())
 		{
-			// Nothing is sent, so the sweep must not move past a query.
+			// No query is sent, so the sweep must not move past one.
+			m_StatusMessageReceived = false;
+			Signal_AckMessage(static_cast<uint8_t>(0x00), static_cast<uint8_t>(0x00));
 			return;
 		}
 

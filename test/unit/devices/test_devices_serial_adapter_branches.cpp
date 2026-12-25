@@ -217,6 +217,32 @@ BOOST_AUTO_TEST_CASE(StatusPoll_WhileTheMenuIsInUse_SendsCommandsButNoQueries)
 	BOOST_CHECK(!data_hub->IsAdapterQuiet());
 }
 
+// A limit cancels the commands that wait, and the sweep continues where it stopped.
+BOOST_AUTO_TEST_CASE(ReplyLimit_CancelsCommands_AndSendsNoQueries)
+{
+	using Capabilities::ReplyLimit;
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	device.LimitReplies(ReplyLimit::EmptyOnly);
+	BOOST_CHECK(!device.DescribeDiagnostics()["has_pending_command"].get<bool>());
+	device.QueueSetpointCommand(SerialAdapter_SystemTemperatureCommands::POOLSP, 82);
+	BOOST_CHECK(!device.DescribeDiagnostics()["has_pending_command"].get<bool>());
+
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 1u);
+	BOOST_CHECK((std::pair<uint8_t, uint8_t>{ 0x00, 0x00 } == recorder.acks[0]));
+
+	device.LimitReplies(ReplyLimit::Silent);
+	harness.Replay(StatusPoll());
+	BOOST_CHECK_EQUAL(recorder.acks.size(), 1u);
+
+	device.LimitReplies(ReplyLimit::None);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 2u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].first), static_cast<int>(SerialAdapter_SystemConfigurationStatuses::OPTIONS));
+}
+
 // On a network link, an iAqualink replaces the routine queries after the first full sweep.
 BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTheFirstSweep)
 {

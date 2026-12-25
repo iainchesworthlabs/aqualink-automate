@@ -106,7 +106,7 @@ namespace AqualinkAutomate::Kernel
 		// false-positive on the controller's own status push to our emulated adapter.
 		bool PresenceGatingDisabled{ false };
 
-		// Set while the app sends no replies, because they reach the bus too late: the length
+		// Set while the app sends no commands, because its replies reach the bus too late: the length
 		// of that pause. See Equipment::LateReplyGuard.
 		std::optional<std::chrono::seconds> RepliesPausedFor{};
 

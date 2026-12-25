@@ -12,6 +12,7 @@
 
 using namespace AqualinkAutomate;
 using Equipment::LateReplyGuard;
+using Devices::Capabilities::ReplyLimit;
 using Messages::JandyMessageIds;
 
 namespace
@@ -57,7 +58,7 @@ namespace
 
 BOOST_FIXTURE_TEST_SUITE(LateReplyGuard_TestSuite, GuardFixture)
 
-BOOST_AUTO_TEST_CASE(MissedAnswer_StartsAPause)
+BOOST_AUTO_TEST_CASE(OneMissedAnswer_StopsKeysAndQueries)
 {
 	AskAndAnswer(0x06, 0x05);
 
@@ -66,8 +67,39 @@ BOOST_AUTO_TEST_CASE(MissedAnswer_StartsAPause)
 	BOOST_REQUIRE(pause.has_value());
 	BOOST_CHECK(LateReplyGuard::FIRST_PAUSE == pause->duration);
 	BOOST_CHECK(pause->reason.contains("06 05"));
-	BOOST_CHECK(guard.IsPaused(now));
-	BOOST_CHECK(!guard.IsPaused(now + LateReplyGuard::FIRST_PAUSE));
+	BOOST_CHECK(ReplyLimit::EmptyOnly == pause->limit);
+	BOOST_CHECK(ReplyLimit::EmptyOnly == guard.Limit(now));
+	BOOST_CHECK(ReplyLimit::None == guard.Limit(now + LateReplyGuard::FIRST_PAUSE));
+}
+
+BOOST_AUTO_TEST_CASE(SecondMissedAnswer_SoonAfterTheFirst_StopsAllReplies)
+{
+	const auto miss = [this]
+	{
+		AskAndAnswer(0x06, 0x05);
+		Ask(0x06, 0x05);
+		const auto pause = Receive(HEATER, JandyMessageIds::Probe);
+		BOOST_REQUIRE(pause.has_value());
+		return pause->limit;
+	};
+
+	BOOST_CHECK(ReplyLimit::EmptyOnly == miss());
+	now += LateReplyGuard::REPEAT_PERIOD;
+	BOOST_CHECK(ReplyLimit::EmptyOnly == miss());
+	now += LateReplyGuard::FIRST_PAUSE;
+	BOOST_CHECK(ReplyLimit::Silent == miss());
+	BOOST_CHECK(ReplyLimit::Silent == guard.Limit(now));
+}
+
+BOOST_AUTO_TEST_CASE(SilentPanel_AlsoCountsWhileOnlyEmptyRepliesGoOut)
+{
+	AskAndAnswer(0x06, 0x05);
+	Ask(0x06, 0x05);
+	BOOST_REQUIRE(Receive(HEATER, JandyMessageIds::Probe).has_value());
+
+	const auto pause = SilentKeypad();
+	BOOST_REQUIRE(pause.has_value());
+	BOOST_CHECK(ReplyLimit::Silent == pause->limit);
 }
 
 BOOST_AUTO_TEST_CASE(QueryThatWasNeverAnswered_IsNoSign)
@@ -102,6 +134,7 @@ BOOST_AUTO_TEST_CASE(SilentPanel_StartsAPause)
 	const auto pause = Receive(HEATER, JandyMessageIds::Probe);
 	BOOST_REQUIRE(pause.has_value());
 	BOOST_CHECK(pause->reason.contains("0x08"));
+	BOOST_CHECK(ReplyLimit::Silent == pause->limit);
 }
 
 BOOST_AUTO_TEST_CASE(NormalTraffic_IsNoSign)

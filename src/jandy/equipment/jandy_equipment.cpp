@@ -249,6 +249,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::WatchForLateReplies(const Messages::JandyMessage& message)
 	{
+		using Devices::Capabilities::ReplyLimit;
+
 		bool is_emulating{ false };
 		bool is_our_address{ false };
 		m_EquipmentHub->ForEachDevice([&](const Interfaces::IDevice& device)
@@ -268,30 +270,24 @@ namespace AqualinkAutomate::Equipment
 		const auto now = LateReplyGuard::Clock::now();
 		if (const auto pause = m_LateReplyGuard.OnMessage(message.Destination(), message.Id(), is_our_address, now); pause.has_value())
 		{
-			LogWarning(Channel::Equipment, std::format("The app sends no replies or commands for {} seconds, because its replies possibly reach the panel too late: {}. A late reply can operate equipment. Check the serial link", pause->duration.count(), pause->reason));
+			LogWarning(Channel::Equipment, std::format("The app sends {} for {} seconds, because its replies possibly reach the panel too late: {}. A late reply can operate equipment. Check the serial link",
+				(ReplyLimit::Silent == pause->limit) ? "nothing" : "no commands", pause->duration.count(), pause->reason));
 			m_DataHub->RepliesPausedFor = pause->duration;
 		}
 
-		const bool is_paused = m_LateReplyGuard.IsPaused(now);
-		if (!is_paused && m_DataHub->RepliesPausedFor.has_value())
+		const auto limit = m_LateReplyGuard.Limit(now);
+		if ((ReplyLimit::None == limit) && m_DataHub->RepliesPausedFor.has_value())
 		{
 			LogNotify(Channel::Equipment, "The app sends replies and commands again");
 			m_DataHub->RepliesPausedFor.reset();
 		}
 
 		// Do this on each message, because auto-startup can add an emulated device later.
-		m_EquipmentHub->ForEachDevice([is_paused](Interfaces::IDevice& device)
+		m_EquipmentHub->ForEachDevice([limit](Interfaces::IDevice& device)
 			{
-				if (auto* emulated = dynamic_cast<Devices::Capabilities::Emulated*>(&device); (nullptr != emulated) && (emulated->IsEmulationPaused() != is_paused))
+				if (auto* emulated = dynamic_cast<Devices::Capabilities::Emulated*>(&device); (nullptr != emulated) && (emulated->CurrentReplyLimit() != limit))
 				{
-					if (is_paused)
-					{
-						emulated->PauseEmulation();
-					}
-					else
-					{
-						emulated->ResumeEmulation();
-					}
+					emulated->LimitReplies(limit);
 				}
 			});
 	}

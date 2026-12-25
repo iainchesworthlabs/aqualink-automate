@@ -102,8 +102,8 @@ info:
     address, example: "0x50"> } ]}`. When the list of devices changes, the server sends the
     alert as `raised` again.
 
-    `replies_paused` is active while the app sends no replies or commands, because its replies
-    possibly reach the panel too late. Its `params` are `{"seconds": <int>}`, the length of the pause.
+    `replies_paused` is active while the app sends no commands, because its replies possibly
+    reach the panel too late. Its `params` are `{"seconds": <int>}`, the length of the pause.
   version: 1.0.0
   contact:
     name: Aqualink Automate

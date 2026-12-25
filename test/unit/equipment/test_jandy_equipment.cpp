@@ -96,7 +96,7 @@ BOOST_AUTO_TEST_CASE(SilentPanel_PausesOurReplies_AlsoForADeviceAddedLater)
 	BOOST_CHECK(iaq->IsEmulationActive());
 	EmitStatus(0x08);
 	BOOST_CHECK(!iaq->IsEmulationActive());
-	BOOST_CHECK(iaq->IsEmulationPaused());
+	BOOST_CHECK(Devices::Capabilities::ReplyLimit::Silent == iaq->CurrentReplyLimit());
 	BOOST_CHECK(!iaq->IsEmulationSuppressed());
 	BOOST_CHECK(data_hub->RepliesPausedFor.has_value());
 

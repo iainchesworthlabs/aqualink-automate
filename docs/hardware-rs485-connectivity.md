@@ -145,7 +145,11 @@ The app looks for two signs of a late reply:
 - The panel does not answer a Serial Adapter message that it answered before.
 - The panel sends a status message to a keypad, a spa remote, or a different panel address where nothing replies.
 
-After one of these signs, the app sends no replies and no commands for 60 seconds, and cancels the commands that wait. If there is a new sign, the next pause is twice as long, to a maximum of 15 minutes. After one hour without a sign, the first pause is 60 seconds again. During a pause, the `replies_paused` alert is active, the app does not accept commands, and some values do not change.
+If the panel does not answer one message, the app sends no commands and no queries for 60 seconds. It still sends empty replies, which press no button, so most values continue to change.
+
+If the panel does not answer a second message in five minutes, or if it speaks to a panel where nothing replies, the app sends nothing for 60 seconds. If this occurs again, the next pause is twice as long, to a maximum of five minutes. After ten minutes without a sign, the first pause is 60 seconds again.
+
+In both cases, the app cancels the commands that wait, does not accept new ones, and shows the `replies_paused` alert.
 
 On a network link, the app also sends fewer messages. It reads each value from the Serial Adapter one time after it starts. While an iAqualink (a real one, or the one that the app emulates) reports the pool status, the app then sends no more routine Serial Adapter queries, because a late query is the message that is most likely to count as a button. Commands do not change. The effects are:
 
