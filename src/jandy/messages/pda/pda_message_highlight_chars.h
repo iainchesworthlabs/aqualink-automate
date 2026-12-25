@@ -17,6 +17,7 @@ namespace AqualinkAutomate::Messages
 		static const uint8_t Index_LineId = 4;
 		static const uint8_t Index_StartIndex = 5;
 		static const uint8_t Index_StopIndex = 6;
+		static const uint8_t Index_IsOn = 7;
 
 	public:
 		PDAMessage_HighlightChars() noexcept;
@@ -24,6 +25,11 @@ namespace AqualinkAutomate::Messages
 		uint8_t LineId() const;
 		uint8_t StartIndex() const;
 		uint8_t StopIndex() const;
+
+		// False when the message removes a highlight. An editor removes the highlight of each line
+		// first, and then highlights the characters of the field that the arrow keys change.
+		bool IsOn() const;
+
 		std::string ToString() const override;
 		bool SerializeContents(std::vector<uint8_t>& message_bytes) const override;
 		bool DeserializeContents(std::span<const uint8_t> message_bytes) override;
@@ -32,6 +38,7 @@ namespace AqualinkAutomate::Messages
 		uint8_t m_LineId{ 0 };
 		uint8_t m_StartIndex{ 0 };
 		uint8_t m_StopIndex{ 0 };
+		bool m_IsOn{ true };
 	};
 
 }

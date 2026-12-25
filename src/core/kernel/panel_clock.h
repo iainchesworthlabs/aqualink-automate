@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 
 namespace AqualinkAutomate::Kernel
 {
@@ -18,6 +19,9 @@ namespace AqualinkAutomate::Kernel
 		// meaning, because the two clocks do not start a new minute at the same moment.
 		std::chrono::minutes Difference() const { return PanelTime - LocalTime; }
 	};
+
+	// The local time of this app, cut to the minute, in the form that the controller uses.
+	std::optional<std::chrono::local_time<std::chrono::minutes>> ToLocalMinute(std::chrono::system_clock::time_point time);
 
 }
 // namespace AqualinkAutomate::Kernel

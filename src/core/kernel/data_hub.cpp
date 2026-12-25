@@ -72,18 +72,15 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::NotePanelClock(std::chrono::local_time<std::chrono::minutes> panel_time, std::chrono::system_clock::time_point read_at)
 	{
-		std::tm local{};
-		if (!Platform::SafeLocalTime(local, std::chrono::system_clock::to_time_t(read_at)))
+		const auto local_time = ToLocalMinute(read_at);
+		if (!local_time.has_value())
 		{
 			return;
 		}
 
-		constexpr int TM_YEAR_BASE{ 1900 };
-		const std::chrono::year_month_day date{ std::chrono::year{ TM_YEAR_BASE + local.tm_year }, std::chrono::month{ static_cast<unsigned>(local.tm_mon + 1) }, std::chrono::day{ static_cast<unsigned>(local.tm_mday) } };
-
 		PanelClock = PanelClockReading{
 			.PanelTime = panel_time,
-			.LocalTime = std::chrono::local_days{ date } + std::chrono::hours{ local.tm_hour } + std::chrono::minutes{ local.tm_min },
+			.LocalTime = local_time.value(),
 			.ReadAt = read_at
 		};
 	}

@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -339,6 +341,113 @@ BOOST_AUTO_TEST_CASE(SetpointRefresh_ChlorinatorOff_NeverOpensSetTime)
 	BOOST_CHECK_EQUAL(panel.set_time_opened, 0u);
 	BOOST_CHECK(Panel::Page::System == panel.page);
 	BOOST_CHECK_EQUAL(std::ranges::count(panel.keys, Panel::Keys::Select), 1);   // Menu / Help only
+}
+
+//=============================================================================
+// The clock of the panel, on the Set Time page of the same panel
+//=============================================================================
+
+namespace
+{
+	using LocalMinute = OneTouch::SetClockGoal::LocalMinute;
+
+	LocalMinute At(int year, unsigned month, unsigned day, int hour, int minute)
+	{
+		return std::chrono::local_days{ std::chrono::year{ year } / std::chrono::month{ month } / std::chrono::day{ day } } + std::chrono::hours{ hour } + std::chrono::minutes{ minute };
+	}
+
+	auto Always(LocalMinute time)
+	{
+		return [time]() { return std::optional{ time }; };
+	}
+}
+
+BOOST_AUTO_TEST_CASE(SetClock_SetsEachField)
+{
+	struct Case { std::array<int, 5> panel; LocalMinute time; std::array<int, 5> expected; };
+	const std::vector<Case> cases
+	{
+		{ { 12, 25, 26, 15, 19 }, At(2026, 12, 25, 15, 24), { 12, 25, 26, 15, 24 } },   // five minutes slow
+		{ { 10, 4, 26, 2, 30 }, At(2026, 10, 4, 3, 30), { 10, 4, 26, 3, 30 } },         // daylight saving
+		{ { 4, 5, 26, 12, 58 }, At(2026, 4, 5, 11, 2), { 4, 5, 26, 11, 2 } },           // PM to AM, and past zero
+		{ { 1, 1, 11, 0, 0 }, At(2026, 12, 31, 23, 45), { 12, 31, 26, 23, 45 } },       // all fields
+	};
+
+	for (const auto& test : cases)
+	{
+		Panel panel(Panel::RecordedPanel());
+		panel.clock = test.panel;
+		Start(panel);
+
+		device->StartClockGoal(Always(test.time));
+		Finish(panel);
+		panel.Poll(2);
+
+		BOOST_CHECK_EQUAL_COLLECTIONS(panel.clock.begin(), panel.clock.end(), test.expected.begin(), test.expected.end());
+		BOOST_CHECK(Panel::Page::System == panel.page);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(SetClock_LostKeys_StillSetsTheTime)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+	device->StartClockGoal(Always(At(2026, 12, 25, 15, 40)));
+	for (int i = 0; (i < 50) && (Panel::Page::SetTime != panel.page); ++i) { panel.Poll(); }
+	panel.drop_every = 5;
+	for (int i = 0; (i < 300) && (40 != panel.clock[4]) && device->KeypadBusyForTest(); ++i) { panel.Poll(); }
+
+	// A lost arrow key is pressed again. A lost Select is not, because a second one could act on the
+	// next field, so then the clock keeps its time.
+	BOOST_CHECK((40 == panel.clock[4]) || (19 == panel.clock[4]));
+	BOOST_CHECK_EQUAL(panel.clock[3], 15);
+	BOOST_CHECK_EQUAL(panel.clock[1], 25);
+}
+
+BOOST_AUTO_TEST_CASE(SetClock_AFieldThatDoesNotContinue_LeavesTheClockAlone)
+{
+	Panel panel(Panel::RecordedPanel());
+	panel.clock_field_stuck = 2;
+	Start(panel);
+
+	device->StartClockGoal(Always(At(2026, 12, 25, 15, 24)));
+	Finish(panel);
+	panel.Poll(3);
+
+	BOOST_CHECK_EQUAL(panel.clock[4], 19);
+	BOOST_CHECK(Panel::Page::SetTime != panel.page);
+	BOOST_CHECK_EQUAL(std::ranges::count(panel.keys, Panel::Keys::Select), 5);   // two to open the page, three fields
+}
+
+// The hour changes after the app has set it.
+BOOST_AUTO_TEST_CASE(SetClock_TheHourChangesOnTheWay_LeavesTheClockAlone)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+
+	device->StartClockGoal([&panel]() -> std::optional<LocalMinute>
+		{
+			return (std::ranges::count(panel.keys, Panel::Keys::Select) < 6) ? At(2026, 12, 25, 15, 59) : At(2026, 12, 25, 16, 0);
+		});
+	Finish(panel);
+	panel.Poll(3);
+
+	BOOST_CHECK_EQUAL(panel.clock[3], 15);
+	BOOST_CHECK_EQUAL(panel.clock[4], 19);
+	BOOST_CHECK(Panel::Page::SetTime != panel.page);
+}
+
+// Off by default: a wrong clock alone does not open the page.
+BOOST_AUTO_TEST_CASE(SetClock_NotEnabled_NeverOpensSetTime)
+{
+	Panel panel(Panel::RecordedPanel());
+	Start(panel);
+	const auto now = std::chrono::system_clock::now();
+	this->Find<Kernel::DataHub>()->NotePanelClock(Kernel::ToLocalMinute(now).value() - std::chrono::hours{ 1 }, now);
+
+	panel.Poll(50);
+	BOOST_CHECK_EQUAL(panel.set_time_opened, 0u);
+	BOOST_CHECK(panel.keys.empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

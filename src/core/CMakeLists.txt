@@ -215,6 +215,7 @@ target_sources(
 	kernel/circulation.cpp
 	kernel/command_tracker.cpp
 	kernel/data_hub.cpp
+	kernel/panel_clock.cpp
 	kernel/equipment_hub.cpp
 	kernel/equipment_versions.cpp
 	kernel/flow_rate.cpp 
@@ -382,6 +383,7 @@ target_sources(
 	platform/windows/network_serial_port_timeout.cpp
 	platform/windows/tcp_keep_alive.cpp
 	platform/windows/safe_ctime.cpp
+	platform/windows/system_clock_sync.cpp
 	platform/windows/log_source_registration.cpp
 	platform/windows/native_log_sink.cpp
 	platform/windows/journald_log_sink.cpp
@@ -437,6 +439,7 @@ target_sources(
 	platform/posix/physical_serial_port_readiness.cpp
 	platform/linux/physical_serial_port_timeout.cpp
 	platform/linux/serial_port_list.cpp
+	platform/linux/system_clock_sync.cpp
 	platform/linux/tcp_keep_alive.cpp
 	platform/linux/native_log_sink.cpp
 	platform/linux/journald_log_sink.cpp
@@ -461,6 +464,7 @@ target_sources(
 	platform/posix/physical_serial_port_readiness.cpp
 	platform/macos/physical_serial_port_timeout.cpp
 	platform/macos/serial_port_list.cpp
+	platform/macos/system_clock_sync.cpp
 	platform/macos/tcp_keep_alive.cpp
 	platform/macos/native_log_sink.cpp
 	platform/macos/journald_log_sink.cpp

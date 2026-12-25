@@ -53,7 +53,8 @@ namespace AqualinkAutomate::Utility
 
 		void Clear();
 		void Highlight(uint8_t line_id);
-		void HighlightChars(uint8_t line_id, uint8_t start_index, uint8_t stop_index);
+		// `on` false removes the highlight of a part of the line.
+		void HighlightChars(uint8_t line_id, uint8_t start_index, uint8_t stop_index, bool on = true);
 		void ShiftLines(ShiftDirections direction, uint8_t start_id, uint8_t end_id, uint8_t lines_to_shift);
 		std::size_t Size() const;
 

@@ -138,6 +138,20 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_FastTouchPanel)
 	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-one-message-setpoints" }).has_value());
 }
 
+// It changes the panel, so the person must ask for it.
+BOOST_AUTO_TEST_CASE(Test_Jandy_CorrectPanelClock)
+{
+	const auto is_on = [](const std::vector<const char*>& args)
+	{
+		const auto result = RunFullPipeline(args);
+		BOOST_REQUIRE(result.has_value());
+		return result.value().Get<Jandy::Options::JandySettings>().value().get().correct_panel_clock;
+	};
+
+	BOOST_CHECK(!is_on({ "program" }));
+	BOOST_CHECK(is_on({ "program", "--jandy-correct-panel-clock" }));
+}
+
 //=============================================================================
 // PRESENCE GATING opt-out (--jandy-disable-presence-gating)
 //=============================================================================
