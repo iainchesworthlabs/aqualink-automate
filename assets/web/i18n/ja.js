@@ -912,6 +912,7 @@
         'error.setpoint_not_a_number': '{target} の設定温度は数値にしてください。',
         'error.setpoint_out_of_range': '{target} の設定温度が範囲外です（{min}–{max} °C）。',
         'error.setpoint_busy': '以前の設定温度コマンドがまだ適用中です。しばらくして再試行してください。',
+        'error.temperature_unit_unknown': 'パネルの温度単位が摂氏か華氏か、まだ分かっていません。しばらくして再試行してください。',
         'error.heater_busy': '以前のヒーターコマンドがまだ適用中です。しばらくして再試行してください。',
         'error.circulation_busy': '以前の循環コマンドがまだ適用中です。しばらくして再試行してください。',
         'error.iaq_busy': '以前のコマンドがまだ適用中です。しばらくして再試行してください。',

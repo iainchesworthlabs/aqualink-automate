@@ -691,7 +691,7 @@ curl -X POST http://127.0.0.1:8080/api/equipment/setpoints \
 If no command dispatcher is available, the server returns `503` (`text/plain` "Command dispatcher not available"). If one of the commands fails, the JSON body has the `status` of each field, and the HTTP code is for the most important failure:
 
 - `409` if the previous setpoint command is still in progress. The body also has `error` and `code: "setpoint_busy"`.
-- `503` if no controller is available.
+- `503` if no controller is available, or if the app does not yet know the temperature unit of the panel. In the second case, the body also has `error` and `code: "temperature_unit_unknown"`. The app gets the unit from the Serial Adapter, an iAqualink, or a OneTouch, usually less than a minute after it starts.
 - `500` for all other failures.
 
 An emulated Serial Adapter can queue commands for different targets, so it sends `pool` and `spa` from one request. An emulated AqualinkTouch accepts one command at a time. If it is the only available controller, a request with the two fields sets `pool` and returns `409` for `spa`. Send `spa` again soon after that.

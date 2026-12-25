@@ -912,6 +912,7 @@
         'error.setpoint_not_a_number': 'ערך המטרה של {target} חייב להיות מספר.',
         'error.setpoint_out_of_range': 'ערך המטרה של {target} מחוץ לטווח ({min}–{max} °C).',
         'error.setpoint_busy': 'פקודת ערך יעד קודמת עדיין מוחלת; נסו שוב בעוד רגע.',
+        'error.temperature_unit_unknown': 'האפליקציה עדיין לא יודעת אם הלוח משתמש בצלזיוס או בפרנהייט; נסו שוב בעוד רגע.',
         'error.heater_busy': 'פקודת מחמם קודמת עדיין מוחלת; נסו שוב בעוד רגע.',
         'error.circulation_busy': 'פקודת סחרור קודמת עדיין מוחלת; נסו שוב בעוד רגע.',
         'error.iaq_busy': 'פקודה קודמת עדיין מוחלת; נסו שוב בעוד רגע.',

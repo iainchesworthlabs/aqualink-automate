@@ -157,6 +157,17 @@ namespace AqualinkAutomate::Devices
 		return std::nullopt;
 	}
 
+	bool CommandDispatcher::IsTemperatureUnitKnown() const
+	{
+		if (!m_DataHub || m_DataHub->IsSystemTemperatureUnitKnown())
+		{
+			return true;
+		}
+
+		LogWarning(Channel::Devices, "CommandDispatcher: Refusing to set a temperature: the panel has not yet shown if it uses Celsius or Fahrenheit");
+		return false;
+	}
+
 	CommandDispatcher::CommandResult CommandDispatcher::CommandDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::string& label, DeviceAction action) const
 	{
 		using Kernel::AuxillaryTraitsTypes::ReportedOnState;
@@ -215,6 +226,11 @@ namespace AqualinkAutomate::Devices
 			return CommandResult::InvalidValue;
 		}
 
+		if (!IsTemperatureUnitKnown())
+		{
+			return CommandResult::NoSerialAdapter;
+		}
+
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Setting pool setpoint to {}", temperature));
 		return DispatchToCapable<Capabilities::SetpointController>(
 			CommandKind::SetTemperature,
@@ -236,6 +252,11 @@ namespace AqualinkAutomate::Devices
 		{
 			LogWarning(Channel::Devices, std::format("CommandDispatcher: Spa setpoint {} out of valid range [{}, {}]", static_cast<int>(temperature), static_cast<int>(SETPOINT_MIN_VALUE), static_cast<int>(SETPOINT_MAX_VALUE)));
 			return CommandResult::InvalidValue;
+		}
+
+		if (!IsTemperatureUnitKnown())
+		{
+			return CommandResult::NoSerialAdapter;
 		}
 
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Setting spa setpoint to {}", temperature));

@@ -238,6 +238,10 @@ namespace AqualinkAutomate::Kernel
 		std::optional<Kernel::Temperature> FreezeProtectPoint() const;
 		Kernel::TemperatureUnits SystemTemperatureUnits() const;
 
+		// False until the panel shows its unit. Until then, SystemTemperatureUnits() is only the
+		// default, and a setpoint in the wrong unit can heat the water much too far.
+		bool IsSystemTemperatureUnitKnown() const;
+
 		// Wall-clock time each temperature channel was last written from the wire (nullopt until
 		// first set). The controller only reports temperatures while the filter pump runs, and for
 		// a combo system only for the active body, so a cached value can persist long after it
@@ -291,6 +295,7 @@ namespace AqualinkAutomate::Kernel
 		std::optional<Kernel::Temperature> m_SpaTempSetpoint;
 		std::optional<Kernel::Temperature> m_FreezeProtectPoint;
 		Kernel::TemperatureUnits m_SystemTemperatureUnits{ Kernel::TemperatureUnits::Fahrenheit };
+		bool m_IsSystemTemperatureUnitKnown{ false };
 
 		std::optional<std::chrono::system_clock::time_point> m_AirTempUpdatedAt;
 		std::optional<std::chrono::system_clock::time_point> m_PoolTempUpdatedAt;

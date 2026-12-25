@@ -124,6 +124,9 @@ namespace
 				std::unique_ptr<Test::TestSerialPortImpl>(serial_impl), *this))
 			, dispatcher(std::make_shared<CommandDispatcher>(data_hub, equipment_hub))
 		{
+			// The dispatcher refuses a setpoint until the panel has shown its unit.
+			data_hub->SystemTemperatureUnits(TemperatureUnits::Fahrenheit);
+
 			serial_impl->EnableTestMode(true);
 
 			// Register the dispatcher in the HubLocator exactly as production does,
@@ -636,6 +639,24 @@ BOOST_AUTO_TEST_CASE(SelectIAQPageButton_WritesButtonSelectAckToWire)
 }
 
 //-----------------------------------------------------------------------------
+// Until the panel shows its unit, 28 Celsius would go out as 82 to a panel that
+// can use Celsius. The dispatcher must refuse the setpoint, and send it when the
+// unit is known.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(SetpointWithUnknownTemperatureUnit_IsRefused)
+{
+	auto hub_without_unit = std::make_shared<DataHub>();
+	CommandDispatcher dispatcher_without_unit(hub_without_unit, equipment_hub);
+
+	BOOST_REQUIRE(!hub_without_unit->IsSystemTemperatureUnitKnown());
+	BOOST_CHECK(ICommandDispatcher::CommandResult::NoSerialAdapter == dispatcher_without_unit.SetPoolSetpoint(28));
+	BOOST_CHECK(ICommandDispatcher::CommandResult::NoSerialAdapter == dispatcher_without_unit.SetSpaSetpoint(38));
+
+	hub_without_unit->SystemTemperatureUnits(TemperatureUnits::Celsius);
+	BOOST_CHECK(ICommandDispatcher::CommandResult::Success == dispatcher_without_unit.SetPoolSetpoint(28));
+}
+
+//-----------------------------------------------------------------------------
 // Pending commands are one-shot: once the two-step setpoint write has emitted
 // both the readySP (CMD_STATUS poll) and the setSP (DEV_READY poll), a further
 // poll must NOT re-write either step.
@@ -691,6 +712,9 @@ namespace
 				std::unique_ptr<Test::TestSerialPortImpl>(serial_impl), *this))
 			, dispatcher(std::make_shared<CommandDispatcher>(data_hub, equipment_hub))
 		{
+			// The dispatcher refuses a setpoint until the panel has shown its unit.
+			data_hub->SystemTemperatureUnits(TemperatureUnits::Fahrenheit);
+
 			serial_impl->EnableTestMode(true);
 			Register<Interfaces::ICommandDispatcher>(dispatcher);
 

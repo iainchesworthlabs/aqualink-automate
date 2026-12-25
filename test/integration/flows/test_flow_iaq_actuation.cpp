@@ -110,6 +110,9 @@ namespace
 			, serial_port(std::make_shared<Serial::SerialPort>(std::unique_ptr<Test::TestSerialPortImpl>(serial_impl), *this))
 			, dispatcher(std::make_shared<CommandDispatcher>(data_hub, equipment_hub))
 		{
+			// The dispatcher refuses a setpoint until the panel has shown its unit.
+			data_hub->SystemTemperatureUnits(TemperatureUnits::Celsius);
+
 			serial_impl->EnableTestMode(true);
 			Register<Interfaces::ICommandDispatcher>(dispatcher);
 

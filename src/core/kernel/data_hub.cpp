@@ -645,10 +645,17 @@ namespace AqualinkAutomate::Kernel
 		return m_SystemTemperatureUnits;
 	}
 
+	bool DataHub::IsSystemTemperatureUnitKnown() const
+	{
+		m_ThreadChecker.Check();
+		return m_IsSystemTemperatureUnitKnown;
+	}
+
 	void DataHub::SystemTemperatureUnits(Kernel::TemperatureUnits units)
 	{
 		m_ThreadChecker.Check();
 		m_SystemTemperatureUnits = units;
+		m_IsSystemTemperatureUnitKnown = true;
 
 		// Deliberately does NOT emit a ConfigUpdateSignal: DataHub_ConfigEvent_Temperature
 		// carries no temperature-units field, so an emitted event would be an empty

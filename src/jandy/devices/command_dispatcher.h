@@ -205,6 +205,10 @@ namespace AqualinkAutomate::Devices
 		// work on the equipment, and the controller permits no operations.
 		std::optional<std::string_view> ReasonToRefuse() const;
 
+		// The caller converts a setpoint to the unit of the panel, so the value has no meaning
+		// before the app knows that unit.
+		bool IsTemperatureUnitKnown() const;
+
 		CommandResult CommandDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::string& label, DeviceAction action) const;
 
 		// Optimistic write-through of a successfully-queued chlorinator % set into the configured
