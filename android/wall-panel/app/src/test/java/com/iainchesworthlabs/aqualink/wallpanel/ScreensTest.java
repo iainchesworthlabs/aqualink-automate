@@ -1,6 +1,7 @@
 package com.iainchesworthlabs.aqualink.wallpanel;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
@@ -24,6 +25,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.shadows.ShadowToast;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -149,6 +151,20 @@ public class ScreensTest {
         shadowOf(context.getPackageManager()).removeActivity(new ComponentName(context, PanelActivity.class));
         screen = Robolectric.buildActivity(SettingsActivity.class).setup().get();
         assertNotNull(find(screen, R.string.home_app_detail));
+    }
+
+    @Test
+    public void usbNetworkNeedsRootAccessToGoOn() {
+        settings.setServer(SERVER);
+        SettingsActivity screen = Robolectric.buildActivity(SettingsActivity.class).setup().get();
+        screen.finishUsbNetworkChange(false);
+        assertEquals(context.getString(R.string.usb_network_no_root), ShadowToast.getTextOfLatestToast());
+        assertFalse(settings.reconnectUsbNetwork());
+
+        screen.finishUsbNetworkChange(true);
+        assertTrue(settings.reconnectUsbNetwork());
+        ((View) find(screen, R.string.usb_network).getParent()).performClick();
+        assertFalse(settings.reconnectUsbNetwork());
     }
 
     @Test
