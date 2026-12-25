@@ -1354,5 +1354,12 @@
         'simple.step_heater_off': 'Éteindre le chauffage du spa',
         'simple.step_device_off': 'Éteindre {device}',
         'simple.step_spa_off': 'Envoyer l’eau vers la piscine',
+        'simple.setup_title': 'Vérifier l’écran simple',
+        'simple.found_both': 'Trouvé : une piscine et un spa.',
+        'simple.found_pool': 'Trouvé : une piscine.',
+        'simple.found_spa': 'Trouvé : un spa.',
+        'simple.setup_desc': 'Choisissez les équipements à afficher.',
+        'simple.setup_done': 'Utiliser cet écran',
+        'simple.setup_later': 'Vous pourrez modifier ce choix dans les paramètres.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

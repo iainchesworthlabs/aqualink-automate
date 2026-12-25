@@ -2233,8 +2233,8 @@ paths:
 
         The server merges the `ui` object at its top level. For example, `{ui: {locale: "fr"}}`
         changes only `ui.locale`, and `ui.chemistryBands` stays the same. `ui.simple` has the equipment
-        selection of the simple screen: `{show: {<label>: true}, spaOff: {<label>: true}}`. To delete a `ui.*` key,
-        set it to null.
+        selection of the simple screen: `{show: {<label>: true}, spaOff: {<label>: true}, confirmed: true}`.
+        The key `confirmed` ends the first-time setup of that screen. To delete a `ui.*` key, set it to null.
       operationId: updatePreferences
       requestBody:
         required: true

@@ -241,6 +241,7 @@ async function captureMobile(browser) {
     await shot('webui-simple.png', async () => {
       const { ctx, page } = await newPage(browser, base, { width: 1280, height: 720 });
       await page.goto('/#simple');
+      await page.getByRole('button', { name: 'Use this screen' }).click({ timeout: 20_000 });
       await page.locator('.simple-tile').first().waitFor({ timeout: 20_000 });
       await page.waitForTimeout(750);
       await tidy(page);

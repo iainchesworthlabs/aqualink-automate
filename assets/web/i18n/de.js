@@ -1351,5 +1351,12 @@
         'simple.step_heater_off': 'Spa-Heizung ausschalten',
         'simple.step_device_off': '{device} ausschalten',
         'simple.step_spa_off': 'Wasser zum Pool leiten',
+        'simple.setup_title': 'Einfache Ansicht prüfen',
+        'simple.found_both': 'Gefunden: ein Pool und ein Spa.',
+        'simple.found_pool': 'Gefunden: ein Pool.',
+        'simple.found_spa': 'Gefunden: ein Spa.',
+        'simple.setup_desc': 'Wählen Sie die Geräte aus, die angezeigt werden sollen.',
+        'simple.setup_done': 'Diese Ansicht verwenden',
+        'simple.setup_later': 'Sie können dies später in den Einstellungen ändern.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

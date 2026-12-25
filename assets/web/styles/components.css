@@ -3556,7 +3556,15 @@ main input[type="range"] { accent-color: var(--accent); }
     .simple-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .simple-card { padding: 20px; }
 }
+.simple-setup { width: 100%; max-width: 860px; margin-inline: auto; justify-content: flex-start; }
+.simple-setup-title { margin: 0; font: 600 26px/1.25 var(--font-ui); color: var(--text); }
+.simple-setup-text { margin: 0; font-size: 17px; line-height: 1.5; color: var(--text-dim); }
+.simple-setup .simple-main-btn { flex: none; }
+.simple-choices.is-single :is(.simple-choices-head, .simple-choice) { grid-template-columns: minmax(0, 1fr) 110px; }
 .simple-choices { display: grid; gap: 2px; margin-top: 14px; }
 .simple-choices-head, .simple-choice { display: grid; grid-template-columns: minmax(0, 1fr) 110px 110px; align-items: center; gap: 12px; }
 .simple-choices-head { font-size: 13px; color: var(--text-dim); }
 .simple-choice { min-height: 44px; border-top: 1px solid var(--border); }
+@media (max-width: 639px) {
+    .simple-setup :is(.simple-choices-head, .simple-choice) { grid-template-columns: minmax(0, 1fr) 64px 84px; gap: 8px; }
+}

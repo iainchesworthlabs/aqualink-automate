@@ -1351,5 +1351,12 @@
         'simple.step_heater_off': 'אויסלעשן דעם ספּאַ־הייצער',
         'simple.step_device_off': 'אויסלעשן {device}',
         'simple.step_spa_off': 'שיקן דאָס וואַסער צום באַסיין',
+        'simple.setup_title': 'קאָנטראָלירן דעם פּשוטן עקראַן',
+        'simple.found_both': 'געפֿונען: אַ באַסיין און אַ ספּאַ.',
+        'simple.found_pool': 'געפֿונען: אַ באַסיין.',
+        'simple.found_spa': 'געפֿונען: אַ ספּאַ.',
+        'simple.setup_desc': 'קלײַבט אויס די געצײַג צו ווײַזן.',
+        'simple.setup_done': 'ניצן דעם עקראַן',
+        'simple.setup_later': 'איר קענט דאָס שפּעטער ענדערן אין די אײַנשטעלונגען.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

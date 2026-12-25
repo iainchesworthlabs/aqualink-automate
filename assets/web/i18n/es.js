@@ -1354,5 +1354,12 @@
         'simple.step_heater_off': 'Apagar el calentador del spa',
         'simple.step_device_off': 'Apagar {device}',
         'simple.step_spa_off': 'Enviar el agua a la piscina',
+        'simple.setup_title': 'Revise la pantalla sencilla',
+        'simple.found_both': 'Encontrado: una piscina y un spa.',
+        'simple.found_pool': 'Encontrado: una piscina.',
+        'simple.found_spa': 'Encontrado: un spa.',
+        'simple.setup_desc': 'Elija los equipos que quiere mostrar.',
+        'simple.setup_done': 'Usar esta pantalla',
+        'simple.setup_later': 'Puede cambiarlo más tarde en los ajustes.',
     };
 })(typeof window !== 'undefined' ? window : globalThis);

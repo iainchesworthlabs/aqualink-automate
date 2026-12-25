@@ -1412,7 +1412,41 @@
                 <a class="simple-link" href="#dashboard" x-text="$t('simple.all_controls')"></a>
             </div>
 
-            <div class="simple-cards" :class="{ 'is-single': !hasSpa }">
+            <!-- First-time setup: what the app found, for the user to confirm -->
+            <template x-if="$store.simple.needsSetup">
+            <section class="simple-card simple-setup" aria-labelledby="simple-setup-title">
+                <h2 class="simple-setup-title" id="simple-setup-title" x-text="$t('simple.setup_title')"></h2>
+                <p class="simple-setup-text"><span x-text="foundText"></span> <span x-text="$t('simple.setup_desc')"></span></p>
+                <template x-if="$store.simple.candidates().length > 0">
+                    <div class="simple-choices" :class="{ 'is-single': !hasSpa }">
+                        <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-show="hasSpa" x-text="$t('simple.spa_off_too')"></span></div>
+                        <template x-for="button in $store.simple.candidates()" :key="button.id">
+                            <div class="simple-choice">
+                                <span x-text="button.display_label || button.label"></span>
+                                <input type="checkbox" class="settings-switch" :checked="$store.simple.isShown(button)"
+                                       @change="$store.simple.choose('show', button, $event.target.checked)"
+                                       :aria-label="(button.display_label || button.label) + ': ' + $t('simple.show')">
+                                <input type="checkbox" class="settings-switch" x-show="hasSpa" :checked="$store.simple.stopsWithSpa(button)"
+                                       @change="$store.simple.choose('spaOff', button, $event.target.checked)"
+                                       :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_off_too')">
+                            </div>
+                        </template>
+                    </div>
+                </template>
+                <label class="settings-toggle-row">
+                    <div class="settings-toggle-text">
+                        <div class="settings-toggle-title" x-text="$t('simple.start_here')"></div>
+                        <div class="settings-toggle-sub" x-text="$t('simple.start_here_sub')"></div>
+                    </div>
+                    <input type="checkbox" class="settings-switch" :checked="$store.simple.startHere"
+                           @change="$store.simple.setStartHere($event.target.checked)" :aria-label="$t('simple.start_here')">
+                </label>
+                <button class="simple-main-btn" @click="$store.simple.finishSetup()" x-text="$t('simple.setup_done')"></button>
+                <div class="simple-note" x-text="$t('simple.setup_later')"></div>
+            </section>
+            </template>
+
+            <div class="simple-cards" x-show="!$store.simple.needsSetup" :class="{ 'is-single': !hasSpa }">
                 <!-- Is the pool good for a swim: the temperature and the water quality -->
                 <section class="simple-card" :aria-label="$t(hasPool ? 'common.pool' : 'simple.water')">
                     <h2 class="simple-name" x-text="$t(hasPool ? 'common.pool' : 'simple.water')"></h2>
@@ -1485,7 +1519,7 @@
                 </template>
             </div>
 
-            <div class="simple-tiles" x-show="tiles.length > 0">
+            <div class="simple-tiles" x-show="tiles.length > 0 && !$store.simple.needsSetup">
                 <template x-for="button in tiles" :key="button.id">
                     <button class="simple-tile" x-data="equipmentButton()"
                             :class="{ active: isActive(button), 'is-busy': cmdState(button) === 'sending' }"

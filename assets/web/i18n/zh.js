@@ -1352,5 +1352,12 @@
         'simple.step_heater_off': '关闭水疗加热器',
         'simple.step_device_off': '关闭 {device}',
         'simple.step_spa_off': '将水送往泳池',
+        'simple.setup_title': '检查简易屏幕',
+        'simple.found_both': '已找到：泳池和水疗池。',
+        'simple.found_pool': '已找到：泳池。',
+        'simple.found_spa': '已找到：水疗池。',
+        'simple.setup_desc': '请选择要显示的设备。',
+        'simple.setup_done': '使用此屏幕',
+        'simple.setup_later': '以后可以在设置中更改。',
     };
 })(typeof window !== 'undefined' ? window : globalThis);
