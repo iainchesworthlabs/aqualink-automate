@@ -2,12 +2,35 @@ package com.iainchesworthlabs.aqualink.wallpanel;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.net.Uri;
+import android.content.pm.ActivityInfo;
 
-/** The saved address of the web interface. */
+/** The saved settings of the panel. */
 final class PanelSettings {
+    /** The value of {@link #server()} in demo mode. */
     static final String DEMO = "demo";
-    private static final String KEY_SERVER = "server";
+
+    enum Rotation {
+        AUTOMATIC(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, R.string.rotation_automatic),
+        LANDSCAPE(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, R.string.rotation_landscape),
+        LANDSCAPE_REVERSED(ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE, R.string.rotation_landscape_reversed),
+        PORTRAIT(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, R.string.rotation_portrait),
+        PORTRAIT_REVERSED(ActivityInfo.SCREEN_ORIENTATION_REVERSE_PORTRAIT, R.string.rotation_portrait_reversed);
+
+        final int orientation;
+        final int label;
+
+        Rotation(int orientation, int label) {
+            this.orientation = orientation;
+            this.label = label;
+        }
+    }
+
+    private static final String SERVER = "server";
+    private static final String ROTATION = "rotation";
+    private static final String DIM = "dim";
+    private static final String DIM_FROM = "dim_from";
+    private static final String DIM_UNTIL = "dim_until";
+    private static final String LAST_CONNECTED = "last_connected";
 
     private final SharedPreferences preferences;
 
@@ -17,24 +40,61 @@ final class PanelSettings {
 
     /** Returns the address, {@link #DEMO}, or null if there is no address yet. */
     String server() {
-        return preferences.getString(KEY_SERVER, null);
+        return preferences.getString(SERVER, null);
     }
 
     void setServer(String server) {
-        preferences.edit().putString(KEY_SERVER, server).apply();
+        SharedPreferences.Editor editor = preferences.edit();
+        if (!server.equals(server())) {
+            editor.remove(LAST_CONNECTED);
+        }
+        editor.putString(SERVER, server).apply();
     }
 
-    /** Returns the address in the format that the panel uses, or null if it is not valid. */
-    static String normalise(String input) {
-        String text = input == null ? "" : input.trim();
-        if (text.equals(DEMO)) {
-            return DEMO;
+    Rotation rotation() {
+        try {
+            return Rotation.valueOf(preferences.getString(ROTATION, Rotation.AUTOMATIC.name()));
+        } catch (IllegalArgumentException e) {
+            return Rotation.AUTOMATIC;
         }
-        Uri uri = Uri.parse(text);
-        boolean web = "http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme());
-        if (!web || uri.getHost() == null || uri.getHost().isEmpty()) {
-            return null;
-        }
-        return text.endsWith("/") ? text : text + "/";
+    }
+
+    void setRotation(Rotation rotation) {
+        preferences.edit().putString(ROTATION, rotation.name()).apply();
+    }
+
+    boolean dimAtNight() {
+        return preferences.getBoolean(DIM, false);
+    }
+
+    void setDimAtNight(boolean dim) {
+        preferences.edit().putBoolean(DIM, dim).apply();
+    }
+
+    /** The dim period starts at this minute of the day. */
+    int dimFrom() {
+        return preferences.getInt(DIM_FROM, 22 * 60);
+    }
+
+    void setDimFrom(int minute) {
+        preferences.edit().putInt(DIM_FROM, minute).apply();
+    }
+
+    /** The dim period ends at this minute of the day. */
+    int dimUntil() {
+        return preferences.getInt(DIM_UNTIL, 6 * 60);
+    }
+
+    void setDimUntil(int minute) {
+        preferences.edit().putInt(DIM_UNTIL, minute).apply();
+    }
+
+    /** Returns the time of the last successful load in milliseconds, or 0. */
+    long lastConnected() {
+        return preferences.getLong(LAST_CONNECTED, 0);
+    }
+
+    void setLastConnected(long time) {
+        preferences.edit().putLong(LAST_CONNECTED, time).apply();
     }
 }

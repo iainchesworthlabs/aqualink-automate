@@ -27,7 +27,7 @@ This table has all the workflows and composite actions in `.github/`, and the re
 | `.github/workflows/publish-site.yml` | Workflow | Copies a change to the product pages from `develop` to the branch `site`. The change is thus published before the next release. |
 | `.github/workflows/homeassistant-addon.yml` | Workflow | Examines the Home Assistant add-on (YAML, shellcheck, translations, generated Edge channel, version) for pushes and pull requests that change it. |
 | `.github/workflows/ha-companion.yml` | Workflow | Examines the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity names in `entity-manifest.json`, and `check_config` in the official Home Assistant container. |
-| `.github/workflows/wall-panel.yml` | Workflow | Builds and lints the Android wall panel (`android/wall-panel/`). See [Android wall panel](#android-wall-panel-wall-panelyml). |
+| `.github/workflows/wall-panel.yml` | Workflow | Builds, tests, and lints the Android wall panel (`android/wall-panel/`). See [Android wall panel](#android-wall-panel-wall-panelyml). |
 | `.github/actions/setup-cpp-toolchain` | Composite action | Installs the compiler and the build tools for the platform. |
 | `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. |
 | `.github/toolchain-versions.json` | Version pins | The major versions of GCC and LLVM, and the minimum MSVC toolset. See [setup-cpp-toolchain behavior](#setup-cpp-toolchain-behavior). |
@@ -512,7 +512,7 @@ The `validate` job does these checks:
 
 ## Android wall panel (wall-panel.yml)
 
-This workflow builds the [Android wall panel](wall-panel.md) and runs Android lint. It runs for pushes to `main` and `develop`, and for pull requests into them, if `android/wall-panel/`, `tools/wall-dashboard-trial/`, or the workflow change. It uses the JDK and the Android SDK of the `ubuntu-latest` image.
+This workflow builds the [Android wall panel](wall-panel.md), runs its unit tests, and runs Android lint. The tests also make a picture of each screen, in the artifact `wall-panel-screens`. The workflow runs for pushes to `main` and `develop`, and for pull requests into them, if `android/wall-panel/`, `tools/wall-dashboard-trial/`, or the workflow change. It uses the JDK and the Android SDK of the `ubuntu-latest` image.
 
 The artifact `wall-panel-debug` has the app package. Each run signs it with a new debug key, so uninstall the previous package before you install a new one. `release.yml` does not publish the app.
 

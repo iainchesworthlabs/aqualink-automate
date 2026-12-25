@@ -151,6 +151,7 @@
         'banner.connecting': 'Connecting to server...',
         'banner.discovering': 'Discovering equipment...',
         'banner.service_mode': 'Service Mode active — commands are disabled',
+        'banner.offline': 'No connection to the server. These values are from {time}. The controls are locked until the connection returns.',
         'service_modal.title': 'Service Mode Active',
         'service_modal.text': 'The pool controller is in Service Mode. You cannot send commands until the controller goes back to normal operation.',
         'service_modal.hint': 'To exit Service Mode, use the physical controller panel.',

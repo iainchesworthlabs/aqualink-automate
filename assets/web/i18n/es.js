@@ -147,6 +147,7 @@
         'banner.connecting': 'Conectando al servidor...',
         'banner.discovering': 'Detectando equipos...',
         'banner.service_mode': 'Modo de servicio activo — los comandos están deshabilitados',
+        'banner.offline': 'Sin conexión con el servidor. Estos valores son del {time}. Los controles están bloqueados hasta que vuelva la conexión.',
         'service_modal.title': 'Modo de servicio activo',
         'service_modal.text': 'El controlador de la piscina ha entrado en modo de servicio. Todos los comandos están deshabilitados hasta que el controlador vuelva al funcionamiento normal.',
         'service_modal.hint': 'Para salir del modo de servicio, use el panel físico del controlador.',

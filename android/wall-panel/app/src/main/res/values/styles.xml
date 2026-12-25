@@ -1,8 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="panel_background">#0E1216</color>
+    <!-- The dark theme of the web interface (assets/web/styles/app.css) -->
+    <color name="panel_background">#0A0F14</color>
+    <color name="panel_surface">#12181E</color>
+    <color name="panel_surface_raised">#1C242C</color>
+    <color name="panel_border">#36404A</color>
+    <color name="panel_text">#EFF2F6</color>
+    <color name="panel_text_dim">#A7ADB4</color>
+    <color name="panel_text_faint">#717880</color>
+    <color name="panel_accent">#49C0C6</color>
+    <color name="panel_on_accent">#06232B</color>
+    <color name="panel_warning">#E8BC67</color>
+
     <style name="WallPanel" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/panel_background</item>
-        <item name="android:colorAccent">#49C0C6</item>
+        <item name="android:colorAccent">@color/panel_accent</item>
     </style>
 </resources>

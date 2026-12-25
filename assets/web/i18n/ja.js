@@ -146,6 +146,7 @@
         'banner.connecting': 'サーバーに接続中...',
         'banner.discovering': '機器を検出中...',
         'banner.service_mode': 'サービスモード有効 — コマンドは無効です',
+        'banner.offline': 'サーバーに接続できません。これらの値は {time} のものです。接続が回復するまで操作はロックされます。',
         'service_modal.title': 'サービスモード有効',
         'service_modal.text': 'プールコントローラーがサービスモードに入りました。コントローラーが通常運転に戻るまで、すべてのコマンドは無効です。',
         'service_modal.hint': 'サービスモードを終了するには、コントローラー本体のパネルを操作してください。',

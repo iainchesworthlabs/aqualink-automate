@@ -2,7 +2,7 @@
 
 *For users who want to show Aqualink Automate on an Android tablet or photo frame on a wall.*
 
-The wall panel is a small Android app. It shows the web interface on the full screen, and it can be the first screen after the device starts. The interface comes from your Aqualink Automate server, so the panel has no screens of its own to update.
+The wall panel is a small Android app. It shows the web interface on the full screen, and it can be the first screen after the device starts. The interface comes from your Aqualink Automate server, so an update of the server also updates the panel. The app itself has only the screens for the setup, the panel settings, and connection problems.
 
 The app is a trial. There is no release package yet, so you build it from the source code.
 
@@ -30,7 +30,12 @@ For a package with your own signature, set `WALL_PANEL_KEYSTORE`, `WALL_PANEL_KE
 
 ## Set the server
 
-When you start the app for the first time, it asks for the address of the web interface, for example `http://192.168.1.10:8080`. To change the address later, hold the top left corner of the screen for 5 seconds.
+When you start the app for the first time, it asks for the server. There are two methods:
+
+- **Find the server** looks for Aqualink Automate on the ports `8080` and `8099` of each address in the local network. It examines a maximum of 254 addresses around the address of the panel. Touch a result to connect.
+- **Server address** accepts an address, for example `192.168.1.10`. If you do not give a port, the panel tries `8080`, `8099`, and then `80`. For HTTPS, enter the full address, for example `https://pool.example.com`.
+
+The panel tests the address before it saves it. If the test fails, the panel shows the reason. For example, the name is unknown, the server does not answer, or a different web server answers. **Use this address anyway** saves the address without a successful test.
 
 **Show demo data** shows the interface with example data. Demo mode uses only files in the app, and cannot connect to a pool. The label "Demo data" stays on the screen.
 
@@ -50,17 +55,35 @@ adb shell cmd package set-home-activity com.iainchesworthlabs.aqualink.wallpanel
 
 To go back to the previous home app, run the same command with the name of that app.
 
+## Panel settings
+
+To open the panel settings, hold the top left corner of the screen for 4 seconds. A message shows after 1 second. You can also open them from the message that shows when there is no connection.
+
+| Setting | Function |
+|---|---|
+| Server | Changes the address, or starts demo mode. |
+| Rotation | Uses the sensor of the device, or keeps landscape or portrait. |
+| Dim the screen at night | Decreases the brightness between two times. When the screen is dim, the first touch only makes it bright for 1 minute. |
+| Network settings | Opens the network settings of Android. |
+| Home app | Selects the app that starts with the device. |
+| Android settings | Opens the settings of Android. You need this when the panel is the home app. |
+
+## If there is no connection
+
+When the panel cannot load the interface, it shows the cause and the time of the last connection. It makes a difference between no network on the panel and no answer from the server. The panel tries again after 5 seconds, and increases the interval to a maximum of 1 minute. **Try now** starts an attempt immediately. The panel also tries immediately when its network connection returns.
+
+When the connection stops while the interface shows, the values stay on the screen. A banner shows the time of the values, and the controls are locked. The interface connects again without a touch.
+
 ## Operation
 
 - The screen stays on.
-- If the server does not answer, the panel shows a message and tries again. The interval increases from 5 seconds to 1 minute.
 - The panel loads the interface again each day at 04:00. It thus gets the new interface after an update of the server.
 - Links to other servers do not open.
 - If Android stops the browser process because memory is low, the panel starts it again.
 
 ## Security
 
-A person who can touch the panel can use all the controls that the server permits. To limit this, enable authentication and use the kiosk PIN or the Guest group. See [Security](SECURITY.md#guest-scope-and-kiosk-pin-slice-3).
+A person who can touch the panel can use all the controls that the server permits, and can open the panel settings. To limit this, enable authentication and use the kiosk PIN or the Guest group. See [Security](SECURITY.md#guest-scope-and-kiosk-pin-slice-3).
 
 Many photo frames give root access to all apps, and get no security updates. Put such a device in a separate network if you can, and do not install apps that you do not trust.
 

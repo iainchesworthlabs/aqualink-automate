@@ -1210,6 +1210,13 @@
         </div>
     </div>
 
+    <!-- ====== NO CONNECTION BANNER ====== -->
+    <div class="service-banner" id="offline-banner" x-show="$store.ws.lost && $store.system.state !== 'Starting'" x-cloak role="status">
+        <div class="service-banner-inner">
+            <span x-text="$t('banner.offline', { time: $store.pool.lastUpdate ? window.AquaI18n.formatDateTime($store.pool.lastUpdate) : '--' })"></span>
+        </div>
+    </div>
+
     <!-- ====== SETUP BANNER + OVERLAY (connection to the controller) ====== -->
     <div x-data="setupView()" @setup:open.window="show()">
         <div class="service-banner" id="setup-banner" x-show="bannerVisible" x-cloak role="status">
