@@ -491,6 +491,7 @@ target_sources(
 	platform/emscripten/service_host.cpp
 	platform/emscripten/physical_serial_port_timeout.cpp
 	platform/emscripten/serial_port_list.cpp
+	platform/emscripten/system_clock_sync.cpp
 	platform/emscripten/tcp_keep_alive.cpp
 	platform/emscripten/native_log_sink.cpp
 	platform/emscripten/journald_log_sink.cpp
