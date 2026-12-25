@@ -84,7 +84,7 @@ Each pull request must include tests for the change, and all tests must pass. CI
 
 If a user can see the change, add one file to `changelog.d/` with the name `<slug>.<type>.md`. For the rules, see [`changelog.d/README.md`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/changelog.d/README.md). Do not edit `CHANGELOG.md`, because the release procedure makes it from the fragments.
 
-If a pull request changes code and has no fragment, the **Policy** check fails. If a user cannot see the change, add the `no-changelog` label to the pull request and run the check again.
+If a pull request changes code and has no fragment, the **Policy** check fails. If a user cannot see the change, add the `no-changelog` label to the pull request. The label has an effect from the next push, not when you run the check again.
 
 ## Merging
 
