@@ -193,8 +193,10 @@ The adapter at `0x48` sends its query in the two data bytes of its ACK. The pane
 
 The solar heat states match the solar field of the iAqualink `0x70` page: `0` in the two fixtures, and
 `3` (enabled) in a live recording from December 2026. The app also uses device `0x14` for the relay
-that it calls Extra Aux. On this panel, that entry shows whether solar heat is enabled, not whether a
-relay is on.
+that it calls Extra Aux. A panel has one or the other: the adapter has the error text
+`EXTRA AUX UNAVAIL: SOLAR PRESENT`. When the app has seen solar heat enabled, it removes the
+Extra Aux entry and ignores this value. Until then it keeps the entry, because "off" alone does not show
+which of the two the panel has.
 
 For the water temperatures, `<hi>` is `01` with a reading and `02` with none. With the pump off, the
 panel answered `08 02 00 00` and `0B 02 00 00`. The app ignores a reading of zero.
