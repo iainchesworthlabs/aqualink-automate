@@ -221,6 +221,7 @@
         'detail.heating': 'Heating',
         'detail.heat_source': 'Heat source',
         'detail.heater_running': 'Heater running',
+        'detail.heater_cooling': 'Cooling',
         'detail.heater_faults': 'Heater faults',
         'detail.system': 'System',
         'detail.state': 'State',
@@ -229,6 +230,8 @@
         'detail.panel_clock_ahead': '{minutes} min fast',
         'detail.panel_clock_behind': '{minutes} min slow',
         'detail.panel_clock_correct': 'Correct',
+        'detail.freeze_protection': 'Freeze protection',
+        'detail.onetouch_buttons': 'OneTouch buttons on',
         'detail.started': 'Started',
         'detail.uptime': 'Uptime',
 

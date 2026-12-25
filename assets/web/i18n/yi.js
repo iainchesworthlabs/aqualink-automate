@@ -214,6 +214,7 @@
         'detail.heating': 'הייצן',
         'detail.heat_source': 'היץ-מקור',
         'detail.heater_running': 'הייצער אַרבעט',
+        'detail.heater_cooling': 'קילט',
         'detail.heater_faults': 'הייצער־פֿעלערן',
         'detail.system': 'סיסטעם',
         'detail.state': 'צושטאַנד',
@@ -222,6 +223,8 @@
         'detail.panel_clock_ahead': '{minutes} מינ׳ צו פֿרי',
         'detail.panel_clock_behind': '{minutes} מינ׳ צו שפּעט',
         'detail.panel_clock_correct': 'ריכטיק',
+        'detail.freeze_protection': 'פֿראָסט־שוץ',
+        'detail.onetouch_buttons': 'אַקטיווע OneTouch־קנעפּלעך',
         'detail.started': 'אָנגעהויבן',
         'detail.uptime': 'לויף-צײַט',
 

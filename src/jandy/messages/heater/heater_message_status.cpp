@@ -21,6 +21,11 @@ namespace AqualinkAutomate::Messages
 		return m_StateBits;
 	}
 
+	uint8_t HeaterMessage_Status::MeasuredTemperature() const
+	{
+		return m_MeasuredTemperature;
+	}
+
 	uint8_t HeaterMessage_Status::FaultBits() const
 	{
 		return m_FaultBits;
@@ -28,13 +33,13 @@ namespace AqualinkAutomate::Messages
 
 	std::string HeaterMessage_Status::ToString() const
 	{
-		return std::format("Packet: {} || Payload: State: 0x{:02x}, Faults: 0x{:02x}", HeaterMessage::ToString(), m_StateBits, m_FaultBits);
+		return std::format("Packet: {} || Payload: State: 0x{:02x}, Measured temperature: {}, Faults: 0x{:02x}", HeaterMessage::ToString(), m_StateBits, m_MeasuredTemperature, m_FaultBits);
 	}
 
 	bool HeaterMessage_Status::SerializeContents(std::vector<uint8_t>& message_bytes) const
 	{
 		message_bytes.emplace_back(m_StateBits);
-		message_bytes.emplace_back(0x00); // Byte [5] is the LX heater's measured temperature; 0 from the others
+		message_bytes.emplace_back(m_MeasuredTemperature);
 		message_bytes.emplace_back(m_FaultBits);
 
 		return true;
@@ -55,6 +60,7 @@ namespace AqualinkAutomate::Messages
 		}
 
 		m_StateBits = Text::ReadU8(message_bytes, Index_StateBits);
+		m_MeasuredTemperature = Text::ReadU8(message_bytes, Index_MeasuredTemperature);
 		m_FaultBits = Text::ReadU8(message_bytes, Index_FaultBits);
 
 		return true;

@@ -57,6 +57,29 @@ test('heater faults follow HeaterUpdate events', async ({ page }) => {
   await send({ heater_running: false, heater_faults: ['HighLimit', 'WaterTooHot'] });
   await expect(values).toHaveText(['Off', 'High limit, Water too hot']);
 
-  await send({ heater_running: null, heater_faults: null });
+  await send({ heater_running: true, heater_cooling: true, heater_faults: [] });
+  await expect(values).toHaveText(['Cooling', 'None']);
+
+  await send({ heater_running: null, heater_cooling: null, heater_faults: null });
   await expect(values).toHaveText(['--', '--']);
+});
+
+test('freeze protection and OneTouch buttons follow SystemStateUpdate events', async ({ page }) => {
+  await page.goto('/#detailed');
+  const freeze = page.getByTestId('freeze-protection');
+  const buttons = page.getByTestId('onetouch-buttons');
+
+  const send = (payload: object) => page.evaluate((p) => {
+    (window as any).Alpine.store('system').handleEvent({ type: 'SystemStateUpdate', payload: p });
+  }, { state: 'ready', ...payload });
+
+  // A panel that does not send them has no rows.
+  await send({ freeze_protection_active: null, onetouch_buttons: [] });
+  await expect(freeze).toBeHidden();
+  await expect(buttons).toBeHidden();
+
+  await send({ freeze_protection_active: true, onetouch_buttons: [
+    { id: 1, label: 'All OFF', is_on: false }, { id: 2, label: 'Spa Mode', is_on: true }] });
+  await expect(freeze.locator('.kv-v')).toHaveText('On');
+  await expect(buttons.locator('.kv-v')).toHaveText('Spa Mode');
 });

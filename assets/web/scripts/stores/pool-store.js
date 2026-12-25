@@ -19,8 +19,8 @@
  *   ButtonStateChange  → { button_id, status, label? }
  *   PumpUpdate         → { device_id, label, rpm, power_watts, flow_gpm, readings_last_updated }
  *                          (variable-speed pumps; every reading is null once the pump stops reporting)
- *   HeaterUpdate       → { device_id, label, heater_running, heater_faults }
- *                          (heaters that report on the bus; both are null once the heater goes silent)
+ *   HeaterUpdate       → { device_id, label, heater_running, heater_cooling, heater_faults }
+ *                          (heaters that report on the bus; all are null once the heater goes silent)
  *   CommandOutcome     → { command_id, description, state, detail, queued_at, sent_at, finished_at }
  */
 

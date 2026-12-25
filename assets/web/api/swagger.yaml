@@ -56,9 +56,11 @@ info:
     `Spa`, or `Shared`.
 
     **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode"|"timeout_mode",
-    "pool_configuration": <string>, "equipment_mode": <string>, "alerts": [ <AlertTransition
-    payload>, ... ] }`. The server sends it when a client connects, and when the pool
-    configuration or the mode of the controller changes. `alerts` lists the active alerts.
+    "pool_configuration": <string>, "equipment_mode": <string>, "freeze_protection_active":
+    <bool|null>, "onetouch_buttons": [ { "id": <integer>, "label": <string>, "is_on": <bool> } ],
+    "alerts": [ <AlertTransition payload>, ... ] }`. The server sends it when a client connects,
+    and when the pool configuration, the mode of the controller, the freeze protection, or a
+    OneTouch button changes. `alerts` lists the active alerts.
 
     **`PumpUpdate`** is `{ "device_id": <string>, "label": <string>, "rpm": <integer|null>,
     "power_watts": <integer|null>, "flow_gpm": <number|null>, "readings_last_updated":
@@ -67,7 +69,7 @@ info:
     with null values.
 
     **`HeaterUpdate`** is `{ "device_id": <string>, "label": <string>, "heater_running":
-    <bool|null>, "heater_faults": <string[]|null> }`. The values are the same as in the
+    <bool|null>, "heater_cooling": <bool|null>, "heater_faults": <string[]|null> }`. The values are the same as in the
     HeaterReport schema. The server sends it when the report of a heater changes. If the
     heater stops reporting, the server sends it one time with null values.
 
@@ -4198,6 +4200,13 @@ components:
             comes from the panel. The field is there only after a heater reports. If the heater stops
             reporting, it is null.
           example: true
+        heater_cooling:
+          type: boolean
+          nullable: true
+          description: |-
+            True while a heat pump reports that it cools the water. heater_running is then also true.
+            The field is there only after a heater reports. If the heater stops reporting, it is null.
+          example: false
         heater_faults:
           type: array
           nullable: true
@@ -4623,6 +4632,30 @@ components:
             configuration_source:
               type: string
               description: How the configuration was determined
+            freeze_protection_active:
+              type: boolean
+              nullable: true
+              description: |-
+                True while the panel operates equipment to protect it from freezing. It is null until the
+                panel sends this. Only the iAqualink pages of the panel have it.
+              example: false
+            onetouch_buttons:
+              type: array
+              description: |-
+                The OneTouch buttons of the panel, as the panel last sent them. The panel sends them
+                seldom, so a state can be old. The list is empty until the panel sends them.
+              items:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                    example: 2
+                  label:
+                    type: string
+                    example: "Spa Mode"
+                  is_on:
+                    type: boolean
+                    example: false
             bodies:
               type: array
               items:

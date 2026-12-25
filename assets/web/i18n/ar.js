@@ -216,6 +216,7 @@
         'detail.heating': 'التسخين',
         'detail.heat_source': 'مصدر الحرارة',
         'detail.heater_running': 'السخان يعمل',
+        'detail.heater_cooling': 'يبرّد',
         'detail.heater_faults': 'أعطال السخان',
         'detail.system': 'النظام',
         'detail.state': 'الحالة',
@@ -224,6 +225,8 @@
         'detail.panel_clock_ahead': 'متقدمة {minutes} د',
         'detail.panel_clock_behind': 'متأخرة {minutes} د',
         'detail.panel_clock_correct': 'صحيحة',
+        'detail.freeze_protection': 'الحماية من التجمد',
+        'detail.onetouch_buttons': 'أزرار OneTouch المشغّلة',
         'detail.started': 'بدأ في',
         'detail.uptime': 'مدة التشغيل',
 

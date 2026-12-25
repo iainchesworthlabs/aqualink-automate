@@ -216,6 +216,7 @@
         'detail.heating': 'חימום',
         'detail.heat_source': 'מקור חום',
         'detail.heater_running': 'המחמם פועל',
+        'detail.heater_cooling': 'מקרר',
         'detail.heater_faults': 'תקלות מחמם',
         'detail.system': 'מערכת',
         'detail.state': 'מצב',
@@ -224,6 +225,8 @@
         'detail.panel_clock_ahead': 'מקדים ב-{minutes} דק׳',
         'detail.panel_clock_behind': 'מפגר ב-{minutes} דק׳',
         'detail.panel_clock_correct': 'מדויק',
+        'detail.freeze_protection': 'הגנה מפני קפיאה',
+        'detail.onetouch_buttons': 'לחצני OneTouch פעילים',
         'detail.started': 'הופעל ב-',
         'detail.uptime': 'זמן פעולה',
 

@@ -19,6 +19,8 @@ document.addEventListener('alpine:init', () => {
         backendState: 'starting',
         poolConfiguration: 'Unknown',
         equipmentMode: 'Normal',
+        freezeProtectionActive: null,   // null until the panel sends it
+        oneTouchButtons: [],            // [{ id, label, is_on }]
 
         // Client-side flags
         monitorOnly: JSON.parse(localStorage.getItem('monitorOnly') || 'false'),
@@ -46,6 +48,11 @@ document.addEventListener('alpine:init', () => {
         get startedAt() {
             if (!this.serverStartTime) return '';
             try { return window.AquaI18n.formatDateTime(this.serverStartTime); } catch (_) { return this.serverStartTime; }
+        },
+
+        get activeOneTouchLabel() {
+            const labels = this.oneTouchButtons.filter(b => b.is_on).map(b => b.label);
+            return labels.length ? labels.join(', ') : window.AquaI18n.t('common.none');
         },
 
         get state() {
@@ -120,6 +127,8 @@ document.addEventListener('alpine:init', () => {
                 }
                 if (p.pool_configuration) this.poolConfiguration = p.pool_configuration;
                 if (p.equipment_mode) this.equipmentMode = p.equipment_mode;
+                this.freezeProtectionActive = p.freeze_protection_active ?? null;
+                this.oneTouchButtons = p.onetouch_buttons || [];
             }
 
             if (msg.type === 'SystemStatusChange') {

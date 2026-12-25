@@ -236,6 +236,40 @@ namespace AqualinkAutomate::Kernel
 		SystemStateSignal();
 	}
 
+	std::optional<bool> DataHub::FreezeProtectionActive() const
+	{
+		return m_FreezeProtectionActive;
+	}
+
+	void DataHub::FreezeProtectionActive(bool is_active)
+	{
+		m_ThreadChecker.Check();
+		if (is_active == m_FreezeProtectionActive)
+		{
+			return;
+		}
+
+		m_FreezeProtectionActive = is_active;
+		SystemStateSignal();
+	}
+
+	const std::vector<Kernel::OneTouchButton>& DataHub::OneTouchButtons() const
+	{
+		return m_OneTouchButtons;
+	}
+
+	void DataHub::OneTouchButtons(std::vector<Kernel::OneTouchButton> buttons)
+	{
+		m_ThreadChecker.Check();
+		if (buttons == m_OneTouchButtons)
+		{
+			return;
+		}
+
+		m_OneTouchButtons = std::move(buttons);
+		SystemStateSignal();
+	}
+
 	void DataHub::ApplyPoolConfiguration(PoolConfigurations config, ConfigurationSource source, BodyOfWaterIds single_body_kind)
 	{
 		m_ThreadChecker.Check();

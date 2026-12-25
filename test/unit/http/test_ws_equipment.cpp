@@ -467,6 +467,31 @@ BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_ModeReachesOpenConnections
 	check_mode(Kernel::EquipmentMode::Normal, "ready", "Normal");
 }
 
+BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_PanelStateReachesOpenConnections)
+{
+	HTTP::WebSocket_Equipment handler(*this);
+
+	const auto connection = handler.OnOpen();
+	const auto first = handler.DequeueMessage(connection);
+	BOOST_REQUIRE(first.has_value());
+	BOOST_CHECK(nlohmann::json::parse(*first)["payload"]["freeze_protection_active"].is_null());
+	BOOST_CHECK_EQUAL("[]", nlohmann::json::parse(*first)["payload"]["onetouch_buttons"].dump());
+
+	DataHub().FreezeProtectionActive(true);
+	DataHub().FreezeProtectionActive(true);
+	const auto freeze = handler.DequeueMessage(connection);
+	BOOST_REQUIRE(freeze.has_value());
+	BOOST_CHECK_EQUAL(true, nlohmann::json::parse(*freeze)["payload"]["freeze_protection_active"]);
+	BOOST_CHECK(!handler.DequeueMessage(connection).has_value());
+
+	DataHub().OneTouchButtons({ { .Id = 2, .Label = "Spa Mode", .IsOn = true } });
+	DataHub().OneTouchButtons({ { .Id = 2, .Label = "Spa Mode", .IsOn = true } });
+	const auto buttons = handler.DequeueMessage(connection);
+	BOOST_REQUIRE(buttons.has_value());
+	BOOST_CHECK_EQUAL(R"([{"id":2,"is_on":true,"label":"Spa Mode"}])", nlohmann::json::parse(*buttons)["payload"]["onetouch_buttons"].dump());
+	BOOST_CHECK(!handler.DequeueMessage(connection).has_value());
+}
+
 BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_BroadcastReachesAllConnections)
 {
 	HTTP::WebSocket_Equipment handler(*this);

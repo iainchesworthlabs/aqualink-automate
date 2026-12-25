@@ -217,6 +217,7 @@
         'detail.heating': 'Calefacción',
         'detail.heat_source': 'Fuente de calor',
         'detail.heater_running': 'Calentador en marcha',
+        'detail.heater_cooling': 'Enfriando',
         'detail.heater_faults': 'Fallos del calentador',
         'detail.system': 'Sistema',
         'detail.state': 'Estado',
@@ -225,6 +226,8 @@
         'detail.panel_clock_ahead': '{minutes} min adelantado',
         'detail.panel_clock_behind': '{minutes} min atrasado',
         'detail.panel_clock_correct': 'Correcto',
+        'detail.freeze_protection': 'Protección contra heladas',
+        'detail.onetouch_buttons': 'Botones OneTouch activos',
         'detail.started': 'Iniciado',
         'detail.uptime': 'Tiempo de actividad',
 

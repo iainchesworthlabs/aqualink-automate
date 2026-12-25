@@ -57,3 +57,18 @@ actuation commands without touching live hardware.
 | Raw-payload retention | `src/jandy/messages/jandy_message_unknown.{h,cpp}` (`Payload()`) |
 
 No HTTP route is added, so the OpenAPI spec is unchanged.
+
+## Replies with the layout known only from AqualinkD
+
+These replies go to the controller, and they use commands that have a different meaning in the other
+direction. The layouts come from logs of the AqualinkD project. None of our recordings has them.
+
+**Jandy Infinite WaterColors light** (`0xF0` to `0xF4`). The controller polls with `0x30`, and the light
+replies with `0x31`. Byte 38 is the brightness in percent, and bit 7 of byte 45 is set while the light is
+on. `LightMessage_Status` reads these two. The controller sets the brightness with `0x4B` (byte 6), and the
+colour with `0x3A` (red, green and blue in bytes 6 to 8). The app does not send these commands.
+
+**TruSense chemistry sensors** (`0x84` to `0x87`). The controller sends `20 <item>`, and the sensor replies
+with `28 20 <item>` and a value of two bytes, high byte first. Item 1 (from `0x84`) is a raw value for the pH, and item 2
+(from `0x86`) is a raw value for the ORP. The app does not decode them: the only conversion that we know is
+a guess from one pool, and the panel shows the calculated values on its own pages.

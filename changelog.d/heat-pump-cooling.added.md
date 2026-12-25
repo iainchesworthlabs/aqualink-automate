@@ -1,0 +1,1 @@
+**The app shows when a heat pump cools the water.** This is for a heat pump that connects to the panel with a data cable. The dashboard shows *Cooling*, the API has `heater_cooling`, and Home Assistant gets the binary sensor *Heat Pump Cooling*. The meaning of the value comes from the AqualinkD project, and we did not test it with a real heat pump.

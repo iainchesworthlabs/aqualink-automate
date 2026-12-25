@@ -2,6 +2,7 @@
 #include <functional>
 #include <source_location>
 #include <string>
+#include <utility>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -42,7 +43,10 @@ namespace AqualinkAutomate::Devices
 		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
 		m_DrivingRelay(driving_relay)
 	{
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::LightMessage_Status>(std::bind_front(&LightsDevice::Slot_Light_Status, this), (*device_id)());
+		// The slots cannot filter on our id: a reply goes to the controller, and a poll of a different
+		// device ends our turn to reply.
+		m_SlotManager.RegisterSlot<Messages::IAQMessage_Poll>(std::bind_front(&LightsDevice::Slot_Light_Poll, this));
+		m_SlotManager.RegisterSlot<Messages::LightMessage_Status>(std::bind_front(&LightsDevice::Slot_Light_Status, this));
 	}
 
 	void LightsDevice::WatchdogTimeoutOccurred()
@@ -71,9 +75,9 @@ namespace AqualinkAutomate::Devices
 		return m_LightState;
 	}
 
-	LightsDevice::TimestampedMode LightsDevice::LightMode() const
+	LightsDevice::TimestampedBrightness LightsDevice::Brightness() const
 	{
-		return m_LightMode;
+		return m_Brightness;
 	}
 
 	bool LightsDevice::IsOn() const
@@ -81,16 +85,29 @@ namespace AqualinkAutomate::Devices
 		return Messages::LightStates::On == m_LightState.first;
 	}
 
+	void LightsDevice::Slot_Light_Poll(const Messages::IAQMessage_Poll& msg)
+	{
+		// The watchdog is not kicked here: the controller also polls a light that does not exist.
+		m_AwaitingReply = (msg.Destination().Id() == DeviceId().Id());
+	}
+
 	void LightsDevice::Slot_Light_Status(const Messages::LightMessage_Status& msg)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("LightsDevice::Slot_Light_Status", std::source_location::current());
 
-		LogDebug(Channel::Devices, [&msg]() { return std::format("Lights device received a LightMessage_Status signal. State: {}, Mode: {}", magic_enum::enum_name(msg.State()), msg.LightMode()); });
+		if (!std::exchange(m_AwaitingReply, false))
+		{
+			return;
+		}
+
+		LogDebug(Channel::Devices, [this, &msg]() { return std::format("Lights (0x{:02x}): {}", DeviceId().Id()(), msg.ToString()); });
 
 		m_LightState = std::make_pair(msg.State(), std::chrono::system_clock::now());
-		m_LightMode = std::make_pair(msg.LightMode(), std::chrono::system_clock::now());
+		m_Brightness = std::make_pair(msg.Brightness(), std::chrono::system_clock::now());
 
 		PushStateToDataHub(msg);
+
+		Status(Devices::DeviceStatus_Normal{});
 
 		// Kick the watchdog to indicate that this device is alive.
 		Restartable::Kick();
@@ -116,7 +133,6 @@ namespace AqualinkAutomate::Devices
 
 		auto ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Light, label);
 		ptr->AuxillaryTraits.Set(AuxillaryStatusTrait{}, Kernel::AuxillaryStatuses::Unknown);
-		ptr->AuxillaryTraits.Set(ColourTrait{}, static_cast<uint8_t>(0));
 		m_DataHub->Devices.Add(std::move(ptr));
 	}
 
@@ -158,7 +174,7 @@ namespace AqualinkAutomate::Devices
 
 		const auto& device = lights.front();
 		device->AuxillaryTraits.Set(AuxillaryStatusTrait{}, ConvertToAuxillaryStatus(msg.State()));
-		device->AuxillaryTraits.Set(ColourTrait{}, msg.LightMode());
+		device->AuxillaryTraits.Set(BrightnessLevelTrait{}, msg.Brightness());
 		LinkToDrivingRelay(device);
 	}
 

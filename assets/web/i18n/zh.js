@@ -215,6 +215,7 @@
         'detail.heating': '加热',
         'detail.heat_source': '热源',
         'detail.heater_running': '加热器运行中',
+        'detail.heater_cooling': '制冷中',
         'detail.heater_faults': '加热器故障',
         'detail.system': '系统',
         'detail.state': '状态',
@@ -223,6 +224,8 @@
         'detail.panel_clock_ahead': '快 {minutes} 分钟',
         'detail.panel_clock_behind': '慢 {minutes} 分钟',
         'detail.panel_clock_correct': '准确',
+        'detail.freeze_protection': '防冻保护',
+        'detail.onetouch_buttons': '已开启的 OneTouch 按钮',
         'detail.started': '启动时间',
         'detail.uptime': '运行时长',
 

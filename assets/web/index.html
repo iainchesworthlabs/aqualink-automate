@@ -2126,7 +2126,7 @@
                                 <div class="kv-row"><span class="kv-k" x-text="b.display_label || b.label"></span><span class="kv-v" x-text="window.AquaUI.buttonStatusLabel(b.status)"></span></div>
                                 <template x-if="'heater_faults' in b">
                                     <div data-testid="heater-report">
-                                        <div class="kv-row"><span class="kv-k" x-text="$t('detail.heater_running')"></span><span class="kv-v" x-text="b.heater_running == null ? '--' : $t(b.heater_running ? 'common.on' : 'common.off')"></span></div>
+                                        <div class="kv-row"><span class="kv-k" x-text="$t('detail.heater_running')"></span><span class="kv-v" x-text="b.heater_running == null ? '--' : $t(b.heater_cooling ? 'detail.heater_cooling' : (b.heater_running ? 'common.on' : 'common.off'))"></span></div>
                                         <div class="kv-row"><span class="kv-k" x-text="$t('detail.heater_faults')"></span><span class="kv-v" x-text="b.heater_faults == null ? '--' : window.AquaUI.heaterFaultsLabel(b.heater_faults)"></span></div>
                                     </div>
                                 </template>
@@ -2144,6 +2144,8 @@
                             <div class="kv-row"><span class="kv-k" x-text="window.AquaUI.equipmentVersionLabel(field.label)"></span><span class="kv-v" x-text="field.value"></span></div>
                         </template>
                         <div class="kv-row" x-show="$store.pool.panelClockDifference != null"><span class="kv-k" x-text="$t('detail.panel_clock')"></span><span class="kv-v" x-text="$store.pool.panelClockLabel"></span></div>
+                        <div class="kv-row" data-testid="freeze-protection" x-show="$store.system.freezeProtectionActive != null"><span class="kv-k" x-text="$t('detail.freeze_protection')"></span><span class="kv-v" x-text="$t($store.system.freezeProtectionActive ? 'common.on' : 'common.off')"></span></div>
+                        <div class="kv-row" data-testid="onetouch-buttons" x-show="$store.system.oneTouchButtons.length > 0"><span class="kv-k" x-text="$t('detail.onetouch_buttons')"></span><span class="kv-v" data-i18n-exempt x-text="$store.system.activeOneTouchLabel"></span></div>
                         <div class="kv-row"><span class="kv-k" x-text="$t('detail.state')"></span><span class="kv-v" x-text="$store.system.state"></span></div>
                         <div class="kv-row"><span class="kv-k" x-text="$t('detail.system_status')"></span><span class="kv-v" x-text="$store.pool.systemStatusLabel"></span></div>
                         <div class="kv-row" x-show="$store.system.startedAt"><span class="kv-k" x-text="$t('detail.started')"></span><span class="kv-v" x-text="$store.system.startedAt"></span></div>

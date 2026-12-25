@@ -11,7 +11,7 @@ namespace AqualinkAutomate::Messages
 {
 
 	LightMessage_Status::LightMessage_Status() noexcept :
-		LightMessage(JandyMessageIds::Light_Status),
+		LightMessage(REPLY_ID),
 		Interfaces::IMessageSignalRecv<LightMessage_Status>()
 	{
 	}
@@ -27,40 +27,33 @@ namespace AqualinkAutomate::Messages
 		return LightStates::On == m_State;
 	}
 
-	uint8_t LightMessage_Status::LightMode() const
+	uint8_t LightMessage_Status::Brightness() const
 	{
-		return m_LightMode;
+		return m_Brightness;
 	}
 
 	std::string LightMessage_Status::ToString() const
 	{
-		return std::format("Packet: {} || Payload: State: {}, Mode: {}", LightMessage::ToString(), magic_enum::enum_name(m_State), m_LightMode);
+		return std::format("Packet: {} || Payload: State: {}, Brightness: {}%", LightMessage::ToString(), magic_enum::enum_name(m_State), m_Brightness);
 	}
 
 	bool LightMessage_Status::SerializeContents(std::vector<uint8_t>& message_bytes) const
 	{
-		message_bytes.emplace_back(magic_enum::enum_integer(m_State));
-		message_bytes.emplace_back(m_LightMode);
-
-		return true;
+		return false;
 	}
 
 	bool LightMessage_Status::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes from span into LightMessage_Status type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&message_bytes]() { return std::format("Deserialising {} bytes from span into LightMessage_Status type", message_bytes.size()); });
 
-		if (message_bytes.size() <= Index_State)
+		if (message_bytes.size() <= Index_State + JandyMessage::PACKET_FOOTER_LENGTH)
 		{
-			LogDebug(Channel::Messages, "LightMessage_Status is too short to deserialise State.");
+			LogDebug(Channel::Messages, "LightMessage_Status is too short to have a state.");
 			return false;
 		}
 
-		m_State = magic_enum::enum_cast<LightStates>(static_cast<uint8_t>(message_bytes[Index_State])).value_or(LightStates::Unknown);
-
-		if (message_bytes.size() > Index_Mode)
-		{
-			m_LightMode = static_cast<uint8_t>(message_bytes[Index_Mode]);
-		}
+		m_Brightness = message_bytes[Index_Brightness];
+		m_State = (0 != (message_bytes[Index_State] & STATE_ON)) ? LightStates::On : LightStates::Off;
 
 		return true;
 	}

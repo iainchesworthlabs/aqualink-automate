@@ -216,6 +216,7 @@
         'detail.heating': '加熱',
         'detail.heat_source': '熱源',
         'detail.heater_running': 'ヒーター運転中',
+        'detail.heater_cooling': '冷却中',
         'detail.heater_faults': 'ヒーターの異常',
         'detail.system': 'システム',
         'detail.state': '状態',
@@ -224,6 +225,8 @@
         'detail.panel_clock_ahead': '{minutes} 分進んでいます',
         'detail.panel_clock_behind': '{minutes} 分遅れています',
         'detail.panel_clock_correct': '正確',
+        'detail.freeze_protection': '凍結防止',
+        'detail.onetouch_buttons': 'オンの OneTouch ボタン',
         'detail.started': '起動時刻',
         'detail.uptime': '稼働時間',
 
