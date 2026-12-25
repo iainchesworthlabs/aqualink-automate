@@ -16,6 +16,8 @@ This page tells you how to start the app and use the web UI. It also describes t
 - [Prometheus metrics](#prometheus-metrics)
 - [Viewing the API spec](#viewing-the-api-spec)
 
+To see the web UI before you install the app, open the [demo in your browser](https://iainchesworthlabs.com/aqualink-automate/demo/). It has a simulated pool.
+
 ## Quickstart: first run
 
 The app connects to the AquaLink panel over RS-485, through a local serial port or a network adapter. Use the procedure for your hardware.
@@ -928,7 +930,7 @@ Each frame is a JSON object with two fields:
 - `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
 - `CommandOutcome` — the final result of an accepted command
 
-When a client connects, `/ws/equipment` sends one `SystemStateUpdate` with the current state:
+`/ws/equipment` sends a `SystemStateUpdate` with the current state when a client connects, and when the pool configuration changes. The second occurs during start-up, when the panel gives its model:
 
 ```json
 {

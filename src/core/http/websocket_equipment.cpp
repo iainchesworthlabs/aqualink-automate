@@ -59,6 +59,16 @@ namespace AqualinkAutomate::HTTP
 					zone->Value(payload->size());
 					Broadcast(payload);
 				});
+
+			// A client that connected during start-up waits for this.
+			m_PoolConfigurationSlot = m_DataHub->PoolConfigurationSignal.connect(
+				[this]()
+				{
+					if (!m_Connections.empty())
+					{
+						Broadcast(SystemStatePayload());
+					}
+				});
 		}
 
 		if (m_EquipmentHub)
@@ -149,6 +159,36 @@ namespace AqualinkAutomate::HTTP
 		}
 	}
 
+	std::shared_ptr<const std::string> WebSocket_Equipment::SystemStatePayload() const
+	{
+		nlohmann::json state_payload;
+
+		std::string state = "ready";
+		if (!m_DataHub->EmulationDisabled && m_DataHub->PoolConfiguration == Kernel::PoolConfigurations::Unknown)
+			state = "starting";
+		if (m_DataHub->Mode == Kernel::EquipmentMode::Service)
+			state = "service_mode";
+
+		state_payload["state"] = state;
+		state_payload["pool_configuration"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfiguration) };
+		state_payload["equipment_mode"] = std::string{ magic_enum::enum_name(m_DataHub->Mode) };
+
+		// AlertTransition frames carry edges only. Send the alerts that are raised
+		// now, so a client that connects during a fault (or reconnects after it
+		// cleared) starts from the correct set.
+		if (m_EquipmentHub)
+		{
+			nlohmann::json alerts = nlohmann::json::array();
+			for (const auto& [condition, alert] : m_EquipmentHub->ActiveAlerts())
+			{
+				alerts.push_back(BuildAlertPayload(condition, true, alert.ts, alert.detail, alert.params));
+			}
+			state_payload["alerts"] = std::move(alerts);
+		}
+
+		return std::make_shared<const std::string>(WebSocket_Event(WebSocket_EventTypes::SystemStateUpdate, state_payload).Payload());
+	}
+
 	std::optional<std::string> WebSocket_Equipment::DequeueMessage(ConnectionId connId)
 	{
 		auto it = m_Connections.find(connId);
@@ -171,39 +211,12 @@ namespace AqualinkAutomate::HTTP
 
 		if (m_DataHub)
 		{
-			nlohmann::json state_payload;
-
-			std::string state = "ready";
-			if (!m_DataHub->EmulationDisabled && m_DataHub->PoolConfiguration == Kernel::PoolConfigurations::Unknown)
-				state = "starting";
-			if (m_DataHub->Mode == Kernel::EquipmentMode::Service)
-				state = "service_mode";
-
-			state_payload["state"] = state;
-			state_payload["pool_configuration"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfiguration) };
-			state_payload["equipment_mode"] = std::string{ magic_enum::enum_name(m_DataHub->Mode) };
-
-			// AlertTransition frames carry edges only. Send the alerts that are raised
-			// now, so a client that connects during a fault (or reconnects after it
-			// cleared) starts from the correct set.
-			if (m_EquipmentHub)
-			{
-				nlohmann::json alerts = nlohmann::json::array();
-				for (const auto& [condition, alert] : m_EquipmentHub->ActiveAlerts())
-				{
-					alerts.push_back(BuildAlertPayload(condition, true, alert.ts, alert.detail, alert.params));
-				}
-				state_payload["alerts"] = std::move(alerts);
-			}
-
-			auto payload = std::make_shared<const std::string>(WebSocket_Event(WebSocket_EventTypes::SystemStateUpdate, state_payload).Payload());
-
 			auto& queue = m_Connections[connId];
 			if (queue.size() >= MAX_MESSAGE_QUEUE_SIZE)
 			{
 				queue.pop_front();
 			}
-			queue.push_back(std::move(payload));
+			queue.push_back(SystemStatePayload());
 		}
 
 		return connId;

@@ -195,14 +195,23 @@ namespace AqualinkAutomate::Kernel
 	void DataHub::ApplyPoolConfiguration(PoolConfigurations config, ConfigurationSource source, BodyOfWaterIds single_body_kind)
 	{
 		m_ThreadChecker.Check();
+		const bool is_changed = (PoolConfiguration != config);
 		PoolConfiguration = config;
 		PoolConfigurationSource = source;
 
-		if (!m_Bodies.empty())
+		if (m_Bodies.empty())
 		{
-			return; // Bodies already populated
+			AddBodiesOfConfiguration(config, single_body_kind);
 		}
 
+		if (is_changed)
+		{
+			PoolConfigurationSignal();
+		}
+	}
+
+	void DataHub::AddBodiesOfConfiguration(PoolConfigurations config, BodyOfWaterIds single_body_kind)
+	{
 		using enum PoolConfigurations;
 		switch (config)
 		{
