@@ -526,7 +526,7 @@ html.dark .gauge-card {
     cursor: pointer;
     background: var(--accent);
     border: 1px solid var(--accent);
-    color: #ffffff;
+    color: var(--on-accent);
     font-family: inherit;
     font-size: 0.75rem;
     font-weight: 600;
@@ -582,7 +582,7 @@ html.dark .gauge-card {
     border-radius: var(--radius-sm);
     border: 1px solid var(--accent);
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     font-family: inherit;
     font-size: 0.85rem;
     font-weight: 600;
@@ -634,7 +634,7 @@ html.dark .gauge-card {
 .setpoint-btn:hover {
     border-color: var(--accent);
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 .setpoint-btn:active {
@@ -778,7 +778,7 @@ html.dark .gauge-card {
 
 .window-btn.active {
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
 }
 
 /* System info bar (dashboard) */
@@ -1853,7 +1853,7 @@ html.dark .gauge-card { border-color: var(--border); }
     border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); cursor: pointer;
     transition: background .16s, border-color .16s, opacity .16s;
 }
-.swg-set-btn { background: var(--accent); border-color: var(--accent); color: #06232b; }
+.swg-set-btn { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .swg-set-btn:disabled { opacity: .45; cursor: default; }
 .swg-boost-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 
@@ -1872,9 +1872,9 @@ html.dark .gauge-card { border-color: var(--border); }
 /* Phase 2 tap-tile: colour FILLS when active (state carried by fill, no switch). */
 .eq-control.active { border-color: var(--accent); background: var(--accent); }
 .eq-control-icon { color: var(--text-dim); }
-.eq-control.active .eq-control-icon { color: #fff; }
+.eq-control.active .eq-control-icon { color: var(--on-accent); }
 .eq-control-label { font-family: var(--font-ui); font-size: 14px; font-weight: 600; color: var(--text); }
-.eq-control.active .eq-control-label { color: #fff; }
+.eq-control.active .eq-control-label { color: var(--on-accent); }
 
 /* --- Temperature setpoints ---------------------------------------------- */
 .expandable-row { padding: 15px 20px; }
@@ -1931,7 +1931,7 @@ html.dark .gauge-card { border-color: var(--border); }
     border-radius: 10px;
     border: 1px solid var(--accent);
     background: var(--accent);
-    color: #06232b;
+    color: var(--on-accent);
     font-family: var(--font-ui);
     font-weight: 600;
     font-size: 13px;
@@ -2027,7 +2027,7 @@ main input[type="range"] { accent-color: var(--accent); }
 .modal-title { font-family: var(--font-display); color: var(--text); }
 .modal-text, .modal-hint { color: var(--text-dim); }
 .modal-dismiss {
-    background: var(--accent); border: 1px solid var(--accent); color: #06232b;
+    background: var(--accent); border: 1px solid var(--accent); color: var(--on-accent);
     border-radius: 10px; padding: 9px 18px; font: 600 13px/1 var(--font-ui); cursor: pointer;
 }
 
@@ -2091,7 +2091,7 @@ main input[type="range"] { accent-color: var(--accent); }
 .sched-view-toggle button.active { background: var(--surface-1); color: var(--text); box-shadow: var(--shadow-md); }
 .sched-new-btn {
     display: inline-flex; align-items: center; gap: 7px;
-    background: var(--accent); border: 1px solid var(--accent); color: #06232b;
+    background: var(--accent); border: 1px solid var(--accent); color: var(--on-accent);
     border-radius: 11px; padding: 10px 17px; font: 600 13.5px/1 var(--font-ui); cursor: pointer;
     transition: filter .16s;
 }
@@ -2242,7 +2242,7 @@ main input[type="range"] { accent-color: var(--accent); }
 .sched-form-cancel:hover { color: var(--text); border-color: var(--accent); }
 .sched-form-save {
     padding: 11px 22px; border-radius: 11px; border: none;
-    background: var(--accent); color: #06212b; font: 600 14px/1 var(--font-ui); cursor: pointer;
+    background: var(--accent); color: var(--on-accent); font: 600 14px/1 var(--font-ui); cursor: pointer;
 }
 .sched-form-save:disabled { opacity: .45; cursor: default; }
 
@@ -2880,7 +2880,7 @@ main input[type="range"] { accent-color: var(--accent); }
 .rec-status { flex: none; }
 .rec-toggle {
     padding: 10px 18px; border-radius: 11px; border: none; background: var(--accent);
-    color: #06212b; font: 600 13px/1 var(--font-ui); cursor: pointer; transition: filter .16s;
+    color: var(--on-accent); font: 600 13px/1 var(--font-ui); cursor: pointer; transition: filter .16s;
 }
 .rec-toggle:hover:not(:disabled) { filter: brightness(1.08); }
 .rec-toggle:disabled { opacity: .5; cursor: default; }
@@ -3025,7 +3025,7 @@ main input[type="range"] { accent-color: var(--accent); }
     white-space: nowrap;
 }
 .log-seg-btn:hover { color: var(--text); }
-.log-seg-btn.active { background: var(--accent); color: #06212b; }
+.log-seg-btn.active { background: var(--accent); color: var(--on-accent); }
 .log-filter-row { display: flex; align-items: center; gap: 10px; margin: 16px 0 14px; }
 .log-search {
     flex: 1; padding: 9px 13px; border-radius: 10px; background: var(--surface-2);
@@ -3304,7 +3304,7 @@ main input[type="range"] { accent-color: var(--accent); }
     .csum-value { font-family: var(--font-display); font-weight: 600; font-size: 26px; line-height: 1.04; color: var(--text); font-variant-numeric: tabular-nums; }
     .csum-value.temp-stale { color: var(--warn); }
     .csum-divider { height: 1px; background: var(--border); margin: 0 14px; }
-    .csum-statusrow { display: flex; align-items: center; gap: 10px; padding: 12px 16px 2px; }
+    .csum-statusrow { display: flex; align-items: center; gap: 10px; padding: 12px 16px; }
     .csum-icons { margin-inline-start: auto; display: flex; gap: 8px; }
     .csum-icon {
         width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center;
@@ -3312,7 +3312,7 @@ main input[type="range"] { accent-color: var(--accent); }
     }
     .csum-icon svg { width: 17px; height: 17px; }
     .csum-icon.is-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
-    .csum-caption { padding: 2px 16px 13px; font-size: 12.5px; color: var(--text-faint); }
+    .csum-caption { padding: 0 16px 13px; font-size: 12.5px; color: var(--text-faint); }
 
     /* Equipment tap-tiles are shorter on compact than the desktop 66px — the
        phone/tablet ones were too tall for what they carry (icon + label). */
@@ -3393,6 +3393,8 @@ main input[type="range"] { accent-color: var(--accent); }
 /* iPad portrait (640–1023): the compact layout, but the extra width widens the
    grids — equipment 3-up, setpoint steppers side by side, roomy diag/schedules. */
 @media (min-width: 640px) and (max-width: 1023px) {
+    .csum-value { font-size: 40px; }
+
     .control-grid { grid-template-columns: repeat(3, 1fr); gap: 10px; }
     .summary-temp { font-size: 34px; }
     .summary-section { padding: 12px 18px; }
@@ -3405,18 +3407,20 @@ main input[type="range"] { accent-color: var(--accent); }
 }
 
 /* ===== iPad LANDSCAPE (>= 1024, landscape, touch): a dedicated dashboard grid —
-   status + chemistry paired across the top, equipment tap-tiles as a full-width
-   action band, heater & setpoints + circulation paired below. Uses the same
+   status, circulation, and heater & setpoints in the first column, chemistry and
+   the equipment tap-tiles in the second. A wall display shows it without a scroll. Uses the same
    consolidated cards (layout.isCompact is true here too). Touch-gated so a
    desktop window at the same width keeps its rich layout. */
 @media (min-width: 1024px) and (orientation: landscape) and (pointer: coarse) {
     .dash-view {
         display: grid; gap: 14px 18px; align-items: start;
-        grid-template-columns: 1fr 1fr;
+        padding-top: 16px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        grid-template-rows: auto 1fr;
         grid-template-areas:
             "summary chem"
-            "equip   equip"
-            "heater  circ"
+            "circ    chem"
+            "heater  equip"
             "other   other"
             "energy  energy"
             "foot    foot";
@@ -3430,8 +3434,13 @@ main input[type="range"] { accent-color: var(--accent); }
     .dash-view > .sec-energy { grid-area: energy; }
     .dash-view > .freshness-wrap { grid-area: foot; }
 
-    /* Equipment as a full-width action bar of tap-tiles. */
     .control-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+    .dash-view > .dash-cols, .dash-view > .sec-chem .card { margin-bottom: 0; }
+    .dash-view > .dash-cols .card-body { padding-block: 14px 18px; }
+    .dash-view > .dsec { margin-block: 0; }
+
+    /* The temperatures are the values that people read from a distance. */
+    .csum-value { font-size: 44px; }
 
     /* Setpoint steppers side by side (as tablet portrait). */
     .heater-setpoints { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 20px; align-items: center; }

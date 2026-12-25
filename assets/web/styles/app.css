@@ -133,6 +133,7 @@ html[lang='zh'] {
     --text-dim: rgb(167 173 180);
     --text-faint: rgb(113 120 128);
     --accent-rgb: 73 192 198;
+    --on-accent: #06232b;   /* text and icons on a background of --accent */
     --accent: rgb(var(--accent-rgb));
     --accent-soft: rgb(73 192 198 / 0.15);
     --spa: rgb(237 158 127);
@@ -157,9 +158,10 @@ html[lang='zh'] {
     --text: rgb(29 37 45);
     --text-dim: rgb(81 89 98);
     --text-faint: rgb(123 131 139);
-    --accent-rgb: 0 135 150;
+    --accent-rgb: 0 126 140;
+    --on-accent: #fff;   /* text and icons on a background of --accent */
     --accent: rgb(var(--accent-rgb));
-    --accent-soft: rgb(0 135 150 / 0.1);
+    --accent-soft: rgb(0 126 140 / 0.1);
     --spa: rgb(192 98 64);
     --good: rgb(0 145 98);
     --warn: rgb(189 135 28);
@@ -171,9 +173,9 @@ html[lang='zh'] {
 }
 
 /* Accent variants (applied regardless of theme). Default (teal) needs no attr. */
-:root[data-accent="azure"]  { --accent-rgb: 80 168 221; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(80 168 221 / .15); }
-:root[data-accent="aqua"]   { --accent-rgb: 104 205 183; --accent: rgb(var(--accent-rgb));   --accent-soft: rgb(104 205 183 / .15); }
-:root[data-accent="violet"] { --accent-rgb: 148 130 219; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(148 130 219 / .15); }
+:root[data-accent="azure"]  { --on-accent: #06232b; --accent-rgb: 80 168 221; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(80 168 221 / .15); }
+:root[data-accent="aqua"]   { --on-accent: #06232b; --accent-rgb: 104 205 183; --accent: rgb(var(--accent-rgb));   --accent-soft: rgb(104 205 183 / .15); }
+:root[data-accent="violet"] { --on-accent: #06232b; --accent-rgb: 148 130 219; --accent: rgb(var(--accent-rgb));  --accent-soft: rgb(148 130 219 / .15); }
 
 /* Motion — gated behind prefers-reduced-motion below. */
 @keyframes floatIn   { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
@@ -545,7 +547,7 @@ nav .nav-controls {
     width: 100%;
     padding: 0.6rem;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-sm, 8px);
     font-weight: 600;
@@ -632,7 +634,7 @@ nav .nav-controls {
     flex: 0 0 44px;
     border-radius: 50%;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -656,7 +658,7 @@ nav .nav-controls {
     width: 100%;
     padding: 0.6rem;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-sm, 8px);
     font-weight: 600;
@@ -817,7 +819,7 @@ nav .nav-controls {
 .sched-new-btn {
     padding: 0.45rem 0.9rem;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-sm, 8px);
     font-weight: 600;
@@ -858,7 +860,7 @@ nav .nav-controls {
     cursor: pointer;
     font-size: 0.75rem;
 }
-.sched-day-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.sched-day-chip.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
 .sched-form-actions { display: flex; gap: 0.5rem; align-items: center; }
 
 /* ---- Schedules: unified view (controller + app) ------------------------- */
@@ -872,7 +874,7 @@ nav .nav-controls {
     cursor: pointer;
     font-size: 0.78rem;
 }
-.sched-view-toggle button.active { background: var(--accent); color: #fff; }
+.sched-view-toggle button.active { background: var(--accent); color: var(--on-accent); }
 
 .sched-owner-tag {
     display: inline-block;
@@ -1106,7 +1108,7 @@ nav .nav-controls {
 
 .modal-dismiss {
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     border-radius: var(--radius-md);
     padding: 0.6rem 1.5rem;

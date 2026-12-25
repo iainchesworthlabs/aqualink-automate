@@ -74,6 +74,16 @@ When the panel cannot load the interface, it shows the cause and the time of the
 
 When the connection stops while the interface shows, the values stay on the screen. A banner shows the time of the values, and the controls are locked. The interface connects again without a touch.
 
+## Orientation and size
+
+The panel operates in landscape and in portrait. On a screen with a high resolution, the interface can be too small to read from a distance. To make it larger, change the display size in the Android settings, or use `adb`. For a 15.6 inch screen with 1920 × 1080 pixels, we use this value:
+
+```bash
+adb shell wm density 240
+```
+
+With this value, the full dashboard of a pool and spa system shows without a scroll in both orientations. To go back to the original size, run `adb shell wm density reset`.
+
 ## Operation
 
 - The screen stays on.
