@@ -87,6 +87,14 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::ProcessControllerUpdates", std::source_location::current());
 
+		if (Capabilities::ReplyLimit::None != CurrentReplyLimit())
+		{
+			// No query is sent, so the sweep must not move past one.
+			m_StatusMessageReceived = false;
+			Signal_AckMessage(static_cast<uint8_t>(0x00), static_cast<uint8_t>(0x00));
+			return;
+		}
+
 		uint8_t ack_type{ 0x00 };
 		uint8_t ack_data_value{ 0x00 };
 
@@ -109,11 +117,10 @@ namespace AqualinkAutomate::Devices
 					ReportCommandSent();
 				}
 			}
-			else if ((nullptr != JandyController::m_DataHub) && JandyController::m_DataHub->IsMenuInUse())
+			else if (!IsQueryAllowed())
 			{
-				// The emulated OneTouch is using the menu: answer the poll, but with no query. If this
-				// answer is late, 0x00 is not a key. See DataHub::NoteMenuInUse.
-				LogTrace(Channel::Devices, "ProcessControllerUpdates -> No query while the OneTouch menu is in use");
+				// Answer the poll, but with no query. If this answer is late, 0x00 is not a key.
+				LogTrace(Channel::Devices, "ProcessControllerUpdates -> No query at this time");
 			}
 			else
 			{
@@ -194,6 +201,19 @@ namespace AqualinkAutomate::Devices
 		Signal_AckMessage(ack_type, ack_data_value);
 	}
 
+	bool SerialAdapterDevice::IsQueryAllowed() const
+	{
+		if (nullptr == JandyController::m_DataHub)
+		{
+			return true;
+		}
+
+		// See DataHub::NoteMenuInUse and DataHub::NoteIAqualinkStatus.
+		const auto& data_hub = *JandyController::m_DataHub;
+		const bool has_other_source = data_hub.AdapterQueriesLimited && m_FirstSweepComplete && m_TemperatureUnitsKnown && data_hub.IsIAqualinkReporting();
+		return !has_other_source && !data_hub.IsMenuInUse();
+	}
+
 	bool SerialAdapterDevice::IsPollableStatusType(const Messages::SerialAdapter_StatusTypes& status_type) const
 	{
 		if (!std::holds_alternative<Auxillaries::JandyAuxillaryIds>(status_type))
@@ -218,6 +238,7 @@ namespace AqualinkAutomate::Devices
 		if (m_StatusTypesCollection.cend() == ++m_StatusTypesCollectionIter)
 		{
 			m_StatusTypesCollectionIter = m_StatusTypesCollection.cbegin();
+			m_FirstSweepComplete = true;
 
 			if (Devices::DeviceStatus_Initializing{} == Status())
 			{
@@ -285,11 +306,11 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::QueueCommand(uint8_t ack_type, uint8_t ack_data_value)
 	{
-		if (IsEmulated() && IsEmulationSuppressed())
+		if (IsEmulated() && !IsEmulationActive())
 		{
 			// Presence gating: a real adapter owns this address. Never queue work
 			// for a suppressed instance -- it must not transmit.
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring command (ack_type=0x{:02x}, ack_data_value=0x{:02x}) -- emulation is suppressed (a real adapter is present).", ack_type, ack_data_value));
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring command (ack_type=0x{:02x}, ack_data_value=0x{:02x}) -- emulation is suppressed (a real adapter is present) or paused.", ack_type, ack_data_value));
 			return;
 		}
 
@@ -635,10 +656,10 @@ namespace AqualinkAutomate::Devices
 		// CMD_STATUS poll instead (the original behaviour) is ignored by the controller.
 		LogNotify(Channel::Devices, std::format("SerialAdapterDevice: Queuing two-step setpoint write ({}, temperature={}) -- readySP then setSP", magic_enum::enum_name(setpoint), temperature));
 
-		if (IsEmulated() && IsEmulationSuppressed())
+		if (IsEmulated() && !IsEmulationActive())
 		{
 			// Presence gating: a real adapter owns this address; stay passive.
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring setpoint write ({}, temperature={}) -- emulation is suppressed (a real adapter is present).", magic_enum::enum_name(setpoint), temperature));
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice: Ignoring setpoint write ({}, temperature={}) -- emulation is suppressed (a real adapter is present) or paused.", magic_enum::enum_name(setpoint), temperature));
 			return;
 		}
 
@@ -696,15 +717,19 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::WatchdogTimeoutOccurred()
 	{
-		// Drop anything still queued: the master stopped polling this address, and a command must
-		// not take effect at some arbitrary later time when polling resumes.
+		DropPendingWork("the panel stopped polling the controller");
+	}
+
+	void SerialAdapterDevice::DropPendingWork(std::string_view reason)
+	{
+		// A command must not take effect at some arbitrary later time.
 		if (!m_PendingCommands.empty())
 		{
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): master stopped polling this adapter's address - discarding {} undelivered command frame(s)", DeviceId(), m_PendingCommands.size()));
+			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): discarding {} undelivered command frame(s): {}", DeviceId(), m_PendingCommands.size(), reason));
 			m_PendingCommands.clear();
 		}
 
-		ReportAllCommandsAbandoned("the panel stopped polling the controller");
+		ReportAllCommandsAbandoned(std::string{ reason });
 	}
 
 	nlohmann::json SerialAdapterDevice::DescribeDiagnostics() const

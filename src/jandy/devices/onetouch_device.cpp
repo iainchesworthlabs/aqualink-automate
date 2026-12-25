@@ -200,6 +200,12 @@ namespace AqualinkAutomate::Devices
 			Status(Devices::DeviceStatus_Normal{});
 		}
 
+		if (Capabilities::ReplyLimit::None != CurrentReplyLimit())
+		{
+			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
+			return;
+		}
+
 		if (!IsMenuReady())
 		{
 			// A late Serial Adapter query can still move the cursor: press nothing, and decide
@@ -314,13 +320,7 @@ namespace AqualinkAutomate::Devices
 
 		LogWarning(Channel::Devices, std::format("OneTouch({}) : Watchdog timeout occurred: state={}, timeout_duration={}s", DeviceId(), magic_enum::enum_name(m_OpState), ONETOUCH_TIMEOUT_DURATION.count()));
 
-		// A command must not take effect at some arbitrary later time when polling resumes.
-		if (m_Navigator)
-		{
-			m_Runner.Cancel(*m_Navigator, DeviceId());
-			m_Scraper->HoldProgramUpdates(false);
-		}
-		ReportAllCommandsAbandoned("the panel stopped polling the controller");
+		CancelCommands("the panel stopped polling the controller");
 
 		if (m_OpState == Scraping)
 		{
@@ -343,6 +343,34 @@ namespace AqualinkAutomate::Devices
 			LogWarning(Channel::Devices, std::format("OneTouch({}) : No valid page received during startup -> entering FaultHasOccurred", DeviceId()));
 			m_OpState = FaultHasOccurred;
 			Status(Devices::DeviceStatus_FaultOccurred{});
+		}
+	}
+
+	void OneTouchDevice::CancelCommands(std::string_view reason)
+	{
+		// A command must not take effect at some arbitrary later time when polling resumes.
+		if (m_Navigator)
+		{
+			m_Runner.Cancel(*m_Navigator, DeviceId());
+			m_Scraper->HoldProgramUpdates(false);
+		}
+		ReportAllCommandsAbandoned(std::string{ reason });
+	}
+
+	void OneTouchDevice::DropPendingWork(std::string_view reason)
+	{
+		CancelCommands(reason);
+		m_KeyCommand_ToSend = KeyCommands::NoKeyCommand;
+
+		if ((OperatingStates::StartUp == m_OpState) || (OperatingStates::Scraping == m_OpState))
+		{
+			// The controller starts again at its first screen after the pause, so read the menus
+			// again from the start.
+			LogInfo(Channel::Devices, std::format("OneTouch ({}): Stopping the start-up scrape; it starts again later", DeviceId()));
+			m_SpiderEngine->Cancel();
+			m_Navigator->Reset();
+			m_ScrapingStallCounter = 0;
+			m_OpState = OperatingStates::ColdStart;
 		}
 	}
 

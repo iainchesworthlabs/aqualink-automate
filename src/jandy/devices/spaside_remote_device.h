@@ -120,6 +120,7 @@ namespace AqualinkAutomate::Devices
 	private:
 		void ProcessControllerUpdates() override;
 		void WatchdogTimeoutOccurred() override;
+		void DropPendingWork(std::string_view reason) override;
 
 		// Master polled us (cmd-0x02 LED image, decoded as a Status to our id): arm the
 		// one-shot correlation window for the next button-report Ack.

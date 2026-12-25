@@ -302,11 +302,11 @@ The app always publishes these entities. If the system does not have a pool or a
 | Estimated Energy | `sensor` | `device_class: energy`, `state_class: total_increasing`, unit kWh. You can add it to the Energy dashboard as an individual device. |
 | Estimated Energy Cost | `sensor` | `device_class: monetary`, `state_class: total`, unit = your currency. Available only if you set a currency. |
 | Uptime | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. The start time of the app (`started_at`). Home Assistant shows it as a relative time. |
-| Alerts (7) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
+| Alerts (8) | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. See below. |
 
 ### Alert binary sensors
 
-Seven `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
+Eight `binary_sensor` entities (`device_class: problem`, `entity_category: diagnostic`, `payload_on: true` / `payload_off: false`) read the alert document at `aqualink/alert/state`:
 
 | Key | Display name |
 | --- | --- |
@@ -317,12 +317,15 @@ Seven `binary_sensor` entities (`device_class: problem`, `entity_category: diagn
 | `serial_comms_loss` | Serial Comms Loss |
 | `temperature_stale` | Temperature Stale |
 | `device_lost_comms` | Device Not Responding |
+| `replies_paused` | Replies Paused |
 
 `temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. When the pump is off, no water flows past the sensor, so there is no alert.
 
 The app raises `device_lost_comms` when a device stops replying on the RS-485 bus for more than five minutes, but there is other traffic. This applies to Jandy chlorinators, chemistry controllers, heaters, and lights, and to Pentair chlorinators, pumps, and controllers. It does not apply to Jandy ePumps, because the app cannot identify their replies yet. If there is no traffic on the bus, the app raises only `serial_comms_loss`.
 
 A chlorinator, heater, or chemistry controller can lose power when the filter pump stops. The app thus counts the time only while the filter pump operates. The alert stays on until the device replies.
+
+`replies_paused` is on while the app sends no commands, because its replies possibly reach the panel too late. See [Late replies](hardware-rs485-connectivity.md#late-replies).
 
 ### Dynamic device entities
 

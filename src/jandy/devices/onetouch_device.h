@@ -178,6 +178,8 @@ namespace AqualinkAutomate::Devices
 
 	private:
 		void WatchdogTimeoutOccurred() override;
+		void DropPendingWork(std::string_view reason) override;
+		void CancelCommands(std::string_view reason);
 
 		// Recovery from the otherwise-dead-end fault states (ScrapingFaulted / FaultHasOccurred):
 		// when a Status frame carrying a RECOGNISED page arrives for our device id while faulted,

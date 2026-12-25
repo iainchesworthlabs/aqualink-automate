@@ -82,6 +82,42 @@ namespace
 	}
 }
 
+BOOST_AUTO_TEST_SUITE(JandyEquipment_LateReplies_TestSuite)
+
+BOOST_AUTO_TEST_CASE(SilentPanel_PausesOurReplies_AlsoForADeviceAddedLater)
+{
+	Test::HubLocatorInjector hub_locator;
+	auto data_hub = hub_locator.Find<Kernel::DataHub>();
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto* iaq = AddEmulatedIAQ(hub_locator, 0xA1);
+
+	// The controller speaks to a keypad that does not exist.
+	EmitStatus(0x08);
+	BOOST_CHECK(iaq->IsEmulationActive());
+	EmitStatus(0x08);
+	BOOST_CHECK(!iaq->IsEmulationActive());
+	BOOST_CHECK(Devices::Capabilities::ReplyLimit::Silent == iaq->CurrentReplyLimit());
+	BOOST_CHECK(!iaq->IsEmulationSuppressed());
+	BOOST_CHECK(data_hub->RepliesPausedFor.has_value());
+
+	const auto* later = AddEmulatedIAQ(hub_locator, 0xA2);
+	BOOST_CHECK(later->IsEmulationActive());
+	EmitIAQPoll(0x33);
+	BOOST_CHECK(!later->IsEmulationActive());
+}
+
+BOOST_AUTO_TEST_CASE(NoEmulatedDevice_NoPause)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+
+	EmitStatus(0x08);
+	EmitStatus(0x08);
+	BOOST_CHECK(!hub_locator.Find<Kernel::DataHub>()->RepliesPausedFor.has_value());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
 BOOST_AUTO_TEST_SUITE(JandyEquipment_RealIAqualink_TestSuite)
 
 BOOST_AUTO_TEST_CASE(AnsweredPolls_StopTheEmulatedIAQ)

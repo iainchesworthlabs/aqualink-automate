@@ -81,6 +81,7 @@ namespace AqualinkAutomate::Alerting
 		void EvaluateSerialCommsLoss();
 		void EvaluateTemperatureStale();
 		void EvaluateDeviceLostComms();
+		void EvaluateRepliesPaused();
 		void EvaluateReminders();
 
 		// Inject a deterministic clock (unix seconds).  Must be called before
