@@ -16,11 +16,13 @@ namespace AqualinkAutomate::Serial::PortTypes
 
         if (timeout_ms == 0)
         {
-            // Non-blocking: return immediately with whatever data is available.
-            // This is the Windows COMMTIMEOUTS special case for non-blocking reads.
+            // The COMMTIMEOUTS special case for "return what is available, or wait for the
+            // first byte".  It needs a limit, after which the read returns zero bytes
+            // without an error and is simply repeated.
+            constexpr DWORD LONGEST_WAIT_MS{ 60000 };
             timeouts.ReadIntervalTimeout = MAXDWORD;
-            timeouts.ReadTotalTimeoutMultiplier = 0;
-            timeouts.ReadTotalTimeoutConstant = 0;
+            timeouts.ReadTotalTimeoutMultiplier = MAXDWORD;
+            timeouts.ReadTotalTimeoutConstant = LONGEST_WAIT_MS;
         }
         else
         {

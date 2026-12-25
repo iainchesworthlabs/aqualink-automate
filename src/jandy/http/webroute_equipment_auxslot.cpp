@@ -67,7 +67,7 @@ namespace AqualinkAutomate::HTTP
 		return HandlePut(req);
 	}
 
-	HTTP::Response WebRoute_Equipment_AuxSlot::HandlePut(const HTTP::Request& req)
+	HTTP::Response WebRoute_Equipment_AuxSlot::HandlePut(const HTTP::Request& req) const
 	{
 		if (!m_PreferencesHub || !m_PreferencesService)
 		{
@@ -123,7 +123,8 @@ namespace AqualinkAutomate::HTTP
 			merged[key] = requested;
 		}
 
-		std::string error, error_code;
+		std::string error;
+		std::string error_code;
 		if (!m_PreferencesService->ApplyJson({ { "aux_presence_overrides", merged } }, error, error_code))
 		{
 			LogWarning(Channel::Web, std::format("Rejected aux presence override for '{}': {}", key, error));

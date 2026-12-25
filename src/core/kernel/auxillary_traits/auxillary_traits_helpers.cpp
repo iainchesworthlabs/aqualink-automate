@@ -109,5 +109,35 @@ namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
 		return (nullptr != device) && HasStatus(*device);
 	}
 
+	std::optional<bool> ReportedOnState(const AuxillaryDevice& device)
+	{
+		const auto type = device.AuxillaryTraits.TryGet(AuxillaryTypeTrait{});
+		if (!type.has_value())
+		{
+			return std::nullopt;
+		}
+
+		if (AuxillaryTypes::Pump == type.value())
+		{
+			const auto status = device.AuxillaryTraits.TryGet(PumpStatusTrait{});
+			if (status == PumpStatuses::Running) { return true; }
+			if (status == PumpStatuses::Off) { return false; }
+			return std::nullopt;
+		}
+
+		if (AuxillaryTypes::Heater == type.value())
+		{
+			const auto status = device.AuxillaryTraits.TryGet(HeaterStatusTrait{});
+			if ((status == HeaterStatuses::Enabled) || (status == HeaterStatuses::Heating)) { return true; }
+			if (status == HeaterStatuses::Off) { return false; }
+			return std::nullopt;
+		}
+
+		const auto status = device.AuxillaryTraits.TryGet(AuxillaryStatusTrait{});
+		if (status == AuxillaryStatuses::On) { return true; }
+		if (status == AuxillaryStatuses::Off) { return false; }
+		return std::nullopt;
+	}
+
 }
 // namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes

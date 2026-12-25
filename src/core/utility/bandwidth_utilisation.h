@@ -115,7 +115,7 @@ namespace AqualinkAutomate::Utility
 		}
 
 	public:
-		constexpr double ConvertSerialSpeedToBytesPerSecond(const Developer::SerialPortOptions& options)
+		constexpr double ConvertSerialSpeedToBytesPerSecond(const Developer::SerialPortOptions& options) const
 		{
 			const double bits_start = 1;
 			const double bits_per_character = options.character_size;
@@ -124,7 +124,7 @@ namespace AqualinkAutomate::Utility
 
 			const double temp1 = bits_start + bits_per_character + bits_parity + bits_stop;
 			const double temp2 = bits_per_character / temp1;
-			const double temp3 = options.baud_rate / 8.0f;
+			const double temp3 = options.baud_rate / 8.0;
 
 			const double byterate_useful = temp2 * temp3;
 			return byterate_useful;

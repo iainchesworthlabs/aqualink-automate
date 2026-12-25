@@ -2,8 +2,6 @@
 #include <string>
 
 #include <boost/program_options/value_semantic.hpp>
-#include <boost/url/parse.hpp>
-#include <boost/url/url_view.hpp>
 
 #include "exceptions/exception_optionparsingfailed.h"
 #include "logging/logging.h"
@@ -19,18 +17,6 @@ namespace AqualinkAutomate::Options::Alerting
 	namespace
 	{
 		constexpr std::uint32_t SALT_LOW_PPM_MAX{ 6000 };
-
-		// A webhook target must be an absolute http/https URL.
-		bool IsValidWebhookUrl(const std::string& url)
-		{
-			auto parsed = boost::urls::parse_uri(url);
-			if (!parsed)
-			{
-				return false;
-			}
-			const auto scheme = parsed->scheme();
-			return (scheme == "http" || scheme == "https") && parsed->has_authority();
-		}
 	}
 	// unnamed namespace
 
@@ -74,9 +60,36 @@ namespace AqualinkAutomate::Options::Alerting
 		if (OPTION_WEBHOOK_URL->IsPresent(vm_local))
 		{
 			const auto url = OPTION_WEBHOOK_URL->As<std::string>(vm_local);
-			if (!IsValidWebhookUrl(url))
+			if (!AqualinkAutomate::Alerting::IsValidWebhookUrl(url))
 			{
 				throw Exceptions::OptionParsingFailed("alert-webhook-url must be an absolute http:// or https:// URL");
+			}
+		}
+
+		if (OPTION_WEBHOOK_FORMAT->IsPresent(vm_local))
+		{
+			const auto format = OPTION_WEBHOOK_FORMAT->As<std::string>(vm_local);
+			if (!AqualinkAutomate::Alerting::WebhookFormatFromName(format).has_value())
+			{
+				throw Exceptions::OptionParsingFailed(std::format("alert-webhook-format must be 'json' or 'ntfy' (got '{}')", format));
+			}
+		}
+
+		if (OPTION_WEBHOOK_AUTHORIZATION->IsPresent(vm_local))
+		{
+			// The value is a secret, so it must not appear in the message.
+			if (!AqualinkAutomate::Alerting::IsValidWebhookAuthorization(OPTION_WEBHOOK_AUTHORIZATION->As<std::string>(vm_local)))
+			{
+				throw Exceptions::OptionParsingFailed("alert-webhook-authorization must contain printable ASCII characters only");
+			}
+		}
+
+		if (OPTION_WEBHOOK_REPEAT_HOURS->IsPresent(vm_local))
+		{
+			const auto hours = OPTION_WEBHOOK_REPEAT_HOURS->As<std::uint32_t>(vm_local);
+			if (hours > AqualinkAutomate::Alerting::WEBHOOK_REPEAT_HOURS_MAX)
+			{
+				throw Exceptions::OptionParsingFailed(std::format("alert-webhook-repeat-hours must be between 0 and {} (got {})", AqualinkAutomate::Alerting::WEBHOOK_REPEAT_HOURS_MAX, hours));
 			}
 		}
 	}
@@ -93,6 +106,21 @@ namespace AqualinkAutomate::Options::Alerting
 		if (OPTION_WEBHOOK_URL->IsPresent(vm))
 		{
 			settings.webhook_url = OPTION_WEBHOOK_URL->As<std::string>(vm);
+		}
+
+		if (OPTION_WEBHOOK_FORMAT->IsPresent(vm))
+		{
+			settings.webhook_format = AqualinkAutomate::Alerting::WebhookFormatFromName(OPTION_WEBHOOK_FORMAT->As<std::string>(vm)).value_or(settings.webhook_format);
+		}
+
+		if (OPTION_WEBHOOK_AUTHORIZATION->IsPresent(vm))
+		{
+			settings.webhook_authorization = OPTION_WEBHOOK_AUTHORIZATION->As<std::string>(vm);
+		}
+
+		if (OPTION_WEBHOOK_REPEAT_HOURS->IsPresent(vm))
+		{
+			settings.webhook_repeat_hours = OPTION_WEBHOOK_REPEAT_HOURS->As<std::uint32_t>(vm);
 		}
 
 		if (OPTION_COMMS_TIMEOUT->IsPresent(vm))

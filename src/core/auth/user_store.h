@@ -9,6 +9,7 @@
 
 #include "auth/entitlement.h"
 #include "auth/group.h"
+#include "auth/subject.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -28,18 +29,44 @@ namespace AqualinkAutomate::Auth
 	//
 	// LAST-ADMIN PROTECTION: mutations that would leave the system with no
 	// enabled subject holding system.admin (via groups or direct grants) are
-	// refused — an admin cannot lock everyone out in one click.
+	// refused — an admin cannot lock everyone out in one click.  Only LOCAL
+	// accounts count, so sign-in survives an identity-provider outage.
 	//=========================================================================
+
+	// The identity-provider account a user record belongs to.  The triple is the
+	// ONLY link between a sign-in and a record: a matching username never links
+	// an external identity to an existing (local) account.
+	struct ExternalIdentity
+	{
+		SubjectProvider Provider{ SubjectProvider::Anonymous };   // Oidc or Proxy.
+		std::string Issuer{};                                     // Provider instance (empty when it has only one).
+		std::string Subject{};                                    // Stable id at the provider.  Case-sensitive.
+
+		bool operator==(const ExternalIdentity&) const = default;
+	};
 
 	struct UserRecord
 	{
 		std::string Id{};                       // Stable UUID (audit/prefs key).
 		std::string Username{};
 		std::string PasswordHash{};             // argon2id (crypto_pwhash_str).
-		std::vector<std::string> Groups{};
+		std::vector<std::string> Groups{};      // Assigned by an administrator.
 		EntitlementSet DirectEntitlements{};
 		std::uint32_t TokenVersion{ 1 };
 		bool Disabled{ false };
+
+		// Set for accounts that sign in through an identity provider.  These have
+		// no PasswordHash and cannot use the password login.
+		std::optional<ExternalIdentity> External{};
+
+		// App groups derived from the provider's claims at the last sign-in.
+		// Kept apart from Groups so a sign-in never erases an administrator's
+		// assignments.
+		std::vector<std::string> ProviderGroups{};
+
+		// Union of Groups and ProviderGroups, without duplicates.  Use this, not
+		// Groups, wherever entitlements or membership are resolved.
+		std::vector<std::string> EffectiveGroups() const;
 	};
 
 	class UserStore
@@ -55,9 +82,14 @@ namespace AqualinkAutomate::Auth
 
 		std::optional<UserRecord> FindById(std::string_view id) const;
 		std::optional<UserRecord> FindByUsername(std::string_view username) const;   // Case-insensitive.
+		std::optional<UserRecord> FindByExternalIdentity(const ExternalIdentity& identity) const;
 
 		// Create a new user (generates the Id).  Fails (false + error) on a
-		// duplicate username or empty username/hash.
+		// duplicate username, an empty username, or a local user without a hash.
+		// An external user needs a provider and subject instead of a hash, must not
+		// duplicate an existing external identity, and is refused while the store is
+		// empty: first-run setup seals once any user exists, so an external sign-in
+		// arriving first would leave the system without an administrator.
 		bool Create(UserRecord user, std::string& error);
 
 		// Update an existing record by Id.  Enforces username uniqueness and
@@ -73,7 +105,7 @@ namespace AqualinkAutomate::Auth
 		// version (0 when the user does not exist).
 		std::uint32_t BumpTokenVersion(std::string_view id);
 
-		// True when at least one ENABLED user resolves system.admin via groups
+		// True when at least one ENABLED LOCAL user resolves system.admin via groups
 		// or direct grants.
 		bool HasEnabledAdmin(const GroupRegistry& registry) const;
 

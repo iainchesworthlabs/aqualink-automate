@@ -22,7 +22,8 @@ Implementation:
 - **Store population**: the OneTouch shows one program per detail page, so `OneTouchDevice`
   accumulates parsed programs keyed by `(target, program-index)` in `m_ControllerSchedules` and
   `Replace()`s the shared `Scheduling::ControllerScheduleStore` (status `Available`) with the
-  whole snapshot on every detail-page visit. The store is resolved from the HubLocator in the
+  whole snapshot on every detail-page visit. Entries above the page's `of M` count, and all of an
+  equipment's entries on a `No Programs` page, are dropped. The store is resolved from the HubLocator in the
   constructor (`hub_locator.TryFind<Scheduling::ControllerScheduleStore>()`), exactly like the IAQ.
 - **Tests**: `test/unit/devices/test_jandy_onetouch_schedule_parser.cpp` (the captured Filter Pump
   page, single-day + weekdays + midnight/noon variants, "No Programs" → nullopt, malformed →
@@ -63,8 +64,8 @@ The OneTouch menu (`Menu/Help`) carries two relevant items (both open a submenu,
 - Times are **12-hour + AM/PM** (convert to the store's 24-hour on/off, like the IAQ).
 - Days line: `All Days`, `Weekdays`, `Weekends`, or a single day `Mon`/`Tue`/`Wed`/`Thu`/`Fri`/`Sat`/`Sun`
   (the controller's usual all/weekdays/weekends/single-day constraint).
-- `Pgm N of M` — an equipment can hold several programs; Page Up/Down cycles them. Each (N) is one
-  `ControllerSchedule` for that target.
+- `Pgm N of M` — an equipment can hold several programs. Each (N) is one `ControllerSchedule` for that
+  target. The key that goes to the next one is not recorded.
 
 ## The detection bug this capture exposed (FIXED)
 
@@ -90,24 +91,53 @@ end in `ON`/`OFF`/`ENA`/`***`), so that processor is a harmless no-op. The proce
   from the days row; and emits one `ControllerSchedule` per visible `Pgm N of M`. Populate the
   shared `Scheduling::ControllerScheduleStore` (status `Available`, group from Program Group), the
   same store the IAQ read path and `/api/controller/schedules` use.
-- Spidering must route through Program → each equipment's detail page (multi-instance) so a
-  OneTouch-only system's controller programs are read at start-up.
+- `ProgramReadGoal` reads every entry at start-up and on request (see below).
 
-## Spidering completeness — GAP (deferred)
+## Reading the whole list (2026-12-25)
 
-The parser + detection + store population are wired, so a Program detail page is read correctly
-**whenever it is rendered** (a live/replay navigation into it, or the write-path spider once that
-lands). What is **not yet** implemented is the autonomous SpiderEngine route that visits each
-equipment's detail page at start-up. The menu model's `PageId::Program` page currently has only
-`Back` + `LineUp`/`LineDown` self-loops and no `Select` edge into a per-equipment
-`ProgramDetail` page, so the crawler does not descend into the detail pages on its own.
+`OneTouch::ProgramReadGoal` (`src/jandy/devices/onetouch/onetouch_program_reader.{h,cpp}`) opens each
+entry of the equipment list, records its program, and goes back. It runs one time after the
+start-up crawl, unless an AqualinkTouch has already read the programs, and on request
+(`POST /api/controller/schedules/refresh`). It uses only `Select` on a list entry, `Back`, and
+`LineUp`/`LineDown`, so it changes nothing. It takes approximately half a minute on a list of 15
+entries, and the keypad accepts no other command in that time.
 
-Adding that requires a **multi-instance** `ProgramDetail` page (one incoming Select edge per
-equipment row, like `LabelAux`) plus knowledge of which list rows are equipment vs actions and the
-list's scroll behaviour — capture-gated work best done alongside the write path (which must drive
-the same navigation). Until then, a OneTouch-only system populates the controller-schedule store
-only once a Program detail page is actually visited. Tracked here rather than half-wiring fragile
-menu-model edges.
+The list behaviour comes from a recording of a real panel (RS-8 Combo, REV T.0.1).
+The recording is not in the repository:
+
+```
+line 0      "    Program"
+line 1      "    Group A     "     the program group
+lines 2-10  nine entries, by name only
+line 11     "   ^^ More __"
+```
+
+- From the menu, the list always opens with its first entry (`Filter Pump`) on row 2 and the cursor
+  there. `LineDown` moves the cursor to row 10. After that the cursor stays on row 10 and the list
+  scrolls: `PDA_ShiftLines` (first 2, last 10, shift -1), then one text line for row 10. There is no
+  new highlight frame.
+- After the last entry, the list starts again with the first one. The reader uses this to find the end.
+- `Back` from a program page shows the list again with the same rows and the same cursor row.
+- The page of an entry with no program shows `No Programs` on row 4, `Entered` on row 5 and
+  `Add Program` on row 9.
+- **Names are not unique.** The recorded panel has three entries with the same name, and the program
+  pages show only that name. The app lists the programs of all of them, but refuses to create, edit, or delete
+  a program for such a name, because it cannot tell which entry is meant.
+- The master polls again only when all the frames that answer a key are complete. A key goal must
+  therefore act on polls only: at any other frame the screen can be half drawn, and a key that it
+  chooses there waits for the next poll, where the goal's next step would replace it.
+
+The Program Group page shows `Group A` (row 2), `Group B` (row 3), `Auto Pgrm Group` (row 4) and
+`Label Group` (row 6). Nothing on it marks the active group, and the automatic change is behind
+`Auto Pgrm Group`, which is not recorded. The app takes the group from line 1 of the equipment list.
+
+**Not recorded:**
+
+- The key that pages between two programs of one entry (`Pgm 1 of 2`). The reader records the first
+  program and counts the others (`unread_programs`).
+- The end of a list with nine entries or fewer. The reader accepts a cursor that stops and one that
+  goes back to the first entry.
+- That the group on line 1 is the active one when Group B is active. The recording has only Group A.
 
 ## Write path — DECODED (2026-07-05)
 
@@ -144,8 +174,8 @@ Equipment list ──scroll──▶ target equipment ──Select──▶ Prog
 
 The **equipment list** is a scrolling list: the cursor parks on a fixed selectable row and the list
 text scrolls beneath it (`LineDown` scrolls the list down, `LineUp` up — mirrors the IAQ device
-picker). `Select` on the row holding the target equipment opens its detail page. This is the *same*
-navigation the read-path spider must eventually drive (the deferred spidering gap above).
+picker). `Select` on the row holding the target equipment opens its detail page. The reader uses the
+same navigation.
 
 ### Detail-page action rows → which editor
 
@@ -220,12 +250,14 @@ capability the dispatcher reached it automatically.
 - **Service step** `ControllerScheduleWrite_ProcessStep` (runs 5th in `NormalOperation`), a
   screen-driven phase machine mirroring the spa-switch writer's shape:
   - **Create/Edit:** `ToProgramMenu` (Navigator → Program equipment list) `→ SelectEquipment`
-    (scroll the list to the target row, cursor onto it, `Select`) `→ ChooseAction` (cursor onto the
+    (scroll the list to the target row, cursor onto it, `Select`) `→ ChooseAction` (check the page shows
+    the right equipment and, for Edit, the program being edited; then cursor onto the
     **Add** row for Create / **Change** row for Edit, `Select` → editor) `→ EnterEditor → SetOnHour →
     SetOnMinute → SetOffHour → SetOffMinute → SetDays` (each field closed-loop) `→ Verify` (re-parse
     the returned detail page via `ParseProgramDetailPage` and confirm target + on/off + days).
   - **Delete:** `ToProgramMenu → SelectEquipment → ChooseAction` (cursor onto the **Delete** row,
-    `Select` — **immediate, no confirm**) `→ VerifyGone` (detail now shows `No Programs`).
+    `Select` — **immediate, no confirm**, so only once the page shows the requested program)
+    `→ VerifyGone` (detail now shows `No Programs`, another program, or a lower `of M`).
 - **Closed-loop field entry (not press-counting):** each field reads the current on-screen value
   (ON = line 3, OFF = line 4, days = line 5 — via `DisplayedTime` / `DisplayedDays`, which reuse the
   read-path `ParseProgramDetailLines` / `ParseDaysRow`), emits ONE `LineUp`/`LineDown` the shorter way
@@ -248,9 +280,8 @@ capability the dispatcher reached it automatically.
   `InvalidValue` for a non-representable day selection or empty target).
 
 Capture coverage is complete for a single-program add/change/delete on one equipment. **Deferred**
-(unexercised by the capture, so not implemented — see the read-path spidering gap above, which shares
-the same navigation): **multiple programs per equipment** (`Pgm N of M` > 1 — Page Up/Down to pick
-*which* program to Change/Delete; the writer targets the first/only program shown), and the
-**equipment-list scroll key→row map** for an equipment far down the list (the writer scrolls with
-`LineDown` and positions the cursor by row content, bounded by `ONETOUCH_SCHEDULE_MAX_STEP`, rather
-than a decoded far-row map). Both are tracked here rather than half-wired.
+(not recorded, so not implemented): **multiple programs per equipment** (`Pgm N of M` > 1). Until the
+paging key is recorded, the writer refuses unless the program on screen is the requested one.
+
+`test/unit/devices/test_jandy_onetouch_program_menu.cpp` runs the reader and the writer against a
+simulated panel that sends the recorded frames in the recorded order.

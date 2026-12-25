@@ -1,8 +1,11 @@
+#include <algorithm>
 #include <charconv>
 #include <format>
+#include <iterator>
 #include <string>
 
 #include "scheduling/controller_schedule.h"
+#include "utility/case_insensitive_comparision.h"
 
 namespace AqualinkAutomate::Scheduling
 {
@@ -101,6 +104,37 @@ namespace AqualinkAutomate::Scheduling
 		if (json.contains("group") && json["group"].is_string()) { schedule.group = json["group"].get<std::string>(); }
 		schedule.enabled = true;
 		return schedule;
+	}
+
+	bool IsSameProgram(const ControllerSchedule& a, const ControllerSchedule& b)
+	{
+		constexpr std::uint8_t ALL_DAYS{ 0x7f };
+		return Utility::EqualsCaseInsensitive(a.target, b.target)
+			&& ((a.days_of_week & ALL_DAYS) == (b.days_of_week & ALL_DAYS))
+			&& (a.on_hour == b.on_hour) && (a.on_minute == b.on_minute)
+			&& (a.off_hour == b.off_hour) && (a.off_minute == b.off_minute);
+	}
+
+	void ControllerScheduleStore::UpdateTarget(const std::string& target, const ControllerSchedule* on_screen, std::size_t count, std::vector<ControllerSchedule> known)
+	{
+		const auto is_target = [&target](const ControllerSchedule& entry) { return Utility::EqualsCaseInsensitive(entry.target, target); };
+
+		m_Status = ControllerScheduleStatus::Available;
+
+		if ((nullptr != on_screen)
+			&& (static_cast<std::size_t>(std::ranges::count_if(m_Schedules, is_target)) == count)
+			&& std::ranges::any_of(m_Schedules, [on_screen](const ControllerSchedule& entry) { return IsSameProgram(entry, *on_screen); }))
+		{
+			NotifyChanged();
+			return;
+		}
+
+		// Put the new entries where the equipment's old ones were, so the list order is stable.
+		const auto position = std::ranges::distance(m_Schedules.begin(), std::ranges::find_if(m_Schedules, is_target));
+		std::erase_if(m_Schedules, is_target);
+		m_Schedules.insert(m_Schedules.begin() + std::min<std::ptrdiff_t>(position, std::ssize(m_Schedules)),
+			std::make_move_iterator(known.begin()), std::make_move_iterator(known.end()));
+		NotifyChanged();
 	}
 
 }

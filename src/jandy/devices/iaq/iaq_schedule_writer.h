@@ -37,8 +37,15 @@ namespace AqualinkAutomate::Devices::IAQ
 			const Scheduling::ControllerSchedule& desired, bool emulated, bool channel_busy,
 			const JandyDeviceType& device_id);
 
+		// Arm a read: visit the Schedule list so the device publishes it, then return home. Changes
+		// nothing on the controller.
+		Capabilities::ActuationResult QueueRead(bool emulated, bool channel_busy, const JandyDeviceType& device_id);
+
 		// Is a goal currently in flight?
 		bool HasPendingGoal() const { return m_Pending.has_value(); }
+
+		// Abandon the in-flight goal, if any (the master stopped polling this id).
+		void Cancel(ICommandSink& sink, const JandyDeviceType& device_id);
 
 		// Service the pending goal: inspect the current page + decoded rows and emit at most one
 		// command into `sink` this poll, page-gated on `page`. `status_page` supplies the time
@@ -52,11 +59,13 @@ namespace AqualinkAutomate::Devices::IAQ
 			Create,   // add a new program (device -> times -> day)
 			Delete,   // remove an existing program (click its row -> Delete -> Ok)
 			Edit,     // change an existing program (click its row -> Edit -> times -> day)
+			Read,     // visit the Schedule list only
 		};
 
 		enum class Phase
 		{
 			NavigateToList,  // page-gated walk to the Schedule list (0x28)
+			AwaitList,       // (read) wait for the whole list to arrive
 			AddProgram,      // press Add Program (0x11) -> device picker (0x38)
 			SelectDevice,    // scroll the picker until the target device is visible, click its row, confirm
 			SetOnTime,       // open the ON field (0x21) -> time picker -> AM/PM toggle + submit "1"+HH:MM
@@ -68,8 +77,7 @@ namespace AqualinkAutomate::Devices::IAQ
 			ConfirmDelete,   // (delete) press Ok (0x01) on the confirm dialog
 			VerifyGone,      // (delete) confirm the program is no longer in the parsed list
 			PressEdit,       // (edit) press Edit (0x12) -> enter the highlighted row's edit mode
-			Done,
-			Failed,
+			ReturnHome,      // leave the panel on the home page
 		};
 
 		struct Goal
@@ -106,17 +114,20 @@ namespace AqualinkAutomate::Devices::IAQ
 		void StepAddProgram(const PageModel& page, ICommandSink& sink);
 		void StepSelectDevice(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id, const Goal& goal);
 		void StepSetDay(const PageModel& page, ICommandSink& sink, const Goal& goal);
-		void StepVerify(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id, const Goal& goal);
+		void StepVerify(const PageModel& page, ICommandSink& sink, const Goal& goal);
 		void StepSelectRow(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id, const Goal& goal);
 		void StepPressEdit(const PageModel& page, ICommandSink& sink);
 		void StepPressDelete(const PageModel& page, ICommandSink& sink);
 		void StepConfirmDelete(ICommandSink& sink);
-		void StepVerifyGone(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id);
+		void StepAwaitList(const PageModel& page, ICommandSink& sink);
+		void StepReturnHome(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id);
+		void StepVerifyGone(const PageModel& page, ICommandSink& sink);
 
 		std::optional<Goal> m_Pending;
 		Phase m_Phase{ Phase::NavigateToList };
 		uint32_t m_PollCount{ 0 };        // overall backstop
 		uint32_t m_SettleCount{ 0 };      // polls to let the master render after a command
+		uint32_t m_UnwindCount{ 0 };      // bound the walk back to the home page
 		uint32_t m_ScrollCount{ 0 };      // bound the device-picker scroll search
 		bool m_ProgramAdded{ false };     // the Add-Program press has been issued
 		bool m_DeviceClicked{ false };    // the target device row has been clicked (awaiting the OK confirm)

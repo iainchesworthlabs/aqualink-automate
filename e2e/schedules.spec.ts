@@ -58,6 +58,119 @@ test('Schedule CRUD works when the scheduler is on', async ({ page, request }) =
   expect(delResp.status()).toBe(204);
 });
 
+test('One-off and sunset schedules can be created in the form', async ({ page, request }) => {
+  test.skip(!SCHEDULER_ENABLED, 'scheduler is disabled in this run');
+
+  await request.put('/api/preferences', { data: { location: null } });
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+
+  const fill = async (name: string, trigger: string) => {
+    await page.getByRole('button', { name: 'New schedule' }).click();
+    await page.getByPlaceholder('Example: Morning filtration').fill(name);
+    await page.locator('#sched-trigger').selectOption(trigger);
+    // A setpoint needs no device, which keeps the test independent of the fixture.
+    await page.locator('.sched-form-card select').filter({ hasText: 'Pool setpoint' }).selectOption('pool_setpoint');
+    await page.locator('.sched-action-value').fill('80');
+  };
+  const row = (name: string) => page.locator('.sched-row', { hasText: name });
+
+  await fill('E2E party', 'once');
+  await page.locator('#sched-date').fill('2099-12-31');
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(row('E2E party')).toContainText('Once, Dec 31, 2099');
+
+  await fill('E2E dusk', 'sun');
+  await page.locator('#sched-offset').fill('-15');
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(row('E2E dusk')).toContainText('15 min before Sunset');
+  await expect(row('E2E dusk')).toContainText('set the pool location in Settings');
+
+  // With a location the schedule gets a time; toggling must keep the trigger.
+  await request.put('/api/preferences', { data: { location: { latitude: -37.81, longitude: 144.96 } } });
+  await page.reload();
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+  await expect(row('E2E dusk').locator('.sched-time')).toHaveText(/^\d\d:\d\d$/);
+  await row('E2E dusk').getByRole('switch').click();
+  await expect(row('E2E dusk').getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+
+  // Settings must show the stored location, or saving there would clear it.
+  await page.locator('.nav-link', { hasText: 'Settings' }).click();
+  await expect(page.locator('#pref-latitude')).toHaveValue('-37.81');
+
+  const list: { uuid: string; name: string; trigger?: { type: string } }[] = await (await request.get('/api/schedules')).json();
+  expect(list.find((s) => s.name === 'E2E dusk')?.trigger?.type).toBe('sun');
+  for (const s of list) { await request.delete(`/api/schedules/${s.uuid}`); }
+  await request.put('/api/preferences', { data: { location: null } });
+});
+
+test('Conditions and thresholds can be created in the form', async ({ page, request }) => {
+  test.skip(!SCHEDULER_ENABLED, 'scheduler is disabled in this run');
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+
+  await page.getByRole('button', { name: 'New schedule' }).click();
+  await page.getByPlaceholder('Example: Morning filtration').fill('E2E threshold');
+  await page.locator('#sched-trigger').selectOption('threshold');
+  const threshold = page.locator('#sched-threshold');
+  await threshold.locator('select').first().selectOption('salt');
+  await expect(threshold.locator('.sched-unit')).toHaveText('ppm');
+  await threshold.locator('select').nth(1).selectOption('below');
+  await threshold.locator('input').fill('2700');
+  await page.getByRole('button', { name: 'Add condition' }).click();
+  await page.locator('#sched-conditions input').fill('18');
+  await page.locator('.sched-form-card select').filter({ hasText: 'Pool setpoint' }).selectOption('pool_setpoint');
+  await page.locator('.sched-action-value').fill('80');
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+
+  const row = page.locator('.sched-row', { hasText: 'E2E threshold' });
+  await expect(row).toContainText('When Salt below 2,700 ppm');
+  await expect(row).toContainText('only if Air temperature above 18');
+
+  // Toggling and re-saving must keep both.
+  await row.getByRole('switch').click();
+  await expect(row.getByRole('switch')).toHaveAttribute('aria-checked', 'false');
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(row).toContainText('only if Air temperature above 18');
+
+  const list: { uuid: string; trigger: object; conditions: object[] }[] = await (await request.get('/api/schedules')).json();
+  expect(list[0].trigger).toMatchObject({ type: 'threshold', reading: 'salt', op: 'below', value: 2700, unit: 'ppm', margin: 100, hold_minutes: 5 });
+  expect(list[0].conditions).toHaveLength(1);
+  for (const s of list) { await request.delete(`/api/schedules/${s.uuid}`); }
+});
+
+test('A scene keeps the order of its actions', async ({ page, request }) => {
+  test.skip(!SCHEDULER_ENABLED, 'scheduler is disabled in this run');
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+  await page.getByRole('button', { name: 'New schedule' }).click();
+  await page.getByPlaceholder('Example: Morning filtration').fill('E2E scene');
+  await page.getByRole('button', { name: 'Add action' }).click();
+
+  const actions = page.locator('.sched-action');
+  await actions.nth(0).locator('select').first().selectOption('heater_on');
+  await actions.nth(0).locator('.sched-action-heater').selectOption('spa');
+  await actions.nth(1).locator('select').first().selectOption('spa_setpoint');
+  await actions.nth(1).locator('.sched-action-value').fill('38');
+  await actions.nth(1).getByRole('button', { name: 'Move up' }).click();
+  await expect(actions.nth(1).locator('.sched-action-heater')).toHaveValue('spa');
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+
+  const row = page.locator('.sched-row', { hasText: 'E2E scene' });
+  await expect(row).toContainText('Spa setpoint: 38, Turn heater ON: Spa heater');
+
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Save schedule' }).click();
+  await expect(row).toBeVisible();
+
+  const list: { uuid: string; actions: object[] }[] = await (await request.get('/api/schedules')).json();
+  expect(list[0].actions).toEqual([{ type: 'spa_setpoint', value: 38 }, { type: 'heater_on', target: 'spa' }]);
+  for (const s of list) { await request.delete(`/api/schedules/${s.uuid}`); }
+});
+
 test('Controller-schedule write route is wired with the command dispatcher', async ({ request }) => {
   // Regression (app wiring, aqualink-automate.cpp): RunApplication must hand the
   // /api/controller/schedules write handler the app's live ICommandDispatcher. A wiring

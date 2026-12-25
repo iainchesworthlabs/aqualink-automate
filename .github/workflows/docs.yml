@@ -1,112 +1,256 @@
-# Build the documentation site (Zensical, the Rust-core successor to MkDocs +
-# Material that reads this same mkdocs.yml) from the in-repo Markdown and
-# publish it to the ROOT of the `gh-pages` branch — the docs home IS the Pages
-# landing page (no /docs/ segment).
+# The site https://iainchesworthlabs.com/aqualink-automate/: the product pages and the documentation (docs/ci-cd.md, "Docs
+# site"). In-repo Markdown is the single source of truth, and mkdocs.yml selects the pages. Zensical builds it.
 #
-# This coexists with publish-repos.yml via `keep_files: true`: that workflow owns
-# the signed APT/DNF package machinery (apt/, rpm/, key.gpg, install-apt.sh,
-# install-dnf.sh); this one owns the rendered site (index.html, 404.html,
-# assets/, search/, and a directory per page). The filenames are disjoint, so
-# neither deletes the other's, and the package-install URLs are never touched.
-# (publish-repos no longer writes index.html — the docs home owns it now.)
+# A pull request builds and checks the site and, from this repository, puts a preview at
+# https://iainchesworthlabs.com/_preview/aqualink-automate/pr-<n>/. A push to the branch `site` publishes it. Two workflows
+# move that branch, both with the release bot's App token: release.yml (to the tag of each release) and publish-site.yml (the
+# product pages only, between releases).
 #
-# In-repo Markdown is the single source of truth; mkdocs.yml selects the curated
-# subset that is published (see its `nav` + `exclude_docs`).
-name: Publish docs site
+# The old address, https://iainchesworthlabs.github.io/aqualink-automate/, still serves the signed APT/DNF repositories
+# (publish-repos.yml). The job `redirects` replaces the old pages there with redirects to the new ones.
+name: Docs site
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "docs/**"
-      - "overrides/**"
-      - "mkdocs.yml"
-      - "README.md"
-      - "scripts/zensical-prune-excluded.py"
-      - "scripts/requirements-docs.in"
-      - "scripts/requirements-docs.txt"
-      - ".github/workflows/docs.yml"
-  # Build-only on pull requests (the publish step below is skipped for them). `--strict`
-  # used to run for the first time at the develop -> main promotion, so a broken cross-link
-  # reached the release PR before anything could reject it. Building here fails the PR that
-  # introduced it instead.
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     branches: [develop, main]
     paths:
       - "docs/**"
       - "overrides/**"
       - "mkdocs.yml"
-      - "README.md"
+      - "tools/docs/**"
       - "scripts/zensical-prune-excluded.py"
       - "scripts/requirements-docs.in"
       - "scripts/requirements-docs.txt"
       - ".github/workflows/docs.yml"
-  workflow_dispatch:
+      - ".github/workflows/publish-site.yml"
+  push:
+    branches: [site]
 
-# Serialise docs publishes so two runs can't race the gh-pages push. A separate
-# group from publish-repos means a docs build and a package publish can still run
-# at the same time (they touch different subtrees); on the rare simultaneous push
-# the loser is retried by re-running the workflow.
-#
-# Pull-request builds get their own per-PR group (and cancel a superseded run) so they
-# never queue behind, or block, a publish.
+# A new push to a pull request cancels the build of the previous one. Publications run one at a time and are not cancelled.
+# The run for a closed pull request has its own group, so that a preview is always removed.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('docs-pr-{0}', github.event.pull_request.number) || 'publish-docs' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: docs-${{ github.event.pull_request.number || github.ref_name }}-${{ github.event.action == 'closed' && 'closed' || 'build' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.event.action != 'closed' }}
 
-# Deny-all at the top level; the build-and-deploy job re-grants contents: write to
-# push the rendered site to gh-pages. Scorecard TokenPermissions flags top-level
-# writes, so keep the grant job-scoped.
 permissions: {}
 
 jobs:
-  build-and-deploy:
-    runs-on: ubuntu-latest
+  # A push to `site` can change the files in tools/docs/site_paths.json and no others, unless it moves the branch to a release.
+  # The shared workflow skips this job for every other event.
+  guard:
+    name: Check what the push to site changed
     permissions:
-      contents: write # push to gh-pages
+      contents: read
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/site-guard.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+
+  build:
+    name: Build site
+    if: github.event.action != 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.x"
 
-      # Pinned: an unpinned install let a new Zensical release change behaviour between the
-      # PR that last touched the docs and the promotion that published them (0.0.60 built
-      # `exclude_docs` pages and never saw a link into them; 0.0.70 omits them, so such a
-      # link is now a strict-mode error). Bump deliberately: change the pin in
-      # scripts/requirements-docs.in, regenerate scripts/requirements-docs.txt (command in
-      # its header), then run `zensical build --strict` locally.
-      #
-      # The whole dependency closure is hash-pinned and installed with --require-hashes (pip
-      # refuses any file whose digest is not listed), which is also what OpenSSF Scorecard's
-      # Pinned-Dependencies check wants for a pip install.
+      # The version and the hash of each package are pinned, because a new Zensical release can change how links resolve. To
+      # change the version, edit scripts/requirements-docs.in and use the command in the header of requirements-docs.txt.
       - name: Install Zensical
         run: pip install --disable-pip-version-check --require-hashes -r scripts/requirements-docs.txt
 
-      # --strict turns broken internal links/anchors and other warnings into
-      # errors, so a bad cross-link fails the build instead of shipping a
-      # broken page. `theme.variant: classic` in mkdocs.yml keeps the Material
-      # appearance our skin (overrides/, docs/stylesheets/aqualink.css) is
-      # built for — Zensical's own default look is a different, newer theme.
+      # --strict makes a broken link or anchor an error.
       - name: Build site
         run: zensical build --strict
 
-      # Zensical does not support mkdocs.yml's `exclude_docs` (as of 0.0.60):
-      # it builds every page under docs_dir regardless. This mirrors that same
-      # exclusion list as a post-build step so design/refactoring/RE notes
-      # don't end up published. Drop once Zensical gains native support.
-      - name: Prune docs excluded from the published site
+      # Removes the sources of the theme, and any page that exclude_docs in mkdocs.yml excludes.
+      - name: Prune files that are not part of the site
         run: python scripts/zensical-prune-excluded.py
 
-      # Skipped on pull requests: those only need to prove the site still builds.
-      - name: Publish to GitHub Pages (root)
-        if: github.event_name != 'pull_request'
-        uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
+      - name: Test the site tools
+        run: python -m unittest discover -s tools/docs -p 'test_*.py'
+
+      - name: Check the built site
+        run: python tools/docs/check_site.py site
+
+      - name: Upload the site
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: site
-          keep_files: true # preserve apt/, rpm/, key.gpg, install-*.sh
-          commit_message: "docs: publish site for ${{ github.sha }}"
+          name: docs-site
+          path: site
+          if-no-files-found: error
+          retention-days: 7
+
+  # Production. The role trusts a push to refs/heads/site of this repository only (`aqualink-automate` in
+  # infra/lib/apps.ts of icl-site). The owner sets the four secrets on this repository.
+  deploy:
+    name: Deploy site
+    needs: [build, guard]
+    if: ${{ needs.build.result == 'success' && needs.guard.result == 'success' && github.event_name == 'push' }}
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/docs-deploy-aws.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+    with:
+      prefix: aqualink-automate
+      production-ref: refs/heads/site
+      region: us-east-1
+    secrets:
+      DOCS_ROLE_ARN: ${{ secrets.DOCS_ROLE_ARN }}
+      DOCS_PREVIEW_ROLE_ARN: ${{ secrets.DOCS_PREVIEW_ROLE_ARN }}
+      DOCS_BUCKET: ${{ secrets.DOCS_BUCKET }}
+      DOCS_DISTRIBUTION_ID: ${{ secrets.DOCS_DISTRIBUTION_ID }}
+
+  deploy-failed:
+    name: Explain a failed deploy
+    needs: deploy
+    if: failure() && needs.deploy.result == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Say what to check
+        run: |
+          set -euo pipefail
+          message="The deploy of the site failed. The site stays at its last good version. If the step 'Assume the production role' failed, check these: deploy-infra of icl-site ran after aqualink-automate was added to infra/lib/apps.ts, the OIDC subject claim of this repository has the keys repo, context and event_name, and the secrets DOCS_ROLE_ARN, DOCS_PREVIEW_ROLE_ARN, DOCS_BUCKET and DOCS_DISTRIBUTION_ID are correct. Then run this workflow run again. See docs/ci-cd.md, 'Docs site'."
+          echo "::error title=Docs deploy failed::$message"
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          exit 1
+
+  # Replaces the old pages on GitHub Pages. It has the concurrency group of publish-repos.yml, because that workflow also
+  # writes a full checkout of gh-pages back: two at the same time could restore the old pages.
+  redirects:
+    name: Redirect the old address
+    needs: deploy
+    if: needs.deploy.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: publish-repos
+      cancel-in-progress: false
+    permissions:
+      contents: write # push to gh-pages
+    steps:
+      # The deploy job also succeeds, with a warning, when a secret is not set. Do not send readers to a page that is not there.
+      - name: Wait for the new site
+        env:
+          URL: https://iainchesworthlabs.com/aqualink-automate/
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 10); do
+            if curl -fsSL --max-time 20 "$URL" -o page.html && grep -q 'data-app="aqualink-automate"' page.html; then
+              echo "$URL is available."
+              exit 0
+            fi
+            echo "Attempt $attempt: $URL is not available yet."
+            sleep 15
+          done
+          echo "::error::$URL does not show the site, so the old pages stay as they are. Read the log of the deploy job."
+          exit 1
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Without the packages, which are large. A folder that is not checked out stays as it is in the commit.
+      - name: Checkout gh-pages
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: gh-pages
+          path: gh-pages
+          sparse-checkout: |
+            /*
+            !/apt/
+            !/rpm/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Download the built site
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-site
+          path: site
+
+      - name: Write the redirect pages
+        run: python3 tools/docs/build_redirects.py --site site --pages gh-pages
+
+      - name: Push gh-pages
+        working-directory: gh-pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git add --all
+          if git diff --cached --quiet; then
+            echo "The redirect pages are already up to date."
+            exit 0
+          fi
+          # The package repositories must not change here.
+          if ! git diff --cached --quiet -- apt rpm key.gpg install-apt.sh install-dnf.sh; then
+            echo "::error::This commit would change the package repositories, so it was not made."
+            exit 1
+          fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --quiet -m "docs: redirect the old site to iainchesworthlabs.com"
+          basic=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          echo "::add-mask::$basic"
+          export GIT_CONFIG_COUNT=1
+          export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $basic"
+          git push origin HEAD:gh-pages
+
+  # Only a pull request from this repository gets a preview: a fork and Dependabot get no secrets.
+  preview:
+    name: Deploy preview
+    needs: build
+    if: >-
+      github.event_name == 'pull_request'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/docs-deploy-aws.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+    with:
+      prefix: aqualink-automate
+      preview: true
+      pr-number: ${{ github.event.pull_request.number }}
+      region: us-east-1
+    secrets:
+      DOCS_ROLE_ARN: ${{ secrets.DOCS_ROLE_ARN }}
+      DOCS_PREVIEW_ROLE_ARN: ${{ secrets.DOCS_PREVIEW_ROLE_ARN }}
+      DOCS_BUCKET: ${{ secrets.DOCS_BUCKET }}
+      DOCS_DISTRIBUTION_ID: ${{ secrets.DOCS_DISTRIBUTION_ID }}
+
+  remove-preview:
+    name: Remove preview
+    if: >-
+      github.event_name == 'pull_request' && github.event.action == 'closed'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.actor != 'dependabot[bot]'
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    uses: iainchesworthlabs/icl-common-infra/.github/workflows/docs-deploy-aws.yml@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+    with:
+      mode: remove-preview
+      prefix: aqualink-automate
+      pr-number: ${{ github.event.pull_request.number }}
+      region: us-east-1
+    secrets:
+      DOCS_ROLE_ARN: ${{ secrets.DOCS_ROLE_ARN }}
+      DOCS_PREVIEW_ROLE_ARN: ${{ secrets.DOCS_PREVIEW_ROLE_ARN }}
+      DOCS_BUCKET: ${{ secrets.DOCS_BUCKET }}
+      DOCS_DISTRIBUTION_ID: ${{ secrets.DOCS_DISTRIBUTION_ID }}

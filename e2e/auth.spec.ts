@@ -54,6 +54,9 @@ async function loginViaCard(page: Page, user: string, pass: string, remember = f
 }
 
 test.describe.serial('UI authentication (identity system)', () => {
+  // page.route() cannot see requests that pass through the service worker.
+  test.use({ serviceWorkers: 'block' });
+
   test('first-run setup wizard creates the admin and lands on the live dashboard', async ({ page }) => {
     // Guard: no protected endpoint should be fetched (and 401) before the
     // session is ready. Eager view init() calls that fire pre-login are the
@@ -173,6 +176,111 @@ test.describe.serial('UI authentication (identity system)', () => {
     await expect(sessions).toHaveCount(before - 1);
 
     await second.close();
+  });
+
+  test('a refresh that cannot be completed keeps the session; a refused one ends it', async ({ page }) => {
+    await page.goto('/');
+    await loginViaCard(page, ADMIN_USER, ADMIN_PASS, true);
+    await expectLiveDashboard(page);
+
+    const storedRefresh = () => page.evaluate(() => localStorage.getItem('aqualink_refresh'));
+    const callApi = () => page.evaluate(() => fetch('/api/equipment').then((resp) => resp.status));
+
+    // Every /api/equipment call now looks like an expired access token.
+    await page.route('**/api/equipment', (route) => route.fulfill({ status: 401 }));
+
+    // Server busy, then unreachable: still signed in, "remember me" intact.
+    await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 503 }));
+    expect(await callApi()).toBe(401);
+    expect(await storedRefresh()).toBeTruthy();
+
+    await page.unroute('**/api/auth/refresh');
+    await page.route('**/api/auth/refresh', (route) => route.abort());
+    expect(await callApi()).toBe(401);
+    expect(await storedRefresh()).toBeTruthy();
+    expect(await page.evaluate(() => localStorage.getItem('aqualink_remember'))).toBe('1');
+    await expect(page.locator('.login-overlay')).toBeHidden();
+
+    // The server refuses the refresh token: the session is over.
+    await page.unroute('**/api/auth/refresh');
+    await page.route('**/api/auth/refresh', (route) => route.fulfill({ status: 401 }));
+    expect(await callApi()).toBe(401);
+    await expect(page.locator('.login-overlay')).toBeVisible();
+    expect(await storedRefresh()).toBeNull();
+  });
+
+  test('"remember me" survives a browser restart', async ({ page }) => {
+    await page.goto('/');
+    await loginViaCard(page, ADMIN_USER, ADMIN_PASS, true);
+    await expectLiveDashboard(page);
+
+    // A restart drops sessionStorage (the access token) and keeps localStorage.
+    await page.evaluate(() => sessionStorage.clear());
+    await page.reload();
+    await expectLiveDashboard(page);
+  });
+
+  test('a trusted proxy signs the user in, and signing out is respected', async ({ page }) => {
+    await page.setExtraHTTPHeaders({ 'Remote-User': 'proxy-pat', 'Remote-Groups': 'family,pool-admins' });
+
+    // No sign-in card: the proxy vouches for the visitor.
+    await page.goto('/');
+    await expectLiveDashboard(page);
+
+    // The provider holds the password, so there is none to change here.
+    await page.locator('button[title="Account"]').click();
+    const card = page.locator('.account-card');
+    await expect(card.locator('.account-username')).toHaveText('proxy-pat');
+    await expect(card.getByText('Change password')).toBeHidden();
+
+    // Signing out must not sign the user straight back in, even after a reload.
+    await card.getByRole('button', { name: 'Sign out', exact: true }).click();
+    const overlay = page.locator('.login-overlay');
+    await expect(overlay).toBeVisible();
+    await page.reload();
+    await expect(overlay).toBeVisible();
+
+    await overlay.getByRole('button', { name: 'Sign in with single sign-on' }).click();
+    await expectLiveDashboard(page);
+
+    // The administrator's view of the account.
+    await page.locator('button[title="Administration"]').click();
+    const row = page.locator('.admin-row', { hasText: 'proxy-pat' });
+    await expect(row.locator('.admin-badge', { hasText: 'Single sign-on' })).toBeVisible();
+    await expect(row.locator('.account-group-chip', { hasText: 'Administrators' })).toBeVisible();
+    await expect(row.getByRole('button', { name: 'Password' })).toBeHidden();
+  });
+
+  test('signing in at an OpenID Connect provider opens a session', async ({ page }) => {
+    await page.goto('/');
+    const overlay = page.locator('.login-overlay');
+    await overlay.getByRole('button', { name: 'Sign in with single sign-on' }).click();
+
+    // To the provider and back, with the code taken out of the address.
+    await expectLiveDashboard(page);
+    expect(new URL(page.url()).search).toBe('');
+    await page.locator('button[title="Account"]').click();
+    await expect(page.locator('.account-card .account-username')).toHaveText('oidc-olga');
+    await page.locator('.account-card .account-close').click();
+
+    // The administrator sees the setup, and that one mapped group is missing.
+    await page.locator('button[title="Administration"]').click();
+    await page.getByRole('tab', { name: 'Sign-in' }).click();
+    const panel = page.locator('.admin-panel', { hasText: 'OpenID Connect' });
+    await expect(panel.getByText('oidc-issuer')).toBeVisible();
+    await expect(panel.locator('li', { hasText: 'Household' }).getByText('Group does not exist')).toBeVisible();
+    await expect(panel.locator('li', { hasText: 'pool-admins' }).getByText('Group does not exist')).toBeHidden();
+  });
+
+  test('a sign-in this tab did not start is refused', async ({ page }) => {
+    const finishes: string[] = [];
+    page.on('request', (request) => { if (request.url().includes('/oidc/finish')) finishes.push(request.url()); });
+
+    await page.goto('/?code=stolen&state=forged');
+    const overlay = page.locator('.login-overlay');
+    await expect(overlay.locator('.login-error')).toHaveText('Sign-in failed. Try again.');
+    expect(new URL(page.url()).search).toBe('');
+    expect(finishes).toHaveLength(0);
   });
 
   test('password change requires min-12 + confirm and reflects the session cull', async ({ page }) => {

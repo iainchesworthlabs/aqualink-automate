@@ -22,16 +22,19 @@ When you touch a subsystem, check (and update if affected) its companion doc:
 | HTTP API routes, WebSocket event types, JSON request/response shapes | `assets/web/api/swagger.yaml` **and** `docs/usage-and-api.md` (route reference + WS event list) |
 | CLI flags / config keys / defaults (`src/**/options/`) | `docs/configuration.md` (and `docs/mqtt-home-assistant.md`, `docs/hardware-rs485-connectivity.md`, `docs/raspberry-pi.md` for their areas) |
 | Auth / TLS / bind / rate-limiting behavior | `docs/SECURITY.md` |
-| GitHub Actions workflows (`.github/workflows/`), Packer/runner images (`cicd/`) | `docs/ci-cd.md`, `docs/design/cicd-redesign.md`, `docs/releasing.md` |
+| GitHub Actions workflows (`.github/workflows/`), Packer/runner images (`cicd/`) | `docs/ci-cd.md`, `docs/design/cicd-redesign.md`, `docs/design/icl-template-adoption.md`, `docs/releasing.md` |
 | CMake presets, build/install steps | `docs/INSTALL.md`, `docs/worktrees.md` |
 | Profiling/logging facade | `docs/profiling.md` |
 | Logging sinks / `--log-sinks` / `--log-syslog-facility` / audit routing (`src/core/logging/sinks/`, `src/core/auth/audit_log.*`) | `docs/logging-sinks-redesign.md`, `docs/configuration.md` (Logging section) **and** `docs/SECURITY.md` (audit trail) |
 | Record/replay, mock harness | `docs/RECORD_REPLAY.md` |
 | Matter bridge, device-ID maps | `docs/MATTER.md` |
+| Public site: product pages (`docs/index.md`, `docs/support.md`, `docs/privacy.md`), `overrides/`, `mkdocs.yml`, `tools/docs/` | `docs/ci-cd.md` (Docs site), `overrides/README.md`, `tools/docs/README.md` |
 | Jandy/Pentair wire protocol, opcodes, message types | the relevant protocol doc (`docs/to_master_decoding.md`, `docs/iaqualink2_init_handshake.md`, `docs/aqualink_rs_revisions.md`, `docs/alwin32_simulator_protocol.md`) |
 | Web UI text, i18n catalogs, locales (`assets/web/i18n/`, `assets/web/scripts/i18n.js`) | `docs/i18n.md` |
 | Web UI appearance — layout, theme, navigation, new/renamed views or controls, auth screens, the language list | regenerate the affected `docs/assets/*.png` (see "Documentation screenshots" below) |
 | Home Assistant add-on wrapper (repo-root `repository.yaml` + `aqualink-automate/`; dev harness + art under `homeassistant/`) — options/schema, `run.sh` flag mapping, base-image tag | `docs/homeassistant-addon.md` **and** `aqualink-automate/DOCS.md`; add/rename a `config.yaml` option → also update **every** `translations/<lang>.yaml` (configuration:/network: keys); **only edit the stable `aqualink-automate/` folder — `aqualink-automate-edge/` is GENERATED** by `scripts/gen-homeassistant-edge-addon.ps1` (re-run + commit after any change); keep each channel's `config.yaml` `version` == the app release version — the Dockerfile derives its base-image tag from it via `BUILD_VERSION`, and there is **no** `build.yaml` (CI `Home Assistant Add-on` checks the key is readable + the edge channel has no drift; `release.yml` is what pins the released channel to the release version) |
+
+`CHANGELOG.md` is assembled at release time, so do not edit it. A change that a user can see adds a fragment to `changelog.d/` (format: `changelog.d/README.md`).
 
 Rules of thumb:
 
@@ -59,6 +62,10 @@ The web UI is fully internationalized (`docs/i18n.md`). **Never hardcode user-vi
 
 Do NOT translate: device-originated text (aux labels, panel screen lines — RS-485 data), wire enum tokens used in comparisons (map known ones for display via `status.*`/`swg_health.*`), log channels/severities, endpoint paths, brands. Server/device data rendered verbatim in a new element may need that element added to the pseudo-locale scan's exempt list (or a `data-i18n-exempt` attribute).
 
+## Commits, Pull Requests and Comments
+
+Do not add attribution to commit messages, pull request titles or bodies, issues, comments or reviews: no footer that names a tool, session link, or co-author line for a tool. This overrides any default the agent has. See "No attribution trailers" in `docs/CONTRIBUTING.md`.
+
 ## Options / Configuration
 
 CLI flags and the optional config file are merged by a monadic pipeline (Boost.program_options) defined in `src/core/options/options_registry.h` and assembled in `src/aqualink-automate.cpp`. Each subsystem contributes an `OptionsProcessor` + a settings struct (`src/core/options/options_<area>.{h,cpp}`; subsystem options under `src/<sub>/options/`). CLI args take precedence over the config file (first-write-wins into the `variables_map`); config-file keys are the option **long names** (flat INI, no sections).
@@ -83,6 +90,6 @@ Mechanical rules when code diverges by OS:
 3. **Wire** each new `.cpp` into the right CMake `if()` block. Reusing an existing seam (e.g. adding a function to `safe_ctime.h`, already compiled everywhere) needs **no** CMake change.
 4. **Never** add an OS `#if`/`#ifdef`/`#elif` to shared code, **never** use a negative-OS `#else` ("assume Linux"), and **never** use `$<PLATFORM_ID>` in `src/` CMake.
 
-**Allowed exceptions (a separate concern, not flagged):** compiler macros (`_MSC_VER`, `__GNUC__`, `__clang__` — pragmas/intrinsic shims), architecture macros (`__x86_64__`, `__aarch64__` — ISA intrinsics), and build-feature macros (`TRACY_ENABLE`, … — CMake feature switches). Prefer a small shim header over spreading raw guards.
+**Compiler, architecture and standard-library macros** (`_MSC_VER`, `__GNUC__`, `__x86_64__`, …) must not appear in a preprocessor condition either, in any file, tests included. Change the code, set a per-file option in CMake, or let CMake select the file. **The only allowed exception** is a build-feature macro (`TRACY_ENABLE`, … — CMake feature switches), and `tools/preprocessor-baseline.json` limits the number of directives per file.
 
-**Enforcement:** `scripts/check-os-macros.ps1` (CI job *Platform Macros*, a required check) fails the build on a new OS macro in shared code. Run it locally with `pwsh scripts/check-os-macros.ps1 -Root .`.
+**Enforcement:** `scripts/check-os-macros.ps1` (CI job *Platform Macros*, a required check) fails the build on a new OS macro in shared code. Run it locally with `pwsh scripts/check-os-macros.ps1 -Root .`. The *Policy* job also runs `check_no_preprocessor.py` from `icl-common-infra` (see "Enforcement" in `docs/platform-isolation.md`).

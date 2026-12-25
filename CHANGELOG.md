@@ -8,6 +8,236 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-beta.1] - 2026-12-25
+
+### Added
+
+- **Move a controller program into the app.** Each controller row has **Move to app** (`POST /api/controller/schedules/{id}/adopt`). The program becomes an on schedule and an off schedule in the app. The app deletes the program from the controller only after it saves the schedules. You cannot move a program that turns on and off at the same time.
+
+- **The app keeps a history of the alerts.** With a history database (`--history-db`), the app stores the start and end time of each alert. The Trends page lists the alerts, and the new `GET /api/alerts` returns the active and recorded ones. If an alert is still active after a restart, its entry continues. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apialerts).
+
+- **The app can send alerts to a phone.** The alert webhook can send notifications through [ntfy](https://ntfy.sh/), and can add an `Authorization` header. It repeats an active alert every 24 hours. To configure this, use the Settings page, or `--alert-webhook-format`, `--alert-webhook-authorization`, and `--alert-webhook-repeat-hours`. **Save and send test** in Settings shows if the server accepted a test notification. See [docs/configuration.md](docs/configuration.md#alerts-on-a-phone).
+
+- **You can make and restore a backup from the command line.** `--backup-to` saves the schedules, preferences, equipment cache, groups, and configuration in one file. If you set a passphrase, the file is encrypted and also contains the users, API keys, and other secrets. `--restore-from` examines the full backup before it changes data, and keeps a copy of the files that it replaces. The restored schedules are disabled until you enable them. `--backup-history-to` and `--restore-history-from` do the same for the history database. See [docs/configuration.md](docs/configuration.md#backup-and-restore-options).
+
+- **You can make and restore a backup in the web UI.** The Administration view has a Backup tab, and the API has `/api/backup` and `/api/backup/restore`. The app examines the backup immediately, and restores it at the next start. This requires `--auth-mode enabled`. See [docs/usage-and-api.md](docs/usage-and-api.md#backup-and-restore).
+
+- **The web UI and the HTTP API show if the panel applied a command.** The response to an accepted command has a `command_id`. Use it with `GET /api/equipment/commands/{command_id}` or the new `CommandOutcome` WebSocket event. The dashboard shows a new setpoint or chlorinator value as applied only after the panel confirms it. If the panel does not, the dashboard shows "Not confirmed". Clients that ignore the new field operate as before. The command status now appears adjacent to the setpoint and chlorinator controls, and not at the bottom of the page.
+
+- **MQTT reports the result of each command.** The heater, chlorinator, circulation, and device commands now publish a response, as `setpoint` and `device` did before. A response has a `command_id`. The new topic `response/outcome` shows if the panel applied the command. If the controller is busy, the status is now `busy`, and not `error`.
+
+- **The app now monitors each accepted command until it has a result.** "Accepted" means only that a controller received the command. The recent commands of a controller (`/api/diagnostics/emulated-devices`) now also show the result with the reason. The panel reported the new state (`Applied`), the panel did not report it (`Unconfirmed`), or the app did not send the command (`Failed`). The app does not send a command again automatically.
+
+- **There is an alert for one device that does not respond.** The new `device_lost_comms` alert ("Device not responding") shows the name of a device that responded before, but sent no data for more than five minutes. It applies to chlorinators, heaters, chemistry controllers, lights, and Pentair pumps and controllers on the RS-485 bus. The alert appears in the web UI, in the webhook, and as a problem sensor in Home Assistant. It does not apply to addresses that never responded, or when there is no data on the full bus. It also does not apply to equipment that gets its power with the filter pump, while that pump is off. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#alert-binary-sensors).
+
+- **You can create, edit, and delete controller programs on the Schedules page.** Each controller row has Edit and Delete. **New controller program** opens a form with only the days that the controller accepts (each day, weekdays, weekends, or one day). The app asks you to confirm before it deletes a program. The page shows if the controller confirmed a change. You cannot change the device of an existing program.
+
+- **The app calculates the approximate electricity use and cost.** In **Settings → Energy**, type the power of each device in watts. For the cost, also type your peak and off-peak rates. The dashboard shows the current power and the energy of today. The Trends view shows each of the last 30 days, and `GET /api/energy` returns the same data. With MQTT and Home Assistant discovery, there are sensors for the power, energy, and cost. The totals require `--history-db`, and the history retention period does not apply to them. See [docs/usage-and-api.md](docs/usage-and-api.md#energy).
+
+- **The web UI has a guided setup.** On a new installation, the web UI helps you to select the serial port or network adapter. It tests the connection without sending data to the controller. You can also set up control, MQTT, history, and schedules. The settings apply after a restart. See [docs/usage-and-api.md](docs/usage-and-api.md#quickstart-first-run).
+
+- **Home Assistant can show the pool, the spa, and each chlorinator as separate devices.** To enable this, use `--ha-child-devices`, or `ha_child_devices` in the add-on. It is off by default, because it requires Home Assistant 2026.11 or later. Entity IDs and history do not change. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#child-devices).
+
+- **Home Assistant shows a thermostat for the pool and for the spa.** Each `climate` entity has the current temperature, the setpoint, and the state of the heater (off, idle, or heating). You can use it with the thermostat card, voice assistants, and climate automations. It appears if the pool or the spa has its own heater. The existing setpoint and heater entities stay. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#dynamic-device-entities).
+
+- **A Home Assistant add-on that you install again can keep its entities and their history.** Set the new `ha_device_id` option to the device ID of the earlier installation. Home Assistant then does not create a second set of entities with `_2` in their IDs. At each start, the log shows the current ID, and the name of each other Aqualink Automate device on the broker. `--ha-device-id` now accepts only letters, digits, `_`, and `-`, the same as Home Assistant. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#device-id-and-reinstalls).
+
+- **Heaters report if they operate, and their faults.** This applies to a Jandy LX, LXi, or heat pump heater on the RS-485 bus. The REST JSON has the new fields `heater_running` and `heater_faults`, and there is a new `HeaterUpdate` WebSocket event. The data is also in MQTT, Home Assistant, and the Detailed view. Before, the app ignored the messages from the heater. The names of the faults come from the simulators of the manufacturer, and we did not test them with a real heater. See [docs/usage-and-api.md](docs/usage-and-api.md) and [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md).
+
+- **You can export the history, and see longer periods in Trends.** Trends shows 90 days and one year, and **Export CSV** downloads the selected series. The new `GET /api/history/export` returns the stored samples as CSV. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apihistoryexport).
+
+- **The app keeps a summary of the history for each hour, for five years.** Trends can thus show a year, and the app does not have to keep all the samples. The new `--history-summary-retention-days` sets how long the app keeps the summaries. See [docs/configuration.md](docs/configuration.md#history-options).
+
+- **Home Assistant add-on: sign in with Home Assistant.** With `enable_auth` on, the new `home_assistant_sign_in` option uses the Home Assistant user when a person opens the web UI from the sidebar. `home_assistant_sign_in_group` sets the permissions. If it is empty, the person gets no permissions by default. The direct LAN port still requires a password. See [docs/homeassistant-addon.md](docs/homeassistant-addon.md).
+
+- **You can turn Jandy colour lights on and off.** `--jandy-light-aux-map` (for example `0xf0=Aux3`) sets the aux relay that supplies a colour light. The dashboard and the API then have a control for the light. Home Assistant has a `light` entity, and not the read-only binary sensor. Without this option, the lights are read-only. The colour mode is always read-only. See [docs/configuration.md](docs/configuration.md). (#188)
+
+- **Matter has controls for spa mode, chlorinator boost, and the chlorinator output for the spa.** Home apps show a switch for the chlorinator boost. Systems with a pool and a spa also have a switch for spa mode, and a separate level for the spa output. See [docs/MATTER.md](docs/MATTER.md#device-mapping).
+
+- **A new script measures the response time and the CPU use.** `scripts/measure-runtime.py` runs the app with a simulated bus. It reports how quickly the app responds to the panel, and the CPU use when there is no data.
+
+- **The Administration view has a Sign-in tab.** It shows the configuration of the single sign-on, and the app group for each provider group. It also shows why the last OpenID Connect sign-in failed (`GET /api/signin-providers`).
+
+- **You can sign in through OpenID Connect.** With `--auth-provider-oidc`, the sign-in card has a button for a provider such as Authelia, authentik, or Keycloak. The app uses the authorization code flow with PKCE. `--oidc-ca-file` adds a private certificate authority. This is off by default. See [docs/configuration.md](docs/configuration.md#authentication-and-identity-options) and [docs/SECURITY.md](docs/SECURITY.md#sign-in-through-openid-connect).
+
+- **The Schedules page shows if the controller changes program groups by date.** The app gets this data when an AqualinkTouch shows its Program Group page. Until then, the page does not show it. `GET /api/controller/schedules` has the new field `auto_switch` (`true`, `false`, or `null` if not known).
+
+- **You can sign in through a reverse proxy.** With `--auth-provider-proxy`, the web UI signs users in from the headers of a trusted proxy such as Authelia or authentik. You must list the address of the proxy (`--auth-proxy-trusted-cidr`). A provider group gives only the permissions that you set in `--auth-proxy-group-map`. For the listed addresses, the app now uses `X-Forwarded-For` for the rate limits and the audit log. This is off by default. See [docs/configuration.md](docs/configuration.md#authentication-and-identity-options) and [docs/SECURITY.md](docs/SECURITY.md#sign-in-through-a-reverse-proxy).
+
+- **The app publishes the speed, power, and flow of variable-speed pumps.** The values are in the REST JSON for devices and buttons, a new `PumpUpdate` WebSocket event, and MQTT. They are also in three Home Assistant sensors for each pump, the Trends view, and the Detailed view. If the pump does not report, the values are null, and not 0 rpm. The app reads only Pentair variable-speed pumps, and we did not test the readings with a real pump. See [docs/usage-and-api.md](docs/usage-and-api.md) and [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md).
+
+- **The app reads the controller programs automatically.** You do not have to open the schedule page on the panel. With an emulated AqualinkTouch or OneTouch, the app reads the programs one time at startup. To read them again, use **Read programs** on the Schedules page (`POST /api/controller/schedules/refresh`). A OneTouch gives only the first program of each equipment item. If there are more, the Schedules page tells you, and `unread_programs` has the number. If no panel can read the programs, the page now tells you, and does not show "not captured yet". `GET /api/controller/schedules` has the new field `revision`, which increases with each reading.
+
+- **The settings that the app saves are in a separate file.** The command line has priority over `--settings-file`, and `--settings-file` has priority over the configuration file. The app never changes the configuration file. See [docs/configuration.md](docs/configuration.md#saved-settings).
+
+- **Schedules can use the air, pool, and spa temperature, and the salt level.** You can add conditions to each schedule, which must be true at its start time. There is also a new type of schedule that starts when a reading becomes higher or lower than a value. If a reading is missing or too old, the schedule does not start. See [docs/usage-and-api.md](docs/usage-and-api.md#schedules).
+
+- **The Schedules list shows the last run of each app schedule.** Each entry shows the time, and if a controller accepted the command, rejected it, or was busy. `GET /api/schedules` returns the same data as `last_result`. See [docs/usage-and-api.md](docs/usage-and-api.md#schedules).
+
+- **Schedules can start one time on a date, or at sunrise or sunset.** A one-time schedule starts at its date and time, and is then disabled. A sunrise or sunset schedule can start a maximum of 6 hours before or after that time. For sunrise and sunset, set the location of the pool in Settings. The app calculates the times, and does not send the location to other systems. See [docs/usage-and-api.md](docs/usage-and-api.md#schedules).
+
+- **The last run of a schedule shows if the panel applied the command.** When the result is known, the status changes from `accepted` to `applied`, `unconfirmed`, or `failed`. For a scene, it is the result of its worst action.
+
+- **A schedule can do more than one action in sequence.** For example, it can change to spa mode, set the temperature, and turn on the heater. New actions turn the pool, spa, or solar heater on or off, start or stop the chlorinator boost, and set the chlorinator output for the spa. If the controller rejects an action, the sequence stops. See [docs/usage-and-api.md](docs/usage-and-api.md#schedules).
+
+- **The API has functions for the setup.** `/api/setup` shows and saves the serial connection, emulation, MQTT, history, and schedules for the next start. `/api/setup/serial-ports` lists the serial ports. `/api/setup/test` examines the connection for data from a controller, and sends no data. See [docs/usage-and-api.md](docs/usage-and-api.md#setup).
+
+- **Debug builds stop if the incorrect thread uses shared state.** The state hubs, the device graph, the serial protocol task, WebSocket messages, and MQTT messages have no locks, and only one thread must use them. Release builds did not change.
+
+### Changed
+
+- **Promote now completes the move.** The two app schedules stay active until the controller lists the new program, and the app then removes them. Before, they stayed active together with the program. If the controller does not confirm the program in 10 minutes, the app keeps the schedules. If one device has more than one on/off pair, Promote now uses the correct pair, and not the first one. The app rejects a disabled schedule, a schedule that is already in this procedure, and a program that the controller already has. For a pair that continues after midnight, the off schedule must be on the subsequent day.
+
+- **A WebSocket connection now closes in 5 seconds after you revoke its credential.** Before, the time changed with the load of the main loop. The device timeouts, chlorinator updates, and MQTT messages also use timers now, and do not depend on the main loop.
+
+- **The app sends the Home Assistant discovery data only when it changes, and one time after each connection to the broker.** Before, the app sent it with each status message, every 5 seconds by default.
+
+- **Home Assistant entities have more data.** The mode, output state, and health sensors list their possible values, and the automation editor shows them. The alerts, Equipment Mode, and chlorinator health are now diagnostic entities. On a new installation, the "Last Updated" sensors are disabled by default.
+
+- **Pool entities in Home Assistant become unavailable when the pool controller does not send data.** Before, they kept their last values, so you could not see that there was no serial data. The new retained topic `status/panel` has this state. Uptime and the alert entities stay available. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#availability-and-last-will).
+
+- **The Home Assistant Uptime entity is now the time when the app started.** Before, it was a number of seconds that changed with each status message and filled the Home Assistant database. The entity ID is the same. If an automation uses the value as a number, you must change that automation. Home Assistant can ask you to delete the old long-term statistics. `system/status` keeps `uptime_seconds`, and also has `started_at` now.
+
+- **The server responds with `413` if a request body is too large.** Before, the server closed the connection without a response.
+
+- **Matter no longer shows colour-light controllers.** The app rejected all commands for them. Matter still shows the relay that turns the light on and off.
+
+- **The chlorinator level in Matter home apps is now a percentage of the full output.** An output of 50 % shows as 50 %, and not as 20 %. Before you install this release, examine all Matter automations that set the chlorinator level, because the same level now gives a different output. The level is the output setpoint for the pool, and not the current output.
+
+- **The app uses less processor time when it waits.** The polling loop is gone: the app sleeps until serial data, a timer, or network activity needs work, and handles serial data when it arrives.
+
+- **Linux packages now keep the preferences, schedules, and equipment cache by default.** Before, the configuration in the package did not set these files. A restart thus deleted the settings from the web UI, and the scheduler was off. The files are now in `/var/lib/aqualink-automate`. An upgrade does not change a configuration file that you edited. See [docs/configuration.md](docs/configuration.md#scheduling-and-preferences-options).
+
+- **The text in the web UI, the command-line help, and the guides uses plain language.** Sentences are shorter, and each item has one name. For example, "web UI" and "sign in" are now the same on all pages. Options, API fields, and entity names did not change. The rules are in [docs/writing-style.md](docs/writing-style.md).
+
+- **The documentation has a new address: <https://iainchesworthlabs.com/aqualink-automate/>.** The site also has new product, support, and privacy pages. The pages at the old address redirect to the new ones. The APT and DNF package repositories do not move. Installed systems continue to get updates, and you do not have to do anything.
+
+- **The APT and DNF package repositories keep the newest five versions.** To get an older version, download its package from the [releases page](https://github.com/iainchesworthlabs/aqualink-automate/releases).
+
+- **The app sends WebSocket, MQTT, and serial messages immediately.** Before, a polling loop examined each connection for messages to send.
+
+- **The app starts without a connection to the controller.** Before, it stopped if it could not open the serial port. Now the web server starts, and the app tries to open the port again. The app still stops if the web server is disabled.
+
+- **The company menu and footer on the product pages list the product groups, not each product.** They also link to the contact page of iainchesworthlabs.com.
+
+### Fixed
+
+- **Save on the Settings page no longer resets the stored preferences when sign-in is off.** The page showed the default values and not the stored ones. **Save** thus replaced the stored values, and removed the alert webhook URL.
+
+- **The history no longer shows usual readings when there is no serial data.** The sample that is recorded every five minutes repeated the last known values. The history now has a gap.
+
+- **The serial-comms-loss alert no longer stays on when the bus has only Pentair equipment.** The app decoded the Pentair messages but did not count them, so the alert detected no traffic.
+
+- **The log now shows when a webhook rejects an alert.** The app ignored all responses other than 2xx. It also decoded the percent-encoded characters in the webhook URL, and now sends them without a change.
+
+- **The app now removes old history at startup, and not only each day.** An app that started again each day never removed the history that was older than the retention period.
+
+- **A page now shows the alerts that occurred before you opened it.** The web UI received only the changes of alerts. A page that you opened during a fault showed no alert, and a page that connected again could show an old one. The first `SystemStateUpdate` message now contains the active alerts in `alerts`. See [docs/usage-and-api.md](docs/usage-and-api.md).
+
+- **A kiosk that signed in with the PIN stays signed in.** The app could not refresh the session. The kiosk thus went back to the Guest scope when its first access token expired (after 15 minutes by default, `--jwt-access-ttl`). If you change or disable the PIN, the kiosk sessions still stop immediately. See [docs/SECURITY.md](docs/SECURITY.md).
+
+- **A write that fails no longer replaces a good file.** When the disk was full, an incomplete temporary file could replace the schedules, preferences, equipment cache, or authentication file. The app now examines the result of the write first.
+
+- **The app no longer loses commands that a controller cannot send.** If the panel does not poll an emulated Serial Adapter, the adapter now rejects setpoint, heater, and pool/spa mode commands. The app then tries a different controller. An emulated Serial Adapter also sends all the commands between two polls. Before, it sent only the last one, so a pool setpoint and a spa setpoint in one request did not both reach the panel. An emulated AqualinkTouch reports "busy" (HTTP `409`) while an earlier command is in progress. Before, the new command replaced the earlier one. It also stops if the panel does not ask for a value. A controller that had a timeout operates again when the panel polls it, without a restart of the app. The app discards the commands from before the timeout, and does not send them late.
+
+- **The app no longer replaces a schedules or preferences file that it cannot read.** Before, the app continued without the data, and the next change replaced the file. It now first keeps a copy as `<file>.damaged`.
+
+- **The app now detects a Jandy chlorinator that does not respond.** Before, the app counted the polls of the controller as data from the chlorinator. It thus continued to show the last state.
+
+- **If you turn off a heater through the OneTouch, the heater no longer turns on.** The panel has only one button for on and off. The app always pressed it for "off", also when the heater was already off. A schedule could cause this. The app now reads the state on the panel first, and presses the button only if the state must change.
+
+- **"Spa Heat" and "Spa Pump" no longer control the incorrect equipment through the RS serial adapter.** A command for the spa heater changed the system to spa mode, and a command for the spa pump changed the filter pump. A different controller must now send these commands. If the serial adapter is the only emulated controller, the app thus rejects `button_on` and `button_off` for a heater or a separate spa pump. For a heater, use `heater_on` and `heater_off`.
+
+- **A change from spillover to pool mode now turns off the spillover.** Before, the app sent only the spa command, so the spillover stayed on.
+
+- **If you turn off the chlorinator boost, a boost no longer starts.** An iAqualink panel has only one button for boost on and off. The app pressed it for "off", also when there was no boost. It now presses the button only if the state must change. If the state is not known, the OneTouch does the "off" command, because its boost page shows the state. Without an emulated OneTouch, the app rejects "off" while the state is not known.
+
+- **In the OneTouch menus, the app no longer presses Select on an incorrect row.** If the cursor stopped before the correct row, the app pressed Select at that position, which could turn equipment on or off. The app now stops with an error.
+
+- **Commands from Home Assistant and MQTT now go to the pool controller.** The app rejected all switch, setpoint, chlorinator, heater, and circulation commands with "Command dispatcher not available". The setpoint entities now also use the temperature unit from the preferences.
+
+- **Home Assistant shows "unknown" for temperatures, setpoints, and chlorinator values that the controller does not report.** Before, the app sent an empty value. Home Assistant ignored it and kept the previous reading. Missing chlorinator values also caused a template warning in the Home Assistant log for each status message.
+
+- **Trends shows the correct operation time of equipment for long periods.** Before, the app used the average of the on and off samples, so short operation times were not clear. Equipment that was on for the full period did not appear. The minimum and maximum of a reading are now also exact.
+
+- **Temperatures and setpoints from an iAqualink interface are correct for panels without all the heaters, and for Fahrenheit panels.** The status message lists its fields, but the app used a fixed layout. If a panel did not send one field, all the temperatures were incorrect (a pool at 58°F showed 26,758.4°F). The app also read the values from a Fahrenheit panel as Celsius. A heater that the panel does not report no longer appears as a device. (#257)
+
+- **A network error or a busy server no longer signs you out of the web UI.** Before, if the app could not refresh the session for one of these reasons, it deleted the session and the "Remember me on this device" selection. It now does this only if the server rejects the refresh token. If not, it keeps the session and tries again. "Remember me" now also operates after you start the browser again. Before, the sign-in card appeared although the session was still valid.
+
+- **The app no longer replies to the controller when it is too late.** If the serial data arrived late and in groups, for example through a network adapter, the app replied to messages that the controller no longer waited for. The controller could use such a reply as the reply of a different address, and then send messages to equipment that is not installed.
+
+- **Matter controls that had no effect now operate.** You can turn off a heater or the chlorinator. If "on" and "off" come quickly one after the other, the bridge sends the two commands. If the app rejects a command, the home app shows the real state again.
+
+- **Matter devices agree with the equipment.** They use the display names from the web UI. They are not reachable while the app does not respond, and the bridge removes them when the equipment is no longer there.
+
+- **Matter commands operate with `--api-require-csrf-header`.**
+
+- **Matter temperature sensors and thermostats show real values.** The bridge read the temperature format of the API incorrectly. Temperature sensors thus never appeared, and thermostats had no reading and always started at 28 °C. Thermostats now show the water temperature, the setpoint, and the heat or off state of the pool or spa. The maximum setpoint is 40 °C, and not 30 °C.
+
+- **The `--matter*` options now have an effect on the Matter bridge.** In the Docker image, `--matter false` (or `matter = false` in the configuration file) did not stop the bridge, and new controllers could pair with it. Only `MATTER_ENABLED=false` stopped it. The image also ignored the options for the storage path, status port, passcode, and discriminator. It now sends all these options to the bridge. An option has priority over the related `MATTER_*` variable.
+
+- **MQTT no longer reports a pH, ORP, or salt level of 0 when there is no reading.** `pool/chemistry` now has null for a value without a measurement. Home Assistant thus shows the sensor as unknown, and does not record 0. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md).
+
+- **An incorrect MQTT message no longer changes the chlorinator.** If a percentage was not a number, the app sent 0 % to the panel. If a boost message was not `ON`, the app turned off the boost. The app now rejects these messages.
+
+- **On a OneTouch, the app refuses to change a controller program if the panel has more than one equipment item with that name.** Before, it used the first one in the list, which could be the incorrect one. The app also compares the full name, so a request for `Spa` does not open `Spa Heat`.
+
+- **On a OneTouch, the app now presses the correct keys in menus.** Before, the app could choose a key while the panel was still drawing the page. The next step then replaced that key, so the change was not completed. This applied to controller programs and to the other settings that the app changes through the OneTouch menu.
+
+- **The app no longer lists programs that you deleted at a OneTouch panel.** It removes them the next time it sees the program page of that equipment.
+
+- **`PUT /api/controller/schedules/{id}` rejects a changed `target` with `400`.** A panel cannot move a program to different equipment. Before, the app changed the incorrect equipment, or did not complete the change.
+
+- **On a OneTouch, the app no longer edits or deletes an incorrect controller program.** Before, the app opened the program page of the equipment and changed the program that was on the screen. If the equipment had more than one program, this could be the incorrect one. The app now compares the program on the screen with the requested one. If they are different, it stops and writes a warning to the log. When the app creates a program, it also makes sure that the correct equipment is open.
+
+- **A pump or heater that is off now shows as off with the OneTouch emulation.** The Equipment Status page of the OneTouch lists only the equipment that is on. The app ignored the ON/OFF page for equipment that it already had. Without iAqualink emulation, the filter pump thus continued to show "Running". The app now gets the "off" state from the ON/OFF page.
+
+- **The app now detects Pentair IntelliFlo pumps.** Before, it ignored one byte of the Pentair message header. It thus rejected messages from real pumps, and counted them as checksum errors. The app no longer shows Pentair controllers, because it would read their temperatures incorrectly. The app cannot read IntelliChlor chlorinators or control Pentair equipment yet.
+
+- **With a OneTouch and an AqualinkTouch, one panel no longer replaces the list of controller programs from the other.** A OneTouch shows one program at a time, and its incomplete list replaced the full one.
+
+- **The Schedules page shows the controller programs when the app scheduler is disabled.** Before, the page did not show them.
+
+- **The app no longer loses the first equipment command after a change to a controller program on an AqualinkTouch.** Before, the app stayed on the schedule list, where the equipment buttons are not available. It now goes back to the home page.
+
+- **Old failed sign-ins no longer lock an account.** Five wrong passwords locked an account even when they were months apart. Failures now count together only when each one is within 15 minutes of the one before. The kiosk PIN follows the same rule.
+
+- **Every sign-in now removes expired sessions.** Only sign-ins through an identity provider did so before, and the saved session file kept growing.
+
+- **The low salt alert clears when you turn the salt check off.** An alert that was already on stayed on until salt was checked again.
+
+- **Auxiliary rediscovery works after automatic start-up.** It reported that rediscovery was not available when the OneTouch controller started after the web server.
+
+- **The time labels on the Trends charts are in the correct positions.** On the 6-hour, 7-day, 30-day and 1-year ranges, some labels were at the wrong time.
+
+- **A pump or heater that stops no longer shows as on with a OneTouch.** The Equipment Status pages list only equipment that is on, and the app did not notice when a line went away. It now shows the equipment as off after about one minute without its line.
+
+- **A schedule still operates if the controller is busy at first.** Before, the scheduler sent each command one time, and only wrote a busy response to the log. It now tries again every 5 seconds, for a maximum of 5 minutes. It stops if you change the schedule, if a later schedule controls the same equipment, or if the panel is no longer in its usual mode.
+
+- **Schedules do not start while the panel is in time-out mode.** Before, only service mode prevented them.
+
+- **The app no longer deletes schedule entries that it cannot read.** Before, the next save removed them from the schedules file. The app now keeps them without a change.
+
+- **The serial adapter asks for the correct status of the cleaner and the spa spillover.** On a panel with the cleaner option, the app sent a query that returns the salt level. The app now uses the device for the two queries, the same as for the auxiliary relays. It also reads the salt response correctly.
+
+- **A serial write that fails no longer causes full CPU use.** Before, the app tried to send the message again and again. It now discards the message and counts a transmission failure. A full network send buffer no longer stops the app.
+
+- **On Linux and macOS, the app no longer reports a disconnection when a USB serial port has no data.** Before, the log showed "Serial port connection closed by peer" for each read without data.
+
+- **The app opens a lost serial connection again automatically.** Before, after a remote serial connection stopped or a USB adapter was disconnected, you had to restart the app. The app also wrote a warning to the log again and again. It now writes one message and connects again, with 1 to 30 seconds between attempts. If a remote adapter loses its power, the app detects this in approximately one minute. The app discards the replies that it did not send, so they cannot go to the bus late.
+
+- **The app connects again if a remote serial connection sends no data.** A serial bridge can stay connected while its own connection to the adapter is down. If there is no data for 60 seconds, the app now connects again, and repeats this until there is data. The detailed health report has a new `serial` check, which shows a lost connection and a connection without data. In RFC 2217 mode, the app now sends the correct value for "no flow control". You also do not have to restart the app if there was no data at startup. The app now detects the controller when the first data arrives, and an emulated iAqualink device operates again when its data comes back.
+
+- **Pumps, heaters, chlorinators, and lights keep the same device ID after a restart.** Before, only the aux circuits had a fixed ID. Without `--equipment-cache-file`, the other devices got a new random ID at each start. A paired Matter controller thus showed them as new accessories, and saved API IDs did not operate. The ID now comes from the type and the panel label of the device. An existing equipment cache keeps its IDs. There is no effect on Home Assistant entities.
+
+### Security
+
+- **The Docker image installs the Ubuntu security updates that are newer than its base image.** This corrects five High vulnerabilities in glibc and in the `passwd` and `login` packages of the base image.
+
+- **The app now uses OpenSSL 3.6.5, and not 3.6.3.** This includes the OpenSSL security releases of 25 August and 29 September 2026, in which the most severe vulnerability is High. The other C++ libraries are the versions of 27 October 2026, which include Boost 1.92, SQLite 3.54.1, async-mqtt 10.3.1, and Tracy 0.14.1. A profiling build now requires the Tracy 0.14.1 tools.
+
+- **An old `--api-auth-token` stops working when you remove the option.** With `--auth-mode enabled`, the first start with the token saved it as an administrator key, and that key kept working after the option was removed. The app now removes the key at the first start without the option. If a client still uses that token, create an API key for it before you remove the option.
+
 ## [0.17.0-beta.2] - 2026-10-13
 
 ### Added

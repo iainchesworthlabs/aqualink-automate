@@ -157,7 +157,7 @@ namespace AqualinkAutomate::Auth
 
 				// The store is authoritative for group membership and the
 				// username even when the token carried its own snapshot.
-				subject.Groups = user->Groups;
+				subject.Groups = user->EffectiveGroups();
 				subject.Username = user->Username;
 
 				if (claims->EntitlementsInToken)
@@ -166,7 +166,7 @@ namespace AqualinkAutomate::Auth
 				}
 				else
 				{
-					subject.Entitlements = deps.Groups->ResolveEffectiveEntitlements(user->DirectEntitlements, user->Groups);
+					subject.Entitlements = deps.Groups->ResolveEffectiveEntitlements(user->DirectEntitlements, subject.Groups);
 				}
 
 				GrantImplicitSelfEntitlements(subject);

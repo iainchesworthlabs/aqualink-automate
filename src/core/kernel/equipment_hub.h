@@ -1,6 +1,8 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <typeindex>
@@ -9,6 +11,7 @@
 #include <vector>
 
 #include <boost/signals2.hpp>
+#include <nlohmann/json.hpp>
 
 #include "interfaces/idevice.h"
 #include "interfaces/ideviceidentifier.h"
@@ -50,6 +53,22 @@ namespace AqualinkAutomate::Kernel
 		// condition + params, see docs/i18n.md).
 		mutable boost::signals2::signal<void(const std::string&, bool, std::int64_t, const std::string&, const nlohmann::json&)> AlertTransitionSignal;
 
+		// One currently-raised alert condition.
+		struct ActiveAlert
+		{
+			std::int64_t ts{ 0 };      // unix seconds (UTC) at which it was raised
+			std::string detail;        // human-readable ENGLISH description
+			nlohmann::json params = nlohmann::json::object();
+		};
+
+		// Record the transition in ActiveAlerts() and then emit AlertTransitionSignal.
+		// The signal carries edges only, so a consumer that connects after a condition
+		// was raised reads the current state from ActiveAlerts().
+		void PublishAlertTransition(const std::string& condition, bool raised, std::int64_t ts, const std::string& detail, const nlohmann::json& params);
+
+		// Condition key -> the alert that is raised now.
+		const std::map<std::string, ActiveAlert, std::less<>>& ActiveAlerts() const { return m_ActiveAlerts; }
+
 		//---------------------------------------------------------------------
 		// ACTIVE EQUIPMENT
 		//---------------------------------------------------------------------
@@ -70,6 +89,8 @@ namespace AqualinkAutomate::Kernel
 		template<typename Predicate>
 		Interfaces::IDevice* FindDevice(Predicate&& predicate) const
 		{
+			m_ThreadChecker.Check();
+
 			for (const auto& [identifier_type, device] : m_ActiveDevices)
 			{
 				if (predicate(*device))
@@ -84,12 +105,14 @@ namespace AqualinkAutomate::Kernel
 		// NOTE: The equipment hub is intentionally unsynchronised. Device
 		// registration (from the protocol task) and iteration (from the
 		// HTTP/diagnostics handlers) both run on the single application thread
-		// driven by the main poll() loop, so no locking is required. If a
+		// driven by the main event loop, so no locking is required. If a
 		// multi-threaded execution model is ever reintroduced, this container
 		// must be guarded before concurrent iteration/mutation.
 		template<typename Func>
 		void ForEachDevice(Func&& func) const
 		{
+			m_ThreadChecker.Check();
+
 			for (const auto& [identifier_type, device] : m_ActiveDevices)
 			{
 				func(*device);
@@ -113,6 +136,8 @@ namespace AqualinkAutomate::Kernel
 		// full O(1) lookup would require adding a hash hook to that interface,
 		// which is outside this change's scope.
 		std::unordered_multimap<std::type_index, std::unique_ptr<Interfaces::IDevice>> m_ActiveDevices;
+
+		std::map<std::string, ActiveAlert, std::less<>> m_ActiveAlerts;
 
 	};
 

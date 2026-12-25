@@ -1,5 +1,6 @@
 #include "developer/recording_serial_port_impl.h"
 
+#include <array>
 #include <filesystem>
 #include <format>
 #include <iomanip>
@@ -36,7 +37,7 @@ namespace AqualinkAutomate::Developer
 		// not let any of that escape (cpp:S1048), so the teardown is guarded.
 		try
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			CloseRecordingFile();
 		}
 		catch (...)   // NOSONAR(cpp:S1181) — destructor boundary: nothing may escape a dtor (S1048)
@@ -47,7 +48,7 @@ namespace AqualinkAutomate::Developer
 
 	bool RecordingSerialPortImpl::StartRecording(const std::string& filename)
 	{
-		std::lock_guard<std::mutex> lock(m_FileMutex);
+		std::scoped_lock lock(m_FileMutex);
 
 		if (m_RecordingEnabled.load())
 		{
@@ -60,7 +61,7 @@ namespace AqualinkAutomate::Developer
 
 	bool RecordingSerialPortImpl::StopRecording()
 	{
-		std::lock_guard<std::mutex> lock(m_FileMutex);
+		std::scoped_lock lock(m_FileMutex);
 
 		if (!m_RecordingEnabled.load())
 		{
@@ -80,7 +81,7 @@ namespace AqualinkAutomate::Developer
 
 	Interfaces::IRecordingController::Status RecordingSerialPortImpl::RecordingStatus() const
 	{
-		std::lock_guard<std::mutex> lock(m_FileMutex);
+		std::scoped_lock lock(m_FileMutex);
 
 		Interfaces::IRecordingController::Status status;
 		status.recording = m_RecordingEnabled.load();
@@ -142,9 +143,9 @@ namespace AqualinkAutomate::Developer
 		// Write header with timestamp.
 		auto now = std::chrono::system_clock::now();
 		auto time_t_now = std::chrono::system_clock::to_time_t(now);
-		char time_buf[26]{};
-		Platform::SafeCtime(&time_t_now, time_buf, sizeof(time_buf));
-		m_RecordingFile << "# Serial recording started at: " << time_buf;
+		std::array<char, 26> time_buf{};
+		Platform::SafeCtime(&time_t_now, time_buf.data(), time_buf.size());
+		m_RecordingFile << "# Serial recording started at: " << time_buf.data();
 		m_RecordingFile << "# Format: [timestamp_ms] direction byte|byte|byte|...\n";
 		m_RecordingFile << "# Direction: R=read (from device), W=write (to device)\n";
 		m_RecordingFile << "#\n";
@@ -179,32 +180,47 @@ namespace AqualinkAutomate::Developer
 	void RecordingSerialPortImpl::open(const std::string& device_name)
 	{
 		m_WrappedImpl->open(device_name);
-
-		if (m_RecordingEnabled.load())
-		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
-			if (m_RecordingFile.is_open())
-			{
-				WriteTimestamp();
-				m_RecordingFile << "# Opened device: " << device_name << "\n";
-				m_RecordingFile.flush();
-			}
-		}
+		RecordDeviceOpened(device_name);
 	}
 
 	void RecordingSerialPortImpl::open(const std::string& device_name, boost::system::error_code& ec)
 	{
 		m_WrappedImpl->open(device_name, ec);
 
-		if (m_RecordingEnabled.load() && !ec)
+		if (!ec)
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
-			if (m_RecordingFile.is_open())
+			RecordDeviceOpened(device_name);
+		}
+	}
+
+	void RecordingSerialPortImpl::async_open(const std::string& device_name, OpenHandler handler)
+	{
+		// The wrapped port drops the handler when it is closed or destroyed, and this
+		// decorator owns the wrapped port, so `this` is valid whenever the handler runs.
+		m_WrappedImpl->async_open(device_name,
+			[this, device_name, handler = std::move(handler)](const boost::system::error_code& ec)
 			{
-				WriteTimestamp();
-				m_RecordingFile << "# Opened device: " << device_name << "\n";
-				m_RecordingFile.flush();
-			}
+				if (!ec)
+				{
+					RecordDeviceOpened(device_name);
+				}
+				handler(ec);
+			});
+	}
+
+	void RecordingSerialPortImpl::RecordDeviceOpened(const std::string& device_name)
+	{
+		if (!m_RecordingEnabled.load())
+		{
+			return;
+		}
+
+		std::scoped_lock lock(m_FileMutex);
+		if (m_RecordingFile.is_open())
+		{
+			WriteTimestamp();
+			m_RecordingFile << "# Opened device: " << device_name << "\n";
+			m_RecordingFile.flush();
 		}
 	}
 
@@ -229,7 +245,7 @@ namespace AqualinkAutomate::Developer
 
 		if (m_RecordingEnabled.load())
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			if (m_RecordingFile.is_open())
 			{
 				WriteTimestamp();
@@ -245,7 +261,7 @@ namespace AqualinkAutomate::Developer
 
 		if (m_RecordingEnabled.load() && !ec)
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			if (m_RecordingFile.is_open())
 			{
 				WriteTimestamp();
@@ -261,7 +277,7 @@ namespace AqualinkAutomate::Developer
 
 		if (m_RecordingEnabled.load() && !ec)
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			if (m_RecordingFile.is_open())
 			{
 				WriteTimestamp();
@@ -277,7 +293,7 @@ namespace AqualinkAutomate::Developer
 
 		if (m_RecordingEnabled.load() && !ec)
 		{
-			std::lock_guard<std::mutex> lock(m_FileMutex);
+			std::scoped_lock lock(m_FileMutex);
 			if (m_RecordingFile.is_open())
 			{
 				WriteTimestamp();
@@ -331,6 +347,20 @@ namespace AqualinkAutomate::Developer
 		return bytes_read;
 	}
 
+	void RecordingSerialPortImpl::async_read_some(const boost::asio::mutable_buffer& buffer, ReadHandler handler)
+	{
+		// `this` is valid whenever the handler runs, for the same reason as in async_open().
+		m_WrappedImpl->async_read_some(buffer,
+			[this, buffer, handler = std::move(handler)](const boost::system::error_code& ec, std::size_t bytes_read)
+			{
+				if (m_RecordingEnabled.load() && bytes_read > 0 && !ec)
+				{
+					RecordReadData(static_cast<const uint8_t*>(buffer.data()), bytes_read);
+				}
+				handler(ec, bytes_read);
+			});
+	}
+
 	std::size_t RecordingSerialPortImpl::write_some(const boost::asio::const_buffer& buffer)
 	{
 		if (m_RecordingEnabled.load() && buffer.size() > 0)
@@ -369,7 +399,7 @@ namespace AqualinkAutomate::Developer
 		// it is reached. 256 MiB is far larger than any legitimate diagnostic capture.
 		constexpr std::size_t MAX_RECORDING_BYTES = static_cast<std::size_t>(256) * 1024 * 1024;
 
-		std::lock_guard<std::mutex> lock(m_FileMutex);
+		std::scoped_lock lock(m_FileMutex);
 
 		// Recording may have been stopped between the fast-path gate check and
 		// acquiring the lock; re-check the open file before writing.

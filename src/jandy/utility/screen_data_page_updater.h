@@ -45,7 +45,7 @@ namespace AqualinkAutomate::Utility
 		template<typename PAGE_TYPE>
 		struct Tracking : boost::statechart::simple_state<Tracking<PAGE_TYPE>, StateMachine<PAGE_TYPE>>
 		{
-			typedef boost::mpl::list<
+			using reactions = boost::mpl::list<
 				boost::statechart::custom_reaction<evSequenceStart>,
 				boost::statechart::custom_reaction<evSequenceEnd>,
 				boost::statechart::custom_reaction<evClear>,
@@ -53,7 +53,7 @@ namespace AqualinkAutomate::Utility
 				boost::statechart::custom_reaction<evHighlightChars>,
 				boost::statechart::custom_reaction<evShift>,
 				boost::statechart::custom_reaction<evUpdate>
-			> reactions;
+			>;
 
 			//-----------------------------------------------------------------
 			//

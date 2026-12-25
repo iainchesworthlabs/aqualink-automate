@@ -16,6 +16,8 @@
 #include <boost/beast/http/field.hpp>
 #include <boost/beast/http/parser.hpp>
 #include <boost/beast/http/verb.hpp>
+#include <boost/url/parse.hpp>
+#include <boost/url/url_view.hpp>
 #include <nlohmann/json.hpp>
 
 #include "auth/audit_log.h"
@@ -32,9 +34,15 @@
 #include "http/webroute_auth_login.h"
 #include "http/webroute_auth_logout.h"
 #include "http/webroute_auth_me.h"
+#include "http/webroute_auth_oidc.h"
+#include "http/webroute_auth_proxy.h"
 #include "http/webroute_auth_refresh.h"
 #include "http/webroute_auth_setup.h"
+#include "http/webroute_signin_providers.h"
+#include "http/webroute_user_password.h"
 #include "interfaces/iwebroute.h"
+#include "mocks/mock_oidc_provider.h"
+#include "mocks/mock_trusted_proxy.h"
 #include "utility/offload_pool.h"
 
 using namespace AqualinkAutomate;
@@ -160,11 +168,11 @@ namespace
 		// Drive a request through the COMPLETION-BASED dispatcher, pumping the
 		// io_context until the (possibly deferred) response lands — exactly the
 		// production shape: HttpSessionState -> HTTP_OnRequestDispatch -> DoWrite.
-		HTTP::Response Dispatch(HTTP::Request req)
+		HTTP::Response Dispatch(HTTP::Request req, const std::string& peer = "192.168.1.50")
 		{
 			auto guard = boost::asio::make_work_guard(IoContext);
 
-			HTTP::Routing::HTTP_OnRequestDispatch(std::move(req), "192.168.1.50",
+			HTTP::Routing::HTTP_OnRequestDispatch(std::move(req), peer,
 				[&](HTTP::Message&& msg)
 				{
 					Serialised = std::move(msg);
@@ -416,6 +424,229 @@ BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_SetupPostReturnsWellFormedResponse_Regre
 	BOOST_REQUIRE_MESSAGE(!body.is_discarded(), "setup response body was not well-formed JSON");
 	BOOST_CHECK(!body.value("user_id", "").empty());
 	BOOST_CHECK_EQUAL(body.value("username", ""), "owner");
+}
+
+namespace
+{
+	inline constexpr char PROXY_PEER[] = "10.0.0.5";
+
+	struct ProxyRoutesFixture : AuthRoutesFixture
+	{
+		ProxyRoutesFixture()
+		{
+			Auth::ProxyIdentityConfig identity;
+			identity.Groups.Map = { { "pool-admins", "Administrators" } };
+
+			Service->EnableProvider(Auth::SubjectProvider::Proxy);
+
+			HTTP::Routing::Clear();
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthProxy>(*Service, identity));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_UserPassword>(*Users, *Groups, *Sessions, *Audit, Offload, Auth::PasswordHasher::TestParams(), IoContext.get_executor()));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthMe>(
+				std::function<bool()>{},
+				std::function<bool()>{},
+				[identity](const HTTP::Request& req) { return HTTP::CanSignInByProxy(req, identity); }));
+			HTTP::Routing::Add(std::make_unique<TestGatedRoute>());
+
+			HTTP::Routing::SecurityConfig security;
+			security.AuthModeEnabled = true;
+			security.TrustedProxyCidrs = { "10.0.0.5/32" };
+			HTTP::Routing::SetSecurityConfig(std::move(security));
+
+			HTTP::Routing::SetSubjectResolver(Auth::MakeSubjectResolver(Auth::SubjectResolverDeps{
+				.Groups = Groups->SharedRegistry(),
+				.Codec = Codec,
+				.Users = Users }));
+		}
+
+		HTTP::Request ProxyRequest(const std::string& user, const std::vector<std::string>& groups = {})
+		{
+			auto req = MakeRequest(boost::beast::http::verb::post, "/api/auth/proxy");
+			Test::ApplyForwardAuth(req, user, groups);
+			return req;
+		}
+	};
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_ProxySignInOpensASession, ProxyRoutesFixture)
+{
+	const auto resp = Dispatch(ProxyRequest("carol", { "family", " pool-admins" }), PROXY_PEER);
+	BOOST_REQUIRE_EQUAL(resp.result_int(), 200u);
+
+	const auto token = nlohmann::json::parse(resp.body())["access_token"].get<std::string>();
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::get, GATED_ROUTE_URL, {}, token)).result_int(), 200u);
+
+	const auto me = nlohmann::json::parse(Dispatch(MakeRequest(boost::beast::http::verb::get, "/api/auth/me", {}, token)).body());
+	BOOST_CHECK_EQUAL(me["provider"].get<std::string>(), "Proxy");
+	BOOST_CHECK_EQUAL(me["username"].get<std::string>(), "carol");
+
+	// The account has no password, so none can be set, even by an administrator.
+	const auto target = "/api/users/" + Users->FindByUsername("carol")->Id + "/password";
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::put, target, { { "password", "long-enough-password" } }, token)).result_int(), 409u);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_ProxyUnmappedGroupGrantsNothing, ProxyRoutesFixture)
+{
+	// "Administrators" is an app group; only the MAPPED provider name counts.
+	const auto resp = Dispatch(ProxyRequest("carol", { "Administrators" }), PROXY_PEER);
+	BOOST_REQUIRE_EQUAL(resp.result_int(), 200u);
+
+	const auto token = nlohmann::json::parse(resp.body())["access_token"].get<std::string>();
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::get, GATED_ROUTE_URL, {}, token)).result_int(), 403u);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_ProxyHeadersFromAnyoneElseAreIgnored, ProxyRoutesFixture)
+{
+	BOOST_CHECK_EQUAL(Dispatch(ProxyRequest("carol", { "pool-admins" })).result_int(), 401u);
+
+	// Claiming the proxy's address in X-Forwarded-For does not help.
+	auto spoofed = ProxyRequest("carol", { "pool-admins" });
+	spoofed.set("X-Forwarded-For", PROXY_PEER);
+	BOOST_CHECK_EQUAL(Dispatch(spoofed).result_int(), 401u);
+
+	BOOST_CHECK(!Users->FindByUsername("carol").has_value());
+
+	// The headers alone never authenticate an ordinary request, even by the proxy.
+	auto gated = MakeRequest(boost::beast::http::verb::get, GATED_ROUTE_URL);
+	Test::ApplyForwardAuth(gated, "carol", { "pool-admins" });
+	BOOST_CHECK_EQUAL(Dispatch(gated, PROXY_PEER).result_int(), 401u);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_ProxyUnusableIdentityRefused, ProxyRoutesFixture)
+{
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::post, "/api/auth/proxy"), PROXY_PEER).result_int(), 401u);
+	BOOST_CHECK_EQUAL(Dispatch(ProxyRequest("  "), PROXY_PEER).result_int(), 401u);
+	BOOST_CHECK_EQUAL(Dispatch(ProxyRequest(std::string(257, 'a')), PROXY_PEER).result_int(), 401u);
+
+	// Two copies: the proxy did not remove the one the client sent.
+	auto two_users = ProxyRequest("carol");
+	two_users.insert("Remote-User", "mallory");
+	BOOST_CHECK_EQUAL(Dispatch(two_users, PROXY_PEER).result_int(), 401u);
+
+	auto two_group_lists = ProxyRequest("carol", { "family" });
+	two_group_lists.insert("Remote-Groups", "pool-admins");
+	BOOST_CHECK_EQUAL(Dispatch(two_group_lists, PROXY_PEER).result_int(), 401u);
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_MeOffersProxySignInOnlyThroughTheProxy, ProxyRoutesFixture)
+{
+	const auto offered = [this](const std::string& peer, bool with_user)
+	{
+		auto req = MakeRequest(boost::beast::http::verb::get, "/api/auth/me");
+
+		if (with_user)
+		{
+			Test::ApplyForwardAuth(req, "carol");
+		}
+
+		return nlohmann::json::parse(Dispatch(req, peer).body())["proxy_sign_in"].get<bool>();
+	};
+
+	BOOST_CHECK(offered(PROXY_PEER, true));
+	BOOST_CHECK(!offered(PROXY_PEER, false));
+	BOOST_CHECK(!offered("192.168.1.50", true));
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_OidcSignInOpensASession, AuthRoutesFixture)
+{
+	const Test::MockOidcProvider idp;
+	std::string nonce;
+	bool provider_up{ false };
+
+	Auth::OidcClient::Config config;
+	config.Issuer = idp.GetConfig().Issuer;
+	config.ClientId = idp.GetConfig().Audience;
+	config.RedirectUri = "https://pool.example.com/";
+	config.Groups.Map = { { "pool-admins", "Administrators" } };
+
+	const auto fetch = [&](HTTP::Client::FetchRequest request) -> boost::asio::awaitable<HTTP::Client::FetchResponse>
+	{
+		if (!provider_up)
+		{
+			throw std::runtime_error("connection refused");
+		}
+
+		nlohmann::json body = idp.DiscoveryDocument();
+
+		if (request.Url.ends_with("/jwks"))
+		{
+			body = idp.Jwks();
+		}
+		else if (request.Url.ends_with("/token"))
+		{
+			body = { { "id_token", idp.IssueIdToken("sub-1", { "pool-admins" }, {}, { { "nonce", nonce }, { "preferred_username", "olga" } }) } };
+		}
+
+		co_return HTTP::Client::FetchResponse{ .Status = 200, .Body = body.dump() };
+	};
+
+	const auto client = std::make_shared<Auth::OidcClient>(config, fetch);
+	Service->EnableProvider(Auth::SubjectProvider::Oidc);
+	HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthOidcStart>(client, IoContext.get_executor()));
+	HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthOidcFinish>(client, *Service, IoContext.get_executor()));
+
+	const auto post = [this](std::string_view target, const nlohmann::json& body = {})
+	{
+		return Dispatch(MakeRequest(boost::beast::http::verb::post, target, body));
+	};
+
+	BOOST_CHECK_EQUAL(post("/api/auth/oidc/start").result_int(), 502u);
+	BOOST_REQUIRE(client->LastFailure().has_value());
+	BOOST_CHECK_EQUAL(client->LastFailure()->Reason, "connection refused");
+	provider_up = true;
+
+	const auto started = post("/api/auth/oidc/start");
+	BOOST_REQUIRE_EQUAL(started.result_int(), 200u);
+	const auto start = nlohmann::json::parse(started.body());
+	const auto authorization_url = start["authorization_url"].get<std::string>();
+	nonce = (*boost::urls::parse_uri(authorization_url)->params().find("nonce")).value;
+
+	BOOST_CHECK_EQUAL(post("/api/auth/oidc/finish", { { "code", "c" } }).result_int(), 400u);
+	BOOST_CHECK_EQUAL(post("/api/auth/oidc/finish", { { "code", "c" }, { "state", "forged" } }).result_int(), 401u);
+
+	const auto finished = post("/api/auth/oidc/finish", { { "code", "c" }, { "state", start["state"] } });
+	BOOST_REQUIRE_EQUAL(finished.result_int(), 200u);
+
+	const auto token = nlohmann::json::parse(finished.body())["access_token"].get<std::string>();
+	BOOST_CHECK_EQUAL(Dispatch(MakeRequest(boost::beast::http::verb::get, GATED_ROUTE_URL, {}, token)).result_int(), 200u);
+
+	BOOST_CHECK(!client->LastFailure().has_value());
+
+	const auto olga = Users->FindByUsername("olga");
+	BOOST_REQUIRE(olga.has_value());
+	BOOST_CHECK(Auth::SubjectProvider::Oidc == olga->External->Provider);
+	BOOST_CHECK_EQUAL(olga->External->Issuer, idp.GetConfig().Issuer);
+	BOOST_CHECK_EQUAL(olga->External->Subject, "sub-1");
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_AuthRoutes_SignInProvidersDescribesTheSetup, ProxyRoutesFixture)
+{
+	Options::Auth::AuthSettings settings;
+	settings.auth_provider_proxy = true;
+	settings.proxy_trusted_cidrs = { "10.0.0.5/32" };
+	settings.proxy_group_map = { { "pool-admins", "Administrators" }, { "family", "Household" } };
+	settings.proxy_default_group = "Everyone";
+
+	HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SignInProviders>(settings, Groups, nullptr));
+
+	const auto request = [this](std::string_view bearer)
+	{
+		return Dispatch(MakeRequest(boost::beast::http::verb::get, "/api/signin-providers", {}, bearer));
+	};
+
+	BOOST_CHECK_EQUAL(request({}).result_int(), 401u);
+
+	const auto sign_in = Dispatch(ProxyRequest("carol", { "pool-admins" }), PROXY_PEER);
+	const auto resp = request(nlohmann::json::parse(sign_in.body())["access_token"].get<std::string>());
+	BOOST_REQUIRE_EQUAL(resp.result_int(), 200u);
+
+	const auto body = nlohmann::json::parse(resp.body());
+	BOOST_CHECK(body["proxy"]["enabled"].get<bool>());
+	BOOST_CHECK_EQUAL(body["proxy"]["options"][0].dump(), R"({"name":"auth-proxy-trusted-cidr","value":"10.0.0.5/32"})");
+	BOOST_CHECK_EQUAL(body["proxy"]["groups"].dump(),
+		R"([{"app_group":"Everyone","exists":true,"provider_group":""},{"app_group":"Administrators","exists":true,"provider_group":"pool-admins"},{"app_group":"Household","exists":false,"provider_group":"family"}])");
+	BOOST_CHECK(!body["oidc"]["enabled"].get<bool>());
+	BOOST_CHECK(body["oidc"]["last_failure"].is_null());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

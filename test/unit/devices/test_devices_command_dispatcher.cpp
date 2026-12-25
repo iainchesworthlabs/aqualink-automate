@@ -4,6 +4,7 @@
 #include <boost/test/unit_test.hpp>
 #include <nlohmann/json.hpp>
 
+#include "jandy/devices/capabilities/device_actuator.h"
 #include "jandy/devices/command_dispatcher.h"
 #include "jandy/devices/onetouch_device.h"
 #include "jandy/devices/serial_adapter_device.h"
@@ -41,6 +42,25 @@ namespace
 		std::shared_ptr<DataHub> data_hub;
 		std::shared_ptr<EquipmentHub> equipment_hub;
 		CommandDispatcher dispatcher;
+	};
+
+	// Accepts every actuation and remembers which device it was asked to act on.
+	class RecordingActuator : public Interfaces::IDevice, public Capabilities::DeviceActuator
+	{
+	public:
+		RecordingActuator() : IDevice(std::make_shared<JandyDeviceType>(JandyDeviceId(0x48))) {}
+
+		Capabilities::ActuationResult ActuateDevice(const std::shared_ptr<AuxillaryDevice>& device, Capabilities::ActuationAction action) override
+		{
+			LastDevice = device;
+			LastAction = action;
+			return Capabilities::ActuationResult::Accepted;
+		}
+
+		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::Lowest; }
+
+		std::shared_ptr<AuxillaryDevice> LastDevice;
+		Capabilities::ActuationAction LastAction{ Capabilities::ActuationAction::Toggle };
 	};
 }
 
@@ -616,6 +636,43 @@ BOOST_AUTO_TEST_CASE(TestSelectIAQPageButton_NoNavigator_DeviceNotFound)
 {
 	auto result = dispatcher.SelectIAQPageButton(3);
 	BOOST_CHECK_EQUAL(static_cast<int>(result), static_cast<int>(ICommandDispatcher::CommandResult::DeviceNotFound));
+}
+
+// =============================================================================
+// Colour lights: commands go to the relay that drives the light
+// =============================================================================
+
+BOOST_AUTO_TEST_CASE(TestCommandLight_LinkedToRelay_ActuatesTheRelay)
+{
+	auto relay = std::make_shared<AuxillaryDevice>();
+	relay->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Auxillary);
+	relay->AuxillaryTraits.Set(LabelTrait{}, std::string{ "Pool Light" });
+	data_hub->Devices.Add(relay);
+
+	auto light = std::make_shared<AuxillaryDevice>();
+	light->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Light);
+	light->AuxillaryTraits.Set(LabelTrait{}, std::string{ "Light 0xf0" });
+	light->AuxillaryTraits.Set(DrivingRelayTrait{}, relay->Id());
+	data_hub->Devices.Add(light);
+
+	auto owned_actuator = std::make_unique<RecordingActuator>();
+	auto* actuator = owned_actuator.get();
+	equipment_hub->AddDevice(std::move(owned_actuator));
+
+	BOOST_CHECK(ICommandDispatcher::CommandResult::Success == dispatcher.CommandByUuid(light->Id(), ICommandDispatcher::DeviceAction::On));
+	BOOST_CHECK(relay == actuator->LastDevice);
+	BOOST_CHECK(Capabilities::ActuationAction::On == actuator->LastAction);
+
+	actuator->LastDevice.reset();
+	BOOST_CHECK(ICommandDispatcher::CommandResult::Success == dispatcher.CommandByLabel("Light 0xf0", ICommandDispatcher::DeviceAction::Off));
+	BOOST_CHECK(relay == actuator->LastDevice);
+	BOOST_CHECK(Capabilities::ActuationAction::Off == actuator->LastAction);
+
+	// The relay has since been removed: nothing can switch the light.
+	data_hub->Devices.Remove(relay);
+	actuator->LastDevice.reset();
+	BOOST_CHECK(ICommandDispatcher::CommandResult::DeviceNotFound == dispatcher.CommandByUuid(light->Id(), ICommandDispatcher::DeviceAction::On));
+	BOOST_CHECK(nullptr == actuator->LastDevice);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -62,7 +62,7 @@ Multi-protocol seam: `MessageGeneratorRegistry` (`src/core/protocol/message_gene
 
 ## 6. Protocol engine & serial
 
-- `ProtocolTask` (`src/core/protocol/protocol_thread.{h,cpp}`; `protocol_handler.h` is just a shim). `Poll()` each frame: `DrainWrites()` → `DrainReads()` (into `m_SerialBuffer` circular buffer) → if data: `linearize()` → `ProcessMessages()` → `DrainWrites()` again (so a reply ships in the same frame). Returns `bool` (work-done) so the main loop can skip sleeping.
+- `ProtocolTask` (`src/core/protocol/protocol_thread.{h,cpp}`; `protocol_handler.h` is just a shim). `StartReading()` waits for data, appends it and calls `Poll()`: `DrainWrites()` → `DrainReads()` (into `m_SerialBuffer` circular buffer) → if data: `linearize()` → `ProcessMessages()` → `DrainWrites()` again (so a reply goes out before the task waits again).
 - `ProcessMessages()` loops the registry generator; on success calls `ProtocolHandler_ReadOp_MessageHandler` which just calls `Signal_MessageWasReceived()`. It only **continues** the parse loop for recoverable codes (`DataAvailableToProcess`, `ChecksumFailure`, `OverlappingPackets`) — a new recoverable code must be added to that allow-list or parsing stalls.
 - Write side: `ProtocolTask::ConnectWriteSignal<T>()` connects `T::GetPublisher()`, serializes, and enqueues. Wired in `src/aqualink-automate.cpp` for `JandyMessage_Ack` and `IAQMessage_ControlDataResponse`.
 - Serial abstraction: `ISerialPortImpl` (`src/core/interfaces/iserialportimpl.h`); concrete `SerialPort` wrapper owns a `unique_ptr<ISerialPortImpl>`. Impls: physical (`port_types/physical_serial_port_impl`), network/TCP with RFC2217-vs-raw strategy (`port_types/network_serial_port_impl` + `serial/rfc2217/`), mock replay (`developer/mock_serial_port_impl`), and recording **decorator** (`developer/recording_serial_port_impl`). Selection is in `aqualink-automate.cpp`.
@@ -70,7 +70,7 @@ Multi-protocol seam: `MessageGeneratorRegistry` (`src/core/protocol/message_gene
 ## 7. Wiring (`src/jandy/equipment/jandy_equipment.cpp`)
 
 - **Discovery**: the `JandyEquipment` ctor connects every message type's signal to `IdentifyAndAddDevice`, which `switch`es on `Destination().Class()` and `AddDevice()`s the matching device (real devices created with `is_emulated = false`; emulated ones come from `src/jandy/jandy.cpp` with `true`).
-- **Per-device handling**: each device ctor calls `m_SlotManager.RegisterSlot_FilterByDeviceId<MsgT>(std::bind(&Dev::Slot_X, this, _1), DeviceId().Id())`. Emulated send goes through the `Emulated` capability (`devices/capabilities/emulated.h`), which builds an `Ack` and calls `Signal_MessageToSend()` — but only when `IsEmulated()`.
+- **Per-device handling**: each device ctor calls `m_SlotManager.RegisterSlot_FilterByDeviceId<MsgT>(std::bind_front(&Dev::Slot_X, this), DeviceId().Id())`. Emulated send goes through the `Emulated` capability (`devices/capabilities/emulated.h`), which builds an `Ack` and calls `Signal_MessageToSend()` — but only when `IsEmulated()`.
 
 ## 8. Checklist — add a new message type end-to-end
 

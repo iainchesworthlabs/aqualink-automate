@@ -1,3 +1,7 @@
+#include <chrono>
+#include <cstdint>
+#include <memory>
+
 #include <boost/test/unit_test.hpp>
 
 #include <nlohmann/json.hpp>
@@ -5,10 +9,14 @@
 #include "http/websocket_event.h"
 #include "http/websocket_equipment.h"
 #include "http/server/routing/routing.h"
+#include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/heater_report.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_events/data_hub_config_event.h"
 #include "kernel/hub_events/data_hub_config_event_chemistry.h"
 #include "kernel/hub_events/data_hub_config_event_circulation.h"
+#include "kernel/hub_events/data_hub_config_event_pump_readings.h"
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/orp.h"
 
@@ -184,6 +192,46 @@ BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_CirculationEvent
 	}
 }
 
+BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_PumpEventConversion)
+{
+	const Kernel::AuxillaryDevice pump;
+	const Kernel::PumpReadings readings
+	{
+		.RPM = uint16_t{ 2750 },
+		.PowerWatts = uint16_t{ 1456 },
+		.Flow = Kernel::FlowRate(60.0 * Units::gpm),
+		.UpdatedAt = std::chrono::system_clock::time_point{ std::chrono::seconds(1'700'000'000) }
+	};
+	const std::shared_ptr<Kernel::DataHub_ConfigEvent> config_event = std::make_shared<Kernel::DataHub_ConfigEvent_PumpReadings>(pump.Id(), "Main Pump", readings);
+
+	const HTTP::WebSocket_Event ws_event(config_event);
+	BOOST_CHECK_EQUAL(HTTP::WebSocket_EventTypes::PumpUpdate, ws_event.Type());
+
+	const auto json = nlohmann::json::parse(ws_event.Payload());
+	BOOST_CHECK_EQUAL("PumpUpdate", json["type"]);
+	BOOST_CHECK_EQUAL("Main Pump", json["payload"]["label"]);
+	BOOST_CHECK(json["payload"].contains("device_id"));
+	BOOST_CHECK_EQUAL(2750, json["payload"]["rpm"]);
+	BOOST_CHECK_EQUAL(1456, json["payload"]["power_watts"]);
+	BOOST_CHECK_EQUAL(60.0, json["payload"]["flow_gpm"]);
+}
+
+BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_HeaterEventConversion)
+{
+	const Kernel::AuxillaryDevice heater;
+	const Kernel::HeaterReports reports{ { uint8_t{ 0x68 }, Kernel::HeaterReport{ .IsRunning = true, .Faults = { Kernel::HeaterFaults::HighLimit } } } };
+	const std::shared_ptr<Kernel::DataHub_ConfigEvent> config_event = std::make_shared<Kernel::DataHub_ConfigEvent_HeaterReport>(heater.Id(), "Pool Heat", reports);
+
+	const HTTP::WebSocket_Event ws_event(config_event);
+	BOOST_CHECK_EQUAL(HTTP::WebSocket_EventTypes::HeaterUpdate, ws_event.Type());
+
+	const auto json = nlohmann::json::parse(ws_event.Payload());
+	BOOST_CHECK_EQUAL("HeaterUpdate", json["type"]);
+	BOOST_CHECK_EQUAL("Pool Heat", json["payload"]["label"]);
+	BOOST_CHECK_EQUAL(true, json["payload"]["heater_running"]);
+	BOOST_CHECK_EQUAL(R"(["HighLimit"])", json["payload"]["heater_faults"].dump());
+}
+
 BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_WebSocket_PublishChemistryUpdate)
 {
 	boost::beast::error_code ec;
@@ -333,6 +381,37 @@ BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_EmptyConnectionsSkipsBroad
 	DataHub().ORP(Kernel::ORP(650));
 
 	BOOST_CHECK(!handler.DequeueMessage(1).has_value());
+}
+
+// AlertTransition frames carry edges only, so the connect frame must list the alerts that
+// are raised at that moment (and must not list one that has since cleared).
+BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_ConnectFrameListsActiveAlerts)
+{
+	HTTP::WebSocket_Equipment handler(*this);
+	auto equipment_hub = Find<Kernel::EquipmentHub>();
+
+	const auto alerts_on_connect = [&handler]()
+	{
+		const auto frame = handler.DequeueMessage(handler.OnOpen());
+		BOOST_REQUIRE(frame.has_value());
+		const auto json = nlohmann::json::parse(*frame);
+		BOOST_CHECK_EQUAL("SystemStateUpdate", json["type"]);
+		return json["payload"]["alerts"];
+	};
+
+	BOOST_CHECK(alerts_on_connect() == nlohmann::json::array());
+
+	equipment_hub->PublishAlertTransition("serial_comms_loss", true, 1'700'000'000, "No protocol message decoded for 60 s", { { "timeout_seconds", 60 } });
+
+	const auto raised = alerts_on_connect();
+	BOOST_REQUIRE_EQUAL(1u, raised.size());
+	BOOST_CHECK_EQUAL("serial_comms_loss", raised[0]["condition"]);
+	BOOST_CHECK_EQUAL("raised", raised[0]["state"]);
+	BOOST_CHECK_EQUAL(1'700'000'000, raised[0]["ts"].get<std::int64_t>());
+	BOOST_CHECK_EQUAL(60, raised[0]["params"]["timeout_seconds"].get<int>());
+
+	equipment_hub->PublishAlertTransition("serial_comms_loss", false, 1'700'000'100, "Serial traffic resumed", nlohmann::json::object());
+	BOOST_CHECK(alerts_on_connect().empty());
 }
 
 BOOST_AUTO_TEST_CASE(Test_WebsocketRoutes_WsEquipment_BroadcastReachesAllConnections)

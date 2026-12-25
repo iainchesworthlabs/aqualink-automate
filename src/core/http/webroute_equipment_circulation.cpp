@@ -37,6 +37,7 @@ namespace AqualinkAutomate::HTTP
 
 	WebRoute_Equipment_Circulation::WebRoute_Equipment_Circulation(Kernel::HubLocator& hub_locator)
 		: m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>())
+		, m_CommandTracker(hub_locator.TryFind<Kernel::CommandTracker>())
 	{
 	}
 
@@ -50,7 +51,7 @@ namespace AqualinkAutomate::HTTP
 		});
 	}
 
-	HTTP::Response WebRoute_Equipment_Circulation::HandleCirculationCommand(const HTTP::Request& req, const nlohmann::json& payload)
+	HTTP::Response WebRoute_Equipment_Circulation::HandleCirculationCommand(const HTTP::Request& req, const nlohmann::json& payload) const
 	{
 		try
 		{
@@ -72,6 +73,7 @@ namespace AqualinkAutomate::HTTP
 				{ "mode", mode_str },
 				{ "status", r == CommandResult::Success ? "success" : "error" }
 			};
+			NoteCommandId(result, r, m_CommandTracker);
 			NoteBusyReason(result, r, "circulation_busy", "A previous circulation command is still being applied; try again shortly");
 
 			return MakeJsonResponse(req, StatusForCommandResult(r), result.dump());

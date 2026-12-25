@@ -17,6 +17,7 @@
 #include "kernel/equipment_hub.h"
 #include "kernel/hub_locator.h"
 #include "kernel/statistics_hub.h"
+#include "options/validators/jandy_light_relay_validator.h"
 #include "protocol/protocol_handler.h"
 
 namespace AqualinkAutomate::Equipment
@@ -25,7 +26,7 @@ namespace AqualinkAutomate::Equipment
 	class JandyEquipment : public Interfaces::IEquipment, public Interfaces::IStatusPublisher
 	{
 	public:
-		explicit JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master = false);
+		explicit JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master = false, std::vector<Devices::JandyLightRelay> light_relays = {});
 		~JandyEquipment() override;
 
 	private:
@@ -46,7 +47,7 @@ namespace AqualinkAutomate::Equipment
 				...);
 		}
 
-		void DisplayUnknownMessages(const Messages::JandyMessage& message);
+		void DisplayUnknownMessages(const Messages::JandyMessage& message) const;
 
 		std::vector<boost::signals2::connection> m_MessageConnections;
 
@@ -69,6 +70,9 @@ namespace AqualinkAutomate::Equipment
 		// --decode-to-master diagnostic: when true, frames addressed to the master (0x00)
 		// are decoded and logged (observe-only). Off in normal operation.
 		bool m_DecodeToMaster{ false };
+
+		// --jandy-light-aux-map: the aux relay that switches each colour-light controller.
+		std::vector<Devices::JandyLightRelay> m_LightRelays;
 	};
 
 }

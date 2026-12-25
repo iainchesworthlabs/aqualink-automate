@@ -31,7 +31,7 @@
 template<>
 struct std::formatter<AqualinkAutomate::Messages::JandyMessageIds>
 {
-	constexpr auto parse(std::format_parse_context& ctx)
+	constexpr auto parse(std::format_parse_context& ctx) const
 	{
 		return ctx.begin();
 	}
@@ -47,7 +47,7 @@ struct std::formatter<AqualinkAutomate::Messages::JandyMessageIds>
 template<>
 struct std::formatter<AqualinkAutomate::Messages::JandyMessage>
 {
-	constexpr auto parse(std::format_parse_context& ctx)
+	constexpr auto parse(std::format_parse_context& ctx) const
 	{
 		return ctx.begin();
 	}

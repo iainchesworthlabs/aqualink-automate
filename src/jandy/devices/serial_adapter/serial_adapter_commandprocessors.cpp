@@ -18,7 +18,7 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Devices
 {
-	void SerialAdapterDevice::Command_SerialAdapter_Model(const uint16_t model_type)
+	void SerialAdapterDevice::Command_SerialAdapter_Model(const uint16_t model_type) const
 	{
 		// Surface the panel model the RS Serial Adapter reports so the start-up coordinator (and
 		// the diagnostics UI) can identify the controller without a menu scrape. The numeric
@@ -30,7 +30,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode)
+	void SerialAdapterDevice::Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode) const
 	{
 		switch (op_mode)
 		{
@@ -52,17 +52,17 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_Options([[maybe_unused]] const Messages::SerialAdapter_SCS_Options& options)
+	void SerialAdapterDevice::Command_SerialAdapter_Options([[maybe_unused]] const Messages::SerialAdapter_SCS_Options& options) const
 	{
 		// Intentionally empty: the reported system options are not yet consumed by the DataHub.
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_BatteryCondition([[maybe_unused]] const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition)
+	void SerialAdapterDevice::Command_SerialAdapter_BatteryCondition([[maybe_unused]] const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition) const
 	{
 		// Intentionally empty: the reported battery condition is not yet consumed by the DataHub.
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_AirTemperature(const Kernel::Temperature& temperature)
+	void SerialAdapterDevice::Command_SerialAdapter_AirTemperature(const Kernel::Temperature& temperature) const
 	{
 		if (SERIALADAPTER_INVALID_TEMPERATURE_CUTOFF < temperature.InCelsius().value())
 		{
@@ -70,7 +70,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_PoolTemperature(const Kernel::Temperature& temperature)
+	void SerialAdapterDevice::Command_SerialAdapter_PoolTemperature(const Kernel::Temperature& temperature) const
 	{
 		if (SERIALADAPTER_INVALID_TEMPERATURE_CUTOFF < temperature.InCelsius().value())
 		{
@@ -78,7 +78,7 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_SpaTemperature(const Kernel::Temperature& temperature)
+	void SerialAdapterDevice::Command_SerialAdapter_SpaTemperature(const Kernel::Temperature& temperature) const
 	{
 		if (SERIALADAPTER_INVALID_TEMPERATURE_CUTOFF < temperature.InCelsius().value())
 		{
@@ -86,13 +86,13 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_SolarTemperature([[maybe_unused]] const Kernel::Temperature& temperature)
+	void SerialAdapterDevice::Command_SerialAdapter_SolarTemperature([[maybe_unused]] const Kernel::Temperature& temperature) const
 	{
 		// Intentionally empty: solar temperature is reported by the adapter but not yet
 		// surfaced to the DataHub.
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status)
+	void SerialAdapterDevice::Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status) const
 	{
 		std::shared_ptr<Kernel::AuxillaryDevice> aux_ptr(nullptr);
 

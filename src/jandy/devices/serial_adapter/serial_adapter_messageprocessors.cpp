@@ -55,7 +55,7 @@ namespace AqualinkAutomate::Devices
 
 		if (msg.Options().has_value() && msg.Options().value().HasCleaner)
 		{
-			auto it = std::find_if(m_StatusTypesCollection.begin(), m_StatusTypesCollection.end(), 
+			auto it = std::ranges::find_if(m_StatusTypesCollection, 
 				[](const auto& v)
 				{
 					return 
@@ -73,7 +73,7 @@ namespace AqualinkAutomate::Devices
 		
 		if (msg.Options().has_value() && msg.Options().value().HasSpillover)
 		{
-			auto it = std::find_if(m_StatusTypesCollection.begin(), m_StatusTypesCollection.end(),
+			auto it = std::ranges::find_if(m_StatusTypesCollection,
 				[](const auto& v)
 				{
 					return
@@ -297,6 +297,7 @@ namespace AqualinkAutomate::Devices
 
 		// Drop anything we might have queued -- this instance must not emit at this address.
 		m_PendingCommands.clear();
+		ReportAllCommandsAbandoned("a real Serial Adapter uses this address");
 	}
 
 }

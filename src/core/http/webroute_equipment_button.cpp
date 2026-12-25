@@ -5,12 +5,15 @@
 #include <boost/uuid/uuid_io.hpp>
 #include <magic_enum/magic_enum.hpp>
 
+#include "http/webroute_command_helpers.h"
 #include "http/webroute_equipment_button.h"
 #include "http/server/make_response.h"
 #include "http/server/parse_query_string.h"
 #include "http/server/server_fields.h"
 #include "http/server/responses/response_405.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/heater_report.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "interfaces/icommanddispatcher.h"
 #include "logging/logging.h"
@@ -56,7 +59,8 @@ namespace AqualinkAutomate::HTTP
 
 	WebRoute_Equipment_Button::WebRoute_Equipment_Button(Kernel::HubLocator& hub_locator) :
 		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
-		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>())
+		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>()),
+		m_CommandTracker(hub_locator.TryFind<Kernel::CommandTracker>())
 	{
 	}
 
@@ -112,10 +116,13 @@ namespace AqualinkAutomate::HTTP
 					button["status"] = Kernel::AuxillaryTraitsTypes::ConvertStatusToString(device);
 				}
 
+				Kernel::WritePumpReadings(button, *device);
+				Kernel::WriteHeaterReports(button, *device);
+
 				return MakeJsonResponse(req, HTTP::Status::ok, button.dump());
 			}
 		}
-		catch (const std::runtime_error& ex_re)
+		catch (const std::runtime_error&)
 		{
 			// Raised if the UUID is malformed and cannot be parsed.
 			return Report_ButtonDoesntExist(req, UNKNOWN_BUTTON_ID);
@@ -155,7 +162,7 @@ namespace AqualinkAutomate::HTTP
 					return ButtonToggle_MapResultToResponse(req, button_id.value(), button_device, result);
 				}
 			}
-			catch (const std::runtime_error& ex_re)
+			catch (const std::runtime_error&)
 			{
 				// The Boost UUID generator failed as the string was invalid / incorrectly formatted.
 				return Report_ButtonDoesntExist(req, UNKNOWN_BUTTON_ID);
@@ -183,6 +190,7 @@ namespace AqualinkAutomate::HTTP
 			}
 
 			button["command"] = "toggled";
+			NoteCommandId(button, result, m_CommandTracker);
 
 			return MakeJsonResponse(req, HTTP::Status::ok, button.dump());
 		}
@@ -216,7 +224,7 @@ namespace AqualinkAutomate::HTTP
 		return Report_SystemIsInactive(req);
 	}
 
-	HTTP::Response WebRoute_Equipment_Button::Report_ButtonDoesntExist(const HTTP::Request& req, const std::string& button_id)
+	HTTP::Response WebRoute_Equipment_Button::Report_ButtonDoesntExist(const HTTP::Request& req, const std::string& button_id) const
 	{
 		LogInfo(Channel::Web, std::format("Received an invalid button id ('{}'); rejecting button request", button_id));
 
@@ -226,7 +234,7 @@ namespace AqualinkAutomate::HTTP
 		return resp;
 	}
 
-	HTTP::Response WebRoute_Equipment_Button::Report_SystemIsInactive(const HTTP::Request& req)
+	HTTP::Response WebRoute_Equipment_Button::Report_SystemIsInactive(const HTTP::Request& req) const
 	{
 		LogInfo(Channel::Web, "Aqualink Automate has not yet initialised (PoolConfiguration == Unknown); rejecting button action request");
 
@@ -236,7 +244,7 @@ namespace AqualinkAutomate::HTTP
 		return resp;
 	}
 
-	HTTP::Response WebRoute_Equipment_Button::Report_ControllerBusy(const HTTP::Request& req, const std::string& button_id)
+	HTTP::Response WebRoute_Equipment_Button::Report_ControllerBusy(const HTTP::Request& req, const std::string& button_id) const
 	{
 		LogInfo(Channel::Web, std::format("Controller busy applying an earlier command; deferring toggle of '{}'", button_id));
 

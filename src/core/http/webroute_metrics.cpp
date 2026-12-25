@@ -151,9 +151,9 @@ namespace AqualinkAutomate::HTTP
 
 			// --- Total decoded messages -----------------------------------------
 			uint64_t message_total = 0;
-			for (const auto& entry : stats.MessageCounts)
+			for (const auto& [_, count] : stats.MessageCounts)
 			{
-				message_total += entry.second.Count();
+				message_total += count.Count();
 			}
 			AppendCounter(body, "aqualink_messages_total", "Total protocol messages decoded across all message types.", message_total);
 

@@ -54,7 +54,7 @@ namespace
 
 			Options::Preferences::PreferencesSettings settings;   // in-memory global prefs
 			Service = std::make_shared<Preferences::PreferencesService>(*this, settings);
-			Service->Seed(2600, 60, "", 90);   // global defaults (units default = Celsius)
+			Service->Seed({ .salt_low_ppm = 2600, .webhook_url = "", .comms_timeout_seconds = 60 }, 90);   // global defaults (units default = Celsius)
 
 			UserPrefs = std::make_shared<Preferences::UserPreferencesStore>(Preferences::UserPreferencesStore::Load(Dir / "user_preferences.json"));
 

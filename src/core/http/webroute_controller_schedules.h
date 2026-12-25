@@ -17,10 +17,13 @@ namespace AqualinkAutomate::Interfaces
 	class ICommandDispatcher;
 }
 
+namespace AqualinkAutomate::Kernel { class CommandTracker; }
+
 namespace AqualinkAutomate::HTTP
 {
 	inline constexpr char CONTROLLER_SCHEDULES_ROUTE_URL[] = "/api/controller/schedules";
 	inline constexpr char CONTROLLER_SCHEDULE_ITEM_ROUTE_URL[] = "/api/controller/schedules/{id}";
+	inline constexpr char CONTROLLER_SCHEDULES_REFRESH_ROUTE_URL[] = "/api/controller/schedules/refresh";
 
 	// Collection route for the controller's internal schedules (its built-in timers/programs).
 	// GET returns { "status", "active_group", "schedules": [...] } from the read store. POST creates
@@ -32,7 +35,8 @@ namespace AqualinkAutomate::HTTP
 	{
 	public:
 		explicit WebRoute_ControllerSchedules(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
-			std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {});
+			std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {},
+			std::shared_ptr<Kernel::CommandTracker> command_tracker = {});
 		~WebRoute_ControllerSchedules() override = default;
 
 		HTTP::Response OnRequest(const HTTP::Request& req) final;
@@ -49,6 +53,7 @@ namespace AqualinkAutomate::HTTP
 	private:
 		std::shared_ptr<Scheduling::ControllerScheduleStore> m_Store;
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
 	};
 
 	// Item route: DELETE /api/controller/schedules/{id} removes the program whose id matches a
@@ -61,7 +66,8 @@ namespace AqualinkAutomate::HTTP
 	{
 	public:
 		explicit WebRoute_ControllerSchedule(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
-			std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {});
+			std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {},
+			std::shared_ptr<Kernel::CommandTracker> command_tracker = {});
 		~WebRoute_ControllerSchedule() override = default;
 
 		HTTP::Response OnRequest(const HTTP::Request& req) final;
@@ -78,6 +84,29 @@ namespace AqualinkAutomate::HTTP
 	private:
 		std::shared_ptr<Scheduling::ControllerScheduleStore> m_Store;
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
+	};
+
+	// POST /api/controller/schedules/refresh -- re-read the controller's programs by visiting a panel's
+	// Program pages. Changes nothing on the controller, but it does press keys on the emulated panel,
+	// so it needs schedules.edit. 200 queued, 409 panel busy, 503 no panel can do it.
+	class WebRoute_ControllerSchedulesRefresh : public Interfaces::IWebRoute<CONTROLLER_SCHEDULES_REFRESH_ROUTE_URL>
+	{
+	public:
+		explicit WebRoute_ControllerSchedulesRefresh(std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher = {},
+			std::shared_ptr<Kernel::CommandTracker> command_tracker = {});
+		~WebRoute_ControllerSchedulesRefresh() override = default;
+
+		HTTP::Response OnRequest(const HTTP::Request& req) final;
+
+		Interfaces::AccessRequirement RequiredAccess(boost::beast::http::verb) const override
+		{
+			return { .Action = Auth::Vocabulary::SCHEDULES_EDIT };
+		}
+
+	private:
+		std::shared_ptr<Interfaces::ICommandDispatcher> m_Dispatcher;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
 	};
 
 }

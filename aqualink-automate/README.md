@@ -1,15 +1,14 @@
 # Home Assistant Add-on: Aqualink Automate
 
 Run [Aqualink Automate](https://github.com/iainchesworthlabs/aqualink-automate) as a
-Home Assistant add-on — the Supervisor runs and manages the container for you, so
-you get pool automation over RS-485 with native Home Assistant MQTT discovery
-without ever touching Docker.
+Home Assistant add-on. You get pool automation over RS-485 with Home Assistant MQTT
+discovery. The Supervisor operates the container, so you do not use Docker.
 
 See [DOCS.md](DOCS.md) for installation and configuration.
 
 ## About this add-on
 
-This is a thin wrapper around the multi-arch container image the project already
-publishes to GHCR. The add-on image only layers Home Assistant's `bashio` helper and
-a small `run.sh` that translates the add-on options form into the application's
-command-line flags. It supports `aarch64` and `amd64` hosts.
+This add-on uses the multi-arch container image that the project publishes to GHCR. It
+adds only two items to that image: the Home Assistant `bashio` helper, and a small
+`run.sh` script. The script changes the add-on options into command-line flags for the
+app. The add-on supports `aarch64` and `amd64` hosts.

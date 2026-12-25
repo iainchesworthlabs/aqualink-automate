@@ -3,12 +3,15 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <boost/asio.hpp>
+#include <boost/log/core.hpp>
+#include <boost/smart_ptr/make_shared_object.hpp>
 #include <boost/uuid/uuid.hpp>
 #include <nlohmann/json.hpp>
 
@@ -16,11 +19,15 @@
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water_ids.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/hub_locator.h"
 #include "kernel/preferences_hub.h"
 #include "kernel/statistics_hub.h"
+#include "logging/logging.h"
+#include "logging/logging_severity_filter.h"
+#include "logging/sinks/sink_console.h"
 #include "mqtt/mqtt_client.h"
 #include "mqtt/mqtt_hub.h"
 #include "mqtt/mqtt_integration.h"
@@ -78,6 +85,8 @@ namespace
 		std::vector<std::uint8_t> pool_setpoints;
 		std::vector<std::uint8_t> spa_setpoints;
 		std::vector<std::pair<Kernel::BodyOfWaterIds, bool>> heater_calls;
+		std::vector<std::uint8_t> percentages;
+		std::vector<bool> boost_calls;
 
 		CommandResult ToggleByUuid(const boost::uuids::uuid& uuid) override
 		{
@@ -96,7 +105,7 @@ namespace
 		{
 			if (throw_on_command_by_label) { throw std::runtime_error("scripted device failure"); }
 			device_calls.emplace_back(label, action);
-			return CommandResult::Success;
+			return toggle_result;
 		}
 		CommandResult SetPoolSetpoint(std::uint8_t value) override
 		{
@@ -110,19 +119,21 @@ namespace
 			spa_setpoints.push_back(value);
 			return CommandResult::Success;
 		}
-		CommandResult SetChlorinatorPercentage(std::uint8_t, Kernel::BodyOfWaterIds) override { return CommandResult::Success; }
-		CommandResult SetChlorinatorBoost(bool) override { return CommandResult::Success; }
+		CommandResult SetChlorinatorPercentage(std::uint8_t percentage, Kernel::BodyOfWaterIds) override { percentages.push_back(percentage); return CommandResult::Success; }
+		CommandResult SetChlorinatorBoost(bool enable) override { boost_calls.push_back(enable); return CommandResult::Success; }
 		CommandResult SetCirculationMode(Kernel::CirculationModes) override { return CommandResult::Success; }
 		CommandResult SetHeaterMode(Kernel::BodyOfWaterIds body, bool enable) override
 		{
 			if (throw_on_heater) { throw std::runtime_error("scripted heater failure"); }
 			heater_calls.emplace_back(body, enable);
-			return CommandResult::Success;
+			return toggle_result;
 		}
 		CommandResult SelectIAQPageButton(std::uint8_t) override { return CommandResult::Success; }
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
+		CommandResult ReadControllerPrograms() override { return CommandResult::Success; }
+		bool HasControllerProgramSource() const override { return true; }
 	};
 
 	// Last queued payload (parsed as JSON) whose topic contains `needle`, or nullopt.
@@ -273,7 +284,7 @@ BOOST_AUTO_TEST_CASE(Test_DeviceCommand_EveryResult_MapsToResponseStatus)
 		{ CommandResult::NoSerialAdapter,      "no_serial_adapter" },
 		{ CommandResult::UnknownEquipmentType, "unknown_equipment_type" },
 		{ CommandResult::InvalidValue,         "invalid_value" },
-		{ CommandResult::Busy,                 "error" },   // no dedicated string -> generic error
+		{ CommandResult::Busy,                 "busy" },
 		{ CommandResult::Success,              "success" },
 	};
 
@@ -538,9 +549,40 @@ BOOST_AUTO_TEST_CASE(Test_DisplayUnitsChanged_RepublishesDiscoveryConfig)
 	const auto before = CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC);
 	BOOST_REQUIRE_GE(before, 1u);   // the device-publish pass already published discovery once
 
+	prefs->Temperature_DisplayUnits = Kernel::TemperatureUnits::Fahrenheit;
 	prefs->DisplayUnitsChangedSignal();
 
 	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), before + 1);
+}
+
+BOOST_AUTO_TEST_CASE(Test_EnergyHub_PublishesItsTopicAndRepublishesDiscoveryOnChange)
+{
+	auto& hub = ConnectAndPublish(Wiring::Full);
+	auto energy_hub = std::make_shared<Kernel::EnergyHub>();
+	integration.ConnectEnergyHub(energy_hub);
+	const auto energy_topic = hub.GetMqttClient()->BuildTopic("pool/energy");
+
+	hub.PublishAllStatus();
+	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), energy_topic), 0u);   // energy tracking is off
+	const auto before = CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC);
+
+	energy_hub->Enabled = true;
+	energy_hub->EstimatedWatts = 1100.0;
+	energy_hub->TotalKwh = 12.34567;
+	energy_hub->AvailabilityChangedSignal();
+	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), before + 1);
+
+	hub.PublishAllStatus();
+	BOOST_REQUIRE_EQUAL(CountOnExactTopic(Queue(hub), energy_topic), 1u);
+	for (const auto& message : Queue(hub))
+	{
+		if (message.topic == energy_topic)
+		{
+			const auto payload = nlohmann::json::parse(message.payload);
+			BOOST_CHECK_EQUAL(payload["power_w"], 1100.0);
+			BOOST_CHECK_EQUAL(payload["total_kwh"], 12.346);
+		}
+	}
 }
 
 BOOST_AUTO_TEST_CASE(Test_DisplayUnitsChanged_WithoutPreferencesHub_NotSubscribed)
@@ -586,6 +628,211 @@ BOOST_AUTO_TEST_CASE(Test_HaSeed_DevicesPublishedWhilePending_HoldsDiscovery)
 
 	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), before);
 	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), "test/ha/aux_pool_light"), states_before + 1);
+}
+
+// The seed publishes once per connection; status sweeps after it do not repeat the payload.
+BOOST_AUTO_TEST_CASE(Test_HaSeed_StatusSweepsAfterSeed_DoNotRepeatDiscovery)
+{
+	auto& hub = ConnectAndPublish();
+	hub.GetMqttClient()->OnConnected();
+	hub.GetMqttClient()->OnMessageReceived(HA_CONFIG_TOPIC, R"({"cmps":{}})");
+	const auto after_seed = CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC);
+
+	hub.OnDevicesPublished();
+	hub.OnDevicesPublished();
+	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), after_seed);
+
+	// A reconnect publishes again even though nothing changed.
+	hub.GetMqttClient()->OnConnected();
+	hub.GetMqttClient()->OnMessageReceived(HA_CONFIG_TOPIC, R"({"cmps":{}})");
+	BOOST_CHECK_EQUAL(CountOnExactTopic(Queue(hub), HA_CONFIG_TOPIC), after_seed + 1);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// Panel availability: published on connect and on change only
+//=============================================================================
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_MqttIntegrationBranches_PanelAvailability, BranchFixture)
+
+BOOST_AUTO_TEST_CASE(Test_PanelAvailability_PublishedOnConnectAndOnChange)
+{
+	bool panel_connected = false;
+	integration.SetPanelConnectedCheck([&panel_connected] { return panel_connected; });
+	auto& hub = ConnectAndPublish();
+
+	auto queued = [&hub]
+	{
+		std::vector<std::string> payloads;
+		for (const auto& pending : Queue(hub))
+		{
+			if (pending.topic == "test/status/panel")
+			{
+				BOOST_CHECK(pending.retain);
+				payloads.push_back(pending.payload);
+			}
+		}
+		return payloads;
+	};
+	const std::vector<std::string> offline{ "offline" };
+	const std::vector<std::string> then_online{ "offline", "online" };
+	const std::vector<std::string> online_again{ "offline", "online", "online" };
+
+	hub.GetMqttClient()->OnConnected();
+	BOOST_TEST(queued() == offline, boost::test_tools::per_element());
+
+	// Nothing changed, so nothing is published.
+	integration.PublishPanelAvailabilityIfChanged();
+	BOOST_TEST(queued() == offline, boost::test_tools::per_element());
+
+	panel_connected = true;
+	integration.PublishPanelAvailabilityIfChanged();
+	BOOST_TEST(queued() == then_online, boost::test_tools::per_element());
+	integration.PublishPanelAvailabilityIfChanged();
+	BOOST_TEST(queued() == then_online, boost::test_tools::per_element());
+
+	// A reconnect publishes the current value again.
+	hub.GetMqttClient()->OnConnected();
+	BOOST_TEST(queued() == online_again, boost::test_tools::per_element());
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// Other Aqualink Automate devices on the broker
+//=============================================================================
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_MqttIntegrationBranches_OtherDevice, BranchFixture)
+
+BOOST_AUTO_TEST_CASE(Test_OtherDevice_WarnsOncePerAqualinkDevice)
+{
+	auto& hub = ConnectAndPublish();
+	hub.GetMqttClient()->OnConnected();
+
+	auto log = boost::make_shared<std::ostringstream>();
+	Logging::Sinks::ConsoleSinkConfig log_config;
+	log_config.Stream = log;
+	const auto sink = Logging::Sinks::MakeConsoleSink(log_config);
+	const auto previous_level = Logging::SeverityFiltering::GetChannelFilterLevel(Logging::Channel::Mqtt);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Mqtt, Logging::Severity::Warning);
+	boost::log::core::get()->add_sink(sink);
+	auto occurrences = [&](const std::string& text)
+	{
+		sink->flush();
+		const std::string output = log->str();
+		std::size_t count{ 0 };
+		for (auto at = output.find(text); at != std::string::npos; at = output.find(text, at + text.size()))
+		{
+			++count;
+		}
+		return count;
+	};
+
+	const std::string ours = R"({"o":{"name":"aqualink-automate"},"cmps":{}})";
+	auto send = [&hub](const std::string& topic, const std::string& payload) { hub.GetMqttClient()->OnMessageReceived(topic, payload); };
+
+	// Not an Aqualink config, not a config, cleared, or our own: no warning.
+	send("homeassistant/device/zigbee_1/config", R"({"o":{"name":"zigbee2mqtt"},"cmps":{}})");
+	send("homeassistant/device/odd_1/config", R"({"o":"aqualink-automate"})");
+	send("homeassistant/device/odd_2/config", "not json");
+	send("homeassistant/device/aqualink_old/config", "");
+	send(HA_CONFIG_TOPIC, ours);
+	BOOST_CHECK_EQUAL(occurrences("Another Aqualink Automate device"), 0u);
+
+	send("homeassistant/device/aqualink_old/config", ours);
+	send("homeassistant/device/aqualink_old/config", ours);
+	BOOST_CHECK_EQUAL(occurrences("Another Aqualink Automate device, 'aqualink_old'"), 1u);
+
+	boost::log::core::get()->remove_sink(sink);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Mqtt, previous_level);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// Command outcomes: a response for every command, and the later outcome message
+//=============================================================================
+
+BOOST_FIXTURE_TEST_SUITE(TestSuite_MqttIntegrationBranches_CommandOutcomes, BranchFixture)
+
+BOOST_AUTO_TEST_CASE(Test_DiscoveredCommands_PublishAResponse)
+{
+	AddAux("Pool Light");
+	AddHeater("Pool Heat", Kernel::BodyOfWaterIds::Pool);
+	auto& hub = ConnectAndPublish();
+
+	const auto status_of = [&](const std::string& command, const std::string& payload, const std::string& topic)
+	{
+		Send(hub, command, payload);
+		const auto response = LastPayloadOnTopic(Queue(hub), topic);
+		return response.has_value() ? response->value("status", "") : std::string{ "(no response)" };
+	};
+
+	BOOST_CHECK_EQUAL("success", status_of("device/pool_light", "ON", "/response/device"));
+	BOOST_CHECK_EQUAL("success", status_of("heater/pool_heat", "ON", "/response/heater"));
+	BOOST_CHECK_EQUAL("success", status_of("chlorinator/percentage", "50", "/response/chlorinator"));
+	BOOST_CHECK_EQUAL("success", status_of("chlorinator/boost", "OFF", "/response/chlorinator"));
+	BOOST_CHECK_EQUAL("success", status_of("circulation/mode", "spa", "/response/circulation"));
+
+	dispatcher->toggle_result = CommandResult::Busy;
+	BOOST_CHECK_EQUAL("busy", status_of("device/pool_light", "ON", "/response/device"));
+	BOOST_CHECK_EQUAL("busy", status_of("heater/pool_heat", "ON", "/response/heater"));
+
+	BOOST_CHECK_EQUAL("invalid_value", status_of("device/pool_light", "maybe", "/response/device"));
+	BOOST_CHECK_EQUAL("invalid_value", status_of("heater/pool_heat", "maybe", "/response/heater"));
+	BOOST_CHECK_EQUAL("invalid_value", status_of("circulation/mode", "lagoon", "/response/circulation"));
+}
+
+// Regression: a payload that was not a number was sent to the panel as 0 %, and any boost payload
+// other than ON switched the boost off.
+BOOST_AUTO_TEST_CASE(Test_Chlorinator_BadPayload_IsRejectedAndNotSent)
+{
+	auto& hub = ConnectAndPublish();
+
+	for (const auto* payload : { "", "abc", "101", "300", "-5" })
+	{
+		Send(hub, "chlorinator/percentage", payload);
+		BOOST_CHECK_EQUAL("invalid_value", LastPayloadOnTopic(Queue(hub), "/response/chlorinator").value_or(nlohmann::json::object()).value("status", ""));
+	}
+	BOOST_CHECK(dispatcher->percentages.empty());
+
+	Send(hub, "chlorinator/boost", "maybe");
+	BOOST_CHECK(dispatcher->boost_calls.empty());
+
+	Send(hub, "chlorinator/percentage", "0");
+	BOOST_REQUIRE_EQUAL(1u, dispatcher->percentages.size());
+	BOOST_CHECK_EQUAL(0u, static_cast<unsigned int>(dispatcher->percentages.front()));
+}
+
+BOOST_AUTO_TEST_CASE(Test_Response_CarriesTheIdOfTheLaterOutcome)
+{
+	auto tracker = std::make_shared<Kernel::CommandTracker>();
+	integration.ConnectCommandTracker(tracker);
+	auto& hub = ConnectAndPublish();
+
+	const auto id = tracker->Track({ .description = "set pool setpoint" });   // the real dispatcher does this
+	Send(hub, "setpoint/pool", "28");
+
+	const auto response = LastPayloadOnTopic(Queue(hub), "/response/setpoint");
+	BOOST_REQUIRE(response.has_value());
+	BOOST_CHECK_EQUAL(id, response->value("command_id", ""));
+	BOOST_CHECK(!LastPayloadOnTopic(Queue(hub), "/response/outcome").has_value());
+
+	tracker->NotifyAbandoned(id, "why");
+
+	const auto outcome = LastPayloadOnTopic(Queue(hub), "/response/outcome");
+	BOOST_REQUIRE(outcome.has_value());
+	BOOST_CHECK_EQUAL(id, outcome->value("command_id", ""));
+	BOOST_CHECK_EQUAL("Failed", outcome->value("state", ""));
+	BOOST_CHECK_EQUAL("why", outcome->value("detail", ""));
+
+	// A rejected command is not followed, so it has no id.
+	dispatcher->toggle_result = CommandResult::Busy;
+	Send(hub, "device", R"({"device_id":"Pool Light"})");
+	const auto rejected = LastPayloadOnTopic(Queue(hub), "/response/device");
+	BOOST_REQUIRE(rejected.has_value());
+	BOOST_CHECK(!rejected->contains("command_id"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

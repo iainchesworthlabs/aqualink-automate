@@ -5,9 +5,7 @@
 namespace AqualinkAutomate::Factory
 {
 
-	ProfilerFactory::ProfilerFactory()
-	{
-	}
+	ProfilerFactory::ProfilerFactory() = default;
 
 	ProfilerFactory& ProfilerFactory::Instance()
 	{
@@ -17,7 +15,7 @@ namespace AqualinkAutomate::Factory
 
 	bool ProfilerFactory::Register(Types::ProfilerTypes type, Types::ProfilerTypePtr&& instance_ptr)
 	{
-		return m_Profilers.emplace(type, std::move(instance_ptr)).second;
+		return m_Profilers.try_emplace(type, std::move(instance_ptr)).second;
 	}
 
 	void ProfilerFactory::SetDesired(Types::ProfilerTypes type)

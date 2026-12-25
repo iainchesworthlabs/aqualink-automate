@@ -57,9 +57,9 @@ namespace AqualinkAutomate::Devices
 
 		ProcessMainStatus(msg);
 
-		if (m_OpState == OperatingStates::StartUp)
+		if (IsAwaitingValidData())
 		{
-			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): MainStatus received during StartUp -> entering NormalOperation", DeviceId()); });
+			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): MainStatus received during {} -> entering NormalOperation", DeviceId(), magic_enum::enum_name(m_OpState)); });
 			m_OpState = OperatingStates::NormalOperation;
 			Status(Devices::DeviceStatus_Normal{});
 		}
@@ -77,9 +77,9 @@ namespace AqualinkAutomate::Devices
 
 		ProcessAuxStatus(msg);
 
-		if (m_OpState == OperatingStates::StartUp)
+		if (IsAwaitingValidData())
 		{
-			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): AuxStatus received during StartUp -> entering NormalOperation", DeviceId()); });
+			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): AuxStatus received during {} -> entering NormalOperation", DeviceId(), magic_enum::enum_name(m_OpState)); });
 			m_OpState = OperatingStates::NormalOperation;
 			Status(Devices::DeviceStatus_Normal{});
 		}
@@ -135,12 +135,17 @@ namespace AqualinkAutomate::Devices
 		LogTrace(Channel::Devices, [this]() { return std::format("IAQ ({}): Received IAQMessage_PageEnd", DeviceId()); });
 
 		m_SM_PageUpdate.process_event(Utility::ScreenDataPageUpdaterImpl::evSequenceEnd());
+		m_PageModel.OnPageEnd();
 
 		// A completed Schedule list page -> parse the accumulated rows into the
 		// controller-schedule store (the /api/controller/schedules source).
 		if (IAQ_SCHEDULE_PAGE_ID == m_PageModel.PageId())
 		{
 			PublishSchedulePage();
+		}
+		else if (IAQ_PROGRAM_GROUP_PAGE_ID == m_PageModel.PageId())
+		{
+			PublishProgramGroupPage();
 		}
 
 		ProcessControllerUpdates();
@@ -190,6 +195,26 @@ namespace AqualinkAutomate::Devices
 
 		LogInfo(Channel::Devices, [this, &schedules, &group]() { return std::format("IAQ ({}): parsed {} controller schedule(s) from group '{}'", DeviceId(), schedules.size(), group); });
 		m_ControllerScheduleStore->Replace(Scheduling::ControllerScheduleStatus::Available, std::move(schedules), group);
+	}
+
+	void IAQDevice::PublishProgramGroupPage() const
+	{
+		if (nullptr == m_ControllerScheduleStore)
+		{
+			return;
+		}
+
+		// Only the "Auto Switch Disabled" wording has been captured. "Enabled" is its expected
+		// counterpart; any other wording leaves the state unknown rather than guessing.
+		constexpr uint8_t AUTO_SWITCH_BUTTON{ 2 };
+		std::optional<bool> auto_switch;
+		if (const auto button = m_PageModel.Buttons().find(AUTO_SWITCH_BUTTON); m_PageModel.Buttons().end() != button)
+		{
+			const std::string name = Utility::TrimWhitespace(button->second.name);
+			if (name.starts_with("Auto Switch") && name.ends_with("Disabled")) { auto_switch = false; }
+			else if (name.starts_with("Auto Switch") && name.ends_with("Enabled")) { auto_switch = true; }
+		}
+		m_ControllerScheduleStore->SetAutoSwitch(auto_switch);
 	}
 
 	void IAQDevice::Slot_IAQ_PageContinue([[maybe_unused]] const Messages::IAQMessage_PageContinue& msg)
@@ -347,6 +372,12 @@ namespace AqualinkAutomate::Devices
 			Signal_ControlDataResponse(m_ControlDataValue);
 			m_AwaitingControlReady = false;
 			m_ControlDataValue.clear();
+
+			// A writer goal reports its own end; otherwise this value completes a setpoint command.
+			if (!m_AquaPureWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
+			{
+				ReportCommandSent();
+			}
 		}
 		else
 		{
@@ -396,9 +427,9 @@ namespace AqualinkAutomate::Devices
 		// reaches NormalOperation instead of sitting in StartUp until the watchdog
 		// eventually faults it (which is exactly the "IAQ didn't start up properly"
 		// symptom on a system with a real iAqualink2).
-		if (!IsEmulated() && (m_OpState == OperatingStates::StartUp))
+		if (!IsEmulated() && IsAwaitingValidData())
 		{
-			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): Heartbeat received during StartUp -> entering NormalOperation", DeviceId()); });
+			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): Heartbeat received during {} -> entering NormalOperation", DeviceId(), magic_enum::enum_name(m_OpState)); });
 			m_OpState = OperatingStates::NormalOperation;
 			Status(Devices::DeviceStatus_Normal{});
 		}

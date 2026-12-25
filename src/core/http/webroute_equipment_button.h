@@ -7,6 +7,7 @@
 #include "auth/entitlement_vocabulary.h"
 #include "interfaces/icommanddispatcher.h"
 #include "interfaces/iwebroute.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
 
@@ -37,13 +38,14 @@ namespace AqualinkAutomate::HTTP
 	private:
 		HTTP::Response ButtonToggle_MapResultToResponse(const HTTP::Request& req, const std::string& button_id, const std::shared_ptr<Kernel::AuxillaryDevice>& button_device, Interfaces::ICommandDispatcher::CommandResult result);
 
-		HTTP::Response Report_ButtonDoesntExist(const HTTP::Request& req, const std::string& button_id);
-		HTTP::Response Report_SystemIsInactive(const HTTP::Request& req);
-		HTTP::Response Report_ControllerBusy(const HTTP::Request& req, const std::string& button_id);
+		HTTP::Response Report_ButtonDoesntExist(const HTTP::Request& req, const std::string& button_id) const;
+		HTTP::Response Report_SystemIsInactive(const HTTP::Request& req) const;
+		HTTP::Response Report_ControllerBusy(const HTTP::Request& req, const std::string& button_id) const;
 
 	private:
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };
 		std::shared_ptr<Interfaces::ICommandDispatcher> m_CommandDispatcher{ nullptr };
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker{ nullptr };
 	};
 
 }

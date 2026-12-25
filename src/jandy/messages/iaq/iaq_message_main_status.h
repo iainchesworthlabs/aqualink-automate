@@ -31,16 +31,20 @@ namespace AqualinkAutomate::Messages
 		std::optional<Kernel::Temperature> SpaTemperature() const;
 		std::optional<Kernel::Temperature> AirTemperature() const;
 
-		// Heat setpoints (targets). The current format reports both on every message;
+		// Heat setpoints (targets). The current format reports each one the panel has;
 		// the legacy format reports only the active body's target (see HeaterSetpoint).
 		std::optional<Kernel::Temperature> PoolSetpoint() const;
 		std::optional<Kernel::Temperature> SpaSetpoint() const;
 
 		// The active body's target: spa target in spa mode, else pool target.
 		std::optional<Kernel::Temperature> HeaterSetpoint() const;
+
+		// Unknown when the panel does not report that heater.
 		Kernel::HeaterStatuses PoolHeaterStatus() const;
 		Kernel::HeaterStatuses SpaHeaterStatus() const;
 		Kernel::HeaterStatuses SolarHeaterStatus() const;
+
+		// The IDs announcing which status values the message carries, in wire order.
 		const std::vector<uint8_t>& DeviceIds() const;
 		std::string ToString() const override;
 		bool SerializeContents(std::vector<uint8_t>& message_bytes) const override;

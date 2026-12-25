@@ -1,0 +1,39 @@
+/* The product pages (overrides/landing.html), on top of the shared stylesheet of iainchesworthlabs.com. Colours come only from
+   the shared variables and from docs/theme.css. */
+
+/* The shared stylesheet hides the links of the app bar on a narrow screen, so a native <details> has them there. */
+@media (max-width: 59.99rem) { .icl-appbar nav { display: none; } }
+.aa-menu { position: relative; }
+.aa-menu summary { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: var(--icl-space-4); border: 1px solid var(--icl-border); border-radius: var(--icl-radius-s); cursor: pointer; font-weight: 650; list-style: none; }
+.aa-menu summary::-webkit-details-marker { display: none; }
+.aa-menu ul { position: absolute; right: 0; top: 100%; z-index: 5; min-width: 13rem; margin: var(--icl-space-2) 0 0; padding: var(--icl-space-2); list-style: none; background: var(--icl-surface); border: 1px solid var(--icl-border); border-radius: var(--icl-radius-s); }
+.aa-menu li a { display: block; padding: var(--icl-space-3); color: var(--icl-fg); font-weight: 560; text-decoration: none; }
+.aa-menu li a:hover, .aa-menu li a[aria-current], .icl-appbar nav a[aria-current] { text-decoration: underline; }
+@media (min-width: 60rem) { .aa-menu { display: none; } }
+
+/* Hero */
+.icl-hero--app .icl-button { background: var(--app-on-gradient); border-color: var(--app-on-gradient); color: var(--app-gradient-from); }
+.icl-hero--app .icl-button--ghost { background: transparent; color: var(--app-on-gradient); }
+.icl-hero--app h1 { font-size: var(--icl-step-4); }
+.icl-hero__grid > div { min-width: 0; }
+@media (min-width: 52rem) { .icl-hero--app .icl-hero__grid { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); } }
+
+/* A picture of the app. The full screenshots are tall, so the frame shows the top part of each one. */
+.aa-shot { margin: 0; }
+.aa-shot img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 11; object-fit: cover; object-position: top; border: 1px solid var(--icl-border); border-radius: var(--icl-radius-m); }
+.icl-hero--app .aa-shot img { border-color: transparent; box-shadow: 0 18px 50px rgb(0 0 0 / 0.35); }
+.aa-shot figcaption { margin-top: var(--icl-space-3); color: var(--icl-fg-muted); font-size: var(--icl-step--1); }
+.aa-shots { display: grid; gap: var(--icl-space-6); grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); }
+
+/* Cards for the ways to install, and for the documentation */
+.aa-cards { display: grid; gap: var(--icl-space-5); grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); margin: 0; padding: 0; list-style: none; }
+.aa-cards li { min-width: 0; padding: var(--icl-space-5); background: var(--icl-surface); border: 1px solid var(--icl-border); border-top: 4px solid var(--app-accent); border-radius: var(--icl-radius-m); }
+.aa-cards h3 { margin-bottom: var(--icl-space-2); }
+.aa-cards p { margin: 0; color: var(--icl-fg-muted); }
+.icl-install { margin-block: var(--icl-space-3) var(--icl-space-5); }
+.icl-section > .icl-wrap > p { max-width: var(--icl-measure); }
+.icl-section > .icl-wrap > .aa-cards + p { margin-top: var(--icl-space-5); }
+
+/* Text pages: the heading link that the documentation theme adds is not shown here. */
+.headerlink { display: none; }
+.icl-prose li { margin-bottom: var(--icl-space-2); }

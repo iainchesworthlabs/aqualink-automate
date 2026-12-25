@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -28,6 +29,7 @@
 #include "interfaces/icommanddispatcher.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/auxillary_status.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
@@ -70,6 +72,8 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
+		CommandResult ReadControllerPrograms() override { return CommandResult::Success; }
+		bool HasControllerProgramSource() const override { return true; }
 	};
 
 	struct EquipmentButtonsFixture : public AqualinkAutomate::Test::HubLocatorInjector
@@ -304,7 +308,7 @@ BOOST_AUTO_TEST_CASE(GetCollection_LightReportsItsStatus)
 }
 
 //-----------------------------------------------------------------------------
-// A light reports its state but is NOT controllable.
+// A light that is not linked to its relay reports its state but is NOT controllable.
 //
 // A Light is a separate RS-485 colour-light controller, not the aux relay that
 // switches it (that relay is a distinct Auxillary device in this same list, and is
@@ -327,6 +331,15 @@ BOOST_AUTO_TEST_CASE(GetCollection_LightIsNotControllable)
 	// It is read-only, not invisible: the state it reports is the whole point.
 	BOOST_REQUIRE(button.contains("status"));
 	BOOST_CHECK_EQUAL(button["status"].get<std::string>(), std::string("On"));
+}
+
+BOOST_AUTO_TEST_CASE(GetCollection_LightLinkedToItsRelayIsControllable)
+{
+	const auto relay = AddDevice(AuxillaryTypes::Auxillary, "Pool Light", Kernel::AuxillaryStatuses::On);
+	const auto light = AddDevice(AuxillaryTypes::Light, "Light 0xf0", Kernel::AuxillaryStatuses::On);
+	data_hub->Devices.FindById(light)->AuxillaryTraits.Set(DrivingRelayTrait{}, relay);
+
+	BOOST_CHECK_EQUAL(FindButton(GetCollection(), light)["controllable"].get<bool>(), true);
 }
 
 BOOST_AUTO_TEST_CASE(GetCollection_AuxillaryFamilyRemainsControllable)
@@ -525,6 +538,28 @@ BOOST_AUTO_TEST_CASE(Buttons_Get_HardwareIdAndControllabilityPerDeviceType)
 	const auto unknown = FindButton(body["buttons"], "Mystery");
 	BOOST_REQUIRE(!unknown.is_null());
 	BOOST_CHECK(!unknown["controllable"].get<bool>());
+}
+
+BOOST_AUTO_TEST_CASE(Buttons_Get_VariableSpeedPumpCarriesReadings)
+{
+	auto pump = SeedDevice("Main Pump", Traits::AuxillaryTypes::Pump, false);
+	pump->AuxillaryTraits.Set(Traits::PumpSpeedTrait{}, Kernel::PumpSpeeds::VariableSpeed);
+	pump->AuxillaryTraits.Set(Traits::PumpReadingsTrait{}, Kernel::PumpReadings{
+		.RPM = uint16_t{ 2750 }, .PowerWatts = uint16_t{ 1456 }, .Flow = std::nullopt, .UpdatedAt = std::chrono::system_clock::now() });
+	SeedDevice("Old Pump", Traits::AuxillaryTypes::Pump, false);
+
+	auto resp = SendButtons(boost::beast::http::verb::get);
+	const auto body = nlohmann::json::parse(resp.body());
+
+	const auto variable_speed = FindButton(body["buttons"], "Main Pump");
+	BOOST_REQUIRE(!variable_speed.is_null());
+	BOOST_CHECK_EQUAL(variable_speed.at("rpm").get<int>(), 2750);
+	BOOST_CHECK_EQUAL(variable_speed.at("power_watts").get<int>(), 1456);
+	BOOST_CHECK(variable_speed.at("flow_gpm").is_null());
+
+	const auto single_speed = FindButton(body["buttons"], "Old Pump");
+	BOOST_REQUIRE(!single_speed.is_null());
+	BOOST_CHECK(!single_speed.contains("rpm"));
 }
 
 BOOST_AUTO_TEST_CASE(Buttons_Post_ReturnsEmptyOk)

@@ -28,8 +28,8 @@ namespace AqualinkAutomate::HTTP
 		}
 
 	private:
-		HTTP::Response HandleGet(const HTTP::Request& req);
-		HTTP::Response HandlePost(const HTTP::Request& req);
+		HTTP::Response HandleGet(const HTTP::Request& req) const;
+		HTTP::Response HandlePost(const HTTP::Request& req) const;
 	};
 
 }

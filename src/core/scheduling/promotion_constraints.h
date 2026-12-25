@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -44,6 +45,9 @@ namespace AqualinkAutomate::Scheduling
 	// returns NotExpressible.
 	ControllerDaySelection ClassifyDaySelection(std::uint8_t days_of_week);
 
+	// The controller stores only weekly times, with no conditions and one action.
+	bool FitsControllerProgram(const Schedule& schedule);
+
 	// Reasons a candidate cannot be represented on the controller. Stable codes;
 	// the UI maps each to a localised explanation.
 	enum class PromotionBlocker : std::uint8_t
@@ -75,8 +79,21 @@ namespace AqualinkAutomate::Scheduling
 	// equivalent, so a schedule carrying them can never be promoted.
 	bool IsControllerRepresentableAction(ActionType type);
 
+	// Each selected day moved on by one (Sunday wraps to Monday).
+	std::uint8_t NextDay(std::uint8_t days_of_week);
+
+	// The days on which a span starting on `on_days` ends: the same days, or the following ones when
+	// the OFF time is earlier than the ON time (an overnight span).
+	std::uint8_t SpanOffDays(std::uint8_t on_days, int on_minute_of_day, int off_minute_of_day);
+
+	// Split a controller program into the ON and OFF app schedules that do the same job. Returns
+	// std::nullopt and sets `error` when it has no on/off span (equal times, or no target or days).
+	struct SchedulePair { Schedule on; Schedule off; };
+	std::optional<SchedulePair> SplitProgram(const ControllerSchedule& program, std::string& error);
+
 	// Pair an app ON schedule with an app OFF schedule into a controller-program SPAN candidate for
-	// promotion. Both must drive the SAME target with button_on / button_off on the SAME days; the
+	// promotion. Both must drive the SAME target with button_on / button_off on the SAME days, or,
+	// for an overnight span, with the OFF schedule on the following days; the
 	// result spans the on-schedule's time to the off-schedule's time. Returns std::nullopt and sets
 	// `error` when the two do not form a valid span. The caller then runs CheckControllerCandidate
 	// to confirm the controller can actually represent it (day selection, etc.).

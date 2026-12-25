@@ -15,7 +15,6 @@ namespace AqualinkAutomate::Kernel
         using TraitKey = std::string;
         using TraitValue = TRAIT_TYPE;
 
-    public:
         virtual TraitKey Name() const = 0;
         virtual bool IsMutable() const = 0;
     };

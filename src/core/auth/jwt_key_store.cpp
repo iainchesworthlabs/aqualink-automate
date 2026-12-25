@@ -1,3 +1,4 @@
+#include <array>
 #include <chrono>
 #include <format>
 #include <fstream>
@@ -10,6 +11,7 @@
 
 #include "auth/jwt_key_store.h"
 #include "exceptions/exception_auth_storeerror.h"
+#include "utility/atomic_file.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -73,8 +75,8 @@ namespace AqualinkAutomate::Auth
 
 		std::string DeriveKid(const std::vector<std::uint8_t>& secret)
 		{
-			std::uint8_t digest[SHA256_DIGEST_LENGTH];
-			SHA256(secret.data(), secret.size(), digest);
+			std::array<std::uint8_t, SHA256_DIGEST_LENGTH> digest;
+			SHA256(secret.data(), secret.size(), digest.data());
 
 			return ToHex(digest).substr(0, KID_HEX_CHARS);
 		}
@@ -163,8 +165,6 @@ namespace AqualinkAutomate::Auth
 
 	void JwtKeyStore::Save() const
 	{
-		namespace fs = std::filesystem;
-
 		nlohmann::json doc;
 		doc["schema_version"] = SCHEMA_VERSION;
 		doc["active"] = m_Keys.front().Kid;
@@ -178,26 +178,10 @@ namespace AqualinkAutomate::Auth
 
 		doc["keys"] = std::move(keys);
 
-		// Atomic write-temp-then-rename (same pattern as the preferences and
-		// schedules stores), with the key material locked to owner-only before
-		// it lands at its final name.
-		const auto temp_file = fs::path{ m_KeyFile }.concat(".tmp");
-
+		if (const auto written = Utility::WriteFileAtomically(m_KeyFile, doc.dump(2), Utility::FileAccess::OwnerOnly); !written.has_value())
 		{
-			std::ofstream file(temp_file, std::ios::trunc);
-
-			if (!file.is_open())
-			{
-				throw Exceptions::Auth_StoreError(std::format("Could not write JWT key file {}", temp_file.string()));
-			}
-
-			file << doc.dump(2);
+			throw Exceptions::Auth_StoreError(std::format("Could not write JWT key file: {}", written.error()));
 		}
-
-		std::error_code perm_ec;
-		fs::permissions(temp_file, fs::perms::owner_read | fs::perms::owner_write, fs::perm_options::replace, perm_ec);
-
-		fs::rename(temp_file, m_KeyFile);
 	}
 
 	SigningKey JwtKeyStore::GenerateKey()

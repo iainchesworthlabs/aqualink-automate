@@ -10,14 +10,14 @@
 # `version` is the single source of truth: it is both the wrapper image tag pulled and
 # the base image tag built FROM. The CI `Home Assistant Add-on` check enforces it.
 name: Aqualink Automate (Edge)
-version: "0.17.0-beta.2"
+version: "0.18.0-beta.1"
 slug: aqualink_automate_edge
 # Pre-1.0: no stable release exists yet, so the main channel is marked experimental.
 # Flip to `stable` at the first non-prerelease release. The generated Edge channel
 # (aqualink-automate-edge, tracks the newest prerelease) stays `experimental`.
 stage: experimental
 description: >-
-  Control and monitor Jandy/Zodiac & Pentair pool systems over RS-485, with
+  Control and monitor Jandy/Zodiac pool systems over RS-485, with
   native Home Assistant MQTT discovery.
 url: https://github.com/iainchesworthlabs/aqualink-automate
 # Prebuilt image: the Supervisor PULLS the per-arch wrapper image published by
@@ -93,7 +93,7 @@ panel_title: Aqualink (Edge)
 ports:
   "8099/tcp": null
 ports_description:
-  "8099/tcp": Optional — reach the web UI directly on your LAN (unauthenticated unless you enable the login option). The sidebar works without this.
+  "8099/tcp": Optional. Opens the web UI directly from your LAN. There is no login unless you enable the login option. The sidebar does not need this port.
 # Liveness watchdog: the Supervisor polls this and restarts the add-on if it stops
 # answering (e.g. a hung poll loop). It reaches the container over the internal hassio
 # network on the fixed CONTAINER port 8099 — NOT the [PORT] host mapping, which may be
@@ -128,8 +128,12 @@ options:
   mqtt_tls: false
   mqtt_tls_skip_verify: false
   home_assistant_discovery: true
+  ha_device_id: ""
+  ha_child_devices: false
   enable_auth: false
   auth_username: admin
+  home_assistant_sign_in: false
+  home_assistant_sign_in_group: ""
   log_level: info
   log_to_file: false
   log_channels: ""
@@ -170,12 +174,23 @@ schema:
   mqtt_client_cert: str?
   mqtt_client_key: str?
   home_assistant_discovery: bool
+  # Overrides the generated Home Assistant device ID (blank = generated, see run.sh), so a
+  # reinstall or a channel change can take over the entities of the earlier installation.
+  # The characters are the ones Home Assistant accepts in a discovery topic.
+  ha_device_id: match(^[A-Za-z0-9_-]*$)
+  # Off by default: Home Assistant before 2026.11 rejects a discovery payload with child devices.
+  ha_child_devices: bool
   # Web UI login. Off by default — ingress fronts the UI with Home Assistant's own
   # login. Turn ON (and set auth_password) if you publish the direct LAN port above,
   # so that path is not left unauthenticated; the admin is created on first start.
   enable_auth: bool
   auth_username: str
   auth_password: password?
+  # With enable_auth: sign users in from the identity headers that ingress adds, so
+  # they do not see a second login. Trusts only the Supervisor's ingress address (see
+  # run.sh). Home Assistant sends no groups, so one app group applies to all of them.
+  home_assistant_sign_in: bool
+  home_assistant_sign_in_group: str?
   # Surfaced operationally; the HA add-on Log tab captures stdout.
   log_level: list(info|debug|trace)
   # Diagnostics (both default off). `log_to_file` ADDS a rotating JSON-lines log with

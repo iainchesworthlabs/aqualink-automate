@@ -56,7 +56,7 @@ namespace AqualinkAutomate::HTTP
 
 		// PUT handling (validate + apply a partial document).  Split out of
 		// OnRequest to keep that dispatcher small.
-		HTTP::Response HandlePutRequest(const HTTP::Request& req, const Auth::Subject& subject, bool per_user_active);
+		HTTP::Response HandlePutRequest(const HTTP::Request& req, const Auth::Subject& subject, bool per_user_active) const;
 
 		std::shared_ptr<Preferences::PreferencesService> m_Service;
 		std::shared_ptr<Preferences::UserPreferencesStore> m_UserPrefs;

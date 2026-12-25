@@ -1,8 +1,8 @@
 # Git worktrees and parallel development
 
-*For contributors and maintainers who run more than one branch at a time on a single machine. This is the source of truth for **where worktrees live, how they are named, and how to build one cheaply** without duplicating the ~8 GB vcpkg tree. The branch model and PR rules these worktrees feed into are in [CONTRIBUTING.md](CONTRIBUTING.md); building from source is in [INSTALL.md](INSTALL.md).*
+*For contributors who work on more than one branch at the same time. This page tells you where to put worktrees, how to name them, and how to build them without a second copy of vcpkg (approximately 8 GB). For the branch and pull request rules, see [CONTRIBUTING.md](CONTRIBUTING.md). To build from source, see [INSTALL.md](INSTALL.md).*
 
-You do not need worktrees to contribute. A single checkout with `git switch` is enough for one change at a time. Reach for a worktree when you want **several branches checked out at once** — reviewing one branch while building another, keeping a long-running build untouched while you start the next task, or fanning work out across parallel agents.
+Worktrees are optional. For one change at a time, one checkout and `git switch` are sufficient. Use a worktree if you want **more than one branch checked out at the same time**. For example, you can review one branch while a different branch builds.
 
 ## Contents
 
@@ -18,66 +18,64 @@ You do not need worktrees to contribute. A single checkout with `git switch` is 
 
 ## Why worktrees
 
-A worktree is a second working directory backed by the same `.git`. Each worktree has its **own** checked-out branch, build directory, and uncommitted changes, but shares history, remotes, and the object store with the main checkout. That makes worktrees ideal for this project:
+A worktree is a second working directory for the same `.git`. Each worktree has its **own** branch, build directory, and uncommitted changes. The history, the remotes, and the objects are shared. This has these advantages:
 
-- One in-flight branch per worktree means a build in one never invalidates a build in another — no thrashing a single `build/` directory.
-- Branches stay isolated, so parallel changes in disjoint source areas merge back with few or no conflicts (see [Parallel and multi-agent orchestration](#parallel-and-multi-agent-orchestration)).
-- The expensive part of a build — the vcpkg dependency tree — can be **shared** from the main checkout rather than rebuilt per worktree (see [The reuse-vcpkg recipe](#the-reuse-vcpkg-recipe)).
+- A build in one worktree does not change a build in a different worktree.
+- Changes stay on separate branches. If they are in different parts of the source, they merge with few conflicts (see [Parallel and multi-agent orchestration](#parallel-and-multi-agent-orchestration)).
+- All worktrees can **share** the vcpkg dependencies of the main checkout (see [The reuse-vcpkg recipe](#the-reuse-vcpkg-recipe)).
 
 ## Naming and layout
 
-Two rules keep a fleet of worktrees navigable:
+Obey these two rules:
 
-1. **Worktrees live in a dedicated root *outside* the repository, on a disk with room to spare.** Do not nest a worktree inside the main checkout, and avoid a small or restricted volume — a second full debug build is several GB, and exhausting the disk surfaces as opaque linker/exit-code failures rather than a clear error. Pick one root directory and put every worktree under it.
+1. **Put all worktrees in one directory *outside* the repository, on a disk with sufficient space.** Do not put a worktree inside the main checkout. A second full debug build uses many gigabytes. If the disk is full, the linker fails, and the error message frequently does not tell you the cause.
 
-2. **The worktree directory name matches the branch's short name.** Keep the directory name and the branch suffix aligned so it is always obvious which directory holds which branch.
+2. **Give the directory the same name as the last part of the branch name.** You can then see which directory has which branch.
 
-| Placeholder | Meaning | Worked example (Windows) |
+| Placeholder | Meaning | Example (Windows) |
 |-------------|---------|--------------------------|
-| `<worktrees-root>` | The dedicated parent directory for all worktrees, outside the repo. | `C:\aa-wt` |
-| `<name>` | A short task slug, reused for both the directory and the branch suffix. | `labels-cache` |
-| `<main-tree>` | The path to your primary checkout (this repository). | `R:\aqualink-automate` |
+| `<worktrees-root>` | The directory for all worktrees, outside the repository | `C:\aa-wt` |
+| `<name>` | A short name for the task. Use it for the directory and the branch | `labels-cache` |
+| `<main-tree>` | The path of your main checkout | `R:\aqualink-automate` |
 
-So a worktree for a feature called `labels-cache` is the directory `<worktrees-root>/<name>` on branch `feat/<name>` — for example `C:\aa-wt\labels-cache` on `feat/labels-cache`.
+Example: the directory `C:\aa-wt\labels-cache` has the branch `feat/labels-cache`.
 
-> The Windows paths above are one maintainer's setup. On Linux or macOS a `~/aa-wt` root works exactly the same; substitute your own `<worktrees-root>` and `<main-tree>` throughout.
+> The paths are examples. On Linux or macOS, you can use `~/aa-wt`.
 
 ## Branch namespaces
 
-Worktree branches follow the same naming as any other branch — see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming) for the authoritative rules. In short, `<type>/<name>` where `<type>` is an allowed commit type (`feat/`, `fix/`, `docs/`, `ci/`, `test/`, `refactor/`, `chore/`, `build/`, `perf/`). That naming is checked by a **Branch Name** CI job on every pull request, so name the branch correctly when you create the worktree — a misnamed branch fails CI.
+Worktree branches have the same names as all other branches: `<type>/<name>` (example: `feat/labels-cache`). The **Branch Name** job in CI examines each pull request, and fails if the name is incorrect. For the rules, see [CONTRIBUTING.md](CONTRIBUTING.md#branch-naming).
 
-One namespace is worktree-specific:
+There is one special namespace for worktrees:
 
-- **`claude/<name>`** — branches created by Claude Code's own managed worktrees, under the gitignored `.claude/worktrees/<name>` directory. These are **local scratch** branches, *not* part of the contribution convention. The assisted change is merged into `develop` **locally** (a direct merge then push — the normal flow here, and still allowed since `develop` requires no pull request); the `claude/*` branch itself is never pushed.
+- **`claude/<name>`** is for branches that Claude Code makes for its own worktrees, in `.claude/worktrees/<name>` (git ignores this directory). These branches are **local only**. Merge the change into `develop` **locally**, and then push `develop`. Do not push the `claude/*` branch.
 
-  Because branch naming is enforced on pull requests (the **Branch Name** required check), a `claude/*` head **cannot open a PR and cannot merge through GitHub**. If you want a pull request rather than a local merge, recreate the work on a `<type>/<name>` branch first.
+  A `claude/*` branch **cannot merge through a pull request**, because the Branch Name check fails. If you want a pull request, first put the work on a `<type>/<name>` branch.
 
 ## Creating a worktree
 
-The bare command works on any platform:
+This command operates on all platforms:
 
 ```bash
 git worktree add <worktrees-root>/<name> -b <type>/<name> develop
 ```
 
-This creates the directory, a new branch off `develop`, and checks it out there. `develop` can stay checked out in the main tree at the same time — worktrees may share an upstream branch as their start point; they just cannot both *check out* the same branch.
+It makes the directory and a new branch from `develop`, and checks out the branch there. `develop` can stay checked out in the main checkout. Two worktrees cannot check out the *same* branch.
 
-A worktree created this way will, on first configure, try to populate its **own** `deps/vcpkg` submodule (~8 GB) and bootstrap vcpkg from scratch. That is wasteful when the main checkout already has a working vcpkg. The next section avoids it.
+At the first configure, the worktree usually downloads its **own** `deps/vcpkg` submodule (approximately 8 GB). To prevent this, use the procedure in the next section.
 
 ## The reuse-vcpkg recipe
 
-The goal: a clean-source worktree that builds and tests, while **reusing the main checkout's already-bootstrapped vcpkg and its binary cache** — no multi-GB duplicate, no re-bootstrap.
+With this procedure, the worktree uses the vcpkg and the binary cache of the main checkout.
 
-Three things make this work:
-
-1. **Skip the automatic submodule init.** The root `CMakeLists.txt` initialises `deps/vcpkg` before `project()` when `deps/vcpkg/.vcpkg-root` is missing (this is what makes a fresh clone and IDE "Open Folder" configure cleanly). In a worktree you do not want that, so drop an **empty** marker file to make the block skip:
+1. **Prevent the download of the submodule.** The root `CMakeLists.txt` downloads `deps/vcpkg` if `deps/vcpkg/.vcpkg-root` is missing. Make an **empty** file with this name:
 
    ```bash
    # from inside <worktrees-root>/<name>
-   :> deps/vcpkg/.vcpkg-root          # create an empty file (any means works)
+   :> deps/vcpkg/.vcpkg-root          # makes an empty file
    ```
 
-2. **Point the toolchain at the main tree's vcpkg.** Add a `CMakeUserPresets.json` *inside the worktree* (it is gitignored, so it stays local) with a preset that inherits the normal platform debug preset but overrides the toolchain file, the build directory, and clang-tidy:
+2. **Use the toolchain of the main checkout.** Put a `CMakeUserPresets.json` file *in the worktree*. Git ignores this file. The preset changes the toolchain file, the build directory, and clang-tidy:
 
    ```jsonc
    {
@@ -96,9 +94,9 @@ Three things make this work:
    }
    ```
 
-   On Linux/macOS, inherit `config-linux-gcc-debug` / `config-macos-llvm-debug` instead and use a forward-slash `<main-tree>` path. `ENABLE_CLANG_TIDY` is `ON` in the debug presets and runs per translation unit — turning it off is a large speed-up for a pure build/test verify.
+   On Linux or macOS, use `config-linux-gcc-debug` or `config-macos-llvm-debug` for `inherits`, and forward slashes in `<main-tree>`. The debug presets set `ENABLE_CLANG_TIDY` to `ON`, which makes the build much slower.
 
-3. **Build via the local preset.** Packages install to the worktree's own `binaryDir/vcpkg_installed` from the shared binary cache — nothing leaks back into the main tree's vcpkg root.
+3. **Build with this preset.** The packages go into `binaryDir/vcpkg_installed` of the worktree. The main checkout does not change.
 
 ```bash
 cmake --preset wt
@@ -106,44 +104,49 @@ cmake --build --preset wt
 ctest --preset wt
 ```
 
-**The one shared resource is the vcpkg `.vcpkg-root` lock.** Because the worktree points at the main tree's vcpkg, a configure can briefly block behind another build that is also touching vcpkg. This is fine for a quiet machine; if you routinely run many concurrent builds, give the worktree its **own** vcpkg instead — `git -C <worktrees-root>/<name> submodule update --init deps/vcpkg` — and drop the `toolchainFile` override. You trade ~8 GB of disk for zero lock contention.
+**All these worktrees share the `.vcpkg-root` lock.** A configure can thus wait for a different build that uses vcpkg. If you frequently do many builds at the same time, give the worktree its **own** vcpkg:
 
-> **Do not** combine "reuse the main vcpkg" with letting vcpkg *install* into a shared root (for example by junctioning `deps/vcpkg` to the main tree and still running install). That stalls every build on the filesystem lock and leaks writes across worktrees. Either reuse read-only via the toolchain override above, or give the worktree its own submodule — not a hybrid.
+1. Run `git -C <worktrees-root>/<name> submodule update --init deps/vcpkg`.
+2. Remove `toolchainFile` from the preset.
+
+This uses approximately 8 GB more disk space, but the builds do not wait.
+
+> **Do not** let vcpkg *install* packages into a shared directory (for example, through a junction from `deps/vcpkg` to the main checkout). All the builds then wait for the lock, and one worktree changes the files of another. Use the toolchain method above, or give the worktree its own submodule.
 
 ## Building and testing in a worktree
 
-Everything in [INSTALL.md](INSTALL.md) applies unchanged inside a worktree; the only differences are the preset name (`wt` from your local `CMakeUserPresets.json`) and the build directory. A first configure that reuses the binary cache takes seconds rather than the multi-minute cold build.
+The instructions in [INSTALL.md](INSTALL.md) also apply in a worktree. Only the preset name (`wt`) and the build directory are different. With the binary cache, the first configure takes seconds, and not minutes.
 
-On a disk-constrained machine, drop the build parallelism (`cmake --build --preset wt --parallel 2`) — a full-`-j` debug build of a second tree can exhaust a small volume, and out-of-disk link failures do not always print a clear compiler error.
+If the disk has little space, decrease the number of parallel jobs: `cmake --build --preset wt --parallel 2`.
 
 ## Cleaning up
 
-Remove a worktree with git, not a raw directory delete — git has to drop the administrative link too:
+Remove a worktree with git. Do not only delete the directory, because git also keeps data about the worktree.
 
 ```bash
 git worktree remove --force <worktrees-root>/<name>
 ```
 
-Use `--force` because the worktree has a populated build directory. If the worktree was given its **own** vcpkg submodule, pass `--force` **twice** (`git worktree remove --force --force …`) — a single `--force` silently no-ops when a populated submodule is present.
+`--force` is necessary because the worktree contains a build directory. If the worktree has its **own** vcpkg submodule, use `--force` **two times** (`git worktree remove --force --force …`). With only one, git does not remove the worktree.
 
-After removing worktrees, reclaim vcpkg scratch space in the main tree by deleting `deps/vcpkg/{buildtrees,packages,downloads}`; these are regenerated on demand and are safe to remove.
+To get more disk space, delete `deps/vcpkg/{buildtrees,packages,downloads}` in the main checkout. This is safe, because vcpkg makes these directories again when they are necessary.
 
 ## Parallel and multi-agent orchestration
 
-The same mechanics scale to several branches — or several automated agents — worked simultaneously, each in its own worktree off a common base. The approach is **compartmentalisation**: give every stream a disjoint slice of the source tree so they never touch the same lines.
+You can use this method for many branches, or for many automated agents. Give each one its own worktree and a **different part of the source**.
 
-- **One worktree, one branch, one stream of work**, all branched from the same base (`develop`). Disjoint source areas plus git's line-level auto-merge of additive `CMakeLists.txt` changes mean merges back to `develop` typically hit zero conflicts.
-- **Merge order matters.** Land localised, additive features first; merge a broad restructuring or refactor **last** so it absorbs the others rather than forcing every other stream to rebase onto it.
-- **Mind shared resources.** All worktrees share one vcpkg lock and one disk. Many simultaneous cold configures contend on the lock; many full builds contend on disk and CPU. Prefer the [reuse-vcpkg recipe](#the-reuse-vcpkg-recipe) during quiet windows, give worktrees their own vcpkg when you expect heavy concurrency, and lower `--parallel` when disk is tight.
-- **Commit with an explicit pathspec.** When worktrees (or parallel agents) share an index or operate in the same tree, a bare `git commit` can sweep in another stream's staged changes. Commit your paths explicitly (`git commit -- <paths>`) and `git add` any brand-new files first — a pathspec commit does not stage untracked files.
+- **Use one worktree and one branch for each task.** Start all the branches from `develop`. If the parts of the source are different, there are usually no conflicts. Git merges added lines in `CMakeLists.txt` automatically.
+- **Select the order of the merges.** Merge small, local features first. Merge a large refactor **last**, so that the other branches do not have to adapt to it.
+- **Remember the shared resources.** All the worktrees share the disk, the CPU, and possibly the vcpkg lock. If many builds operate at the same time, give the worktrees their own vcpkg. If the disk has little space, decrease `--parallel`.
+- **Give the paths when you commit.** If more than one agent uses the same tree, `git commit` can include the staged changes of a different agent. Use `git commit -- <paths>`. First use `git add` for new files, because a commit with paths does not include untracked files.
 
 ## Quick reference
 
-| Step | Command |
+| Task | Command |
 |------|---------|
-| Create a worktree off `develop` | `git worktree add <worktrees-root>/<name> -b <type>/<name> develop` |
-| Skip auto vcpkg init (reuse recipe) | `:> <worktrees-root>/<name>/deps/vcpkg/.vcpkg-root` |
-| Configure / build / test (local preset) | `cmake --preset wt && cmake --build --preset wt && ctest --preset wt` |
-| Give the worktree its own vcpkg instead | `git -C <worktrees-root>/<name> submodule update --init deps/vcpkg` |
-| List worktrees | `git worktree list` |
-| Remove a worktree | `git worktree remove --force <worktrees-root>/<name>` (twice-`--force` if it has its own vcpkg submodule) |
+| Make a worktree from `develop` | `git worktree add <worktrees-root>/<name> -b <type>/<name> develop` |
+| Prevent the vcpkg download | `:> <worktrees-root>/<name>/deps/vcpkg/.vcpkg-root` |
+| Configure, build, and test (local preset) | `cmake --preset wt && cmake --build --preset wt && ctest --preset wt` |
+| Give the worktree its own vcpkg | `git -C <worktrees-root>/<name> submodule update --init deps/vcpkg` |
+| List the worktrees | `git worktree list` |
+| Remove a worktree | `git worktree remove --force <worktrees-root>/<name>` (two times `--force` if it has its own vcpkg) |

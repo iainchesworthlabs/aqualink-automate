@@ -14,7 +14,8 @@
 #     backoff, and a sidecar failure never takes the pool controller (the app)
 #     offline -- a Matter/mDNS hiccup must not knock out pool automation.
 #
-# Opt out of Matter with MATTER_ENABLED=false (mirrors the app's --matter false).
+# Opt out of Matter with MATTER_ENABLED=false or the app's own `--matter false`. The app's
+# --matter-* options, from the command line or its config file, also configure the sidecar.
 # Everything after the script name is forwarded verbatim to the app (the image CMD).
 
 set -euo pipefail
@@ -53,6 +54,80 @@ sidecar_pid=""
 matter_enabled=0
 shutting_down=0
 status=0
+config_file=""
+
+trim() {
+    local s="$1"
+    s="${s#"${s%%[![:space:]]*}"}"
+    printf '%s' "${s%"${s##*[![:space:]]}"}"
+}
+
+# Print the value of an app option from the app's arguments: `--name=value`, or
+# `--name value`. A bare `--name` prints "true". Fails when the option is absent.
+option_from_args() {
+    local name="$1"; shift
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            "--$name="*) printf '%s' "${1#*=}"; return 0 ;;
+            "--$name")
+                case "${2:-}" in
+                    ''|-*) printf 'true' ;;
+                    *)     printf '%s' "$2" ;;
+                esac
+                return 0 ;;
+        esac
+        shift
+    done
+    return 1
+}
+
+# Print the value of a `name = value` line in the app's config file. Fails when absent.
+option_from_config() {
+    local name="$1" file="$2" line
+    while IFS= read -r line || [ -n "$line" ]; do
+        line="$(trim "$line")"
+        case "$line" in '#'*) continue ;; *=*) ;; *) continue ;; esac
+        if [ "$(trim "${line%%=*}")" = "$name" ]; then
+            trim "${line#*=}"
+            return 0
+        fi
+    done < "$file"
+    return 1
+}
+
+# The config file given as `-c file` or `-cfile`.
+option_from_short_config() {
+    while [ "$#" -gt 0 ]; do
+        case "$1" in
+            -c)   printf '%s' "${2:-}"; return 0 ;;
+            -c?*) printf '%s' "${1#-c}"; return 0 ;;
+        esac
+        shift
+    done
+    return 1
+}
+
+# Resolve an app option the way the app does: arguments win over the config file.
+app_option() {
+    local name="$1"; shift
+    option_from_args "$name" "$@" && return 0
+    [ -n "$config_file" ] && [ -r "$config_file" ] && option_from_config "$name" "$config_file"
+}
+
+# Hand the app's --matter-* options to the sidecar. An option that is set wins over the
+# matching MATTER_* variable, because the image always sets some of those.
+configure_sidecar() {
+    local value
+    config_file="$(option_from_args config "$@" || option_from_short_config "$@" || true)"
+    if value="$(app_option matter "$@")"; then
+        case "${value,,}" in false|no|off|0) MATTER_ENABLED=false ;; esac
+    fi
+    if value="$(app_option matter-storage-path "$@")"; then export MATTER_STORAGE_PATH="$value"; fi
+    if value="$(app_option matter-status-port "$@")"; then export MATTER_BRIDGE_STATUS_PORT="$value"; fi
+    # 0 means "let the sidecar generate one".
+    if value="$(app_option matter-passcode "$@")" && [ "$value" != "0" ]; then export MATTER_PASSCODE="$value"; fi
+    if value="$(app_option matter-discriminator "$@")" && [ "$value" != "0" ]; then export MATTER_DISCRIMINATOR="$value"; fi
+}
 
 start_sidecar() {
     node "$SIDECAR" &
@@ -80,8 +155,9 @@ echo "[entrypoint] starting aqualink-automate"
 "$APP" "$@" &
 app_pid=$!
 
+configure_sidecar "$@"
 if [ "${MATTER_ENABLED:-true}" = "false" ]; then
-    echo "[entrypoint] Matter disabled (MATTER_ENABLED=false); not starting the sidecar"
+    echo "[entrypoint] Matter disabled; not starting the sidecar"
 elif ! command -v node >/dev/null 2>&1 || [ ! -f "$SIDECAR" ]; then
     echo "[entrypoint] Matter enabled but the sidecar/node runtime is missing; skipping (the app runs without it)"
 else

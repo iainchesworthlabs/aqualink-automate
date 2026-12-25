@@ -4,7 +4,6 @@
 #include <expected>
 #include <format>
 #include <optional>
-#include <unordered_map>
 
 #include <boost/system/error_code.hpp>
 
@@ -14,6 +13,7 @@
 #include "kernel/auxillary_traits/auxillary_traits_base.h"
 #include "kernel/auxillary_traits/auxillary_traits_proxy.h"
 #include "logging/logging.h"
+#include "utility/transparent_string_hash.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -36,7 +36,7 @@ namespace AqualinkAutomate::Kernel
         }
 
         template<IsTraitType TRAIT_TYPE>
-        const ConstTraitValueProxy<Traits, TRAIT_TYPE> Get(const TRAIT_TYPE& trait_type) const
+        ConstTraitValueProxy<Traits, TRAIT_TYPE> Get(const TRAIT_TYPE& trait_type) const
         {
             auto it = m_Traits.find(trait_type.Name());
             if (m_Traits.end() == it)
@@ -54,7 +54,7 @@ namespace AqualinkAutomate::Kernel
         }
 
         template<IsTraitType TRAIT_TYPE>
-        const ConstTraitValueProxy<Traits, TRAIT_TYPE> operator[](const TRAIT_TYPE& trait_type) const
+        ConstTraitValueProxy<Traits, TRAIT_TYPE> operator[](const TRAIT_TYPE& trait_type) const
         {
             return Get(trait_type);
         }
@@ -158,7 +158,7 @@ namespace AqualinkAutomate::Kernel
         }
 
     private:
-        std::unordered_map<std::string, std::any> m_Traits{};
+        Utility::StringMap<std::any> m_Traits{};
     };
 
 }

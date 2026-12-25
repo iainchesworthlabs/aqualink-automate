@@ -111,6 +111,15 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_SettleCount = IAQ_SPASWITCH_SETTLE_POLLS;
 	}
 
+	void SpaSwitchWriter::Cancel(ICommandSink& sink, const JandyDeviceType& device_id)
+	{
+		if (m_Pending.has_value())
+		{
+			const Goal goal = m_Pending.value();
+			FinishGoal(sink, false, goal, device_id);
+		}
+	}
+
 	// Tear down the goal (reads goal.desc BEFORE resetting -- callers return immediately after).
 	void SpaSwitchWriter::FinishGoal(ICommandSink& sink, bool ok, const Goal& goal, const JandyDeviceType& device_id)
 	{
@@ -118,6 +127,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		else    { LogWarning(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): {} abandoned", device_id, goal.desc); }); }
 		sink.IssueCommand(0x00);
 		m_Pending.reset();
+		sink.GoalFinished(ok);
 		m_Phase = Phase::Navigate;
 		m_RowSelected = false;
 		m_ScrollCount = 0;
@@ -269,26 +279,27 @@ namespace AqualinkAutomate::Devices::IAQ
 			return;
 		}
 
+		using enum Phase;
 		switch (m_Phase)
 		{
-		case Phase::Navigate:
+		case Navigate:
 			StepNavigate(page, sink, device_id);
 			return;
 
-		case Phase::SelectRow:
+		case SelectRow:
 			StepSelectRow(page, sink, goal);
 			return;
 
-		case Phase::FindFunction:
+		case FindFunction:
 			StepFindFunction(page, sink, goal, device_id);
 			return;
 
-		case Phase::Verify:
+		case Verify:
 			StepVerify(page, sink, data_hub, goal, device_id);
 			return;
 
-		case Phase::Done:
-		case Phase::Failed:
+		case Done:
+		case Failed:
 		default:
 			FinishGoal(sink, m_Phase == Phase::Done, goal, device_id);
 			return;

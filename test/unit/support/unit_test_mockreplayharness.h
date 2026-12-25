@@ -54,8 +54,8 @@ namespace AqualinkAutomate::Test
 		// one serial chunk per Poll() exactly as paced --replay-filename does.  It
 		// DEFAULTS TO FALSE (drain everything per poll) so the test suite stays fast
 		// and deterministic; only tests that exercise replay's per-frame read bound
-		// pass true.  (The pacing *sleep* lives in the application frame loop, not
-		// here, so the harness drives Poll() at full speed regardless.)
+		// pass true.  (The pacing lives in ProtocolTask::StartReplay(), which the
+		// harness does not call, so the harness drives Poll() at full speed regardless.)
 		explicit MockReplayHarness(bool single_read_per_poll = false);
 		~MockReplayHarness();
 

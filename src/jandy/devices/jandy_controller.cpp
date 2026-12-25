@@ -6,11 +6,10 @@ namespace AqualinkAutomate::Devices
 {
 
 	JandyController::JandyController(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator) :
-		JandyDevice(device_id)
+		JandyDevice(device_id),
+		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
+		m_PreferencesHub(hub_locator.TryFind<Kernel::PreferencesHub>())
 	{
-		m_DataHub = hub_locator.Find<Kernel::DataHub>();
-		m_PreferencesHub = hub_locator.TryFind<Kernel::PreferencesHub>();
-
 		// Restore any aux presence override persisted from a previous run. Runs once per
 		// controller construction (harmless if more than one controller does it -- the
 		// reconciliation is idempotent), which is what makes a Present override actually

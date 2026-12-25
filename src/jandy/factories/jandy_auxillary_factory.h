@@ -1,6 +1,7 @@
 #include <expected>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <variant>
 
 #include <boost/system/error_code.hpp>
@@ -89,11 +90,11 @@ namespace AqualinkAutomate::Factory
 
 	private:
 		bool IsAuxillaryDevice(const std::string& label) const;
-		bool IsChlorinatorDevice(const std::string& label) const;
-		bool IsCleanerDevice(const std::string& label) const;
+		bool IsChlorinatorDevice(std::string_view label) const;
+		bool IsCleanerDevice(std::string_view label) const;
 		bool IsHeaterDevice(const std::string& label) const;
 		bool IsPumpDevice(const std::string& label) const;
-		bool IsSpilloverDevice(const std::string& label) const;
+		bool IsSpilloverDevice(std::string_view label) const;
 		bool IsSprinklerDevice(const std::string& label) const;
 
 		std::expected<std::shared_ptr<Kernel::AuxillaryDevice>, boost::system::error_code> CreateDevice_Impl(DeviceData& device_data);

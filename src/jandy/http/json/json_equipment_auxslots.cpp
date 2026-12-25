@@ -43,15 +43,16 @@ namespace AqualinkAutomate::HTTP::JSON
 
 			slot["in_model_span"] = span.Contains(aux_id);
 
+			using enum Auxillaries::AuxPresenceOverride;
 			switch (Auxillaries::GetPresenceOverride(aux_id, presence_overrides))
 			{
-			case Auxillaries::AuxPresenceOverride::Present:
+			case Present:
 				slot["presence_override"] = "present";
 				break;
-			case Auxillaries::AuxPresenceOverride::Absent:
+			case Absent:
 				slot["presence_override"] = "absent";
 				break;
-			case Auxillaries::AuxPresenceOverride::Auto:
+			case Auto:
 			default:
 				slot["presence_override"] = "auto";
 				break;

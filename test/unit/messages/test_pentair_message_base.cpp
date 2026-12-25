@@ -30,8 +30,9 @@ namespace
 	{
 		std::vector<uint8_t> region;
 		region.push_back(Messages::START_OF_FRAME);
-		region.push_back(from);
+		region.push_back(0x00); // VERSION
 		region.push_back(dest);
+		region.push_back(from);
 		region.push_back(command);
 		region.push_back(static_cast<uint8_t>(payload.size())); // LEN
 		region.insert(region.end(), payload.begin(), payload.end());

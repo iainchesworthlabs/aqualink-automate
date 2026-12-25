@@ -2,16 +2,16 @@
 # Stage: base (shared tooling for dev, ci, and runtime builds)
 # ==============================================================================
 
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS base
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS base
 
-ARG GCC_VERSION=15
+ARG GCC_VERSION=16
 ARG LLVM_VERSION=21
 ARG CMAKE_VERSION=3.31.12
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Install build toolchain (all from the Ubuntu 26.04 repos):
-#   - GCC 15 (default in Ubuntu 26.04)
+#   - GCC 16 from universe, the version pinned in .github/toolchain-versions.json
 #   - LLVM/Clang 21 from universe (compiler, linker, libc++, clang-tidy) -- the
 #     stock Ubuntu packages, so no third-party apt.llvm.org repo is needed.
 #   - CMake 3.31+ via official binary (project requires 3.31)
@@ -33,7 +33,7 @@ RUN apt-get update \
         unzip \
         wget \
         zip \
-    # GCC (default toolchain in Ubuntu 26.04)
+    # GCC (Ubuntu 26.04 universe)
         build-essential \
         gcc-${GCC_VERSION} \
         g++-${GCC_VERSION} \
@@ -191,7 +191,7 @@ RUN npm run build \
 #   - runtime-assembled : app from a prebuilt install tree staged into the context
 #                         (no recompile; used by release.yml docker-publish)
 
-FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS runtime-base
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd AS runtime-base
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -203,7 +203,11 @@ ENV DEBIAN_FRONTEND=noninteractive
 # needed to import the key, so it is purged afterwards; curl is intentionally kept
 # (a few hundred KB) so the HEALTHCHECK and compose examples can use the standard
 # `curl --fail` probe.
+#
+# `apt-get upgrade` takes the security fixes that Ubuntu published after the pinned
+# base image was built. The digest alone can lag behind the archive by weeks.
 RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends ca-certificates curl gnupg tini gosu \
     && mkdir -p /etc/apt/keyrings \
     && curl -fsSL https://deb.nodesource.com/gpgkey/nodesource-repo.gpg.key | gpg --dearmor -o /etc/apt/keyrings/nodesource.gpg \

@@ -6,9 +6,7 @@
 namespace AqualinkAutomate::Factory
 {
 
-	ProfilingUnitFactory::ProfilingUnitFactory()
-	{
-	}
+	ProfilingUnitFactory::ProfilingUnitFactory() = default;
 
 	ProfilingUnitFactory& ProfilingUnitFactory::Instance()
 	{
@@ -18,7 +16,7 @@ namespace AqualinkAutomate::Factory
 
 	bool ProfilingUnitFactory::Register(const Types::ProfilerTypes type, ProfilingUnitGenerators&& generators)
 	{
-		return m_Generators.emplace(type, std::move(generators)).second;
+		return m_Generators.try_emplace(type, std::move(generators)).second;
 	}
 
 	void ProfilingUnitFactory::SetDesired(Types::ProfilerTypes type)

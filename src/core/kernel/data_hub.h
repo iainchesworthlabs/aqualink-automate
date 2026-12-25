@@ -32,6 +32,8 @@
 #include "kernel/system_boards.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
+#include "kernel/auxillary_devices/heater_report.h"
+#include "kernel/auxillary_devices/pump_readings.h"
 #include "logging/logging.h"
 #include "types/units_dimensionless.h"
 
@@ -78,6 +80,16 @@ namespace AqualinkAutomate::Kernel
 		// and re-publish on every poll; this only fans out when the (status, label) for a button
 		// actually differs from the last published value, avoiding redundant WebSocket/MQTT churn.
 		void EmitButtonStateChange(const boost::uuids::uuid& button_id, std::string_view status, std::string_view label);
+
+		// Stores a variable-speed pump's latest readings on the device (std::nullopt when the
+		// pump has stopped reporting) and fans out an event when a value differs from the last
+		// stored one. Pumps report every few seconds, so an unchanged report only refreshes the
+		// stored time.
+		void UpdatePumpReadings(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::optional<PumpReadings>& readings) const;
+
+		// Stores what the heater unit at a bus address reports (std::nullopt once it has gone
+		// silent) on a panel heater entry, and fans out an event when that changes the entry.
+		void UpdateHeaterReport(const std::shared_ptr<Kernel::AuxillaryDevice>& device, uint8_t unit_address, const std::optional<HeaterReport>& report) const;
 
 	//---------------------------------------------------------------------
 	// EQUIPMENT CONFIGURATION
@@ -145,6 +157,9 @@ namespace AqualinkAutomate::Kernel
 		// only when the resolved state actually changes (callers may invoke it every
 		// status poll). This is the single authority for live circulation-state changes.
 		void SetCirculationMode(CirculationModes mode);
+
+		// When a controller last reported the mode; nullopt while CirculationMode is still the default.
+		std::optional<std::chrono::system_clock::time_point> CirculationModeReportedAt() const;
 
 		bool SpaMode() const
 		{
@@ -352,6 +367,11 @@ namespace AqualinkAutomate::Kernel
 		void ConfirmChlorinatorSetpoint(BodyOfWaterIds body);
 		bool ChlorinatorSetpointsCached() const;
 
+		// The configured target as last READ FROM THE PANEL. The setpoint traits cannot serve as
+		// proof that the panel took a new target, because a queued command writes them at once.
+		void NoteChlorinatorSetpointReported(BodyOfWaterIds body, uint8_t percentage);
+		bool ChlorinatorSetpointReportedSince(BodyOfWaterIds body, uint8_t percentage, std::chrono::system_clock::time_point since) const;
+
 		// Why the cell is (or is not) producing right now -- "0%" alone cannot distinguish a
 		// chlorinator that is switched off from one that is simply waiting for the filter pump.
 		ChlorinatorGeneratingReason ResolveChlorinatorGeneratingReason(const AuxillaryDevice& chlorinator) const;
@@ -378,6 +398,15 @@ namespace AqualinkAutomate::Kernel
 		bool m_ChlorinatorPoolSetpointCached{ false };
 		bool m_ChlorinatorSpaSetpointCached{ false };
 		std::optional<std::chrono::steady_clock::time_point> m_LastChlorinatorSetpointCommand;
+
+		struct ReportedChlorinatorSetpoint
+		{
+			uint8_t percentage{ 0 };
+			std::chrono::system_clock::time_point at;
+		};
+		std::map<BodyOfWaterIds, ReportedChlorinatorSetpoint> m_ReportedChlorinatorSetpoints;
+
+		std::optional<std::chrono::system_clock::time_point> m_CirculationModeReportedAt;
 
 	//---------------------------------------------------------------------
 	// CONFIG-UPDATE EVENT EMITTERS

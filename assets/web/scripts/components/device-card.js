@@ -213,7 +213,15 @@ function deviceCard() {
             return list.slice().reverse().slice(0, 8);
         },
         fmtAge(secs) { return fmtAge(secs); },
-        cmdOutcomeClass(outcome) { return outcome === 'Success' ? 'ok' : 'err'; },
+        // An accepted command has a `state`; a rejected one has only the dispatcher's `outcome`.
+        cmdOutcomeClass(cmd) {
+            if (!cmd.state) return cmd.outcome === 'Success' ? 'ok' : 'err';
+            return { Queued: 'wait', Applied: 'ok', Unconfirmed: 'warn' }[cmd.state] || 'err';
+        },
+        cmdOutcomeLabel(cmd) {
+            const key = { Queued: 'cmd.applying', Applied: 'cmd.applied', Unconfirmed: 'cmd.unconfirmed', Failed: 'cmd.failed' }[cmd.state];
+            return key ? t(key) : cmd.outcome;
+        },
 
         rawJson(d) { return JSON.stringify(d, null, 2); },
 

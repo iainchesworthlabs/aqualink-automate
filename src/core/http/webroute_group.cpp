@@ -47,7 +47,7 @@ namespace AqualinkAutomate::HTTP
 		// entitlements, so their outstanding access tokens must go stale.
 		for (const auto& user : m_Users.All())
 		{
-			if (std::ranges::contains(user.Groups, *name))
+			if (std::ranges::contains(user.EffectiveGroups(), *name))
 			{
 				m_Users.BumpTokenVersion(user.Id);
 			}

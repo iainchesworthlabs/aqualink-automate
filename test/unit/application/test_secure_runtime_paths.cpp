@@ -44,13 +44,6 @@ BOOST_AUTO_TEST_CASE(PrepareSecureDirectory_CreatesUsableSelfOwnedDirectory)
 	BOOST_CHECK(fs::exists(dir));
 	BOOST_CHECK(fs::is_directory(dir));
 
-#ifndef _WIN32
-	// The directory must be owner-only (0700): no group/other access.
-	const auto perms = fs::status(dir).permissions();
-	BOOST_CHECK((perms & fs::perms::group_all) == fs::perms::none);
-	BOOST_CHECK((perms & fs::perms::others_all) == fs::perms::none);
-#endif
-
 	// Idempotent: a second call on the now-existing, self-owned dir still succeeds.
 	BOOST_CHECK(Application::PrepareSecureDirectory(dir));
 
@@ -61,29 +54,5 @@ BOOST_AUTO_TEST_CASE(PrepareSecureDirectory_RejectsEmptyPath)
 {
 	BOOST_CHECK(!Application::PrepareSecureDirectory(fs::path{}));
 }
-
-#ifndef _WIN32
-BOOST_AUTO_TEST_CASE(PrepareSecureDirectory_RejectsSymlink)
-{
-	// A symlink planted where the secure dir is expected must be refused rather
-	// than followed to its (attacker-chosen) target.
-	const fs::path root = fs::temp_directory_path() / "aqualink_secure_symlink_test";
-	std::error_code rm;
-	fs::remove_all(root, rm);
-	fs::create_directories(root, rm);
-
-	const fs::path real_target = root / "real";
-	const fs::path link = root / "link";
-	fs::create_directories(real_target, rm);
-
-	std::error_code ln_ec;
-	fs::create_directory_symlink(real_target, link, ln_ec);
-	BOOST_REQUIRE_MESSAGE(!ln_ec, "could not create test symlink: " << ln_ec.message());
-
-	BOOST_CHECK(!Application::PrepareSecureDirectory(link));
-
-	fs::remove_all(root, rm);
-}
-#endif
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -44,7 +44,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-    secrets: inherit
+    secrets:
+      ORG_RUNNERS_TOKEN: ${{ secrets.ORG_RUNNERS_TOKEN }}
 
   ##
   ## CODEQL JOB
@@ -90,6 +91,7 @@ jobs:
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        persist-credentials: false
         ref: ${{ matrix.branch }}
         submodules: recursive
 
@@ -105,10 +107,10 @@ jobs:
     - uses: ./.github/actions/setup-cpp-toolchain
       if: ${{ !contains(needs.check-runners.outputs.linux_runner_big, 'self-hosted') }}
       with:
-        compiler: gcc-15
+        compiler: gcc
 
     - name: Initialize CodeQL
-      uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         languages: ${{ matrix.language }}
 
@@ -147,14 +149,14 @@ jobs:
         fi
 
     - name: Configure
-      uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+      uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
       with:
         configurePreset: config-linux-gcc
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
     - name: Build
-      uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+      uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
       with:
         buildPreset: build-linux-gcc
         # Parallelism has to track the runner this job ACTUALLY landed on, because
@@ -173,7 +175,7 @@ jobs:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
     - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         upload: false
 
@@ -187,7 +189,7 @@ jobs:
         output: '../results/cpp.sarif'
 
     - name: Upload SARIF
-      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         category: "/language:${{ matrix.language }}"
         ref: refs/heads/${{ matrix.branch }}
@@ -229,6 +231,7 @@ jobs:
     # No submodules: JS/TS analysis needs none of the C++ deps under deps/.
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        persist-credentials: false
         ref: ${{ matrix.branch }}
 
     # `schedule` (and `workflow_dispatch`) always report github.sha/github.ref as the
@@ -241,14 +244,14 @@ jobs:
       run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
     - name: Initialize CodeQL
-      uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         languages: javascript-typescript
         build-mode: none
         config-file: ./.github/codeql/codeql-config-js.yml
 
     - name: Perform CodeQL Analysis
-      uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         category: "/language:javascript-typescript"
         ref: refs/heads/${{ matrix.branch }}
@@ -308,13 +311,14 @@ jobs:
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        persist-credentials: false
         ref: ${{ matrix.branch }}
         submodules: recursive
 
     - uses: ./.github/actions/setup-cpp-toolchain
       if: ${{ !contains(needs.check-runners.outputs.linux_runner, 'self-hosted') }}
       with:
-        compiler: gcc-15
+        compiler: gcc
 
     - name: Setup vcpkg cache (self-hosted)
       if: contains(needs.check-runners.outputs.linux_runner, 'self-hosted')
@@ -362,7 +366,7 @@ jobs:
     # .gcda paths into the .gcno, so the counters land back in this build tree no
     # matter what working directory Playwright launches the app from.
     - name: Configure (coverage)
-      uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+      uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
       with:
         configurePreset: config-linux-gcc-coverage
       env:
@@ -378,10 +382,8 @@ jobs:
       id: build_app
       shell: bash
       run: |
-        # -j6, not 8: this is a gcov-instrumented build on a 12 GB SHARED guest.
-        # See _build.yml CMAKE_BUILD_PARALLEL_LEVEL for the arithmetic.
         cmake --build "${{ github.workspace }}/build/config-linux-gcc-coverage" \
-          --target aqualink-automate --parallel 6
+          --target aqualink-automate --parallel "$(scripts/ci-build-jobs.sh)"
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
@@ -608,16 +610,17 @@ jobs:
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        persist-credentials: false
         ref: ${{ matrix.branch }}
         fetch-depth: 0
         submodules: recursive
 
     - uses: ./.github/actions/setup-cpp-toolchain
       with:
-        compiler: gcc-15
+        compiler: gcc
 
     - name: Install build-wrapper
-      uses: SonarSource/sonarqube-scan-action/install-build-wrapper@70bad232163b09d998ea0707ee80c0ec80798c16 # v8
+      uses: SonarSource/sonarqube-scan-action/install-build-wrapper@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
 
     - uses: ./.github/actions/setup-vcpkg-cache
       with:
@@ -650,20 +653,19 @@ jobs:
     - uses: ./.github/actions/ensure-gcovr
 
     - name: Configure
-      uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+      uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
       with:
         configurePreset: config-linux-gcc-coverage
         configurePresetAdditionalArgs: "['-DUSE_SONARQUBE=ON']"
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
-    # build-wrapper wraps every compilation, so per-TU RSS is higher than a plain
-    # build - and this leg was the only uncapped one, running at Ninja's -j10 on a
-    # 12 GB shared guest. It died at object 305/725 with a shutdown signal.
+    # build-wrapper wraps every compilation, so each one needs more memory than in a
+    # plain build. Without a limit, the runner stopped at object 305/725.
     - name: Build with build-wrapper
-      env:
-        CMAKE_BUILD_PARALLEL_LEVEL: 6
       run: |
+        CMAKE_BUILD_PARALLEL_LEVEL="$(scripts/ci-build-jobs.sh)"
+        export CMAKE_BUILD_PARALLEL_LEVEL
         build-wrapper-linux-x86-64 --out-dir ${{ env.BUILD_WRAPPER_OUT_DIR }} cmake --build --preset=build-linux-gcc-coverage
 
     # Pull the e2e coverage report produced by CodeScanning_E2ECoverage (same
@@ -703,7 +705,7 @@ jobs:
         fi
 
     - name: Run SonarCloud scan
-      uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8
+      uses: SonarSource/sonarqube-scan-action@df8fcbf68e4d0aa897a60b23717c13dec6bfe079 # v9.0.0
       env:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -754,6 +756,7 @@ jobs:
 
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       with:
+        persist-credentials: false
         ref: ${{ matrix.branch }}
         submodules: recursive
 
@@ -789,11 +792,12 @@ jobs:
       with:
         compiler: msvc
 
-    # Pure-PowerShell local composite (no Node) — replaces ilammy/msvc-dev-cmd,
-    # which only ships a deprecated Node 20 runtime.
-    - name: Setup MSVC environment (self-hosted)
-      if: contains(needs.check-runners.outputs.windows_runner_big, 'self-hosted')
-      uses: ./.github/actions/setup-msvc-env
+    # Fails when the toolset is older than the pin in .github/toolchain-versions.json.
+    #
+    # Runs on hosted runners too: run-cmake loads this environment only for its own
+    # steps, and the analysis step below needs INCLUDE itself.
+    - name: Setup MSVC environment
+      uses: iainchesworthlabs/icl-common-infra/actions/setup-msvc-env@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
 
     - name: Setup vcpkg cache (self-hosted)
       if: contains(needs.check-runners.outputs.windows_runner_big, 'self-hosted')
@@ -827,14 +831,14 @@ jobs:
         VCPKG_BINARY_SOURCES: "clear;default,readwrite"
 
     - name: Configure
-      uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+      uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
       with:
         configurePreset: config-windows-msvc
       env:
         VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
     - name: Build
-      uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+      uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
       with:
         buildPreset: build-windows-msvc
       env:
@@ -865,7 +869,7 @@ jobs:
           -IgnoredPaths 'deps', 'src/version', 'test'
 
     - name: Upload SARIF to GitHub
-      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4
+      uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
       with:
         sarif_file: ${{ steps.run-analysis.outputs.sarif }}
         ref: refs/heads/${{ matrix.branch }}
@@ -876,3 +880,61 @@ jobs:
       with:
         name: sarif-file-${{ matrix.branch }}
         path: ${{ steps.run-analysis.outputs.sarif }}
+
+  ##
+  ## FAILURE REPORT
+  ##
+  ## Opens one `nightly-analysis` issue for each scanner that failed, or adds a comment
+  ## to the open one. The jobs above run on a schedule, so nobody watches them. A manual
+  ## run reports nothing, because the person who started it reads the result. One job for
+  ## all scanners, so that no job that builds project code can write issues.
+  ##
+
+  report-failures:
+    name: Report failures
+    needs:
+      - CodeScanning_CodeQL
+      - CodeScanning_CodeQL_JS
+      - CodeScanning_E2ECoverage
+      - CodeScanning_SonarCloud
+      - CodeScanning_MSVCCodeAnalysis
+    if: ${{ !cancelled() && github.event_name == 'schedule' && contains(needs.*.result, 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      issues: write # open the issue, or add a comment to it
+    steps:
+    - name: Report CodeQL C++
+      if: ${{ !cancelled() && needs.CodeScanning_CodeQL.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: CodeQL C++
+        detail: The CodeQL C++ job failed for main, develop or both. A failed build looks the same as a failed scan, so read the job log first.
+
+    - name: Report CodeQL JavaScript
+      if: ${{ !cancelled() && needs.CodeScanning_CodeQL_JS.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: CodeQL JavaScript
+        detail: The CodeQL JavaScript job failed for main, develop or both. Read the job log.
+
+    - name: Report End-to-end coverage
+      if: ${{ !cancelled() && needs.CodeScanning_E2ECoverage.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: End-to-end coverage
+        detail: The end-to-end coverage job failed for main, develop or both, so SonarCloud reports lower coverage. Read the job log.
+
+    - name: Report SonarCloud
+      if: ${{ !cancelled() && needs.CodeScanning_SonarCloud.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: SonarCloud
+        detail: The SonarCloud job failed for main, develop or both. Read the job log, then the SonarCloud project.
+
+    - name: Report PREfast
+      if: ${{ !cancelled() && needs.CodeScanning_MSVCCodeAnalysis.result == 'failure' }}
+      uses: iainchesworthlabs/icl-common-infra/actions/report-nightly-failure@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
+      with:
+        engine: PREfast
+        detail: The MSVC code analysis job failed for main, develop or both. Read the job log.

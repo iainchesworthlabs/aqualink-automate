@@ -1,6 +1,8 @@
+#include <algorithm>
 #include <optional>
 #include <source_location>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/url/parse.hpp>
@@ -14,10 +16,12 @@
 #include "http/webroute_command_helpers.h"
 #include "http/webroute_schedule_promote.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/command_tracker.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/controller_schedule.h"
 #include "scheduling/promotion_constraints.h"
 #include "scheduling/schedule.h"
+#include "scheduling/schedule_handover.h"
 #include "scheduling/scheduler_service.h"
 
 namespace AqualinkAutomate::HTTP
@@ -36,12 +40,66 @@ namespace AqualinkAutomate::HTTP
 			if (uuid.empty()) { return std::nullopt; }
 			return uuid;
 		}
+
+		HTTP::Response ConflictResponse(const HTTP::Request& req, const std::string& reason)
+		{
+			return MakeJsonResponse(req, HTTP::Status::conflict, nlohmann::json{ { "status", "rejected" }, { "reason", reason } }.dump());
+		}
+
+		struct PromotionPair
+		{
+			std::string on_uuid;
+			std::string off_uuid;
+			Scheduling::ControllerSchedule program;
+		};
+
+		// Find the schedule that completes `primary` into an on/off span. With several on/off pairs
+		// for one device, the shortest span is the one the two schedules make in practice.
+		std::optional<PromotionPair> FindPair(const Scheduling::Schedule& primary, const std::vector<Scheduling::Schedule>& all, Scheduling::ScheduleHandover* handover)
+		{
+			constexpr int MINUTES_PER_DAY{ 24 * 60 };
+			const bool primary_is_on = (Scheduling::ActionType::ButtonOn == primary.action.type);
+
+			std::optional<PromotionPair> best;
+			int best_length{ MINUTES_PER_DAY };
+			for (const auto& other : all)
+			{
+				if (!other.enabled || (other.uuid == primary.uuid) || ((nullptr != handover) && handover->IsAwaiting(other.uuid)))
+				{
+					continue;
+				}
+
+				const auto& on_schedule = primary_is_on ? primary : other;
+				const auto& off_schedule = primary_is_on ? other : primary;
+				std::string error;
+				auto program = Scheduling::BuildPromotionCandidate(on_schedule, off_schedule, error);
+				if (!program.has_value())
+				{
+					continue;
+				}
+
+				const int length = (((off_schedule.hour - on_schedule.hour) * 60) + (off_schedule.minute - on_schedule.minute) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
+				if (length < best_length)
+				{
+					best_length = length;
+					best = PromotionPair{ on_schedule.uuid, off_schedule.uuid, std::move(*program) };
+				}
+			}
+			return best;
+		}
 	}
+	// unnamed namespace
 
 	WebRoute_SchedulePromote::WebRoute_SchedulePromote(std::shared_ptr<Scheduling::SchedulerService> service,
-		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher) :
+		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
+		std::shared_ptr<Scheduling::ControllerScheduleStore> store,
+		std::shared_ptr<Scheduling::ScheduleHandover> handover,
+		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
 		m_Service(std::move(service)),
-		m_Dispatcher(std::move(dispatcher))
+		m_Dispatcher(std::move(dispatcher)),
+		m_Store(std::move(store)),
+		m_Handover(std::move(handover)),
+		m_CommandTracker(std::move(command_tracker))
 	{
 	}
 
@@ -81,43 +139,36 @@ namespace AqualinkAutomate::HTTP
 				"only button_on / button_off schedules can be promoted to the controller");
 		}
 
-		// Find the complementary edge: the opposite on/off action on the same target and days.
-		const auto want = (primary->action.type == Scheduling::ActionType::ButtonOn)
-			? Scheduling::ActionType::ButtonOff
-			: Scheduling::ActionType::ButtonOn;
-
-		const auto all = m_Service->List();
-		const Scheduling::Schedule* complement = nullptr;
-		for (const auto& candidate : all)
+		// The controller only has weekly programs, with no conditions and one action.
+		if (!Scheduling::FitsControllerProgram(*primary))
 		{
-			if (candidate.uuid == primary->uuid) { continue; }
-			if (candidate.action.type == want
-				&& candidate.action.target == primary->action.target
-				&& candidate.days_of_week == primary->days_of_week)
-			{
-				complement = &candidate;
-				break;
-			}
+			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN,
+				"only weekly schedules with one action and no conditions can be promoted to the controller");
 		}
-		if (nullptr == complement)
+
+		// A program on the controller is always active, so promoting a disabled schedule would start it.
+		if (!primary->enabled)
+		{
+			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN,
+				"a disabled schedule cannot be promoted; enable it first");
+		}
+
+		// Its two halves are removed when the controller confirms, so neither may be promoted again.
+		if (m_Handover && m_Handover->IsAwaiting(primary->uuid))
+		{
+			return ConflictResponse(req, "promotion_pending");
+		}
+
+		const auto pair = FindPair(*primary, m_Service->List(), m_Handover.get());
+		if (!pair.has_value())
 		{
 			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN,
 				"no complementary on/off schedule on the same target and days to form a span");
 		}
-
-		const bool primary_is_on = (primary->action.type == Scheduling::ActionType::ButtonOn);
-		const Scheduling::Schedule& on_schedule = primary_is_on ? *primary : *complement;
-		const Scheduling::Schedule& off_schedule = primary_is_on ? *complement : *primary;
-
-		std::string error;
-		const auto candidate = Scheduling::BuildPromotionCandidate(on_schedule, off_schedule, error);
-		if (!candidate.has_value())
-		{
-			return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, error);
-		}
+		const auto& candidate = pair->program;
 
 		// Confirm the controller can represent the span; if not, explain why with blocker codes.
-		if (const auto feasibility = Scheduling::CheckControllerCandidate(*candidate); !feasibility.promotable)
+		if (const auto feasibility = Scheduling::CheckControllerCandidate(candidate); !feasibility.promotable)
 		{
 			nlohmann::json blockers = nlohmann::json::array();
 			for (const auto blocker : feasibility.blockers)
@@ -131,11 +182,24 @@ namespace AqualinkAutomate::HTTP
 			return MakeJsonResponse(req, HTTP::Status::bad_request, body.dump());
 		}
 
-		const auto result = m_Dispatcher->CreateControllerProgram(*candidate);
+		// An identical program would make the confirmation meaningless. Leave the app schedules alone
+		// and let the user decide which copy to delete.
+		if (m_Store && std::ranges::any_of(m_Store->List(), [&candidate](const Scheduling::ControllerSchedule& entry) { return Scheduling::IsSameProgram(entry, candidate); }))
+		{
+			return ConflictResponse(req, "already_on_controller");
+		}
+
+		const auto result = m_Dispatcher->CreateControllerProgram(candidate);
+		if (m_Handover && (Interfaces::ICommandDispatcher::CommandResult::Success == result))
+		{
+			m_Handover->Await(pair->on_uuid, pair->off_uuid, candidate);
+		}
+
 		nlohmann::json ack{
 			{ "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" },
-			{ "schedule", Scheduling::ToJson(*candidate) },
+			{ "schedule", Scheduling::ToJson(candidate) },
 		};
+		NoteCommandId(ack, result, m_CommandTracker);
 		return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 	}
 

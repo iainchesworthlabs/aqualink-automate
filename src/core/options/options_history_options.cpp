@@ -36,6 +36,11 @@ namespace AqualinkAutomate::Options::History
 			throw Exceptions::OptionParsingFailed("history-retention-days must be greater than 0");
 		}
 
+		if (OPTION_SUMMARY_RETENTION_DAYS->IsPresent(vm_local) && OPTION_SUMMARY_RETENTION_DAYS->As<std::uint32_t>(vm_local) == 0)
+		{
+			throw Exceptions::OptionParsingFailed("history-summary-retention-days must be greater than 0");
+		}
+
 		if (OPTION_FLUSH_SECONDS->IsPresent(vm_local) && OPTION_FLUSH_SECONDS->As<std::uint32_t>(vm_local) == 0)
 		{
 			throw Exceptions::OptionParsingFailed("history-flush-seconds must be greater than 0");
@@ -54,6 +59,11 @@ namespace AqualinkAutomate::Options::History
 		if (OPTION_RETENTION_DAYS->IsPresent(vm))
 		{
 			settings.retention_days = OPTION_RETENTION_DAYS->As<std::uint32_t>(vm);
+		}
+
+		if (OPTION_SUMMARY_RETENTION_DAYS->IsPresent(vm))
+		{
+			settings.summary_retention_days = OPTION_SUMMARY_RETENTION_DAYS->As<std::uint32_t>(vm);
 		}
 
 		if (OPTION_FLUSH_SECONDS->IsPresent(vm))

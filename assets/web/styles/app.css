@@ -420,8 +420,9 @@ nav .nav-controls {
 }
 .login-close:hover { color: var(--text-primary); background: var(--surface-3, rgba(255,255,255,0.06)); }
 
-/* Kiosk PIN entry on the login card. */
-.login-pin { margin-top: 0.5rem; }
+/* Single sign-on and kiosk PIN entry on the login card. */
+.login-pin,
+.login-sso { margin-top: 0.5rem; }
 .login-divider {
     display: flex;
     align-items: center;
@@ -437,7 +438,8 @@ nav .nav-controls {
     height: 1px;
     background: var(--border-color);
 }
-.login-pin-submit {
+.login-pin-submit,
+.login-sso-submit {
     background: var(--surface-3, rgba(255,255,255,0.06));
     color: var(--text-primary);
 }
@@ -456,6 +458,16 @@ nav .nav-controls {
     gap: 0.6rem;
     margin-bottom: 1rem;
 }
+
+/* Admin sign-in tab: startup options by name, and what each provider group grants. */
+.admin-kiosk-status .admin-signin-title { margin: 0; }
+.admin-signin-options { margin: 0 0 1rem; font-size: 0.8rem; }
+.admin-signin-options > div { display: flex; flex-wrap: wrap; gap: 0 1rem; padding: 0.25rem 0; border-bottom: 1px solid var(--border-color); }
+.admin-signin-options dt { flex: 0 0 13rem; color: var(--text-muted, #94a3b8); }
+.admin-signin-options dd { flex: 1 1 14rem; margin: 0; overflow-wrap: anywhere; }
+.admin-signin-groups { list-style: none; margin: 0 0 1rem; padding: 0; font-size: 0.85rem; }
+.admin-signin-groups li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; padding: 0.2rem 0; }
+.admin-signin-failure { margin-top: 0; overflow-wrap: anywhere; }
 
 /* "Guest" status pill next to the header Sign-in affordance. */
 .guest-pill {
@@ -522,7 +534,8 @@ nav .nav-controls {
 }
 
 .login-submit,
-.login-pin-submit {
+.login-pin-submit,
+.login-sso-submit {
     width: 100%;
     padding: 0.6rem;
     background: var(--accent);
@@ -535,7 +548,8 @@ nav .nav-controls {
 }
 
 .login-submit:disabled,
-.login-pin-submit:disabled { opacity: 0.6; cursor: default; }
+.login-pin-submit:disabled,
+.login-sso-submit:disabled { opacity: 0.6; cursor: default; }
 .login-error { color: #ef4444; font-size: 0.8rem; margin-top: 0.75rem; }
 .login-hint {
     color: var(--text-muted, #94a3b8);
@@ -1769,7 +1783,8 @@ nav .nav-inner { position: relative; }
     overflow-y: auto;
 }
 
-.admin-card {
+.admin-card,
+.setup-card {
     width: min(860px, 96vw);
     max-height: 90vh;
     display: flex;
@@ -1928,6 +1943,25 @@ nav .nav-inner { position: relative; }
 }
 .admin-check-chip.on { border-color: var(--accent); color: var(--text-primary); }
 .admin-check-chip input { accent-color: var(--accent); }
+
+/* === Setup === */
+.setup-card { width: min(640px, 96vw); }
+.setup-banner-inner { display: inline-flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: center; }
+.setup-form { border: 0; margin: 0; padding: 0; min-width: 0; }
+.setup-form .admin-subhead { margin-bottom: 0.75rem; }
+.setup-form .admin-chip-set { margin-bottom: 0.9rem; }
+.setup-choice { display: flex; gap: 0.7rem; align-items: flex-start; padding: 0.6rem 0; cursor: pointer; }
+.setup-choice input { margin-top: 0.2rem; accent-color: var(--accent); }
+.setup-choice strong, .setup-choice small { display: block; }
+.setup-choice strong { font-size: 0.92rem; color: var(--text-primary); }
+.setup-choice small { font-size: 0.82rem; line-height: 1.4; color: var(--text-muted, #94a3b8); }
+.setup-form :disabled ~ span, .setup-form:disabled .setup-choice { cursor: default; opacity: 0.75; }
+.setup-mqtt { margin: 0.25rem 0 0.75rem; }
+.setup-test-result { margin: 0.75rem 0 0; font-size: 0.88rem; color: var(--warn, #d97706); }
+.setup-test-result.is-good { color: var(--good, #16a34a); }
+.setup-summary { display: grid; grid-template-columns: auto 1fr; gap: 0.4rem 1.25rem; margin: 0 0 0.9rem; font-size: 0.9rem; }
+.setup-summary dt { color: var(--text-muted, #94a3b8); }
+.setup-summary dd { margin: 0; color: var(--text-primary); overflow-wrap: anywhere; }
 
 /* Entitlement editor */
 .ent-editor { margin-top: 0.25rem; }

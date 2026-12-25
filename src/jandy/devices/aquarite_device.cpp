@@ -28,21 +28,22 @@ namespace AqualinkAutomate::Devices
 	{
 		constexpr Kernel::ChlorinatorHealth ConvertToChlorinatorHealthStatus(Messages::AquariteStatuses status)
 		{
+			using enum Messages::AquariteStatuses;
 			switch (status)
 			{
-			case Messages::AquariteStatuses::On:
-			case Messages::AquariteStatuses::Off:                    return Kernel::ChlorinatorHealth::Ok;
-			case Messages::AquariteStatuses::TurningOff:             return Kernel::ChlorinatorHealth::TurningOff;
-			case Messages::AquariteStatuses::Warning_NoFlow:         return Kernel::ChlorinatorHealth::Warning_NoFlow;
-			case Messages::AquariteStatuses::Warning_LowSalt:        return Kernel::ChlorinatorHealth::Warning_LowSalt;
-			case Messages::AquariteStatuses::Warning_HighSalt:       return Kernel::ChlorinatorHealth::Warning_HighSalt;
-			case Messages::AquariteStatuses::Warning_HighCurrent:    return Kernel::ChlorinatorHealth::Warning_HighCurrent;
-			case Messages::AquariteStatuses::Warning_CleanCell:      return Kernel::ChlorinatorHealth::Warning_CleanCell;
-			case Messages::AquariteStatuses::Warning_LowVoltage:     return Kernel::ChlorinatorHealth::Warning_LowVoltage;
-			case Messages::AquariteStatuses::Warning_LowTemperature: return Kernel::ChlorinatorHealth::Warning_LowTemperature;
-			case Messages::AquariteStatuses::Error_CheckPCB:         return Kernel::ChlorinatorHealth::Error_CheckPCB;
-			case Messages::AquariteStatuses::GeneralFault:           return Kernel::ChlorinatorHealth::GeneralFault;
-			default:                                                 return Kernel::ChlorinatorHealth::Unknown;
+			case On:
+			case Off:                    return Kernel::ChlorinatorHealth::Ok;
+			case TurningOff:             return Kernel::ChlorinatorHealth::TurningOff;
+			case Warning_NoFlow:         return Kernel::ChlorinatorHealth::Warning_NoFlow;
+			case Warning_LowSalt:        return Kernel::ChlorinatorHealth::Warning_LowSalt;
+			case Warning_HighSalt:       return Kernel::ChlorinatorHealth::Warning_HighSalt;
+			case Warning_HighCurrent:    return Kernel::ChlorinatorHealth::Warning_HighCurrent;
+			case Warning_CleanCell:      return Kernel::ChlorinatorHealth::Warning_CleanCell;
+			case Warning_LowVoltage:     return Kernel::ChlorinatorHealth::Warning_LowVoltage;
+			case Warning_LowTemperature: return Kernel::ChlorinatorHealth::Warning_LowTemperature;
+			case Error_CheckPCB:         return Kernel::ChlorinatorHealth::Error_CheckPCB;
+			case GeneralFault:           return Kernel::ChlorinatorHealth::GeneralFault;
+			default:                     return Kernel::ChlorinatorHealth::Unknown;
 			}
 		}
 
@@ -62,21 +63,22 @@ namespace AqualinkAutomate::Devices
 		// relative rank is irrelevant; they are ranked last for completeness.
 		constexpr int SeverityRank(Messages::AquariteStatuses status)
 		{
+			using enum Messages::AquariteStatuses;
 			switch (status)
 			{
-			case Messages::AquariteStatuses::Error_CheckPCB:         return 0;
-			case Messages::AquariteStatuses::GeneralFault:           return 1;
-			case Messages::AquariteStatuses::Warning_HighCurrent:    return 2;
-			case Messages::AquariteStatuses::Warning_LowVoltage:     return 3;
-			case Messages::AquariteStatuses::Warning_NoFlow:         return 4;
-			case Messages::AquariteStatuses::Warning_HighSalt:       return 5;
-			case Messages::AquariteStatuses::Warning_LowSalt:        return 6;
-			case Messages::AquariteStatuses::Warning_CleanCell:      return 7;
-			case Messages::AquariteStatuses::Warning_LowTemperature: return 8;
-			case Messages::AquariteStatuses::TurningOff:             return 9;
-			case Messages::AquariteStatuses::On:                     return 10;
-			case Messages::AquariteStatuses::Off:                    return 10;
-			case Messages::AquariteStatuses::Unknown:                [[fallthrough]];
+			case Error_CheckPCB:         return 0;
+			case GeneralFault:           return 1;
+			case Warning_HighCurrent:    return 2;
+			case Warning_LowVoltage:     return 3;
+			case Warning_NoFlow:         return 4;
+			case Warning_HighSalt:       return 5;
+			case Warning_LowSalt:        return 6;
+			case Warning_CleanCell:      return 7;
+			case Warning_LowTemperature: return 8;
+			case TurningOff:             return 9;
+			case On:                     return 10;
+			case Off:                    return 10;
+			case Unknown:                [[fallthrough]];
 			default:                                                 return 11;
 			}
 		}
@@ -105,6 +107,7 @@ namespace AqualinkAutomate::Devices
 	AquariteDevice::AquariteDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, Percentage requested_percentage, Percentage reported_percentage, PPM salt_ppm) :
 		JandyDevice(device_id),
 		Capabilities::Restartable(AQUARITE_TIMEOUT_DURATION),
+		Capabilities::CommsReporting(Capabilities::CommsDeviceKind::Chlorinator, device_id->Id()()),
 		m_Requested(AQUARITE_PERCENT_DEBOUNCE_THRESHOLD),
 		m_Reported{reported_percentage, std::chrono::system_clock::now()},
 		m_SaltPPM{salt_ppm, std::chrono::system_clock::now()}
@@ -114,11 +117,11 @@ namespace AqualinkAutomate::Devices
 		// Note that this is a debounced value so is initialised differently.
 		m_Requested = Generating_InPercent{requested_percentage, std::chrono::system_clock::now()};
 
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::AquariteMessage_GetId>([this](auto&& PH1) { Slot_Aquarite_GetId(std::forward<decltype(PH1)>(PH1)); }, (*device_id)());
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::AquariteMessage_Percent>([this](auto&& PH1) { Slot_Aquarite_Percent(std::forward<decltype(PH1)>(PH1)); }, (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::AquariteMessage_GetId>(std::bind_front(&AquariteDevice::Slot_Aquarite_GetId, this), (*device_id)());
+		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::AquariteMessage_Percent>(std::bind_front(&AquariteDevice::Slot_Aquarite_Percent, this), (*device_id)());
 
 		// PPM is sent FROM SWG TO Master (destination 0x00), so we cannot filter by our device id (0x50).
-		m_SlotManager.RegisterSlot<Messages::AquariteMessage_PPM>([this](auto&& PH1) { Slot_Aquarite_PPM(std::forward<decltype(PH1)>(PH1)); });
+		m_SlotManager.RegisterSlot<Messages::AquariteMessage_PPM>(std::bind_front(&AquariteDevice::Slot_Aquarite_PPM, this));
 	}
 
 	void AquariteDevice::WatchdogTimeoutOccurred()
@@ -128,6 +131,7 @@ namespace AqualinkAutomate::Devices
 		LogWarning(Channel::Devices, [this]() { return std::format("Aquarite (0x{:02x}): Watchdog timeout occurred - marking chlorinator as having lost communications.", DeviceId().Id()()); });
 
 		Status(Devices::DeviceStatus_LostComms{});
+		ReportCommsLost();
 
 		// Reset the publish-path smoothing so that, when communications resume,
 		// the first fresh reading is shown immediately rather than being held back
@@ -193,8 +197,7 @@ namespace AqualinkAutomate::Devices
 
 		LogDebug(Channel::Devices, "Aquarite device received a AquariteMessage_GetId signal.");
 
-		// Kick the watchdog to indicate that this device is alive.
-		Restartable::Kick();
+		// Sent by the controller, not by the cell: see Slot_Aquarite_Percent.
 	}
 
 	void AquariteDevice::Slot_Aquarite_Percent(const Messages::AquariteMessage_Percent& msg)
@@ -207,8 +210,8 @@ namespace AqualinkAutomate::Devices
 
 		PushPercentToDataHub(msg);
 
-		// Kick the watchdog to indicate that this device is alive.
-		Restartable::Kick();
+		// The controller sends this message to the cell, so it does not show that the
+		// cell is alive. Only the reply (AquariteMessage_PPM) kicks the watchdog.
 	}
 
 	void AquariteDevice::Slot_Aquarite_PPM(const Messages::AquariteMessage_PPM& msg)
@@ -223,9 +226,10 @@ namespace AqualinkAutomate::Devices
 
 		// Kick the watchdog to indicate that this device is alive.
 		Restartable::Kick();
+		ReportCommsActive();
 	}
 
-	void AquariteDevice::EnsureChlorinatorDeviceExists()
+	void AquariteDevice::EnsureChlorinatorDeviceExists() const
 	{
 		if (!m_DataHub || !m_DataHub->Chlorinators().empty())
 		{
@@ -236,9 +240,7 @@ namespace AqualinkAutomate::Devices
 
 		LogInfo(Channel::Devices, "AquariteDevice: Creating chlorinator device from AquaRite wire data");
 
-		auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-		ptr->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Chlorinator);
-		ptr->AuxillaryTraits.Set(LabelTrait{}, std::string{"AquaPure"});
+		auto ptr = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Chlorinator, std::string{"AquaPure"});
 		ptr->AuxillaryTraits.Set(ChlorinatorStatusTrait{}, Kernel::ChlorinatorStatuses::Off);
 		ptr->AuxillaryTraits.Set(BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Shared);
 		m_DataHub->Devices.Add(std::move(ptr));
@@ -270,7 +272,7 @@ namespace AqualinkAutomate::Devices
 			? static_cast<uint8_t>(0)
 			: std::min<uint8_t>(raw_percentage, static_cast<uint8_t>(100));
 
-		auto& device = chlorinators.front();
+		const auto& device = chlorinators.front();
 		device->AuxillaryTraits.Set(GeneratingPercentageTrait{}, clamped_percentage);
 		device->AuxillaryTraits.Set(BoostModeTrait{}, msg.IsBoostMode() ? Kernel::ChlorinatorBoostModes::Boost : Kernel::ChlorinatorBoostModes::Off);
 		device->AuxillaryTraits.Set(DutyCycleTrait{}, clamped_percentage);
@@ -410,7 +412,7 @@ namespace AqualinkAutomate::Devices
 			return;
 		}
 
-		auto& device = chlorinators.front();
+		const auto& device = chlorinators.front();
 
 		// The wire status byte is a true bitfield: StatusFlags() decomposes it into every
 		// simultaneously-active flag (usually just one). WorstOf picks the single worst

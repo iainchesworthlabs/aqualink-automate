@@ -54,10 +54,25 @@ function settingsView() {
             salt_low_ppm: 2600,
             comms_timeout_seconds: 60,
             webhook_url: '',
+            webhook_format: 'json',
+            webhook_repeat_hours: 24,
             retention_days: 90,
+            latitude: '',
+            longitude: '',
         },
+        // The server never returns the stored webhook authorization, only whether one is set.
+        webhookAuthorization: '',
+        webhookAuthorizationSet: false,
+        webhookTest: { busy: false, ok: false, text: '' },
         prefsError: '',
         savedFlash: false,
+
+        // Energy card. `energy` is the form; `energyDevices` the devices to list.
+        energy: { currency: '', default_rate: 0, windows: [], rated_watts: {} },
+        energyDevices: [],
+        energyAvailable: true,
+        energyError: '',
+        energySaved: false,
 
         // Friendly display-name overrides keyed by canonical device label.
         labelOverrides: {},
@@ -111,10 +126,14 @@ function settingsView() {
             // Aux slots are EQUIPMENT_VIEW-gated (same tier as the dashboard buttons), not tied
             // to the per-user preferences session below, so a guest can still see them.
             this.fetchAuxSlots();
+            this.fetchEnergyDevices();
             // Per-user server preferences require a session (prefs.self). A guest
             // has none, so keep the localStorage first-paint values (D7) and skip
             // the server round-trip entirely.
-            if (auth && !auth.authenticated) { return; }
+            // With the identity system off nobody is signed in, but the preferences are
+            // available, and without them Save would overwrite the stored values with
+            // this form's defaults.
+            if (auth && auth.isGuest) { return; }
             try {
                 const resp = await fetch('/api/preferences');
                 if (!resp.ok) { return; }
@@ -123,9 +142,19 @@ function settingsView() {
                 this.prefs.salt_low_ppm = (p.alert && p.alert.salt_low_ppm) ?? 2600;
                 this.prefs.comms_timeout_seconds = (p.alert && p.alert.comms_timeout_seconds) ?? 60;
                 this.prefs.webhook_url = (p.alert && p.alert.webhook_url) || '';
+                this.prefs.webhook_format = (p.alert && p.alert.webhook_format) || 'json';
+                this.prefs.webhook_repeat_hours = (p.alert && p.alert.webhook_repeat_hours) ?? 24;
+                this.webhookAuthorizationSet = !!(p.alert && p.alert.webhook_authorization_set);
                 this.prefs.retention_days = (p.history && p.history.retention_days) ?? 90;
+                this.prefs.latitude = p.location ? p.location.latitude : '';
+                this.prefs.longitude = p.location ? p.location.longitude : '';
                 this.labelOverrides = (p.label_overrides && typeof p.label_overrides === 'object') ? p.label_overrides : {};
                 this.showAuxIdInLabel = (typeof p.show_aux_id_in_label === 'boolean') ? p.show_aux_id_in_label : false;
+
+                if (p.energy && typeof p.energy === 'object') {
+                    this.energy = { currency: '', default_rate: 0, windows: [], rated_watts: {}, ...p.energy };
+                    this._mergeEnergyDevices();
+                }
 
                 // Server-stored chemistry bands take precedence (cross-device).
                 if (p.ui && p.ui.chemistryBands) {
@@ -343,18 +372,74 @@ function settingsView() {
 
         // ---- Server-backed preferences ----
         async saveServerPrefs() {
-            await this._putPrefs({
-                alert: {
-                    salt_low_ppm: Number(this.prefs.salt_low_ppm),
-                    comms_timeout_seconds: Number(this.prefs.comms_timeout_seconds),
-                    webhook_url: this.prefs.webhook_url || '',
-                },
+            // Both empty clears the location; one empty is sent as null and refused by the server.
+            const coordinate = (v) => ((v === '' || v === null) ? null : Number(v));
+            const latitude = coordinate(this.prefs.latitude);
+            const longitude = coordinate(this.prefs.longitude);
+            const alert = {
+                salt_low_ppm: Number(this.prefs.salt_low_ppm),
+                comms_timeout_seconds: Number(this.prefs.comms_timeout_seconds),
+                webhook_url: this.prefs.webhook_url || '',
+                webhook_format: this.prefs.webhook_format,
+                webhook_repeat_hours: Number(this.prefs.webhook_repeat_hours),
+            };
+            // An empty field means "no change", because the stored value cannot be shown.
+            if (this.webhookAuthorization) { alert.webhook_authorization = this.webhookAuthorization; }
+            this._webhookSaved(await this._putPrefs({
+                alert,
                 history: { retention_days: Number(this.prefs.retention_days) },
-            });
+                location: (latitude === null && longitude === null) ? null : { latitude, longitude },
+            }));
         },
 
-        async _putPrefs(payload, { flash = true } = {}) {
-            this.prefsError = '';
+        async clearWebhookAuthorization() {
+            this._webhookSaved(await this._putPrefs({ alert: { webhook_authorization: '' } }));
+        },
+
+        _webhookSaved(saved) {
+            if (!saved || !saved.alert) return;
+            this.webhookAuthorization = '';
+            this.webhookAuthorizationSet = !!saved.alert.webhook_authorization_set;
+        },
+
+        // Save, so that the test uses what is on the screen, then send a test notification
+        // and wait for the answer of the webhook server.
+        async testWebhook() {
+            const t = window.AquaI18n.t;
+            this.webhookTest = { busy: true, ok: false, text: t('settings.webhook_test_sending') };
+            const finish = (ok, text) => { this.webhookTest = { busy: false, ok, text }; };
+            await this.saveServerPrefs();
+            if (this.prefsError) { finish(false, ''); return; }
+            try {
+                const resp = await fetch('/api/alerts/webhook', { method: 'POST' });
+                if (!resp.ok) {
+                    let data = null;
+                    try { data = await resp.json(); } catch (_) { /* non-JSON body */ }
+                    finish(false, window.AquaI18n.apiError(data, t('settings.webhook_test_failed', { reason: resp.status })));
+                    return;
+                }
+                // Two attempts of up to 10 s for each step are possible, so give up later.
+                for (let waited = 0; waited < 60; waited += 1) {
+                    await new Promise((resolve) => setTimeout(resolve, 1000));
+                    const status = await (await fetch('/api/alerts/webhook')).json();
+                    if (status.pending || !status.last_delivery) continue;
+                    const last = status.last_delivery;
+                    if (last.ok) { finish(true, t('settings.webhook_test_ok')); }
+                    else if (last.http_status) { finish(false, t('settings.webhook_test_rejected', { status: String(last.http_status) })); }
+                    else { finish(false, t('settings.webhook_test_failed', { reason: last.error || '' })); }
+                    return;
+                }
+                finish(false, t('settings.webhook_test_failed', { reason: '' }));
+            } catch (_) {
+                finish(false, t('settings.save_failed_network'));
+            }
+        },
+
+        // Returns the saved preferences, or null when the save failed.
+        // Returns true when the server accepted the change; otherwise the message is
+        // left in `errorField`, which belongs to the card that saved.
+        async _putPrefs(payload, { flash = true, errorField = 'prefsError' } = {}) {
+            this[errorField] = '';
             try {
                 const resp = await fetch('/api/preferences', {
                     method: 'PUT',
@@ -369,15 +454,65 @@ function settingsView() {
                         const data = await resp.json();
                         detail = window.AquaI18n.apiError(data, '');
                     } catch (_) { /* non-JSON body */ }
-                    this.prefsError = window.AquaI18n.t('settings.save_failed_status', { status: resp.status }) + (detail ? ': ' + detail : '');
-                    return;
+                    this[errorField] = window.AquaI18n.t('settings.save_failed_status', { status: resp.status }) + (detail ? ': ' + detail : '');
+                    return null;
                 }
                 if (flash) {
                     this.savedFlash = true;
                     setTimeout(() => { this.savedFlash = false; }, 1500);
                 }
+                return await resp.json();
             } catch (e) {
-                this.prefsError = window.AquaI18n.t('settings.save_failed_network');
+                this[errorField] = window.AquaI18n.t('settings.save_failed_network');
+                return null;
+            }
+        },
+
+        // ---- Energy (rated watts + tariff) ----
+        async fetchEnergyDevices() {
+            try {
+                const resp = await fetch('/api/energy');
+                // 503: no history database, so there is nowhere to keep the totals.
+                if (resp.status === 503) { this.energyAvailable = false; return; }
+                if (!resp.ok) return;
+                this.energyDevices = (await resp.json()).devices || [];
+                this._mergeEnergyDevices();
+            } catch (_) { /* offline: keep empty */ }
+        },
+
+        // Keep a row for a device that has a rating but that the panel has not
+        // reported since the last restart, so saving does not lose it unseen.
+        _mergeEnergyDevices() {
+            const known = new Set(this.energyDevices.map((d) => d.key));
+            const missing = Object.keys(this.energy.rated_watts).filter((key) => !known.has(key));
+            if (missing.length) { this.energyDevices = [...this.energyDevices, ...missing.map((key) => ({ key, label: key }))]; }
+        },
+
+        energyDeviceName(device) {
+            return (this.labelOverrides[device.label] || '').trim() || device.label;
+        },
+
+        get energyDays() {
+            return SCHED_DAYS.map((d) => ({ bit: d.bit, label: window.AquaI18n.t(d.labelKey) }));
+        },
+        hasEnergyDay(tariff, bit) { return (tariff.days_of_week & (1 << bit)) !== 0; },
+        toggleEnergyDay(tariff, bit) { tariff.days_of_week ^= (1 << bit); },
+        addEnergyWindow() { this.energy.windows.push({ days_of_week: 127, start: '15:00', end: '21:00', rate: this.energy.default_rate }); },
+        removeEnergyWindow(index) { this.energy.windows.splice(index, 1); },
+
+        // The server validates; this only turns the form's text into the wire types.
+        async saveEnergy() {
+            const saved = await this._putPrefs({
+                energy: {
+                    currency: String(this.energy.currency || '').trim().toUpperCase(),
+                    default_rate: Number(this.energy.default_rate),
+                    windows: this.energy.windows.map((w) => ({ days_of_week: w.days_of_week, start: w.start, end: w.end, rate: Number(w.rate) })),
+                    rated_watts: Object.fromEntries(Object.entries(this.energy.rated_watts).map(([key, watts]) => [key, Number(watts)])),
+                },
+            }, { flash: false, errorField: 'energyError' });
+            if (saved) {
+                this.energySaved = true;
+                setTimeout(() => { this.energySaved = false; }, 1500);
             }
         },
 

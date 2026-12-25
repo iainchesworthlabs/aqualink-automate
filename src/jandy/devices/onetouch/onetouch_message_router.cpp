@@ -215,7 +215,7 @@ namespace AqualinkAutomate::Devices
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::Slot_ShiftLines", std::source_location::current(), Profiling::UnitColours::Red);
 
 		auto direction = (0 > msg.LineShift()) ? Utility::ScreenDataPage::ShiftDirections::Up : Utility::ScreenDataPage::ShiftDirections::Down;
-		auto lines_to_shift = std::abs(msg.LineShift());
+		auto lines_to_shift = static_cast<uint8_t>(std::abs(msg.LineShift()));
 
 		LogDebug(Channel::Devices, [this, &msg, &lines_to_shift, &direction]() { return std::format("OneTouch ({}): Received PDAMessage_ShiftLines: first_line={}, last_line={}, shift={}, direction={}", m_Device.DeviceId(), msg.FirstLineId(), msg.LastLineId(), lines_to_shift, magic_enum::enum_name(direction)); });
 

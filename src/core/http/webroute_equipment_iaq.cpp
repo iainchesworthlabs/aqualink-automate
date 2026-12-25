@@ -42,7 +42,8 @@ namespace AqualinkAutomate::HTTP
 	// unnamed namespace
 
 	WebRoute_Equipment_IAQ::WebRoute_Equipment_IAQ(Kernel::HubLocator& hub_locator) :
-		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>())
+		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>()),
+		m_CommandTracker(hub_locator.TryFind<Kernel::CommandTracker>())
 	{
 	}
 
@@ -93,6 +94,7 @@ namespace AqualinkAutomate::HTTP
 					overall = StatusFor(r);
 				}
 				result["select_button"] = { { "status", r == CommandResult::Success ? "success" : "error" }, { "value", index } };
+				NoteCommandId(result["select_button"], r, m_CommandTracker);
 				NoteBusyReason(result, r, "iaq_busy", "A previous command is still being applied; try again shortly");
 			}
 		}

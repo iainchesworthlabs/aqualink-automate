@@ -3,9 +3,12 @@
 #include <cstddef>
 #include <cstdlib>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <optional>
+#include <string>
 #include <thread>
 #include <vector>
 
@@ -32,6 +35,7 @@
 #include "version/version.h"
 
 // Core — kernel
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/hub_locator.h"
@@ -44,10 +48,10 @@
 #include "developer/recording_serial_port_impl.h"
 
 // Core — authentication / authorization substrate
-#include "application/secure_runtime_paths.h"
 #include "application/service_host.h"
 #include "auth/api_key_store.h"
 #include "auth/audit_log.h"
+#include "auth/auth_state_directory.h"
 #include "auth/bootstrap.h"
 #include "auth/group.h"
 #include "auth/group_store.h"
@@ -55,10 +59,14 @@
 #include "auth/jwt_key_store.h"
 #include "auth/kiosk_service.h"
 #include "auth/kiosk_store.h"
+#include "auth/oidc_client.h"
+#include "auth/proxy_identity.h"
 #include "auth/session_service.h"
 #include "auth/session_store.h"
 #include "auth/subject_resolver.h"
 #include "auth/user_store.h"
+#include "backup/backup_command.h"
+#include "backup/pending_restore.h"
 #include "utility/offload_pool.h"
 
 // Core — HTTP server and routes
@@ -71,9 +79,12 @@
 #include "http/webroute_auth_login.h"
 #include "http/webroute_auth_logout.h"
 #include "http/webroute_auth_me.h"
+#include "http/webroute_auth_oidc.h"
 #include "http/webroute_auth_pin.h"
+#include "http/webroute_auth_proxy.h"
 #include "http/webroute_auth_refresh.h"
 #include "http/webroute_auth_setup.h"
+#include "http/webroute_backup.h"
 #include "http/webroute_diagnostics_actualdevices.h"
 #include "http/webroute_diagnostics_captures.h"
 #include "http/webroute_diagnostics_devices.h"
@@ -95,6 +106,7 @@
 #include "http/webroute_equipment_iaq.h"
 #include "http/webroute_equipment_heater.h"
 #include "http/webroute_equipment_circulation.h"
+#include "http/webroute_equipment_command.h"
 #include "http/webroute_equipment_setpoints.h"
 #include "http/webroute_equipment_version.h"
 #include "http/webroute_entitlements.h"
@@ -106,6 +118,8 @@
 #include "http/webroute_metrics.h"
 #include "http/webroute_session.h"
 #include "http/webroute_sessions.h"
+#include "http/webroute_setup.h"
+#include "http/webroute_signin_providers.h"
 #include "http/webroute_user.h"
 #include "http/webroute_user_password.h"
 #include "http/webroute_users.h"
@@ -118,9 +132,17 @@
 #include "alerting/alert_monitor.h"
 #include "alerting/webhook_sink.h"
 
+// Core — energy (run-time based energy and cost)
+#include "energy/energy_service.h"
+#include "http/webroute_energy.h"
+#include "kernel/energy_hub.h"
+
 // Core — history (time-series persistence)
 #include "history/history_service.h"
+#include "http/webroute_alerts.h"
+#include "http/webroute_alerts_webhook.h"
 #include "http/webroute_history.h"
+#include "http/webroute_history_export.h"
 
 // Core — preferences (user/admin settings)
 #include "preferences/preferences_service.h"
@@ -132,8 +154,10 @@
 
 // Core — scheduling (time-based automation)
 #include "scheduling/controller_schedule.h"
+#include "scheduling/schedule_handover.h"
 #include "scheduling/scheduler_service.h"
 #include "http/webroute_controller_schedules.h"
+#include "http/webroute_controller_schedule_adopt.h"
 #include "http/webroute_schedule_promote.h"
 #include "http/webroute_schedules.h"
 
@@ -147,6 +171,8 @@
 #include "serial/port_types/physical_serial_port_impl.h"
 #include "serial/serial_initialise.h"
 #include "serial/serial_port.h"
+#include "serial/serial_reconnector.h"
+#include "utility/callback_timer.h"
 
 // Shared device capabilities
 #include "devices/capabilities/restartable.h"
@@ -172,6 +198,31 @@ using namespace AqualinkAutomate;
 using namespace AqualinkAutomate::Logging;
 using namespace AqualinkAutomate::Profiling;
 
+// A secret from the first line of `file`, or from the environment when no file is
+// given.  Never from the command line, which any user can read in the process list.
+static std::string ReadSecret(const std::string& file, const char* environment_variable)
+{
+	std::string secret;
+
+	if (!file.empty())
+	{
+		std::ifstream stream(file);
+		std::getline(stream, secret);
+	}
+	else if (const char* value = std::getenv(environment_variable); nullptr != value)
+	{
+		secret = value;
+	}
+
+	// Trailing CR/whitespace comes from the editor, not the secret.
+	while (!secret.empty() && (('\r' == secret.back()) || (' ' == secret.back()) || ('\t' == secret.back())))
+	{
+		secret.pop_back();
+	}
+
+	return secret;
+}
+
 //
 // The application body: the console/service-agnostic startup -> run -> shutdown
 // sequence. Runs identically whether launched from a console (empty hooks) or under
@@ -180,6 +231,61 @@ using namespace AqualinkAutomate::Profiling;
 // pulls in the HTTP/MQTT/Jandy/Pentair stack; the OS service host reaches it via the
 // AppEntry callback passed to Application::RunHosted (see main, below).
 //
+// Every option of the application, with its value from the command line, the saved settings
+// and the configuration file. `candidate` replaces the saved settings, to check settings
+// before they are saved.
+static Options::Result ParseOptions(int argc, char* argv[], std::optional<Options::SettingsEntries> candidate = std::nullopt)
+{
+	using Options::Add;
+
+	return Options::Initialise()
+		| Add(Options::Alerting::OptionsProcessor{})
+		| Add(Options::App::OptionsProcessor{})
+		| Add(Options::Auth::OptionsProcessor{})
+		| Add(Options::Backup::OptionsProcessor{})
+		| Add(Options::Developer::OptionsProcessor{})
+		| Add(Options::Equipment::OptionsProcessor{})
+		| Add(Options::History::OptionsProcessor{})
+		| Add(Options::LogSinks::OptionsProcessor{})
+		| Add(Options::Matter::OptionsProcessor{})
+		| Add(Options::Mqtt::OptionsProcessor{})
+		| Add(Options::Preferences::OptionsProcessor{})
+		| Add(Options::Scheduling::OptionsProcessor{})
+		| Add(Options::Serial::OptionsProcessor{})
+		| Add(Options::Web::OptionsProcessor{})
+		| Add(Jandy::Options::OptionsProcessor{})
+		| Add(Pentair::Options::OptionsProcessor{})
+		| Options::Parse(argc, argv)
+		| Options::ParseSavedSettingsAndConfigFile(std::move(candidate));
+}
+
+// What the setup screen would find after a start with these saved settings. Runs only the
+// option areas that it shows, because others act on the running application.
+static std::expected<AqualinkAutomate::Setup::SetupSettings, std::string> EvaluateSetup(int argc, char* argv[], const Options::SettingsEntries& entries)
+{
+	const auto settings = ParseOptions(argc, argv, entries)
+		| Options::Validate()
+		| Options::Process(
+			Options::History::OptionsProcessor{},
+			Options::Mqtt::OptionsProcessor{},
+			Options::Scheduling::OptionsProcessor{},
+			Options::Serial::OptionsProcessor{},
+			Jandy::Options::OptionsProcessor{})
+		| Options::Finalise();
+
+	if (!settings)
+	{
+		return std::unexpected(std::format("the application would not start with these settings ({}); the log has the reason", magic_enum::enum_name(settings.error())));
+	}
+
+	auto result = AqualinkAutomate::Setup::SetupSettingsFrom(*settings);
+	if (const auto jandy_settings = settings->Get<Jandy::Options::JandySettings>(); jandy_settings)
+	{
+		result.EmulationEnabled = !jandy_settings.value().get().disable_emulation;
+	}
+	return result;
+}
+
 static int RunApplication(int argc, char* argv[], const Application::AppHostHooks& hooks)
 {
 	int return_value = EXIT_FAILURE;
@@ -248,24 +354,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 			LogDebug(Channel::Options, "Parsing application options provided via command line");
 
-			auto processed_options = Options::Initialise()
-				| Add(Options::Alerting::OptionsProcessor{})
-				| Add(Options::App::OptionsProcessor{})
-				| Add(Options::Auth::OptionsProcessor{})
-				| Add(Options::Developer::OptionsProcessor{})
-				| Add(Options::Equipment::OptionsProcessor{})
-				| Add(Options::History::OptionsProcessor{})
-				| Add(Options::LogSinks::OptionsProcessor{})
-				| Add(Options::Matter::OptionsProcessor{})
-				| Add(Options::Mqtt::OptionsProcessor{})
-				| Add(Options::Preferences::OptionsProcessor{})
-				| Add(Options::Scheduling::OptionsProcessor{})
-				| Add(Options::Serial::OptionsProcessor{})
-				| Add(Options::Web::OptionsProcessor{})
-				| Add(Jandy::Options::OptionsProcessor{})
-				| Add(Pentair::Options::OptionsProcessor{})
-				| Parse(argc, argv)
-				| ParseConfigFile()
+			auto processed_options = ParseOptions(argc, argv)
 				// CheckHelpAndVersion MUST run before Validate: --help/--version
 				// short-circuit (they throw OptionsHelpOrVersion, caught in main as
 				// EXIT_SUCCESS) and must not be blocked by a conflict/dependency
@@ -276,6 +365,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					Options::Alerting::OptionsProcessor{},
 					Options::App::OptionsProcessor{},
 					Options::Auth::OptionsProcessor{},
+					Options::Backup::OptionsProcessor{},
 					Options::Developer::OptionsProcessor{},
 					Options::Equipment::OptionsProcessor{},
 					Options::History::OptionsProcessor{},
@@ -362,6 +452,20 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		}
 
 		//---------------------------------------------------------------------
+		// BACKUP / RESTORE COMMANDS
+		//---------------------------------------------------------------------
+		// One-shot commands: they work on the state files, so they run before any
+		// service loads one, and the application exits afterwards.
+
+		if (const auto exit_code = AqualinkAutomate::Backup::RunRequestedCommand(settings); exit_code.has_value())
+		{
+			return *exit_code;
+		}
+
+		// A restore requested in the web UI, waiting for this start.
+		AqualinkAutomate::Backup::ApplyPendingRestore(AqualinkAutomate::Backup::StatePathsFromSettings(settings));
+
+		//---------------------------------------------------------------------
 		// PROFILING ACTIVATION
 		//---------------------------------------------------------------------
 		//
@@ -402,6 +506,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		Kernel::HubLocator hub_locator;
 
 		auto data_hub = std::make_shared<Kernel::DataHub>();
+		auto energy_hub = std::make_shared<Kernel::EnergyHub>();
 		auto equipment_hub = std::make_shared<Kernel::EquipmentHub>();
 		auto preferences_hub = std::make_shared<Kernel::PreferencesHub>();
 		auto statistics_hub = std::make_shared<Kernel::StatisticsHub>();
@@ -411,11 +516,14 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// the same dispatcher instance. It is constructed and registered in that block.
 		std::shared_ptr<Devices::CommandDispatcher> command_dispatcher;
 
+		// Follows each accepted command to a final state; polled from a timer.
+		auto command_tracker = std::make_shared<Kernel::CommandTracker>();
+
 		{
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> hub_initialisation", std::source_location::current());
-			hub_locator.Register(data_hub).Register(equipment_hub).Register(preferences_hub).Register(statistics_hub);
+			hub_locator.Register(data_hub).Register(energy_hub).Register(equipment_hub).Register(preferences_hub).Register(statistics_hub).Register(command_tracker);
 
-			command_dispatcher = std::make_shared<Devices::CommandDispatcher>(data_hub, equipment_hub);
+			command_dispatcher = std::make_shared<Devices::CommandDispatcher>(data_hub, equipment_hub, command_tracker);
 			hub_locator.Register<Interfaces::ICommandDispatcher>(command_dispatcher);
 
 			// Spa-side remote control surface (read decoded LED/last-press state; inject button
@@ -469,6 +577,9 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		//---------------------------------------------------------------------
 
 		std::shared_ptr<AqualinkAutomate::Serial::SerialPort> serial_port;
+
+		// Reopens a real port that closes after startup (not used for capture replay).
+		std::shared_ptr<AqualinkAutomate::Serial::SerialReconnector> serial_reconnector;
 
 		{
 			auto serial_settings_result = settings.Get<Options::Serial::SerialSettings>();
@@ -549,11 +660,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 					serial_port = std::make_shared<AqualinkAutomate::Serial::SerialPort>(std::move(serial_port_impl), hub_locator);
 
-					if (!AqualinkAutomate::Serial::Initialise(settings, serial_port))
-					{
-						LogFatal(Channel::Serial, std::format("Failed to initialise serial port '{}'; cannot continue", serial_settings.serial_port));
-						return EXIT_FAILURE;
-					}
+					serial_reconnector = std::make_shared<AqualinkAutomate::Serial::SerialReconnector>(executor, serial_port, serial_settings.serial_port);
 				}
 				else if (serial_settings.UsingRemoteSerialPort())
 				{
@@ -570,16 +677,32 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 					serial_port = std::make_shared<AqualinkAutomate::Serial::SerialPort>(std::move(serial_port_impl), hub_locator);
 
-					if (!AqualinkAutomate::Serial::Initialise(settings, serial_port))
-					{
-						LogFatal(Channel::Serial, std::format("Failed to initialise remote serial port '{}'; cannot continue", serial_settings.remote_serial_port));
-						return EXIT_FAILURE;
-					}
+					serial_reconnector = std::make_shared<AqualinkAutomate::Serial::SerialReconnector>(executor, serial_port, serial_settings.remote_serial_port,
+						AqualinkAutomate::Serial::SerialReconnector::Timing{ .silence_timeout = std::chrono::seconds(60) });
 				}
 				else
 				{
 					LogFatal(Channel::Serial, "No serial port configured (physical, remote, or developer mode)");
 					return EXIT_FAILURE;
+				}
+
+				if (serial_reconnector)
+				{
+					if (!AqualinkAutomate::Serial::Initialise(io_context, settings, serial_port))
+					{
+						// The setup screen of the web UI is where a person corrects this, so it must
+						// be there. Without a web server, nothing useful is left to run.
+						const auto web_settings_result = settings.Get<Options::Web::WebSettings>();
+						if (!web_settings_result || (!web_settings_result.value().get().http_server_is_enabled && !web_settings_result.value().get().https_server_is_enabled))
+						{
+							LogFatal(Channel::Serial, "Failed to initialise the serial port; cannot continue");
+							return EXIT_FAILURE;
+						}
+
+						LogError(Channel::Serial, "There is no connection to the controller. The application tries again, and the web UI shows the setup");
+					}
+
+					serial_reconnector->Start();
 				}
 			}
 		}
@@ -600,9 +723,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		Pentair::Protocol::RegisterMessageGenerator();
 
 		// Capture-replay pacing: when replaying a capture file in developer mode the
-		// application's frame loop (below) steps at a fixed processing period
-		// (replay_frame_period_ms, scaled by replay_speed) and the protocol task
-		// reads one serial chunk per frame, so frames are delivered at roughly the
+		// protocol task reads one serial chunk at a fixed period (replay_frame_period_ms,
+		// scaled by replay_speed), so frames are delivered at roughly the
 		// bus's natural inter-frame rate instead of as fast as the parser will accept
 		// them.  Stays unpaced (free-running, as for real ports) when not replaying
 		// or when --replay-frame-period is 0.
@@ -657,7 +779,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		std::shared_ptr<Jandy::Startup::JandyStartupService> jandy_startup_service;
 		if (auto jandy_result = settings.Get<Jandy::Options::JandySettings>(); jandy_result && jandy_result.value().get().auto_startup)
 		{
-			jandy_startup_service = std::make_shared<Jandy::Startup::JandyStartupService>(io_context, hub_locator, std::chrono::seconds{ jandy_result.value().get().chlorinator_setpoint_refresh_interval });
+			jandy_startup_service = std::make_shared<Jandy::Startup::JandyStartupService>(io_context, hub_locator, std::chrono::seconds{ jandy_result.value().get().chlorinator_setpoint_refresh_interval },
+				[serial_port]() { return serial_port->is_open(); });
 			jandy_startup_service->Start();
 		}
 
@@ -688,7 +811,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			if (auto r = settings.Get<Options::History::HistorySettings>(); r) { seed_history = r.value().get(); }
 
 			preferences_service = std::make_shared<Preferences::PreferencesService>(hub_locator, prefs_settings);
-			preferences_service->Seed(seed_alerting.salt_low_ppm, seed_alerting.comms_timeout_seconds, seed_alerting.webhook_url, seed_history.retention_days);
+			preferences_service->Seed(seed_alerting, seed_history.retention_days);
 			preferences_service->Start();
 
 			LogInfo(Channel::Main, prefs_settings.preferences_file.empty()
@@ -717,6 +840,26 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				LogInfo(Channel::Main, std::format("Equipment cache file: {}", eq_settings.equipment_cache_file));
 			}
 		}
+
+		// Block-scope alias: bare `Alerting` is otherwise ambiguous between the
+		// AqualinkAutomate::Alerting subsystem and AqualinkAutomate::Options::Alerting
+		// (both visible via `using namespace AqualinkAutomate`). This local
+		// declaration takes lookup precedence over the using-directive names.
+		namespace Alerting = AqualinkAutomate::Alerting;
+
+		// Webhook sink, constructed before the routes so that WebRoute_AlertsWebhook can
+		// hold it. It reads its configuration LIVE from preferences (seeded from the
+		// --alert-webhook-* options), so it can be changed at runtime; an empty URL is a
+		// no-op.
+		auto webhook_sink = std::make_shared<Alerting::WebhookSink>(io_context,
+			[preferences_hub]() -> Alerting::WebhookConfig
+			{
+				if (!preferences_hub)
+				{
+					return {};
+				}
+				return { .url = preferences_hub->AlertWebhookUrl, .format = preferences_hub->AlertWebhookFormat, .authorization = preferences_hub->AlertWebhookAuthorization };
+			});
 
 		//---------------------------------------------------------------------
 		// HISTORY SERVICE (SQLite time-series persistence)
@@ -750,6 +893,25 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		}
 
 		//---------------------------------------------------------------------
+		// ENERGY SERVICE (energy and cost from run time)
+		//---------------------------------------------------------------------
+		// Stores its daily totals in the history database, so it needs --history-db too.
+		std::shared_ptr<AqualinkAutomate::Energy::EnergyService> energy_service;
+		if (history_service)
+		{
+			try
+			{
+				energy_service = std::make_shared<AqualinkAutomate::Energy::EnergyService>(io_context, hub_locator, settings.Get<Options::History::HistorySettings>().value().get());
+				energy_service->Start();
+			}
+			catch (const std::exception& ex)
+			{
+				LogError(Channel::Main, std::format("Energy service failed to start (continuing without it): {}", ex.what()));
+				energy_service.reset();
+			}
+		}
+
+		//---------------------------------------------------------------------
 		// SCHEDULER SERVICE (time-based automation)
 		//---------------------------------------------------------------------
 		// Block-scope alias: bare `Scheduling` is otherwise ambiguous between the
@@ -769,6 +931,17 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			}
 		}
 
+		// Removes promoted app schedules once the controller lists the program that replaces them.
+		std::shared_ptr<Scheduling::ScheduleHandover> schedule_handover;
+		if (scheduler_service)
+		{
+			schedule_handover = std::make_shared<Scheduling::ScheduleHandover>(controller_schedule_store, scheduler_service);
+			controller_schedule_store->OnChanged([handover = std::weak_ptr<Scheduling::ScheduleHandover>(schedule_handover)]
+			{
+				if (const auto locked = handover.lock()) { locked->Settle(); }
+			});
+		}
+
 		auto web_settings_result = settings.Get<Options::Web::WebSettings>();
 
 		std::unique_ptr<HTTP::HttpServer> http_server;
@@ -778,7 +951,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// The identity-system stack MUST be declared at this (server) scope, NOT
 		// inside the web-settings block below: the web routes registered there
 		// hold these by REFERENCE (SessionService&, OffloadPool&, the stores),
-		// and they have to outlive the frame loop that services requests.  A
+		// and they have to outlive the event handling that services requests.  A
 		// tighter scope would free them at the block's end, leaving the routes
 		// with dangling references (a use-after-free the moment a login/setup
 		// request is served).  Fully-qualified to sidestep the block-scope
@@ -794,6 +967,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		std::shared_ptr<AqualinkAutomate::Auth::SessionService> auth_session_service{};
 		std::shared_ptr<AqualinkAutomate::Auth::KioskStore> auth_kiosk{};
 		std::shared_ptr<AqualinkAutomate::Auth::KioskService> auth_kiosk_service{};
+		std::optional<AqualinkAutomate::Auth::ProxyIdentityConfig> auth_proxy_identity{};   // Set when proxy sign-in is on.
+		std::shared_ptr<AqualinkAutomate::Auth::OidcClient> auth_oidc_client{};                 // Set when OIDC sign-in is on.
 
 		if (web_settings_result)
 		{
@@ -829,11 +1004,13 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			namespace Auth = AqualinkAutomate::Auth;
 
 			// The identity-system stack (user_preferences_store + auth_*) is
-			// declared at the SERVER scope above so it outlives the frame loop;
+			// declared at the SERVER scope above so it outlives the event handling;
 			// here we only assign into it.  See the note at its declaration.
 			if (auto auth_settings_result = settings.Get<Options::Auth::AuthSettings>(); auth_settings_result)
 			{
 				const auto& auth_settings = auth_settings_result.value().get();
+
+				security_config.TrustedProxyCidrs = auth_settings.proxy_trusted_cidrs;
 
 				if (auth_settings.auth_mode_enabled)
 				{
@@ -842,24 +1019,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					// Resolve (and harden) the auth state directory: an explicit
 					// --auth-state-dir wins, otherwise the platform's secure state
 					// directory candidates (same posture as the TLS private key).
-					std::filesystem::path auth_state_dir;
-
-					if (!auth_settings.auth_state_dir.empty())
-					{
-						auth_state_dir = auth_settings.auth_state_dir;
-						Application::PrepareSecureDirectory(auth_state_dir);
-					}
-					else
-					{
-						for (const auto& candidate : Application::SecureRuntimeStateDirectories())
-						{
-							if (Application::PrepareSecureDirectory(candidate / "auth"))
-							{
-								auth_state_dir = candidate / "auth";
-								break;
-							}
-						}
-					}
+					const std::filesystem::path auth_state_dir = Auth::PrepareAuthStateDirectory(auth_settings.auth_state_dir);
 
 					if (auth_state_dir.empty())
 					{
@@ -875,9 +1035,14 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					auth_kiosk = std::make_shared<Auth::KioskStore>(Auth::KioskStore::Load(auth_state_dir / "kiosk.json"));
 
 					// Legacy shared token keeps working as a system.admin machine key.
-					if (web_settings.ApiAuthToken.has_value())
+					// Without the option, a key seeded by an earlier run must not outlive it.
+					if (web_settings.ApiAuthToken.has_value() && !web_settings.ApiAuthToken->empty())
 					{
 						auth_api_keys->SeedBootstrapKey(*web_settings.ApiAuthToken);
+					}
+					else if (auth_api_keys->RemoveBootstrapKey())
+					{
+						LogInfo(Channel::Main, "--api-auth-token is no longer set: the key it created was removed, so the old token stops working");
 					}
 
 					auto key_store = std::make_shared<Auth::JwtKeyStore>(Auth::JwtKeyStore::LoadOrCreate(auth_state_dir / "jwt-signing.key"));
@@ -902,6 +1067,66 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 					auth_kiosk_service = std::make_shared<Auth::KioskService>(
 						auth_kiosk, auth_group_store, auth_sessions, auth_codec, *auth_offload, *auth_audit, Auth::KioskService::Config{});
 
+					// Kiosk sessions refresh through the shared /api/auth/refresh.
+					auth_session_service->SetKioskMinter([kiosk_service = auth_kiosk_service]() { return kiosk_service->MintForRefresh(); });
+
+					// An unknown group grants nothing, so a typo fails safe but silent.
+					const auto warn_about_unknown_groups = [&auth_group_store](std::string_view provider, const Auth::GroupMapping& mapping)
+					{
+						const auto warn_if_unknown = [&](const std::string& group)
+						{
+							if (!group.empty() && !auth_group_store->Registry().Find(group).has_value())
+							{
+								LogWarning(Channel::Main, [&] { return std::format("{} sign-in refers to the group '{}', which does not exist; it grants nothing until it is created", provider, group); });
+							}
+						};
+
+						warn_if_unknown(mapping.DefaultGroup);
+
+						for (const auto& [provider_group, app_group] : mapping.Map)
+						{
+							warn_if_unknown(app_group);
+						}
+					};
+
+					if (auth_settings.auth_provider_proxy)
+					{
+						auth_session_service->EnableProvider(Auth::SubjectProvider::Proxy);
+
+						auth_proxy_identity = Auth::ProxyIdentityConfig{
+							.UserHeader = auth_settings.proxy_user_header,
+							.IdHeader = auth_settings.proxy_id_header,
+							.GroupsHeader = auth_settings.proxy_groups_header,
+							.GroupSeparator = auth_settings.proxy_group_separator,
+							.Groups = { .Map = auth_settings.proxy_group_map, .DefaultGroup = auth_settings.proxy_default_group } };
+
+						warn_about_unknown_groups("Proxy", auth_proxy_identity->Groups);
+					}
+
+					if (auth_settings.auth_provider_oidc)
+					{
+						auth_session_service->EnableProvider(Auth::SubjectProvider::Oidc);
+
+						Auth::OidcClient::Config oidc_config;
+						oidc_config.Issuer = auth_settings.oidc_issuer;
+						oidc_config.ClientId = auth_settings.oidc_client_id;
+						oidc_config.ClientSecret = ReadSecret(auth_settings.oidc_client_secret_file, "AQUALINK_OIDC_CLIENT_SECRET");
+						oidc_config.RedirectUri = auth_settings.oidc_redirect_uri;
+						oidc_config.Scopes = auth_settings.oidc_scopes;
+						oidc_config.UsernameClaim = auth_settings.oidc_username_claim;
+						oidc_config.GroupsClaim = auth_settings.oidc_groups_claim;
+						oidc_config.Groups = { .Map = auth_settings.oidc_group_map, .DefaultGroup = auth_settings.oidc_default_group };
+
+						if (!auth_settings.oidc_client_secret_file.empty() && oidc_config.ClientSecret.empty())
+						{
+							LogWarning(Channel::Main, "--oidc-client-secret-file is missing or empty; the provider will probably refuse to sign users in");
+						}
+
+						warn_about_unknown_groups("OIDC", oidc_config.Groups);
+
+						auth_oidc_client = std::make_shared<Auth::OidcClient>(std::move(oidc_config), HTTP::Client::MakeFetch(auth_settings.oidc_ca_file));
+					}
+
 					HTTP::Routing::SetSubjectResolver(Auth::MakeSubjectResolver(Auth::SubjectResolverDeps{
 						.Groups = auth_group_store->SharedRegistry(),
 						.Codec = auth_codec,
@@ -920,24 +1145,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 						}
 						else
 						{
-							std::string bootstrap_password;
-
-							if (!auth_settings.bootstrap_admin_password_file.empty())
-							{
-								std::ifstream password_file(auth_settings.bootstrap_admin_password_file);
-								std::getline(password_file, bootstrap_password);
-							}
-							else if (const char* env_password = std::getenv("AQUALINK_BOOTSTRAP_ADMIN_PASSWORD"); nullptr != env_password)
-							{
-								bootstrap_password = env_password;
-							}
-
-							// Trim trailing CR/whitespace (CRLF password files).
-							while (!bootstrap_password.empty() && (('\r' == bootstrap_password.back()) || (' ' == bootstrap_password.back()) || ('\t' == bootstrap_password.back())))
-							{
-								bootstrap_password.pop_back();
-							}
-
+							const auto bootstrap_password = ReadSecret(auth_settings.bootstrap_admin_password_file, "AQUALINK_BOOTSTRAP_ADMIN_PASSWORD");
 							std::string bootstrap_error;
 
 							if (bootstrap_password.empty())
@@ -1001,7 +1209,9 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthCheck>());
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthMe>(
 				[users = auth_users]() { return (nullptr != users) && users->Empty(); },
-				[kiosk = auth_kiosk]() { return (nullptr != kiosk) && kiosk->Enabled(); }));
+				[kiosk = auth_kiosk]() { return (nullptr != kiosk) && kiosk->Enabled(); },
+				[proxy = auth_proxy_identity](const HTTP::Request& req) { return proxy.has_value() && HTTP::CanSignInByProxy(req, *proxy); },
+				nullptr != auth_oidc_client));
 
 			// Session flows exist only under the identity system: with auth-mode
 			// disabled there are no accounts to log into and the routes would
@@ -1017,6 +1227,18 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				// Kiosk PIN elevation (guest mode, D16): the public PIN-login
 				// endpoint and the system.admin config surface.
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthPin>(*auth_kiosk_service, io_context.get_executor()));
+
+				if (nullptr != auth_oidc_client)
+				{
+					HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthOidcStart>(auth_oidc_client, io_context.get_executor()));
+					HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthOidcFinish>(auth_oidc_client, *auth_session_service, io_context.get_executor()));
+				}
+
+				if (auth_proxy_identity.has_value())
+				{
+					HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthProxy>(*auth_session_service, *auth_proxy_identity));
+				}
+
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Kiosk>(*auth_kiosk_service, io_context.get_executor()));
 
 				// The admin/user-management surface (docs/auth-redesign.md §6-§7):
@@ -1027,11 +1249,55 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Groups>(*auth_group_store, *auth_users, *auth_audit));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Group>(*auth_group_store, *auth_users, *auth_audit));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Entitlements>());
+				if (auto auth_settings_result = settings.Get<Options::Auth::AuthSettings>(); auth_settings_result)
+				{
+					HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SignInProviders>(auth_settings_result.value().get(), auth_group_store, auth_oidc_client));
+				}
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ApiKeys>(*auth_api_keys, *auth_audit));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ApiKey>(*auth_api_keys, *auth_audit));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Sessions>(*auth_sessions));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Session>(*auth_sessions, *auth_audit));
 			}
+			if (nullptr == auth_offload)
+			{
+				// Backups read files, which must not hold up the kernel thread.
+				auth_offload = std::make_shared<AqualinkAutomate::Utility::OffloadPool>(1);
+			}
+			const HTTP::BackupRouteContext backup_context
+			{
+				.Paths = AqualinkAutomate::Backup::StatePathsFromSettings(settings),
+				.AuthEnabled = security_config.AuthModeEnabled,
+				.Audit = auth_audit,
+				.Offload = auth_offload,
+				.Executor = io_context.get_executor()
+			};
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Backup>(backup_context));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_BackupRestore>(backup_context));
+
+			if (const auto saved_settings_result = settings.Get<Options::SavedSettings>(); saved_settings_result)
+			{
+				auto setup_context = std::make_shared<HTTP::SetupRouteContext>();
+				setup_context->AuthEnabled = security_config.AuthModeEnabled;
+				setup_context->Saved = saved_settings_result.value().get();
+				setup_context->Connection = [serial_port, statistics_hub]()
+					{
+						HTTP::SetupRouteContext::ConnectionState state{ .Open = serial_port->is_open(), .MessagesReceived = statistics_hub->Serial.MessagesReceived };
+						if (!state.Open)
+						{
+							state.Error = serial_port->LastOpenError() ? serial_port->LastOpenError().message() : std::string{ "the connection was lost" };
+						}
+						return state;
+					};
+				setup_context->Evaluate = [argc, argv](const Options::SettingsEntries& entries) { return EvaluateSetup(argc, argv, entries); };
+				setup_context->Audit = auth_audit;
+				setup_context->Offload = std::make_shared<AqualinkAutomate::Utility::OffloadPool>(1);
+				setup_context->Executor = io_context.get_executor();
+
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Setup>(setup_context));
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SetupSerialPorts>());
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SetupTest>(setup_context));
+			}
+
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Diagnostics_Devices>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Diagnostics_Mqtt>(hub_locator));
 			{
@@ -1079,6 +1345,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Chlorinator>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_IAQ>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Heater>(hub_locator));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Command>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Circulation>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Devices>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Setpoints>(hub_locator));
@@ -1086,14 +1353,20 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Version>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Health>());
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_HealthDetailed>(hub_locator));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Energy>(energy_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_History>(history_service));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_HistoryExport>(history_service));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Alerts>(hub_locator, history_service));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AlertsWebhook>(webhook_sink));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Metrics>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Preferences>(preferences_service, user_preferences_store));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Schedule>(scheduler_service, data_hub));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Schedules>(scheduler_service, data_hub));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SchedulePromote>(scheduler_service, command_dispatcher));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedules>(controller_schedule_store, command_dispatcher));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedule>(controller_schedule_store, command_dispatcher));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SchedulePromote>(scheduler_service, command_dispatcher, controller_schedule_store, schedule_handover, command_tracker));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerScheduleAdopt>(controller_schedule_store, scheduler_service, command_dispatcher, data_hub, command_tracker));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedules>(controller_schedule_store, command_dispatcher, command_tracker));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedule>(controller_schedule_store, command_dispatcher, command_tracker));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedulesRefresh>(command_dispatcher, command_tracker));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Version>());
 
 			HTTP::Routing::Add(std::make_unique<HTTP::WebSocket_Equipment>(hub_locator));
@@ -1157,7 +1430,9 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				LogInfo(Channel::Main, "Starting AqualinkAutomate::MqttService...");
 
 				mqtt_integration = std::make_shared<AqualinkAutomate::Mqtt::MqttIntegration>(io_context, mqtt_settings);
-				mqtt_integration->ConnectHubs(data_hub, equipment_hub, statistics_hub);
+				mqtt_integration->ConnectHubs(hub_locator);
+				mqtt_integration->ConnectEnergyHub(energy_hub);
+				mqtt_integration->ConnectCommandTracker(command_tracker);
 				mqtt_integration->Start();
 
 				// Expose to the HTTP layer so /api/diagnostics/mqtt can read live status.
@@ -1176,47 +1451,51 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		}
 
 		//---------------------------------------------------------------------
-		// FRAME LOOP
+		// RUN APPLICATION
 		//---------------------------------------------------------------------
 
 		// ----- Alert monitor (fault detection + alerting) --------------------
-		// Block-scope alias: bare `Alerting` is otherwise ambiguous between the
-		// AqualinkAutomate::Alerting subsystem and AqualinkAutomate::Options::Alerting
-		// (both visible via `using namespace AqualinkAutomate`). This local
-		// declaration takes lookup precedence over the using-directive names.
-		namespace Alerting = AqualinkAutomate::Alerting;
-
 		Options::Alerting::AlertingSettings alerting_settings;
 		if (auto alerting_settings_result = settings.Get<Options::Alerting::AlertingSettings>(); alerting_settings_result)
 		{
 			alerting_settings = alerting_settings_result.value().get();
 		}
 
-		// Webhook sink — declared before the monitor so it outlives it. It reads
-		// the URL LIVE from preferences (seeded from --alert-webhook-url), so the
-		// webhook can be enabled/changed at runtime; an empty URL is a no-op.
-		auto webhook_sink = std::make_unique<Alerting::WebhookSink>(io_context,
-			[preferences_hub]() -> std::string { return preferences_hub ? preferences_hub->AlertWebhookUrl : std::string{}; });
-
 		Alerting::AlertMonitor alert_monitor(io_context, hub_locator, alerting_settings);
 
 		// UI sink (always): broadcast every transition to /ws/equipment clients.
 		alert_monitor.AddSink([equipment_hub](const Alerting::AlertTransition& transition)
 		{
-			equipment_hub->AlertTransitionSignal(transition.condition, transition.raised, transition.ts, transition.detail, transition.params);
+			equipment_hub->PublishAlertTransition(transition.condition, transition.raised, transition.ts, transition.detail, transition.params);
 		});
 
-		// Webhook sink (always added; a no-op while the preference URL is empty).
-		alert_monitor.AddSink([&webhook_sink](const Alerting::AlertTransition& transition)
+		// History sink: only when a history database is configured.
+		if (history_service)
+		{
+			alert_monitor.AddSink([history_service](const Alerting::AlertTransition& transition)
+			{
+				history_service->RecordAlert(transition.condition, transition.raised, transition.ts, transition.detail, transition.params);
+			});
+		}
+
+		// Webhook sink (always added; a no-op while the preference URL is empty). It is
+		// the only sink that gets reminders: the others already show the alert as active.
+		const auto post_to_webhook = [webhook_sink](const Alerting::AlertTransition& transition)
 		{
 			webhook_sink->Post(transition);
-		});
+		};
+		alert_monitor.AddSink(post_to_webhook);
+		alert_monitor.AddReminderSink(post_to_webhook);
 
 		// MQTT / Home Assistant sink: publish the consolidated alert state
 		// (retained) that the HA problem binary_sensors read.  Only when MQTT is
 		// active; the binary_sensor discovery itself is emitted by HA discovery.
 		if (mqtt_integration)
 		{
+			// Lets Home Assistant show the pool entities as unavailable while the controller is
+			// silent, instead of the last values it reported.
+			mqtt_integration->SetPanelConnectedCheck([&alert_monitor] { return alert_monitor.IsPanelConnected(); });
+
 			if (auto mqtt_hub = mqtt_integration->GetMqttHub(); mqtt_hub)
 			{
 				if (auto mqtt_client = mqtt_hub->GetMqttClient(); mqtt_client)
@@ -1239,34 +1518,46 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		LogInfo(Channel::Main, "Starting AqualinkAutomate...");
 		profiler.Get()->Message("Application starting", static_cast<uint32_t>(Profiling::UnitColours::Green));
 
-		using clock = std::chrono::steady_clock;
-		// One application frame/step.  Real-time operation steps at ~1 ms with an
-		// adaptive skip (see below) for low response latency; capture replay steps
-		// at the fixed processing period so playback runs at the bus's natural rate.
-		const auto frame_period = replay_paced ? replay_frame_period : std::chrono::microseconds(1000);
+		// Mark devices that have gone quiet as not operating.
+		Utility::CallbackTimer watchdog_timer(io_context.get_executor(), []()
+		{
+			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> watchdogs", std::source_location::current());
+			Devices::Capabilities::Restartable::PollAll();
+		});
+		watchdog_timer.StartRepeating(std::chrono::seconds(1));
 
 		// The chlorinator's state is written straight into per-device traits by several paths
 		// (AquaRite wire frames, the menu scrape, command write-through), none of which announces
 		// a change. Sweep it once a second and push one event when it actually differs, so the web
 		// UI and MQTT/Home Assistant learn of it without a REST re-fetch (change-guarded: an
 		// unchanged state emits nothing).
-		constexpr auto chlorinator_push_period = std::chrono::seconds(1);
-		auto next_chlorinator_push = clock::now();
+		Utility::CallbackTimer chlorinator_push_timer(io_context.get_executor(), [&data_hub]()
+		{
+			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> chlorinator_push", std::source_location::current());
+			data_hub->PublishChlorinatorStateIfChanged();
+		});
+		chlorinator_push_timer.StartRepeating(std::chrono::seconds(1));
 
-		bool shutdown = false;
+		// Check whether the panel now shows the effect of the commands in flight.
+		Utility::CallbackTimer command_outcomes_timer(io_context.get_executor(), [&command_tracker]()
+		{
+			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> command_outcomes", std::source_location::current());
+			command_tracker->Poll();
+		});
+		command_outcomes_timer.StartRepeating(std::chrono::milliseconds(250));
+
 		boost::asio::signal_set shutdown_signals(io_context, SIGINT, SIGTERM);
-		shutdown_signals.async_wait([&shutdown](const boost::system::error_code&, int signum)
+		shutdown_signals.async_wait([&io_context](const boost::system::error_code&, int signum)
 		{
 			LogInfo(Channel::Main, std::format("Received shutdown signal ({})", signum));
-			shutdown = true;
+			io_context.stop();
 		});
 
 		// Bridge an OS service-manager stop (the Windows SCM control handler, which runs
-		// on a different thread) into the SAME ordered shutdown as SIGINT/SIGTERM: it
-		// posts the shutdown flag onto the io_context so the write happens on this thread
-		// at the next poll(), mirroring the signal_set handler exactly. The RAII guard
+		// on a different thread) into the SAME ordered shutdown as SIGINT/SIGTERM.
+		// io_context::stop() may be called from any thread. The RAII guard
 		// clears the published requester on EVERY exit path (normal return and exception
-		// unwind) BEFORE io_context is destroyed, so a late stop can never post into a
+		// unwind) BEFORE io_context is destroyed, so a late stop can never reach a
 		// dead io_context. No-op in console mode (PublishStopRequester is empty).
 		struct StopRequesterGuard
 		{
@@ -1276,10 +1567,25 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		if (hooks.PublishStopRequester)
 		{
-			hooks.PublishStopRequester([&io_context, &shutdown]()
+			hooks.PublishStopRequester([&io_context]() { io_context.stop(); });
+		}
+
+		// Read the bus from now on.
+		if (serial_reconnector)
+		{
+			protocol_task->StartReading(io_context.get_executor());
+			serial_reconnector->OnReopened([weak_task = std::weak_ptr(protocol_task), executor = io_context.get_executor()]()
 			{
-				boost::asio::post(io_context, [&shutdown]() { shutdown = true; });
+				if (auto task = weak_task.lock())
+				{
+					task->StartReading(executor);
+				}
 			});
+		}
+		else
+		{
+			// Without a fixed period, the whole capture is read at once.
+			protocol_task->StartReplay(io_context.get_executor(), replay_paced ? replay_frame_period : std::chrono::milliseconds(1));
 		}
 
 		profiler.Get()->EmitFrameMark("MainLoop");
@@ -1291,89 +1597,10 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			hooks.OnRunning();
 		}
 
-		while (!shutdown)
+		// Run every event handler on this thread, and sleep while there is none: serial data,
+		// timers, HTTP, WebSocket and MQTT.  Each handler is one frame for the profiler.
+		while (io_context.run_one() > 0)
 		{
-			auto frame_start = clock::now();
-
-			// Each per-iteration subsystem step below is wrapped in its own named
-			// profiling zone so a "MainLoop" frame can be decomposed by subsystem
-			// (io / protocol / watchdogs / http / https / mqtt) in the profiler.
-
-			// Process any Asio handlers already pending at frame start (signal_set,
-			// inbound HTTP/WS reads, MQTT socket completions, etc.).  io_context::poll
-			// returns the number of handlers it ran this call.
-			std::size_t handlers_run = 0;
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> io_poll", std::source_location::current());
-				handlers_run = io_context.poll();
-			}
-
-			// Advance subsystems
-			bool had_work = false;
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> protocol_poll", std::source_location::current());
-				had_work = protocol_task->Poll();
-			}
-
-			// Drive per-device watchdog deadline checks.
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> watchdogs", std::source_location::current());
-				Devices::Capabilities::Restartable::PollAll();
-			}
-
-			// Publish any chlorinator change to WebSocket/MQTT clients (at most once a second).
-			if (frame_start >= next_chlorinator_push)
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> chlorinator_push", std::source_location::current());
-				data_hub->PublishChlorinatorStateIfChanged();
-				next_chlorinator_push = frame_start + chlorinator_push_period;
-			}
-
-			// The HTTP/WS/MQTT Poll() calls queue fresh async work (notably
-			// WebSocket outbound writes).  Drain it now so egress is not capped at
-			// one message per frame, and so its handler count contributes to the
-			// idle decision below.
-			if (http_server)
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> http_poll", std::source_location::current());
-				http_server->Poll();
-			}
-
-			if (https_server)
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> https_poll", std::source_location::current());
-				https_server->Poll();
-			}
-
-			if (mqtt_integration)
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> mqtt_poll", std::source_location::current());
-				mqtt_integration->Poll();
-			}
-
-			{
-				auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> io_poll_drain", std::source_location::current());
-				handlers_run += io_context.poll();
-			}
-
-			// Any Asio handler that ran (HTTP/WebSocket/MQTT activity) counts as
-			// work for pacing, so network activity keeps the loop hot rather than
-			// being throttled to one frame period per message.
-			had_work = had_work || (handlers_run > 0);
-
-			// Pace the frame.  Capture replay always sleeps to the processing
-			// period (a fixed step, so playback runs at the bus rate).  Real-time
-			// operation sleeps only when fully idle — when the protocol task or any
-			// subsystem had work we loop straight back for near-zero response
-			// latency under load.
-			if (replay_paced || !had_work)
-			{
-				std::this_thread::sleep_until(frame_start + frame_period);
-			}
-
-			// Plot the per-frame Asio handler count so idle vs busy frames are
-			// visible alongside the MainLoop frame marker on the profiler timeline.
-			profiler.Get()->PlotValue("Main Loop Handlers", static_cast<int64_t>(handlers_run));
 			profiler.Get()->EmitFrameMark("MainLoop");
 		}
 
@@ -1391,7 +1618,16 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		LogInfo(Channel::Main, "Stopping AqualinkAutomate...");
 		profiler.Get()->Message("Application shutting down", static_cast<uint32_t>(Profiling::UnitColours::Orange));
 
-		// 1. Cancel serial port to unblock the protocol task read loop.
+		watchdog_timer.Stop();
+		chlorinator_push_timer.Stop();
+		command_outcomes_timer.Stop();
+
+		// 1. Stop reconnecting, then cancel the read that waits for serial data.
+		if (serial_reconnector)
+		{
+			serial_reconnector->Stop();
+			serial_reconnector.reset();
+		}
 		if (serial_port && serial_port->is_open())
 		{
 			boost::system::error_code cancel_ec;
@@ -1404,6 +1640,13 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// Stop the alert monitor (cancels its timer + disconnects hub signals)
 		// before tearing down the MQTT client its sink may reference.
 		alert_monitor.Stop();
+
+		// Record the last interval and close the energy tables.
+		if (energy_service)
+		{
+			energy_service->Stop();
+			energy_service.reset();
+		}
 
 		// Flush + close the history database (also done by its destructor).
 		if (history_service)

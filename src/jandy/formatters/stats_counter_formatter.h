@@ -17,7 +17,7 @@ namespace AqualinkAutomate::Utility
 template<>
 struct std::formatter<AqualinkAutomate::Utility::StatsCounter>
 {
-	constexpr auto parse(std::format_parse_context& ctx)
+	constexpr auto parse(std::format_parse_context& ctx) const
 	{
 		return ctx.begin();
 	}

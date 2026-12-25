@@ -74,9 +74,17 @@ namespace AqualinkAutomate::HTTP
 			return;
 		}
 
-		if (!m_Users.FindById(*user_id).has_value())
+		const auto target = m_Users.FindById(*user_id);
+
+		if (!target.has_value())
 		{
 			complete(MakeJsonResponse(version, keep_alive, HTTP::Status::not_found, { { "error", "User not found" } }));
+			return;
+		}
+
+		if (target->External.has_value())
+		{
+			complete(MakeJsonResponse(version, keep_alive, HTTP::Status::conflict, { { "error", "This account signs in through an identity provider and has no password" } }));
 			return;
 		}
 

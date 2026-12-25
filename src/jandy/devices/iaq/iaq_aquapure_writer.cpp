@@ -78,8 +78,8 @@ namespace AqualinkAutomate::Devices::IAQ
 			}
 
 			const auto ascii_tolower = [](char c) -> char { return ((c >= 'A') && (c <= 'Z')) ? static_cast<char>(c - 'A' + 'a') : c; };
-			const auto it = std::search(name.begin(), name.end(), needle.begin(), needle.end(),
-				[&ascii_tolower](char lhs, char rhs) { return ascii_tolower(lhs) == ascii_tolower(rhs); });
+			const auto it = std::ranges::search(name, needle,
+				[&ascii_tolower](char lhs, char rhs) { return ascii_tolower(lhs) == ascii_tolower(rhs); }).begin();
 
 			return it != name.end();
 		}
@@ -216,6 +216,15 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_SettleCount = IAQ_AQUAPURE_SETTLE_POLLS;
 	}
 
+	void AquaPureWriter::Cancel(ICommandSink& sink, const JandyDeviceType& device_id)
+	{
+		if (m_Pending.has_value())
+		{
+			const Goal goal = m_Pending.value();
+			FinishGoal(sink, false, goal, device_id);
+		}
+	}
+
 	void AquaPureWriter::FinishGoal(ICommandSink& sink, bool ok, const Goal& goal, const JandyDeviceType& device_id)
 	{
 		if (ok) { LogInfo(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): {} completed", device_id, goal.desc); }); }
@@ -223,6 +232,7 @@ namespace AqualinkAutomate::Devices::IAQ
 
 		sink.IssueCommand(IAQ_CMD_DWELL);
 		m_Pending.reset();
+		sink.GoalFinished(ok);
 		m_Phase = Phase::Navigate;
 		m_SettleCount = 0;
 		m_UnwindCount = 0;
@@ -392,29 +402,30 @@ namespace AqualinkAutomate::Devices::IAQ
 
 		const Goal goal = m_Pending.value();
 
+		using enum Phase;
 		switch (m_Phase)
 		{
-		case Phase::Navigate:
+		case Navigate:
 			StepNavigate(page, sink, device_id);
 			break;
 
-		case Phase::SelectField:
+		case SelectField:
 			StepSelectField(page, sink, goal, device_id);
 			break;
 
-		case Phase::Submit:
+		case Submit:
 			StepSubmit(page, sink, goal);
 			break;
 
-		case Phase::ReturnHome:
+		case ReturnHome:
 			StepReturnHome(page, sink, goal, device_id);
 			break;
 
-		case Phase::Done:
+		case Done:
 			FinishGoal(sink, /*ok=*/true, goal, device_id);
 			break;
 
-		case Phase::Failed:
+		case Failed:
 		default:
 			FinishGoal(sink, /*ok=*/false, goal, device_id);
 			break;

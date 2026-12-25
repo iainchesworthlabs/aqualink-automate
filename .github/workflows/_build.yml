@@ -58,7 +58,8 @@ jobs:
     permissions:
       contents: read
       actions: read
-    secrets: inherit
+    secrets:
+      ORG_RUNNERS_TOKEN: ${{ secrets.ORG_RUNNERS_TOKEN }}
 
   build:
     name: ${{ matrix.name }}
@@ -71,13 +72,16 @@ jobs:
     # unaffected; same-repo PRs from ci.yml continue to run normally.
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ${{ fromJSON(matrix.runner) }}
+    permissions:
+      contents: read
+      actions: read   # download the performance baseline that a develop run uploaded
     strategy:
       fail-fast: false
       matrix:
         include:
           - name: "Linux GCC"
             runner: ${{ needs.check-runners.outputs.linux_runner }}
-            compiler: gcc-15
+            compiler: gcc
             configure_preset: config-linux-gcc
             build_preset: build-linux-gcc
             test_preset: test-linux-gcc
@@ -89,12 +93,12 @@ jobs:
             # image). The x64 name is unsuffixed for back-compat with the e2e-ui job.
             installtree_name: installtree-linux-gcc
           # Native arm64 build so the .deb/.rpm/.tgz install on a Raspberry Pi and
-          # other aarch64 hosts. ubuntu-24.04-arm is a GitHub-hosted arm64 runner
+          # other aarch64 hosts. ubuntu-26.04-arm is a GitHub-hosted arm64 runner
           # (free for public repos); override RUNNER_LINUX_ARM to use a self-hosted
           # arm runner. The triplet/toolchain target aarch64, so no cross-compile.
           - name: "Linux GCC (arm64)"
-            runner: ${{ vars.RUNNER_LINUX_ARM || '["ubuntu-24.04-arm"]' }}
-            compiler: gcc-15
+            runner: ${{ vars.RUNNER_LINUX_ARM || '["ubuntu-26.04-arm"]' }}
+            compiler: gcc
             configure_preset: config-linux-gcc-arm64
             build_preset: build-linux-gcc-arm64
             test_preset: test-linux-gcc-arm64
@@ -165,6 +169,7 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           submodules: recursive
           fetch-depth: ${{ inputs.fetch_depth }}
 
@@ -175,13 +180,13 @@ jobs:
 
       # Self-hosted Windows images bake in the VS Build Tools but do not expose the
       # MSVC environment (cl.exe, INCLUDE/LIB) on the default PATH; load it so the
-      # Configure step can find the compiler. Pure-PowerShell local composite (no
-      # Node) — replaces ilammy/msvc-dev-cmd, which only ships a deprecated Node 20
-      # runtime. (vcvars also leaks VCPKG_ROOT -> the VS-bundled vcpkg, same as the
-      # old action; the Configure/Build/Test steps override it per-step.)
+      # Configure step can find the compiler. The action fails when the toolset
+      # is older than the pin in .github/toolchain-versions.json. (vcvars also leaks
+      # VCPKG_ROOT -> the VS-bundled vcpkg; the Configure/Build/Test steps override it
+      # per-step.)
       - name: Setup MSVC environment (self-hosted)
         if: contains(matrix.runner, 'self-hosted') && runner.os == 'Windows'
-        uses: ./.github/actions/setup-msvc-env
+        uses: iainchesworthlabs/icl-common-infra/actions/setup-msvc-env@5fd972b69092cb5f83e3d1e132ec7e2b3d1f1b71 # v0.1.49
 
       - name: Install NSIS (Windows packaging)
         if: inputs.do_package && runner.os == 'Windows' && !contains(matrix.runner, 'self-hosted')
@@ -278,7 +283,7 @@ jobs:
       # the value that fallback would produce — just without the warning.
       - name: Configure
         if: ${{ !(inputs.do_package && runner.os == 'Linux') }}
-        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+        uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
         with:
           configurePreset: ${{ matrix.configure_preset }}
           # NOTE: a previous -DVCPKG_INSTALL_OPTIONS=--clean-buildtrees-after-build;--clean-packages-after-build
@@ -293,23 +298,20 @@ jobs:
         env:
           VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
 
+      # Ninja's default does not look at the memory, and stops the smaller self-hosted
+      # runners. CI only: no preset sets `jobs`, so developer machines keep the default.
+      - name: Limit the build jobs to the memory (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: echo "CMAKE_BUILD_PARALLEL_LEVEL=$(scripts/ci-build-jobs.sh)" >> "$GITHUB_ENV"
+
       - name: Build
         if: ${{ !(inputs.do_package && runner.os == 'Linux') }}
-        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+        uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
         with:
           buildPreset: ${{ matrix.build_preset }}
         env:
           VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
-          # Ninja defaults to nproc+2 and no preset sets `jobs`, so an 8-vCPU
-          # shared guest builds at -j10. At ~1.09 GiB per cc1plus (measured from an
-          # oom-killer dump: 10 concurrent cc1plus, 10.9 GiB anon RSS) that is
-          # 10.9 GiB against 11.7 GiB usable on the 12 GB Linux guests — ~7%
-          # headroom, which the heaviest Boost/C++23 TUs consume. Note the fleet's
-          # RAM:vCPU ratio is unchanged across the 2026-08-27 right-size (1.5 GB per
-          # vCPU either way); what broke is that Ninja's `+2` is ADDITIVE, so it
-          # overshoots 25% at 8 cores against 6% at 32. Cap CI only — no preset
-          # change, so developer machines keep the default.
-          CMAKE_BUILD_PARALLEL_LEVEL: ${{ runner.os == 'Linux' && '6' || '' }}
 
       - name: Show build errors on failure
         if: ${{ failure() && !(inputs.do_package && runner.os == 'Linux') }}
@@ -318,16 +320,113 @@ jobs:
           echo "::group::CMake build retry (verbose)"
           cmake --build --preset ${{ matrix.build_preset }} -- -k 1 2>&1 | tail -200 || true
           echo "::endgroup::"
-        env:
-          CMAKE_BUILD_PARALLEL_LEVEL: ${{ runner.os == 'Linux' && '6' || '' }}
 
       - name: Test
         if: ${{ !(inputs.do_package && runner.os == 'Linux') }}
-        uses: lukka/run-cmake@5d55ea7949e25f69f0ecb516d8d572297e03a956 # v10.9
+        uses: lukka/run-cmake@76658db15ceac8e3f1de7c7f700a7d824914048a # v10.10
         with:
           testPreset: ${{ matrix.test_preset }}
         env:
           VCPKG_ROOT: ${{ github.workspace }}/deps/vcpkg
+
+      # The Test step above only smoke-runs the benchmarks. Real timings come from this
+      # one leg: it is the Raspberry Pi's architecture, and by default it runs on the same
+      # class of GitHub-hosted machine. Report only, so it can never fail the build.
+      # See docs/ci-cd.md, "Benchmark results".
+      - name: Run benchmarks (arm64)
+        if: ${{ !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: bash
+        run: |
+          mkdir -p perf-results
+          {
+            echo "commit: ${GITHUB_SHA}"
+            echo "runner: ${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            grep -E '^CMAKE_CXX_COMPILER:' build/config-linux-gcc-arm64/CMakeCache.txt
+            uname -srm
+            lscpu
+          } > perf-results/environment.txt
+          build/config-linux-gcc-arm64/test/perfaqualink-automate \
+            --benchmark_out=perf-results/benchmarks.json \
+            --benchmark_out_format=json
+
+      # The whole application: CPU time and peak memory while it replays two recorded
+      # sessions, and while the bus is silent.
+      - name: Measure the application (arm64)
+        if: ${{ !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          mkdir -p perf-results
+          python3 scripts/perf/measure_app.py \
+            --exe build/config-linux-gcc-arm64/src/aqualink-automate \
+            --out perf-results/application.json
+
+      # Comparison with develop. A develop push keeps its binaries as the baseline; a
+      # pull request into develop downloads the newest one and runs old and new
+      # alternately on this machine, so no second build is needed and the two builds
+      # never run on different hardware. See docs/ci-cd.md, "Comparison with develop".
+      - name: Stage the build for comparison (arm64)
+        id: perf-stage
+        if: >-
+          ${{ !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' &&
+          (github.ref == 'refs/heads/develop' || github.base_ref == 'develop') }}
+        continue-on-error: true
+        shell: bash
+        env:
+          BUILT_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          scripts/perf/stage_build.sh build/config-linux-gcc-arm64 arm64-linux-gcc perf-head "$BUILT_COMMIT"
+          tar czf perf-baseline.tar.gz -C perf-head .
+
+      - name: Upload the performance baseline (arm64, develop)
+        if: ${{ steps.perf-stage.outcome == 'success' && github.event_name == 'push' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: perf-baseline-linux-arm64
+          path: perf-baseline.tar.gz
+          if-no-files-found: warn
+          retention-days: 90
+
+      - name: Compare performance with develop (arm64, pull request)
+        if: ${{ steps.perf-stage.outcome == 'success' && github.event_name == 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 15
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          # Only an artifact from this repository's own develop branch, never from a fork.
+          artifact_id=$(gh api "repos/$REPO/actions/artifacts?name=perf-baseline-linux-arm64&per_page=100" --jq '
+            [.artifacts[]
+             | select(.expired | not)
+             | select(.workflow_run.head_branch == "develop"
+                      and .workflow_run.head_repository_id == .workflow_run.repository_id)]
+            | sort_by(.created_at) | last | .id // empty')
+          if [ -z "$artifact_id" ]; then
+            echo "No performance comparison: develop has no saved baseline yet." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh api "repos/$REPO/actions/artifacts/$artifact_id/zip" > perf-baseline.zip
+          mkdir -p perf-base perf-results
+          unzip -p perf-baseline.zip perf-baseline.tar.gz | tar xz -C perf-base
+          python3 scripts/perf/compare_builds.py --base perf-base --head perf-head \
+            --summary perf-results/comparison.md --json perf-results/comparison.json
+          cat perf-results/comparison.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload benchmark results (arm64)
+        if: ${{ !cancelled() && !inputs.do_package && matrix.configure_preset == 'config-linux-gcc-arm64' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-results-linux-arm64
+          path: perf-results/
+          if-no-files-found: warn
+          retention-days: 90
 
       # Persist the glibc-2.36 container's vcpkg binary cache. On self-hosted runners
       # $HOME/.cache survives across runs already; this restores it for the
@@ -347,7 +446,8 @@ jobs:
       # Raspberry Pi OS baseline) so the .deb/.rpm/.tgz run on a stock Pi and every
       # newer distro. Native per-arch (linux/amd64 on the x64 runner, linux/arm64 on
       # the arm runner — no QEMU). The job stays on the host, so the deb smoke test
-      # below still has Docker. The bundled gcc-15 libstdc++/libgcc (see
+      # below still has Docker. It uses GCC 15, not the pinned GCC 16, because no gcc:16
+      # image has a Bookworm base. The bundled gcc-15 libstdc++/libgcc (see
       # cmake/CPackConfig.cmake) make the older-glibc base safe for the C++23 code.
       # ---------------------------------------------------------------------------
       - name: Build, test & package (glibc-2.36 container)
@@ -414,10 +514,9 @@ jobs:
               git config --global --add safe.directory /work
               git config --global --add safe.directory /work/deps/vcpkg
               export VCPKG_DEFAULT_BINARY_CACHE=/vcpkgcache
-              # Same Ninja nproc+2 cap as the host Linux legs above — the container
-              # sees the guest 8 vCPU, so it would otherwise build at -j10 on a
-              # 12 GB box.
-              export CMAKE_BUILD_PARALLEL_LEVEL=6
+              # The container sees the CPUs and the memory of the host.
+              CMAKE_BUILD_PARALLEL_LEVEL="$(scripts/ci-build-jobs.sh)"
+              export CMAKE_BUILD_PARALLEL_LEVEL
               ./deps/vcpkg/bootstrap-vcpkg.sh -disableMetrics >/dev/null
               cmake --preset "$CONFIGURE_PRESET" -DDERIVED_VERSION_OVERRIDE="$VERSION_OVERRIDE"
               cmake --build --preset "$BUILD_PRESET"

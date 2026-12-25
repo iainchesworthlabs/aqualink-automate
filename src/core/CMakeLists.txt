@@ -11,10 +11,12 @@ target_sources(
 	libaqualink-automate
 	PRIVATE
 	alerting/alert_monitor.cpp
+	alerting/webhook_config.cpp
 	alerting/webhook_sink.cpp
 	application/application_defaults.cpp
 	auth/api_key_store.cpp
 	auth/audit_log.cpp
+	auth/auth_state_directory.cpp
 	auth/auth_store_file.cpp
 	auth/bootstrap.cpp
 	auth/entitlement.cpp
@@ -26,6 +28,10 @@ target_sources(
 	auth/jwt_codec.cpp
 	auth/jwt_key_store.cpp
 	auth/kiosk_service.cpp
+	auth/external_profile.cpp
+	auth/oidc_client.cpp
+	auth/oidc_id_token.cpp
+	auth/proxy_identity.cpp
 	auth/kiosk_store.cpp
 	auth/policy_engine.cpp
 	auth/session_service.cpp
@@ -34,8 +40,13 @@ target_sources(
 	certificates/certificate_management.cpp
 	concepts/is_option_processor.cpp
 	devices/capabilities/command_history.cpp
+	devices/capabilities/comms_reporting.cpp
 	devices/capabilities/restartable.cpp
 	utility/slot_connection_manager.cpp
+	backup/backup_command.cpp
+	backup/backup_crypto.cpp
+	backup/backup_service.cpp
+	backup/pending_restore.cpp
 	$<$<BOOL:${ENABLE_ASIO_TRACKING}>:developer/asio_tracking.cpp>
 	developer/mock_serial_port_impl.cpp
 	developer/recording_serial_port_impl.cpp
@@ -64,6 +75,8 @@ target_sources(
 	exceptions/exception_traits_notmutable.cpp 
 	exceptions/exception_webserver.cpp
 	equipment_cache/equipment_cache_service.cpp
+	energy/energy_service.cpp
+	energy/energy_settings.cpp
 	history/history_service.cpp
 	history/sqlite_db.cpp
 	formatters/array_standard_formatter.cpp
@@ -77,15 +90,22 @@ target_sources(
 	formatters/units_electric_potential_formatter.cpp 
 	formatters/url_segments_encoded_view_formatter.cpp 
 	http/capture_directory.cpp
+	http/webroute_alerts.cpp
+	http/webroute_alerts_webhook.cpp
 	http/webroute_apikey.cpp
 	http/webroute_apikeys.cpp
 	http/webroute_auth_check.cpp
 	http/webroute_auth_login.cpp
 	http/webroute_auth_logout.cpp
 	http/webroute_auth_me.cpp
+	http/client/http_fetch.cpp
+	http/webroute_auth_oidc.cpp
+	http/webroute_signin_providers.cpp
 	http/webroute_auth_pin.cpp
+	http/webroute_auth_proxy.cpp
 	http/webroute_auth_refresh.cpp
 	http/webroute_auth_setup.cpp
+	http/webroute_backup.cpp
 	http/webroute_kiosk.cpp
 	http/webroute_diagnostics_actualdevices.cpp
 	http/webroute_diagnostics_captures.cpp
@@ -105,6 +125,7 @@ target_sources(
 	http/webroute_equipment_iaq.cpp
 	http/webroute_equipment_heater.cpp
 	http/webroute_equipment_circulation.cpp
+	http/webroute_equipment_command.cpp
 	http/webroute_equipment_devices.cpp
 	http/webroute_equipment_setpoints.cpp
 	http/webroute_equipment_version.cpp
@@ -114,13 +135,18 @@ target_sources(
 	http/webroute_controller_schedules.cpp
 	http/webroute_health.cpp
 	http/webroute_health_detailed.cpp
+	http/webroute_energy.cpp
 	http/webroute_history.cpp
+	http/webroute_history_export.cpp
 	http/webroute_metrics.cpp
 	http/webroute_preferences.cpp
+	http/schedule_save_authorization.cpp
+	http/webroute_controller_schedule_adopt.cpp
 	http/webroute_schedule_promote.cpp
 	http/webroute_schedules.cpp
 	http/webroute_session.cpp
 	http/webroute_sessions.cpp
+	http/webroute_setup.cpp
 	http/webroute_user.cpp
 	http/webroute_user_password.cpp
 	http/webroute_users.cpp
@@ -129,6 +155,7 @@ target_sources(
 	http/websocket_event_types.cpp 
 	http/websocket_equipment.cpp 
 	http/websocket_equipment_stats.cpp 
+	http/json/json_command_tracker.cpp 
 	http/json/json_data_hub.cpp 
 	http/json/json_equipment.cpp 
 	http/server/http_server.cpp
@@ -173,7 +200,9 @@ target_sources(
 	kernel/auxillary_devices/auxillary_health_states.cpp
 	kernel/auxillary_devices/auxillary_status.cpp
 	kernel/auxillary_devices/chlorinator_status.cpp
+	kernel/auxillary_devices/heater_report.cpp
 	kernel/auxillary_devices/heater_status.cpp
+	kernel/auxillary_devices/pump_readings.cpp
 	kernel/auxillary_devices/pump_speed.cpp
 	kernel/auxillary_devices/pump_status.cpp
 	kernel/auxillary_devices/pump_type.cpp
@@ -184,6 +213,7 @@ target_sources(
 	kernel/auxillary_traits/auxillary_traits_proxy.cpp 
 	kernel/auxillary_traits/auxillary_traits_types.cpp 
 	kernel/circulation.cpp
+	kernel/command_tracker.cpp
 	kernel/data_hub.cpp
 	kernel/equipment_hub.cpp
 	kernel/equipment_versions.cpp
@@ -201,6 +231,8 @@ target_sources(
 	kernel/hub_events/data_hub_config_event_button_state_change.cpp
 	kernel/hub_events/data_hub_config_event_chemistry.cpp
 	kernel/hub_events/data_hub_config_event_circulation.cpp
+	kernel/hub_events/data_hub_config_event_heater_report.cpp
+	kernel/hub_events/data_hub_config_event_pump_readings.cpp
 	kernel/hub_events/data_hub_config_event_temperature.cpp
 	kernel/hub_events/equipment_hub_system_event.cpp
 	kernel/hub_events/equipment_hub_system_event_status_change.cpp
@@ -242,12 +274,15 @@ target_sources(
 	options/options_mqtt_options.cpp
 	options/options_option_type.cpp
 	options/options_auth_options.cpp
+	options/options_backup_options.cpp
 	options/options_preferences_options.cpp
 	options/options_registry.cpp
 	options/options_scheduling_options.cpp
 	options/options_serial_options.cpp
 	options/options_settings.cpp
 	options/options_web_options.cpp
+	options/saved_settings.cpp
+	options/helpers/config_file_helper.cpp
 	options/helpers/conflicting_options_helper.cpp 
 	options/helpers/option_dependency_helper.cpp 
 	options/validators/profiler_type_validator.cpp
@@ -284,13 +319,20 @@ target_sources(
 	protocol/protocol_handler_read_handler_messages.cpp
 	protocol/protocol_handler_types.cpp
 	protocol/protocol_thread.cpp
+	setup/listen_test.cpp
+	setup/setup_settings.cpp
+	scheduling/condition.cpp
 	scheduling/controller_schedule.cpp
 	scheduling/promotion_constraints.cpp
+	scheduling/run_result.cpp
 	scheduling/schedule.cpp
 	scheduling/schedule_authorization.cpp
+	scheduling/schedule_handover.cpp
 	scheduling/scheduler_service.cpp
+	scheduling/sun_times.cpp
 	serial/serial_initialise.cpp
 	serial/serial_port.cpp	
+	serial/serial_reconnector.cpp
 	serial/serial_port_config.cpp	
 	serial/port_types/network_serial_port_impl.cpp
 	serial/port_types/physical_serial_port_impl.cpp
@@ -299,6 +341,8 @@ target_sources(
 	types/units_electric_potential.cpp
 	types/units_dimensionless.cpp
 	types/units_flow_rate.cpp
+	utility/atomic_file.cpp
+	utility/callback_timer.cpp
 	utility/case_insensitive_comparision.cpp
 	utility/endpoint_parser.cpp
 	utility/get_terminal_column_width.cpp
@@ -328,11 +372,14 @@ target_sources(
 	PRIVATE
 	platform/windows/application_defaults.cpp
 	platform/windows/secure_runtime_paths.cpp
+	platform/windows/serial_port_list.cpp
 	platform/windows/firewall_manager.cpp
 	platform/windows/get_terminal_column_width.cpp
 	platform/windows/uac_elevation.cpp
 	platform/windows/physical_serial_port_timeout.cpp
+	platform/windows/physical_serial_port_readiness.cpp
 	platform/windows/network_serial_port_timeout.cpp
+	platform/windows/tcp_keep_alive.cpp
 	platform/windows/safe_ctime.cpp
 	platform/windows/log_source_registration.cpp
 	platform/windows/native_log_sink.cpp
@@ -366,6 +413,10 @@ target_link_libraries(
 	advapi32   # Service Control Manager + Event Log registry (OpenSCManager/CreateService/SetServiceStatus)
 	shell32    # CommandLineToArgvW (compose the service binary path from the process command line)
 )
+
+# PREfast C28251: the replacement operator new/delete do not repeat the SAL
+# annotations of the CRT declarations.
+set_source_files_properties(profiling/memory/tracy_memory.cpp PROPERTIES COMPILE_OPTIONS "/wd28251")
 endif(WIN32)
 
 if(LINUX)
@@ -382,7 +433,10 @@ target_sources(
 	platform/posix/aligned_alloc.cpp
 	platform/posix/log_source_registration.cpp
 	platform/posix/service_host.cpp
+	platform/posix/physical_serial_port_readiness.cpp
 	platform/linux/physical_serial_port_timeout.cpp
+	platform/linux/serial_port_list.cpp
+	platform/linux/tcp_keep_alive.cpp
 	platform/linux/native_log_sink.cpp
 	platform/linux/journald_log_sink.cpp
 	platform/linux/get_terminal_column_width_prefix.cpp
@@ -403,7 +457,10 @@ target_sources(
 	platform/posix/aligned_alloc.cpp
 	platform/posix/log_source_registration.cpp
 	platform/posix/service_host.cpp
+	platform/posix/physical_serial_port_readiness.cpp
 	platform/macos/physical_serial_port_timeout.cpp
+	platform/macos/serial_port_list.cpp
+	platform/macos/tcp_keep_alive.cpp
 	platform/macos/native_log_sink.cpp
 	platform/macos/journald_log_sink.cpp
 	platform/macos/get_terminal_column_width_prefix.cpp

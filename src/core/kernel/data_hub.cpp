@@ -3,6 +3,8 @@
 #include "kernel/hub_events/data_hub_config_event_button_state_change.h"
 #include "kernel/hub_events/data_hub_config_event_chemistry.h"
 #include "kernel/hub_events/data_hub_config_event_circulation.h"
+#include "kernel/hub_events/data_hub_config_event_heater_report.h"
+#include "kernel/hub_events/data_hub_config_event_pump_readings.h"
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/hub_events/equipment_hub_system_event_status_change.h"
 #include "profiling/factories/profiler_factory.h"
@@ -32,6 +34,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::EmitTemperatureEvent(const std::function<void(DataHub_ConfigEvent_Temperature&)>& populate) const
 	{
+		m_ThreadChecker.Check();
 		// Zone the synchronous signals2 fan-out: this measures the cost of every
 		// registered listener (WebSocket push, MQTT publish, etc.) reacting to a
 		// temperature update.
@@ -45,6 +48,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::EmitChemistryEvent(const std::function<void(DataHub_ConfigEvent_Chemistry&)>& populate) const
 	{
+		m_ThreadChecker.Check();
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DataHub::EmitChemistryEvent", std::source_location::current());
 
 		// Signal that a chemistry update has occurred.
@@ -55,6 +59,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::EmitCirculationEvent(const std::function<void(DataHub_ConfigEvent_Circulation&)>& populate) const
 	{
+		m_ThreadChecker.Check();
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DataHub::EmitCirculationEvent", std::source_location::current());
 
 		// Signal that a circulation (mode / active-body) update has occurred.
@@ -65,6 +70,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::EmitButtonStateChange(const boost::uuids::uuid& button_id, std::string_view status, std::string_view label)
 	{
+		m_ThreadChecker.Check();
 		// Status processors re-scrape and re-publish on every poll; only fan out a button-state
 		// change when this button's (status, label) actually differs from the last published value.
 		auto entry = std::make_pair(std::string{ status }, std::string{ label });
@@ -80,8 +86,66 @@ namespace AqualinkAutomate::Kernel
 		ConfigUpdateSignal(update_event);
 	}
 
+	void DataHub::UpdatePumpReadings(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::optional<PumpReadings>& readings) const
+	{
+		if (nullptr == device)
+		{
+			return;
+		}
+
+		const auto previous = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::PumpReadingsTrait{});
+
+		if (readings.has_value())
+		{
+			device->AuxillaryTraits.Set(AuxillaryTraitsTypes::PumpReadingsTrait{}, readings.value());
+		}
+		else
+		{
+			device->AuxillaryTraits.Remove(AuxillaryTraitsTypes::PumpReadingsTrait{});
+		}
+
+		const bool changed = (previous.has_value() != readings.has_value())
+			|| (previous.has_value() && !previous->HasSameValues(readings.value()));
+
+		if (changed)
+		{
+			const std::string label = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::LabelTrait{}).value_or(std::string{});
+			ConfigUpdateSignal(std::make_shared<DataHub_ConfigEvent_PumpReadings>(device->Id(), label, readings));
+		}
+	}
+
+	void DataHub::UpdateHeaterReport(const std::shared_ptr<Kernel::AuxillaryDevice>& device, uint8_t unit_address, const std::optional<HeaterReport>& report) const
+	{
+		if (nullptr == device)
+		{
+			return;
+		}
+
+		auto reports = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::HeaterReportsTrait{}).value_or(HeaterReports{});
+
+		if (const auto it = reports.find(unit_address); reports.end() == it)
+		{
+			if (!report.has_value())
+			{
+				// This entry never carried a report from the unit, so there is nothing to clear.
+				return;
+			}
+		}
+		else if (it->second == report)
+		{
+			return;
+		}
+
+		reports[unit_address] = report;
+		device->AuxillaryTraits.Set(AuxillaryTraitsTypes::HeaterReportsTrait{}, reports);
+
+		const std::string label = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::LabelTrait{}).value_or(std::string{});
+		ConfigUpdateSignal(std::make_shared<DataHub_ConfigEvent_HeaterReport>(device->Id(), label, reports));
+	}
+
 	void DataHub::SetCirculationMode(CirculationModes mode)
 	{
+		m_ThreadChecker.Check();
 		const bool spa_active = (CirculationModes::Spa == mode
 			|| CirculationModes::SpaFill == mode
 			|| CirculationModes::SpaDrain == mode);
@@ -96,6 +160,7 @@ namespace AqualinkAutomate::Kernel
 		const bool prev_spa_active = spa ? spa->get().IsActive() : false;
 
 		CirculationMode = mode;
+		m_CirculationModeReportedAt = std::chrono::system_clock::now();
 
 		// In a dual-body system the active body follows the circulation mode. Single-body
 		// installs have a fixed active body (set at configuration) and are left untouched.
@@ -122,8 +187,14 @@ namespace AqualinkAutomate::Kernel
 			});
 	}
 
+	std::optional<std::chrono::system_clock::time_point> DataHub::CirculationModeReportedAt() const
+	{
+		return m_CirculationModeReportedAt;
+	}
+
 	void DataHub::ApplyPoolConfiguration(PoolConfigurations config, ConfigurationSource source, BodyOfWaterIds single_body_kind)
 	{
+		m_ThreadChecker.Check();
 		PoolConfiguration = config;
 		PoolConfigurationSource = source;
 
@@ -132,14 +203,15 @@ namespace AqualinkAutomate::Kernel
 			return; // Bodies already populated
 		}
 
+		using enum PoolConfigurations;
 		switch (config)
 		{
-		case PoolConfigurations::DualBody_SharedEquipment:
-		case PoolConfigurations::DualBody_DualEquipment:
+		case DualBody_SharedEquipment:
+		case DualBody_DualEquipment:
 			AddBody(BodyOfWater{ BodyOfWaterIds::Pool, "Pool" });
 			AddBody(BodyOfWater{ BodyOfWaterIds::Spa, "Spa" });
 			break;
-		case PoolConfigurations::SingleBody:
+		case SingleBody:
 			// Pool-only (default) or spa-only - the single body is whichever the user configured.
 			if (single_body_kind == BodyOfWaterIds::Spa)
 			{
@@ -184,6 +256,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::AddBody(BodyOfWater body)
 	{
+		m_ThreadChecker.Check();
 		// Avoid duplicates
 		for (const auto& existing : m_Bodies)
 		{
@@ -198,6 +271,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<std::reference_wrapper<BodyOfWater>> DataHub::GetBody(BodyOfWaterIds id)
 	{
+		m_ThreadChecker.Check();
 		for (auto& body : m_Bodies)
 		{
 			if (body.Id() == id)
@@ -211,6 +285,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<std::reference_wrapper<const BodyOfWater>> DataHub::GetBody(BodyOfWaterIds id) const
 	{
+		m_ThreadChecker.Check();
 		for (const auto& body : m_Bodies)
 		{
 			if (body.Id() == id)
@@ -224,6 +299,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<std::reference_wrapper<BodyOfWater>> DataHub::ActiveBody()
 	{
+		m_ThreadChecker.Check();
 		for (auto& body : m_Bodies)
 		{
 			if (body.IsActive())
@@ -237,16 +313,19 @@ namespace AqualinkAutomate::Kernel
 
 	const std::vector<BodyOfWater>& DataHub::Bodies() const
 	{
+		m_ThreadChecker.Check();
 		return m_Bodies;
 	}
 
 	std::optional<Kernel::Temperature> DataHub::AirTemp() const
 	{
+		m_ThreadChecker.Check();
 		return m_AirTemp;
 	}
 
 	std::optional<Kernel::Temperature> DataHub::PoolTemp() const
 	{
+		m_ThreadChecker.Check();
 		if (auto body = GetBody(BodyOfWaterIds::Pool))
 		{
 			return body->get().CurrentTemp();
@@ -257,6 +336,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<Kernel::Temperature> DataHub::SpaTemp() const
 	{
+		m_ThreadChecker.Check();
 		if (auto body = GetBody(BodyOfWaterIds::Spa))
 		{
 			return body->get().CurrentTemp();
@@ -267,11 +347,13 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<Kernel::Temperature> DataHub::FreezeProtectPoint() const
 	{
+		m_ThreadChecker.Check();
 		return m_FreezeProtectPoint;
 	}
 
 	void DataHub::AirTemp(const Kernel::Temperature& air_temp)
 	{
+		m_ThreadChecker.Check();
 		// The controller re-reports temperatures every poll; only fan out the event on an actual
 		// value change. The timestamp is still re-stamped each call so staleness/liveness tracking
 		// (and the periodic MQTT/WebSocket heartbeat) continue to work.
@@ -294,6 +376,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::PoolTemp(const Kernel::Temperature& pool_temp)
 	{
+		m_ThreadChecker.Check();
 		const bool changed = TemperatureChanged(m_PoolTemp, pool_temp);
 
 		m_PoolTemp = pool_temp;
@@ -319,6 +402,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::SpaTemp(const Kernel::Temperature& spa_temp)
 	{
+		m_ThreadChecker.Check();
 		const bool changed = TemperatureChanged(m_SpaTemp, spa_temp);
 
 		m_SpaTemp = spa_temp;
@@ -344,6 +428,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<Kernel::Temperature> DataHub::PoolTempSetpoint() const
 	{
+		m_ThreadChecker.Check();
 		if (auto body = GetBody(BodyOfWaterIds::Pool))
 		{
 			return body->get().TempSetpoint();
@@ -354,6 +439,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<Kernel::Temperature> DataHub::PoolTempSetpoint2() const
 	{
+		m_ThreadChecker.Check();
 		// TEMP2 is a second setpoint for the SAME pool body (not a separate body of water), so it
 		// is held directly rather than via GetBody(Pool) (which already holds TEMP1).
 		return m_PoolTempSetpoint2;
@@ -361,11 +447,13 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<bool> DataHub::PoolHeater2Enabled() const
 	{
+		m_ThreadChecker.Check();
 		return m_PoolHeater2Enabled;
 	}
 
 	std::optional<Kernel::Temperature> DataHub::SpaTempSetpoint() const
 	{
+		m_ThreadChecker.Check();
 		if (auto body = GetBody(BodyOfWaterIds::Spa))
 		{
 			return body->get().TempSetpoint();
@@ -376,6 +464,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::PoolTempSetpoint(const Kernel::Temperature& pool_temp_setpoint)
 	{
+		m_ThreadChecker.Check();
 		const bool changed = TemperatureChanged(m_PoolTempSetpoint, pool_temp_setpoint);
 
 		m_PoolTempSetpoint = pool_temp_setpoint;
@@ -401,6 +490,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::PoolTempSetpoint2(const Kernel::Temperature& pool_temp_setpoint_2)
 	{
+		m_ThreadChecker.Check();
 		const bool changed = TemperatureChanged(m_PoolTempSetpoint2, pool_temp_setpoint_2);
 
 		m_PoolTempSetpoint2 = pool_temp_setpoint_2;
@@ -420,6 +510,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::PoolHeater2Enabled(bool pool_heater_2_enabled)
 	{
+		m_ThreadChecker.Check();
 		const bool changed = (m_PoolHeater2Enabled != pool_heater_2_enabled);
 
 		m_PoolHeater2Enabled = pool_heater_2_enabled;
@@ -437,6 +528,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::SpaTempSetpoint(const Kernel::Temperature& spa_temp_setpoint)
 	{
+		m_ThreadChecker.Check();
 		const bool changed = TemperatureChanged(m_SpaTempSetpoint, spa_temp_setpoint);
 
 		m_SpaTempSetpoint = spa_temp_setpoint;
@@ -462,11 +554,13 @@ namespace AqualinkAutomate::Kernel
 
 	Kernel::TemperatureUnits DataHub::SystemTemperatureUnits() const
 	{
+		m_ThreadChecker.Check();
 		return m_SystemTemperatureUnits;
 	}
 
 	void DataHub::SystemTemperatureUnits(Kernel::TemperatureUnits units)
 	{
+		m_ThreadChecker.Check();
 		m_SystemTemperatureUnits = units;
 
 		// Deliberately does NOT emit a ConfigUpdateSignal: DataHub_ConfigEvent_Temperature
@@ -478,6 +572,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::FreezeProtectPoint(const Kernel::Temperature& freeze_protect_point)
 	{
+		m_ThreadChecker.Check();
 		m_FreezeProtectPoint = freeze_protect_point;
 		m_FreezeProtectPointUpdatedAt = std::chrono::system_clock::now();
 
@@ -490,36 +585,43 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<std::chrono::system_clock::time_point> DataHub::AirTempUpdatedAt() const
 	{
+		m_ThreadChecker.Check();
 		return m_AirTempUpdatedAt;
 	}
 
 	std::optional<std::chrono::system_clock::time_point> DataHub::PoolTempUpdatedAt() const
 	{
+		m_ThreadChecker.Check();
 		return m_PoolTempUpdatedAt;
 	}
 
 	std::optional<std::chrono::system_clock::time_point> DataHub::SpaTempUpdatedAt() const
 	{
+		m_ThreadChecker.Check();
 		return m_SpaTempUpdatedAt;
 	}
 
 	std::optional<std::chrono::system_clock::time_point> DataHub::PoolTempSetpointUpdatedAt() const
 	{
+		m_ThreadChecker.Check();
 		return m_PoolTempSetpointUpdatedAt;
 	}
 
 	std::optional<std::chrono::system_clock::time_point> DataHub::SpaTempSetpointUpdatedAt() const
 	{
+		m_ThreadChecker.Check();
 		return m_SpaTempSetpointUpdatedAt;
 	}
 
 	std::optional<std::chrono::system_clock::time_point> DataHub::FreezeProtectPointUpdatedAt() const
 	{
+		m_ThreadChecker.Check();
 		return m_FreezeProtectPointUpdatedAt;
 	}
 
 	bool DataHub::IsStale(const std::optional<std::chrono::system_clock::time_point>& updated_at) const
 	{
+		m_ThreadChecker.Check();
 		// A never-set temperature is null, not stale.
 		if (!updated_at.has_value())
 		{
@@ -531,21 +633,25 @@ namespace AqualinkAutomate::Kernel
 
 	bool DataHub::AirTempIsStale() const
 	{
+		m_ThreadChecker.Check();
 		return IsStale(m_AirTempUpdatedAt);
 	}
 
 	bool DataHub::PoolTempIsStale() const
 	{
+		m_ThreadChecker.Check();
 		return IsStale(m_PoolTempUpdatedAt);
 	}
 
 	bool DataHub::SpaTempIsStale() const
 	{
+		m_ThreadChecker.Check();
 		return IsStale(m_SpaTempUpdatedAt);
 	}
 
 	std::optional<Kernel::Temperature> DataHub::CurrentTempForReporting(BodyOfWaterIds body_id) const
 	{
+		m_ThreadChecker.Check();
 		// An inactive body on a dual-body system keeps broadcasting a junk current temperature
 		// (~1C) - surface it as unavailable rather than a misleading value.
 		if (auto body = GetBody(body_id); body && !body->get().IsActive())
@@ -563,21 +669,25 @@ namespace AqualinkAutomate::Kernel
 
 	Kernel::ORP DataHub::ORP() const
 	{
+		m_ThreadChecker.Check();
 		return m_ORP;
 	}
 
 	Kernel::pH DataHub::pH() const
 	{
+		m_ThreadChecker.Check();
 		return m_pH;
 	}
 
 	ppm_quantity DataHub::SaltLevel() const
 	{
+		m_ThreadChecker.Check();
 		return m_SaltLevel;
 	}
 
 	void DataHub::ORP(const Kernel::ORP& orp)
 	{
+		m_ThreadChecker.Check();
 		// Chemistry is re-reported every poll; only fan out the event on an actual value change.
 		const bool changed = !(m_ORP == orp);
 
@@ -596,6 +706,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::pH(const Kernel::pH& pH)
 	{
+		m_ThreadChecker.Check();
 		const bool changed = !(m_pH == pH);
 
 		m_pH = pH;
@@ -613,6 +724,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::SaltLevel(const ppm_quantity& salt_level_in_ppm)
 	{
+		m_ThreadChecker.Check();
 		const bool changed = (m_SaltLevel != salt_level_in_ppm);
 
 		m_SaltLevel = salt_level_in_ppm;
@@ -630,61 +742,73 @@ namespace AqualinkAutomate::Kernel
 
 	std::vector<std::shared_ptr<Kernel::AuxillaryDevice>> DataHub::DevicesOfType(AuxillaryTraitsTypes::AuxillaryTypes type) const
 	{
+		m_ThreadChecker.Check();
 		return Devices.FindByTrait(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, type);
 	}
 
 	std::vector<std::shared_ptr<Kernel::AuxillaryDevice>> DataHub::Auxillaries() const
 	{
+		m_ThreadChecker.Check();
 		return DevicesOfType(AuxillaryTraitsTypes::AuxillaryTypes::Auxillary);
 	}
 
 	std::vector<std::shared_ptr<Kernel::AuxillaryDevice>> DataHub::Chlorinators() const
 	{
+		m_ThreadChecker.Check();
 		return DevicesOfType(AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator);
 	}
 
 	std::vector<std::shared_ptr<Kernel::AuxillaryDevice>> DataHub::Heaters() const
 	{
+		m_ThreadChecker.Check();
 		return DevicesOfType(AuxillaryTraitsTypes::AuxillaryTypes::Heater);
 	}
 
 	std::vector<std::shared_ptr<Kernel::AuxillaryDevice>> DataHub::Lights() const
 	{
+		m_ThreadChecker.Check();
 		return DevicesOfType(AuxillaryTraitsTypes::AuxillaryTypes::Light);
 	}
 
 	std::vector<std::shared_ptr<Kernel::AuxillaryDevice>> DataHub::Pumps() const
 	{
+		m_ThreadChecker.Check();
 		return DevicesOfType(AuxillaryTraitsTypes::AuxillaryTypes::Pump);
 	}
 
 	std::vector<std::shared_ptr<Kernel::AuxillaryDevice>> DataHub::FilterPumps() const
 	{
+		m_ThreadChecker.Check();
 		return Devices.FindByTrait(AuxillaryTraitsTypes::PumpTypeTrait{}, PumpTypes::FilterCirculation);
 	}
 
 	uint32_t DataHub::CountOfType(AuxillaryTraitsTypes::AuxillaryTypes type) const
 	{
+		m_ThreadChecker.Check();
 		return Devices.CountByTrait(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, type);
 	}
 
 	bool DataHub::HasAnyOfType(AuxillaryTraitsTypes::AuxillaryTypes type) const
 	{
+		m_ThreadChecker.Check();
 		return Devices.HasAnyByTrait(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, type);
 	}
 
 	uint32_t DataHub::CountFilterPumps() const
 	{
+		m_ThreadChecker.Check();
 		return Devices.CountByTrait(AuxillaryTraitsTypes::PumpTypeTrait{}, PumpTypes::FilterCirculation);
 	}
 
 	bool DataHub::HasAnyFilterPumps() const
 	{
+		m_ThreadChecker.Check();
 		return Devices.HasAnyByTrait(AuxillaryTraitsTypes::PumpTypeTrait{}, PumpTypes::FilterCirculation);
 	}
 
 	std::optional<std::shared_ptr<Kernel::AuxillaryDevice>> DataHub::FilterPump()
 	{
+		m_ThreadChecker.Check();
 		auto pumps = FilterPumps();
 		if (pumps.empty())
 		{
@@ -695,6 +819,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::size_t DataHub::AdoptUntypedFilterPumps()
 	{
+		m_ThreadChecker.Check();
 		using namespace AuxillaryTraitsTypes;
 
 		const auto equals_ignoring_case = [](const std::string& lhs, const std::string& rhs)
@@ -725,6 +850,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<bool> DataHub::AnyFilterPumpRunning() const
 	{
+		m_ThreadChecker.Check();
 		const auto pumps = FilterPumps();
 		if (pumps.empty())
 		{
@@ -747,6 +873,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<uint8_t> DataHub::ChlorinatorResolvedSetpoint(const AuxillaryDevice& chlorinator) const
 	{
+		m_ThreadChecker.Check();
 		using namespace AuxillaryTraitsTypes;
 
 		// Configured value first; the passive last-generating % is only a display fallback for a
@@ -766,6 +893,7 @@ namespace AqualinkAutomate::Kernel
 
 	std::optional<uint8_t> DataHub::ChlorinatorConfiguredSetpoint(const AuxillaryDevice& chlorinator) const
 	{
+		m_ThreadChecker.Check();
 		using namespace AuxillaryTraitsTypes;
 
 		const auto trait_value = [&chlorinator](auto trait) -> std::optional<uint8_t>
@@ -800,27 +928,32 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::RequestChlorinatorSetpointRefresh()
 	{
+		m_ThreadChecker.Check();
 		m_ChlorinatorSetpointRefreshRequested = true;
 	}
 
 	bool DataHub::ConsumeChlorinatorSetpointRefreshRequest()
 	{
+		m_ThreadChecker.Check();
 		return std::exchange(m_ChlorinatorSetpointRefreshRequested, false);
 	}
 
 	void DataHub::NoteChlorinatorSetpointCommand()
 	{
+		m_ThreadChecker.Check();
 		m_LastChlorinatorSetpointCommand = std::chrono::steady_clock::now();
 	}
 
 	bool DataHub::ChlorinatorSetpointCommandWithin(std::chrono::seconds window) const
 	{
+		m_ThreadChecker.Check();
 		return m_LastChlorinatorSetpointCommand.has_value()
 			&& ((std::chrono::steady_clock::now() - m_LastChlorinatorSetpointCommand.value()) < window);
 	}
 
 	void DataHub::MarkChlorinatorSetpointCached(BodyOfWaterIds body)
 	{
+		m_ThreadChecker.Check();
 		if (BodyOfWaterIds::Pool == body)
 		{
 			m_ChlorinatorPoolSetpointCached = true;
@@ -833,6 +966,7 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::ConfirmChlorinatorSetpoint(BodyOfWaterIds body)
 	{
+		m_ThreadChecker.Check();
 		if (BodyOfWaterIds::Pool == body)
 		{
 			m_ChlorinatorPoolSetpointCached = false;
@@ -845,11 +979,24 @@ namespace AqualinkAutomate::Kernel
 
 	bool DataHub::ChlorinatorSetpointsCached() const
 	{
+		m_ThreadChecker.Check();
 		return m_ChlorinatorPoolSetpointCached || m_ChlorinatorSpaSetpointCached;
+	}
+
+	void DataHub::NoteChlorinatorSetpointReported(BodyOfWaterIds body, uint8_t percentage)
+	{
+		m_ReportedChlorinatorSetpoints[body] = ReportedChlorinatorSetpoint{ percentage, std::chrono::system_clock::now() };
+	}
+
+	bool DataHub::ChlorinatorSetpointReportedSince(BodyOfWaterIds body, uint8_t percentage, std::chrono::system_clock::time_point since) const
+	{
+		const auto it = m_ReportedChlorinatorSetpoints.find(body);
+		return (m_ReportedChlorinatorSetpoints.end() != it) && (it->second.percentage == percentage) && (it->second.at >= since);
 	}
 
 	ChlorinatorGeneratingReason DataHub::ResolveChlorinatorGeneratingReason(const AuxillaryDevice& chlorinator) const
 	{
+		m_ThreadChecker.Check();
 		using namespace AuxillaryTraitsTypes;
 
 		ChlorinatorGeneratingContext context;
@@ -872,6 +1019,7 @@ namespace AqualinkAutomate::Kernel
 
 	nlohmann::json DataHub::ChlorinatorSnapshot() const
 	{
+		m_ThreadChecker.Check();
 		using namespace AuxillaryTraitsTypes;
 
 		const auto chlorinators = Chlorinators();
@@ -951,6 +1099,7 @@ namespace AqualinkAutomate::Kernel
 
 	bool DataHub::PublishChlorinatorStateIfChanged()
 	{
+		m_ThreadChecker.Check();
 		auto snapshot = ChlorinatorSnapshot();
 
 		if (m_LastPublishedChlorinator.has_value() && (*m_LastPublishedChlorinator == snapshot))
@@ -978,11 +1127,13 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::SetSpaSwitchAssignment(uint8_t switch_number, uint8_t button_number, std::string_view function)
 	{
+		m_ThreadChecker.Check();
 		m_SpaSwitchAssignments[std::make_pair(switch_number, button_number)] = function;
 	}
 
 	std::optional<std::string> DataHub::SpaSwitchAssignment(uint8_t switch_number, uint8_t button_number) const
 	{
+		m_ThreadChecker.Check();
 		const auto it = m_SpaSwitchAssignments.find(std::make_pair(switch_number, button_number));
 		if (it == m_SpaSwitchAssignments.end())
 		{
@@ -993,6 +1144,7 @@ namespace AqualinkAutomate::Kernel
 
 	const std::map<std::pair<uint8_t, uint8_t>, std::string>& DataHub::SpaSwitchAssignments() const
 	{
+		m_ThreadChecker.Check();
 		return m_SpaSwitchAssignments;
 	}
 

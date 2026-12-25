@@ -4,6 +4,9 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/pump_readings.h"
+#include "kernel/auxillary_devices/stable_id.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/data_hub.h"
 
@@ -27,7 +30,7 @@ using namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes;
 //=============================================================================
 // WU-PENTAIR-EQUIPMENT regression tests:
 //   - device discovery validates the wire FROM address (no phantom devices)
-//   - the VSP pump watchdog clears stale RPM/Watts/GPM + DataHub flow
+//   - the VSP pump watchdog clears stale RPM/Watts/GPM, here and in the DataHub
 //   - the controller treats a 0F reading as sensor-unavailable
 //=============================================================================
 
@@ -109,6 +112,9 @@ BOOST_AUTO_TEST_CASE(Discovery_ChlorinatorFromCorrectAddress_IsAccepted)
 
 	Pentair::Devices::PentairDeviceId chlorinator_id(CHLORINATOR);
 	BOOST_CHECK(harness.EquipmentHub()->DeviceExists(chlorinator_id));
+
+	// The message is counted, so the serial-comms-loss alert sees a live bus.
+	BOOST_CHECK_EQUAL(harness.StatisticsHub()->TotalMessageCount(), 1u);
 }
 
 //-----------------------------------------------------------------------------
@@ -135,10 +141,65 @@ BOOST_AUTO_TEST_CASE(Discovery_ControllerFromWrongAddress_IsRejected)
 }
 
 //-----------------------------------------------------------------------------
-// Watchdog reset: after a status frame populates live RPM/Watts/GPM and the
-// DataHub flow rate, a watchdog timeout clears them all back to zero.
+// A genuine controller broadcast must create NO device: the status layout is not
+// confirmed, and a controller device would publish wrong temperatures.
 //-----------------------------------------------------------------------------
-BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadingsAndFlow)
+BOOST_AUTO_TEST_CASE(Discovery_ControllerFromCorrectAddress_IsWithheld)
+{
+	Test::MockReplayHarness harness;
+
+	auto equipment = std::make_unique<Pentair::Equipment::PentairEquipment>(harness.HubLocatorRef());
+	harness.EquipmentHub()->AddEquipment(std::move(equipment));
+
+	std::vector<uint8_t> data = { 12, 0, CtrlMsg::CIRCUIT_POOL, 80, 72, 0 };
+	harness.Replay(Test::PentairMessageBuilder::CreateValidChecksummedFrame(
+		CONTROLLER, BROADCAST, CMD_CTRL_STATUS, data));
+
+	BOOST_TEST(harness.StatisticsHub()->MessageErrors.ChecksumFailures == 0u);
+
+	Pentair::Devices::PentairDeviceId controller_id(CONTROLLER);
+	BOOST_CHECK(!harness.EquipmentHub()->DeviceExists(controller_id));
+	BOOST_CHECK(!harness.DataHub()->PoolTemp().has_value());
+	BOOST_CHECK(!harness.DataHub()->AirTemp().has_value());
+}
+
+//-----------------------------------------------------------------------------
+// End to end with a frame NOT built by this repository: a status frame published
+// by an IntelliFlo owner (see Replay_CapturedIntelliFloStatus_Decodes) registers
+// the pump and surfaces it as running.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Discovery_CapturedPumpStatus_SurfacesRunningPump)
+{
+	Test::MockReplayHarness harness;
+
+	auto equipment = std::make_unique<Pentair::Equipment::PentairEquipment>(harness.HubLocatorRef());
+	harness.EquipmentHub()->AddEquipment(std::move(equipment));
+
+	const std::vector<uint8_t> frame{
+		0xFF, 0x00, 0xFF, 0xA5, 0x00, 0x10, 0x60, 0x07, 0x0F,
+		0x0A, 0x00, 0x00, 0x02, 0x52, 0x08, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x09, 0x36,
+		0x01, 0xD3 };
+
+	// The first status creates the device; the next one is the first it handles.
+	harness.Replay(frame);
+	harness.Replay(frame);
+
+	Pentair::Devices::PentairDeviceId pump_id(PUMP_60);
+	BOOST_CHECK(harness.EquipmentHub()->DeviceExists(pump_id));
+
+	auto pumps = harness.DataHub()->Pumps();
+	BOOST_REQUIRE_EQUAL(pumps.size(), 1u);
+	auto status = pumps.front()->AuxillaryTraits.TryGet(PumpStatusTrait{});
+	BOOST_REQUIRE(status.has_value());
+	BOOST_CHECK(status.value() == Kernel::PumpStatuses::Running);
+}
+
+//-----------------------------------------------------------------------------
+// Watchdog reset: after a status frame populates live RPM/Watts/GPM and the
+// DataHub readings, a watchdog timeout resets the device and removes the DataHub
+// readings: a pump that is not reporting has no speed, which is not a speed of 0.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadings)
 {
 	Test::MockReplayHarness harness;
 
@@ -159,6 +220,7 @@ BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadingsAndFlow)
 		auto status = pumps_before.front()->AuxillaryTraits.TryGet(PumpStatusTrait{});
 		BOOST_REQUIRE(status.has_value());
 		BOOST_CHECK(status.value() == Kernel::PumpStatuses::Running);
+		BOOST_CHECK(pumps_before.front()->AuxillaryTraits.Has(PumpReadingsTrait{}));
 	}
 
 	// Fire the watchdog (as the per-frame PollAll() would on a stopped pump).
@@ -170,7 +232,7 @@ BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadingsAndFlow)
 	BOOST_CHECK_EQUAL(device.ReportedGPM().first, 0u);
 	BOOST_CHECK(!device.IsPumpRunning());
 
-	// DataHub pump reflects Off + zero flow (no NEW device was created).
+	// DataHub pump reflects Off with no readings (no NEW device was created).
 	auto pumps_after = harness.DataHub()->Pumps();
 	BOOST_REQUIRE_EQUAL(pumps_after.size(), 1u);
 
@@ -178,9 +240,29 @@ BOOST_AUTO_TEST_CASE(Watchdog_ClearsStaleReadingsAndFlow)
 	BOOST_REQUIRE(status.has_value());
 	BOOST_CHECK(status.value() == Kernel::PumpStatuses::Off);
 
-	auto flow = pumps_after.front()->AuxillaryTraits.TryGet(FlowRateTrait{});
-	BOOST_REQUIRE(flow.has_value());
-	BOOST_CHECK_CLOSE(flow.value().InGPM().value(), 0.0, 0.01);
+	BOOST_CHECK(!pumps_after.front()->AuxillaryTraits.Has(PumpReadingsTrait{}));
+}
+
+//-----------------------------------------------------------------------------
+// The pump's id comes from its bus address, so an entry restored from the equipment
+// cache is reused, and history keyed on the id continues after a restart.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(Status_ReusesPumpRestoredFromCache)
+{
+	Test::MockReplayHarness harness;
+
+	auto restored = std::make_shared<Kernel::AuxillaryDevice>(Kernel::DeriveStableUuid("pentair:pump:60"));
+	restored->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Pump);
+	restored->AuxillaryTraits.Set(LabelTrait{}, std::string{ "Pentair Pump 0x60" });
+	harness.DataHub()->Devices.Add(restored);
+
+	harness.AddDevice<Pentair::Devices::PentairVSPPumpDevice>(std::make_shared<Pentair::Devices::PentairDeviceId>(PUMP_60));
+	harness.Replay(Test::PentairMessageBuilder::CreateValidChecksummedFrame(
+		PUMP_60, CONTROLLER, CMD_PUMP_STATUS, MakePumpPayload(2000, 1000, 40, true)));
+
+	BOOST_CHECK_EQUAL(harness.DataHub()->Pumps().size(), 1u);
+	BOOST_CHECK(Kernel::IsVariableSpeedPump(*restored));
+	BOOST_CHECK(restored->AuxillaryTraits.Has(PumpReadingsTrait{}));
 }
 
 //-----------------------------------------------------------------------------

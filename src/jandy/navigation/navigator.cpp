@@ -161,12 +161,9 @@ namespace AqualinkAutomate::Navigation
 		}
 
 		// Check for special blocking pages (Service, Timeout)
-		if (IsBlockingPage(m_CurrentPage))
+		if (IsBlockingPage(m_CurrentPage) && !HandleSpecialPage(m_CurrentPage))
 		{
-			if (!HandleSpecialPage(m_CurrentPage))
-			{
-				return std::nullopt;
-			}
+			return std::nullopt;
 		}
 
 		// Check for password prompt page
@@ -317,7 +314,6 @@ namespace AqualinkAutomate::Navigation
 		m_SelectTarget = Unknown;
 		m_CursorStuckCount = 0;
 		m_PreviousCursorLine = 0;
-		m_SkipCursorCheck = false;
 		m_PasswordDigitIndex = 0;
 		m_WaitCycleCount = 0;
 		m_RecomputeCount = 0;
@@ -577,8 +573,7 @@ namespace AqualinkAutomate::Navigation
 			edge->trigger_line, m_CursorLine, edge->label); });
 
 		// First, ensure cursor is at the right position for Select steps
-		// Skip this check if we just accepted a stuck cursor position
-		if (edge->trigger == EdgeTrigger::Select && !m_SkipCursorCheck)
+		if (edge->trigger == EdgeTrigger::Select)
 		{
 			// Content-based line resolution: use label to find actual screen line
 			uint8_t target_line = edge->trigger_line;
@@ -607,7 +602,6 @@ namespace AqualinkAutomate::Navigation
 				return MoveCursorToTarget();
 			}
 		}
-		m_SkipCursorCheck = false;  // Reset flag after checking
 
 		// Execute the step
 		m_PathIndex++;
@@ -728,15 +722,13 @@ namespace AqualinkAutomate::Navigation
 					return std::nullopt;
 				}
 
-				// Cursor appears to be at a boundary and can't move further
-				// Assume we're as close as we can get and proceed
-				LogWarning(Channel::Navigation, [this] { return std::format("Navigator: Cursor stuck at line {} after {} attempts, assuming at boundary and proceeding",
-					m_CursorLine, m_CursorStuckCount); });
+				// The cursor cannot reach the wanted row. Select on whatever row it is on could
+				// switch equipment (Equipment ON/OFF toggles in place), so stop here instead.
+				LogWarning(Channel::Navigation, [this] { return std::format("Navigator: Cursor stuck at line {} after {} attempts, target line {} not reached - failing navigation",
+					m_CursorLine, m_CursorStuckCount, m_TargetCursorLine); });
 				m_CursorStuckCount = 0;
-				m_TargetCursorLine = m_CursorLine;  // Accept current position as target
-				m_SkipCursorCheck = true;  // Skip cursor position check in ExecuteNextStep
-				m_State = State::Navigating;
-				return ExecuteNextStep();
+				m_State = State::Failed;
+				return std::nullopt;
 			}
 		}
 		else
@@ -804,11 +796,11 @@ namespace AqualinkAutomate::Navigation
 			return std::nullopt;
 		}
 
-		LogWarning(Channel::Navigation, "Navigator: Accepting current cursor position after wrap detection");
-		m_TargetCursorLine = m_CursorLine;
-		m_SkipCursorCheck = true;
-		m_State = State::Navigating;
-		return ExecuteNextStep();
+		// Never Select a row that is not the wanted one: it could switch equipment.
+		LogWarning(Channel::Navigation, [this] { return std::format("Navigator: Target line {} unreachable after wrap detection - failing navigation",
+			m_TargetCursorLine); });
+		m_State = State::Failed;
+		return std::nullopt;
 	}
 
 	bool Navigator::HandleTransientPage(PageId actual, const MenuPage* actual_page)

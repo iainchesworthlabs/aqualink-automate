@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Remove content from a Zensical build output that mkdocs.yml's `exclude_docs`
-would have kept out of the published site.
+"""Remove content from a Zensical build output that does not belong on the
+published site: whatever mkdocs.yml's `exclude_docs` would have kept out, and
+the theme sources (overrides/README.md, overrides/partials/) that Zensical
+copies from `custom_dir`.
 
 Zensical does not support `exclude_docs` (as of 0.0.60): it builds every page
 under `docs_dir` regardless of that setting. This script re-applies the same
@@ -45,6 +47,10 @@ def read_exclude_docs() -> list[str]:
     return [line.strip() for line in match.group(1).splitlines() if line.strip()]
 
 
+# Copied from overrides/ (theme.custom_dir) into the build output, relative to it.
+THEME_SOURCES = ["README.md", "partials"]
+
+
 def output_relpath_for(entry: str) -> str:
     """Map an exclude_docs entry to its built, directory-URL output path."""
     if entry.endswith("/"):
@@ -63,6 +69,19 @@ def prune_site_dir(site_dir: Path, relpaths: list[str]) -> list[str]:
             removed.append(relpath)
         else:
             print(f"note: '{relpath}' not present in build output (already excluded?) — skipping", file=sys.stderr)
+    return removed
+
+
+def prune_theme_sources(site_dir: Path) -> int:
+    removed = 0
+    for name in THEME_SOURCES:
+        target = site_dir / name
+        if target.is_dir():
+            shutil.rmtree(target)
+            removed += 1
+        elif target.is_file():
+            target.unlink()
+            removed += 1
     return removed
 
 
@@ -101,7 +120,12 @@ def main() -> None:
     removed_dirs = prune_site_dir(site_dir, relpaths)
     dropped_urls = prune_sitemap(site_dir, site_url, relpaths)
 
-    print(f"Pruned {len(removed_dirs)}/{len(relpaths)} excluded output dirs, {dropped_urls} sitemap entries.")
+    theme_sources = prune_theme_sources(site_dir)
+
+    print(
+        f"Pruned {len(removed_dirs)}/{len(relpaths)} excluded output dirs, {dropped_urls} sitemap entries, "
+        f"{theme_sources} theme source(s)."
+    )
 
 
 if __name__ == "__main__":

@@ -3,10 +3,13 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <utility>
 
+#include "auxillaries/jandy_auxillary_id.h"
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_types.h"
+#include "devices/capabilities/comms_reporting.h"
 #include "devices/capabilities/restartable.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
@@ -20,7 +23,11 @@ namespace AqualinkAutomate::Devices
 	// stores the most-recently decoded light state on the device object and
 	// surfaces it into the DataHub as an auxillary device (AuxillaryTypes::Light)
 	// so the diagnostics / API / MQTT layers can observe it.
-	class LightsDevice : public JandyDevice, public Capabilities::Restartable
+	//
+	// The controller only reports state; the light is switched by an aux relay that nothing
+	// on the wire identifies. When the operator names that relay, the light is linked to it
+	// (DrivingRelayTrait) so commands for the light can be sent to the relay.
+	class LightsDevice : public JandyDevice, public Capabilities::Restartable, public Capabilities::CommsReporting
 	{
 		inline static const std::chrono::seconds LIGHTS_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 
@@ -29,7 +36,7 @@ namespace AqualinkAutomate::Devices
 		using TimestampedMode = std::pair<uint8_t, std::chrono::time_point<std::chrono::system_clock>>;
 
 	public:
-		LightsDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator);
+		LightsDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, std::optional<Auxillaries::JandyAuxillaryIds> driving_relay = std::nullopt);
 		~LightsDevice() override = default;
 
 	private:
@@ -44,12 +51,14 @@ namespace AqualinkAutomate::Devices
 		TimestampedState m_LightState{ Messages::LightStates::Unknown, std::chrono::system_clock::now() };
 		TimestampedMode m_LightMode{ static_cast<uint8_t>(0), std::chrono::system_clock::now() };
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };
+		std::optional<Auxillaries::JandyAuxillaryIds> m_DrivingRelay{ std::nullopt };
 
 	private:
 		void Slot_Light_Status(const Messages::LightMessage_Status& msg);
 
 		void EnsureLightDeviceExists() const;
-		void PushStateToDataHub(const Messages::LightMessage_Status& msg);
+		void LinkToDrivingRelay(const std::shared_ptr<Kernel::AuxillaryDevice>& light) const;
+		void PushStateToDataHub(const Messages::LightMessage_Status& msg) const;
 	};
 
 }

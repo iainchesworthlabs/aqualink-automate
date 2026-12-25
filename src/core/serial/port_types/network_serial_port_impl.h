@@ -39,6 +39,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		void open(const std::string& endpoint_name) override;
 		void open(const std::string& endpoint_name, boost::system::error_code& ec) override;
+		void async_open(const std::string& endpoint_name, OpenHandler handler) override;
 		bool is_open() const override;
 		void close() override;
 		void close(boost::system::error_code& ec) override;
@@ -55,6 +56,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		std::size_t read_some(const boost::asio::mutable_buffer& b) override;
 		std::size_t read_some(const boost::asio::mutable_buffer& b, boost::system::error_code& ec) override;
+		void async_read_some(const boost::asio::mutable_buffer& b, ReadHandler handler) override;
 		std::size_t write_some(const boost::asio::const_buffer& b) override;
 		std::size_t write_some(const boost::asio::const_buffer& b, boost::system::error_code& ec) override;
 
@@ -74,6 +76,20 @@ namespace AqualinkAutomate::Serial::PortTypes
 		// initialise the protocol handler.  Extracted from open() so the connect
 		// success path does not nest control flow too deeply.
 		void InitialiseConnectedSocket(const std::string& endpoint_name, boost::system::error_code& ec);
+
+		// State of one async_open().  The connecting socket lives here, not in m_Socket, so
+		// the operation can outlive this object safely: abandoning it clears `owner`.
+		struct PendingOpen;
+		void FinishOpen(const std::shared_ptr<PendingOpen>& pending, boost::system::error_code ec);
+		void AbandonPendingOpen();
+		std::shared_ptr<PendingOpen> m_PendingOpen;
+
+		// Turn the result of a socket read into the bytes of the serial line: close the port
+		// after a failure and remove the RFC2217 control sequences.
+		std::size_t CompleteRead(const boost::asio::mutable_buffer& b, std::size_t bytes_read, boost::system::error_code& ec);
+
+		// Expires with this object, so that a read that completes afterwards does nothing.
+		std::shared_ptr<int> m_Lifetime{ std::make_shared<int>() };
 
 		Profiling::DomainPtr m_ProfilingDomain;
 	};

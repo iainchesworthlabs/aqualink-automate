@@ -1,5 +1,7 @@
 #pragma once
 
+#include "utility/thread_checker.h"
+
 namespace AqualinkAutomate::Interfaces
 {
 
@@ -8,6 +10,10 @@ namespace AqualinkAutomate::Interfaces
     public:
         IHub() = default;
         virtual ~IHub() = default;
+
+    protected:
+        // Hubs have no locks: they are used only on the thread that creates them.
+        Utility::ThreadChecker m_ThreadChecker;
     };
 
 }

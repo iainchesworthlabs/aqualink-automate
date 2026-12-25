@@ -34,7 +34,7 @@ namespace AqualinkAutomate::HTTP
 		}
 	}
 
-	HTTP::Response WebRoute_Diagnostics_Logging::HandleGet(const HTTP::Request& req)
+	HTTP::Response WebRoute_Diagnostics_Logging::HandleGet(const HTTP::Request& req) const
 	{
 		nlohmann::json result;
 
@@ -60,7 +60,7 @@ namespace AqualinkAutomate::HTTP
 		return MakeJsonResponse(req, HTTP::Status::ok, result.dump());
 	}
 
-	HTTP::Response WebRoute_Diagnostics_Logging::HandlePost(const HTTP::Request& req)
+	HTTP::Response WebRoute_Diagnostics_Logging::HandlePost(const HTTP::Request& req) const
 	{
 		try
 		{

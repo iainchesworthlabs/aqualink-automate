@@ -1,101 +1,72 @@
 # Platform Isolation — No OS Macros in Shared Code
 
-> **Principle.** OS-specific preprocessor conditionals are a defect in shared code.
-> In this codebase **the operating system is a CMake decision, not a preprocessor
-> decision.** OS-divergent behaviour is expressed as *one shared interface header*
-> plus *one implementation `.cpp` per OS* under `src/core/platform/<os>/`, and
-> `src/core/CMakeLists.txt` selects which of those `.cpp` files compile via plain
-> `if(WIN32)` / `if(LINUX)` / `if(APPLE)` `target_sources()` blocks. Any shared,
-> non-platform source file — anything outside `src/core/platform/**` and the
-> third-party trees — **must be free of OS macros** (`_WIN32`, `__APPLE__`,
-> `__linux__`, `__unix__`, `__MACH__`, `_WIN64`, `__ANDROID__`, `__FreeBSD__`, …).
-> In the ideal state a line such as `#elif !defined(__APPLE__)` appears **nowhere**
-> in the tree.
+*For contributors who write C++ or CMake code. These rules also apply to AI agents.*
 
-This is a principle for **both AI agents and human contributors**. It is enforced
-by CI (see [Enforcement](#enforcement)) — a newly introduced OS `#if` in shared
-code turns the build red.
+> **Principle.** **CMake selects the code for each operating system. The preprocessor does not.**
+> For each function that is different on each OS, there is *one shared header* and *one `.cpp`
+> file for each OS* in `src/core/platform/<os>/`. `src/core/CMakeLists.txt` selects the files with
+> `if(WIN32)`, `if(LINUX)`, and `if(APPLE)`. All other source files **must not contain OS macros**
+> (`_WIN32`, `__APPLE__`, `__linux__`, `__unix__`, `__MACH__`, `_WIN64`, `__ANDROID__`,
+> `__FreeBSD__`, …). A line such as `#elif !defined(__APPLE__)` must not be in the source.
 
-OS macros are the strongest instance of a broader rule; the [next section](#the-preprocessor-is-the-last-resort)
-generalizes it. Compiler, CPU-architecture, and build-feature macros are a
-*separate* concern from OS selection and are permitted under a narrow bar — see
-[Allowed exceptions](#allowed-exceptions) — but even they should prefer a runtime
-seam where one is feasible.
+CI examines this rule (see [Enforcement](#enforcement)). If you add an OS `#if` to shared code, the
+build fails.
+
+Macros for the compiler, the CPU architecture, and the version of the standard library are also not
+permitted. Macros for build features are permitted in some conditions (see
+[Allowed exceptions](#allowed-exceptions)). But a method without a macro is better. The
+[next section](#the-preprocessor-is-the-last-resort) tells you how to select one.
 
 ## The preprocessor is the last resort
 
-The deeper goal is to **eliminate conditional-compilation `#if` blocks wherever
-possible**, not just OS ones. Variation in behaviour should be resolved by the build
-graph or at runtime — not by the preprocessor carving different code out of one
-file. Prefer, in this order:
+Use as few `#if` blocks as possible, and not only for the OS. Select the first method in this
+list that is possible:
 
-1. **Runtime polymorphism / factory / registry (most preferred).** One code path,
-   compiled everywhere; behaviour is chosen at runtime by injecting an interface
-   implementation, registering into a factory/registry, or probing a capability at
-   runtime. Use this whenever the variation is a *backend* or *capability* that can
-   coexist in one binary. Established examples in this tree:
-   - `Logging::Sinks::SinkRegistry` + the `Make*Sink()` factories — sinks are chosen
-     at runtime from the resolved policy, and **journald availability is probed at
-     runtime via `dlopen`** (no build-time libsystemd dependency, no `#if` on
-     whether systemd is present).
-   - `ProfilingUnitFactory` with a **no-op fallback** — a zone/frame object is always
-     returnable; when no profiler backend is active the factory hands back a no-op,
-     so call sites need no `#ifdef` to *use* profiling.
-   - `Protocol::MessageGeneratorRegistry` — Pentair registers at priority 0 ahead of
-     Jandy; protocol selection is a runtime registry, not `#if PENTAIR`.
-2. **CMake source selection.** For divergence that genuinely cannot share a
-   translation unit — an OS API or a symbol/header absent on other platforms — put
-   one `.cpp` per variant under `src/core/platform/<os>/` and let
-   `if(WIN32)/if(LINUX)/if(APPLE)` pick it. This is the OS rule above. No `#ifdef`.
-3. **Preprocessor `#if` (least preferred — last resort).** Justified only when
-   neither of the above can work:
-   - the code names a symbol/header that **does not exist** on the target, so the
-     other arm literally cannot compile (this is the residual reason a whole
-     platform `.cpp` may still open with a guard), **or**
-   - the feature must expand to *nothing* for **zero measured overhead when disabled**
-     (e.g. Tracy instrumentation macros) and no runtime seam can match that.
+1. **Select the behaviour at runtime** (interface, factory, or registry). The same code compiles on
+   all platforms. Use this if the alternatives can be together in one binary. Examples:
+   - `Logging::Sinks::SinkRegistry` and the `Make*Sink()` factories. The app looks for journald at
+     runtime with `dlopen`, so the build does not need libsystemd.
+   - `ProfilingUnitFactory`. If no profiler is active, it returns an object that does nothing. The
+     code that uses it thus needs no `#ifdef`.
+   - `Protocol::MessageGeneratorRegistry`. It contains the Pentair generator (priority 0) and the
+     Jandy generator. There is no `#if PENTAIR`.
+2. **Select the source file with CMake.** Use this if the code cannot compile on all platforms, for
+   example because of an OS function or header. Put one `.cpp` file for each OS in
+   `src/core/platform/<os>/`.
+3. **Use a preprocessor `#if`.** This is permitted only if the other two methods are not possible,
+   for one of these reasons:
+   - The code uses a symbol or a header that **does not exist** on the platform.
+   - The feature must have **no cost when it is off** (example: the Tracy macros), and a runtime
+     method cannot do this.
 
-   Even then: confine the `#if` to the **smallest possible file** — ideally a single
-   platform or feature translation unit — never threaded through shared logic, and
-   never as a negative-OS `#else`.
+   Put the `#if` in the **smallest possible file**. Do not put it in shared logic, and do not use a
+   negative-OS `#else`.
 
-The test to apply before writing any `#if`: *"Could a factory, a registry, an
-injected interface, or a CMake source choice express this instead?"* If yes, do
-that. A `#if` that survives this question is the exception, and it should be able to
-say which of the two last-resort reasons above applies.
+Before you write an `#if`, ask: *can a factory, a registry, an interface, or a CMake selection do
+this?* If the answer is yes, use that method. If the answer is no, you must be able to give one of
+the two reasons above.
 
 ---
 
 ## Why
 
-Four forces make CMake, not the preprocessor, the single source of OS truth.
+There are four reasons for this rule.
 
-1. **Correctness under real compilers.** An inline `#ifdef _WIN32` branch means the
-   non-Windows arm is *never seen by MSVC* and the Windows arm is *never seen by
-   GCC/Clang* — each compiler silently ignores half the code. That is exactly the
-   class of MSVC-tolerated UB this project has repeatedly caught only on GCC/glibc
-   (nlohmann brace-init decaying to an array, `.items()`-on-a-temporary
-   use-after-free, the Boost.Log syslog teardown heap corruption). A per-OS `.cpp`
-   is compiled **in full** by the toolchain that owns that OS, so both arms get real
-   diagnostics.
+1. **The compiler examines all the code.** With `#ifdef _WIN32`, MSVC does not see the code for the
+   other platforms, and GCC and Clang do not see the code for Windows. This project had defects that
+   only GCC found, such as heap corruption when the Boost.Log syslog sink stopped. When each OS has
+   its own `.cpp` file, the compiler for that OS examines all of it.
 
-2. **Single responsibility.** A file that calls `gmtime_r` / `localtime_r` /
-   `ioctl(TIOCGWINSZ)` unbranched is about *one* platform and is trivially
-   reviewable. A file laced with negative-OS `#elif`s (e.g. "not Apple ⇒ assume
-   Linux") silently mislabels or miscompiles the next port (BSD, another Unix) with
-   no failing test.
+2. **Each file has one function.** A file that calls `gmtime_r` or `ioctl(TIOCGWINSZ)` is for one
+   platform, and is easy to review. A condition such as "not Apple, thus Linux" is incorrect on the
+   next platform (example: BSD), and no test shows this.
 
-3. **Single source of OS truth.** When the OS→source mapping lives entirely in the
-   CMake `if()` blocks, adding or auditing platform support is *one file to read*.
-   Scattering it across `#ifdef`s in shared `.cpp` files makes the real platform
-   matrix unknowable without grepping the whole tree.
+3. **The information about platforms is in one place.** To see what each platform uses, read the
+   `if()` blocks in CMake. You do not have to search the source.
 
-4. **Testability & readability.** Platform seams behind a shared header (`SafeCtime`,
-   `get_terminal_column_width`, the serial `*_timeout` methods, the logging native
-   sinks) can be swapped, stubbed, and reasoned about. Buried `#ifdef`s cannot.
-
-The mechanism already exists and is proven. The work is to **conform the last
-stragglers to it**, not to invent anything.
+4. **The code is easier to test and to read.** You can replace a function behind a shared header
+   (`SafeCtime`, `get_terminal_column_width`, the serial `*_timeout` functions, the log sinks) in a
+   test. You cannot do this with an `#ifdef` in a function.
 
 ---
 
@@ -103,24 +74,22 @@ stragglers to it**, not to invent anything.
 
 ### OS-section directories
 
-| Directory | Role |
+| Directory | Contents |
 |---|---|
-| `src/core/platform/windows/` | Windows implementations. Also the home of Windows-only functions with no POSIX counterpart (e.g. `uac_elevation.cpp`). |
-| `src/core/platform/posix/` | The **shared Unix** implementation, reused by **both** Linux and macOS. |
-| `src/core/platform/linux/` | Leaf dir — **only** files where the single Unix impl genuinely diverges on Linux. |
-| `src/core/platform/macos/` | Leaf dir — **only** files where the single Unix impl genuinely diverges on macOS. |
+| `src/core/platform/windows/` | Windows code. This includes functions that only Windows has (example: `uac_elevation.cpp`). |
+| `src/core/platform/posix/` | The **shared Unix** code, for Linux **and** macOS. |
+| `src/core/platform/linux/` | **Only** the files that must be different on Linux. |
+| `src/core/platform/macos/` | **Only** the files that must be different on macOS. |
 
-Reach for a leaf `linux/` or `macos/` file **only** when `posix/` cannot be shared.
-Today the canonical divergence example is `physical_serial_port_timeout.cpp`
-(termios vs IOKit) and the logging sinks (`native_log_sink.cpp`,
-`journald_log_sink.cpp` differ per Unix).
+Use `linux/` or `macos/` **only** if `posix/` is not possible. Examples are
+`physical_serial_port_timeout.cpp` (termios and IOKit) and the log sinks (`native_log_sink.cpp`,
+`journald_log_sink.cpp`).
 
 ### CMake source selection
 
-`src/core/CMakeLists.txt` lists the OS-agnostic sources first in one
-`target_sources(... PRIVATE ...)` block, then appends platform sources in three
-sibling blocks. **No `$<PLATFORM_ID>` / `$<CXX_COMPILER_ID>` generator expressions**
-— plain `if()` only:
+In `src/core/CMakeLists.txt`, one `target_sources(... PRIVATE ...)` block lists the shared files.
+Three more blocks add the files for each platform. Use only `if()`. **Do not use
+`$<PLATFORM_ID>` or `$<CXX_COMPILER_ID>` generator expressions.**
 
 ```cmake
 if(WIN32)
@@ -129,39 +98,38 @@ target_sources(libaqualink-automate PRIVATE
     platform/windows/get_terminal_column_width.cpp
     platform/windows/native_log_sink.cpp
     ...)
-# Windows-only defines and link libs are scoped INSIDE this block, never in the
-# shared unconditional target_compile_definitions() below:
+# The defines and libraries that are only for Windows are INSIDE this block:
 target_compile_definitions(libaqualink-automate PUBLIC -D_WIN32_WINNT=0x0A00 -DWIN32_LEAN_AND_MEAN ...)
 target_link_libraries(libaqualink-automate PUBLIC comsuppw ole32 oleaut32)
 endif(WIN32)
 
 if(LINUX)
 target_sources(libaqualink-automate PRIVATE
-    platform/posix/safe_ctime.cpp            # <-- shared Unix impl
+    platform/posix/safe_ctime.cpp            # shared Unix code
     platform/posix/get_terminal_column_width.cpp
-    platform/linux/physical_serial_port_timeout.cpp   # <-- leaf: genuinely Linux-specific
+    platform/linux/physical_serial_port_timeout.cpp   # only for Linux
     ...)
 endif(LINUX)
 
 if(APPLE)
 target_sources(libaqualink-automate PRIVATE
-    platform/posix/safe_ctime.cpp            # <-- SAME shared Unix impl as Linux
+    platform/posix/safe_ctime.cpp            # the SAME file as Linux
     platform/posix/get_terminal_column_width.cpp
-    platform/macos/physical_serial_port_timeout.cpp   # <-- leaf: genuinely macOS-specific
+    platform/macos/physical_serial_port_timeout.cpp   # only for macOS
     ...)
 endif(APPLE)
 ```
 
-Note the Linux and Apple blocks **both** list the same `platform/posix/<name>.cpp`,
-and each *additionally* lists its leaf-dir file when one exists.
+The Linux and Apple blocks **both** list the same `platform/posix/<name>.cpp` files. Each block also
+lists its own files.
 
 ### Compiler / arch / stdlib concerns live in toolchains
 
-Compiler discovery, linker flags, stdlib selection, per-arch flags, and platform
-link libs belong in `cmake/toolchains/{platform}.{compiler}.toolchain.cmake`
-(and vcpkg triplets in `cmake/vcpkg/triplets/`) — **never** in `src/` CMakeLists,
-which must stay platform-independent. The sole in-`src` exception is genuinely
-OS-API-tied defines and link libs scoped *inside* the `if(WIN32)` block.
+The settings for the compiler, the linker, the standard library, and the CPU architecture are in
+`cmake/toolchains/{platform}.{compiler}.toolchain.cmake`, and in the vcpkg triplets in
+`cmake/vcpkg/triplets/`. Do **not** put them in the `CMakeLists.txt` files in `src/`. The only
+exceptions are the defines and libraries for an OS function, and a warning option for one source file.
+Put them *inside* the `if(WIN32)` block.
 
 ---
 
@@ -169,75 +137,94 @@ OS-API-tied defines and link libs scoped *inside* the `if(WIN32)` block.
 
 **Do**
 
-- **Declare** the OS-agnostic interface in a shared header — either
-  `src/core/platform/<name>.h` (like `safe_ctime.h`) or the owning subsystem's own
-  header — in `namespace AqualinkAutomate::Platform` or the subsystem namespace.
-- **Implement** one `.cpp` per OS: `platform/windows/<name>.cpp` for Windows and
-  `platform/posix/<name>.cpp` as the shared Unix impl. Add a leaf
-  `platform/linux/` or `platform/macos/` file **only** on genuine divergence.
-- **Wire** every new `.cpp` into the correct `if(WIN32)`/`if(LINUX)`/`if(APPLE)`
-  block. Remember the Linux and Apple blocks both list the same `posix/` file.
-- **Reuse an existing seam** before inventing a file. Adding `SafeGmTime` to
-  `safe_ctime.h` needs **zero** CMake change — `safe_ctime.cpp` is already compiled
-  into all three blocks.
+- **Declare** the interface in a shared header. Use `src/core/platform/<name>.h` (example:
+  `safe_ctime.h`) or a header of the subsystem. Use the namespace
+  `AqualinkAutomate::Platform` or the namespace of the subsystem.
+- **Implement** it in `platform/windows/<name>.cpp` and `platform/posix/<name>.cpp`. Add a file in
+  `platform/linux/` or `platform/macos/` **only** if this is necessary.
+- **Add** each new `.cpp` file to the correct CMake block. The Linux and Apple blocks both list the
+  `posix/` file.
+- **Use an existing header** if possible. For example, a new function in `safe_ctime.h` needs **no**
+  CMake change, because all three blocks already compile `safe_ctime.cpp`.
 
 **Don't**
 
-- **Don't** add an OS `#if`/`#ifdef`/`#elif` (`_WIN32`, `__APPLE__`, `__linux__`,
-  `__unix__`, `__MACH__`, `_WIN64`, `__ANDROID__`, …) to any shared, non-platform
-  `.cpp`/`.h`. If you catch yourself writing one in shared code, stop and extract
-  the divergence behind a header + per-OS `.cpp`.
-- **Don't** use a negative-OS test (`#else` / `#elif !defined(...)`) as a catch-all
-  for "some other Unix". The `#else` that means "assume Linux" is the worst-offender
-  pattern and is **banned** — name each OS explicitly via its own CMake block.
-- **Don't** put `$<PLATFORM_ID>` / `$<CXX_COMPILER_ID>` in `src/` CMakeLists.
-- **Don't** put compiler/arch/stdlib/linker concerns in shared `.cpp` files — those
-  belong in the toolchain files.
+- **Do not** add an OS `#if`, `#ifdef`, or `#elif` to a shared `.cpp` or `.h` file. Put the
+  different code behind a header, with one `.cpp` file for each OS.
+- **Do not** use a negative-OS condition (`#else` or `#elif !defined(...)`) for "some other Unix".
+  Give each OS its own CMake block.
+- **Do not** use `$<PLATFORM_ID>` or `$<CXX_COMPILER_ID>` in the `CMakeLists.txt` files in `src/`.
+- **Do not** put compiler, architecture, standard library, or linker settings in shared `.cpp`
+  files. Put them in the toolchain files.
 
 ---
 
 ## Worked examples
 
-**Reusing a seam (zero CMake change).** To format a UTC timestamp, don't write
-`#ifdef _WIN32 gmtime_s … #else gmtime_r`. Add
-`bool SafeGmTime(std::tm& out, const std::time_t& t);` to `platform/safe_ctime.h`,
-implement `gmtime_s` in `platform/windows/safe_ctime.cpp` and `gmtime_r` in
-`platform/posix/safe_ctime.cpp`, and call `Platform::SafeGmTime(...)`. No
-CMakeLists edit — those files already compile everywhere.
+**Use an existing header (no CMake change).** To format a UTC time, you need `gmtime_s` on Windows
+and `gmtime_r` on Unix. Do not write an `#ifdef`. Do these steps:
 
-**Reference implementation — the logging native sinks.** The OS-native log sinks
-(`MakeNativeSink`, `MakeJournaldSink`) are the model to copy. The header
-`logging/sinks/sink_native.h` declares an OS-agnostic factory over an OS-neutral
-`NativeSinkConfig` (carrying both a POSIX `SyslogFacility` and a
-`WindowsEventSource`). The implementations live in
-`platform/windows/native_log_sink.cpp` (Event Log),
-`platform/{linux,macos}/native_log_sink.cpp` (syslog / os_log), each CMake-selected
-— **no `#if` in any of them.** This replaced an earlier single
-`sink_native.cpp` that switched backends with nested
-`#if defined(_WIN32)` / `#elif !defined(__APPLE__)` / `#if defined(__APPLE__)` —
-the precise anti-pattern this principle exists to prevent.
+1. Add `bool SafeGmTime(std::tm& out, const std::time_t& t);` to `platform/safe_ctime.h`.
+2. Use `gmtime_s` in `platform/windows/safe_ctime.cpp`.
+3. Use `gmtime_r` in `platform/posix/safe_ctime.cpp`.
+4. Call `Platform::SafeGmTime(...)`.
+
+**The log sinks: an example to copy.** The header `logging/sinks/sink_native.h` declares the
+factories `MakeNativeSink` and `MakeJournaldSink`. They use `NativeSinkConfig`, which is the same on
+all platforms (it has a POSIX `SyslogFacility` and a `WindowsEventSource`). The code is in these
+files, and **none of them contains an `#if`**:
+
+- `platform/windows/native_log_sink.cpp` (Event Log)
+- `platform/{linux,macos}/native_log_sink.cpp` (syslog, os_log)
 
 ---
 
 ## Allowed exceptions
 
-These macro classes are **not** OS selection and may remain, under a narrow bar.
-The enforcement check deliberately does **not** flag them.
+Only one type of condition is permitted in a source file:
 
-| Class | Examples | Bar for use |
+| Type | Examples | Conditions |
 |---|---|---|
-| **Compiler** | `_MSC_VER`, `__GNUC__`, `__clang__` | Only for genuinely toolchain-specific concerns that cannot be a source-file choice — e.g. `#pragma warning(disable: 26449)` PREfast suppressions in `routing/node.h`. Must gate a diagnostic/pragma or an intrinsic-availability shim, never OS behaviour (clang-cl also defines `_MSC_VER`). Prefer a small compiler-shim header over spreading raw guards. |
-| **Architecture** | `__x86_64__`, `__i386__`, `__aarch64__` | ISA-tied intrinsic selection — e.g. `<intrin.h>` vs `<immintrin.h>` and the `_mm_pause()` spin-hint in `tracy_memory.cpp`. Must be about the CPU/ISA, not the OS; ideally consolidated behind a cross-compiler shim (e.g. `CpuPause()`). |
-| **Build-feature** | `TRACY_ENABLE`, `TRACY_ON_DEMAND`, `ENABLE_PROFILING`, sanitizer/coverage toggles | Selects an optional build configuration set by a CMake option, not a platform. Whole-TU feature gates like `#if defined(TRACY_ENABLE)` are fine. When a platform `.cpp` is extracted from such a TU, the new `.cpp` must carry the same feature guard. |
+| **Build feature** | `TRACY_ENABLE`, `TRACY_ON_DEMAND`, `ENABLE_PROFILING`, the sanitizer and coverage options | For an option that CMake sets. An `#if defined(TRACY_ENABLE)` around a full file is permitted. If you move code from such a file to a platform file, also use the condition there. The number of directives in each file has a limit (see [Enforcement](#enforcement)). |
+
+For the compiler and the architecture, use these methods:
+
+| Condition | Method |
+|---|---|
+| A warning of one compiler | Change the code so that the warning does not occur. If this is not possible, set the warning option for that file in CMake. Example: `/wd28251` for `tracy_memory.cpp`. |
+| An intrinsic function of one architecture | Use a function of the standard library. Example: `std::this_thread::yield()`, and not `_mm_pause()`. If this is not possible, use one `.cpp` file for each architecture, and let CMake select it. |
+| A test that only some platforms can run | Put it in a file with the suffix `_posix.cpp`, and add the file in the `if(LINUX OR APPLE)` block of `test/CMakeLists.txt`. |
 
 ---
 
 ## Enforcement
 
-A CI job (and a mirrored `scripts/check-os-macros.ps1` for local runs) fails the
-build when an OS macro appears in a preprocessor directive in any non-exempt source
-file. It scans `#if`/`#ifdef`/`#ifndef`/`#elif` lines for **OS tokens only** — it
-does *not* flag the allowed compiler/arch/feature classes.
+Two CI checks examine the source files.
+
+**The preprocessor check** is `check_no_preprocessor.py` from `icl-common-infra`. The *Policy* job runs
+it for pull requests to `develop`. It examines all the C and C++ files, which include the tests and
+`src/core/platform/**`. It has two rules:
+
+- A condition that tests the OS, the compiler, the architecture, or the version of the standard
+  library is an error. There is no list of exceptions.
+- The number of other directives (`#if`, `#define`, and so on) in a file must not be more than the number
+  in `tools/preprocessor-baseline.json`. For a file that is not in the list, the number is zero.
+  `#include`, `#pragma`, and `#error` do not count.
+
+`tools/preprocessor-exclude.txt` lists the directories that it ignores (`deps/`, `build/`). To run it
+locally, get `icl-common-infra` and use this command:
+
+```bash
+python3 ../icl-common-infra/scripts/check_no_preprocessor.py
+```
+
+If you remove directives, add `--update-baseline` to write the smaller numbers. The script does not
+increase a number. If a new feature condition is necessary, increase the number in the file, and give
+the reason in the pull request.
+
+**The OS macro check** is the CI job *Platform Macros*, which runs `scripts/check-os-macros.ps1`. It fails if there is an OS macro in a
+preprocessor line (`#if`, `#ifdef`, `#ifndef`, `#elif`) of a shared source file. You can also run the
+script locally. This command does an equivalent search:
 
 ```bash
 rg -n --pcre2 \
@@ -248,41 +235,36 @@ rg -n --pcre2 \
   src/
 ```
 
-Any match is a violation (exit non-zero, print `file:line`). Wire it as a required
-check on PRs to `main`/`develop`.
+Each result is an error. This check is mandatory for pull requests to `main` and `develop`.
 
-**Exempt paths** (matches allowed, not scanned): `src/core/platform/**` (the
-OS-section dirs — though even there, prefer none), `cmake/toolchains/**`, `deps/**`,
-`third_party/**`, `**/vcpkg_installed/**`, `build*/**`.
+**The OS macro check does not examine** `src/core/platform/**`, `cmake/toolchains/**`, `deps/**`,
+`third_party/**`, `**/vcpkg_installed/**`, and `build*/**`. But also in `src/core/platform/**`, code
+without OS macros is better.
 
 ---
 
 ## Remediation log
 
-Every OS macro previously living in shared code has been migrated onto the
-mechanism above; `scripts/check-os-macros.ps1` now passes (959 files scanned) and
-CI keeps it that way. (The logging native-sink split was done separately — see the
-worked example.)
+All the OS macros in shared code are now removed. This list shows how, and gives you examples:
 
-- [x] **`src/core/http/webroute_version.cpp`** — `#ifdef _WIN32` (`gmtime_s` vs
-  `gmtime_r`) → `Platform::SafeGmTime` on the existing `safe_ctime.h` seam (no CMake
-  change).
-- [x] **`src/core/scheduling/scheduler_service.cpp`** — `#ifdef _WIN32`
-  (`localtime_s` vs `localtime_r`) → `Platform::SafeLocalTime` on `safe_ctime.h`
-  (no CMake change).
-- [x] **`src/core/platform/posix/get_terminal_column_width.cpp`** — banned
-  `#if defined(__APPLE__)/#else` "macOS:"/"LINUX:" prefix → `Utility::PLATFORM_LOG_PREFIX`
-  declared in the header, defined per-OS in leaf `platform/linux/` +
-  `platform/macos/get_terminal_column_width_prefix.cpp`.
-- [x] **`src/core/logging/sinks/log_environment.cpp`** — three `#if defined(_WIN32)`
-  guards → `PlatformStderrIsTty`/`PlatformStatStderr` behind
-  `log_environment_probes.h` with `platform/windows/` + `platform/posix/` impls.
-- [x] **`src/core/profiling/memory/tracy_memory.cpp`** — `#ifdef _WIN32`
-  aligned-alloc cluster → `Platform::AlignedMalloc`/`AlignedFree` behind
-  `platform/aligned_alloc.h` with `platform/windows/` + `platform/posix/aligned_alloc.cpp`.
-  The `_MSC_VER`/arch conditionals in the same file are allowed exceptions and stay.
-- [x] **`src/core/options/options_app_options.cpp`** — `#if defined(_WIN32)` around
-  the log-source-registration CLI action (caught by the new check, not the initial
-  inventory) → `LogSourceRegistrationResult` tri-state; Windows registers, a
-  `platform/posix/log_source_registration.cpp` stub returns `Unsupported`, and the
-  shared handler branches on the result.
+- [x] **`src/core/http/webroute_version.cpp`**: `gmtime_s` and `gmtime_r` → `Platform::SafeGmTime` in
+  `safe_ctime.h`. No CMake change.
+- [x] **`src/core/scheduling/scheduler_service.cpp`**: `localtime_s` and `localtime_r` →
+  `Platform::SafeLocalTime` in `safe_ctime.h`. No CMake change.
+- [x] **`src/core/platform/posix/get_terminal_column_width.cpp`**: the "macOS:" and "LINUX:" prefixes →
+  `Utility::PLATFORM_LOG_PREFIX`, with a `get_terminal_column_width_prefix.cpp` file in
+  `platform/linux/` and `platform/macos/`.
+- [x] **`src/core/logging/sinks/log_environment.cpp`**: three `#if defined(_WIN32)` conditions →
+  `PlatformStderrIsTty` and `PlatformStatStderr` in `log_environment_probes.h`, with files in
+  `platform/windows/` and `platform/posix/`.
+- [x] **`src/core/profiling/memory/tracy_memory.cpp`**: aligned memory functions →
+  `Platform::AlignedMalloc` and `AlignedFree` in `platform/aligned_alloc.h`, with files in
+  `platform/windows/` and `platform/posix/`. The `_mm_pause()` conditions → `std::this_thread::yield()`.
+  The `_MSC_VER` condition for warning C28251 → `/wd28251` in `src/core/CMakeLists.txt`.
+- [x] **`src/core/http/server/routing/node.h`**: the `_MSC_VER` conditions for warning C26449 → a named
+  `pct_string_view`, so that no `std::string_view` comes from a temporary object.
+- [x] **Unit tests**: six `_WIN32` conditions → `test_secure_runtime_paths_posix.cpp`,
+  `test_certificate_generation_posix.cpp`, and `test_options_app_posix.cpp`.
+- [x] **`src/core/options/options_app_options.cpp`**: the registration of the Windows log source →
+  `LogSourceRegistrationResult`. On Unix, `platform/posix/log_source_registration.cpp` returns
+  `Unsupported`, and the shared code uses this result.

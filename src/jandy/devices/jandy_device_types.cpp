@@ -14,12 +14,11 @@ namespace AqualinkAutomate::Devices
 		m_DeviceClass(DeviceClasses::Unknown),
 		m_DeviceId(device_id)
 	{
-		for (const auto& device_class : m_KnownDeviceIdsList)
+		for (const auto& [device_class, ids] : m_KnownDeviceIdsList)
 		{
-			const auto& ids = device_class.second;
 			if (std::ranges::find(ids, device_id) != ids.cend())
 			{
-				m_DeviceClass = device_class.first;
+				m_DeviceClass = device_class;
 				// A given raw id maps to exactly one class; stop once matched.
 				break;
 			}

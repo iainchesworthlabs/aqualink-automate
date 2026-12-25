@@ -214,7 +214,7 @@ BOOST_AUTO_TEST_CASE(Test_Poll_WhenEnabled_NoCrash)
 	auto settings = MakeEnabledSettings();
 	Mqtt::MqttIntegration integration(ioc, settings);
 
-	BOOST_CHECK_NO_THROW(integration.Poll());
+	BOOST_CHECK_NO_THROW(integration.PublishDiscoveryIfSeedExpired());
 }
 
 BOOST_AUTO_TEST_CASE(Test_Poll_WhenDisabled_NoCrash)
@@ -223,7 +223,7 @@ BOOST_AUTO_TEST_CASE(Test_Poll_WhenDisabled_NoCrash)
 	auto settings = MakeDisabledSettings();
 	Mqtt::MqttIntegration integration(ioc, settings);
 
-	BOOST_CHECK_NO_THROW(integration.Poll());
+	BOOST_CHECK_NO_THROW(integration.PublishDiscoveryIfSeedExpired());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -244,7 +244,7 @@ BOOST_AUTO_TEST_CASE(Test_ConnectHubs_Individual_Succeeds)
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
 
-	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub));
+	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr));
 }
 
 BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WithNullHubs_NoCrash)
@@ -253,7 +253,7 @@ BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WithNullHubs_NoCrash)
 	auto settings = MakeEnabledSettings();
 	Mqtt::MqttIntegration integration(ioc, settings);
 
-	BOOST_CHECK_NO_THROW(integration.ConnectHubs(nullptr, nullptr, nullptr));
+	BOOST_CHECK_NO_THROW(integration.ConnectHubs(nullptr, nullptr, nullptr, nullptr, nullptr));
 }
 
 BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WhenDisabled_NoCrash)
@@ -266,7 +266,7 @@ BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WhenDisabled_NoCrash)
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
 
-	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub));
+	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr));
 }
 
 BOOST_AUTO_TEST_CASE(Test_ConnectHubs_ViaHubLocator_Succeeds)
@@ -317,7 +317,7 @@ BOOST_AUTO_TEST_CASE(Test_ConnectHubs_WithHomeAssistant_ConnectsDataHub)
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
 
 	// Should not throw — HA discovery should get the data hub too
-	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub));
+	BOOST_CHECK_NO_THROW(integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -362,7 +362,7 @@ BOOST_AUTO_TEST_CASE(Test_DeviceCommand_RegisteredAfterHubsConnected)
 	auto data_hub = std::make_shared<Kernel::DataHub>();
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
-	integration.ConnectHubs(data_hub, equip_hub, stats_hub);
+	integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr);
 
 	// After connecting hubs, the real "device" and "setpoint" handlers are registered.
 	BOOST_CHECK(hub->HasCommand("device"));
@@ -461,10 +461,10 @@ BOOST_AUTO_TEST_CASE(Test_FullLifecycle_StartPollStop_WhenEnabled)
 	auto data_hub = std::make_shared<Kernel::DataHub>();
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
-	integration.ConnectHubs(data_hub, equip_hub, stats_hub);
+	integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr);
 
 	BOOST_CHECK_NO_THROW(integration.Start());
-	BOOST_CHECK_NO_THROW(integration.Poll());
+	BOOST_CHECK_NO_THROW(integration.PublishDiscoveryIfSeedExpired());
 	BOOST_CHECK_NO_THROW(integration.Stop());
 }
 
@@ -475,7 +475,7 @@ BOOST_AUTO_TEST_CASE(Test_FullLifecycle_StartPollStop_WhenDisabled)
 	Mqtt::MqttIntegration integration(ioc, settings);
 
 	BOOST_CHECK_NO_THROW(integration.Start());
-	BOOST_CHECK_NO_THROW(integration.Poll());
+	BOOST_CHECK_NO_THROW(integration.PublishDiscoveryIfSeedExpired());
 	BOOST_CHECK_NO_THROW(integration.Stop());
 }
 
@@ -488,10 +488,10 @@ BOOST_AUTO_TEST_CASE(Test_FullLifecycle_WithHomeAssistant)
 	auto data_hub = std::make_shared<Kernel::DataHub>();
 	auto equip_hub = std::make_shared<Kernel::EquipmentHub>();
 	auto stats_hub = std::make_shared<Kernel::StatisticsHub>();
-	integration.ConnectHubs(data_hub, equip_hub, stats_hub);
+	integration.ConnectHubs(data_hub, equip_hub, stats_hub, nullptr, nullptr);
 
 	BOOST_CHECK_NO_THROW(integration.Start());
-	BOOST_CHECK_NO_THROW(integration.Poll());
+	BOOST_CHECK_NO_THROW(integration.PublishDiscoveryIfSeedExpired());
 	BOOST_CHECK_NO_THROW(integration.Stop());
 }
 
@@ -543,6 +543,8 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
+		CommandResult ReadControllerPrograms() override { return CommandResult::Success; }
+		bool HasControllerProgramSource() const override { return true; }
 	};
 
 	struct HeaterCommandFixture
@@ -588,8 +590,7 @@ namespace
 			data_hub->Devices.Add(aux);
 		}
 
-		// Connect hubs + dispatcher via the locator (the only overload that wires the
-		// command dispatcher), start (connects OnDevicesPublished -> dynamic command
+		// Connect hubs + dispatcher via the locator, as the application does, start (connects OnDevicesPublished -> dynamic command
 		// registration, HA enabled), then fire the signal to run the registration.
 		Mqtt::MqttHub& ConnectAndPublish()
 		{
@@ -1010,7 +1011,7 @@ BOOST_AUTO_TEST_SUITE_END()
 // Home-Assistant seed wiring: with HA enabled, the client's OnConnected drives
 // the discovery seed (subscribe + arm the grace window + publish online/states),
 // a replayed retained config adopts+republishes, and an elapsed grace deadline in
-// Poll() publishes discovery when no retained config arrived.
+// PublishDiscoveryIfSeedExpired() publishes discovery when no retained config arrived.
 //=============================================================================
 
 BOOST_FIXTURE_TEST_SUITE(TestSuite_MqttIntegration_HaSeed, HeaterCommandFixture)
@@ -1092,13 +1093,13 @@ BOOST_AUTO_TEST_CASE(Test_HaSeed_GraceElapsed_PollPublishesDeferredDiscovery)
 
 	// A pre-deadline Poll settles the queue (the hub flush drains prior publishes) and must NOT
 	// fire the deferred discovery config; capture that settled baseline.
-	integration.Poll();
+	integration.PublishDiscoveryIfSeedExpired();
 	const auto before = count_config_publishes();
 
 	// Advance past HA_SEED_GRACE: with no retained config ever replayed (fresh broker), the next
-	// Poll() publishes the deferred discovery config so HA entities are not held back indefinitely.
+	// call publishes the deferred discovery config so HA entities are not held back indefinitely.
 	fake_now += std::chrono::seconds(4);
-	integration.Poll();
+	integration.PublishDiscoveryIfSeedExpired();
 	BOOST_CHECK_GT(count_config_publishes(), before);
 }
 

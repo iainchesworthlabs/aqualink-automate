@@ -199,22 +199,48 @@ BOOST_AUTO_TEST_CASE(TestPendingCommand_ConsumedAfterDispatch)
 }
 
 // =============================================================================
-// Queue overwrite: second command replaces first
+// Queue order: commands for different devices are all sent, oldest first
 // =============================================================================
 
-BOOST_AUTO_TEST_CASE(TestQueueOverwrite_SecondCommandReplacesFirst)
+BOOST_AUTO_TEST_CASE(TestQueueOrder_CommandsForDifferentDevicesAreAllSent)
 {
 	device.QueueCommand(0x0C, 0x81); // PUMP SetOn
-	device.QueueCommand(0x0E, 0x80); // SPA SetOff (overwrites PUMP)
+	device.QueueCommand(0x0E, 0x80); // SPA SetOff
 	captured_ack_types.clear();
 	captured_ack_data.clear();
 
 	FireStatus();
 
 	BOOST_REQUIRE(!captured_ack_types.empty());
-	// Only the second command should be dispatched
+	BOOST_CHECK_EQUAL(captured_ack_types.back(), 0x0C);
+	BOOST_CHECK_EQUAL(captured_ack_data.back(), 0x81);
+
+	FireStatus();
+
 	BOOST_CHECK_EQUAL(captured_ack_types.back(), 0x0E);
 	BOOST_CHECK_EQUAL(captured_ack_data.back(), 0x80);
+}
+
+// =============================================================================
+// Queue overwrite: a second command for the same device replaces the first
+// =============================================================================
+
+BOOST_AUTO_TEST_CASE(TestQueueOverwrite_SecondCommandForSameDeviceReplacesFirst)
+{
+	device.QueueCommand(0x0C, 0x81); // PUMP SetOn
+	device.QueueCommand(0x0C, 0x80); // PUMP SetOff
+	captured_ack_types.clear();
+	captured_ack_data.clear();
+
+	FireStatus();
+
+	BOOST_REQUIRE(!captured_ack_types.empty());
+	BOOST_CHECK_EQUAL(captured_ack_types.back(), 0x0C);
+	BOOST_CHECK_EQUAL(captured_ack_data.back(), 0x80);
+
+	// Nothing else is waiting: the next poll carries a status query.
+	FireStatus();
+	BOOST_CHECK(captured_ack_types.back() != 0x0C);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -9,7 +9,7 @@
 namespace AqualinkAutomate::Factory
 {
     
-    typedef Types::ProfilerTypePtr(*ProfilerInstanceGenerator)();
+    using ProfilerInstanceGenerator = Types::ProfilerTypePtr(*)();
 
 	class ProfilerFactory
 	{

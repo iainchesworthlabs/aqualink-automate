@@ -26,7 +26,7 @@ namespace AqualinkAutomate::HTTP
 			return resp;
 		}
 
-		void CompleteLogin(unsigned version, bool keep_alive, std::function<void(HTTP::Response&&)>& complete, Auth::SessionService::LoginResult result)
+		void CompleteLogin(unsigned version, bool keep_alive, const std::function<void(HTTP::Response&&)>& complete, Auth::SessionService::LoginResult result)
 		{
 			if (result.LockedOut)
 			{

@@ -1,3 +1,4 @@
+#include <array>
 #include <chrono>
 #include <ctime>
 
@@ -20,9 +21,9 @@ namespace AqualinkAutomate::HTTP
 			auto time_t_val = std::chrono::system_clock::to_time_t(tp);
 			std::tm tm_buf{};
 			(void)Platform::SafeGmTime(tm_buf, time_t_val);
-			char buf[32];
-			(void)std::strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &tm_buf);
-			return buf;
+			std::array<char, 32> buf{};
+			(void)std::strftime(buf.data(), buf.size(), "%Y-%m-%dT%H:%M:%SZ", &tm_buf);
+			return buf.data();
 		}
 	}
 

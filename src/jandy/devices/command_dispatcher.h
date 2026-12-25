@@ -17,6 +17,7 @@
 #include "devices/capabilities/command_history.h"
 #include "interfaces/icommanddispatcher.h"
 #include "interfaces/idevice.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
@@ -39,7 +40,7 @@ namespace AqualinkAutomate::Devices
 		static constexpr uint8_t SETPOINT_MIN_VALUE{ 1 };
 		static constexpr uint8_t SETPOINT_MAX_VALUE{ 104 };
 
-		CommandDispatcher(std::shared_ptr<Kernel::DataHub> data_hub, std::shared_ptr<Kernel::EquipmentHub> equipment_hub);
+		CommandDispatcher(std::shared_ptr<Kernel::DataHub> data_hub, std::shared_ptr<Kernel::EquipmentHub> equipment_hub, std::shared_ptr<Kernel::CommandTracker> command_tracker = nullptr);
 
 		CommandResult ToggleByUuid(const boost::uuids::uuid& uuid) override;
 		CommandResult ToggleByLabel(const std::string& label) override;
@@ -55,8 +56,22 @@ namespace AqualinkAutomate::Devices
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override;
+		CommandResult ReadControllerPrograms() override;
+		bool HasControllerProgramSource() const override;
 
 	private:
+		// Is any connected device of capability Cap present?
+		template<typename Cap>
+		bool HasCapable() const
+		{
+			bool found{ false };
+			m_EquipmentHub->ForEachDevice([&found](Interfaces::IDevice& device)
+			{
+				found = found || (nullptr != dynamic_cast<Cap*>(&device));
+			});
+			return found;
+		}
+
 		// Dispatch a command to the connected controllers that advertise capability Cap,
 		// trying them in ControllerPriority order (numerically-lowest = highest priority
 		// first) and FALLING BACK to the next when one cannot perform the action. This
@@ -73,10 +88,13 @@ namespace AqualinkAutomate::Devices
 		// failure is returned: UnknownEquipmentType if any controller reported
 		// MappingFailed (capable-but-couldn't-map THIS request), else `when_none` -- which
 		// preserves the historical CommandResult codes the old MapActuationResult produced.
-		// `what` is a short human description of the command, used for diagnostic logging.
+		// `command` describes the command and says what panel-reported state would prove it took
+		// effect; an accepted command is handed to the CommandTracker.
 		template<typename Cap, typename Fn>
-		CommandResult DispatchToCapable(std::string_view what, Fn&& action, CommandResult when_none) const
+		CommandResult DispatchToCapable(Kernel::CommandTracker::Request command, Fn&& action, CommandResult when_none) const
 		{
+			const std::string what{ command.description };
+
 			std::vector<std::pair<Capabilities::ActuationPriority, Cap*>> candidates;
 
 			m_EquipmentHub->ForEachDevice([&candidates](Interfaces::IDevice& device)
@@ -110,7 +128,7 @@ namespace AqualinkAutomate::Devices
 				switch (action(*candidate))
 				{
 				case Capabilities::ActuationResult::Accepted:
-					RecordOnController(candidate, what, CommandResult::Success);
+					RecordAccepted(candidate, std::move(command));
 					return CommandResult::Success;
 
 				case Capabilities::ActuationResult::InvalidValue:
@@ -160,6 +178,20 @@ namespace AqualinkAutomate::Devices
 			}
 		}
 
+		template<typename Cap>
+		void RecordAccepted(Cap* controller, Kernel::CommandTracker::Request command) const
+		{
+			const std::string what{ command.description };
+			const auto command_id = m_CommandTracker->Track(std::move(command));
+
+			if (auto* history = dynamic_cast<Capabilities::CommandHistory*>(controller); nullptr != history)
+			{
+				history->RecordTrackedCommand(what, std::string(magic_enum::enum_name(CommandResult::Success)), m_CommandTracker, command_id);
+			}
+		}
+
+		CommandResult CommandDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::string& label, DeviceAction action) const;
+
 		// Optimistic write-through of a successfully-queued chlorinator % set into the configured
 		// Pool-setpoint trait that the Set-AquaPure menu scrape also populates, so reads (the
 		// dashboard) reflect the new target immediately. No-op when no chlorinator is discovered.
@@ -168,6 +200,7 @@ namespace AqualinkAutomate::Devices
 	private:
 		std::shared_ptr<Kernel::DataHub> m_DataHub;
 		std::shared_ptr<Kernel::EquipmentHub> m_EquipmentHub;
+		std::shared_ptr<Kernel::CommandTracker> m_CommandTracker;
 	};
 
 }

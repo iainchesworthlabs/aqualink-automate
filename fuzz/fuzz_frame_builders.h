@@ -75,7 +75,7 @@ namespace AqualinkAutomate::Fuzzing
 		namespace P = AqualinkAutomate::Pentair::Messages;
 
 		std::vector<uint8_t> frame;
-		frame.reserve(data.size() + 9U);
+		frame.reserve(data.size() + 11U);
 
 		// Preamble (NOT part of the checksummed region).
 		frame.push_back(P::PREAMBLE_BYTE_FF);
@@ -85,8 +85,9 @@ namespace AqualinkAutomate::Fuzzing
 		// The 0xA5 SOF opens the checksummed region.
 		const std::size_t checksum_region_start = frame.size();
 		frame.push_back(P::START_OF_FRAME);
-		frame.push_back(from);
+		frame.push_back(P::PROTOCOL_VERSION);
 		frame.push_back(dest);
+		frame.push_back(from);
 		frame.push_back(command);
 
 		const uint8_t len = static_cast<uint8_t>(std::min<std::size_t>(data.size(), 255U));

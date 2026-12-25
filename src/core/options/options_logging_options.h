@@ -74,13 +74,13 @@ namespace AqualinkAutomate::Options::LogSinks
 	class OptionsProcessor
 	{
 	private:
-		AppOptionPtr OPTION_LOGSINKS{ make_appoption("log-sinks", "Which log sinks to use: 'auto' (environment-derived) or a comma-separated list of 'console','native','file','journald' ('journald' is Linux/systemd only; elsewhere it falls back to console with priority prefixes)", boost::program_options::value<std::string>()->default_value("auto")) };
+		AppOptionPtr OPTION_LOGSINKS{ make_appoption("log-sinks", "Log sinks to use: 'auto' (the app selects them from the environment) or a comma-separated list of 'console','native','file','journald' ('journald' is for Linux with systemd only. On other systems, the app uses the console with priority prefixes)", boost::program_options::value<std::string>()->default_value("auto")) };
 		AppOptionPtr OPTION_LOGFACILITY{ make_appoption("log-syslog-facility", "POSIX syslog facility for the general native sink: daemon, user, local0-local7", boost::program_options::value<AqualinkAutomate::Logging::Sinks::SyslogFacility>()->default_value(AqualinkAutomate::Logging::Sinks::SyslogFacility::Daemon, "daemon")) };
 		AppOptionPtr OPTION_LOGFORMAT{ make_appoption("log-format", "Log record format for the console and file sinks: 'text' or 'json'", boost::program_options::value<std::string>()->default_value("text")) };
 		AppOptionPtr OPTION_LOGFILEFORMAT{ make_appoption("log-file-format", "Log record format for the file sink only: 'text' or 'json' (default: same as --log-format)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_LOGFILE{ make_appoption("log-file", "Write logs to this file (enables the file sink; rotated + size-bounded)", boost::program_options::value<std::string>()) };
-		AppOptionPtr OPTION_LOGFILEMAXSIZE{ make_appoption("log-file-max-size", "Rotate the log file when it would exceed this many bytes", boost::program_options::value<std::uintmax_t>()->default_value(10ULL * 1024ULL * 1024ULL)) };
-		AppOptionPtr OPTION_LOGFILEMAXFILES{ make_appoption("log-file-max-files", "Keep at most this many rotated log files", boost::program_options::value<std::uint32_t>()->default_value(5)) };
+		AppOptionPtr OPTION_LOGFILE{ make_appoption("log-file", "Write logs to this file. This enables the file sink, which rotates the file and limits its size", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_LOGFILEMAXSIZE{ make_appoption("log-file-max-size", "Maximum size of the log file, in bytes. The app rotates the file before it becomes larger", boost::program_options::value<std::uintmax_t>()->default_value(10ULL * 1024ULL * 1024ULL)) };
+		AppOptionPtr OPTION_LOGFILEMAXFILES{ make_appoption("log-file-max-files", "Maximum number of rotated log files to keep", boost::program_options::value<std::uint32_t>()->default_value(5)) };
 
 		const std::vector<AppOptionPtr> LoggingOptionsCollection
 		{

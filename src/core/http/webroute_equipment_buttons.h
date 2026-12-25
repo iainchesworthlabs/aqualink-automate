@@ -27,7 +27,7 @@ namespace AqualinkAutomate::HTTP
 		}
 
         HTTP::Response ButtonCollection_GetHandler(const HTTP::Request& req);
-        HTTP::Response ButtonCollection_PostHandler(const HTTP::Request& req);
+        HTTP::Response ButtonCollection_PostHandler(const HTTP::Request& req) const;
 
 	private:
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };

@@ -1,101 +1,111 @@
 # Releasing Aqualink Automate
 
-*For maintainers cutting a tagged release. Building from source lives in [INSTALL.md](INSTALL.md); the workflow internals live in [docs/ci-cd.md](ci-cd.md) (the original redesign plan is in [docs/design/cicd-redesign.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/cicd-redesign.md)).*
+*For maintainers who create releases. To build from source, see [INSTALL.md](INSTALL.md). For the workflows, see [docs/ci-cd.md](ci-cd.md). For the original plan, see [docs/design/cicd-redesign.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/design/cicd-redesign.md).*
 
 ## Version scheme
 
-This project follows [Semantic Versioning 2.0.0](https://semver.org/):
+This project uses [Semantic Versioning 2.0.0](https://semver.org/):
 
 ```
 <MAJOR>.<MINOR>.<PATCH>[-<prerelease>]
 ```
 
-- **MAJOR** — incompatible API/protocol changes
-- **MINOR** — new features, backward-compatible
-- **PATCH** — bug fixes, backward-compatible
+- **MAJOR** — API or protocol changes that are not compatible with earlier versions
+- **MINOR** — new features that are compatible
+- **PATCH** — bug fixes that are compatible
 
 ### Prerelease labels
 
-Prerelease versions use the format `<label>.<N>`:
+A prerelease version has the suffix `<label>.<N>`:
 
 | Label    | Purpose                              | Example        |
 |----------|--------------------------------------|----------------|
-| `alpha`  | Early development, unstable          | `1.0.0-alpha.1`|
-| `beta`   | Feature-complete, testing in progress| `1.0.0-beta.2` |
-| `rc`     | Release candidate, final validation  | `1.0.0-rc.1`   |
+| `alpha`  | Early development, not stable        | `1.0.0-alpha.1`|
+| `beta`   | All features are there, tests continue| `1.0.0-beta.2` |
+| `rc`     | Release candidate, last tests        | `1.0.0-rc.1`   |
 
-The release workflow validates every tag against `v<M>.<M>.<P>[-(alpha|beta|rc).<N>]`. Keep tag naming aligned with the conventions in [CONTRIBUTING.md](CONTRIBUTING.md).
+The release workflow accepts only tags with the format `v<M>.<M>.<P>[-(alpha|beta|rc).<N>]`.
 
 ## Version source of truth
 
-- **CI builds**: Version is derived from git tags at configure time via `cmake/GitVersionDerivation.cmake`. The tag `v1.0.0` produces version `1.0.0`; `v1.0.0-beta.2` produces version `1.0.0` with prerelease `beta.2`.
-- **Local builds without tags**: Falls back to `0.0.0-dev`, making it obvious this is not a release build.
-- **CMake `project()`**: Receives only the `M.M.P` portion (CMake doesn't support prerelease in `VERSION`). The full version including prerelease is available via `PROJECT_VERSION_FULL`.
+- **Builds in CI:** `cmake/GitVersionDerivation.cmake` gets the version from the git tags. The tag `v1.0.0` gives the version `1.0.0`. The tag `v1.0.0-beta.2` gives the version `1.0.0` with the prerelease `beta.2`.
+- **Local builds without tags:** the version is `0.0.0-dev`, which shows that this is not a release.
+- **CMake `project()`:** this gets only `M.M.P`, because CMake does not support a prerelease in `VERSION`. `PROJECT_VERSION_FULL` has the full version.
 
 ## Repository configuration
 
 ### Docker Hub credentials (optional but recommended)
 
-The `runtime`/`ci` Docker images build `FROM ubuntu:26.04` and `FROM node:24-bookworm-slim`, which are pulled from Docker Hub. Anonymous pulls share the runner's egress IP and are subject to Docker Hub's anonymous per-IP rate limit — a recurring CI reliability risk, especially on **self-hosted runners** (one shared IP across many jobs) and during Docker Hub CDN hiccups.
+The `runtime` and `ci` Docker images use `ubuntu:26.04` and `node:24-bookworm-slim` from Docker Hub. Docker Hub has a limit on downloads without a login for each IP address. This can cause failures in CI, mainly on **self-hosted runners**, where many jobs use one IP address.
 
-Configure these **optional** repository secrets to authenticate base-image pulls and get a higher rate limit:
+These secrets are **optional**. With them, the workflows sign in to Docker Hub and get a higher limit:
 
 | Secret              | Value                                                                 |
 |---------------------|-----------------------------------------------------------------------|
-| `DOCKERHUB_USERNAME`| A Docker Hub account username                                         |
-| `DOCKERHUB_TOKEN`   | A Docker Hub **access token** (Account Settings → Personal access tokens; `Public Repo Read-only` scope is sufficient) |
+| `DOCKERHUB_USERNAME`| The username of a Docker Hub account                                  |
+| `DOCKERHUB_TOKEN`   | An **access token** of that account (Account Settings → Personal access tokens). The scope `Public Repo Read-only` is sufficient. |
 
-Both the release `docker-publish` job and the CI `docker-verify` job log in to Docker Hub **only when both secrets are present** (`if: env.DOCKERHUB_USERNAME != ''`). If they are unset — forks, or before they are configured — the workflows fall back to anonymous pulls and still work. Nothing else is required.
+The `docker-publish` job (release) and the `docker-verify` job (CI) sign in **only if the two secrets are there** (`if: env.DOCKERHUB_USERNAME != ''`). Without them, for example in a fork, the jobs download without a login.
 
-The Docker build steps are additionally wrapped in a **bounded retry** (`nick-fields/retry`, 3 attempts), so a single transient base-image blob timeout retries instead of failing the whole release; the retry reuses the BuildKit layer cache, so it only re-fetches the layer that timed out.
+The Docker build steps also try again after a failure, with a **maximum of 3 attempts** (`nick-fields/retry`). One download timeout thus does not stop the release. The next attempt uses the BuildKit layer cache and downloads only the missing layer.
 
-> **Self-hosted runners:** for heavily-used self-hosted runners you can additionally configure a [pull-through registry mirror](https://docs.docker.com/docker-hub/image-library/mirror/) on the runner host (a local registry caching Docker Hub, referenced via `registry-mirrors` in `/etc/docker/daemon.json` and the BuildKit builder config). This is host/daemon configuration — not part of these workflow files — and complements the authentication above.
+> **Self-hosted runners:** if there are many builds, you can also set up a [registry mirror](https://docs.docker.com/docker-hub/image-library/mirror/) on the runner host. Set `registry-mirrors` in `/etc/docker/daemon.json` and in the BuildKit configuration. This is a setting of the host, and not of the workflows.
 
 ## Pre-release checklist
 
-Before creating a release:
+Before you create a release, do these steps:
 
-1. CI is green on `main` (all platforms pass).
-2. All intended changes are merged to `main`. Real releases must be **cut from main**: the release commit has to be an ancestor of `origin/main`. The `resolve-version` job enforces this with `git merge-base --is-ancestor` and hard-fails any non-dry-run release whose commit is not contained in `main` (merge `develop` → `main` first, then tag `main`). Dry runs are exempt, so you can validate the pipeline from `develop`.
-3. Example configs in `examples/` are current.
-4. Release notes are reviewed. The `github-release` job seeds the release body with `gh release create --generate-notes` (a flat list of merged PRs / commits since the previous tag) — treat that as a **first draft only**. Make sure [CHANGELOG.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md) and the PR titles read well (they feed the draft), then **curate the published body to the project's established pattern** — this is a required step, described under [Post-release](#post-release).
-5. Run a local build to verify version output: `./aqualink-automate --version`.
-6. Decide the version tag. You don't have to compute the SemVer bump by hand: the `develop` → `main` release PR gets an automatic **suggested next tag** comment (the `Suggest Version` workflow runs `scripts/next-version.sh`, which classifies the Conventional Commits being published and applies the 0.x policy below). Run the same script locally any time with `scripts/next-version.sh` (or `--markdown` / `--tag`). The suggestion is **advisory** — you still choose the tag and push it; nothing is auto-tagged.
+1. Make sure that CI is successful on `main` for all platforms.
+2. Make sure that `main` contains all the necessary changes. Merge `develop` into `main` first, and then create the tag on `main`. The `resolve-version` job uses `git merge-base --is-ancestor`, and rejects a commit that is not in `origin/main`. A dry run does not have this limit, so you can do one from `develop`.
+3. Make sure that the example configurations in `examples/` are correct.
+4. Make the changelog. Create a branch from `develop`, with a checkout of `icl-common-infra` in the same parent directory. Then run the command below. It moves the fragments from `changelog.d/` into a new section of `CHANGELOG.md`. Open a pull request with the `no-changelog` label.
 
-   | Highest-impact change | Bump (while 0.x) |
+   ```bash
+   python3 ../icl-common-infra/scripts/changelog_tool.py assemble --version X.Y.Z --date YYYY-MM-DD
+   ```
+5. Read the new section of [CHANGELOG.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md) and the titles of the pull requests. The release notes use them. The `github-release` job makes the first version of the notes with `gh release create --generate-notes`. This is **only a draft**. You must write the final notes after the release (see [Post-release](#post-release)).
+6. Do a local build, and examine the version: `./aqualink-automate --version`.
+7. Select the version. The `Suggest Version` workflow adds a comment with a **suggested tag** to the pull request from `develop` to `main`. The workflow uses `scripts/next-version.sh`, which reads the Conventional Commits and applies the rules below. You can also run this script locally (options: `--markdown`, `--tag`). The comment is only a suggestion. The workflow creates no tag.
+
+   | Change with the largest effect | New version (while 0.x) |
    |-----------------------|------------------|
    | `feat`, or a breaking change (`type!:` / `BREAKING CHANGE:`) | MINOR (`0.3.x` → `0.4.0`) |
    | `fix`, `perf` | PATCH (`0.3.0` → `0.3.1`) |
-   | `docs`, `ci`, `chore`, `refactor`, `test`, `style`, `build` | not release-worthy on their own |
+   | `docs`, `ci`, `chore`, `refactor`, `test`, `style`, `build` | These do not require a release |
 
-   Within an in-progress prerelease line, advancing the counter (`-beta.N` → `-beta.N+1`) carries the accumulated changes toward the same target; starting a **new** minor line is the human "the release line advances" decision the suggester surfaces but never makes for you. (`1.0.0` is reserved for the first stable, so breaking changes bump the minor until then.)
+   During a prerelease, increase the counter (`-beta.N` → `-beta.N+1`) for all changes. The script can show that a **new** minor version is possible, but you make that decision. `1.0.0` is for the first stable release. Until then, a breaking change increases the minor version.
 
-7. Bump the being-released channel's [Home Assistant add-on](homeassistant-addon.md) version to match the tag you just decided on, **before tagging**: `./scripts/sync-homeassistant-addon-version.ps1 -Channel <edge|stable> -Version <version>` — `edge` for a prerelease tag (`-alpha`/`-beta`/`-rc` suffix), `stable` for a plain `M.M.P` tag. Commit this to `main` first: the `resolve-version` job fails fast (before any build) if the being-released channel's `config.yaml` version doesn't already match the tag, so bumping it after tagging just means deleting the tag and re-cutting it once the bump commit is on `main`.
+8. Set the version of the [Home Assistant add-on](homeassistant-addon.md) to the version of the tag, **before you create the tag**. Use `edge` for a prerelease and `stable` for a `M.M.P` version:
 
-   `resolve-version` also requires that channel's own `CHANGELOG.md` to carry a `## <version>` heading matching the tag (same script, `-Check` mode) — the version bump and the changelog entry are two separate manual edits to the same channel, and a release with one but not the other fails fast rather than shipping a Supervisor update dialog with stale notes. Since [`aqualink-automate-edge/` is generated verbatim from `aqualink-automate/`](homeassistant-addon.md), add the entry to the **stable** add-on's `CHANGELOG.md` and re-run `scripts/gen-homeassistant-edge-addon.ps1` so it propagates to edge; the generator preserves each channel's own `version` across regeneration, so bumping edge's version (above) either before or after regenerating is fine.
+   ```powershell
+   ./scripts/sync-homeassistant-addon-version.ps1 -Channel <edge|stable> -Version <version>
+   ```
+
+   Merge this change into `main` first. If the version in `config.yaml` of that channel is not the same as the tag, the `resolve-version` job fails before the builds. You must then delete the tag and create it again.
+9. Add a `## <version>` heading to `CHANGELOG.md` of the add-on. The `resolve-version` job also examines this heading (same script, `-Check` mode), because the Supervisor shows this text in its update window. The [`aqualink-automate-edge/`](homeassistant-addon.md) folder is a copy of `aqualink-automate/`. Thus, write the text in the **stable** add-on, and then run `scripts/gen-homeassistant-edge-addon.ps1`. The script keeps the version of each channel.
 
 ### Run the test suites by label
 
-CTest tags each suite with a label (`unit`, `integration`, `perf`), so you can gate which tests run before tagging:
+Each test suite has a CTest label (`unit`, `integration`, `perf`). Use the label to select the tests:
 
 ```bash
-ctest --preset test-windows-msvc-debug -L unit          # fast suite — local / PR gate
-ctest --preset test-windows-msvc-debug -L integration   # slower fixture-replay suite
-ctest --preset test-windows-msvc-debug -L perf          # Google Benchmark performance tests
+ctest --preset test-windows-msvc-debug -L unit          # fast suite
+ctest --preset test-windows-msvc-debug -L integration   # slower suite that replays fixtures
+ctest --preset test-windows-msvc-debug -L perf          # smoke test of the benchmarks (no useful times)
 ```
 
-CTest `--preset` only accepts a **test** preset, so use the `test-*` preset that matches the configure preset you built with — swap the `config-` prefix for `test-` (see [INSTALL.md](INSTALL.md)). Omit `-L` to run every registered suite.
+`ctest --preset` accepts only a **test** preset. Use the preset with the same name as your configure preset, but with `test-` as an alternative to `config-` (see [INSTALL.md](INSTALL.md)). To run all the suites, do not use `-L`.
 
 ## Option A: tag-based release
 
-This is the standard release method. Pushing a `v*` tag triggers the release workflow automatically.
+This is the usual method. When you push a `v*` tag, the release workflow starts automatically.
 
 ```bash
-# Ensure you're on the latest main
+# Get the latest main
 git checkout main
 git pull origin main
 
-# Create and push the tag
+# Create the tag and push it
 git tag v1.0.0
 git push origin v1.0.0
 ```
@@ -107,50 +117,50 @@ git tag v1.0.0-beta.1
 git push origin v1.0.0-beta.1
 ```
 
-Monitor the release at: **Actions > Release** in GitHub.
+To monitor the release, open **Actions > Release** in GitHub.
 
 ## Option B: manual dispatch
 
-Use the GitHub Actions UI to trigger a release manually. This is useful for creating releases from a specific commit (still constrained to commits already on `main`) or for testing.
+You can also start a release in GitHub Actions. Use this method for a specific commit, or for a test. The commit must already be in `main`.
 
-1. Go to **Actions > Release > Run workflow**.
-2. Fill in the inputs:
-   - **version**: e.g. `v1.0.0` or `v1.0.0-rc.1`.
-   - **prerelease**: check if this is a prerelease (auto-detected from tag suffix).
-   - **dry_run**: check to build packages without creating a GitHub Release.
+1. Open **Actions > Release > Run workflow**.
+2. Set the inputs:
+   - **version**: for example, `v1.0.0` or `v1.0.0-rc.1`.
+   - **prerelease**: select this for a prerelease. The workflow also detects this from the suffix.
+   - **dry_run**: select this to build the packages without a GitHub release.
 
-For a manual dispatch the tag does **not** exist yet. The `resolve-version` job fails fast if the tag is already present (so you don't build every package only to collide at the end), and the tag is created and pushed by the `github-release` job **at the end of a successful run** — after the build, Docker publish, and package jobs all pass. A failed dispatch therefore leaves no tag behind, so you can fix the problem and re-run the same version.
+Do not create the tag before you start. If the tag already exists, the `resolve-version` job fails immediately. The `github-release` job creates the tag **at the end**, after all the builds, the packages, and the Docker images are successful. If the workflow fails, there is no tag. You can thus correct the problem and start the same version again.
 
 ## Dry run
 
-A dry run builds packages on all platforms without creating a GitHub Release or publishing Docker images. Use this to verify packaging before a real release. Dry runs are exempt from the "cut from main" guard, so you can run one from `develop`.
+A dry run builds the packages on all platforms, but does not create a GitHub release or publish Docker images. Use it to examine the packages before a release. You can do a dry run from `develop`.
 
-1. Go to **Actions > Release > Run workflow**.
-2. Enter the version tag.
-3. Check **dry_run**.
-4. Download build artifacts from the workflow run to inspect packages.
+1. Open **Actions > Release > Run workflow**.
+2. Type the version.
+3. Select **dry_run**.
+4. Download the packages from the workflow run, and examine them.
 
 ## Post-release
 
-After a release is published:
+After the release, do these steps:
 
-1. **Curate the release notes to the established pattern (required).** The auto-generated body (`--generate-notes`) is only a starting point; rewrite it so the notes read as a coherent, user-facing changelog consistent with the previous releases. Use a prior release as the template (`gh release view v0.2.0-beta.1 --json body --jq .body`) and mirror the matching `## [x.y.z]` section of [CHANGELOG.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md). The structure, **in this order**:
-   1. `## What's Changed since v<prev>` heading (for the very first release: `## What's Changed`).
-   2. A one-line **summary** of the release.
-   3. The changes as `###` subsections — grouped by subsystem (e.g. *Trends*, *Web UI*) or as *Added* / *Changed* / *Fixed* — with **bold lead-in** bullets in user-facing terms (not raw commit subjects). A short release may use a flat **bold-lead-in** bullet list instead of subsections.
-   4. An `## Artifacts` section: the "Self-contained, SHA-512-summed" table (Linux / Windows / macOS / Docker, including the `ghcr.io/<owner>/aqualink-automate:<version>` image tag), then the `aqualink-automate --help` / [INSTALL.md](INSTALL.md) pointer line.
-   5. The `**Full Changelog**: …/compare/v<prev>...v<this>` link (keep the one from the generated notes; omit for the first release).
-   6. For prereleases, a trailing `> **Pre-release.**` caveat blockquote (e.g. the unverified-Pentair-decoding caveat).
+1. **Write the release notes (required).** The automatic text is only a draft. Write the notes for users, in the same format as the earlier releases. Use an earlier release as an example (`gh release view v0.2.0-beta.1 --json body --jq .body`), and the related `## [x.y.z]` section of [CHANGELOG.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md). Use this **sequence**:
+   1. The heading `## What's Changed since v<prev>` (for the first release: `## What's Changed`).
+   2. A **summary** of the release in one line.
+   3. The changes in `###` sections, one for each subsystem (for example *Trends*, *Web UI*), or *Added* / *Changed* / *Fixed*. Each item starts with **bold text**, and tells the user what changed. For a short release, one list without sections is sufficient.
+   4. An `## Artifacts` section. It has the table "Self-contained, SHA-512-summed" (Linux / Windows / macOS / Docker, with the image tag `ghcr.io/<owner>/aqualink-automate:<version>`). After the table, it has the line about `aqualink-automate --help` and [INSTALL.md](INSTALL.md).
+   5. The link `**Full Changelog**: …/compare/v<prev>...v<this>` from the automatic text (not for the first release).
+   6. For a prerelease, a `> **Pre-release.**` note at the end with the limits (for example, the Pentair decoding that is not verified).
 
-   Apply the curated body with:
+   Then set the text:
 
    ```bash
    gh release edit vX.Y.Z[-beta.N] --notes-file notes.md
    ```
 
-2. Verify the GitHub Release page has all expected artifacts.
-3. Verify Docker images are published to GHCR.
-4. Verify the curated notes render correctly and read well; tweak the body if anything reads poorly.
+2. Make sure that the GitHub release has all the files.
+3. Make sure that the Docker images are in GHCR.
+4. Read the notes on the release page, and correct them if necessary.
 
 ## Release artifacts
 
@@ -163,42 +173,42 @@ Each release includes:
 | Windows  | `.zip`, `.exe` (NSIS)        |
 | macOS    | `.tgz`, `.dmg`               |
 
-Additionally:
-- **Checksums**: `.sha512` files for every package (`CPACK_PACKAGE_CHECKSUM SHA512`), plus an aggregate `SHA512SUMS` manifest.
-- **GPG signatures**: a detached armored `.asc` beside every binary, a signed `SHA512SUMS.asc`, and the exported public key `aqualink-automate-signing-key.asc` — produced with the same `REPO_GPG_PRIVATE_KEY` that signs the APT/DNF repos. Skipped if that secret is unset.
-- **Build-provenance attestations**: keyless SLSA provenance (Sigstore/OIDC) for every package and the Docker image, proving they were built by this repo's release workflow from this commit. See [Verifying a download](#verifying-a-download).
-- **SBOM**: an SPDX SBOM for the release artifacts and one for the Docker image, each attached as a signed SBOM attestation (the image SBOM is also pushed to GHCR).
-- **Bundled runtime libraries**: the vcpkg-provided shared libraries ship inside each package (private lib dir with RPATH/loader-path), so the binary runs without a separate dependency install.
-- **Example configs**: the `examples/*.conf` files are bundled in each package.
-- **Home Assistant companion package**: `aqualink-automate-homeassistant-companion-<version>.zip` — the dashboard, blueprints, and helpers package from `homeassistant/companion/` (minus the CI test harness, plus a `VERSION` stamp). It sits in `release-artifacts/` before the signing/attestation steps, so it is GPG-signed and attested like the binaries. See [Home Assistant companion package](homeassistant-companion.md).
-- **Docker image**: Published to `ghcr.io/<owner>/aqualink-automate`. Each release publishes:
+A release also has these files:
 
-  | Tag | Example | When | Mutability |
+- **Checksums:** a `.sha512` file for each package (`CPACK_PACKAGE_CHECKSUM SHA512`), and one `SHA512SUMS` file for all of them.
+- **GPG signatures:** an `.asc` file for each package, a signed `SHA512SUMS.asc`, and the public key `aqualink-automate-signing-key.asc`. The key is `REPO_GPG_PRIVATE_KEY`, the same as for the APT and DNF repositories. Without this secret, there are no signatures.
+- **Build provenance:** SLSA provenance (Sigstore/OIDC) for each package and the Docker image. It proves that the release workflow of this repository made them from this commit. See [Verifying a download](#verifying-a-download).
+- **SBOM:** an SPDX SBOM for the packages and one for the Docker image, each with a signed attestation. The SBOM of the image is also in GHCR.
+- **Runtime libraries:** each package contains the shared libraries from vcpkg, in a private directory. You do not have to install other dependencies.
+- **Example configurations:** each package contains the `examples/*.conf` files.
+- **Home Assistant companion package:** `aqualink-automate-homeassistant-companion-<version>.zip` has the dashboard, the blueprints, and the helpers package from `homeassistant/companion/`, and a `VERSION` file. It does not have the CI tests. It has a signature and an attestation, the same as the packages. See [Home Assistant companion package](homeassistant-companion.md).
+- **Docker image:** `ghcr.io/<owner>/aqualink-automate`, with these tags:
+
+  | Tag | Example | When | Can change |
   |-----|---------|------|------------|
-  | `<version>` | `0.3.0-beta.1` | every release | immutable |
-  | `sha-<commit>` | `sha-90202d6` | every release | immutable |
-  | `<major>.<minor>` | `0.3` | **stable only** (skipped for prereleases by `docker/metadata-action`) | floats |
-  | `latest` | `latest` | **stable only** (non-prerelease) | floats |
-  | `edge` | `edge` | **prerelease only** | floats |
+  | `<version>` | `0.3.0-beta.1` | each release | no |
+  | `sha-<commit>` | `sha-90202d6` | each release | no |
+  | `<major>.<minor>` | `0.3` | **stable only** | yes |
+  | `latest` | `latest` | **stable only** | yes |
+  | `edge` | `edge` | **prerelease only** | yes |
 
-  So `:latest` tracks the newest **stable** release and `:edge` tracks the newest **prerelease** — pin whichever channel you want in your compose file (`image: ghcr.io/<owner>/aqualink-automate:edge`) and it floats to new releases without edits (run `docker compose pull` to fetch the moving tag; Docker caches by tag). Before `edge` existed, prereleases had **no** floating tag at all, so `:latest` did not resolve until the first stable release.
+  `:latest` is the newest **stable** release, and `:edge` is the newest **prerelease**. Set one of them in your compose file (`image: ghcr.io/<owner>/aqualink-automate:edge`). To get a new release, run `docker compose pull`, because Docker keeps the old image for a tag.
 
-These packages are produced by CPack via the matching `pack-*` presets. `pack-*` presets exist only for the **Release** configure presets (those with no `-debug`/`-coverage` suffix), so swap the `config-` prefix for `pack-` only on a Release preset — for example `config-linux-gcc` → `pack-linux-gcc`. See [INSTALL.md](INSTALL.md) for the local pack-* preset workflow.
+CPack makes these packages with the `pack-*` presets. Only the **Release** configure presets (without `-debug` or `-coverage`) have a `pack-*` preset, for example `config-linux-gcc` → `pack-linux-gcc`. See [INSTALL.md](INSTALL.md).
 
-The Docker image is **multi-arch** (`linux/amd64` + `linux/arm64`) — a single tag serves both, so a Raspberry Pi pulls the arm64 variant automatically.
+One tag of the Docker image is for `linux/amd64` and `linux/arm64`. A Raspberry Pi thus gets the arm64 image automatically.
 
 ## Verifying a download
 
-Every release artifact carries two independent proofs of origin, so a user can
-confirm a download really came from this project's pipeline and was not swapped
-for a poisoned build. See [SECURITY.md > Verifying build authenticity](SECURITY.md#verifying-build-authenticity)
-for the user-facing walkthrough; in short:
+Each release file has two separate proofs of its origin. A user can thus make sure that a
+download is from this project, and that no person changed it. For the user procedure, see
+[SECURITY.md > Verifying build authenticity](SECURITY.md#verifying-build-authenticity).
 
-- **Build provenance (keyless, always on).** Attested with Sigstore via the
-  workflow's GitHub OIDC identity — no key to leak. Verify with the GitHub CLI:
+- **Build provenance (always there).** The workflow makes it with Sigstore and its GitHub
+  OIDC identity, so there is no private key. To examine it, use the GitHub CLI:
 
   ```bash
-  # A downloaded package (offline bytes on disk)
+  # A downloaded package
   gh attestation verify aqualink-automate_<version>_amd64.deb \
     --repo iainchesworthlabs/aqualink-automate
 
@@ -207,70 +217,78 @@ for the user-facing walkthrough; in short:
     --repo iainchesworthlabs/aqualink-automate
   ```
 
-  A pass prints the workflow, commit and repository that produced the artifact.
+  If the file is correct, the command shows the workflow, the commit, and the repository.
 
-- **GPG signature (human identity).** Present only when `REPO_GPG_PRIVATE_KEY`
-  is configured. Import the release public key once, then verify the manifest (or
-  any single binary):
+- **GPG signature (only with `REPO_GPG_PRIVATE_KEY`).** Import the public key one time.
+  Then examine the checksum file, or one package:
 
   ```bash
   gpg --import aqualink-automate-signing-key.asc
   gpg --verify SHA512SUMS.asc SHA512SUMS && sha512sum -c SHA512SUMS
-  # or a single file:
+  # or one file:
   gpg --verify aqualink-automate_<version>_amd64.deb.asc aqualink-automate_<version>_amd64.deb
   ```
 
-The two are complementary: provenance ties the bytes to *this repository and
-build*, the GPG signature ties them to *the maintainer's key*.
+The provenance proves that the file is from *this repository and build*. The GPG signature
+proves that it is from *the owner of the key*.
 
 ## Package repositories (APT + DNF)
 
-`.github/workflows/publish-repos.yml` publishes GPG-signed **APT** (reprepro) and
-**DNF** (createrepo_c) repositories to the `gh-pages` branch when a release is
-published, so users can `apt install` / `dnf install` and get `apt upgrade` updates
-(see [INSTALL.md](INSTALL.md)). It **no-ops until configured**, so it is safe to
-merge first. One-time setup:
+For each release, `.github/workflows/publish-repos.yml` publishes signed **APT** (reprepro)
+and **DNF** (createrepo_c) repositories to the `gh-pages` branch. Users can then install the
+app and get updates with their package manager (see [INSTALL.md](INSTALL.md)). Without the
+signing key, the workflow **does nothing**.
 
-1. **Generate a signing key** (no passphrase keeps CI simplest):
+Set it up one time:
+
+1. **Make a signing key** (without a passphrase, CI is easier):
    ```bash
    gpg --batch --quick-generate-key "Aqualink Automate <you@example.com>" rsa4096 sign never
    gpg --armor --export-secret-keys "Aqualink Automate" > aqualink-repo-private.asc
    ```
 2. **Add the secret** `REPO_GPG_PRIVATE_KEY` (Settings → Secrets → Actions) with the
    contents of `aqualink-repo-private.asc`. If the key has a passphrase, also add
-   `REPO_GPG_PASSPHRASE`. Then delete the local private-key file.
-3. **Enable GitHub Pages** (Settings → Pages) serving from the `gh-pages` branch
-   (the first publish creates it). The repo base URL is
-   `https://<owner>.github.io/aqualink-automate/`.
+   `REPO_GPG_PASSPHRASE`. Then delete the local file with the private key.
+3. **Enable GitHub Pages** (Settings → Pages) for the `gh-pages` branch. The first
+   publication creates this branch. The URL of the repositories is
+   `https://<owner>.github.io/aqualink-automate/`. The documentation is not there (see
+   [Docs site](ci-cd.md#docs-site-docsyml)).
 
-To (re)publish an existing release into the repos, run the workflow manually with its
-tag (`workflow_dispatch`). The publish job preserves previously-published packages
-(`keep_files: true`), so the repo accumulates the full version history.
+To publish an existing release again, start the workflow manually with its tag
+(`workflow_dispatch`). The repositories keep the newest five versions. Older versions stay on
+the [releases page](https://github.com/iainchesworthlabs/aqualink-automate/releases). The job
+removes a package only if its GitHub release has it.
 
 ```bash
 gh workflow run publish-repos.yml -f tag=v0.17.0-beta.2
-# run the workflow file from a fix branch that has not reached main yet:
+# use the workflow file of a branch that is not in main yet:
 gh workflow run publish-repos.yml --ref ci/<fix-branch> -f tag=v0.17.0-beta.2
+# dry run: sign, build and examine with the real gh-pages branch, but push nothing:
+gh workflow run publish-repos.yml -f tag=v0.17.0-beta.2 -f dry_run=true
 ```
 
-If the `publish-repos` job fails during a release, the GitHub Release, Docker image
-and Home Assistant add-on are already published and are **not** affected: do not move
-or re-create the tag. Fix the workflow, then re-publish the repos for the existing tag
-with the command above. The job signs the `.rpm` copies it downloads, in the runner
-workspace only: the files attached to the GitHub Release are never modified (they carry
-the release's detached `.asc` signatures and build-provenance attestation, not an
-embedded RPM signature); the embedded-signature copies exist only in the `gh-pages`
-`rpm/` tree.
+Do a dry run before each release, and after each change of the runner image (`ubuntu-latest`).
+The signing tools do not operate at other times, so a dry run finds problems before the day
+of the release.
+
+If the `publish-repos` job fails during a release, the GitHub release, the Docker image, and
+the Home Assistant add-on are already published, and there is **no** effect on them. Do not
+move the tag or create it again. Correct the workflow, and then publish the repositories for
+the same tag with the command above.
+
+The job adds signatures only to its own copies of the `.rpm` files. It never changes the files
+of the GitHub release, which have separate `.asc` signatures and build provenance. Only the
+files in `rpm/` on the `gh-pages` branch have a signature in the RPM.
 
 ## Troubleshooting
 
 ### Version shows `0.0.0-dev` in CI
 
-The checkout step needs `fetch-depth: 0` so `git describe` can find tags. Verify the workflow has this setting.
+`git describe` cannot find the tags. Make sure that the checkout step has `fetch-depth: 0`.
 
 ### Version shows `0.0.0-dev` locally
 
-No `v*` tag is reachable from HEAD. Create a tag or fetch tags:
+There is no `v*` tag in the history of HEAD. Get the tags, or create one:
 
 ```bash
 git fetch --tags
@@ -279,27 +297,27 @@ git describe --tags --match "v*" --always HEAD
 
 ### `git describe` returns unexpected results
 
-Ensure tags follow the `v<M>.<M>.<P>` format exactly. Lightweight and annotated tags both work.
+Make sure that the tags have the format `v<M>.<M>.<P>`. You can use lightweight tags and annotated tags.
 
 ### Package filename doesn't include prerelease
 
-The prerelease suffix is only added when `PROJECT_VERSION_PRERELEASE` is non-empty. Verify the tag includes a prerelease suffix (e.g. `v1.0.0-beta.1`).
+The file name has the prerelease suffix only if `PROJECT_VERSION_PRERELEASE` has a value. Make sure that the tag has a prerelease suffix (for example `v1.0.0-beta.1`).
 
 ### Release fails because the commit is not on main
 
-The `resolve-version` job rejects any non-dry-run release whose commit is not an ancestor of `origin/main` (`git merge-base --is-ancestor`). Merge your changes to `main` first (`develop` → `main`), then tag or dispatch from a commit on `main`. To validate the pipeline from another branch without merging, use a dry run.
+The `resolve-version` job rejects a commit that is not in `origin/main`, unless you do a dry run. Merge your changes into `main` first, and then create the tag. To test the workflow from a different branch, do a dry run.
 
 ### Docker build fails pulling a base image (rate limit or CDN timeout)
 
-Symptoms: `docker-publish` (release) or `docker-verify` (CI) fails while pulling `ubuntu:26.04` or `node:24-bookworm-slim`, with errors like `toomanyrequests: ... rate limit` or `dial tcp ...(production.cloudfront.docker.com): i/o timeout`.
+`docker-publish` (release) or `docker-verify` (CI) fails when it downloads `ubuntu:26.04` or `node:24-bookworm-slim`. Typical errors are `toomanyrequests: ... rate limit` and `dial tcp ...(production.cloudfront.docker.com): i/o timeout`.
 
-- The build steps already retry up to 3 times, so a one-off CDN timeout should self-heal — check whether the run eventually succeeded on a later attempt.
-- If you see rate-limit (`toomanyrequests`) errors, configure the `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets (see [Docker Hub credentials](#docker-hub-credentials-optional-but-recommended)) so pulls are authenticated.
-- On self-hosted runners, consider a pull-through registry mirror (same section) to remove the dependency on Docker Hub's CDN for repeat builds.
+- The build steps make 3 attempts, so one timeout is usually not a problem. See if a later attempt was successful.
+- For `toomanyrequests` errors, set the secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (see [Docker Hub credentials](#docker-hub-credentials-optional-but-recommended)).
+- For self-hosted runners, you can use a registry mirror (see the same section).
 
 ### Manual dispatch tag already exists
 
-The `resolve-version` job rejects a dispatch whose tag already exists on the remote (rather than failing later at the push step). Delete the existing tag first, then re-run:
+If the tag already exists, the `resolve-version` job rejects a manual start. Delete the tag, and then start the workflow again:
 
 ```bash
 git push origin :refs/tags/v1.0.0-beta.1

@@ -41,6 +41,9 @@ namespace AqualinkAutomate::Devices
 		{
 			uint8_t ack_type;
 			uint8_t ack_data_value;
+			uint8_t target;           // RSSA code of the device / setpoint addressed; newer commands replace older ones per target
+			bool is_setpoint_value;   // setSP step: the only frame that may answer a DEV_READY poll
+			bool completes_command;   // false for a readySP step, which only opens a setpoint write
 		};
 
 	public:
@@ -96,6 +99,14 @@ namespace AqualinkAutomate::Devices
 		void QueueHeaterCommand(Messages::SerialAdapter_SystemTemperatureCommands heater, bool enable);
 
 	private:
+		// May a command be accepted -- is this adapter allowed to transmit AND is the master polling
+		// it? Logs why not (`what` completes "cannot ..."); the caller then reports NotSupported so
+		// the dispatcher falls back to another controller.
+		bool CanTransmit(std::string_view what) const;
+
+		// Append a command, replacing any still-queued one for the same target.
+		void EnqueuePending(const PendingCommand& command);
+
 		// Resolve the concrete SetOn/SetOff command for a Toggle actuation by inspecting
 		// the device's current status trait (default SetOn; SetOff when already on/running).
 		// Precondition: device carries an AuxillaryTypeTrait (checked by the caller).
@@ -130,15 +141,15 @@ namespace AqualinkAutomate::Devices
 		void Slot_SerialAdapter_Status(const Messages::JandyMessage_Status& msg);
 		void Slot_SerialAdapter_Unknown(const Messages::JandyMessage_Unknown& msg);
 
-		void Command_SerialAdapter_Model(const uint16_t model_type);
-		void Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode);
-		void Command_SerialAdapter_Options(const Messages::SerialAdapter_SCS_Options& options);
-		void Command_SerialAdapter_BatteryCondition(const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition);
-		void Command_SerialAdapter_AirTemperature(const Kernel::Temperature& temperature);
-		void Command_SerialAdapter_PoolTemperature(const Kernel::Temperature& temperature);
-		void Command_SerialAdapter_SpaTemperature(const Kernel::Temperature& temperature);
-		void Command_SerialAdapter_SolarTemperature(const Kernel::Temperature& temperature);
-		void Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status);
+		void Command_SerialAdapter_Model(const uint16_t model_type) const;
+		void Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode) const;
+		void Command_SerialAdapter_Options(const Messages::SerialAdapter_SCS_Options& options) const;
+		void Command_SerialAdapter_BatteryCondition(const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition) const;
+		void Command_SerialAdapter_AirTemperature(const Kernel::Temperature& temperature) const;
+		void Command_SerialAdapter_PoolTemperature(const Kernel::Temperature& temperature) const;
+		void Command_SerialAdapter_SpaTemperature(const Kernel::Temperature& temperature) const;
+		void Command_SerialAdapter_SolarTemperature(const Kernel::Temperature& temperature) const;
+		void Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status) const;
 
 		// Presence gating: called when a real Serial Adapter is observed answering
 		// the master at this device's address. Latches emulation off permanently so
@@ -159,7 +170,7 @@ namespace AqualinkAutomate::Devices
 		bool m_HasClaimedAddress{ false };
 
 	private:
-		// FIFO of pending control ACKs. A single command queues one entry; the
+		// FIFO of pending control ACKs, at most one command per target. A single command queues one entry; the
 		// capture-gated two-step setpoint write queues two (readySP then setSP) so
 		// they are emitted on consecutive master polls in the correct order.
 		std::deque<PendingCommand> m_PendingCommands{};

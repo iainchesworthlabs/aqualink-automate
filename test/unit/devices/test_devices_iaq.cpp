@@ -46,6 +46,9 @@ namespace
 	{
 		using IAQDevice::IAQDevice;
 		void TriggerWatchdogTimeout() { WatchdogTimeoutOccurred(); }
+		// The master stops polling: expire the watchdog as Restartable::PollAll() would.
+		void SimulatePollingStopped() { CheckWatchdog(Now() + GetTimeout() + std::chrono::seconds(1)); }
+		void SimulateActivity() { Kick(); }
 		void SimulateAddressedTraffic() { ProcessControllerUpdates(); }
 		// Drive one IAQ_Poll-equivalent update so a poll-only state machine (the
 		// spa-switch writer, the command queue) advances exactly as it does on a real
@@ -152,7 +155,7 @@ namespace
 
 	// Build a current-format (no-sentinel) MainStatus (0x70) payload matching the
 	// wire layout exercised in test_iaq_message_main_status.cpp:
-	//   device_count, device_ids..., pump, pool_heat, spa_mode, spa_heat, solar,
+	//   field_count, field_ids..., pump, pool_heat, spa_mode, spa_heat, solar,
 	//   pool_target(BE C), spa_target(BE C), air(BE C), water_current(BE C)
 	std::vector<uint8_t> MakeMainStatusPayload_CurrentFormat()
 	{
@@ -162,16 +165,16 @@ namespace
 			v.push_back(static_cast<uint8_t>(raw & 0xFF));
 		};
 
-		std::vector<uint8_t> payload;
-		payload.push_back(0x03);       // device_count = 3
-		payload.push_back(0x01);       // device IDs
-		payload.push_back(0x02);
-		payload.push_back(0x08);
-		payload.push_back(0x01);       // pump ON
-		payload.push_back(0x01);       // pool heater = Heating
-		payload.push_back(0x00);       // spa OFF (Pool mode)
-		payload.push_back(0x00);       // spa heater = Off
-		payload.push_back(0x00);       // solar = Off
+		std::vector<uint8_t> payload
+		{
+			0x09,                                                   // nine status fields follow, announced by ID
+			0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08,   // field IDs
+			0x01,                                                   // pump ON
+			0x01,                                                   // pool heater = Heating
+			0x00,                                                   // spa OFF (Pool mode)
+			0x00,                                                   // spa heater = Off
+			0x00                                                    // solar = Off
+		};
 		push_temp_be(payload, 28);     // pool_target  = 28C (pool heat SETPOINT)
 		push_temp_be(payload, 32);     // spa_target   = 32C (spa heat SETPOINT)
 		push_temp_be(payload, 24);     // air          = 24C (== 75F)
@@ -181,6 +184,31 @@ namespace
 }
 
 BOOST_AUTO_TEST_SUITE(IAQDevice_StatusScreen_TestSuite)
+
+// Regression: a drop-out during start-up left an emulated device faulted, or marked as not
+// present, until the application was restarted, even after its data returned.
+BOOST_AUTO_TEST_CASE(MainStatus_RecoversFromFaultAndNotPresent)
+{
+	const uint8_t cmd_main_status = static_cast<uint8_t>(AqualinkAutomate::Messages::JandyMessageIds::IAQ_MainStatus);
+	const auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, cmd_main_status, MakeMainStatusPayload_CurrentFormat());
+
+	for (const bool was_addressed : { true, false })
+	{
+		Test::MockReplayHarness harness;
+		TestIAQDevice device(std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID)), harness.HubLocatorRef(), /*is_emulated=*/true);
+
+		if (was_addressed)
+		{
+			device.SimulateAddressedTraffic();
+		}
+		device.TriggerWatchdogTimeout();
+		BOOST_REQUIRE_EQUAL(device.IsFaulted(), was_addressed);
+		BOOST_REQUIRE_EQUAL(device.IsNotPresent(), !was_addressed);
+
+		harness.Replay(frame);
+		BOOST_CHECK(device.IsInNormalOperation());
+	}
+}
 
 BOOST_AUTO_TEST_CASE(MainStatus_RendersKnownSystemStatusPage)
 {
@@ -249,6 +277,41 @@ BOOST_AUTO_TEST_CASE(PageSurvey_OnHomeEstablished_QueuesNavigation)
 	BOOST_CHECK_GT(device.DescribeDiagnostics()["command_queue_depth"].get<std::uint32_t>(), 0u);
 }
 
+BOOST_AUTO_TEST_CASE(PageSurvey_ThenReadsTheControllerPrograms)
+{
+	// Once the survey has drained, the panel opens the menu and then the Schedule list, which is what
+	// fills /api/controller/schedules at start-up.
+	Test::MockReplayHarness harness;
+	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
+	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	device.EnablePageSurvey(IAQ::DefaultAqualinkTouchRegistry());
+
+	std::vector<uint8_t> cmds;
+	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&cmds](std::reference_wrapper<const Messages::JandyMessage_Ack> r) { cmds.push_back(r.get().Command()); });
+
+	const auto send = [&harness](uint8_t command, const std::vector<uint8_t>& payload)
+		{ harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, command, payload)); };
+	const auto poll = [&send](int count) { for (int i = 0; i < count; ++i) { send(0x30, { 0x00 }); } };
+
+	send(static_cast<uint8_t>(AqualinkAutomate::Messages::JandyMessageIds::IAQ_MainStatus), MakeMainStatusPayload_CurrentFormat());
+	const auto survey_length = device.DescribeDiagnostics()["command_queue_depth"].get<std::uint32_t>();
+	send(0x23, { 0x01 });   // home page
+	send(0x28, { 0x00, 0x00 });
+	poll(static_cast<int>(survey_length));
+
+	cmds.clear();
+	poll(3);
+	BOOST_REQUIRE(!cmds.empty());
+	BOOST_CHECK(std::ranges::count(cmds, uint8_t{ 0x02 }) == 1);   // Menu
+
+	send(0x23, { 0x0f });   // menu page
+	send(0x28, { 0x00, 0x00 });
+	cmds.clear();
+	poll(6);
+	BOOST_CHECK(std::ranges::count(cmds, uint8_t{ 0x11 }) == 1);   // Schedule
+}
+
 BOOST_AUTO_TEST_CASE(PageSurvey_NotEnabled_NothingQueuedOnHome)
 {
 	Test::MockReplayHarness harness;
@@ -306,9 +369,9 @@ BOOST_AUTO_TEST_CASE(MainStatus_ScreenRefreshesOnSecondMessage)
 	auto frame_on = Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, cmd_main_status, MakeMainStatusPayload_CurrentFormat());
 	harness.Replay(frame_on);
 
-	// Second MainStatus: same layout but pump OFF (byte after the 3 device IDs).
+	// Second MainStatus: same layout but pump OFF (byte after the nine field IDs).
 	auto payload_off = MakeMainStatusPayload_CurrentFormat();
-	payload_off[4] = 0x00;   // pump OFF
+	payload_off[10] = 0x00;   // pump OFF
 	auto frame_off = Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, cmd_main_status, payload_off);
 	harness.Replay(frame_off);
 
@@ -499,9 +562,9 @@ BOOST_AUTO_TEST_CASE(MainStatus_PumpOff_DoesNotFabricateOrOverwriteTemperatures)
 
 	// Pump off: water_current degrades to the 0x0001 sentinel.
 	auto payload_off = MakeMainStatusPayload_CurrentFormat();
-	payload_off[4] = 0x00;         // pump OFF (byte after the 3 device IDs)
-	payload_off[15] = 0x00;        // water_current high byte
-	payload_off[16] = 0x01;        // water_current low byte = 0x0001 sentinel
+	payload_off[10] = 0x00;         // pump OFF (byte after the nine field IDs)
+	payload_off[21] = 0x00;        // water_current high byte
+	payload_off[22] = 0x01;        // water_current low byte = 0x0001 sentinel
 	ReplayMainStatus(harness, payload_off);
 
 	// The last real reading survives: still 27C (NOT the 28C setpoint) and its
@@ -531,7 +594,7 @@ BOOST_AUTO_TEST_CASE(MainStatus_SpaMode_SetsCirculationSpaAndAutoDetectsDualBody
 	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/false);
 
 	auto payload = MakeMainStatusPayload_CurrentFormat();
-	payload[6] = 0x01;   // spa_mode ON (the byte after pump + pool_heat)
+	payload[12] = 0x01;   // spa_mode ON (the byte after pump + pool_heat)
 	ReplayMainStatus(harness, payload);
 
 	auto hub = harness.DataHub();
@@ -557,7 +620,7 @@ BOOST_AUTO_TEST_CASE(MainStatus_CreatesFilterPump_TrackingPumpStatus)
 
 	// Second MainStatus: pump OFF -> the SAME pump flips status (no duplicate created).
 	auto payload_off = MakeMainStatusPayload_CurrentFormat();
-	payload_off[4] = 0x00;   // pump OFF
+	payload_off[10] = 0x00;   // pump OFF
 	ReplayMainStatus(harness, payload_off);
 
 	auto pumps_after = harness.DataHub()->FilterPumps();
@@ -595,7 +658,7 @@ BOOST_AUTO_TEST_CASE(MainStatus_CacheRestoredUntypedFilterPump_IsAdoptedAndTrack
 	BOOST_CHECK(status_on.value() == Kernel::PumpStatuses::Running);
 
 	auto payload_off = MakeMainStatusPayload_CurrentFormat();
-	payload_off[4] = 0x00;   // pump OFF
+	payload_off[10] = 0x00;   // pump OFF
 	ReplayMainStatus(harness, payload_off);
 
 	auto status_off = restored->AuxillaryTraits.TryGet(IaqTraits::PumpStatusTrait{});
@@ -827,6 +890,37 @@ BOOST_AUTO_TEST_CASE(SetChlorinatorBoost_WhenEmulating_Accepted)
 	BOOST_CHECK(device.SetChlorinatorBoost(true) == Capabilities::ActuationResult::Accepted);
 }
 
+BOOST_AUTO_TEST_CASE(SetChlorinatorBoost_PressesOnlyWhenTheStateMustChange)
+{
+	// Quick Boost is a toggle, so "boost off" while boost is not running would START it.
+	const auto data_hub = Find<Kernel::DataHub>();
+	auto chlorinator = std::make_shared<Kernel::AuxillaryDevice>();
+	chlorinator->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Chlorinator);
+	data_hub->Devices.Add(chlorinator);
+
+	// The page-gated goal holds the command channel, so Busy afterwards means a press is on its way.
+	const auto queues_press = [this](bool enable)
+	{
+		IAQDevice device(device_type, *this, /*is_emulated=*/true);
+		BOOST_CHECK(device.SetChlorinatorBoost(enable) == Capabilities::ActuationResult::Accepted);
+		return device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Busy;
+	};
+
+	chlorinator->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BoostModeTrait{}, Kernel::ChlorinatorBoostModes::Off);
+	BOOST_CHECK(!queues_press(false));
+	BOOST_CHECK(queues_press(true));
+
+	chlorinator->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BoostModeTrait{}, Kernel::ChlorinatorBoostModes::Boost);
+	BOOST_CHECK(queues_press(false));
+	BOOST_CHECK(!queues_press(true));
+}
+
+BOOST_AUTO_TEST_CASE(SetChlorinatorBoost_OffWithUnknownState_IsLeftToAnotherController)
+{
+	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	BOOST_CHECK(device.SetChlorinatorBoost(false) == Capabilities::ActuationResult::NotSupported);
+}
+
 BOOST_AUTO_TEST_CASE(SetChlorinatorPercentage_WhenNotEmulating_NotSupported)
 {
 	// REGRESSION: this used to be accepted unconditionally. A passive (or presence-suppressed)
@@ -890,6 +984,87 @@ BOOST_AUTO_TEST_CASE(Setpoint_WhenNotEmulating_ReportsNotSupported)
 	BOOST_CHECK(device.SetSpaSetpoint(38) == Capabilities::ActuationResult::NotSupported);
 	// Nothing queued.
 	BOOST_CHECK_EQUAL(QueueDepth(device), 0u);
+}
+
+BOOST_AUTO_TEST_CASE(Setpoint_WhileAnotherSetpointIsInFlight_Busy)
+{
+	// Regression: a second setpoint cleared the first one's key sequence and replaced its value,
+	// although the first caller had been told the command was accepted.
+	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+
+	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(device.SetSpaSetpoint(39) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK(device.ActuatePageButton(3) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK(device.ActuateDevice(MakeLabelledAux("Pool Light"), Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::Busy);
+
+	// The first command is intact.
+	BOOST_CHECK_EQUAL(QueueDepth(device), 4u);
+	BOOST_CHECK_EQUAL(PendingCommand(device), std::string("0x00"));
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["control_data_value"].get<std::string>(), std::string("131"));
+}
+
+BOOST_AUTO_TEST_CASE(PageButton_BusyUntilThePressIsSent)
+{
+	TestIAQDevice device(device_type, *this, /*is_emulated=*/true);
+
+	BOOST_REQUIRE(device.ActuatePageButton(3) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(device.ActuatePageButton(4) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK_EQUAL(PendingCommand(device), std::string("0x14"));
+
+	device.SimulatePoll();
+	BOOST_CHECK(device.ActuatePageButton(4) == Capabilities::ActuationResult::Accepted);
+}
+
+BOOST_AUTO_TEST_CASE(PageButton_WhenNotEmulating_NotSupported)
+{
+	IAQDevice device(device_type, *this, /*is_emulated=*/false);
+	BOOST_CHECK(device.ActuatePageButton(3) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK_EQUAL(PendingCommand(device), std::string("0x00"));
+}
+
+BOOST_AUTO_TEST_CASE(ControlReadyNeverArrives_TheChannelIsReleased)
+{
+	// Without a limit, a handshake the master never opens would leave every later command Busy.
+	TestIAQDevice device(device_type, *this, /*is_emulated=*/true);
+	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
+
+	// Four polls send the key sequence; the wait itself is then still open.
+	for (int i = 0; i < 5; ++i)
+	{
+		device.SimulatePoll();
+	}
+	BOOST_REQUIRE_EQUAL(QueueDepth(device), 0u);
+	BOOST_CHECK(device.SetPoolSetpoint(30) == Capabilities::ActuationResult::Busy);
+
+	for (int i = 0; i < 100; ++i)
+	{
+		device.SimulatePoll();
+	}
+	BOOST_CHECK(!device.DescribeDiagnostics()["awaiting_control_ready"].get<bool>());
+	BOOST_CHECK(device.SetPoolSetpoint(30) == Capabilities::ActuationResult::Accepted);
+}
+
+BOOST_AUTO_TEST_CASE(PollingStopped_DropsQueuedWorkAndRefusesUntilItResumes)
+{
+	TestIAQDevice device(device_type, *this, /*is_emulated=*/true);
+	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
+
+	device.SimulatePollingStopped();
+
+	BOOST_CHECK_EQUAL(QueueDepth(device), 0u);
+	BOOST_CHECK(!device.DescribeDiagnostics()["awaiting_control_ready"].get<bool>());
+	BOOST_CHECK(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(device.ActuatePageButton(3) == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::NotSupported);
+
+	device.SimulateActivity();
+	BOOST_REQUIRE(device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Accepted);
+
+	// A page-walking goal is abandoned in the same way.
+	device.SimulatePollingStopped();
+	device.SimulateActivity();
+	BOOST_CHECK(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
 }
 
 BOOST_AUTO_TEST_CASE(ActuateDevice_NullDevice_MappingFailed)

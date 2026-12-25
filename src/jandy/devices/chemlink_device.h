@@ -6,13 +6,14 @@
 
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_types.h"
+#include "devices/capabilities/comms_reporting.h"
 #include "devices/capabilities/restartable.h"
 #include "messages/chemlink/chemlink_message_response.h"
 
 namespace AqualinkAutomate::Devices
 {
 
-	class ChemlinkDevice : public JandyDevice, public Capabilities::Restartable
+	class ChemlinkDevice : public JandyDevice, public Capabilities::Restartable, public Capabilities::CommsReporting
 	{
 		inline static const std::chrono::seconds CHEMLINK_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 

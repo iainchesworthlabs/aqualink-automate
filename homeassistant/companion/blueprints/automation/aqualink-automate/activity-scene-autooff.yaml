@@ -1,24 +1,24 @@
 blueprint:
   name: "AquaLink Automate: Activity scene auto-off"
   description: >-
-    Pairs with the "Activity scene" script blueprint: when the activity's
-    duration timer finishes, calls that same script with the `turn_off` field so
-    everything it turned on gets turned back off automatically. Create one of
-    these per activity scene that uses a duration timer.
+    Use this with the "Activity scene" script blueprint. When the timer of the
+    activity stops, it calls the script with the `turn_off` field. The script then
+    switches off all the equipment of the activity. Create one of these for each
+    activity scene that uses a timer.
   domain: automation
   author: aqualink-automate
   source_url: https://github.com/iainchesworthlabs/aqualink-automate/blob/main/homeassistant/companion/blueprints/automation/aqualink-automate/activity-scene-autooff.yaml
   input:
     duration_timer:
       name: Duration timer
-      description: The same timer entity given to the "Activity scene" script instance.
+      description: "The timer that you selected in the \"Activity scene\" script."
       selector:
         entity:
           filter:
             - domain: timer
     activity_script:
       name: Activity scene script
-      description: The script entity created from the "Activity scene" blueprint.
+      description: "The script that you created from the \"Activity scene\" blueprint."
       selector:
         entity:
           filter:

@@ -54,6 +54,12 @@ namespace AqualinkAutomate::Test
 		// with no bus activity (CheckWatchdog / Now / GetTimeout are the protected Restartable
 		// seams), so a test can drive the WatchdogTimeoutOccurred() op-state transitions.
 		void FireWatchdogTimeoutForTest() { CheckWatchdog(Now() + GetTimeout() + std::chrono::seconds(1)); }
+
+		// Is a keypad goal in flight?
+		bool KeypadBusyForTest() const { return GoalInProgress(); }
+
+		// Record bus activity exactly as the message router does for every frame addressed to us.
+		void ResumePollingForTest() { Kick(); }
 	};
 
 }

@@ -73,7 +73,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 			try
 			{
 				auto& active_scrape = m_ActiveScrape.value();
-				auto& id = std::get<ScrapeId>(active_scrape);
+				const auto& id = std::get<ScrapeId>(active_scrape);
 				auto& it = std::get<ScraperIter>(active_scrape);
 
 					// Check if at end before advancing, then check again after advancing
@@ -166,7 +166,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 		try
 		{
 			auto& active_scrape = m_ActiveScrape.value();
-			auto& id = std::get<ScrapeId>(active_scrape);
+			const auto& id = std::get<ScrapeId>(active_scrape);
 			auto& it = std::get<ScraperIter>(active_scrape);
 
 			// Check if we've reached the end
@@ -268,7 +268,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 		return current_page == m_ExpectedSource;
 	}
 
-	bool Scrapeable::ValidatePostCommand(Utility::ScreenDataPageTypes current_page)
+	bool Scrapeable::ValidatePostCommand(Utility::ScreenDataPageTypes current_page) const
 	{
 		// If expected destination is Page_Unknown, accept any page (wildcard)
 		if (Utility::ScreenDataPageTypes::Page_Unknown == m_ExpectedDestination)

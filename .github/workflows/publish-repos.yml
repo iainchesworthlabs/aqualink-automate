@@ -7,6 +7,11 @@
 # everything to the `gh-pages` branch so users can `apt install` / `dnf install`
 # and get `apt upgrade` updates.
 #
+# Pass `dry_run: true` (workflow_dispatch) to exercise everything — key import,
+# .rpm signing, reprepro/createrepo_c on top of the real gh-pages state, and
+# signature verification — WITHOUT the final push. Run one after a runner-image
+# change or before a release to catch tooling breakage ahead of release day.
+#
 # NOTE: this is invoked via workflow_call from release.yml rather than a
 # `release: published` trigger, because GitHub does NOT fire the release event for
 # a release created with the default GITHUB_TOKEN (anti-recursion), so that trigger
@@ -27,12 +32,29 @@ on:
         description: "Release tag to publish into the repos"
         required: true
         type: string
+      dry_run:
+        description: "Run everything except the final push to gh-pages"
+        required: false
+        default: false
+        type: boolean
+    secrets:
+      REPO_GPG_PRIVATE_KEY:
+        description: "ASCII-armoured signing key. Unset -> the publish is skipped with a warning."
+        required: false
+      REPO_GPG_PASSPHRASE:
+        description: "Passphrase of the signing key, if it has one."
+        required: false
   workflow_dispatch:
     inputs:
       tag:
         description: "Release tag to (re)publish into the repos (e.g. v0.7.0-beta.1)"
         required: true
         type: string
+      dry_run:
+        description: "Dry run: sign + build + verify against the real gh-pages state, but do NOT push to gh-pages"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: publish-repos
@@ -54,6 +76,9 @@ jobs:
     env:
       HAVE_GPG_KEY: ${{ secrets.REPO_GPG_PRIVATE_KEY != '' && 'true' || 'false' }}
       TAG: ${{ inputs.tag }}
+      # 'true' only for an explicit dry run; null (release.yml's call) and false both
+      # become 'false', so the release path always publishes.
+      DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
     steps:
       - name: Skip if no signing key configured
         if: env.HAVE_GPG_KEY != 'true'
@@ -62,14 +87,28 @@ jobs:
       - name: Checkout (work tree)
         if: env.HAVE_GPG_KEY == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The push below replaces the whole branch with this checkout, so a checkout that fails must stop the job. Only the
+      # first run, when there is no branch, starts from an empty one.
+      - name: Look for the gh-pages branch
+        if: env.HAVE_GPG_KEY == 'true'
+        id: branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          count=$(gh api "repos/${{ github.repository }}/git/matching-refs/heads/gh-pages" --jq '[.[] | select(.ref == "refs/heads/gh-pages")] | length')
+          echo "exists=$([ "$count" = 1 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
 
       - name: Checkout gh-pages (existing repo state)
-        if: env.HAVE_GPG_KEY == 'true'
+        if: env.HAVE_GPG_KEY == 'true' && steps.branch.outputs.exists == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           ref: gh-pages
           path: pages
-        continue-on-error: true   # first run: branch doesn't exist yet
 
       - name: Install repo tooling
         if: env.HAVE_GPG_KEY == 'true'
@@ -154,10 +193,16 @@ jobs:
           done
           echo "All RPMs signed."
 
+      - name: Test the script that removes old versions
+        if: env.HAVE_GPG_KEY == 'true'
+        run: python3 -m unittest discover -s cicd/repo -p 'test_*.py'
+
       - name: Build APT + DNF repositories
         if: env.HAVE_GPG_KEY == 'true'
         env:
           KEYID: ${{ steps.gpg.outputs.keyid }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEEP_VERSIONS: "5"
         run: |
           set -euo pipefail
           OUT=pages
@@ -177,34 +222,76 @@ jobs:
             reprepro -b "$OUT/apt" --keepunreferencedfiles includedeb stable "$deb"
           done
 
+          # ---- Old versions ---------------------------------------------------
+          # GitHub Pages has a limit of 1 GB. Keep the newest KEEP_VERSIONS versions. An older package goes only if its
+          # GitHub release has it. reprepro also has to forget each file that is gone.
+          cp assets/*.rpm "$OUT/rpm"/
+          gh api --paginate --slurp "repos/${{ github.repository }}/releases?per_page=100" > releases.json
+          python3 cicd/repo/prune-packages.py --pages "$OUT" --releases releases.json --keep "$KEEP_VERSIONS" > removed.txt
+          sed -n 's|^apt/||p' removed.txt | xargs -r reprepro -b "$OUT/apt" _forget
+          echo "Removed $(wc -l < removed.txt) old package file(s):"; cat removed.txt
+          # Keep the metadata of the last publish only, for a client that has just read its repomd.xml.
+          if [ -f "$OUT/rpm/repodata/repomd.xml" ]; then
+            for file in "$OUT"/rpm/repodata/*-*; do
+              grep -qF "$(basename "$file")" "$OUT/rpm/repodata/repomd.xml" || rm -f "$file"
+            done
+          fi
+
           # ---- DNF/YUM (createrepo_c, signed repomd) --------------------------
           # The .rpm files were signed in place by the "Sign RPM packages" step, so
           # the gpgcheck=1 per-package check in install-dnf.sh now passes; repo_gpgcheck=1
           # is satisfied by the detached repomd.xml signature below.
-          cp assets/*.rpm "$OUT/rpm"/
           # Pin gzip primary/filelists/other metadata: createrepo_c >= 1.0 (ubuntu 26.04
           # ships 1.2.1) defaults to zstd, which yum / older zypper clients cannot read,
           # while this repo has always been served as .xml.gz (createrepo_c 0.17 on
           # <= 24.04). gzip is readable by every client, so keep the published format
           # independent of the runner image's createrepo_c default. (--compress-type
           # would NOT do: it only covers comps/updateinfo, not these three files.)
-          createrepo_c --update --general-compress-type gz "$OUT/rpm"
+          createrepo_c --update --retain-old-md 1 --general-compress-type gz "$OUT/rpm"
           gpg --batch --yes --detach-sign --armor "$OUT/rpm/repodata/repomd.xml"
 
           # ---- Shared: public key + install scripts ---------------------------
-          # The Pages landing page (index.html) is the docs home, published
-          # to the root by docs.yml — do NOT write index.html here or a release
-          # would clobber the docs home with the old package landing.
+          # The other pages on this branch, index.html included, redirect to
+          # https://iainchesworthlabs.com/aqualink-automate/ and belong to
+          # docs.yml (job `redirects`). Do NOT write index.html here.
           cp public-key.asc "$OUT/key.gpg"
           cp cicd/repo/install-apt.sh "$OUT/install-apt.sh"
           cp cicd/repo/install-dnf.sh "$OUT/install-dnf.sh"
           echo "Repos built into $OUT:"; find "$OUT" -maxdepth 2 -type d
 
-      - name: Publish to GitHub Pages
+      # Fail BEFORE anything is pushed if the signed metadata does not verify. The
+      # signing key is already in the runner's keyring (Import signing key step).
+      - name: Verify signed repository metadata
         if: env.HAVE_GPG_KEY == 'true'
+        run: |
+          set -euo pipefail
+          gpg --verify pages/apt/dists/stable/InRelease
+          gpg --verify pages/rpm/repodata/repomd.xml.asc pages/rpm/repodata/repomd.xml
+          echo "apt InRelease and rpm repomd.xml signatures verify."
+          reprepro -b pages/apt list stable
+          # Each package that the APT index lists must be there after the old versions are removed.
+          sed -n 's/^Filename: //p' pages/apt/dists/stable/main/binary-*/Packages | while read -r file; do
+            [ -f "pages/apt/$file" ] || { echo "::error::the APT index lists $file, which is not there"; exit 1; }
+          done
+          echo "Size of the site: $(du -sm --exclude=.git pages | cut -f1) MB (GitHub Pages limit: 1024 MB)."
+
+      - name: Publish to GitHub Pages
+        if: env.HAVE_GPG_KEY == 'true' && env.DRY_RUN != 'true'
         uses: peaceiris/actions-gh-pages@84c30a85c19949d7eee79c4ff27748b70285e453 # v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: pages
-          keep_files: true   # preserve prior packages already in the repo
+          # false, because `pages` is the full content of the branch. With true, the removed versions would come back.
+          keep_files: false
           commit_message: "repo: publish ${{ env.TAG }}"
+
+      - name: Dry-run summary (nothing was published)
+        if: env.HAVE_GPG_KEY == 'true' && env.DRY_RUN == 'true'
+        run: |
+          {
+            echo "### Dry run for \`$TAG\` — nothing was pushed to gh-pages"
+            echo
+            echo "Signed the .rpm packages, rebuilt the APT + DNF repos on top of the current gh-pages state,"
+            echo "and verified the signed metadata. Re-run without \`dry_run\` to publish."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "Dry run complete: $TAG was signed, built and verified; nothing was pushed to gh-pages."

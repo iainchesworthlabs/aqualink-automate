@@ -144,9 +144,7 @@ namespace AqualinkAutomate::Devices
 
 			if (filter_pumps.empty())
 			{
-				auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Pump);
-				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP);
+				auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Pump, Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpSpeedTrait{}, Kernel::PumpSpeeds::Unknown);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpStatusTrait{}, Kernel::PumpStatuses::Unknown);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
@@ -189,7 +187,7 @@ namespace AqualinkAutomate::Devices
 		RenderStatusScreen(msg);
 	}
 
-	void IAQDevice::UpdateHeaterDevice(const std::string& label, Kernel::HeaterStatuses status, Kernel::BodyOfWaterIds body_id)
+	void IAQDevice::UpdateHeaterDevice(const std::string& label, Kernel::HeaterStatuses status, Kernel::BodyOfWaterIds body_id) const
 	{
 		// Query the label view once; only re-query after creating a new heater (the
 		// Add invalidates the first snapshot).  Previously FindByLabel() ran a full
@@ -197,9 +195,13 @@ namespace AqualinkAutomate::Devices
 		auto heaters = m_DataHub->Devices.FindByLabel(label);
 		if (heaters.empty())
 		{
-			auto ptr = std::make_shared<Kernel::AuxillaryDevice>();
-			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater);
-			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+			// The panel leaves out heaters it does not have; do not invent a device for one.
+			if (Kernel::HeaterStatuses::Unknown == status)
+			{
+				return;
+			}
+
+			auto ptr = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Heater, label);
 			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}, Kernel::HeaterStatuses::Off);
 			ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, body_id);
 			m_DataHub->Devices.Add(std::move(ptr));
@@ -340,7 +342,7 @@ namespace AqualinkAutomate::Devices
 		LogTrace(Channel::Devices, [this]() { return std::format("IAQ ({}): Rendered Cloud Link screen ({} lines)", DeviceId(), DisplayedPage().Size()); });
 	}
 
-	void IAQDevice::ProcessAuxStatus(const Messages::IAQMessage_AuxStatus& msg)
+	void IAQDevice::ProcessAuxStatus(const Messages::IAQMessage_AuxStatus& msg) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::ProcessAuxStatus", std::source_location::current());
 
@@ -422,11 +424,11 @@ namespace AqualinkAutomate::Devices
 				if (!aux_ptr->AuxillaryTraits.Has(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}))
 				{
 					auto body_id = Kernel::BodyOfWaterIds::Unknown;
-					if (info.name.find("Spa") != std::string::npos)
+					if (info.name.contains("Spa"))
 					{
 						body_id = Kernel::BodyOfWaterIds::Spa;
 					}
-					else if (info.name.find("Pool") != std::string::npos)
+					else if (info.name.contains("Pool"))
 					{
 						body_id = Kernel::BodyOfWaterIds::Pool;
 					}

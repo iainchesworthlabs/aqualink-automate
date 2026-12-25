@@ -8,7 +8,7 @@
 #        * lookup-table / object-map *values* whose namespace matches ANY catalog
 #          namespace (e.g. `'NormalOperation': 'devcard.op_state_normal'`) — this
 #          is the indirection that hides a missing key from a naive $t() scan.
-#        * known dynamic-prefix families (tier., sched.act_, alert_detail.).
+#        * known dynamic-prefix families (tier., sched.act_, sched.result_, alert_detail.).
 #   2. Parity — every non-English catalog must define exactly the same key set
 #      as en.js (missing = untranslated string; extra = typo / dead key).
 #   3. Placeholders — every {param} used in an English value must appear in the
@@ -79,6 +79,9 @@ foreach ($f in $files) {
     }
     if ($src -match "'tier\.' \+ tier") { foreach ($k in 'tier.good', 'tier.okay', 'tier.bad') { Add-Used $k $rel } }
     if ($src -match "'sched\.act_' \+") { foreach ($k in 'sched.act_on', 'sched.act_off', 'sched.act_toggle') { Add-Used $k $rel } }
+    if ($src -match "'sched\.result_' \+") { foreach ($k in 'accepted', 'applied', 'unconfirmed', 'retrying', 'busy', 'suppressed', 'superseded', 'missed', 'skipped', 'skipped_no_reading', 'failed') { Add-Used "sched.result_$k" $rel } }
+    if ($src -match "'sched_heater\.' \+") { foreach ($k in 'pool', 'spa', 'solar') { Add-Used "sched_heater.$k" $rel } }
+    if ($src -match "'sched_trigger\.' \+") { foreach ($k in 'sched_trigger.sunrise', 'sched_trigger.sunset') { Add-Used $k $rel } }
     # Dynamic detail templates: alerts-store builds `'alert_detail.' + condition`,
     # where the conditions are exactly the ALERT_LABEL_KEYS entries — matched here
     # as `<cond>: 'alert.<cond>'` so the guarded set tracks the map automatically.

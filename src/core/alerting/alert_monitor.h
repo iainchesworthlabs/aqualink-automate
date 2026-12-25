@@ -34,7 +34,8 @@ namespace AqualinkAutomate::Alerting
 	// fault conditions and emits raised/cleared transitions to a set of sinks.
 	//
 	// Conditions are LATCHED: a transition fires only on an edge (cleared->raised
-	// or raised->cleared), never on repeats.  Evaluation is re-derived from live
+	// or raised->cleared), never on repeats.  The one exception is device_lost_comms,
+	// which is raised again when the set of silent devices changes.  Evaluation is re-derived from live
 	// hub state, so the monitor is stateless across restarts — conditions simply
 	// re-evaluate from whatever the hubs currently report.
 	//
@@ -57,6 +58,11 @@ namespace AqualinkAutomate::Alerting
 		// Register a sink invoked once per condition transition.
 		void AddSink(Sink sink);
 
+		// Register a sink invoked while an alert stays raised, once every
+		// PreferencesHub::AlertWebhookRepeatHours (0 = never).  It gets the raised
+		// transition again with `reminder` set.
+		void AddReminderSink(Sink sink);
+
 		// Subscribe to hub signals and start the comms-timeout timer.
 		void Start();
 
@@ -74,6 +80,8 @@ namespace AqualinkAutomate::Alerting
 		void EvaluateServiceMode();
 		void EvaluateSerialCommsLoss();
 		void EvaluateTemperatureStale();
+		void EvaluateDeviceLostComms();
+		void EvaluateReminders();
 
 		// Inject a deterministic clock (unix seconds).  Must be called before
 		// Start() in tests that assert timing-dependent behaviour.
@@ -82,11 +90,43 @@ namespace AqualinkAutomate::Alerting
 		// Current latched state of a condition (false if unknown).
 		bool IsRaised(std::string_view condition) const;
 
+		// True while the pool controller is sending data: at least one message has been
+		// decoded since the start, and serial_comms_loss is not raised.
+		bool IsPanelConnected();
+
 		// Consolidated state document: { "<condition>": "true"|"false", ... } for
 		// every catalogue condition.  This is what the HA binary_sensors read.
 		nlohmann::json BuildStateJson() const;
 
+	public:
+		// A device must stay silent for this long, after its own watchdog has expired,
+		// before device_lost_comms names it.
+		static constexpr std::int64_t DEVICE_COMMS_GRACE_SECONDS{ 300 };
+
+		// With no message at all for this long the whole bus is quiet, so the silence
+		// of one device says nothing about that device.
+		static constexpr std::int64_t BUS_QUIET_SECONDS{ 30 };
+
 	private:
+		struct RaisedAlert
+		{
+			AlertTransition transition;
+			std::int64_t last_sent{ 0 };
+		};
+
+		struct SilentDevice
+		{
+			std::string kind;              // CommsDeviceKindKey()
+			std::string name;              // ENGLISH name for the detail text
+			std::string id;                // bus address, e.g. "0x50"
+			std::int64_t silent_since{ 0 };
+			bool alerted{ false };
+		};
+
+		bool IsFilterPumpRunning() const;
+		bool IsWholeBusQuiet() const;
+
+		void EmitTransition(std::string_view key, bool raised, std::string detail, nlohmann::json params);
 		void SetCondition(std::string_view key, bool raised, std::string detail, nlohmann::json params = nlohmann::json::object());
 		void ScheduleCommsTimer();
 
@@ -101,7 +141,11 @@ namespace AqualinkAutomate::Alerting
 		// condition key -> raised?  Transparent comparator allows string_view lookup.
 		std::map<std::string, bool, std::less<>> m_Latched;
 
+		// The alerts that are raised now, for the reminders.
+		std::map<std::string, RaisedAlert, std::less<>> m_RaisedAlerts;
+
 		std::vector<Sink> m_Sinks;
+		std::vector<Sink> m_ReminderSinks;
 		ClockFn m_Clock;
 
 		boost::asio::steady_timer m_CommsTimer;
@@ -112,6 +156,11 @@ namespace AqualinkAutomate::Alerting
 		std::uint64_t m_LastMessageCount{ 0 };
 		std::int64_t m_LastMessageChangeTs{ 0 };
 		bool m_HaveCommsBaseline{ false };
+		bool m_HaveSeenTraffic{ false };
+
+		// device_lost_comms tracking: the devices that are silent now, keyed by
+		// "<kind>@<bus id>" so that the alert lists them in a stable order.
+		std::map<std::string, SilentDevice, std::less<>> m_SilentDevices;
 
 		boost::signals2::scoped_connection m_DataHubConn;
 		boost::signals2::scoped_connection m_EquipmentConn;

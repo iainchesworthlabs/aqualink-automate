@@ -18,12 +18,15 @@ import { BridgedDeviceBasicInformationServer } from "@matter/main/behaviors/brid
 import { Thermostat } from "@matter/main/clusters";
 
 import type { BridgeConfig } from "./config.js";
-import type { AqualinkClient } from "./aqualink-client.js";
+import type { AqualinkClient, CommandOutcome } from "./aqualink-client.js";
 import {
   type BridgedDevice,
   type TemperatureSensorSpec,
   MatterKind,
+  levelToPercent,
+  percentToLevel,
 } from "./device-map.js";
+import { CommandChannel } from "./command-channel.js";
 import { AqualinkIdentifyServer, AqualinkThermostatServer } from "./matter-servers.js";
 import { matterUniqueId, matterSerialNumber } from "./matter-ids.js";
 
@@ -31,13 +34,27 @@ import { matterUniqueId, matterSerialNumber } from "./matter-ids.js";
 const toCenti = (c: number): number => Math.round(c * 100);
 const fromCenti = (v: number): number => v / 100;
 
+/** The setpoint range offered to controllers: what a panel accepts (up to 104 °F). */
+const MIN_SETPOINT_C = 2;
+const MAX_SETPOINT_C = 40;
+/** A panel stores whole °F or °C, so it can report a setpoint this far from the request. */
+const SETPOINT_ROUNDING_C = 0.55;
+/** Some controllers set the chlorinator in 5 % steps. */
+const OUTPUT_ROUNDING_PERCENT = 2.5;
+/** Wait for a slider to stop moving before sending. */
+const SLIDER_DEBOUNCE_MS = 500;
+/** Keep an absent device, marked unreachable, for this long before removing it. */
+const REMOVE_AFTER_MS = 5 * 60_000;
+
 interface DeviceHandle {
   // Endpoints are heterogeneous (on/off, dimmable, thermostat) so we keep them loosely
   // typed here; the strongly-typed handle in each add* method wires the command events.
   endpoint: Endpoint<any>;
   device: BridgedDevice;
-  /** Suppress the command echo while we apply remote (API/WS) state to the endpoint. */
-  applyingRemote: boolean;
+  /** Show a freshly reported device state on the endpoint. */
+  apply: (device: BridgedDevice) => Promise<void>;
+  /** When the device was first absent from the equipment list. */
+  missingSince?: number;
 }
 
 /** matter.js state patches are device-type specific; apply through one loose helper. */
@@ -53,6 +70,8 @@ export interface PairingInfo {
 export class MatterBridge {
   private server?: ServerNode;
   private aggregator?: Endpoint<AggregatorEndpoint>;
+  /** The last label written, so a name chosen in a home app is not overwritten. */
+  private readonly labels = new Map<Endpoint<any>, string>();
   private readonly handles = new Map<string, DeviceHandle>();
   private readonly tempEndpoints = new Map<string, Endpoint<any>>();
 
@@ -153,34 +172,83 @@ export class MatterBridge {
     };
   }
 
-  /** Add (or replace) all devices from a freshly-parsed list. */
+  /** Update reachability, and the name when it changed in aqualink-automate. */
+  private async setBasicInfo(endpoint: Endpoint<any>, reachable: boolean, label?: string): Promise<void> {
+    const patch: Record<string, unknown> = { reachable };
+    if (label !== undefined && this.labels.get(endpoint) !== label) {
+      patch.nodeLabel = label.slice(0, 32);
+      this.labels.set(endpoint, label);
+    }
+    await setState(endpoint, { bridgedDeviceBasicInformation: patch });
+  }
+
+  /** Mirror the current device list: add new devices, update known ones, retire absent ones. */
   async syncDevices(devices: BridgedDevice[]): Promise<void> {
+    const present = new Set(devices.map((d) => d.uuid));
+
     for (const device of devices) {
-      if (this.handles.has(device.uuid)) {
-        await this.applyDeviceState(device);
+      const handle = this.handles.get(device.uuid);
+      if (handle && handle.device.kind === device.kind) {
+        delete handle.missingSince;
+        handle.device = device;
+        await this.setBasicInfo(handle.endpoint, true, device.label);
+        await handle.apply(device);
+        continue;
+      }
+      // A chlorinator only looks like one once it reports an output, so a kind can change.
+      if (handle) await this.removeDevice(device.uuid, handle);
+      await this.addDevice(device);
+    }
+
+    for (const [uuid, handle] of this.handles) {
+      if (present.has(uuid)) continue;
+      handle.missingSince ??= Date.now();
+      if (Date.now() - handle.missingSince >= REMOVE_AFTER_MS) {
+        await this.removeDevice(uuid, handle);
       } else {
-        await this.addDevice(device);
+        await this.setBasicInfo(handle.endpoint, false);
       }
     }
   }
 
-  private async addDevice(device: BridgedDevice): Promise<void> {
-    if (!this.aggregator) throw new Error("Bridge not started");
+  /** The aqualink API is not answering: nothing the bridge shows can be trusted. */
+  async markUnreachable(): Promise<void> {
+    const endpoints = [...[...this.handles.values()].map((h) => h.endpoint), ...this.tempEndpoints.values()];
+    for (const endpoint of endpoints) await this.setBasicInfo(endpoint, false);
+  }
 
+  private async removeDevice(uuid: string, handle: DeviceHandle): Promise<void> {
+    this.handles.delete(uuid);
+    this.labels.delete(handle.endpoint);
+    // close(), not delete(): matter.js then keeps the endpoint number, so a device that
+    // comes back is the same accessory to a controller.
+    await handle.endpoint.close();
+  }
+
+  private async addDevice(device: BridgedDevice): Promise<void> {
     switch (device.kind) {
-      case MatterKind.OnOffPlugInUnit:
-        await this.addOnOff(device);
-        break;
       case MatterKind.OnOffLevelChlorinator:
-        await this.addChlorinator(device);
-        break;
+        return this.addChlorinator(device);
       case MatterKind.Thermostat:
-        await this.addThermostat(device);
-        break;
+        return this.addThermostat(device);
       default:
-        await this.addOnOff(device);
-        break;
+        return this.addOnOff(device);
     }
+  }
+
+  private async register(
+    endpoint: Endpoint<any>,
+    device: BridgedDevice,
+    apply: (device: BridgedDevice) => Promise<void>,
+  ): Promise<void> {
+    if (!this.aggregator) throw new Error("Bridge not started");
+    await this.aggregator.add(endpoint);
+    this.labels.set(endpoint, device.label);
+    this.handles.set(device.uuid, { endpoint, device, apply });
+  }
+
+  private logRejected(device: BridgedDevice, status: number): void {
+    console.warn(`[matter-bridge] command for '${device.label}' was not accepted (${status || "no response"})`);
   }
 
   private async addOnOff(device: BridgedDevice): Promise<void> {
@@ -189,117 +257,158 @@ export class MatterBridge {
       bridgedDeviceBasicInformation: this.bridgedBasicInfo(device),
       onOff: { onOff: device.on },
     });
-    await this.aggregator!.add(endpoint);
+    const show = (on: boolean) => setState(endpoint, { onOff: { onOff: on } });
 
-    const handle: DeviceHandle = { endpoint, device, applyingRemote: false };
-    this.handles.set(device.uuid, handle);
-
-    // A commission-side on/off toggle drives the equipment via the C++ command API.
-    // Both On and Off map to a single toggle endpoint (POST buttons/{uuid}); we only
-    // act on a genuine change and skip the echo from our own applyState.
-    endpoint.events.onOff.onOff$Changed.on(async (value: boolean) => {
-      if (handle.applyingRemote) return;
-      if (value === handle.device.on) return;
-      await this.client.toggleButton(device.uuid);
+    const power = new CommandChannel<boolean>({
+      initial: device.on,
+      send: (on, settled) => {
+        switch (device.switches) {
+          case "boost":
+            return this.client.setChlorinator({ boost: on });
+          case "spaMode":
+            return this.client.setSpaMode(on);
+          default:
+            return this.client.setButton(device.uuid, on, settled);
+        }
+      },
+      onRejected: (on, status) => {
+        this.logRejected(device, status);
+        return show(on);
+      },
     });
+
+    await this.register(endpoint, device, (d) => show(power.observe(d.on)));
+    endpoint.events.onOff.onOff$Changed.on((value: boolean) => power.request(value));
   }
 
   private async addChlorinator(device: BridgedDevice): Promise<void> {
-    const level = Math.max(0, Math.min(254, device.level ?? 0));
+    // The switch and the level are one value to the panel: the output target, where 0 is off.
+    const initial = device.level ?? 0;
+    const body = device.outputBody ?? "pool";
     const endpoint = new Endpoint(DimmablePlugInUnitDevice.with(BridgedDeviceBasicInformationServer, AqualinkIdentifyServer), {
       id: MatterBridge.endpointId("swg", device.uuid),
       bridgedDeviceBasicInformation: this.bridgedBasicInfo(device),
-      onOff: { onOff: device.on },
-      levelControl: { currentLevel: level },
+      onOff: { onOff: initial > 0 },
+      levelControl: { currentLevel: percentToLevel(initial) },
     });
-    await this.aggregator!.add(endpoint);
 
-    const handle: DeviceHandle = { endpoint, device, applyingRemote: false };
-    this.handles.set(device.uuid, handle);
+    // At 0 % only the switch changes, so turning it back on restores the previous output.
+    const show = (percent: number) =>
+      setState(endpoint, {
+        onOff: { onOff: percent > 0 },
+        ...(percent > 0 ? { levelControl: { currentLevel: percentToLevel(percent) } } : {}),
+      });
 
-    // Level -> generating percentage (boost = 101 by convention, level 101-254 clamps to 100).
-    endpoint.events.levelControl.currentLevel$Changed.on(async (value: number | null) => {
-      if (handle.applyingRemote || value == null) return;
-      const percentage = Math.max(0, Math.min(100, value));
-      await this.client.setChlorinator({ percentage });
+    const output = new CommandChannel<number>({
+      initial,
+      debounceMs: SLIDER_DEBOUNCE_MS,
+      confirms: (a, b) => a > 0 === b > 0 && Math.abs(a - b) <= OUTPUT_ROUNDING_PERCENT,
+      send: (percentage) => this.client.setChlorinator({ percentage, body }),
+      onRejected: (percent, status) => {
+        this.logRejected(device, status);
+        return show(percent);
+      },
     });
+
+    await this.register(endpoint, device, async (d) => {
+      // No target read from the panel yet: keep what is shown rather than report "off".
+      if (d.level !== undefined) await show(output.observe(d.level));
+    });
+
+    const onControllerChange = () => {
+      const { onOff, levelControl } = endpoint.state;
+      const percent = onOff.onOff ? levelToPercent(levelControl.currentLevel ?? 0) : 0;
+      if (onOff.onOff && percent === 0) {
+        // Switched on with no previous output known. Do not guess a chlorine dose.
+        void show(output.value);
+        return;
+      }
+      output.request(percent);
+    };
+    endpoint.events.onOff.onOff$Changed.on(onControllerChange);
+    endpoint.events.levelControl.currentLevel$Changed.on(onControllerChange);
   }
 
   private async addThermostat(device: BridgedDevice): Promise<void> {
-    // A heat-only thermostat: localTemperature (read) + occupiedHeatingSetpoint (write).
+    const modeFor = (on: boolean) => (on ? Thermostat.SystemMode.Heat : Thermostat.SystemMode.Off);
+    const clampSetpoint = (c: number) => Math.max(MIN_SETPOINT_C, Math.min(MAX_SETPOINT_C, c));
+    const initialSetpoint = clampSetpoint(device.setpointCelsius ?? 28);
+
     const endpoint = new Endpoint(
       ThermostatDevice.with(BridgedDeviceBasicInformationServer, AqualinkIdentifyServer, AqualinkThermostatServer),
       {
         id: MatterBridge.endpointId("heat", device.uuid),
         bridgedDeviceBasicInformation: this.bridgedBasicInfo(device),
         thermostat: {
-          localTemperature: null,
-          occupiedHeatingSetpoint: toCenti(28),
-          minHeatSetpointLimit: toCenti(1),
-          maxHeatSetpointLimit: toCenti(40),
+          localTemperature: device.celsius === undefined ? null : toCenti(device.celsius),
+          occupiedHeatingSetpoint: toCenti(initialSetpoint),
+          // Without absolute limits matter.js applies the spec default of 7-30 °C.
+          absMinHeatSetpointLimit: toCenti(MIN_SETPOINT_C),
+          absMaxHeatSetpointLimit: toCenti(MAX_SETPOINT_C),
+          minHeatSetpointLimit: toCenti(MIN_SETPOINT_C),
+          maxHeatSetpointLimit: toCenti(MAX_SETPOINT_C),
           controlSequenceOfOperation: Thermostat.ControlSequenceOfOperation.HeatingOnly,
-          systemMode: Thermostat.SystemMode.Heat,
+          systemMode: modeFor(device.on),
         },
       },
     );
-    await this.aggregator!.add(endpoint);
+    const showMode = (on: boolean) => setState(endpoint, { thermostat: { systemMode: modeFor(on) } });
+    const showSetpoint = (c: number) => setState(endpoint, { thermostat: { occupiedHeatingSetpoint: toCenti(c) } });
 
-    const handle: DeviceHandle = { endpoint, device, applyingRemote: false };
-    this.handles.set(device.uuid, handle);
-
-    // A heater is bound to its body (pool/spa); a setpoint edit goes to that body.
-    const isSpa = (device.bodyOfWater ?? "").toLowerCase().includes("spa");
-    (endpoint.events as any).thermostat.occupiedHeatingSetpoint$Changed.on(async (value: number) => {
-      if (handle.applyingRemote) return;
-      const celsius = Math.round(fromCenti(value));
-      await this.client.setSetpoints(isSpa ? { spa: celsius } : { pool: celsius });
+    const refused = async (): Promise<CommandOutcome> => ({ ok: false, status: 422 });
+    const mode = new CommandChannel<boolean>({
+      initial: device.on,
+      send: (on) => (device.heaterBody ? this.client.setHeater(device.heaterBody, on) : refused()),
+      onRejected: (on, status) => {
+        this.logRejected(device, status);
+        return showMode(on);
+      },
     });
-  }
 
-  /** Push the latest known state of a device onto its endpoint attributes. */
-  async applyDeviceState(device: BridgedDevice): Promise<void> {
-    const handle = this.handles.get(device.uuid);
-    if (!handle) return;
-    handle.device = device;
-    handle.applyingRemote = true;
-    try {
-      switch (device.kind) {
-        case MatterKind.OnOffPlugInUnit:
-          await setState(handle.endpoint, { onOff: { onOff: device.on } });
-          break;
-        case MatterKind.OnOffLevelChlorinator:
-          await setState(handle.endpoint, {
-            onOff: { onOff: device.on },
-            levelControl: { currentLevel: Math.max(0, Math.min(254, device.level ?? 0)) },
-          });
-          break;
-        case MatterKind.Thermostat:
-          // Reflect the body temperature; the setpoint is owned by the commissioner.
-          break;
-        default:
-          await setState(handle.endpoint, { onOff: { onOff: device.on } });
-          break;
+    const isSpa = device.bodyOfWater === "Spa";
+    const setpoint = new CommandChannel<number>({
+      initial: initialSetpoint,
+      debounceMs: SLIDER_DEBOUNCE_MS,
+      equals: (a, b) => toCenti(a) === toCenti(b),
+      confirms: (a, b) => Math.abs(a - b) <= SETPOINT_ROUNDING_C,
+      // Not rounded: the API rounds to the panel's own unit.
+      send: (c) => this.client.setSetpoints(isSpa ? { spa: c } : { pool: c }),
+      onRejected: (c, status) => {
+        this.logRejected(device, status);
+        return showSetpoint(c);
+      },
+    });
+
+    await this.register(endpoint, device, async (d) => {
+      if (d.celsius !== undefined) {
+        await setState(endpoint, { thermostat: { localTemperature: toCenti(d.celsius) } });
       }
-    } finally {
-      handle.applyingRemote = false;
-    }
+      if (d.setpointCelsius !== undefined) await showSetpoint(setpoint.observe(clampSetpoint(d.setpointCelsius)));
+      await showMode(mode.observe(d.on));
+    });
+
+    const events = (endpoint.events as any).thermostat;
+    events.occupiedHeatingSetpoint$Changed.on((value: number) => setpoint.request(fromCenti(value)));
+    events.systemMode$Changed.on((value: number) => mode.request(value !== Thermostat.SystemMode.Off));
   }
 
-  /** Toggle the cached on/off of a device by uuid (from a ButtonStateChange event). */
-  async applyButtonState(uuid: string, on: boolean): Promise<void> {
-    const handle = this.handles.get(uuid);
-    if (!handle) return;
-    await this.applyDeviceState({ ...handle.device, on });
-  }
-
-  /** Update / create read-only temperature sensors from the temperatures section. */
+  /** Create or update the read-only temperature sensors. */
   async syncTemperatures(specs: TemperatureSensorSpec[]): Promise<void> {
     if (!this.aggregator) return;
+
+    const present = new Set(specs.map((s) => s.id));
+    for (const [id, endpoint] of this.tempEndpoints) {
+      if (!present.has(id)) await this.setBasicInfo(endpoint, false);
+    }
+
     for (const spec of specs) {
+      const measuredValue = toCenti(spec.celsius);
       const existing = this.tempEndpoints.get(spec.id);
-      const measured = spec.celsius == null ? null : toCenti(spec.celsius);
       if (existing) {
-        await setState(existing, { temperatureMeasurement: { measuredValue: measured } });
+        await setState(existing, {
+          temperatureMeasurement: { measuredValue },
+          bridgedDeviceBasicInformation: { reachable: true },
+        });
         continue;
       }
       const endpoint = new Endpoint(TemperatureSensorDevice.with(BridgedDeviceBasicInformationServer, AqualinkIdentifyServer), {
@@ -311,7 +420,7 @@ export class MatterBridge {
           serialNumber: `temp-${spec.id}`,
           reachable: true,
         },
-        temperatureMeasurement: { measuredValue: measured },
+        temperatureMeasurement: { measuredValue },
       });
       await this.aggregator.add(endpoint);
       this.tempEndpoints.set(spec.id, endpoint);

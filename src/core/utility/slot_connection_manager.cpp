@@ -3,9 +3,7 @@
 namespace AqualinkAutomate::Utility
 {
 
-	SlotConnectionManager::SlotConnectionManager()
-	{
-	}
+	SlotConnectionManager::SlotConnectionManager() = default;
 
 	SlotConnectionManager::~SlotConnectionManager()
 	{

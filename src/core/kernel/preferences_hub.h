@@ -1,13 +1,17 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include <boost/signals2.hpp>
 #include <nlohmann/json.hpp>
 
+#include "alerting/webhook_config.h"
+#include "energy/energy_settings.h"
 #include "interfaces/ihub.h"
 #include "kernel/temperature.h"
+#include "scheduling/sun_times.h"
 
 namespace AqualinkAutomate::Kernel
 {
@@ -42,7 +46,21 @@ namespace AqualinkAutomate::Kernel
 		std::uint32_t AlertSaltLowPpm{ 2600 };
 		std::uint32_t AlertCommsTimeoutSeconds{ 60 };
 		std::string AlertWebhookUrl;
+		Alerting::WebhookFormat AlertWebhookFormat{ Alerting::WebhookFormat::Json };
+		// Secret. PreferencesService writes it to the preferences file, but the API only
+		// says whether it is set.
+		std::string AlertWebhookAuthorization;
+		std::uint32_t AlertWebhookRepeatHours{ Alerting::WEBHOOK_REPEAT_HOURS_DEFAULT };
 		std::uint32_t HistoryRetentionDays{ 90 };
+
+		// Where the pool is, for sunrise and sunset schedules. Unset until configured.
+		std::optional<Scheduling::GeoLocation> Location;
+
+		// Rated power per device and the electricity tariff. Read live by EnergyService.
+		AqualinkAutomate::Energy::EnergySettings Energy;
+
+		// Fired by PreferencesService when Energy changes.
+		mutable boost::signals2::signal<void()> EnergySettingsChangedSignal;
 
 		// When true, the backend appends the protocol-native id to a device's display_label,
 		// e.g. "Pool Light (Aux5)". Default off (plain friendly name). Affects UI/display only

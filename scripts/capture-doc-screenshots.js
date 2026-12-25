@@ -20,6 +20,8 @@
  *                                  canonical names from trends-view.js
  *   - auth screens              <- --auth-mode enabled against a fresh,
  *                                  throw-away state dir
+ *   - setup                     <- no replay: a serial port that does not
+ *                                  exist, and a local TCP server as the panel
  *
  * Usage (from the repo root, Node >= 20 with dev deps installed):
  *
@@ -31,13 +33,14 @@
  * (defaults to this repo's assets/web). Playwright browsers must be
  * installed (`npx playwright install chromium`).
  *
- * Shots: hero, mobile (phone + tablet dashboard), trends, schedules,
+ * Shots: hero, mobile (phone + tablet dashboard), trends, energy, schedules,
  * settings, about (language card, licence/copyright rows, licences card), rtl,
- * auth (wizard + admin + account menu + login).
+ * auth (wizard + admin + account menu + login), setup (connection test).
  */
 const { chromium } = require('@playwright/test');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 
@@ -73,18 +76,23 @@ const LOG_CHANNELS = [
 
 function startApp(port, fixture, extraArgs, logName) {
   const log = fs.createWriteStream(path.join(SCRATCH, logName));
-  const child = spawn(EXE, [
+  // Without a fixture: a new installation, which has no connection to a panel.
+  const source = fixture ? [
     '--dev-mode',
     '--replay-filename', path.join(FIXTURES, fixture),
+    '--jandy-disable-emulation',
+    '--profiler', 'tracy',
+    ...LOG_CHANNELS.flatMap((ch) => [`--loglevel-${ch}`, 'info']),
+  ] : [];
+  const child = spawn(EXE, [
+    ...source,
     '--http-port', String(port),
     '--address', '127.0.0.1',
     '--disable-https',
     '--doc-root', DOC_ROOT,
-    '--jandy-disable-emulation',
-    '--profiler', 'tracy',
-    ...LOG_CHANNELS.flatMap((ch) => [`--loglevel-${ch}`, 'info']),
+    '--settings-file', path.join(SCRATCH, `${logName}.settings`),
     ...extraArgs,
-  ], { cwd: path.dirname(EXE), stdio: ['ignore', 'pipe', 'pipe'] });
+  ], { cwd: path.dirname(EXE), stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, TZ: 'Australia/Melbourne' } });
   child.stdout.pipe(log);
   child.stderr.pipe(log);
   return child;
@@ -259,20 +267,73 @@ async function captureAnonymous(browser) {
       if (!key) {
         await route.fulfill({ json: Object.entries(series).map(([k, s]) => ({
           key: k, unit: s.unit, label: s.label, name: s.label, count: s.points.length,
-          first_ts: s.points[0].ts, last_ts: s.points.at(-1).ts,
+          first_ts: s.points[0].ts, last_ts: s.points.at(-1).ts, last_value: s.points.at(-1).value,
         })) });
       } else {
-        await route.fulfill({ json: { points: series[key]?.points ?? [] } });
+        // Both sets of figures are given; the page reads the one for the kind of series.
+        const samples = series[key]?.points ?? [];
+        const values = samples.map((p) => p.value);
+        // The API returns only the changes of an on/off series.
+        const points = key.startsWith('device/') ? samples.filter((p, i) => i > 0 && p.value !== values[i - 1]) : samples;
+        await route.fulfill({ json: {
+          points,
+          summary: { min: Math.min(...values), max: Math.max(...values), avg: values.reduce((a, b) => a + b, 0) / values.length },
+          initial: values[0] ?? null,
+          on_seconds: Math.round(DAY * values.filter((v) => v === 1).length / values.length),
+        } });
       }
     });
+
+    await page.route('**/api/alerts*', (route) => route.fulfill({ json: {
+      active: [], history_enabled: true,
+      events: [
+        { condition: 'salt_low', state: 'cleared', raised_ts: now - 2 * DAY, cleared_ts: now - DAY, detail: '', params: { salt_ppm: 2550, threshold_ppm: 2600 } },
+        { condition: 'service_mode', state: 'cleared', raised_ts: now - 6 * DAY, cleared_ts: now - 6 * DAY + 2700, detail: '', params: { mode: 'Service' } },
+      ],
+    } }));
+
+    // A month of energy totals on fixed dates, so that the picture does not
+    // change with the day it is taken: longer pump runs at the weekend, one day
+    // that was only partly observed.
+    const energyDays = Array.from({ length: 30 }, (_, i) => {
+      const date = new Date(Date.UTC(2026, 0, 1 + i));
+      const weekend = [0, 6].includes(date.getUTCDay());
+      const device = (key, label, watts, hours) => ({
+        key, label, kwh: (watts * hours) / 1000, cost: (watts * hours * 0.31) / 1000, runtime_seconds: hours * 3600,
+      });
+      const devices = [
+        device('Filter Pump', 'Filter Pump', 1100, i === 29 ? 3 : (weekend ? 9 : 7)),
+        ...(weekend ? [device('Aux1', 'Cleaner', 750, 2)] : []),
+        device('Aux5', 'Pool Light', 60, i === 29 ? 0 : 3),
+      ];
+      const sum = (field) => devices.reduce((total, d) => total + d[field], 0);
+      return {
+        date: date.toISOString().slice(0, 10), kwh: sum('kwh'), cost: sum('cost'),
+        observed_seconds: i === 12 ? 40000 : 86400, complete: i !== 12, devices,
+      };
+    });
+    await page.route('**/api/energy*', (route) => route.fulfill({ json: {
+      enabled: true, currency: 'AUD', estimated_watts: 1100, total_kwh: 1204.5, total_cost: 373.4,
+      today: '2026-01-30', from: '2026-01-01', to: '2026-01-30',
+      devices: [
+        { key: 'Filter Pump', label: 'Filter Pump', rated_watts: 1100, active: true },
+        { key: 'Aux1', label: 'Cleaner', rated_watts: 750, active: false },
+        { key: 'Aux5', label: 'Pool Light', rated_watts: 60, active: false },
+      ],
+      days: energyDays,
+    } }));
 
     // Schedules that read like a real pool day, addressed at real buttons.
     const buttons = (await (await ctx.request.get(`${base}/api/equipment/buttons`)).json()).buttons ?? [];
     const target = (re, fallback) => (buttons.find((b) => re.test(b.label ?? ''))?.label) ?? fallback;
+    // Sunset schedules need a location; Melbourne is an example, not a real site.
+    await ctx.request.put(`${base}/api/preferences`, { data: { location: { latitude: -37.81, longitude: 144.96 } } });
     for (const s of [
+      { name: 'Pool lights at dusk', enabled: true, trigger: { type: 'sun', event: 'sunset', offset_minutes: -15, days_of_week: 127 }, action: { type: 'button_on', target: target(/light/i, 'Pool Light') } },
+      { name: 'Fountain on hot days', enabled: true, trigger: { type: 'weekly', days_of_week: 127, time_local: '14:00' }, conditions: [{ reading: 'air_temp', op: 'above', value: 30, unit: 'C' }], action: { type: 'button_on', target: target(/fountain|waterfall|aux/i, 'Aux1') } },
       { name: 'Morning filtration', enabled: true, days_of_week: 127, time_local: '06:30', action: { type: 'button_toggle', target: target(/pump/i, 'Pool Pump') } },
       { name: 'Evening filtration', enabled: true, days_of_week: 127, time_local: '18:00', action: { type: 'button_toggle', target: target(/pump/i, 'Pool Pump') } },
-      { name: 'Weekend spa warm-up', enabled: true, days_of_week: 65, time_local: '16:00', action: { type: 'button_toggle', target: target(/spa/i, 'Spa') } },
+      { name: 'Weekend spa warm-up', enabled: true, days_of_week: 96, time_local: '16:00', actions: [{ type: 'circulation_mode', target: 'Spa' }, { type: 'spa_setpoint', value: 38 }, { type: 'heater_on', target: 'spa' }] },
     ]) {
       const r = await ctx.request.post(`${base}/api/schedules`, { data: s });
       if (!r.ok()) console.log(`  (schedule seed "${s.name}" -> ${r.status()})`);
@@ -290,6 +351,16 @@ async function captureAnonymous(browser) {
       }
       await page.waitForTimeout(1500);
       await page.screenshot(png('webui-trends.png'));
+    });
+
+    if (want('energy')) await shot('webui-energy.png', async () => {
+      await page.locator('.nav-link', { hasText: 'Trends' }).click();
+      const card = page.locator('.energy-card');
+      await card.locator('.energy-bar-slot').first().waitFor({ timeout: 10_000 });
+      await card.locator('.energy-bar-slot').nth(26).click();
+      await page.waitForTimeout(500);
+      await card.screenshot(png('webui-energy.png'));
+      await page.evaluate(() => window.scrollTo(0, 0));   // the element shot scrolled the page
     });
 
     if (want('schedules')) await shot('webui-schedules.png', async () => {
@@ -468,6 +539,43 @@ async function captureAuth(browser) {
 }
 
 // ---------------------------------------------------------------------------
+// Guided setup — a new installation, after a successful connection test.
+async function captureSetup(browser) {
+  console.log('--- guided setup (no connection) ---');
+  const config = path.join(SCRATCH, 'setup.conf');
+  fs.writeFileSync(config, 'serial-port = /dev/aqualink-no-such-port\n');
+
+  // Repeats a probe message of the controller, as a network adapter would deliver it.
+  const adapter = net.createServer((socket) => {
+    const timer = setInterval(() => socket.write(Buffer.from([0x10, 0x02, 0x40, 0x00, 0x52, 0x10, 0x03])), 20);
+    socket.on('error', () => {});
+    socket.on('close', () => clearInterval(timer));
+  });
+  await new Promise((resolve) => { adapter.listen(18195, '127.0.0.1', resolve); });
+
+  try {
+    await withApp(18194, null, ['--config', config], 'app-setup.log', async (base) => {
+      const { ctx, page } = await newPage(browser, base);
+      await shot('webui-setup.png', async () => {
+        await page.goto('/');
+        const overlay = page.locator('#setup-overlay');
+        await overlay.waitFor({ timeout: 15_000 });
+        await overlay.getByText('Network adapter', { exact: true }).click();
+        await overlay.locator('#setup-address').fill('127.0.0.1:18195');
+        await overlay.locator('#setup-transport').selectOption('raw');
+        await overlay.locator('#setup-test').click();
+        await overlay.locator('.setup-test-result.is-good').waitFor({ timeout: 15_000 });
+        await overlay.locator('#setup-address').evaluate((el) => { el.value = '192.168.1.50:8899'; });
+        await overlay.screenshot(png('webui-setup.png'));
+      });
+      await ctx.close();
+    });
+  } finally {
+    adapter.close();
+  }
+}
+
+// ---------------------------------------------------------------------------
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   console.log(`binary:  ${EXE}`);
@@ -477,8 +585,9 @@ async function captureAuth(browser) {
   try {
     if (want('hero')) await captureHero(browser);
     if (want('mobile')) await captureMobile(browser);
-    if (['trends', 'schedules', 'settings', 'about', 'rtl'].some(want)) await captureAnonymous(browser);
+    if (['trends', 'energy', 'schedules', 'settings', 'about', 'rtl'].some(want)) await captureAnonymous(browser);
     if (want('auth')) await captureAuth(browser);
+    if (want('setup')) await captureSetup(browser);
   } finally {
     await browser.close();
   }
