@@ -7,7 +7,9 @@
  * board, so read that name first. Nothing in this U-Boot can write to a disk.
  */
 #include <blk.h>
+#include <clk.h>
 #include <command.h>
+#include <dm.h>
 #include <env.h>
 #include <malloc.h>
 #include <memalign.h>
@@ -17,6 +19,8 @@
 #include <part.h>
 #include <time.h>
 #include <asm/global_data.h>
+#include <asm/arch-rockchip/clock.h>
+#include <dt-bindings/clock/px30-cru.h>
 #include <linux/libfdt.h>
 #include <linux/sizes.h>
 #include <linux/stringify.h>
@@ -26,6 +30,7 @@ DECLARE_GLOBAL_DATA_PTR;
 #define BOARD		"rockchip,rk3326-rf102g-lp3-v10"
 #define FIT_ADDRESS	0x10000000
 #define LINUX_ARGUMENTS	"console=tty1 consoleblank=0 loglevel=6 clk_ignore_unused watchdog.open_timeout=120"
+#define PIXEL_CLOCK	149600000	/* the same as in the panel driver of our kernel */
 #define DESCRIPTION_MAX	(4 * 1024 * 1024)
 
 struct android_header {
@@ -131,6 +136,23 @@ static ulong read_file(void)
 	return size;
 }
 
+/*
+ * Linux keeps the source of the pixel clock. If this source is not an exact
+ * multiple, Linux uses the fractional divider, and the clock is then not steady
+ * enough for the display bridge.
+ */
+static void set_pixel_clock(void)
+{
+	struct clk clk = { .id = DCLK_VOPB };
+	ulong rate = 0;
+
+	if (!rockchip_get_clk(&clk.dev))
+		rate = clk_set_rate(&clk, PIXEL_CLOCK);
+	/* U-Boot reads the source in whole MHz, so the answer is not exact. */
+	if (rate / 1000000 != PIXEL_CLOCK / 1000000)
+		printf("The pixel clock is %ld Hz.\n", rate);
+}
+
 static int do_panel_start(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 {
 	void *fit = map_sysmem(FIT_ADDRESS, 0);
@@ -142,6 +164,7 @@ static int do_panel_start(struct cmd_tbl *cmdtp, int flag, int argc, char *const
 		printf("This frame does not have the board %s.\n", BOARD);
 		return CMD_RET_FAILURE;
 	}
+	set_pixel_clock();
 	checked = (ulong)get_timer(0);
 	size = IS_ENABLED(CONFIG_ARZOPA_START_FILE) ? read_file() : read_system(fit);
 	if (!size) {
