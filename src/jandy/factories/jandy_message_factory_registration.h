@@ -60,9 +60,6 @@ namespace AqualinkAutomate::Factory
 #define REGISTER_MESSAGE(MessageType, MessageId) \
     Factory::MessageRegistration<MessageType, MessageId, false>
 
-#define REGISTER_REPLY_MESSAGE(MessageType, MessageId) \
-    Factory::ReplyRegistration<MessageType, MessageId>
-
 	using JandyMessageFactoryT = Factory::JandyMessageFactory<
 		// Register the core Jandy message types
 		REGISTER_HOT_MESSAGE(Messages::JandyMessage_Ack, Messages::JandyMessageIds::Ack),
@@ -94,7 +91,7 @@ namespace AqualinkAutomate::Factory
 		REGISTER_MESSAGE(Messages::HeaterMessage_Status, Messages::JandyMessageIds::Heater_Status),
 
 		// Register the Jandy Light message types
-		REGISTER_REPLY_MESSAGE(Messages::LightMessage_Status, Messages::LightMessage_Status::REPLY_ID),
+		Factory::ReplyRegistration<Messages::LightMessage_Status, Messages::LightMessage_Status::REPLY_ID>,
 
 		// Register the Aquarite message types
 		REGISTER_MESSAGE(Messages::AquariteMessage_GetId, Messages::JandyMessageIds::AQUARITE_GetId),
