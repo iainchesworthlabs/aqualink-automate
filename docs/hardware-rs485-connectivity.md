@@ -154,6 +154,8 @@ If the panel does not answer a second message in five minutes, or if it speaks t
 
 In both cases, the app cancels the commands that wait, does not accept new ones, and shows the `replies_paused` alert.
 
+On a network link, the app also does not answer a message that reached it too late. The bus is almost never silent, so a silence that the bus cannot explain shows that the link held the data back. This is a silence of 28 ms or more in the middle of a message, before a reply, or after a reply. After a message without a reply, it is a silence that is 28 ms longer than usual for that address. The panel polls again, and a command that waits goes out at that time. The log shows `the serial link held it back`. The app cannot see a delay of its own reply on the way to the panel.
+
 On a network link, the app also sends fewer messages. It reads each value from the Serial Adapter one time after it starts. While an iAqualink (a real one, or the one that the app emulates) reports the pool status, the app then sends no more routine Serial Adapter queries, because a late query is the message that is most likely to count as a button. Commands do not change. The effects are:
 
 - The app sees a change of the temperatures and set points at the panel in approximately 20 seconds, and not in a few seconds. It sees a change of the equipment immediately, because each poll to the Serial Adapter shows the equipment lights.
@@ -162,7 +164,7 @@ On a network link, the app also sends fewer messages. It reads each value from t
 
 To send the queries at all times, use `--jandy-allow-network-queries`.
 
-**This does not make a slow network link fully safe.** The app sees a late reply only after the panel received it, so it cannot prevent the first one. If the link is slow:
+**This does not make a slow network link fully safe.** The app cannot see each delay, so it cannot prevent each late reply. If the link is slow:
 
 - Use a USB adapter on the computer that runs the app.
 - Do not run heavy tasks on a computer that carries the serial link.

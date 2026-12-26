@@ -1,0 +1,1 @@
+**On a network serial link, the app does not answer a panel message that reached it too late.** A late answer can count as a button press on a different panel. The app now finds most of these messages from the silence before or in them, and waits for the next poll. A command that waits goes out at that poll.

@@ -202,7 +202,7 @@ namespace AqualinkAutomate::Devices
 			Status(Devices::DeviceStatus_Normal{});
 		}
 
-		if (Capabilities::ReplyLimit::None != CurrentReplyLimit())
+		if (IsReplyHeld() || (Capabilities::ReplyLimit::None != CurrentReplyLimit()))
 		{
 			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
 			return;

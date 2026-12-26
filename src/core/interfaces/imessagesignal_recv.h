@@ -2,9 +2,11 @@
 
 #include <concepts>
 #include <memory>
+#include <optional>
 
 #include <boost/signals2.hpp>
 
+#include "interfaces/message_arrival.h"
 #include "logging/logging.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -17,6 +19,13 @@ namespace AqualinkAutomate::Interfaces
 	public:
 		virtual ~IMessageSignalRecvBase() = default;
 		virtual void Signal_MessageWasReceived() = 0;
+
+		// No value if the message did not come through the protocol task.
+		const std::optional<MessageArrival>& Arrival() const { return m_Arrival; }
+		void Arrival(const std::optional<MessageArrival>& arrival) { m_Arrival = arrival; }
+
+	private:
+		std::optional<MessageArrival> m_Arrival{};
 	};
 
 	// CRTP base: a concrete message type T derives from IMessageSignalRecv<T>,
