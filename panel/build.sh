@@ -1,17 +1,20 @@
 #!/bin/bash
-# Build the panel system: the file "system.squashfs" with the kernel, the browser and the web interface.
+# Build the panel system. The output folder gets two files:
+#   system.squashfs  the kernel, the browser and the web interface. An upgrade holds this file.
+#   card.img         the complete SD card: the boot loader and system.squashfs
 #
 # usage: build.sh <work folder> <output folder> <version> <public key> [test]
 #
 # Run it as root on Debian or Ubuntu. Necessary packages: those of kernel/build.sh and
-# system/make-root.sh, libc6-dev-arm64-cross and squashfs-tools. The work folder keeps the kernel and the Debian packages for the next build.
+# system/make-root.sh, libc6-dev-arm64-cross, python3-dev, python3-setuptools,
+# device-tree-compiler, squashfs-tools and swig. The work folder keeps the kernel and the Debian packages for the next build.
 # "test" makes a system that accepts signed test scripts. Never release it. See README.md.
 set -euo pipefail
 
 KEYRING=debian-archive-keyring_2025.1_all.deb
 KEYRING_SHA256=9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac
 
-[ $# -ge 4 ] || { sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -ge 4 ] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1" "$2"
 work=$(cd "$1" && pwd)
@@ -49,4 +52,11 @@ chroot "$work/root" dpkg-query --show --showformat '${Package} ${Version} ${sour
 rm -f "$output/system.squashfs"
 mksquashfs "$work/root" "$output/system.squashfs" -comp zstd -Xcompression-level 15 -b 128K -noappend -quiet -no-progress \
   -mkfs-time 0 -all-time 0 -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'usr/lib/python3*/**/__pycache__'
-sha256sum "$output/system.squashfs"
+
+# The card starts with its own copy of the kernel, which then starts the kernel of the selected system.
+"$here/boot/build.sh" "$work/boot" "$work/boot/output"
+gzip -9 --no-name --stdout "$work/kernel/output/Image" > "$work/boot/output/Image.gz"
+cp "$work/root/boot/initramfs.gz" "$work/kernel/output/panel.dtb" "$here/boot/start.its" "$work/boot/output/"
+(cd "$work/boot/output" && SOURCE_DATE_EPOCH=0 ./mkimage -f start.its start.fit > /dev/null)
+python3 -B "$here/image/make-card.py" "$work/boot/output" "$work/boot/output/start.fit" "$output/system.squashfs" "$output/card.img"
+sha256sum "$output/system.squashfs" "$output/card.img"

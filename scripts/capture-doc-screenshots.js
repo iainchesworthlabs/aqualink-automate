@@ -22,6 +22,7 @@
  *                                  throw-away state dir
  *   - setup                     <- no replay: a serial port that does not
  *                                  exist, and a local TCP server as the panel
+ *   - photo frame panel         <- its own page with example answers, no binary
  *
  * Usage (from the repo root, Node >= 20 with dev deps installed):
  *
@@ -35,7 +36,8 @@
  *
  * Shots: hero, mobile (phone + tablet dashboard, simple screen), trends, energy, schedules,
  * settings, about (language card, licence/copyright rows, licences card), rtl,
- * auth (wizard + admin + account menu + login), setup (connection test).
+ * auth (wizard + admin + account menu + login), setup (connection test),
+ * panel (first start of the photo frame panel).
  */
 const { chromium } = require('@playwright/test');
 const { spawn } = require('node:child_process');
@@ -588,6 +590,28 @@ async function captureSetup(browser) {
 }
 
 // ---------------------------------------------------------------------------
+// First start of the photo frame panel. The page comes from panel/system/panel.html
+// without the application, so the answers of the panel's own service are examples.
+async function capturePanel(browser) {
+  console.log('--- photo frame panel (no application) ---');
+  const state = {
+    new: true, page: 'http://127.0.0.1:9004/', address: '', answers: true, version: '', zone: '', start: 'simple',
+    wired: { present: true, cable: true, address: '192.168.1.60' }, wifi: { present: true },
+    screen: { brightness: 80, minutes: 10, rotation: 0 },
+  };
+  await shot('photo-frame-panel-setup.png', async () => {
+    const { ctx, page } = await newPage(browser, 'http://panel.test', { width: 1280, height: 720 });
+    await page.route('**/*', (route) => (new URL(route.request().url()).pathname === '/state'
+      ? route.fulfill({ json: state })
+      : route.fulfill({ path: path.join(ROOT, 'panel', 'system', 'panel.html'), contentType: 'text/html; charset=utf-8' })));
+    await page.goto('/');
+    await page.getByText('Connected', { exact: true }).waitFor({ timeout: 10_000 });
+    await page.screenshot(png('photo-frame-panel-setup.png'));
+    await ctx.close();
+  });
+}
+
+// ---------------------------------------------------------------------------
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   console.log(`binary:  ${EXE}`);
@@ -600,6 +624,7 @@ async function captureSetup(browser) {
     if (['trends', 'energy', 'schedules', 'settings', 'about', 'rtl'].some(want)) await captureAnonymous(browser);
     if (want('auth')) await captureAuth(browser);
     if (want('setup')) await captureSetup(browser);
+    if (want('panel')) await capturePanel(browser);
   } finally {
     await browser.close();
   }

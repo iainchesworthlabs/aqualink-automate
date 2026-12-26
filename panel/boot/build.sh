@@ -30,6 +30,8 @@ fetch() {
 }
 
 mkdir -p "$work" "$output"
+# After a failed build, there must be no old files that look like the result.
+rm -f "$output"/{u-boot.bin,mkimage,mark.img,uboot.img,trust.img}
 fetch u/u-boot "$uboot" "$uboot_sha" "$work/u-boot"
 fetch a/arm-trusted-firmware "$firmware" "$firmware_sha" "$work/firmware"
 

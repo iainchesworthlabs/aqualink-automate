@@ -4,7 +4,7 @@
 # usage: build.sh <work folder> <output folder> <folder with regulatory.db and regulatory.db.p7s>
 #
 # The work folder keeps the source and the object files, so a second build is quick. The output is the file
-# "Image" and the folder "modules" with the Wi-Fi drivers.
+# "Image", the device tree "panel.dtb" and the folder "modules" with the Wi-Fi drivers.
 # Necessary Debian or Ubuntu packages: gcc-aarch64-linux-gnu bc bison flex libssl-dev libelf-dev cpp curl kmod
 set -euo pipefail
 
@@ -67,6 +67,7 @@ if b"never-write\0" not in tree:
 CHECK
 
 cp arch/arm64/boot/Image "$output/"
+cp "$tree_blob" "$output/panel.dtb"
 rm -rf "$output/modules"
 mkdir "$output/modules"
 # panel.py loads the driver of the Wi-Fi chip that it finds. Nothing else is a module.

@@ -22,6 +22,8 @@ CONFIG_BOOTCOMMAND="panel_start; reset"
 CONFIG_CMD_MMC=y
 CONFIG_CMD_PART=y
 CONFIG_EFI_PARTITION=y
+# The command gzwrite writes to a disk.
+# CONFIG_CMD_UNZIP is not set
 # CONFIG_MMC_WRITE is not set
 CONFIG_NO_NET=y
 CONFIG_ENV_IS_NOWHERE=y
