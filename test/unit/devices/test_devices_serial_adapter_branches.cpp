@@ -22,6 +22,7 @@
 #include "kernel/circulation.h"
 #include "kernel/data_hub.h"
 #include "kernel/pool_configurations.h"
+#include "equipment/jandy_equipment.h"
 #include "kernel/system_boards.h"
 #include "kernel/temperature.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
@@ -74,12 +75,16 @@ namespace
 
 	// A master CMD_STATUS (0x02) poll addressed to the adapter (minimum 5-byte status payload).
 	// The lights are two bits each, and light 1 is in the lowest bits of the first byte.
-	Frame StatusPollWithLights(const std::vector<uint8_t>& lights_on)
+	Frame StatusPollWithLights(const std::vector<uint8_t>& lights_on, uint8_t light_flashing = 0)
 	{
 		std::vector<uint8_t> data(5, 0x00);
 		for (const auto light : lights_on)
 		{
 			data[(light - 1) / 4] |= static_cast<uint8_t>(0x01 << (2 * ((light - 1) % 4)));
+		}
+		if (0 != light_flashing)
+		{
+			data[(light_flashing - 1) / 4] |= static_cast<uint8_t>(0x02 << (2 * ((light_flashing - 1) % 4)));
 		}
 
 		// On the wire, a zero follows each data byte 0x10. The light of a pump that runs is 0x10.
@@ -365,6 +370,13 @@ BOOST_AUTO_TEST_CASE(Lights_ShowThePumpSpaAndHeaters)
 	BOOST_CHECK(Kernel::CirculationModes::Pool == data_hub->CirculationMode);
 	BOOST_CHECK(Kernel::HeaterStatuses::Heating == heater_status());
 
+	// The pump light flashes while the panel delays the switch-off, to let the heater cool down.
+	harness.Replay(StatusPollWithLights({ LightPicture::POOL_HEATER_ENABLED }, LightPicture::FILTER_PUMP));
+	BOOST_CHECK(data_hub->HeaterCooldown().has_value());
+	BOOST_CHECK(Kernel::PumpStatuses::Running == pump->AuxillaryTraits.TryGet(Traits::PumpStatusTrait{}));
+	harness.Replay(StatusPollWithLights({ LightPicture::FILTER_PUMP, LightPicture::POOL_HEATER_ENABLED }));
+	BOOST_CHECK(!data_hub->HeaterCooldown().has_value());
+
 	harness.Replay(StatusPoll());
 	BOOST_CHECK(Kernel::PumpStatuses::Off == pump->AuxillaryTraits.TryGet(Traits::PumpStatusTrait{}));
 	BOOST_CHECK(Kernel::HeaterStatuses::Off == heater_status());
@@ -426,6 +438,43 @@ BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTh
 	data_hub->NoteOneTouchPoll(now);
 	data_hub->AdapterQueriesLimited = false;
 	BOOST_CHECK(last_reply_is_a_query());
+}
+
+// The same as on a real bus: the notes about the iAqualink and the OneTouch come from messages
+// that the controller sends to them.
+BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithARealIAqualinkAndOneTouch_SendsNoQueriesAfterTheFirstSweep)
+{
+	constexpr uint8_t ONETOUCH_ID = 0x40;
+	constexpr uint8_t IAQUALINK_ID = 0x33;
+	constexpr uint8_t CMD_IAQ_AUX_STATUS = 0x72;
+
+	const auto build = [](uint8_t destination, uint8_t command, const std::vector<uint8_t>& data) { return Test::MessageBuilder::CreateValidChecksummedMessage(destination, command, data); };
+	const auto onetouch_poll = build(ONETOUCH_ID, CMD_STATUS, { 0x00, 0x00, 0x00, 0x00, 0x00 });
+
+	Equipment::JandyEquipment equipment(harness.HubLocatorRef());
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	harness.DataHub()->AdapterQueriesLimited = true;
+
+	const auto count_queries = [&](int polls)
+	{
+		recorder.acks.clear();
+		for (int i = 0; i < polls; ++i)
+		{
+			harness.Replay(onetouch_poll);
+			harness.Replay(StatusPoll());
+		}
+		return std::ranges::count_if(recorder.acks, [](const auto& ack) { return std::pair<uint8_t, uint8_t>{ 0x00, 0x00 } != ack; });
+	};
+
+	BOOST_CHECK_EQUAL(count_queries(60), 60);
+	harness.Replay(TempStatus(SerialAdapter_SystemTemperatureCommands::UNITS, 0x01));
+	BOOST_CHECK_EQUAL(count_queries(5), 5);
+
+	// The first message to an address only adds the device. The second one has one relay, Aux 1, that
+	// is off and has the name "Jets".
+	harness.Replay(build(IAQUALINK_ID, 0x30, {}));
+	harness.Replay(build(IAQUALINK_ID, CMD_IAQ_AUX_STATUS, { 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x04, 'J', 'e', 't', 's' }));
+	BOOST_CHECK_EQUAL(count_queries(60), 0);
 }
 
 BOOST_AUTO_TEST_CASE(StatusPolls_WrapTheRotation_AndMarkTheDeviceNormal)

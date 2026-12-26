@@ -30,6 +30,7 @@ final class PanelSettings {
     private static final String DIM = "dim";
     private static final String DIM_FROM = "dim_from";
     private static final String DIM_UNTIL = "dim_until";
+    private static final String RECONNECT_USB_NETWORK = "reconnect_usb_network";
     private static final String LAST_CONNECTED = "last_connected";
 
     private final SharedPreferences preferences;
@@ -87,6 +88,15 @@ final class PanelSettings {
 
     void setDimUntil(int minute) {
         preferences.edit().putInt(DIM_UNTIL, minute).apply();
+    }
+
+    /** See {@link UsbNetwork}. */
+    boolean reconnectUsbNetwork() {
+        return preferences.getBoolean(RECONNECT_USB_NETWORK, false);
+    }
+
+    void setReconnectUsbNetwork(boolean reconnect) {
+        preferences.edit().putBoolean(RECONNECT_USB_NETWORK, reconnect).apply();
     }
 
     /** Returns the time of the last successful load in milliseconds, or 0. */

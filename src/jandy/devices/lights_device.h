@@ -13,6 +13,7 @@
 #include "devices/capabilities/restartable.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
+#include "messages/iaq/iaq_message_poll.h"
 #include "messages/light/light_message_status.h"
 
 namespace AqualinkAutomate::Devices
@@ -33,7 +34,7 @@ namespace AqualinkAutomate::Devices
 
 	public:
 		using TimestampedState = std::pair<Messages::LightStates, std::chrono::time_point<std::chrono::system_clock>>;
-		using TimestampedMode = std::pair<uint8_t, std::chrono::time_point<std::chrono::system_clock>>;
+		using TimestampedBrightness = std::pair<uint8_t, std::chrono::time_point<std::chrono::system_clock>>;
 
 	public:
 		LightsDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, std::optional<Auxillaries::JandyAuxillaryIds> driving_relay = std::nullopt);
@@ -44,16 +45,21 @@ namespace AqualinkAutomate::Devices
 
 	public:
 		TimestampedState LightState() const;
-		TimestampedMode LightMode() const;
+		TimestampedBrightness Brightness() const;
 		bool IsOn() const;
 
 	private:
 		TimestampedState m_LightState{ Messages::LightStates::Unknown, std::chrono::system_clock::now() };
-		TimestampedMode m_LightMode{ static_cast<uint8_t>(0), std::chrono::system_clock::now() };
+		TimestampedBrightness m_Brightness{ static_cast<uint8_t>(0), std::chrono::system_clock::now() };
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };
 		std::optional<Auxillaries::JandyAuxillaryIds> m_DrivingRelay{ std::nullopt };
 
+		// The reply of a light goes to the controller and does not say which light sent it. It is ours
+		// only when the last poll went to us.
+		bool m_AwaitingReply{ false };
+
 	private:
+		void Slot_Light_Poll(const Messages::IAQMessage_Poll& msg);
 		void Slot_Light_Status(const Messages::LightMessage_Status& msg);
 
 		void EnsureLightDeviceExists() const;

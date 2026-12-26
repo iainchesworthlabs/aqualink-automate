@@ -76,7 +76,9 @@ namespace AqualinkAutomate::Devices
 			Utility::ScreenDataPage_Processor(Page_CustomLabel, { 0, "Custom" }, std::bind_front(&OneTouchScraper::PageProcessor_CustomLabel, this)),
 			Utility::ScreenDataPage_Processor(Page_EnterPassword, { 0, "Enter Password" }, std::bind_front(&OneTouchScraper::PageProcessor_EnterPassword, this)),
 			Utility::ScreenDataPage_Processor(Page_HelpKeys, { 0, "Key Help" }, std::bind_front(&OneTouchScraper::PageProcessor_HelpKeys, this)),
-			Utility::ScreenDataPage_Processor(Page_StartUp, { 5, "-" }, std::bind_front(&OneTouchScraper::PageProcessor_StartUp, this))
+			// The type of the panel. A hyphen alone is also in menu rows, such as "Cover-Pools" in System Setup.
+			Utility::ScreenDataPage_Processor(Page_StartUp, { 5, "RS-" }, std::bind_front(&OneTouchScraper::PageProcessor_StartUp, this)),
+			Utility::ScreenDataPage_Processor(Page_StartUp, { 5, "PD-" }, std::bind_front(&OneTouchScraper::PageProcessor_StartUp, this))
 		};
 	}
 

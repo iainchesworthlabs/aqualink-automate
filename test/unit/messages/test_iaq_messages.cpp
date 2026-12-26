@@ -16,6 +16,7 @@
 #include "jandy/messages/iaq/iaq_message_heartbeat.h"
 #include "jandy/messages/iaq/iaq_message_poll.h"
 #include "jandy/messages/iaq/iaq_message_onetouch_status.h"
+#include "jandy/messages/iaq/iaq_message_message_long.h"
 
 using namespace AqualinkAutomate::Messages;
 
@@ -676,6 +677,38 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_WithPayload)
 	BOOST_CHECK_EQUAL(msg.RawPayload()[1], static_cast<uint8_t>(0xBB));
 	BOOST_CHECK_EQUAL(msg.RawPayload()[2], static_cast<uint8_t>(0xCC));
 	BOOST_CHECK_EQUAL(msg.RawPayload()[3], static_cast<uint8_t>(0xDD));
+	BOOST_CHECK(msg.Buttons().empty());
+}
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_Buttons)
+{
+	// The layout of an RS-8 Combo, with the second button on.
+	const std::vector<uint8_t> payload = {
+		0x02, 0x01, 0x02,
+		0x00, 0x07, 'A', 'l', 'l', ' ', 'O', 'F', 'F',
+		0x01, 0x08, 'S', 'p', 'a', ' ', 'M', 'o', 'd', 'e' };
+	IAQMessage_OneTouchStatus msg;
+	auto pkt = MakePacket(0x33, 0x71, payload);
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+
+	BOOST_REQUIRE_EQUAL(msg.Buttons().size(), 2u);
+	BOOST_CHECK_EQUAL(msg.Buttons()[0].name, "All OFF");
+	BOOST_CHECK(!msg.Buttons()[0].is_on);
+	BOOST_CHECK_EQUAL(msg.Buttons()[1].id, 2);
+	BOOST_CHECK_EQUAL(msg.Buttons()[1].name, "Spa Mode");
+	BOOST_CHECK(msg.Buttons()[1].is_on);
+
+	// A payload with more data than the buttons is another list.
+	auto longer = payload;
+	longer.push_back(0x00);
+	auto longer_pkt = MakePacket(0x33, 0x71, longer);
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(longer_pkt)));
+	BOOST_CHECK(msg.Buttons().empty());
+
+	const std::vector<uint8_t> shorter(payload.begin(), payload.end() - 1);
+	auto shorter_pkt = MakePacket(0x33, 0x71, shorter);
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(shorter_pkt)));
+	BOOST_CHECK(msg.Buttons().empty());
 }
 
 BOOST_AUTO_TEST_CASE(TestSerialize_ReturnsFalse)
@@ -683,6 +716,37 @@ BOOST_AUTO_TEST_CASE(TestSerialize_ReturnsFalse)
 	IAQMessage_OneTouchStatus msg;
 	std::vector<uint8_t> out;
 	BOOST_CHECK(!msg.SerializeContents(out));
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+// =============================================================================
+// MessageLong (0x2c): a pop-up message
+// =============================================================================
+
+BOOST_AUTO_TEST_SUITE(IAQMessage_MessageLongTestSuite)
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_TextAndButton)
+{
+	auto pkt = MakePacket(0x33, 0x2c, { 0x01, 0x01, 'B', 'a', 'd', '\n', 'v', 'a', 'l', 'u', 'e', 0x00, 'O', 'k', 0x00, 0x00, 0x00 });
+	IAQMessage_MessageLong msg;
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+
+	BOOST_CHECK_EQUAL(msg.Text(), "Bad value");
+	BOOST_REQUIRE_EQUAL(msg.Buttons().size(), 1u);
+	BOOST_CHECK_EQUAL(msg.Buttons()[0], "Ok");
+}
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_NoText)
+{
+	for (const auto& payload : std::initializer_list<std::vector<uint8_t>>{ {}, { 0x00, 0x00 }, { 0x00, 0x00, 0x00 } })
+	{
+		auto pkt = MakePacket(0x33, 0x2c, payload);
+		IAQMessage_MessageLong msg;
+		BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+		BOOST_CHECK(msg.Text().empty());
+		BOOST_CHECK(msg.Buttons().empty());
+	}
 }
 
 BOOST_AUTO_TEST_SUITE_END()

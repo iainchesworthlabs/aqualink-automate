@@ -915,6 +915,85 @@ BOOST_AUTO_TEST_CASE(TestPageProcessor_Version_PopulatesVersionsAndBodies)
 	BOOST_CHECK(!data_hub->Bodies().empty());
 }
 
+// System Setup on a OneTouch, after the user scrolled up: the rows are where the version page has
+// the model, the type and the revision, and "Cover-Pools" has a hyphen.
+BOOST_AUTO_TEST_CASE(TestPageProcessor_Version_IgnoresMenuRows)
+{
+	FaultableOneTouchDevice device(device_type, *this, true);
+
+	const auto render_menu = [&device]()
+	{
+		device.RenderScreenLineForTest(0, "  System Setup  ");
+		device.RenderScreenLineForTest(2, "Maintain Temp  >");
+		device.RenderScreenLineForTest(3, "Var Speed Pump >");
+		device.RenderScreenLineForTest(4, "Smart JVA      >");
+		device.RenderScreenLineForTest(5, "Cover-Pools    >");
+		device.RenderScreenLineForTest(6, "About          >");
+		device.RenderScreenLineForTest(7, "OneTouch       >");
+		CompleteScreen(device);
+	};
+
+	render_menu();
+	BOOST_CHECK(data_hub->EquipmentVersions.Fields.empty());
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics().dump().find("Page_StartUp"), std::string::npos);
+
+	device.RenderScreenLineForTest(4, "    B0029221    ");
+	device.RenderScreenLineForTest(5, "   RS-8 Combo   ");
+	device.RenderScreenLineForTest(7, "     REV T      ");
+	CompleteScreen(device);
+
+	render_menu();
+	device.RenderScreenLineForTest(4, "                ");
+	device.RenderScreenLineForTest(5, "   RS-8 Combo   ");
+	device.RenderScreenLineForTest(7, "     REV T      ");
+	CompleteScreen(device);
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Model"), "B0029221");
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Type"), "RS-8 Combo");
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Revision"), "REV T");
+	BOOST_CHECK(Kernel::PoolConfigurations::DualBody_SharedEquipment == data_hub->PoolConfiguration);
+	BOOST_CHECK(Kernel::SystemBoards::RS8_Combo == data_hub->SystemBoard);
+	BOOST_CHECK_EQUAL(static_cast<int>(data_hub->ExpectedAuxillaryCount), 7);
+}
+
+BOOST_AUTO_TEST_CASE(TestPageProcessor_SystemSetup_DoesNotChangeThePanelModel)
+{
+	FaultableOneTouchDevice device(device_type, *this, false);
+
+	device.RenderScreenLineForTest(4, "B0029221");
+	device.RenderScreenLineForTest(5, "RS-8 Combo");
+	device.RenderScreenLineForTest(7, "REV T.0.1");
+	CompleteScreen(device);
+	const auto pool_configuration = data_hub->PoolConfiguration;
+	BOOST_REQUIRE(Kernel::PoolConfigurations::Unknown != pool_configuration);
+
+	// A user scrolls System Setup on the real panel until "Cover-Pools" is on the line where the
+	// splash screen shows the panel type.
+	device.RenderScreenLineForTest(0, "  System Setup  ");
+	device.RenderScreenLineForTest(4, "Smart JVA      >");
+	device.RenderScreenLineForTest(5, "Cover-Pools    >");
+	device.RenderScreenLineForTest(7, "OneTouch       >");
+	CompleteScreen(device);
+
+	BOOST_CHECK(pool_configuration == data_hub->PoolConfiguration);
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Model"), "B0029221");
+	BOOST_CHECK_EQUAL(data_hub->EquipmentVersions.Get("Type"), "RS-8 Combo");
+}
+
+BOOST_AUTO_TEST_CASE(TestPageProcessor_ServiceAndTimeoutMode_FromARealOneTouch)
+{
+	// Not emulated: the app only listens to the pages that the panel sends to a real OneTouch.
+	FaultableOneTouchDevice device(device_type, *this, false);
+
+	device.RenderScreenLineForTest(3, "  Service Mode  ");
+	CompleteScreen(device);
+	BOOST_CHECK(Kernel::EquipmentMode::Service == data_hub->Mode());
+
+	device.RenderScreenLineForTest(3, "  Timeout Mode  ");
+	device.RenderScreenLineForTest(10, "    02:59:59    ");
+	CompleteScreen(device);
+	BOOST_CHECK(Kernel::EquipmentMode::TimeOut == data_hub->Mode());
+}
+
 BOOST_AUTO_TEST_CASE(TestPageProcessor_FreezeProtect_ParsesThreshold)
 {
 	FaultableOneTouchDevice device(device_type, *this, true);

@@ -25,6 +25,7 @@
 #include "utility/timeout_duration_string_converter.h"
 #include "kernel/device_graph/device_graph.h"
 #include "kernel/orp.h"
+#include "kernel/onetouch_button.h"
 #include "kernel/panel_clock.h"
 #include "kernel/ph.h"
 #include "kernel/pool_configurations.h"
@@ -103,6 +104,16 @@ namespace AqualinkAutomate::Kernel
 		// In Service mode and in Timeout mode, the controller accepts no commands.
 		Kernel::EquipmentMode Mode() const;
 		void Mode(Kernel::EquipmentMode mode);
+
+		// True while the panel operates equipment to protect it from freezing; empty until the panel
+		// sends this.
+		std::optional<bool> FreezeProtectionActive() const;
+		void FreezeProtectionActive(bool is_active);
+
+		// The OneTouch buttons as the panel last sent them; empty until it does. The panel sends
+		// them seldom, so a state can be old.
+		const std::vector<Kernel::OneTouchButton>& OneTouchButtons() const;
+		void OneTouchButtons(std::vector<Kernel::OneTouchButton> buttons);
 
 		Kernel::PoolConfigurations PoolConfiguration{ Kernel::PoolConfigurations::Unknown };
 		Kernel::ConfigurationSource PoolConfigurationSource{ Kernel::ConfigurationSource::Auto };
@@ -194,6 +205,49 @@ namespace AqualinkAutomate::Kernel
 		bool InCleanMode{ false };
 
 	//---------------------------------------------------------------------
+	// HEATER COOLDOWN
+	//---------------------------------------------------------------------
+
+		// After heating, the panel keeps the water moving for some minutes when the filter pump or spa
+		// mode is switched off, so that the heater cools down. Nobody can stop that.
+		enum class CooldownReason : uint8_t
+		{
+			FilterPumpOff,
+			SpaModeOff
+		};
+
+		// A recorded RS-8 Combo REV T kept its filter pump on for 9 min 49 s. A cooldown also cannot
+		// start if no heater was on for this time.
+		static constexpr std::chrono::minutes HEATER_COOLDOWN_LIMIT{ 15 };
+
+		// Equipment that was switched off is still on. Starts (or extends) the cooldown, and returns
+		// true, if a heater was on in the last minutes. Without one, this is not a cooldown.
+		bool BeginHeaterCooldown(CooldownReason reason, std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+		void EndHeaterCooldown();
+
+		// nullopt if no cooldown is in progress.
+		std::optional<CooldownReason> HeaterCooldown(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
+
+		// Notes the heaters that are on, and publishes the start and the end of a cooldown as a
+		// circulation event. Call it at a regular interval.
+		void UpdateHeaterCooldown(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+	private:
+		bool IsAnyHeaterOn() const;
+		void PublishCirculationState();
+
+		struct CooldownInProgress
+		{
+			CooldownReason reason{ CooldownReason::FilterPumpOff };
+			std::chrono::steady_clock::time_point ends_by;
+		};
+		std::optional<CooldownInProgress> m_HeaterCooldown;
+		std::optional<std::chrono::steady_clock::time_point> m_HeaterLastOn;
+		bool m_PublishedHeaterCooldown{ false };
+
+	public:
+
+	//---------------------------------------------------------------------
 	// BODIES OF WATER
 	//---------------------------------------------------------------------
 
@@ -226,6 +280,10 @@ namespace AqualinkAutomate::Kernel
 		std::optional<Kernel::Temperature> SpaTempSetpoint() const;
 		std::optional<Kernel::Temperature> FreezeProtectPoint() const;
 		Kernel::TemperatureUnits SystemTemperatureUnits() const;
+
+		// False until the panel shows its unit. Until then, SystemTemperatureUnits() is only the
+		// default, and a setpoint in the wrong unit can heat the water much too far.
+		bool IsSystemTemperatureUnitKnown() const;
 
 		// Wall-clock time each temperature channel was last written from the wire (nullopt until
 		// first set). The controller only reports temperatures while the filter pump runs, and for
@@ -280,6 +338,7 @@ namespace AqualinkAutomate::Kernel
 		std::optional<Kernel::Temperature> m_SpaTempSetpoint;
 		std::optional<Kernel::Temperature> m_FreezeProtectPoint;
 		Kernel::TemperatureUnits m_SystemTemperatureUnits{ Kernel::TemperatureUnits::Fahrenheit };
+		bool m_IsSystemTemperatureUnitKnown{ false };
 
 		std::optional<std::chrono::system_clock::time_point> m_AirTempUpdatedAt;
 		std::optional<std::chrono::system_clock::time_point> m_PoolTempUpdatedAt;
@@ -491,6 +550,8 @@ namespace AqualinkAutomate::Kernel
 
 	private:
 		Kernel::EquipmentMode m_Mode{ Kernel::EquipmentMode::Normal };
+		std::optional<bool> m_FreezeProtectionActive{};
+		std::vector<Kernel::OneTouchButton> m_OneTouchButtons{};
 
 	private:
 		void AddBodiesOfConfiguration(PoolConfigurations config, BodyOfWaterIds single_body_kind);

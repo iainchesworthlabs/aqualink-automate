@@ -22,6 +22,7 @@ target_sources(
 	devices/setpoint_evidence.cpp
 	devices/panel_clock_correction.cpp
 	devices/chemlink_device.cpp
+	devices/remote_power_center_device.cpp
 	devices/epump_device.cpp
 	devices/heater_device.cpp
 	devices/iaq_device.cpp

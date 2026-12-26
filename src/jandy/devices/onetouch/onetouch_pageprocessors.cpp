@@ -23,8 +23,10 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
+#include "startup/jandy_panel_features.h"
 #include "utility/jandy_pool_configuration_decoder.h"
 #include "utility/panel_date_time.h"
+#include "utility/panel_model.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_manipulation.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
@@ -83,6 +85,12 @@ namespace AqualinkAutomate::Devices
 			if (!area.has_value())
 			{
 				continue;
+			}
+
+			// Setpoint commands use the unit of the panel.
+			if (const auto units = temp.Units(); units.has_value())
+			{
+				m_DataHub->SystemTemperatureUnits(units.value());
 			}
 
 			auto area_lower = area.value();
@@ -311,6 +319,11 @@ namespace AqualinkAutomate::Devices
 				const auto status = new_device->AuxillaryTraits.TryGet(PumpStatusTrait{});
 				if (!status.has_value() || Kernel::PumpStatuses::Unknown == status.value())
 				{
+					// A pump that is on and in transition goes off after a delay.
+					if (Kernel::AuxillaryTraitsTypes::LabelTrait::COMMON_LABEL_FILTER_PUMP == label.value())
+					{
+						m_DataHub->BeginHeaterCooldown(Kernel::DataHub::CooldownReason::FilterPumpOff);
+					}
 					continue;
 				}
 				existing->AuxillaryTraits.Set(PumpStatusTrait{}, status.value());
@@ -446,6 +459,12 @@ namespace AqualinkAutomate::Devices
 			if (!area.has_value())
 			{
 				continue;
+			}
+
+			// Setpoint commands use the unit of the panel.
+			if (const auto units = temp.Units(); units.has_value())
+			{
+				m_DataHub->SystemTemperatureUnits(units.value());
 			}
 
 			auto area_lower = area.value();
@@ -669,6 +688,14 @@ namespace AqualinkAutomate::Devices
 		const auto panel_type = Utility::TrimWhitespace(page[5].Text);
 		const auto fw_revision = Utility::TrimWhitespace(page[7].Text);
 
+		// The rows of a menu that scrolls can also match the detectors of these pages. Ignore such a
+		// page, so that it does not replace the details that the panel gave before.
+		if (!Utility::IsPanelType(panel_type) || !Jandy::Startup::ParsePanelRevision(fw_revision).has_value())
+		{
+			LogDebug(Channel::Devices, [this, &panel_type, &fw_revision]() { return std::format("OneTouch ({}): Not a version page: type '{}', revision '{}'", DeviceId(), panel_type, fw_revision); });
+			return;
+		}
+
 		Utility::PoolConfigurationDecoder pool_config_decoder(panel_type);
 
 		// Handle autodetect vs user-specified configuration.
@@ -691,7 +718,11 @@ namespace AqualinkAutomate::Devices
 		m_DataHub->SystemBoard = pool_config_decoder.SystemBoard();
 		m_DataHub->ExpectedAuxillaryCount = pool_config_decoder.AuxillaryCount();
 		m_DataHub->ExpectedPowerCenterCount = pool_config_decoder.PowerCenterCount();
-		m_DataHub->EquipmentVersions.Set("Model", model_number);
+		if (!model_number.empty())
+		{
+			// The start page comes in rows, and can be read before the row with the model.
+			m_DataHub->EquipmentVersions.Set("Model", model_number);
+		}
 		m_DataHub->EquipmentVersions.Set("Type", panel_type);
 		m_DataHub->EquipmentVersions.Set("Revision", fw_revision);
 

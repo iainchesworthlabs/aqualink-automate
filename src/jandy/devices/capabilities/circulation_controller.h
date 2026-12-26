@@ -15,6 +15,9 @@ namespace AqualinkAutomate::Devices::Capabilities
 		virtual ~CirculationController() = default;
 
 		virtual ActuationResult SetCirculationMode(Kernel::CirculationModes mode) = 0;
+
+		// As DeviceActuator::SetsState().
+		virtual bool SetsState() const { return false; }
 	};
 
 }

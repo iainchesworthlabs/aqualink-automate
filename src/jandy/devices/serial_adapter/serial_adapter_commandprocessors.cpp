@@ -224,6 +224,17 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::ApplyFilterPumpLight(SerialAdapter::LightState light)
 	{
+		// A light that starts to flash while the pump is on: the panel turns the pump off after a delay.
+		if (SerialAdapter::LightState::Flashing == light)
+		{
+			m_IsFilterPumpLightFlashing = true;
+			JandyController::m_DataHub->BeginHeaterCooldown(Kernel::DataHub::CooldownReason::FilterPumpOff);
+		}
+		else if (std::exchange(m_IsFilterPumpLightFlashing, false))
+		{
+			JandyController::m_DataHub->EndHeaterCooldown();
+		}
+
 		// Other devices also report the pump, spa and heaters, so act only when the light changes.
 		if ((SerialAdapter::LightState::Flashing == light) || (m_AppliedFilterPumpLight == light))
 		{

@@ -541,6 +541,8 @@ Returns the full state of the equipment:
   "configuration": {
     "pool_configuration": "PoolOnly",
     "configuration_source": "DataHub",
+    "freeze_protection_active": false,
+    "onetouch_buttons": [ { "id": 2, "label": "Spa Mode", "is_on": false } ],
     "expected_auxillary_count": 6,
     "expected_power_center_count": 1,
     "validation": {
@@ -595,11 +597,11 @@ Notes about the fields:
 
 A variable-speed pump also has `rpm`, `power_watts`, `flow_gpm`, and `readings_last_updated` (Unix seconds). They are here, on the single-button route, and in `devices.pumps` of `GET /api/equipment`. The four values are `null` until the pump reports, and again when it stops reporting. If a pump is off but reports, it sends `0`. At this time, the app reads only Pentair variable-speed pumps. We did not compare the readings with a real pump.
 
-A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heater_running` and `heater_faults` to its panel entry, in the same places. `heater_running` comes from the heater, and `status` comes from the panel. `heater_faults` lists all the active faults, and is empty if there are none. If a heater stops reporting for 30 seconds, the two fields are `null`. One gas heater heats the pool and the spa, so `Pool Heat` and `Spa Heat` show the same report. The report of a heat pump is on `Heat Pump`. The meanings of the faults come from the simulators of the manufacturer. We did not compare them with a real heater.
+A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heater_running`, `heater_cooling` and `heater_faults` to its panel entry, in the same places. `heater_cooling` is `true` while a heat pump cools the water. `heater_running` comes from the heater, and `status` comes from the panel. `heater_faults` lists all the active faults, and is empty if there are none. If a heater stops reporting for 30 seconds, the three fields are `null`. One gas heater heats the pool and the spa, so `Pool Heat` and `Spa Heat` show the same report. The report of a heat pump is on `Heat Pump`. The meanings of the faults come from the simulators of the manufacturer. We did not compare them with a real heater. How a heat pump reports that it cools comes from logs of the AqualinkD project.
 
 `controllable` is `false` for the types `Chlorinator` and `Unknown`, and for a `Light` without a link to its relay.
 
-A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), and **not** the aux relay that switches the light. It gives you the state and the colour mode. The relay is a controllable `Auxillary` in the same list. To control the light, link it to its relay with `--jandy-light-aux-map` (see [configuration.md](configuration.md)). The app then sends a toggle of the light to the relay. Without the link, `POST /api/equipment/buttons/{id}` for a light returns `422`.
+A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), and **not** the aux relay that switches the light. It gives you the state. We did not test this with a real light controller: how it reports comes from logs of the AqualinkD project. The relay is a controllable `Auxillary` in the same list. To control the light, link it to its relay with `--jandy-light-aux-map` (see [configuration.md](configuration.md)). The app then sends a toggle of the light to the relay. Without the link, `POST /api/equipment/buttons/{id}` for a light returns `422`.
 
 The `status` values are different for each type:
 
@@ -664,10 +666,31 @@ The times are in Unix seconds. `sent_at` and `finished_at` are `null` until they
 |---|---|
 | `Queued` | A controller accepted the command. The result is not known yet. |
 | `Applied` | The panel reported the requested state. |
-| `Unconfirmed` | The app sent the command, but the panel did not report the requested state in 60 seconds. Some commands never have a report (for example, a page button). |
+| `Unconfirmed` | The app sent the command, but the panel did not report the requested state in 60 seconds (15 minutes during a [heater cooldown](#heater-cooldown)). Some commands never have a report (for example, a page button). |
 | `Failed` | The app did not send the command. `detail` gives the reason. |
 
 A command is `Applied` only when the panel reports the state. The app can show a value before the panel confirms it, for example a new chlorinator target. That is not sufficient. The app never sends a command again automatically, because a second toggle cancels the first.
+
+#### Heater cooldown
+
+After heating, the panel keeps the pump on for some minutes when you switch the filter pump or spa mode off. The heater thus cools down with water in it. Nobody can stop that.
+
+The app sees a cooldown in one of these ways, but only if a heater was on in the last 15 minutes:
+
+- The panel shows the pump as changing (`***` on the OneTouch, or a light that flashes in the Serial Adapter poll).
+- The app sent the command to switch the pump or spa mode off, and the panel still reports it on after 15 seconds.
+
+During a cooldown:
+
+- The status of the pump stays `Running`, because the pump runs.
+- `configuration.heater_cooldown` in `GET /api/equipment` and `heater_cooldown` in the `CirculationUpdate` event are `true`.
+- The command stays `Queued`, with the reason in `detail`. It becomes `Applied` when the pump or spa mode goes off.
+- You can send the command to switch the same equipment off again, for example if the first one was lost. The app sends it through the Serial Adapter, which sets a state, so a repeat does no harm. The response has a new `command_id`.
+- Without a Serial Adapter, the app does not send a repeat, because the panel only has a key that toggles, and a second press can cancel the first. The response has the `command_id` of the first command. If you think that the first one was lost, use the OneTouch.
+
+If the panel does not finish in 15 minutes, the command is `Unconfirmed`, and you can send it again.
+
+In a recording of an RS-8 Combo REV T, the filter pump stayed on for 9 min 49 s after the command, and spa mode went off at once. During that time the panel sent no message that names a cooldown. The app thus cannot see a cooldown that starts with a command from another controller, unless the panel shows the pump as changing. That mark is an assumption: no recording shows it during a cooldown yet.
 
 ### POST /api/equipment/setpoints
 
@@ -689,7 +712,7 @@ curl -X POST http://127.0.0.1:8080/api/equipment/setpoints \
 If no command dispatcher is available, the server returns `503` (`text/plain` "Command dispatcher not available"). If one of the commands fails, the JSON body has the `status` of each field, and the HTTP code is for the most important failure:
 
 - `409` if the previous setpoint command is still in progress. The body also has `error` and `code: "setpoint_busy"`.
-- `503` if no controller is available.
+- `503` if no controller is available, or if the app does not yet know the temperature unit of the panel. In the second case, the body also has `error` and `code: "temperature_unit_unknown"`. The app gets the unit from the Serial Adapter, an iAqualink, or a OneTouch, usually less than a minute after it starts.
 - `500` for all other failures.
 
 An emulated Serial Adapter can queue commands for different targets, so it sends `pool` and `spa` from one request. An emulated AqualinkTouch accepts one command at a time. If it is the only available controller, a request with the two fields sets `pool` and returns `409` for `spa`. Send `spa` again soon after that.
@@ -937,7 +960,7 @@ Each frame is a JSON object with two fields:
 
 - `ChemistryUpdate` — pH, ORP, and salt, and the full chlorinator object when its setpoints, output, or health change
 - `TemperatureUpdate`
-- `CirculationUpdate` — circulation/heater mode changes
+- `CirculationUpdate` — circulation/heater mode changes, and the start and end of a [heater cooldown](#heater-cooldown) (`heater_cooldown`)
 - `PumpUpdate` — the speed, the power, or the flow of a variable-speed pump changed, or the pump stopped reporting
 - `HeaterUpdate` — a heater that reports on the bus started or stopped, its faults changed, or it stopped reporting
 - `ButtonStateChange`
@@ -945,7 +968,7 @@ Each frame is a JSON object with two fields:
 - `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
 - `CommandOutcome` — the final result of an accepted command
 
-`/ws/equipment` sends a `SystemStateUpdate` with the current state when a client connects, and when one of these changes: the pool configuration (during start-up, when the panel gives its model), or the mode of the controller (Normal, Service, or Timeout):
+`/ws/equipment` sends a `SystemStateUpdate` with the current state when a client connects, and when one of these changes: the pool configuration (during start-up, when the panel gives its model), the mode of the controller (Normal, Service, or Timeout), the freeze protection, or a OneTouch button:
 
 ```json
 {
@@ -954,12 +977,14 @@ Each frame is a JSON object with two fields:
     "state": "ready",
     "pool_configuration": "PoolOnly",
     "equipment_mode": "Normal",
+    "freeze_protection_active": false,
+    "onetouch_buttons": [ { "id": 2, "label": "Spa Mode", "is_on": false } ],
     "alerts": []
   }
 }
 ```
 
-`state` is `ready`, `starting`, `service_mode`, or `timeout_mode`. In the last two, the controller accepts no commands. `alerts` lists the active alerts, in the format of `AlertTransition`. If the client has alerts from an earlier connection, replace them with this list.
+`state` is `ready`, `starting`, `service_mode`, or `timeout_mode`. In the last two, the controller accepts no commands. `freeze_protection_active` is `true` while the panel operates equipment to protect it from freezing, and `null` until the panel sends it. `onetouch_buttons` lists the OneTouch buttons as the panel last sent them. The panel sends them seldom, so a state can be old. Both come from the iAqualink pages of the panel. `alerts` lists the active alerts, in the format of `AlertTransition`. If the client has alerts from an earlier connection, replace them with this list.
 
 `/ws/equipment/stats` sends `StatisticsUpdate` frames.
 
@@ -972,9 +997,9 @@ These are the fields that the UI uses from each `payload`:
 | `TemperatureUpdate` | `pool_temp`, `spa_temp`, `air_temp`, `pool_setpoint`, `spa_setpoint` — each one is an object `{celsius, fahrenheit}`, the same as in `/api/equipment` |
 | `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). The field is there only when the chlorinator changed. The app examines the state each second, and immediately after a successful `POST /api/equipment/chlorinator`. If it is `null`, the chlorinator is no longer available. A client must thus examine if the field *is there*, and not only its value |
 | `PumpUpdate` | `device_id`, `label`, `rpm`, `power_watts`, `flow_gpm`, `readings_last_updated` (Unix seconds). If the pump stops reporting, all the readings are `null`. This event does not confirm a command. `ButtonStateChange` does that |
-| `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_faults` (array of fault names). If the heater stops reporting, the two values are `null` |
+| `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_cooling`, `heater_faults` (array of fault names). If the heater stops reporting, the three values are `null` |
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |
-| `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode` |
+| `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode`, `freeze_protection_active`, `onetouch_buttons` |
 | `SystemStatusChange` | `status_type`, `source_name`, `source_type` |
 | `CommandOutcome` | `command_id`, `description`, `state` (`Applied`, `Unconfirmed` or `Failed`), `detail`, `queued_at`, `sent_at`, `finished_at` — the same object as `GET /api/equipment/commands/{command_id}` |
 

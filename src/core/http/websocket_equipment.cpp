@@ -4,6 +4,7 @@
 #include <magic_enum/magic_enum.hpp>
 
 #include "http/json/json_command_tracker.h"
+#include "http/json/json_equipment.h"
 #include "http/websocket_event.h"
 #include "http/websocket_equipment.h"
 #include "logging/logging.h"
@@ -173,6 +174,7 @@ namespace AqualinkAutomate::HTTP
 		state_payload["state"] = state;
 		state_payload["pool_configuration"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfiguration) };
 		state_payload["equipment_mode"] = std::string{ magic_enum::enum_name(m_DataHub->Mode()) };
+		JSON::AddPanelState(state_payload, *m_DataHub);
 
 		// AlertTransition frames carry edges only. Send the alerts that are raised
 		// now, so a client that connects during a fault (or reconnects after it

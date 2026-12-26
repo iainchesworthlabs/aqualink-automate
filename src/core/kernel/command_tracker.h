@@ -68,6 +68,12 @@ namespace AqualinkAutomate::Kernel
 			// after the edit was sent (plus EDIT_SETTLE_TIME) counts.
 			bool evidence_only_after_sent{ false };
 
+			// Asked once, HOLD_CHECK_DELAY after the command was sent, if there is no evidence yet:
+			// does the panel hold the command back for a known reason? Then the command stays
+			// unfinished for HOLD_TIMEOUT, and `hold_detail` says why.
+			std::function<bool()> is_held_by_panel;
+			std::string hold_detail;
+
 			// The controller verifies this command itself, by re-reading the panel, before it reports
 			// it as sent. NotifySent is then the confirmation.
 			bool sent_is_confirmation{ false };
@@ -75,6 +81,10 @@ namespace AqualinkAutomate::Kernel
 
 		// How long the panel has to report the new state after the command was sent.
 		static constexpr std::chrono::seconds CONFIRM_TIMEOUT{ 60 };
+
+		// Longer than a panel's heater cooldown (almost 10 minutes in a recording).
+		static constexpr std::chrono::seconds HOLD_CHECK_DELAY{ 15 };
+		static constexpr std::chrono::seconds HOLD_TIMEOUT{ 900 };
 
 		// Backstop for a controller that reports neither sent nor abandoned. Longer than the longest
 		// menu walk a controller allows itself.
@@ -97,6 +107,10 @@ namespace AqualinkAutomate::Kernel
 
 		std::optional<TrackedCommand> Find(std::string_view id) const;
 
+		// Make the unfinished command for this target that the panel can hold back the "last" one, for
+		// a repeat of the same request that must not be sent again. False if there is none.
+		bool Resume(std::string_view target);
+
 		// Has the command been neither sent nor finished?
 		bool IsAwaitingSend(std::string_view id) const;
 
@@ -112,6 +126,7 @@ namespace AqualinkAutomate::Kernel
 			TrackedCommand command;
 			Request request;
 			SteadyTimePoint deadline;
+			std::optional<SteadyTimePoint> hold_check_at;
 		};
 
 		Entry* FindUnfinished(std::string_view id);

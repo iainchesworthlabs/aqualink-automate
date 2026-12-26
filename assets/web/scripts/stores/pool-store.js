@@ -19,8 +19,8 @@
  *   ButtonStateChange  → { button_id, status, label? }
  *   PumpUpdate         → { device_id, label, rpm, power_watts, flow_gpm, readings_last_updated }
  *                          (variable-speed pumps; every reading is null once the pump stops reporting)
- *   HeaterUpdate       → { device_id, label, heater_running, heater_faults }
- *                          (heaters that report on the bus; both are null once the heater goes silent)
+ *   HeaterUpdate       → { device_id, label, heater_running, heater_cooling, heater_faults }
+ *                          (heaters that report on the bus; all are null once the heater goes silent)
  *   CommandOutcome     → { command_id, description, state, detail, queued_at, sent_at, finished_at }
  */
 
@@ -34,9 +34,10 @@ const COMMAND_SENDING_TIMEOUT_MS = 5000;
 // the command_id from the response. Until then the command stays 'sending'. The event can be lost
 // (the socket reconnects), so the state is also polled at this interval.
 const COMMAND_OUTCOME_POLL_MS = 10000;
-// The server always ends a command: at most 5 minutes to send it and 1 minute to confirm it. This
-// limit only catches a server that restarted or became unreachable.
-const COMMAND_OUTCOME_TIMEOUT_MS = 7 * 60 * 1000;
+// The server always ends a command: at most 5 minutes to send it and 16 minutes to confirm it (the
+// panel can let a heater cool down first). This limit only catches a server that restarted or
+// became unreachable.
+const COMMAND_OUTCOME_TIMEOUT_MS = 22 * 60 * 1000;
 // Outcomes are kept for a short list of commands, because an event can overtake the HTTP response.
 const COMMAND_OUTCOMES_KEPT = 32;
 
@@ -46,6 +47,7 @@ const BUTTONS_RETRY_MS = 5000;
 // command_id -> final state, and command_id -> the function that receives it.
 const _commandOutcomes = new Map();
 const _commandWaiters = new Map();
+let _commandAttempts = 0;
 
 // Normalise the several system-status vocabularies (REST 'operational',
 // WS SystemStatusChange status_type like 'Normal'/'Initializing', and the
@@ -196,6 +198,9 @@ document.addEventListener('alpine:init', () => {
         // ({ id: 'Pool'|'Spa'|..., label, is_active, ... }). The authoritative
         // source for circulation/spa-mode state — Spa body active == spa mode.
         bodies: [],
+        // The panel keeps switched-off equipment on for some minutes, to let the heater cool down.
+        heaterCooldown: false,
+
         commandStates: {},   // { [buttonId|'setpoint:pool'|'setpoint:spa'|'circulation']: { state, timer } }
         systemStatus: 'Unknown',
 
@@ -475,6 +480,7 @@ document.addEventListener('alpine:init', () => {
                 if (data.configuration && Array.isArray(data.configuration.bodies)) {
                     this.bodies = data.configuration.bodies;
                 }
+                this.heaterCooldown = data.configuration?.heater_cooldown === true;
 
                 // Update system store if pool configuration is known
                 if (data.configuration && data.configuration.pool_configuration &&
@@ -582,6 +588,7 @@ document.addEventListener('alpine:init', () => {
                 }
 
                 case 'CirculationUpdate':
+                    this.heaterCooldown = msg.payload?.heater_cooldown === true;
                     // Live circulation/active-body change. Merge the per-body active
                     // state into bodies[] (the source of truth for spaModeActive) by id;
                     // append any body we have not seen yet. Reassign the array so Alpine
@@ -641,8 +648,12 @@ document.addEventListener('alpine:init', () => {
         awaitCommandOutcome(commandId) {
             const known = _commandOutcomes.get(commandId);
             if (!commandId || known) { return Promise.resolve(known || 'Unconfirmed'); }
+            // The server can answer a repeated request with the id of the first command.
+            const waiting = _commandWaiters.get(commandId);
+            if (waiting) { return waiting.promise; }
 
-            return new Promise((resolve) => {
+            let settle;
+            const promise = new Promise((resolve) => {
                 const startedAt = Date.now();
                 const poll = setInterval(async () => {
                     if (Date.now() - startedAt >= COMMAND_OUTCOME_TIMEOUT_MS) {
@@ -660,8 +671,10 @@ document.addEventListener('alpine:init', () => {
                     } catch (_) { /* unreachable: try again at the next interval */ }
                 }, COMMAND_OUTCOME_POLL_MS);
 
-                _commandWaiters.set(commandId, (state) => { clearInterval(poll); resolve(state); });
+                settle = (state) => { clearInterval(poll); resolve(state); };
             });
+            _commandWaiters.set(commandId, { promise, settle });
+            return promise;
         },
 
         _settleCommand(command) {
@@ -672,19 +685,20 @@ document.addEventListener('alpine:init', () => {
                 _commandOutcomes.delete(_commandOutcomes.keys().next().value);
             }
 
-            const settle = _commandWaiters.get(command.command_id);
+            const waiting = _commandWaiters.get(command.command_id);
             _commandWaiters.delete(command.command_id);
-            settle?.(command.state);
+            waiting?.settle(command.state);
         },
 
         // Hold `key` as 'sending' until the outcome of the accepted command is known, then show it.
         // Resolves with that outcome, or with null when a newer command took over the key.
         async _followCommand(key, commandId) {
             this._setCommandState(key, 'sending', null);
-            this.commandStates[key].commandId = commandId;
+            const attempt = ++_commandAttempts;
+            this.commandStates[key].attempt = attempt;
 
             const outcome = await this.awaitCommandOutcome(commandId);
-            if (this.commandStates[key]?.commandId !== commandId) return null;
+            if (this.commandStates[key]?.attempt !== attempt) return null;
 
             if (outcome === 'Applied') {
                 this._setCommandState(key, 'applied');
@@ -733,6 +747,14 @@ document.addEventListener('alpine:init', () => {
 
         getCommandState(key) {
             return this.commandStates[key]?.state || null;
+        },
+
+        // Must a new request for `key` wait for the one in progress? Not during a heater cooldown,
+        // which takes minutes: the first command can also be lost, so permit another try.
+        isCommandInFlight(key) {
+            if (this.getCommandState(key) !== 'sending') return false;
+            const isPump = String(this.buttons.find((b) => b.id === key)?.device_type).toLowerCase() === 'pump';
+            return !(this.heaterCooldown && (isPump || key === 'circulation'));
         },
 
         async adjustSetpoint(target, delta) {
@@ -827,7 +849,7 @@ document.addEventListener('alpine:init', () => {
             // menu-walk lands and the authoritative ButtonStateChange arrives) would previously
             // race the OneTouch/IAQ "one goal at a time" gate and surface a confusing rejection.
             // No-op it here instead — mirrors the equivalent guard on the chlorinator tile.
-            if (this.commandStates[id]?.state === 'sending') { return; }
+            if (this.isCommandInFlight(id)) { return; }
             if (!Alpine.store('system').commandsEnabled) {
                 this._setCommandState(id, 'blocked');
                 return;
@@ -864,7 +886,7 @@ document.addEventListener('alpine:init', () => {
             const key = 'circulation';
             // See toggleButton: a second request landing while the first is still applying
             // would previously race the controller's "one goal at a time" gate.
-            if (this.commandStates[key]?.state === 'sending') { return; }
+            if (this.isCommandInFlight(key)) { return; }
             if (!Alpine.store('system').commandsEnabled) {
                 this._setCommandState(key, 'blocked');
                 return;

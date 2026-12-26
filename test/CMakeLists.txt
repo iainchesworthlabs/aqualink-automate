@@ -244,6 +244,7 @@ target_sources(
 	unit/devices/test_devices_capabilities_comms_reporting.cpp
 	unit/devices/test_devices_capabilities_restartable.cpp
 	unit/devices/test_devices_chemlink.cpp
+	unit/devices/test_devices_remote_power_center.cpp
 	unit/devices/test_devices_command_dispatcher.cpp
 	unit/devices/test_devices_command_routes.cpp
 	unit/devices/test_devices_panel_clock_correction.cpp

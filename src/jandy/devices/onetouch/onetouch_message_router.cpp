@@ -105,6 +105,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		m_Device.ProcessScreenUpdates();
+		if (m_Device.m_DataHub) { m_Device.m_DataHub->NoteOneTouchPoll(); }
 
 		// Notify navigator and current task that a Status message was received.
 		// This must happen BEFORE ProcessControllerUpdates so the navigator knows

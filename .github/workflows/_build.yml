@@ -32,16 +32,9 @@ on:
       linux_runner:
         description: >-
           The resolved x64 Linux runner label set the build matrix actually used (see
-          check-runners below). Callers that consume this workflow's build artifacts on
-          a fresh job (e.g. ci.yml's e2e-ui, which downloads and runs installtree-linux-gcc)
-          MUST run on this same label set rather than making their own independent
-          check-runners call — a self-hosted Linux leg's binary is built against that
-          runner's glibc, which a GitHub-hosted ubuntu-latest job resolved separately and
-          concurrently cannot assume it can run (glibc is backward- but not
-          forward-compatible: GLIBC_x.yy not found when the artifact's build glibc is
-          newer). Two independent live checks can disagree from one moment to the next
-          even with identical inputs, since runner availability itself changes between
-          them — this output is what keeps a single workflow run internally consistent.
+          check-runners below). Do not use it to select a runner that must run the binary
+          of this build: runners with the same labels can have different glibc versions.
+          Use an image with the newest glibc, as e2e-ui in ci.yml does.
         value: ${{ jobs.check-runners.outputs.linux_runner }}
       windows_runner:
         description: "The resolved Windows runner label set the build matrix actually used — the BIG pair, not the shared fleet (see the Windows MSVC matrix entry for why). See linux_runner's description — Windows has no equivalent cross-job artifact consumer today, but this is exposed for symmetry and any future one, and it has to keep tracking whatever the matrix actually resolved to or it silently becomes wrong."

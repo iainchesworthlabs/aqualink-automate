@@ -65,6 +65,7 @@ public class PanelActivity extends Activity implements StatusView.Actions {
     };
 
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final UsbNetwork usbNetwork = new UsbNetwork();
     private PanelSettings settings;
     private FrameLayout root;
     private StatusView status;
@@ -97,6 +98,7 @@ public class PanelActivity extends Activity implements StatusView.Actions {
     protected void onResume() {
         super.onResume();
         setRequestedOrientation(settings.rotation().orientation);
+        usbNetwork.setEnabled(settings.reconnectUsbNetwork());
         // A person who comes back from the settings is in front of the panel.
         wakeUntil = SystemClock.elapsedRealtime() + WAKE_MS;
         updateBrightness();
@@ -117,6 +119,7 @@ public class PanelActivity extends Activity implements StatusView.Actions {
     protected void onDestroy() {
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(networkCallback);
         attempt++;
+        usbNetwork.setEnabled(false);
         worker.shutdownNow();
         handler.removeCallbacksAndMessages(null);
         destroyWeb();
@@ -312,6 +315,10 @@ public class PanelActivity extends Activity implements StatusView.Actions {
                 return true;
             }
         });
+        // Holding text selects it, and the menu for the selection stops the hold that opens the settings.
+        // A text field keeps the menu, to paste a password.
+        web.setOnLongClickListener(view ->
+                web.getHitTestResult().getType() != WebView.HitTestResult.EDIT_TEXT_TYPE);
         root.addView(web, 0);
     }
 

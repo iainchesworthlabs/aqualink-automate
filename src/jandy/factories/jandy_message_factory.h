@@ -47,12 +47,24 @@ namespace AqualinkAutomate::Factory
 		using MessageType = MESSAGE_TYPE;
 
 		static constexpr Messages::JandyMessageIds id = ID;
+		static constexpr bool is_reply{ false };
 
 		[[nodiscard]] constexpr Types::JandyMessageTypePtr Create() const noexcept
 		{
 			LogTrace(Channel::Messages, []{ return std::format("Retrieving message creator for message id: {}", id); });
 			return MessageCreator<MESSAGE_TYPE>::Create();
 		}
+	};
+
+	// A type for a command that means one thing to a device, and another thing in a reply to the
+	// controller (address 0x00). A reply of a type that is not registered uses the usual type.
+	template<Concepts::JandyMessageType MESSAGE_TYPE, Messages::JandyMessageIds ID>
+	struct ReplyRegistration
+	{
+		using MessageType = MESSAGE_TYPE;
+
+		static constexpr Messages::JandyMessageIds id = ID;
+		static constexpr bool is_reply{ true };
 	};
 
 	struct HashTableEntry
@@ -74,7 +86,7 @@ namespace AqualinkAutomate::Factory
 		}
 	};
 
-	template<typename... Registrations>
+	template<bool FOR_REPLIES, typename... Registrations>
 	consteval auto BuildMessageTable() noexcept
 	{
 		std::array<HashTableEntry, 256> cold_table{};
@@ -84,9 +96,12 @@ namespace AqualinkAutomate::Factory
 				using R = typename decltype(tag)::type;
 				constexpr auto message_id = R::id;
 
-				auto& ce = cold_table[static_cast<std::size_t>(magic_enum::enum_integer(message_id))];
-				ce.id = message_id;
-				ce.creator = &MessageCreator<typename R::MessageType>::Create;
+				if constexpr (FOR_REPLIES == R::is_reply)
+				{
+					auto& ce = cold_table[static_cast<std::size_t>(magic_enum::enum_integer(message_id))];
+					ce.id = message_id;
+					ce.creator = &MessageCreator<typename R::MessageType>::Create;
+				}
 			};
 
 		(insert(std::type_identity<Registrations>{}), ...);
@@ -97,7 +112,8 @@ namespace AqualinkAutomate::Factory
 	template<typename... Registrations>
 	class JandyMessageFactory {
 	private:
-		static constexpr auto cold_table = BuildMessageTable<Registrations...>();
+		static constexpr auto cold_table = BuildMessageTable<false, Registrations...>();
+		static constexpr auto reply_table = BuildMessageTable<true, Registrations...>();
 		static constexpr std::size_t registry_size = sizeof...(Registrations);
 
 	public:
@@ -115,6 +131,18 @@ namespace AqualinkAutomate::Factory
 
 			LogWarning(Channel::Messages, [id]{ return std::format("Could not find suitable message type creator for type {}", id); });
 			return nullptr;
+		}
+
+		[[nodiscard]] static Types::JandyMessageTypePtr CreateMessageFromRaw(Messages::JandyMessageIds id, uint8_t destination) noexcept
+		{
+			constexpr uint8_t CONTROLLER_ADDRESS{ 0x00 };
+
+			if (const auto& entry = reply_table[static_cast<std::size_t>(magic_enum::enum_integer(id))]; (CONTROLLER_ADDRESS == destination) && entry.id.has_value())
+			{
+				return entry.creator();
+			}
+
+			return CreateMessageFromRaw(id);
 		}
 
 		// Runtime creation from serial data
@@ -144,7 +172,8 @@ namespace AqualinkAutomate::Factory
 				// inserted 0x00 -- i.e. mis-typed as a Probe -- so the device is never recognised
 				// and its commands never decoded.
 				auto type_offset = static_cast<std::ptrdiff_t>(Messages::JandyMessage::Index_MessageType);
-				if (const uint8_t dest_byte = *(first_it + static_cast<std::ptrdiff_t>(Messages::JandyMessage::Index_DestinationId)); (Messages::HEADER_BYTE_DLE == dest_byte) && (0x00 == *(first_it + type_offset)))
+				const uint8_t dest_byte = *(first_it + static_cast<std::ptrdiff_t>(Messages::JandyMessage::Index_DestinationId));
+				if ((Messages::HEADER_BYTE_DLE == dest_byte) && (0x00 == *(first_it + type_offset)))
 				{
 					++type_offset;
 				}
@@ -156,7 +185,7 @@ namespace AqualinkAutomate::Factory
 
 				LogTrace(Channel::Messages, [message_type]{ return std::format("Generating: Jandy message --> {} (0x{:02x})", magic_enum::enum_name(message_type), std::to_underlying(message_type)); });
 
-				if (Types::JandyMessageTypePtr message = CreateMessageFromRaw(message_type); !message)
+				if (Types::JandyMessageTypePtr message = CreateMessageFromRaw(message_type, dest_byte); !message)
 				{
 					LogDebug(Channel::Messages, "Generating: Failed to create Jandy message; nullptr returned");
 					return_value = make_error_code(ErrorCodes::Message_ErrorCodes::Error_GeneratorFailed);

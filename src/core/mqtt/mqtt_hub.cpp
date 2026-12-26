@@ -548,14 +548,12 @@ namespace AqualinkAutomate::Mqtt
 		// an automation (or a Home Assistant card) can tell a chlorinator that is switched off
 		// from one that is simply waiting for the filter pump. Derived once, in the DataHub, so
 		// MQTT and the web UI cannot disagree about the same cell.
-		// The colour/mode byte the light controller reports. It lives only on the light
-		// device (the aux relay driving it knows nothing but on/off), so it is the one piece
-		// of genuinely new information this category contributes.
+		// The aux relay that switches a light knows only on and off, so only the light has this.
 		if (TopicScheme::DeviceCategory::Light == category)
 		{
-			if (auto mode = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::ColourTrait{}); mode.has_value())
+			if (auto brightness = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::BrightnessLevelTrait{}); brightness.has_value())
 			{
-				j["light_mode"] = mode.value();
+				j["brightness_percent"] = brightness.value();
 			}
 		}
 
@@ -844,6 +842,7 @@ namespace AqualinkAutomate::Mqtt
 			circulation["mode"] = magic_enum::enum_name(data_hub->CirculationMode);
 			circulation["spa_mode"] = data_hub->SpaMode();
 			circulation["clean_mode"] = data_hub->InCleanMode;
+			circulation["heater_cooldown"] = data_hub->HeaterCooldown().has_value();
 			circulation["pool_configuration"] = magic_enum::enum_name(data_hub->PoolConfiguration);
 
 			if (auto active_body = data_hub->ActiveBody())
@@ -873,6 +872,9 @@ namespace AqualinkAutomate::Mqtt
 			// WebSocket; surfaced here so an MQTT/Home-Assistant-only consumer can see when the
 			// panel is in Service or Timeout (no control is possible in those modes).
 			config["equipment_mode"] = magic_enum::enum_name(data_hub->Mode());
+			// Null until the panel sends it.
+			const auto freeze_protection = data_hub->FreezeProtectionActive();
+			config["freeze_protection_active"] = freeze_protection.has_value() ? nlohmann::json(freeze_protection.value()) : nlohmann::json(nullptr);
 			// The clock of the panel. All three are null until the panel sends its time.
 			config["date"] = nullptr;
 			config["time"] = nullptr;

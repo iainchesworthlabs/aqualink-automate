@@ -211,5 +211,18 @@ namespace AqualinkAutomate::HTTP::JSON
 		return version_info;
 	}
 
+	void AddPanelState(nlohmann::json& j, const Kernel::DataHub& data_hub)
+	{
+		const auto freeze_protection = data_hub.FreezeProtectionActive();
+		j["freeze_protection_active"] = freeze_protection.has_value() ? nlohmann::json(freeze_protection.value()) : nlohmann::json(nullptr);
+
+		auto buttons = nlohmann::json::array();
+		for (const auto& button : data_hub.OneTouchButtons())
+		{
+			buttons.push_back({ { "id", button.Id }, { "label", button.Label }, { "is_on", button.IsOn } });
+		}
+		j["onetouch_buttons"] = std::move(buttons);
+	}
+
 }
 // namespace AqualinkAutomate::HTTP::JSON

@@ -23,11 +23,13 @@ namespace AqualinkAutomate::Kernel
 				}
 
 				combined->IsRunning = combined->IsRunning || report->IsRunning;
+				combined->IsCooling = combined->IsCooling || report->IsCooling;
 				combined->Faults.insert(report->Faults.cbegin(), report->Faults.cend());
 			}
 		}
 
 		j["heater_running"] = nullptr;
+		j["heater_cooling"] = nullptr;
 		j["heater_faults"] = nullptr;
 
 		if (combined.has_value())
@@ -39,6 +41,7 @@ namespace AqualinkAutomate::Kernel
 			}
 
 			j["heater_running"] = combined->IsRunning;
+			j["heater_cooling"] = combined->IsCooling;
 			j["heater_faults"] = std::move(faults);
 		}
 	}

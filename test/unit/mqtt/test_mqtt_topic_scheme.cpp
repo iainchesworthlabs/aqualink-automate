@@ -258,7 +258,7 @@ BOOST_AUTO_TEST_CASE(Test_Light_PublishesReadOnlyEntitiesAndNoCommandTopic)
 
 	auto light = MakeDevice(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Light, "Light 0xf0");
 	light->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryStatusTrait{}, Kernel::AuxillaryStatuses::On);
-	light->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::ColourTrait{}, static_cast<uint8_t>(4));
+	light->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BrightnessLevelTrait{}, static_cast<uint8_t>(4));
 	data_hub->Devices.Add(light);
 
 	ha.PublishDiscoveryConfigs();
@@ -279,10 +279,10 @@ BOOST_AUTO_TEST_CASE(Test_Light_PublishesReadOnlyEntitiesAndNoCommandTopic)
 	BOOST_CHECK_EQUAL(cmps["light_light_0xf0_on"]["p"].get<std::string>(), "binary_sensor");
 	BOOST_CHECK_EQUAL(cmps["light_light_0xf0_on"]["state_topic"].get<std::string>(), "aqualink/ha/light_light_0xf0");
 
-	// The colour/mode sensor, reading the JSON blob topic.
-	BOOST_REQUIRE(cmps.contains("light_light_0xf0_mode"));
-	BOOST_CHECK_EQUAL(cmps["light_light_0xf0_mode"]["p"].get<std::string>(), "sensor");
-	BOOST_CHECK_EQUAL(cmps["light_light_0xf0_mode"]["state_topic"].get<std::string>(), "aqualink/device/light_0xf0");
+	// The brightness sensor, reading the JSON blob topic.
+	BOOST_REQUIRE(cmps.contains("light_light_0xf0_brightness"));
+	BOOST_CHECK_EQUAL(cmps["light_light_0xf0_brightness"]["p"].get<std::string>(), "sensor");
+	BOOST_CHECK_EQUAL(cmps["light_light_0xf0_brightness"]["state_topic"].get<std::string>(), "aqualink/device/light_0xf0");
 
 	// The contract that matters: NOTHING published for a light may be writable.
 	for (const auto& [key, component] : cmps.items())

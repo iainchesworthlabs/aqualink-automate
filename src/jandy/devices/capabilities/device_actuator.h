@@ -26,6 +26,10 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 		// Precedence when several DeviceActuators are connected at once.
 		virtual ActuationPriority ControllerPriority() const = 0;
+
+		// Does an "off" from this controller leave equipment off that is already off? False if the
+		// panel only has a key that toggles, so that a repeat can switch it on again.
+		virtual bool SetsState() const { return false; }
 	};
 
 }

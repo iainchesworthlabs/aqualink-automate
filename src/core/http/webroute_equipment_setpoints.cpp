@@ -131,6 +131,11 @@ namespace AqualinkAutomate::HTTP
 			result["error"] = "A previous setpoint command is still being applied; try again shortly";
 			result["code"] = "setpoint_busy";
 		}
+		else if ((Interfaces::ICommandDispatcher::CommandResult::NoSerialAdapter == overall_failure) && !m_DataHub->IsSystemTemperatureUnitKnown())
+		{
+			result["error"] = "The panel has not yet shown if it uses Celsius or Fahrenheit; try again shortly";
+			result["code"] = "temperature_unit_unknown";
+		}
 
 		// Surface a status reflecting the WORST per-key dispatch result so the UI's resp.ok is
 		// authoritative and a transiently-busy controller (409) reads differently from one that

@@ -72,6 +72,8 @@ namespace
 			, tracker(std::make_shared<Kernel::CommandTracker>())
 			, dispatcher(data_hub, equipment_hub, tracker)
 		{
+			// The dispatcher refuses a setpoint until the panel has shown its unit.
+			data_hub->SystemTemperatureUnits(Kernel::TemperatureUnits::Fahrenheit);
 		}
 
 		template<typename Device>

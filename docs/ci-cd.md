@@ -120,7 +120,7 @@ The quick checks (`zizmor`, `i18n-catalogs`, `platform-macros`, and `vcpkg-clean
 | `zizmor` | `ubuntu-24.04` | Security analysis of the workflows and composite actions. Fails if there is a problem of medium severity or higher. |
 | `dependency-scan` | `ubuntu-latest` | Only for pull requests. Fails if the change adds a dependency with a known vulnerability of moderate severity or higher. |
 | `build-and-test` | Matrix of operating systems (see [_build.yml](#_buildyml)) | Uses `_build.yml` without packages. Configures, builds, and runs the full test suite on Linux, Windows, and macOS. |
-| `e2e-ui` | Linux | Downloads the installation from `build-and-test`, and does not compile again. Then runs the Playwright tests of the web UI one time for each mode (see the table below). |
+| `e2e-ui` | `ubuntu-26.04` | Downloads the installation from `build-and-test`, and does not compile again. The runner must have the same glibc as the runner that built it, or a newer one. The shared self-hosted runners have different Ubuntu versions (26.04 and 24.04), so this job always uses the newest image. Then runs the Playwright tests of the web UI one time for each mode (see the table below). |
 | `matter-bridge` | Linux | Node job in `matter-bridge/`: `npm ci`, type check (with the matter.js bridge), build, and unit tests. |
 | `i18n-catalogs` | `ubuntu-latest` | Runs `scripts/check-i18n-keys.ps1`. Each key in the web UI code must be in `en.js`, and each language must have the same keys and placeholders as English (see `docs/i18n.md`). Part of `ci-status`. |
 | `platform-macros` | `ubuntu-latest` | Runs `scripts/check-os-macros.ps1`. Shared source files must not have OS preprocessor macros (see [platform-isolation.md](platform-isolation.md)). Part of `ci-status`. |

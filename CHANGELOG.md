@@ -8,6 +8,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-beta.4] - 2026-12-26
+
+### Added
+
+- **The app shows when a heat pump cools the water.** This is for a heat pump that connects to the panel with a data cable. The dashboard shows *Cooling*, the API has `heater_cooling`, and Home Assistant gets the binary sensor *Heat Pump Cooling*. The meaning of the value comes from the AqualinkD project, and we did not test it with a real heat pump.
+
+- **The app knows that the panel lets a heater cool down.** After heating, the panel keeps the pump on for some minutes when you turn it or the spa off. The app now waits for that and does not show the command as not confirmed. If you press again, the app sends a second command only when that cannot switch the pump on again. The dashboard, the simple screen, and a new Home Assistant sensor show the cooldown.
+
+- **The app reads more from the iAqualink pages of the panel.** It shows if the freeze protection is active (also in Home Assistant) and which OneTouch buttons are on, and it writes the pop-up messages of the panel to its log. We did not see the freeze protection operate on a real panel.
+
+- **State of auxiliaries on remote power centers.** On panels with more than eight relays, the app reads the state of Aux B1 to D8 from the messages of the panel to each power center. The message layout comes from the AqualinkD project, and we did not test it with a real power center.
+
+### Fixed
+
+- **Menu rows are no longer shown as the model of the panel.** Before, when someone scrolled the System Setup menu on a OneTouch, the app could show menu rows as the model, type and revision. A false revision could also block or allow functions that need a minimum revision.
+
+- **Status of Jandy Infinite WaterColors lights.** The app now reads the messages that these lights send, and shows their state and brightness. In Home Assistant, the sensor *Brightness* replaces the sensor *Colour Mode*, which never had a value. The message layout comes from the AqualinkD project, and we did not test it with a real light.
+
+- **The app now stops its routine Serial Adapter queries on a network serial link.** The limit had no effect, because the app did not count the messages that the controller sent to a OneTouch. If one of these queries is late, the controller can take it as a button press on a different panel.
+
+- **Temperature units come from the panel when the app uses only the iAqualink pages.** Before, the app sent setpoints in Fahrenheit to a panel set to Celsius if it had no Serial Adapter connection.
+
+- **The app sends no temperature setpoint before it knows if the panel uses Celsius or Fahrenheit.** Before, the app used Fahrenheit until the panel gave its unit, so a panel set to Celsius could get 82 in place of 28. The app now refuses the setpoint and gives the reason. The app also reads the unit from the OneTouch screens, so a setup with only a OneTouch works in the two units.
+
+- **The app no longer loses messages from a network serial link.** When a group of bytes from the link ended after the first byte of a message, the app discarded that message. For example, it did not show Service Mode or Timeout Mode, and it did not answer some of the messages from the controller.
+
 ## [0.18.0-beta.3] - 2026-12-26
 
 ### Added

@@ -163,4 +163,67 @@ BOOST_AUTO_TEST_CASE(OldCommandsAreForgotten)
 	BOOST_CHECK(!tracker.Find("").has_value());
 }
 
+BOOST_AUTO_TEST_CASE(ACommandThatThePanelHoldsBack_GetsMoreTime)
+{
+	bool is_held{ true };
+	int times_asked{ 0 };
+	auto request = MakeRequest("pump");
+	request.is_held_by_panel = [&] { ++times_asked; return is_held; };
+	request.hold_detail = "the heater cools down";
+
+	const auto held = tracker.Track(request, t0);
+	tracker.NotifySent(held, t0);
+	tracker.Poll(t0 + 14s);
+	BOOST_CHECK_EQUAL(times_asked, 0);
+
+	tracker.Poll(t0 + 15s);
+	tracker.Poll(t0 + 10min);
+	BOOST_CHECK_EQUAL(times_asked, 1);
+	BOOST_CHECK(CommandState::Queued == StateOf(held));
+	BOOST_CHECK_EQUAL(tracker.Find(held)->detail, "the heater cools down");
+
+	panel_shows_it = true;
+	tracker.Poll(t0 + 10min + 1s);
+	BOOST_CHECK(CommandState::Applied == StateOf(held));
+	BOOST_CHECK_EQUAL(tracker.Find(held)->detail, "");
+
+	// The hold ends, and a command that is not held back keeps the usual limit.
+	panel_shows_it = false;
+	const auto too_long = tracker.Track(request, t0);
+	tracker.NotifySent(too_long, t0);
+	tracker.Poll(t0 + 15s);
+	tracker.Poll(t0 + 16min);
+	BOOST_CHECK(CommandState::Unconfirmed == StateOf(too_long));
+
+	is_held = false;
+	const auto usual = tracker.Track(request, t0);
+	tracker.NotifySent(usual, t0);
+	tracker.Poll(t0 + 15s);
+	tracker.Poll(t0 + 61s);
+	BOOST_CHECK(CommandState::Unconfirmed == StateOf(usual));
+}
+
+BOOST_AUTO_TEST_CASE(Resume_FindsOnlyAnUnfinishedCommandForTheTarget)
+{
+	const auto track_off = [this](const std::string& target)
+	{
+		auto request = MakeRequest(target);
+		request.is_held_by_panel = [] { return true; };
+		return tracker.Track(request, t0);
+	};
+	const auto pump = track_off("pump");
+	const auto spa = track_off("spa");
+	tracker.Track(MakeRequest("light"), t0);
+
+	BOOST_CHECK(tracker.Resume("pump"));
+	BOOST_CHECK_EQUAL(tracker.LastCommandId(), pump);
+	BOOST_CHECK(!tracker.Resume("heater"));
+	// The panel cannot hold this one back, for example because it switches something on.
+	BOOST_CHECK(!tracker.Resume("light"));
+
+	tracker.NotifyAbandoned(spa, "test");
+	BOOST_CHECK(!tracker.Resume("spa"));
+	BOOST_CHECK_EQUAL(tracker.LastCommandId(), pump);
+}
+
 BOOST_AUTO_TEST_SUITE_END()

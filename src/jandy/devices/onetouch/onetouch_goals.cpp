@@ -48,6 +48,13 @@ namespace AqualinkAutomate::Devices::OneTouch
 		{
 			if (++m_RowSettleCount > ROW_SETTLE_LIMIT)
 			{
+				if (!m_WantOn.value())
+				{
+					// The panel turns it off after a delay, for example to let a heater cool down.
+					// One more press could cancel that.
+					LogInfo(Channel::Devices, std::format("OneTouch ({}): The panel already changes '{}' - not pressing Select", ctx.DeviceId(), m_Label));
+					return GoalStatus::Done;
+				}
 				LogWarning(Channel::Devices, std::format("OneTouch ({}): '{}' did not settle - not pressing Select", ctx.DeviceId(), m_Label));
 				return GoalStatus::Failed;
 			}

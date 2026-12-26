@@ -162,7 +162,7 @@ BOOST_AUTO_TEST_CASE(TestConstruction_Defaults)
 	BOOST_CHECK_EQUAL(msg.FaultBits(), 0);
 }
 
-// Both bytes are bitfields, so a combination of bits must come through whole.
+// The state and the faults are bitfields, so a combination of bits must come through whole.
 BOOST_AUTO_TEST_CASE(TestDeserialize_KeepsEveryBit)
 {
 	HeaterMessage_Status msg;
@@ -172,6 +172,7 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_KeepsEveryBit)
 
 	BOOST_CHECK(result);
 	BOOST_CHECK_EQUAL(msg.StateBits(), 0x1A);
+	BOOST_CHECK_EQUAL(msg.MeasuredTemperature(), 0x4E);
 	BOOST_CHECK_EQUAL(msg.FaultBits(), 0x82);
 }
 
@@ -195,14 +196,14 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_NoError)
 BOOST_AUTO_TEST_CASE(TestSerialize_WritesAllFields)
 {
 	HeaterMessage_Status msg;
-	auto pkt = MakePacket(0x00, 0x21, { 0x08, 0x00, 0x00 });
+	auto pkt = MakePacket(0x00, 0x21, { 0x08, 0x4E, 0x00 });
 	msg.DeserializeContents(std::span<const uint8_t>(pkt));
 
 	std::vector<uint8_t> bytes;
 	BOOST_CHECK(msg.SerializeContents(bytes));
 	BOOST_REQUIRE_EQUAL(bytes.size(), 3u);
 	BOOST_CHECK_EQUAL(bytes[0], 0x08); // Heating
-	BOOST_CHECK_EQUAL(bytes[1], 0x00); // Reserved
+	BOOST_CHECK_EQUAL(bytes[1], 0x4E); // Measured temperature
 	BOOST_CHECK_EQUAL(bytes[2], 0x00); // None
 }
 
