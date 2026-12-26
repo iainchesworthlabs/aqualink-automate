@@ -1,0 +1,253 @@
+#!/usr/bin/python3
+"""Show one web page on the full screen."""
+import glob
+import json
+import os
+import subprocess
+import threading
+import time
+import urllib.request
+
+import gi
+
+gi.require_version("Gdk", "4.0")
+gi.require_version("Gtk", "4.0")
+gi.require_version("WebKit", "6.0")
+from gi.repository import Gdk, GLib, Gtk, WebKit  # noqa: E402
+
+# Blur, shadows and transitions need much time on this small graphics chip.
+STYLE = """* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important;
+transition: none !important; }
+.panel-waking :is(input, select, textarea) { pointer-events: none !important; }"""
+SETUP = "http://127.0.0.1:9005/"
+# The panel starts with the simple screen, until somebody changes that in the settings of the page.
+# The touch that makes a dark screen bright can scroll, but it must not press anything.
+SCRIPT = """
+try { if (localStorage.getItem('startWithSimpleScreen') === null) localStorage.setItem('startWithSimpleScreen', 'true'); } catch (_) {}
+(() => {
+  // 'armed': the touch comes next. 'touch': it came. A later touch ends this. The page can be busy, so do not use a time.
+  // A tap also gives a mouse event and then the click, which can come after the next touch. So the mouse event decides.
+  let waking = '', drop = false;
+  const set = (value) => {
+    waking = value;
+    document.documentElement.classList.toggle('panel-waking', value !== '');
+  };
+  window.addEventListener('pointerdown', (event) => {
+    if (event.pointerType !== 'touch') drop = waking !== '';
+    else if (waking) set(waking === 'armed' ? 'touch' : '');
+  }, true);
+  const stop = (event) => { if (waking || drop) { event.preventDefault(); event.stopImmediatePropagation(); } };
+  ['click', 'dblclick', 'input', 'change'].forEach((name) => window.addEventListener(name, stop, true));
+  window.panelWake = () => set('armed');
+})();
+"""
+START = time.monotonic()
+
+
+def note(text):
+    print("kiosk %.1f s: %s" % (time.monotonic() - START, text), flush=True)
+
+
+def ask(what):
+    with urllib.request.urlopen(SETUP + what, timeout=6) as answer:
+        return json.load(answer)
+
+
+def start_page():
+    """Return the page that the settings name, or the setup page if it does not answer. The service for the settings starts at the same time."""
+    for _ in range(20):
+        try:
+            now = ask("state")
+            if now["new"]:
+                return SETUP + "#menu"  # Nobody has selected a pool app or the example data yet.
+            return now["page"] if now["answers"] else SETUP
+        except (OSError, ValueError, KeyError):
+            time.sleep(0.5)
+    return SETUP
+
+
+class Backlight:
+    """Make the screen dark when nobody touches it. The first touch makes it bright again and can scroll, but does not press."""
+    DARK = 4  # Percent.
+
+    def __init__(self, open_setup, wake):
+        self.open_setup, self.wake, self.holds = open_setup, wake, 0
+        found = glob.glob("/sys/class/backlight/*/brightness")
+        self.path = found[0] if found else None
+        self.dark, self.touched = False, time.monotonic()
+        self.wanted, self.shown, self.rotation = {"brightness": 80, "minutes": 10}, None, 0
+        threading.Thread(target=self.follow, daemon=True).start()
+        GLib.timeout_add_seconds(1, self.check)
+
+    def follow(self):
+        while True:
+            try:
+                self.wanted = ask("screen")
+            except (OSError, ValueError, KeyError):
+                pass
+            try:
+                self.turn(self.wanted.get("rotation", 0))
+            except (OSError, subprocess.SubprocessError) as error:
+                note("rotation: %s" % error)
+            time.sleep(3)
+
+    def turn(self, degrees):
+        """Turn the picture. The start of cage is always horizontal."""
+        if degrees == self.rotation:
+            return
+        names = subprocess.run(["wlr-randr"], capture_output=True, text=True, timeout=10, check=True).stdout
+        output = next((line.split()[0] for line in names.splitlines() if line and not line.startswith(" ")), None)
+        if not output:
+            return
+        subprocess.run(["wlr-randr", "--output", output, "--transform", str(degrees) if degrees else "normal"], timeout=10, check=True)
+        self.rotation = degrees
+        note("picture turned to %d degrees" % degrees)
+
+    def check(self):
+        minutes = self.wanted["minutes"]
+        self.dark = bool(minutes) and time.monotonic() - self.touched > minutes * 60
+        level = self.DARK if self.dark else self.wanted["brightness"]
+        if self.path and level != self.shown:
+            try:
+                with open(os.path.dirname(self.path) + "/max_brightness") as file:
+                    highest = int(file.read())
+                with open(self.path, "w") as file:
+                    file.write(str(max(1, highest * level // 100)))
+                note("screen at %d%%" % level)
+            except (OSError, ValueError) as error:
+                note("screen: %s" % error)
+            self.shown = level
+        return True
+
+    def event(self, controller, _):
+        # The event argument is empty in Python, so ask the controller.
+        event = controller.get_current_event()
+        if not event:
+            return False
+        kind = event.get_event_type()
+        begins = kind in (Gdk.EventType.TOUCH_BEGIN, Gdk.EventType.BUTTON_PRESS, Gdk.EventType.KEY_PRESS)
+        ends = kind in (Gdk.EventType.TOUCH_END, Gdk.EventType.TOUCH_CANCEL, Gdk.EventType.BUTTON_RELEASE, Gdk.EventType.KEY_RELEASE)
+        if not begins and not ends and kind != Gdk.EventType.TOUCH_UPDATE:
+            return False
+        self.touched = time.monotonic()
+        if begins and self.dark:
+            self.wake()
+            self.check()
+        self.hold(kind, begins, event)
+        return False
+
+    def hold(self, kind, begins, event):
+        """Hold the top left corner for 3 seconds to open the setup page. The longest time of Gtk.GestureLongPress is 1 second."""
+        found, x, y = event.get_position()
+        inside = found and x < 300 and y < 200
+        if begins and inside:
+            self.holds = self.holds or GLib.timeout_add_seconds(3, self.held)
+        elif self.holds and not (kind == Gdk.EventType.TOUCH_UPDATE and inside):
+            GLib.source_remove(self.holds)
+            self.holds = 0
+            note("the hold ended: %s at %d, %d" % (kind.value_nick, x, y) if found else "the hold ended: %s" % kind.value_nick)
+
+    def held(self):
+        self.holds = 0
+        self.open_setup()
+        return False
+
+
+def activate(app):
+    # A finger is less steady than a mouse. With the normal values, a tap that moves 8 pixels is a scroll, and a tap
+    # of half a second is a long press, so WebKit does not make a click.
+    values = Gtk.Settings.get_default()
+    values.set_property("gtk-dnd-drag-threshold", 32)
+    values.set_property("gtk-long-press-time", 5000)
+    settings = WebKit.Settings(enable_write_console_messages_to_stdout=True, enable_developer_extras=False,
+                               hardware_acceleration_policy=WebKit.HardwareAccelerationPolicy.ALWAYS)
+    # PANEL_FEATURES names WebKit features to turn on, for example "PropagateDamagingInformation".
+    wanted = os.environ.get("PANEL_FEATURES", "").split(",")
+    features = WebKit.Settings.get_all_features()
+    for number in range(features.get_length()):
+        feature = features.get(number)
+        if feature.get_identifier() in wanted:
+            settings.set_feature_enabled(feature, True)
+            note("feature %s is on (%s before)" % (feature.get_identifier(), feature.get_default_value()))
+    content = WebKit.UserContentManager()
+    content.add_style_sheet(WebKit.UserStyleSheet.new(STYLE, WebKit.UserContentInjectedFrames.ALL_FRAMES,
+                                                      WebKit.UserStyleLevel.USER, None, None))
+    content.add_script(WebKit.UserScript.new(SCRIPT, WebKit.UserContentInjectedFrames.TOP_FRAME,
+                                             WebKit.UserScriptInjectionTime.START, None, None))
+    # The page is for a desk. On a wall, with a finger, it must be larger.
+    # The page needs about 350 MB. WebKit starts to give memory back at a third of its limit, and the limit is the memory
+    # of the panel (945 MB), so without this it drops prepared pages and program code all the time.
+    limit = WebKit.MemoryPressureSettings.new()
+    limit.set_memory_limit(int(os.environ.get("PANEL_MEMORY", "2000")))
+    context = WebKit.WebContext(memory_pressure_settings=limit)
+    view = WebKit.WebView(web_context=context, settings=settings, user_content_manager=content, zoom_level=float(os.environ.get("PANEL_ZOOM", "1.5")))
+    view.connect("context-menu", lambda *_: True)
+    view.connect("load-changed", lambda _, event: note("load %s" % event.value_nick))
+
+    def failed(_, event, uri, error):
+        note("failed %s: %s" % (uri, error.message))
+        if error.matches(WebKit.NetworkError.quark(), WebKit.NetworkError.CANCELLED) or uri.startswith(SETUP):
+            return False
+        # The setup page says what is wrong, and opens the dashboard when it answers.
+        GLib.idle_add(view.load_uri, SETUP)
+        return True
+
+    view.connect("load-failed", failed)
+
+    def ended(_, reason):
+        note("the page process ended: %s" % reason.value_nick)
+        view.reload()
+
+    view.connect("web-process-terminated", ended)
+
+    # A page that does not answer for 20 seconds starts again by itself.
+    waiting = [0]
+
+    def stop_page():
+        waiting[0] = 0
+        note("the page does not answer, so it starts again")
+        view.terminate_web_process()
+        return False
+
+    def answers(*_):
+        if view.get_is_web_process_responsive():
+            if waiting[0]:
+                GLib.source_remove(waiting[0])
+                waiting[0] = 0
+        elif not waiting[0]:
+            waiting[0] = GLib.timeout_add_seconds(20, stop_page)
+
+    view.connect("notify::is-web-process-responsive", answers)
+    window = Gtk.ApplicationWindow(application=app, title="Aqualink")
+    window.set_child(view)
+    # cage gives the whole screen to the window. A request for the full screen makes cage 0.2.1 stop.
+    window.set_decorated(False)
+
+    def wake():
+        view.evaluate_javascript("window.panelWake && panelWake()", -1, None, None, None, None)
+
+    backlight = Backlight(lambda: view.load_uri(SETUP + "#menu"), wake)
+    touches = Gtk.EventControllerLegacy(propagation_phase=Gtk.PropagationPhase.CAPTURE)
+    touches.connect("event", backlight.event)
+    window.add_controller(touches)
+    window.set_cursor(Gdk.Cursor.new_from_name("none"))
+    window.present()
+    note("WebKit %d.%d.%d, renderer %s" % (WebKit.get_major_version(), WebKit.get_minor_version(),
+                                           WebKit.get_micro_version(), type(window.get_renderer()).__name__))
+
+    # /opt/panel/start stops the browser if this file gets old. The answer of the display server is part of the check.
+    def alive():
+        window.get_display().sync()
+        with open(os.environ.get("XDG_RUNTIME_DIR", "/tmp") + "/alive", "w") as file:
+            file.write("ok")
+        return True
+
+    alive()
+    GLib.timeout_add_seconds(5, alive)
+    # start_page() can wait for the settings service, so it must not stop the window.
+    threading.Thread(target=lambda: GLib.idle_add(view.load_uri, os.environ.get("PANEL_PAGE") or start_page()), daemon=True).start()
+
+
+application = Gtk.Application(application_id="com.iainchesworthlabs.aqualink.panel")
+application.connect("activate", activate)
+application.run([])

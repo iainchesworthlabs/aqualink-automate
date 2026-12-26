@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Panel setup</title>
+<style>
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; min-height: 100vh; background: #0f1a20; color: #e8f0f2; font: 24px/1.4 system-ui, sans-serif; user-select: none; }
+main { max-width: 980px; margin: 0 auto; padding: 40px 28px; }
+h1 { font-size: 40px; margin: 0 0 8px; }
+h2 { font-size: 26px; margin: 0 0 12px; }
+p { margin: 0 0 14px; color: #b7c7cc; }
+section { background: #1a2930; border-radius: 18px; padding: 24px; margin-top: 22px; }
+.row { display: flex; gap: 16px; align-items: center; justify-content: space-between; min-height: 56px; }
+.row + .row { border-top: 1px solid #2c3f48; }
+.good { color: #67cfa0; } .bad { color: #f2b56b; }
+.name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button { font: inherit; color: inherit; background: #2c3f48; border: 0; border-radius: 14px; min-height: 68px; padding: 0 28px; }
+button:active { background: #4a6975; }
+button:disabled { opacity: .45; }
+button.main { background: #0b7f8c; }
+.buttons { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 18px; }
+.networks button { display: flex; width: 100%; justify-content: space-between; align-items: center; margin-top: 10px; text-align: left; gap: 16px; }
+.field { background: #0f1a20; border: 2px solid #0b7f8c; border-radius: 14px; min-height: 68px; padding: 14px 18px; font-size: 28px; word-break: break-all; }
+.field::after { content: ""; border-left: 3px solid #67cfa0; margin-left: 2px; }
+.keys { margin-top: 18px; display: grid; gap: 8px; }
+.keys div { display: flex; gap: 8px; justify-content: center; }
+.keys button { flex: 1 1 0; min-width: 0; padding: 0; font-size: 28px; }
+.keys .wide { flex-grow: 1.8; font-size: 22px; } .keys .space { flex-grow: 6; }
+</style>
+</head>
+<body>
+<main>
+  <div id="home">
+    <h1 id="title">Panel setup</h1>
+    <p id="reason"></p>
+    <section>
+      <h2>Connection</h2>
+      <div class="row"><span>Ethernet</span><span id="wired"></span></div>
+      <div class="row"><span>Wi-Fi</span><span id="wifi" class="name"></span></div>
+      <div class="row"><span>Pool app</span><span id="app" class="name"></span></div>
+      <div class="row"><span>Time zone</span><span id="zone" class="name"></span></div>
+      <p style="margin-top:14px">The panel uses Ethernet when a cable is connected, and Wi-Fi when there is no cable.</p>
+    </section>
+    <section>
+      <h2>Screen</h2>
+      <div class="row"><span>Brightness</span><span><button id="darker" aria-label="Darker">&minus;</button> <span id="brightness" style="display:inline-block;width:90px;text-align:center"></span> <button id="brighter" aria-label="Brighter">+</button></span></div>
+      <div class="row" style="padding-top:12px"><span>Position of the picture, locked</span><button id="rotation"></button></div>
+      <div class="row" style="padding-top:12px"><span>Make the screen dark when nobody touches it</span><button id="minutes"></button></div>
+    </section>
+    <div class="buttons">
+      <button class="main" id="open">Open the dashboard</button>
+      <button id="setup-wifi">Set up Wi-Fi</button>
+      <button id="setup-address">Change the pool app address</button>
+      <button id="setup-zone">Set the time zone</button>
+      <button id="calibrate">Calibrate the touch screen</button>
+    </div>
+    <p id="message" class="bad" style="margin-top:18px" role="status"></p>
+  </div>
+
+  <div id="list" hidden>
+    <h1>Wi-Fi networks</h1>
+    <p id="list-text"></p>
+    <div class="networks" id="networks"></div>
+    <div class="buttons">
+      <button data-home>Back</button>
+      <button id="again">Search again</button>
+      <button id="forget">Remove the saved network</button>
+    </div>
+  </div>
+
+  <div id="zones" hidden>
+    <h1>Time zone</h1>
+    <p id="zones-text"></p>
+    <div class="buttons" id="zones-list"></div>
+    <div class="buttons"><button data-home>Back</button><button id="regions">All regions</button></div>
+  </div>
+
+  <div id="entry" hidden>
+    <h1 id="entry-title"></h1>
+    <p id="entry-text"></p>
+    <div class="field" id="field" aria-live="polite"></div>
+    <p id="entry-error" class="bad" role="alert"></p>
+    <div class="keys" id="keys"></div>
+    <div class="buttons">
+      <button data-home>Cancel</button>
+      <button class="main" id="save">Save</button>
+    </div>
+  </div>
+
+  <div id="confirm" hidden>
+    <h1>Calibrate the touch screen</h1>
+    <p>The panel starts again and shows a cross in each corner. Touch the middle of each cross.</p>
+    <div class="buttons"><button data-home>Cancel</button><button class="main" id="calibrate-now">Start</button></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+// The panel opens this page itself when the pool app does not answer. With #menu, a person opened it, so it stays.
+let leave = location.hash !== '#menu', fresh = false, page = '', view = 'home', value = '', send = null, layer = 'small';
+
+async function ask(path, data) {
+  const answer = await fetch(path, data === undefined ? {} : { method: 'POST', headers: { 'X-Panel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+  const body = await answer.json();
+  if (!answer.ok) throw new Error(body.error || 'The panel did not accept this.');
+  return body;
+}
+
+function show(name) {
+  view = name;
+  for (const id of ['home', 'list', 'zones', 'entry', 'confirm']) $(id).hidden = id !== name;
+  scrollTo(0, 0);
+}
+
+function text(id, words, good, idle) { $(id).textContent = words; $(id).className = `${idle ? '' : good ? 'good' : 'bad'} name`; }
+
+async function refresh() {
+  try {
+    const now = await ask('/state');
+    page = now.page;
+    const { wired, wifi } = now;
+    text('wired', wired?.address ? `Connected, ${wired.address}` : wired?.cable ? 'Cable connected, waiting for an address' : wired?.present ? 'No cable' : 'No adapter found', wired?.address);
+    text('wifi', wifi?.address ? `Connected to ${wifi.network}, ${wifi.address}` : !wifi?.network ? 'Not set up' : wired?.address ? `${wifi.network}, ready if there is no cable`
+      : wifi.state === '4WAY_HANDSHAKE' || wifi.state === 'DISCONNECTED' || wifi.state === 'SCANNING' ? `Trying to connect to ${wifi.network}. If this takes long, check the password.` : `Connecting to ${wifi.network}`, wifi?.address, !wifi?.network || wired?.address);
+    const place = now.address || 'Example data';
+    text('zone', now.zone ? zoneName(now.zone) : 'Not set', now.zone);
+    fresh = now.new;
+    text('app', now.answers ? place : `${place} does not answer`, now.answers);
+    const online = wired?.address || wifi?.address;
+    $('title').textContent = leave && !now.answers ? 'Waiting for the pool app' : 'Panel setup';
+    $('reason').textContent = !leave || now.answers ? `Version ${now.version}` : online ? 'The panel is on the network, but the pool app does not answer. The dashboard opens when it does.' : 'The panel has no network. Connect a cable, or set up Wi-Fi.';
+    display(now.screen);
+    $('open').disabled = !now.answers;
+    if (leave && now.answers && view === 'home') location.replace(page);
+  } catch { $('message').textContent = 'The network service of the panel does not answer.'; }
+}
+
+const MINUTES = [2, 5, 10, 30, 60, 0];
+const POSITIONS = { 0: 'Horizontal', 90: 'Vertical', 180: 'Horizontal, turned round', 270: 'Vertical, turned round' };
+let screenNow = { brightness: 80, minutes: 10, rotation: 0 };
+function display(next) {
+  screenNow = next;
+  $('brightness').textContent = `${next.brightness}%`;
+  $('rotation').textContent = POSITIONS[next.rotation];
+  $('minutes').textContent = next.minutes ? `After ${next.minutes} minutes` : 'Never';
+}
+const setScreen = (change) => ask('/screen', change).then(display, failed);
+$('darker').onclick = () => setScreen({ brightness: Math.max(20, screenNow.brightness - 10) });
+$('brighter').onclick = () => setScreen({ brightness: Math.min(100, screenNow.brightness + 10) });
+$('rotation').onclick = () => setScreen({ rotation: (screenNow.rotation + 90) % 360 });
+$('minutes').onclick = () => setScreen({ minutes: MINUTES[(MINUTES.indexOf(screenNow.minutes) + 1) % MINUTES.length] });
+
+async function search() {
+  show('list');
+  $('networks').replaceChildren();
+  $('list-text').textContent = 'Searching. This can take half a minute.';
+  $('again').disabled = true;
+  try {
+    const { networks } = await ask('/scan', {});
+    $('list-text').textContent = networks.length ? 'Select your network.' : 'No network found.';
+    for (const item of networks) {
+      const button = document.createElement('button'), name = document.createElement('span'), info = document.createElement('span');
+      name.textContent = item.ssid; name.className = 'name';
+      info.textContent = !item.usable ? 'Not supported' : `${item.level > -60 ? 'Strong' : item.level > -75 ? 'Medium' : 'Weak'}${item.locked ? '' : ', no password'}`;
+      button.append(name, info);
+      button.disabled = !item.usable;
+      button.onclick = () => item.locked
+        ? enter(`Password for ${item.ssid}`, 'The password has 8 to 63 characters. The panel keeps it on its card.', '', (password) => {
+            if (password.length < 8) throw new Error('The password must have 8 to 63 characters.');
+            return ask('/wifi', { ssid: item.ssid, password });
+          })
+        : ask('/wifi', { ssid: item.ssid }).then(home, failed);
+      $('networks').append(button);
+    }
+  } catch (error) { $('list-text').textContent = error.message; }
+  $('again').disabled = false;
+}
+
+const zoneName = (zone) => zone.split('/').slice(1).join(', ').replaceAll('_', ' ');
+async function regions() {
+  show('zones');
+  try {
+    const { zones } = await ask('/zones');
+    const choose = (items, words, pick) => {
+      $('zones-text').textContent = words;
+      $('zones-list').replaceChildren(...items.map(([label, item]) => {
+        const button = document.createElement('button');
+        button.textContent = label;
+        button.onclick = () => pick(item);
+        return button;
+      }));
+      scrollTo(0, 0);
+    };
+    const names = [...new Set(zones.map((zone) => zone.split('/')[0]))];
+    choose(names.map((name) => [name, name]), 'Select your region. The time zone also gives the permitted Wi-Fi channels.', (region) =>
+      choose(zones.filter((zone) => zone.startsWith(`${region}/`)).map((zone) => [zoneName(zone), zone]), 'Select the city that has your time.', (zone) =>
+        ask('/zone', { zone }).then(() => { home(); $('message').textContent = 'The browser starts again with the new time zone.'; }, failed)));
+  } catch (error) { failed(error); }
+}
+
+function home() { $('message').textContent = ''; show('home'); refresh(); }
+function failed(error) { show('home'); $('message').textContent = error.message; }
+
+const LAYERS = {
+  small: ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'],
+  large: ['1234567890', 'QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM'],
+  signs: ['1234567890', '!@#$%^&*()', '-_=+[]{}\\|', ';:\'"`~<>?€'],
+};
+
+function key(label, press, kind) {
+  const button = document.createElement('button');
+  button.textContent = label; button.type = 'button';
+  if (kind) button.className = kind;
+  button.onpointerdown = (event) => { event.preventDefault(); press(); };
+  return button;
+}
+
+function change(text) { value = text; $('field').textContent = value; $('entry-error').textContent = ''; }
+
+function keyboard() {
+  const add = (sign) => () => { change(value + sign); if (layer === 'large') { layer = 'small'; keyboard(); } };
+  const to = (name) => () => { layer = name; keyboard(); };
+  const rows = LAYERS[layer].map((signs) => { const row = document.createElement('div'); row.append(...[...signs].map((sign) => key(sign, add(sign)))); return row; });
+  rows[3].prepend(key(layer === 'small' ? 'ABC' : 'abc', to(layer === 'small' ? 'large' : 'small'), 'wide'));
+  rows[3].append(key('Delete', () => change([...value].slice(0, -1).join('')), 'wide'));
+  const last = document.createElement('div');
+  last.append(key(layer === 'signs' ? 'abc' : '#+=', to(layer === 'signs' ? 'small' : 'signs'), 'wide'), key('/', add('/')), key(':', add(':')), key('Space', add(' '), 'space'), key(',', add(',')), key('.', add('.')));
+  $('keys').replaceChildren(...rows, last);
+}
+
+function enter(title, words, start, done) {
+  $('entry-title').textContent = title; $('entry-text').textContent = words;
+  layer = 'small'; send = done; change(start); keyboard(); show('entry');
+}
+
+$('save').onclick = async () => {
+  $('save').disabled = true;
+  try { await send(value); home(); } catch (error) { $('entry-error').textContent = error.message; }
+  $('save').disabled = false;
+};
+$('open').onclick = async () => {
+  // Without an address, this is the choice of the example data. The next start then opens the dashboard at once.
+  if (fresh) await ask('/address', { address: '' }).catch(() => {});
+  if (page) location.replace(page);
+};
+$('setup-zone').onclick = $('regions').onclick = regions;
+$('setup-wifi').onclick = $('again').onclick = search;
+$('forget').onclick = () => ask('/wifi', {}).then(home, failed);
+$('setup-address').onclick = async () => {
+  const now = await ask('/state').catch(() => ({ address: '' }));
+  enter('Pool app address', 'For example 192.168.1.10:8099. If you leave it empty, the panel shows example data.', now.address, (address) => ask('/address', { address }));
+};
+$('calibrate').onclick = () => show('confirm');
+$('calibrate-now').onclick = () => ask('/calibrate', {}).then(() => { $('confirm').textContent = 'The panel starts again.'; }, failed);
+for (const button of document.querySelectorAll('[data-home]')) button.onclick = home;
+// When nobody uses the page for five minutes, go back to the dashboard.
+let idle;
+const wait = () => { clearTimeout(idle); idle = setTimeout(() => { leave = true; show('home'); }, 300000); };
+addEventListener('pointerdown', wait); wait();
+refresh(); setInterval(() => { if (view === 'home') refresh(); }, 3000);
+</script>
+</body>
+</html>

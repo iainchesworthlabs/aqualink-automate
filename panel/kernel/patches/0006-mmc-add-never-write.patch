@@ -1,0 +1,138 @@
+Subject: [PATCH] mmc: add storage that is never written
+
+The internal storage of the frame holds Android. Linux reads the touch firmware from it and must not change it. With the property never-write, the core sends only commands from a list that cannot change the card.
+
+Signed-off-by: iainchesworth <iainchesworth@users.noreply.github.com>
+---
+--- /dev/null
++++ b/drivers/mmc/core/never_write.h
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * Commands that a host with MMC_CAP2_NEVER_WRITE can send. This is a list of
++ * the permitted commands, so an unknown command is refused.
++ */
++#ifndef _MMC_CORE_NEVER_WRITE_H
++#define _MMC_CORE_NEVER_WRITE_H
++
++/* CMD6 changes a register of the card. Only these are lost at power-off. */
++static inline bool mmc_never_write_switch(u32 arg)
++{
++	if (((arg >> 24) & 3) != MMC_SWITCH_MODE_WRITE_BYTE)
++		return false;
++
++	switch ((arg >> 16) & 0xff) {
++	case EXT_CSD_ERASE_GROUP_DEF:	/* units of the size fields */
++	case EXT_CSD_BUS_WIDTH:
++	case EXT_CSD_HS_TIMING:
++	case EXT_CSD_POWER_CLASS:
++		return true;
++	default:
++		return false;
++	}
++}
++
++static inline bool mmc_never_write_permits(u32 opcode, u32 arg)
++{
++	switch (opcode) {
++	case MMC_GO_IDLE_STATE:
++	case MMC_SEND_OP_COND:
++	case MMC_ALL_SEND_CID:
++	case MMC_SET_RELATIVE_ADDR:
++	case MMC_SLEEP_AWAKE:
++	case MMC_SELECT_CARD:
++	case MMC_SEND_EXT_CSD:
++	case MMC_SEND_CSD:
++	case MMC_SEND_CID:
++	case MMC_STOP_TRANSMISSION:
++	case MMC_SEND_STATUS:
++	case MMC_SET_BLOCKLEN:
++	case MMC_READ_SINGLE_BLOCK:
++	case MMC_READ_MULTIPLE_BLOCK:
++	case MMC_SEND_TUNING_BLOCK_HS200:
++	case MMC_SET_BLOCK_COUNT:
++		return true;
++	case MMC_SWITCH:
++		return mmc_never_write_switch(arg);
++	default:
++		return false;
++	}
++}
++
++#endif
+--- a/drivers/mmc/core/block.c
++++ b/drivers/mmc/core/block.c
+@@ -2421,6 +2421,7 @@
+ static inline int mmc_blk_readonly(struct mmc_card *card)
+ {
+ 	return mmc_card_readonly(card) ||
++	       (card->host->caps2 & MMC_CAP2_NEVER_WRITE) ||
+ 	       !(card->csd.cmdclass & CCC_BLOCK_WRITE);
+ }
+ 
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -35,6 +35,7 @@
+ #include <trace/events/mmc.h>
+ 
+ #include "core.h"
++#include "never_write.h"
+ #include "card.h"
+ #include "crypto.h"
+ #include "bus.h"
+@@ -213,10 +214,34 @@
+ 
+ EXPORT_SYMBOL(mmc_request_done);
+ 
++/* Each request goes through here, also from ioctls and from the block layer. */
++static bool mmc_never_write_refuses(struct mmc_host *host, struct mmc_request *mrq)
++{
++	if (!(host->caps2 & MMC_CAP2_NEVER_WRITE))
++		return false;
++
++	if (mrq->data && (mrq->data->flags & MMC_DATA_WRITE))
++		return true;
++
++	return !mmc_never_write_permits(mrq->cmd->opcode, mrq->cmd->arg);
++}
++
+ static void __mmc_start_request(struct mmc_host *host, struct mmc_request *mrq)
+ {
+ 	int err;
+ 
++	if (mmc_never_write_refuses(host, mrq)) {
++		/* The core treats a failed switch with this error as "not supported". */
++		mrq->cmd->error = mrq->cmd->opcode == MMC_SWITCH ? -EBADMSG : -EROFS;
++		mrq->cmd->retries = 0;
++		if (mrq->data)
++			mrq->data->error = -EROFS;
++		pr_warn_ratelimited("%s: refused CMD%u (0x%08x), this storage is never written\n",
++				    mmc_hostname(host), mrq->cmd->opcode, mrq->cmd->arg);
++		mmc_request_done(host, mrq);
++		return;
++	}
++
+ 	/* Assumes host controller has been runtime resumed by mmc_claim_host */
+ 	err = mmc_retune(host);
+ 	if (err) {
+--- a/drivers/mmc/core/host.c
++++ b/drivers/mmc/core/host.c
+@@ -391,6 +391,8 @@
+ 		host->caps2 |= MMC_CAP2_HS400_1_2V | MMC_CAP2_HS200_1_2V_SDR;
+ 	if (device_property_read_bool(dev, "mmc-hs400-enhanced-strobe"))
+ 		host->caps2 |= MMC_CAP2_HS400_ES;
++	if (device_property_read_bool(dev, "never-write"))
++		host->caps2 |= MMC_CAP2_NEVER_WRITE | MMC_CAP2_BOOTPART_NOACC;
+ 	if (device_property_read_bool(dev, "no-sdio"))
+ 		host->caps2 |= MMC_CAP2_NO_SDIO;
+ 	if (device_property_read_bool(dev, "no-sd"))
+--- a/include/linux/mmc/host.h
++++ b/include/linux/mmc/host.h
+@@ -462,6 +462,7 @@
+ #else
+ #define MMC_CAP2_CRYPTO		0
+ #endif
++#define MMC_CAP2_NEVER_WRITE	(1 << 29)	/* Refuse each command that can change the card */
+ #define MMC_CAP2_ALT_GPT_TEGRA	(1 << 28)	/* Host with eMMC that has GPT entry at a non-standard location */
+ 
+ 	bool			uhs2_sd_tran;	/* UHS-II flag for SD_TRAN state */

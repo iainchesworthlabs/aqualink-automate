@@ -28,6 +28,7 @@ When you touch a subsystem, check (and update if affected) its companion doc:
 | Logging sinks / `--log-sinks` / `--log-syslog-facility` / audit routing (`src/core/logging/sinks/`, `src/core/auth/audit_log.*`) | `docs/logging-sinks-redesign.md`, `docs/configuration.md` (Logging section) **and** `docs/SECURITY.md` (audit trail) |
 | Record/replay, mock harness | `docs/RECORD_REPLAY.md` |
 | Android wall panel (`android/wall-panel/`) | `docs/wall-panel.md` |
+| Linux wall panel (`panel/`) | `panel/README.md` |
 | Browser demo (`tools/demo/`, `src/jandy/simulator/`, `src/core/platform/emscripten/`) | `docs/browser-demo.md` |
 | Matter bridge, device-ID maps | `docs/MATTER.md` |
 | Public site: product pages (`docs/index.md`, `docs/support.md`, `docs/privacy.md`), `overrides/`, `mkdocs.yml`, `tools/docs/` | `docs/ci-cd.md` (Docs site), `overrides/README.md`, `tools/docs/README.md` |

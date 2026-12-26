@@ -1,0 +1,52 @@
+#!/bin/bash
+# Build the panel system: the file "system.squashfs" with the kernel, the browser and the web interface.
+#
+# usage: build.sh <work folder> <output folder> <version> <public key> [test]
+#
+# Run it as root on Debian or Ubuntu. Necessary packages: those of kernel/build.sh and
+# system/make-root.sh, libc6-dev-arm64-cross and squashfs-tools. The work folder keeps the kernel and the Debian packages for the next build.
+# "test" makes a system that accepts signed test scripts. Never release it. See README.md.
+set -euo pipefail
+
+KEYRING=debian-archive-keyring_2025.1_all.deb
+KEYRING_SHA256=9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac
+
+[ $# -ge 4 ] || { sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2; }
+here=$(cd "$(dirname "$0")" && pwd)
+mkdir -p "$1" "$2"
+work=$(cd "$1" && pwd)
+output=$(cd "$2" && pwd)
+version=$3 key=$(realpath "$4") kind=${5:-}
+
+if [ ! -d "$work/root" ]; then
+  curl --fail --silent --show-error --retry 3 --output "$work/$KEYRING" \
+    "https://deb.debian.org/debian/pool/main/d/debian-archive-keyring/$KEYRING"
+  echo "$KEYRING_SHA256  $work/$KEYRING" | sha256sum --check --quiet
+  dpkg-deb --extract "$work/$KEYRING" "$work/keyring"
+  rm -rf "$work/root.new"
+  "$here/system/make-root.sh" "$work/root.new" "$work/keyring/usr/share/keyrings/debian-archive-keyring.gpg"
+  # The rules for the radio channels go into the kernel, because it needs them before the system starts.
+  mkdir -p "$work/regulatory"
+  cp "$work/root.new/usr/lib/firmware/regulatory.db-upstream" "$work/regulatory/regulatory.db"
+  cp "$work/root.new/usr/lib/firmware/regulatory.db.p7s-upstream" "$work/regulatory/regulatory.db.p7s"
+  mv "$work/root.new" "$work/root"
+fi
+
+"$here/kernel/build.sh" "$work/kernel" "$work/kernel/output" "$work/regulatory"
+
+for program in kexec-load touch-firmware; do
+  aarch64-linux-gnu-gcc -D_GNU_SOURCE -Os -Wall -Wextra -Werror -static -s "$here/initramfs/$program.c" -o "$work/$program"
+done
+
+"$here/system/finish-root.sh" "$work/root" "$here/../assets/web" "$work/kernel/output/modules" "$version" "$key" "$kind"
+mkdir -p "$work/root/boot"
+cp "$work/kernel/output/Image" "$work/root/boot/"
+python3 -I "$here/initramfs/make-initramfs.py" "$work/root/usr/bin/busybox" "$here/initramfs/init" "$here/initramfs/udhcpc.sh" \
+  "$work/kexec-load" "$work/touch-firmware" "$work/root/boot/initramfs.gz"
+
+# Each version of each package, for the release notes and for the source code of the packages.
+chroot "$work/root" dpkg-query --show --showformat '${Package} ${Version} ${source:Package} ${source:Version}\n' > "$output/packages.txt"
+rm -f "$output/system.squashfs"
+mksquashfs "$work/root" "$output/system.squashfs" -comp zstd -Xcompression-level 15 -b 128K -noappend -quiet -no-progress \
+  -mkfs-time 0 -all-time 0 -wildcards -e 'proc/*' 'sys/*' 'dev/*' 'run/*' 'tmp/*' 'usr/lib/python3*/**/__pycache__'
+sha256sum "$output/system.squashfs"

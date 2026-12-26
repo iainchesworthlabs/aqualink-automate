@@ -1,0 +1,472 @@
+#!/usr/bin/python3
+"""Keep the panel on the network, and serve its setup page to the browser of the panel itself.
+
+Ethernet comes first. If it has no address for some seconds and a Wi-Fi network is set up, the panel uses Wi-Fi.
+When Ethernet works again, Wi-Fi goes off. The settings are on the card, in settings.json.
+
+usage: panel.py <log partition>
+"""
+import glob
+import hashlib
+import http.server
+import json
+import os
+import re
+import signal
+import socket
+import struct
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+FOLDER = os.path.dirname(os.path.abspath(__file__))
+PRIVATE = "/run/panel-private"  # The log page must not show the settings.
+SETTINGS = PRIVATE + "/settings.json"
+ROTATION = "/run/panel-rotation"
+ZONE = "/run/panel-zone"
+ZONES = "/usr/share/zoneinfo/zone.tab"
+DEMO = "http://127.0.0.1:9004/index.html"
+WIRED_WAIT = 12  # Seconds without a wired address before Wi-Fi starts.
+WIRED_STABLE = 5  # Seconds with a wired address before Wi-Fi stops.
+# The drivers for the Realtek chips that these frames can have, by the number of the chip. All others get r8723bs.
+RTW88 = {"D723": ["rtw88_8723x", "rtw88_8723d", "rtw88_8723ds"], "D724": ["rtw88_8723x", "rtw88_8723d", "rtw88_8723ds"],
+         "B703": ["rtw88_8723x", "rtw88_8703b", "rtw88_8723cs"], "C821": ["rtw88_8821c", "rtw88_8821cs"],
+         "B822": ["rtw88_8822b", "rtw88_8822bs"], "C822": ["rtw88_8822c", "rtw88_8822cs"]}
+log_part = sys.argv[1]
+lock = threading.RLock()
+page_checked = {"time": 0.0, "ok": False, "address": ""}
+
+
+def note(text):
+    print("%.0f s: %s" % (time.monotonic(), text), flush=True)
+
+
+def run(*command, wait=20):
+    try:
+        return subprocess.run(command, capture_output=True, text=True, timeout=wait, errors="replace")
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return subprocess.CompletedProcess(command, 1, "", str(error))
+
+
+def read(path):
+    try:
+        with open(path) as file:
+            return file.read().strip()
+    except OSError:
+        return ""
+
+
+def on_card(command):
+    """Run a command with the log partition mounted. The lock keeps the log writer away."""
+    return run("flock", "/run/panel.lock", "sh", "-c",
+               "mount -t vfat -o sync %s /mnt/log && { %s; result=$?; umount /mnt/log; exit $result; }" % (log_part, command)).returncode == 0
+
+
+def load_settings():
+    try:
+        with open(SETTINGS) as file:
+            found = json.load(file)
+            return found if isinstance(found, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_settings():
+    with open(SETTINGS + ".new", "w") as file:
+        json.dump(settings, file)
+    os.replace(SETTINGS + ".new", SETTINGS)
+    # First a complete copy, then the change of the name, so that a power failure keeps the old settings.
+    return on_card("cp %s /mnt/log/settings.new && sync && mv /mnt/log/settings.new /mnt/log/settings.json" % SETTINGS)
+
+
+def adapters():
+    """Return the names of the wired and the Wi-Fi adapter, or None."""
+    wired = wifi = None
+    for path in sorted(glob.glob("/sys/class/net/*")):
+        name = os.path.basename(path)
+        if os.path.exists(path + "/phy80211"):
+            wifi = wifi or name
+        elif os.path.exists(path + "/device"):
+            wired = wired or name
+    return wired, wifi
+
+
+def address(name):
+    found = re.search(r"inet ([0-9.]+)", run("ip", "-4", "-o", "addr", "show", "dev", name, "scope", "global").stdout) if name else None
+    return found.group(1) if found else ""
+
+
+class Link:
+    """The address of one adapter, from the router."""
+
+    def __init__(self, metric):
+        self.metric, self.name, self.process = metric, None, None
+
+    def start(self, name):
+        if self.process and self.name == name and self.process.poll() is None:
+            return
+        self.stop()
+        self.name = name
+        self.process = subprocess.Popen(["busybox", "udhcpc", "-f", "-i", name, "-s", FOLDER + "/dhcp.sh", "-t", "5", "-T", "2",
+                                         "-A", "10", "-x", "hostname:aqualink-panel"], env=dict(os.environ, METRIC=str(self.metric)),
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        note("%s asks for an address" % name)
+
+    def stop(self):
+        if self.process:
+            self.process.terminate()
+            self.process.wait()
+            run("ip", "addr", "flush", "dev", self.name)
+            note("%s stops" % self.name)
+        self.process = None
+
+
+class Wifi:
+    def __init__(self):
+        self.link, self.process, self.tried = Link(600), None, False
+
+    def adapter(self):
+        """Load the driver only when somebody needs it."""
+        name = adapters()[1]
+        if name or self.tried:
+            return name
+        self.tried = True
+        chips = [read(path) for path in glob.glob("/sys/bus/sdio/devices/*/modalias")]
+        note("Wi-Fi chip: %s" % (", ".join(chips) or "none"))
+        found = re.search(r"v024Cd([0-9A-F]{4})", " ".join(chips))
+        modules = RTW88.get(found.group(1)) if found else None
+        for module in ["libarc4"] + (["mac80211", "rtw88_core", "rtw88_sdio"] + modules if modules else ["r8723bs"]):
+            path = "%s/modules/%s.ko" % (FOLDER, module)
+            if os.path.exists(path):
+                result = run("busybox", "insmod", path)
+                if result.returncode:
+                    note("%s: %s" % (module, result.stderr.strip()))
+        for _ in range(20):
+            name = adapters()[1]
+            if name:
+                self.keep_address(name)
+                run("ip", "link", "set", name, "up")
+                return name
+            time.sleep(0.5)
+        note("there is no Wi-Fi adapter")
+        return None
+
+    def keep_address(self, name):
+        """Some chips have no hardware address, so the driver makes a new one at each start. Keep the first one for the router."""
+        present = read("/sys/class/net/%s/address" % name)
+        if not present or not int(present[:2], 16) & 2:
+            return
+        if not settings.get("wifi_hardware"):
+            settings["wifi_hardware"] = present
+            save_settings()
+        run("ip", "link", "set", name, "address", settings["wifi_hardware"])
+
+    def start(self):
+        name = self.adapter()
+        if not name:
+            return
+        if not self.process or self.process.poll() is not None:
+            saved = settings["wifi"]
+            key = "psk=%s\n key_mgmt=WPA-PSK WPA-PSK-SHA256" % saved["psk"] if saved.get("psk") else "key_mgmt=NONE"
+            with open(PRIVATE + "/wifi.conf", "w") as file:
+                file.write("ctrl_interface=%s/wpa\ncountry=%s\nnetwork={\n ssid=%s\n scan_ssid=1\n %s\n}\n"
+                           % (PRIVATE, country(), saved["ssid"].encode().hex(), key))
+            self.process = subprocess.Popen(["wpa_supplicant", "-i", name, "-D", "nl80211", "-c", PRIVATE + "/wifi.conf"],
+                                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            note("Wi-Fi starts")
+        if self.state() == "COMPLETED":
+            self.link.start(name)
+
+    def state(self):
+        name = adapters()[1]
+        if not name or not self.process or self.process.poll() is not None:
+            return "OFF"
+        found = re.search(r"^wpa_state=(.*)$", run("wpa_cli", "-p", PRIVATE + "/wpa", "-i", name, "status", wait=5).stdout, re.M)
+        return found.group(1) if found else "STARTING"
+
+    def stop(self):
+        self.link.stop()
+        if self.process:
+            self.process.terminate()
+            self.process.wait()
+            note("Wi-Fi stops")
+        self.process = None
+
+    def scan(self):
+        name = self.adapter()
+        if not name:
+            return None
+        found = {}
+        for _ in range(3):
+            result = run("iw", "dev", name, "scan", wait=25)
+            for block in re.split(r"^BSS ", result.stdout, flags=re.M)[1:]:
+                ssid = re.search(r"^\s*SSID: (.+)$", block, re.M)
+                strength = re.search(r"signal: (-?[0-9.]+)", block)
+                if not ssid or "\\x00" in ssid.group(1):
+                    continue
+                # iw writes bytes that are not plain text as \xNN.
+                text = re.sub(rb"\\x([0-9a-f]{2})", lambda m: bytes.fromhex(m.group(1).decode()), ssid.group(1).encode()).decode("utf-8", "replace")
+                level = float(strength.group(1)) if strength else -100.0
+                locked = "RSN:" in block or "WPA:" in block or "Privacy" in block
+                # The chip knows WPA2 with a password. It does not know networks with only WPA3 or with a user name.
+                usable = not locked or bool(re.search(r"Authentication suites:.*\bPSK\b", block))
+                if text not in found or found[text]["level"] < level:
+                    found[text] = {"ssid": text, "level": level, "locked": locked, "usable": usable}
+            if found:
+                break
+            time.sleep(2)
+        return sorted(found.values(), key=lambda item: -item["level"])
+
+
+wired_link, wifi = Link(100), Wifi()
+state = {}
+
+
+def step(since):
+    """One turn of the manager. `since` holds the times when Ethernet last had, and last did not have, an address."""
+    wired, _ = adapters()
+    now = time.monotonic()
+    cable = False
+    if wired:
+        if read("/sys/class/net/%s/operstate" % wired) == "down" and not int(read("/sys/class/net/%s/flags" % wired) or "0", 16) & 1:
+            run("ip", "link", "set", wired, "up")
+        cable = read("/sys/class/net/%s/carrier" % wired) == "1"
+    if cable:
+        wired_link.start(wired)
+    else:
+        wired_link.stop()
+    wired_address = address(wired) if cable else ""
+    since["with" if wired_address else "without"] = now
+    if settings.get("wifi"):
+        if not wired_address and now - since["with"] > WIRED_WAIT:
+            wifi.start()
+        elif wired_address and now - since["without"] > WIRED_STABLE and (wifi.process or wifi.link.process):
+            wifi.stop()
+    elif wifi.process:
+        wifi.stop()
+    wireless = adapters()[1]
+    new = {"wired": {"present": bool(wired), "cable": cable, "address": wired_address},
+           "wifi": {"network": settings.get("wifi", {}).get("ssid", ""), "state": wifi.state() if wifi.process else "OFF",
+                    "address": address(wireless) if wifi.process else ""}}
+    if new != {key: state.get(key) for key in new}:
+        # Everybody in the home network can read the log page, so leave the name of the Wi-Fi network out.
+        note(json.dumps(dict(new, wifi=dict(new["wifi"], network=bool(new["wifi"]["network"])))))
+    state.update(new)
+
+
+def manage():
+    begin = time.monotonic()
+    since = {"with": begin, "without": begin}
+    while True:
+        try:
+            with lock:
+                step(since)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
+            note("fault: %r" % error)
+        time.sleep(1)
+
+
+def clock():
+    """Set the time. The panel has no battery for its clock."""
+    while True:
+        done = False
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as query:
+                query.settimeout(5)
+                query.sendto(b"\x23" + 47 * b"\0", ("2.debian.pool.ntp.org", 123))
+                answer = query.recv(48)
+            seconds, fraction = struct.unpack("!II", answer[40:48])
+            if len(answer) == 48 and answer[0] & 7 == 4 and 0 < answer[1] < 16 and seconds:
+                right = seconds - 2208988800 + fraction / 2 ** 32
+                if abs(right - time.time()) > 0.5:
+                    note("the clock was wrong by %.1f s" % (right - time.time()))
+                    time.clock_settime(time.CLOCK_REALTIME, right)
+                done = True
+        except (OSError, struct.error, IndexError):
+            pass
+        time.sleep(3600 if done else 15)
+
+
+def screen():
+    """Return the brightness in percent, the minutes without a touch before the screen becomes dark (0 is never),
+    and the locked position of the picture in degrees (0 is horizontal)."""
+    saved = settings.get("screen", {})
+    return {"brightness": saved.get("brightness", 80), "minutes": saved.get("minutes", 10), "rotation": saved.get("rotation", 0)}
+
+
+def tell_rotation():
+    """touchmap.py reads the position from this file, because it must turn the touches too."""
+    with open(ROTATION + ".new", "w") as file:
+        file.write(str(screen()["rotation"]))
+    os.replace(ROTATION + ".new", ROTATION)
+
+
+def zones():
+    """Return the time zones and the country of each one."""
+    with open(ZONES, encoding="utf-8") as file:
+        rows = [line.split("\t") for line in file if not line.startswith("#")]
+    return {row[2].strip(): row[0] for row in rows}
+
+
+def country():
+    """The country decides the permitted Wi-Fi channels. 00 permits only the channels that all countries have."""
+    return zones().get(settings.get("zone"), "00")
+
+
+def tell_zone():
+    with open(ZONE + ".new", "w") as file:
+        file.write(settings.get("zone", "Etc/UTC"))
+    os.replace(ZONE + ".new", ZONE)
+
+
+def app_address():
+    return settings.get("address") or DEMO
+
+
+def app_answers():
+    """Say if the pool app answers. Ask at most every 2 seconds."""
+    target = app_address()
+    if page_checked["address"] != target or time.monotonic() - page_checked["time"] > 2:
+        try:
+            with urllib.request.urlopen(target, timeout=4) as answer:
+                good = answer.status < 500
+        except urllib.error.HTTPError as error:
+            good = error.code < 500
+        except (OSError, ValueError):
+            good = False
+        page_checked.update(time=time.monotonic(), ok=good, address=target)
+    return page_checked["ok"]
+
+
+class Page(http.server.BaseHTTPRequestHandler):
+    timeout = 60
+
+    def send(self, status, body, kind="application/json"):
+        body = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path == "/state":
+            answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=app_answers(),
+                          version=read(FOLDER + "/version"), screen=screen(),
+                          zone=settings.get("zone", ""), new="address" not in settings)
+            return self.send(200, answer)
+        if self.path == "/screen":
+            return self.send(200, screen())
+        if self.path == "/zones":
+            return self.send(200, {"zones": sorted(zones())})
+        if self.path.split("?")[0] == "/":
+            with open(FOLDER + "/panel.html", "rb") as file:
+                return self.send(200, file.read(), "text/html; charset=utf-8")
+        self.send(404, {})
+
+    def do_POST(self):
+        # Another web page cannot send this header without a permission that this service never gives.
+        if self.headers.get("X-Panel") != "1":
+            return self.send(403, {"error": "This is only for the setup page."})
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(size) or b"{}") if 0 <= size <= 4096 else None
+            if not isinstance(data, dict):
+                raise ValueError
+        except ValueError:
+            return self.send(400, {"error": "The request is not correct."})
+        action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
+                  "/calibrate": self.calibrate}.get(self.path)
+        if not action:
+            return self.send(404, {})
+        self.send(*action(data))
+
+    def scan(self, _):
+        with lock:
+            found = wifi.scan()
+        if found is None:
+            return 503, {"error": "The Wi-Fi adapter does not answer."}
+        return 200, {"networks": found}
+
+    def wifi(self, data):
+        ssid, password = data.get("ssid"), data.get("password", "")
+        with lock:
+            if ssid is None:
+                settings.pop("wifi", None)
+            else:
+                if not isinstance(ssid, str) or not 0 < len(ssid.encode()) <= 32 or not isinstance(password, str):
+                    return 400, {"error": "The network name is not correct."}
+                saved = {"ssid": ssid}
+                if password:
+                    if not 8 <= len(password.encode()) <= 63:
+                        return 400, {"error": "The password must have 8 to 63 characters."}
+                    saved["psk"] = hashlib.pbkdf2_hmac("sha1", password.encode(), ssid.encode(), 4096, 32).hex()
+                settings["wifi"] = saved
+            wifi.stop()
+            return (200, {}) if save_settings() else (500, {"error": "The card did not save the settings."})
+
+    def address(self, data):
+        text = data.get("address")
+        if not isinstance(text, str):
+            return 400, {"error": "The address is not correct."}
+        text = text.strip()
+        if text and "://" not in text:
+            text = "http://" + text
+        try:
+            parts = urllib.parse.urlsplit(text)
+            good = not text or (parts.scheme in ("http", "https") and bool(parts.hostname) and (parts.port or 1) > 0)
+        except ValueError:
+            good = False
+        if not good or re.search(r"[\s\"'<>\\]", text):
+            return 400, {"error": "The address is not correct."}
+        with lock:
+            settings["address"] = text
+            return (200, {"page": app_address()}) if save_settings() else (500, {"error": "The card did not save the settings."})
+
+    def screen(self, data):
+        new = dict(screen(), **{key: data[key] for key in ("brightness", "minutes", "rotation") if key in data})
+        if new["brightness"] not in range(20, 101) or new["minutes"] not in (0, 2, 5, 10, 30, 60) \
+                or new["rotation"] not in (0, 90, 180, 270):
+            return 400, {"error": "The value is not correct."}
+        with lock:
+            settings["screen"] = new
+            tell_rotation()
+            return (200, new) if save_settings() else (500, {"error": "The card did not save the settings."})
+
+    def zone(self, data):
+        if data.get("zone") not in zones():
+            return 400, {"error": "The time zone is not known."}
+        with lock:
+            settings["zone"] = data["zone"]
+            tell_zone()
+            # Wi-Fi starts again with the channels of the country.
+            wifi.stop()
+            saved = save_settings()
+        # The browser reads the time zone only when it starts. /opt/panel/start starts it again.
+        subprocess.Popen(["sh", "-c", "sleep 1; pkill -x cage"])
+        return (200, {}) if saved else (500, {"error": "The card did not save the settings."})
+
+    def calibrate(self, _):
+        if not on_card("rm -f /mnt/log/touch-matrix.txt"):
+            return 500, {"error": "The card did not answer."}
+        subprocess.Popen(["sh", "-c", "sleep 1; sync; exec /opt/panel/restart"])
+        return 200, {}
+
+    def log_message(self, *arguments):
+        pass
+
+
+os.makedirs(PRIVATE, mode=0o700, exist_ok=True)
+on_card("cp /mnt/log/settings.json %s 2>/dev/null" % SETTINGS)
+settings = load_settings()
+tell_rotation()
+tell_zone()
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+threading.Thread(target=manage, daemon=True).start()
+threading.Thread(target=clock, daemon=True).start()
+http.server.ThreadingHTTPServer(("127.0.0.1", 9005), Page).serve_forever()

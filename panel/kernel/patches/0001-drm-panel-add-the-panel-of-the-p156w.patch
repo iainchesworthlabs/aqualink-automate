@@ -1,0 +1,56 @@
+Subject: [PATCH] drm/panel: edp: add the panel of the Arzopa P156W
+
+The bridge of this frame does not read the EDID, so the panel needs a fixed mode.
+
+Signed-off-by: iainchesworth <iainchesworth@users.noreply.github.com>
+---
+--- a/drivers/gpu/drm/panel/panel-edp.c
++++ b/drivers/gpu/drm/panel/panel-edp.c
+@@ -1699,6 +1699,37 @@
+ 	},
+ };
+ 
++static const struct drm_display_mode arzopa_p156w_mode = {
++	.clock = 149600,
++	.hdisplay = 1920,
++	.hsync_start = 1920 + 48,
++	.hsync_end = 1920 + 48 + 32,
++	.htotal = 1920 + 48 + 32 + 187,
++	.vdisplay = 1080,
++	.vsync_start = 1080 + 3,
++	.vsync_end = 1080 + 3 + 6,
++	.vtotal = 1080 + 3 + 6 + 51,
++	.flags = DRM_MODE_FLAG_NHSYNC | DRM_MODE_FLAG_NVSYNC,
++};
++
++/*
++ * The 15.6" panel in the Arzopa P156W photo frame, behind a Lontium
++ * LT8911EXB bridge. The timing is from the frame's own device tree.
++ */
++static const struct panel_desc arzopa_p156w = {
++	.modes = &arzopa_p156w_mode,
++	.num_modes = 1,
++	.bpc = 8,
++	.size = {
++		.width = 344,
++		.height = 194,
++	},
++	.delay = {
++		.hpd_absent = 200,
++		.unprepare = 500,
++	},
++};
++
+ static const struct of_device_id platform_of_match[] = {
+ 	{
+ 		/* Must be first */
+@@ -1721,6 +1752,9 @@
+ 	 * bus.
+ 	 */
+ 	{
++		.compatible = "arzopa,p156w-panel",
++		.data = &arzopa_p156w,
++	}, {
+ 		.compatible = "auo,b101ean01",
+ 		.data = &auo_b101ean01,
+ 	}, {
