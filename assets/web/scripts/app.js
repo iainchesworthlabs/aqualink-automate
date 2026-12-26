@@ -28,7 +28,7 @@ function app() {
         // Views that the user opened. The page creates a view when it first opens, and then keeps it.
         // Without this, a slow device sets up all the views before it can show the dashboard.
         opened: {},
-        // The view that the menu shows as active. It changes before `route` when the page must first create the view.
+        // The view that the menu shows as active. It changes one picture before `route`.
         selected: 'dashboard',
         _slowDevice: false,
         _prevRoute: null,
@@ -47,8 +47,8 @@ function app() {
             // Listen for hash changes
             window.addEventListener('hashchange', () => {
                 this.selected = this._getRouteFromHash();
-                if (this.opened[this.selected]) this._showSelected();
-                else this._afterPaint(() => this._showSelected());
+                // Show the choice in the menu first: to show a view can take half a second on a slow device.
+                this._afterPaint(() => this._showSelected());
             });
 
             this._returnWhenIdle();

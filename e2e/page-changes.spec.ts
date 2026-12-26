@@ -21,6 +21,23 @@ test('the menu shows the selected page before the page creates the view', async 
   await expect(page.locator(SETTINGS).first()).toBeVisible();
 });
 
+test('the menu shows the selected page before a view that is present comes back', async ({ page }) => {
+  await page.goto('/#settings');
+  await expect(page.locator(SETTINGS).first()).toBeVisible();
+  await page.evaluate(() => { location.hash = '#about'; });
+  await expect(page.locator(SETTINGS).first()).toBeHidden();
+
+  const atFirstPaint = await page.evaluate(() => new Promise((resolve) => {
+    window.addEventListener('hashchange', () => requestAnimationFrame(() => resolve({
+      active: document.querySelector('.nav-link.active')?.textContent,
+      shown: document.querySelector<HTMLElement>('.settings-card')?.offsetParent !== null,
+    })));
+    location.hash = '#settings';
+  }));
+  expect(atFirstPaint).toEqual({ active: 'Settings', shown: false });
+  await expect(page.locator(SETTINGS).first()).toBeVisible();
+});
+
 test('a slow device creates the other views before the user opens them', async ({ page }) => {
   // Give the time as if the first view needed 5 seconds.
   await page.addInitScript(() => {
