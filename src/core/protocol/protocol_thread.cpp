@@ -34,9 +34,10 @@ namespace AqualinkAutomate::Protocol
 		// A frame starts with DLE STX.  Bytes between frames (padding) do not count.
 		constexpr std::array<uint8_t, 2> FRAME_START{ 0x10, 0x02 };
 
-		bool ContainsFrameStart(const ReadOps_SerialBufferType& buffer)
+		std::optional<std::size_t> FindFrameStart(const ReadOps_SerialBufferType& buffer)
 		{
-			return buffer.end() != std::search(buffer.begin(), buffer.end(), FRAME_START.begin(), FRAME_START.end());
+			const auto start = std::search(buffer.begin(), buffer.end(), FRAME_START.begin(), FRAME_START.end());
+			return (buffer.end() == start) ? std::nullopt : std::optional{ static_cast<std::size_t>(start - buffer.begin()) };
 		}
 	}
 
@@ -211,6 +212,8 @@ namespace AqualinkAutomate::Protocol
 		m_WriteQueue.clear();
 		m_WriteOffset = 0;
 		m_SerialBuffer.clear();
+		m_Arrivals.clear();
+		m_PreviousMessageEnd.reset();
 	}
 
 	void ProtocolTask::DrainReads()
@@ -300,6 +303,43 @@ namespace AqualinkAutomate::Protocol
 		}
 
 		m_SerialBuffer.insert(m_SerialBuffer.end(), accepted.begin(), accepted.end());
+
+		if (!accepted.empty())
+		{
+			m_Arrivals.push_back({ .count = accepted.size(), .at = std::chrono::steady_clock::now() });
+		}
+	}
+
+	std::optional<Interfaces::MessageArrival> ProtocolTask::TakeArrival(std::size_t bytes_consumed, std::optional<std::size_t> message_start)
+	{
+		std::optional<Interfaces::MessageArrival> arrival;
+
+		for (std::size_t position = 0; (position < bytes_consumed) && !m_Arrivals.empty();)
+		{
+			auto& bytes = m_Arrivals.front();
+			const auto taken = std::min(bytes.count, bytes_consumed - position);
+
+			if (arrival.has_value())
+			{
+				arrival->longest_gap = std::max(arrival->longest_gap, bytes.at - arrival->last_byte);
+				arrival->last_byte = bytes.at;
+			}
+			else if (message_start.has_value() && (*message_start < (position + taken)))
+			{
+				arrival.emplace();
+				arrival->last_byte = bytes.at;
+				arrival->silence_before = bytes.at - m_PreviousMessageEnd.value_or(bytes.at);
+			}
+
+			position += taken;
+			bytes.count -= taken;
+			if (0 == bytes.count)
+			{
+				m_Arrivals.pop_front();
+			}
+		}
+
+		return arrival;
 	}
 
 	std::size_t ProtocolTask::ProcessReceivedBytes()
@@ -527,12 +567,22 @@ namespace AqualinkAutomate::Protocol
 			// shrunk the buffer, otherwise the loop would spin forever within one
 			// frame.  See MessageGeneratorRegistry::GenerateMessage for the contract.
 			const std::size_t size_before = circular_buffer.size();
+			const auto message_start = FindFrameStart(circular_buffer);
 
 			auto message = MessageGeneratorRegistry::Instance().GenerateMessage(circular_buffer);
+			const auto arrival = TakeArrival(size_before - circular_buffer.size(), message ? message_start : std::nullopt);
 			if (message)
 			{
 				++messages_parsed;
-				m_IsReplyTooLate = ContainsFrameStart(circular_buffer);
+				if (arrival.has_value())
+				{
+					m_PreviousMessageEnd = arrival->last_byte;
+				}
+				if (auto* signal = message->GetSignalInterface(); nullptr != signal)
+				{
+					signal->Arrival(arrival);
+				}
+				m_IsReplyTooLate = FindFrameStart(circular_buffer).has_value();
 				HandleParsedMessage(*message, msg_processing_start, profiler);
 				m_IsReplyTooLate = false;
 			}

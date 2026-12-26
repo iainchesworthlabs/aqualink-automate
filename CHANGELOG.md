@@ -8,6 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-beta.5] - 2026-12-27
+
+### Added
+
+- **The app can change what the buttons of a Spa Link do.** This is a test feature, and it is off by default. With `--jandy-spa-link-editing` (`jandy_spa_link_editing` in the add-on), the Settings page shows the eight buttons and the functions that the panel offers. We did not test it with a real panel yet. The page where the function is selected is known only from the training emulator. If that page is not as the app expects, the app stops and changes nothing.
+
+### Changed
+
+- **Pages open faster on a slow display, such as a wall panel.** The menu now shows your choice immediately, also when the page itself needs more time. A slow device also prepares the other pages, except Diagnostics, while nobody touches it, so they open without a long wait. A return to a page keeps the present controls on the screen while new data arrives.
+
+### Fixed
+
+- **The Diagnostics page no longer sends requests to the server without a pause.** Before, an open Diagnostics page asked for all its data again after each answer, about 100 times a second, which kept the server and the browser busy.
+
+- **On a network serial link, the app does not answer a panel message that reached it too late.** A late answer can count as a button press on a different panel. The app now finds many of these messages from the silence before or in them, and waits for the next poll. A command that waits goes out at that poll.
+
+- **A house icon in the top bar opens the simple screen.** On a phone, it is in the **More** menu. Before, you could open the screen only from Settings or with its address.
+
+- **The app no longer loses Pentair messages that the serial link splits, and they no longer delay Jandy messages.** When a group of bytes ended inside the first four bytes of a Pentair message, the app discarded that message. On a bus with both makes, a Jandy message also waited until an incomplete Pentair message was complete, so a reply could be late.
+
 ## [0.18.0-beta.4] - 2026-12-26
 
 ### Added

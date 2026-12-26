@@ -190,6 +190,53 @@ BOOST_AUTO_TEST_CASE(MessagesInOneRead_AreASignOnlyIfOneFollowsAPollOfOurDevice)
 	BOOST_CHECK(ReplyLimit::None == limit_after(false, { join(our_poll, other_probe) }));
 }
 
+// Through the full protocol stack: a poll that the link held back gets no reply, and the command
+// goes out at the next poll.
+BOOST_AUTO_TEST_CASE(PollThatArrivedLate_IsNotAnswered_AndTheCommandWaits)
+{
+	const auto poll = Test::MessageBuilder::CreateValidChecksummedMessage(0x48, 0x02, { 0x00, 0x00, 0x00, 0x00, 0x00 });
+	const std::span<const uint8_t> bytes{ poll };
+
+	for (const bool is_network_link : { true, false })
+	{
+		Test::MockReplayHarness harness;
+		harness.DataHub()->IsNetworkLink = is_network_link;
+		Equipment::JandyEquipment equipment(harness.HubLocatorRef());
+
+		auto owned = std::make_unique<Devices::SerialAdapterDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId(0x48)), harness.HubLocatorRef(), true);
+		auto* adapter = owned.get();
+		harness.HubLocatorRef().Find<Kernel::EquipmentHub>()->AddDevice(std::move(owned));
+
+		std::vector<std::vector<uint8_t>> replies;
+		const boost::signals2::scoped_connection connection = Messages::JandyMessage_Ack::GetPublisher()->connect(
+			[&](std::reference_wrapper<const Messages::JandyMessage_Ack> reply)
+			{
+				std::vector<uint8_t> contents;
+				BOOST_CHECK(reply.get().SerializeContents(contents));
+				replies.push_back(contents);
+			});
+
+		BOOST_REQUIRE(Devices::Capabilities::ActuationResult::Accepted == adapter->SetPoolSetpoint(28));
+
+		harness.Replay(std::vector<uint8_t>(bytes.begin(), bytes.begin() + 5));
+		std::this_thread::sleep_for(Equipment::LateArrivalDetector::HELD_BACK + std::chrono::milliseconds{ 2 });
+		harness.Replay(std::vector<uint8_t>(bytes.begin() + 5, bytes.end()));
+		BOOST_CHECK_EQUAL(replies.size(), is_network_link ? 0u : 1u);
+
+		if (is_network_link)
+		{
+			BOOST_CHECK(Devices::Capabilities::ReplyLimit::None == adapter->CurrentReplyLimit());
+			std::this_thread::sleep_for(Equipment::LateArrivalDetector::SAME_BURST + std::chrono::milliseconds{ 5 });
+			harness.Replay(poll);
+		}
+
+		// The first of the two steps of a setpoint command.
+		BOOST_REQUIRE_EQUAL(replies.size(), 1u);
+		BOOST_CHECK_EQUAL(replies.front().at(0), 0x05);
+		BOOST_CHECK_EQUAL(replies.front().at(1), 0x35);
+	}
+}
+
 BOOST_AUTO_TEST_CASE(NoEmulatedDevice_NoPause)
 {
 	Test::HubLocatorInjector hub_locator;

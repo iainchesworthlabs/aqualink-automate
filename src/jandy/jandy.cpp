@@ -123,6 +123,16 @@ namespace AqualinkAutomate::Jandy
 			}
 		}
 
+		if (jandy_settings.spa_link_editing)
+		{
+			auto data_hub = hub_locator.Find<Kernel::DataHub>();
+			if (nullptr != data_hub)
+			{
+				data_hub->SpaLinkEditing = true;
+				LogInfo(Channel::Main, "A person can change what the buttons of a Spa Link do");
+			}
+		}
+
 		if (jandy_settings.auto_startup)
 		{
 			// The JandyStartupService (wired in aqualink-automate.cpp on the io_context) detects

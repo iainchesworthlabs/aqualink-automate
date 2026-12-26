@@ -54,6 +54,7 @@ target_sources(
 	devices/onetouch/onetouch_message_router.cpp
 	devices/onetouch/onetouch_goals.cpp
 	devices/onetouch/onetouch_set_clock_goal.cpp
+	devices/onetouch/onetouch_spa_link_goal.cpp
 	devices/onetouch/onetouch_keypad.cpp
 	devices/onetouch/onetouch_pageprocessors.cpp
 	devices/onetouch/onetouch_program_reader.cpp
@@ -80,6 +81,7 @@ target_sources(
 	devices/serial_adapter/serial_adapter_messageprocessors.cpp 
 	equipment/fast_touch_address.cpp
 	equipment/jandy_equipment.cpp
+	equipment/late_arrival_detector.cpp
 	equipment/late_reply_guard.cpp
 	equipment/master_traffic_snoop.cpp
 	errors/jandy_errors_auxillary_factory.cpp

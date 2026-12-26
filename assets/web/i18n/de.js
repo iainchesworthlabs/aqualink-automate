@@ -507,6 +507,19 @@
         'energy.rate': 'Preis pro kWh',
         'energy.add_window': 'Haupt- oder Nebenzeitpreis hinzufügen',
         'energy.window_order_hint': 'Überschneiden sich zwei Preise, gilt der erste in der Liste.',
+
+        'spalink.title': 'Spa-Link-Tasten',
+        'spalink.desc': 'Die App liest und ändert die Tasten der Spa-Link-Fernbedienung im Menü „System Setup“ der Steuerung. Das kann einige Minuten dauern. In dieser Zeit kann die App keine anderen Befehle ausführen, die das Menü brauchen.',
+        'spalink.test_feature': 'Dies ist eine Testfunktion. Wir haben sie noch nicht an einer echten Steuerung getestet.',
+        'spalink.read': 'Aus Steuerung lesen',
+        'spalink.read_first': 'Um eine Taste zu ändern, lesen Sie zuerst die Tasten aus der Steuerung.',
+        'spalink.button': 'Taste {n}',
+        'spalink.same_name': 'Die Steuerung hat mehrere Funktionen mit demselben Namen. Die Zahl zeigt die Position in der Liste der Steuerung. Die Steuerung zeigt nicht, welche davon eine Taste jetzt hat.',
+        'spalink.status_reading': 'Die App liest die Tasten.',
+        'spalink.status_writing': 'Die App ändert die Tasten.',
+        'spalink.status_done': 'Die Steuerung zeigt diese Funktionen.',
+        'spalink.status_failed': 'Die App konnte dies nicht ausführen. Prüfen Sie die Tasten an der Steuerung und lesen Sie sie erneut.',
+
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------
@@ -911,6 +924,10 @@
         'error.chlorinator_busy': 'Ein vorheriger Chlorinator-Befehl wird noch angewendet; bitte in Kürze erneut versuchen.',
         'error.spaside_no_programmer': 'Kein Controller kann auf diesem System Spa-Switch-Zuweisungen programmieren.',
         'error.spaside_invalid_action': "'action' muss 'press' oder 'assign' sein.",
+        'error.spa_link_invalid_action': "'action' muss 'read' oder 'assign' sein.",
+        'error.spa_link_invalid_buttons': "Jeder Eintrag in 'buttons' braucht eine 'button'-Nummer von 1 bis 8 und eine 'function'.",
+        'error.spa_link_unknown_function': 'Die Steuerung bietet eine der Funktionen nicht an. Lesen Sie die Tasten erneut.',
+        'error.spa_link_not_available': 'Die App kann das Spa-Link-Menü zurzeit nicht öffnen.',
         'error.dispatcher_unavailable': 'Der Befehls-Dispatcher ist nicht verfügbar.',
         'error.setpoint_not_a_number': 'Der Sollwert für {target} muss eine Zahl sein.',
         'error.setpoint_out_of_range': 'Der Sollwert für {target} liegt außerhalb des Bereichs ({min}–{max} °C).',

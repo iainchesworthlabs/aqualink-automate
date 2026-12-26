@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.18.0-beta.5
+
+**Read this before you start this version.** We tested 0.18.0-beta.4 on a real panel only with `listen_only` on. It then showed Service mode and Timeout mode correctly. We have not tested the changes below with a real panel, and we have not switched equipment or changed a set point on a real panel with the app. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. Allow control only when you are at the panel and can see the equipment.
+
+**Corrected:**
+
+- **On a network serial link, the app does not answer a panel message that reached it too late.** The panel can take a late answer as a button on a different device. The app cannot find each late message, so a USB adapter is still safer.
+- **The Diagnostics page no longer sends requests without a pause.** In the versions before, keep that page closed while the app controls the pool.
+- **The app no longer loses Pentair messages that arrive in parts.**
+
+**Changed:**
+
+- **Pages open faster on a slow display.**
+- **A house icon in the top bar opens the simple screen.** Its buttons send real commands.
+
+**Added:**
+
+- **Test feature, off by default:** `jandy_spa_link_editing` lets you change what the buttons of a Spa Link do.
+
+The test features `jandy_fast_commands` and `jandy_correct_panel_clock` stay off by default.
+
+For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md).
+
 ## 0.18.0-beta.4
 
 **Read this before you start this version.** It corrects defects that we found when we tested 0.18.0-beta.3 on a real panel. The corrections are tested with recorded and simulated panels, but not yet with a real panel. We also did not switch equipment or change a set point on a real panel with the app. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. Allow control only when you are at the panel and can see the equipment.

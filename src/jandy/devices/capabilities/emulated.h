@@ -39,14 +39,14 @@ namespace AqualinkAutomate::Devices::Capabilities
 	private:
 		void Signal_AckMessage_Impl(uint8_t ack_value, uint8_t data_value_to_send) const
 		{
-			if (!m_IsEmulated || m_EmulationSuppressed || (ReplyLimit::Silent == m_ReplyLimit))
+			if (!m_IsEmulated || m_EmulationSuppressed || m_IsReplyHeld || (ReplyLimit::Silent == m_ReplyLimit))
 			{
 				// Don't send ACK messages for any equipment/devices that we're not
 				// emulating, OR for which emulation has been suppressed at runtime
 				// (presence gating: a real device was detected answering at this
 				// address, so the emulated instance has gone permanently passive to
 				// avoid two transmitters colliding on the same bus address), OR while the
-				// device must be silent (see LimitReplies).
+				// device must be silent (see LimitReplies and HoldReply).
 			}
 			else if ((ReplyLimit::EmptyOnly == m_ReplyLimit) && (0x00 != data_value_to_send))
 			{
@@ -90,6 +90,12 @@ namespace AqualinkAutomate::Devices::Capabilities
 		void LimitReplies(ReplyLimit limit);
 		ReplyLimit CurrentReplyLimit() const;
 
+		// The device sends nothing in answer to the message that it handles now, because that
+		// message reached the app too late. This is for one message only: the device keeps its
+		// commands and sends them at a later poll.
+		void HoldReply(bool is_held);
+		bool IsReplyHeld() const;
+
 		// A collision handler is the address manager's hook for preferring RELOCATION over
 		// suppression. When this instance detects a real device at its address, the handler is
 		// invoked to stand up the emulation at a FREE instance of the same class (returning true
@@ -114,6 +120,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 		const bool m_IsEmulated;
 		bool m_EmulationSuppressed{ false };
 		ReplyLimit m_ReplyLimit{ ReplyLimit::None };
+		bool m_IsReplyHeld{ false };
 		CollisionHandler m_CollisionHandler;
 	};
 

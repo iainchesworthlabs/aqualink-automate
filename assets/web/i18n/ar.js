@@ -506,6 +506,19 @@
         'energy.rate': 'السعر لكل كيلوواط ساعة',
         'energy.add_window': 'إضافة سعر وقت الذروة أو خارجها',
         'energy.window_order_hint': 'إذا تداخل سعران، يُطبَّق الأول في القائمة.',
+
+        'spalink.title': 'أزرار Spa Link',
+        'spalink.desc': 'يقرأ التطبيق أزرار جهاز التحكم Spa Link ويغيّرها في قائمة System Setup في لوحة التحكم. قد يستغرق ذلك بضع دقائق، ولا يمكن للتطبيق خلالها تنفيذ أوامر أخرى تحتاج إلى القائمة.',
+        'spalink.test_feature': 'هذه ميزة تجريبية. لم نختبرها بعد على لوحة تحكم حقيقية.',
+        'spalink.read': 'قراءة من اللوحة',
+        'spalink.read_first': 'لتغيير زر، اقرأ الأزرار من اللوحة أولاً.',
+        'spalink.button': 'الزر {n}',
+        'spalink.same_name': 'في اللوحة أكثر من وظيفة بالاسم نفسه. يبيّن الرقم موضعها في قائمة اللوحة. لا تبيّن اللوحة أيّها مخصّصة للزر الآن.',
+        'spalink.status_reading': 'يقرأ التطبيق الأزرار.',
+        'spalink.status_writing': 'يغيّر التطبيق الأزرار.',
+        'spalink.status_done': 'تعرض اللوحة هذه الوظائف.',
+        'spalink.status_failed': 'لم يتمكن التطبيق من تنفيذ ذلك. افحص الأزرار على اللوحة ثم اقرأها مجدداً.',
+
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------
@@ -910,6 +923,10 @@
         'error.chlorinator_busy': 'لا يزال يتم تطبيق أمر سابق لجهاز الكلورة؛ أعد المحاولة بعد قليل.',
         'error.spaside_no_programmer': 'لا توجد وحدة تحكم يمكنها برمجة تعيينات spa-switch على هذا النظام.',
         'error.spaside_invalid_action': "يجب أن تكون 'action' إما 'press' أو 'assign'.",
+        'error.spa_link_invalid_action': "يجب أن تكون 'action' إما 'read' أو 'assign'.",
+        'error.spa_link_invalid_buttons': "يجب أن يحتوي كل عنصر في 'buttons' على 'button' من 1 إلى 8 وعلى 'function'.",
+        'error.spa_link_unknown_function': 'لا توفّر اللوحة إحدى الوظائف. اقرأ الأزرار مجدداً.',
+        'error.spa_link_not_available': 'لا يمكن للتطبيق فتح قائمة Spa Link الآن.',
         'error.dispatcher_unavailable': 'موزّع الأوامر غير متاح.',
         'error.setpoint_not_a_number': 'يجب أن تكون قيمة {target} المستهدفة رقمًا.',
         'error.setpoint_out_of_range': 'قيمة {target} المستهدفة خارج النطاق ({min}–{max} °م).',

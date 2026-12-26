@@ -190,6 +190,11 @@ configuration:
       Off by default. When on, the app sets the date and time of the panel to the time of
       Home Assistant if they differ by three minutes or more. It uses the Set Time menu,
       and only when no program of the panel starts or stops near that time.
+  jandy_spa_link_editing:
+    name: Change the Spa Link buttons (test feature)
+    description: >-
+      Off by default. When on, you can change what the buttons of a Spa Link do, on the
+      Settings page. The app uses the System Setup menu of the panel.
   jandy_device_type:
     name: Jandy device type (advanced)
     description: >-

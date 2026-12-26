@@ -199,6 +199,11 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.correct_panel_clock = OPTION_CORRECTPANELCLOCK->As<bool>(vm);
 		}
 
+		if (OPTION_SPALINKEDITING->IsPresent(vm))
+		{
+			settings.spa_link_editing = OPTION_SPALINKEDITING->As<bool>(vm);
+		}
+
 		if (OPTION_AUTOSTARTUP->IsPresent(vm))
 		{
 			settings.auto_startup = OPTION_AUTOSTARTUP->As<bool>(vm);
