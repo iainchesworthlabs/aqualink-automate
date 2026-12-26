@@ -37,6 +37,8 @@ namespace
 			, equipment_hub(Find<EquipmentHub>())
 			, dispatcher(data_hub, equipment_hub)
 		{
+			// The dispatcher refuses a setpoint until the panel has shown its unit.
+			data_hub->SystemTemperatureUnits(TemperatureUnits::Fahrenheit);
 		}
 
 		std::shared_ptr<DataHub> data_hub;
