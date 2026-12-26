@@ -2971,12 +2971,33 @@ paths:
                   status: "error"
                   celsius: 26.5
         '503':
-          description: "Command dispatcher not available, or no commandable controller can act, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)"
+          description: |
+            Command dispatcher not available (text), or no controller can act (JSON). No controller
+            can act if commands are stopped (service mode, timeout mode, or the `replies_paused`
+            alert). Also, the app sends no setpoint before it knows if the panel uses Celsius or
+            Fahrenheit. The body then has `error` and `code: "temperature_unit_unknown"`.
           content:
             text/plain:
               schema:
                 type: string
               example: "Command dispatcher not available"
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SetpointsPostResponse'
+                  - type: object
+                    properties:
+                      error:
+                        type: string
+                      code:
+                        type: string
+                        enum: ["temperature_unit_unknown"]
+              example:
+                pool:
+                  status: "error"
+                  celsius: 26.5
+                error: "The panel has not yet shown if it uses Celsius or Fahrenheit; try again shortly"
+                code: temperature_unit_unknown
 
   /api/diagnostics/logging:
     get:

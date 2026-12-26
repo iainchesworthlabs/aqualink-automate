@@ -919,6 +919,7 @@
         'error.setpoint_not_a_number': 'The {target} setpoint must be a number.',
         'error.setpoint_out_of_range': 'The {target} setpoint is out of range ({min}–{max} °C).',
         'error.setpoint_busy': 'The previous setpoint command is still in progress. Try again soon.',
+        'error.temperature_unit_unknown': 'The app does not know yet if the panel uses Celsius or Fahrenheit. Try again soon.',
         'error.heater_busy': 'The previous heater command is still in progress. Try again soon.',
         'error.circulation_busy': 'The previous circulation command is still in progress. Try again soon.',
         'error.iaq_busy': 'The previous command is still in progress. Try again soon.',

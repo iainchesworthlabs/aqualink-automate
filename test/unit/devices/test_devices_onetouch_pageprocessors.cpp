@@ -504,6 +504,35 @@ BOOST_AUTO_TEST_CASE(SetTemperaturePage_DecodesHeatSetpoints_MultiWordLabelAndTh
 	auto spa_sp = DataHub().SpaTempSetpoint();
 	BOOST_REQUIRE(spa_sp.has_value());
 	BOOST_CHECK_CLOSE(spa_sp.value().InFahrenheit().value(), 102.0, 1.0);
+
+	// The page also shows the unit, which setpoint commands need.
+	BOOST_CHECK(DataHub().IsSystemTemperatureUnitKnown());
+	BOOST_CHECK(Kernel::TemperatureUnits::Fahrenheit == DataHub().SystemTemperatureUnits());
+}
+
+BOOST_AUTO_TEST_CASE(SetTemperaturePage_InCelsius_GivesTheUnitOfThePanel)
+{
+	const TestPage set_temp =
+	{
+		{ 0x0, "    Set Temp    " },
+		{ 0x1, "                " },
+		{ 0x2, "Pool Heat   28`C" },
+		{ 0x3, "Spa Heat    38`C" },
+		{ 0x4, "                " },
+		{ 0x5, "Maintain     OFF" },
+		{ 0x6, "Hours  12AM-12AM" },
+		{ 0x7, "                " },
+		{ 0x8, "Highlight an    " },
+		{ 0x9, "item and press  " },
+		{ 0xA, "Select          " },
+		{ 0xB, "                " }
+	};
+
+	BOOST_REQUIRE(!DataHub().IsSystemTemperatureUnitKnown());
+	LoadAndSignalTestPage(set_temp);
+
+	BOOST_CHECK(DataHub().IsSystemTemperatureUnitKnown());
+	BOOST_CHECK(Kernel::TemperatureUnits::Celsius == DataHub().SystemTemperatureUnits());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

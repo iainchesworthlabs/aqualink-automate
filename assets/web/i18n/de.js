@@ -915,6 +915,7 @@
         'error.setpoint_not_a_number': 'Der Sollwert für {target} muss eine Zahl sein.',
         'error.setpoint_out_of_range': 'Der Sollwert für {target} liegt außerhalb des Bereichs ({min}–{max} °C).',
         'error.setpoint_busy': 'Ein vorheriger Sollwert-Befehl wird noch angewendet; bitte in Kürze erneut versuchen.',
+        'error.temperature_unit_unknown': 'Die App weiß noch nicht, ob das Steuergerät Celsius oder Fahrenheit verwendet; bitte in Kürze erneut versuchen.',
         'error.heater_busy': 'Ein vorheriger Heizungs-Befehl wird noch angewendet; bitte in Kürze erneut versuchen.',
         'error.circulation_busy': 'Ein vorheriger Zirkulations-Befehl wird noch angewendet; bitte in Kürze erneut versuchen.',
         'error.iaq_busy': 'Ein vorheriger Befehl wird noch angewendet; bitte in Kürze erneut versuchen.',

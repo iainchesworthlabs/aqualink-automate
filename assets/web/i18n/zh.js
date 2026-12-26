@@ -913,6 +913,7 @@
         'error.setpoint_not_a_number': '{target}设定值必须是数字。',
         'error.setpoint_out_of_range': '{target}设定值超出范围（{min}–{max} °C）。',
         'error.setpoint_busy': '之前的设定值命令仍在应用中，请稍后重试。',
+        'error.temperature_unit_unknown': '应用尚不知道控制面板使用摄氏度还是华氏度，请稍后重试。',
         'error.heater_busy': '之前的加热器命令仍在应用中，请稍后重试。',
         'error.circulation_busy': '之前的循环命令仍在应用中，请稍后重试。',
         'error.iaq_busy': '之前的命令仍在应用中，请稍后重试。',

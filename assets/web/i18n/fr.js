@@ -915,6 +915,7 @@
         'error.setpoint_not_a_number': 'La consigne {target} doit être un nombre.',
         'error.setpoint_out_of_range': 'La consigne {target} est hors plage ({min}–{max} °C).',
         'error.setpoint_busy': 'Une commande de consigne précédente est toujours en cours d’application ; réessayez sous peu.',
+        'error.temperature_unit_unknown': 'L’application ne sait pas encore si le panneau utilise les degrés Celsius ou Fahrenheit ; réessayez sous peu.',
         'error.heater_busy': 'Une commande de réchauffeur précédente est toujours en cours d’application ; réessayez sous peu.',
         'error.circulation_busy': 'Une commande de circulation précédente est toujours en cours d’application ; réessayez sous peu.',
         'error.iaq_busy': 'Une commande précédente est toujours en cours d’application ; réessayez sous peu.',

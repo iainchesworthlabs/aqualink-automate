@@ -915,6 +915,7 @@
         'error.setpoint_not_a_number': 'La consigna de {target} debe ser un número.',
         'error.setpoint_out_of_range': 'La consigna de {target} está fuera de rango ({min}–{max} °C).',
         'error.setpoint_busy': 'Todavía se está aplicando un comando de consigna anterior; vuelva a intentarlo en breve.',
+        'error.temperature_unit_unknown': 'La aplicación aún no sabe si el panel usa grados Celsius o Fahrenheit; vuelva a intentarlo en breve.',
         'error.heater_busy': 'Todavía se está aplicando un comando de calentador anterior; vuelva a intentarlo en breve.',
         'error.circulation_busy': 'Todavía se está aplicando un comando de circulación anterior; vuelva a intentarlo en breve.',
         'error.iaq_busy': 'Todavía se está aplicando un comando anterior; vuelva a intentarlo en breve.',

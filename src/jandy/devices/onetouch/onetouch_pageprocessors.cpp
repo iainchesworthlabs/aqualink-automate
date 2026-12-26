@@ -87,6 +87,12 @@ namespace AqualinkAutomate::Devices
 				continue;
 			}
 
+			// Setpoint commands use the unit of the panel.
+			if (const auto units = temp.Units(); units.has_value())
+			{
+				m_DataHub->SystemTemperatureUnits(units.value());
+			}
+
 			auto area_lower = area.value();
 			std::ranges::transform(area_lower, area_lower.begin(), [](unsigned char c){ return std::tolower(c); });
 
@@ -453,6 +459,12 @@ namespace AqualinkAutomate::Devices
 			if (!area.has_value())
 			{
 				continue;
+			}
+
+			// Setpoint commands use the unit of the panel.
+			if (const auto units = temp.Units(); units.has_value())
+			{
+				m_DataHub->SystemTemperatureUnits(units.value());
 			}
 
 			auto area_lower = area.value();
