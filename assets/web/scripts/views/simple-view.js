@@ -253,8 +253,11 @@ function simpleView() {
                     () => pool().toggleButton(id), { device: display_label || label }));
             }
             if (this.hasPool) {
-                steps.push(this._step('simple.step_spa_off', () => !pool().spaModeActive || pool().heaterCooldown,
-                    () => pool().toggleSpaMode(false)));
+                const step = this._step('simple.step_spa_off', () => !pool().spaModeActive || pool().heaterCooldown,
+                    () => pool().toggleSpaMode(false));
+                // The first command can be lost, so another press during a cooldown sends it again.
+                step.isNeeded = () => pool().spaModeActive;
+                steps.push(step);
             }
             return this._run('stop', steps, false);
         },
@@ -275,7 +278,7 @@ function simpleView() {
             for (const step of job.steps) {
                 if (job.failed && stopAtFailure) break;
                 step.state = 'running';
-                if (!step.isDone()) {
+                if (!step.isDone() || step.isNeeded?.()) {
                     // The result comes some minutes later if the panel lets the heater cool down first.
                     let isAnswered = false;
                     const answer = step.run().finally(() => { isAnswered = true; });

@@ -1685,11 +1685,11 @@
                             <div class="circ-seg" role="group" :aria-label="$t('dash.active_body')">
                                 <button type="button" class="circ-seg-btn" :class="{ active: !$store.pool.spaModeActive }"
                                         :aria-pressed="!$store.pool.spaModeActive"
-                                        :disabled="$store.pool.getCommandState('circulation') === 'sending'"
+                                        :disabled="$store.pool.isCommandInFlight('circulation')"
                                         @click="$store.pool.toggleSpaMode(false)" x-text="$t('common.pool')"></button>
                                 <button type="button" class="circ-seg-btn" :class="{ active: $store.pool.spaModeActive }"
                                         :aria-pressed="$store.pool.spaModeActive"
-                                        :disabled="$store.pool.getCommandState('circulation') === 'sending'"
+                                        :disabled="$store.pool.isCommandInFlight('circulation')"
                                         @click="$store.pool.toggleSpaMode(true)" x-text="$t('common.spa')"></button>
                             </div>
                         </div>
@@ -1988,7 +1988,7 @@
                 <template x-for="button in controlButtons()" :key="button.id">
                     <button class="eq-control"
                             x-data="equipmentButton()"
-                            :class="{ active: isActive(button), 'is-locked': !$store.auth.can('equipment.control.aux', button.id), 'cmd-sending': cmdState(button) === 'sending', 'cmd-flash-ok': cmdState(button) === 'applied', 'cmd-flash-bad': cmdState(button) === 'rejected' || cmdState(button) === 'timedout' }"
+                            :class="{ active: isActive(button), 'is-locked': !$store.auth.can('equipment.control.aux', button.id), 'cmd-sending': $store.pool.isCommandInFlight(button.id), 'cmd-flash-ok': cmdState(button) === 'applied', 'cmd-flash-bad': cmdState(button) === 'rejected' || cmdState(button) === 'timedout' }"
                             :aria-pressed="isActive(button)"
                             :disabled="!$store.auth.can('equipment.control.aux', button.id)"
                             :aria-label="(button.display_label || button.label) + ' — ' + statusLabel(button) + (!$store.auth.can('equipment.control.aux', button.id) ? ' ' + $t('auth.locked_control_suffix') : '')"

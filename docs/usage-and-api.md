@@ -685,7 +685,8 @@ During a cooldown:
 - The status of the pump stays `Running`, because the pump runs.
 - `configuration.heater_cooldown` in `GET /api/equipment` and `heater_cooldown` in the `CirculationUpdate` event are `true`.
 - The command stays `Queued`, with the reason in `detail`. It becomes `Applied` when the pump or spa mode goes off.
-- The app does not send a second command to switch the same equipment off, because a second press can cancel the first. The response has the `command_id` of the first command.
+- You can send the command to switch the same equipment off again, for example if the first one was lost. The app sends it through the Serial Adapter, which sets a state, so a repeat does no harm. The response has a new `command_id`.
+- Without a Serial Adapter, the app does not send a repeat, because the panel only has a key that toggles, and a second press can cancel the first. The response has the `command_id` of the first command. If you think that the first one was lost, use the OneTouch.
 
 If the panel does not finish in 15 minutes, the command is `Unconfirmed`, and you can send it again.
 

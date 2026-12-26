@@ -63,6 +63,9 @@ namespace
 
 		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::Lowest; }
 
+		bool SetsState() const override { return IsStateSetter; }
+
+		bool IsStateSetter{ false };
 		int Actuations{ 0 };
 		std::shared_ptr<AuxillaryDevice> LastDevice;
 		Capabilities::ActuationAction LastAction{ Capabilities::ActuationAction::Toggle };
@@ -733,6 +736,48 @@ BOOST_AUTO_TEST_CASE(TestPumpOff_DuringHeaterCooldown_WaitsAndIsNotSentAgain)
 	pump->AuxillaryTraits.Set(PumpStatusTrait{}, PumpStatuses::Off);
 	tracker->Poll();
 	BOOST_CHECK(CommandState::Applied == tracker->Find(followed)->state);
+}
+
+// The app cannot tell a cooldown from a command that was lost on the link.
+BOOST_AUTO_TEST_CASE(TestPumpOff_ThatWasLostWhileAHeaterIsOn_CanBeSentAgain)
+{
+	using namespace std::chrono_literals;
+	using enum ICommandDispatcher::DeviceAction;
+	constexpr auto SUCCESS = ICommandDispatcher::CommandResult::Success;
+
+	const auto tracker = std::make_shared<CommandTracker>();
+	CommandDispatcher tracked(data_hub, equipment_hub, tracker);
+	auto actuator = std::make_unique<RecordingActuator>();
+	actuator->IsStateSetter = true;
+	const auto& recorded = *actuator;
+	equipment_hub->AddDevice(std::move(actuator));
+
+	auto pump = std::make_shared<AuxillaryDevice>(AuxillaryTypes::Pump, LabelTrait::COMMON_LABEL_FILTER_PUMP);
+	pump->AuxillaryTraits.Set(PumpTypeTrait{}, PumpTypes::FilterCirculation);
+	pump->AuxillaryTraits.Set(PumpStatusTrait{}, PumpStatuses::Running);
+	data_hub->Devices.Add(pump);
+	auto heater = std::make_shared<AuxillaryDevice>(AuxillaryTypes::Heater, "Spa Heat");
+	heater->AuxillaryTraits.Set(HeaterStatusTrait{}, HeaterStatuses::Heating);
+	data_hub->Devices.Add(heater);
+
+	BOOST_REQUIRE(SUCCESS == tracked.CommandByUuid(pump->Id(), Toggle));
+	const auto lost = tracker->LastCommandId();
+	const auto sent_at = std::chrono::steady_clock::now();
+	tracker->NotifySent(lost, sent_at);
+	tracker->Poll(sent_at + 16s);
+	BOOST_REQUIRE(data_hub->HeaterCooldown().has_value());
+
+	// The repeat is an explicit off, so it is safe in a real cooldown too.
+	BOOST_CHECK(SUCCESS == tracked.CommandByUuid(pump->Id(), Toggle));
+	BOOST_CHECK_EQUAL(recorded.Actuations, 2);
+	BOOST_CHECK(Capabilities::ActuationAction::Off == recorded.LastAction);
+
+	const auto repeated = tracker->LastCommandId();
+	BOOST_CHECK(repeated != lost);
+	BOOST_CHECK(CommandState::Queued == tracker->Find(repeated)->state);
+	pump->AuxillaryTraits.Set(PumpStatusTrait{}, PumpStatuses::Off);
+	tracker->Poll();
+	BOOST_CHECK(CommandState::Applied == tracker->Find(repeated)->state);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

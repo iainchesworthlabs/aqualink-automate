@@ -47,6 +47,7 @@ const BUTTONS_RETRY_MS = 5000;
 // command_id -> final state, and command_id -> the function that receives it.
 const _commandOutcomes = new Map();
 const _commandWaiters = new Map();
+let _commandAttempts = 0;
 
 // Normalise the several system-status vocabularies (REST 'operational',
 // WS SystemStatusChange status_type like 'Normal'/'Initializing', and the
@@ -647,8 +648,12 @@ document.addEventListener('alpine:init', () => {
         awaitCommandOutcome(commandId) {
             const known = _commandOutcomes.get(commandId);
             if (!commandId || known) { return Promise.resolve(known || 'Unconfirmed'); }
+            // The server can answer a repeated request with the id of the first command.
+            const waiting = _commandWaiters.get(commandId);
+            if (waiting) { return waiting.promise; }
 
-            return new Promise((resolve) => {
+            let settle;
+            const promise = new Promise((resolve) => {
                 const startedAt = Date.now();
                 const poll = setInterval(async () => {
                     if (Date.now() - startedAt >= COMMAND_OUTCOME_TIMEOUT_MS) {
@@ -666,8 +671,10 @@ document.addEventListener('alpine:init', () => {
                     } catch (_) { /* unreachable: try again at the next interval */ }
                 }, COMMAND_OUTCOME_POLL_MS);
 
-                _commandWaiters.set(commandId, (state) => { clearInterval(poll); resolve(state); });
+                settle = (state) => { clearInterval(poll); resolve(state); };
             });
+            _commandWaiters.set(commandId, { promise, settle });
+            return promise;
         },
 
         _settleCommand(command) {
@@ -678,19 +685,20 @@ document.addEventListener('alpine:init', () => {
                 _commandOutcomes.delete(_commandOutcomes.keys().next().value);
             }
 
-            const settle = _commandWaiters.get(command.command_id);
+            const waiting = _commandWaiters.get(command.command_id);
             _commandWaiters.delete(command.command_id);
-            settle?.(command.state);
+            waiting?.settle(command.state);
         },
 
         // Hold `key` as 'sending' until the outcome of the accepted command is known, then show it.
         // Resolves with that outcome, or with null when a newer command took over the key.
         async _followCommand(key, commandId) {
             this._setCommandState(key, 'sending', null);
-            this.commandStates[key].commandId = commandId;
+            const attempt = ++_commandAttempts;
+            this.commandStates[key].attempt = attempt;
 
             const outcome = await this.awaitCommandOutcome(commandId);
-            if (this.commandStates[key]?.commandId !== commandId) return null;
+            if (this.commandStates[key]?.attempt !== attempt) return null;
 
             if (outcome === 'Applied') {
                 this._setCommandState(key, 'applied');
@@ -739,6 +747,14 @@ document.addEventListener('alpine:init', () => {
 
         getCommandState(key) {
             return this.commandStates[key]?.state || null;
+        },
+
+        // Must a new request for `key` wait for the one in progress? Not during a heater cooldown,
+        // which takes minutes: the first command can also be lost, so permit another try.
+        isCommandInFlight(key) {
+            if (this.getCommandState(key) !== 'sending') return false;
+            const isPump = String(this.buttons.find((b) => b.id === key)?.device_type).toLowerCase() === 'pump';
+            return !(this.heaterCooldown && (isPump || key === 'circulation'));
         },
 
         async adjustSetpoint(target, delta) {
@@ -833,7 +849,7 @@ document.addEventListener('alpine:init', () => {
             // menu-walk lands and the authoritative ButtonStateChange arrives) would previously
             // race the OneTouch/IAQ "one goal at a time" gate and surface a confusing rejection.
             // No-op it here instead — mirrors the equivalent guard on the chlorinator tile.
-            if (this.commandStates[id]?.state === 'sending') { return; }
+            if (this.isCommandInFlight(id)) { return; }
             if (!Alpine.store('system').commandsEnabled) {
                 this._setCommandState(id, 'blocked');
                 return;
@@ -870,7 +886,7 @@ document.addEventListener('alpine:init', () => {
             const key = 'circulation';
             // See toggleButton: a second request landing while the first is still applying
             // would previously race the controller's "one goal at a time" gate.
-            if (this.commandStates[key]?.state === 'sending') { return; }
+            if (this.isCommandInFlight(key)) { return; }
             if (!Alpine.store('system').commandsEnabled) {
                 this._setCommandState(key, 'blocked');
                 return;

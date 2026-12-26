@@ -75,6 +75,7 @@ namespace AqualinkAutomate::Devices
 		Capabilities::ActuationResult SetCirculationMode(Kernel::CirculationModes mode) override;
 		Capabilities::ActuationResult SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable) override;
 		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::High; }
+		bool SetsState() const override { return true; }
 
 		// CAPTURE-GATED WRITE PATH (AqualinkD-derived, NOT yet validated on this
 		// project's live bus). These construct the exact RSSA control frames that

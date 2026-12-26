@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -205,10 +206,30 @@ namespace AqualinkAutomate::Devices
 		// work on the equipment, and the controller permits no operations.
 		std::optional<std::string_view> ReasonToRefuse() const;
 
-		// While the panel lets the heater cool down, a repeat of the command that switches this
-		// equipment off is not sent: for a panel key that toggles, it would cancel the first one.
-		// The result is then that of the first command. nullopt: no such cooldown, so send it.
-		std::optional<CommandResult> FollowHeaterCooldown(const Kernel::CommandTracker::Request& command, Kernel::DataHub::CooldownReason reason) const;
+		// While the panel lets the heater cool down, handle a repeat of the command that switches this
+		// equipment off. The panel gives no proof of a cooldown, so the first command can also be lost.
+		// `repeat` thus sends it again on a route that sets a state, and returns false if there is
+		// none. A key that toggles could cancel the first command, so then nothing is sent, and the
+		// result is that of the first command. nullopt: no such cooldown, so send it as usual.
+		std::optional<CommandResult> FollowHeaterCooldown(const Kernel::CommandTracker::Request& command, Kernel::DataHub::CooldownReason reason, const std::function<bool()>& repeat) const;
+
+		// DispatchToCapable(), but only to controllers that set a state. False if none accepted it.
+		template<typename Cap, typename Fn>
+		bool DispatchToStateSetter(CommandKind kind, const Kernel::CommandTracker::Request& command, Fn&& action) const
+		{
+			bool found{ false };
+			m_EquipmentHub->ForEachDevice([&found](Interfaces::IDevice& device)
+			{
+				const auto* candidate = dynamic_cast<Cap*>(&device);
+				found = found || ((nullptr != candidate) && candidate->SetsState());
+			});
+
+			return found && (CommandResult::Success == DispatchToCapable<Cap>(
+				kind,
+				command,
+				[&action](Cap& controller) { return controller.SetsState() ? action(controller) : Capabilities::ActuationResult::NotSupported; },
+				CommandResult::NoSerialAdapter));
+		}
 
 		CommandResult CommandDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::string& label, DeviceAction action) const;
 

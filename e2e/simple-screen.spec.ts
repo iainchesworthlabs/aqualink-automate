@@ -78,6 +78,10 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   await page.route('**/api/equipment/buttons/*', (route) => {
     const id = route.request().url().split('/').pop()!;
     const button = buttons.find((each) => each.id === id)!;
+    if (coolingDown && button.device_type === 'Pump') {
+      commands.push('toggle:Filter Pump');
+      return route.fulfill({ json: { command_id: 'pump-off' } });
+    }
     return accept(route, `toggle:${button.label}`, () => setStatus(id, button.status === 'Off' ? 'On' : 'Off'));
   });
   await page.route('**/api/equipment/setpoints', (route) => {
@@ -135,12 +139,26 @@ test('turning the spa off during a heater cooldown is not a failure', async ({ p
   const commands = await openWith(page, { cooldown: true });
   await spa(page).getByRole('button', { name: 'Start the spa' }).click();
   await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
-  await expect(spa(page).getByRole('status')).toContainText('The heater cools down');
+  await expect(spa(page).getByText('The heater cools down')).toBeVisible();
   await expect(spa(page).getByRole('button', { name: 'Try again' })).toBeHidden();
-  expect(commands.filter((command) => command === 'water:pool')).toHaveLength(1);
+  const timesSent = () => commands.filter((command) => command === 'water:pool').length;
+  expect(timesSent()).toBe(1);
+
+  // The first command can be lost, so another press goes to the server.
+  await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
+  await expect.poll(timesSent).toBe(2);
+  await expect(spa(page).getByRole('button', { name: 'Try again' })).toBeHidden();
 
   await page.goto('/#dashboard');
   await expect(page.getByText('Heater cooldown: the panel keeps the pump on')).toBeVisible();
+  await page.locator('.circ-seg').getByRole('button', { name: 'Pool' }).click();
+  await expect.poll(timesSent).toBe(3);
+
+  const pump = page.locator('.eq-control', { hasText: 'Filter Pump' });
+  await pump.click();
+  await expect(pump.locator('.cmd-spinner-overlay')).toBeVisible();
+  await pump.click();
+  await expect.poll(() => commands.filter((command) => command === 'toggle:Filter Pump').length).toBe(2);
 });
 
 test('changes the target temperature by one degree', async ({ page }) => {
