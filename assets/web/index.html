@@ -2162,7 +2162,7 @@
         <template x-if="opened.diagnostics">
         <div x-show="route === 'diagnostics'" x-cloak
              x-data="diagnosticsView()"
-             x-effect="if (route === 'diagnostics') { initChart() } else { destroyChart() }">
+             x-effect="if (route === 'diagnostics') { $nextTick(() => initChart()) } else { $nextTick(() => destroyChart()) }">
 
             <!-- System Health -->
             <div class="section-title mt-2" x-text="$t('diag.system_health')"></div>

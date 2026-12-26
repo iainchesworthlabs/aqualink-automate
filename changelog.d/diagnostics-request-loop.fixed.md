@@ -1,0 +1,1 @@
+**The Diagnostics page no longer sends requests to the server without a pause.** Before, an open Diagnostics page asked for all its data again after each answer, about 100 times a second, which kept the server and the browser busy.

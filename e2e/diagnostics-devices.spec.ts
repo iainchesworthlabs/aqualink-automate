@@ -48,3 +48,18 @@ test('Diagnostics page renders both device sections via the shared card', async 
     }
   }
 });
+
+test('Diagnostics page asks for the capture list once, not in a loop', async ({ page }) => {
+  let captureRequests = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/diagnostics/recording/captures')) { captureRequests += 1; }
+  });
+
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Diagnostics' }).click();
+  await expect.poll(() => captureRequests).toBeGreaterThan(0);
+  await page.waitForTimeout(2_000);
+
+  // The page reads the list when it opens. Nothing on a page at rest asks for it again.
+  expect(captureRequests).toBe(1);
+});
