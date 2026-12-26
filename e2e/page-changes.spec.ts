@@ -44,9 +44,18 @@ test('a slow device creates the other views before the user opens them', async (
     const now = performance.now.bind(performance);
     let calls = 0;
     performance.now = () => now() + 5000 * calls++;
+    // Note each view that gets a size before the user opens it.
+    const measure = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      const size = measure.call(this);
+      const view = this.getAttribute('data-view');
+      if (view && size.height > 0) ((window as any).laidOut ??= []).push(view);
+      return size;
+    };
   });
   await page.goto('/');
   await expect(page.locator(SETTINGS)).not.toHaveCount(0, { timeout: 20_000 });
+  await expect.poll(() => page.evaluate(() => (window as any).laidOut), { timeout: 20_000 }).toContain('settings');
   await expect(page.locator(SETTINGS).first()).toBeHidden();
   await expect(page.locator('.nav-link.active')).toHaveText('Dashboard');
   await expect(page.locator('.dash-view')).toBeVisible();

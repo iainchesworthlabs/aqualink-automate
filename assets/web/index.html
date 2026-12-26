@@ -2063,7 +2063,7 @@
 
         <!-- ====== DETAILED VIEW ====== -->
         <template x-if="opened.detailed">
-        <div x-show="route === 'detailed'" x-cloak>
+        <div data-view="detailed" x-show="route === 'detailed'" x-cloak>
             <div class="section-title" x-text="$t('detail.live_system_state')"></div>
             <div class="detail-grid">
 
@@ -2896,7 +2896,7 @@
              unit) redraws when they change while the view is open; route
              re-entry covers the picker-in-Settings case. -->
         <template x-if="opened.trends">
-        <div class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; $store.alerts.active; if (route === 'trends') onShown()">
+        <div data-view="trends" class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; $store.alerts.active; if (route === 'trends') onShown()">
             <div class="trends-head">
                 <div class="section-title" style="margin:0" x-text="$t('trends.title')"></div>
                 <div class="trends-actions" x-show="available">
@@ -3077,7 +3077,7 @@
 
         <!-- ====== SCHEDULES VIEW (WS4) ====== -->
         <template x-if="opened.schedules">
-        <div x-show="route === 'schedules'" x-cloak x-data="schedulesView()" x-effect="if (route === 'schedules') onShown()">
+        <div data-view="schedules" x-show="route === 'schedules'" x-cloak x-data="schedulesView()" x-effect="if (route === 'schedules') onShown()">
             <!-- Header: title + List/Timeline toggle + New schedule (reachable from both views) -->
             <div class="sched-header">
                 <div class="section-title" x-text="$t('sched.title')"></div>
@@ -3455,7 +3455,7 @@
 
         <!-- ====== SETTINGS VIEW ====== -->
         <template x-if="opened.settings">
-        <div x-show="route === 'settings'" x-cloak x-data="settingsView()">
+        <div data-view="settings" x-show="route === 'settings'" x-cloak x-data="settingsView()">
 
             <div class="section-title mt-2" x-text="$t('settings.title')"></div>
 
@@ -3897,7 +3897,7 @@
 
         <!-- ====== ABOUT VIEW ====== -->
         <template x-if="opened.about">
-        <div x-show="route === 'about'" x-cloak x-data="aboutView()">
+        <div data-view="about" x-show="route === 'about'" x-cloak x-data="aboutView()">
 
             <!-- Branding hero (compact only — the mockup leads About with an identity
                  block; desktop keeps its dense info-first layout, unchanged). -->

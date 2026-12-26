@@ -97,12 +97,25 @@ function app() {
                         return;
                     }
                     this.opened[view] = true;
-                    this._afterPaint(next);
+                    this._afterPaint(() => {
+                        this._layOut(view);
+                        next();
+                    });
                 }, PREPARE_QUIET_MS);
             };
             const events = ['pointerdown', 'keydown', 'wheel'];
             events.forEach((name) => window.addEventListener(name, next, { passive: true }));
             next();
+        },
+
+        // The first layout of a view needs most of its time, so do it while the view is invisible.
+        _layOut(view) {
+            const element = document.querySelector(`[data-view="${view}"]`);
+            if (!element || this.route === view) return;
+            const before = element.style.cssText;
+            element.style.cssText = 'position: absolute; inset-inline: 0; visibility: hidden';
+            element.getBoundingClientRect();
+            element.style.cssText = before;
         },
 
         // A display that starts with the simple screen goes back to it when nobody uses it.
