@@ -1,1 +1,0 @@
-**The app reads more from the iAqualink pages of the panel.** It shows if the freeze protection is active (also in Home Assistant) and which OneTouch buttons are on, and it writes the pop-up messages of the panel to its log. We did not see the freeze protection operate on a real panel.

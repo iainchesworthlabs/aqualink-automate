@@ -7,7 +7,7 @@
 # Same image as the main add-on. scripts/sync-homeassistant-addon-version.ps1 keeps
 # `version` equal to the version of aqualink-automate-edge.
 name: Aqualink Matter Bridge (Edge)
-version: "0.18.0-beta.3"
+version: "0.18.0-beta.4"
 slug: aqualink_matter_edge
 stage: experimental
 description: >-

@@ -1,1 +1,0 @@
-**The app sends no temperature setpoint before it knows if the panel uses Celsius or Fahrenheit.** Before, the app used Fahrenheit until the panel gave its unit, so a panel set to Celsius could get 82 in place of 28. The app now refuses the setpoint and gives the reason. The app also reads the unit from the OneTouch screens, so a setup with only a OneTouch works in the two units.

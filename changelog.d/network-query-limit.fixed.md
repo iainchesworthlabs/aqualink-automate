@@ -1,1 +1,0 @@
-**The app now stops its routine Serial Adapter queries on a network serial link.** The limit had no effect, because the app did not count the messages that the controller sent to a OneTouch. If one of these queries is late, the controller can take it as a button press on a different panel.

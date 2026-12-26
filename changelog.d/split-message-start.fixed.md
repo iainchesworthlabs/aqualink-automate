@@ -1,1 +1,0 @@
-**The app no longer loses messages from a network serial link.** When a group of bytes from the link ended after the first byte of a message, the app discarded that message. For example, it did not show Service Mode or Timeout Mode, and it did not answer some of the messages from the controller.
