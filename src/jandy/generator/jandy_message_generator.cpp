@@ -37,8 +37,9 @@ namespace AqualinkAutomate::Generators
 
 		if (!locations.HasPacketStart)
 		{
-			// Clear the internal buffer....it doesn't contain anything useful.
-			serial_data.clear();
+			// Clear the internal buffer....it doesn't contain anything useful, except possibly
+			// the first byte of the next packet.
+			BufferCleanUp_ClearBytesWithoutPacketStart(serial_data);
 
 			LogTrace(Channel::Messages, "The internal serial data buffer does not contain a packet start sequence; ignoring message generation");
 			return std::unexpected<boost::system::error_code>(make_error_code(ErrorCodes::Protocol_ErrorCodes::WaitingForMoreData));
@@ -55,8 +56,8 @@ namespace AqualinkAutomate::Generators
 
 		if (!locations.HasPacketStart)
 		{
-			// If no header found, clear all stored serial bytes and terminate
-			serial_data.clear();
+			// If no header found, clear the stored serial bytes and terminate
+			BufferCleanUp_ClearBytesWithoutPacketStart(serial_data);
 
 			LogTrace(Channel::Messages, "Cannot find start of packet in serial data; clearing serial buffer.");
 			return std::unexpected<boost::system::error_code>(make_error_code(ErrorCodes::Protocol_ErrorCodes::WaitingForMoreData));

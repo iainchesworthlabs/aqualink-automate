@@ -390,11 +390,17 @@ namespace AqualinkAutomate::Devices
 		Restartable::Kick();
 	}
 
-	void IAQDevice::Slot_IAQ_MessageLong([[maybe_unused]] const Messages::IAQMessage_MessageLong& msg)
+	void IAQDevice::Slot_IAQ_MessageLong(const Messages::IAQMessage_MessageLong& msg)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::Slot_IAQ_MessageLong", std::source_location::current(), UnitColours::Red);
 
-		LogTrace(Channel::Devices, [this]() { return std::format("IAQ ({}): Received IAQMessage_MessageLong", DeviceId()); });
+		LogTrace(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): Received IAQMessage_MessageLong: {}", DeviceId(), msg.ToString()); });
+
+		// The panel uses these also to refuse a value, and then nothing else shows the reason.
+		if (!msg.Text().empty())
+		{
+			LogInfo(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): The panel shows the message '{}'", DeviceId(), msg.Text()); });
+		}
 
 		ProcessControllerUpdates();
 
@@ -450,11 +456,22 @@ namespace AqualinkAutomate::Devices
 		Restartable::Kick();
 	}
 
-	void IAQDevice::Slot_IAQ_OneTouchStatus([[maybe_unused]] const Messages::IAQMessage_OneTouchStatus& msg)
+	void IAQDevice::Slot_IAQ_OneTouchStatus(const Messages::IAQMessage_OneTouchStatus& msg)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::Slot_IAQ_OneTouchStatus", std::source_location::current(), UnitColours::Red);
 
-		LogTrace(Channel::Devices, [this]() { return std::format("IAQ ({}): Received IAQMessage_OneTouchStatus", DeviceId()); });
+		LogTrace(Channel::Devices, [this, &msg]() { return std::format("IAQ ({}): Received IAQMessage_OneTouchStatus: {}", DeviceId(), msg.ToString()); });
+
+		if (!msg.Buttons().empty())
+		{
+			std::vector<Kernel::OneTouchButton> buttons;
+			buttons.reserve(msg.Buttons().size());
+			for (const auto& button : msg.Buttons())
+			{
+				buttons.push_back(Kernel::OneTouchButton{ .Id = button.id, .Label = button.name, .IsOn = button.is_on });
+			}
+			m_DataHub->OneTouchButtons(std::move(buttons));
+		}
 
 		ProcessControllerUpdates();
 

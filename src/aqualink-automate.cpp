@@ -1569,6 +1569,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		{
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> chlorinator_push", std::source_location::current());
 			data_hub->PublishChlorinatorStateIfChanged();
+			data_hub->UpdateHeaterCooldown();
 		});
 		chlorinator_push_timer.StartRepeating(std::chrono::seconds(1));
 

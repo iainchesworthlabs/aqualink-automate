@@ -91,7 +91,7 @@ namespace AqualinkAutomate::Factory
 		REGISTER_MESSAGE(Messages::HeaterMessage_Status, Messages::JandyMessageIds::Heater_Status),
 
 		// Register the Jandy Light message types
-		REGISTER_MESSAGE(Messages::LightMessage_Status, Messages::JandyMessageIds::Light_Status),
+		Factory::ReplyRegistration<Messages::LightMessage_Status, Messages::LightMessage_Status::REPLY_ID>,
 
 		// Register the Aquarite message types
 		REGISTER_MESSAGE(Messages::AquariteMessage_GetId, Messages::JandyMessageIds::AQUARITE_GetId),

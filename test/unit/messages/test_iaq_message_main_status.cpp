@@ -415,6 +415,9 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_CapturedFrame_PumpOff_OmitsWaterTemperature
 	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
 
 	BOOST_CHECK(!msg.PumpOn());
+	BOOST_CHECK(msg.PoolConfiguration() == AqualinkAutomate::Kernel::PoolConfigurations::DualBody_SharedEquipment);
+	BOOST_CHECK(msg.TemperatureUnits() == AqualinkAutomate::Kernel::TemperatureUnits::Celsius);
+	BOOST_CHECK(msg.FreezeProtectionActive() == false);
 	BOOST_CHECK(msg.SolarHeaterStatus() == HeaterStatuses::Enabled);
 	BOOST_CHECK(!msg.PoolTemperature().has_value());
 	BOOST_REQUIRE(msg.PoolSetpoint().has_value());
@@ -459,6 +462,20 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_PanelWithoutSolar_FahrenheitTemperatures)
 	BOOST_CHECK(ApproxEqual(msg.AirTemperature()->InFahrenheit().value(), 71.0));
 	BOOST_REQUIRE(msg.PoolTemperature().has_value());
 	BOOST_CHECK(ApproxEqual(msg.PoolTemperature()->InFahrenheit().value(), 58.0));
+}
+
+BOOST_AUTO_TEST_CASE(TestDeserialize_UnitsField_DecidesWhenTheValuesFitBothUnits)
+{
+	// A cold day: only the units field shows that 35 is Fahrenheit.
+	auto pkt = MakePacket(0x33, 0x70, { 0x04, 0x00, 0x07, 0x0f, 0x1a, 0x01, 0x00, 0x23, 0x00, 0x01 });
+	IAQMessage_MainStatus msg;
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+
+	BOOST_CHECK(msg.TemperatureUnits() == AqualinkAutomate::Kernel::TemperatureUnits::Fahrenheit);
+	BOOST_REQUIRE(msg.AirTemperature().has_value());
+	BOOST_CHECK(ApproxEqual(msg.AirTemperature()->InFahrenheit().value(), 35.0));
+	BOOST_CHECK(msg.FreezeProtectionActive() == true);
+	BOOST_CHECK(!msg.PoolConfiguration().has_value());
 }
 
 BOOST_AUTO_TEST_CASE(TestDeserialize_CelsiusMaximumSetpoint_IsNotReadAsFahrenheit)

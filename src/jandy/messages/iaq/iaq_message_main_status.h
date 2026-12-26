@@ -9,6 +9,7 @@
 
 #include "interfaces/imessagesignal_recv.h"
 #include "kernel/auxillary_devices/heater_status.h"
+#include "kernel/pool_configurations.h"
 #include "kernel/temperature.h"
 #include "messages/iaq/iaq_message.h"
 
@@ -44,6 +45,14 @@ namespace AqualinkAutomate::Messages
 		Kernel::HeaterStatuses SpaHeaterStatus() const;
 		Kernel::HeaterStatuses SolarHeaterStatus() const;
 
+		// The panel's own settings and state. Absent when the message does not have the field.
+		std::optional<Kernel::PoolConfigurations> PoolConfiguration() const;
+		std::optional<bool> FreezeProtectionActive() const;
+
+		// The units of the temperatures in this message. Absent when the panel does not send them
+		// and the values fit both units.
+		std::optional<Kernel::TemperatureUnits> TemperatureUnits() const;
+
 		// The IDs announcing which status values the message carries, in wire order.
 		const std::vector<uint8_t>& DeviceIds() const;
 		std::string ToString() const override;
@@ -69,6 +78,9 @@ namespace AqualinkAutomate::Messages
 		Kernel::HeaterStatuses m_PoolHeaterStatus{Kernel::HeaterStatuses::Unknown};
 		Kernel::HeaterStatuses m_SpaHeaterStatus{Kernel::HeaterStatuses::Unknown};
 		Kernel::HeaterStatuses m_SolarHeaterStatus{Kernel::HeaterStatuses::Unknown};
+		std::optional<Kernel::PoolConfigurations> m_PoolConfiguration;
+		std::optional<bool> m_FreezeProtectionActive;
+		std::optional<Kernel::TemperatureUnits> m_TemperatureUnits;
 		std::vector<uint8_t> m_DeviceIds;
 	};
 

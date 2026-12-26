@@ -34,6 +34,9 @@ namespace AqualinkAutomate::Utility
 		std::expected<Kernel::Temperature, boost::system::error_code> operator()() const noexcept;
 		std::expected<std::string, boost::system::error_code> TemperatureArea() const noexcept;
 
+		// The unit that the text shows, or nullopt if the text is not a temperature.
+		std::optional<Kernel::TemperatureUnits> Units() const noexcept;
+
 	private:
 		void ConvertStringToTemperature(const std::string& temperature_string) noexcept;
 		std::tuple<std::optional<std::string>, std::optional<std::string>, std::optional<std::string>> ValidateAndExtractData(const std::string& temperature_string) const noexcept;
@@ -41,6 +44,7 @@ namespace AqualinkAutomate::Utility
 	private:
 		Kernel::Temperature m_Temperature{ Kernel::Temperature::ConvertToTemperatureInCelsius(0) };
 		std::string m_TemperatureArea;
+		Kernel::TemperatureUnits m_Units{ Kernel::TemperatureUnits::Celsius };
 
 		std::optional<ErrorCodes::StringConversion_ErrorCodes> m_ErrorOccurred{ std::nullopt };
 	};

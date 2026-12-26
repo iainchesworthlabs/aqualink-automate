@@ -7,7 +7,7 @@ Decoded from a live capture (`captures/onetouch_program.cap` in the schedule-rev
 recorder log). Companion to the IAQ decode (`docs/iaq_schedule_protocol.md`).
 This is the "OneTouch delta" of the controller-schedule integration: the OneTouch (device 0x40)
 is a **16×12 character text-menu** panel (not a touchscreen), so its Program pages are
-reconstructed by the existing OneTouch Screen capability (`onetouch_messageprocessors.cpp` →
+reconstructed by the existing OneTouch Screen capability (`onetouch_message_router.cpp` →
 `ScreenDataPage`) and parsed by a `ScreenDataPage_Processor`.
 
 Implementation:

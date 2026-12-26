@@ -14,31 +14,26 @@ namespace AqualinkAutomate::Messages
 
 	enum class LightStates : uint8_t
 	{
-		Off = 0x00,
-		On = 0x01,
-		Unknown = 0xFF
+		Off,
+		On,
+		Unknown
 	};
 
-	// LightMessage_Status models the status reply from a Jandy colored-light
-	// controller (device ids 0xF0-0xF4).
+	// The status of a Jandy Infinite WaterColors light controller (addresses 0xF0 to 0xF4). It is the
+	// reply to a poll (0x30), so its destination is the controller.
 	//
-	// Wire layout (absolute offsets into the full framed packet; payload starts
-	// at Index_DataStart == 4):
-	//
-	//   [DLE STX][dest=0xF0..0xF4][cmd=Light_Status][state][mode][cksum][DLE ETX]
-	//
-	//   * state (byte 4): 0x00 = off, 0x01 = on.
-	//   * mode  (byte 5): active colour / light-show index (0 when off).
-	//
-	// AqualinkD documents only the device-id range for these controllers; the
-	// exact colour-mode encoding is not otherwise published, so 'mode' is kept
-	// as an opaque raw value that callers can interpret once a live capture is
-	// available.
+	// The layout comes from one set of logs of the AqualinkD project. In these, byte [38] is the
+	// brightness in percent. Bit 7 of byte [45] was set while the light was on, and clear after the
+	// panel switched it off. The bytes with the colour are not known.
 	class LightMessage_Status : public LightMessage, public Interfaces::IMessageSignalRecv<LightMessage_Status>
 	{
 	public:
-		static const uint8_t Index_State = 4;
-		static const uint8_t Index_Mode = 5;
+		// The same command, sent to an iAqualink, is IAQ_ControlReady.
+		static constexpr JandyMessageIds REPLY_ID{ JandyMessageIds::IAQ_ControlReady };
+
+		static constexpr uint8_t Index_Brightness{ 38 };
+		static constexpr uint8_t Index_State{ 45 };
+		static constexpr uint8_t STATE_ON{ 0x80 };
 
 	public:
 		LightMessage_Status() noexcept;
@@ -46,7 +41,9 @@ namespace AqualinkAutomate::Messages
 
 		LightStates State() const;
 		bool IsOn() const;
-		uint8_t LightMode() const;
+
+		// In percent. The light also reports it while it is off.
+		uint8_t Brightness() const;
 
 		std::string ToString() const override;
 
@@ -55,7 +52,7 @@ namespace AqualinkAutomate::Messages
 
 	private:
 		LightStates m_State{ LightStates::Unknown };
-		uint8_t m_LightMode{ 0 };
+		uint8_t m_Brightness{ 0 };
 	};
 
 }

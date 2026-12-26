@@ -39,6 +39,7 @@ namespace AqualinkAutomate::Kernel
 	struct HeaterReport
 	{
 		bool IsRunning{ false };
+		bool IsCooling{ false };   // a heat pump that operates as a chiller; IsRunning is then also true
 		std::set<HeaterFaults> Faults;
 
 		bool operator==(const HeaterReport&) const = default;
@@ -48,8 +49,8 @@ namespace AqualinkAutomate::Kernel
 	// report is a unit that has reported before and has since gone silent.
 	using HeaterReports = std::map<uint8_t, std::optional<HeaterReport>>;
 
-	// Write the heater_running / heater_faults fields into an object: running if any unit is,
-	// with every unit's faults. Both are null while no unit is reporting.
+	// Write the heater_running / heater_cooling / heater_faults fields into an object: running if
+	// any unit is, with every unit's faults. All are null while no unit is reporting.
 	void WriteHeaterReports(nlohmann::json& j, const HeaterReports& reports);
 
 	// As above, reading the reports from a device. Does nothing if no unit has ever reported.

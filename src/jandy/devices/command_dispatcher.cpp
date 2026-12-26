@@ -69,6 +69,13 @@ namespace AqualinkAutomate::Devices
 			return relay_id.has_value() ? data_hub.Devices.FindById(relay_id.value()) : device;
 		}
 
+		// Let the tracker wait for a command that switches something off, while the heater cools down.
+		void AllowForHeaterCooldown(Kernel::CommandTracker::Request& command, const std::shared_ptr<Kernel::DataHub>& data_hub, Kernel::DataHub::CooldownReason reason)
+		{
+			command.is_held_by_panel = [data_hub, reason]() { return data_hub->BeginHeaterCooldown(reason); };
+			command.hold_detail = "the panel lets the heater cool down first";
+		}
+
 		// Is the panel commanding the cell to this output while `body` is the active one? An idle cell
 		// reads 0 whatever the target is, so 0 proves nothing.
 		bool WireShowsChlorinatorOutput(const Kernel::DataHub& data_hub, uint8_t percentage, Kernel::BodyOfWaterIds body)
@@ -157,6 +164,17 @@ namespace AqualinkAutomate::Devices
 		return std::nullopt;
 	}
 
+	bool CommandDispatcher::IsTemperatureUnitKnown() const
+	{
+		if (!m_DataHub || m_DataHub->IsSystemTemperatureUnitKnown())
+		{
+			return true;
+		}
+
+		LogWarning(Channel::Devices, "CommandDispatcher: Refusing to set a temperature: the panel has not yet shown if it uses Celsius or Fahrenheit");
+		return false;
+	}
+
 	CommandDispatcher::CommandResult CommandDispatcher::CommandDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::string& label, DeviceAction action) const
 	{
 		using Kernel::AuxillaryTraitsTypes::ReportedOnState;
@@ -200,11 +218,55 @@ namespace AqualinkAutomate::Devices
 			};
 		}
 
-		return DispatchToCapable<Capabilities::DeviceActuator>(
+		const bool is_filter_pump = std::ranges::contains(m_DataHub->FilterPumps(), target);
+		if (is_filter_pump && (false == expected))
+		{
+			AllowForHeaterCooldown(command, m_DataHub, Kernel::DataHub::CooldownReason::FilterPumpOff);
+			// Off, and not Toggle: the panel reports the pump as on although it was switched off.
+			const auto repeat = [&]()
+			{
+				return DispatchToStateSetter<Capabilities::DeviceActuator>(CommandKind::SwitchAuxillary, command,
+					[&target](Capabilities::DeviceActuator& actuator) { return actuator.ActuateDevice(target, Capabilities::ActuationAction::Off); });
+			};
+			if (const auto result = FollowHeaterCooldown(command, Kernel::DataHub::CooldownReason::FilterPumpOff, repeat); result.has_value())
+			{
+				return result.value();
+			}
+		}
+
+		const auto result = DispatchToCapable<Capabilities::DeviceActuator>(
 			CommandKind::SwitchAuxillary,
 			std::move(command),
 			[&target, &action](Capabilities::DeviceActuator& actuator) { return actuator.ActuateDevice(target, ToActuationAction(action)); },
 			CommandResult::NoSerialAdapter);
+
+		if (is_filter_pump && (true == expected) && (CommandResult::Success == result))
+		{
+			m_DataHub->EndHeaterCooldown();
+		}
+		return result;
+	}
+
+	std::optional<CommandDispatcher::CommandResult> CommandDispatcher::FollowHeaterCooldown(const Kernel::CommandTracker::Request& command, Kernel::DataHub::CooldownReason reason, const std::function<bool()>& repeat) const
+	{
+		if (ReasonToRefuse().has_value() || (m_DataHub->HeaterCooldown() != reason))
+		{
+			return std::nullopt;
+		}
+
+		if (repeat())
+		{
+			return CommandResult::Success;
+		}
+
+		LogInfo(Channel::Devices, std::format("CommandDispatcher: Not sending '{}': the panel does this when the heater is cool", command.description));
+
+		if (!m_CommandTracker->Resume(command.target))
+		{
+			// Somebody else switched it off. There is nothing to send, so go directly to the wait.
+			m_CommandTracker->NotifySent(m_CommandTracker->Track(command));
+		}
+		return CommandResult::Success;
 	}
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetPoolSetpoint(uint8_t temperature)
@@ -213,6 +275,11 @@ namespace AqualinkAutomate::Devices
 		{
 			LogWarning(Channel::Devices, std::format("CommandDispatcher: Pool setpoint {} out of valid range [{}, {}]", static_cast<int>(temperature), static_cast<int>(SETPOINT_MIN_VALUE), static_cast<int>(SETPOINT_MAX_VALUE)));
 			return CommandResult::InvalidValue;
+		}
+
+		if (!IsTemperatureUnitKnown())
+		{
+			return CommandResult::NoSerialAdapter;
 		}
 
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Setting pool setpoint to {}", temperature));
@@ -236,6 +303,11 @@ namespace AqualinkAutomate::Devices
 		{
 			LogWarning(Channel::Devices, std::format("CommandDispatcher: Spa setpoint {} out of valid range [{}, {}]", static_cast<int>(temperature), static_cast<int>(SETPOINT_MIN_VALUE), static_cast<int>(SETPOINT_MAX_VALUE)));
 			return CommandResult::InvalidValue;
+		}
+
+		if (!IsTemperatureUnitKnown())
+		{
+			return CommandResult::NoSerialAdapter;
 		}
 
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Setting spa setpoint to {}", temperature));
@@ -370,18 +442,40 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetCirculationMode(Kernel::CirculationModes mode)
 	{
-		return DispatchToCapable<Capabilities::CirculationController>(
+		Kernel::CommandTracker::Request command{
+			.description = std::format("set circulation mode to {}", magic_enum::enum_name(mode)),
+			.target = "circulation",
+			.evidence = [data_hub = m_DataHub, mode](std::chrono::system_clock::time_point since)
+			{
+				const auto reported_at = data_hub->CirculationModeReportedAt();
+				return reported_at.has_value() && (reported_at.value() >= since) && (data_hub->CirculationMode == mode);
+			} };
+
+		if (Kernel::CirculationModes::Pool == mode)
+		{
+			AllowForHeaterCooldown(command, m_DataHub, Kernel::DataHub::CooldownReason::SpaModeOff);
+			const auto repeat = [&]()
+			{
+				return DispatchToStateSetter<Capabilities::CirculationController>(CommandKind::SetCirculation, command,
+					[mode](Capabilities::CirculationController& controller) { return controller.SetCirculationMode(mode); });
+			};
+			if (const auto result = FollowHeaterCooldown(command, Kernel::DataHub::CooldownReason::SpaModeOff, repeat); result.has_value())
+			{
+				return result.value();
+			}
+		}
+
+		const auto result = DispatchToCapable<Capabilities::CirculationController>(
 			CommandKind::SetCirculation,
-			Kernel::CommandTracker::Request{
-				.description = std::format("set circulation mode to {}", magic_enum::enum_name(mode)),
-				.target = "circulation",
-				.evidence = [data_hub = m_DataHub, mode](std::chrono::system_clock::time_point since)
-				{
-					const auto reported_at = data_hub->CirculationModeReportedAt();
-					return reported_at.has_value() && (reported_at.value() >= since) && (data_hub->CirculationMode == mode);
-				} },
+			std::move(command),
 			[&mode](Capabilities::CirculationController& controller) { return controller.SetCirculationMode(mode); },
 			CommandResult::NoSerialAdapter);
+
+		if ((Kernel::CirculationModes::Pool != mode) && (CommandResult::Success == result))
+		{
+			m_DataHub->EndHeaterCooldown();
+		}
+		return result;
 	}
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable)

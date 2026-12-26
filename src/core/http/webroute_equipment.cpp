@@ -82,6 +82,7 @@ namespace AqualinkAutomate::HTTP
 			nlohmann::json config;
 			config["pool_configuration"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfiguration) };
 			config["configuration_source"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfigurationSource) };
+			JSON::AddPanelState(config, *m_DataHub);
 			config["expected_auxillary_count"] = static_cast<int>(m_DataHub->ExpectedAuxillaryCount);
 			config["expected_power_center_count"] = static_cast<int>(m_DataHub->ExpectedPowerCenterCount);
 
@@ -137,6 +138,7 @@ namespace AqualinkAutomate::HTTP
 				bodies_array.push_back(std::move(body_json));
 			}
 			config["bodies"] = std::move(bodies_array);
+			config["heater_cooldown"] = m_DataHub->HeaterCooldown().has_value();
 
 			jandy_equipment_json["configuration"] = std::move(config);
 		}

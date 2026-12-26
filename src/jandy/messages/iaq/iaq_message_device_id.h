@@ -15,10 +15,9 @@ namespace AqualinkAutomate::Messages
 	// is a NUL-terminated ASCII string, observed as a 16-char hex value e.g. "1BA62825B7C69A4C".
 	//
 	// The STRUCTURE (a NUL-terminated ASCII id) is decoded straight from the wire and is solid.
-	// The NAME ("DeviceId" / serial-identity) is a WORKING HYPOTHESIS inferred from the content
-	// alone -- there is no authoritative source: it is undocumented in the Jandy spec, and
-	// AqualinkD (itself reverse-engineered) does not decode it either (logs it "Unknown"). Treat
-	// the field meaning as tentative until confirmed against more captures / another unit.
+	// The NAME is wrong: this is not a serial number or an identity. Three other panels in the logs
+	// of the AqualinkD project, and the training emulator of the manufacturer, send the same string.
+	// Its use is not known.
 	// See docs/iaqualink2_init_handshake.md.
 	class IAQMessage_DeviceId : public IAQMessage, public Interfaces::IMessageSignalRecv<IAQMessage_DeviceId>
 	{

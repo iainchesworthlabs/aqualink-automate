@@ -20,6 +20,10 @@ namespace AqualinkAutomate::HTTP::JSON
 
 	nlohmann::json GenerateJson_Equipment_Devices(const std::shared_ptr<Kernel::DataHub>& data_hub, const nlohmann::json& label_overrides, bool show_aux_id_in_label = false);
 	nlohmann::json GenerateJson_Equipment_Stats(const std::shared_ptr<Kernel::StatisticsHub>& statistics_hub);
+
+	// Adds freeze_protection_active (null while it is not known) and onetouch_buttons.
+	void AddPanelState(nlohmann::json& j, const Kernel::DataHub& data_hub);
+
 	nlohmann::json GenerateJson_Equipment_Version(const std::shared_ptr<Kernel::DataHub>& data_hub);
 
 }

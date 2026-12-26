@@ -59,6 +59,21 @@ namespace AqualinkAutomate::Kernel
 		return (m_Entries.end() == it) ? std::nullopt : std::make_optional(it->command);
 	}
 
+	bool CommandTracker::Resume(std::string_view target)
+	{
+		const auto it = std::ranges::find_if(m_Entries, [target](const Entry& entry)
+			{
+				return (entry.request.target == target) && (CommandState::Queued == entry.command.state) && (nullptr != entry.request.is_held_by_panel);
+			});
+		if (m_Entries.end() == it)
+		{
+			return false;
+		}
+
+		m_LastCommandId = it->command.id;
+		return true;
+	}
+
 	bool CommandTracker::IsAwaitingSend(std::string_view id) const
 	{
 		const auto command = Find(id);
@@ -75,6 +90,10 @@ namespace AqualinkAutomate::Kernel
 
 		entry->command.sent_at = std::chrono::system_clock::now();
 		entry->deadline = now + CONFIRM_TIMEOUT;
+		if (entry->request.is_held_by_panel)
+		{
+			entry->hold_check_at = now + HOLD_CHECK_DELAY;
+		}
 
 		if (entry->request.sent_is_confirmation)
 		{
@@ -115,6 +134,15 @@ namespace AqualinkAutomate::Kernel
 			{
 				Finish(entry, CommandState::Applied, {});
 			}
+			else if (entry.hold_check_at.has_value() && (now >= entry.hold_check_at.value()))
+			{
+				entry.hold_check_at.reset();
+				if (entry.request.is_held_by_panel())
+				{
+					entry.command.detail = entry.request.hold_detail;
+					entry.deadline = now + HOLD_TIMEOUT;
+				}
+			}
 			else if (now >= entry.deadline)
 			{
 				Finish(entry, CommandState::Unconfirmed, sent_at.has_value()
@@ -138,6 +166,7 @@ namespace AqualinkAutomate::Kernel
 		entry.command.detail = std::move(detail);
 		entry.command.finished_at = std::chrono::system_clock::now();
 		entry.request.evidence = nullptr;
+		entry.request.is_held_by_panel = nullptr;
 
 		if (CommandState::Applied == state)
 		{

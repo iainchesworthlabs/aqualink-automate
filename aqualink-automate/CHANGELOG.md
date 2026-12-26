@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.18.0-beta.4
+
+**Read this before you start this version.** It corrects defects that we found when we tested 0.18.0-beta.3 on a real panel. The corrections are tested with recorded and simulated panels, but not yet with a real panel. We also did not switch equipment or change a set point on a real panel with the app. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. Allow control only when you are at the panel and can see the equipment.
+
+**Corrected:**
+
+- **The app no longer loses messages from a network serial link.** Because of this, it did not show Service mode or Timeout mode.
+- **The app now stops its routine Serial Adapter queries on a network serial link.** The limit in the versions before did not operate.
+- **The app sends no temperature set point before it knows if the panel uses Celsius or Fahrenheit.** Before, a panel set to Celsius could get an incorrect value.
+- **Menu rows are no longer shown as the model of the panel.**
+
+**Added:**
+
+- **The app knows that the panel lets a heater cool down.** The panel then keeps the pump on for some minutes after you turn it off. The new sensor "Heater Cooldown" shows this. If the first command was lost and `jandy_device_type` is `onetouch`, the app cannot repeat it for up to 15 minutes. Use the OneTouch then.
+- **New readings:** freeze protection, OneTouch buttons, cooling by a heat pump, Infinite lights, and auxiliaries on remote power centers. We did not test them with real devices.
+
+The test features `jandy_fast_commands` and `jandy_correct_panel_clock` stay off by default.
+
+For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md).
+
 ## 0.18.0-beta.3
 
 **Read this before you start this version.** Its new control functions were tested with recorded and simulated panels only, not with a real panel. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. The app then sends nothing to the panel. Allow control only when you are at the panel and can see the equipment. This version contains the safety changes of 0.18.0-beta.2.

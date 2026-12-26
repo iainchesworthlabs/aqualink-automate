@@ -259,6 +259,17 @@ namespace AqualinkAutomate::Devices
 			});
 	}
 
+	bool IAQDirectDevice::IsHeldByHeaterCooldown() const
+	{
+		const auto& power = m_Command->power;
+		if ((nullptr == m_DataHub) || !power.has_value() || power->on || ((ID_PUMP != power->id) && (ID_SPA_MODE != power->id)))
+		{
+			return false;
+		}
+
+		return m_DataHub->BeginHeaterCooldown((ID_PUMP == power->id) ? Kernel::DataHub::CooldownReason::FilterPumpOff : Kernel::DataHub::CooldownReason::SpaModeOff);
+	}
+
 	void IAQDirectDevice::Finish(std::string_view outcome)
 	{
 		LogInfo(Channel::Devices, std::format("IAQ ({}): One-message command complete: {}", DeviceId(), outcome));
@@ -353,7 +364,14 @@ namespace AqualinkAutomate::Devices
 			}
 			else if (waited_for(HEARTBEATS_TO_CONFIRM))
 			{
-				HandOver("it did not report the change");
+				if (IsHeldByHeaterCooldown())
+				{
+					Finish("the panel lets the heater cool down first");
+				}
+				else
+				{
+					HandOver("it did not report the change");
+				}
 			}
 			break;
 		}

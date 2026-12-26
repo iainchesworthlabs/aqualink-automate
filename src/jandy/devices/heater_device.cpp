@@ -23,6 +23,10 @@ namespace AqualinkAutomate::Devices
 		constexpr uint8_t STATE_RUNNING{ 0x08 };
 		constexpr uint8_t STATE_LX_OFFLINE{ 0x10 };
 
+		// Together with STATE_RUNNING: a heat pump sends 0x48 when it heats and 0x68 when it cools. This
+		// comes from logs of the AqualinkD project. We did not check it with a real heat pump.
+		constexpr uint8_t STATE_HEAT_PUMP_COOLING{ 0x20 };
+
 		using enum Kernel::HeaterFaults;
 
 		// The meaning of each fault bit, from bit 0 up. The three heater classes send the same
@@ -52,6 +56,8 @@ namespace AqualinkAutomate::Devices
 		{
 			Kernel::HeaterReport report;
 			report.IsRunning = (0 != (msg.StateBits() & STATE_RUNNING));
+
+			report.IsCooling = report.IsRunning && (DeviceClasses::HeatPump == heater_class) && (0 != (msg.StateBits() & STATE_HEAT_PUMP_COOLING));
 
 			const auto& faults = FaultsFor(heater_class);
 			for (std::size_t bit = 0; bit < faults.size(); ++bit)
@@ -159,7 +165,7 @@ namespace AqualinkAutomate::Devices
 			return;
 		}
 
-		LogDebug(Channel::Devices, [this, &msg]() { return std::format("Heater (0x{:02x}): state=0x{:02x}, faults=0x{:02x}", DeviceId().Id()(), msg.StateBits(), msg.FaultBits()); });
+		LogDebug(Channel::Devices, [this, &msg]() { return std::format("Heater (0x{:02x}): state=0x{:02x}, measured temperature={}, faults=0x{:02x}", DeviceId().Id()(), msg.StateBits(), msg.MeasuredTemperature(), msg.FaultBits()); });
 
 		m_Report = DecodeReport(DeviceId().Class(), msg);
 		Status(Devices::DeviceStatus_Normal{});
@@ -192,9 +198,9 @@ namespace AqualinkAutomate::Devices
 	{
 		const std::string label = panel_heater.AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}).value_or(std::string{});
 
-		// A heat pump has its own entry. A gas heater serves whichever body calls for heat, so
+		// A heat pump has its own entry, which the panel can also call a chiller. A gas heater serves whichever body calls for heat, so
 		// its report belongs to both the pool and the spa entry. Solar has no unit on the bus.
-		const bool is_heat_pump_entry = label.contains("Heat Pump");
+		const bool is_heat_pump_entry = label.contains("Heat Pump") || label.contains("Chiller");
 		if (DeviceClasses::HeatPump == DeviceId().Class())
 		{
 			return is_heat_pump_entry;

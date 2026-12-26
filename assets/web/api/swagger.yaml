@@ -50,15 +50,17 @@ info:
     is the same as `chemistry.chlorinator` in `GET /api/equipment`. If it is `null`, the
     chlorinator is no longer available. A client must thus examine if the key is there.
 
-    **`CirculationUpdate`** is `{ "mode": <string>, "spa_mode": <bool>, "active_body":
+    **`CirculationUpdate`** is `{ "mode": <string>, "spa_mode": <bool>, "heater_cooldown": <bool>, "active_body":
     <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`. `mode` is `Pool`,
     `Spa`, `SpaFill`, `SpaDrain`, or `Spillover`. `active_body` and `bodies[].id` are `Pool`,
     `Spa`, or `Shared`.
 
     **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode"|"timeout_mode",
-    "pool_configuration": <string>, "equipment_mode": <string>, "alerts": [ <AlertTransition
-    payload>, ... ] }`. The server sends it when a client connects, and when the pool
-    configuration or the mode of the controller changes. `alerts` lists the active alerts.
+    "pool_configuration": <string>, "equipment_mode": <string>, "freeze_protection_active":
+    <bool|null>, "onetouch_buttons": [ { "id": <integer>, "label": <string>, "is_on": <bool> } ],
+    "alerts": [ <AlertTransition payload>, ... ] }`. The server sends it when a client connects,
+    and when the pool configuration, the mode of the controller, the freeze protection, or a
+    OneTouch button changes. `alerts` lists the active alerts.
 
     **`PumpUpdate`** is `{ "device_id": <string>, "label": <string>, "rpm": <integer|null>,
     "power_watts": <integer|null>, "flow_gpm": <number|null>, "readings_last_updated":
@@ -67,7 +69,7 @@ info:
     with null values.
 
     **`HeaterUpdate`** is `{ "device_id": <string>, "label": <string>, "heater_running":
-    <bool|null>, "heater_faults": <string[]|null> }`. The values are the same as in the
+    <bool|null>, "heater_cooling": <bool|null>, "heater_faults": <string[]|null> }`. The values are the same as in the
     HeaterReport schema. The server sends it when the report of a heater changes. If the
     heater stops reporting, the server sends it one time with null values.
 
@@ -2969,12 +2971,33 @@ paths:
                   status: "error"
                   celsius: 26.5
         '503':
-          description: "Command dispatcher not available, or no commandable controller can act, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)"
+          description: |
+            Command dispatcher not available (text), or no controller can act (JSON). No controller
+            can act if commands are stopped (service mode, timeout mode, or the `replies_paused`
+            alert). Also, the app sends no setpoint before it knows if the panel uses Celsius or
+            Fahrenheit. The body then has `error` and `code: "temperature_unit_unknown"`.
           content:
             text/plain:
               schema:
                 type: string
               example: "Command dispatcher not available"
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/SetpointsPostResponse'
+                  - type: object
+                    properties:
+                      error:
+                        type: string
+                      code:
+                        type: string
+                        enum: ["temperature_unit_unknown"]
+              example:
+                pool:
+                  status: "error"
+                  celsius: 26.5
+                error: "The panel has not yet shown if it uses Celsius or Fahrenheit; try again shortly"
+                code: temperature_unit_unknown
 
   /api/diagnostics/logging:
     get:
@@ -4198,6 +4221,13 @@ components:
             comes from the panel. The field is there only after a heater reports. If the heater stops
             reporting, it is null.
           example: true
+        heater_cooling:
+          type: boolean
+          nullable: true
+          description: |-
+            True while a heat pump reports that it cools the water. heater_running is then also true.
+            The field is there only after a heater reports. If the heater stops reporting, it is null.
+          example: false
         heater_faults:
           type: array
           nullable: true
@@ -4623,6 +4653,36 @@ components:
             configuration_source:
               type: string
               description: How the configuration was determined
+            freeze_protection_active:
+              type: boolean
+              nullable: true
+              description: |-
+                True while the panel operates equipment to protect it from freezing. It is null until the
+                panel sends this. Only the iAqualink pages of the panel have it.
+              example: false
+            onetouch_buttons:
+              type: array
+              description: |-
+                The OneTouch buttons of the panel, as the panel last sent them. The panel sends them
+                seldom, so a state can be old. The list is empty until the panel sends them.
+              items:
+                type: object
+                properties:
+                  id:
+                    type: integer
+                    example: 2
+                  label:
+                    type: string
+                    example: "Spa Mode"
+                  is_on:
+                    type: boolean
+                    example: false
+            heater_cooldown:
+              type: boolean
+              description: |-
+                True while the panel keeps switched-off equipment on, so that a heater cools down
+                (some minutes). The status of the pump is `Running` for that time.
+              example: false
             bodies:
               type: array
               items:
@@ -4859,7 +4919,7 @@ components:
             states are final. `Applied`: the panel reported the requested state. `Unconfirmed`: the
             app sent the command, but the panel did not report the requested state in time, or cannot
             report it. `Failed`: the app did not send the command.
-        detail: { type: string, description: "Reason for `Unconfirmed` or `Failed`. Empty for the other states" }
+        detail: { type: string, description: "Reason for `Unconfirmed` or `Failed`, or why a `Queued` command takes longer (a heater cooldown). Empty for the other states" }
         queued_at: { type: integer, description: "Unix seconds" }
         sent_at: { type: integer, nullable: true, description: "Unix seconds. Null until the app sends the command" }
         finished_at: { type: integer, nullable: true, description: "Unix seconds. Null until the state is final" }

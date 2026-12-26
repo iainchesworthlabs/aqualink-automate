@@ -62,6 +62,28 @@ namespace AqualinkAutomate::Devices
 				magic_enum::enum_name(msg.SpaHeaterStatus()),
 				magic_enum::enum_name(msg.SolarHeaterStatus())); });
 
+		// The panel can say which bodies of water it has. The model of the panel, when the app reads
+		// it, is more exact and replaces this.
+		if (msg.PoolConfiguration().has_value() && m_DataHub->Bodies().empty()
+			&& m_DataHub->PoolConfiguration == Kernel::PoolConfigurations::Unknown
+			&& m_DataHub->PoolConfigurationSource == Kernel::ConfigurationSource::Auto)
+		{
+			m_DataHub->ApplyPoolConfiguration(msg.PoolConfiguration().value(), Kernel::ConfigurationSource::Auto);
+			LogInfo(Channel::Devices, [&msg]() { return std::format("IAQ: The panel gives its pool configuration as {}", magic_enum::enum_name(msg.PoolConfiguration().value())); });
+		}
+
+		// Setpoint commands use the units of the panel, and without a Serial Adapter this is the only
+		// place that the app can get them from.
+		if (const auto units = msg.TemperatureUnits(); units.has_value())
+		{
+			m_DataHub->SystemTemperatureUnits(units.value());
+		}
+
+		if (const auto is_active = msg.FreezeProtectionActive(); is_active.has_value())
+		{
+			m_DataHub->FreezeProtectionActive(is_active.value());
+		}
+
 		// Heuristic: if we see spa mode and have no bodies yet (IAQ-only setup),
 		// infer DualBody_SharedEquipment and create both bodies. This runs BEFORE the
 		// circulation update below so SetCirculationMode has both bodies to resolve the

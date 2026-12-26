@@ -1,33 +1,32 @@
+#include <cstddef>
 #include <cstdint>
-#include <string>
 #include <span>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
 
-#include "jandy/messages/jandy_message_ids.h"
+#include "jandy/factories/jandy_message_factory_registration.h"
+#include "jandy/messages/iaq/iaq_message_control_ready.h"
 #include "jandy/messages/light/light_message_status.h"
 
+#include "support/unit_test_protocolmessagebuilder.h"
+
+using namespace AqualinkAutomate;
 using namespace AqualinkAutomate::Messages;
 
 namespace
 {
-	std::vector<uint8_t> MakePacket(uint8_t dest, uint8_t msg_type, const std::vector<uint8_t>& payload)
+	constexpr uint8_t CMD_STATUS{ 0x31 };
+
+	// Only the two decoded bytes have a value.
+	std::vector<uint8_t> MakeFrame(uint8_t destination, uint8_t brightness, uint8_t state)
 	{
-		std::vector<uint8_t> pkt;
-		pkt.push_back(0x10); pkt.push_back(0x02);
-		pkt.push_back(dest); pkt.push_back(msg_type);
-		pkt.insert(pkt.end(), payload.begin(), payload.end());
-		pkt.push_back(0x00); pkt.push_back(0x10); pkt.push_back(0x03);
-		return pkt;
+		std::vector<uint8_t> payload(45, 0x00);
+		payload[LightMessage_Status::Index_Brightness - 4] = brightness;
+		payload[LightMessage_Status::Index_State - 4] = state;
+		return Test::MessageBuilder::CreateValidChecksummedMessage(destination, CMD_STATUS, payload);
 	}
-
-	const uint8_t CMD_LIGHT_STATUS = static_cast<uint8_t>(JandyMessageIds::Light_Status);
 }
-
-// =============================================================================
-// LightMessage_Status
-// =============================================================================
 
 BOOST_AUTO_TEST_SUITE(LightMessage_Status_TestSuite)
 
@@ -35,95 +34,45 @@ BOOST_AUTO_TEST_CASE(TestConstruction_Defaults)
 {
 	LightMessage_Status msg;
 	BOOST_CHECK(msg.State() == LightStates::Unknown);
-	BOOST_CHECK_EQUAL(msg.IsOn(), false);
-	BOOST_CHECK_EQUAL(msg.LightMode(), 0);
+	BOOST_CHECK(!msg.IsOn());
+	BOOST_CHECK_EQUAL(msg.Brightness(), 0);
 }
 
-BOOST_AUTO_TEST_CASE(TestConstruction_MessageId)
+BOOST_AUTO_TEST_CASE(TestDeserialize_OnAndOff)
 {
 	LightMessage_Status msg;
-	BOOST_CHECK(msg.Id() == JandyMessageIds::Light_Status);
-}
 
-BOOST_AUTO_TEST_CASE(TestDeserialize_On_WithMode)
-{
-	LightMessage_Status msg;
-	// Index_State=4, Index_Mode=5. On = 0x01, mode = 0x07.
-	auto pkt = MakePacket(0xF0, CMD_LIGHT_STATUS, { 0x01, 0x07 });
-	auto result = msg.DeserializeContents(std::span<const uint8_t>(pkt));
+	const auto on = MakeFrame(0x00, 50, 0x81);
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(on)));
+	BOOST_CHECK(msg.IsOn());
+	BOOST_CHECK_EQUAL(msg.Brightness(), 50);
 
-	BOOST_CHECK(result);
-	BOOST_CHECK(msg.State() == LightStates::On);
-	BOOST_CHECK_EQUAL(msg.IsOn(), true);
-	BOOST_CHECK_EQUAL(msg.LightMode(), 0x07);
-}
-
-BOOST_AUTO_TEST_CASE(TestDeserialize_Off)
-{
-	LightMessage_Status msg;
-	auto pkt = MakePacket(0xF1, CMD_LIGHT_STATUS, { 0x00, 0x00 });
-	auto result = msg.DeserializeContents(std::span<const uint8_t>(pkt));
-
-	BOOST_CHECK(result);
+	const auto off = MakeFrame(0x00, 25, 0x01);
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(off)));
 	BOOST_CHECK(msg.State() == LightStates::Off);
-	BOOST_CHECK_EQUAL(msg.IsOn(), false);
-	BOOST_CHECK_EQUAL(msg.LightMode(), 0x00);
+	BOOST_CHECK_EQUAL(msg.Brightness(), 25);
 }
 
-BOOST_AUTO_TEST_CASE(TestDeserialize_StateOnly_NoModeByte)
+BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort)
 {
+	// The state byte would be the checksum.
+	std::vector<uint8_t> data(static_cast<std::size_t>(LightMessage_Status::Index_State) + 3, 0xFF);
+
 	LightMessage_Status msg;
-	// Only the state byte present (no mode byte); mode stays at default.
-	auto pkt = MakePacket(0xF0, CMD_LIGHT_STATUS, { 0x01 });
-	auto result = msg.DeserializeContents(std::span<const uint8_t>(pkt));
-
-	BOOST_CHECK(result);
-	BOOST_CHECK(msg.State() == LightStates::On);
-	BOOST_CHECK_EQUAL(msg.LightMode(), 0x00);
-}
-
-BOOST_AUTO_TEST_CASE(TestDeserialize_UnknownState)
-{
-	LightMessage_Status msg;
-	auto pkt = MakePacket(0xF0, CMD_LIGHT_STATUS, { 0x99, 0x02 });
-	auto result = msg.DeserializeContents(std::span<const uint8_t>(pkt));
-
-	BOOST_CHECK(result);
+	BOOST_CHECK(!msg.DeserializeContents(std::span<const uint8_t>(data)));
 	BOOST_CHECK(msg.State() == LightStates::Unknown);
-	BOOST_CHECK_EQUAL(msg.LightMode(), 0x02);
 }
 
-BOOST_AUTO_TEST_CASE(TestDeserialize_TooShort_NoState)
+// An iAqualink gets the same command from the controller, with a different meaning.
+BOOST_AUTO_TEST_CASE(TestFactory_OnlyAReplyIsALightStatus)
 {
-	LightMessage_Status msg;
-	// size <= Index_State(4) → header only.
-	std::vector<uint8_t> data = { 0x10, 0x02, 0xF0, CMD_LIGHT_STATUS };
-	auto result = msg.DeserializeContents(std::span<const uint8_t>(data));
-	BOOST_CHECK(!result);
-}
+	const auto reply = Factory::JandyMessageFactoryT::CreateFromSerialData(MakeFrame(0x00, 50, 0x81));
+	BOOST_REQUIRE(reply.has_value());
+	BOOST_CHECK(nullptr != dynamic_cast<const LightMessage_Status*>(reply.value().get()));
 
-BOOST_AUTO_TEST_CASE(TestSerialize_WritesStateAndMode)
-{
-	LightMessage_Status msg;
-	auto pkt = MakePacket(0xF0, CMD_LIGHT_STATUS, { 0x01, 0x07 });
-	msg.DeserializeContents(std::span<const uint8_t>(pkt));
-
-	std::vector<uint8_t> bytes;
-	BOOST_CHECK(msg.SerializeContents(bytes));
-	BOOST_REQUIRE_EQUAL(bytes.size(), 2u);
-	BOOST_CHECK_EQUAL(bytes[0], 0x01); // On
-	BOOST_CHECK_EQUAL(bytes[1], 0x07); // Mode
-}
-
-BOOST_AUTO_TEST_CASE(TestToString_ContainsStateAndMode)
-{
-	LightMessage_Status msg;
-	auto pkt = MakePacket(0xF0, CMD_LIGHT_STATUS, { 0x01, 0x07 });
-	msg.DeserializeContents(std::span<const uint8_t>(pkt));
-
-	auto str = msg.ToString();
-	BOOST_CHECK(str.find("On") != std::string::npos);
-	BOOST_CHECK(str.find("7") != std::string::npos);
+	const auto request = Factory::JandyMessageFactoryT::CreateFromSerialData(Test::MessageBuilder::CreateValidChecksummedMessage(0x33, CMD_STATUS, {}));
+	BOOST_REQUIRE(request.has_value());
+	BOOST_CHECK(nullptr != dynamic_cast<const IAQMessage_ControlReady*>(request.value().get()));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -25,6 +25,10 @@ BOOST_AUTO_TEST_CASE(Revisions_AreComparedByTheirCompleteText)
 	BOOST_CHECK(!ParsePanelRevision("").has_value());
 	BOOST_CHECK(!ParsePanelRevision("REV").has_value());
 	BOOST_CHECK(!ParsePanelRevision("1234").has_value());
+
+	// Rows of the menus of the panel
+	BOOST_CHECK(!ParsePanelRevision("OneTouch       >").has_value());
+	BOOST_CHECK(!ParsePanelRevision("Spa Switch     >").has_value());
 }
 
 BOOST_AUTO_TEST_CASE(AFeature_NeedsItsMinimumRevision)

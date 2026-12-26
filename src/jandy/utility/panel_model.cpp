@@ -1,7 +1,9 @@
+#include "startup/jandy_panel_features.h"
 #include "utility/panel_model.h"
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstddef>
 #include <utility>
 
@@ -52,6 +54,17 @@ namespace AqualinkAutomate::Utility
 		return (it != PANEL_MODELS.end()) ? std::optional{ it->second } : std::nullopt;
 	}
 
+	bool IsPanelType(std::string_view text)
+	{
+		static constexpr std::array<std::string_view, 2> FAMILIES{ "RS-", "PD-" };
+		return std::ranges::any_of(FAMILIES, [text](std::string_view family)
+			{
+				return text.starts_with(family)
+					&& (family.size() < text.size())
+					&& (0 != std::isdigit(static_cast<unsigned char>(text[family.size()])));
+			});
+	}
+
 	bool NotePanelDetail(Kernel::EquipmentVersions& versions, const std::string& row)
 	{
 		const std::size_t colon = row.find(':');
@@ -70,6 +83,11 @@ namespace AqualinkAutomate::Utility
 
 		if ("Model" == label)
 		{
+			if (!IsPanelType(value))
+			{
+				return false;
+			}
+
 			versions.Set("Type", value);
 			return true;
 		}
@@ -82,6 +100,11 @@ namespace AqualinkAutomate::Utility
 
 		if ("AquaLink" == label)
 		{
+			if (!Jandy::Startup::ParsePanelRevision(value).has_value())
+			{
+				return false;
+			}
+
 			if (!versions.Get("Revision").starts_with(value))
 			{
 				versions.Set("Revision", value);

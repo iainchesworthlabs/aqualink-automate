@@ -24,8 +24,9 @@ namespace AqualinkAutomate::Messages
 		constexpr uint8_t SENTINEL_BYTE_SECOND{ 0x0f };
 
 		// The status values a current-format frame can carry, by the ID that announces each one.
-		// Captures from an RS-8 Combo carry 0x00-0x07 always and 0x08 only while the pump runs;
-		// the IDs after these (0x0e, 0x0f, 0x1a) have not been decoded.
+		// Captures from an RS-8 Combo carry 0x00-0x07, 0x0e, 0x0f and 0x1a always, and 0x08 only
+		// while the pump runs. The meanings of 0x0e, 0x0f and 0x1a come from the training emulator of
+		// the manufacturer (revision T.0.1). The first two agree with the captures (Combo, Celsius).
 		enum class MainStatusFields : uint8_t
 		{
 			Pump = 0x00,
@@ -37,7 +38,10 @@ namespace AqualinkAutomate::Messages
 			SpaSetpoint = 0x06,
 			AirTemp = 0x07,
 			WaterTemp = 0x08,
-			WaterTempAlt = 0x09    // HYPOTHESIS: the spa's own reading in spa mode; no capture yet.
+			WaterTempAlt = 0x09,   // HYPOTHESIS: the spa's own reading in spa mode; no capture yet.
+			PanelType = 0x0e,
+			TemperatureUnits = 0x0f,
+			FreezeProtection = 0x1a
 		};
 
 		constexpr std::size_t FIELD_WIDTH_FLAG{ 1 };
@@ -45,11 +49,15 @@ namespace AqualinkAutomate::Messages
 
 		constexpr std::size_t FieldWidth(MainStatusFields field)
 		{
-			return (MainStatusFields::PoolSetpoint <= field) ? FIELD_WIDTH_TEMPERATURE : FIELD_WIDTH_FLAG;
+			return (MainStatusFields::PoolSetpoint <= field && field <= MainStatusFields::WaterTempAlt) ? FIELD_WIDTH_TEMPERATURE : FIELD_WIDTH_FLAG;
 		}
 
-		// No field is known to state the units, so they are inferred. A setpoint above 40
-		// (the Celsius maximum, 104F) or a measured temperature above 60 can only be Fahrenheit.
+		constexpr uint8_t UNITS_FAHRENHEIT{ 0x00 };
+		constexpr uint8_t UNITS_CELSIUS{ 0x01 };
+
+		// The values are more certain than the units field, which no capture shows on a Fahrenheit
+		// panel: a setpoint above 40 (the Celsius maximum, 104F) or a measured temperature above 60
+		// can only be Fahrenheit.
 		constexpr uint16_t MAX_SETPOINT_CELSIUS{ 40 };
 		constexpr uint16_t MAX_MEASURED_CELSIUS{ 60 };
 
@@ -68,6 +76,19 @@ namespace AqualinkAutomate::Messages
 			case 0x01: return Heating;
 			case 0x03: return Enabled;
 			default:   return Unknown;
+			}
+		}
+
+		constexpr std::optional<Kernel::PoolConfigurations> RawToPoolConfiguration(uint8_t raw)
+		{
+			using enum Kernel::PoolConfigurations;
+
+			switch (raw)
+			{
+			case 0x00: return DualBody_SharedEquipment;   // "Combo"
+			case 0x01: return SingleBody;                 // "Only"
+			case 0x02: return DualBody_DualEquipment;     // "Dual"
+			default:   return std::nullopt;
 			}
 		}
 	}
@@ -138,6 +159,21 @@ namespace AqualinkAutomate::Messages
 	Kernel::HeaterStatuses IAQMessage_MainStatus::SolarHeaterStatus() const
 	{
 		return m_SolarHeaterStatus;
+	}
+
+	std::optional<Kernel::PoolConfigurations> IAQMessage_MainStatus::PoolConfiguration() const
+	{
+		return m_PoolConfiguration;
+	}
+
+	std::optional<bool> IAQMessage_MainStatus::FreezeProtectionActive() const
+	{
+		return m_FreezeProtectionActive;
+	}
+
+	std::optional<Kernel::TemperatureUnits> IAQMessage_MainStatus::TemperatureUnits() const
+	{
+		return m_TemperatureUnits;
 	}
 
 	const std::vector<uint8_t>& IAQMessage_MainStatus::DeviceIds() const
@@ -333,6 +369,7 @@ namespace AqualinkAutomate::Messages
 		std::optional<uint16_t> spa_setpoint_raw;
 		std::optional<uint16_t> air_raw;
 		std::optional<uint16_t> water_raw;
+		std::optional<uint16_t> units_raw;
 
 		for (const auto id : m_DeviceIds)
 		{
@@ -368,14 +405,27 @@ namespace AqualinkAutomate::Messages
 			case MainStatusFields::AirTemp:      air_raw = raw; break;
 			case MainStatusFields::WaterTemp:    [[fallthrough]];
 			case MainStatusFields::WaterTempAlt: water_raw = raw; break;
+			case MainStatusFields::PanelType:    m_PoolConfiguration = RawToPoolConfiguration(static_cast<uint8_t>(raw)); break;
+			case MainStatusFields::TemperatureUnits: units_raw = raw; break;
+			case MainStatusFields::FreezeProtection: m_FreezeProtectionActive = (0x00 != raw); break;
 			}
 		}
 
 		// Temperatures are whole degrees in the controller's own display units.
-		const bool is_fahrenheit =
+		const bool is_only_fahrenheit =
 			(MAX_SETPOINT_CELSIUS < std::max(pool_setpoint_raw.value_or(0), spa_setpoint_raw.value_or(0))) ||
 			(MAX_MEASURED_CELSIUS < std::max(air_raw.value_or(0), water_raw.value_or(0)));
 
+		if (is_only_fahrenheit || (UNITS_FAHRENHEIT == units_raw))
+		{
+			m_TemperatureUnits = Kernel::TemperatureUnits::Fahrenheit;
+		}
+		else if (UNITS_CELSIUS == units_raw)
+		{
+			m_TemperatureUnits = Kernel::TemperatureUnits::Celsius;
+		}
+
+		const bool is_fahrenheit = (Kernel::TemperatureUnits::Fahrenheit == m_TemperatureUnits);
 		auto to_temperature = [is_fahrenheit](uint16_t raw)
 		{
 			return is_fahrenheit

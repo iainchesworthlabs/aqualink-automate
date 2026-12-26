@@ -17,7 +17,7 @@ The demo has no server part. It cannot contact a server or a pool. The page has 
 | Page | `tools/demo/page.js` | Replaces `fetch()` for `/api/` and `WebSocket` for `/ws/`. The scripts of the web interface do not change. |
 | Notice | `tools/demo/notice.html` | Tells the visitor that the pool is simulated. The text is in the i18n catalogues, with the keys `demo.*`. |
 | Start data | `tools/demo/preferences.json`, `schedules.json` | The preferences and the app schedules at the start. |
-| Builder | `tools/demo/build_demo.py` | Copies `assets/web`, and adds the parts above and the licences of the libraries. It stops with an error if `index.html` no longer has a line that it must change. |
+| Builder | `tools/demo/build_demo.py` | Copies `assets/web`, and adds the parts above and the licences of the libraries. It compresses the WebAssembly file, and `worker.js` unpacks it. It stops with an error if `index.html` no longer has a line that it must change. |
 
 The demo has no threads and no network, so these parts do not operate: MQTT, the Matter bridge, webhooks, and sign-in with a password.
 

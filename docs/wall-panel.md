@@ -65,6 +65,7 @@ To open the panel settings, hold the top left corner of the screen for 4 seconds
 | Rotation | Uses the sensor of the device, or keeps landscape or portrait. |
 | Dim the screen at night | Decreases the brightness between two times. When the screen is dim, the first touch only makes it bright for 1 minute. |
 | Network settings | Opens the network settings of Android. |
+| Find the USB network adapter again | Reconnects a USB network adapter that is missing after a start. The default is off. It needs root access. See [USB network adapter](#usb-network-adapter). |
 | Home app | Selects the app that starts with the device. |
 | Android settings | Opens the settings of Android. You need this when the panel is the home app. |
 
@@ -77,6 +78,14 @@ For a panel that all the family uses, open **Settings** in the web interface on 
 When the panel cannot load the interface, it shows the cause and the time of the last connection. It makes a difference between no network on the panel and no answer from the server. The panel tries again after 5 seconds, and increases the interval to a maximum of 1 minute. **Try now** starts an attempt immediately. The panel also tries immediately when its network connection returns.
 
 When the connection stops while the interface shows, the values stay on the screen. A banner shows the time of the values, and the controls are locked. The interface connects again without a touch.
+
+## USB network adapter
+
+On some photo frames, a USB network adapter does not connect when the device starts. The frame tries a few times, and then its USB port goes to sleep. The adapter stays disconnected until a person removes the plug and connects it again.
+
+If the device has root access, set **Find the USB network adapter again** to on. When there is no adapter, the panel wakes the USB ports, and the device looks for the adapter again. The panel does this until the adapter connects. It does nothing while the adapter is connected.
+
+We found this problem and tested this method on an Arzopa P156W with an adapter that has the ASIX AX88179B chip. On this frame, the adapter operates only in the USB-A socket. The network is available approximately 1 minute after the power comes on.
 
 ## Orientation and size
 

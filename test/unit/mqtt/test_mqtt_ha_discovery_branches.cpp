@@ -196,6 +196,8 @@ BOOST_AUTO_TEST_CASE(Test_Circulation_SingleBody_OmitsWritableSpaModeEntities)
 	// The read-only binary sensors stay regardless of the body layout.
 	BOOST_CHECK(cmps.contains("spa_mode"));
 	BOOST_CHECK(cmps.contains("clean_mode"));
+	BOOST_REQUIRE(cmps.contains("heater_cooldown"));
+	BOOST_CHECK(cmps["heater_cooldown"]["value_template"].get<std::string>().contains("value_json.heater_cooldown"));
 	// Pool-only: the spa temperature/setpoint entities are gated off.
 	BOOST_CHECK(cmps.contains("pool_setpoint"));
 	BOOST_CHECK(!cmps.contains("spa_setpoint"));

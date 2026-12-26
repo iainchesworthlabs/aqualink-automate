@@ -406,6 +406,9 @@ BOOST_AUTO_TEST_CASE(Replay_CapturedIntelliFloStatus_Decodes)
 	BOOST_CHECK(captured->IsRunning());
 	BOOST_CHECK_EQUAL(captured->Watts(), 594u);
 	BOOST_CHECK_EQUAL(captured->RPM(), 2050u);
+	BOOST_CHECK(!captured->IsRemoteControlled());
+	BOOST_CHECK_EQUAL(captured->PressureCurve(), 0u);
+	BOOST_CHECK_EQUAL(captured->StatusCode(), 1u);
 }
 
 //-----------------------------------------------------------------------------

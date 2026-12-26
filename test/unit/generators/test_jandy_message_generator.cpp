@@ -1,6 +1,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <random>
+#include <vector>
 
 #include <boost/circular_buffer.hpp>
 #include <boost/test/unit_test.hpp>
@@ -139,12 +140,63 @@ BOOST_AUTO_TEST_CASE(ZeroDataInSerialBuffer)
 
 BOOST_AUTO_TEST_CASE(SingleByteInSerialBuffer)
 {
+	// This can be the first byte of a packet, so it must stay in the buffer.
 	auto test_data = Test::MakeCircularBuffer<uint8_t>({ 0x10 });
 
 	QueueTest(test_data, Test_WaitingForMoreData, "Test Iteration - WAITING FOR DATA");
-	StopTests(test_data, 0, "STOPPING TEST");
+	StopTests(test_data, 1, "STOPPING TEST");
 
 	RunTests();
+}
+
+BOOST_AUTO_TEST_CASE(BytesWithoutAPacketStart_OnlyALastDleStays)
+{
+	auto ends_with_dle = Test::MakeCircularBuffer<uint8_t>({ 0x00, 0x10, 0x55, 0x10 });
+	QueueTest(ends_with_dle, Test_WaitingForMoreData, "Test Iteration - WAITING FOR DATA");
+	StopTests(ends_with_dle, 1, "STOPPING TEST");
+
+	// The next byte shows that the DLE was not the start of a packet.
+	ends_with_dle.push_back(0x03);
+	QueueTest(ends_with_dle, Test_WaitingForMoreData, "Test Iteration - WAITING FOR DATA");
+	StopTests(ends_with_dle, 0, "STOPPING TEST");
+}
+
+BOOST_AUTO_TEST_CASE(PacketsSplitAtAnyByte)
+{
+	// A network link delivers the bytes in groups that have no relation to the packets. Each packet
+	// must arrive, wherever the split is.
+	const std::vector<uint8_t> packets
+	{
+		0x10, 0x02, 0x00, 0x01, 0x80, 0x00, 0x93, 0x10, 0x03,
+		0x10, 0x02, 0x40, 0x04, 0x03, 0x20, 0x20, 0x53, 0x65, 0x72, 0x76, 0x69, 0x63, 0x65, 0x20, 0x4d, 0x6f, 0x64, 0x65, 0x20, 0x20, 0x4f, 0x10, 0x03,
+		0x10, 0x02, 0x00, 0x01, 0x80, 0x00, 0x93, 0x10, 0x03
+	};
+	constexpr std::size_t PACKET_COUNT{ 3 };
+
+	for (std::size_t split = 0; split <= packets.size(); ++split)
+	{
+		boost::circular_buffer<uint8_t> buffer(255);
+		std::size_t received{ 0 };
+
+		const auto read = [&buffer, &received](auto first, auto last)
+			{
+				buffer.insert(buffer.end(), first, last);
+				while (Generators::GenerateMessageFromRawData(buffer).has_value())
+				{
+					++received;
+				}
+			};
+
+		const auto position = packets.begin() + static_cast<std::ptrdiff_t>(split);
+		read(packets.begin(), position);
+		read(position, packets.end());
+
+		BOOST_TEST_CONTEXT("split before byte " << split)
+		{
+			BOOST_TEST(PACKET_COUNT == received);
+			BOOST_TEST(buffer.empty());
+		}
+	}
 }
 
 BOOST_AUTO_TEST_CASE(InvalidDataInSerialBuffer)

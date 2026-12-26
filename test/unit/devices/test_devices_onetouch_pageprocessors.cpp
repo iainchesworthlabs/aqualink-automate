@@ -504,6 +504,35 @@ BOOST_AUTO_TEST_CASE(SetTemperaturePage_DecodesHeatSetpoints_MultiWordLabelAndTh
 	auto spa_sp = DataHub().SpaTempSetpoint();
 	BOOST_REQUIRE(spa_sp.has_value());
 	BOOST_CHECK_CLOSE(spa_sp.value().InFahrenheit().value(), 102.0, 1.0);
+
+	// The page also shows the unit, which setpoint commands need.
+	BOOST_CHECK(DataHub().IsSystemTemperatureUnitKnown());
+	BOOST_CHECK(Kernel::TemperatureUnits::Fahrenheit == DataHub().SystemTemperatureUnits());
+}
+
+BOOST_AUTO_TEST_CASE(SetTemperaturePage_InCelsius_GivesTheUnitOfThePanel)
+{
+	const TestPage set_temp =
+	{
+		{ 0x0, "    Set Temp    " },
+		{ 0x1, "                " },
+		{ 0x2, "Pool Heat   28`C" },
+		{ 0x3, "Spa Heat    38`C" },
+		{ 0x4, "                " },
+		{ 0x5, "Maintain     OFF" },
+		{ 0x6, "Hours  12AM-12AM" },
+		{ 0x7, "                " },
+		{ 0x8, "Highlight an    " },
+		{ 0x9, "item and press  " },
+		{ 0xA, "Select          " },
+		{ 0xB, "                " }
+	};
+
+	BOOST_REQUIRE(!DataHub().IsSystemTemperatureUnitKnown());
+	LoadAndSignalTestPage(set_temp);
+
+	BOOST_CHECK(DataHub().IsSystemTemperatureUnitKnown());
+	BOOST_CHECK(Kernel::TemperatureUnits::Celsius == DataHub().SystemTemperatureUnits());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
@@ -529,8 +558,8 @@ namespace
 	using Snapshot = std::vector<std::pair<Kernel::BodyOfWaterIds, bool>>;
 
 	// A 12-line REV page: model on line 4, panel type on line 5, "REV ..." on line 7 (the
-	// { 7, "REV " } detector routes it to PageProcessor_Version). Line 5's dash also trips the
-	// Page_StartUp { 5, "-" } detector, but Version is registered first and builds the bodies;
+	// { 7, "REV " } detector routes it to PageProcessor_Version). Line 5 also trips the
+	// Page_StartUp { 5, "RS-" } detector, but Version is registered first and builds the bodies;
 	// the splash processor then finds them already present and is a no-op - so this observes the
 	// Version path's output.
 	Test::OneTouchDevice::TestPage MakeVersionPage(const std::string& panel_type_16col)
@@ -553,7 +582,7 @@ namespace
 	}
 
 	// A 12-line cold-start splash: identical to the REV page EXCEPT line 7 omits "REV" so the
-	// Page_Version detector does NOT match - ONLY the Page_StartUp { 5, "-" } detector fires,
+	// Page_Version detector does NOT match - ONLY the Page_StartUp { 5, "RS-" } detector fires,
 	// isolating PageProcessor_StartUp so the snapshot reflects the splash path's output alone.
 	Test::OneTouchDevice::TestPage MakeStartUpPage(const std::string& panel_type_16col)
 	{

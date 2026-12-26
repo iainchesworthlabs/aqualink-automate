@@ -106,8 +106,7 @@ namespace AqualinkAutomate::Pentair::Devices
 			return;
 		}
 
-		LogDebug(Channel::Devices, [this, &msg] { return std::format("Pentair VSP pump (0x{:02x}) status: RPM {}, Watts {}, GPM {}, Running {}",
-			m_Address, msg.RPM(), msg.Watts(), msg.GPM(), msg.IsRunning()); });
+		LogDebug(Channel::Devices, [this, &msg] { return std::format("Pentair VSP pump (0x{:02x}) status: {}", m_Address, msg.ToString()); });
 
 		const auto now = std::chrono::system_clock::now();
 		m_RPM = std::make_pair(msg.RPM(), now);

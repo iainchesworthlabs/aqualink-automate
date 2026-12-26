@@ -23,6 +23,18 @@ namespace AqualinkAutomate::Generators
 		serial_data.erase(serial_data.begin(), serial_data.begin() + packet_one_end_index);
 	}
 
+	void BufferCleanUp_ClearBytesWithoutPacketStart(boost::circular_buffer<uint8_t>& serial_data)
+	{
+		const bool ends_with_dle = !serial_data.empty() && (PACKET_START_SEQUENCE.front() == serial_data.back());
+
+		serial_data.clear();
+
+		if (ends_with_dle)
+		{
+			serial_data.push_back(PACKET_START_SEQUENCE.front());
+		}
+	}
+
 	bool BufferCleanUp_HasEndOfPacketWithinMaxDistance(boost::circular_buffer<uint8_t>& serial_data, const PacketLocations& locations)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyMessageGenerator::BufferCleanUp -> has_end_of_packet", std::source_location::current());

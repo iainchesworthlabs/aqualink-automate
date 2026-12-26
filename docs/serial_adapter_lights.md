@@ -6,6 +6,8 @@ thus sees the state of the equipment in each poll, and does not have to ask for 
 
 Light `n` (from 1) is `(byte[(n - 1) / 4] >> (2 * ((n - 1) % 4))) & 3`. Bit 0 is "on", and bit 1 is
 "flashing". The panel changes something while a light flashes, so the app ignores such a light.
+One exception: if the filter pump light flashes while the pump is on, and a heater was on in the last
+minutes, the app reports a heater cooldown. No recording of ours shows this yet.
 
 | Light | Equipment |
 | --- | --- |
@@ -32,3 +34,14 @@ The app thus checks each auxiliary light before it uses it:
 
 The code is in `src/jandy/devices/serial_adapter/serial_adapter_lights.h` and in
 `SerialAdapterDevice::ApplyLights`.
+
+## Remote power centers
+
+On a panel with more than eight relays, the controller sends the same command (`0x02`, five data bytes) to
+each remote power center. Address `0x28` has Aux B1 to B8, `0x29` has Aux C1 to C8, and `0x2A` has Aux D1
+to D8. In this message, lights 4 to 11 are the eight relays of that board, and light 1 is always on.
+`RemotePowerCenterDevice` reads it.
+
+This comes from the AqualinkD project, which recorded it with the simulator of the manufacturer. Our
+recordings have the message only from an RS-8, which has no such board. After a restart it sent the message
+to `0x2A` with lights 4 to 11 off. The app thus changes only auxiliaries that it found by other means.

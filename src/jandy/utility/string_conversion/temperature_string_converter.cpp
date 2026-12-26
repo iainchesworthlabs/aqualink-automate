@@ -55,6 +55,16 @@ namespace AqualinkAutomate::Utility
 		return m_TemperatureArea;
 	}
 
+	std::optional<Kernel::TemperatureUnits> TemperatureStringConverter::Units() const noexcept
+	{
+		if (m_ErrorOccurred.has_value())
+		{
+			return std::nullopt;
+		}
+
+		return m_Units;
+	}
+
 	void TemperatureStringConverter::ConvertStringToTemperature(const std::string& temperature_string) noexcept
 	{
 		const auto [temperature_area, temperature, temperature_units] = ValidateAndExtractData(temperature_string);
@@ -74,9 +84,11 @@ namespace AqualinkAutomate::Utility
 				switch ((*temperature_units)[0])
 				{
 				case 'C':
+					m_Units = Kernel::TemperatureUnits::Celsius;
 					m_Temperature = Kernel::Temperature::ConvertToTemperatureInCelsius(static_cast<double>(converted_temperature));
 					break;
 				case 'F':
+					m_Units = Kernel::TemperatureUnits::Fahrenheit;
 					m_Temperature = Kernel::Temperature::ConvertToTemperatureInFahrenheit(static_cast<double>(converted_temperature));
 					break;
 				default:

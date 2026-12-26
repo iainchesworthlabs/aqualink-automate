@@ -227,9 +227,20 @@ BOOST_AUTO_TEST_CASE(Post_FahrenheitSystem_ConvertsSpaSetpoint)
 	BOOST_CHECK_EQUAL(static_cast<int>(dispatcher->spa_values.front()), 100);
 }
 
+BOOST_AUTO_TEST_CASE(Post_TemperatureUnitNotKnown_Returns503WithReason)
+{
+	RegisterDispatcher();
+	dispatcher->pool_result = Interfaces::ICommandDispatcher::CommandResult::NoSerialAdapter;
+
+	auto resp = Post(R"({"pool": 28.0})");
+	BOOST_CHECK_EQUAL(boost::beast::http::status::service_unavailable, resp.result());
+	BOOST_CHECK_EQUAL(nlohmann::json::parse(resp.body()).value("code", ""), "temperature_unit_unknown");
+}
+
 BOOST_AUTO_TEST_CASE(Post_BothKeysFail_FirstFailureDeterminesStatus)
 {
 	RegisterDispatcher();
+	DataHub()->SystemTemperatureUnits(Kernel::TemperatureUnits::Fahrenheit);
 	dispatcher->pool_result = Interfaces::ICommandDispatcher::CommandResult::NoSerialAdapter;
 	dispatcher->spa_result = Interfaces::ICommandDispatcher::CommandResult::Busy;
 

@@ -193,12 +193,6 @@ namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
 		TraitKey Name() const final { return std::string{"BrightnessLevelTrait"}; }
 	};
 
-	class ColourTrait : public MutableTraitType<uint8_t>
-	{
-	public:
-		TraitKey Name() const final { return std::string{"ColourTrait"}; }
-	};
-
 	// The id of the relay device that switches a light. A light controller only reports state,
 	// so commands for the light go to this relay; a light without the trait is read-only.
 	class DrivingRelayTrait : public MutableTraitType<boost::uuids::uuid>
