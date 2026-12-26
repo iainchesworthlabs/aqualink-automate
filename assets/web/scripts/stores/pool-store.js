@@ -406,8 +406,13 @@ document.addEventListener('alpine:init', () => {
             this.swgSetpointsCached = (swg.setpoints_cached === true);
             this.chlorinatorStatus = swg.status || '--';
             this.chlorinatorHealth = swg.health || '--';
-            this.chlorinatorHealthFlags = Array.isArray(swg.health_flags) ? swg.health_flags : [];
+            this._setIfChanged('chlorinatorHealthFlags', Array.isArray(swg.health_flags) ? swg.health_flags : []);
             this.swgGeneratingReason = swg.generating_reason || '--';
+        },
+
+        // The same data in a new object makes Alpine create the cards again, which is slow on a small device.
+        _setIfChanged(field, value) {
+            if (JSON.stringify(this[field]) !== JSON.stringify(value)) this[field] = value;
         },
 
         async _fetchEquipment() {
@@ -456,13 +461,13 @@ document.addEventListener('alpine:init', () => {
                     this.panelClockDifference = data.version.clock_difference_minutes ?? null;
 
                     if (Array.isArray(data.version.fields) && data.version.fields.length > 0) {
-                        this.equipmentVersion = data.version.fields.filter(f => f.value);
+                        this._setIfChanged('equipmentVersion', data.version.fields.filter(f => f.value));
                     } else {
                         // Back-compat: build fields from flat keys
                         const fields = [];
                         if (data.version.model_number) fields.push({ label: window.AquaI18n.t('about.model'), value: data.version.model_number });
                         if (data.version.fw_revision) fields.push({ label: window.AquaI18n.t('about.revision'), value: data.version.fw_revision });
-                        this.equipmentVersion = fields;
+                        this._setIfChanged('equipmentVersion', fields);
                     }
                 }
 
@@ -478,7 +483,7 @@ document.addEventListener('alpine:init', () => {
 
                 // Bodies of water — authoritative circulation/spa-mode state.
                 if (data.configuration && Array.isArray(data.configuration.bodies)) {
-                    this.bodies = data.configuration.bodies;
+                    this._setIfChanged('bodies', data.configuration.bodies);
                 }
                 this.heaterCooldown = data.configuration?.heater_cooldown === true;
 
@@ -499,12 +504,13 @@ document.addEventListener('alpine:init', () => {
         },
 
         async _fetchButtons() {
-            this.buttonsLoading = true;
+            // Keep the present controls on the screen during an update.
+            this.buttonsLoading = this.buttons.length === 0;
             try {
                 const resp = await fetch('/api/equipment/buttons');
                 const data = await resp.json();
                 if (data && Array.isArray(data.buttons)) {
-                    this.buttons = data.buttons;
+                    this._setIfChanged('buttons', data.buttons);
                 } else if (data && data.buttons === null) {
                     setTimeout(() => this._fetchButtons(), BUTTONS_RETRY_MS);
                     return;

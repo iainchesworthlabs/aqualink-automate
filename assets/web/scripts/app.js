@@ -67,7 +67,8 @@ function app() {
             this._prevRoute = this.route;
             this.route = this.selected;
             this.opened[this.route] = true;
-            this._onRouteActivated(this.route);
+            // Show the view with the data that is present, and then get new data.
+            this._afterPaint(() => this._onRouteActivated(this.route));
         },
 
         // Do the work after the browser has drawn the present state. A hidden page draws nothing, so do not wait there.

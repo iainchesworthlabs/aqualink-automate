@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
 
+// The requests of a service worker do not go through page.route().
+test.use({ serviceWorkers: 'block' });
+
 const SETTINGS = '.settings-card';
 
 test('the menu shows the selected page before the page creates the view', async ({ page }) => {
@@ -37,4 +40,26 @@ test('a fast device creates a view only when the user opens it', async ({ page }
   await expect(page.locator('.dash-view')).toBeVisible();
   await page.waitForTimeout(8_000);
   await expect(page.locator(SETTINGS)).toHaveCount(0);
+});
+
+test('a return to the dashboard does not create the controls again', async ({ page }) => {
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({
+    json: { buttons: [{ id: 'light', label: 'Pool Light', display_label: 'Pool Light', status: 'Off', device_type: 'Auxillary', controllable: true }] },
+  }));
+  await page.goto('/');
+  const control = page.locator('.sec-equip .control-grid > :not(template)').first();
+  await expect(control).toBeVisible();
+  await page.evaluate(() => { (window as any).firstButtons = (window as any).Alpine.raw((window as any).Alpine.store('pool').buttons); });
+  await page.evaluate(() => { location.hash = '#about'; });
+  await expect(page.locator('.dash-view')).toBeHidden();
+  // Within 2 seconds, a page change does not get new data.
+  await page.waitForTimeout(2_500);
+  const answer = page.waitForResponse('**/api/equipment/buttons');
+  await page.evaluate(() => { location.hash = '#dashboard'; });
+  await (await answer).finished();
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => {
+    const store = (window as any).Alpine.store('pool');
+    return { same: (window as any).Alpine.raw(store.buttons) === (window as any).firstButtons, loading: store.buttonsLoading, some: store.buttons.length > 0 };
+  })).toEqual({ same: true, loading: false, some: true });
 });
