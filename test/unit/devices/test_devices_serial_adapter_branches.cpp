@@ -361,6 +361,13 @@ BOOST_AUTO_TEST_CASE(Lights_ShowThePumpSpaAndHeaters)
 
 	const auto heater_status = [&heater] { return heater->AuxillaryTraits.TryGet(Traits::HeaterStatusTrait{}); };
 
+	// The option switches S1 #4 and #5 each switch the heater cooldown off. A panel with a heat pump has only #8 on.
+	for (const auto& [switches, is_disabled] : { std::pair<uint8_t, bool>{ 0x08, true }, { 0x10, true }, { 0x80, false } })
+	{
+		harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPTIONS), 0x00, switches));
+		BOOST_CHECK_EQUAL(data_hub->IsHeaterCooldownDisabled, is_disabled);
+	}
+
 	harness.Replay(StatusPollWithLights({ LightPicture::FILTER_PUMP, LightPicture::SPA, LightPicture::POOL_HEATER_ENABLED }));
 	BOOST_CHECK(Kernel::PumpStatuses::Running == pump->AuxillaryTraits.TryGet(Traits::PumpStatusTrait{}));
 	BOOST_CHECK(Kernel::CirculationModes::Spa == data_hub->CirculationMode);

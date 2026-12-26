@@ -242,7 +242,7 @@ namespace AqualinkAutomate::Devices
 
 		if (is_filter_pump && (true == expected) && (CommandResult::Success == result))
 		{
-			m_DataHub->EndHeaterCooldown();
+			m_DataHub->NoteFilterPumpCommandedOn();
 		}
 		return result;
 	}
@@ -473,7 +473,7 @@ namespace AqualinkAutomate::Devices
 
 		if ((Kernel::CirculationModes::Pool != mode) && (CommandResult::Success == result))
 		{
-			m_DataHub->EndHeaterCooldown();
+			m_DataHub->NoteFilterPumpCommandedOn();
 		}
 		return result;
 	}

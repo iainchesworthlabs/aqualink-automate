@@ -189,6 +189,7 @@
         'dash.toggle_device': '{device} を切り替え',
         'dash.equipment_controls': '機器操作',
         'dash.heater_cooldown': 'ヒーターの冷却中: パネルは最長 10 分間ポンプを動かし続けます。停止できません。',
+        'dash.temperature_check': '水温の確認中: パネルは水温を測るためにポンプを数分間動かし、その後、加熱するかどうかを決めます。',
         'dash.loading_equipment': '機器を読み込み中...',
         'dash.no_controllable': '操作可能な機器はありません',
         'dash.other_equipment': 'その他の機器',

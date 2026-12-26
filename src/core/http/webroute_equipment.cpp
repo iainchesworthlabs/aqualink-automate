@@ -139,6 +139,7 @@ namespace AqualinkAutomate::HTTP
 			}
 			config["bodies"] = std::move(bodies_array);
 			config["heater_cooldown"] = m_DataHub->HeaterCooldown().has_value();
+			config["panel_activity"] = std::string{ magic_enum::enum_name(m_DataHub->PanelActivity()) };
 
 			jandy_equipment_json["configuration"] = std::move(config);
 		}

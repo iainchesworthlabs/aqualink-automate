@@ -50,10 +50,11 @@ info:
     is the same as `chemistry.chlorinator` in `GET /api/equipment`. If it is `null`, the
     chlorinator is no longer available. A client must thus examine if the key is there.
 
-    **`CirculationUpdate`** is `{ "mode": <string>, "spa_mode": <bool>, "heater_cooldown": <bool>, "active_body":
+    **`CirculationUpdate`** is `{ "mode": <string>, "spa_mode": <bool>, "heater_cooldown": <bool>, "panel_activity": <string>, "active_body":
     <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`. `mode` is `Pool`,
     `Spa`, `SpaFill`, `SpaDrain`, or `Spillover`. `active_body` and `bodies[].id` are `Pool`,
-    `Spa`, or `Shared`.
+    `Spa`, or `Shared`. `panel_activity` is the same as `configuration.panel_activity` in
+    `GET /api/equipment`.
 
     **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode"|"timeout_mode",
     "pool_configuration": <string>, "equipment_mode": <string>, "freeze_protection_active":
@@ -4748,6 +4749,16 @@ components:
                 True while the panel keeps switched-off equipment on, so that a heater cools down
                 (some minutes). The status of the pump is `Running` for that time.
               example: false
+            panel_activity:
+              type: string
+              enum: [NoActivity, HeaterCooldown, TemperatureCheck]
+              description: |-
+                What the panel does by itself, without a command. `HeaterCooldown`: the
+                panel keeps the pump on so that a heater cools down. This is also so when the heater
+                stops by itself, and `heater_cooldown` is then `false`. `TemperatureCheck`: the panel runs the filter pump for some minutes
+                to measure the water temperature, and then decides if it heats. A later version can
+                add values, so treat an unknown value as `NoActivity`.
+              example: TemperatureCheck
             bodies:
               type: array
               items:
