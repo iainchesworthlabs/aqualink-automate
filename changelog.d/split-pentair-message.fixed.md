@@ -1,1 +1,0 @@
-**The app no longer loses Pentair messages that the serial link splits, and they no longer delay Jandy messages.** When a group of bytes ended inside the first four bytes of a Pentair message, the app discarded that message. On a bus with both makes, a Jandy message also waited until an incomplete Pentair message was complete, so a reply could be late.
