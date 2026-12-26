@@ -69,6 +69,8 @@ CHECK
 cp arch/arm64/boot/Image "$output/"
 rm -rf "$output/modules"
 mkdir "$output/modules"
-find . -name '*.ko' -exec cp {} "$output/modules/" \;
+# panel.py loads the driver of the Wi-Fi chip that it finds. Nothing else is a module.
+find . \( -path './drivers/net/wireless/realtek/rtw88/*' -o -name r8723bs.ko -o -name mac80211.ko -o -name libarc4.ko \) \
+  -name '*.ko' -exec cp {} "$output/modules/" \;
 "${CROSS_COMPILE}strip" --strip-debug "$output"/modules/*.ko
 sha256sum "$output/Image"

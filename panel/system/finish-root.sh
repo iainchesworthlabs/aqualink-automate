@@ -48,6 +48,20 @@ rm -f "$root/etc/resolv.conf"
 : > "$root/etc/machine-id"
 ln -sf /usr/share/zoneinfo/Etc/UTC "$root/etc/localtime"
 
+# A pointer with one transparent pixel. Without a theme, cage shows an arrow in the middle of the screen.
+mkdir -p "$root/usr/share/icons/default/cursors"
+python3 -I - "$root/usr/share/icons/default/cursors" <<'POINTER'
+import struct
+import sys
+
+IMAGE, SIZE, START = 0xFFFD0002, 24, 28
+header = b"Xcur" + struct.pack("<3I", 16, 0x10000, 1) + struct.pack("<3I", IMAGE, SIZE, START)
+picture = struct.pack("<9I", 36, IMAGE, SIZE, 1, 1, 1, 0, 0, 0) + struct.pack("<I", 0)
+for name in ("left_ptr", "default"):
+    with open("%s/%s" % (sys.argv[1], name), "wb") as file:
+        file.write(header + picture)
+POINTER
+
 # Keep the licence of each package, and only the firmware of the Wi-Fi chips that these frames can have.
 find "$root/usr/share/doc" -mindepth 1 ! -type d ! -name copyright -delete
 find "$root/usr/share/doc" -mindepth 1 -type d -empty -delete
