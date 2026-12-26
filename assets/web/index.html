@@ -985,7 +985,7 @@
                 <span class="nav-brand-mark" aria-hidden="true">
                     <svg viewBox="0 0 32 32" fill="none"><path d="M16 3C16 3 6 15 6 21a10 10 0 0020 0C26 15 16 3 16 3z" fill="currentColor"/></svg>
                 </span>
-                Aqualink
+                <span class="nav-brand-name">Aqualink</span>
             </a>
             <div class="nav-links">
                 <button class="nav-link" :class="{ active: isRoute('dashboard') }" @click="navigate('dashboard')" x-text="$t('nav.dashboard')"></button>
@@ -1050,6 +1050,9 @@
                 </span>
             </div>
             <div class="nav-controls">
+                <button class="theme-toggle nav-simple" @click="navigate('simple')" :title="$t('simple.title')" :aria-label="$t('simple.title')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>
+                </button>
                 <button class="theme-toggle" @click="$store.system.toggleMonitorOnly()"
                         :title="$store.system.monitorOnly ? $t('nav.monitor_only_disable') : $t('nav.monitor_only_enable')"
                         :class="{ active: $store.system.monitorOnly }">
@@ -1111,7 +1114,7 @@
             <span x-text="$t('nav.schedules')"></span>
         </button>
         <button class="tab-item" type="button"
-                :class="{ active: $store.layout.activeSheet === 'more' || ['detailed','settings','about','diagnostics'].includes(route) }"
+                :class="{ active: $store.layout.activeSheet === 'more' || ['detailed','settings','about','diagnostics'].includes(selected) }"
                 @click="$store.layout.openSheet('more')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
             <span x-text="$t('nav.more')"></span>
@@ -1155,6 +1158,12 @@
                             @click="navigate('diagnostics'); $store.layout.closeSheet()">
                         <span class="sheet-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
                         <span class="sheet-lbl" x-text="$t('nav.diagnostics')"></span>
+                        <svg class="sheet-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                    </button>
+                    <button class="sheet-row" type="button"
+                            @click="navigate('simple'); $store.layout.closeSheet()">
+                        <span class="sheet-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></span>
+                        <span class="sheet-lbl" x-text="$t('simple.title')"></span>
                         <svg class="sheet-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
                     </button>
                 </div>
@@ -1539,7 +1548,7 @@
         </template>
 
         <!-- ====== DASHBOARD VIEW ====== -->
-        <div class="dash-view" x-show="route === 'dashboard'" x-cloak x-data="dashboardView()">
+        <div data-view="dashboard" class="dash-view" x-show="route === 'dashboard'" x-cloak x-data="dashboardView()">
 
             <!-- Compact status summary (phone / iPad portrait / landscape) — the
                  divided Pool·Spa·Air temps, an OPERATIONAL pill with pump / heater
@@ -2054,7 +2063,7 @@
 
         <!-- ====== DETAILED VIEW ====== -->
         <template x-if="opened.detailed">
-        <div x-show="route === 'detailed'" x-cloak>
+        <div data-view="detailed" x-show="route === 'detailed'" x-cloak>
             <div class="section-title" x-text="$t('detail.live_system_state')"></div>
             <div class="detail-grid">
 
@@ -2887,7 +2896,7 @@
              unit) redraws when they change while the view is open; route
              re-entry covers the picker-in-Settings case. -->
         <template x-if="opened.trends">
-        <div class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; $store.alerts.active; if (route === 'trends') onShown()">
+        <div data-view="trends" class="trends-view" x-show="route === 'trends'" x-cloak x-data="trendsView()" x-effect="$store.i18n.revision; $store.i18n.locale; $store.pool.displayUnits; $store.alerts.active; if (route === 'trends') onShown()">
             <div class="trends-head">
                 <div class="section-title" style="margin:0" x-text="$t('trends.title')"></div>
                 <div class="trends-actions" x-show="available">
@@ -3068,7 +3077,7 @@
 
         <!-- ====== SCHEDULES VIEW (WS4) ====== -->
         <template x-if="opened.schedules">
-        <div x-show="route === 'schedules'" x-cloak x-data="schedulesView()" x-effect="if (route === 'schedules') onShown()">
+        <div data-view="schedules" x-show="route === 'schedules'" x-cloak x-data="schedulesView()" x-effect="if (route === 'schedules') onShown()">
             <!-- Header: title + List/Timeline toggle + New schedule (reachable from both views) -->
             <div class="sched-header">
                 <div class="section-title" x-text="$t('sched.title')"></div>
@@ -3446,7 +3455,7 @@
 
         <!-- ====== SETTINGS VIEW ====== -->
         <template x-if="opened.settings">
-        <div x-show="route === 'settings'" x-cloak x-data="settingsView()">
+        <div data-view="settings" x-show="route === 'settings'" x-cloak x-data="settingsView()">
 
             <div class="section-title mt-2" x-text="$t('settings.title')"></div>
 
@@ -3922,7 +3931,7 @@
 
         <!-- ====== ABOUT VIEW ====== -->
         <template x-if="opened.about">
-        <div x-show="route === 'about'" x-cloak x-data="aboutView()">
+        <div data-view="about" x-show="route === 'about'" x-cloak x-data="aboutView()">
 
             <!-- Branding hero (compact only — the mockup leads About with an identity
                  block; desktop keeps its dense info-first layout, unchanged). -->

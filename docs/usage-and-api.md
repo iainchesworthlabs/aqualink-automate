@@ -78,7 +78,7 @@ The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/RE
 
 ### Simple screen
 
-The simple screen is for people who only want to use the pool or the spa. To open it, go to **Settings > Simple screen**, or add `#simple` to the address.
+The simple screen is for people who only want to use the pool or the spa. To open it, select the house icon in the top bar (on a phone, **More > Simple screen**), go to **Settings > Simple screen**, or add `#simple` to the address.
 
 ![The simple screen — pool and spa temperatures, the water state, the spa button, and equipment](assets/webui-simple.png)
 
