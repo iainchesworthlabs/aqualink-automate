@@ -511,6 +511,19 @@
         'energy.rate': 'Rate per kWh',
         'energy.add_window': 'Add a peak or off-peak rate',
         'energy.window_order_hint': 'If two rates overlap, the first one in the list applies.',
+
+        'spalink.title': 'Spa Link buttons',
+        'spalink.desc': 'The app reads and changes the buttons of the Spa Link remote in the System Setup menu of the panel. This can take some minutes, and the app cannot do other commands that need the menu during that time.',
+        'spalink.test_feature': 'This is a test feature. We did not test it on a real panel yet.',
+        'spalink.read': 'Read from panel',
+        'spalink.read_first': 'To change a button, first read the buttons from the panel.',
+        'spalink.button': 'Button {n}',
+        'spalink.same_name': 'The panel has more than one function with the same name. The number shows its position in the list of the panel. The panel does not show which of them a button has now.',
+        'spalink.status_reading': 'The app reads the buttons.',
+        'spalink.status_writing': 'The app changes the buttons.',
+        'spalink.status_done': 'The panel shows these functions.',
+        'spalink.status_failed': 'The app could not do this. Examine the buttons on the panel, then read them again.',
+
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------
@@ -915,6 +928,10 @@
         'error.chlorinator_busy': 'The previous chlorinator command is still in progress. Try again soon.',
         'error.spaside_no_programmer': 'No controller can program spa-switch assignments on this system.',
         'error.spaside_invalid_action': "'action' must be 'press' or 'assign'.",
+        'error.spa_link_invalid_action': "The 'action' must be 'read' or 'assign'.",
+        'error.spa_link_invalid_buttons': "Each entry in 'buttons' must have a 'button' from 1 to 8 and a 'function'.",
+        'error.spa_link_unknown_function': 'The panel does not offer one of the functions. Read the buttons again.',
+        'error.spa_link_not_available': 'The app cannot open the Spa Link menu at this time.',
         'error.dispatcher_unavailable': 'The command dispatcher is not available.',
         'error.setpoint_not_a_number': 'The {target} setpoint must be a number.',
         'error.setpoint_out_of_range': 'The {target} setpoint is out of range ({min}–{max} °C).',

@@ -109,6 +109,7 @@ namespace AqualinkAutomate::Devices
 		void PageProcessor_EnterPassword(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_HelpKeys(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_SpaSwitch(const Utility::ScreenDataPage& page) const;
+		void PageProcessor_SpaLink(const Utility::ScreenDataPage& page) const;
 		void PageProcessor_StartUp(const Utility::ScreenDataPage& page);
 
 		static constexpr uint32_t HINT_COUNT{ 2 };

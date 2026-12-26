@@ -53,6 +53,7 @@ namespace AqualinkAutomate::Simulator
 			{ { 1, 1 }, "Spa" }, { { 1, 2 }, "Spa Heat" }, { { 1, 3 }, "Spa Jets" }, { { 1, 4 }, "Air Blower" },
 			{ { 2, 1 }, "Pool Light" }, { { 2, 2 }, "Spillway" }, { { 2, 3 }, "Swim Jet" }, { { 2, 4 }, "All OFF" }
 		};
+		m_SpaLinkButtons = { 1, 3, 5, 7, 8, 9, 10, 6 };
 	}
 
 	void SimulatedPool::Advance(std::chrono::duration<double> elapsed, const std::tm& local_time)
@@ -220,6 +221,20 @@ namespace AqualinkAutomate::Simulator
 	std::map<std::pair<int, int>, std::string>& SimulatedPool::SpaSwitchButtons()
 	{
 		return m_SpaSwitchButtons;
+	}
+
+	const std::vector<std::string>& SimulatedPool::SpaLinkFunctions()
+	{
+		static const std::vector<std::string> FUNCTIONS{
+			"Filter Pump", "Spa", "Pool Heat", "Spa Heat", "Solar Heat", "Spa Jets", "Air Blower", "Swim Jet", "Swim Jet", "Swim Jet",
+			"Pool Light", "Spillway", "Spa Mode", "Clean Mode", "All OFF"
+		};
+		return FUNCTIONS;
+	}
+
+	std::array<std::size_t, SimulatedPool::SPA_LINK_BUTTON_COUNT>& SimulatedPool::SpaLinkButtons()
+	{
+		return m_SpaLinkButtons;
 	}
 
 	const std::tm& SimulatedPool::LocalTime() const

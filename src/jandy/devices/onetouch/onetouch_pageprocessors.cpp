@@ -513,6 +513,32 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
+	void OneTouchScraper::PageProcessor_SpaLink(const Utility::ScreenDataPage& page) const
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_SpaLink", std::source_location::current());
+
+		/*
+			Info:   OneTouch Menu Line 00 =     Spa-Link
+			Info:   OneTouch Menu Line 01 =   Button Setup
+			Info:   OneTouch Menu Line 03 = 1            Spa
+			Info:   OneTouch Menu Line 04 = 2       Spa Heat
+			...
+			Info:   OneTouch Menu Line 09 = 7     Pool Light
+		*/
+		if (!page[1].Text.contains("Button Setup"))
+		{
+			return;
+		}
+
+		for (std::size_t line = 2; line < page.Size(); ++line)
+		{
+			if (const auto assignment = Utility::ParseSpaLinkAssignmentLine(page[line].Text); assignment.has_value())
+			{
+				m_DataHub->SpaLink.SeeRow(assignment->button_number, assignment->function);
+			}
+		}
+	}
+
 	void OneTouchScraper::PageProcessor_SetTime([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_SetTime", std::source_location::current());

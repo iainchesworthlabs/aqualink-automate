@@ -54,6 +54,7 @@ target_sources(
 	devices/onetouch/onetouch_message_router.cpp
 	devices/onetouch/onetouch_goals.cpp
 	devices/onetouch/onetouch_set_clock_goal.cpp
+	devices/onetouch/onetouch_spa_link_goal.cpp
 	devices/onetouch/onetouch_keypad.cpp
 	devices/onetouch/onetouch_pageprocessors.cpp
 	devices/onetouch/onetouch_program_reader.cpp

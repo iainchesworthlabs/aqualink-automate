@@ -244,6 +244,8 @@ These routes are available when the web server is enabled.
 |---|---|---|---|
 | GET | `/api/equipment/iaq` | — | POST only (see Setpoints/commands). |
 | POST | `/api/equipment/iaq` | `200` JSON | `select_button` (0..255). `503` no dispatcher / no commandable device, `409` controller busy (try again soon), `400` bad value. |
+| GET | `/api/equipment/spa-link` | `200` JSON | The functions of the Spa Link buttons, and the progress of a read or a change. |
+| POST | `/api/equipment/spa-link` | `202` JSON | `read` / `assign` actions (see below). |
 | GET | `/api/equipment/spaside-remotes` | `200` JSON | `remotes`, `assignments`, `requested`. |
 | POST | `/api/equipment/spaside-remotes` | `200` JSON | `press` / `assign` actions (see below). |
 
@@ -799,6 +801,27 @@ curl -X POST http://127.0.0.1:8080/api/equipment/iaq \
 ```
 
 `select_button` is an integer from `0` to `255`. The response is `200 {"select_button":{"status":"success","value":3,"command_id":"..."}}`. The server returns `400` for an incorrect value, `409` if the previous command is still in progress, and `503` if no device is available.
+
+### POST /api/equipment/spa-link
+
+This is a test feature. It needs `--jandy-spa-link-editing` and an emulated OneTouch. `GET` shows this in `can_edit`.
+
+**`read`** reads the eight buttons and the list of possible functions from the menus of the panel. **`assign`** gives new functions to one or more buttons. Read the buttons first, because the names must be in `functions`:
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/equipment/spa-link \
+  -H 'Content-Type: application/json' \
+  -d '{ "action": "assign", "buttons": [ { "button": 4, "function": "All OFF" } ] }'
+```
+
+| Outcome | Status |
+|---|---|
+| Accepted | `202` |
+| Incorrect action, button, or function | `400` |
+| The OneTouch does something else | `409` |
+| The feature is off, or no emulated OneTouch is available | `503` |
+
+The app then operates the menus, which can take some minutes. To get the progress, use `GET`: `status` is `idle`, `reading`, `writing`, `done`, or `failed`. If the panel has a name more than one time, `functions` has a number for each one ("Swim Jet (2)"), but `function` of a button has the number only after the app changed that button. While a change continues, and after a failure, `requested` has the new function of each button.
 
 ### POST /api/equipment/spaside-remotes
 

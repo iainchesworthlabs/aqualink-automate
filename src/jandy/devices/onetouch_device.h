@@ -30,6 +30,7 @@
 #include "devices/capabilities/restartable.h"
 #include "devices/capabilities/screen.h"
 #include "devices/capabilities/setpoint_controller.h"
+#include "devices/capabilities/spa_link_configurator.h"
 #include "devices/capabilities/spa_switch_configurator.h"
 #include "interfaces/iequipmentdiscoverycontroller.h"
 #include "messages/jandy_message_ack.h"
@@ -55,7 +56,7 @@ namespace AqualinkAutomate::Devices
 
 	class OneTouchScraper;  // devices/onetouch/onetouch_scraper.h — owns the read path (page/status processors)
 
-	class OneTouchDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::ChlorinatorController, public Capabilities::SpaSwitchConfigurator, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public Interfaces::IEquipmentDiscoveryController
+	class OneTouchDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::ChlorinatorController, public Capabilities::SpaSwitchConfigurator, public Capabilities::SpaLinkConfigurator, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public Interfaces::IEquipmentDiscoveryController
 	{
 		inline static constexpr uint8_t ONETOUCH_PAGE_LINES = 12;
 		inline static constexpr std::chrono::seconds ONETOUCH_TIMEOUT_DURATION{ std::chrono::seconds(30) };
@@ -136,6 +137,12 @@ namespace AqualinkAutomate::Devices
 
 		// SpaSwitchConfigurator: the function set the OneTouch picker cycles (the canonical list).
 		std::vector<std::string> AvailableFunctions() const override;
+
+		// SpaLinkConfigurator: read and change the Spa Link buttons in the System Setup menu. Off
+		// unless DataHub::SpaLinkEditing is set. See OneTouch::SpaLinkGoal.
+		bool CanEditSpaLink() const override;
+		Capabilities::ActuationResult ReadSpaLink() override;
+		Capabilities::ActuationResult SetSpaLinkButtons(const std::map<uint8_t, std::string>& buttons) override;
 
 		// ControllerScheduleWriter: create / delete / edit one of the controller's own internal
 		// Program timers by driving the emulated keypad through the Program menu (Menu/Help ->
@@ -249,6 +256,8 @@ namespace AqualinkAutomate::Devices
 		// Set the clock of the panel when it is wrong and PanelClockCorrection permits it. Off unless
 		// DataHub::CorrectPanelClock is set.
 		void CorrectPanelClock();
+
+		Capabilities::ActuationResult StartSpaLinkGoal(const std::map<uint8_t, std::string>& changes);
 
 		// Press Back once, if the page on display supports it, so that it does not stay open.
 		void LeaveMenuPage();

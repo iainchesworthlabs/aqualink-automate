@@ -1,4 +1,5 @@
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -52,6 +53,9 @@ namespace
 		PressResult PressButton(uint8_t address, uint8_t button_index) override { presses.emplace_back(address, button_index); return press_result; }
 		AssignResult SetButtonAssignment(uint8_t switch_number, uint8_t button_number, const std::string& function) override { assigns.emplace_back(switch_number, button_number, function); return assign_result; }
 		std::vector<std::string> AvailableFunctions() const override { return available_functions; }
+		bool CanEditSpaLink() const override { return false; }
+		AssignResult ReadSpaLink() override { return AssignResult::NotAvailable; }
+		AssignResult SetSpaLinkButtons(const std::map<uint8_t, std::string>&) override { return AssignResult::NotAvailable; }
 	};
 
 	Interfaces::ISpasideRemoteController::RemoteState MakeDualSpaSwitch()

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -12,6 +13,7 @@
 #include "devices/onetouch/onetouch_goals.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
 #include "devices/onetouch/onetouch_scraper.h"
+#include "devices/onetouch/onetouch_spa_link_goal.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "formatters/jandy_device_formatters.h"
@@ -891,6 +893,56 @@ namespace AqualinkAutomate::Devices
 		return Utility::KnownSpaSwitchFunctions();
 	}
 
+
+	bool OneTouchDevice::CanEditSpaLink() const
+	{
+		return m_DataHub && m_DataHub->SpaLinkEditing && !m_DataHub->IsReplay && IsEmulationActive();
+	}
+
+	Capabilities::ActuationResult OneTouchDevice::ReadSpaLink()
+	{
+		return StartSpaLinkGoal({});
+	}
+
+	Capabilities::ActuationResult OneTouchDevice::SetSpaLinkButtons(const std::map<uint8_t, std::string>& buttons)
+	{
+		if (!CanEditSpaLink())
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+
+		// The names come from the panel, so the app must read them first.
+		const auto& functions = m_DataHub->SpaLink.Functions;
+		const bool is_valid = !buttons.empty() && std::ranges::all_of(buttons, [&functions](const auto& entry)
+		{
+			return (entry.first >= 1) && (entry.first <= Kernel::SpaLink::BUTTON_COUNT) && std::ranges::contains(functions, entry.second);
+		});
+		return is_valid ? StartSpaLinkGoal(buttons) : Capabilities::ActuationResult::InvalidValue;
+	}
+
+	Capabilities::ActuationResult OneTouchDevice::StartSpaLinkGoal(const std::map<uint8_t, std::string>& changes)
+	{
+		if (!CanEditSpaLink())
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		if (const auto reason = ReasonCannotActuate("open the Spa Link menu"); reason.has_value())
+		{
+			return reason.value();
+		}
+
+		InterruptBackgroundReading();
+		if (GoalInProgress())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy; cannot open the Spa Link menu", DeviceId()));
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		auto goal = std::make_unique<OneTouch::SpaLinkGoal>(m_DataHub, changes);
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued: {}", DeviceId(), goal->Description()));
+		m_Runner.TryStart(std::move(goal));
+		return Capabilities::ActuationResult::Accepted;
+	}
 
 	//=========================================================================
 	// Controller-schedule WRITE (ControllerScheduleWriter). Drives the emulated
