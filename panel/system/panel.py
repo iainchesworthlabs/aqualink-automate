@@ -323,6 +323,16 @@ def tell_zone():
     os.replace(ZONE + ".new", ZONE)
 
 
+def is_new():
+    """The guided first start is not finished. Settings from before that guide have an address, but no "ready"."""
+    return not settings.get("ready", "address" in settings)
+
+
+def restart_browser():
+    """The browser reads the time zone and the first screen only when it starts. /opt/panel/start starts it again."""
+    subprocess.Popen(["sh", "-c", "sleep 1; pkill -x cage"])
+
+
 def app_address():
     return settings.get("address") or DEMO
 
@@ -358,7 +368,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         if self.path == "/state":
             answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=app_answers(),
                           version=read(FOLDER + "/version"), screen=screen(),
-                          zone=settings.get("zone", ""), new="address" not in settings)
+                          zone=settings.get("zone", ""), new=is_new(), start=settings.get("start", "simple"))
             return self.send(200, answer)
         if self.path == "/screen":
             return self.send(200, screen())
@@ -381,7 +391,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "The request is not correct."})
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
-                  "/calibrate": self.calibrate}.get(self.path)
+                  "/calibrate": self.calibrate, "/finish": self.end_guide}.get(self.path)
         if not action:
             return self.send(404, {})
         self.send(*action(data))
@@ -425,6 +435,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         if not good or re.search(r"[\s\"'<>\\]", text):
             return 400, {"error": "The address is not correct."}
         with lock:
+            settings["ready"] = not is_new()
             settings["address"] = text
             return (200, {"page": app_address()}) if save_settings() else (500, {"error": "The card did not save the settings."})
 
@@ -447,8 +458,19 @@ class Page(http.server.BaseHTTPRequestHandler):
             # Wi-Fi starts again with the channels of the country.
             wifi.stop()
             saved = save_settings()
-        # The browser reads the time zone only when it starts. /opt/panel/start starts it again.
-        subprocess.Popen(["sh", "-c", "sleep 1; pkill -x cage"])
+        if not is_new():
+            restart_browser()
+        return (200, {}) if saved else (500, {"error": "The card did not save the settings."})
+
+    def end_guide(self, data):
+        """End the guided first start."""
+        if data.get("start") not in ("simple", "dashboard"):
+            return 400, {"error": "The first screen is not known."}
+        with lock:
+            settings.setdefault("address", "")
+            settings.update(start=data["start"], ready=True)
+            saved = save_settings()
+        restart_browser()
         return (200, {}) if saved else (500, {"error": "The card did not save the settings."})
 
     def calibrate(self, _):

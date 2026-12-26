@@ -20,10 +20,10 @@ STYLE = """* { backdrop-filter: none !important; -webkit-backdrop-filter: none !
 transition: none !important; }
 .panel-waking :is(input, select, textarea) { pointer-events: none !important; }"""
 SETUP = "http://127.0.0.1:9005/"
-# The panel starts with the simple screen, until somebody changes that in the settings of the page.
+# The first screen comes from the guided first start, until somebody changes it in the settings of the page.
+FIRST = """try { if (localStorage.getItem('startWithSimpleScreen') === null) localStorage.setItem('startWithSimpleScreen', '%s'); } catch (_) {}"""
 # The touch that makes a dark screen bright can scroll, but it must not press anything.
 SCRIPT = """
-try { if (localStorage.getItem('startWithSimpleScreen') === null) localStorage.setItem('startWithSimpleScreen', 'true'); } catch (_) {}
 (() => {
   // 'armed': the touch comes next. 'touch': it came. A later touch ends this. The page can be busy, so do not use a time.
   // A tap also gives a mouse event and then the click, which can come after the next touch. So the mouse event decides.
@@ -54,16 +54,17 @@ def ask(what):
 
 
 def start_page():
-    """Return the page that the settings name, or the setup page if it does not answer. The service for the settings starts at the same time."""
+    """Return the page to open, and if it starts with the simple screen. The page is the one in the settings, or the setup page
+    if that one does not answer. The service for the settings starts at the same time."""
     for _ in range(20):
         try:
             now = ask("state")
             if now["new"]:
-                return SETUP + "#menu"  # Nobody has selected a pool app or the example data yet.
-            return now["page"] if now["answers"] else SETUP
+                return SETUP + "#menu", True  # The guided first start is not finished.
+            return now["page"] if now["answers"] else SETUP, now["start"] == "simple"
         except (OSError, ValueError, KeyError):
             time.sleep(0.5)
-    return SETUP
+    return SETUP, True
 
 
 class Backlight:
@@ -172,8 +173,12 @@ def activate(app):
     content = WebKit.UserContentManager()
     content.add_style_sheet(WebKit.UserStyleSheet.new(STYLE, WebKit.UserContentInjectedFrames.ALL_FRAMES,
                                                       WebKit.UserStyleLevel.USER, None, None))
-    content.add_script(WebKit.UserScript.new(SCRIPT, WebKit.UserContentInjectedFrames.TOP_FRAME,
-                                             WebKit.UserScriptInjectionTime.START, None, None))
+
+    def add(script):
+        content.add_script(WebKit.UserScript.new(script, WebKit.UserContentInjectedFrames.TOP_FRAME,
+                                                 WebKit.UserScriptInjectionTime.START, None, None))
+
+    add(SCRIPT)
     # The page is for a desk. On a wall, with a finger, it must be larger.
     # The page needs about 350 MB. WebKit starts to give memory back at a third of its limit, and the limit is the memory
     # of the panel (945 MB), so without this it drops prepared pages and program code all the time.
@@ -244,8 +249,13 @@ def activate(app):
 
     alive()
     GLib.timeout_add_seconds(5, alive)
+
+    def load(address, simple):
+        add(FIRST % ("true" if simple else "false"))
+        view.load_uri(os.environ.get("PANEL_PAGE") or address)
+
     # start_page() can wait for the settings service, so it must not stop the window.
-    threading.Thread(target=lambda: GLib.idle_add(view.load_uri, os.environ.get("PANEL_PAGE") or start_page()), daemon=True).start()
+    threading.Thread(target=lambda: GLib.idle_add(load, *start_page()), daemon=True).start()
 
 
 application = Gtk.Application(application_id="com.iainchesworthlabs.aqualink.panel")

@@ -25,6 +25,13 @@ button.main { background: #0b7f8c; }
 .networks button { display: flex; width: 100%; justify-content: space-between; align-items: center; margin-top: 10px; text-align: left; gap: 16px; }
 .field { background: #0f1a20; border: 2px solid #0b7f8c; border-radius: 14px; min-height: 68px; padding: 14px 18px; font-size: 28px; word-break: break-all; }
 .field::after { content: ""; border-left: 3px solid #67cfa0; margin-left: 2px; }
+.steps { display: flex; gap: 10px; margin: 0 0 26px; }
+.steps span { flex: 1; height: 8px; border-radius: 4px; background: #2c3f48; }
+.steps .done { background: #67cfa0; }
+.choice { display: block; width: 100%; text-align: left; padding: 20px 24px; margin-top: 14px; border: 3px solid transparent; }
+.choice[aria-pressed=true] { border-color: #67cfa0; }
+.choice small { display: block; font-size: 20px; color: #b7c7cc; }
+.last { justify-content: space-between; margin-top: 28px; }
 .keys { margin-top: 18px; display: grid; gap: 8px; }
 .keys div { display: flex; gap: 8px; justify-content: center; }
 .keys button { flex: 1 1 0; min-width: 0; padding: 0; font-size: 28px; }
@@ -33,6 +40,16 @@ button.main { background: #0b7f8c; }
 </head>
 <body>
 <main>
+  <div id="guide" hidden>
+    <p id="guide-count"></p>
+    <div class="steps" id="guide-steps" aria-hidden="true"></div>
+    <h1 id="guide-title"></h1>
+    <p id="guide-text"></p>
+    <section id="guide-body"></section>
+    <p id="guide-message" class="bad" style="margin-top:18px" role="status"></p>
+    <div class="buttons last"><button id="guide-back">Back</button><button class="main" id="guide-next"></button></div>
+  </div>
+
   <div id="home">
     <h1 id="title">Panel setup</h1>
     <p id="reason"></p>
@@ -40,7 +57,7 @@ button.main { background: #0b7f8c; }
       <h2>Connection</h2>
       <div class="row"><span>Ethernet</span><span id="wired"></span></div>
       <div class="row"><span>Wi-Fi</span><span id="wifi" class="name"></span></div>
-      <div class="row"><span>Pool app</span><span id="app" class="name"></span></div>
+      <div class="row"><span>Aqualink Automate</span><span id="app" class="name"></span></div>
       <div class="row"><span>Time zone</span><span id="zone" class="name"></span></div>
       <p style="margin-top:14px">The panel uses Ethernet when a cable is connected, and Wi-Fi when there is no cable.</p>
     </section>
@@ -53,7 +70,7 @@ button.main { background: #0b7f8c; }
     <div class="buttons">
       <button class="main" id="open">Open the dashboard</button>
       <button id="setup-wifi">Set up Wi-Fi</button>
-      <button id="setup-address">Change the pool app address</button>
+      <button id="setup-address">Change the Aqualink Automate address</button>
       <button id="setup-zone">Set the time zone</button>
       <button id="calibrate">Calibrate the touch screen</button>
     </div>
@@ -98,7 +115,7 @@ button.main { background: #0b7f8c; }
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-// The panel opens this page itself when the pool app does not answer. With #menu, a person opened it, so it stays.
+// The panel opens this page itself when Aqualink Automate does not answer. With #menu, a person opened it, so it stays.
 let leave = location.hash !== '#menu', fresh = false, page = '', view = 'home', value = '', send = null, layer = 'small';
 
 async function ask(path, data) {
@@ -110,7 +127,7 @@ async function ask(path, data) {
 
 function show(name) {
   view = name;
-  for (const id of ['home', 'list', 'zones', 'entry', 'confirm']) $(id).hidden = id !== name;
+  for (const id of ['guide', 'home', 'list', 'zones', 'entry', 'confirm']) $(id).hidden = id !== name;
   scrollTo(0, 0);
 }
 
@@ -120,22 +137,95 @@ async function refresh() {
   try {
     const now = await ask('/state');
     page = now.page;
+    fresh = now.new;
+    if (fresh && view === 'home') show('guide');
+    if (fresh) { guide(now); return; }
     const { wired, wifi } = now;
     text('wired', wired?.address ? `Connected, ${wired.address}` : wired?.cable ? 'Cable connected, waiting for an address' : wired?.present ? 'No cable' : 'No adapter found', wired?.address);
     text('wifi', wifi?.address ? `Connected to ${wifi.network}, ${wifi.address}` : !wifi?.network ? 'Not set up' : wired?.address ? `${wifi.network}, ready if there is no cable`
       : wifi.state === '4WAY_HANDSHAKE' || wifi.state === 'DISCONNECTED' || wifi.state === 'SCANNING' ? `Trying to connect to ${wifi.network}. If this takes long, check the password.` : `Connecting to ${wifi.network}`, wifi?.address, !wifi?.network || wired?.address);
     const place = now.address || 'Example data';
     text('zone', now.zone ? zoneName(now.zone) : 'Not set', now.zone);
-    fresh = now.new;
     text('app', now.answers ? place : `${place} does not answer`, now.answers);
     const online = wired?.address || wifi?.address;
-    $('title').textContent = leave && !now.answers ? 'Waiting for the pool app' : 'Panel setup';
-    $('reason').textContent = !leave || now.answers ? `Version ${now.version}` : online ? 'The panel is on the network, but the pool app does not answer. The dashboard opens when it does.' : 'The panel has no network. Connect a cable, or set up Wi-Fi.';
+    $('title').textContent = leave && !now.answers ? 'Waiting for Aqualink Automate' : 'Panel setup';
+    $('reason').textContent = !leave || now.answers ? `Version ${now.version}` : online ? 'The panel is on the network, but Aqualink Automate does not answer. The dashboard opens when it does.' : 'The panel has no network. Connect a cable, or set up Wi-Fi.';
     display(now.screen);
     $('open').disabled = !now.answers;
     if (leave && now.answers && view === 'home') location.replace(page);
-  } catch { $('message').textContent = 'The network service of the panel does not answer.'; }
+  } catch { $(fresh ? 'guide-message' : 'message').textContent = 'The network service of the panel does not answer.'; }
 }
+
+// The guided first start. Each step can be changed later on the setup page.
+let step = 0, start = 'simple', drawn = '', last = null;
+const online = ({ wired, wifi }) => wired?.address || wifi?.address;
+const STEPS = [
+  { title: 'Connect the panel', text: 'Connect an Ethernet cable, or set up Wi-Fi. With both, the panel uses the cable.',
+    body: (now) => [line('Ethernet', now.wired?.address ? 'Connected' : now.wired?.cable ? 'Waiting for an address' : 'No cable', now.wired?.address),
+      line('Wi-Fi', now.wifi?.address ? `Connected to ${now.wifi.network}` : now.wifi?.network ? `Set up for ${now.wifi.network}` : 'Not set up', now.wifi?.address),
+      act('Set up Wi-Fi', search)],
+    next: (now) => online(now) ? 'Continue' : 'Continue without a network' },
+  { title: 'Set the time zone', text: 'The panel needs it for the clock and for the permitted Wi-Fi channels.',
+    body: (now) => [line('Time zone', now.zone ? zoneName(now.zone) : 'Not set', now.zone), act('Select the time zone', regions)],
+    next: (now) => now.zone && 'Continue' },
+  { title: 'Find Aqualink Automate', text: 'Enter the address that you use to open Aqualink Automate on a computer. You can also look around with example data first.',
+    body: (now) => [line('Address', now.address || 'Example data', true),
+      now.address ? line('Connection', now.answers ? 'It answers' : 'No answer yet. Check the address, and that Aqualink Automate is on.', now.answers) : '',
+      act('Enter the address', enterAddress), now.address ? act('Use example data', () => ask('/address', { address: '' }).then(refresh, failed)) : ''],
+    next: () => 'Continue' },
+  { title: 'Choose the first screen', text: 'The panel shows this screen after a start, and when nobody uses it.',
+    body: (now) => [pick('simple', 'Simple screen', 'Large buttons to use the pool and the spa'), pick('dashboard', 'Dashboard', 'All equipment, temperatures and controls'),
+      line('Position of the picture', POSITIONS[now.screen.rotation], true), act('Turn the picture', () => ask('/screen', { rotation: (now.screen.rotation + 90) % 360 }).then(refresh, failed))],
+    next: () => 'Finish' },
+];
+
+function line(name, words, good) {
+  const row = document.createElement('div'), label = document.createElement('span'), state = document.createElement('span');
+  row.className = 'row'; label.textContent = name; state.textContent = words; state.className = good ? 'good' : 'bad';
+  row.append(label, state);
+  return row;
+}
+
+function act(label, done) {
+  const button = document.createElement('button');
+  button.textContent = label; button.onclick = done; button.style.margin = '18px 14px 0 0';
+  return button;
+}
+
+function pick(name, label, words) {
+  const button = act(label, () => { start = name; guide(last); }), more = document.createElement('small');
+  more.textContent = words; button.append(more);
+  button.className = 'choice'; button.style.margin = ''; button.ariaPressed = start === name;
+  return button;
+}
+
+function guide(now) {
+  last = now;
+  // Draw only a change, because a new button under a finger loses the touch.
+  const sign = JSON.stringify([step, start, now.wired, now.wifi, now.zone, now.address, now.answers, now.screen]);
+  if (sign === drawn) return;
+  drawn = sign;
+  const { title, text: words, body, next } = STEPS[step], label = next(now);
+  $('guide-count').textContent = `Step ${step + 1} of ${STEPS.length}`;
+  $('guide-steps').replaceChildren(...STEPS.map((_, index) => Object.assign(document.createElement('span'), { className: index <= step ? 'done' : '' })));
+  $('guide-title').textContent = title; $('guide-text').textContent = words;
+  $('guide-body').replaceChildren(...body(now).filter(Boolean));
+  $('guide-back').style.visibility = step ? 'visible' : 'hidden';
+  $('guide-next').textContent = label || 'Continue'; $('guide-next').disabled = !label;
+}
+
+function turn(by) { step += by; drawn = ''; $('guide-message').textContent = ''; scrollTo(0, 0); guide(last); }
+$('guide-back').onclick = () => turn(-1);
+$('guide-next').onclick = async () => {
+  if (step < STEPS.length - 1) return turn(1);
+  $('guide-next').disabled = true;
+  try {
+    await ask('/finish', { start });
+    $('guide-title').textContent = 'The panel is ready';
+    $('guide-text').textContent = 'The first screen opens in some seconds. To open the setup page later, hold the top left corner for 3 seconds.';
+    $('guide-body').hidden = true; $('guide-next').parentNode.hidden = true; clearInterval(timer);
+  } catch (error) { failed(error); $('guide-next').disabled = false; }
+};
 
 const MINUTES = [2, 5, 10, 30, 60, 0];
 const POSITIONS = { 0: 'Horizontal', 90: 'Vertical', 180: 'Horizontal, turned round', 270: 'Vertical, turned round' };
@@ -196,12 +286,12 @@ async function regions() {
     const names = [...new Set(zones.map((zone) => zone.split('/')[0]))];
     choose(names.map((name) => [name, name]), 'Select your region. The time zone also gives the permitted Wi-Fi channels.', (region) =>
       choose(zones.filter((zone) => zone.startsWith(`${region}/`)).map((zone) => [zoneName(zone), zone]), 'Select the city that has your time.', (zone) =>
-        ask('/zone', { zone }).then(() => { home(); $('message').textContent = 'The browser starts again with the new time zone.'; }, failed)));
+        ask('/zone', { zone }).then(() => { home(); if (!fresh) $('message').textContent = 'The browser starts again with the new time zone.'; }, failed)));
   } catch (error) { failed(error); }
 }
 
-function home() { $('message').textContent = ''; show('home'); refresh(); }
-function failed(error) { show('home'); $('message').textContent = error.message; }
+function home() { $('message').textContent = $('guide-message').textContent = ''; show(fresh ? 'guide' : 'home'); refresh(); }
+function failed(error) { show(fresh ? 'guide' : 'home'); $(fresh ? 'guide-message' : 'message').textContent = error.message; }
 
 const LAYERS = {
   small: ['1234567890', 'qwertyuiop', 'asdfghjkl', 'zxcvbnm'],
@@ -240,26 +330,23 @@ $('save').onclick = async () => {
   try { await send(value); home(); } catch (error) { $('entry-error').textContent = error.message; }
   $('save').disabled = false;
 };
-$('open').onclick = async () => {
-  // Without an address, this is the choice of the example data. The next start then opens the dashboard at once.
-  if (fresh) await ask('/address', { address: '' }).catch(() => {});
-  if (page) location.replace(page);
-};
+$('open').onclick = () => { if (page) location.replace(page); };
 $('setup-zone').onclick = $('regions').onclick = regions;
 $('setup-wifi').onclick = $('again').onclick = search;
 $('forget').onclick = () => ask('/wifi', {}).then(home, failed);
-$('setup-address').onclick = async () => {
+async function enterAddress() {
   const now = await ask('/state').catch(() => ({ address: '' }));
-  enter('Pool app address', 'For example 192.168.1.10:8099. If you leave it empty, the panel shows example data.', now.address, (address) => ask('/address', { address }));
-};
+  enter('Address of Aqualink Automate', 'For example 192.168.1.10:8099. If you leave it empty, the panel shows example data.', now.address, (address) => ask('/address', { address }));
+}
+$('setup-address').onclick = enterAddress;
 $('calibrate').onclick = () => show('confirm');
 $('calibrate-now').onclick = () => ask('/calibrate', {}).then(() => { $('confirm').textContent = 'The panel starts again.'; }, failed);
 for (const button of document.querySelectorAll('[data-home]')) button.onclick = home;
 // When nobody uses the page for five minutes, go back to the dashboard.
 let idle;
-const wait = () => { clearTimeout(idle); idle = setTimeout(() => { leave = true; show('home'); }, 300000); };
+const wait = () => { clearTimeout(idle); idle = setTimeout(() => { leave = true; show(fresh ? 'guide' : 'home'); }, 300000); };
 addEventListener('pointerdown', wait); wait();
-refresh(); setInterval(() => { if (view === 'home') refresh(); }, 3000);
+refresh(); const timer = setInterval(() => { if (view === 'home' || view === 'guide') refresh(); }, 3000);
 </script>
 </body>
 </html>
