@@ -93,6 +93,14 @@ namespace AqualinkAutomate::Simulator
 		/// The function of each button of the spa-side switch, by {switch, button}.
 		std::map<std::pair<int, int>, std::string>& SpaSwitchButtons();
 
+		static constexpr std::size_t SPA_LINK_BUTTON_COUNT{ 8 };
+
+		/// The functions that the Spa Link menu offers. Three auxiliaries have the same label.
+		static const std::vector<std::string>& SpaLinkFunctions();
+
+		/// The function of each Spa Link button, as an index of SpaLinkFunctions().
+		std::array<std::size_t, SPA_LINK_BUTTON_COUNT>& SpaLinkButtons();
+
 		const std::tm& LocalTime() const;
 
 	private:
@@ -102,6 +110,7 @@ namespace AqualinkAutomate::Simulator
 		std::array<bool, EQUIPMENT_COUNT> m_IsOn{};
 		std::array<std::vector<Program>, EQUIPMENT_COUNT> m_Programs;
 		std::map<std::pair<int, int>, std::string> m_SpaSwitchButtons;
+		std::array<std::size_t, SPA_LINK_BUTTON_COUNT> m_SpaLinkButtons{};
 
 		double m_PoolTemperature{ 26.6 };
 		double m_SpaTemperature{ 34.2 };

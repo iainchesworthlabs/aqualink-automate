@@ -503,6 +503,19 @@
         'energy.rate': 'Prix par kWh',
         'energy.add_window': 'Ajouter un tarif heures pleines ou creuses',
         'energy.window_order_hint': 'Si deux tarifs se chevauchent, le premier de la liste s’applique.',
+
+        'spalink.title': 'Touches du Spa Link',
+        'spalink.desc': 'L’application lit et modifie les touches de la télécommande Spa Link dans le menu System Setup du panneau. Cela peut prendre quelques minutes, pendant lesquelles l’application ne peut pas exécuter d’autres commandes qui utilisent le menu.',
+        'spalink.test_feature': 'Il s’agit d’une fonction de test. Nous ne l’avons pas encore testée sur un vrai panneau.',
+        'spalink.read': 'Lire depuis le panneau',
+        'spalink.read_first': 'Pour modifier une touche, lisez d’abord les touches depuis le panneau.',
+        'spalink.button': 'Touche {n}',
+        'spalink.same_name': 'Le panneau a plusieurs fonctions du même nom. Le numéro indique la position dans la liste du panneau. Le panneau n’indique pas laquelle une touche a actuellement.',
+        'spalink.status_reading': 'L’application lit les touches.',
+        'spalink.status_writing': 'L’application modifie les touches.',
+        'spalink.status_done': 'Le panneau affiche ces fonctions.',
+        'spalink.status_failed': 'L’application n’a pas pu le faire. Vérifiez les touches sur le panneau, puis lisez-les à nouveau.',
+
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------
@@ -907,6 +920,10 @@
         'error.chlorinator_busy': 'Une commande de chlorateur précédente est toujours en cours d’application ; réessayez sous peu.',
         'error.spaside_no_programmer': 'Aucun contrôleur ne peut programmer les affectations d’interrupteur spa sur ce système.',
         'error.spaside_invalid_action': "'action' doit être 'press' ou 'assign'.",
+        'error.spa_link_invalid_action': "'action' doit être 'read' ou 'assign'.",
+        'error.spa_link_invalid_buttons': "Chaque entrée de 'buttons' doit avoir un 'button' de 1 à 8 et une 'function'.",
+        'error.spa_link_unknown_function': 'Le panneau ne propose pas l’une des fonctions. Lisez à nouveau les touches.',
+        'error.spa_link_not_available': 'L’application ne peut pas ouvrir le menu Spa Link pour le moment.',
         'error.dispatcher_unavailable': 'Le répartiteur de commandes n’est pas disponible.',
         'error.setpoint_not_a_number': 'La consigne {target} doit être un nombre.',
         'error.setpoint_out_of_range': 'La consigne {target} est hors plage ({min}–{max} °C).',

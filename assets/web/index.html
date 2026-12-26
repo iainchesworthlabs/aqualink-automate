@@ -3710,6 +3710,40 @@
                 </div>
             </div>
 
+            <!-- Spa Link buttons. Hidden unless the server can change them (a test feature, off by default). -->
+            <div class="card mb-2 settings-card" id="settings-spa-link" x-data="spaLinkCard()" x-show="canEdit" x-cloak
+                 x-effect="(route === 'settings' && $store.auth.ready && $store.auth.can('equipment.view')) ? onShown() : onHidden()">
+                <div class="card-header card-header-split">
+                    <span x-text="$t('spalink.title')"></span>
+                    <div class="settings-card-actions" x-show="$store.auth.can('equipment.control.spaside')">
+                        <button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="read()" x-text="$t('spalink.read')"></button>
+                        <button type="button" class="sched-new-btn" :disabled="busy || changes.length === 0" @click="save()" x-text="$t('common.save')"></button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <p class="settings-card-desc" x-text="$t('spalink.desc')"></p>
+                    <p class="settings-hint" x-text="$t('spalink.test_feature')"></p>
+                    <div class="settings-name-grid">
+                        <template x-for="button in buttons" :key="button.button">
+                            <div class="settings-name-field">
+                                <label :for="'spa-link-' + button.button" x-text="$t('spalink.button', { n: button.button })"></label>
+                                <select :id="'spa-link-' + button.button" class="settings-input" data-i18n-exempt
+                                        :disabled="busy || functions.length === 0 || !$store.auth.can('equipment.control.spaside')"
+                                        @change="choose(button, $event.target.value)">
+                                    <option value="" x-show="!button.function" :selected="chosen(button) === ''">–</option>
+                                    <template x-for="name in options(button)" :key="name">
+                                        <option :value="name" x-text="name" :selected="chosen(button) === name"></option>
+                                    </template>
+                                </select>
+                            </div>
+                        </template>
+                    </div>
+                    <p class="settings-hint" x-show="hasNumbers" x-text="$t('spalink.same_name')"></p>
+                    <p class="settings-hint" role="status" x-show="statusText" x-text="statusText"></p>
+                    <p class="trends-error" x-show="error" x-cloak x-text="error"></p>
+                </div>
+            </div>
+
             <!-- Energy: rated watts per device and the electricity tariff -->
             <div class="card mb-2 settings-card" id="settings-energy">
                 <div class="card-header card-header-split">
@@ -4069,6 +4103,7 @@
     <script src="scripts/components/device-card.js"></script>
     <script src="scripts/components/entitlement-editor.js"></script>
     <script src="scripts/components/energy-card.js"></script>
+    <script src="scripts/components/spa-link-card.js"></script>
     <!-- View scripts -->
     <script src="scripts/views/simple-view.js"></script>
     <script src="scripts/views/dashboard-view.js"></script>

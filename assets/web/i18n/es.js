@@ -503,6 +503,19 @@
         'energy.rate': 'Precio por kWh',
         'energy.add_window': 'Añadir un precio punta o valle',
         'energy.window_order_hint': 'Si dos precios se solapan, se aplica el primero de la lista.',
+
+        'spalink.title': 'Botones del Spa Link',
+        'spalink.desc': 'La aplicación lee y cambia los botones del mando Spa Link en el menú System Setup del panel. Esto puede tardar unos minutos y, mientras tanto, la aplicación no puede ejecutar otras órdenes que necesiten el menú.',
+        'spalink.test_feature': 'Esta es una función de prueba. Aún no la hemos probado en un panel real.',
+        'spalink.read': 'Leer del panel',
+        'spalink.read_first': 'Para cambiar un botón, lea primero los botones del panel.',
+        'spalink.button': 'Botón {n}',
+        'spalink.same_name': 'El panel tiene varias funciones con el mismo nombre. El número indica su posición en la lista del panel. El panel no muestra cuál de ellas tiene ahora un botón.',
+        'spalink.status_reading': 'La aplicación está leyendo los botones.',
+        'spalink.status_writing': 'La aplicación está cambiando los botones.',
+        'spalink.status_done': 'El panel muestra estas funciones.',
+        'spalink.status_failed': 'La aplicación no pudo hacerlo. Compruebe los botones en el panel y vuelva a leerlos.',
+
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------
@@ -907,6 +920,10 @@
         'error.chlorinator_busy': 'Todavía se está aplicando un comando anterior del clorador; vuelva a intentarlo en breve.',
         'error.spaside_no_programmer': 'Ningún controlador puede programar asignaciones de interruptores del spa en este sistema.',
         'error.spaside_invalid_action': "'action' debe ser 'press' o 'assign'.",
+        'error.spa_link_invalid_action': "'action' debe ser 'read' o 'assign'.",
+        'error.spa_link_invalid_buttons': "Cada entrada de 'buttons' debe tener un 'button' del 1 al 8 y una 'function'.",
+        'error.spa_link_unknown_function': 'El panel no ofrece una de las funciones. Vuelva a leer los botones.',
+        'error.spa_link_not_available': 'La aplicación no puede abrir el menú Spa Link en este momento.',
         'error.dispatcher_unavailable': 'El despachador de comandos no está disponible.',
         'error.setpoint_not_a_number': 'La consigna de {target} debe ser un número.',
         'error.setpoint_out_of_range': 'La consigna de {target} está fuera de rango ({min}–{max} °C).',

@@ -502,6 +502,19 @@
         'energy.rate': '1 kWh あたりの単価',
         'energy.add_window': 'ピークまたはオフピークの単価を追加',
         'energy.window_order_hint': '2 つの単価が重なる場合は、リストの先にある方が適用されます。',
+
+        'spalink.title': 'Spa Link ボタン',
+        'spalink.desc': 'アプリは、パネルの System Setup メニューで Spa Link リモコンのボタンを読み取り、変更します。数分かかることがあり、その間はメニューを使う他のコマンドを実行できません。',
+        'spalink.test_feature': 'これはテスト機能です。実際のパネルではまだテストしていません。',
+        'spalink.read': 'パネルから読み取る',
+        'spalink.read_first': 'ボタンを変更するには、まずパネルからボタンを読み取ってください。',
+        'spalink.button': 'ボタン {n}',
+        'spalink.same_name': 'パネルには同じ名前の機能が複数あります。番号はパネルのリストでの位置を示します。ボタンに現在どれが割り当てられているかは、パネルには表示されません。',
+        'spalink.status_reading': 'ボタンを読み取っています。',
+        'spalink.status_writing': 'ボタンを変更しています。',
+        'spalink.status_done': 'パネルにはこれらの機能が表示されています。',
+        'spalink.status_failed': '実行できませんでした。パネルでボタンを確認してから、もう一度読み取ってください。',
+
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------
@@ -906,6 +919,10 @@
         'error.chlorinator_busy': '以前の塩素発生器コマンドがまだ適用中です。しばらくして再試行してください。',
         'error.spaside_no_programmer': 'このシステムでは spa-switch の割り当てを書き込めるコントローラーがありません。',
         'error.spaside_invalid_action': "'action' は 'press' または 'assign' にしてください。",
+        'error.spa_link_invalid_action': "'action' は 'read' または 'assign' にしてください。",
+        'error.spa_link_invalid_buttons': "'buttons' の各項目には 1～8 の 'button' と 'function' が必要です。",
+        'error.spa_link_unknown_function': 'パネルにない機能が含まれています。ボタンをもう一度読み取ってください。',
+        'error.spa_link_not_available': '現在、Spa Link メニューを開けません。',
         'error.dispatcher_unavailable': 'コマンドディスパッチャーが利用できません。',
         'error.setpoint_not_a_number': '{target} の設定温度は数値にしてください。',
         'error.setpoint_out_of_range': '{target} の設定温度が範囲外です（{min}–{max} °C）。',

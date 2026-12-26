@@ -501,6 +501,19 @@
         'energy.rate': '每 kWh 电价',
         'energy.add_window': '添加高峰或低谷电价',
         'energy.window_order_hint': '如果两个电价时段重叠，以列表中靠前的为准。',
+
+        'spalink.title': 'Spa Link 按键',
+        'spalink.desc': '应用在面板的 System Setup 菜单中读取和更改 Spa Link 遥控器的按键。这可能需要几分钟，在此期间应用无法执行其他需要菜单的命令。',
+        'spalink.test_feature': '这是测试功能。我们尚未在真实面板上测试。',
+        'spalink.read': '从面板读取',
+        'spalink.read_first': '要更改按键，请先从面板读取按键。',
+        'spalink.button': '按键 {n}',
+        'spalink.same_name': '面板中有多个同名功能。编号表示它在面板列表中的位置。面板不显示按键当前使用的是哪一个。',
+        'spalink.status_reading': '应用正在读取按键。',
+        'spalink.status_writing': '应用正在更改按键。',
+        'spalink.status_done': '面板显示这些功能。',
+        'spalink.status_failed': '应用无法完成此操作。请在面板上检查按键，然后重新读取。',
+
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------
@@ -905,6 +918,10 @@
         'error.chlorinator_busy': '之前的盐氯机命令仍在应用中，请稍后重试。',
         'error.spaside_no_programmer': '此系统上没有可对水疗开关分配进行编程的控制器。',
         'error.spaside_invalid_action': "'action' 必须为 'press' 或 'assign'。",
+        'error.spa_link_invalid_action': "'action' 必须为 'read' 或 'assign'。",
+        'error.spa_link_invalid_buttons': "'buttons' 的每一项必须包含 1 到 8 的 'button' 和 'function'。",
+        'error.spa_link_unknown_function': '面板不提供其中一个功能。请重新读取按键。',
+        'error.spa_link_not_available': '应用目前无法打开 Spa Link 菜单。',
         'error.dispatcher_unavailable': '命令分发器不可用。',
         'error.setpoint_not_a_number': '{target}设定值必须是数字。',
         'error.setpoint_out_of_range': '{target}设定值超出范围（{min}–{max} °C）。',

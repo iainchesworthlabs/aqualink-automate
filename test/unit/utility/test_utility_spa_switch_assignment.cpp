@@ -101,4 +101,18 @@ BOOST_AUTO_TEST_CASE(Rejects_OverlongDigitRuns_WithoutThrowing)
 	BOOST_CHECK_EQUAL(static_cast<int>(hi->button_number), 255);
 }
 
+// The rows of the Spa Link page have a button number only.
+BOOST_AUTO_TEST_CASE(SpaLinkRows)
+{
+	const auto row = ParseSpaLinkAssignmentLine("5       Swim Jet");
+	BOOST_REQUIRE(row.has_value());
+	BOOST_CHECK_EQUAL(static_cast<int>(row->button_number), 5);
+	BOOST_CHECK_EQUAL(row->function, "Swim Jet");
+
+	for (const auto* line : { "", "5", "5       ", "0   Spa", "9   Spa", "12  Spa", "5Spa", "1:4   Spillway", "  Button Setup", "Spa Link       >" })
+	{
+		BOOST_CHECK_MESSAGE(!ParseSpaLinkAssignmentLine(line).has_value(), line);
+	}
+}
+
 BOOST_AUTO_TEST_SUITE_END()

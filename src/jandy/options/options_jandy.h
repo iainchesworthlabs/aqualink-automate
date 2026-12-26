@@ -42,6 +42,7 @@ namespace AqualinkAutomate::Jandy::Options
 		bool one_message_switching{ false };       // the same half: send on/off commands
 		bool change_notices{ false };              // the same half: ask the panel to report each change
 		bool correct_panel_clock{ false };         // set the clock of the panel to the local time when it is wrong
+		bool spa_link_editing{ false };            // let a person change what the buttons of a Spa Link do
 		bool auto_startup{ false };                // detect the controller from the bus and choose what to emulate
 		JandyEmulatedDeviceCollection emulated_devices{};
 		std::string navigation_password{};  // 4-digit password for menu navigation
@@ -60,6 +61,7 @@ namespace AqualinkAutomate::Jandy::Options
 		AppOptionPtr OPTION_ONEMESSAGESWITCHING{ make_appoption("jandy-one-message-switching", "Send on/off commands in one message when no Serial Adapter can (test feature). Also set --jandy-fast-touch-panel", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_CHANGENOTICES{ make_appoption("jandy-change-notices", "Ask the panel to report each change of the equipment (test feature). Also set --jandy-fast-touch-panel", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_CORRECTPANELCLOCK{ make_appoption("jandy-correct-panel-clock", "Set the clock of the panel to the local time of this computer when it is wrong (test feature). OneTouch emulation must be active, and a time service must keep the clock of this computer correct (Linux only)", boost::program_options::bool_switch()->default_value(false)) };
+		AppOptionPtr OPTION_SPALINKEDITING{ make_appoption("jandy-spa-link-editing", "Let a person change what the buttons of a Spa Link do, on the Settings page (test feature). OneTouch emulation must be active", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_AUTOSTARTUP{ make_appoption("jandy-auto-startup", "Detect the controller type and revision from the bus, then select what to emulate and where to get data (overrides --jandy-device-type)", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_EMULATEDDEVICETYPE{ make_appoption("jandy-device-type", "Jandy emulation types, with a space between them (example: iaq onetouch)", boost::program_options::value<std::vector<Devices::JandyEmulatedDeviceTypes>>()->multitoken()) };
 		AppOptionPtr OPTION_EMULATEDDEVICEID{ make_appoption("jandy-device-id", "Hex device IDs, with a space between them (example: 0xa1 0x41)", boost::program_options::value<std::vector<Devices::JandyDeviceId>>()->multitoken()) };
@@ -77,6 +79,7 @@ namespace AqualinkAutomate::Jandy::Options
 			OPTION_ONEMESSAGESWITCHING,
 			OPTION_CHANGENOTICES,
 			OPTION_CORRECTPANELCLOCK,
+			OPTION_SPALINKEDITING,
 			OPTION_AUTOSTARTUP,
 			OPTION_EMULATEDDEVICETYPE,
 			OPTION_EMULATEDDEVICEID,

@@ -2738,6 +2738,71 @@ paths:
                 error: "No command with this id is remembered"
                 code: unknown_command
 
+  /api/equipment/spa-link:
+    get:
+      tags:
+        - Equipment
+      summary: Get the functions of the Spa Link buttons
+      description: |-
+        Returns the eight buttons as the panel showed them last, and the progress of a read or a
+        change. `can_edit` is true if the app can open the Spa Link menu: this needs
+        `--jandy-spa-link-editing` (a test feature) and an emulated OneTouch.
+
+        `functions` lists the names that the panel offers. It is empty until the first `read`. If
+        the panel has a name more than one time, each one has a number: "Swim Jet (2)". The panel does not show which of them a button
+        has, so `function` has the number only after the app changed the button. `requested`
+        has the new function of a button while a change continues, and after a failure.
+      operationId: getSpaLink
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaLinkState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - Equipment
+      summary: Read or change the functions of the Spa Link buttons
+      description: |-
+        `action: "read"` reads the buttons and the possible functions from the menus of the panel.
+        `action: "assign"` gives a new function to each button in `buttons`. Each function must be
+        one of `functions`, so read them first.
+
+        The app uses the menus of the panel, which can take some minutes. The response is thus the
+        state at the start. Use GET to see the progress.
+      operationId: commandSpaLink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            examples:
+              read:
+                summary: Read the buttons from the panel
+                value:
+                  action: "read"
+              assign:
+                summary: Change two buttons
+                value:
+                  action: "assign"
+                  buttons:
+                    - { button: 4, function: "All OFF" }
+                    - { button: 8, function: "Swim Jet (2)" }
+      responses:
+        '202':
+          description: The app accepted the action
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SpaLinkState'
+        '400': { description: "Invalid JSON, unknown action, incorrect buttons, or a function that the panel does not offer" }
+        '409': { description: The emulated OneTouch does something else }
+        '503': { description: "The feature is off, or no emulated OneTouch is available" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/equipment/spaside-remotes:
     get:
       tags:
@@ -4804,6 +4869,39 @@ components:
             if the panel is behind, and null if the difference is not known. One minute has no
             meaning, because the panel sends only full minutes.
 
+    SpaLinkState:
+      type: object
+      required: [can_edit, status, buttons, functions]
+      properties:
+        can_edit:
+          type: boolean
+        status:
+          type: string
+          enum: [idle, reading, writing, done, failed]
+        buttons:
+          type: array
+          minItems: 8
+          maxItems: 8
+          items:
+            type: object
+            required: [button, function, requested]
+            properties:
+              button:
+                type: integer
+                minimum: 1
+                maximum: 8
+              function:
+                type: string
+                nullable: true
+                example: "Spa Jets"
+              requested:
+                type: string
+                nullable: true
+        functions:
+          type: array
+          items:
+            type: string
+          example: ["All OFF", "Pool Light", "Spa Jets", "Swim Jet (1)", "Swim Jet (2)"]
     SetpointsGetResponse:
       type: object
       properties:
