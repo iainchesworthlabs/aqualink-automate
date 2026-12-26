@@ -211,7 +211,13 @@ namespace AqualinkAutomate::Devices
 		if (is_filter_pump && (false == expected))
 		{
 			AllowForHeaterCooldown(command, m_DataHub, Kernel::DataHub::CooldownReason::FilterPumpOff);
-			if (const auto result = FollowHeaterCooldown(command, Kernel::DataHub::CooldownReason::FilterPumpOff); result.has_value())
+			// Off, and not Toggle: the panel reports the pump as on although it was switched off.
+			const auto repeat = [&]()
+			{
+				return DispatchToStateSetter<Capabilities::DeviceActuator>(CommandKind::SwitchAuxillary, command,
+					[&target](Capabilities::DeviceActuator& actuator) { return actuator.ActuateDevice(target, Capabilities::ActuationAction::Off); });
+			};
+			if (const auto result = FollowHeaterCooldown(command, Kernel::DataHub::CooldownReason::FilterPumpOff, repeat); result.has_value())
 			{
 				return result.value();
 			}
@@ -230,11 +236,16 @@ namespace AqualinkAutomate::Devices
 		return result;
 	}
 
-	std::optional<CommandDispatcher::CommandResult> CommandDispatcher::FollowHeaterCooldown(const Kernel::CommandTracker::Request& command, Kernel::DataHub::CooldownReason reason) const
+	std::optional<CommandDispatcher::CommandResult> CommandDispatcher::FollowHeaterCooldown(const Kernel::CommandTracker::Request& command, Kernel::DataHub::CooldownReason reason, const std::function<bool()>& repeat) const
 	{
 		if (ReasonToRefuse().has_value() || (m_DataHub->HeaterCooldown() != reason))
 		{
 			return std::nullopt;
+		}
+
+		if (repeat())
+		{
+			return CommandResult::Success;
 		}
 
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Not sending '{}': the panel does this when the heater is cool", command.description));
@@ -422,7 +433,12 @@ namespace AqualinkAutomate::Devices
 		if (Kernel::CirculationModes::Pool == mode)
 		{
 			AllowForHeaterCooldown(command, m_DataHub, Kernel::DataHub::CooldownReason::SpaModeOff);
-			if (const auto result = FollowHeaterCooldown(command, Kernel::DataHub::CooldownReason::SpaModeOff); result.has_value())
+			const auto repeat = [&]()
+			{
+				return DispatchToStateSetter<Capabilities::CirculationController>(CommandKind::SetCirculation, command,
+					[mode](Capabilities::CirculationController& controller) { return controller.SetCirculationMode(mode); });
+			};
+			if (const auto result = FollowHeaterCooldown(command, Kernel::DataHub::CooldownReason::SpaModeOff, repeat); result.has_value())
 			{
 				return result.value();
 			}
