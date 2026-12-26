@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "kernel/spa_link.h"
 #include "utility/to_number.h"
 
 namespace AqualinkAutomate::Utility
@@ -87,6 +88,17 @@ namespace AqualinkAutomate::Utility
 		out.button_number = static_cast<uint8_t>(*btn);
 		out.function = function;
 		return out;
+	}
+
+	std::optional<SpaLinkAssignment> ParseSpaLinkAssignmentLine(const std::string& line)
+	{
+		const std::string row = TrimSep(line);
+		if ((row.size() < 3) || (row[0] < '1') || (row[0] > ('0' + Kernel::SpaLink::BUTTON_COUNT)) || !IsSep(row[1]))
+		{
+			return std::nullopt;
+		}
+
+		return SpaLinkAssignment{ .button_number = static_cast<uint8_t>(row[0] - '0'), .function = TrimSep(row.substr(1)) };
 	}
 
 	const std::vector<std::string>& KnownSpaSwitchFunctions()

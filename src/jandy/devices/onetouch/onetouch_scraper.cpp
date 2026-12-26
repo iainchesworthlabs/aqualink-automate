@@ -53,6 +53,7 @@ namespace AqualinkAutomate::Devices
 			Utility::ScreenDataPage_Processor(Page_SetPoolHeat, { 0, "Pool Heat" }, std::bind_front(&OneTouchScraper::PageProcessor_SetPoolHeat, this)),
 			Utility::ScreenDataPage_Processor(Page_SetSpaHeat, { 0, "Spa Heat" }, std::bind_front(&OneTouchScraper::PageProcessor_SetSpaHeat, this)),
 			Utility::ScreenDataPage_Processor(Page_SpaSwitch, { 0, "Spa Switch" }, std::bind_front(&OneTouchScraper::PageProcessor_SpaSwitch, this)),
+			Utility::ScreenDataPage_Processor(Page_SpaLink, { 0, "Spa-Link" }, std::bind_front(&OneTouchScraper::PageProcessor_SpaLink, this)),
 			Utility::ScreenDataPage_Processor(Page_MoreOneTouch, { 10, "OneTouch ON/OFF" }, std::bind_front(&OneTouchScraper::PageProcessor_MoreOneTouch, this)),
 			Utility::ScreenDataPage_Processor(Page_Program, { 0, "Program" }, std::bind_front(&OneTouchScraper::PageProcessor_Program, this)),
 			// The per-equipment Program DETAIL page has the EQUIPMENT NAME on line 0 (e.g.

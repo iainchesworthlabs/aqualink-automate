@@ -159,6 +159,20 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_CorrectPanelClock)
 	BOOST_CHECK(is_on({ "program", "--jandy-correct-panel-clock" }));
 }
 
+// No real panel has confirmed the function page yet, so the person must ask for it.
+BOOST_AUTO_TEST_CASE(Test_Jandy_SpaLinkEditing)
+{
+	const auto is_on = [](const std::vector<const char*>& args)
+	{
+		const auto result = RunFullPipeline(args);
+		BOOST_REQUIRE(result.has_value());
+		return result.value().Get<Jandy::Options::JandySettings>().value().get().spa_link_editing;
+	};
+
+	BOOST_CHECK(!is_on({ "program" }));
+	BOOST_CHECK(is_on({ "program", "--jandy-spa-link-editing" }));
+}
+
 //=============================================================================
 // PRESENCE GATING opt-out (--jandy-disable-presence-gating)
 //=============================================================================

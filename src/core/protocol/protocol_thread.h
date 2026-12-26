@@ -14,6 +14,7 @@
 #include <boost/signals2.hpp>
 #include <boost/system/error_code.hpp>
 
+#include "interfaces/message_arrival.h"
 #include "kernel/statistics_hub.h"
 #include "profiling/types/profiling_types.h"
 #include "protocol/protocol_handler_constants.h"
@@ -110,6 +111,10 @@ namespace AqualinkAutomate::Protocol
 		void DiscardBuffersIfClosed();
 		std::size_t ProcessMessages(ReadOps_SerialBufferType& circular_buffer);
 
+		// Remove the arrival times of bytes that left the front of the buffer. If a message
+		// starts at message_start in those bytes, this gives its times.
+		std::optional<Interfaces::MessageArrival> TakeArrival(std::size_t bytes_consumed, std::optional<std::size_t> message_start);
+
 		// Success-branch body of the ProcessMessages loop: dispatch a decoded
 		// message to its handlers (behind an exception barrier) and record the
 		// per-message processing latency.
@@ -132,6 +137,16 @@ namespace AqualinkAutomate::Protocol
 		std::deque<std::vector<uint8_t>> m_WriteQueue;
 
 		ReadOps_SerialBufferType m_SerialBuffer;
+
+		// The bytes in m_SerialBuffer, grouped by the time of the read that they came in.
+		struct ReceivedBytes
+		{
+			std::size_t count;
+			std::chrono::steady_clock::time_point at;
+		};
+		std::deque<ReceivedBytes> m_Arrivals;
+		std::optional<std::chrono::steady_clock::time_point> m_PreviousMessageEnd;
+
 		std::array<uint8_t, Constants::SERIAL_READ_CHUNK_SIZE> m_ReadBuffer{};
 		std::size_t m_WriteOffset{0};
 

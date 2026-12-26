@@ -15,6 +15,7 @@
 #include "devices/jandy_device_id.h"
 #include "devices/jandy_device_types.h"
 #include "equipment/fast_touch_address.h"
+#include "equipment/late_arrival_detector.h"
 #include "equipment/late_reply_guard.h"
 #include "generator/jandy_message_generator.h"
 #include "messages/jandy_message.h"
@@ -77,6 +78,9 @@ namespace AqualinkAutomate::Equipment
 		// Stops our replies for a time if they reach the bus too late (see LateReplyGuard).
 		void WatchForLateReplies(const Messages::JandyMessage& message);
 
+		// Do not answer a message that reached the app too late (see LateArrivalDetector).
+		void HoldReplyIfLate(const Messages::JandyMessage& message);
+
 		std::vector<boost::signals2::connection> m_MessageConnections;
 
 		// Device classes already reported as unsupported, so the per-message
@@ -108,6 +112,7 @@ namespace AqualinkAutomate::Equipment
 		std::unordered_map<std::uint8_t, std::uint8_t> m_IAqualinkExchanges{};
 
 		LateReplyGuard m_LateReplyGuard{};
+		LateArrivalDetector m_LateArrivalDetector{};
 
 		ExtraPanels m_ExtraPanels{};
 		FastTouchAddress m_FastTouchAddress{};

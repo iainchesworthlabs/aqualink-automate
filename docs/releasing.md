@@ -56,7 +56,7 @@ The Docker build steps also try again after a failure, with a **maximum of 3 att
 Before you create a release, do these steps:
 
 1. Make sure that all the necessary changes are in `develop`.
-2. Create one branch from `develop` with the name `chore/release-<version>`, with hyphens and no dots (for example `chore/release-0-19-0-beta-1`). Do steps 3 to 9 on this branch. Then open one pull request into `develop` with the `no-changelog` label.
+2. Create one branch from `develop` with the name `chore/release-<version>`, with hyphens and no dots (for example `chore/release-0-19-0-beta-1`). Do steps 3 to 9 on this branch. Then open one pull request into `develop` with the `no-changelog` label. The **Policy** check reads the labels when the run starts, and a label that comes a second after the pull request is too late. So open the pull request, set the label, and only then push the last commit of the branch.
 3. Make sure that the example configurations in `examples/` are correct.
 4. Make the changelog, with a checkout of `icl-common-infra` in the same parent directory. The command below moves the fragments from `changelog.d/` into a new section of `CHANGELOG.md`.
 

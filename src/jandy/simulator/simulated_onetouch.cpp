@@ -46,6 +46,8 @@ namespace AqualinkAutomate::Simulator
 
 		constexpr std::uint8_t STOP_BOOST_ROW{ 6 };
 		constexpr std::uint8_t SPA_SWITCH_FIRST_ROW{ 3 };
+		constexpr std::uint8_t SPA_LINK_FIRST_ROW{ 3 };
+		constexpr std::size_t SPA_LINK_ROWS{ 7 };
 
 		constexpr std::array<std::string_view, 10> DAYS{ "All Days", "Weekends", "Weekdays", "Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat" };
 
@@ -144,8 +146,11 @@ namespace AqualinkAutomate::Simulator
 				.Rows = { " Program Group", "", "    Group A     ", "    Group B     ", "Auto Pgrm Group", "", "  Label Group", "", "Select group   ", "and press SELECT", "", "" },
 				.FirstRow = 2, .LastRow = 6, .Opens = {}, .Back = Page::Menu } },
 			{ Page::SystemSetup, {
-				.Rows = { "  System Setup", "", "OneTouch       >", "Label Aux      >", "AquaPure Hrs   >", "Freeze Protect >", "Air Temp       >", "Degrees C/F    >", "Spa Switch     >", "", "", "" },
-				.FirstRow = 2, .LastRow = 8, .Opens = { { 3, Page::LabelAuxList }, { 8, Page::SpaSwitchCount } }, .Back = Page::Menu } },
+				.Rows = { "  System Setup", "", "OneTouch       >", "Label Aux      >", "AquaPure Hrs   >", "Freeze Protect >", "Air Temp       >", "Degrees C/F    >", "Spa Switch     >", "Spa Link       >", "", "" },
+				.FirstRow = 2, .LastRow = 9, .Opens = { { 3, Page::LabelAuxList }, { 8, Page::SpaSwitchCount }, { 9, Page::SpaLinkCount } }, .Back = Page::Menu } },
+			{ Page::SpaLinkCount, {
+				.Rows = { "    Spa Link", "     Setup", " Please select", " the number of", "   Spa Links", "   you have.", "", "       1", "       2", "       3", "", "" },
+				.FirstRow = 7, .LastRow = 9, .Opens = { { 7, Page::SpaLinkButtons } }, .Back = Page::SystemSetup } },
 			{ Page::SpaSwitchCount, {
 				.Rows = { "   Spa Switch", "     Setup", "", " Number of Spa", " Switches:    2", "", "", "Use Arrow Keys", "to set value.", "Then SELECT.", "", "" },
 				.FirstRow = 4, .LastRow = 4, .Opens = { { 4, Page::SpaSwitchButtons } }, .Back = Page::SystemSetup } },
@@ -336,6 +341,28 @@ namespace AqualinkAutomate::Simulator
 			rows[0] = std::format("   Label Aux{}   ", m_SelectedAux + 1);
 			rows[2] = " Current Label";
 			rows[3] = Centred(SimulatedPool::Name(AuxAt(m_SelectedAux)));
+			break;
+
+		case Page::SpaLinkButtons:
+			rows[0] = "    Spa-Link";
+			rows[1] = "  Button Setup";
+			for (std::size_t row = 0; row < SPA_LINK_ROWS; ++row)
+			{
+				const auto button = (m_SpaLinkListTop + row) % SimulatedPool::SPA_LINK_BUTTON_COUNT;
+				rows[SPA_LINK_FIRST_ROW + row] = std::format("{} {:>14}", button + 1, SimulatedPool::SpaLinkFunctions()[m_Pool.SpaLinkButtons()[button]]);
+			}
+			rows[10] = "   ^^ More vv";
+			break;
+
+		case Page::SpaLinkPicker:
+			// From the training emulator, Rev T.0.1.
+			rows[0] = "    Spa Link";
+			rows[1] = std::format("    Button {}", SelectedSpaLinkButton() + 1);
+			for (std::size_t row = 0; row < SPA_LINK_ROWS; ++row)
+			{
+				rows[SPA_LINK_FIRST_ROW + row] = SimulatedPool::SpaLinkFunctions()[(m_SpaLinkFunctionTop + row) % SimulatedPool::SpaLinkFunctions().size()];
+			}
+			rows[10] = "   ^^ More vv";
 			break;
 
 		case Page::SpaSwitchPicker:
@@ -532,6 +559,8 @@ namespace AqualinkAutomate::Simulator
 		case Page::LabelAuxList:     PressOnLabelAuxList(key); break;
 		case Page::SpaSwitchButtons: PressOnSpaSwitchButtons(key); break;
 		case Page::SpaSwitchPicker:  PressInSpaSwitchPicker(key); break;
+		case Page::SpaLinkButtons:   PressOnSpaLinkButtons(key); break;
+		case Page::SpaLinkPicker:    PressInSpaLinkPicker(key); break;
 		case Page::Boost:            PressOnBoost(key); break;
 
 		case Page::LabelAux:
@@ -571,6 +600,7 @@ namespace AqualinkAutomate::Simulator
 
 		const auto next = opens->second;
 		if (Page::ProgramList == next) { m_ProgramListTop = 0; }
+		if (Page::SpaLinkButtons == next) { m_SpaLinkListTop = 0; }
 
 		if (const auto fixed = FixedPages().find(next); FixedPages().end() != fixed)
 		{
@@ -584,6 +614,7 @@ namespace AqualinkAutomate::Simulator
 		if (Page::Boost == next) { cursor = m_Pool.BoostRemaining().has_value() ? STOP_BOOST_ROW : NO_CURSOR; }
 		else if (Page::SetAquaPure == next) { cursor = 3; }
 		else if (Page::SpaSwitchButtons == next) { cursor = SPA_SWITCH_FIRST_ROW; }
+		else if (Page::SpaLinkButtons == next) { cursor = SPA_LINK_FIRST_ROW; }
 		Open(next, cursor);
 	}
 
@@ -821,6 +852,51 @@ namespace AqualinkAutomate::Simulator
 		else if ((KEY_UP == key) || (KEY_DOWN == key))
 		{
 			m_PickedFunction = static_cast<std::size_t>(Wrap(static_cast<int>(m_PickedFunction), (KEY_UP == key) ? 1 : -1, static_cast<int>(functions.size())));
+		}
+	}
+
+	std::size_t SimulatedOneTouch::SelectedSpaLinkButton() const
+	{
+		const auto on_list = m_CursorOnPage.find(Page::SpaLinkButtons);
+		const auto cursor = ((Page::SpaLinkButtons == m_Page) || (m_CursorOnPage.end() == on_list)) ? m_Cursor : on_list->second;
+		return (m_SpaLinkListTop + cursor - SPA_LINK_FIRST_ROW) % SimulatedPool::SPA_LINK_BUTTON_COUNT;
+	}
+
+	void SimulatedOneTouch::PressOnSpaLinkButtons(std::uint8_t key)
+	{
+		if (KEY_BACK == key)
+		{
+			Return(Page::SystemSetup);
+		}
+		else if (KEY_SELECT == key)
+		{
+			// The page always starts at the first function, also if the button has a different one.
+			m_SpaLinkFunctionTop = 0;
+			Open(Page::SpaLinkPicker, SPA_LINK_FIRST_ROW);
+		}
+		else if (!MoveCursor(key, SPA_LINK_FIRST_ROW, SPA_LINK_FIRST_ROW + SPA_LINK_ROWS - 1) && ((KEY_DOWN == key) || (KEY_UP == key)))
+		{
+			// The list scrolls under the cursor, and starts again after its last button.
+			m_SpaLinkListTop = static_cast<std::size_t>(Wrap(static_cast<int>(m_SpaLinkListTop), (KEY_DOWN == key) ? 1 : -1, static_cast<int>(SimulatedPool::SPA_LINK_BUTTON_COUNT)));
+		}
+	}
+
+	void SimulatedOneTouch::PressInSpaLinkPicker(std::uint8_t key)
+	{
+		const auto count = SimulatedPool::SpaLinkFunctions().size();
+
+		if (KEY_BACK == key)
+		{
+			Return(Page::SpaLinkButtons);
+		}
+		else if (KEY_SELECT == key)
+		{
+			m_Pool.SpaLinkButtons()[SelectedSpaLinkButton()] = (m_SpaLinkFunctionTop + m_Cursor - SPA_LINK_FIRST_ROW) % count;
+			Return(Page::SpaLinkButtons);
+		}
+		else if (!MoveCursor(key, SPA_LINK_FIRST_ROW, SPA_LINK_FIRST_ROW + SPA_LINK_ROWS - 1) && ((KEY_DOWN == key) || (KEY_UP == key)))
+		{
+			m_SpaLinkFunctionTop = static_cast<std::size_t>(Wrap(static_cast<int>(m_SpaLinkFunctionTop), (KEY_DOWN == key) ? 1 : -1, static_cast<int>(count)));
 		}
 	}
 

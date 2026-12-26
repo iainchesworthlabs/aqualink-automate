@@ -80,7 +80,14 @@ namespace AqualinkAutomate::Messages
 		// Extract as a display line (NUL pad -> space, trailing pad stripped, leading
 		// spaces preserved so the panel's centring survives), then clamp to the visible
 		// display-line length.
-		m_Line = Text::ExtractTrailingDisplayLine(message_bytes, Index_LineText);
+		//
+		// Some pages send a name that ends with a NUL, and then bytes that remained in the memory of the
+		// panel: "Spa", 00, "er Pump", 00 7c fd 0e 00. These bytes are not text, so the line ends at the NUL.
+		const auto text = message_bytes.subspan(Index_LineText, message_bytes.size() - Index_LineText - JandyMessage::PACKET_FOOTER_LENGTH);
+		const auto end_of_name = std::ranges::find(text, uint8_t{ 0x00 });
+		const bool has_old_bytes = std::ranges::any_of(end_of_name, text.end(), [](uint8_t byte) { return (0x00 != byte) && ((byte < 0x20) || (byte > 0x7E)); });
+		const auto unused = has_old_bytes ? static_cast<std::size_t>(text.end() - end_of_name) : std::size_t{ 0 };
+		m_Line = Text::ExtractTrailingDisplayLine(message_bytes.first(message_bytes.size() - unused), Index_LineText);
 		if (m_Line.size() > static_cast<std::size_t>(DISPLAY_LINE_LENGTH))
 		{
 			m_Line.resize(DISPLAY_LINE_LENGTH);

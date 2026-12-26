@@ -52,6 +52,7 @@ namespace AqualinkAutomate::Utility
 		Page_SystemStatus,
 		Page_CloudLink,
 		Page_SpaSwitch,
+		Page_SpaLink,
 		Page_Unknown
 	};
 

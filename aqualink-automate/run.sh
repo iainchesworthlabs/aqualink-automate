@@ -102,6 +102,10 @@ if bashio::config.true 'jandy_correct_panel_clock'; then
     args+=("--jandy-correct-panel-clock")
 fi
 
+if bashio::config.true 'jandy_spa_link_editing'; then
+    args+=("--jandy-spa-link-editing")
+fi
+
 case "$(bashio::config 'jandy_fast_commands')" in
     pages) args+=("--jandy-fast-touch-panel") ;;
     pages_and_notices) args+=("--jandy-fast-touch-panel" "--jandy-change-notices") ;;

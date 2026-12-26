@@ -506,6 +506,19 @@
         'energy.rate': 'תעריף לקוט״ש',
         'energy.add_window': 'הוספת תעריף שיא או שפל',
         'energy.window_order_hint': 'אם שני תעריפים חופפים, חל הראשון ברשימה.',
+
+        'spalink.title': 'לחצני Spa Link',
+        'spalink.desc': 'האפליקציה קוראת ומשנה את לחצני השלט Spa Link בתפריט System Setup של הלוח. הפעולה עשויה להימשך כמה דקות, ובזמן זה האפליקציה אינה יכולה לבצע פקודות אחרות שדורשות את התפריט.',
+        'spalink.test_feature': 'זוהי תכונת ניסיון. עדיין לא בדקנו אותה על לוח אמיתי.',
+        'spalink.read': 'קריאה מהלוח',
+        'spalink.read_first': 'כדי לשנות לחצן, קראו תחילה את הלחצנים מהלוח.',
+        'spalink.button': 'לחצן {n}',
+        'spalink.same_name': 'בלוח יש כמה פונקציות באותו שם. המספר מציין את המיקום ברשימה של הלוח. הלוח אינו מראה איזו מהן מוגדרת כעת ללחצן.',
+        'spalink.status_reading': 'האפליקציה קוראת את הלחצנים.',
+        'spalink.status_writing': 'האפליקציה משנה את הלחצנים.',
+        'spalink.status_done': 'הלוח מציג את הפונקציות האלה.',
+        'spalink.status_failed': 'האפליקציה לא הצליחה לבצע זאת. בדקו את הלחצנים בלוח וקראו אותם שוב.',
+
         'chem.swg': 'SWG',
 
         // ---- Schedules --------------------------------------------------------------
@@ -910,6 +923,10 @@
         'error.chlorinator_busy': 'פקודת מכשיר הכלרה קודמת עדיין מוחלת; נסו שוב בעוד רגע.',
         'error.spaside_no_programmer': 'אין בקר שיכול לתכנת הקצאות מתג-ספא במערכת זו.',
         'error.spaside_invalid_action': "'action' חייב להיות 'press' או 'assign'.",
+        'error.spa_link_invalid_action': "'action' חייב להיות 'read' או 'assign'.",
+        'error.spa_link_invalid_buttons': "כל רשומה ב-'buttons' חייבת לכלול 'button' מ-1 עד 8 ו-'function'.",
+        'error.spa_link_unknown_function': 'הלוח אינו מציע אחת מהפונקציות. קראו שוב את הלחצנים.',
+        'error.spa_link_not_available': 'האפליקציה אינה יכולה לפתוח כעת את תפריט Spa Link.',
         'error.dispatcher_unavailable': 'משגר הפקודות אינו זמין.',
         'error.setpoint_not_a_number': 'ערך המטרה של {target} חייב להיות מספר.',
         'error.setpoint_out_of_range': 'ערך המטרה של {target} מחוץ לטווח ({min}–{max} °C).',

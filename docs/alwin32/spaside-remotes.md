@@ -485,6 +485,43 @@ Both controller paths route through `ISpasideRemoteController::SetButtonAssignme
 `POST /api/equipment/spaside-remotes {action:"assign"}`. The requested mapping is persisted in
 `PreferencesHub` so the UI reflects it.
 
+## Spa Link button assignment — OneTouch menu (read + write)
+
+The Spa Link buttons are in a different menu: System Setup → **Spa Link** (below Spa Switch). The
+rows have a button number only, without a switch number.
+
+`[CONFIRMED]` on a real panel (RS-8 Combo, REV T, recorded 2026-12-26):
+
+| Page | Line 0 | Line 1 | Contents |
+|---|---|---|---|
+| Number of Spa Links | `Spa Link` | `Setup` | "Please select the number of Spa Links you have." on lines 2 to 5, and `1`, `2`, `3` on lines 7 to 9. Select opens the list. An arrow key changes the number. |
+| List of buttons | `Spa-Link` (with a hyphen) | `Button Setup` | Lines 3 to 9 have seven of the eight rows, for example `5       Swim Jet`. Down from line 9 scrolls the list, and it starts again after button 8. Back goes to System Setup. |
+
+The rest is from the training emulator (`Pwrcntr.exe`, Rev T.0.1, model B0029221, 2026-12-26). It
+agrees with the panel on the two pages above. We have no recording of the function page of a real
+panel.
+
+- **Function page.** `Spa Link` (without a hyphen) on line 0 and `Button <n>` on line 1. Lines 3 to 9
+  have seven names of a list that scrolls under the cursor and starts again after the last name, in
+  both directions. This is different from the Spa Switch menu, which shows one name at a time.
+- **Order of the list.** Filter Pump, Spa, Pool Heat, Spa Heat, Solar Heat, the auxiliaries by label,
+  Spa Mode, Clean Mode, All OFF. An auxiliary has its label, so equal labels give equal names.
+- The page always opens with the cursor on Filter Pump. It thus does not show which of two equal names
+  a button has.
+- **Select** saves. **Back** does not save. Both go back to the list of buttons, with the cursor on
+  the same button.
+- A name on this page ends with a NUL. The bytes after it are from the memory of the panel, and are not
+  text (`53 70 61 00 65 72 20 50 75 6d 70 00 7c fd 0e 00` is "Spa").
+- **Two Spa Links.** The rows have `<link>:<button>`, for example `1:4   Clean Mode`, and 16 buttons.
+  The app does not support this, and stops on the page with the number of Spa Links.
+
+The app numbers equal names in the order of the list: "Swim Jet (1)", "Swim Jet (2)", "Swim Jet (3)".
+`OneTouch::SpaLinkGoal` compares all seven names on the screen with the list that it read before, to
+know where the cursor is. It does not count its keys, so a lost key cannot select a wrong function.
+
+`OneTouchDevice` implements `Capabilities::SpaLinkConfigurator`. The API is
+`/api/equipment/spa-link`. It is off unless `--jandy-spa-link-editing` is set.
+
 ### Flagged — needs a live RS-485 capture to confirm
 * **Button-index ↔ physical-function map** (which of the 8/9 indices is Pool/Spa/Aux/Heat/
   etc.) — not labelled in either binary.

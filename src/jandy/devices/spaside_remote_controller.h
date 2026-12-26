@@ -1,9 +1,11 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <memory>
 #include <vector>
 
+#include "devices/capabilities/spa_link_configurator.h"
 #include "interfaces/ispasideremotecontroller.h"
 #include "kernel/equipment_hub.h"
 
@@ -26,7 +28,14 @@ namespace AqualinkAutomate::Devices
 		AssignResult SetButtonAssignment(uint8_t switch_number, uint8_t button_number, const std::string& function) override;
 		std::vector<std::string> AvailableFunctions() const override;
 
+		bool CanEditSpaLink() const override;
+		AssignResult ReadSpaLink() override;
+		AssignResult SetSpaLinkButtons(const std::map<uint8_t, std::string>& buttons) override;
+
 	private:
+		// The first controller that can edit the Spa Link buttons now, or nullptr.
+		Capabilities::SpaLinkConfigurator* FindSpaLinkConfigurator() const;
+
 		// Sanity bounds for a config request (the controllers number switches 1..3 and buttons
 		// 1..N small); the chosen controller validates the precise function/button.
 		static constexpr uint8_t MAX_SWITCH_NUMBER{ 3 };

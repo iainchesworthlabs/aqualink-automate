@@ -468,6 +468,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | `--jandy-one-message-switching` | | flag | off | Test feature. Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-change-notices` | | flag | off | Test feature. Ask the panel to report each change of the equipment. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-correct-panel-clock` | | flag | off | Test feature. Set the clock of the panel to the local time when it is wrong. See [Correct the clock of the panel](#correct-the-clock-of-the-panel-test-feature). |
+| `--jandy-spa-link-editing` | | flag | off | Test feature. Change what the buttons of a Spa Link do. See [Change the Spa Link buttons](#change-the-spa-link-buttons-test-feature). |
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
@@ -555,6 +556,17 @@ The app sets the clock only when all these conditions are true:
 - The hour does not change in the next five minutes.
 
 The app presses a key only when the panel highlights the field that it expects. In all other cases, it leaves the page and tries again after an hour. After three tries without a good result, it stops until the next restart. The log gives the reason when the app waits (`devices` channel, `Panel clock:`).
+
+### Change the Spa Link buttons (test feature)
+
+With `--jandy-spa-link-editing`, the Settings page has a card for the eight buttons of the Spa Link remote. First read the buttons from the panel, then select the new functions and save them. This also needs an emulated OneTouch.
+
+It is off by default, because we did not test it with a real panel yet. The menu and the list of buttons are confirmed by a recording of a real panel. The page where you select a function is known only from the training emulator of the manufacturer. If that page is not as the app expects, the app stops and changes nothing.
+
+- The app uses the System Setup menu of the panel. This can take some minutes, and the emulated OneTouch cannot do other commands during that time.
+- The app changes only the buttons that you changed on the card. It does not change the number of Spa Links, and it operates only with a panel that has one.
+- After each change, the app compares the button with the list of the panel. If they are different, it reports a failure.
+- If the panel has more than one function with the same name, each one has a number, for example "Swim Jet (2)". The number is its position in the list of the panel. The panel does not show which of them a button has now.
 
 ## Developer and replay options
 

@@ -83,6 +83,9 @@ namespace AqualinkAutomate::Simulator
 			SpaSwitchCount,
 			SpaSwitchButtons,
 			SpaSwitchPicker,
+			SpaLinkCount,
+			SpaLinkButtons,
+			SpaLinkPicker,
 			Boost
 		};
 
@@ -132,10 +135,13 @@ namespace AqualinkAutomate::Simulator
 		void PressOnLabelAuxList(std::uint8_t key);
 		void PressOnSpaSwitchButtons(std::uint8_t key);
 		void PressInSpaSwitchPicker(std::uint8_t key);
+		void PressOnSpaLinkButtons(std::uint8_t key);
+		void PressInSpaLinkPicker(std::uint8_t key);
 		void PressOnBoost(std::uint8_t key);
 
 		Equipment SelectedEquipment() const;
 		std::pair<int, int> SelectedButton() const;
+		std::size_t SelectedSpaLinkButton() const;
 
 		SimulatedPool& m_Pool;
 
@@ -143,6 +149,8 @@ namespace AqualinkAutomate::Simulator
 		std::uint8_t m_Cursor{ 0xFF };
 		std::map<Page, std::uint8_t> m_CursorOnPage;   // where the cursor was when another page opened
 		std::size_t m_ProgramListTop{ 0 };
+		std::size_t m_SpaLinkListTop{ 0 };
+		std::size_t m_SpaLinkFunctionTop{ 0 };
 		std::size_t m_SelectedAux{ 0 };
 
 		bool m_IsEditing{ false };

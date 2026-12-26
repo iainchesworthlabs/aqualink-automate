@@ -28,6 +28,7 @@
 #include "kernel/onetouch_button.h"
 #include "kernel/panel_clock.h"
 #include "kernel/ph.h"
+#include "kernel/spa_link.h"
 #include "kernel/pool_configurations.h"
 #include "kernel/powercenter.h"
 #include "kernel/temperature.h"
@@ -177,6 +178,10 @@ namespace AqualinkAutomate::Kernel
 
 	private:
 		std::map<std::pair<uint8_t, uint8_t>, std::string> m_SpaSwitchAssignments;
+
+	public:
+		// The buttons of the Spa Link remote, from the OneTouch "Spa-Link" page.
+		Kernel::SpaLink SpaLink;
 
 	//---------------------------------------------------------------------
 	// CIRCULATION MODES
@@ -463,6 +468,9 @@ namespace AqualinkAutomate::Kernel
 
 		// Let an emulated OneTouch set the clock of the panel when it is wrong (--jandy-correct-panel-clock).
 		bool CorrectPanelClock{ false };
+
+		// Let a person change what the buttons of a Spa Link do (--jandy-spa-link-editing).
+		bool SpaLinkEditing{ false };
 
 		// True if the app controls the pool through a network serial link.
 		bool IsNetworkLink{ false };

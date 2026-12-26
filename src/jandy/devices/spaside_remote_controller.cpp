@@ -56,6 +56,20 @@ namespace AqualinkAutomate::Devices
 			remotes.push_back(std::move(state));
 		}
 
+		Interfaces::ISpasideRemoteController::AssignResult ToAssignResult(Capabilities::ActuationResult result)
+		{
+			using AssignResult = Interfaces::ISpasideRemoteController::AssignResult;
+
+			switch (result)
+			{
+			case Capabilities::ActuationResult::Accepted:      return AssignResult::Accepted;
+			case Capabilities::ActuationResult::Busy:          return AssignResult::Busy;
+			case Capabilities::ActuationResult::InvalidValue:
+			case Capabilities::ActuationResult::MappingFailed: return AssignResult::InvalidRequest;
+			default:                                           return AssignResult::NotAvailable;
+			}
+		}
+
 	}
 	// anonymous namespace
 
@@ -220,6 +234,42 @@ namespace AqualinkAutomate::Devices
 		}
 
 		return functions;
+	}
+
+	Capabilities::SpaLinkConfigurator* SpasideRemoteController::FindSpaLinkConfigurator() const
+	{
+		Capabilities::SpaLinkConfigurator* found{ nullptr };
+
+		if (nullptr != m_EquipmentHub)
+		{
+			m_EquipmentHub->ForEachDevice([&found](Interfaces::IDevice& device)
+			{
+				auto* candidate = dynamic_cast<Capabilities::SpaLinkConfigurator*>(&device);
+				if ((nullptr == found) && (nullptr != candidate) && candidate->CanEditSpaLink())
+				{
+					found = candidate;
+				}
+			});
+		}
+
+		return found;
+	}
+
+	bool SpasideRemoteController::CanEditSpaLink() const
+	{
+		return nullptr != FindSpaLinkConfigurator();
+	}
+
+	Interfaces::ISpasideRemoteController::AssignResult SpasideRemoteController::ReadSpaLink()
+	{
+		auto* configurator = FindSpaLinkConfigurator();
+		return (nullptr == configurator) ? AssignResult::NotAvailable : ToAssignResult(configurator->ReadSpaLink());
+	}
+
+	Interfaces::ISpasideRemoteController::AssignResult SpasideRemoteController::SetSpaLinkButtons(const std::map<uint8_t, std::string>& buttons)
+	{
+		auto* configurator = FindSpaLinkConfigurator();
+		return (nullptr == configurator) ? AssignResult::NotAvailable : ToAssignResult(configurator->SetSpaLinkButtons(buttons));
 	}
 
 }

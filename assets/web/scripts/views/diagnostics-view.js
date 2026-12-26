@@ -197,6 +197,9 @@ function diagnosticsView() {
             return t('time.minutes', { m });
         },
 
+        // The x-effect calls this through $nextTick, so that the effect depends on the
+        // route only. A direct call would also track the state that is read here (for
+        // example capturesBusy), and each response would start all the requests again.
         initChart() {
             Alpine.store('ws').connectStats();
 

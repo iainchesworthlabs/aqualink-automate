@@ -255,6 +255,7 @@ target_sources(
 	unit/devices/test_devices_iaq_aquapure_writer.cpp
 	unit/devices/test_devices_iaq_direct.cpp
 	unit/devices/test_devices_iaq_spaswitch_config.cpp
+	unit/devices/test_devices_onetouch_spa_link.cpp
 	unit/devices/test_devices_onetouch_spaswitch_config.cpp
 	unit/devices/test_jandy_iaq_page_model.cpp
 	unit/devices/test_jandy_iaq_page_registry.cpp
@@ -306,6 +307,7 @@ target_sources(
 	unit/devices/test_devices_spaside_branches.cpp
 	unit/devices/test_devices_misc_branches.cpp
 	unit/equipment/test_jandy_equipment.cpp
+	unit/equipment/test_late_arrival_detector.cpp
 	unit/equipment/test_late_reply_guard.cpp
 	unit/kernel/test_kernel_command_tracker.cpp
 	unit/kernel/test_kernel_hub_locator.cpp
@@ -336,6 +338,7 @@ target_sources(
 	unit/http/test_http_equipment_buttons.cpp
 	unit/http/test_http_equipment_iaq.cpp
 	unit/http/test_http_setpoints_branches.cpp
+	unit/http/test_http_spa_link.cpp
 	unit/http/test_http_spaside_remotes.cpp
 	unit/http/test_http_server_branches.cpp
 	unit/http/test_http_server_websocket.cpp

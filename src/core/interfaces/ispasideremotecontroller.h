@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,16 @@ namespace AqualinkAutomate::Interfaces
 		///        choices for SetButtonAssignment, so the UI can offer only what the controller can do.
 		///        Empty when no controller able to program assignments is present.
 		virtual std::vector<std::string> AvailableFunctions() const = 0;
+
+		/// @brief True if a connected controller can read and change the Spa Link buttons.
+		virtual bool CanEditSpaLink() const = 0;
+
+		/// @brief Read the Spa Link buttons, and the functions that they can have, from the panel.
+		///        The result goes to DataHub::SpaLink.
+		virtual AssignResult ReadSpaLink() = 0;
+
+		/// @brief Give functions to Spa Link buttons (button number to function name).
+		virtual AssignResult SetSpaLinkButtons(const std::map<uint8_t, std::string>& buttons) = 0;
 	};
 }
 // namespace AqualinkAutomate::Interfaces

@@ -27,6 +27,17 @@ namespace AqualinkAutomate::Utility
 	// assignment row (headers, blank lines, the function-picker list, etc.).
 	std::optional<SpaSwitchAssignment> ParseSpaSwitchAssignmentLine(const std::string& line);
 
+	// The function of one Spa Link button. The panel has one list of buttons, numbered from 1.
+	struct SpaLinkAssignment
+	{
+		uint8_t button_number{ 0 };
+		std::string function;
+	};
+
+	// Parse a row of the OneTouch "Spa-Link / Button Setup" page: "5       Swim Jet". Returns
+	// std::nullopt for all other text, which includes the "S:B" rows of the Spa Switch page.
+	std::optional<SpaLinkAssignment> ParseSpaLinkAssignmentLine(const std::string& line);
+
 	// The canonical set of functions a controller's spa-switch picker can assign to a button,
 	// recovered from the OneTouch/iAQ config UI (docs/alwin32/spaside-remotes.md). This is the
 	// authoritative "what the controller can actually do" list that bounds the web UI's function

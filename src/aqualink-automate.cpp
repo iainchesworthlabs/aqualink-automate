@@ -97,6 +97,7 @@
 #include "http/webroute_diagnostics_auxrediscovery.h"
 #include "http/webroute_diagnostics_recording.h"
 #include "http/webroute_equipment.h"
+#include "http/webroute_equipment_spalink.h"
 #include "http/webroute_equipment_spaside_remotes.h"
 #include "http/webroute_equipment_auxslot.h"
 #include "http/webroute_equipment_auxslots.h"
@@ -1383,6 +1384,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Circulation>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Devices>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Setpoints>(hub_locator));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_SpaLink>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_SpasideRemotes>(hub_locator, preferences_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Version>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Health>());

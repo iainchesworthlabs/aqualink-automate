@@ -64,6 +64,11 @@ namespace AqualinkAutomate::Devices
 	{
 		++m_PollCount;
 
+		if (IsReplyHeld())
+		{
+			return;   // the button waits for the next poll
+		}
+
 		// Reply [0x01][0x00][button]: ack_type 0x00, command = the pending button (0 = idle).
 		// Signal_AckMessage is gated by Capabilities::Emulated, so it only transmits when emulated.
 		Signal_AckMessage(static_cast<uint8_t>(0x00), m_PendingButton);

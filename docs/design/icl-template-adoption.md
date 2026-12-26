@@ -17,7 +17,7 @@ This repository is older than the standard and is adopted in steps, one pull req
 | Compilers | `.github/toolchain-versions.json` pins GCC 16, Clang 23 and MSVC 14.51; `setup-cpp-toolchain` and the MSVC steps use `setup-gcc`, `setup-llvm` and `setup-msvc-env`. The Dockerfile repeats the GCC pin and keeps Clang 21 from the Ubuntu archive |
 | Preprocessor rule | `check_no_preprocessor.py` in the `policy` job, with `tools/preprocessor-baseline.json` and `tools/preprocessor-exclude.txt`. No conditions on the OS, compiler or architecture remain. `scripts/check-os-macros.ps1` stays as a required check |
 | Failure reports | `report-failures` job of `automated-codescanning.yml` and `report-failure` job of `fuzzing.yml`, scheduled runs only |
-| Branch model (2026-12-25): `develop` as the default branch, merge queue, release bot moves `main` | `.github/rulesets/`, `.github/repo-settings.json`, `ci.yml`, `release.yml`. The settings are in effect only after the switch below |
+| Branch model (2026-12-25): `develop` as the default branch, merge queue, release bot moves `main` | `.github/rulesets/`, `.github/repo-settings.json`, `ci.yml`, `release.yml`. The settings are in effect since 2026-12-25 (see the switch below) |
 | Local checks and pin updates | `tools/ci/precheck.py`, `tools/ci/repin.py` |
 
 ## Remaining steps
@@ -32,7 +32,7 @@ This repository is older than the standard and is adopted in steps, one pull req
 | Dependabot auto-merge | `dependabot-auto-merge.yml`, ready for the token | Shared workflow | `MERGE_QUEUE_TOKEN` as a Dependabot secret |
 | Release | `release.yml`, with the `release` environment and approval | `release-publish.yml` | No |
 
-vcpkg comes after the switch to the branch model, in its own pull request. `setup-vcpkg` of the standard saves its caches only from the default branch, so it needs `develop` in that position first. It also changes each build path (presets, Dockerfile, code scanning and the self-hosted cache), and a failure would be hard to separate from a failure of the merge queue.
+vcpkg comes in its own pull request. `setup-vcpkg` of the standard saves its caches only from the default branch, which is `develop` now. It also changes each build path (presets, Dockerfile, code scanning and the self-hosted cache), and a failure would be hard to separate from a failure of the merge queue.
 
 ## Differences from the standard's branch model
 
@@ -62,6 +62,8 @@ Measured on 2026-12-25. One full run uses approximately 270 minutes of runner ti
 `plan_ci.py`, run against the last six merges into `develop` that changed code, finds a usable pull request run for four of them.
 
 ## Switch to the branch model
+
+**Done on 2026-12-25 and 2026-12-26.** The rules and the `release` environment came into effect after 0.18.0-beta.3. 0.18.0-beta.4 was the first release that waited for the owner, and the bot moved `main` to it. The merge queue came last, after the browser tests got a fixed runner image. The steps stay here for reference.
 
 Do these steps in this sequence, after the release of the second beta of 0.18.0. Until step 3, the old rules apply. An owner of the repository must do steps 3 to 5, with a checkout of `icl-common-infra` at v0.1.49 in the same parent directory.
 

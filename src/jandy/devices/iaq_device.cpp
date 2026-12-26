@@ -411,6 +411,11 @@ namespace AqualinkAutomate::Devices
 			Status(Devices::DeviceStatus_Normal{});
 		}
 
+		if (IsReplyHeld())
+		{
+			return;   // a command waits for the next poll
+		}
+
 		switch (m_OpState)
 		{
 		case OperatingStates::StartUp:
@@ -604,7 +609,7 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDevice::Signal_ControlDataResponse(const std::string& ascii_data) const
 	{
-		if (!IsEmulationActive())
+		if (!IsEmulationActive() || IsReplyHeld())
 		{
 			return;
 		}

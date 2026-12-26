@@ -303,6 +303,11 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::AnswerHeartbeat()
 	{
+		if (IsReplyHeld())
+		{
+			return;
+		}
+
 		if (!m_Command.has_value())
 		{
 			AnswerIdleHeartbeat();
@@ -494,6 +499,12 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_CommandReady(const Messages::IAQMessage_CommandReady& msg)
 	{
+		if (IsReplyHeld())
+		{
+			Restartable::Kick();
+			return;
+		}
+
 		if (!IsEmulationActive() || !m_Command.has_value() || (Stage::AwaitCommandReady != m_Command->stage))
 		{
 			Signal_AckMessage(msg.RawId(), NOTHING);
@@ -541,6 +552,12 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_Unknown(const Messages::JandyMessage_Unknown& msg)
 	{
+		if (IsReplyHeld())
+		{
+			Restartable::Kick();
+			return;
+		}
+
 		switch (const auto id = msg.RawId(); id)
 		{
 		case INIT_NAME:
