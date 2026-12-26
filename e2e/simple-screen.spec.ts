@@ -230,3 +230,12 @@ test('a device can start with the simple screen', async ({ page }) => {
   await page.getByRole('link', { name: 'All controls' }).click();
   await expect(page.locator('nav.app-nav')).toBeVisible();
 });
+
+test('the menu opens the simple screen', async ({ page }) => {
+  await openWith(page, {});
+  await page.locator('.simple-link').click();
+  await expect(page.locator('.dash-view')).toBeVisible();
+  await page.locator('.nav-link', { hasText: 'Simple screen' }).click();
+  await expect(page.locator('.simple-view')).toBeVisible();
+  await expect(page.locator('nav.app-nav')).toBeHidden();
+});

@@ -1617,6 +1617,7 @@ nav.app-nav .nav-link {
     transition: background .16s, color .16s, border-color .16s;
 }
 nav.app-nav .nav-link:hover { color: var(--text); background: var(--surface-2); }
+nav.app-nav .nav-link:active { color: var(--text); background: var(--surface-3); transition: none; }
 nav.app-nav .nav-link.active {
     color: var(--text);
     background: var(--surface-3);
@@ -2170,6 +2171,11 @@ nav.app-nav .nav-hamburger:hover { color: var(--text); background: var(--surface
 .sheet-switch.on .sheet-switch-knob { transform: translateX(18px); }
 [dir="rtl"] .sheet-switch.on .sheet-switch-knob { transform: translateX(-18px); }
 
+/* All the routes, the status and the controls must fit in one row on a 1280px display. */
+@media (min-width: 1024px) and (max-width: 1399px) {
+    nav.app-nav .nav-brand-name { display: none; }
+    nav.app-nav .nav-link { padding-inline: 10px; }
+}
 @media (min-width: 640px) and (max-width: 1023px) {
     nav.app-nav .nav-links { display: none; }
     nav.app-nav .nav-hamburger { display: inline-flex; }

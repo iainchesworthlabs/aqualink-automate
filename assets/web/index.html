@@ -985,7 +985,7 @@
                 <span class="nav-brand-mark" aria-hidden="true">
                     <svg viewBox="0 0 32 32" fill="none"><path d="M16 3C16 3 6 15 6 21a10 10 0 0020 0C26 15 16 3 16 3z" fill="currentColor"/></svg>
                 </span>
-                Aqualink
+                <span class="nav-brand-name">Aqualink</span>
             </a>
             <div class="nav-links">
                 <button class="nav-link" :class="{ active: isRoute('dashboard') }" @click="navigate('dashboard')" x-text="$t('nav.dashboard')"></button>
@@ -995,6 +995,7 @@
                 <button class="nav-link" :class="{ active: isRoute('settings') }" @click="navigate('settings')" x-text="$t('nav.settings')"></button>
                 <button class="nav-link" :class="{ active: isRoute('about') }" @click="navigate('about')" x-text="$t('nav.about')"></button>
                 <button class="nav-link" :class="{ active: isRoute('diagnostics') }" @click="navigate('diagnostics')" x-text="$t('nav.diagnostics')"></button>
+                <button class="nav-link" @click="navigate('simple')" x-text="$t('simple.title')"></button>
             </div>
             <div class="nav-status" role="status" aria-live="polite">
                 <!-- connection chip -->
@@ -1092,6 +1093,8 @@
                 <button class="drawer-link" type="button" role="menuitem" :class="{ active: isRoute(r) }"
                         @click="navigate(r); $store.layout.closeMobileNav()" x-text="$t('nav.' + r)"></button>
             </template>
+            <button class="drawer-link" type="button" role="menuitem"
+                    @click="navigate('simple'); $store.layout.closeMobileNav()" x-text="$t('simple.title')"></button>
         </div>
     </nav>
 
@@ -1155,6 +1158,12 @@
                             @click="navigate('diagnostics'); $store.layout.closeSheet()">
                         <span class="sheet-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg></span>
                         <span class="sheet-lbl" x-text="$t('nav.diagnostics')"></span>
+                        <svg class="sheet-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
+                    </button>
+                    <button class="sheet-row" type="button"
+                            @click="navigate('simple'); $store.layout.closeSheet()">
+                        <span class="sheet-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg></span>
+                        <span class="sheet-lbl" x-text="$t('simple.title')"></span>
                         <svg class="sheet-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
                     </button>
                 </div>
