@@ -17,7 +17,7 @@ const SLOW_DEVICE_MS = 1000;
 
 // On a slow device, the views that the page creates before the user opens them, one at a time.
 // Diagnostics is not here, because it is the largest view and few users open it.
-const PREPARED_VIEWS = ['detailed', 'schedules', 'settings', 'trends', 'about'];
+const PREPARED_VIEWS = ['dashboard', 'detailed', 'schedules', 'settings', 'trends', 'about'];
 
 // The time without a touch or a key before the page creates the next view.
 const PREPARE_QUIET_MS = 3000;

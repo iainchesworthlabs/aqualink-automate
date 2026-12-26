@@ -231,11 +231,11 @@ test('a device can start with the simple screen', async ({ page }) => {
   await expect(page.locator('nav.app-nav')).toBeVisible();
 });
 
-test('the menu opens the simple screen', async ({ page }) => {
+test('the house icon opens the simple screen', async ({ page }) => {
   await openWith(page, {});
   await page.locator('.simple-link').click();
   await expect(page.locator('.dash-view')).toBeVisible();
-  await page.locator('.nav-link', { hasText: 'Simple screen' }).click();
+  await page.getByRole('button', { name: 'Simple screen' }).click();
   await expect(page.locator('.simple-view')).toBeVisible();
   await expect(page.locator('nav.app-nav')).toBeHidden();
 });

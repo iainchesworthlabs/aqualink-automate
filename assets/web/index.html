@@ -995,7 +995,6 @@
                 <button class="nav-link" :class="{ active: isRoute('settings') }" @click="navigate('settings')" x-text="$t('nav.settings')"></button>
                 <button class="nav-link" :class="{ active: isRoute('about') }" @click="navigate('about')" x-text="$t('nav.about')"></button>
                 <button class="nav-link" :class="{ active: isRoute('diagnostics') }" @click="navigate('diagnostics')" x-text="$t('nav.diagnostics')"></button>
-                <button class="nav-link" @click="navigate('simple')" x-text="$t('simple.title')"></button>
             </div>
             <div class="nav-status" role="status" aria-live="polite">
                 <!-- connection chip -->
@@ -1051,6 +1050,9 @@
                 </span>
             </div>
             <div class="nav-controls">
+                <button class="theme-toggle nav-simple" @click="navigate('simple')" :title="$t('simple.title')" :aria-label="$t('simple.title')">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg>
+                </button>
                 <button class="theme-toggle" @click="$store.system.toggleMonitorOnly()"
                         :title="$store.system.monitorOnly ? $t('nav.monitor_only_disable') : $t('nav.monitor_only_enable')"
                         :class="{ active: $store.system.monitorOnly }">
@@ -1093,8 +1095,6 @@
                 <button class="drawer-link" type="button" role="menuitem" :class="{ active: isRoute(r) }"
                         @click="navigate(r); $store.layout.closeMobileNav()" x-text="$t('nav.' + r)"></button>
             </template>
-            <button class="drawer-link" type="button" role="menuitem"
-                    @click="navigate('simple'); $store.layout.closeMobileNav()" x-text="$t('simple.title')"></button>
         </div>
     </nav>
 
@@ -1162,7 +1162,7 @@
                     </button>
                     <button class="sheet-row" type="button"
                             @click="navigate('simple'); $store.layout.closeSheet()">
-                        <span class="sheet-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3s-6 7-6 11a6 6 0 0 0 12 0c0-4-6-11-6-11z"/></svg></span>
+                        <span class="sheet-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></svg></span>
                         <span class="sheet-lbl" x-text="$t('simple.title')"></span>
                         <svg class="sheet-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
                     </button>
@@ -1548,7 +1548,7 @@
         </template>
 
         <!-- ====== DASHBOARD VIEW ====== -->
-        <div class="dash-view" x-show="route === 'dashboard'" x-cloak x-data="dashboardView()">
+        <div data-view="dashboard" class="dash-view" x-show="route === 'dashboard'" x-cloak x-data="dashboardView()">
 
             <!-- Compact status summary (phone / iPad portrait / landscape) — the
                  divided Pool·Spa·Air temps, an OPERATIONAL pill with pump / heater

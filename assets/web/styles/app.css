@@ -2173,7 +2173,6 @@ nav.app-nav .nav-hamburger:hover { color: var(--text); background: var(--surface
 
 /* All the routes, the status and the controls must fit in one row on a 1280px display. */
 @media (min-width: 1024px) and (max-width: 1399px) {
-    nav.app-nav .nav-brand-name { display: none; }
     nav.app-nav .nav-link { padding-inline: 10px; }
 }
 @media (min-width: 640px) and (max-width: 1023px) {
