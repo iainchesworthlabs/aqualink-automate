@@ -48,18 +48,22 @@ rm -f "$root/etc/resolv.conf"
 : > "$root/etc/machine-id"
 ln -sf /usr/share/zoneinfo/Etc/UTC "$root/etc/localtime"
 
-# A pointer with one transparent pixel. Without a theme, cage shows an arrow in the middle of the screen.
+# Each mouse pointer is one transparent pixel, or an arrow stays in the middle of the screen before the first touch.
 mkdir -p "$root/usr/share/icons/default/cursors"
-python3 -I - "$root/usr/share/icons/default/cursors" <<'POINTER'
+python3 -I - "$root/usr/share/icons/default/cursors" "$root/usr/share/icons/Adwaita/cursors" <<'POINTER'
+import os
 import struct
 import sys
 
 IMAGE, SIZE, START = 0xFFFD0002, 24, 28
 header = b"Xcur" + struct.pack("<3I", 16, 0x10000, 1) + struct.pack("<3I", IMAGE, SIZE, START)
 picture = struct.pack("<9I", 36, IMAGE, SIZE, 1, 1, 1, 0, 0, 0) + struct.pack("<I", 0)
-for name in ("left_ptr", "default"):
-    with open("%s/%s" % (sys.argv[1], name), "wb") as file:
-        file.write(header + picture)
+for folder in sys.argv[1:]:
+    for name in {"left_ptr", "default", *os.listdir(folder)}:
+        path = os.path.join(folder, name)
+        if not os.path.islink(path):
+            with open(path, "wb") as file:
+                file.write(header + picture)
 POINTER
 
 # Keep the licence of each package, and only the firmware of the Wi-Fi chips that these frames can have.

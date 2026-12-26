@@ -157,7 +157,7 @@ fi
 chown panel /sys/class/backlight/*/brightness 2>/dev/null
 
 seatd -g video > $logs/seatd.txt 2>&1 &
-runuser -u panel -- /opt/panel/server.py > $logs/timing.txt 2>&1 &
+runuser -u panel -- /opt/panel/demo-server.py > $logs/timing.txt 2>&1 &
 mkdir -p /run/user/1000 && chown panel:panel /run/user/1000 && chmod 700 /run/user/1000
 
 # The display is the card that has a connector. The graphics chip is a second card without one.
