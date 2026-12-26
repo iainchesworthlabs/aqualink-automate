@@ -189,6 +189,7 @@
         'dash.toggle_device': 'تبديل {device}',
         'dash.equipment_controls': 'عناصر تحكم المعدات',
         'dash.heater_cooldown': 'تبريد السخان: تُبقي اللوحة المضخة قيد التشغيل حتى 10 دقائق. لا يمكنك إيقاف ذلك.',
+        'dash.temperature_check': 'فحص درجة الحرارة: تُشغّل اللوحة المضخة لبضع دقائق لقياس درجة حرارة الماء، ثم تقرر ما إذا كانت ستبدأ التسخين.',
         'dash.loading_equipment': 'جارٍ تحميل المعدات...',
         'dash.no_controllable': 'لا توجد معدات قابلة للتحكم',
         'dash.other_equipment': 'معدات أخرى',

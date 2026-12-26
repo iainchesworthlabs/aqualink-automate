@@ -190,6 +190,7 @@
         'dash.toggle_device': 'Alternar {device}',
         'dash.equipment_controls': 'Controles de equipos',
         'dash.heater_cooldown': 'El calentador se enfría: el panel mantiene la bomba encendida hasta 10 minutos. No se puede detener.',
+        'dash.temperature_check': 'Control de temperatura: el panel enciende la bomba unos minutos para medir la temperatura del agua. Después decide si calienta.',
         'dash.loading_equipment': 'Cargando equipos...',
         'dash.no_controllable': 'No hay equipos controlables disponibles',
         'dash.other_equipment': 'Otros equipos',

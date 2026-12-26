@@ -188,6 +188,7 @@
         'dash.toggle_device': '切换 {device}',
         'dash.equipment_controls': '设备控制',
         'dash.heater_cooldown': '加热器冷却中：面板会让水泵继续运行最多 10 分钟。您无法停止此过程。',
+        'dash.temperature_check': '水温检查中：面板会让水泵运行几分钟以测量水温，然后决定是否加热。',
         'dash.loading_equipment': '正在加载设备...',
         'dash.no_controllable': '没有可控制的设备',
         'dash.other_equipment': '其他设备',

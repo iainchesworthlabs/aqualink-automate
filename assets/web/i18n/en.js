@@ -194,6 +194,7 @@
         'dash.toggle_device': 'Toggle {device}',
         'dash.equipment_controls': 'Equipment Controls',
         'dash.heater_cooldown': 'Heater cooldown: the panel keeps the pump on for up to 10 minutes. You cannot stop this.',
+        'dash.temperature_check': 'Temperature check: the panel runs the pump for some minutes to measure the water temperature. Then it decides if it heats.',
         'dash.loading_equipment': 'Loading equipment...',
         'dash.no_controllable': 'There is no equipment that you can control',
         'dash.other_equipment': 'Other Equipment',

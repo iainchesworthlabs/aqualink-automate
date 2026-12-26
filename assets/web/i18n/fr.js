@@ -190,6 +190,7 @@
         'dash.toggle_device': 'Basculer {device}',
         'dash.equipment_controls': 'Commandes des équipements',
         'dash.heater_cooldown': 'Refroidissement du chauffage : le panneau laisse la pompe en marche pendant 10 minutes au maximum. Vous ne pouvez pas l\'arrêter.',
+        'dash.temperature_check': 'Contrôle de la température : le panneau fait fonctionner la pompe quelques minutes pour mesurer la température de l\'eau. Il décide ensuite s\'il chauffe.',
         'dash.loading_equipment': 'Chargement des équipements...',
         'dash.no_controllable': 'Aucun équipement contrôlable disponible',
         'dash.other_equipment': 'Autres équipements',

@@ -189,6 +189,7 @@
         'dash.toggle_device': 'החלפת מצב {device}',
         'dash.equipment_controls': 'בקרות ציוד',
         'dash.heater_cooldown': 'קירור המחמם: הלוח משאיר את המשאבה פועלת עד 10 דקות. אי אפשר לעצור זאת.',
+        'dash.temperature_check': 'בדיקת טמפרטורה: הלוח מפעיל את המשאבה לכמה דקות כדי למדוד את טמפרטורת המים, ואז מחליט אם לחמם.',
         'dash.loading_equipment': 'טוען ציוד...',
         'dash.no_controllable': 'אין ציוד הניתן לשליטה',
         'dash.other_equipment': 'ציוד אחר',

@@ -27,6 +27,11 @@ namespace AqualinkAutomate::Kernel
 		m_HeaterCooldown = in_progress;
 	}
 
+	void DataHub_ConfigEvent_Circulation::Activity(PanelActivities activity)
+	{
+		m_Activity = activity;
+	}
+
 	void DataHub_ConfigEvent_Circulation::AddBody(BodyOfWaterIds id, bool is_active)
 	{
 		m_Bodies.emplace_back(id, is_active);
@@ -42,6 +47,7 @@ namespace AqualinkAutomate::Kernel
 		j["mode"] = std::string{ magic_enum::enum_name(m_Mode) };
 		j["spa_mode"] = spa_mode;
 		j["heater_cooldown"] = m_HeaterCooldown;
+		j["panel_activity"] = std::string{ magic_enum::enum_name(m_Activity) };
 
 		// active_body = the first body flagged active (null when none/unknown).
 		j["active_body"] = nlohmann::json{};

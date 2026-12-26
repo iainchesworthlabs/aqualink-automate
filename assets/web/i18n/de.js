@@ -190,6 +190,7 @@
         'dash.toggle_device': '{device} umschalten',
         'dash.equipment_controls': 'Gerätesteuerung',
         'dash.heater_cooldown': 'Heizung kühlt ab: Die Steuerung lässt die Pumpe bis zu 10 Minuten weiterlaufen. Das lässt sich nicht abbrechen.',
+        'dash.temperature_check': 'Temperaturprüfung: Die Steuerung lässt die Pumpe einige Minuten laufen, um die Wassertemperatur zu messen. Dann entscheidet sie, ob sie heizt.',
         'dash.loading_equipment': 'Geräte werden geladen...',
         'dash.no_controllable': 'Keine steuerbaren Geräte verfügbar',
         'dash.other_equipment': 'Weitere Geräte',

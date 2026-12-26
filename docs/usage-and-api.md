@@ -694,6 +694,32 @@ If the panel does not finish in 15 minutes, the command is `Unconfirmed`, and yo
 
 In a recording of an RS-8 Combo REV T, the filter pump stayed on for 9 min 49 s after the command, and spa mode went off at once. During that time the panel sent no message that names a cooldown. The app thus cannot see a cooldown that starts with a command from another controller, unless the panel shows the pump as changing. That mark is an assumption: no recording shows it during a cooldown yet.
 
+#### What the panel does by itself
+
+The panel also switches equipment without a command. This is normal. `configuration.panel_activity` in `GET /api/equipment` and `panel_activity` in the `CirculationUpdate` event name what is in progress, and the dashboard shows a sentence about it:
+
+| `panel_activity` | Meaning |
+|---|---|
+| `NoActivity` | Nothing to explain. |
+| `HeaterCooldown` | The panel keeps the pump on after heating, so that the heater cools down. |
+| `TemperatureCheck` | The panel runs the filter pump to measure the water temperature. |
+
+When a pool or spa heater stops, the panel keeps the pump on, because hot water that does not move can damage the heater. In three recordings this took from 5 min 9 s to 5 min 13 s, and the pump then stopped. The app shows it for a maximum of 5 min 30 s, or until the pump stops. If the pump also has another reason to run, it stays on after that. In this case `heater_cooldown` is `false`, because nobody switched anything off. If somebody does, see [Heater cooldown](#heater-cooldown). Solar heat has no cooldown.
+
+Two option switches on the board of the panel can switch the cooldown off: S1 #4 (heater cooldown disabled) and S1 #5 (factory calibration, which removes all delays). They are normally off. The app reads them through the Serial Adapter, and until then it uses the normal position. If one is on, the app does not show a cooldown when a heater stops by itself. We did not test these positions on a real panel.
+
+The water sensor is correct only while water flows. If a heater or solar heat is enabled, the panel thus starts the filter pump about once an hour. After some minutes it heats, or it stops the pump again.
+
+The panel sends no message that names a temperature check. The app decides from the time at which the pump starts. A heater must be enabled, the panel must not be in spa mode, Service Mode, or Timeout Mode, and the pump must start at one of these times:
+
+- One hour after it stopped, with a tolerance of one minute.
+- Less than two minutes after a heater was enabled, or after Service Mode or Timeout Mode ended.
+- At 9:00 on the clock of the panel.
+
+If the app sent the command that started the pump, it is not a temperature check. The app shows a check for a maximum of 4 minutes. If the pump then stays on, it has another reason to run. A pump that starts at another time has no `panel_activity`, so the app does not hide an unusual start.
+
+These times are from an RS-8 Combo REV T in December 2026. Its checks took from 2 min 56 s to 3 min 27 s. Other panels and revisions can use other times, and the app then shows no check. If a person starts the pump on the panel at one of these times, the app shows a check by mistake.
+
 ### POST /api/equipment/setpoints
 
 Set the temperature setpoints of the pool, the spa, or the two together. The values are in **Celsius**, from `-10.0` to `50.0`. If a value is out of range, the server returns `400` (`text/plain`).
@@ -983,7 +1009,7 @@ Each frame is a JSON object with two fields:
 
 - `ChemistryUpdate` — pH, ORP, and salt, and the full chlorinator object when its setpoints, output, or health change
 - `TemperatureUpdate`
-- `CirculationUpdate` — circulation/heater mode changes, and the start and end of a [heater cooldown](#heater-cooldown) (`heater_cooldown`)
+- `CirculationUpdate` — circulation/heater mode changes, the start and end of a [heater cooldown](#heater-cooldown) (`heater_cooldown`), and [what the panel does by itself](#what-the-panel-does-by-itself) (`panel_activity`)
 - `PumpUpdate` — the speed, the power, or the flow of a variable-speed pump changed, or the pump stopped reporting
 - `HeaterUpdate` — a heater that reports on the bus started or stopped, its faults changed, or it stopped reporting
 - `ButtonStateChange`

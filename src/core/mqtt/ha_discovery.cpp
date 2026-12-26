@@ -658,6 +658,17 @@ namespace AqualinkAutomate::Mqtt
 			{"icon", "mdi:radiator-off"}
 		};
 
+		cmps["panel_activity"] = {
+			{"p", "sensor"},
+			{"name", "Panel Activity"},
+			{"unique_id", UniqueId("panel_activity")},
+			{"state_topic", circulation_topic},
+			{"value_template", "{{ value_json.panel_activity | default(none) }}"},
+			{"device_class", "enum"},
+			{"options", EnumOptions<Kernel::PanelActivities>()},
+			{"icon", "mdi:robot-outline"}
+		};
+
 		// Writable Spa Mode switch + circulation-mode select — only for combo/dual systems where a
 		// Pool AND a Spa body exist (you can switch between them). On a single-body install there is
 		// nothing to toggle. The switch is the convenient pool<->spa toggle (on -> spa, off -> pool);

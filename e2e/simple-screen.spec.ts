@@ -39,7 +39,7 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   await page.route('**/api/equipment', (route) => route.fulfill({ json: {
     temperatures: { pool: temperature(28), spa: temperature(pool.spaTemp ?? 30), air: temperature(24), spa_setpoint: temperature(spaTarget) },
     chemistry: { salt_ppm: pool.salt ?? 3600, ph: pool.ph ?? null, orp_mv: pool.orp ?? null, chlorinator: null },
-    configuration: { pool_configuration: 'Known', heater_cooldown: coolingDown, bodies: bodies.map((id) => ({ id, label: id, is_active: (id === 'Spa') === spaOn })) },
+    configuration: { pool_configuration: 'Known', heater_cooldown: coolingDown, panel_activity: coolingDown ? 'HeaterCooldown' : 'NoActivity', bodies: bodies.map((id) => ({ id, label: id, is_active: (id === 'Spa') === spaOn })) },
   } }));
   await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons } }));
 
@@ -61,7 +61,7 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
       // The panel accepts the command, but the spa stays on until the heater is cool.
       commands.push('water:pool');
       coolingDown = true;
-      notify('CirculationUpdate', { heater_cooldown: true, bodies: bodies.map((id) => ({ id, is_active: id === 'Spa' })) });
+      notify('CirculationUpdate', { heater_cooldown: true, panel_activity: 'HeaterCooldown', bodies: bodies.map((id) => ({ id, is_active: id === 'Spa' })) });
       return route.fulfill({ json: { command_id: 'cooldown' } });
     }
     return changeCirculation(route);

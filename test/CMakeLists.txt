@@ -320,6 +320,7 @@ target_sources(
 	unit/kernel/test_kernel_data_hub_telemetry.cpp
 	unit/kernel/test_kernel_status_conversions.cpp
 	unit/kernel/test_kernel_system_boards.cpp
+	unit/kernel/test_kernel_temperature_check_detector.cpp
 	unit/utility/test_utility_string_manipulation.cpp
 	unit/utility/test_utility_panel_details.cpp
 	unit/utility/test_utility_pool_configuration_decoder.cpp
