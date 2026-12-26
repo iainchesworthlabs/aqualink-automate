@@ -1,6 +1,9 @@
+#include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
+#include <thread>
 #include <vector>
 
 #include <boost/signals2/connection.hpp>
@@ -51,6 +54,42 @@ BOOST_AUTO_TEST_CASE(MessageSplitAcrossCalls_IsDecodedOnce)
 	BOOST_CHECK(ProtocolTask().Receive(bytes.subspan(4)));
 
 	BOOST_CHECK_EQUAL(StatisticsHub()->LatencyMetrics.MessageProcessingLatency.TotalSampleCount(), 1u);
+}
+
+// A link that holds data back shows as a silence between two reads.
+BOOST_AUTO_TEST_CASE(Message_KnowsTheSilencesBeforeItAndInIt)
+{
+	using namespace std::chrono_literals;
+
+	std::vector<std::optional<Interfaces::MessageArrival>> arrivals;
+	const boost::signals2::scoped_connection connection = Messages::AquariteMessage_Percent::GetSignal()->connect(
+		[&](const Messages::AquariteMessage_Percent& message) { arrivals.push_back(message.Arrival()); });
+
+	// Two messages in one read, with the start of a third one.
+	const auto frame = PercentFrame();
+	auto first_read = frame;
+	first_read.push_back(0x00);
+	first_read.insert(first_read.end(), frame.begin(), frame.end());
+	first_read.insert(first_read.end(), frame.begin(), frame.begin() + 1);
+	BOOST_CHECK(ProtocolTask().Receive(first_read));
+
+	std::this_thread::sleep_for(20ms);
+	BOOST_CHECK(ProtocolTask().Receive(std::span{ frame }.subspan(1)));
+	std::this_thread::sleep_for(20ms);
+	BOOST_CHECK(ProtocolTask().Receive(frame));
+
+	BOOST_REQUIRE_EQUAL(arrivals.size(), 4u);
+	for (const auto& arrival : arrivals)
+	{
+		BOOST_REQUIRE(arrival.has_value());
+	}
+	BOOST_CHECK(0ms == arrivals[0]->silence_before);
+	BOOST_CHECK(0ms == arrivals[1]->silence_before);
+	BOOST_CHECK(0ms == arrivals[1]->longest_gap);
+	BOOST_CHECK(0ms == arrivals[2]->silence_before);
+	BOOST_CHECK(20ms <= arrivals[2]->longest_gap);
+	BOOST_CHECK(20ms <= arrivals[3]->silence_before);
+	BOOST_CHECK(0ms == arrivals[3]->longest_gap);
 }
 
 // A reply waits for the handlers of every message already received, then goes out before

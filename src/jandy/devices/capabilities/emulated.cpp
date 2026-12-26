@@ -46,6 +46,16 @@ namespace AqualinkAutomate::Devices::Capabilities
 		return m_ReplyLimit;
 	}
 
+	void Emulated::HoldReply(bool is_held)
+	{
+		m_IsReplyHeld = is_held;
+	}
+
+	bool Emulated::IsReplyHeld() const
+	{
+		return m_IsReplyHeld;
+	}
+
 	void Emulated::SetCollisionHandler(CollisionHandler handler)
 	{
 		m_CollisionHandler = std::move(handler);

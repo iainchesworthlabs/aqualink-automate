@@ -96,7 +96,7 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::ProcessControllerUpdates", std::source_location::current());
 
-		if (Capabilities::ReplyLimit::None != CurrentReplyLimit())
+		if (IsReplyHeld() || (Capabilities::ReplyLimit::None != CurrentReplyLimit()))
 		{
 			// No query is sent, so the sweep must not move past one.
 			m_StatusMessageReceived = false;

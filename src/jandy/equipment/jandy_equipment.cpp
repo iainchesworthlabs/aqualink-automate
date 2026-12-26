@@ -144,6 +144,7 @@ namespace AqualinkAutomate::Equipment
 					// Only on a network link: a replayed recording does not have the speed of the bus.
 					const auto sent_at = m_DataHub->IsNetworkLink ? std::optional{ LateReplyGuard::Clock::now() } : std::nullopt;
 					m_LateReplyGuard.OnReplySent(contents[0], contents[1], sent_at);
+					m_LateArrivalDetector.OnReplySent();
 				}
 			}));
 
@@ -348,8 +349,34 @@ namespace AqualinkAutomate::Equipment
 			});
 	}
 
+	void JandyEquipment::HoldReplyIfLate(const Messages::JandyMessage& message)
+	{
+		// Only on a network link: a USB adapter holds nothing back, and a replayed recording does
+		// not have the speed of the bus.
+		const auto* received = dynamic_cast<const Interfaces::IMessageSignalRecvBase*>(&message);
+		if (!m_DataHub->IsNetworkLink || (nullptr == received) || !received->Arrival().has_value())
+		{
+			return;
+		}
+
+		const auto delay = m_LateArrivalDetector.OnMessage(message.Destination().Id()(), received->Arrival().value());
+
+		m_EquipmentHub->ForEachDevice([&](Interfaces::IDevice& device)
+			{
+				if (auto* emulated = dynamic_cast<Devices::Capabilities::Emulated*>(&device); nullptr != emulated)
+				{
+					emulated->HoldReply(delay.has_value() && emulated->IsEmulated());
+					if (delay.has_value() && emulated->IsEmulationActive() && (device.DeviceId() == message.Destination()))
+					{
+						LogInfo(Channel::Equipment, std::format("No reply to a message for {}, because the serial link held it back: {}", message.Destination().Id(), delay.value()));
+					}
+				}
+			});
+	}
+
 	void JandyEquipment::IdentifyAndAddDevice(const Messages::JandyMessage& message)
 	{
+		HoldReplyIfLate(message);
 		WatchForLateReplies(message);
 		DetectRealIAqualink(message);
 		AddExtraPanels(message);
