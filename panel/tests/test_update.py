@@ -13,12 +13,16 @@ import pytest
 PANEL = pathlib.Path(__file__).parent.parent
 
 
-@pytest.fixture
-def key(tmp_path):
-    private, public = tmp_path / "key.pem", tmp_path / "key.pub"
+def new_key(tmp_path, name):
+    private, public = tmp_path / (name + ".pem"), tmp_path / (name + ".pub")
     subprocess.run(["openssl", "genpkey", "-algorithm", "ed25519", "-out", str(private)], check=True)
     subprocess.run(["openssl", "pkey", "-in", str(private), "-pubout", "-out", str(public)], check=True)
     return private, public
+
+
+@pytest.fixture
+def key(tmp_path):
+    return new_key(tmp_path, "key")
 
 
 def make(key, tmp_path, *parts):
@@ -96,3 +100,13 @@ def test_a_changed_file_is_refused(service, key, tmp_path):
         status, text = send(port, changed)
         assert status == 400 and reason in text
     assert not (tmp_path / "ran").exists()
+
+
+def test_each_key_in_the_key_file_is_good(service, key, tmp_path):
+    spare, stranger = new_key(tmp_path, "spare"), new_key(tmp_path, "stranger")
+    key[1].write_text(key[1].read_text() + spare[1].read_text())
+    script = tmp_path / "script.sh"
+    script.write_text("echo hello\n")
+    port = service(test_system=True)
+    for private, expected in ((key[0], 200), (spare[0], 200), (stranger[0], 400)):
+        assert send(port, make(private, tmp_path, "run=%s" % script))[0] == expected

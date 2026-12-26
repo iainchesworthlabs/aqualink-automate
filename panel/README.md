@@ -21,6 +21,7 @@ Only the board `rockchip,rk3326-rf102g-lp3-v10` (Arzopa P156W, 15.6 inch, touch)
 | `initramfs/` | The first program. It selects the system on the card and starts it |
 | `system/` | The Debian packages, and the programs in `/opt/panel` |
 | `image/` | `make-card.py`, which makes the SD card image, and `make-update.py`, which makes a signed upgrade |
+| `keys/` | The public keys for upgrades, and how to make them |
 | `tests/` | Tests that need no panel |
 
 The patches in `kernel/patches/frame156/` come from [nerves_system_rk3326_frame156](https://github.com/bbangert/nerves_system_rk3326_frame156) (GPL-2.0). They are for a similar frame and we did not change them. The patches one level up are ours. All patches and the device tree have the licence of the Linux kernel, not the licence of this repository.

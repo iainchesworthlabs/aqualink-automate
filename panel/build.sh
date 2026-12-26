@@ -8,13 +8,14 @@
 # Run it as root on Debian or Ubuntu. Necessary packages: those of kernel/build.sh and
 # system/make-root.sh, libc6-dev-arm64-cross, python3-dev, python3-setuptools,
 # device-tree-compiler, squashfs-tools and swig. The work folder keeps the kernel and the Debian packages for the next build.
+# The key file can hold more than one public key. The panel accepts an upgrade that has the signature of one of them.
 # "test" makes a system that accepts signed test scripts. Never release it. See README.md.
 set -euo pipefail
 
 KEYRING=debian-archive-keyring_2025.1_all.deb
 KEYRING_SHA256=9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac
 
-[ $# -ge 4 ] || { sed -n '2,12s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -ge 4 ] || { sed -n '2,13s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$1" "$2"
 work=$(cd "$1" && pwd)

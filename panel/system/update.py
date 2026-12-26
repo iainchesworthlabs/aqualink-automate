@@ -16,6 +16,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -48,13 +49,23 @@ def partition(name):
 
 
 def signed(text, signature):
+    """Check the signature. The key file can hold more than one key, such as a spare one."""
+    with open(KEY) as file:
+        keys = re.findall("-----BEGIN PUBLIC KEY-----.*?-----END PUBLIC KEY-----\n", file.read(), re.S)
     with tempfile.TemporaryDirectory() as folder:
-        for name, data in (("text", text), ("signature", signature)):
+        def write(name, data):
             with open(os.path.join(folder, name), "wb") as file:
                 file.write(data)
-        return subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", KEY, "-rawin",
+
+        write("text", text)
+        write("signature", signature)
+        for key in keys:
+            write("key", key.encode())
+            if subprocess.run(["openssl", "pkeyutl", "-verify", "-pubin", "-inkey", folder + "/key", "-rawin",
                                "-in", folder + "/text", "-sigfile", folder + "/signature"],
-                              capture_output=True).returncode == 0
+                              capture_output=True).returncode == 0:
+                return True
+    return False
 
 
 def copy(source, size, digest, write):
