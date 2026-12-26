@@ -256,13 +256,13 @@ document.addEventListener('alpine:init', () => {
             return ids.includes('pool') && ids.includes('spa');
         },
 
-        // Spa mode is active when the Spa body is the active body of water.
         /** What the panel does by itself at this moment, or '' if there is nothing to explain. */
         get panelActivityText() {
             const key = PANEL_ACTIVITY_TEXTS[this.panelActivity];
             return key ? window.AquaI18n.t(key) : '';
         },
 
+        // Spa mode is active when the Spa body is the active body of water.
         get spaModeActive() {
             const spa = this.bodies.find(b => String(b.id || '').toLowerCase() === 'spa');
             return !!(spa && spa.is_active);
