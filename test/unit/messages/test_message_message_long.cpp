@@ -122,4 +122,26 @@ BOOST_AUTO_TEST_CASE(TestDeserializeContentsClampsOverlongLineToDisplayLength)
     BOOST_CHECK_EQUAL(message.Line(), std::string(16, 'A'));
 }
 
+// Lines of the Spa Link menu: the panel sends the name, a NUL, and old bytes of its memory.
+BOOST_AUTO_TEST_CASE(TestDeserializeContents_OldBytesAfterAName_AreNotText)
+{
+	const auto line = [](std::vector<uint8_t> text)
+	{
+		std::vector<uint8_t> bytes{ 0x10, 0x02, 0x40, 0x04, 0x04 };
+		bytes.insert(bytes.end(), text.begin(), text.end());
+		bytes.insert(bytes.end(), { 0x00, 0x10, 0x03 });
+
+		JandyMessage_MessageLong message;
+		BOOST_REQUIRE(message.DeserializeContents(std::span<const uint8_t>(bytes)));
+		return message.Line();
+	};
+
+	BOOST_CHECK_EQUAL(line({ 'S', 'p', 'a', 0x00, 'e', 'r', ' ', 'P', 'u', 'm', 'p', 0x00, 0x7c, 0xfd, 0x0e, 0x00 }), "Spa");
+	BOOST_CHECK_EQUAL(line({ 'A', 'l', 'l', ' ', 'O', 'F', 'F', 0x00, 0xb8, 0x0c, 0x3a, 0x77, 0xc0, 0xfd, 0x0e, 0x00 }), "All OFF");
+	BOOST_CHECK_EQUAL(line({ 'F', 'i', 'l', 't', 'e', 'r', ' ', 'P', 'u', 'm', 'p', 0x00, 0x5e, 0x5d, 0xc0, 0x77 }), "Filter Pump");
+
+	// A NUL between two texts is a space, as before.
+	BOOST_CHECK_EQUAL(line({ 'M', 'e', 'n', 'u', 0x00, 0x00, 'H', 'e', 'l', 'p', 0x00 }), "Menu  Help");
+}
+
 BOOST_AUTO_TEST_SUITE_END()
