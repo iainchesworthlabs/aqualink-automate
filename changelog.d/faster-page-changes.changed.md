@@ -1,0 +1,1 @@
+**Pages open faster on a slow display, such as a wall panel.** The menu now shows your choice immediately. A slow device also prepares the other pages, except Diagnostics, while nobody touches it, so they open without a long wait.

@@ -1111,7 +1111,7 @@
             <span x-text="$t('nav.schedules')"></span>
         </button>
         <button class="tab-item" type="button"
-                :class="{ active: $store.layout.activeSheet === 'more' || ['detailed','settings','about','diagnostics'].includes(route) }"
+                :class="{ active: $store.layout.activeSheet === 'more' || ['detailed','settings','about','diagnostics'].includes(selected) }"
                 @click="$store.layout.openSheet('more')">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
             <span x-text="$t('nav.more')"></span>
