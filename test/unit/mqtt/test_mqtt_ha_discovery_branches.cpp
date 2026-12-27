@@ -199,7 +199,7 @@ BOOST_AUTO_TEST_CASE(Test_Circulation_SingleBody_OmitsWritableSpaModeEntities)
 	BOOST_REQUIRE(cmps.contains("heater_cooldown"));
 	BOOST_CHECK(cmps["heater_cooldown"]["value_template"].get<std::string>().contains("value_json.heater_cooldown"));
 	BOOST_REQUIRE(cmps.contains("panel_activity"));
-	BOOST_CHECK((cmps["panel_activity"]["options"] == nlohmann::json{ "NoActivity", "HeaterCooldown", "TemperatureCheck" }));
+	BOOST_CHECK((cmps["panel_activity"]["options"] == nlohmann::json{ "NoActivity", "HeaterCooldown", "SolarHeatHold", "TemperatureCheck" }));
 	// Pool-only: the spa temperature/setpoint entities are gated off.
 	BOOST_CHECK(cmps.contains("pool_setpoint"));
 	BOOST_CHECK(!cmps.contains("spa_setpoint"));

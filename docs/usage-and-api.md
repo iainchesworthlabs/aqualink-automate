@@ -702,13 +702,14 @@ The panel also switches equipment without a command. This is normal. `configurat
 |---|---|
 | `NoActivity` | Nothing to explain. |
 | `HeaterCooldown` | The panel keeps the pump on after heating, so that the heater cools down. |
+| `SolarHeatHold` | Somebody switched the pump or spa mode off while only solar heat was on, and the panel keeps the pump on. `heater_cooldown` is also `true`. |
 | `TemperatureCheck` | The panel runs the filter pump to measure the water temperature. |
 
-When a pool or spa heater stops, the panel keeps the pump on, because hot water that does not move can damage the heater. In three recordings this took from 5 min 9 s to 5 min 13 s, and the pump then stopped. The app shows it for a maximum of 5 min 30 s, or until the pump stops. If the pump also has another reason to run, it stays on after that. In this case `heater_cooldown` is `false`, because nobody switched anything off. If somebody does, see [Heater cooldown](#heater-cooldown). Solar heat has no cooldown.
+When a pool or spa heater stops, the panel keeps the pump on, because hot water that does not move can damage the heater. In three recordings this took from 5 min 9 s to 5 min 13 s, and the pump then stopped. The app shows it for a maximum of 5 min 30 s, or until the pump stops. If the pump also has another reason to run, it stays on after that. In this case `heater_cooldown` is `false`, because nobody switched anything off. If somebody does, see [Heater cooldown](#heater-cooldown). Solar heat has no cooldown. If somebody switches the pump off during solar heat, the panel can still keep it on. We recorded this one time, until solar heat stopped, and do not know the reason.
 
 Two option switches on the board of the panel can switch the cooldown off: S1 #4 (heater cooldown disabled) and S1 #5 (factory calibration, which removes all delays). They are normally off. The app reads them through the Serial Adapter, and until then it uses the normal position. If one is on, the app does not show a cooldown when a heater stops by itself. We did not test these positions on a real panel.
 
-The water sensor is correct only while water flows. If a heater or solar heat is enabled, the panel thus starts the filter pump about once an hour. After some minutes it heats, or it stops the pump again.
+The sensor measures the water temperature correctly only while water flows. In the first two minutes it can show too hot or too cold a value, because the water stood in the pipe (example: a pipe in the sun). This is normal, and the app shows the values as the panel reports them. If a heater or solar heat is enabled, the panel thus starts the filter pump about once an hour. After some minutes it heats, or it stops the pump again.
 
 The panel sends no message that names a temperature check. The app decides from the time at which the pump starts. A heater must be enabled, the panel must not be in spa mode, Service Mode, or Timeout Mode, and the pump must start at one of these times:
 

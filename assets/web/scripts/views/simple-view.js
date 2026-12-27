@@ -213,7 +213,7 @@ function simpleView() {
         },
 
         get spaText() {
-            if (pool().heaterCooldown) return t('simple.cooldown');
+            if (pool().heaterCooldown) return t(pool().panelActivity === 'SolarHeatHold' ? 'simple.solar_hold' : 'simple.cooldown');
             const target = pool()._displayTemp(pool().spaSetpoint);
             if (this.spaState === 'heating') return t('simple.spa_heating', { target });
             if (this.spaState === 'unheated') return t(this.spaHeater ? 'simple.spa_unheated' : 'simple.spa_on');

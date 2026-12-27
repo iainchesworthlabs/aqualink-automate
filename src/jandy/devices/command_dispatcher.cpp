@@ -73,7 +73,7 @@ namespace AqualinkAutomate::Devices
 		void AllowForHeaterCooldown(Kernel::CommandTracker::Request& command, const std::shared_ptr<Kernel::DataHub>& data_hub, Kernel::DataHub::CooldownReason reason)
 		{
 			command.is_held_by_panel = [data_hub, reason]() { return data_hub->BeginHeaterCooldown(reason); };
-			command.hold_detail = "the panel lets the heater cool down first";
+			command.hold_detail = "the panel keeps the water moving after heating";
 		}
 
 		// Is the panel commanding the cell to this output while `body` is the active one? An idle cell

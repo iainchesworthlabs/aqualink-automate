@@ -230,4 +230,30 @@ BOOST_AUTO_TEST_CASE(HeaterThatStops_IsACooldown_UntilThePumpStops)
 	BOOST_CHECK(PanelActivities::NoActivity == activity_after_heating(BodyOfWaterIds::Pool, true, 10s));
 }
 
+BOOST_AUTO_TEST_CASE(PumpSwitchedOff_WithOnlySolarHeat_IsNotCalledACooldown)
+{
+	using namespace AuxillaryTraitsTypes;
+
+	const auto activity_for = [](BodyOfWaterIds body)
+	{
+		DataHub hub;
+		auto pump = std::make_shared<AuxillaryDevice>(AuxillaryTypes::Pump, LabelTrait::COMMON_LABEL_FILTER_PUMP);
+		pump->AuxillaryTraits.Set(PumpTypeTrait{}, PumpTypes::FilterCirculation);
+		pump->AuxillaryTraits.Set(PumpStatusTrait{}, PumpStatuses::Running);
+		hub.Devices.Add(pump);
+		auto heater = std::make_shared<AuxillaryDevice>(AuxillaryTypes::Heater, "Heater");
+		heater->AuxillaryTraits.Set(BodyOfWaterTrait{}, body);
+		heater->AuxillaryTraits.Set(HeaterStatusTrait{}, HeaterStatuses::Heating);
+		hub.Devices.Add(heater);
+
+		const auto now = std::chrono::steady_clock::now();
+		BOOST_CHECK(hub.BeginHeaterCooldown(DataHub::CooldownReason::FilterPumpOff, now));
+		return hub.PanelActivity(now);
+	};
+
+	BOOST_CHECK(PanelActivities::SolarHeatHold == activity_for(BodyOfWaterIds::Shared));
+	BOOST_CHECK(PanelActivities::HeaterCooldown == activity_for(BodyOfWaterIds::Spa));
+	BOOST_CHECK(PanelActivities::HeaterCooldown == activity_for(BodyOfWaterIds::Pool));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
