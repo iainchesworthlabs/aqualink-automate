@@ -1,8 +1,12 @@
 #include <memory>
 #include <span>
+#include <sstream>
+#include <string>
 #include <thread>
 #include <vector>
 
+#include <boost/log/core.hpp>
+#include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include "equipment/jandy_equipment.h"
@@ -18,6 +22,9 @@
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/statistics_hub.h"
+#include "logging/logging.h"
+#include "logging/logging_severity_filter.h"
+#include "logging/sinks/sink_console.h"
 #include "messages/jandy_message_ack.h"
 #include "messages/jandy_message_ids.h"
 #include "messages/jandy_message_probe.h"
@@ -833,6 +840,41 @@ BOOST_AUTO_TEST_CASE(Configure_StaticEmulatedDevices_CoversEveryControllerTypeAr
 
 	// Four concrete types create a device; Unknown creates none.
 	BOOST_CHECK_EQUAL(DeviceCount(*equipment_hub), 4U);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(JandyEquipment_UnsupportedClass_TestSuite)
+
+// A device answers the panel at address 0x00. That is usual traffic, and not a device to report.
+BOOST_AUTO_TEST_CASE(ReplyToThePanel_IsNotReportedAsUnsupported)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+
+	auto log = boost::make_shared<std::ostringstream>();
+	Logging::Sinks::ConsoleSinkConfig log_config;
+	log_config.Stream = log;
+	const auto sink = Logging::Sinks::MakeConsoleSink(log_config);
+	const auto previous_level = Logging::SeverityFiltering::GetChannelFilterLevel(Logging::Channel::Equipment);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Equipment, Logging::Severity::Notify);
+	boost::log::core::get()->add_sink(sink);
+
+	EmitAckTo(0x00);
+	sink->flush();
+	const std::string after_panel = log->str();
+
+	// A PC Dock is not supported, and is reported.
+	EmitAckTo(0x58);
+	sink->flush();
+	const std::string after_unknown = log->str();
+
+	boost::log::core::get()->remove_sink(sink);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Equipment, previous_level);
+
+	BOOST_CHECK(!after_panel.contains("not supported"));
+	BOOST_CHECK(after_unknown.contains("not supported"));
+	BOOST_CHECK_EQUAL(DeviceCount(*hub_locator.Find<Kernel::EquipmentHub>()), 0u);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

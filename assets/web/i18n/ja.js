@@ -250,6 +250,7 @@
         'diag.validation': '検証',
         'diag.passed': '合格',
         'diag.failed': '不合格',
+        'diag.not_done': '未実施',
         'diag.auxiliaries': '補助機器',
         'diag.power_centers': 'パワーセンター',
         'diag.equipment': '機器',

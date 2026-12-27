@@ -255,6 +255,7 @@
         'diag.validation': 'Validation',
         'diag.passed': 'Passed',
         'diag.failed': 'Failed',
+        'diag.not_done': 'Not done',
         'diag.auxiliaries': 'Auxiliaries',
         'diag.power_centers': 'Power centres',
         'diag.equipment': 'Equipment',

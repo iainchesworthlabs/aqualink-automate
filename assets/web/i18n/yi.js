@@ -248,6 +248,7 @@
         'diag.validation': 'באַשטעטיקונג',
         'diag.passed': 'באַשטעטיקט',
         'diag.failed': 'ניט געלונגען',
+        'diag.not_done': 'ניט דורכגעפֿירט',
         'diag.auxiliaries': 'הילפֿס-געצייג',
         'diag.power_centers': 'קראַפֿט-צענטערס',
         'diag.equipment': 'געצייג',

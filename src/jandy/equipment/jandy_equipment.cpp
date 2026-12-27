@@ -488,6 +488,10 @@ namespace AqualinkAutomate::Equipment
 					// Never transmits / emulates / replays -- it only surfaces the decode for analysis.
 					LogInfo(Channel::Messages, [this, &message] { return FormatToMasterTraffic(message); });
 				}
+				else if (Devices::DeviceClasses::AqualinkMaster == message.Destination().Class())
+				{
+					// A reply from a device to the panel. The panel is not a device to add, so there is nothing to report.
+				}
 				else if (const auto device_class = message.Destination().Class(); m_ReportedUnsupportedClasses.insert(device_class).second)
 				{
 					// First time this class is seen as unsupported: surface it once at

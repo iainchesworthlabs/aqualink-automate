@@ -1,0 +1,1 @@
+**System Health no longer shows "Failed" for an equipment check that the app did not do.** The app compares the equipment with the panel model only when it reads the menus of an emulated OneTouch panel. In listen-only mode, or without that panel, there is no result. The Validation line now shows "Not done".

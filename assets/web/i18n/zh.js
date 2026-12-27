@@ -249,6 +249,7 @@
         'diag.validation': '校验',
         'diag.passed': '通过',
         'diag.failed': '未通过',
+        'diag.not_done': '未执行',
         'diag.auxiliaries': '辅助设备',
         'diag.power_centers': '电源中心',
         'diag.equipment': '设备',

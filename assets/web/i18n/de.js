@@ -251,6 +251,7 @@
         'diag.validation': 'Validierung',
         'diag.passed': 'Bestanden',
         'diag.failed': 'Fehlgeschlagen',
+        'diag.not_done': 'Nicht durchgeführt',
         'diag.auxiliaries': 'Zusatzgeräte',
         'diag.power_centers': 'Power-Center',
         'diag.equipment': 'Ausstattung',

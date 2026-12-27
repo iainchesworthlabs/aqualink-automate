@@ -250,6 +250,7 @@
         'diag.validation': 'التحقق',
         'diag.passed': 'ناجح',
         'diag.failed': 'فاشل',
+        'diag.not_done': 'لم يُجرَ',
         'diag.auxiliaries': 'الملحقات',
         'diag.power_centers': 'مراكز الطاقة',
         'diag.equipment': 'المعدات',

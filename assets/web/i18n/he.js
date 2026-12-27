@@ -250,6 +250,7 @@
         'diag.validation': 'אימות',
         'diag.passed': 'עבר',
         'diag.failed': 'נכשל',
+        'diag.not_done': 'לא בוצע',
         'diag.auxiliaries': 'עזרים',
         'diag.power_centers': 'מרכזי חשמל',
         'diag.equipment': 'ציוד',
