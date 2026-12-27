@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -117,6 +118,7 @@ namespace AqualinkAutomate::Devices
 			uint32_t heartbeats{ 0 };
 			bool is_status_seen{ false };   // since the refresh was sent
 			std::chrono::system_clock::time_point sent_at{};
+			std::vector<std::string> sent_ids{};   // for the CommandTracker
 		};
 
 		bool CanAcceptCommands() const;

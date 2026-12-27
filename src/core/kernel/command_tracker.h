@@ -117,6 +117,10 @@ namespace AqualinkAutomate::Kernel
 		void NotifySent(std::string_view id, SteadyTimePoint now = std::chrono::steady_clock::now());
 		void NotifyAbandoned(std::string_view id, std::string reason);
 
+		// The controller saw the panel report the new state after it sent the command, so the command
+		// does not wait for EDIT_SETTLE_TIME and one more report.
+		void NotifyApplied(std::string_view id);
+
 		// Check the evidence and the deadlines of every unfinished command. Called from the main loop.
 		void Poll(SteadyTimePoint now = std::chrono::steady_clock::now());
 

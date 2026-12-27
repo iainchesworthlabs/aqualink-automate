@@ -107,6 +107,19 @@ BOOST_AUTO_TEST_CASE(ScreenEdit_IgnoresEvidenceSeenBeforeItWasSent)
 	BOOST_CHECK(asked_since.value() == (tracker.Find(id)->sent_at.value() + CommandTracker::EDIT_SETTLE_TIME));
 }
 
+// A fast controller sees the report in less than EDIT_SETTLE_TIME, and the next one can come much later.
+BOOST_AUTO_TEST_CASE(Applied_CountsOnlyAfterTheCommandWasSent)
+{
+	const auto id = tracker.Track({ .description = "set the pool setpoint to 30", .evidence = [](auto) { return false; }, .evidence_only_after_sent = true });
+
+	tracker.NotifyApplied(id);
+	BOOST_CHECK(CommandState::Queued == tracker.Find(id)->state);
+
+	tracker.NotifySent(id);
+	tracker.NotifyApplied(id);
+	BOOST_CHECK(CommandState::Applied == tracker.Find(id)->state);
+}
+
 BOOST_AUTO_TEST_CASE(NoPossibleEvidence_EndsWhenSent)
 {
 	const auto unknowable = tracker.Track(CommandTracker::Request{ .description = "press a button" }, t0);

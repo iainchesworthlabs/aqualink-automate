@@ -42,12 +42,18 @@ namespace AqualinkAutomate::Devices::Capabilities
 		return (m_Entries.end() == it) ? nullptr : &(*it);
 	}
 
-	void CommandHistory::ReportCommandSent()
+	std::string CommandHistory::ReportCommandSent()
 	{
-		if (const auto* entry = OldestUnsent(); nullptr != entry)
+		const auto* entry = OldestUnsent();
+		if (nullptr == entry)
 		{
-			m_Tracker->NotifySent(entry->command_id);
+			return {};
 		}
+
+		// A subscriber can start a command, which changes m_Entries.
+		const auto command_id = entry->command_id;
+		m_Tracker->NotifySent(command_id);
+		return command_id;
 	}
 
 	void CommandHistory::ReportCommandAbandoned(const std::string& reason)
@@ -64,6 +70,14 @@ namespace AqualinkAutomate::Devices::Capabilities
 		while (nullptr != OldestUnsent())
 		{
 			ReportCommandAbandoned(reason);
+		}
+	}
+
+	void CommandHistory::ReportCommandApplied(const std::string& command_id)
+	{
+		if (nullptr != m_Tracker)
+		{
+			m_Tracker->NotifyApplied(command_id);
 		}
 	}
 

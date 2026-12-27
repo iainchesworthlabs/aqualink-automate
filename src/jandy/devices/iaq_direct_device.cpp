@@ -400,7 +400,9 @@ namespace AqualinkAutomate::Devices
 			if (IsConfirmed())
 			{
 				m_CommandsWork = true;
+				const auto sent_ids = m_Command->sent_ids;
 				Finish("the panel reports the change");
+				std::ranges::for_each(sent_ids, [this](const auto& command_id) { ReportCommandApplied(command_id); });
 			}
 			else if (waited_for(HEARTBEATS_TO_CONFIRM))
 			{
@@ -579,7 +581,7 @@ namespace AqualinkAutomate::Devices
 				LogInfo(Channel::Devices, std::format("IAQ ({}): Switching item 0x{:02x} {} in one message", DeviceId(), power->id, power->on ? "on" : "off"));
 				ids += static_cast<char>(power->id);
 				values += '\0';
-				ReportCommandSent();
+				m_Command->sent_ids.push_back(ReportCommandSent());
 			}
 			for (const auto& setpoint : m_Command->setpoints)
 			{
@@ -587,7 +589,7 @@ namespace AqualinkAutomate::Devices
 				ids += static_cast<char>((Kernel::BodyOfWaterIds::Spa == setpoint.body) ? ID_SPA_SETPOINT : ID_POOL_SETPOINT);
 				values += '\0';
 				values += static_cast<char>(setpoint.temperature);
-				ReportCommandSent();
+				m_Command->sent_ids.push_back(ReportCommandSent());
 			}
 
 			m_States.clear();
