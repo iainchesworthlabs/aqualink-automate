@@ -117,6 +117,16 @@ namespace AqualinkAutomate::Kernel
 		AnnounceFinished();
 	}
 
+	void CommandTracker::NotifyApplied(std::string_view id)
+	{
+		if (auto* entry = FindUnfinished(id); (nullptr != entry) && entry->command.sent_at.has_value())
+		{
+			Finish(*entry, CommandState::Applied, {});
+		}
+
+		AnnounceFinished();
+	}
+
 	void CommandTracker::Poll(SteadyTimePoint now)
 	{
 		for (auto& entry : m_Entries)
@@ -167,6 +177,10 @@ namespace AqualinkAutomate::Kernel
 		entry.command.finished_at = std::chrono::system_clock::now();
 		entry.request.evidence = nullptr;
 		entry.request.is_held_by_panel = nullptr;
+		if (const auto on_failed = std::exchange(entry.request.on_failed, nullptr); on_failed && (CommandState::Failed == state))
+		{
+			on_failed();
+		}
 
 		if (CommandState::Applied == state)
 		{

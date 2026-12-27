@@ -38,6 +38,12 @@ const COMMAND_OUTCOME_POLL_MS = 10000;
 // panel can let a heater cool down first). This limit only catches a server that restarted or
 // became unreachable.
 const COMMAND_OUTCOME_TIMEOUT_MS = 22 * 60 * 1000;
+// The sentence for each `panel_activity` of the API. A value without a sentence shows nothing.
+const PANEL_ACTIVITY_TEXTS = {
+    HeaterCooldown: 'dash.heater_cooldown',
+    SolarHeatHold: 'dash.solar_heat_hold',
+    TemperatureCheck: 'dash.temperature_check'
+};
 // Outcomes are kept for a short list of commands, because an event can overtake the HTTP response.
 const COMMAND_OUTCOMES_KEPT = 32;
 
@@ -200,6 +206,7 @@ document.addEventListener('alpine:init', () => {
         bodies: [],
         // The panel keeps switched-off equipment on for some minutes, to let the heater cool down.
         heaterCooldown: false,
+        panelActivity: null,
 
         commandStates: {},   // { [buttonId|'setpoint:pool'|'setpoint:spa'|'circulation']: { state, timer } }
         systemStatus: 'Unknown',
@@ -248,6 +255,12 @@ document.addEventListener('alpine:init', () => {
         get hasDualBody() {
             const ids = this._bodyIds();
             return ids.includes('pool') && ids.includes('spa');
+        },
+
+        /** What the panel does by itself at this moment, or '' if there is nothing to explain. */
+        get panelActivityText() {
+            const key = PANEL_ACTIVITY_TEXTS[this.panelActivity];
+            return key ? window.AquaI18n.t(key) : '';
         },
 
         // Spa mode is active when the Spa body is the active body of water.
@@ -486,6 +499,7 @@ document.addEventListener('alpine:init', () => {
                     this._setIfChanged('bodies', data.configuration.bodies);
                 }
                 this.heaterCooldown = data.configuration?.heater_cooldown === true;
+                this.panelActivity = data.configuration?.panel_activity ?? null;
 
                 // Update system store if pool configuration is known
                 if (data.configuration && data.configuration.pool_configuration &&
@@ -595,6 +609,7 @@ document.addEventListener('alpine:init', () => {
 
                 case 'CirculationUpdate':
                     this.heaterCooldown = msg.payload?.heater_cooldown === true;
+                    this.panelActivity = msg.payload?.panel_activity ?? null;
                     // Live circulation/active-body change. Merge the per-body active
                     // state into bodies[] (the source of truth for spaModeActive) by id;
                     // append any body we have not seen yet. Reassign the array so Alpine

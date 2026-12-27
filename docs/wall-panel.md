@@ -4,6 +4,8 @@
 
 The wall panel is a small Android app. It shows the web interface on the full screen, and it can be the first screen after the device starts. The interface comes from your Aqualink Automate server, so an update of the server also updates the panel. The app itself has only the screens for the setup, the panel settings, and connection problems.
 
+For an Arzopa P156W photo frame, there is also a system on an SD card that needs no Android. See [Photo frame wall panel](photo-frame-panel.md).
+
 The app is a trial. There is no release package yet, so you build it from the source code.
 
 ## Requirements

@@ -1,0 +1,59 @@
+Subject: [PATCH] of: kexec: describe the memory to the next kernel
+
+The built-in device tree has no memory node, so the next kernel would find no memory.
+
+Signed-off-by: iainchesworth <iainchesworth@users.noreply.github.com>
+---
+--- a/drivers/of/kexec.c
++++ b/drivers/of/kexec.c
+@@ -293,6 +293,37 @@
+ }
+ 
+ /*
++ * A device tree that is built into the kernel does not describe the memory.
++ * The next kernel needs that, so write it from the memory that this one found.
++ */
++static int kexec_write_memory(void *fdt)
++{
++	struct memblock_region *region;
++	int node, ret;
++
++	while ((node = fdt_node_offset_by_prop_value(fdt, -1, "device_type",
++						     "memory", sizeof("memory"))) >= 0) {
++		ret = fdt_del_node(fdt, node);
++		if (ret)
++			return ret;
++	}
++
++	node = fdt_add_subnode(fdt, 0, "memory");
++	if (node < 0)
++		return node;
++	ret = fdt_setprop_string(fdt, node, "device_type", "memory");
++	if (ret)
++		return ret;
++	for_each_mem_region(region) {
++		ret = fdt_appendprop_addrrange(fdt, 0, node, "reg", region->base,
++					       region->size);
++		if (ret)
++			return ret;
++	}
++	return 0;
++}
++
++/*
+  * of_kexec_alloc_and_setup_fdt - Alloc and setup a new Flattened Device Tree
+  *
+  * @image:		kexec image being loaded.
+@@ -328,6 +359,12 @@
+ 		goto out;
+ 	}
+ 
++	ret = kexec_write_memory(fdt);
++	if (ret) {
++		pr_err("Error %d writing the memory into the new device tree.\n", ret);
++		goto out;
++	}
++
+ 	/* Remove memory reservation for the current device tree. */
+ 	ret = fdt_find_and_del_mem_rsv(fdt, initial_boot_params_pa,
+ 				       fdt_totalsize(initial_boot_params));

@@ -292,6 +292,21 @@ BOOST_AUTO_TEST_CASE(TestFullDiscovery_SkipLabelPages_ExcludesLabelSubTree)
 	BOOST_CHECK(policy.ShouldVisit(PageId::DiagnosticsSensors, page));
 }
 
+// The rows to open come from the caller. Without a rule, every row is opened.
+BOOST_AUTO_TEST_CASE(TestFullDiscovery_ShouldFollow_AsksTheCaller)
+{
+	const MenuEdge aux1{ EdgeTrigger::Select, PageId::LabelAuxList, PageId::LabelAux, 2, "Aux1" };
+	const MenuEdge aux_b1{ EdgeTrigger::Select, PageId::LabelAuxList, PageId::LabelAux, 9, "Aux B1" };
+
+	const FullDiscoveryVisitPolicy open_all;
+	BOOST_CHECK(open_all.ShouldFollow(aux1));
+	BOOST_CHECK(open_all.ShouldFollow(aux_b1));
+
+	const FullDiscoveryVisitPolicy filtered(nullptr, nullptr, false, [](const MenuEdge& edge) { return "Aux1" == edge.label; });
+	BOOST_CHECK(filtered.ShouldFollow(aux1));
+	BOOST_CHECK(!filtered.ShouldFollow(aux_b1));
+}
+
 // Special system pages stay excluded regardless of the skip flag.
 BOOST_AUTO_TEST_CASE(TestFullDiscovery_SkipLabelPages_StillSkipsSpecialPages)
 {

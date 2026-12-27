@@ -1,0 +1,40 @@
+name: Build the panel image
+description: Builds the SD card image and the system of the photo frame panel (panel/) on an Ubuntu runner.
+inputs:
+  version:
+    description: The version that the panel shows.
+    required: true
+  keys:
+    description: A file with the public keys for upgrades.
+    required: true
+  kind:
+    description: Empty for a release, or "test" for a system that accepts signed test scripts.
+    default: ""
+  output:
+    description: The folder for the result.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Install the build tools
+      shell: bash
+      run: |
+        set -euo pipefail
+        sudo apt-get update -q
+        sudo apt-get install -yq --no-install-recommends \
+          arch-test bc bison cpp curl device-tree-compiler flex gcc-aarch64-linux-gnu kmod libc6-dev-arm64-cross libelf-dev \
+          libssl-dev mmdebstrap python3-dev python3-setuptools qemu-user-static squashfs-tools swig
+
+    # make-root.sh and finish-root.sh set the owners of the files, and run arm64 programs in a chroot.
+    - name: Build the panel system
+      shell: bash
+      env:
+        VERSION: ${{ inputs.version }}
+        KEYS: ${{ inputs.keys }}
+        KIND: ${{ inputs.kind }}
+        OUTPUT: ${{ inputs.output }}
+      run: |
+        set -euo pipefail
+        sudo env PATH="$PATH" panel/build.sh "$RUNNER_TEMP/panel" "$OUTPUT" "$VERSION" "$KEYS" ${KIND:+"$KIND"}
+        sudo chown -R "$(id -u):$(id -g)" "$OUTPUT"
+        ls -l "$OUTPUT"

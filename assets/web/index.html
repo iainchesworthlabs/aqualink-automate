@@ -1431,13 +1431,16 @@
                 <p class="simple-setup-text"><span x-text="foundText"></span> <span x-text="$t('simple.setup_desc')"></span></p>
                 <template x-if="$store.simple.candidates().length > 0">
                     <div class="simple-choices" :class="{ 'is-single': !hasSpa }">
-                        <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-show="hasSpa" x-text="$t('simple.spa_off_too')"></span></div>
+                        <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-show="hasSpa" x-text="$t('simple.spa_on_too')"></span><span x-show="hasSpa" x-text="$t('simple.spa_off_too')"></span></div>
                         <template x-for="button in $store.simple.candidates()" :key="button.id">
                             <div class="simple-choice">
                                 <span x-text="button.display_label || button.label"></span>
                                 <input type="checkbox" class="settings-switch" :checked="$store.simple.isShown(button)"
                                        @change="$store.simple.choose('show', button, $event.target.checked)"
                                        :aria-label="(button.display_label || button.label) + ': ' + $t('simple.show')">
+                                <input type="checkbox" class="settings-switch" x-show="hasSpa" :checked="$store.simple.startsWithSpa(button)"
+                                       @change="$store.simple.choose('spaOn', button, $event.target.checked)"
+                                       :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_on_too')">
                                 <input type="checkbox" class="settings-switch" x-show="hasSpa" :checked="$store.simple.stopsWithSpa(button)"
                                        @change="$store.simple.choose('spaOff', button, $event.target.checked)"
                                        :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_off_too')">
@@ -1985,7 +1988,7 @@
             <section class="dsec sec-equip">
             <!-- Equipment Controls — controllable (toggleable) devices only -->
             <div class="section-title" x-text="$t('dash.equipment_controls')"></div>
-            <p class="text-muted text-sm" role="status" x-show="$store.pool.heaterCooldown" x-cloak x-text="$t('dash.heater_cooldown')"></p>
+            <p class="text-muted text-sm" role="status" x-show="$store.pool.panelActivityText" x-cloak x-text="$store.pool.panelActivityText"></p>
             <div x-show="$store.pool.buttonsLoading" class="text-center">
                 <div class="spinner"></div>
                 <p class="text-muted text-sm" x-text="$t('dash.loading_equipment')"></p>
@@ -2192,7 +2195,7 @@
                         <div class="health-kv"><span x-text="$t('diag.pool_config')"></span><span x-text="health.checks?.configuration?.pool_configuration || '--'"></span></div>
                         <div class="health-kv"><span x-text="$t('diag.system_board')"></span><span x-text="health.checks?.configuration?.system_board || '--'"></span></div>
                         <div class="health-kv"><span x-text="$t('diag.mode')"></span><span x-text="health.checks?.configuration?.mode || '--'"></span></div>
-                        <div class="health-kv"><span x-text="$t('diag.validation')"></span><span :class="health.checks?.configuration?.equipment_validation?.passed ? 'val-ok' : 'val-bad'" x-text="health.checks?.configuration?.equipment_validation?.passed ? $t('diag.passed') : $t('diag.failed')"></span></div>
+                        <div class="health-kv"><span x-text="$t('diag.validation')"></span><span :class="health.checks?.configuration?.equipment_validation ? (health.checks.configuration.equipment_validation.passed ? 'val-ok' : 'val-bad') : ''" x-text="health.checks?.configuration?.equipment_validation ? (health.checks.configuration.equipment_validation.passed ? $t('diag.passed') : $t('diag.failed')) : (health.checks?.configuration ? $t('diag.not_done') : '--')"></span></div>
                         <div class="health-kv"><span x-text="$t('diag.auxiliaries')"></span><span x-text="$n(health.checks?.configuration?.equipment_validation?.discovered_auxillaries ?? '–') + ' / ' + $n(health.checks?.configuration?.equipment_validation?.expected_auxillaries ?? '–')"></span></div>
                         <div class="health-kv"><span x-text="$t('diag.power_centers')"></span><span x-text="$n(health.checks?.configuration?.equipment_validation?.discovered_power_centers ?? '–') + ' / ' + $n(health.checks?.configuration?.equipment_validation?.expected_power_centers ?? '–')"></span></div>
                     </div>
@@ -3611,13 +3614,16 @@
                     </label>
                     <template x-if="$store.simple.candidates().length > 0">
                         <div class="simple-choices">
-                            <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
+                            <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_on_too')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
                             <template x-for="button in $store.simple.candidates()" :key="button.id">
                                 <div class="simple-choice">
                                     <span x-text="button.display_label || button.label"></span>
                                     <input type="checkbox" class="settings-switch" :checked="$store.simple.isShown(button)"
                                            @change="$store.simple.choose('show', button, $event.target.checked)"
                                            :aria-label="(button.display_label || button.label) + ': ' + $t('simple.show')">
+                                    <input type="checkbox" class="settings-switch" :checked="$store.simple.startsWithSpa(button)"
+                                           @change="$store.simple.choose('spaOn', button, $event.target.checked)"
+                                           :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_on_too')">
                                     <input type="checkbox" class="settings-switch" :checked="$store.simple.stopsWithSpa(button)"
                                            @change="$store.simple.choose('spaOff', button, $event.target.checked)"
                                            :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_off_too')">

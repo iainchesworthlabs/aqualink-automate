@@ -1,8 +1,12 @@
 #include <memory>
 #include <span>
+#include <sstream>
+#include <string>
 #include <thread>
 #include <vector>
 
+#include <boost/log/core.hpp>
+#include <boost/make_shared.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include "equipment/jandy_equipment.h"
@@ -18,11 +22,15 @@
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/statistics_hub.h"
+#include "logging/logging.h"
+#include "logging/logging_severity_filter.h"
+#include "logging/sinks/sink_console.h"
 #include "messages/jandy_message_ack.h"
 #include "messages/jandy_message_ids.h"
 #include "messages/jandy_message_probe.h"
 #include "messages/jandy_message_status.h"
 #include "messages/serial_adapter/serial_adapter_message_dev_status.h"
+#include "messages/iaq/iaq_message_control_data_response.h"
 #include "messages/iaq/iaq_message_heartbeat.h"
 #include "messages/iaq/iaq_message_poll.h"
 #include "options/options_developer_options.h"
@@ -234,6 +242,60 @@ BOOST_AUTO_TEST_CASE(PollThatArrivedLate_IsNotAnswered_AndTheCommandWaits)
 		BOOST_REQUIRE_EQUAL(replies.size(), 1u);
 		BOOST_CHECK_EQUAL(replies.front().at(0), 0x05);
 		BOOST_CHECK_EQUAL(replies.front().at(1), 0x35);
+	}
+}
+
+// The panel pauses after the submit key, and then asks for the number. It takes a missing answer as 0,
+// so this message always gets one, also if it looks late or if the app sends no other replies.
+BOOST_AUTO_TEST_CASE(TheNumberThatThePanelAsksFor_IsAlwaysSent)
+{
+	const auto poll = Test::MessageBuilder::CreateValidChecksummedMessage(0x30, 0x30, { 0x00 });
+	const auto ask = Test::MessageBuilder::CreateValidChecksummedMessage(0x30, 0x31, { 0x00 });
+	const std::span<const uint8_t> bytes{ ask };
+
+	for (const bool are_replies_stopped : { false, true })
+	{
+		Test::MockReplayHarness harness;
+		harness.DataHub()->IsNetworkLink = true;
+		Equipment::JandyEquipment equipment(harness.HubLocatorRef());
+
+		auto owned = std::make_unique<Devices::IAQDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId(0x30)), harness.HubLocatorRef(), true);
+		auto* iaq = owned.get();
+		harness.HubLocatorRef().Find<Kernel::EquipmentHub>()->AddDevice(std::move(owned));
+
+		std::vector<uint8_t> keys;
+		int numbers{ 0 };
+		const boost::signals2::scoped_connection key_connection = Messages::JandyMessage_Ack::GetPublisher()->connect(
+			[&](std::reference_wrapper<const Messages::JandyMessage_Ack> reply)
+			{
+				std::vector<uint8_t> contents;
+				BOOST_CHECK(reply.get().SerializeContents(contents));
+				keys.push_back(contents.at(1));
+			});
+		const boost::signals2::scoped_connection number_connection = Messages::IAQMessage_ControlDataResponse::GetPublisher()->connect([&](auto) { ++numbers; });
+
+		harness.Replay(poll);
+		BOOST_REQUIRE(Devices::Capabilities::ActuationResult::Accepted == iaq->SetPoolSetpoint(28));
+		for (int i = 0; (i < 20) && (keys.empty() || (0x80 != keys.back())); ++i)
+		{
+			std::this_thread::sleep_for(Equipment::LateReplyGuard::SHORTEST_EXCHANGE * 2);
+			harness.Replay(poll);
+		}
+		BOOST_REQUIRE(!keys.empty() && (0x80 == keys.back()));
+
+		if (are_replies_stopped)
+		{
+			iaq->LimitReplies(Devices::Capabilities::ReplyLimit::Silent);
+		}
+
+		harness.Replay(std::vector<uint8_t>(bytes.begin(), bytes.begin() + 5));
+		std::this_thread::sleep_for(Equipment::LateArrivalDetector::HELD_BACK + std::chrono::milliseconds{ 2 });
+		harness.Replay(std::vector<uint8_t>(bytes.begin() + 5, bytes.end()));
+		BOOST_CHECK_EQUAL(numbers, 1);
+
+		// Only once.
+		harness.Replay(ask);
+		BOOST_CHECK_EQUAL(numbers, 1);
 	}
 }
 
@@ -463,6 +525,49 @@ BOOST_FIXTURE_TEST_CASE(AnAddressInUse_IsNotTaken, ExtraPanelsFixture)
 	ProbeWithNoAnswer(0x32);
 	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x32)));
 	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA2)));
+}
+
+// After a quick restart, the controller still polls the panel that the app emulated before.
+BOOST_FIXTURE_TEST_CASE(TheAddressFromBeforeARestart_IsFreeAfterNewProbes, ExtraPanelsFixture)
+{
+	Equipment::JandyEquipment equipment(*this, false, {}, BOTH);
+	ShowRevision("REV T");
+
+	ProbeWithNoAnswer(0x30, 2);
+	EmitIAQPoll(0x30);
+	EmitIAQHeartbeat(0xA0);
+	EmitIAQPoll(0x30);
+	EmitStatus(0x48);
+	BOOST_CHECK(nullptr == DeviceAt(0x30));
+	BOOST_CHECK(nullptr == DeviceAt(0xA0));
+
+	ProbeWithNoAnswer(0x30, 2);
+	BOOST_CHECK(nullptr == DeviceAt(0x30));
+	ProbeWithNoAnswer(0x30, 1);
+	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA0)));
+	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
+	BOOST_REQUIRE(nullptr != panel);
+	BOOST_CHECK(panel->IsEmulated());
+}
+
+// A real panel that answered one time keeps its address, also if it is silent later.
+BOOST_FIXTURE_TEST_CASE(ARealPanel_IsOnlyWatched_AndKeepsItsAddress, ExtraPanelsFixture)
+{
+	Equipment::JandyEquipment equipment(*this, false, {}, TOUCH_ONLY);
+	ShowRevision("REV T");
+
+	EmitIAQPoll(0x30);
+	EmitAckTo(0x00);
+	EmitIAQHeartbeat(0xA1);
+	EmitAckTo(0x00);
+	EmitIAQPoll(0x30);
+
+	ProbeWithNoAnswer(0x30);
+	ProbeWithNoAnswer(0x31);
+	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
+	BOOST_REQUIRE(nullptr != panel);
+	BOOST_CHECK(!panel->IsEmulated());
+	BOOST_CHECK(nullptr == DeviceAt(0x31));
 }
 
 BOOST_FIXTURE_TEST_CASE(TheDirectPanel_HasOnlyTheFeaturesThatAreOn, ExtraPanelsFixture)
@@ -833,6 +938,41 @@ BOOST_AUTO_TEST_CASE(Configure_StaticEmulatedDevices_CoversEveryControllerTypeAr
 
 	// Four concrete types create a device; Unknown creates none.
 	BOOST_CHECK_EQUAL(DeviceCount(*equipment_hub), 4U);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_AUTO_TEST_SUITE(JandyEquipment_UnsupportedClass_TestSuite)
+
+// A device answers the panel at address 0x00. That is usual traffic, and not a device to report.
+BOOST_AUTO_TEST_CASE(ReplyToThePanel_IsNotReportedAsUnsupported)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+
+	auto log = boost::make_shared<std::ostringstream>();
+	Logging::Sinks::ConsoleSinkConfig log_config;
+	log_config.Stream = log;
+	const auto sink = Logging::Sinks::MakeConsoleSink(log_config);
+	const auto previous_level = Logging::SeverityFiltering::GetChannelFilterLevel(Logging::Channel::Equipment);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Equipment, Logging::Severity::Notify);
+	boost::log::core::get()->add_sink(sink);
+
+	EmitAckTo(0x00);
+	sink->flush();
+	const std::string after_panel = log->str();
+
+	// A PC Dock is not supported, and is reported.
+	EmitAckTo(0x58);
+	sink->flush();
+	const std::string after_unknown = log->str();
+
+	boost::log::core::get()->remove_sink(sink);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Equipment, previous_level);
+
+	BOOST_CHECK(!after_panel.contains("not supported"));
+	BOOST_CHECK(after_unknown.contains("not supported"));
+	BOOST_CHECK_EQUAL(DeviceCount(*hub_locator.Find<Kernel::EquipmentHub>()), 0u);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

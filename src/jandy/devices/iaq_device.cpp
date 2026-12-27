@@ -209,7 +209,8 @@ namespace AqualinkAutomate::Devices
 
 	bool IAQDevice::CanTransmit() const
 	{
-		return IsEmulationActive() && IsRunning();
+		// A panel that has only found this address, or that restarts, does not collect commands.
+		return IsEmulationActive() && IsRunning() && m_IsPolled;
 	}
 
 	Capabilities::ActuationResult IAQDevice::ActuatePageButton(uint8_t button_index)
@@ -392,7 +393,7 @@ namespace AqualinkAutomate::Devices
 		ProcessControllerUpdates(false);
 	}
 
-	void IAQDevice::ProcessControllerUpdates(bool is_poll_message)
+	void IAQDevice::ProcessControllerUpdates(bool is_poll_message, uint8_t acknowledged)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::ProcessControllerUpdates", std::source_location::current());
 
@@ -495,11 +496,13 @@ namespace AqualinkAutomate::Devices
 			LogDebug(Channel::Devices, [this, cmd]() { return std::format("IAQ ({}): Sending queued command in Poll ACK: 0x{:02x} ({} remaining)",
 				DeviceId(), cmd, m_CommandQueue.size()); });
 			Signal_AckMessage(static_cast<uint8_t>(0x00), cmd);
+			m_IsNumberDue = m_AwaitingControlReady && (IAQ_CMD_SUBMIT_VALUE == cmd);
 		}
 		else if (is_poll_message && m_PendingCommand != 0x00)
 		{
 			LogDebug(Channel::Devices, [this]() { return std::format("IAQ ({}): Sending command in Poll ACK: 0x{:02x}", DeviceId(), m_PendingCommand); });
 			Signal_AckMessage(static_cast<uint8_t>(0x00), m_PendingCommand);
+			m_IsNumberDue = m_AwaitingControlReady && (IAQ_CMD_SUBMIT_VALUE == m_PendingCommand);
 			m_PendingCommand = 0x00;
 
 			// A writer goal reports its own end; any other pending command is a complete button press.
@@ -510,7 +513,7 @@ namespace AqualinkAutomate::Devices
 		}
 		else
 		{
-			Signal_AckMessage(static_cast<uint8_t>(0x00), static_cast<uint8_t>(0x00));
+			Signal_AckMessage(acknowledged, static_cast<uint8_t>(0x00));
 		}
 	}
 
@@ -519,6 +522,10 @@ namespace AqualinkAutomate::Devices
 		if (ok)
 		{
 			ReportCommandSent();
+			if (m_AquaPureWriter.ValueShown())
+			{
+				ReportCommandConfirmed();
+			}
 		}
 		else
 		{
@@ -543,8 +550,7 @@ namespace AqualinkAutomate::Devices
 		// The master never opened the handshake. Holding the value would leave the command channel
 		// busy for good, and would submit a stale value into whichever handshake opened next.
 		LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): No ControlReady within {} polls - discarding undelivered value '{}'", DeviceId(), IAQ_CONTROL_READY_POLL_LIMIT, m_ControlDataValue); });
-		m_AwaitingControlReady = false;
-		m_ControlDataValue.clear();
+		ClearControlValue();
 
 		if (!m_AquaPureWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
 		{
@@ -557,6 +563,8 @@ namespace AqualinkAutomate::Devices
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::WatchdogTimeoutOccurred", std::source_location::current());
 
 		DropPendingWork("the panel stopped polling the controller");
+		ClearControlValue();
+		m_IsPolled = false;
 
 		if (m_OpState == OperatingStates::NotPresent)
 		{
@@ -597,19 +605,30 @@ namespace AqualinkAutomate::Devices
 		m_AquaPureWriter.Cancel(*this, DeviceId());
 		m_SpaSwitchWriter.Cancel(*this, DeviceId());
 		m_ScheduleWriter.Cancel(*this, DeviceId());
-		if ((0x00 != m_PendingCommand) || IsBusy())
+		if (m_IsNumberDue)
+		{
+			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): The panel still asks for the number '{}'", DeviceId(), m_ControlDataValue); });
+		}
+		else if ((0x00 != m_PendingCommand) || IsBusy())
 		{
 			LogWarning(Channel::Devices, [this, reason]() { return std::format("IAQ ({}): Discarding undelivered command(s): {}", DeviceId(), reason); });
 			m_PendingCommand = 0x00;
 			m_CommandQueue.clear();
-			m_AwaitingControlReady = false;
-			m_ControlDataValue.clear();
+			ClearControlValue();
 		}
+	}
+
+	void IAQDevice::ClearControlValue()
+	{
+		m_AwaitingControlReady = false;
+		m_IsNumberDue = false;
+		m_ControlDataValue.clear();
 	}
 
 	void IAQDevice::Signal_ControlDataResponse(const std::string& ascii_data) const
 	{
-		if (!IsEmulationActive() || IsReplyHeld())
+		// Also while the app sends no other replies: the panel takes a missing number as 0.
+		if (!IsEmulated() || IsEmulationSuppressed())
 		{
 			return;
 		}

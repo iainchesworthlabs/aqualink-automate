@@ -28,6 +28,7 @@ namespace AqualinkAutomate::Devices
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::Slot_IAQ_Poll", std::source_location::current(), UnitColours::Red);
 
 		LogTrace(Channel::Devices, [this]() { return std::format("IAQ ({}): Received IAQMessage_Poll", DeviceId()); });
+		m_IsPolled = true;
 
 		ProcessControllerUpdates(true);
 
@@ -70,7 +71,7 @@ namespace AqualinkAutomate::Devices
 			Status(Devices::DeviceStatus_Normal{});
 		}
 
-		ProcessControllerUpdates();
+		ProcessControllerUpdates(false, msg.RawId());
 
 		Restartable::Kick();
 	}
@@ -90,7 +91,7 @@ namespace AqualinkAutomate::Devices
 			Status(Devices::DeviceStatus_Normal{});
 		}
 
-		ProcessControllerUpdates();
+		ProcessControllerUpdates(false, msg.RawId());
 
 		Restartable::Kick();
 	}
@@ -428,8 +429,7 @@ namespace AqualinkAutomate::Devices
 		{
 			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): Sending control data response: '{}'", DeviceId(), m_ControlDataValue); });
 			Signal_ControlDataResponse(m_ControlDataValue);
-			m_AwaitingControlReady = false;
-			m_ControlDataValue.clear();
+			ClearControlValue();
 
 			// A writer goal reports its own end; otherwise this value completes a setpoint command.
 			if (!m_AquaPureWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
@@ -473,7 +473,7 @@ namespace AqualinkAutomate::Devices
 			m_DataHub->OneTouchButtons(std::move(buttons));
 		}
 
-		ProcessControllerUpdates();
+		ProcessControllerUpdates(false, msg.RawId());
 
 		Restartable::Kick();
 	}

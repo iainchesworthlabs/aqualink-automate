@@ -25,6 +25,7 @@
 
 #include "scheduling/controller_schedule.h"
 
+#include "support/unit_test_iaq_poll.h"
 #include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
 
@@ -339,6 +340,7 @@ BOOST_AUTO_TEST_CASE(PageButton_WithABlankName_ClearsThatSlot)
 	// the slot: a stale name left behind would let the actuator press the wrong button.
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageButton(4, 0x00, "Pool Light") });
 
@@ -498,6 +500,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_NullOrUnlabelledDevice_IsMappingFailed)
 {
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_CHECK(device.ActuateDevice(nullptr, Capabilities::ActuationAction::On) == Capabilities::ActuationResult::MappingFailed);
 
@@ -526,6 +529,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_AlreadyInTheRequestedState_IsANoOpNotAToggle)
 	// be pressed -- doing so would turn the equipment off. Success is reported without a press.
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	const uint8_t button_status_on = static_cast<uint8_t>(Messages::ButtonStatuses::On);
 	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageButton(4, button_status_on, "Pool Light") });
@@ -546,6 +550,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_WithAnUnknownButtonState_PressesRatherThanAss
 	// the request is honoured with a press.
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageButton(4, 0xfe, "Pool Light") });   // 0xfe -> Unknown
 
@@ -571,6 +576,35 @@ BOOST_AUTO_TEST_CASE(APendingCommandRidesTheNextPollAckAndIsThenCleared)
 	BOOST_CHECK_EQUAL(PendingCommand(device), std::string("0x00"));
 }
 
+// A real iAqualink does this (694 examples of 0x70 and 702 of 0x72 in the recordings). With an
+// empty acknowledgement, the panel sent the same status approximately each 0.3 seconds.
+BOOST_AUTO_TEST_CASE(AStatusMessage_IsAcknowledgedWithItsOwnCommandByte)
+{
+	Test::MockReplayHarness harness;
+	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	std::vector<uint8_t> reply;
+	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&reply](std::reference_wrapper<const Messages::JandyMessage_Ack> ack)
+		{
+			reply.clear();
+			ack.get().SerializeContents(reply);
+		});
+
+	const auto check = [&](const std::vector<uint8_t>& frame, uint8_t acknowledged)
+	{
+		reply.clear();
+		harness.Replay(frame);
+		const std::vector<uint8_t> expected{ acknowledged, 0x00 };
+		BOOST_CHECK_EQUAL_COLLECTIONS(reply.begin(), reply.end(), expected.begin(), expected.end());
+	};
+
+	check(MainStatus_Current(), 0x70);
+	check(Build(MessageIds::IAQ_OneTouchStatus, { 0x00 }), 0x71);
+	check(Build(MessageIds::IAQ_AuxStatus, { 0x00 }), 0x72);
+	check(Poll(), 0x00);
+}
+
 BOOST_AUTO_TEST_CASE(AChlorinatorGoalIsServicedOnlyOnAPoll)
 {
 	// The AquaPure write state machine rides the same poll-ACK channel: a queued goal must not
@@ -578,6 +612,7 @@ BOOST_AUTO_TEST_CASE(AChlorinatorGoalIsServicedOnlyOnAPoll)
 	// is the panel's single Menu/Back key rather than a guessed page button.
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	std::vector<uint8_t> emitted;
 	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(

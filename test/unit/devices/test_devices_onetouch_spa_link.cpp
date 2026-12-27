@@ -6,6 +6,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -19,6 +20,7 @@
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/onetouch_device.h"
 #include "jandy/messages/jandy_message_ids.h"
+#include "jandy/messages/jandy_message_message_long.h"
 #include "kernel/data_hub.h"
 #include "navigation/navigator.h"
 #include "navigation/onetouch_menu_model.h"
@@ -85,9 +87,32 @@ namespace
 				}
 				else if (Messages::JandyMessageIds::MessageLong == command)
 				{
-					page[frame->Data[0]].Text.assign(frame->Data.begin() + 1, frame->Data.end());
+					page[frame->Data[0]].Text = has_old_bytes ? DecodeWithOldBytes(frame->Data) : std::string(frame->Data.begin() + 1, frame->Data.end());
 				}
 			}
+		}
+
+		// A real panel fills a short name with a NUL and the bytes of its memory, which are different each
+		// time. Send the name through the decoder with the endings of a recording.
+		std::string DecodeWithOldBytes(const std::vector<std::uint8_t>& data)
+		{
+			static const std::vector<std::vector<std::uint8_t>> OLD_BYTES{
+				{ 0x00, 0x00, 0x28, 0x00, 0x00, 0x00 }, { 0x00, 0x00, 0x40, 0x80, 0x00, 0xa0 }, { 0x00, 0x00, 0x27, 0x00, 0x00, 0x00 }, { 0x00, 0x00, 0x26, 0x00, 0x00, 0x00 },
+				{ 0x00, 'e', 'r', ' ', 'P', 'u', 'm', 'p', 0x00 }
+			};
+
+			auto end = data.end();
+			while ((end != data.begin() + 1) && (' ' == *(end - 1))) { --end; }
+
+			std::vector<std::uint8_t> bytes{ 0x10, 0x02, 0x41, 0x04 };
+			bytes.insert(bytes.end(), data.begin(), end);
+			const auto& old_bytes = OLD_BYTES[line_count++ % OLD_BYTES.size()];
+			bytes.insert(bytes.end(), old_bytes.begin(), old_bytes.end());
+			bytes.insert(bytes.end(), { 0x00, 0x10, 0x03 });
+
+			Messages::JandyMessage_MessageLong message;
+			BOOST_REQUIRE(message.DeserializeContents(std::span<const std::uint8_t>(bytes)));
+			return message.Line();
 		}
 
 		// Run the goal to its end, one step for each status message of the controller.
@@ -157,6 +182,8 @@ namespace
 		Simulator::SimulatedOneTouch keypad;
 		Simulator::SimulatedOneTouch::Clock::time_point now{ Simulator::SimulatedOneTouch::Clock::now() };
 		std::vector<std::uint8_t> keys;
+		bool has_old_bytes{ false };
+		std::size_t line_count{ 0 };
 	};
 
 	const std::map<std::uint8_t, std::string> BUTTONS_AT_START{
@@ -183,6 +210,19 @@ BOOST_AUTO_TEST_CASE(Read_FindsAllButtonsAndFunctions_AndChangesNothing)
 	BOOST_CHECK_EQUAL(state.Functions[THIRD_SWIM_JET], "Swim Jet (3)");
 	BOOST_CHECK(pool.SpaLinkButtons() == before);
 	BOOST_CHECK_EQUAL(page[0].Text, "  System Setup  ");
+}
+
+// The old bytes after a name change from one pass to the next. The names must not.
+BOOST_AUTO_TEST_CASE(Read_WithOldBytesAfterTheNames_FindsTheEndOfTheList)
+{
+	has_old_bytes = true;
+	BOOST_REQUIRE(GoalStatus::Done == Read());
+
+	BOOST_CHECK(hub->SpaLink.Buttons == BUTTONS_AT_START);
+	BOOST_REQUIRE_EQUAL(hub->SpaLink.Functions.size(), Simulator::SimulatedPool::SpaLinkFunctions().size());
+	BOOST_CHECK_EQUAL(hub->SpaLink.Functions[FILTER_PUMP], "Filter Pump");
+	BOOST_CHECK_EQUAL(hub->SpaLink.Functions[THIRD_SWIM_JET], "Swim Jet (3)");
+	BOOST_CHECK_EQUAL(hub->SpaLink.Functions[ALL_OFF], "All OFF");
 }
 
 // The panel does not show which of the equal names a button has, and a person can have changed it.

@@ -136,6 +136,7 @@ nav:
       - Home Assistant companion package: homeassistant-companion.md
       - Matter (smart home): MATTER.md
       - Android wall panel: wall-panel.md
+      - Photo frame wall panel (Arzopa P156W): photo-frame-panel.md
       - Raspberry Pi: raspberry-pi.md
       - RS-485 wiring: hardware-rs485-connectivity.md
       - Server & hosting: hardware-server-automation.md

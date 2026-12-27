@@ -26,12 +26,14 @@
 #include "kernel/device_graph/device_graph.h"
 #include "kernel/orp.h"
 #include "kernel/onetouch_button.h"
+#include "kernel/panel_activity.h"
 #include "kernel/panel_clock.h"
 #include "kernel/ph.h"
 #include "kernel/spa_link.h"
 #include "kernel/pool_configurations.h"
 #include "kernel/powercenter.h"
 #include "kernel/temperature.h"
+#include "kernel/temperature_check_detector.h"
 #include "kernel/system_boards.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
@@ -233,21 +235,57 @@ namespace AqualinkAutomate::Kernel
 		// nullopt if no cooldown is in progress.
 		std::optional<CooldownReason> HeaterCooldown(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
 
-		// Notes the heaters that are on, and publishes the start and the end of a cooldown as a
-		// circulation event. Call it at a regular interval.
-		void UpdateHeaterCooldown(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
-
 	private:
 		bool IsAnyHeaterOn() const;
-		void PublishCirculationState();
+		bool IsWaterHeaterOn() const;
 
 		struct CooldownInProgress
 		{
 			CooldownReason reason{ CooldownReason::FilterPumpOff };
 			std::chrono::steady_clock::time_point ends_by;
+			bool is_for_solar{ false };
 		};
 		std::optional<CooldownInProgress> m_HeaterCooldown;
 		std::optional<std::chrono::steady_clock::time_point> m_HeaterLastOn;
+		std::optional<std::chrono::steady_clock::time_point> m_WaterHeaterLastOn; // not solar heat
+
+	public:
+		// The panel also keeps the pump on when a pool or spa heater stops by itself (recorded three
+		// times on that RS-8: 5 min 9 s to 5 min 13 s). Solar heat has no heater to cool, and the
+		// recordings show no such time after it.
+		static constexpr std::chrono::seconds COOLDOWN_AFTER_HEATING{ std::chrono::seconds{ 330 } };
+
+		// From the option switches on the board of the panel: S1 #4 switches the cooldown off, and
+		// S1 #5 (factory calibration) removes all delays.
+		bool IsHeaterCooldownDisabled{ false };
+
+	private:
+		bool IsCoolingAfterHeating(std::chrono::steady_clock::time_point now) const;
+
+		std::optional<std::chrono::steady_clock::time_point> m_LastHeating;
+		bool m_IsHeating{ false };
+
+	//---------------------------------------------------------------------
+	// PANEL ACTIVITY
+	//---------------------------------------------------------------------
+
+	public:
+		// What the panel does by itself at this moment.
+		PanelActivities PanelActivity(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
+
+		// Follows the pump, the heaters and the mode, and publishes each new activity as a circulation
+		// event. Call it at a regular interval.
+		void UpdatePanelActivity(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+		// The app sent a command that starts the filter pump. The pump is thus not on because of the panel.
+		void NoteFilterPumpCommandedOn(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+	private:
+		TemperatureCheckDetector::PanelState TemperatureCheckState() const;
+		void PublishCirculationState(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+		TemperatureCheckDetector m_TemperatureCheck;
+		PanelActivities m_PublishedActivity{ PanelActivities::NoActivity };
 		bool m_PublishedHeaterCooldown{ false };
 
 	public:

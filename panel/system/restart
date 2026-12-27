@@ -1,0 +1,4 @@
+#!/bin/sh
+# Restart the panel at once. The logs and the update are on the card already.
+sync
+echo b > /proc/sysrq-trigger

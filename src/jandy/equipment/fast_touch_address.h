@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <unordered_map>
+#include <unordered_set>
 
 #include "devices/jandy_device_types.h"
 #include "messages/jandy_message_ids.h"
@@ -14,8 +15,11 @@ namespace AqualinkAutomate::Equipment
 	// Finds an AqualinkTouch address with no panel, for the one more emulated panel that makes page
 	// commands faster beside a real iAqualink (--jandy-fast-touch-panel).
 	//
-	// The controller probes each address that can have a panel. An address is free if the controller
-	// probed it several times and there was never an answer, and never sent it other messages.
+	// The controller probes each address that can have a panel. An address is free if there was never
+	// an answer from it, and the controller probed it several times after its last other message.
+	//
+	// After a quick restart, the controller still sends messages to the panel that the app emulated
+	// before. They get no answer, so the controller stops and probes the address again.
 	class FastTouchAddress
 	{
 	public:
@@ -29,11 +33,19 @@ namespace AqualinkAutomate::Equipment
 
 		bool IsFree(std::uint8_t address) const;
 
-	private:
-		static constexpr std::uint8_t IN_USE{ 0xFF };
+		// True for a candidate, or its 0xA0 half, from which there was no answer until now.
+		bool IsSilent(std::uint8_t address) const;
 
-		std::optional<std::uint8_t> m_Probed{};
-		std::unordered_map<std::uint8_t, std::uint8_t> m_Unanswered{};
+		// The controller treats 0x30+n and 0xA0+n as one unit.
+		static constexpr std::uint8_t DirectHalf(std::uint8_t candidate) { return static_cast<std::uint8_t>(candidate + DIRECT_HALF_OFFSET); }
+
+	private:
+		static constexpr std::uint8_t DIRECT_HALF_OFFSET{ 0xA0 - 0x30 };
+
+		std::optional<std::uint8_t> m_AwaitingAnswerFrom{};
+		bool m_IsAwaitingAnswerToProbe{ false };
+		std::unordered_map<std::uint8_t, std::uint8_t> m_UnansweredProbes{};
+		std::unordered_set<std::uint8_t> m_Answered{};
 	};
 
 }

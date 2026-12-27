@@ -8,6 +8,7 @@
 #include "kernel/body_of_water_ids.h"
 #include "kernel/circulation.h"
 #include "kernel/hub_events/data_hub_config_event.h"
+#include "kernel/panel_activity.h"
 
 namespace AqualinkAutomate::Kernel
 {
@@ -28,6 +29,9 @@ namespace AqualinkAutomate::Kernel
 		// True while the panel keeps switched-off equipment on, to let a heater cool down.
 		void HeaterCooldown(bool in_progress);
 
+		// What the panel does by itself.
+		void Activity(PanelActivities activity);
+
 		// Append a body's current active state (id + is_active) to the snapshot.
 		void AddBody(BodyOfWaterIds id, bool is_active);
 
@@ -36,6 +40,7 @@ namespace AqualinkAutomate::Kernel
 	private:
 		CirculationModes m_Mode{ CirculationModes::Pool };
 		bool m_HeaterCooldown{ false };
+		PanelActivities m_Activity{ PanelActivities::NoActivity };
 		std::vector<std::pair<BodyOfWaterIds, bool>> m_Bodies;
 	};
 

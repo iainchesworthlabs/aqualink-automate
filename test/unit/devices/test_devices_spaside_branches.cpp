@@ -24,6 +24,7 @@
 
 #include "kernel/equipment_hub.h"
 
+#include "support/unit_test_iaq_poll.h"
 #include "support/unit_test_hublocatorinjector.h"
 #include "support/unit_test_protocolmessagebuilder.h"
 
@@ -120,6 +121,7 @@ namespace
 		{
 			auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_ADDRESS));
 			hub->AddDevice(std::make_unique<IAQDevice>(id, *this, /*emulated=*/true));
+			Test::SendIAQPoll(IAQ_ADDRESS);
 		}
 
 		void AddOneTouch()

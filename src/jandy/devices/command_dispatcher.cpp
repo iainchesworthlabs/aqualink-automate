@@ -73,7 +73,40 @@ namespace AqualinkAutomate::Devices
 		void AllowForHeaterCooldown(Kernel::CommandTracker::Request& command, const std::shared_ptr<Kernel::DataHub>& data_hub, Kernel::DataHub::CooldownReason reason)
 		{
 			command.is_held_by_panel = [data_hub, reason]() { return data_hub->BeginHeaterCooldown(reason); };
-			command.hold_detail = "the panel lets the heater cool down first";
+			command.hold_detail = "the panel keeps the water moving after heating";
+		}
+
+		std::optional<uint8_t> ShownChlorinatorSetpoint(const Kernel::DataHub& data_hub, Kernel::BodyOfWaterIds body)
+		{
+			using namespace Kernel::AuxillaryTraitsTypes;
+			const auto chlorinators = data_hub.Chlorinators();
+			if (chlorinators.empty())
+			{
+				return std::nullopt;
+			}
+
+			const auto& traits = chlorinators.front()->AuxillaryTraits;
+			return (Kernel::BodyOfWaterIds::Spa == body) ? traits.TryGet(ChlorinatorSpaSetpointTrait{}) : traits.TryGet(ChlorinatorPoolSetpointTrait{});
+		}
+
+		void ShowChlorinatorSetpoint(Kernel::DataHub& data_hub, Kernel::BodyOfWaterIds body, uint8_t percentage)
+		{
+			using namespace Kernel::AuxillaryTraitsTypes;
+			const auto chlorinators = data_hub.Chlorinators();
+			if (chlorinators.empty())
+			{
+				return;
+			}
+
+			auto& traits = chlorinators.front()->AuxillaryTraits;
+			if (Kernel::BodyOfWaterIds::Spa == body)
+			{
+				traits.Set(ChlorinatorSpaSetpointTrait{}, percentage);
+			}
+			else
+			{
+				traits.Set(ChlorinatorPoolSetpointTrait{}, percentage);
+			}
 		}
 
 		// Is the panel commanding the cell to this output while `body` is the active one? An idle cell
@@ -242,7 +275,7 @@ namespace AqualinkAutomate::Devices
 
 		if (is_filter_pump && (true == expected) && (CommandResult::Success == result))
 		{
-			m_DataHub->EndHeaterCooldown();
+			m_DataHub->NoteFilterPumpCommandedOn();
 		}
 		return result;
 	}
@@ -343,6 +376,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Setting {} chlorinator percentage to {}%", magic_enum::enum_name(body), percentage));
+		const auto shown_before = (nullptr == m_DataHub) ? std::nullopt : ShownChlorinatorSetpoint(*m_DataHub, body);
 		const auto result = DispatchToCapable<Capabilities::ChlorinatorController>(
 			CommandKind::SetChlorinator,
 			Kernel::CommandTracker::Request{
@@ -353,7 +387,17 @@ namespace AqualinkAutomate::Devices
 					return data_hub->ChlorinatorSetpointReportedSince(body, percentage, since)
 						|| WireShowsChlorinatorOutput(*data_hub, percentage, body);
 				},
-				.evidence_only_after_sent = true },
+				.evidence_only_after_sent = true,
+				.on_failed = [data_hub = m_DataHub, percentage, body, shown_before]()
+				{
+					// The panel can have reported another value since, which is then the right one.
+					if (shown_before.has_value() && (ShownChlorinatorSetpoint(*data_hub, body) == percentage))
+					{
+						ShowChlorinatorSetpoint(*data_hub, body, shown_before.value());
+						data_hub->PublishChlorinatorStateIfChanged();
+					}
+					data_hub->RequestChlorinatorSetpointRefresh();
+				} },
 			[&percentage, &body](Capabilities::ChlorinatorController& controller) { return controller.SetChlorinatorPercentage(percentage, body); },
 			CommandResult::DeviceNotFound);
 
@@ -387,14 +431,7 @@ namespace AqualinkAutomate::Devices
 			return;
 		}
 
-		if (Kernel::BodyOfWaterIds::Spa == body)
-		{
-			chlorinators.front()->AuxillaryTraits.Set(ChlorinatorSpaSetpointTrait{}, percentage);
-		}
-		else
-		{
-			chlorinators.front()->AuxillaryTraits.Set(ChlorinatorPoolSetpointTrait{}, percentage);
-		}
+		ShowChlorinatorSetpoint(*m_DataHub, body, percentage);
 
 		LogDebug(Channel::Devices, std::format("CommandDispatcher: wrote chlorinator {} setpoint {}% through to cache", magic_enum::enum_name(body), percentage));
 
@@ -473,7 +510,7 @@ namespace AqualinkAutomate::Devices
 
 		if ((Kernel::CirculationModes::Pool != mode) && (CommandResult::Success == result))
 		{
-			m_DataHub->EndHeaterCooldown();
+			m_DataHub->NoteFilterPumpCommandedOn();
 		}
 		return result;
 	}
