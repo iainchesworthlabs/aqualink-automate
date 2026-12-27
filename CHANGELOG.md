@@ -8,6 +8,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.2] - 2026-12-28
+
+### Added
+
+- **You can select the features of your panel on the Settings page.** The new card shows the revision of the panel, the features that it supports, and the features that are on. If the revision of your panel is too old for a feature, you can still turn it on after you accept that it can fail. The selection applies after a restart of the app.
+
+### Changed
+
+- **The app now turns on the features that the revision of your panel has.** This is for the fast touch panel, one-message set points, one-message on/off commands, change notices, the correction of the panel clock, and changes of the Spa Link buttons. They were off by default before. A feature stays off if the panel is too old for it, or while the app does not know the revision. Each option (for example `--jandy-fast-touch-panel`) now has the values `auto`, `on` and `off`. In the Home Assistant add-on, `jandy_faster_commands`, `jandy_panel_clock` and `jandy_spa_link_buttons` replace `jandy_fast_commands`, `jandy_correct_panel_clock` and `jandy_spa_link_editing`.
+
+- **After a quick restart, the app knows the panel model approximately 45 seconds sooner.** It now reads the Diagnostics page before the Equipment ON/OFF page, because the panel keeps the Equipment ON/OFF page open for approximately 45 seconds. The faster commands are thus also ready sooner.
+
+### Fixed
+
+- **The app tells you when a network serial adapter (RFC2217) has the wrong settings.** The log now has a warning if the adapter does not use RFC2217, or if it uses a different baud rate or other line settings. Before, the log always said that the adapter accepted them. The app also sends the settings only after the adapter agrees, so an adapter that is set to raw TCP no longer puts them on the pool wiring. If the adapter asks the app to stop sending, the app obeys.
+
+- **The log no longer shows a warning for each command when the app does not emulate the Serial Adapter.** The app then sends the command through a different device, so the message is now in the debug log only.
+
 ## [0.18.0-rc.1] - 2026-12-27
 
 ### Added

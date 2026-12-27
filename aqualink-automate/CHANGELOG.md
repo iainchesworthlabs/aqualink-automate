@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.18.0-rc.2
+
+**Read this before you start this version.** This is a release candidate. The app now turns on the features that the revision of your panel has. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the first start. Allow control only when you are at the panel and can see the equipment.
+
+**Changed:**
+
+- **The faster commands, the change notices, the correction of the panel clock and the changes of the Spa Link buttons are now on by default**, if your panel has the necessary revision. They stay off if the panel is too old, or while `listen_only` is on.
+- **Three options have new names and new values.** `jandy_faster_commands`, `jandy_panel_clock` and `jandy_spa_link_buttons` replace `jandy_fast_commands`, `jandy_correct_panel_clock` and `jandy_spa_link_editing`. All three start at `auto`. To keep a feature off, set its new option to `off`.
+- **After a quick restart, the app knows the panel model approximately 45 seconds sooner.**
+
+**Added:**
+
+- **You can select the features of your panel in Settings.** If the revision of your panel is too old for a feature, you can still turn it on after you accept that it can fail.
+
+**Corrected:**
+
+- **The app tells you when a network serial adapter has the wrong settings** (`serial_protocol: rfc2217`). It also sends the settings only after the adapter agrees.
+- **The log no longer shows a warning for each command when the app does not emulate the Serial Adapter.**
+
+For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md).
+
 ## 0.18.0-rc.1
 
 **Read this before you start this version.** This is a release candidate. We used the app to control an RS-8 Combo panel (REV T) through a network serial link. The panel confirmed the commands for the light, the relays, the temperature set points, the chlorinator level and its own programs. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the first start. Allow control only when you are at the panel and can see the equipment.

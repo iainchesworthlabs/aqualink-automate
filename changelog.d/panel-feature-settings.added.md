@@ -1,1 +1,0 @@
-**You can select the features of your panel on the Settings page.** The new card shows the revision of the panel, the features that it supports, and the features that are on. If the revision of your panel is too old for a feature, you can still turn it on after you accept that it can fail. The selection applies after a restart of the app.
