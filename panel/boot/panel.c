@@ -23,15 +23,18 @@
 #include <dt-bindings/clock/px30-cru.h>
 #include <linux/libfdt.h>
 #include <linux/sizes.h>
-#include <linux/stringify.h>
 
 DECLARE_GLOBAL_DATA_PTR;
 
-#define BOARD		"rockchip,rk3326-rf102g-lp3-v10"
-#define FIT_ADDRESS	0x10000000
-#define LINUX_ARGUMENTS	"console=tty1 consoleblank=0 loglevel=6 clk_ignore_unused watchdog.open_timeout=120"
-#define PIXEL_CLOCK	149600000	/* the same as in the panel driver of our kernel */
-#define DESCRIPTION_MAX	(4 * 1024 * 1024)
+static const char BOARD[] = "rockchip,rk3326-rf102g-lp3-v10";
+static const char LINUX_ARGUMENTS[] =
+	"console=tty1 consoleblank=0 loglevel=6 clk_ignore_unused watchdog.open_timeout=120";
+
+enum {
+	FIT_ADDRESS = 0x10000000,
+	PIXEL_CLOCK = 149600000,	/* the same as in the panel driver of our kernel */
+	DESCRIPTION_MAX = SZ_4M,
+};
 
 struct android_header {
 	char magic[8];
@@ -156,7 +159,7 @@ static void set_pixel_clock(void)
 static int do_panel_start(struct cmd_tbl *cmdtp, int flag, int argc, char *const argv[])
 {
 	void *fit = map_sysmem(FIT_ADDRESS, 0);
-	char arguments[256];
+	char arguments[256], command[24];
 	ulong checked, size;
 
 	/* Without a serial console or a picture, stop here. The watchdog tries again. */
@@ -175,7 +178,8 @@ static int do_panel_start(struct cmd_tbl *cmdtp, int flag, int argc, char *const
 	snprintf(arguments, sizeof(arguments), "%s panel.loader=checked:%lu,read:%lu,size:%lu",
 		 LINUX_ARGUMENTS, checked, (ulong)get_timer(0), size);
 	env_set("bootargs", arguments);
-	return run_command("bootm " __stringify(FIT_ADDRESS), 0);
+	snprintf(command, sizeof(command), "bootm %x", FIT_ADDRESS);
+	return run_command(command, 0);
 }
 
 U_BOOT_CMD(panel_start, 1, 0, do_panel_start, "check the frame and start Linux from the card", "");

@@ -15,15 +15,18 @@
 #include <string.h>
 #include <unistd.h>
 
-#define BOARD "rockchip,rk3326-rf102g-lp3-v10"
-#define PAGE_SELECT 0xf0
-#define LAST_REGISTER 0xfc
-#define MIN_PAIRS 1000
-#define MAX_PAIRS 20000
-#define MIN_PAGES 20
-#define MAX_PART (64u << 20)
-#define SEARCH_STEP (512u << 10)
-#define SEARCH_END (1024ull << 20)
+static const char BOARD[] = "rockchip,rk3326-rf102g-lp3-v10";
+
+enum {
+	PAGE_SELECT = 0xf0,
+	LAST_REGISTER = 0xfc,
+	MIN_PAIRS = 1000,
+	MAX_PAIRS = 20000,
+	MIN_PAGES = 20,
+	MAX_PART = 64 << 20,
+	SEARCH_STEP = 512 << 10,
+	SEARCH_END = 1024 << 20,
+};
 
 /* The start of the header of an Android boot image, version 0. */
 struct header {
@@ -60,7 +63,7 @@ static unsigned char *read_part(int file, uint32_t size, off_t offset)
 /* Find the boot image. In the boot partition it is at the start. */
 static off_t find_image(int file, struct header *header)
 {
-	for (off_t offset = 0; offset < (off_t)SEARCH_END; offset += SEARCH_STEP) {
+	for (off_t offset = 0; offset < SEARCH_END; offset += SEARCH_STEP) {
 		if (read_all(file, header, sizeof(*header), offset))
 			break;
 		if (!memcmp(header->magic, "ANDROID!", 8) && header->page_size >= 2048 &&
