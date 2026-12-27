@@ -120,6 +120,7 @@
 #include "http/webroute_metrics.h"
 #include "http/webroute_session.h"
 #include "http/webroute_sessions.h"
+#include "http/webroute_panel_features.h"
 #include "http/webroute_setup.h"
 #include "http/webroute_signin_providers.h"
 #include "http/webroute_user.h"
@@ -185,6 +186,7 @@
 #include "jandy/options/options_jandy.h"
 #include "jandy/simulator/simulated_past.h"
 #include "jandy/simulator/simulated_serial_port_impl.h"
+#include "jandy/startup/jandy_panel_features.h"
 #include "jandy/startup/jandy_startup_service.h"
 #include "jandy/jandy.h"
 #include "jandy/messages/jandy_message_ack.h"
@@ -288,6 +290,66 @@ static std::expected<AqualinkAutomate::Setup::SetupSettings, std::string> Evalua
 		result.EmulationEnabled = !jandy_settings.value().get().disable_emulation;
 	}
 	return result;
+}
+
+// The panel features of a start with these saved settings, for a panel with this revision.
+static std::expected<std::vector<HTTP::PanelFeatureStatus>, std::string> EvaluatePanelFeatures(int argc, char* argv[], const Options::SettingsEntries& entries, const Kernel::DataHub& data_hub)
+{
+	using namespace Jandy::Startup;
+
+	const auto settings = ParseOptions(argc, argv, entries)
+		| Options::Validate()
+		| Options::Process(Jandy::Options::OptionsProcessor{})
+		| Options::Finalise();
+	if (!settings)
+	{
+		return std::unexpected(std::format("the application would not start with these settings ({}); the log has the reason", magic_enum::enum_name(settings.error())));
+	}
+	const auto jandy_settings = settings->Get<Jandy::Options::JandySettings>();
+	if (!jandy_settings)
+	{
+		return std::unexpected(std::string{ "there are no Jandy settings" });
+	}
+
+	const auto support_name = [](FeatureSupport support) -> std::string
+		{
+			switch (support)
+			{
+			case FeatureSupport::Supported: return "supported";
+			case FeatureSupport::TooOld:    return "too_old";
+			case FeatureSupport::RevisionUnknown:
+			default:                        return "revision_unknown";
+			}
+		};
+	const auto evidence_name = [](FeatureEvidence evidence) -> std::string
+		{
+			switch (evidence)
+			{
+			case FeatureEvidence::TestedOnPanel: return "tested";
+			case FeatureEvidence::Recorded:      return "recorded";
+			case FeatureEvidence::Claimed:
+			default:                             return "claimed";
+			}
+		};
+
+	const auto revision = data_hub.EquipmentVersions.FirmwareRevision();
+	std::vector<HTTP::PanelFeatureStatus> features;
+	for (const auto& [feature, id, name, option, selected] : SelectableFeatures())
+	{
+		const auto proof = ProofOf(feature);
+		features.push_back(
+			{
+				.Id = std::string{ id },
+				.Option = std::string{ option },
+				.MinimumRevision = std::string{ MinimumRevision(feature) },
+				.Support = support_name(SupportFor(feature, revision)),
+				.Evidence = evidence_name(proof.evidence),
+				.EvidenceRevision = std::string{ proof.revision },
+				.Selected = jandy_settings.value().get().panel_features.*selected,
+				.Active = IsFeatureOn(data_hub.PanelFeatures.*selected, feature, revision)
+			});
+	}
+	return features;
 }
 
 static int RunApplication(int argc, char* argv[], const Application::AppHostHooks& hooks)
@@ -1331,6 +1393,16 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Setup>(setup_context));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SetupSerialPorts>());
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SetupTest>(setup_context));
+
+				const auto features_data_hub = hub_locator.Find<Kernel::DataHub>();
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_PanelFeatures>(HTTP::PanelFeaturesRouteContext
+					{
+						.Saved = setup_context->Saved,
+						.Revision = [features_data_hub]() { return features_data_hub->EquipmentVersions.FirmwareRevision(); },
+						.CanSend = [features_data_hub]() { return !features_data_hub->EmulationDisabled && !features_data_hub->IsReplay; },
+						.Evaluate = [argc, argv, features_data_hub](const Options::SettingsEntries& entries) { return EvaluatePanelFeatures(argc, argv, entries, *features_data_hub); },
+						.Audit = auth_audit
+					}));
 			}
 
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Diagnostics_Devices>(hub_locator));

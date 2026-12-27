@@ -128,6 +128,35 @@ namespace AqualinkAutomate::Jandy::Options
 	}
 	// anonymous namespace
 
+	Kernel::PanelFeatureSwitches JandySettings::EffectivePanelFeatures() const
+	{
+		using enum Kernel::FeatureSwitch;
+
+		if (disable_emulation)
+		{
+			return {};
+		}
+
+		auto features = panel_features;
+		if (std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices }, On))
+		{
+			features.fast_touch_panel = On;
+		}
+		else if (devices_selected && (Auto == features.fast_touch_panel))
+		{
+			// The person selected each device that the app emulates, so do not add one.
+			features.fast_touch_panel = Off;
+		}
+
+		if (Off == features.fast_touch_panel)
+		{
+			features.direct_setpoints = Off;
+			features.direct_switching = Off;
+			features.change_notices = Off;
+		}
+		return features;
+	}
+
 	boost::program_options::options_description OptionsProcessor::Options() const
 	{
 		boost::program_options::options_description options(SettingsType::AreaName(), Utility::get_terminal_column_width());
@@ -185,21 +214,13 @@ namespace AqualinkAutomate::Jandy::Options
 		read_switch(OPTION_SPALINKEDITING, features.spa_link_editing);
 
 		// The other three are features of the fast touch panel.
-		if (std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices }, Kernel::FeatureSwitch::On))
+		if ((Kernel::FeatureSwitch::Off == features.fast_touch_panel)
+			&& std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices }, Kernel::FeatureSwitch::On))
 		{
-			if (Kernel::FeatureSwitch::Off == features.fast_touch_panel)
-			{
-				LogError(Channel::Options, "--jandy-one-message-setpoints, --jandy-one-message-switching, and --jandy-change-notices also need --jandy-fast-touch-panel");
-				return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
-			}
-			features.fast_touch_panel = Kernel::FeatureSwitch::On;
+			LogError(Channel::Options, "--jandy-one-message-setpoints, --jandy-one-message-switching, and --jandy-change-notices also need --jandy-fast-touch-panel");
+			return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
 		}
-
-		// The person selected each device that the app emulates, so do not add one.
-		if (OPTION_EMULATEDDEVICETYPE->IsPresent(vm) && (Kernel::FeatureSwitch::Auto == features.fast_touch_panel))
-		{
-			features.fast_touch_panel = Kernel::FeatureSwitch::Off;
-		}
+		settings.devices_selected = OPTION_EMULATEDDEVICETYPE->IsPresent(vm);
 
 		if (OPTION_AUTOSTARTUP->IsPresent(vm))
 		{

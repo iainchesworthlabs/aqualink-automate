@@ -37,8 +37,9 @@ The command line overrides the saved settings, and the saved settings override t
 | Connection | `--serial-port`, `--remote-serial-port`, `--baudrate`, `--rfc2217`, `--no-rfc2217`, `--rawtcp` |
 | Emulation | `--jandy-disable-emulation`, `--jandy-device-type`, `--jandy-device-id`, `--jandy-auto-startup` |
 | MQTT | `--mqtt`, `--mqtt-host`, `--mqtt-port`, `--mqtt-username`, `--mqtt-password`, `--mqtt-tls`, `--home-assistant` |
+| Fast touch panel | `--jandy-fast-touch-panel`, `--jandy-one-message-setpoints`, `--jandy-one-message-switching`, `--jandy-change-notices` |
 
-The app can also save `--history-db` and `--schedules-file`. It saves no other options.
+The app can also save `--history-db`, `--schedules-file`, `--jandy-correct-panel-clock`, and `--jandy-spa-link-editing`. It saves no other options.
 
 In a container, set `--settings-file` to a path on a volume. If you do not, you lose the file when you replace the container.
 
@@ -521,6 +522,8 @@ Each option has three values:
 - `auto` (the default): the feature is on if the revision of the panel has it. It stays off until the app has read the revision.
 - `on`, or the option without a value: the feature is on, also if the revision is too old. The panel can then ignore the commands or do something different.
 - `off`: the feature is always off.
+
+The card **Panel features** on the Settings page shows the revision of your panel, and for each feature the first revision, the revision that it was tested on, and if the feature is on. You can select a different value there. If the panel is too old for a feature, or its revision is not known, you must accept the risk before you can turn the feature on. The app keeps the selection in the [saved settings](#saved-settings) and uses it after a restart. The card cannot change an option that is on the command line. The app shows the card only if it has a settings file.
 
 The log shows the result one time, when the app has read the revision (`Features for a panel with ...`). `--jandy-disable-emulation` turns all of them off. The app also stops its replies for a time after a late reply, with each value of these options. For the sources of the revisions, see [aqualink_rs_revisions.md](aqualink_rs_revisions.md).
 

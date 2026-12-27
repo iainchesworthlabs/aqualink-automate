@@ -296,23 +296,15 @@ namespace AqualinkAutomate::Equipment
 		}
 		m_ReportedRevision = revision;
 
-		const auto& selected = m_DataHub->PanelFeatures;
-		const auto state = [&revision](Kernel::FeatureSwitch feature_switch, PanelFeature feature) -> std::string
-			{
-				if (IsFeatureOn(feature_switch, feature, revision))
-				{
-					return (FeatureSupport::TooOld == SupportFor(feature, revision)) ? std::format("on, but needs REV {}", MinimumRevision(feature)) : "on";
-				}
-				return (Kernel::FeatureSwitch::Off == feature_switch) ? "off" : std::format("off, needs REV {}", MinimumRevision(feature));
-			};
-		LogInfo(Channel::Equipment, std::format("Features for a panel with {}: fast touch panel ({}), one-message set points ({}), one-message on/off commands ({}), change notices ({}), clock correction ({}), Spa Link editing ({})",
-			revision,
-			state(selected.fast_touch_panel, PanelFeature::FastTouchPanel),
-			state(selected.direct_setpoints, PanelFeature::DirectSetpoints),
-			state(selected.direct_switching, PanelFeature::DirectSwitching),
-			state(selected.change_notices, PanelFeature::ChangeNotices),
-			state(selected.clock_correction, PanelFeature::ClockCorrection),
-			state(selected.spa_link_editing, PanelFeature::SpaLinkEditing)));
+		std::string list;
+		for (const auto& [feature, id, name, option, selected] : SelectableFeatures())
+		{
+			const auto feature_switch = m_DataHub->PanelFeatures.*selected;
+			const bool is_on = IsFeatureOn(feature_switch, feature, revision);
+			const bool is_too_old = (FeatureSupport::TooOld == SupportFor(feature, revision)) && (Kernel::FeatureSwitch::Off != feature_switch);
+			list += std::format("{}{} ({}{})", list.empty() ? "" : ", ", name, is_on ? "on" : "off", is_too_old ? std::format(", needs REV {}", MinimumRevision(feature)) : "");
+		}
+		LogInfo(Channel::Equipment, std::format("Features for a panel with {}: {}", revision, list));
 	}
 
 	void JandyEquipment::AddExtraPanels(const Messages::JandyMessage& message)

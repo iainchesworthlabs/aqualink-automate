@@ -3,6 +3,7 @@
 #include <compare>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -85,6 +86,17 @@ namespace AqualinkAutomate::Jandy::Startup
 	// table: "yes" where the app can see from the bus that the feature works, "no" where a wrong
 	// guess sends messages that the panel does not expect.
 	bool IsFeatureUsable(PanelFeature feature, std::string_view panel_revision);
+
+	// A feature that a person can turn on or off.
+	struct SelectableFeature
+	{
+		PanelFeature feature;
+		std::string_view id;       // in the HTTP API
+		std::string_view name;     // in the log
+		std::string_view option;
+		Kernel::FeatureSwitch Kernel::PanelFeatureSwitches::* selected;
+	};
+	std::span<const SelectableFeature> SelectableFeatures();
 
 	// The same, but the person can also turn the feature on for a revision that is too old, or off.
 	bool IsFeatureOn(Kernel::FeatureSwitch selected, PanelFeature feature, std::string_view panel_revision);

@@ -127,7 +127,7 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_PanelFeatures)
 	{
 		const auto result = RunFullPipeline(args);
 		BOOST_REQUIRE(result.has_value());
-		return Jandy::Options::JandySettings{ result.value().Get<Jandy::Options::JandySettings>().value().get() }.panel_features;
+		return result.value().Get<Jandy::Options::JandySettings>().value().get().EffectivePanelFeatures();
 	};
 
 	const auto defaults = features({ "program" });
@@ -155,6 +155,10 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_PanelFeatures)
 	// The app adds no address to a list of devices that the person selected.
 	BOOST_CHECK(Off == features({ "program", "--jandy-device-type", "onetouch" }).fast_touch_panel);
 	BOOST_CHECK(On == features({ "program", "--jandy-device-type", "onetouch", "--jandy-fast-touch-panel", "on" }).fast_touch_panel);
+
+	const auto listening = features({ "program", "--jandy-disable-emulation", "--jandy-fast-touch-panel", "on" });
+	BOOST_CHECK(Off == listening.fast_touch_panel);
+	BOOST_CHECK(Off == listening.clock_correction);
 }
 
 //=============================================================================

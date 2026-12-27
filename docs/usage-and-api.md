@@ -482,6 +482,13 @@ These routes set the connection to the controller and the primary services. The 
 
 With `--auth-mode disabled`, all persons who can connect to the API can use the setup until the app receives the first message from a controller. After that, `PUT /api/setup` and `POST /api/setup/test` return `403`. A person thus cannot change the connection of an installation that operates.
 
+**Panel features.** These routes select the features that [depend on the revision of the panel](configuration.md#features-and-the-revision-of-the-panel).
+
+| Method | Route | Requires | Description |
+|---|---|---|---|
+| GET | `/api/panel-features` | `system.admin` | `{revision, can_send, change_blocked, restart_required, features}`. Each feature has `{id, minimum_revision, support, evidence, evidence_revision, selected, active, locked}`. |
+| PUT | `/api/panel-features` | `system.admin` | Save selections for the next start: `{features: {<id>: "auto" \| "on" \| "off"}, accept_risk}`. `409` with the code `risk_not_accepted` if you turn on a feature that the panel is not known to support without `accept_risk: true`; `409` for a locked feature; `422` if the app cannot start with the selections. |
+
 ### Administration
 
 These routes are available only with `--auth-mode enabled`. Most of them require `system.admin`. Users with `prefs.self` can change their own password and sessions. The server returns `401` without a login, and `403` without the entitlement.
