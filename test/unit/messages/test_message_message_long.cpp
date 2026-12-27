@@ -140,8 +140,10 @@ BOOST_AUTO_TEST_CASE(TestDeserializeContents_OldBytesAfterAName_AreNotText)
 	BOOST_CHECK_EQUAL(line({ 'A', 'l', 'l', ' ', 'O', 'F', 'F', 0x00, 0xb8, 0x0c, 0x3a, 0x77, 0xc0, 0xfd, 0x0e, 0x00 }), "All OFF");
 	BOOST_CHECK_EQUAL(line({ 'F', 'i', 'l', 't', 'e', 'r', ' ', 'P', 'u', 'm', 'p', 0x00, 0x5e, 0x5d, 0xc0, 0x77 }), "Filter Pump");
 
-	// A NUL between two texts is a space, as before.
-	BOOST_CHECK_EQUAL(line({ 'M', 'e', 'n', 'u', 0x00, 0x00, 'H', 'e', 'l', 'p', 0x00 }), "Menu  Help");
+	// The old bytes can be printable: the page of equipment without a program, and the Menu page.
+	BOOST_CHECK_EQUAL(line({ ' ', ' ', 'N', 'o', ' ', 'P', 'r', 'o', 'g', 'r', 'a', 'm', 's', 0x00, 0x00, 'e' }), "  No Programs");
+	BOOST_CHECK_EQUAL(line({ 'M', 'e', 'n', 'u', 0x00, 0x00, 'H', 'e', 'l', 'p', 0x00 }), "Menu");
+	BOOST_CHECK_EQUAL(line({ 0x00, 0x00, 0x00, 'e', '%', 's' }), "");
 }
 
 BOOST_AUTO_TEST_SUITE_END()
