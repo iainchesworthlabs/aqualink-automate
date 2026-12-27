@@ -7,9 +7,9 @@ A panel accepts an upgrade only if it has a signature from one of the public key
 - `release.pub`: the release job uses its private key, which is the repository secret `PANEL_SIGNING_KEY`.
 - `spare.pub`: its private key stays offline. Use it if the first key is lost or if a different person gets it. Without a spare key, all users must then write their cards again.
 
-There are no keys yet, so the release job does not make a card image.
+Without the two files or the secret, the release job does not make a card image.
 
-To make the keys, run this on your own computer, not in CI:
+To make new keys, run this on your own computer, not in CI:
 
 ```bash
 umask 077
