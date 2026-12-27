@@ -69,6 +69,10 @@ namespace AqualinkAutomate::Devices::IAQ
 
 		bool HasPendingGoal() const { return m_Pending.has_value(); }
 
+		// Did the panel show the requested output after the app sent it? Ask this in
+		// ICommandSink::GoalFinished, before the goal is cleared.
+		bool ValueShown() const { return m_Pending.has_value() && (m_ShownValue == m_Pending->percentage); }
+
 		// Abandon the in-flight goal, if any (the master stopped polling this id).
 		void Cancel(ICommandSink& sink, const JandyDeviceType& device_id);
 
@@ -88,6 +92,12 @@ namespace AqualinkAutomate::Devices::IAQ
 
 	private:
 		struct Goal;
+
+		// Keep the value that the panel shows on the row of the goal after the submit.
+		void ReadShownValue(const PageModel& page, const ICommandSink& sink, const Goal& goal);
+
+		// Does the panel show another value than the target? It can round to steps of 5%.
+		bool IsOtherValueShown(const Goal& goal) const;
 
 		void StepNavigate(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id);
 		void StepSelectField(const PageModel& page, ICommandSink& sink, const Goal& goal, const JandyDeviceType& device_id);
@@ -133,6 +143,8 @@ namespace AqualinkAutomate::Devices::IAQ
 		Expect m_Expect{ Expect::NewPage };
 		uint32_t m_PagesBefore{ 0 };    // the counters of the page model when the command was sent
 		uint32_t m_ButtonsBefore{ 0 };
+		std::optional<uint8_t> m_ShownValue;   // what the panel shows on the row after the submit
+		bool m_HasRetried{ false };
 		uint32_t m_UnwindCount{ 0 };    // bounded Menu/Back presses while unwinding
 		uint32_t m_MenuAttempts{ 0 };   // bounded presses of the menu's AquaPure entry
 		bool m_FieldSelected{ false };

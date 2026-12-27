@@ -359,6 +359,7 @@ namespace AqualinkAutomate::Devices
 			m_Runner.Cancel(*m_Navigator, DeviceId());
 			m_Scraper->HoldProgramUpdates(false);
 			m_StartupProgramReadActive = false;
+			m_GoalCommandSent = false;
 		}
 		ReportAllCommandsAbandoned(std::string{ reason });
 	}
@@ -595,9 +596,18 @@ namespace AqualinkAutomate::Devices
 			m_StartupProgramReadActive = false;
 			m_Scraper->HoldProgramUpdates(false);
 		}
-		if (OneTouch::GoalStatus::Done == finished)
+		if (ctx.command_sent || ((OneTouch::GoalStatus::Done == finished) && !m_GoalCommandSent))
 		{
 			ReportCommandSent();
+		}
+		m_GoalCommandSent = !finished.has_value() && (m_GoalCommandSent || ctx.command_sent);
+
+		if (OneTouch::GoalStatus::Done == finished)
+		{
+			if (ctx.result_shown)
+			{
+				ReportCommandConfirmed();
+			}
 		}
 		else if (OneTouch::GoalStatus::Failed == finished)
 		{
@@ -811,10 +821,10 @@ namespace AqualinkAutomate::Devices
 		const uint8_t line = is_spa ? OneTouchScraper::SETAQUAPURE_SPA_LINE : OneTouchScraper::SETAQUAPURE_POOL_LINE;
 		const char* const row_label = is_spa ? "Set Spa" : "Set Pool";
 
-		return QueueValueEdit(Navigation::PageId::SetAquapure, line, row_label, rounded, "chlorinator %");
+		return QueueValueEdit(Navigation::PageId::SetAquapure, line, row_label, rounded, "chlorinator %", rounded == percentage);
 	}
 
-	Capabilities::ActuationResult OneTouchDevice::QueueValueEdit(Navigation::PageId page, uint8_t line, std::string label, int target, std::string desc)
+	Capabilities::ActuationResult OneTouchDevice::QueueValueEdit(Navigation::PageId page, uint8_t line, std::string label, int target, std::string desc, bool is_exact)
 	{
 		// Passive/suppressed or in a dead-end fault state: refuse honestly (a queued edit would
 		// be stranded) so the dispatcher can fall back.
@@ -833,7 +843,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued {} -> {}", DeviceId(), desc, target));
-		m_Runner.TryStart(std::make_unique<OneTouch::ValueEditGoal>(page, line, std::move(label), target, std::move(desc)));
+		m_Runner.TryStart(std::make_unique<OneTouch::ValueEditGoal>(page, line, std::move(label), target, std::move(desc), is_exact));
 		return Capabilities::ActuationResult::Accepted;
 	}
 

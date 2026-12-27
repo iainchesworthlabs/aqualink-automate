@@ -57,6 +57,11 @@ namespace
 		void IssueCommand(uint8_t command) override { last = command; if (command != CMD_DWELL) { issued.push_back(command); } }
 		void ArmControlValue(std::string value) override { control_value = std::move(value); }
 		bool IsBusy() const override { return is_busy; }
+		void GoalFinished(bool ok) override { finished = ok; value_shown = (nullptr != writer) && writer->ValueShown(); }
+
+		const IAQ::AquaPureWriter* writer{ nullptr };
+		std::optional<bool> finished;
+		bool value_shown{ false };
 
 		bool is_busy{ false };
 		uint8_t last{ CMD_DWELL };
@@ -384,6 +389,66 @@ BOOST_AUTO_TEST_CASE(APanelThatAnswersAtOnce_NeedsOnePollForEachStep)
 	show(IAQ_PAGE_HOME, { "Filter Pump" });
 	poll();
 	BOOST_CHECK(!writer.HasPendingGoal());
+}
+
+//-----------------------------------------------------------------------------
+// The result that the panel shows on the row
+//-----------------------------------------------------------------------------
+
+namespace
+{
+	// From the AquaPure page to the end. The panel shows the values in `shown`, one after each submit.
+	int RunWithResults(AquaPureWriterFixture& f, uint8_t target, const std::vector<std::string>& shown)
+	{
+		f.sink.writer = &f.writer;
+		auto page = MakePage(IAQ_PAGE_SET_SWG, { { 0, "Pool 100%" }, { 1, "Spa 30%" } });
+		BOOST_REQUIRE(f.writer.QueuePercentage(target, POOL, true, false, f.device_id) == Capabilities::ActuationResult::Accepted);
+
+		std::size_t submits{ 0 };
+		for (int i = 0; (i < 100) && f.writer.HasPendingGoal(); ++i)
+		{
+			f.writer.ProcessStep(page, f.sink, f.device_id);
+			if (CMD_SUBMIT == f.sink.last)
+			{
+				BOOST_REQUIRE_LT(submits, shown.size());
+				page.UpsertButton(0, shown[submits++], Messages::ButtonStatuses::On);
+			}
+			else if (CMD_MENU_OR_BACK == f.sink.last)
+			{
+				page = MakePage(IAQ_PAGE_HOME, { { 0, "Filter Pump" } });
+			}
+		}
+		BOOST_CHECK(!f.writer.HasPendingGoal());
+		return static_cast<int>(submits);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(ThePanelShowsTheValue_IsReported)
+{
+	BOOST_CHECK_EQUAL(RunWithResults(*this, 95, { "Pool 95%" }), 1);
+	BOOST_CHECK(sink.finished == true);
+	BOOST_CHECK(sink.value_shown);
+}
+
+BOOST_AUTO_TEST_CASE(ThePanelShowsAnotherValue_IsSentOnceMore)
+{
+	BOOST_CHECK_EQUAL(RunWithResults(*this, 95, { "Pool 0%", "Pool 95%" }), 2);
+	BOOST_CHECK(sink.finished == true);
+	BOOST_CHECK(sink.value_shown);
+}
+
+BOOST_AUTO_TEST_CASE(ThePanelShowsAnotherValueTwice_IsAFailure)
+{
+	BOOST_CHECK_EQUAL(RunWithResults(*this, 95, { "Pool 0%", "Pool 0%" }), 2);
+	BOOST_CHECK(sink.finished == false);
+	BOOST_CHECK(!sink.value_shown);
+}
+
+BOOST_AUTO_TEST_CASE(ThePanelRoundsTheValue_IsNoFailureAndNoProof)
+{
+	BOOST_CHECK_EQUAL(RunWithResults(*this, 93, { "Pool 95%" }), 1);
+	BOOST_CHECK(sink.finished == true);
+	BOOST_CHECK(!sink.value_shown);
 }
 
 //-----------------------------------------------------------------------------

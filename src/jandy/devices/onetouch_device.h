@@ -334,7 +334,7 @@ namespace AqualinkAutomate::Devices
 		// Shared body of the value-edit capability methods (SetPoolSetpoint / SetSpaSetpoint /
 		// SetChlorinatorPercentage): validate the device can actuate, reject if another goal is
 		// mid-flight, then start a ValueEditGoal on the runner.
-		Capabilities::ActuationResult QueueValueEdit(Navigation::PageId page, uint8_t line, std::string label, int target, std::string desc);
+		Capabilities::ActuationResult QueueValueEdit(Navigation::PageId page, uint8_t line, std::string label, int target, std::string desc, bool is_exact = true);
 
 		// Shared body of the three ControllerScheduleWriter capability methods (validate the device
 		// can actuate, reject if another goal is mid-flight, then start a ScheduleWriteGoal on the
@@ -353,6 +353,7 @@ namespace AqualinkAutomate::Devices
 		PanelClockCorrection::Decision m_LastClockDecision{ PanelClockCorrection::Decision::Correct };
 		bool m_StartupProgramReadPending{ false };
 		bool m_StartupProgramReadActive{ false };
+		bool m_GoalCommandSent{ false };   // the active goal has sent its command and only watches the result
 		uint32_t m_RefreshStepCount{ 0 };
 
 		// AqualinkD always uses 0x80 (V2_Normal) for ACKs. The controller may ignore

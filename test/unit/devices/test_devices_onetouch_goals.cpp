@@ -51,6 +51,8 @@ namespace
 		{
 			GoalStatus status;
 			std::optional<NavKeyCommand> key;
+			bool command_sent{ false };
+			bool result_shown{ false };
 		};
 
 		// Run one Status cycle of the goal against the current screen + cursor.
@@ -58,7 +60,7 @@ namespace
 		{
 			KeypadContext ctx{ device_id, page, cursor, nav };
 			const auto status = goal.Step(ctx);
-			return { status, ctx.emitted_key };
+			return { status, ctx.emitted_key, ctx.command_sent, ctx.result_shown };
 		}
 
 		void SetLine(uint8_t line, const std::string& text)
@@ -380,11 +382,98 @@ BOOST_AUTO_TEST_CASE(ValueEdit_StepsUpToTargetAndCommits)
 	BOOST_CHECK(r.status == GoalStatus::Running);
 	BOOST_CHECK(!r.key.has_value());
 
-	// Commit: Select and Done.
+	// Commit: Select, which completes the command.
 	r = Step(goal);
-	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(r.command_sent);
 	BOOST_REQUIRE(r.key.has_value());
 	BOOST_CHECK(r.key.value() == NavKeyCommand::Select);
+}
+
+namespace
+{
+	// Edit the value from 80 to 82 and save it. In the editor, the panel shows no cursor.
+	void EditAndSave(GoalFixture& fixture, ValueEditGoal& goal)
+	{
+		fixture.ShowSetTemperaturePage(80);
+		fixture.cursor = 2;
+		fixture.Step(goal);                 // navigate (arrives)
+		fixture.Step(goal);                 // BeginEdit -> Select
+		fixture.cursor = Navigator::CURSOR_LINE_NONE;
+		fixture.ShowSetTemperaturePage(82);
+		fixture.Step(goal);                 // target reached
+		BOOST_REQUIRE(fixture.Step(goal).command_sent);
+	}
+}
+
+// The order of a recorded change (onetouch_chlorinator.cap): the panel clears the page, draws it with
+// the saved value, and then shows the cursor again.
+BOOST_AUTO_TEST_CASE(ValueEdit_ThePanelShowsTheSavedValue_IsReported)
+{
+	ValueEditGoal goal(PageId::SetTemperature, 2, "Pool Heat", 82, "pool setpoint");
+	EditAndSave(*this, goal);
+
+	// The row still shows the edit, which proves nothing.
+	auto r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.result_shown);
+	BOOST_CHECK(!r.key.has_value());
+
+	ClearPage();
+	BOOST_CHECK(Step(goal).status == GoalStatus::Running);
+
+	ShowSetTemperaturePage(82);
+	cursor = 2;
+	r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(r.result_shown);
+	BOOST_CHECK(!r.command_sent);
+	BOOST_CHECK(!r.key.has_value());
+}
+
+BOOST_AUTO_TEST_CASE(ValueEdit_ThePanelShowsAnotherValue_IsNotReported)
+{
+	ValueEditGoal goal(PageId::SetTemperature, 2, "Pool Heat", 82, "pool setpoint");
+	EditAndSave(*this, goal);
+
+	ShowSetTemperaturePage(80);
+	cursor = 2;
+	const auto r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(!r.result_shown);
+}
+
+BOOST_AUTO_TEST_CASE(ValueEdit_ThePanelGoesToAnotherPageOrShowsNothing_TheGoalEnds)
+{
+	ValueEditGoal other_page(PageId::SetTemperature, 2, "Pool Heat", 82, "pool setpoint");
+	EditAndSave(*this, other_page);
+	ShowEquipmentOnOffPage();
+	auto r = Step(other_page);
+	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(!r.result_shown);
+
+	ValueEditGoal no_change(PageId::SetTemperature, 2, "Pool Heat", 82, "pool setpoint");
+	nav.Reset();
+	EditAndSave(*this, no_change);
+	int steps = 0;
+	do
+	{
+		r = Step(no_change);
+	} while ((r.status == GoalStatus::Running) && (++steps < 100));
+	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(!r.result_shown);
+	BOOST_CHECK_LT(steps, 30);
+}
+
+BOOST_AUTO_TEST_CASE(ValueEdit_ARoundedTargetIsNotReportedAsShown)
+{
+	ValueEditGoal goal(PageId::SetTemperature, 2, "Pool Heat", 82, "pool setpoint", /*is_exact=*/false);
+	EditAndSave(*this, goal);
+	ShowSetTemperaturePage(82);
+	cursor = 2;
+	const auto r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(!r.result_shown);
 }
 
 BOOST_AUTO_TEST_CASE(ValueEdit_StepsDownWhenAboveTarget)
@@ -412,6 +501,7 @@ BOOST_AUTO_TEST_CASE(ValueEdit_AlreadyAtTarget_NoEditRequired)
 	Step(goal);                 // navigate (arrives)
 	auto r = Step(goal);        // BeginEdit: already 82 -> Done without touching the editor
 	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(r.result_shown);
 	BOOST_CHECK(!r.key.has_value());
 }
 
@@ -488,7 +578,7 @@ BOOST_AUTO_TEST_CASE(ValueEdit_PageOrValueChangesBeforeCommit_DoesNotSaveIt)
 	ShowSetTemperaturePage(82);
 	Step(goal);
 	r = Step(goal);
-	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(r.command_sent);
 	BOOST_REQUIRE(r.key.has_value());
 	BOOST_CHECK(r.key.value() == NavKeyCommand::Select);
 }

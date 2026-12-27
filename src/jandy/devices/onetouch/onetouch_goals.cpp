@@ -116,18 +116,39 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return GoalStatus::Running;
 	}
 
-	ValueEditGoal::ValueEditGoal(Navigation::PageId page, uint8_t line, std::string label, int target, std::string desc) :
+	ValueEditGoal::ValueEditGoal(Navigation::PageId page, uint8_t line, std::string label, int target, std::string desc, bool is_exact) :
 		m_Page(page),
 		m_Line(line),
 		m_Label(std::move(label)),
 		m_Target(target),
-		m_Desc(std::move(desc))
+		m_Desc(std::move(desc)),
+		m_IsExact(is_exact)
 	{
 	}
 
 	bool ValueEditGoal::OnValueRow(const KeypadContext& ctx) const
 	{
 		return (LineText(ctx.page, 0) == m_PageTitle) && RowHasLabel(ctx.page, m_Line, m_Label);
+	}
+
+	bool ValueEditGoal::EditorClosed(KeypadContext& ctx) const
+	{
+		const auto title = LineText(ctx.page, 0);
+		if (!title.empty() && (title != m_PageTitle))
+		{
+			return true;   // the panel went to another page, which does not show the value
+		}
+
+		// The panel clears the page and draws it again with the saved value. The cursor comes back to
+		// the row last, so before that the row can still show the edit.
+		if (!m_EditorSeen || !OnValueRow(ctx) || (ctx.highlighted_line != m_Line))
+		{
+			return false;
+		}
+
+		const auto shown = DisplayedValue(ctx.page, m_Line);
+		ctx.result_shown = m_IsExact && (shown == m_Target);
+		return shown.has_value();
 	}
 
 	GoalStatus ValueEditGoal::Step(KeypadContext& ctx)
@@ -192,6 +213,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			if (auto current = DisplayedValue(ctx.page, m_Line); current.has_value() && (current.value() == m_Target))
 			{
 				LogInfo(Channel::Devices, std::format("OneTouch ({}): '{}' already at target {} - no edit required", ctx.DeviceId(), m_Label, m_Target));
+				ctx.result_shown = m_IsExact;
 				return GoalStatus::Done;
 			}
 
@@ -234,6 +256,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			// Save only what the panel shows now: the page or the value can have changed since the
 			// last poll.
 			if (!OnValueRow(ctx)) { break; }
+			m_EditorSeen = (Navigation::Navigator::CURSOR_LINE_NONE == ctx.highlighted_line);
 			if (DisplayedValue(ctx.page, m_Line) != m_Target)
 			{
 				m_Phase = Phase::Stepping;
@@ -244,7 +267,20 @@ namespace AqualinkAutomate::Devices::OneTouch
 			// hardware: each edit is bracketed Select...Select, NOT Back).
 			LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to commit '{}'", ctx.DeviceId(), m_Label));
 			ctx.Emit(Navigation::NavKeyCommand::Select);
-			return GoalStatus::Done;
+			ctx.command_sent = true;
+			m_StepCount = 0;
+			m_Phase = Phase::Saved;
+			break;
+		}
+
+		case Phase::Saved:
+		{
+			// The value is saved or lost now, so the goal ends without a failure in all cases.
+			if (EditorClosed(ctx) || (m_StepCount >= SAVED_STEP_LIMIT))
+			{
+				return GoalStatus::Done;
+			}
+			break;
 		}
 		}
 

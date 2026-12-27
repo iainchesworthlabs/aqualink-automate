@@ -359,14 +359,18 @@ namespace AqualinkAutomate::Equipment
 			return;
 		}
 
+		// The panel asks for the number that belongs to a key of ours. If there is no answer, it takes
+		// the number as 0. It pauses before it asks, and then waits for approximately 1 s.
+		const bool must_answer = (Messages::JandyMessageIds::IAQ_ControlReady == message.Id());
+
 		const auto delay = m_LateArrivalDetector.OnMessage(message.Destination().Id()(), received->Arrival().value());
 
 		m_EquipmentHub->ForEachDevice([&](Interfaces::IDevice& device)
 			{
 				if (auto* emulated = dynamic_cast<Devices::Capabilities::Emulated*>(&device); nullptr != emulated)
 				{
-					emulated->HoldReply(delay.has_value() && emulated->IsEmulated());
-					if (delay.has_value() && emulated->IsEmulationActive() && (device.DeviceId() == message.Destination()))
+					emulated->HoldReply(delay.has_value() && !must_answer && emulated->IsEmulated());
+					if (delay.has_value() && !must_answer && emulated->IsEmulationActive() && (device.DeviceId() == message.Destination()))
 					{
 						LogInfo(Channel::Equipment, std::format("No reply to a message for {}, because the serial link held it back: {}", message.Destination().Id(), delay.value()));
 					}
