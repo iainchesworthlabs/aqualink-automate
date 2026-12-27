@@ -46,7 +46,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **A Pentair pump that stops shows as off immediately, and the app no longer reports that it is lost.** While the valves turn between the pool and the spa, the panel sends power commands and does not ask for the status. The app ignored the answers of the pump to these commands. It thus showed the last speed for up to 30 seconds, and then wrote "watchdog expired" in the log.
 
-- **Commands to Pentair pumps and chlorinators are no longer damaged on a network serial connection (RFC2217).** Each Pentair message starts with the byte 0xFF, and the app sent this byte incorrectly on such a connection. The serial adapter could remove it, so the equipment got a damaged message and ignored it. A few Jandy messages contain the byte too.
+- **Messages that contain the byte 0xFF are no longer damaged on a network serial connection (RFC2217).** The app sent this byte incorrectly, so the serial adapter could remove it, and the panel then refused the message. This affected the change notices of the panel and some temperature set points in one message, which are test features.
 
 - **A Solar Heat entry from an earlier version goes away if the panel has no solar heating.** Version 0.17.0-beta.2 added this entry on each panel, and the equipment cache kept it.
 

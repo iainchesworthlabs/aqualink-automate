@@ -6,7 +6,7 @@
 
 **Corrected:**
 
-- **Commands to Pentair pumps and chlorinators are no longer damaged with `serial_protocol: rfc2217`.** Before, the equipment could ignore them.
+- **Messages that contain the byte 0xFF are no longer damaged with `serial_protocol: rfc2217`.** Before, the panel could refuse them. This affected only the test feature `jandy_fast_commands`.
 - **`jandy_fast_commands` no longer sets the chlorinator to 0% by mistake.** In 0.18.0-beta.5, leave it at `off`.
 - **A new chlorinator level is confirmed when the filter pump is off.**
 - **The app reads the controller programs also when some equipment has no program**, and when all the auxiliaries have their own names.
