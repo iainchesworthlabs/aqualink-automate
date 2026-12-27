@@ -525,7 +525,7 @@ Each option has three values:
 
 The card **Panel features** on the Settings page shows the revision of your panel, and for each feature the first revision, the revision that it was tested on, and if the feature is on. You can select a different value there. If the panel is too old for a feature, or its revision is not known, you must accept the risk before you can turn the feature on. The app keeps the selection in the [saved settings](#saved-settings) and uses it after a restart. The card cannot change an option that is on the command line. The app shows the card only if it has a settings file.
 
-The log shows the result one time, when the app has read the revision (`Features for a panel with ...`). `--jandy-disable-emulation` turns all of them off. The app also stops its replies for a time after a late reply, with each value of these options. For the sources of the revisions, see [aqualink_rs_revisions.md](aqualink_rs_revisions.md).
+The log shows the result one time, when the app has read the revision (`Features for a panel with ...`). `--jandy-disable-emulation` turns all of them off. The app also stops its replies for a time after a late reply, with each value of these options. For the sources of the revisions, see [aqualink_rs_revisions.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/aqualink_rs_revisions.md).
 
 ### Faster commands
 
