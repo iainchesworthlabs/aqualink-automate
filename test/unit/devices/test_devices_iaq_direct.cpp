@@ -15,6 +15,7 @@
 #include "jandy/messages/iaq/iaq_message_control_data_response.h"
 #include "jandy/messages/jandy_message_ack.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 #include "kernel/temperature.h"
@@ -136,6 +137,9 @@ BOOST_AUTO_TEST_CASE(SetPoint_IsSentInOneMessage_AndConfirmed)
 {
 	Connect();
 	BOOST_REQUIRE(ActuationResult::Accepted == device.SetSpaSetpoint(38));
+	const auto tracker = std::make_shared<Kernel::CommandTracker>();
+	const auto id = tracker->Track({ .description = "set the spa setpoint to 38", .evidence = [](auto) { return false; }, .evidence_only_after_sent = true });
+	device.RecordTrackedCommand("set the spa setpoint to 38", "Success", tracker, id);
 
 	BOOST_CHECK((Bytes{ 0x3F, 0x20 } == Send(HEARTBEAT)));
 
@@ -144,8 +148,11 @@ BOOST_AUTO_TEST_CASE(SetPoint_IsSentInOneMessage_AndConfirmed)
 	// It asks for the status, and the panel reports the new value.
 	BOOST_CHECK((Bytes{ 0x1F, 0x08 } == Send(HEARTBEAT)));
 	harness.DataHub()->SpaTempSetpoint(Kernel::Temperature::ConvertToTemperatureInCelsius(38));
+	BOOST_CHECK(Kernel::CommandState::Queued == tracker->Find(id)->state);
 	Send(HEARTBEAT);
 
+	// The report comes sooner than the tracker accepts one as evidence.
+	BOOST_CHECK(Kernel::CommandState::Applied == tracker->Find(id)->state);
 	BOOST_CHECK(!device.IsRefusedByPanel());
 	BOOST_CHECK(ActuationResult::Accepted == device.SetPoolSetpoint(28));
 	Send(HEARTBEAT);

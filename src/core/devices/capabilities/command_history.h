@@ -52,12 +52,16 @@ namespace AqualinkAutomate::Devices::Capabilities
 	protected:
 		// The controller calls these as its commands leave, or fail to leave, for the wire. Commands
 		// leave in the order they were accepted, so each report is about the oldest unsent one.
-		void ReportCommandSent();
+		// Returns the id of that command; empty if no command is unsent.
+		std::string ReportCommandSent();
 
 		// The panel showed the result of the command that ReportCommandSent() was last about.
 		void ReportCommandConfirmed();
 		void ReportCommandAbandoned(const std::string& reason);
 		void ReportAllCommandsAbandoned(const std::string& reason);
+
+		// The panel reported the new state for this command, after the controller sent it.
+		void ReportCommandApplied(const std::string& command_id);
 
 		// Only ever destroyed as part of the owning device, never through this base.
 		~CommandHistory() = default;
