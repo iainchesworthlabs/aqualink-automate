@@ -1,0 +1,1 @@
+**The app sends the byte 0xFF correctly over a network serial connection (RFC2217).** Before, the serial adapter could take the byte as a command and remove it, so the equipment got a damaged message and ignored it. Few messages contain this byte.

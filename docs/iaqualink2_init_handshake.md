@@ -118,9 +118,13 @@ approximately each 0.3 seconds.
 
 In the same test, the panel sent `0x58` ten times, approximately 40 ms apart, and then stopped contact. The
 controller program also sends a message up to ten times if it gets no complete answer. The app had filled
-its answer with zeros to 17 bytes, and such a frame takes approximately 25 ms at 9600 baud. **Hypothesis:**
-with the delay of the network serial link, the answer ended too late. The app now sends only the necessary
-bytes, which take approximately 14 ms. This is not yet tested on a real panel.
+its answer with zeros to 17 bytes, and such a frame takes approximately 25 ms at 9600 baud. The app now sends
+only the necessary bytes, which take approximately 14 ms. The panel then sent the message again after 30 ms, so
+the length was not the cause, or not the only one.
+
+The answer contains `0xff` bytes. RFC2217 uses this byte to start a command, so each one must go to the serial
+adapter as two bytes. The app sent one. **Hypothesis:** the adapter removed some of them, and the panel got a
+message with an incorrect checksum. The app now sends two. This is not yet tested on a real panel.
 
 ### Implementation
 
