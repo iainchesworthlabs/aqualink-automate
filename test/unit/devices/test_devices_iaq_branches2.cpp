@@ -586,7 +586,7 @@ BOOST_AUTO_TEST_CASE(AStatusMessage_IsAcknowledgedWithItsOwnCommandByte)
 			ack.get().SerializeContents(reply);
 		});
 
-	const auto check = [&](const Frame& frame, uint8_t acknowledged)
+	const auto check = [&](const std::vector<uint8_t>& frame, uint8_t acknowledged)
 	{
 		reply.clear();
 		harness.Replay(frame);
