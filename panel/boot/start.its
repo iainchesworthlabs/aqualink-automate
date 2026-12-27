@@ -1,0 +1,45 @@
+/dts-v1/;
+
+/ {
+	description = "First system of the panel";
+	#address-cells = <1>;
+
+	images {
+		kernel {
+			data = /incbin/("Image.gz");
+			type = "kernel";
+			os = "linux";
+			arch = "arm64";
+			compression = "gzip";
+			load = <0x00400000>;
+			entry = <0x00400000>;
+			hash { algo = "sha256"; };
+		};
+
+		ramdisk {
+			data = /incbin/("initramfs.gz");
+			type = "ramdisk";
+			os = "linux";
+			arch = "arm64";
+			compression = "none";
+			hash { algo = "sha256"; };
+		};
+
+		fdt {
+			data = /incbin/("panel.dtb");
+			type = "flat_dt";
+			arch = "arm64";
+			compression = "none";
+			hash { algo = "sha256"; };
+		};
+	};
+
+	configurations {
+		default = "panel";
+		panel {
+			kernel = "kernel";
+			ramdisk = "ramdisk";
+			fdt = "fdt";
+		};
+	};
+};

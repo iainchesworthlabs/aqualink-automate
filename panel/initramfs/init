@@ -1,0 +1,213 @@
+#!/bin/busybox sh
+# First program of the panel system. It starts from an SD card and runs from memory.
+# It writes only to the partition "testlog" on the SD card. All other storage is read-only.
+# The card holds two systems, each in its own partition: "system-a" and
+# "system-b". Each one is a read-only image, and changes to it stay in memory.
+# The file slot.txt on the log partition names the system to start. The file trial.txt names a new system that
+# did not prove itself yet, and counts its starts. After two starts without success the old system comes back.
+/bin/busybox --install -s
+export PATH=/bin:/sbin:/usr/bin:/usr/sbin
+mount -t proc proc /proc
+mount -t sysfs sysfs /sys
+mount -t devtmpfs devtmpfs /dev
+mkdir -p /log
+echo "panel: start" > /dev/kmsg
+printf '\033[?25l' > /dev/tty1 2>/dev/null
+
+# Print the name of the partition $1. The disk must be an SD card, never the internal storage (type MMC).
+card() {
+  for disk in /sys/class/block/mmcblk*; do
+    [ "$(cat "$disk/device/type" 2>/dev/null)" = "SD" ] || continue
+    for part in "$disk"/mmcblk*p*; do
+      grep -qx "PARTNAME=$1" "$part/uevent" 2>/dev/null && echo "${part##*/}" && return
+    done
+  done
+}
+
+# Print the internal storage of the frame, which holds Android. It is the disk without the log partition.
+android() {
+  for disk in /sys/class/block/mmcblk*; do
+    case "${disk##*/}" in *p*|*boot*|*rpmb*) continue ;; esac
+    [ -e "$disk" ] && ! grep -qsx "PARTNAME=testlog" "$disk"/mmcblk*p*/uevent && echo "${disk##*/}" && return
+  done
+}
+
+# Make each block device read-only, apart from the SD card. A disk can appear late, so this repeats.
+protect() {
+  log_part=$(card testlog)
+  for device in /sys/class/block/*; do
+    [ -e "$device" ] || continue
+    name=${device##*/}
+    case "$name" in zram*) continue ;; esac
+    if [ -n "$log_part" ]; then
+      case "$name" in "${log_part%p*}"|"$log_part") continue ;; esac
+    fi
+    blockdev --setro "/dev/$name" 2>/dev/null
+  done
+}
+
+facts() {
+  echo "=== panel facts, $(cut -d' ' -f1 /proc/uptime) s after the start"
+  uname -a
+  echo "board: $(tr '\0' ' ' < /proc/device-tree/compatible)"
+  grep MemTotal /proc/meminfo
+  for device in /sys/class/block/*; do
+    [ -e "$device" ] && echo "block ${device##*/}: read-only $(cat "$device/ro" 2>/dev/null), type $(cat "$device/device/type" 2>/dev/null), $(sed -n 's/PARTNAME=//p' "$device/uevent")"
+  done
+  for device in /sys/bus/i2c/devices/*/name; do [ -e "$device" ] && echo "i2c ${device%/name}: $(cat "$device")"; done
+  for device in /sys/bus/usb/devices/*/idVendor; do [ -e "$device" ] && echo "usb: $(cat "$device"):$(cat "${device%Vendor}Product") $(cat "${device%idVendor}product" 2>/dev/null)"; done
+  for status in /sys/class/drm/*/status; do [ -e "$status" ] && echo "display ${status%/status}: $(cat "$status") $(cat "${status%/status}/enabled")"; done
+  for screen in /sys/class/graphics/fb*; do [ -e "$screen/stride" ] && echo "screen $screen: $(cat "$screen/name") $(cat "$screen/virtual_size") $(cat "$screen/bits_per_pixel") bit, stride $(cat "$screen/stride")"; done
+  for light in /sys/class/backlight/*; do [ -e "$light" ] && echo "backlight ${light##*/}: $(cat "$light/brightness") of $(cat "$light/max_brightness")"; done
+  for rail in /sys/class/regulator/*; do [ -e "$rail/microvolts" ] && echo "voltage $(cat "$rail/name"): $(cat "$rail/microvolts")"; done
+  for zone in /sys/class/thermal/thermal_zone*; do [ -e "$zone/temp" ] && echo "temperature $(cat "$zone/type"): $(cat "$zone/temp")"; done
+  for state in scaling_cur_freq scaling_max_freq scaling_governor; do echo "processor $state: $(cat /sys/devices/system/cpu/cpu0/cpufreq/$state 2>/dev/null)"; done
+  for node in /dev/dri/*; do [ -e "$node" ] && echo "graphics $node"; done
+  cat /sys/kernel/debug/devices_deferred 2>/dev/null | sed 's/^/waiting: /'
+  grep Name /proc/bus/input/devices
+  cat /proc/filesystems | grep -v nodev | tr '\n' ' '; echo
+  ip -4 addr show 2>/dev/null | grep -E '^[0-9]|inet ' | sed 's/^/net: /'
+  echo "=== end of facts"
+}
+
+save() {
+  log_part=$(card testlog)
+  [ -n "$log_part" ] || { echo "panel: no log partition" > /dev/kmsg; return; }
+  mount -t vfat -o sync "/dev/$log_part" /log || { echo "panel: cannot mount $log_part" > /dev/kmsg; return; }
+  facts > "/log/$1-facts.txt" 2>&1
+  # The serial number of the frame does not belong in the log.
+  dmesg | sed 's/serialno=[^ ]*/serialno=removed/g' > "/log/$1-kernel.txt"
+  sync
+  umount /log
+  echo "panel: saved $1" > /dev/kmsg
+}
+
+# Show a short text on the screen.
+show() { printf '\033[2J\033[14;1H%s\n' "$1" | sed 's/^/          /' > /dev/tty1 2>/dev/null; }
+
+adapter() {
+  for interface in /sys/class/net/*; do
+    [ -e "$interface/device" ] && echo "${interface##*/}" && return
+  done
+}
+
+# Use the network only as a client. Nothing listens.
+network() {
+  tries=0
+  while [ -z "$(adapter)" ] && [ $tries -lt 4 ]; do
+    # The converter often fails at the start. Wake the USB root hubs, as the panel app does.
+    for hub in /sys/bus/usb/devices/usb*/power/control; do [ -e "$hub" ] && echo auto > "$hub"; done
+    sleep 3
+    for hub in /sys/bus/usb/devices/usb*/power/control; do [ -e "$hub" ] && echo on > "$hub"; done
+    sleep 7
+    tries=$((tries + 1))
+  done
+  name=$(adapter)
+  [ -n "$name" ] || return
+  ip link set "$name" up
+  udhcpc -i "$name" -n -q -t 8 -s /etc/udhcpc.sh >/dev/null 2>&1
+}
+
+# The touch chip needs a firmware that belongs to the maker of the frame, so it is not in this system.
+# Read it once from the Android on the internal storage, and keep it on the card. The kernel refuses each
+# command that writes to the internal storage (see "never-write" in the device tree).
+touch_firmware() {
+  file=/lib/firmware/silead/arzopa-p156w.fw
+  [ -s "$file" ] && return
+  mkdir -p "${file%/*}"
+  log_part=$(card testlog)
+  [ -n "$log_part" ] && mount -t vfat -o sync "/dev/$log_part" /log || return
+  if [ ! -s /log/touch.fw ]; then
+    tries=0
+    while [ -z "$(android)" ] && [ $tries -lt 10 ]; do sleep 1; tries=$((tries + 1)); done
+    disk=$(android)
+    source=$disk
+    for part in /sys/class/block/"$disk"p*; do
+      grep -qsx "PARTNAME=boot" "$part/uevent" && source=${part##*/}
+    done
+    if [ -z "$disk" ]; then
+      echo "panel: the internal storage did not start" > /dev/kmsg
+    elif [ "$(cat "/sys/class/block/$disk/ro")" != 1 ]; then
+      echo "panel: the internal storage is not read-only, so it is not read" > /dev/kmsg
+    elif touch-firmware "/dev/$source" /tmp/touch.fw > /tmp/touch.txt 2>&1; then
+      cp /tmp/touch.fw /log/touch.new && sync && mv /log/touch.new /log/touch.fw
+    fi
+    [ -s /tmp/touch.txt ] && echo "panel: $(cat /tmp/touch.txt)" > /dev/kmsg
+  fi
+  [ -s /log/touch.fw ] && cp /log/touch.fw "$file"
+  umount /log
+  # The driver started without the firmware and stopped. Start it again.
+  [ -s "$file" ] || return
+  for device in /sys/bus/i2c/devices/*; do
+    grep -qsx "OF_COMPATIBLE_0=silead,gsl1680" "$device/uevent" && [ ! -e "$device/driver" ] &&
+      echo "${device##*/}" > /sys/bus/i2c/drivers/silead_ts/bind 2>/dev/kmsg
+  done
+}
+
+# The dashboard does not need the internal storage. Remove it from the system.
+release_android() {
+  host=/sys/bus/platform/drivers/dwmmc_rockchip
+  [ -e "$host/ff390000.mmc" ] && echo ff390000.mmc > "$host/unbind"
+}
+
+mount -t debugfs debugfs /sys/kernel/debug
+protect
+( count=0; while [ $count -lt 12 ]; do protect; sleep 1; count=$((count + 1)); done ) &
+sleep 2
+# From here, only faults of the kernel show on the screen.
+dmesg -n 3
+touch_firmware
+show "Linux $(uname -r) is starting the dashboard."
+network
+save 1-early
+
+# Print the letter of the system to start, and count the start if it is a trial.
+choose() {
+  log_part=$(card testlog)
+  mount -t vfat -o sync "/dev/$log_part" /log || { echo a; return; }
+  slot=$(cat /log/slot.txt 2>/dev/null | tr -cd ab)
+  trial=$(cut -d' ' -f1 /log/trial.txt 2>/dev/null)
+  count=$(cut -d' ' -f2 /log/trial.txt 2>/dev/null)
+  case "$trial$count" in
+    a0|a1|b0|b1) slot=$trial; echo "$trial $((count + 1))" > /log/trial.txt ;;
+    ?*) rm /log/trial.txt; echo "The system $trial did not start correctly two times. The old system is back." > /log/last-update.txt ;;
+  esac
+  umount /log
+  case "$slot" in a|b) echo "$slot" ;; *) echo a ;; esac
+}
+
+# A system can bring its own kernel. Start it from this one. If this fails, the system runs with this kernel.
+other_kernel() {
+  [ -s /low/boot/Image ] && [ -s /low/boot/initramfs.gz ] || return
+  # The touch firmware is only on this card, not in an update.
+  cp /low/boot/initramfs.gz /tmp/next.gz
+  (cd / && find lib/firmware | cpio -o -H newc 2>/dev/null | gzip -1) >> /tmp/next.gz
+  echo "panel: start the kernel of system $slot" > /dev/kmsg
+  save 1-early
+  # If the new kernel stops, the watchdog restarts the frame. A close without the letter V keeps it on.
+  [ -c /dev/watchdog ] && echo start > /dev/watchdog
+  kexec-load /low/boot/Image /tmp/next.gz "$(cat /proc/cmdline) panel.slot=$slot watchdog.open_timeout=120" 2> /dev/kmsg
+}
+
+slot=$(sed -n 's/.*panel.slot=\([ab]\).*/\1/p' /proc/cmdline)
+started=$slot
+[ -n "$slot" ] || slot=$(choose)
+system=$(card system-$slot)
+echo "panel: system $slot in $system" > /dev/kmsg
+mkdir -p /low /over /new
+if mount -t squashfs -o ro "/dev/$system" /low && mount -t tmpfs -o size=256m tmpfs /over; then
+  [ -n "$started" ] || other_kernel
+  mkdir -p /over/up /over/work
+  mount -t overlay -o lowerdir=/low,upperdir=/over/up,workdir=/over/work overlay /new
+fi
+if [ ! -x /new/opt/panel/start ]; then
+  echo "panel: cannot start the system in $system" > /dev/kmsg
+  save 2-failed
+  show "The dashboard system did not start. The log is on the card."
+  while true; do sleep 60; done
+fi
+log_part=$(card testlog)
+wait
+release_android
+for folder in dev proc sys; do mount --move /$folder /new/$folder; done
+exec switch_root /new /opt/panel/start "/dev/$log_part" "$slot"

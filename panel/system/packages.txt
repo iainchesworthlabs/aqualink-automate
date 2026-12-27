@@ -1,0 +1,35 @@
+# Debian packages of the panel system. A line that starts with # is a comment.
+
+# Display: one full-screen window, and the browser in it
+cage
+gir1.2-gtk-4.0
+gir1.2-webkit-6.0
+grim
+libgl1-mesa-dri
+python3-gi
+seatd
+wlr-randr
+fonts-dejavu-core
+
+# Touch screen and devices
+python3-evdev
+udev
+
+# Network
+busybox-static
+ca-certificates
+firmware-realtek
+iproute2
+iw
+wireless-regdb
+wpasupplicant
+
+# Start and upgrades
+bash
+dosfstools
+kmod
+mount
+openssl
+procps
+tzdata
+util-linux

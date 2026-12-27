@@ -1,0 +1,88 @@
+# Linux wall panel
+
+*For developers who work on the system that makes an Arzopa P156W photo frame a wall panel.*
+
+The panel starts Linux from an SD card and shows the web interface of Aqualink Automate on the full screen. The Android of the frame stays on its internal storage. Without the card, the frame starts Android.
+
+For the instructions for users, see [Photo frame wall panel](../docs/photo-frame-panel.md).
+
+The first start and upgrades over the network were tested on a real frame. A complete card image from the release job was not yet tested.
+
+## Supported hardware
+
+Only the board `rockchip,rk3326-rf102g-lp3-v10` (Arzopa P156W, 15.6 inch, touch). Frames that look the same can have a different board with other voltages. Do not use this system on them.
+
+## Parts
+
+| Folder | Contents |
+|---|---|
+| `boot/` | The boot loader: U-Boot and TF-A for this board, and `build.sh` |
+| `kernel/` | Linux 7.1.2: configuration, device tree, patches, and `build.sh` |
+| `initramfs/` | The first program. It selects the system on the card and starts it |
+| `system/` | The Debian packages, and the programs in `/opt/panel` |
+| `image/` | `make-card.py`, which makes the SD card image, and `make-update.py`, which makes a signed upgrade |
+| `keys/` | The public keys for upgrades, and how to make them |
+| `tests/` | Tests that need no panel |
+
+The patches in `kernel/patches/frame156/` come from [nerves_system_rk3326_frame156](https://github.com/bbangert/nerves_system_rk3326_frame156) (GPL-2.0). They are for a similar frame and we did not change them. The patches one level up are ours. All patches and the device tree have the licence of the Linux kernel, not the licence of this repository.
+
+## Build
+
+Use Debian or Ubuntu, as root. The scripts name the necessary packages.
+
+```bash
+openssl genpkey -algorithm ed25519 -out panel-key.pem
+openssl pkey -in panel-key.pem -pubout -out panel-key.pub
+panel/build.sh /var/tmp/panel /var/tmp/panel-output 0.18.0 panel-key.pub test
+python3 -I panel/image/make-update.py panel-key.pem upgrade.upd system=/var/tmp/panel-output/system.squashfs
+```
+
+The output folder also has `card.img`, the complete SD card.
+
+The last argument of `build.sh`, `test`, makes a test system. It runs signed scripts from the network, and shows its logs on port 8080. Do not release it. Do not put a private key into the repository.
+
+A build does not take newer Debian packages if the work folder has packages already. Delete `root` in the work folder to get them.
+
+## Start from the card
+
+1. The first loader on the internal storage of the frame prepares the memory. It finds the mark in sector 64 of the card. `image/start_parts.py` always writes the value 1, "start from this card". The value 0 makes an update card, which can overwrite the internal storage.
+2. The first loader reads TF-A from the partition `trust` and U-Boot from the partition `uboot`, and examines their checksums. Each partition has eight copies.
+3. U-Boot reads the board name from the Android on the internal storage. If it is not the board in "Supported hardware", U-Boot does not start Linux. This U-Boot has no code that writes to a disk, and `boot/build.sh` examines this.
+4. U-Boot starts Linux from the partition `boot`.
+5. `initramfs/init` selects system a or b, and starts the kernel of that system through kexec.
+
+An upgrade replaces only a system. It does not change the boot loader or the partition `boot`.
+
+## Upgrade
+
+The card holds two systems. The panel accepts a signed upgrade on port 8081:
+
+```bash
+curl -T upgrade.upd http://<panel>:8081/
+```
+
+The upgrade goes to the system that is not in use, and the panel starts it as a trial. The panel keeps it after the dashboard was visible for about 75 seconds with a network connection. After two starts without success, the old system comes back.
+
+## Touch firmware
+
+The touch chip loses its firmware when the power goes off, so the driver sends it at each start. The firmware belongs to the maker of the frame and has no licence, so it is not in this repository or in an image.
+
+At the first start, `initramfs/touch-firmware.c` reads it from the Android kernel on the internal storage of the frame, and `initramfs/init` keeps it on the SD card. The panel never writes to the internal storage:
+
+- The device tree gives the storage the property `never-write`. Patch 0006 then refuses each command that is not on a list of read commands.
+- Linux also sees the storage as read-only, and `init` does not read it if it is not.
+- `init` removes the storage from the system before the dashboard starts.
+
+## Settings
+
+At the first start, `system/panel.html` shows a guide: network, time zone, address, and first screen. The panel saves `ready` in the settings after the last step.
+
+Hold the top left corner of the screen for 3 seconds. The page has the network, the address of Aqualink Automate, the time zone, the brightness, and the locked position of the picture. The position is horizontal unless you change it. The settings stay on the SD card.
+
+The page is not translated yet.
+
+## Tests
+
+```bash
+python3 -m pytest panel/tests
+```

@@ -1,0 +1,154 @@
+Subject: [PATCH] drm/rockchip: dsi: set the lane rate and the lane times for the P156W
+
+The bridge counts on an exact lane rate. A different line time moves the picture to the side.
+
+Signed-off-by: iainchesworth <iainchesworth@users.noreply.github.com>
+---
+--- a/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c
++++ b/drivers/gpu/drm/bridge/synopsys/dw-mipi-dsi.c
+@@ -31,6 +31,7 @@
+ #include <drm/drm_modes.h>
+ #include <drm/drm_of.h>
+ #include <drm/drm_print.h>
++#include <drm/drm_vblank.h>
+ 
+ #define HWVER_131			0x31333100	/* IP version 1.31 */
+ 
+@@ -93,6 +94,7 @@
+ #define VID_MODE_TYPE_NON_BURST_SYNC_EVENTS	0x1
+ #define VID_MODE_TYPE_BURST			0x2
+ #define VID_MODE_TYPE_MASK			0x3
++#define LOW_POWER_HBP			BIT(12)
+ #define ENABLE_LOW_POWER_CMD		BIT(15)
+ #define VID_MODE_VPG_ENABLE		BIT(16)
+ #define VID_MODE_VPG_MODE		BIT(20)
+@@ -609,6 +611,9 @@
+ 	 * panel configuration here...
+ 	 */
+ 	val = ENABLE_LOW_POWER;
++	/* Some bridges need the back porch and the pixels in one burst. */
++	if (dsi->mode_flags & MIPI_DSI_MODE_VIDEO_NO_HBP)
++		val &= ~LOW_POWER_HBP;
+ 
+ 	if (dsi->mode_flags & MIPI_DSI_MODE_VIDEO_BURST)
+ 		val |= VID_MODE_TYPE_BURST;
+@@ -630,7 +635,8 @@
+ }
+ 
+ static void dw_mipi_dsi_set_mode(struct dw_mipi_dsi *dsi,
+-				 unsigned long mode_flags)
++				 unsigned long mode_flags,
++				 struct drm_crtc *crtc)
+ {
+ 	u32 val;
+ 
+@@ -648,6 +654,14 @@
+ 		val |= AUTO_CLKLANE_CTRL;
+ 	dsi_write(dsi, DSI_LPCLK_CTRL, val);
+ 
++	/*
++	 * The controller takes pixels from the moment it starts. If that is in
++	 * the middle of a line, the picture stays shifted, so start it between
++	 * two pictures.
++	 */
++	if (crtc)
++		drm_crtc_wait_one_vblank(crtc);
++
+ 	dsi_write(dsi, DSI_PWR_UP, POWERUP);
+ }
+ 
+@@ -825,6 +839,13 @@
+ 	 * computations below may be improved...
+ 	 */
+ 	lbcc = dw_mipi_dsi_get_hcomponent_lbcc(dsi, mode, htotal);
++	/*
++	 * Round the line down in burst mode, never up. The host must not need
++	 * more time for a line than the display controller gives it.
++	 */
++	if (dsi->mode_flags & MIPI_DSI_MODE_VIDEO_BURST)
++		lbcc = div_u64((u64)htotal * dsi->lane_mbps * MSEC_PER_SEC / 8,
++			       mode->clock);
+ 	dsi_write(dsi, DSI_VID_HLINE_TIME, lbcc);
+ 
+ 	lbcc = dw_mipi_dsi_get_hcomponent_lbcc(dsi, mode, hsa);
+@@ -950,7 +971,7 @@
+ 	 * Note: panel-bridge disable & panel disable has been called
+ 	 * before by the drm framework.
+ 	 */
+-	dw_mipi_dsi_set_mode(dsi, 0);
++	dw_mipi_dsi_set_mode(dsi, 0, NULL);
+ 
+ 	if (phy_ops->power_off)
+ 		phy_ops->power_off(dsi->plat_data->priv_data);
+@@ -1020,7 +1041,7 @@
+ 	dw_mipi_dsi_wait_for_two_frames(adjusted_mode);
+ 
+ 	/* Switch to cmd mode for panel-bridge pre_enable & panel prepare */
+-	dw_mipi_dsi_set_mode(dsi, 0);
++	dw_mipi_dsi_set_mode(dsi, 0, NULL);
+ 
+ 	if (phy_ops->power_on)
+ 		phy_ops->power_on(dsi->plat_data->priv_data);
+@@ -1051,11 +1072,17 @@
+ 					     struct drm_atomic_state *state)
+ {
+ 	struct dw_mipi_dsi *dsi = bridge_to_dsi(bridge);
++	struct drm_connector *connector;
++	struct drm_crtc *crtc = NULL;
++
++	connector = drm_atomic_get_new_connector_for_encoder(state, bridge->encoder);
++	if (connector)
++		crtc = drm_atomic_get_new_connector_state(state, connector)->crtc;
+ 
+ 	/* Switch to video mode for panel-bridge enable & panel enable */
+-	dw_mipi_dsi_set_mode(dsi, MIPI_DSI_MODE_VIDEO);
++	dw_mipi_dsi_set_mode(dsi, MIPI_DSI_MODE_VIDEO, crtc);
+ 	if (dsi->slave)
+-		dw_mipi_dsi_set_mode(dsi->slave, MIPI_DSI_MODE_VIDEO);
++		dw_mipi_dsi_set_mode(dsi->slave, MIPI_DSI_MODE_VIDEO, crtc);
+ }
+ 
+ static enum drm_mode_status
+--- a/drivers/gpu/drm/rockchip/dw-mipi-dsi-rockchip.c
++++ b/drivers/gpu/drm/rockchip/dw-mipi-dsi-rockchip.c
+@@ -595,7 +595,15 @@
+ 
+ 	/* for external phy only a the mipi_dphy_config is necessary */
+ 	if (dsi->phy) {
+-		phy_mipi_dphy_get_default_config(mode->clock * 1000 * 10 / 8,
++		/* The PX30 lanes are made for 1000 Mbit/s at most */
++		target_mbps = min(target_mbps, 1000U);
++		/*
++		 * The PHY makes only multiples of 6 Mbit/s from its 24 MHz
++		 * clock. The host needs the real rate for its line timing,
++		 * or each line is longer than the line of the VOP.
++		 */
++		target_mbps = rounddown(target_mbps, 6);
++		phy_mipi_dphy_get_default_config(div_u64((u64)target_mbps * 1000000 * lanes, bpp),
+ 						 bpp, lanes,
+ 						 &dsi->phy_opts.mipi_dphy);
+ 		dsi->lane_mbps = target_mbps;
+@@ -722,8 +730,23 @@
+ dw_mipi_dsi_phy_get_timing(void *priv_data, unsigned int lane_mbps,
+ 			   struct dw_mipi_dsi_dphy_timing *timing)
+ {
++	struct dw_mipi_dsi_rockchip *dsi = priv_data;
+ 	int i;
+ 
++	/*
++	 * The table is for the PHY of Synopsys. The external PHY of the PX30
++	 * is faster. With the longer times of the table, the host starts each
++	 * line too late and the picture is shifted to the right by 46 pixels.
++	 * These are the values of the vendor kernel.
++	 */
++	if (dsi->phy) {
++		timing->clk_lp2hs = 0x40;
++		timing->clk_hs2lp = 0x40;
++		timing->data_lp2hs = 0x10;
++		timing->data_hs2lp = 0x14;
++		return 0;
++	}
++
+ 	for (i = 0; i < ARRAY_SIZE(hstt_table); i++)
+ 		if (lane_mbps < hstt_table[i].maxfreq)
+ 			break;

@@ -1,0 +1,220 @@
+#!/bin/bash
+# First program of the dashboard system. $1 is the log partition on the card, $2 the letter of this system.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+log_part=$1
+slot=${2:-a}
+logs=/run/panel
+mount -t tmpfs -o mode=755 tmpfs /run
+mount -t tmpfs tmpfs /tmp
+mkdir -p $logs /dev/pts /dev/shm /mnt/log
+chmod 1777 /tmp
+mount -t devpts -o gid=5,mode=620,ptmxmode=666 devpts /dev/pts
+mount -t tmpfs -o mode=1777 tmpfs /dev/shm
+mount -t cgroup2 cgroup2 /sys/fs/cgroup 2>/dev/null
+exec > $logs/start.txt 2>&1 < /dev/null
+# After a power failure the partition can have faults. Repair them before the first use.
+fsck.fat -a "$log_part"
+
+stamp() { echo "$(cut -d' ' -f1 /proc/uptime) s: $*"; }
+
+state() {
+  stamp "state"
+  for item in /sys/class/drm/card*-*; do echo "$(basename "$item"): $(cat "$item/status") $(cat "$item/enabled") $(cat "$item/dpms")"; done
+  for item in /sys/class/backlight/*; do [ -e "$item" ] && echo "backlight: power $(cat "$item/bl_power"), $(cat "$item/actual_brightness")"; done
+  echo "temperature $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null), cpu $(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null), load $(cat /proc/loadavg)"
+  grep -E 'MemAvailable|SwapTotal|SwapFree' /proc/meminfo
+  cat /proc/pressure/memory 2>/dev/null
+  ps -eo rss,pcpu,comm --sort=-rss 2>/dev/null | head -6
+}
+
+# Run a command with the log partition open, and close it again. The update service uses the same lock.
+on_card() {
+  (
+    flock 8
+    mount -t vfat -o sync "$log_part" /mnt/log || exit 1
+    "$@"
+    result=$?
+    umount /mnt/log
+    exit $result
+  ) 8> $logs.lock
+}
+
+save() {
+  dmesg | sed 's/serialno=[^ ]*/serialno=removed/g' > $logs/3-kernel.txt
+  on_card sh -c "cp $logs/*.txt /mnt/log/"
+}
+
+# A new system is a trial until the dashboard was open for a minute with a network address.
+accept_trial() {
+  grep -qs "^$slot " /mnt/log/trial.txt || return
+  echo "$slot" > /mnt/log/slot.txt
+  rm /mnt/log/trial.txt
+  echo "System $slot ($(cat /opt/panel/version)) works. It is the system to start from now on." | tee /mnt/log/last-update.txt $logs/last-update.txt
+}
+# True if the picture is not completely black.
+picture() {
+  local socket
+  socket=$(ls /run/user/1000 2>/dev/null | grep -m 1 '^wayland-[0-9]*$') || return 1
+  [ "$(timeout 20 runuser -u panel -- env XDG_RUNTIME_DIR=/run/user/1000 WAYLAND_DISPLAY="$socket" \
+    grim -t ppm -s 0.1 - 2>/dev/null | tail -c +20 | tr -d '\0' | head -c 1 | wc -c)" = 1 ]
+}
+healthy() {
+  grep -q "load finished" $logs/browser.txt 2>/dev/null && [ -n "$(ip -4 -o addr show scope global)" ] || return 1
+  # A frame with the touch chip must also have the touch screen.
+  if grep -qs '^silead\|^gsl' /sys/bus/i2c/devices/*/name && ! grep -q 'Name="silead_ts"' /proc/bus/input/devices; then
+    echo "The touch screen does not work."
+    return 1
+  fi
+  picture || { echo "The picture is black."; return 1; }
+}
+
+# Copy the logs to the card for 20 minutes. After that, keep the last facts in memory only.
+(
+  good=0
+  accepted=""
+  count=0
+  while true; do
+    count=$((count + 1))
+    state >> $logs/state.txt 2>&1
+    [ $count -le 80 ] && save
+    [ $count -gt 80 ] && tail -n 900 $logs/state.txt > $logs/state.new && mv $logs/state.new $logs/state.txt
+    # After the first good minute there is no reason to look at the picture again.
+    if [ -z "$accepted" ]; then
+      if healthy >> $logs/state.txt; then good=$((good + 1)); else good=0; fi
+      if [ $good -ge 5 ]; then
+        on_card accept_trial
+        accepted=yes
+      elif [ $count -ge 24 ] && on_card grep -qs "^$slot " /mnt/log/trial.txt; then
+        stamp "The new system does not work after six minutes. Start again."
+        save
+        /opt/panel/restart
+      fi
+    fi
+    sleep 15
+  done
+) &
+
+# If the system stops, the watchdog starts it again.
+if [ -c /dev/watchdog ]; then
+  ( exec 9> /dev/watchdog; while true; do echo ok >&9; sleep 5; done ) &
+fi
+
+if [ -e /sys/block/zram0 ]; then
+  echo zstd > /sys/block/zram0/comp_algorithm
+  echo 768M > /sys/block/zram0/disksize && mkswap /dev/zram0 >/dev/null && swapon -p 100 /dev/zram0
+  echo 100 > /proc/sys/vm/swappiness
+fi
+ip link set lo up
+# Clock rates of the display, the memory and the processor.
+grep -E 'armclk|apll|dpll|ddr|vop|dsi|gpu' /sys/kernel/debug/clk/clk_summary > $logs/clocks.txt 2>/dev/null
+
+# Only in a test system: a read-only page with the logs for this home network, http://<address>:8080
+[ -e /opt/panel/test ] && runuser -u panel -- /opt/panel/logpage.py > /dev/null 2>&1 &
+# The connection to the network, and the setup page for it.
+mkdir -p -m 700 /run/panel-private
+/opt/panel/panel.py "$log_part" > $logs/network.txt 2>&1 &
+
+# Signed updates from this home network, port 8081.
+/opt/panel/update.py "$log_part" "$slot" > $logs/update.txt 2>&1 &
+
+# The memory speed that the frame's own system uses. The boot loader leaves 333 MHz.
+for memory in /sys/class/devfreq/*dmc; do
+  [ -e "$memory" ] && echo userspace > "$memory/governor" && echo 450000000 > "$memory/userspace/set_freq"
+  [ -e "$memory" ] && echo "memory at $(cat "$memory/cur_freq") Hz"
+done
+
+# The graphics chip gave only a black picture after a failed power switch, when its clock was set to the highest
+# rate before the first use. So leave its clock automatic, and keep its power on.
+for control in /sys/bus/platform/devices/*.gpu/power/control; do [ -e "$control" ] && echo on > "$control"; done
+
+stamp "system $(cat /opt/panel/version), slot $slot"
+stamp "udev"
+/usr/lib/systemd/systemd-udevd --daemon
+udevadm trigger --action=add
+udevadm settle --timeout=20
+ls -l /dev/dri /dev/input
+
+# The calibration stays on the card, so the panel asks for it only once.
+on_card sh -c "cp /mnt/log/touch-matrix.txt /run/touch-matrix; cp /mnt/log/last-update.txt $logs/" 2>/dev/null
+if grep -Eqx '(-?[0-9.]+ ){5}-?[0-9.]+' /run/touch-matrix 2>/dev/null; then
+  echo "The calibration comes from the card." > $logs/touch.txt
+else
+  rm -f /run/touch-matrix
+  /opt/panel/calibrate.py /run/touch-matrix > $logs/touch.txt 2>&1
+fi
+if [ -s /run/touch-matrix ]; then
+  cp /run/touch-matrix $logs/touch-matrix.txt
+  mkdir -p /run/udev/rules.d
+  # touchmap.py corrects the positions. The matrix on the controller itself counts only if that program stops.
+  echo "ENV{ID_INPUT_TOUCHSCREEN}==\"1\", ATTRS{name}!=\"panel touch\", ENV{LIBINPUT_CALIBRATION_MATRIX}=\"$(cat /run/touch-matrix)\"" > /run/udev/rules.d/99-touch.rules
+  udevadm control --reload
+  udevadm trigger --action=add --subsystem-match=input
+  udevadm settle --timeout=10
+  (while true; do /opt/panel/touchmap.py /run/touch-matrix; sleep 5; done) >> $logs/touch.txt 2>&1 &
+fi
+
+# The browser makes the screen dark when nobody uses the panel.
+chown panel /sys/class/backlight/*/brightness 2>/dev/null
+
+seatd -g video > $logs/seatd.txt 2>&1 &
+runuser -u panel -- /opt/panel/demo-server.py > $logs/timing.txt 2>&1 &
+mkdir -p /run/user/1000 && chown panel:panel /run/user/1000 && chmod 700 /run/user/1000
+
+# The display is the card that has a connector. The graphics chip is a second card without one.
+screen=$(ls -d /sys/class/drm/card*-* | head -1)
+screen=/dev/dri/$(basename "${screen%%-*}")
+common="HOME=/tmp XDG_RUNTIME_DIR=/run/user/1000 LIBSEAT_BACKEND=seatd SEATD_VTBOUND=0 WLR_DRM_DEVICES=$screen GTK_A11Y=none GSETTINGS_BACKEND=memory WEBKIT_SKIA_ENABLE_CPU_RENDERING=1 WEBKIT_SKIA_CPU_PAINTING_THREADS=3 XDG_CACHE_HOME=/tmp/cache"
+# The kernel command line can name a different page, for tests. Without it, kiosk.py asks panel.py for the page.
+page=$(sed -n 's/.*panel.page=\([^ ]*\).*/\1/p' /proc/cmdline)
+# A test can put settings into browser.env and then stop cage. The loop starts it again with them.
+# A browser that does not start in 90 seconds, or does not answer for 60 seconds, gets no picture any more. Stop it.
+alive=/run/user/1000/alive
+guard() {
+  local age limit=90 begin now
+  begin=$(cut -d. -f1 /proc/uptime)
+  while sleep 5; do
+    now=$(cut -d. -f1 /proc/uptime)
+    if [ -e $alive ]; then age=$(($(date +%s) - $(stat -c %Y $alive))) limit=60; else age=$((now - begin)); fi
+    # The clock changes when the time comes from the network. Then the next sign of life corrects the age.
+    if [ $age -gt $limit ] && { [ ! -e $alive ] || silent; }; then
+      stamp "the browser does not answer, so it starts again"
+      pkill -KILL -u panel -x cage
+      pkill -KILL -u panel -f /opt/panel/kiosk.py
+      pkill -KILL -u panel WebKit
+      # runuser stops together with its program, so let it go on.
+      pkill -CONT -x runuser
+      return
+    fi
+  done
+}
+# True if there is no sign of life in the next 15 seconds.
+silent() {
+  local before
+  before=$(stat -c %Y $alive)
+  sleep 15
+  [ "$(stat -c %Y $alive)" = "$before" ]
+}
+short=0
+while true; do
+  rm -f $alive
+  guard &
+  guarding=$!
+  extra=$(cat $logs/browser.env 2>/dev/null)
+  before=$(cat $logs/browser.txt 2>/dev/null | wc -l)
+  # After two quick failures, do one try without the graphics chip.
+  [ $short -ge 2 ] && extra="WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 GSK_RENDERER=cairo"
+  begin=$(cut -d. -f1 /proc/uptime)
+  stamp "browser, display $screen $extra"
+  # panel.py writes the time zone, and stops cage after a change.
+  runuser -u panel -- env $common TZ="$(cat /run/panel-zone 2>/dev/null)" PANEL_PAGE="$page" $extra cage -d -- /opt/panel/kiosk.py >> $logs/browser.txt 2>&1
+  stamp "browser ended with $?"
+  kill $guarding 2>/dev/null
+  # A browser that showed a page did not fail. A test or a new setting stopped it.
+  if [ $(($(cut -d. -f1 /proc/uptime) - begin)) -lt 60 ] && ! tail -n +$((${before:-0} + 1)) $logs/browser.txt | grep -q 'load finished'; then short=$((short + 1)); else short=0; fi
+  if [ $short -ge 3 ]; then
+    printf '\033[2J\033[14;10HThe browser did not start. The log is on the card.\n' > /dev/tty1
+    sleep 60
+    short=0
+  fi
+  sleep 3
+done
