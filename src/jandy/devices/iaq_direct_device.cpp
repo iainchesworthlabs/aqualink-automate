@@ -77,9 +77,12 @@ namespace AqualinkAutomate::Devices
 			return ID_BEFORE_AUX_1 < id;
 		}
 
-		void SendLong(const std::string& contents)
+		// Without filler bytes. The panel sends its message again after approximately 40 ms, and 17
+		// bytes with a network serial link do not always end before that.
+		void SendAnswer(const std::string& contents)
 		{
-			Messages::IAQMessage_ControlDataResponse(contents).Signal_MessageToSend();
+			using Response = Messages::IAQMessage_ControlDataResponse;
+			Response(contents, Response::Length::AsGiven).Signal_MessageToSend();
 		}
 
 		// The number of commands, then all their IDs, then all their values.
@@ -282,7 +285,7 @@ namespace AqualinkAutomate::Devices
 		{
 			Signal_AckMessage(PRESENT, NOTHING);
 		}
-		else if (m_Features.change_notices && !m_AskedForNotices && (m_Heartbeats >= HEARTBEATS_BEFORE_COMMANDS))
+		else if (m_Features.change_notices && !m_NoticesRefused && !m_AskedForNotices && (m_Heartbeats >= HEARTBEATS_BEFORE_COMMANDS))
 		{
 			m_AskedForNotices = true;
 			Signal_AckMessage(PRESENT, ASK_WHICH_CHANGES);
@@ -299,6 +302,30 @@ namespace AqualinkAutomate::Devices
 		{
 			Signal_AckMessage(PRESENT, NOTHING);
 		}
+	}
+
+	void IAQDirectDevice::AnswerWhichChanges()
+	{
+		if (++m_ChangesQuestions > ANSWERS_TO_ONE_QUESTION)
+		{
+			if (!std::exchange(m_NoticesRefused, true))
+			{
+				LogWarning(Channel::Devices, std::format("IAQ ({}): The panel did not get the answer about the changes to report. The app does not ask for change notices again until contact starts again after a stop", DeviceId()));
+			}
+			Signal_AckMessage(QUERY_CHANGES, NOTHING);
+			return;
+		}
+
+		std::string answer(1, static_cast<char>(QUERY_CHANGES));
+		if (m_Features.change_notices)
+		{
+			answer.append(ALL_DEVICES.begin(), ALL_DEVICES.end());
+		}
+		else
+		{
+			answer.append(ALL_DEVICES.size(), '\0');
+		}
+		SendAnswer(answer);
 	}
 
 	void IAQDirectDevice::AnswerHeartbeat()
@@ -469,6 +496,8 @@ namespace AqualinkAutomate::Devices
 	{
 		m_Heartbeats = 0;
 		m_AskedForNotices = false;
+		m_ChangesQuestions = 0;
+		m_NoticesRefused = false;
 		DropPendingWork("the panel stopped contact with the controller");
 	}
 
@@ -480,6 +509,11 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_Probe(const Messages::JandyMessage_Probe&)
 	{
+		// The panel starts contact again, and does not keep the list of changes to report.
+		m_Heartbeats = 0;
+		m_AskedForNotices = false;
+		m_ChangesQuestions = 0;
+
 		Signal_AckMessage(NOTHING, NOTHING);
 		Restartable::Kick();
 	}
@@ -492,6 +526,7 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_Heartbeat(const Messages::IAQMessage_Heartbeat&)
 	{
+		m_ChangesQuestions = 0;
 		AnswerHeartbeat();
 		++m_Heartbeats;
 		Restartable::Kick();
@@ -512,7 +547,7 @@ namespace AqualinkAutomate::Devices
 		else if (m_Command->power.has_value() && !m_CommandsWork)
 		{
 			LogInfo(Channel::Devices, std::format("IAQ ({}): Sending a refresh, to see if the panel does one-message commands", DeviceId()));
-			SendLong(CommandMessage(std::string(1, static_cast<char>(ID_REFRESH)), std::string(1, '\0')));
+			SendAnswer(CommandMessage(std::string(1, static_cast<char>(ID_REFRESH)), std::string(1, '\0')));
 			Enter(Stage::AwaitProof);
 		}
 		else if (m_Command->power.has_value() && IsConfirmed())
@@ -544,7 +579,7 @@ namespace AqualinkAutomate::Devices
 
 			m_States.clear();
 			m_Command->sent_at = std::chrono::system_clock::now();
-			SendLong(CommandMessage(ids, values));
+			SendAnswer(CommandMessage(ids, values));
 			Enter(Stage::AskForReport);
 		}
 		Restartable::Kick();
@@ -568,21 +603,17 @@ namespace AqualinkAutomate::Devices
 			break;
 
 		case QUERY_FIRMWARE:
-					if (IsEmulationActive())
+			if (IsEmulationActive())
 			{
-				SendLong(std::string(1, static_cast<char>(id)));
+				// The zero ends the text, which is empty.
+				SendAnswer(std::string{ static_cast<char>(id), '\0' });
 			}
 			break;
 
 		case QUERY_CHANGES:
 			if (IsEmulationActive())
 			{
-				std::string answer(1, static_cast<char>(id));
-				if (m_Features.change_notices)
-				{
-					answer.append(ALL_DEVICES.begin(), ALL_DEVICES.end());
-				}
-				SendLong(answer);
+				AnswerWhichChanges();
 			}
 			break;
 

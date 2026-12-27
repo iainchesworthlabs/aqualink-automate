@@ -90,9 +90,8 @@ BOOST_AUTO_TEST_CASE(StartUp_GetsTheRepliesOfARealModule)
 	BOOST_CHECK((Bytes{ 0x52, 0x00 } == Send(0x52, { 0x03 })));
 	BOOST_CHECK((Bytes{ 0x1F, 0x00 } == Send(HEARTBEAT)));
 
-	const auto answer = Send(0x58);
-	BOOST_REQUIRE_EQUAL(answer.size(), 17u);
-	BOOST_CHECK_EQUAL(answer[0], 0x58);
+	BOOST_CHECK((Bytes{ 0x55, 0x00 } == Send(0x55)));
+	BOOST_CHECK((Bytes{ 0x58, 0x00, 0x00, 0x00, 0x00, 0x00 } == Send(0x58)));
 }
 
 BOOST_AUTO_TEST_CASE(NoCommand_BeforeThePanelKeepsContact)
@@ -112,8 +111,7 @@ BOOST_AUTO_TEST_CASE(BothSetPoints_GoInOneMessage)
 	Send(HEARTBEAT);
 	BOOST_REQUIRE(ActuationResult::Accepted == device.SetSpaSetpoint(38));
 
-	auto sent = Send(COMMAND_READY);
-	sent.resize(8);
+	const auto sent = Send(COMMAND_READY);
 	BOOST_CHECK((Bytes{ 0x73, 0x02, 0x05, 0x06, 0x00, 28, 0x00, 38 } == sent));
 	BOOST_CHECK(ActuationResult::Busy == device.SetSpaSetpoint(39));
 
@@ -134,13 +132,8 @@ BOOST_AUTO_TEST_CASE(SetPoint_IsSentInOneMessage_AndConfirmed)
 
 	BOOST_CHECK((Bytes{ 0x3F, 0x20 } == Send(HEARTBEAT)));
 
-	Bytes expected(17, 0x00);
-	expected[0] = 0x73;
-	expected[1] = 0x01;
-	expected[2] = 0x06;
-	expected[4] = 38;
-	const auto sent = Send(COMMAND_READY);
-	BOOST_CHECK_EQUAL_COLLECTIONS(sent.begin(), sent.end(), expected.begin(), expected.end());
+	// No filler bytes: a longer answer can end too late for the panel.
+	BOOST_CHECK((Bytes{ 0x73, 0x01, 0x06, 0x00, 38 } == Send(COMMAND_READY)));
 
 	// It asks for the status, and the panel reports the new value.
 	BOOST_CHECK((Bytes{ 0x1F, 0x08 } == Send(HEARTBEAT)));
@@ -220,9 +213,7 @@ namespace
 		void Refresh()
 		{
 			BOOST_REQUIRE(ASK_FOR_TURN == Send(HEARTBEAT));
-			auto sent = Send(COMMAND_READY);
-			sent.resize(4);
-			BOOST_REQUIRE((Bytes{ 0x73, 0x01, 0x41, 0x00 } == sent));
+			BOOST_REQUIRE((Bytes{ 0x73, 0x01, 0x41, 0x00 } == Send(COMMAND_READY)));
 			ShowMain(false);
 		}
 
@@ -233,6 +224,8 @@ namespace
 			return device.ActuateDevice(aux, action);
 		}
 	};
+
+	const Bytes ALL_CHANGES{ 0x58, 0xFF, 0xFF, 0xFF, 0xFF, 0x07 };
 
 	struct NoticesFixture : public DirectPanelFixture
 	{
@@ -257,8 +250,7 @@ BOOST_AUTO_TEST_CASE(OnOffCommand_ReadsTheStateFirst_AndIsSentOnce)
 	ShowAux1(false);
 
 	BOOST_CHECK(ASK_FOR_TURN == Send(HEARTBEAT));
-	auto sent = Send(COMMAND_READY);
-	sent.resize(4);
+	const auto sent = Send(COMMAND_READY);
 	BOOST_CHECK((Bytes{ 0x73, 0x01, 0x21, 0x00 } == sent));
 
 	// The controller asks again, but the command must not go twice.
@@ -387,9 +379,7 @@ BOOST_AUTO_TEST_CASE(ItAsksForNoticesOnce_AndReadsTheStatusAfterEach)
 {
 	Connect();
 	BOOST_CHECK((Bytes{ 0x1F, 0x02 } == Send(HEARTBEAT)));
-	auto answer = Send(0x58);
-	answer.resize(7);
-	BOOST_CHECK((Bytes{ 0x58, 0xFF, 0xFF, 0xFF, 0xFF, 0x07, 0x00 } == answer));
+	BOOST_CHECK(ALL_CHANGES == Send(0x58));
 	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
 
 	// From the training emulator: Aux 1 came on.
@@ -397,6 +387,33 @@ BOOST_AUTO_TEST_CASE(ItAsksForNoticesOnce_AndReadsTheStatusAfterEach)
 	BOOST_CHECK(ASK_FOR_MAIN_STATUS == Send(HEARTBEAT));
 	BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
 	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+}
+
+// On the real panel, ten questions without an answer in time made the panel stop contact.
+BOOST_AUTO_TEST_CASE(ARepeatedQuestion_GetsAShortAnswer_AndIsNotAskedForAgain)
+{
+	Connect();
+	Send(HEARTBEAT);
+	for (int i = 0; i < 5; ++i) { BOOST_CHECK(ALL_CHANGES == Send(0x58)); }
+	BOOST_CHECK((Bytes{ 0x58, 0x00 } == Send(0x58)));
+	BOOST_CHECK((Bytes{ 0x58, 0x00 } == Send(0x58)));
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+
+	Send(PROBE);
+	Connect();
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+}
+
+BOOST_AUTO_TEST_CASE(NewContact_AsksForNoticesAgain)
+{
+	Connect();
+	Send(HEARTBEAT);
+	Send(0x58);
+
+	Send(PROBE);
+	Connect();
+	BOOST_CHECK((Bytes{ 0x1F, 0x02 } == Send(HEARTBEAT)));
+	BOOST_CHECK(ALL_CHANGES == Send(0x58));
 }
 
 BOOST_AUTO_TEST_SUITE_END()
