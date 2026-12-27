@@ -64,10 +64,6 @@ namespace AqualinkAutomate::Devices
 		static constexpr uint32_t HEARTBEATS_TO_GET_A_TURN{ 3 };
 		static constexpr uint32_t HEARTBEATS_TO_CONFIRM{ 8 };
 
-		// The panel asks the same question again if it does not get the answer in time, and stops
-		// contact after ten times.
-		static constexpr uint32_t ANSWERS_TO_ONE_QUESTION{ 5 };
-
 	public:
 		IAQDirectDevice(const std::shared_ptr<JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, DirectPanelFeatures features = {});
 		~IAQDirectDevice() override = default;
@@ -136,8 +132,12 @@ namespace AqualinkAutomate::Devices
 		void AnswerHeartbeat();
 		void AnswerIdleHeartbeat();
 
-		// The panel asks which changes it must report.
+		// The panel asks which changes it must report. It asks again if it does not take the
+		// answer, and stops contact after ten times.
 		void AnswerWhichChanges();
+
+		// The panel continued after its question, so it took the last answer.
+		void ReportWhichAnswerWasTaken() const;
 
 		// The panel reported the state of the main equipment, or of the auxiliaries.
 		void OnStates(bool is_auxiliaries);
