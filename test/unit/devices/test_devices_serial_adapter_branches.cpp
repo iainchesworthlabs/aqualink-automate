@@ -599,6 +599,29 @@ BOOST_AUTO_TEST_CASE(DevReady_AfterAddressClaimed_DrainsTheSetSpStep)
 	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 0u);
 }
 
+BOOST_AUTO_TEST_CASE(DevReady_ThatArrivedLate_TheSetpointIsSentAgainFromTheStart)
+{
+	// Regression: the value was counted as sent, although no reply went to the panel.
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	BOOST_REQUIRE(device.SetSpaSetpoint(100) == Capabilities::ActuationResult::Accepted);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 1u);
+
+	device.HoldReply(true);
+	harness.Replay(DevReady());
+	BOOST_CHECK_EQUAL(recorder.acks.size(), 1u);
+	device.HoldReply(false);
+
+	harness.Replay(StatusPoll());
+	harness.Replay(DevReady());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 3u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].first), static_cast<int>(SerialAdapter_SystemTemperatureCommands::SPASP));
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].second), static_cast<int>(CMD_TYPE_READY_SP));
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].first), 0x00);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].second), 100);
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 0u);
+}
+
 //-----------------------------------------------------------------------------
 // Queueing several commands between polls
 //-----------------------------------------------------------------------------

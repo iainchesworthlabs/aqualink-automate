@@ -269,8 +269,11 @@ namespace AqualinkAutomate::Navigation
 		//   synthetic monotonic indices (>= the screen height) - the actual line
 		//   is always resolved from on-screen content at run time.
 		//
-		//   Controllers without a given power center simply never render those
-		//   rows; the Navigator fails to find them after scrolling and the
+		//   When the panel model is known, the visit policy leaves out the rows
+		//   that the model cannot have (VisitPolicy::ShouldFollow), so an RS-8
+		//   is not searched for Aux B1-D8.  While the model is unknown, every
+		//   row is tried: controllers without a given power center never render
+		//   those rows; the Navigator fails to find them after scrolling and the
 		//   SpiderEngine treats that as a benign per-edge skip (NOT a crawl
 		//   failure) and moves on to the next aux.
 		model.RegisterPage({

@@ -18,11 +18,18 @@ namespace AqualinkAutomate::Navigation
 	FullDiscoveryVisitPolicy::FullDiscoveryVisitPolicy(
 		PageVisitCallback on_page,
 		CrawlCompleteCallback on_complete,
-		bool skip_label_pages)
+		bool skip_label_pages,
+		FollowEdgePredicate follow_edge)
 		: m_OnPage(std::move(on_page))
 		, m_OnComplete(std::move(on_complete))
 		, m_SkipLabelPages(skip_label_pages)
+		, m_FollowEdge(std::move(follow_edge))
 	{
+	}
+
+	bool FullDiscoveryVisitPolicy::ShouldFollow(const MenuEdge& edge) const
+	{
+		return !m_FollowEdge || m_FollowEdge(edge);
 	}
 
 	bool FullDiscoveryVisitPolicy::IsLabelPage(PageId page)

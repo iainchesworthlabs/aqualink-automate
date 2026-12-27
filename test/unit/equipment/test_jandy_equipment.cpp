@@ -30,6 +30,7 @@
 #include "messages/jandy_message_probe.h"
 #include "messages/jandy_message_status.h"
 #include "messages/serial_adapter/serial_adapter_message_dev_status.h"
+#include "messages/iaq/iaq_message_control_data_response.h"
 #include "messages/iaq/iaq_message_heartbeat.h"
 #include "messages/iaq/iaq_message_poll.h"
 #include "options/options_developer_options.h"
@@ -241,6 +242,60 @@ BOOST_AUTO_TEST_CASE(PollThatArrivedLate_IsNotAnswered_AndTheCommandWaits)
 		BOOST_REQUIRE_EQUAL(replies.size(), 1u);
 		BOOST_CHECK_EQUAL(replies.front().at(0), 0x05);
 		BOOST_CHECK_EQUAL(replies.front().at(1), 0x35);
+	}
+}
+
+// The panel pauses after the submit key, and then asks for the number. It takes a missing answer as 0,
+// so this message always gets one, also if it looks late or if the app sends no other replies.
+BOOST_AUTO_TEST_CASE(TheNumberThatThePanelAsksFor_IsAlwaysSent)
+{
+	const auto poll = Test::MessageBuilder::CreateValidChecksummedMessage(0x30, 0x30, { 0x00 });
+	const auto ask = Test::MessageBuilder::CreateValidChecksummedMessage(0x30, 0x31, { 0x00 });
+	const std::span<const uint8_t> bytes{ ask };
+
+	for (const bool are_replies_stopped : { false, true })
+	{
+		Test::MockReplayHarness harness;
+		harness.DataHub()->IsNetworkLink = true;
+		Equipment::JandyEquipment equipment(harness.HubLocatorRef());
+
+		auto owned = std::make_unique<Devices::IAQDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId(0x30)), harness.HubLocatorRef(), true);
+		auto* iaq = owned.get();
+		harness.HubLocatorRef().Find<Kernel::EquipmentHub>()->AddDevice(std::move(owned));
+
+		std::vector<uint8_t> keys;
+		int numbers{ 0 };
+		const boost::signals2::scoped_connection key_connection = Messages::JandyMessage_Ack::GetPublisher()->connect(
+			[&](std::reference_wrapper<const Messages::JandyMessage_Ack> reply)
+			{
+				std::vector<uint8_t> contents;
+				BOOST_CHECK(reply.get().SerializeContents(contents));
+				keys.push_back(contents.at(1));
+			});
+		const boost::signals2::scoped_connection number_connection = Messages::IAQMessage_ControlDataResponse::GetPublisher()->connect([&](auto) { ++numbers; });
+
+		harness.Replay(poll);
+		BOOST_REQUIRE(Devices::Capabilities::ActuationResult::Accepted == iaq->SetPoolSetpoint(28));
+		for (int i = 0; (i < 20) && (keys.empty() || (0x80 != keys.back())); ++i)
+		{
+			std::this_thread::sleep_for(Equipment::LateReplyGuard::SHORTEST_EXCHANGE * 2);
+			harness.Replay(poll);
+		}
+		BOOST_REQUIRE(!keys.empty() && (0x80 == keys.back()));
+
+		if (are_replies_stopped)
+		{
+			iaq->LimitReplies(Devices::Capabilities::ReplyLimit::Silent);
+		}
+
+		harness.Replay(std::vector<uint8_t>(bytes.begin(), bytes.begin() + 5));
+		std::this_thread::sleep_for(Equipment::LateArrivalDetector::HELD_BACK + std::chrono::milliseconds{ 2 });
+		harness.Replay(std::vector<uint8_t>(bytes.begin() + 5, bytes.end()));
+		BOOST_CHECK_EQUAL(numbers, 1);
+
+		// Only once.
+		harness.Replay(ask);
+		BOOST_CHECK_EQUAL(numbers, 1);
 	}
 }
 

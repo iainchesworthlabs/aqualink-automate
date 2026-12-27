@@ -1,6 +1,5 @@
 #include "navigation/spider_engine.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <source_location>
 #include <utility>
@@ -410,20 +409,7 @@ namespace AqualinkAutomate::Navigation
 
 	bool SpiderEngine::HasUnvisitedMultiEdges(PageId page) const
 	{
-		auto incoming = m_Model.GetIncomingSelectEdges(page);
-		if (incoming.empty())
-		{
-			return false;
-		}
-
-		auto it = m_VisitedMultiEdges.find(page);
-		if (it == m_VisitedMultiEdges.end())
-		{
-			return true;  // No edges visited yet
-		}
-
-		const auto& visited = it->second;
-		return std::ranges::any_of(incoming, [&visited](const auto* edge) { return !visited.contains({ edge->source, edge->trigger_line }); });
+		return GetNextUnvisitedMultiEdge(page).has_value();
 	}
 
 	std::optional<const MenuEdge*> SpiderEngine::GetNextUnvisitedMultiEdge(PageId page) const
@@ -435,7 +421,11 @@ namespace AqualinkAutomate::Navigation
 
 		for (const auto* edge : incoming)
 		{
-			if (!visited || !visited->contains({ edge->source, edge->trigger_line }))
+			if (visited && visited->contains({ edge->source, edge->trigger_line }))
+			{
+				continue;
+			}
+			if (!m_Policy || m_Policy->ShouldFollow(*edge))
 			{
 				return edge;
 			}

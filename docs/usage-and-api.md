@@ -669,9 +669,9 @@ The times are in Unix seconds. `sent_at` and `finished_at` are `null` until they
 | `Queued` | A controller accepted the command. The result is not known yet. |
 | `Applied` | The panel reported the requested state. |
 | `Unconfirmed` | The app sent the command, but the panel did not report the requested state in 60 seconds (15 minutes during a [heater cooldown](#heater-cooldown)). Some commands never have a report (for example, a page button). |
-| `Failed` | The app did not send the command. `detail` gives the reason. |
+| `Failed` | The app did not send the command, or the panel shows a different chlorinator level after it. `detail` gives the reason. |
 
-A command is `Applied` only when the panel reports the state. The app can show a value before the panel confirms it, for example a new chlorinator target. That is not sufficient. The app never sends a command again automatically, because a second toggle cancels the first.
+A command is `Applied` only when the panel reports the state. The app can show a value before the panel confirms it, for example a new chlorinator target. That is not sufficient. If the command ends as `Failed`, the app shows the value from before the command again. The app never sends a command again automatically, because a second toggle cancels the first. The only exception is a chlorinator level on the AqualinkTouch pages: if the panel then shows a different level, the app sends the level one more time.
 
 #### Heater cooldown
 

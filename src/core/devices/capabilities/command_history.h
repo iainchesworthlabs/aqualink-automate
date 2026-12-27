@@ -53,6 +53,9 @@ namespace AqualinkAutomate::Devices::Capabilities
 		// The controller calls these as its commands leave, or fail to leave, for the wire. Commands
 		// leave in the order they were accepted, so each report is about the oldest unsent one.
 		void ReportCommandSent();
+
+		// The panel showed the result of the command that ReportCommandSent() was last about.
+		void ReportCommandConfirmed();
 		void ReportCommandAbandoned(const std::string& reason);
 		void ReportAllCommandsAbandoned(const std::string& reason);
 
@@ -64,6 +67,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 		std::deque<Entry> m_Entries;
 		std::shared_ptr<Kernel::CommandTracker> m_Tracker;
+		std::string m_LastSentId;
 	};
 
 }

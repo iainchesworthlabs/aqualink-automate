@@ -256,6 +256,7 @@ namespace AqualinkAutomate::Devices
 		Utility::ScreenDataPageUpdater<Utility::ScreenDataPage> m_SM_TableUpdate;
 
 	private:
+		void ClearControlValue();
 		void Signal_ControlDataResponse(const std::string& ascii_data) const;
 
 		// Queue the value-submit sequence for a heater setpoint: BACK -> open Set Temperature
@@ -314,17 +315,19 @@ namespace AqualinkAutomate::Devices
 		// primes the control-data handshake (value + awaiting flag); IsBusy reports the command channel
 		// occupied so a new write goal is not armed on top of a draining sequence.
 		void IssueCommand(uint8_t command) override { m_PendingCommand = command; }
-		void ArmControlValue(std::string value) override { m_ControlDataValue = std::move(value); m_AwaitingControlReady = true; m_ControlReadyWaitPolls = 0; }
+		void ArmControlValue(std::string value) override { m_ControlDataValue = std::move(value); m_AwaitingControlReady = true; m_IsNumberDue = false; m_ControlReadyWaitPolls = 0; }
 		void GoalFinished(bool ok) override;
 		bool IsBusy() const override { return !m_CommandQueue.empty() || m_AwaitingControlReady; }
 
 	private:
 		OperatingStates m_OpState{ OperatingStates::StartUp };
+		bool m_IsPolled{ false };              // the panel polls this address, so that a command can leave
 		bool m_HasReceivedData{ false };       // has any traffic ever been addressed to this id? (distinguishes "not present" from "went silent")
 		bool m_HasReceivedMainStatus{ false }; // has a MainStatus ever decoded? (a 0x33 renders System Status; a heartbeat-only 0xA3 renders Cloud Link)
 		uint8_t m_PendingCommand{ 0x00 };
 		std::deque<uint8_t> m_CommandQueue;
 		bool m_AwaitingControlReady{ false };
+		bool m_IsNumberDue{ false };             // the submit key is sent, so the panel takes a missing number as 0
 		uint32_t m_ControlReadyWaitPolls{ 0 };   // polls since the value-submit sequence was sent
 		std::string m_ControlDataValue;
 

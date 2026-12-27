@@ -28,6 +28,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 		Navigation::Navigator& navigator;             // the shared menu navigator
 
 		std::optional<Navigation::NavKeyCommand> emitted_key;   // the goal's output this cycle (if any)
+		bool command_sent{ false };        // emitted_key completes the command, although the goal still watches the screen
+		bool result_shown{ false };        // the panel shows the requested value, outside its editor
 
 		const Devices::JandyDeviceType& DeviceId() const { return device_id; }
 

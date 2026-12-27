@@ -15,6 +15,7 @@
 #include "utility/screen_data_page.h"
 
 #include "jandy/auxillaries/jandy_auxillary_id.h"
+#include "jandy/auxillaries/jandy_auxillary_span.h"
 #include "jandy/auxillaries/jandy_auxillary_traits_types.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
@@ -326,20 +327,38 @@ int StatusMessageCount(NavKeyCommand cmd)
 	}
 }
 
+// A targeted policy that opens only the rows that follow_edge accepts.
+class FilteredVisitPolicy : public TargetedVisitPolicy
+{
+public:
+	FilteredVisitPolicy(std::set<PageId> pages, PageVisitCallback on_page, FollowEdgePredicate follow_edge)
+		: TargetedVisitPolicy(std::move(pages), std::move(on_page))
+		, m_FollowEdge(std::move(follow_edge))
+	{
+	}
+
+	bool ShouldFollow(const MenuEdge& edge) const override { return !m_FollowEdge || m_FollowEdge(edge); }
+
+private:
+	FollowEdgePredicate m_FollowEdge;
+};
+
 // Drive a full crawl that captures the label of every LabelAux instance the
 // spider reaches.  Returns the set of captured aux labels.
 std::set<std::string> RunCrawlAndCollectAuxLabels(
 	const MenuModel& model,
 	ScrollableLabelAuxController& controller,
 	SpiderEngine::State& final_state,
-	bool& label_aux_marked_visited)
+	bool& label_aux_marked_visited,
+	FollowEdgePredicate follow_edge = nullptr,
+	uint32_t* scroll_count = nullptr)
 {
 	Navigator nav(model);
 	SpiderEngine engine(model, nav);
 
 	std::set<std::string> captured_aux_labels;
 
-	auto policy = std::make_unique<TargetedVisitPolicy>(
+	auto policy = std::make_unique<FilteredVisitPolicy>(
 		std::set<PageId>{ PageId::LabelAux },
 		[&](PageId page, const ScreenDataPage& content)
 		{
@@ -354,7 +373,7 @@ std::set<std::string> RunCrawlAndCollectAuxLabels(
 				}
 			}
 		},
-		nullptr);
+		std::move(follow_edge));
 	engine.StartCrawl(std::move(policy));
 
 	const uint32_t MAX_ITERATIONS = 50000;
@@ -370,6 +389,10 @@ std::set<std::string> RunCrawlAndCollectAuxLabels(
 			for (int i = 0; i < StatusMessageCount(cmd.value()); ++i)
 			{
 				nav.OnStatusMessageReceived();
+			}
+			if (scroll_count && (NavKeyCommand::PageDown_Or_Select1 == cmd.value()))
+			{
+				++(*scroll_count);
 			}
 			controller.Execute(cmd.value());
 		}
@@ -512,6 +535,47 @@ BOOST_AUTO_TEST_CASE(TestMissingAuxesAreBenignSkipsNotCrawlFailure)
 	BOOST_CHECK(captured.count("Aux B4") == 0);
 	BOOST_CHECK(captured.count("Aux C1") == 0);
 	BOOST_CHECK(captured.count("Aux D8") == 0);
+}
+
+// An RS-8 has Aux1-Aux7 only. When the policy leaves out the rows that the panel model cannot
+// have, the crawl reads all seven and never scrolls the list to look for Aux B1-D8.
+BOOST_AUTO_TEST_CASE(TestRowsThatThePolicyLeavesOutAreNotSearched)
+{
+	auto model = CreateOneTouchMenuModel();
+	const std::vector<std::string> rows = { "Aux1", "Aux2", "Aux3", "Aux4", "Aux5", "Aux6", "Aux7" };
+	const Auxillaries::AuxillaryModelSpan rs8{ 1, 7 };
+
+	SpiderEngine::State state{};
+	bool label_aux_visited = false;
+
+	ScrollableLabelAuxController unfiltered(model, rows);
+	uint32_t unfiltered_scrolls = 0;
+	RunCrawlAndCollectAuxLabels(model, unfiltered, state, label_aux_visited, nullptr, &unfiltered_scrolls);
+	BOOST_CHECK_GT(unfiltered_scrolls, 0u);
+
+	ScrollableLabelAuxController controller(model, rows);
+	uint32_t scrolls = 0;
+	const auto captured = RunCrawlAndCollectAuxLabels(model, controller, state, label_aux_visited,
+		[&rs8](const MenuEdge& edge) { return rs8.Contains(Auxillaries::ParseAuxId(edge.label).value()); }, &scrolls);
+
+	BOOST_CHECK(state == SpiderEngine::State::Complete);
+	BOOST_CHECK(label_aux_visited);
+	BOOST_CHECK(captured == std::set<std::string>(rows.begin(), rows.end()));
+	BOOST_CHECK_EQUAL(scrolls, 0u);
+}
+
+// With every row left out, there is no reason to open the list, and the crawl still ends.
+BOOST_AUTO_TEST_CASE(TestCrawlEndsWhenEveryRowIsLeftOut)
+{
+	auto model = CreateOneTouchMenuModel();
+	ScrollableLabelAuxController controller(model, { "Aux1" });
+
+	SpiderEngine::State state{};
+	bool label_aux_visited = false;
+	const auto captured = RunCrawlAndCollectAuxLabels(model, controller, state, label_aux_visited, [](const MenuEdge&) { return false; });
+
+	BOOST_CHECK(state == SpiderEngine::State::Complete);
+	BOOST_CHECK(captured.empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

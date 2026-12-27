@@ -14,6 +14,7 @@
 
 #include "jandy/devices/capabilities/actuation_types.h"
 
+#include "support/unit_test_iaq_poll.h"
 #include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
 
@@ -164,6 +165,7 @@ BOOST_AUTO_TEST_CASE(SetSpaSwitchAssignment_Emulated_ValidRequest_IsAccepted)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated*/ true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_CHECK(device.SetSpaSwitchAssignment(1, 2, "Pool Heat") == Capabilities::ActuationResult::Accepted);
 }
@@ -183,6 +185,7 @@ BOOST_AUTO_TEST_CASE(SetSpaSwitchAssignment_InvalidArgs_IsInvalidValue)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated*/ true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_CHECK(device.SetSpaSwitchAssignment(0, 1, "Pool Heat") == Capabilities::ActuationResult::InvalidValue);   // switch < 1
 	BOOST_CHECK(device.SetSpaSwitchAssignment(1, 0, "Pool Heat") == Capabilities::ActuationResult::InvalidValue);   // button < 1
@@ -233,6 +236,7 @@ BOOST_AUTO_TEST_CASE(SpaSwitchWrite_OnDetail_NoScroll_EmitsRowSelectThenCommit)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated*/ true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	std::vector<uint8_t> cmds;
 	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
@@ -267,6 +271,7 @@ BOOST_AUTO_TEST_CASE(SpaSwitchWrite_PickerScroll_EmitsRowSelectScrollCommit)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated*/ true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	std::vector<uint8_t> cmds;
 	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
