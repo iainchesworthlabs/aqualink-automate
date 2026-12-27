@@ -272,6 +272,26 @@ BOOST_AUTO_TEST_CASE(OnOffCommand_ReadsTheStateFirst_AndIsSentOnce)
 	BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
 }
 
+// The panel can send the status without a refresh, so that alone does not show that it took one.
+BOOST_AUTO_TEST_CASE(ARefreshThatThePanelDoesNotTake_StopsTheCommand)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == SwitchAux1(Capabilities::ActuationAction::On));
+	Refresh();
+	BOOST_CHECK((Bytes{ COMMAND_READY, 0x00 } == Send(COMMAND_READY)));
+	BOOST_CHECK(device.IsRefusedByPanel());
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+}
+
+// The status can go to a different iAqualink.
+BOOST_AUTO_TEST_CASE(OnOffCommand_ReadsTheStateFromAnyIAqualink)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == SwitchAux1(Capabilities::ActuationAction::On));
+	Refresh();
+	BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
+	Send(AUX_STATUS, { 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x04, 'A', 'u', 'x', '1' }, 0x33);
+	BOOST_CHECK(ASK_FOR_TURN == Send(HEARTBEAT));
+}
+
 BOOST_AUTO_TEST_CASE(EquipmentInTheCorrectState_GetsNoCommand)
 {
 	BOOST_REQUIRE(ActuationResult::Accepted == device.SetCirculationMode(Kernel::CirculationModes::Spa));
@@ -395,15 +415,26 @@ BOOST_AUTO_TEST_CASE(ItAsksForNoticesOnce_AndReadsTheStatusAfterEach)
 	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
 }
 
-// On the real panel, ten questions without an answer in time made the panel stop contact.
-BOOST_AUTO_TEST_CASE(ARepeatedQuestion_GetsEachForm_ThenAShortAnswer_AndIsNotAskedForAgain)
+// Recorded on a REV T panel: the notice for the pool light (Aux 5) went to the real iAqualink.
+BOOST_AUTO_TEST_CASE(ANoticeToAnotherIAqualink_IsUsed_ButNotAnswered)
 {
 	Connect();
 	Send(HEARTBEAT);
-	BOOST_CHECK(ALL_CHANGES == Send(0x58));
-	BOOST_CHECK(Filled({ 0x58, 0x7F, 0x7F, 0x7F, 0x7F, 0x07 }) == Send(0x58));
-	BOOST_CHECK((Bytes{ 0x58, 0x7F, 0x7F, 0x7F, 0x7F, 0x07 } == Send(0x58)));
-	BOOST_CHECK(Filled({ 0x58 }) == Send(0x58));
+	Send(0x58);
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+
+	BOOST_CHECK(Send(REPORT, { 0x02, 0x02, 0x05, 0x30, 0x01, 0x1A, 0x0C, 0x1B, 0x14, 0x2D, 0x00 }, 0x33).empty());
+	BOOST_CHECK(ASK_FOR_MAIN_STATUS == Send(HEARTBEAT));
+	BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+}
+
+// On the real panel, ten questions without an answer in time made the panel stop contact.
+BOOST_AUTO_TEST_CASE(ARepeatedQuestion_GetsAShortAnswer_AndIsNotAskedForAgain)
+{
+	Connect();
+	Send(HEARTBEAT);
+	for (int i = 0; i < 4; ++i) { BOOST_CHECK(ALL_CHANGES == Send(0x58)); }
 	BOOST_CHECK((Bytes{ 0x58, 0x00 } == Send(0x58)));
 	BOOST_CHECK((Bytes{ 0x58, 0x00 } == Send(0x58)));
 	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
