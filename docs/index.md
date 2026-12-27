@@ -39,7 +39,17 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 </div>
 </div></section>
 
-<section class="icl-section" id="equipment"><div class="icl-wrap">
+<section class="icl-section" id="wall-panel"><div class="icl-wrap">
+<h2>Wall panel</h2>
+<p>Make an Arzopa P156W photo frame into a wall panel for the pool. Write an SD card, put it into the frame, and answer four questions on the screen. The Android of the frame does not change. <a href="photo-frame-panel/">Read the photo frame guide</a>.</p>
+<div class="aa-shots">
+<figure class="aa-shot"><img src="assets/webui-simple.png" width="2560" height="1440" loading="lazy" alt="The simple screen. It shows the pool and spa temperatures and has large buttons for the spa and the equipment."><figcaption>The simple screen has large buttons for the pool and the spa.</figcaption></figure>
+<figure class="aa-shot"><img src="assets/photo-frame-panel-setup.png" width="2560" height="1440" loading="lazy" alt="The first question on the panel: connect an Ethernet cable, or set up Wi-Fi."><figcaption>The first start asks for the network, the time zone, the address and the first screen.</figcaption></figure>
+</div>
+<p>For an Android tablet, there is a <a href="wall-panel/">wall panel app</a>.</p>
+</div></section>
+
+<section class="icl-section icl-section--tint" id="equipment"><div class="icl-wrap">
 <h2>Pool equipment</h2>
 <ul class="aa-cards">
 <li><h3>Jandy AquaLink RS</h3><p>AquaLink RS control panels, OneTouch remotes, and AquaPure salt water chlorinators.</p></li>
@@ -49,7 +59,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 <p>Jandy, Zodiac, Fluidra and Pentair do not make or endorse Aqualink Automate.</p>
 </div></section>
 
-<section class="icl-section icl-section--tint" id="install"><div class="icl-wrap">
+<section class="icl-section" id="install"><div class="icl-wrap">
 <h2>Install</h2>
 <h3>Debian, Ubuntu and Raspberry Pi OS (64-bit)</h3>
 <pre class="icl-install" tabindex="0"><code>curl -fsSL https://iainchesworthlabs.github.io/aqualink-automate/install-apt.sh | sh</code></pre>
@@ -62,7 +72,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 <p>By default, the web server accepts connections only from the same computer, and user accounts are off. Read the <a href="SECURITY/">security guide</a> before you change this.</p></div>
 </div></section>
 
-<section class="icl-section" id="docs"><div class="icl-wrap">
+<section class="icl-section icl-section--tint" id="docs"><div class="icl-wrap">
 <h2>Documentation</h2>
 <ul class="aa-cards">
 <li><h3><a href="INSTALL/">Install</a></h3><p>Packages, Docker, and the build from source.</p></li>
