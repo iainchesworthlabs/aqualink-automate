@@ -692,7 +692,7 @@ During a cooldown:
 
 If the panel does not finish in 15 minutes, the command is `Unconfirmed`, and you can send it again.
 
-In a recording of an RS-8 Combo REV T, the filter pump stayed on for 9 min 49 s after the command, and spa mode went off at once. During that time the panel sent no message that names a cooldown. The app thus cannot see a cooldown that starts with a command from another controller, unless the panel shows the pump as changing. That mark is an assumption: no recording shows it during a cooldown yet.
+In a recording of an RS-8 Combo REV T, the filter pump stayed on for 9 min 49 s after the command, and spa mode went off at once. During that time the panel sent no message that names a cooldown. The app thus cannot see a cooldown that starts with a command from another controller, unless the panel shows the pump as changing. The same panel makes the filter pump light flash in the Serial Adapter poll during a cooldown (seen on 2026-12-27). The `***` on the OneTouch is an assumption: no recording shows it during a cooldown yet.
 
 ### POST /api/equipment/setpoints
 
