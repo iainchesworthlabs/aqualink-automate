@@ -17,13 +17,7 @@ namespace AqualinkAutomate::Messages
 		static constexpr size_t DATA_PAYLOAD_SIZE = 17;
 
 	public:
-		enum class Length
-		{
-			Fixed,    // zeros fill the message to DATA_PAYLOAD_SIZE
-			AsGiven   // only the given bytes, for an answer that must end quickly
-		};
-
-		explicit IAQMessage_ControlDataResponse(const std::string& ascii_data, Length length = Length::Fixed);
+		explicit IAQMessage_ControlDataResponse(const std::string& ascii_data);
 		~IAQMessage_ControlDataResponse() override = default;
 		std::string ToString() const override;
 		bool SerializeContents(std::vector<uint8_t>& message_bytes) const override;
@@ -31,7 +25,6 @@ namespace AqualinkAutomate::Messages
 
 	private:
 		std::string m_AsciiData;
-		Length m_Length;
 	};
 
 }

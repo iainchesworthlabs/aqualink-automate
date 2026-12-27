@@ -9,11 +9,10 @@ using namespace AqualinkAutomate::Logging;
 namespace AqualinkAutomate::Messages
 {
 
-	IAQMessage_ControlDataResponse::IAQMessage_ControlDataResponse(const std::string& ascii_data, Length length) :
+	IAQMessage_ControlDataResponse::IAQMessage_ControlDataResponse(const std::string& ascii_data) :
 		IAQMessage(JandyMessageIds::IAQ_PageButton),
 		Interfaces::IMessageSignalSend<IAQMessage_ControlDataResponse>(),
-		m_AsciiData(ascii_data),
-		m_Length(length)
+		m_AsciiData(ascii_data)
 	{
 		m_Destination = Devices::JandyDeviceType(0x00);
 	}
@@ -26,8 +25,7 @@ namespace AqualinkAutomate::Messages
 
 	bool IAQMessage_ControlDataResponse::SerializeContents(std::vector<uint8_t>& message_bytes) const
 	{
-		const size_t payload_size = (Length::Fixed == m_Length) ? DATA_PAYLOAD_SIZE : m_AsciiData.size();
-		for (size_t i = 0; i < payload_size; ++i)
+		for (size_t i = 0; i < DATA_PAYLOAD_SIZE; ++i)
 		{
 			if (i < m_AsciiData.size())
 			{
@@ -39,7 +37,7 @@ namespace AqualinkAutomate::Messages
 			}
 		}
 
-		LogDebug(Channel::Messages, std::format("Serialised IAQMessage_ControlDataResponse: {} bytes, data='{}'", payload_size, m_AsciiData));
+		LogDebug(Channel::Messages, std::format("Serialised IAQMessage_ControlDataResponse: {} bytes, data='{}'", DATA_PAYLOAD_SIZE, m_AsciiData));
 
 		return true;
 	}

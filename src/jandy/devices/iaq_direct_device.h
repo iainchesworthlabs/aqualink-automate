@@ -64,6 +64,10 @@ namespace AqualinkAutomate::Devices
 		static constexpr uint32_t HEARTBEATS_TO_GET_A_TURN{ 3 };
 		static constexpr uint32_t HEARTBEATS_TO_CONFIRM{ 8 };
 
+		// The panel asks the same question again if it does not take the answer, and stops contact
+		// after ten times.
+		static constexpr uint32_t ANSWERS_TO_ONE_QUESTION{ 4 };
+
 	public:
 		IAQDirectDevice(const std::shared_ptr<JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, DirectPanelFeatures features = {});
 		~IAQDirectDevice() override = default;
@@ -111,6 +115,7 @@ namespace AqualinkAutomate::Devices
 			std::optional<Switch> power{};
 			Stage stage{ Stage::AskForTurn };
 			uint32_t heartbeats{ 0 };
+			bool is_status_seen{ false };   // since the refresh was sent
 			std::chrono::system_clock::time_point sent_at{};
 		};
 
@@ -132,12 +137,8 @@ namespace AqualinkAutomate::Devices
 		void AnswerHeartbeat();
 		void AnswerIdleHeartbeat();
 
-		// The panel asks which changes it must report. It asks again if it does not take the
-		// answer, and stops contact after ten times.
+		// The panel asks which changes it must report.
 		void AnswerWhichChanges();
-
-		// The panel continued after its question, so it took the last answer.
-		void ReportWhichAnswerWasTaken() const;
 
 		// The panel reported the state of the main equipment, or of the auxiliaries.
 		void OnStates(bool is_auxiliaries);
@@ -152,7 +153,7 @@ namespace AqualinkAutomate::Devices
 		void Slot_CommandReady(const Messages::IAQMessage_CommandReady& msg);
 		void Slot_Unknown(const Messages::JandyMessage_Unknown& msg);
 
-		// The panel sends these to the page half of the same iAqualink.
+		// The panel sends these to the page half of this iAqualink, or of a different one.
 		void Slot_MainStatus(const Messages::IAQMessage_MainStatus& msg);
 		void Slot_AuxStatus(const Messages::IAQMessage_AuxStatus& msg);
 		void Slot_PageHalfUnknown(const Messages::JandyMessage_Unknown& msg);
@@ -167,7 +168,7 @@ namespace AqualinkAutomate::Devices
 		bool m_CommandsWork{ false };         // the panel did a one-message command
 		bool m_AskedForNotices{ false };
 		uint32_t m_ChangesQuestions{ 0 };     // the same question, with no heartbeat between
-		bool m_NoticesRefused{ false };       // the answer did not get to the panel
+		bool m_NoticesRefused{ false };       // the panel did not take the answer
 		bool m_WantMainStatus{ false };
 		bool m_WantAuxStatus{ false };
 		bool m_RefusedByPanel{ false };

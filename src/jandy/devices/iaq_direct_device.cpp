@@ -56,32 +56,8 @@ namespace AqualinkAutomate::Devices
 		constexpr uint8_t REPORT{ 0x60 };
 		constexpr uint8_t REPORT_OF_CHANGES{ 0x02 };
 
-		using Response = Messages::IAQMessage_ControlDataResponse;
-
 		// One bit for each of the 35 devices that the panel can report.
-		using DeviceBits = std::array<uint8_t, 5>;
-		constexpr DeviceBits NO_DEVICES{};
-		constexpr DeviceBits ALL_DEVICES{ 0xFF, 0xFF, 0xFF, 0xFF, 0x07 };
-
-		// Without the byte 0xFF, which some serial adapters can damage. It omits Aux 7, 15, 23 and 31.
-		constexpr DeviceBits MOST_DEVICES{ 0x7F, 0x7F, 0x7F, 0x7F, 0x07 };
-
-		struct ChangesAnswer
-		{
-			DeviceBits devices;
-			Response::Length length;
-			std::string_view name;
-		};
-
-		// The form that a real panel takes is not known. Each time the panel asks again, the app sends
-		// the next one. The last one is the answer of a real module, which selects no devices.
-		constexpr std::array<ChangesAnswer, 4> CHANGES_ANSWERS
-		{{
-			{ ALL_DEVICES, Response::Length::Fixed, "all devices, full length" },
-			{ MOST_DEVICES, Response::Length::Fixed, "most devices, full length" },
-			{ MOST_DEVICES, Response::Length::AsGiven, "most devices, short" },
-			{ NO_DEVICES, Response::Length::Fixed, "no devices, full length" }
-		}};
+		constexpr std::array<uint8_t, 5> ALL_DEVICES{ 0xFF, 0xFF, 0xFF, 0xFF, 0x07 };
 
 		// Command IDs. The first ones are also the field IDs of MainStatus.
 		constexpr uint8_t ID_PUMP{ 0x00 };
@@ -95,16 +71,18 @@ namespace AqualinkAutomate::Devices
 		constexpr uint8_t ID_REFRESH{ 0x41 };
 
 		constexpr uint8_t HALF_OFFSET{ 0xA0 - 0x30 };
+		constexpr uint8_t PAGE_HALVES_BEGIN{ 0x30 };
+		constexpr uint8_t PAGE_HALVES_END{ 0x34 };
 
 		bool IsAuxiliary(uint8_t id)
 		{
 			return ID_BEFORE_AUX_1 < id;
 		}
 
-		// In all recordings, a real module fills these answers with zeros to the same length.
-		void SendAnswer(const std::string& contents, Response::Length length = Response::Length::Fixed)
+		// The message fills the contents with zeros to 17 bytes. A REV T panel refuses a shorter one.
+		void SendLong(const std::string& contents)
 		{
-			Response(contents, length).Signal_MessageToSend();
+			Messages::IAQMessage_ControlDataResponse(contents).Signal_MessageToSend();
 		}
 
 		// The number of commands, then all their IDs, then all their values.
@@ -133,10 +111,15 @@ namespace AqualinkAutomate::Devices
 		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_CommandReady>(std::bind_front(&IAQDirectDevice::Slot_CommandReady, this), DeviceId().Id());
 		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::JandyMessage_Unknown>(std::bind_front(&IAQDirectDevice::Slot_Unknown, this), DeviceId().Id());
 
-		const JandyDeviceId page_half{ static_cast<uint8_t>(DeviceId().Id()() - HALF_OFFSET) };
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_MainStatus>(std::bind_front(&IAQDirectDevice::Slot_MainStatus, this), page_half);
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_AuxStatus>(std::bind_front(&IAQDirectDevice::Slot_AuxStatus, this), page_half);
-		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::JandyMessage_Unknown>(std::bind_front(&IAQDirectDevice::Slot_PageHalfUnknown, this), page_half);
+		// The status and the notices of changes are the same for each iAqualink. The panel can send
+		// them to a different one: a REV T panel sent the notices that the app asked for to a real one.
+		for (uint8_t address = PAGE_HALVES_BEGIN; address < PAGE_HALVES_END; ++address)
+		{
+			const JandyDeviceId page_half{ address };
+			m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_MainStatus>(std::bind_front(&IAQDirectDevice::Slot_MainStatus, this), page_half);
+			m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::IAQMessage_AuxStatus>(std::bind_front(&IAQDirectDevice::Slot_AuxStatus, this), page_half);
+			m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::JandyMessage_Unknown>(std::bind_front(&IAQDirectDevice::Slot_PageHalfUnknown, this), page_half);
+		}
 	}
 
 	Capabilities::ActuationResult IAQDirectDevice::SetPoolSetpoint(uint8_t temperature)
@@ -328,36 +311,22 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::AnswerWhichChanges()
 	{
-		if (!m_Features.change_notices)
-		{
-			SendAnswer(std::string(1, static_cast<char>(QUERY_CHANGES)));
-			return;
-		}
-
-		if (m_ChangesQuestions >= CHANGES_ANSWERS.size())
+		if (++m_ChangesQuestions > ANSWERS_TO_ONE_QUESTION)
 		{
 			if (!std::exchange(m_NoticesRefused, true))
 			{
-				LogWarning(Channel::Devices, std::format("IAQ ({}): The panel took no answer about the changes to report. The app does not ask for change notices again until contact starts again after a stop", DeviceId()));
+				LogWarning(Channel::Devices, std::format("IAQ ({}): The panel did not take the answer about the changes to report. The app does not ask for change notices again until contact starts again after a stop", DeviceId()));
 			}
 			Signal_AckMessage(QUERY_CHANGES, NOTHING);
 			return;
 		}
 
-		const auto& [devices, length, name] = CHANGES_ANSWERS.at(m_ChangesQuestions++);
-		LogInfo(Channel::Devices, std::format("IAQ ({}): Answering which changes to report ({})", DeviceId(), name));
-
 		std::string answer(1, static_cast<char>(QUERY_CHANGES));
-		answer.append(devices.begin(), devices.end());
-		SendAnswer(answer, length);
-	}
-
-	void IAQDirectDevice::ReportWhichAnswerWasTaken() const
-	{
-		if ((0 < m_ChangesQuestions) && !m_NoticesRefused)
+		if (m_Features.change_notices)
 		{
-			LogInfo(Channel::Devices, std::format("IAQ ({}): The panel took the answer about the changes to report ({})", DeviceId(), CHANGES_ANSWERS.at(m_ChangesQuestions - 1).name));
+			answer.append(ALL_DEVICES.begin(), ALL_DEVICES.end());
 		}
+		SendLong(answer);
 	}
 
 	void IAQDirectDevice::AnswerHeartbeat()
@@ -374,6 +343,13 @@ namespace AqualinkAutomate::Devices
 		}
 
 		auto& command = m_Command.value();
+		if ((Stage::AwaitProof == command.stage) && command.is_status_seen)
+		{
+			// The panel sent the status, and continued without asking for the command again.
+			m_CommandsWork = true;
+			Enter(Stage::AskForState);
+		}
+
 		const uint8_t send_status = (command.power.has_value() && IsAuxiliary(command.power->id)) ? SEND_AUX_STATUS : SEND_MAIN_STATUS;
 		const auto waited_for = [&command](uint32_t heartbeats) { return ++command.heartbeats >= heartbeats; };
 
@@ -450,8 +426,7 @@ namespace AqualinkAutomate::Devices
 
 		if ((Stage::AwaitProof == m_Command->stage) && !is_auxiliaries)
 		{
-			m_CommandsWork = true;
-			Enter(Stage::AskForState);
+			m_Command->is_status_seen = true;
 		}
 		else if ((Stage::AwaitState == m_Command->stage) && (is_auxiliaries == IsAuxiliary(m_Command->power->id)))
 		{
@@ -558,7 +533,6 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_Heartbeat(const Messages::IAQMessage_Heartbeat&)
 	{
-		ReportWhichAnswerWasTaken();
 		m_ChangesQuestions = 0;
 		AnswerHeartbeat();
 		++m_Heartbeats;
@@ -573,14 +547,20 @@ namespace AqualinkAutomate::Devices
 			return;
 		}
 
-		if (!IsEmulationActive() || !m_Command.has_value() || (Stage::AwaitCommandReady != m_Command->stage))
+		if (IsEmulationActive() && m_Command.has_value() && (Stage::AwaitProof == m_Command->stage))
+		{
+			// A status alone is no proof, because the panel also sends one for other reasons.
+			Signal_AckMessage(msg.RawId(), NOTHING);
+			HandOver("it did not take a refresh");
+		}
+		else if (!IsEmulationActive() || !m_Command.has_value() || (Stage::AwaitCommandReady != m_Command->stage))
 		{
 			Signal_AckMessage(msg.RawId(), NOTHING);
 		}
 		else if (m_Command->power.has_value() && !m_CommandsWork)
 		{
 			LogInfo(Channel::Devices, std::format("IAQ ({}): Sending a refresh, to see if the panel does one-message commands", DeviceId()));
-			SendAnswer(CommandMessage(std::string(1, static_cast<char>(ID_REFRESH)), std::string(1, '\0')));
+			SendLong(CommandMessage(std::string(1, static_cast<char>(ID_REFRESH)), std::string(1, '\0')));
 			Enter(Stage::AwaitProof);
 		}
 		else if (m_Command->power.has_value() && IsConfirmed())
@@ -612,7 +592,7 @@ namespace AqualinkAutomate::Devices
 
 			m_States.clear();
 			m_Command->sent_at = std::chrono::system_clock::now();
-			SendAnswer(CommandMessage(ids, values));
+			SendLong(CommandMessage(ids, values));
 			Enter(Stage::AskForReport);
 		}
 		Restartable::Kick();
@@ -638,7 +618,7 @@ namespace AqualinkAutomate::Devices
 		case QUERY_FIRMWARE:
 			if (IsEmulationActive())
 			{
-				SendAnswer(std::string(1, static_cast<char>(id)));
+				SendLong(std::string(1, static_cast<char>(id)));
 			}
 			break;
 
@@ -709,7 +689,11 @@ namespace AqualinkAutomate::Devices
 		}
 
 		// The page half does not know this message, and the panel sends it again without an answer.
-		Signal_AckMessage(REPORT, NOTHING);
+		// Each other iAqualink answers for itself.
+		if ((DeviceId().Id()() - HALF_OFFSET) == msg.Destination().Id()())
+		{
+			Signal_AckMessage(REPORT, NOTHING);
+		}
 
 		if (!msg.Payload().empty() && (REPORT_OF_CHANGES == msg.Payload().front()))
 		{

@@ -65,11 +65,12 @@ device requests MainStatus, which returns as `0x70` / `0x73`.
 
 A module can send commands without pages. Our recordings do not contain this sequence. It comes from
 AqualinkD and from the controller program of the training emulator (Rev T.0.1), and was **tested on
-that emulator** on 2026-12-26. It is not tested on a real panel.
+that emulator** on 2026-12-26. On 2026-12-27, a REV T panel did the set point commands (`05`, `06`, and both in one
+message). The other commands are not tested on a real panel.
 
 1. The module answers a heartbeat with command `0x20`.
 2. The controller sends `0x73` (CommandReady).
-3. The module answers with command `0x24` and `73 <count> <IDs> <values>`.
+3. The module answers with command `0x24` and 17 bytes: `73 <count> <IDs> <values>`, then zeros.
 4. The controller does the commands, and sends the applicable status message.
 
 `<count>` is the number of commands. All the IDs come first, then all the values in the same order.
@@ -109,34 +110,33 @@ always in the list: it is the date and time of the panel (year from 2000, month,
 one byte that is not known). The controller has one list for all modules, so an answer replaces the list
 of a real module. The one recorded answer of a real module selects no devices.
 
+In a test on a REV T panel on 2026-12-27, a real module was at `0x33`, and the emulated one at `0x30`. The
+panel sent each notice to `0x33`, less than one second after the change. For the pool light on Aux 5, it was
+`60 02 02 05 30 01 1a 0c 1b 14 2d 00`: item `05` is on, and item `30` is the date and time. The app thus uses
+the notices and the status messages to all addresses from `0x30` to `0x33`.
+
 The module must acknowledge `0x70`, `0x71`, `0x72`, and `0x60` with their own command byte, for example
-`01 70 00`. A real module does this for `0x70`, `0x71`, and `0x72` in all recordings. In a test on a REV T
-panel on 2026-12-27, the app acknowledged `0x70` and `0x72` with `01 00 00`, and the panel sent them again
-approximately each 0.3 seconds.
+`01 70 00`. A real module does this for `0x70`, `0x71`, and `0x72` in all recordings. In an earlier
+test on the same day, the app acknowledged `0x70` and `0x72` with `01 00 00`, and the panel sent them again
+approximately each 0.3 seconds. With the correct acknowledgement, the panel still repeats them to the emulated
+module for some seconds at a time. The cause is **UNKNOWN**.
 
-### Time to answer
+### Form of the `0x24` answers
 
-In the same test, the panel sent `0x58` ten times, approximately 40 ms apart, and then stopped contact. The
-controller program also sends a message up to ten times if it gets no complete answer. The app had filled
-its answer with zeros to 17 bytes, and such a frame takes approximately 25 ms at 9600 baud. The app now sends
-only the necessary bytes, which take approximately 14 ms. The panel then sent the message again after 30 ms, so
-the length was not the cause, or not the only one.
+A REV T panel took the answer to `0x58` on 2026-12-27, when it had 17 bytes with zeros at the end. It refused
+the same answer without the zeros: it sent `0x58` again after 30 ms, up to ten times, and then stopped contact.
+In all recordings, each `0x24` answer of a real module (to `0x31`, `0x55`, and `0x58`) has 17 bytes. The training
+emulator also takes a shorter one.
 
-The answer contains `0xff` bytes. RFC2217 uses this byte to start a command, so each one must go to the serial
-adapter as two bytes. The app sent one. **Hypothesis:** the adapter removed some of them, and the panel got a
-message with an incorrect checksum. The app now sends two, but the panel still did not take the short answer.
-
-In all recordings, each `0x24` answer of a real module (to `0x31`, `0x55`, and `0x58`) has 17 bytes with zeros at
-the end. The panel can thus need this length, although the training emulator does not. The app sends all these
-answers with 17 bytes. If the panel asks again, it tries other forms of the `0x58` answer: without the byte `0xff`,
-then short, then with no devices. The log shows which form the panel took.
+The answer contains `0xff` bytes. RFC2217 uses this byte to start a command, so the app sends each one to the
+serial adapter as two bytes.
 
 ### Implementation
 
 `IAQDirectDevice` implements this. Each part has its own option, and all are off by default. See
 [Faster commands](configuration.md#faster-commands-test-feature). It answers the start-up messages as the
-real module does. For `0x55`, it sends the command byte and an empty text, because it has no firmware
-version to show.
+real module does. For `0x55`, it sends the command byte and zeros, because it has no firmware version
+to show.
 
 If the panel sends `0x58` a fifth time with no heartbeat between, the app sends a short acknowledgement, so
 that the panel keeps contact. It then does not ask for change notices again until the panel makes contact
