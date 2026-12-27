@@ -28,6 +28,8 @@ This table has all the workflows and composite actions in `.github/`, and the re
 | `.github/workflows/homeassistant-addon.yml` | Workflow | Examines the Home Assistant add-on (YAML, shellcheck, translations, generated Edge channel, version) for pushes and pull requests that change it. |
 | `.github/workflows/ha-companion.yml` | Workflow | Examines the Home Assistant companion package (`homeassistant/companion/`): yamllint, entity names in `entity-manifest.json`, and `check_config` in the official Home Assistant container. |
 | `.github/workflows/wall-panel.yml` | Workflow | Builds, tests, and lints the Android wall panel (`android/wall-panel/`). See [Android wall panel](#android-wall-panel-wall-panelyml). |
+| `.github/workflows/photo-frame-panel.yml` | Workflow | Builds the SD card image of the photo frame panel (`panel/`) and runs its tests. See [Photo frame panel](#photo-frame-panel-photo-frame-panelyml). |
+| `.github/actions/panel-image` | Composite action | Installs the tools and builds the panel image. `photo-frame-panel.yml` and `release.yml` use it. |
 | `.github/actions/setup-cpp-toolchain` | Composite action | Installs the compiler and the build tools for the platform. |
 | `.github/actions/setup-vcpkg-cache` | Composite action | Sets up and restores the vcpkg binary cache of the operating system. A job with a different triplet gives a `binary-cache-name`, to have its own cache. |
 | `.github/actions/build-demo` | Composite action | Compiles the app to WebAssembly and assembles the browser demo. `browser-demo.yml` and `docs.yml` use it. |
@@ -565,6 +567,12 @@ The `validate` job does these checks:
 This workflow builds the [Android wall panel](wall-panel.md), runs its unit tests, and runs Android lint. The tests also make a picture of each screen, in the artifact `wall-panel-screens`. The workflow runs for pushes to `main` and `develop`, and for pull requests into them, if `android/wall-panel/`, `tools/wall-dashboard-trial/`, or the workflow change. It uses the JDK and the Android SDK of the `ubuntu-latest` image.
 
 The artifact `wall-panel-debug` has the app package. Each run signs it with a new debug key, so uninstall the previous package before you install a new one. `release.yml` does not publish the app.
+
+## Photo frame panel (photo-frame-panel.yml)
+
+This workflow builds the SD card image of the [photo frame wall panel](photo-frame-panel.md) from the source code: the boot loader, Linux, and a Debian system. It runs for pushes to `main` and `develop`, and for pull requests into them, if `panel/` or the workflow change. You can also start it by hand. The artifact `photo-frame-panel` is for tests only. Its key is new for each run, so a panel with this image accepts no upgrades.
+
+In a release, the job `photo-frame-panel` of `release.yml` makes the files for users: `aqualink-automate-panel-p156w-<version>.img.xz` (the card), `.upd` (the signed upgrade), and `-packages.txt` (the version of each Debian package). It needs the secret `PANEL_SIGNING_KEY` and the public keys in `panel/keys/`. Without them, the release has no panel files. If this job fails, the release continues without them.
 
 ## Self-hosted runners
 

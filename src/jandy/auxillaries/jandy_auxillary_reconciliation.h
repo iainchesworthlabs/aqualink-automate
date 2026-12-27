@@ -34,5 +34,13 @@ namespace AqualinkAutomate::Auxillaries
 	// loses cache-enumerated information.
 	void RemoveOrphanAuxPlaceholders(Kernel::DevicesGraph& devices, JandyAuxillaryIds aux_id, const std::shared_ptr<Kernel::AuxillaryDevice>& keep);
 
+	// The panel can call a relay "Booster Pump". The OneTouch Equipment page shows only that name,
+	// so the app made a pump from it, and the equipment cache kept it. Remove each pump that has the
+	// custom label of the relay `keep`. Pumps with a known type or speed are real, and stay.
+	void RemovePumpsNamedLikeAux(Kernel::DevicesGraph& devices, const std::shared_ptr<Kernel::AuxillaryDevice>& keep);
+
+	// The relay that has this custom label, or nullptr.
+	std::shared_ptr<Kernel::AuxillaryDevice> FindAuxByCustomLabel(const Kernel::DevicesGraph& devices, const std::string& label);
+
 }
 // namespace AqualinkAutomate::Auxillaries

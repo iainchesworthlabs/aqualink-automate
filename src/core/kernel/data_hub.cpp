@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cctype>
 #include <ctime>
+#include <format>
 #include <utility>
 #include <magic_enum/magic_enum.hpp>
 #include <source_location>
@@ -208,13 +209,15 @@ namespace AqualinkAutomate::Kernel
 		PublishCirculationState();
 	}
 
-	void DataHub::PublishCirculationState()
+	void DataHub::PublishCirculationState(std::chrono::steady_clock::time_point now)
 	{
-		m_PublishedHeaterCooldown = HeaterCooldown().has_value();
+		m_PublishedActivity = PanelActivity(now);
+		m_PublishedHeaterCooldown = HeaterCooldown(now).has_value();
 		EmitCirculationEvent([this](DataHub_ConfigEvent_Circulation& update_event)
 			{
 				update_event.Mode(CirculationMode);
 				update_event.HeaterCooldown(m_PublishedHeaterCooldown);
+				update_event.Activity(m_PublishedActivity);
 				for (const auto& body : m_Bodies)
 				{
 					update_event.AddBody(body.Id(), body.IsActive());
@@ -232,6 +235,15 @@ namespace AqualinkAutomate::Kernel
 		return std::ranges::any_of(Heaters(), [](const auto& heater) { return true == AuxillaryTraitsTypes::ReportedOnState(*heater); });
 	}
 
+	bool DataHub::IsWaterHeaterOn() const
+	{
+		return std::ranges::any_of(Heaters(), [](const auto& heater)
+			{
+				using namespace AuxillaryTraitsTypes;
+				return (BodyOfWaterIds::Shared != heater->AuxillaryTraits.TryGet(BodyOfWaterTrait{})) && (true == ReportedOnState(*heater));
+			});
+	}
+
 	bool DataHub::BeginHeaterCooldown(CooldownReason reason, std::chrono::steady_clock::time_point now)
 	{
 		m_ThreadChecker.Check();
@@ -241,7 +253,8 @@ namespace AqualinkAutomate::Kernel
 			return false;
 		}
 
-		m_HeaterCooldown = CooldownInProgress{ .reason = reason, .ends_by = now + HEATER_COOLDOWN_LIMIT };
+		const bool water_heater_was_on = IsWaterHeaterOn() || (m_WaterHeaterLastOn.has_value() && ((now - m_WaterHeaterLastOn.value()) < HEATER_COOLDOWN_LIMIT));
+		m_HeaterCooldown = CooldownInProgress{ .reason = reason, .ends_by = now + HEATER_COOLDOWN_LIMIT, .is_for_solar = !water_heater_was_on };
 		return HeaterCooldown(now).has_value();
 	}
 
@@ -263,27 +276,137 @@ namespace AqualinkAutomate::Kernel
 		return still_on ? std::make_optional(m_HeaterCooldown->reason) : std::nullopt;
 	}
 
-	void DataHub::UpdateHeaterCooldown(std::chrono::steady_clock::time_point now)
+	bool DataHub::IsCoolingAfterHeating(std::chrono::steady_clock::time_point now) const
+	{
+		return !IsHeaterCooldownDisabled
+			&& !m_IsHeating
+			&& m_LastHeating.has_value()
+			&& ((now - m_LastHeating.value()) <= COOLDOWN_AFTER_HEATING)
+			&& (true == AnyFilterPumpRunning());
+	}
+
+	PanelActivities DataHub::PanelActivity(std::chrono::steady_clock::time_point now) const
+	{
+		m_ThreadChecker.Check();
+		if (HeaterCooldown(now).has_value() && m_HeaterCooldown->is_for_solar)
+		{
+			return PanelActivities::SolarHeatHold;
+		}
+		if (HeaterCooldown(now).has_value() || IsCoolingAfterHeating(now))
+		{
+			return PanelActivities::HeaterCooldown;
+		}
+		if (m_TemperatureCheck.IsInProgress(now))
+		{
+			return PanelActivities::TemperatureCheck;
+		}
+		return PanelActivities::NoActivity;
+	}
+
+	void DataHub::UpdatePanelActivity(std::chrono::steady_clock::time_point now)
 	{
 		m_ThreadChecker.Check();
 		if (IsAnyHeaterOn())
 		{
 			m_HeaterLastOn = now;
 		}
+		if (IsWaterHeaterOn())
+		{
+			m_WaterHeaterLastOn = now;
+		}
 
-		const bool cooling_down = HeaterCooldown(now).has_value();
-		if (!cooling_down)
+		m_IsHeating = std::ranges::any_of(Heaters(), [](const auto& heater)
+			{
+				using namespace AuxillaryTraitsTypes;
+				const bool is_solar = (BodyOfWaterIds::Shared == heater->AuxillaryTraits.TryGet(BodyOfWaterTrait{}));
+				return !is_solar && (HeaterStatuses::Heating == heater->AuxillaryTraits.TryGet(HeaterStatusTrait{}));
+			});
+		if (m_IsHeating)
+		{
+			m_LastHeating = now;
+		}
+		else if (true != AnyFilterPumpRunning())
+		{
+			// The pump stopped, so the cooldown is over, also if the pump starts again.
+			m_LastHeating.reset();
+		}
+
+		if (!HeaterCooldown(now).has_value())
 		{
 			// Do not let an old cooldown come back when the pump starts again.
 			m_HeaterCooldown.reset();
 		}
-		if (cooling_down != m_PublishedHeaterCooldown)
+		m_TemperatureCheck.Update(TemperatureCheckState(), now);
+
+		const auto activity = PanelActivity(now);
+		if (activity == m_PublishedActivity)
 		{
-			LogInfo(Channel::Equipment, cooling_down
-				? "The equipment that was switched off is still on: the panel lets the heater cool down"
-				: "The heater cooldown is over");
-			PublishCirculationState();
+			if (HeaterCooldown(now).has_value() != m_PublishedHeaterCooldown)
+			{
+				PublishCirculationState(now);
+			}
+			return;
 		}
+
+		switch (activity)
+		{
+		case PanelActivities::HeaterCooldown:
+			LogInfo(Channel::Equipment, "The panel keeps the water moving so that the heater cools down");
+			break;
+		case PanelActivities::SolarHeatHold:
+			LogInfo(Channel::Equipment, "The panel keeps the water moving although it was switched off: solar heat was on");
+			break;
+		case PanelActivities::TemperatureCheck:
+			LogInfo(Channel::Equipment, "The panel started the filter pump: the time agrees with its regular check of the water temperature");
+			break;
+		case PanelActivities::NoActivity:
+			LogInfo(Channel::Equipment, std::format("Panel activity ended: {}", magic_enum::enum_name(m_PublishedActivity)));
+			break;
+		}
+		PublishCirculationState(now);
+	}
+
+	void DataHub::NoteFilterPumpCommandedOn(std::chrono::steady_clock::time_point now)
+	{
+		m_ThreadChecker.Check();
+		m_HeaterCooldown.reset();
+		m_TemperatureCheck.NotePumpCommand(now);
+	}
+
+	TemperatureCheckDetector::PanelState DataHub::TemperatureCheckState() const
+	{
+		TemperatureCheckDetector::PanelState state;
+		state.IsSpaMode = SpaMode();
+		state.IsNormalMode = (Kernel::EquipmentMode::Normal == m_Mode);
+
+		// A pump with an unknown state says nothing, unless another pump runs.
+		const auto pumps = FilterPumps();
+		const auto is_reported = [](const auto& pump, bool is_on) { return is_on == AuxillaryTraitsTypes::ReportedOnState(*pump); };
+		if (std::ranges::any_of(pumps, [&](const auto& pump) { return is_reported(pump, true); }))
+		{
+			state.IsPumpOn = true;
+		}
+		else if (!pumps.empty() && std::ranges::all_of(pumps, [&](const auto& pump) { return is_reported(pump, false); }))
+		{
+			state.IsPumpOn = false;
+		}
+
+		for (const auto& heater : Heaters())
+		{
+			if (const auto is_on = AuxillaryTraitsTypes::ReportedOnState(*heater); is_on.has_value())
+			{
+				state.EnabledHeaters.emplace(heater->Id(), is_on.value());
+			}
+		}
+
+		if (PanelClock.has_value())
+		{
+			const auto age = std::chrono::floor<std::chrono::minutes>(std::chrono::system_clock::now() - PanelClock->ReadAt);
+			const auto panel_time = PanelClock->PanelTime + age;
+			state.TimeOfDay = panel_time - std::chrono::floor<std::chrono::days>(panel_time);
+		}
+
+		return state;
 	}
 
 	Kernel::EquipmentMode DataHub::Mode() const

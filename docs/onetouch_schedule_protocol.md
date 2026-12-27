@@ -120,6 +120,9 @@ line 11     "   ^^ More __"
 - `Back` from a program page shows the list again with the same rows and the same cursor row.
 - The page of an entry with no program shows `No Programs` on row 4, `Entered` on row 5 and
   `Add Program` on row 9.
+- A NUL ends the text of a line. After it, the panel can send bytes that remain in its memory, also
+  printable ones: row 4 is `  No Programs`, `00 00`, `e`. `JandyMessage_MessageLong` ignores them.
+- Row 0 (the equipment name) comes last, after the highlight frame.
 - **Names are not unique.** The recorded panel has three entries with the same name, and the program
   pages show only that name. The app lists the programs of all of them, but refuses to create, edit, or delete
   a program for such a name, because it cannot tell which entry is meant.

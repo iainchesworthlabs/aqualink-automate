@@ -8,11 +8,57 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.1] - 2026-12-27
+
+### Added
+
+- **The app knows that the panel starts the filter pump to measure the water temperature.** With a heater or solar heat enabled, the panel runs the pump for about 3 minutes each hour, and then decides if it heats. The dashboard and a new Home Assistant sensor, Panel Activity, now show this. They also show when the panel keeps the pump on to cool a heater that stopped by itself. If only solar heat was on when you switch the pump off, the message says that, and not that a heater cools down. The app uses the times that we recorded on one RS-8 Combo REV T.
+
+- **An SD card image makes an Arzopa P156W photo frame into a wall panel.** Write the card, put it into the frame, and answer the questions on the screen. The Android of the frame does not change. See the photo frame wall panel guide.
+
+- **The simple screen can turn on more equipment with the spa.** In Settings > Simple screen, select the equipment in the column Turn on with the spa, for example the pool light. Start the spa then turns it on after the water flows through the spa. Nothing is selected at first.
+
+### Fixed
+
+- **A temperature set point is not lost if the serial link delays a message.** When the panel asked the app for the new temperature and that message arrived late, the app sent no answer, but counted the set point as sent. The app now sends the set point again from the start.
+
+- **Change notices from the panel work beside a real iAqualink.** With the test options `--jandy-fast-touch-panel` and `--jandy-change-notices`, a panel refused the answer of the app and stopped contact. It also sends the notices to the real iAqualink, where the app did not read them. The app now keeps contact, reads the notices at each iAqualink address, and acknowledges status messages as a real iAqualink does.
+
+- **A new chlorinator level is confirmed when the filter pump is off.** The app now uses the page that the panel shows after it saves the value. Before, the command ended as `Unconfirmed` although the panel had the new level. If a chlorinator command fails, the app shows the old level again.
+
+- **The fast touch panel does not set the chlorinator to 0% by mistake.** With `jandy_fast_commands = pages` on a network link, the app could treat the question of the panel for the new level as a late message and send no answer. The panel then used 0%. The app now always answers this question, also for temperature set points and programs. It also compares the level that the panel shows, sends it one more time if it is wrong, and reports a failure if it stays wrong.
+
+- **A relay with a name such as "Booster Pump" no longer shows two times.** The app also made a pump from the name on the OneTouch Equipment page, and kept it in the equipment cache. It now removes that second entry when it reads the name of the relay.
+
+- **The additional AqualinkTouch for faster commands is also there after a quick restart of the app.** The equipment cache gave the type of the panel, but not its revision, so the app did not read the revision from the Diagnostics page. The app also took the address of its own panel from before the restart for a real AqualinkTouch. Both faults kept the faster commands off until the app had a longer stop.
+
+- **A command soon after the start does not fail because the fast touch panel is not ready.** The app now sends it through a different emulated device until the panel polls the fast touch panel.
+
+- **System Health no longer shows "Failed" for an equipment check that the app did not do.** The app compares the equipment with the panel model only when it reads the menus of an emulated OneTouch panel. In listen-only mode, or without that panel, there is no result. The Validation line now shows "Not done".
+
+- **At start-up, the app reads the labels of only the auxiliaries that your panel model has.** Before, with `jandy_device_type = onetouch`, it also searched the Label Aux menu of an RS-8 for Aux B1 to Aux D8. That made the first reading longer and wrote hundreds of warnings to the log. If the app does not know the panel model yet, it still searches for all of them.
+
+- **On a OneTouch, the app can now read the controller programs if some equipment has no program.** Before, it did not recognize the page of an equipment item with no program. It stopped there, and the Schedules page showed no controller programs. It also could not confirm the creation of the first program of an item, or the deletion of the last one.
+
+- **The app no longer reads old characters of the panel as part of a name on a OneTouch.** Before, an incorrect character could follow a name, and the app could not find the end of the list of Spa Link functions.
+
+- **The log no longer shows "Device class (AqualinkMaster, 0x00) not supported" at startup.** This is the address of the panel, and each reply from a device goes to it. There was no fault.
+
+- **A Pentair pump that stops shows as off immediately, and the app no longer reports that it is lost.** While the valves turn between the pool and the spa, the panel sends power commands and does not ask for the status. The app ignored the answers of the pump to these commands. It thus showed the last speed for up to 30 seconds, and then wrote "watchdog expired" in the log.
+
+- **Messages that contain the byte 0xFF are no longer damaged on a network serial connection (RFC2217).** The app sent this byte incorrectly, so the serial adapter could remove it, and the panel then refused the message. This affected the change notices of the panel and some temperature set points in one message, which are test features.
+
+- **A Solar Heat entry from an earlier version goes away if the panel has no solar heating.** Version 0.17.0-beta.2 added this entry on each panel, and the equipment cache kept it.
+
+- **The start-up reading completes on a panel that shows names in the Label Aux menu.** The app searched that menu for the numbers of the auxiliaries, stopped with a failure, and did not read the controller programs. It now skips the menu if the list shows only names. If the panel does not send its first screen, for example after a quick restart of the app, the app now reads the panel model from the Diagnostics page.
+
+- **The Temperature Stale alert does not start for some seconds each time the filter pump starts.** With a heater or solar heat enabled, this occurred about once an hour. The alert now starts only if the pump runs for two minutes without a new water temperature.
+
 ## [0.18.0-beta.5] - 2026-12-27
 
 ### Added
 
-- **The app can change what the buttons of a Spa Link do.** This is a test feature, and it is off by default. With `--jandy-spa-link-editing` (`jandy_spa_link_editing` in the add-on), the Settings page shows the eight buttons and the functions that the panel offers. We did not test it with a real panel yet. The page where the function is selected is known only from the training emulator. If that page is not as the app expects, the app stops and changes nothing.
+- **The app can change what the buttons of a Spa Link do.** This is a test feature, and it is off by default. With `--jandy-spa-link-editing` (`jandy_spa_link_editing` in the add-on), the Settings page shows the eight buttons and the functions that the panel offers. If a page of the panel is not as the app expects, the app stops and changes nothing.
 
 ### Changed
 
@@ -32,19 +78,19 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ### Added
 
-- **The app shows when a heat pump cools the water.** This is for a heat pump that connects to the panel with a data cable. The dashboard shows *Cooling*, the API has `heater_cooling`, and Home Assistant gets the binary sensor *Heat Pump Cooling*. The meaning of the value comes from the AqualinkD project, and we did not test it with a real heat pump.
+- **The app shows when a heat pump cools the water.** This is for a heat pump that connects to the panel with a data cable. The dashboard shows *Cooling*, the API has `heater_cooling`, and Home Assistant gets the binary sensor *Heat Pump Cooling*. The meaning of the value comes from the AqualinkD project.
 
 - **The app knows that the panel lets a heater cool down.** After heating, the panel keeps the pump on for some minutes when you turn it or the spa off. The app now waits for that and does not show the command as not confirmed. If you press again, the app sends a second command only when that cannot switch the pump on again. The dashboard, the simple screen, and a new Home Assistant sensor show the cooldown.
 
 - **The app reads more from the iAqualink pages of the panel.** It shows if the freeze protection is active (also in Home Assistant) and which OneTouch buttons are on, and it writes the pop-up messages of the panel to its log. We did not see the freeze protection operate on a real panel.
 
-- **State of auxiliaries on remote power centers.** On panels with more than eight relays, the app reads the state of Aux B1 to D8 from the messages of the panel to each power center. The message layout comes from the AqualinkD project, and we did not test it with a real power center.
+- **State of auxiliaries on remote power centers.** On panels with more than eight relays, the app reads the state of Aux B1 to D8 from the messages of the panel to each power center. The message layout comes from the AqualinkD project.
 
 ### Fixed
 
 - **Menu rows are no longer shown as the model of the panel.** Before, when someone scrolled the System Setup menu on a OneTouch, the app could show menu rows as the model, type and revision. A false revision could also block or allow functions that need a minimum revision.
 
-- **Status of Jandy Infinite WaterColors lights.** The app now reads the messages that these lights send, and shows their state and brightness. In Home Assistant, the sensor *Brightness* replaces the sensor *Colour Mode*, which never had a value. The message layout comes from the AqualinkD project, and we did not test it with a real light.
+- **Status of Jandy Infinite WaterColors lights.** The app now reads the messages that these lights send, and shows their state and brightness. In Home Assistant, the sensor *Brightness* replaces the sensor *Colour Mode*, which never had a value. The message layout comes from the AqualinkD project.
 
 - **The app now stops its routine Serial Adapter queries on a network serial link.** The limit had no effect, because the app did not count the messages that the controller sent to a OneTouch. If one of these queries is late, the controller can take it as a button press on a different panel.
 
@@ -60,7 +106,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **You can try the app in your browser, without a pool and without an installation.** The [demo](https://iainchesworthlabs.com/aqualink-automate/demo/) is the app of the latest release with a simulated pool, and it operates fully in the page. For a test on your own computer, the new option `--simulated-pool` (with `--dev-mode`) starts the app with the same simulated pool.
 
-- **Test feature: on/off commands in one message, and change notices from the panel.** With `--jandy-one-message-switching`, the app can switch equipment on a Jandy panel also when it has no Serial Adapter. With `--jandy-change-notices`, the panel reports each change of the equipment to the app. In the Home Assistant add-on, set `jandy_fast_commands` to `pages_and_notices` or `all`. Both are off by default, and are not tested on a real panel.
+- **Test feature: on/off commands in one message, and change notices from the panel.** With `--jandy-one-message-switching`, the app can switch equipment on a Jandy panel also when it has no Serial Adapter. With `--jandy-change-notices`, the panel reports each change of the equipment to the app. In the Home Assistant add-on, set `jandy_fast_commands` to `pages_and_notices` or `all`. Both are off by default.
 
 - **Test feature: faster chlorinator and set point commands beside a real iAqualink.** With `--jandy-fast-touch-panel`, the app emulates one more AqualinkTouch panel, which sends the complete chlorinator value and not steps of 5%. With `--jandy-one-message-setpoints`, it also sends temperature set points in one message. In the Home Assistant add-on, use `jandy_fast_commands`. Both are off by default. Do not use them on a slow network link.
 
@@ -68,7 +114,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **The app warns you when the clock of the panel is wrong.** The new alert `panel_clock_wrong` starts when the panel and the local time differ by five minutes or more for ten minutes, for example after a daylight saving change. Programs in the panel then start at the wrong time. The dashboard details, the API, and the Home Assistant sensor *Panel Clock Difference* show the difference in minutes. The app does not change the clock of the panel, unless you turn on `--jandy-correct-panel-clock`.
 
-- **The app can correct the clock of the panel.** This is a test feature, and it is off by default. With `--jandy-correct-panel-clock` (`jandy_correct_panel_clock` in the add-on), the app sets the date and time of the panel to the local time when they are wrong, for example after a daylight saving change. It waits until no program of the panel starts or stops near that time. We did not test it with a real panel yet.
+- **The app can correct the clock of the panel.** This is a test feature, and it is off by default. With `--jandy-correct-panel-clock` (`jandy_correct_panel_clock` in the add-on), the app sets the date and time of the panel to the local time when they are wrong, for example after a daylight saving change. It waits until no program of the panel starts or stops near that time.
 
 - **A simple screen for people who only want to use the pool or the spa.** It shows the temperature and tells you if there is a problem with the water. One button starts and heats the spa, and one button turns everything off again. Lights, jets, and water features have large buttons. The first time, it shows what it found and asks you to confirm it. Open it from **Settings**, and make it the start screen of a device if you want.
 
@@ -100,7 +146,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **The checksum file now finds the downloaded `.deb` files.** `SHA512SUMS` and the `.sha512` files had a `~` in the names of the prerelease `.deb` packages, and the download page has a `.`. Thus `sha512sum -c` did not find the files.
 
-- **A Jandy ePump shows the speed and power that the pump reports.** The app read the requests of the panel as if they came from the pump, and showed no pump. Now it shows each pump that replies, also in Home Assistant, and tells you when it stops replying. The layout of the replies comes from the AqualinkD project, and we did not test it with a real ePump.
+- **A Jandy ePump shows the speed and power that the pump reports.** The app read the requests of the panel as if they came from the pump, and showed no pump. Now it shows each pump that replies, also in Home Assistant, and tells you when it stops replying. The layout of the replies comes from the AqualinkD project.
 
 - **The web interface shows its own fonts when it is behind a path prefix.** Before, for example in the Home Assistant sidebar, the browser could not find the font files and used a system font.
 
@@ -186,7 +232,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **A Home Assistant add-on that you install again can keep its entities and their history.** Set the new `ha_device_id` option to the device ID of the earlier installation. Home Assistant then does not create a second set of entities with `_2` in their IDs. At each start, the log shows the current ID, and the name of each other Aqualink Automate device on the broker. `--ha-device-id` now accepts only letters, digits, `_`, and `-`, the same as Home Assistant. See [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md#device-id-and-reinstalls).
 
-- **Heaters report if they operate, and their faults.** This applies to a Jandy LX, LXi, or heat pump heater on the RS-485 bus. The REST JSON has the new fields `heater_running` and `heater_faults`, and there is a new `HeaterUpdate` WebSocket event. The data is also in MQTT, Home Assistant, and the Detailed view. Before, the app ignored the messages from the heater. The names of the faults come from the simulators of the manufacturer, and we did not test them with a real heater. See [docs/usage-and-api.md](docs/usage-and-api.md) and [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md).
+- **Heaters report if they operate, and their faults.** This applies to a Jandy LX, LXi, or heat pump heater on the RS-485 bus. The REST JSON has the new fields `heater_running` and `heater_faults`, and there is a new `HeaterUpdate` WebSocket event. The data is also in MQTT, Home Assistant, and the Detailed view. Before, the app ignored the messages from the heater. The names of the faults come from the simulators of the manufacturer. See [docs/usage-and-api.md](docs/usage-and-api.md) and [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md).
 
 - **You can export the history, and see longer periods in Trends.** Trends shows 90 days and one year, and **Export CSV** downloads the selected series. The new `GET /api/history/export` returns the stored samples as CSV. See [docs/usage-and-api.md](docs/usage-and-api.md#get-apihistoryexport).
 
@@ -208,7 +254,7 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **You can sign in through a reverse proxy.** With `--auth-provider-proxy`, the web UI signs users in from the headers of a trusted proxy such as Authelia or authentik. You must list the address of the proxy (`--auth-proxy-trusted-cidr`). A provider group gives only the permissions that you set in `--auth-proxy-group-map`. For the listed addresses, the app now uses `X-Forwarded-For` for the rate limits and the audit log. This is off by default. See [docs/configuration.md](docs/configuration.md#authentication-and-identity-options) and [docs/SECURITY.md](docs/SECURITY.md#sign-in-through-a-reverse-proxy).
 
-- **The app publishes the speed, power, and flow of variable-speed pumps.** The values are in the REST JSON for devices and buttons, a new `PumpUpdate` WebSocket event, and MQTT. They are also in three Home Assistant sensors for each pump, the Trends view, and the Detailed view. If the pump does not report, the values are null, and not 0 rpm. The app reads only Pentair variable-speed pumps, and we did not test the readings with a real pump. See [docs/usage-and-api.md](docs/usage-and-api.md) and [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md).
+- **The app publishes the speed, power, and flow of variable-speed pumps.** The values are in the REST JSON for devices and buttons, a new `PumpUpdate` WebSocket event, and MQTT. They are also in three Home Assistant sensors for each pump, the Trends view, and the Detailed view. If the pump does not report, the values are null, and not 0 rpm. The app reads only Pentair variable-speed pumps. See [docs/usage-and-api.md](docs/usage-and-api.md) and [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md).
 
 - **The app reads the controller programs automatically.** You do not have to open the schedule page on the panel. With an emulated AqualinkTouch or OneTouch, the app reads the programs one time at startup. To read them again, use **Read programs** on the Schedules page (`POST /api/controller/schedules/refresh`). A OneTouch gives only the first program of each equipment item. If there are more, the Schedules page tells you, and `unread_programs` has the number. If no panel can read the programs, the page now tells you, and does not show "not captured yet". `GET /api/controller/schedules` has the new field `revision`, which increases with each reading.
 

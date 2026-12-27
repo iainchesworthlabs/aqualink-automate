@@ -273,12 +273,11 @@ namespace AqualinkAutomate::Equipment
 		}
 
 		// The controller treats 0x30+n and 0xA0+n as one unit, so both must be free.
-		static constexpr std::uint8_t DIRECT_HALF_OFFSET{ 0xA0 - 0x30 };
 		const auto address = std::ranges::find_if(FastTouchAddress::CANDIDATES, [this](std::uint8_t candidate)
 			{
 				return m_FastTouchAddress.IsFree(candidate)
 					&& !m_EquipmentHub->DeviceExists(Devices::JandyDeviceType{ Devices::JandyDeviceId{ candidate } })
-					&& !m_EquipmentHub->DeviceExists(Devices::JandyDeviceType{ Devices::JandyDeviceId{ static_cast<std::uint8_t>(candidate + DIRECT_HALF_OFFSET) } });
+					&& !m_EquipmentHub->DeviceExists(Devices::JandyDeviceType{ Devices::JandyDeviceId{ FastTouchAddress::DirectHalf(candidate) } });
 			});
 		if (FastTouchAddress::CANDIDATES.end() == address)
 		{
@@ -296,7 +295,7 @@ namespace AqualinkAutomate::Equipment
 		};
 		if (features.setpoints || features.switching || features.change_notices)
 		{
-			const Devices::JandyDeviceId direct_id{ static_cast<std::uint8_t>(*address + DIRECT_HALF_OFFSET) };
+			const Devices::JandyDeviceId direct_id{ FastTouchAddress::DirectHalf(*address) };
 			LogNotify(Channel::Equipment, std::format("The app adds an emulated iAqualink at {} (set points: {}, on/off commands: {}, change notices: {})", direct_id, features.setpoints, features.switching, features.change_notices));
 			m_EquipmentHub->AddDevice(std::make_unique<Devices::IAQDirectDevice>(std::make_shared<Devices::JandyDeviceType>(direct_id), m_HubLocator, features));
 		}
@@ -359,14 +358,18 @@ namespace AqualinkAutomate::Equipment
 			return;
 		}
 
+		// The panel asks for the number that belongs to a key of ours. If there is no answer, it takes
+		// the number as 0. It pauses before it asks, and then waits for approximately 1 s.
+		const bool must_answer = (Messages::JandyMessageIds::IAQ_ControlReady == message.Id());
+
 		const auto delay = m_LateArrivalDetector.OnMessage(message.Destination().Id()(), received->Arrival().value());
 
 		m_EquipmentHub->ForEachDevice([&](Interfaces::IDevice& device)
 			{
 				if (auto* emulated = dynamic_cast<Devices::Capabilities::Emulated*>(&device); nullptr != emulated)
 				{
-					emulated->HoldReply(delay.has_value() && emulated->IsEmulated());
-					if (delay.has_value() && emulated->IsEmulationActive() && (device.DeviceId() == message.Destination()))
+					emulated->HoldReply(delay.has_value() && !must_answer && emulated->IsEmulated());
+					if (delay.has_value() && !must_answer && emulated->IsEmulationActive() && (device.DeviceId() == message.Destination()))
 					{
 						LogInfo(Channel::Equipment, std::format("No reply to a message for {}, because the serial link held it back: {}", message.Destination().Id(), delay.value()));
 					}
@@ -385,6 +388,11 @@ namespace AqualinkAutomate::Equipment
 		{
 			// A probe message is just the Aqualink master looking for a (potentially non-existant) device,
 			// or we already have this device in the devices list...do nothing.
+		}
+		else if (m_ExtraPanels.fast_touch && !m_FastTouchPanel.has_value() && m_FastTouchAddress.IsSilent(message.Destination().Id()()))
+		{
+			// Possibly the panel that the app emulated before a restart. If a real panel answers, the
+			// next message adds it.
 		}
 		else
 		{
@@ -487,6 +495,10 @@ namespace AqualinkAutomate::Equipment
 					// --decode-to-master: observe-only decode of frames addressed TO the master (0x00).
 					// Never transmits / emulates / replays -- it only surfaces the decode for analysis.
 					LogInfo(Channel::Messages, [this, &message] { return FormatToMasterTraffic(message); });
+				}
+				else if (Devices::DeviceClasses::AqualinkMaster == message.Destination().Class())
+				{
+					// A reply from a device to the panel. The panel is not a device to add, so there is nothing to report.
 				}
 				else if (const auto device_class = message.Destination().Class(); m_ReportedUnsupportedClasses.insert(device_class).second)
 				{

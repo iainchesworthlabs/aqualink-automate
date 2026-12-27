@@ -1,0 +1,18 @@
+Subject: [PATCH] arm64: show faults on the screen
+
+The boot loader of the frame removes console=tty1 from the command line.
+
+Signed-off-by: iainchesworth <iainchesworth@users.noreply.github.com>
+---
+--- a/arch/arm64/kernel/setup.c
++++ b/arch/arm64/kernel/setup.c
+@@ -317,6 +317,9 @@
+ 	jump_label_init();
+ 	parse_early_param();
+ 
++	/* The boot loader removes console=tty1. Show faults on the screen. */
++	add_preferred_console("tty", 0, NULL);
++
+ 	dynamic_scs_init();
+ 
+ 	/*

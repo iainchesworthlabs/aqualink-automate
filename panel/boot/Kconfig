@@ -1,0 +1,26 @@
+if TARGET_EVB_PX30
+
+config SYS_BOARD
+	default "evb_px30"
+
+config SYS_VENDOR
+	default "rockchip"
+
+config SYS_CONFIG_NAME
+	default "evb_px30"
+
+config ARZOPA_PANEL
+	def_bool y
+	select LINUX_KERNEL_IMAGE_HEADER
+
+config ARZOPA_CHECK_BOARD
+	bool "Start only on a P156W frame"
+	default y
+	help
+	  Read the board name from the Android on the internal storage, and stop
+	  if it is a different board.
+
+config ARZOPA_START_FILE
+	bool "Start the file start.fit from the log partition (tests)"
+
+endif

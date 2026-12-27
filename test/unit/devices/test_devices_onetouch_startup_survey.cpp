@@ -14,6 +14,7 @@
 #include "kernel/auxillary_devices/chlorinator_status.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/data_hub.h"
+#include "kernel/system_boards.h"
 #include "navigation/menu_model.h"
 #include "navigation/navigator.h"
 #include "navigation/onetouch_menu_model.h"
@@ -148,6 +149,48 @@ BOOST_AUTO_TEST_CASE(ChlorinatorOnline_On_IsOnline)
 	auto swg = AddChlorinator();
 	swg->AuxillaryTraits.Set(ATT::ChlorinatorStatusTrait{}, Kernel::ChlorinatorStatuses::On);
 	BOOST_CHECK(OneTouch::DataHubChlorinatorOnline(*data_hub));
+}
+
+//=============================================================================
+// PanelCanHaveAuxRow
+//=============================================================================
+
+BOOST_AUTO_TEST_CASE(AuxRows_ModelUnknown_AllRowsAreOpened)
+{
+	for (const auto* edge : model.GetIncomingSelectEdges(PageId::LabelAux))
+	{
+		BOOST_CHECK_MESSAGE(OneTouch::PanelCanHaveAuxRow(*data_hub, *edge), edge->label);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(AuxRows_KnownModel_OnlyRowsOfThatModelAreOpened)
+{
+	const auto rows_opened = [this]()
+	{
+		std::set<std::string> rows;
+		for (const auto* edge : model.GetIncomingSelectEdges(PageId::LabelAux))
+		{
+			if (OneTouch::PanelCanHaveAuxRow(*data_hub, *edge))
+			{
+				rows.insert(edge->label);
+			}
+		}
+		return rows;
+	};
+
+	data_hub->SystemBoard = Kernel::SystemBoards::RS8_Combo;
+	data_hub->ExpectedAuxillaryCount = 7;
+	data_hub->ExpectedPowerCenterCount = 1;
+	BOOST_CHECK((rows_opened() == std::set<std::string>{ "Aux1", "Aux2", "Aux3", "Aux4", "Aux5", "Aux6", "Aux7" }));
+
+	// A second power centre: its rows are read too, and those of C and D are not.
+	data_hub->SystemBoard = Kernel::SystemBoards::RS16_Combo;
+	data_hub->ExpectedAuxillaryCount = 15;
+	data_hub->ExpectedPowerCenterCount = 2;
+	const auto rows = rows_opened();
+	BOOST_CHECK_EQUAL(rows.size(), 15u);
+	BOOST_CHECK(rows.contains("Aux B8"));
+	BOOST_CHECK(!rows.contains("Aux C1"));
 }
 
 //=============================================================================

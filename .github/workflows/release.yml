@@ -526,9 +526,79 @@ jobs:
           docker run --rm --platform ${{ matrix.platform }} --entrypoint sh "$IMG" \
             -c 'command -v bashio >/dev/null && test -x /run.sh && echo "bashio + run.sh present"'
 
+  # The SD card image and the upgrade file of the photo frame panel (panel/). Without the signing key or its public
+  # part in panel/keys/, the job makes nothing. A failure here does not stop the release, because the panel is an addition.
+  photo-frame-panel:
+    name: Photo Frame Panel
+    needs: [resolve-version, approve]
+    if: >-
+      !cancelled() && needs.resolve-version.result == 'success' &&
+      (needs.approve.result == 'success' || needs.resolve-version.outputs.is_dry_run == 'true')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    continue-on-error: true
+    permissions:
+      contents: read
+    env:
+      HAVE_KEY: ${{ secrets.PANEL_SIGNING_KEY != '' && 'true' || 'false' }}
+      NAME: aqualink-automate-panel-p156w-${{ needs.resolve-version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # A wrong key would make panels that refuse each later upgrade, so compare the two parts before the build.
+      - name: Check the signing key
+        id: key
+        env:
+          SIGNING_KEY: ${{ secrets.PANEL_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          if [ "$HAVE_KEY" != true ] || [ ! -f panel/keys/release.pub ] || [ ! -f panel/keys/spare.pub ]; then
+            echo "::notice::There is no signing key for the photo frame panel (panel/keys/README.md). This release has no card image."
+            exit 0
+          fi
+          cmp <(openssl pkey -pubout <<< "$SIGNING_KEY") panel/keys/release.pub
+          cat panel/keys/release.pub panel/keys/spare.pub > "$RUNNER_TEMP/keys.pub"
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Build the card image
+        if: steps.key.outputs.ready == 'true'
+        uses: ./.github/actions/panel-image
+        with:
+          version: ${{ needs.resolve-version.outputs.version }}
+          keys: ${{ runner.temp }}/keys.pub
+          output: ${{ runner.temp }}/output
+
+      - name: Sign the upgrade and compress the card image
+        if: steps.key.outputs.ready == 'true'
+        env:
+          SIGNING_KEY: ${{ secrets.PANEL_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir "$RUNNER_TEMP/files"
+          cat <<< "$SIGNING_KEY" > "$RUNNER_TEMP/key.pem"
+          trap 'rm -f "$RUNNER_TEMP/key.pem"' EXIT
+          cd "$RUNNER_TEMP/output"
+          python3 -I "$GITHUB_WORKSPACE/panel/image/make-update.py" "$RUNNER_TEMP/key.pem" "$RUNNER_TEMP/files/$NAME.upd" system=system.squashfs
+          xz -T0 -6 --stdout card.img > "$RUNNER_TEMP/files/$NAME.img.xz"
+          cp packages.txt "$RUNNER_TEMP/files/$NAME-packages.txt"
+          chmod 644 "$RUNNER_TEMP/files"/*
+
+      # github-release takes each artifact with the name packages-*.
+      - name: Upload the files
+        if: steps.key.outputs.ready == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-photo-frame-panel
+          path: ${{ runner.temp }}/files/*
+          compression-level: 0
+          retention-days: 14
+
   github-release:
     name: GitHub Release
-    needs: [resolve-version, build-packages, docker-publish]
+    needs: [resolve-version, build-packages, docker-publish, photo-frame-panel]
     if: needs.resolve-version.outputs.is_dry_run != 'true'
     runs-on: ubuntu-latest
     permissions:
@@ -614,7 +684,7 @@ jobs:
           gpg --armor --export "$KEYID" > release-artifacts/aqualink-automate-signing-key.asc
           cd release-artifacts
           shopt -s nullglob
-          artifacts=( *.deb *.rpm *.tar.gz *.zip *.exe *.dmg )
+          artifacts=( *.deb *.rpm *.tar.gz *.zip *.exe *.dmg *.img.xz *.upd )
           if [ ${#artifacts[@]} -eq 0 ]; then echo "::error::No release artifacts to sign"; exit 1; fi
           # Aggregate SHA-512 manifest over every shipped binary, then one detached
           # signature that covers all of them (standard release practice), plus a
@@ -641,6 +711,8 @@ jobs:
             release-artifacts/*.zip
             release-artifacts/*.exe
             release-artifacts/*.dmg
+            release-artifacts/*.img.xz
+            release-artifacts/*.upd
 
       # One aggregate SPDX SBOM over the release artifact set, shipped as a release
       # asset and attested to each package subject. (The per-image SBOM produced in
@@ -664,6 +736,8 @@ jobs:
             release-artifacts/*.zip
             release-artifacts/*.exe
             release-artifacts/*.dmg
+            release-artifacts/*.img.xz
+            release-artifacts/*.upd
           sbom-path: release-artifacts/aqualink-automate-${{ needs.resolve-version.outputs.version }}.spdx.json
 
       - name: Create GitHub Release
@@ -734,7 +808,7 @@ jobs:
     steps:
       - name: Create a token for the release bot
         id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ secrets.RELEASE_BOT_APP_ID }}
           private-key: ${{ secrets.RELEASE_BOT_PRIVATE_KEY }}

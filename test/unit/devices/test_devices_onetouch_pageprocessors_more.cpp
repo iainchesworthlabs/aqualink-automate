@@ -278,6 +278,27 @@ BOOST_AUTO_TEST_CASE(LabelAux_AppliesTheCustomLabelToANewAux)
 	BOOST_CHECK(aux_id.value() == Auxillaries::JandyAuxillaryIds::Aux_1);
 }
 
+// The Equipment ON/OFF page shows a relay with the name "Booster Pump" as only that name.
+BOOST_AUTO_TEST_CASE(EquipmentPage_ARelayNamedLikeAPump_IsNotASecondDevice)
+{
+	ShowPage({ { 0, "Filter Pump   ON" }, { 5, "Booster Pump  ON" }, { 11, "   ^^ More vv   " } });
+	BOOST_REQUIRE_EQUAL(data_hub->Devices.FindByLabel("Booster Pump").size(), 1u);
+	BOOST_REQUIRE(data_hub->Auxillaries().empty());
+
+	// The label page tells the app that it is Aux1, and the pump goes away.
+	ShowLabelAuxPage("   Label Aux1   ", "  Booster Pump  ");
+	auto named = data_hub->Devices.FindByLabel("Booster Pump");
+	BOOST_REQUIRE_EQUAL(named.size(), 1u);
+	BOOST_CHECK(ATT::AuxillaryTypes::Auxillary == named.front()->AuxillaryTraits.TryGet(ATT::AuxillaryTypeTrait{}));
+
+	// The page then gives the state of the relay, and makes no pump.
+	ShowPage({ { 0, "Filter Pump   ON" }, { 5, "Booster Pump  ON" }, { 11, "   ^^ More vv   " } });
+	named = data_hub->Devices.FindByLabel("Booster Pump");
+	BOOST_REQUIRE_EQUAL(named.size(), 1u);
+	BOOST_CHECK(Kernel::AuxillaryStatuses::On == named.front()->AuxillaryTraits.TryGet(ATT::AuxillaryStatusTrait{}));
+	BOOST_CHECK_EQUAL(data_hub->Devices.FindByLabel("Filter Pump").size(), 1u);
+}
+
 BOOST_AUTO_TEST_CASE(LabelAux_BlankCustomLabelRow_CreatesNothing)
 {
 	// The label row has not rendered yet: there is nothing to apply.

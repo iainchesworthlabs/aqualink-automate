@@ -334,6 +334,9 @@ BOOST_AUTO_TEST_CASE(TestFullDiscoveryPolicy_ReadsThePagesOfCommonTasksFirst)
 		BOOST_CHECK_LT(policy.Order(first), policy.Order(PageId::SetTime));
 		BOOST_CHECK_LT(policy.Order(first), policy.Order(PageId::DiagnosticsSensors));
 	}
+
+	// This page has the panel model, which limits the search of the Label Aux list.
+	BOOST_CHECK_LT(policy.Order(PageId::DiagnosticsSensors), policy.Order(PageId::LabelAuxList));
 	BOOST_CHECK_LT(policy.Order(PageId::SetTime), policy.Order(PageId::Program));
 }
 
@@ -1282,6 +1285,83 @@ BOOST_AUTO_TEST_CASE(TestCrawlFromEquipmentOnOff)
 
 	const auto& visited = engine.GetVisitedPages();
 	BOOST_CHECK_EQUAL(visited.size(), 26);
+	BOOST_CHECK_EQUAL(controller.StraySelects(), 0);
+}
+
+BOOST_AUTO_TEST_CASE(TestCrawl_LabelAuxListWithNames_DoesNotSearchForNumbers)
+{
+	auto model = CreateOneTouchMenuModel();
+	auto registry = CreateOneTouchPageContentRegistry();
+
+	// Seen on an RS-8 Combo, REV T: the list shows the names that a person gave.
+	auto& list = registry.at(PageId::LabelAuxList);
+	for (uint8_t line = 2; line < 10; ++line) { list[line].Text = "Swim Jet       >"; }
+
+	Navigator nav(model);
+
+	// Sync navigator to EquipmentOnOff before starting crawl
+	nav.StartSync();
+	auto eq_content = MakePageContent(model, PageId::EquipmentOnOff);
+	for (uint32_t i = 0; i < Navigator::SYNC_REQUIRED_CONSISTENT_COUNT + 1; ++i)
+	{
+		nav.OnPageUpdate(eq_content, 0);
+	}
+	BOOST_REQUIRE(nav.IsSynced());
+	BOOST_REQUIRE(nav.GetCurrentPage() == PageId::EquipmentOnOff);
+
+	SpiderEngine engine(model, nav);
+
+	std::vector<PageId> captured;
+	auto policy = std::make_unique<FullDiscoveryVisitPolicy>(
+		[&](PageId page, const ScreenDataPage& content) { captured.push_back(page); },
+		nullptr
+	);
+	engine.StartCrawl(std::move(policy));
+
+	VirtualController controller(model, registry, PageId::EquipmentOnOff);
+
+	const uint32_t MAX_ITERATIONS = 5000;
+	uint32_t iterations = 0;
+
+	while (engine.GetState() != SpiderEngine::State::Complete &&
+	       engine.GetState() != SpiderEngine::State::Failed &&
+	       iterations < MAX_ITERATIONS)
+	{
+		iterations++;
+		const auto& content = controller.GetContent();
+		auto cursor = controller.GetCursor();
+
+		auto cmd = engine.ProcessStep(content, cursor);
+
+		if (cmd.has_value())
+		{
+			int status_count = StatusMessageCount(cmd.value());
+			for (int i = 0; i < status_count; i++)
+			{
+				nav.OnStatusMessageReceived();
+			}
+			controller.Execute(cmd.value());
+		}
+		else
+		{
+			controller.Idle();
+		}
+	}
+
+	BOOST_CHECK_MESSAGE(engine.GetState() == SpiderEngine::State::Complete,
+		"Spider engine starting from EquipmentOnOff did not complete: state="
+		<< static_cast<int>(engine.GetState()) << " after " << iterations << " iterations");
+
+	// The whole label tree is skipped, and that is no failure.
+	const auto& visited = engine.GetVisitedPages();
+	BOOST_CHECK(visited.contains(PageId::LabelAuxList));
+	for (const auto page : { PageId::LabelAux, PageId::GeneralLabels, PageId::LightLabels, PageId::WaterfallLabels, PageId::CustomLabel })
+	{
+		BOOST_CHECK(!visited.contains(page));
+		BOOST_CHECK(!engine.GetFailedPages().contains(page));
+	}
+	BOOST_CHECK(visited.contains(PageId::Lockouts));
+	BOOST_CHECK_LT(iterations, 500);
 	BOOST_CHECK_EQUAL(controller.StraySelects(), 0);
 }
 

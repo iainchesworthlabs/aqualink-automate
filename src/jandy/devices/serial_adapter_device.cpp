@@ -48,6 +48,14 @@ namespace AqualinkAutomate::Devices
 					std::get<SerialAdapter_SystemConfigurationStatuses>(v) == SerialAdapter_SystemConfigurationStatuses::SALT;
 			});
 
+		// Don't poll LEDS: its value is not known, and no recording shows a reply to it. The lights
+		// come in each poll.
+		std::erase_if(m_StatusTypesCollection, [](const auto& v)
+			{
+				const auto* status = std::get_if<SerialAdapter_SystemConfigurationStatuses>(&v);
+				return (nullptr != status) && (SerialAdapter_SystemConfigurationStatuses::LEDS == *status);
+			});
+
 		// Don't poll the heaters: the lights in each poll show them (see ApplyLights), and on the
 		// panels recorded so far, the reply to these queries is an error.
 		std::erase_if(m_StatusTypesCollection, [](const auto& v)
@@ -288,6 +296,17 @@ namespace AqualinkAutomate::Devices
 	void SerialAdapterDevice::DrainPendingCommandForDevReady()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::DrainPendingCommandForDevReady", std::source_location::current());
+
+		if (IsReplyHeld())
+		{
+			// The panel gets no value now, and it asks for one only after a readySP. Send that again.
+			if (!m_PendingCommands.empty() && m_PendingCommands.front().is_setpoint_value)
+			{
+				const uint8_t target = m_PendingCommands.front().target;
+				m_PendingCommands.push_front(PendingCommand{ target, magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::ReadySetpoint), target, false, false });
+			}
+			return;
+		}
 
 		uint8_t ack_type{ 0x00 };
 		uint8_t ack_data_value{ 0x00 };

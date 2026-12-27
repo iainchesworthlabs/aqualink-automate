@@ -1,0 +1,506 @@
+Subject: [PATCH] drm/bridge: lt8911exb: use the values of the Arzopa P156W
+
+The registers and the order of the start come from the frame's own kernel, which was read on the device.
+
+Signed-off-by: iainchesworth <iainchesworth@users.noreply.github.com>
+---
+--- a/drivers/gpu/drm/bridge/lontium-lt8911exb.c
++++ b/drivers/gpu/drm/bridge/lontium-lt8911exb.c
+@@ -14,8 +14,10 @@
+ #include <linux/gpio/consumer.h>
+ #include <linux/i2c.h>
+ #include <linux/module.h>
++#include <linux/mutex.h>
+ #include <linux/of_graph.h>
+ #include <linux/regulator/consumer.h>
++#include <linux/workqueue.h>
+ 
+ #include <drm/drm_atomic_helper.h>
+ #include <drm/drm_bridge.h>
+@@ -38,6 +40,18 @@
+ 
+ #define LINK_TRIES			3
+ 
++/* Page 0xd0: the state of the pixel clock recovery */
++#define PCR_STATUS			0x87
++#define PCR_STABLE			BIT(4)
++
++#define WATCH_MS			1000
++
++struct lt8911exb_timing {
++	unsigned int pclk_10khz;
++	unsigned int hact, hfp, hs, hbp, htotal;
++	unsigned int vact, vfp, vs, vbp, vtotal;
++};
++
+ struct lt8911exb {
+ 	struct drm_bridge		bridge;
+ 	struct device			*dev;
+@@ -48,12 +62,13 @@
+ 	struct regulator		*vdd;
+ 	int				dsi_lanes;
+ 	int				edp_lanes;
+-};
+ 
+-struct lt8911exb_timing {
+-	unsigned int pclk_10khz;
+-	unsigned int hact, hfp, hs, hbp, htotal;
+-	unsigned int vact, vfp, vs, vbp, vtotal;
++	/* Watches the link while the display is on */
++	struct mutex			lock;	/* The registers are in pages */
++	struct delayed_work		watch;
++	struct lt8911exb_timing		timing;
++	int				last_pcr, last_link;
++	unsigned int			bad, resets, reports;
+ };
+ 
+ static struct lt8911exb *bridge_to_lt8911exb(struct drm_bridge *bridge)
+@@ -147,84 +162,90 @@
+ 	lt8911exb_write16(ctx, 0x15, t->vact);
+ }
+ 
+-static void lt8911exb_setup(struct lt8911exb *ctx,
+-			    const struct lt8911exb_timing *t, bool bpc8)
+-{
+-	unsigned int postdiv;
+-	int i, val;
++/*
++ * The values and their order are those of the driver in the frame's own
++ * kernel, which was run in an emulator to list them. Each row is page,
++ * register, value.
++ */
++static const u8 setup_start[][3] = {
++	{ 0x81, 0x08, 0x7f }, { 0x81, 0x49, 0xff }, { 0x82, 0x5a, 0x0e },
+ 
+-	/* Init */
+-	lt8911exb_write(ctx, REG_PAGE, 0x81);
+-	lt8911exb_write(ctx, 0x49, 0xff);
+-	lt8911exb_write(ctx, REG_PAGE, 0x82);
+-	lt8911exb_write(ctx, 0x5a, 0x0e);
++	/* Reference clock and spread */
++	{ 0x81, 0x05, 0x06 }, { 0x81, 0x43, 0x00 }, { 0x81, 0x44, 0x1f },
++	{ 0x81, 0x45, 0xf7 }, { 0x81, 0x46, 0xf6 }, { 0x81, 0x49, 0x7f },
++	{ 0x82, 0x12, 0x33 },
+ 
+ 	/* MIPI Rx analog */
+-	lt8911exb_write(ctx, 0x32, 0x51);
+-	lt8911exb_write(ctx, 0x35, 0x42);
+-	lt8911exb_write(ctx, 0x4c, 0x0c);
+-	lt8911exb_write(ctx, 0x4d, 0x00);
+-	lt8911exb_write(ctx, 0x3a, 0x44);
+-	lt8911exb_write(ctx, 0x3b, 0x44);
+-
+-	/* Pixel clock recovery PLL */
+-	lt8911exb_write(ctx, 0x6a, 0x40);
+-	lt8911exb_write(ctx, 0x6b, 0x40);
+-	if (t->pclk_10khz < 8800) {
+-		lt8911exb_write(ctx, 0x6e, 0x82);	/* 44-88 MHz */
+-		postdiv = 8;
+-	} else {
+-		lt8911exb_write(ctx, 0x6e, 0x81);	/* 88-176 MHz */
+-		postdiv = 4;
+-	}
++	{ 0x82, 0x32, 0x51 }, { 0x82, 0x35, 0x22 }, { 0x82, 0x3a, 0x77 },
++	{ 0x82, 0x3b, 0x77 }, { 0x82, 0x4c, 0x0c }, { 0x82, 0x4d, 0x00 },
+ 
+-	lt8911exb_write(ctx, REG_PAGE, 0x85);
+-	lt8911exb_write(ctx, 0xa9, 0x31);
+-	lt8911exb_write(ctx, 0xaa, 0x17);
+-	lt8911exb_write(ctx, 0xab, 0xba);
+-	lt8911exb_write(ctx, 0xac, 0xe1);
+-	lt8911exb_write(ctx, 0xad, 0x47);
+-	lt8911exb_write(ctx, 0xae, 0x01);
+-	lt8911exb_write(ctx, 0xae, 0x11);
++	/* Pixel clock recovery PLL, 88-176 MHz */
++	{ 0x82, 0x6a, 0x40 }, { 0x82, 0x6b, 0x40 }, { 0x82, 0x6e, 0x81 },
++	{ 0x85, 0xa9, 0x31 }, { 0x85, 0xaa, 0x17 }, { 0x85, 0xab, 0xba },
++	{ 0x85, 0xac, 0xe1 }, { 0x85, 0xad, 0x47 }, { 0x85, 0xae, 0x01 },
++	{ 0x85, 0xae, 0x11 },
+ 
+ 	/* Digital top: MIPI Rx input, no dither */
+-	lt8911exb_write(ctx, 0xc0, 0x01);
+-	lt8911exb_write(ctx, 0xb0, 0x00);
++	{ 0x85, 0xc0, 0x01 }, { 0x85, 0xb0, 0x00 },
+ 
+-	/* MIPI Rx digital */
+-	lt8911exb_write(ctx, REG_PAGE, 0xd0);
+-	lt8911exb_write(ctx, 0x00, ctx->dsi_lanes % 4);	/* 0 means 4 lanes */
+-	lt8911exb_write(ctx, 0x02, 0x08);			/* settle */
+-	lt8911exb_write(ctx, 0x08, 0x00);
+-	lt8911exb_write(ctx, 0x0a, 0x12);			/* PCR mode */
+-	lt8911exb_write(ctx, 0x0c, 0x40);
+-	lt8911exb_write(ctx, 0x1c, 0x3a);
+-	lt8911exb_write(ctx, 0x31, 0x0a);
+-	lt8911exb_write(ctx, 0x3f, 0x10);
+-	lt8911exb_write(ctx, 0x40, 0x20);
+-	lt8911exb_write(ctx, 0x41, 0x30);
+-	lt8911exb_write(ctx, 0x26, t->pclk_10khz * postdiv / 25 / 100);
++	/* MIPI Rx digital, 4 lanes, and the pixel clock recovery */
++	{ 0xd0, 0x00, 0x00 }, { 0xd0, 0x02, 0x08 }, { 0xd0, 0x08, 0x00 },
++	{ 0xd0, 0x0c, 0x80 }, { 0xd0, 0x1c, 0x80 }, { 0xd0, 0x31, 0x0a },
++	{ 0xd0, 0x25, 0x90 }, { 0xd0, 0x2a, 0x3a }, { 0xd0, 0x21, 0x4f },
++	{ 0xd0, 0x22, 0xff }, { 0xd0, 0x0a, 0x02 }, { 0xd0, 0x38, 0x02 },
++	{ 0xd0, 0x39, 0x04 }, { 0xd0, 0x3a, 0x08 }, { 0xd0, 0x3b, 0x10 },
++	{ 0xd0, 0x3f, 0x04 }, { 0xd0, 0x40, 0x08 }, { 0xd0, 0x41, 0x10 },
++	{ 0xd0, 0x42, 0x60 }, { 0xd0, 0x1e, 0x01 }, { 0xd0, 0x23, 0xf0 },
++	{ 0xd0, 0x2b, 0x80 }, { 0xd0, 0x26, 0x17 },
++};
+ 
+-	/* PCR reset */
+-	lt8911exb_write(ctx, REG_PAGE, 0x81);
+-	lt8911exb_write(ctx, 0x03, 0x7b);
+-	lt8911exb_write(ctx, 0x03, 0xff);
++static const u8 setup_tx[][3] = {
++	{ 0x81, 0x03, 0x7b }, { 0x81, 0x03, 0xff },	/* PCR reset */
++	{ 0x81, 0x07, 0xfe }, { 0x81, 0x07, 0xff },
++	{ 0x81, 0x0a, 0xfc }, { 0x81, 0x0a, 0xfe },
+ 
+ 	/* Tx PLL, 2.7 GHz */
+-	lt8911exb_write(ctx, REG_PAGE, 0x87);
+-	lt8911exb_write(ctx, 0x19, 0x31);
+-	lt8911exb_write(ctx, REG_PAGE, 0x82);
+-	lt8911exb_write(ctx, 0x02, 0x42);
+-	lt8911exb_write(ctx, 0x03, 0x00);
+-	lt8911exb_write(ctx, 0x03, 0x01);
+-	lt8911exb_write(ctx, REG_PAGE, 0x81);
+-	lt8911exb_write(ctx, 0x09, 0xfc);
+-	lt8911exb_write(ctx, 0x09, 0xfd);
+-	lt8911exb_write(ctx, REG_PAGE, 0x87);
+-	lt8911exb_write(ctx, 0x0c, 0x11);
++	{ 0x87, 0x19, 0x31 }, { 0x87, 0x1a, 0x36 }, { 0x87, 0x1b, 0x00 },
++	{ 0x87, 0x1c, 0x00 }, { 0x82, 0x02, 0x42 }, { 0x82, 0x03, 0x00 },
++	{ 0x82, 0x03, 0x01 }, { 0x87, 0x0c, 0x10 }, { 0x81, 0x09, 0xfc },
++	{ 0x81, 0x09, 0xfd }, { 0x87, 0x0c, 0x11 }, { 0x87, 0x13, 0x83 },
++	{ 0x87, 0x14, 0x41 }, { 0x87, 0x16, 0x0a }, { 0x87, 0x18, 0x0a },
++	{ 0x87, 0x19, 0x33 },
++};
++
++static const u8 setup_phy[][3] = {
++	{ 0x82, 0x11, 0x00 }, { 0x82, 0x13, 0x10 }, { 0x82, 0x14, 0x0c },
++	{ 0x82, 0x14, 0x08 }, { 0x82, 0x13, 0x20 }, { 0x82, 0x0e, 0x35 },
++
++	/* eDP Tx digital: 8 bits per colour, video from MIPI */
++	{ 0xa8, 0x27, 0x10 }, { 0xa8, 0x17, 0x10 }, { 0xa8, 0x18, 0x20 },
++	{ 0xa0, 0x00, 0x08 }, { 0xa0, 0x01, 0x00 },
++};
++
++static void lt8911exb_write_rows(struct lt8911exb *ctx, const u8 (*rows)[3], int count)
++{
++	int i, page = -1;
++
++	for (i = 0; i < count; i++) {
++		if (rows[i][0] != page) {
++			page = rows[i][0];
++			lt8911exb_write(ctx, REG_PAGE, page);
++		}
++		lt8911exb_write(ctx, rows[i][1], rows[i][2]);
++	}
++}
++
++static void lt8911exb_setup(struct lt8911exb *ctx, const struct lt8911exb_timing *t)
++{
++	int i, val;
++
++	lt8911exb_edp_timing(ctx, t);
++	lt8911exb_write_rows(ctx, setup_start, ARRAY_SIZE(setup_start));
++	lt8911exb_mipi_timing(ctx, t);
++	lt8911exb_write_rows(ctx, setup_tx, ARRAY_SIZE(setup_tx));
+ 
+ 	for (i = 0; i < 5; i++) {
+-		usleep_range(5000, 6000);
++		msleep(100);
+ 		val = lt8911exb_read(ctx, 0x37);
+ 		if (val >= 0 && (val & 0x02))
+ 			break;
+@@ -238,96 +259,53 @@
+ 	if (i == 5)
+ 		dev_warn(ctx->dev, "Tx PLL didn't lock\n");
+ 
+-	/* Tx PHY */
+-	lt8911exb_write(ctx, REG_PAGE, 0x82);
+-	lt8911exb_write(ctx, 0x11, 0x00);
+-	lt8911exb_write(ctx, 0x13, 0x10);
+-	lt8911exb_write(ctx, 0x14, 0x0c);
+-	lt8911exb_write(ctx, 0x14, 0x08);
+-	lt8911exb_write(ctx, 0x13, 0x20);
+-	lt8911exb_write(ctx, 0x0e, 0x25);
+-	lt8911exb_write(ctx, 0x12, 0xff);
++	lt8911exb_write_rows(ctx, setup_phy, ARRAY_SIZE(setup_phy));
++}
+ 
+-	/* eDP Tx digital: video from MIPI */
+-	lt8911exb_write(ctx, REG_PAGE, 0xa8);
+-	lt8911exb_write(ctx, 0x27, 0x10);
+-	lt8911exb_write(ctx, 0x17, bpc8 ? 0x10 : 0x00);
+-	lt8911exb_write(ctx, 0x18, bpc8 ? 0x20 : 0x00);
+-	lt8911exb_write(ctx, REG_PAGE, 0xa0);
+-	lt8911exb_write(ctx, 0x00, 0x08);
+-	lt8911exb_write(ctx, 0x01, 0x00);
+-}
+-
+-/* Log what the bridge measures on its MIPI input, for debugging */
+-static void lt8911exb_video_check(struct lt8911exb *ctx)
+-{
+-	int vtotal, hact, vact;
+-
+-	lt8911exb_write(ctx, REG_PAGE, 0x85);
+-	lt8911exb_write(ctx, 0x1d, 0x00);
+-	lt8911exb_write(ctx, 0x40, 0xf7);
+-	lt8911exb_write(ctx, 0x41, 0x30);
+-	lt8911exb_write(ctx, 0xa1, 0x82);
+-	lt8911exb_write(ctx, REG_PAGE, 0x81);
+-	lt8911exb_write(ctx, 0x09, 0x7d);
+-	lt8911exb_write(ctx, 0x09, 0xfd);
+-	lt8911exb_write(ctx, REG_PAGE, 0x85);
+-	msleep(30);
++static const u8 train_start[][3] = {
++	{ 0xac, 0x00, 0x20 }, { 0xa6, 0x2a, 0x01 },
++	{ 0x81, 0x07, 0xfe }, { 0x81, 0x07, 0xff },
++	{ 0x81, 0x0a, 0xfc }, { 0x81, 0x0a, 0xfe },
++	{ 0x81, 0x06, 0xdf },
++};
+ 
+-	vtotal = (lt8911exb_read(ctx, 0x76) << 8) | lt8911exb_read(ctx, 0x77);
+-	lt8911exb_write(ctx, REG_PAGE, 0xd0);
+-	hact = ((lt8911exb_read(ctx, 0x82) << 8) | lt8911exb_read(ctx, 0x83)) / 3;
+-	vact = (lt8911exb_read(ctx, 0x85) << 8) | lt8911exb_read(ctx, 0x86);
+-	dev_dbg(ctx->dev, "MIPI input: %dx%d, vtotal %d\n", hact, vact, vtotal);
+-}
++/* The panel uses the DisplayPort scrambler, not the eDP one */
++static const u8 train[][3] = {
++	{ 0x81, 0x06, 0xff }, { 0x85, 0xa1, 0x02 },
++	{ 0xac, 0x00, 0x60 }, { 0xa6, 0x2a, 0x00 },
++	{ 0x81, 0x07, 0xfe }, { 0x81, 0x07, 0xff },
++	{ 0x81, 0x0a, 0xfc }, { 0x81, 0x0a, 0xfe },
++	{ 0xa8, 0x2d, 0x80 }, { 0x85, 0x1a, 0x02 },
++	{ 0xac, 0x00, 0x64 }, { 0xac, 0x01, 0x0a },
++	{ 0xac, 0x0c, 0x85 }, { 0xac, 0x0c, 0xc5 },
++};
+ 
+-static void lt8911exb_dpcd_write(struct lt8911exb *ctx, u32 addr, u8 data)
+-{
+-	lt8911exb_write(ctx, REG_PAGE, 0xa6);
+-	lt8911exb_write(ctx, 0x2b, 0x80 | ((addr >> 16) & 0x0f));
+-	lt8911exb_write(ctx, 0x2b, (addr >> 8) & 0xff);
+-	lt8911exb_write(ctx, 0x2b, addr & 0xff);
+-	lt8911exb_write(ctx, 0x2b, 0x00);	/* length - 1 */
+-	lt8911exb_write(ctx, 0x2b, data);
+-	lt8911exb_write(ctx, 0x2c, 0x00);	/* start the AUX write */
+-	msleep(20);
+-}
++/* Drive levels of the two eDP lanes */
++static const u8 train_end[][3] = {
++	{ 0x82, 0x22, 0x82 }, { 0x82, 0x23, 0x00 }, { 0x82, 0x24, 0x80 },
++	{ 0x82, 0x25, 0x00 }, { 0x82, 0x26, 0x82 }, { 0x82, 0x27, 0x00 },
++	{ 0x82, 0x28, 0x80 }, { 0x82, 0x29, 0x00 },
++};
+ 
+ static void lt8911exb_link_train(struct lt8911exb *ctx)
+ {
+-	lt8911exb_write(ctx, REG_PAGE, 0x85);
+-	lt8911exb_write(ctx, 0xa1, 0x82);	/* eDP scramble mode */
++	lt8911exb_write_rows(ctx, train_start, ARRAY_SIZE(train_start));
++	msleep(100);
++	lt8911exb_write_rows(ctx, train, ARRAY_SIZE(train));
++}
+ 
+-	/* AUX init, then put the sink in eDP mode */
+-	lt8911exb_write(ctx, REG_PAGE, 0xac);
+-	lt8911exb_write(ctx, 0x00, 0x20);
+-	lt8911exb_write(ctx, REG_PAGE, 0xa6);
+-	lt8911exb_write(ctx, 0x2a, 0x01);
+-	lt8911exb_dpcd_write(ctx, 0x010a, 0x01);
+-	msleep(10);
+-	lt8911exb_dpcd_write(ctx, 0x0102, 0x00);
+-	msleep(10);
+-	lt8911exb_dpcd_write(ctx, 0x010a, 0x01);
+-	msleep(200);
++static int lt8911exb_pcr(struct lt8911exb *ctx)
++{
++	lt8911exb_write(ctx, REG_PAGE, 0xd0);
++	return lt8911exb_read(ctx, PCR_STATUS);
++}
+ 
+-	lt8911exb_write(ctx, REG_PAGE, 0xac);
+-	lt8911exb_write(ctx, 0x00, 0x60);
+-	lt8911exb_write(ctx, REG_PAGE, 0xa6);
+-	lt8911exb_write(ctx, 0x2a, 0x00);
++/* Start the recovery of the pixel clock again */
++static void lt8911exb_pcr_reset(struct lt8911exb *ctx)
++{
+ 	lt8911exb_write(ctx, REG_PAGE, 0x81);
+-	lt8911exb_write(ctx, 0x07, 0xfe);
+-	lt8911exb_write(ctx, 0x07, 0xff);
+-	lt8911exb_write(ctx, 0x0a, 0xfc);
+-	lt8911exb_write(ctx, 0x0a, 0xfe);
+-
+-	/* Start link training */
+-	lt8911exb_write(ctx, REG_PAGE, 0x85);
+-	lt8911exb_write(ctx, 0x1a, ctx->edp_lanes);
+-	lt8911exb_write(ctx, REG_PAGE, 0xac);
+-	lt8911exb_write(ctx, 0x00, 0x64);
+-	lt8911exb_write(ctx, 0x01, 0x0a);
+-	lt8911exb_write(ctx, 0x0c, 0x85);
+-	lt8911exb_write(ctx, 0x0c, 0xc5);
++	lt8911exb_write(ctx, 0x03, 0x7b);
++	lt8911exb_write(ctx, 0x03, 0xff);
+ }
+ 
+ /*
+@@ -369,6 +347,77 @@
+ 	msleep(100);
+ }
+ 
++static void lt8911exb_bring_up(struct lt8911exb *ctx)
++{
++	int result = 0, try;
++
++	/*
++	 * Training now and then fails, and training again on a chip that's
++	 * already set up fails too, so every further try starts from reset.
++	 */
++	for (try = 1; try <= LINK_TRIES; try++) {
++		if (try > 1)
++			lt8911exb_reset(ctx);
++		if (lt8911exb_check_chipid(ctx))
++			continue;
++
++		lt8911exb_setup(ctx, &ctx->timing);
++		lt8911exb_link_train(ctx);
++		if (lt8911exb_link_up(ctx, &result))
++			break;
++		dev_warn(ctx->dev, "eDP link training failed (%02x), try %d of %d\n",
++			 result, try, LINK_TRIES);
++	}
++	lt8911exb_write_rows(ctx, train_end, ARRAY_SIZE(train_end));
++	ctx->last_link = result;
++	ctx->last_pcr = lt8911exb_pcr(ctx);
++	ctx->bad = 0;
++	if (try > LINK_TRIES)
++		dev_err(ctx->dev, "no eDP link: the panel will stay black\n");
++	else
++		dev_info(ctx->dev, "eDP link up (%02x), try %d, pixel clock %02x\n",
++			 result, try, ctx->last_pcr);
++}
++
++/*
++ * The bridge does not repair its pixel clock or its link by itself: the panel
++ * then stays black with its backlight on. Look each second and repair it.
++ */
++static void lt8911exb_watch(struct work_struct *work)
++{
++	struct lt8911exb *ctx = container_of(to_delayed_work(work), struct lt8911exb, watch);
++	int pcr, link;
++	bool good;
++
++	mutex_lock(&ctx->lock);
++	pcr = lt8911exb_pcr(ctx);
++	lt8911exb_write(ctx, REG_PAGE, 0xac);
++	link = lt8911exb_read(ctx, LT_RESULT);
++	good = pcr >= 0 && (pcr & PCR_STABLE) &&
++	       link >= 0 && (link & LT_RESULT_MASK) == LT_RESULT_OK;
++
++	if ((pcr != ctx->last_pcr || link != ctx->last_link) && ctx->reports < 200) {
++		ctx->reports++;
++		dev_info(ctx->dev, "pixel clock %02x, link %02x (before: %02x, %02x)\n",
++			 pcr, link, ctx->last_pcr, ctx->last_link);
++	}
++	ctx->last_pcr = pcr;
++	ctx->last_link = link;
++
++	if (good) {
++		ctx->bad = 0;
++	} else if (++ctx->bad < 4) {
++		lt8911exb_pcr_reset(ctx);
++	} else if (ctx->resets < 20) {
++		ctx->resets++;
++		dev_warn(ctx->dev, "no picture, full start %u of the bridge\n", ctx->resets);
++		lt8911exb_reset(ctx);
++		lt8911exb_bring_up(ctx);
++	}
++	mutex_unlock(&ctx->lock);
++	schedule_delayed_work(&ctx->watch, msecs_to_jiffies(WATCH_MS));
++}
++
+ static void lt8911exb_atomic_pre_enable(struct drm_bridge *bridge,
+ 					struct drm_atomic_state *state)
+ {
+@@ -388,46 +437,19 @@
+ 	struct lt8911exb *ctx = bridge_to_lt8911exb(bridge);
+ 	const struct drm_crtc_state *crtc_state;
+ 	struct drm_connector *connector;
+-	struct lt8911exb_timing t;
+ 	struct drm_crtc *crtc;
+-	int result = 0, try;
+-	bool bpc8;
+ 
+ 	connector = drm_atomic_get_new_connector_for_encoder(state, bridge->encoder);
+ 	if (!connector)
+ 		return;
+ 	crtc = drm_atomic_get_new_connector_state(state, connector)->crtc;
+ 	crtc_state = drm_atomic_get_new_crtc_state(state, crtc);
+-	lt8911exb_timing_from_mode(&crtc_state->adjusted_mode, &t);
+-	bpc8 = connector->display_info.bpc != 6;
+-
+-	/*
+-	 * Training now and then fails, and training again on a chip that's
+-	 * already set up fails too, so every further try starts from reset.
+-	 */
+-	for (try = 1; try <= LINK_TRIES; try++) {
+-		if (try > 1)
+-			lt8911exb_reset(ctx);
+-		if (lt8911exb_check_chipid(ctx))
+-			continue;
+-
+-		lt8911exb_mipi_timing(ctx, &t);
+-		lt8911exb_edp_timing(ctx, &t);
+-		lt8911exb_setup(ctx, &t, bpc8);
+-		lt8911exb_video_check(ctx);
+-		lt8911exb_link_train(ctx);
+-		if (lt8911exb_link_up(ctx, &result))
+-			break;
+-		dev_warn(ctx->dev, "eDP link training failed (%02x), try %d of %d\n",
+-			 result, try, LINK_TRIES);
+-	}
+-	if (try > LINK_TRIES)
+-		dev_err(ctx->dev, "no eDP link: the panel will stay black\n");
+-	else
+-		dev_info(ctx->dev, "eDP link up (%02x), try %d\n", result, try);
++	lt8911exb_timing_from_mode(&crtc_state->adjusted_mode, &ctx->timing);
+ 
+-	dev_dbg(ctx->dev, "enabled %ux%u, %u kHz, %d DSI lanes, %d eDP lanes\n",
+-		t.hact, t.vact, t.pclk_10khz * 10, ctx->dsi_lanes, ctx->edp_lanes);
++	mutex_lock(&ctx->lock);
++	lt8911exb_bring_up(ctx);
++	mutex_unlock(&ctx->lock);
++	schedule_delayed_work(&ctx->watch, msecs_to_jiffies(WATCH_MS));
+ }
+ 
+ static void lt8911exb_atomic_post_disable(struct drm_bridge *bridge,
+@@ -435,6 +457,7 @@
+ {
+ 	struct lt8911exb *ctx = bridge_to_lt8911exb(bridge);
+ 
++	cancel_delayed_work_sync(&ctx->watch);
+ 	gpiod_set_value_cansleep(ctx->reset_gpio, 1);
+ 	regulator_disable(ctx->vdd);
+ }
+@@ -518,7 +541,8 @@
+ 	dsi->lanes = ctx->dsi_lanes;
+ 	dsi->format = MIPI_DSI_FMT_RGB888;
+ 	dsi->mode_flags = MIPI_DSI_MODE_VIDEO | MIPI_DSI_MODE_VIDEO_BURST |
+-			  MIPI_DSI_MODE_LPM;
++			  MIPI_DSI_MODE_VIDEO_NO_HBP | MIPI_DSI_MODE_LPM |
++			  MIPI_DSI_MODE_NO_EOT_PACKET;
+ 
+ 	ret = devm_mipi_dsi_attach(dev, dsi);
+ 	if (ret < 0)
+@@ -539,6 +563,8 @@
+ 
+ 	ctx->dev = dev;
+ 	ctx->client = client;
++	mutex_init(&ctx->lock);
++	INIT_DELAYED_WORK(&ctx->watch, lt8911exb_watch);
+ 
+ 	/* Hold the chip in reset until the display is enabled */
+ 	ctx->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);

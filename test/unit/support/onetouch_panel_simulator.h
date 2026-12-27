@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,6 +39,8 @@ namespace AqualinkAutomate::Test
 	//=========================================================================
 	class OneTouchPanelSimulator
 	{
+		inline static const std::vector<uint8_t> STALE_E{ 0x00, 0x00, 'e' };
+
 	public:
 		using Keys = Devices::OneTouchDevice::KeyCommands;
 
@@ -288,8 +291,8 @@ namespace AqualinkAutomate::Test
 			Clear();
 			Text(0, "    Set Time    ");
 			Text(7, "Use Arrow Keys");
-			Text(8, "to set value.");
-			Text(9, "Then SELECT.");
+			Text(8, "to set value.", STALE_E);
+			Text(9, "Then SELECT.", { 0x00, 0x00, 0x00, 'e' });
 			m_ClockDraft = clock;
 			m_ClockField = 0;
 			ShowClockDraft();
@@ -362,9 +365,9 @@ namespace AqualinkAutomate::Test
 			Clear();
 			if (selected.programs.empty())
 			{
-				Text(4, "  No Programs");
-				Text(5, "    Entered");
-				Text(9, "  Add Program");
+				Text(4, "  No Programs", STALE_E);
+				Text(5, "    Entered", { 0x00, 0x20, 0x20, 'A', 'd' });
+				Text(9, "  Add Program", STALE_E);
 				Highlight(9);
 				Text(0, Centred(selected.name));
 			}
@@ -388,12 +391,13 @@ namespace AqualinkAutomate::Test
 			page = Page::Editor;
 			m_Field = 0;
 			Highlight(0xFF);
-			Text(1, m_Adding ? "  New Program" : " Change Program");
+			if (m_Adding) { Text(1, "  New Program", STALE_E); }
+			else { Text(1, " Change Program"); }
 			Text(2, "");
 			Text(6, "");
 			Text(7, "Use Arrow Keys");
-			Text(8, "to set value.");
-			Text(9, "Then SELECT.");
+			Text(8, "to set value.", STALE_E);
+			Text(9, "Then SELECT.", { 0x00, 0x00, 0x00, 'e' });
 			Text(10, "                ");
 			Text(11, "                ");
 			Text(3, TimeRow("ON ", m_Draft.on));
@@ -409,7 +413,7 @@ namespace AqualinkAutomate::Test
 			Text(2, " ");
 			Text(3, " ");
 			Text(4, "Auto Pgrm Group");
-			Text(6, "  Label Group");
+			Text(6, "  Label Group", STALE_E);
 			Text(2, "    Group A     ");
 			Text(3, "    Group B     ");
 			Text(0, " Program Group");
@@ -427,9 +431,18 @@ namespace AqualinkAutomate::Test
 			return std::format("{}{:>7}:{:02} {}", label, hour12, minutes % 60, (hour < 12) ? "AM" : "PM");
 		}
 
-		void Text(uint8_t line, const std::string& text)
+		// The panel ends a short text with a NUL and sends the bytes of its memory after it, as in the
+		// recordings: "  No Programs", 00 00 65. The line goes through the decoder, as on the bus.
+		void Text(uint8_t line, const std::string& text, const std::vector<uint8_t>& stale = {})
 		{
-			Messages::JandyMessage_MessageLong message(line, text);
+			std::vector<uint8_t> frame{ 0x10, 0x02, 0x41, 0x04, line };
+			frame.insert(frame.end(), text.begin(), text.end());
+			frame.insert(frame.end(), stale.begin(), stale.end());
+			if (text.empty() && stale.empty()) { frame.push_back(0x00); }
+			frame.insert(frame.end(), { 0x00, 0x10, 0x03 });   // the decoder skips the checksum and the end mark
+
+			Messages::JandyMessage_MessageLong message;
+			message.DeserializeContents(std::span<const uint8_t>(frame));
 			message.Signal_MessageWasReceived();
 		}
 

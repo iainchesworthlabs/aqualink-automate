@@ -151,6 +151,10 @@ namespace
 
 			auto iaq_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_ID));
 			equipment_hub->AddDevice(std::make_unique<IAQDevice>(iaq_id, *this, true));
+
+			// It takes commands only after the panel polled it.
+			ReplayIAQPoll();
+			ClearWire();
 		}
 
 		~CommandToWireFixture() override

@@ -14,6 +14,7 @@
 #include "devices/pentair_device_id.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
+#include "messages/pump/pentair_pump_message_power.h"
 #include "messages/pump/pentair_pump_message_status.h"
 
 namespace AqualinkAutomate::Pentair::Devices
@@ -68,6 +69,10 @@ namespace AqualinkAutomate::Pentair::Devices
 
 	private:
 		void Slot_Pump_Status(const Messages::PentairPumpMessage_Status& msg);
+
+		// The pump answers each power command with the same message. A panel can send these for
+		// longer than the watchdog time without a request for the status, while valves turn.
+		void Slot_Pump_Power(const Messages::PentairPumpMessage_Power& msg);
 
 		// Returns the cached DataHub pump auxillary for this device, creating it on
 		// first use.  The handle is cached by uuid so subsequent status frames do a

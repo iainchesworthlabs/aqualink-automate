@@ -425,11 +425,78 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_Open_SendsNegotiation_AndFiltersInboundIAC
 	const std::array<uint8_t, 4> expected{ 0x10, 0x02, 0xFF, 0x03 };
 	BOOST_CHECK_EQUAL_COLLECTIONS(received.begin(), received.end(), expected.begin(), expected.end());
 
+	// Outbound: each 0xFF goes as two bytes, and the result counts the bytes of the serial line.
+	// Regression: they went as one byte, so the adapter took them as commands and the panel got a
+	// damaged message (the answer about change notices, 2026-12-27).
+	const std::array<uint8_t, 6> to_device{ 0x24, 0x58, 0xFF, 0xFF, 0x07, 0x03 };
+	BOOST_CHECK_EQUAL(port.write_some(asio::buffer(to_device), ec), to_device.size());
+	BOOST_CHECK(!ec);
+	const std::array<uint8_t, 8> escaped{ 0x24, 0x58, 0xFF, 0xFF, 0xFF, 0xFF, 0x07, 0x03 };
+	const auto sent = ServerRead(server);
+	BOOST_CHECK_EQUAL_COLLECTIONS(sent.begin(), sent.end(), escaped.begin(), escaped.end());
+
 	// Close shuts the protocol handler down and releases the socket.
 	ec = asio::error::fault;
 	port.close(ec);
 	BOOST_CHECK(!ec);
 	BOOST_CHECK(!port.is_open());
+}
+
+// The socket can take a part of the data, also only one byte of a pair. The next write must continue
+// at the correct byte.
+BOOST_AUTO_TEST_CASE(Rfc2217Transport_PartialWrites_KeepEachPairComplete)
+{
+	LoopbackListener listener;
+	NetworkSerialPortImpl port(listener.io.get_executor());
+
+	boost::system::error_code ec;
+	port.open(listener.Endpoint(), ec);
+	BOOST_REQUIRE_MESSAGE(!ec, ec.message());
+
+	auto server = listener.Accept();
+
+	// The request for RFC2217 and the five settings arrive in more than one piece. Read all of them, or
+	// the last ones are taken as data.
+	constexpr std::size_t NEGOTIATION_SIZE{ 3 + 10 + (4 * 7) };
+	std::size_t negotiation = 0;
+	while (negotiation < NEGOTIATION_SIZE)
+	{
+		const auto count = ServerRead(server, 256).size();
+		BOOST_REQUIRE_GT(count, 0u);
+		negotiation += count;
+	}
+
+	std::vector<uint8_t> data(8'000'001, 0xFF);
+	data.front() = 0x24;
+
+	std::size_t written = 0;
+	std::size_t received = 0;
+	bool is_all_ff = true;
+	bool was_partial = false;
+	std::vector<uint8_t> chunk(262'145);   // an odd size, so the free space is odd too
+	while (received < (2 * data.size() - 1))
+	{
+		if (written < data.size())
+		{
+			const auto count = port.write_some(asio::buffer(data.data() + written, data.size() - written), ec);
+			BOOST_REQUIRE(!ec);
+			written += count;
+			was_partial = was_partial || (written < data.size());
+		}
+
+		const auto read = server.read_some(asio::buffer(chunk), ec);
+		BOOST_REQUIRE(!ec);
+		is_all_ff = is_all_ff && std::all_of(chunk.begin() + ((0 == received) ? 1 : 0), chunk.begin() + static_cast<std::ptrdiff_t>(read), [](uint8_t byte) { return 0xFF == byte; });
+		received += read;
+	}
+
+	BOOST_CHECK_EQUAL(negotiation, NEGOTIATION_SIZE);
+	// Linux and macOS take a part of the data. Windows takes all of it, however long it is.
+	BOOST_WARN(was_partial);
+	BOOST_CHECK(is_all_ff);
+	BOOST_CHECK_EQUAL(written, data.size());
+	BOOST_CHECK_EQUAL(received, 2 * data.size() - 1);
+	BOOST_CHECK_EQUAL(server.available(), 0u);
 }
 
 BOOST_AUTO_TEST_CASE(Destructor_WithOpenPort_ClosesConnection)

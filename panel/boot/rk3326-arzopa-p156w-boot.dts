@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: (GPL-2.0+ OR MIT)
+/*
+ * Arzopa P156W 15.6" photo frame, the parts that U-Boot needs.
+ *
+ * U-Boot sets no voltages here: the first loader of the frame did that. There
+ * is no serial console, because its pins are also the data pins of the card.
+ */
+
+/dts-v1/;
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/pinctrl/rockchip.h>
+#include "rk3326.dtsi"
+
+/ {
+	model = "Arzopa P156W";
+	compatible = "arzopa,p156w", "rockchip,rk3326";
+
+	aliases {
+		mmc0 = &emmc;
+		mmc1 = &sdmmc;
+	};
+
+	dmc {
+		bootph-all;
+		compatible = "rockchip,px30-dmc", "syscon";
+		reg = <0x0 0xff2a0000 0x0 0x1000>;
+	};
+};
+
+/* The clocks stay as the first loader set them. */
+&cru {
+	bootph-all;
+	/delete-property/ assigned-clocks;
+	/delete-property/ assigned-clock-rates;
+};
+
+&pmucru {
+	bootph-all;
+	/delete-property/ assigned-clocks;
+	/delete-property/ assigned-clock-rates;
+};
+
+&grf {
+	bootph-all;
+};
+
+&pmugrf {
+	bootph-all;
+};
+
+&xin24m {
+	bootph-all;
+};
+
+/* Internal storage: U-Boot only reads it, slowly, and has no code to write to it. */
+&emmc {
+	bus-width = <1>;
+	max-frequency = <25000000>;
+	non-removable;
+	status = "okay";
+};
+
+&sdmmc {
+	bus-width = <4>;
+	cap-sd-highspeed;
+	disable-wp;
+	max-frequency = <50000000>;
+	status = "okay";
+};
+
+&wdt {
+	status = "okay";
+	timeout-sec = <40>;
+};

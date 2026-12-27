@@ -69,9 +69,10 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_Options([[maybe_unused]] const Messages::SerialAdapter_SCS_Options& options) const
+	void SerialAdapterDevice::Command_SerialAdapter_Options(const Messages::SerialAdapter_SCS_Options& options) const
 	{
-		// Intentionally empty: the reported system options are not yet consumed by the DataHub.
+		// The factory calibration switch (S1 #5) also removes the cooldown.
+		JandyController::m_DataHub->IsHeaterCooldownDisabled = options.HeaterCoolDownDisabled || options.ServiceCalibrationMode;
 	}
 
 	void SerialAdapterDevice::Command_SerialAdapter_BatteryCondition([[maybe_unused]] const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition) const

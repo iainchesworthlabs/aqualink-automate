@@ -843,6 +843,7 @@ namespace AqualinkAutomate::Mqtt
 			circulation["spa_mode"] = data_hub->SpaMode();
 			circulation["clean_mode"] = data_hub->InCleanMode;
 			circulation["heater_cooldown"] = data_hub->HeaterCooldown().has_value();
+			circulation["panel_activity"] = magic_enum::enum_name(data_hub->PanelActivity());
 			circulation["pool_configuration"] = magic_enum::enum_name(data_hub->PoolConfiguration);
 
 			if (auto active_body = data_hub->ActiveBody())

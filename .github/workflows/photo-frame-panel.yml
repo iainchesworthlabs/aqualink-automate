@@ -1,0 +1,59 @@
+name: Photo Frame Panel
+
+# Builds the SD card image of the photo frame panel (panel/) and runs its tests. The image has a new
+# key for each run and nobody keeps the private part, so such a panel accepts no upgrades. release.yml makes the images for users.
+on:
+  push:
+    branches: ["main", "develop"]
+    paths: ["panel/**", ".github/actions/panel-image/**", ".github/workflows/photo-frame-panel.yml"]
+  pull_request:
+    branches: ["develop", "main"]
+    paths: ["panel/**", ".github/actions/panel-image/**", ".github/workflows/photo-frame-panel.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the photo frame panel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run the tests
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet pytest==9.1.1
+          "$RUNNER_TEMP/venv/bin/python" -m pytest panel/tests
+
+      - name: Make a key for this run
+        run: openssl genpkey -algorithm ed25519 | openssl pkey -pubout -out "$RUNNER_TEMP/keys.pub"
+
+      - name: Build the card image
+        uses: ./.github/actions/panel-image
+        with:
+          version: ci-${{ github.run_number }}
+          keys: ${{ runner.temp }}/keys.pub
+          output: ${{ runner.temp }}/output
+
+      - name: Compress the card image
+        run: xz -T0 -3 "$RUNNER_TEMP/output/card.img"
+
+      - name: Upload the card image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: photo-frame-panel
+          path: |
+            ${{ runner.temp }}/output/card.img.xz
+            ${{ runner.temp }}/output/packages.txt
+          compression-level: 0
+          retention-days: 7
