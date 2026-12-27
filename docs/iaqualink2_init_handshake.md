@@ -124,7 +124,12 @@ the length was not the cause, or not the only one.
 
 The answer contains `0xff` bytes. RFC2217 uses this byte to start a command, so each one must go to the serial
 adapter as two bytes. The app sent one. **Hypothesis:** the adapter removed some of them, and the panel got a
-message with an incorrect checksum. The app now sends two. This is not yet tested on a real panel.
+message with an incorrect checksum. The app now sends two, but the panel still did not take the short answer.
+
+In all recordings, each `0x24` answer of a real module (to `0x31`, `0x55`, and `0x58`) has 17 bytes with zeros at
+the end. The panel can thus need this length, although the training emulator does not. The app sends all these
+answers with 17 bytes. If the panel asks again, it tries other forms of the `0x58` answer: without the byte `0xff`,
+then short, then with no devices. The log shows which form the panel took.
 
 ### Implementation
 
@@ -133,7 +138,7 @@ message with an incorrect checksum. The app now sends two. This is not yet teste
 real module does. For `0x55`, it sends the command byte and an empty text, because it has no firmware
 version to show.
 
-If the panel sends `0x58` a sixth time with no heartbeat between, the app sends a short acknowledgement, so
+If the panel sends `0x58` a fifth time with no heartbeat between, the app sends a short acknowledgement, so
 that the panel keeps contact. It then does not ask for change notices again until the panel makes contact
 after a stop of 30 seconds or more.
 

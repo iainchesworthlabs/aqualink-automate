@@ -39,6 +39,13 @@ namespace
 
 	using Bytes = std::vector<uint8_t>;
 
+	// A real module fills its long answers with zeros to 17 bytes.
+	Bytes Filled(Bytes contents)
+	{
+		contents.resize(17);
+		return contents;
+	}
+
 	struct DirectPanelFixture
 	{
 		explicit DirectPanelFixture(DirectPanelFeatures features = {}) :
@@ -90,8 +97,8 @@ BOOST_AUTO_TEST_CASE(StartUp_GetsTheRepliesOfARealModule)
 	BOOST_CHECK((Bytes{ 0x52, 0x00 } == Send(0x52, { 0x03 })));
 	BOOST_CHECK((Bytes{ 0x1F, 0x00 } == Send(HEARTBEAT)));
 
-	BOOST_CHECK((Bytes{ 0x55, 0x00 } == Send(0x55)));
-	BOOST_CHECK((Bytes{ 0x58, 0x00, 0x00, 0x00, 0x00, 0x00 } == Send(0x58)));
+	BOOST_CHECK((Filled({ 0x55 }) == Send(0x55)));
+	BOOST_CHECK((Filled({ 0x58 }) == Send(0x58)));
 }
 
 BOOST_AUTO_TEST_CASE(NoCommand_BeforeThePanelKeepsContact)
@@ -112,7 +119,7 @@ BOOST_AUTO_TEST_CASE(BothSetPoints_GoInOneMessage)
 	BOOST_REQUIRE(ActuationResult::Accepted == device.SetSpaSetpoint(38));
 
 	const auto sent = Send(COMMAND_READY);
-	BOOST_CHECK((Bytes{ 0x73, 0x02, 0x05, 0x06, 0x00, 28, 0x00, 38 } == sent));
+	BOOST_CHECK((Filled({ 0x73, 0x02, 0x05, 0x06, 0x00, 28, 0x00, 38 }) == sent));
 	BOOST_CHECK(ActuationResult::Busy == device.SetSpaSetpoint(39));
 
 	Send(HEARTBEAT);
@@ -132,8 +139,7 @@ BOOST_AUTO_TEST_CASE(SetPoint_IsSentInOneMessage_AndConfirmed)
 
 	BOOST_CHECK((Bytes{ 0x3F, 0x20 } == Send(HEARTBEAT)));
 
-	// No filler bytes: a longer answer can end too late for the panel.
-	BOOST_CHECK((Bytes{ 0x73, 0x01, 0x06, 0x00, 38 } == Send(COMMAND_READY)));
+	BOOST_CHECK((Filled({ 0x73, 0x01, 0x06, 0x00, 38 }) == Send(COMMAND_READY)));
 
 	// It asks for the status, and the panel reports the new value.
 	BOOST_CHECK((Bytes{ 0x1F, 0x08 } == Send(HEARTBEAT)));
@@ -213,7 +219,7 @@ namespace
 		void Refresh()
 		{
 			BOOST_REQUIRE(ASK_FOR_TURN == Send(HEARTBEAT));
-			BOOST_REQUIRE((Bytes{ 0x73, 0x01, 0x41, 0x00 } == Send(COMMAND_READY)));
+			BOOST_REQUIRE((Filled({ 0x73, 0x01, 0x41, 0x00 }) == Send(COMMAND_READY)));
 			ShowMain(false);
 		}
 
@@ -225,7 +231,7 @@ namespace
 		}
 	};
 
-	const Bytes ALL_CHANGES{ 0x58, 0xFF, 0xFF, 0xFF, 0xFF, 0x07 };
+	const Bytes ALL_CHANGES{ Filled({ 0x58, 0xFF, 0xFF, 0xFF, 0xFF, 0x07 }) };
 
 	struct NoticesFixture : public DirectPanelFixture
 	{
@@ -251,7 +257,7 @@ BOOST_AUTO_TEST_CASE(OnOffCommand_ReadsTheStateFirst_AndIsSentOnce)
 
 	BOOST_CHECK(ASK_FOR_TURN == Send(HEARTBEAT));
 	const auto sent = Send(COMMAND_READY);
-	BOOST_CHECK((Bytes{ 0x73, 0x01, 0x21, 0x00 } == sent));
+	BOOST_CHECK((Filled({ 0x73, 0x01, 0x21, 0x00 }) == sent));
 
 	// The controller asks again, but the command must not go twice.
 	BOOST_CHECK((Bytes{ COMMAND_READY, 0x00 } == Send(COMMAND_READY)));
@@ -390,11 +396,14 @@ BOOST_AUTO_TEST_CASE(ItAsksForNoticesOnce_AndReadsTheStatusAfterEach)
 }
 
 // On the real panel, ten questions without an answer in time made the panel stop contact.
-BOOST_AUTO_TEST_CASE(ARepeatedQuestion_GetsAShortAnswer_AndIsNotAskedForAgain)
+BOOST_AUTO_TEST_CASE(ARepeatedQuestion_GetsEachForm_ThenAShortAnswer_AndIsNotAskedForAgain)
 {
 	Connect();
 	Send(HEARTBEAT);
-	for (int i = 0; i < 5; ++i) { BOOST_CHECK(ALL_CHANGES == Send(0x58)); }
+	BOOST_CHECK(ALL_CHANGES == Send(0x58));
+	BOOST_CHECK(Filled({ 0x58, 0x7F, 0x7F, 0x7F, 0x7F, 0x07 }) == Send(0x58));
+	BOOST_CHECK((Bytes{ 0x58, 0x7F, 0x7F, 0x7F, 0x7F, 0x07 } == Send(0x58)));
+	BOOST_CHECK(Filled({ 0x58 }) == Send(0x58));
 	BOOST_CHECK((Bytes{ 0x58, 0x00 } == Send(0x58)));
 	BOOST_CHECK((Bytes{ 0x58, 0x00 } == Send(0x58)));
 	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));

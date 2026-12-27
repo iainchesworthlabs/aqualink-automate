@@ -56,8 +56,32 @@ namespace AqualinkAutomate::Devices
 		constexpr uint8_t REPORT{ 0x60 };
 		constexpr uint8_t REPORT_OF_CHANGES{ 0x02 };
 
+		using Response = Messages::IAQMessage_ControlDataResponse;
+
 		// One bit for each of the 35 devices that the panel can report.
-		constexpr std::array<uint8_t, 5> ALL_DEVICES{ 0xFF, 0xFF, 0xFF, 0xFF, 0x07 };
+		using DeviceBits = std::array<uint8_t, 5>;
+		constexpr DeviceBits NO_DEVICES{};
+		constexpr DeviceBits ALL_DEVICES{ 0xFF, 0xFF, 0xFF, 0xFF, 0x07 };
+
+		// Without the byte 0xFF, which some serial adapters can damage. It omits Aux 7, 15, 23 and 31.
+		constexpr DeviceBits MOST_DEVICES{ 0x7F, 0x7F, 0x7F, 0x7F, 0x07 };
+
+		struct ChangesAnswer
+		{
+			DeviceBits devices;
+			Response::Length length;
+			std::string_view name;
+		};
+
+		// The form that a real panel takes is not known. Each time the panel asks again, the app sends
+		// the next one. The last one is the answer of a real module, which selects no devices.
+		constexpr std::array<ChangesAnswer, 4> CHANGES_ANSWERS
+		{{
+			{ ALL_DEVICES, Response::Length::Fixed, "all devices, full length" },
+			{ MOST_DEVICES, Response::Length::Fixed, "most devices, full length" },
+			{ MOST_DEVICES, Response::Length::AsGiven, "most devices, short" },
+			{ NO_DEVICES, Response::Length::Fixed, "no devices, full length" }
+		}};
 
 		// Command IDs. The first ones are also the field IDs of MainStatus.
 		constexpr uint8_t ID_PUMP{ 0x00 };
@@ -77,12 +101,10 @@ namespace AqualinkAutomate::Devices
 			return ID_BEFORE_AUX_1 < id;
 		}
 
-		// Without filler bytes. The panel sends its message again after approximately 40 ms, and 17
-		// bytes with a network serial link do not always end before that.
-		void SendAnswer(const std::string& contents)
+		// In all recordings, a real module fills these answers with zeros to the same length.
+		void SendAnswer(const std::string& contents, Response::Length length = Response::Length::Fixed)
 		{
-			using Response = Messages::IAQMessage_ControlDataResponse;
-			Response(contents, Response::Length::AsGiven).Signal_MessageToSend();
+			Response(contents, length).Signal_MessageToSend();
 		}
 
 		// The number of commands, then all their IDs, then all their values.
@@ -306,26 +328,36 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::AnswerWhichChanges()
 	{
-		if (++m_ChangesQuestions > ANSWERS_TO_ONE_QUESTION)
+		if (!m_Features.change_notices)
+		{
+			SendAnswer(std::string(1, static_cast<char>(QUERY_CHANGES)));
+			return;
+		}
+
+		if (m_ChangesQuestions >= CHANGES_ANSWERS.size())
 		{
 			if (!std::exchange(m_NoticesRefused, true))
 			{
-				LogWarning(Channel::Devices, std::format("IAQ ({}): The panel did not get the answer about the changes to report. The app does not ask for change notices again until contact starts again after a stop", DeviceId()));
+				LogWarning(Channel::Devices, std::format("IAQ ({}): The panel took no answer about the changes to report. The app does not ask for change notices again until contact starts again after a stop", DeviceId()));
 			}
 			Signal_AckMessage(QUERY_CHANGES, NOTHING);
 			return;
 		}
 
+		const auto& [devices, length, name] = CHANGES_ANSWERS.at(m_ChangesQuestions++);
+		LogInfo(Channel::Devices, std::format("IAQ ({}): Answering which changes to report ({})", DeviceId(), name));
+
 		std::string answer(1, static_cast<char>(QUERY_CHANGES));
-		if (m_Features.change_notices)
+		answer.append(devices.begin(), devices.end());
+		SendAnswer(answer, length);
+	}
+
+	void IAQDirectDevice::ReportWhichAnswerWasTaken() const
+	{
+		if ((0 < m_ChangesQuestions) && !m_NoticesRefused)
 		{
-			answer.append(ALL_DEVICES.begin(), ALL_DEVICES.end());
+			LogInfo(Channel::Devices, std::format("IAQ ({}): The panel took the answer about the changes to report ({})", DeviceId(), CHANGES_ANSWERS.at(m_ChangesQuestions - 1).name));
 		}
-		else
-		{
-			answer.append(ALL_DEVICES.size(), '\0');
-		}
-		SendAnswer(answer);
 	}
 
 	void IAQDirectDevice::AnswerHeartbeat()
@@ -526,6 +558,7 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_Heartbeat(const Messages::IAQMessage_Heartbeat&)
 	{
+		ReportWhichAnswerWasTaken();
 		m_ChangesQuestions = 0;
 		AnswerHeartbeat();
 		++m_Heartbeats;
@@ -605,8 +638,7 @@ namespace AqualinkAutomate::Devices
 		case QUERY_FIRMWARE:
 			if (IsEmulationActive())
 			{
-				// The zero ends the text, which is empty.
-				SendAnswer(std::string{ static_cast<char>(id), '\0' });
+				SendAnswer(std::string(1, static_cast<char>(id)));
 			}
 			break;
 
