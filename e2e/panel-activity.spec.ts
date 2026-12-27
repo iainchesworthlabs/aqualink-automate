@@ -17,6 +17,9 @@ test('the dashboard explains what the panel does by itself', async ({ page }) =>
   notify('CirculationUpdate', { heater_cooldown: true, panel_activity: 'HeaterCooldown', bodies: [] });
   await expect(text).toContainText('Heater cooldown');
 
+  notify('CirculationUpdate', { heater_cooldown: true, panel_activity: 'SolarHeatHold', bodies: [] });
+  await expect(text).toContainText('Solar heat was on');
+
   // A newer server can send a value that this page does not know.
   notify('CirculationUpdate', { panel_activity: 'SomethingNew', bodies: [] });
   await expect(text).toBeHidden();

@@ -112,6 +112,10 @@ namespace AqualinkAutomate::Alerting
 		// of one device says nothing about that device.
 		static constexpr std::int64_t BUS_QUIET_SECONDS{ 30 };
 
+		// temperature_stale is raised after this time. In recordings, the first reading arrived at most
+		// 17 seconds after the pump started.
+		static constexpr std::int64_t TEMPERATURE_STALE_DELAY_SECONDS{ 120 };
+
 		// panel_clock_wrong is raised at the first difference and cleared at the second one, so
 		// that a clock near the limit does not raise and clear it again and again.
 		static constexpr std::chrono::minutes PANEL_CLOCK_RAISE_DIFFERENCE{ 5 };
@@ -181,6 +185,9 @@ namespace AqualinkAutomate::Alerting
 
 		// panel_clock_wrong tracking: when the difference became too large.
 		std::optional<std::int64_t> m_PanelClockWrongSince;
+
+		// temperature_stale tracking: since when the pump runs with an old reading.
+		std::optional<std::int64_t> m_TemperatureStaleSince;
 
 		boost::signals2::scoped_connection m_DataHubConn;
 		boost::signals2::scoped_connection m_SystemStateConn;

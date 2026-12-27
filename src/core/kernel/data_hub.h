@@ -237,14 +237,17 @@ namespace AqualinkAutomate::Kernel
 
 	private:
 		bool IsAnyHeaterOn() const;
+		bool IsWaterHeaterOn() const;
 
 		struct CooldownInProgress
 		{
 			CooldownReason reason{ CooldownReason::FilterPumpOff };
 			std::chrono::steady_clock::time_point ends_by;
+			bool is_for_solar{ false };
 		};
 		std::optional<CooldownInProgress> m_HeaterCooldown;
 		std::optional<std::chrono::steady_clock::time_point> m_HeaterLastOn;
+		std::optional<std::chrono::steady_clock::time_point> m_WaterHeaterLastOn; // not solar heat
 
 	public:
 		// The panel also keeps the pump on when a pool or spa heater stops by itself (recorded three

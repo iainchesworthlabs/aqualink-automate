@@ -18,6 +18,11 @@ namespace AqualinkAutomate::Kernel
 		// stops by itself, and also when somebody switches the pump or spa mode off.
 		HeaterCooldown,
 
+		// Somebody switched the pump or spa mode off while only solar heat was on, and the panel keeps the
+		// water moving. Solar heat has nothing to cool, so the reason is not known. Recorded one time
+		// (9 min 49 s, until solar heat stopped).
+		SolarHeatHold,
+
 		// With a heater enabled, the panel runs the filter pump for some minutes about once an hour. It
 		// measures the water temperature, and then decides if it heats.
 		TemperatureCheck

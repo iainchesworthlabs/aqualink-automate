@@ -295,7 +295,7 @@ The app always publishes these entities. If the system does not have a pool or a
 | Salt Level | `sensor` | unit ppm. |
 | Circulation Mode | `sensor` | `device_class: enum`. From `pool/circulation`. |
 | Heater Cooldown | `binary_sensor` | On while the panel keeps the pump on after heating (`heater_cooldown` in `pool/circulation`). The pump switch shows "on" for that time. |
-| Panel Activity | `sensor` | `device_class: enum`. What the panel does by itself: `NoActivity`, `HeaterCooldown`, or `TemperatureCheck` (`panel_activity` in `pool/circulation`). An automation can use it to ignore a pump that runs only to measure the water temperature. See [What the panel does by itself](usage-and-api.md#what-the-panel-does-by-itself). |
+| Panel Activity | `sensor` | `device_class: enum`. What the panel does by itself: `NoActivity`, `HeaterCooldown`, `SolarHeatHold`, or `TemperatureCheck` (`panel_activity` in `pool/circulation`). An automation can use it to ignore a pump that runs only to measure the water temperature. See [What the panel does by itself](usage-and-api.md#what-the-panel-does-by-itself). |
 | Equipment Mode | `sensor` | `device_class: enum`, `entity_category: diagnostic`. From `pool/configuration` (Normal / Service / TimeOut). |
 | Freeze Protection | `binary_sensor` | On while the panel operates equipment to protect it from freezing. From `pool/configuration`. It is unknown if the app does not read the iAqualink pages of the panel. |
 | Panel Clock Difference | `sensor` | `state_class: measurement`, `entity_category: diagnostic`, unit min. How far the clock of the panel is ahead of the local time of the app. Negative if it is behind, and `unknown` if the app does not know it. |
@@ -325,7 +325,7 @@ Ten `binary_sensor` entities (`device_class: problem`, `entity_category: diagnos
 | `replies_paused` | Replies Paused |
 | `panel_clock_wrong` | Panel Clock Wrong |
 
-`temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. When the pump is off, no water flows past the sensor, so there is no alert.
+`temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. When the pump is off, no water flows past the sensor, so there is no alert. The alert starts only if this continues for two minutes, because the first reading arrives some seconds after the pump starts.
 
 The app raises `device_lost_comms` when a device stops replying on the RS-485 bus for more than five minutes, but there is other traffic. This applies to Jandy chlorinators, chemistry controllers, heaters, lights, and ePumps, and to Pentair chlorinators, pumps, and controllers. If there is no traffic on the bus, the app raises only `serial_comms_loss`.
 

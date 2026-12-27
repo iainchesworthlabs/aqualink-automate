@@ -534,7 +534,18 @@ namespace AqualinkAutomate::Alerting
 		const bool spa_active = m_DataHub->SpaMode();
 		const bool is_stale = spa_active ? m_DataHub->SpaTempIsStale() : m_DataHub->PoolTempIsStale();
 
-		const bool raised = pump_running && is_stale;
+
+		// The last reading is always old when the pump starts, and the next one needs some seconds.
+		// Without a delay, each hourly temperature check of the panel raises this alert.
+		if (!pump_running || !is_stale)
+		{
+			m_TemperatureStaleSince.reset();
+		}
+		else if (!m_TemperatureStaleSince.has_value())
+		{
+			m_TemperatureStaleSince = m_Clock();
+		}
+		const bool raised = m_TemperatureStaleSince.has_value() && ((m_Clock() - m_TemperatureStaleSince.value()) >= TEMPERATURE_STALE_DELAY_SECONDS);
 		const auto threshold_seconds = m_DataHub->TemperatureStalenessThreshold.count();
 		const std::string_view body = spa_active ? "spa" : "pool";
 

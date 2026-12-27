@@ -4751,11 +4751,13 @@ components:
               example: false
             panel_activity:
               type: string
-              enum: [NoActivity, HeaterCooldown, TemperatureCheck]
+              enum: [NoActivity, HeaterCooldown, SolarHeatHold, TemperatureCheck]
               description: |-
                 What the panel does by itself, without a command. `HeaterCooldown`: the
                 panel keeps the pump on so that a heater cools down. This is also so when the heater
-                stops by itself, and `heater_cooldown` is then `false`. `TemperatureCheck`: the panel runs the filter pump for some minutes
+                stops by itself, and `heater_cooldown` is then `false`. `SolarHeatHold`: the panel keeps
+                switched-off equipment on, and only solar heat was on. `heater_cooldown` is then also
+                `true`. `TemperatureCheck`: the panel runs the filter pump for some minutes
                 to measure the water temperature, and then decides if it heats. A later version can
                 add values, so treat an unknown value as `NoActivity`.
               example: TemperatureCheck

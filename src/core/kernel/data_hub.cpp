@@ -235,6 +235,15 @@ namespace AqualinkAutomate::Kernel
 		return std::ranges::any_of(Heaters(), [](const auto& heater) { return true == AuxillaryTraitsTypes::ReportedOnState(*heater); });
 	}
 
+	bool DataHub::IsWaterHeaterOn() const
+	{
+		return std::ranges::any_of(Heaters(), [](const auto& heater)
+			{
+				using namespace AuxillaryTraitsTypes;
+				return (BodyOfWaterIds::Shared != heater->AuxillaryTraits.TryGet(BodyOfWaterTrait{})) && (true == ReportedOnState(*heater));
+			});
+	}
+
 	bool DataHub::BeginHeaterCooldown(CooldownReason reason, std::chrono::steady_clock::time_point now)
 	{
 		m_ThreadChecker.Check();
@@ -244,7 +253,8 @@ namespace AqualinkAutomate::Kernel
 			return false;
 		}
 
-		m_HeaterCooldown = CooldownInProgress{ .reason = reason, .ends_by = now + HEATER_COOLDOWN_LIMIT };
+		const bool water_heater_was_on = IsWaterHeaterOn() || (m_WaterHeaterLastOn.has_value() && ((now - m_WaterHeaterLastOn.value()) < HEATER_COOLDOWN_LIMIT));
+		m_HeaterCooldown = CooldownInProgress{ .reason = reason, .ends_by = now + HEATER_COOLDOWN_LIMIT, .is_for_solar = !water_heater_was_on };
 		return HeaterCooldown(now).has_value();
 	}
 
@@ -278,6 +288,10 @@ namespace AqualinkAutomate::Kernel
 	PanelActivities DataHub::PanelActivity(std::chrono::steady_clock::time_point now) const
 	{
 		m_ThreadChecker.Check();
+		if (HeaterCooldown(now).has_value() && m_HeaterCooldown->is_for_solar)
+		{
+			return PanelActivities::SolarHeatHold;
+		}
 		if (HeaterCooldown(now).has_value() || IsCoolingAfterHeating(now))
 		{
 			return PanelActivities::HeaterCooldown;
@@ -295,6 +309,10 @@ namespace AqualinkAutomate::Kernel
 		if (IsAnyHeaterOn())
 		{
 			m_HeaterLastOn = now;
+		}
+		if (IsWaterHeaterOn())
+		{
+			m_WaterHeaterLastOn = now;
 		}
 
 		m_IsHeating = std::ranges::any_of(Heaters(), [](const auto& heater)
@@ -334,6 +352,9 @@ namespace AqualinkAutomate::Kernel
 		{
 		case PanelActivities::HeaterCooldown:
 			LogInfo(Channel::Equipment, "The panel keeps the water moving so that the heater cools down");
+			break;
+		case PanelActivities::SolarHeatHold:
+			LogInfo(Channel::Equipment, "The panel keeps the water moving although it was switched off: solar heat was on");
 			break;
 		case PanelActivities::TemperatureCheck:
 			LogInfo(Channel::Equipment, "The panel started the filter pump: the time agrees with its regular check of the water temperature");

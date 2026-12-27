@@ -41,6 +41,7 @@ const COMMAND_OUTCOME_TIMEOUT_MS = 22 * 60 * 1000;
 // The sentence for each `panel_activity` of the API. A value without a sentence shows nothing.
 const PANEL_ACTIVITY_TEXTS = {
     HeaterCooldown: 'dash.heater_cooldown',
+    SolarHeatHold: 'dash.solar_heat_hold',
     TemperatureCheck: 'dash.temperature_check'
 };
 // Outcomes are kept for a short list of commands, because an event can overtake the HTTP response.

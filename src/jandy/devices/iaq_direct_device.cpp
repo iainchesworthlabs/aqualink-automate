@@ -371,7 +371,7 @@ namespace AqualinkAutomate::Devices
 			{
 				if (IsHeldByHeaterCooldown())
 				{
-					Finish("the panel lets the heater cool down first");
+					Finish("the panel keeps the water moving after heating");
 				}
 				else
 				{
