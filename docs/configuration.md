@@ -517,7 +517,7 @@ For each command, the app uses the fastest route that the panel supports, and tr
 
 The OneTouch changes the chlorinator output by 5% for each key press. The AqualinkTouch sends the complete value. But the app stops its own iAqualink emulation if there is a real iAqualink, so on such a system only the OneTouch route remains.
 
-`--jandy-fast-touch-panel` adds one more emulated AqualinkTouch. The app adds it only if the panel is Rev Q or later, and only at an address that the panel probed three times without an answer. The address `0x33` is for a real iAqualink, so the app does not use it.
+`--jandy-fast-touch-panel` adds one more emulated AqualinkTouch. The app adds it only if the panel is Rev Q or later, and only at an address that the panel probed three times without an answer. If a device answered at an address before, the app does not use that address. After a quick restart, the panel can still send messages to the address that the app used before. The app then waits until the panel probes that address again, which can take approximately one minute. The address `0x33` is for a real iAqualink, so the app does not use it.
 
 `--jandy-one-message-setpoints` also adds the `0xA0` to `0xA2` half of that panel. The app then sends a temperature set point in one message. If the panel does not report the new value in approximately 8 seconds, the app sends the command through the next route, and uses that route until you start it again.
 

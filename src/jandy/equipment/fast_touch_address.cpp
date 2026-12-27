@@ -12,38 +12,51 @@ namespace AqualinkAutomate::Equipment
 	{
 		using enum Messages::JandyMessageIds;
 
-		// An ACK does not name its sender: it belongs to the message immediately before it.
-		if (const auto probed = std::exchange(m_Probed, std::nullopt); probed.has_value())
+		const std::uint8_t address = destination.Id()();
+
+		// An ACK does not name its sender: it belongs to the message immediately before it. Any other
+		// message to the controller is also an answer.
+		if (const auto asked = std::exchange(m_AwaitingAnswerFrom, std::nullopt); asked.has_value())
 		{
-			auto& count = m_Unanswered[probed.value()];
-			if (Ack == id)
+			if ((Ack == id) || (Devices::DeviceClasses::AqualinkMaster == destination.Class()))
 			{
-				count = IN_USE;
+				m_Answered.insert(asked.value());
 			}
-			else if (count < PROBES_WITH_NO_ANSWER)
+			else if (m_IsAwaitingAnswerToProbe)
 			{
-				++count;
+				auto& count = m_UnansweredProbes[asked.value()];
+				count = std::min<std::uint8_t>(count + 1, PROBES_WITH_NO_ANSWER);
 			}
 		}
 
-		const std::uint8_t address = destination.Id()();
-		if (std::ranges::contains(CANDIDATES, address))
+		const bool is_candidate = std::ranges::contains(CANDIDATES, address);
+		if (!is_candidate && !std::ranges::contains(CANDIDATES, address, DirectHalf))
 		{
-			if (Probe == id)
-			{
-				m_Probed = address;
-			}
-			else
-			{
-				m_Unanswered[address] = IN_USE;
-			}
+			return;
+		}
+
+		m_AwaitingAnswerFrom = address;
+		m_IsAwaitingAnswerToProbe = is_candidate && (Probe == id);
+		if (is_candidate && (Probe != id))
+		{
+			// The controller has a session with this address, so count the probes again.
+			m_UnansweredProbes.erase(address);
 		}
 	}
 
 	bool FastTouchAddress::IsFree(std::uint8_t address) const
 	{
-		const auto count = m_Unanswered.find(address);
-		return (m_Unanswered.end() != count) && (PROBES_WITH_NO_ANSWER == count->second);
+		const auto count = m_UnansweredProbes.find(address);
+		return (m_UnansweredProbes.end() != count)
+			&& (PROBES_WITH_NO_ANSWER == count->second)
+			&& IsSilent(address)
+			&& IsSilent(DirectHalf(address));
+	}
+
+	bool FastTouchAddress::IsSilent(std::uint8_t address) const
+	{
+		return (std::ranges::contains(CANDIDATES, address) || std::ranges::contains(CANDIDATES, address, DirectHalf))
+			&& !m_Answered.contains(address);
 	}
 
 }

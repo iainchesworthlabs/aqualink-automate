@@ -820,7 +820,9 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 11 =       Next 
 		*/
 
-		if (Kernel::SystemBoards::Unknown != m_DataHub->SystemBoard)
+		// The equipment cache gives the system board, but not the revision.
+		if ((Kernel::SystemBoards::Unknown != m_DataHub->SystemBoard)
+			&& Jandy::Startup::ParsePanelRevision(m_DataHub->EquipmentVersions.FirmwareRevision()).has_value())
 		{
 			return;
 		}
