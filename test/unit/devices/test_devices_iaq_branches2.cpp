@@ -25,6 +25,7 @@
 
 #include "scheduling/controller_schedule.h"
 
+#include "support/unit_test_iaq_poll.h"
 #include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
 
@@ -339,6 +340,7 @@ BOOST_AUTO_TEST_CASE(PageButton_WithABlankName_ClearsThatSlot)
 	// the slot: a stale name left behind would let the actuator press the wrong button.
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageButton(4, 0x00, "Pool Light") });
 
@@ -498,6 +500,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_NullOrUnlabelledDevice_IsMappingFailed)
 {
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_CHECK(device.ActuateDevice(nullptr, Capabilities::ActuationAction::On) == Capabilities::ActuationResult::MappingFailed);
 
@@ -526,6 +529,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_AlreadyInTheRequestedState_IsANoOpNotAToggle)
 	// be pressed -- doing so would turn the equipment off. Success is reported without a press.
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	const uint8_t button_status_on = static_cast<uint8_t>(Messages::ButtonStatuses::On);
 	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageButton(4, button_status_on, "Pool Light") });
@@ -546,6 +550,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_WithAnUnknownButtonState_PressesRatherThanAss
 	// the request is honoured with a press.
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageButton(4, 0xfe, "Pool Light") });   // 0xfe -> Unknown
 
@@ -578,6 +583,7 @@ BOOST_AUTO_TEST_CASE(AChlorinatorGoalIsServicedOnlyOnAPoll)
 	// is the panel's single Menu/Back key rather than a guessed page button.
 	Test::MockReplayHarness harness;
 	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	std::vector<uint8_t> emitted;
 	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(

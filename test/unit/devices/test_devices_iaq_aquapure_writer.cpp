@@ -407,6 +407,7 @@ namespace
 		std::size_t submits{ 0 };
 		for (int i = 0; (i < 100) && f.writer.HasPendingGoal(); ++i)
 		{
+			f.sink.last = CMD_DWELL;
 			f.writer.ProcessStep(page, f.sink, f.device_id);
 			if (CMD_SUBMIT == f.sink.last)
 			{

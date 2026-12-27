@@ -21,6 +21,7 @@
 
 #include "scheduling/controller_schedule.h"
 
+#include "support/unit_test_iaq_poll.h"
 #include "support/unit_test_hublocatorinjector.h"
 
 using namespace AqualinkAutomate;
@@ -55,6 +56,7 @@ namespace
 			auto device = std::make_unique<IAQDevice>(id, *this, emulated);
 			IAQDevice& ref = *device;
 			equipment_hub->AddDevice(std::move(device));
+			Test::SendIAQPoll(0x33);
 			return ref;
 		}
 

@@ -289,6 +289,17 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::DrainPendingCommandForDevReady", std::source_location::current());
 
+		if (IsReplyHeld())
+		{
+			// The panel gets no value now, and it asks for one only after a readySP. Send that again.
+			if (!m_PendingCommands.empty() && m_PendingCommands.front().is_setpoint_value)
+			{
+				const uint8_t target = m_PendingCommands.front().target;
+				m_PendingCommands.push_front(PendingCommand{ target, magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::ReadySetpoint), target, false, false });
+			}
+			return;
+		}
+
 		uint8_t ack_type{ 0x00 };
 		uint8_t ack_data_value{ 0x00 };
 

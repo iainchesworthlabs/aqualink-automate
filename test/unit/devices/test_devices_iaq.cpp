@@ -18,6 +18,7 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water_ids.h"
 
+#include "support/unit_test_iaq_poll.h"
 #include "support/unit_test_hublocatorinjector.h"
 #include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
@@ -48,7 +49,6 @@ namespace
 		void TriggerWatchdogTimeout() { WatchdogTimeoutOccurred(); }
 		// The master stops polling: expire the watchdog as Restartable::PollAll() would.
 		void SimulatePollingStopped() { CheckWatchdog(Now() + GetTimeout() + std::chrono::seconds(1)); }
-		void SimulateActivity() { Kick(); }
 		void SimulateAddressedTraffic() { ProcessControllerUpdates(); }
 		// Drive one IAQ_Poll-equivalent update so a poll-only state machine (the
 		// spa-switch writer, the command queue) advances exactly as it does on a real
@@ -892,6 +892,7 @@ BOOST_AUTO_TEST_CASE(SelectPageButton_QueuesPageRelativeCommand)
 BOOST_AUTO_TEST_CASE(ActuatePageButton_ReturnsAcceptedAndQueues)
 {
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	const auto result = device.ActuatePageButton(0);
 	BOOST_CHECK(result == Capabilities::ActuationResult::Accepted);
 	// 0x11 + 0 = 0x11
@@ -905,6 +906,7 @@ BOOST_AUTO_TEST_CASE(SetChlorinatorPercentage_WhenEmulating_Accepted)
 	// up-front, so there is no fixed command sequence to assert here -- the navigation itself is
 	// covered in test_devices_iaq_aquapure_writer.cpp.
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_CHECK(device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Accepted);
 }
@@ -912,6 +914,7 @@ BOOST_AUTO_TEST_CASE(SetChlorinatorPercentage_WhenEmulating_Accepted)
 BOOST_AUTO_TEST_CASE(SetChlorinatorBoost_WhenEmulating_Accepted)
 {
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_CHECK(device.SetChlorinatorBoost(true) == Capabilities::ActuationResult::Accepted);
 }
@@ -928,6 +931,7 @@ BOOST_AUTO_TEST_CASE(SetChlorinatorBoost_PressesOnlyWhenTheStateMustChange)
 	const auto queues_press = [this](bool enable)
 	{
 		IAQDevice device(device_type, *this, /*is_emulated=*/true);
+		Test::SendIAQPoll(device.DeviceId().Id()());
 		BOOST_CHECK(device.SetChlorinatorBoost(enable) == Capabilities::ActuationResult::Accepted);
 		return device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Busy;
 	};
@@ -966,6 +970,7 @@ BOOST_AUTO_TEST_CASE(SetChlorinatorPercentage_WhileAnotherGoalInFlight_Busy)
 	// transient, unlike the not-emulated case above -- the dispatcher tells the caller to
 	// retry shortly rather than "no capable controller".
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_REQUIRE(device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Accepted);
 	BOOST_CHECK(device.SetChlorinatorPercentage(30, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Busy);
@@ -982,6 +987,7 @@ BOOST_AUTO_TEST_CASE(SetChlorinatorPercentage_OutOfRange_InvalidValue)
 BOOST_AUTO_TEST_CASE(SetPoolSetpoint_WhenEmulating_AcceptedAndQueuesSubmit)
 {
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	const auto result = device.SetPoolSetpoint(31);
 	BOOST_CHECK(result == Capabilities::ActuationResult::Accepted);
 	// BACK, OPEN_SETTEMP, SELECT_POOL_HEAT, SUBMIT -> 4 queued commands.
@@ -995,6 +1001,7 @@ BOOST_AUTO_TEST_CASE(SetPoolSetpoint_WhenEmulating_AcceptedAndQueuesSubmit)
 BOOST_AUTO_TEST_CASE(SetSpaSetpoint_WhenEmulating_AcceptedAndQueuesSubmit)
 {
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	const auto result = device.SetSpaSetpoint(39);
 	BOOST_CHECK(result == Capabilities::ActuationResult::Accepted);
 	BOOST_CHECK_EQUAL(QueueDepth(device), 4u);
@@ -1017,6 +1024,7 @@ BOOST_AUTO_TEST_CASE(Setpoint_WhileAnotherSetpointIsInFlight_Busy)
 	// Regression: a second setpoint cleared the first one's key sequence and replaced its value,
 	// although the first caller had been told the command was accepted.
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
 	BOOST_CHECK(device.SetSpaSetpoint(39) == Capabilities::ActuationResult::Busy);
@@ -1032,6 +1040,7 @@ BOOST_AUTO_TEST_CASE(Setpoint_WhileAnotherSetpointIsInFlight_Busy)
 BOOST_AUTO_TEST_CASE(PageButton_BusyUntilThePressIsSent)
 {
 	TestIAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_REQUIRE(device.ActuatePageButton(3) == Capabilities::ActuationResult::Accepted);
 	BOOST_CHECK(device.ActuatePageButton(4) == Capabilities::ActuationResult::Busy);
@@ -1053,6 +1062,7 @@ BOOST_AUTO_TEST_CASE(ControlReadyNeverArrives_TheChannelIsReleased)
 {
 	// Without a limit, a handshake the master never opens would leave every later command Busy.
 	TestIAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
 
 	// Four polls send the key sequence; the wait itself is then still open.
@@ -1074,6 +1084,7 @@ BOOST_AUTO_TEST_CASE(ControlReadyNeverArrives_TheChannelIsReleased)
 BOOST_AUTO_TEST_CASE(PollingStopped_DropsQueuedWorkAndRefusesUntilItResumes)
 {
 	TestIAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
 
 	device.SimulatePollingStopped();
@@ -1084,12 +1095,12 @@ BOOST_AUTO_TEST_CASE(PollingStopped_DropsQueuedWorkAndRefusesUntilItResumes)
 	BOOST_CHECK(device.ActuatePageButton(3) == Capabilities::ActuationResult::NotSupported);
 	BOOST_CHECK(device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::NotSupported);
 
-	device.SimulateActivity();
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	BOOST_REQUIRE(device.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Accepted);
 
 	// A page-walking goal is abandoned in the same way.
 	device.SimulatePollingStopped();
-	device.SimulateActivity();
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	BOOST_CHECK(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
 }
 
@@ -1109,6 +1120,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_WhenNotEmulating_NotSupported)
 BOOST_AUTO_TEST_CASE(ActuateDevice_NoLabel_MappingFailed)
 {
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	// An aux with no label trait cannot be resolved to a button.
 	auto aux = std::make_shared<Kernel::AuxillaryDevice>();
 	BOOST_CHECK(device.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::MappingFailed);
@@ -1121,6 +1133,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_ButtonNotOnPage_MappingFailed)
 	Test::MockReplayHarness harness;
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
 	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	auto aux = MakeLabelledAux("Pool Light");
 	BOOST_CHECK(device.ActuateDevice(aux, Capabilities::ActuationAction::Toggle) == Capabilities::ActuationResult::MappingFailed);
@@ -1133,6 +1146,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_Toggle_PressesResolvedButton)
 	Test::MockReplayHarness harness;
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
 	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	// Button index 9, ON, name "Pool Light" (+ trailing status suffix on the wire).
 	harness.Replay(MakePageButtonFrame(9, static_cast<uint8_t>(Messages::ButtonStatuses::On), "Pool LightON"));
@@ -1151,6 +1165,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_ExplicitOn_AlreadyOn_IsNoOp)
 	Test::MockReplayHarness harness;
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
 	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	harness.Replay(MakePageButtonFrame(9, static_cast<uint8_t>(Messages::ButtonStatuses::On), "Pool LightON"));
 
@@ -1167,6 +1182,7 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_ExplicitOn_WhenOff_PressesButton)
 	Test::MockReplayHarness harness;
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
 	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	harness.Replay(MakePageButtonFrame(9, static_cast<uint8_t>(Messages::ButtonStatuses::Off), "Pool LightOFF"));
 
@@ -1200,6 +1216,7 @@ BOOST_AUTO_TEST_CASE(SetSpaSwitchAssignment_WhenNotEmulating_NotSupported)
 BOOST_AUTO_TEST_CASE(SetSpaSwitchAssignment_InvalidArguments_InvalidValue)
 {
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	BOOST_CHECK(device.SetSpaSwitchAssignment(0, 2, "Spa Mode") == Capabilities::ActuationResult::InvalidValue);  // switch < 1
 	BOOST_CHECK(device.SetSpaSwitchAssignment(1, 0, "Spa Mode") == Capabilities::ActuationResult::InvalidValue);  // button < 1
 	BOOST_CHECK(device.SetSpaSwitchAssignment(1, 5, "Spa Mode") == Capabilities::ActuationResult::InvalidValue);  // button > 4
@@ -1217,6 +1234,7 @@ BOOST_AUTO_TEST_CASE(SetSpaSwitchAssignment_ValidRow_Accepted)
 {
 	// Row 1:2 (ordinal 2) is on-screen and directly selectable -> accepted.
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	BOOST_CHECK(device.SetSpaSwitchAssignment(1, 2, "Spa Mode") == Capabilities::ActuationResult::Accepted);
 }
 
@@ -1227,6 +1245,7 @@ BOOST_AUTO_TEST_CASE(SetSpaSwitchAssignment_WhenBusy_Rejected)
 	// could commit a value on whichever screen happened to be showing. This is checked BOTH ways
 	// because a new writer is easy to leave out of one direction's busy test.
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_REQUIRE(device.SetChlorinatorPercentage(50, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Accepted);
 	BOOST_CHECK(device.SetSpaSwitchAssignment(1, 2, "Spa Mode") == Capabilities::ActuationResult::Busy);
@@ -1235,6 +1254,7 @@ BOOST_AUTO_TEST_CASE(SetSpaSwitchAssignment_WhenBusy_Rejected)
 BOOST_AUTO_TEST_CASE(SetChlorinatorPercentage_WhileSpaSwitchGoalInFlight_Busy)
 {
 	IAQDevice device(device_type, *this, /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_REQUIRE(device.SetSpaSwitchAssignment(1, 2, "Spa Mode") == Capabilities::ActuationResult::Accepted);
 	BOOST_CHECK(device.SetChlorinatorPercentage(50, Kernel::BodyOfWaterIds::Pool) == Capabilities::ActuationResult::Busy);
@@ -1249,6 +1269,7 @@ BOOST_AUTO_TEST_CASE(SpaSwitchWrite_HappyPath_CommitsAndCompletes)
 	Test::MockReplayHarness harness;
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
 	TestIAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	// The master is already on the 4-Function detail page (0x3b).
 	harness.Replay(MakePageStartFrame(0x3b));
@@ -1305,6 +1326,7 @@ BOOST_AUTO_TEST_CASE(SpaSwitchWrite_PollBackstop_AbandonsGoal)
 	Test::MockReplayHarness harness;
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
 	TestIAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	// Page stays HOME (0x01): navigation issues BACK forever and never arrives.
 	harness.Replay(MakePageStartFrame(0x01));
@@ -1349,6 +1371,7 @@ BOOST_AUTO_TEST_CASE(ControlReady_AfterValueSubmit_EmitsOnceThenClears)
 	Test::MockReplayHarness harness;
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
 	IAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	// Arm a value submit (pool setpoint 31 -> control-data "131").
 	BOOST_REQUIRE(device.SetPoolSetpoint(31) == Capabilities::ActuationResult::Accepted);
