@@ -6,7 +6,7 @@ The panel starts Linux from an SD card and shows the web interface of Aqualink A
 
 For the instructions for users, see [Photo frame wall panel](../docs/photo-frame-panel.md).
 
-**There is no release yet.** The open boot loader must first start the panel from a card.
+The first start and upgrades over the network were tested on a real frame. A complete card image from the release job was not yet tested.
 
 ## Supported hardware
 
