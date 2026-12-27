@@ -391,7 +391,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "The request is not correct."})
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
-                  "/calibrate": self.calibrate, "/finish": self.end_guide}.get(self.path)
+                  "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
             return self.send(404, {})
         self.send(*action(data))
@@ -472,6 +472,12 @@ class Page(http.server.BaseHTTPRequestHandler):
             saved = save_settings()
         restart_browser()
         return (200, {}) if saved else (500, {"error": "The card did not save the settings."})
+
+    def start_guide(self, _):
+        """Show the guided first start again. The settings stay, so each step shows the present value."""
+        with lock:
+            settings["ready"] = False
+            return (200, {}) if save_settings() else (500, {"error": "The card did not save the settings."})
 
     def calibrate(self, _):
         if not on_card("rm -f /mnt/log/touch-matrix.txt"):

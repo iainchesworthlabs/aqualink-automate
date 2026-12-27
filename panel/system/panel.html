@@ -73,6 +73,7 @@ button.main { background: #0b7f8c; }
       <button id="setup-address">Change the Aqualink Automate address</button>
       <button id="setup-zone">Set the time zone</button>
       <button id="calibrate">Calibrate the touch screen</button>
+      <button id="guide-again">Do the first setup again</button>
     </div>
     <p id="message" class="bad" style="margin-top:18px" role="status"></p>
   </div>
@@ -340,6 +341,7 @@ async function enterAddress() {
 }
 $('setup-address').onclick = enterAddress;
 $('calibrate').onclick = () => show('confirm');
+$('guide-again').onclick = () => ask('/guide', {}).then(refresh, failed);
 $('calibrate-now').onclick = () => ask('/calibrate', {}).then(() => { $('confirm').textContent = 'The panel starts again.'; }, failed);
 for (const button of document.querySelectorAll('[data-home]')) button.onclick = home;
 // When nobody uses the page for five minutes, go back to the dashboard.
