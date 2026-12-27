@@ -392,7 +392,7 @@ namespace AqualinkAutomate::Devices
 		ProcessControllerUpdates(false);
 	}
 
-	void IAQDevice::ProcessControllerUpdates(bool is_poll_message)
+	void IAQDevice::ProcessControllerUpdates(bool is_poll_message, uint8_t acknowledged)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::ProcessControllerUpdates", std::source_location::current());
 
@@ -510,7 +510,7 @@ namespace AqualinkAutomate::Devices
 		}
 		else
 		{
-			Signal_AckMessage(static_cast<uint8_t>(0x00), static_cast<uint8_t>(0x00));
+			Signal_AckMessage(acknowledged, static_cast<uint8_t>(0x00));
 		}
 	}
 

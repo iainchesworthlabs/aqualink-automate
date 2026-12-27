@@ -194,7 +194,9 @@ namespace AqualinkAutomate::Devices
 
 	protected:
 		void ProcessControllerUpdates() override;
-		void ProcessControllerUpdates(bool is_poll_message);
+		// The acknowledgement contains the command byte of a status message (0x70 to 0x72). Without
+		// it, the controller sends the same status again and again.
+		void ProcessControllerUpdates(bool is_poll_message, uint8_t acknowledged = 0x00);
 
 		void WatchdogTimeoutOccurred() override;
 		void DropPendingWork(std::string_view reason) override;

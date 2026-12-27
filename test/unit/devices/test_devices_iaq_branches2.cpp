@@ -571,6 +571,35 @@ BOOST_AUTO_TEST_CASE(APendingCommandRidesTheNextPollAckAndIsThenCleared)
 	BOOST_CHECK_EQUAL(PendingCommand(device), std::string("0x00"));
 }
 
+// A real iAqualink does this (694 examples of 0x70 and 702 of 0x72 in the recordings). With an
+// empty acknowledgement, the panel sent the same status approximately each 0.3 seconds.
+BOOST_AUTO_TEST_CASE(AStatusMessage_IsAcknowledgedWithItsOwnCommandByte)
+{
+	Test::MockReplayHarness harness;
+	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	std::vector<uint8_t> reply;
+	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&reply](std::reference_wrapper<const Messages::JandyMessage_Ack> ack)
+		{
+			reply.clear();
+			ack.get().SerializeContents(reply);
+		});
+
+	const auto check = [&](const Frame& frame, uint8_t acknowledged)
+	{
+		reply.clear();
+		harness.Replay(frame);
+		const std::vector<uint8_t> expected{ acknowledged, 0x00 };
+		BOOST_CHECK_EQUAL_COLLECTIONS(reply.begin(), reply.end(), expected.begin(), expected.end());
+	};
+
+	check(MainStatus_Current(), 0x70);
+	check(Build(MessageIds::IAQ_OneTouchStatus, { 0x00 }), 0x71);
+	check(Build(MessageIds::IAQ_AuxStatus, { 0x00 }), 0x72);
+	check(Poll(), 0x00);
+}
+
 BOOST_AUTO_TEST_CASE(AChlorinatorGoalIsServicedOnlyOnAPoll)
 {
 	// The AquaPure write state machine rides the same poll-ACK channel: a queued goal must not

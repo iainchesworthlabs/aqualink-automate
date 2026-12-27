@@ -69,7 +69,7 @@ that emulator** on 2026-12-26. It is not tested on a real panel.
 
 1. The module answers a heartbeat with command `0x20`.
 2. The controller sends `0x73` (CommandReady).
-3. The module answers with command `0x24` and 17 bytes: `73 <count> <IDs> <values>`, then zeros.
+3. The module answers with command `0x24` and `73 <count> <IDs> <values>`.
 4. The controller does the commands, and sends the applicable status message.
 
 `<count>` is the number of commands. All the IDs come first, then all the values in the same order.
@@ -109,12 +109,29 @@ always in the list: it is the date and time of the panel (year from 2000, month,
 one byte that is not known). The controller has one list for all modules, so an answer replaces the list
 of a real module. The one recorded answer of a real module selects no devices.
 
+The module must acknowledge `0x70`, `0x71`, `0x72`, and `0x60` with their own command byte, for example
+`01 70 00`. A real module does this for `0x70`, `0x71`, and `0x72` in all recordings. In a test on a REV T
+panel on 2026-12-27, the app acknowledged `0x70` and `0x72` with `01 00 00`, and the panel sent them again
+approximately each 0.3 seconds.
+
+### Time to answer
+
+In the same test, the panel sent `0x58` ten times, approximately 40 ms apart, and then stopped contact. The
+controller program also sends a message up to ten times if it gets no complete answer. The app had filled
+its answer with zeros to 17 bytes, and such a frame takes approximately 25 ms at 9600 baud. **Hypothesis:**
+with the delay of the network serial link, the answer ended too late. The app now sends only the necessary
+bytes, which take approximately 14 ms. This is not yet tested on a real panel.
+
 ### Implementation
 
 `IAQDirectDevice` implements this. Each part has its own option, and all are off by default. See
 [Faster commands](configuration.md#faster-commands-test-feature). It answers the start-up messages as the
-real module does. For `0x55`, it sends the command byte and zeros, because it has no firmware version to
-show.
+real module does. For `0x55`, it sends the command byte and an empty text, because it has no firmware
+version to show.
+
+If the panel sends `0x58` a sixth time with no heartbeat between, the app sends a short acknowledgement, so
+that the panel keeps contact. It then does not ask for change notices again until the panel makes contact
+after a stop of 30 seconds or more.
 
 ## Firmware query (`0x55`)
 
@@ -128,7 +145,8 @@ table calls `0x55` `ENCRYPT`, which does not fit this traffic.
 
 Seen once, in the December 2026 recording, with no payload. The device answered with command `0x24`
 and the payload `58` followed by zeros, which is the form of the `0x55` answer. Its meaning is
-**UNKNOWN**. The controller restarted 11 seconds later, but one example does not show a connection.
+explained in [Change notices](#change-notices). The controller restarted 11 seconds later, but one
+example does not show a connection.
 
 ## Decoded in code so far
 

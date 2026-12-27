@@ -70,7 +70,7 @@ namespace AqualinkAutomate::Devices
 			Status(Devices::DeviceStatus_Normal{});
 		}
 
-		ProcessControllerUpdates();
+		ProcessControllerUpdates(false, msg.RawId());
 
 		Restartable::Kick();
 	}
@@ -90,7 +90,7 @@ namespace AqualinkAutomate::Devices
 			Status(Devices::DeviceStatus_Normal{});
 		}
 
-		ProcessControllerUpdates();
+		ProcessControllerUpdates(false, msg.RawId());
 
 		Restartable::Kick();
 	}
@@ -473,7 +473,7 @@ namespace AqualinkAutomate::Devices
 			m_DataHub->OneTouchButtons(std::move(buttons));
 		}
 
-		ProcessControllerUpdates();
+		ProcessControllerUpdates(false, msg.RawId());
 
 		Restartable::Kick();
 	}
