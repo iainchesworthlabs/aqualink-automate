@@ -2,7 +2,7 @@
 
 ## 0.18.0-rc.1
 
-**Read this before you start this version.** This is a release candidate: until 0.18.0, we only correct defects. We used the app to control an RS-8 Combo panel (REV T) through a network serial link. The panel confirmed the commands for the light, the relays, the temperature set points, the chlorinator level and its own programs. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the first start. Allow control only when you are at the panel and can see the equipment.
+**Read this before you start this version.** This is a release candidate. We used the app to control an RS-8 Combo panel (REV T) through a network serial link. The panel confirmed the commands for the light, the relays, the temperature set points, the chlorinator level and its own programs. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the first start. Allow control only when you are at the panel and can see the equipment.
 
 **Corrected:**
 
