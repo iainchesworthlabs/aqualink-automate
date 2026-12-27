@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <format>
 #include <map>
@@ -168,40 +169,36 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.allow_network_queries = OPTION_ALLOWNETWORKQUERIES->As<bool>(vm);
 		}
 
-		if (OPTION_FASTTOUCHPANEL->IsPresent(vm))
+		const auto read_switch = [&vm](const auto& option, Kernel::FeatureSwitch& value)
+			{
+				if (option->IsPresent(vm))
+				{
+					value = option->template As<Kernel::FeatureSwitch>(vm);
+				}
+			};
+		auto& features = settings.panel_features;
+		read_switch(OPTION_FASTTOUCHPANEL, features.fast_touch_panel);
+		read_switch(OPTION_ONEMESSAGESETPOINTS, features.direct_setpoints);
+		read_switch(OPTION_ONEMESSAGESWITCHING, features.direct_switching);
+		read_switch(OPTION_CHANGENOTICES, features.change_notices);
+		read_switch(OPTION_CORRECTPANELCLOCK, features.clock_correction);
+		read_switch(OPTION_SPALINKEDITING, features.spa_link_editing);
+
+		// The other three are features of the fast touch panel.
+		if (std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices }, Kernel::FeatureSwitch::On))
 		{
-			settings.fast_touch_panel = OPTION_FASTTOUCHPANEL->As<bool>(vm);
+			if (Kernel::FeatureSwitch::Off == features.fast_touch_panel)
+			{
+				LogError(Channel::Options, "--jandy-one-message-setpoints, --jandy-one-message-switching, and --jandy-change-notices also need --jandy-fast-touch-panel");
+				return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
+			}
+			features.fast_touch_panel = Kernel::FeatureSwitch::On;
 		}
 
-		if (OPTION_ONEMESSAGESETPOINTS->IsPresent(vm))
+		// The person selected each device that the app emulates, so do not add one.
+		if (OPTION_EMULATEDDEVICETYPE->IsPresent(vm) && (Kernel::FeatureSwitch::Auto == features.fast_touch_panel))
 		{
-			settings.one_message_setpoints = OPTION_ONEMESSAGESETPOINTS->As<bool>(vm);
-		}
-
-		if (OPTION_ONEMESSAGESWITCHING->IsPresent(vm))
-		{
-			settings.one_message_switching = OPTION_ONEMESSAGESWITCHING->As<bool>(vm);
-		}
-
-		if (OPTION_CHANGENOTICES->IsPresent(vm))
-		{
-			settings.change_notices = OPTION_CHANGENOTICES->As<bool>(vm);
-		}
-
-		if ((settings.one_message_setpoints || settings.one_message_switching || settings.change_notices) && !settings.fast_touch_panel)
-		{
-			LogError(Channel::Options, "--jandy-one-message-setpoints, --jandy-one-message-switching, and --jandy-change-notices also need --jandy-fast-touch-panel");
-			return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
-		}
-
-		if (OPTION_CORRECTPANELCLOCK->IsPresent(vm))
-		{
-			settings.correct_panel_clock = OPTION_CORRECTPANELCLOCK->As<bool>(vm);
-		}
-
-		if (OPTION_SPALINKEDITING->IsPresent(vm))
-		{
-			settings.spa_link_editing = OPTION_SPALINKEDITING->As<bool>(vm);
+			features.fast_touch_panel = Kernel::FeatureSwitch::Off;
 		}
 
 		if (OPTION_AUTOSTARTUP->IsPresent(vm))

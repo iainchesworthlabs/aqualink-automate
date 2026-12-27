@@ -513,7 +513,6 @@
 
         'spalink.title': 'Spa-Link-Tasten',
         'spalink.desc': 'Die App liest und ändert die Tasten der Spa-Link-Fernbedienung im Menü „System Setup“ der Steuerung. Das kann einige Minuten dauern. In dieser Zeit kann die App keine anderen Befehle ausführen, die das Menü brauchen.',
-        'spalink.test_feature': 'Dies ist eine Testfunktion. Wir haben sie noch nicht an einer echten Steuerung getestet.',
         'spalink.read': 'Aus Steuerung lesen',
         'spalink.read_first': 'Um eine Taste zu ändern, lesen Sie zuerst die Tasten aus der Steuerung.',
         'spalink.button': 'Taste {n}',

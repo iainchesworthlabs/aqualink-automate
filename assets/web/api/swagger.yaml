@@ -2749,7 +2749,7 @@ paths:
       description: |-
         Returns the eight buttons as the panel showed them last, and the progress of a read or a
         change. `can_edit` is true if the app can open the Spa Link menu: this needs
-        `--jandy-spa-link-editing` (a test feature) and an emulated OneTouch.
+        an emulated OneTouch, and `--jandy-spa-link-editing` must not be off.
 
         `functions` lists the names that the panel offers. It is empty until the first `read`. If
         the panel has a name more than one time, each one has a number: "Swim Jet (2)". The panel does not show which of them a button

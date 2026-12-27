@@ -513,7 +513,6 @@
 
         'spalink.title': 'Botones del Spa Link',
         'spalink.desc': 'La aplicación lee y cambia los botones del mando Spa Link en el menú System Setup del panel. Esto puede tardar unos minutos y, mientras tanto, la aplicación no puede ejecutar otras órdenes que necesiten el menú.',
-        'spalink.test_feature': 'Esta es una función de prueba. Aún no la hemos probado en un panel real.',
         'spalink.read': 'Leer del panel',
         'spalink.read_first': 'Para cambiar un botón, lea primero los botones del panel.',
         'spalink.button': 'Botón {n}',

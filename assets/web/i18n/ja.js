@@ -512,7 +512,6 @@
 
         'spalink.title': 'Spa Link ボタン',
         'spalink.desc': 'アプリは、パネルの System Setup メニューで Spa Link リモコンのボタンを読み取り、変更します。数分かかることがあり、その間はメニューを使う他のコマンドを実行できません。',
-        'spalink.test_feature': 'これはテスト機能です。実際のパネルではまだテストしていません。',
         'spalink.read': 'パネルから読み取る',
         'spalink.read_first': 'ボタンを変更するには、まずパネルからボタンを読み取ってください。',
         'spalink.button': 'ボタン {n}',

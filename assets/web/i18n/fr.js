@@ -513,7 +513,6 @@
 
         'spalink.title': 'Touches du Spa Link',
         'spalink.desc': 'L’application lit et modifie les touches de la télécommande Spa Link dans le menu System Setup du panneau. Cela peut prendre quelques minutes, pendant lesquelles l’application ne peut pas exécuter d’autres commandes qui utilisent le menu.',
-        'spalink.test_feature': 'Il s’agit d’une fonction de test. Nous ne l’avons pas encore testée sur un vrai panneau.',
         'spalink.read': 'Lire depuis le panneau',
         'spalink.read_first': 'Pour modifier une touche, lisez d’abord les touches depuis le panneau.',
         'spalink.button': 'Touche {n}',

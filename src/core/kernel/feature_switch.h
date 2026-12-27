@@ -1,0 +1,28 @@
+#pragma once
+
+#include <cstdint>
+
+namespace AqualinkAutomate::Kernel
+{
+
+	// How the person set a feature that not all panels have.
+	enum class FeatureSwitch : std::uint8_t
+	{
+		Auto,   // on if the revision of the panel has it
+		On,     // on, also if the revision of the panel is too old
+		Off
+	};
+
+	// Only a system that controls a real pool turns these on (see jandy.cpp), so the default is off.
+	struct PanelFeatureSwitches
+	{
+		FeatureSwitch fast_touch_panel{ FeatureSwitch::Off };   // one more emulated AqualinkTouch at a free 0x30-0x32 address
+		FeatureSwitch direct_setpoints{ FeatureSwitch::Off };   // its 0xA0-0xA2 half, for one-message set points
+		FeatureSwitch direct_switching{ FeatureSwitch::Off };   // the same half, for on/off commands
+		FeatureSwitch change_notices{ FeatureSwitch::Off };     // the same half, to hear of each change
+		FeatureSwitch clock_correction{ FeatureSwitch::Off };   // set the clock of the panel when it is wrong
+		FeatureSwitch spa_link_editing{ FeatureSwitch::Off };   // change what the buttons of a Spa Link do
+	};
+
+}
+// namespace AqualinkAutomate::Kernel

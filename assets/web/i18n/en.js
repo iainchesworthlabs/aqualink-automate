@@ -517,7 +517,6 @@
 
         'spalink.title': 'Spa Link buttons',
         'spalink.desc': 'The app reads and changes the buttons of the Spa Link remote in the System Setup menu of the panel. This can take some minutes, and the app cannot do other commands that need the menu during that time.',
-        'spalink.test_feature': 'This is a test feature. We did not test it on a real panel yet.',
         'spalink.read': 'Read from panel',
         'spalink.read_first': 'To change a button, first read the buttons from the panel.',
         'spalink.button': 'Button {n}',

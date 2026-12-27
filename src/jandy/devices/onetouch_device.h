@@ -139,7 +139,7 @@ namespace AqualinkAutomate::Devices
 		std::vector<std::string> AvailableFunctions() const override;
 
 		// SpaLinkConfigurator: read and change the Spa Link buttons in the System Setup menu. Off
-		// unless DataHub::SpaLinkEditing is set. See OneTouch::SpaLinkGoal.
+		// unless DataHub::PanelFeatures permits it. See OneTouch::SpaLinkGoal.
 		bool CanEditSpaLink() const override;
 		Capabilities::ActuationResult ReadSpaLink() override;
 		Capabilities::ActuationResult SetSpaLinkButtons(const std::map<uint8_t, std::string>& buttons) override;
@@ -254,7 +254,7 @@ namespace AqualinkAutomate::Devices
 		void SetpointRefresh_ProcessStep();
 
 		// Set the clock of the panel when it is wrong and PanelClockCorrection permits it. Off unless
-		// DataHub::CorrectPanelClock is set.
+		// DataHub::PanelFeatures permits it.
 		void CorrectPanelClock();
 
 		Capabilities::ActuationResult StartSpaLinkGoal(const std::map<uint8_t, std::string>& changes);

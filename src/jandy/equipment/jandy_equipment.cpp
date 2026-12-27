@@ -73,12 +73,11 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Equipment
 {
-	JandyEquipment::JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master, std::vector<Devices::JandyLightRelay> light_relays, ExtraPanels extra_panels) :
+	JandyEquipment::JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master, std::vector<Devices::JandyLightRelay> light_relays) :
 		IEquipment(),
 		IStatusPublisher(Equipment::EquipmentStatus_Unknown{}),
 		m_HubLocator(hub_locator),
 		m_DecodeToMaster(decode_to_master),
-		m_ExtraPanels(extra_panels),
 		m_LightRelays(std::move(light_relays))
 	{
 		m_DataHub = m_HubLocator.Find<Kernel::DataHub>();
@@ -255,11 +254,72 @@ namespace AqualinkAutomate::Equipment
 		}
 	}
 
+	bool JandyEquipment::CanAddExtraPanels() const
+	{
+		if (m_FastTouchPanel.has_value() || !m_DataHub)
+		{
+			return false;
+		}
+
+		switch (m_DataHub->PanelFeatures.fast_touch_panel)
+		{
+		case Kernel::FeatureSwitch::On:
+			return true;
+
+		case Kernel::FeatureSwitch::Auto:
+		{
+			// Each more address is one more place for a late reply, so do not add one if the app already
+			// emulates an AqualinkTouch. A replay has no panel to send to.
+			bool has_touch_panel{ false };
+			m_EquipmentHub->ForEachDevice([&has_touch_panel](const Interfaces::IDevice& device)
+				{
+					const auto* iaq = dynamic_cast<const Devices::IAQDevice*>(&device);
+					has_touch_panel = has_touch_panel || ((nullptr != iaq) && iaq->IsEmulationActive() && (Devices::DeviceClasses::AqualinkTouch == iaq->DeviceId().Class()));
+				});
+			return !m_DataHub->IsReplay && !has_touch_panel;
+		}
+
+		case Kernel::FeatureSwitch::Off:
+		default:
+			return false;
+		}
+	}
+
+	void JandyEquipment::ReportPanelFeatures()
+	{
+		using namespace Jandy::Startup;
+
+		const auto revision = m_DataHub ? m_DataHub->EquipmentVersions.FirmwareRevision() : std::string{};
+		if ((revision == m_ReportedRevision) || !ParsePanelRevision(revision).has_value())
+		{
+			return;
+		}
+		m_ReportedRevision = revision;
+
+		const auto& selected = m_DataHub->PanelFeatures;
+		const auto state = [&revision](Kernel::FeatureSwitch feature_switch, PanelFeature feature) -> std::string
+			{
+				if (IsFeatureOn(feature_switch, feature, revision))
+				{
+					return (FeatureSupport::TooOld == SupportFor(feature, revision)) ? std::format("on, but needs REV {}", MinimumRevision(feature)) : "on";
+				}
+				return (Kernel::FeatureSwitch::Off == feature_switch) ? "off" : std::format("off, needs REV {}", MinimumRevision(feature));
+			};
+		LogInfo(Channel::Equipment, std::format("Features for a panel with {}: fast touch panel ({}), one-message set points ({}), one-message on/off commands ({}), change notices ({}), clock correction ({}), Spa Link editing ({})",
+			revision,
+			state(selected.fast_touch_panel, PanelFeature::FastTouchPanel),
+			state(selected.direct_setpoints, PanelFeature::DirectSetpoints),
+			state(selected.direct_switching, PanelFeature::DirectSwitching),
+			state(selected.change_notices, PanelFeature::ChangeNotices),
+			state(selected.clock_correction, PanelFeature::ClockCorrection),
+			state(selected.spa_link_editing, PanelFeature::SpaLinkEditing)));
+	}
+
 	void JandyEquipment::AddExtraPanels(const Messages::JandyMessage& message)
 	{
 		using namespace Jandy::Startup;
 
-		if (!m_ExtraPanels.fast_touch || m_FastTouchPanel.has_value())
+		if (!CanAddExtraPanels())
 		{
 			return;
 		}
@@ -267,7 +327,9 @@ namespace AqualinkAutomate::Equipment
 		m_FastTouchAddress.OnMessage(message.Destination(), message.Id());
 
 		const auto revision = m_DataHub->EquipmentVersions.FirmwareRevision();
-		if (!IsFeatureUsable(PanelFeature::FastTouchPanel, revision))
+		const auto& selected = m_DataHub->PanelFeatures;
+		// The revision also selects the features of the 0xA0 half, so wait for it in each case.
+		if (!ParsePanelRevision(revision).has_value() || !IsFeatureOn(selected.fast_touch_panel, PanelFeature::FastTouchPanel, revision))
 		{
 			return;
 		}
@@ -289,9 +351,9 @@ namespace AqualinkAutomate::Equipment
 
 		const Devices::DirectPanelFeatures features
 		{
-			.setpoints = m_ExtraPanels.direct_setpoints && IsFeatureUsable(PanelFeature::DirectSetpoints, revision),
-			.switching = m_ExtraPanels.direct_switching && IsFeatureUsable(PanelFeature::DirectSwitching, revision),
-			.change_notices = m_ExtraPanels.change_notices && IsFeatureUsable(PanelFeature::ChangeNotices, revision)
+			.setpoints = IsFeatureOn(selected.direct_setpoints, PanelFeature::DirectSetpoints, revision),
+			.switching = IsFeatureOn(selected.direct_switching, PanelFeature::DirectSwitching, revision),
+			.change_notices = IsFeatureOn(selected.change_notices, PanelFeature::ChangeNotices, revision)
 		};
 		if (features.setpoints || features.switching || features.change_notices)
 		{
@@ -382,6 +444,7 @@ namespace AqualinkAutomate::Equipment
 		HoldReplyIfLate(message);
 		WatchForLateReplies(message);
 		DetectRealIAqualink(message);
+		ReportPanelFeatures();
 		AddExtraPanels(message);
 
 		if (Messages::JandyMessageIds::Probe == message.Id() || m_EquipmentHub->DeviceExists(message.Destination()))
@@ -389,7 +452,7 @@ namespace AqualinkAutomate::Equipment
 			// A probe message is just the Aqualink master looking for a (potentially non-existant) device,
 			// or we already have this device in the devices list...do nothing.
 		}
-		else if (m_ExtraPanels.fast_touch && !m_FastTouchPanel.has_value() && m_FastTouchAddress.IsSilent(message.Destination().Id()()))
+		else if (CanAddExtraPanels() && m_FastTouchAddress.IsSilent(message.Destination().Id()()))
 		{
 			// Possibly the panel that the app emulated before a restart. If a real panel answers, the
 			// next message adds it.

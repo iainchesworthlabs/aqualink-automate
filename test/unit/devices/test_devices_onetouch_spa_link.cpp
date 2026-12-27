@@ -325,7 +325,7 @@ namespace
 	{
 		SpaLinkDeviceFixture()
 		{
-			hub->SpaLinkEditing = true;
+			hub->PanelFeatures.spa_link_editing = Kernel::FeatureSwitch::On;
 			hub->SpaLink.Functions = { "All OFF", "Spa" };
 		}
 
@@ -343,7 +343,7 @@ BOOST_FIXTURE_TEST_SUITE(OneTouchSpaLinkDevice_TestSuite, SpaLinkDeviceFixture)
 
 BOOST_AUTO_TEST_CASE(WithoutTheOption_NothingIsPossible)
 {
-	hub->SpaLinkEditing = false;
+	hub->PanelFeatures.spa_link_editing = Kernel::FeatureSwitch::Off;
 	const auto device = MakeDevice(/*emulated*/ true);
 
 	BOOST_CHECK(!device->CanEditSpaLink());
