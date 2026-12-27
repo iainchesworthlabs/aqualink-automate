@@ -236,6 +236,16 @@ namespace AqualinkAutomate::Devices
 		}
 
 		auto heater = heaters.front();
+
+		// Earlier versions made all three heaters, and the equipment cache kept them. An entry from
+		// the cache has no status until something on the bus reports that heater.
+		if ((Kernel::HeaterStatuses::Unknown == status) && !heater->AuxillaryTraits.Has(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}))
+		{
+			LogInfo(Channel::Devices, [this, &label]() { return std::format("IAQ ({}): Removing the saved entry '{}', because the panel does not report it", DeviceId(), label); });
+			m_DataHub->Devices.Remove(heater);
+			return;
+		}
+
 		heater->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}, status);
 
 		auto status_string = Kernel::AuxillaryTraitsTypes::ConvertStatusToString(heater);
@@ -447,6 +457,7 @@ namespace AqualinkAutomate::Devices
 			if (!info.name.empty())
 			{
 				aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, info.name);
+				Auxillaries::RemovePumpsNamedLikeAux(m_DataHub->Devices, aux_ptr);
 
 				// Set BodyOfWaterTrait based on label heuristic if not already set.
 				if (!aux_ptr->AuxillaryTraits.Has(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}))

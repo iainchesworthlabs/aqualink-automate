@@ -494,6 +494,7 @@ target_sources(
 	integration/flows/test_flow_web_spaside_remotes.cpp
 	integration/flows/test_flow_iaq_actuation.cpp
 	integration/flows/test_flow_onetouch_toggle.cpp
+	integration/flows/test_flow_pentair_pump.cpp
 	integration/flows/test_flow_onetouch_setpoint.cpp
 	integration/flows/test_flow_onetouch_chlorinator.cpp
 	integration/flows/test_flow_rssa_presence_gating.cpp

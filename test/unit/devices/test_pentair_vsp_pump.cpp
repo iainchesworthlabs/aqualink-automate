@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -42,6 +43,17 @@ namespace
 		data[7] = gpm;                                            // flow
 		return data;
 	}
+
+	// Lets a test read the watchdog, and move it past its time.
+	class WatchedPump : public Pentair::Devices::PentairVSPPumpDevice
+	{
+	public:
+		using PentairVSPPumpDevice::PentairVSPPumpDevice;
+		using Capabilities_Restartable = AqualinkAutomate::Devices::Capabilities::Restartable;
+
+		bool IsWatched() const { return Capabilities_Restartable::IsRunning(); }
+		void LetWatchdogExpire() { Capabilities_Restartable::CheckWatchdog(std::chrono::steady_clock::now() + GetTimeout() + std::chrono::seconds(1)); }
+	};
 }
 
 BOOST_AUTO_TEST_SUITE(TestSuite_PentairVSPPump)
@@ -218,6 +230,42 @@ BOOST_AUTO_TEST_CASE(SetPower_EmitsPowerCommand_RoundTrips)
 
 	BOOST_REQUIRE(decoded != nullptr);
 	BOOST_CHECK(decoded->PowerOn());
+}
+
+//-----------------------------------------------------------------------------
+// The panel sends power commands, and no status requests, while valves turn. The
+// answers of the pump show that it is there, and that it stopped.
+//-----------------------------------------------------------------------------
+BOOST_AUTO_TEST_CASE(PowerAnswers_StopThePump_AndKeepTheWatchdogAlive)
+{
+	const uint8_t cmd_power = static_cast<uint8_t>(Messages::PentairMessageIds::Pump_Power);
+
+	Test::MockReplayHarness harness;
+	auto& device = harness.AddDevice<WatchedPump>(std::make_shared<Pentair::Devices::PentairDeviceId>(PUMP_60));
+
+	harness.Replay(Test::PentairMessageBuilder::CreateValidChecksummedFrame(PUMP_60, CONTROLLER, CMD_STATUS, MakeStatusPayload(3450, 1826, 0, true)));
+	BOOST_REQUIRE(device.IsPumpRunning());
+
+	// The command of the panel is not an answer of the pump.
+	harness.Replay(Test::PentairMessageBuilder::CreateValidChecksummedFrame(CONTROLLER, PUMP_60, cmd_power, { 0x04 }));
+	BOOST_CHECK(device.IsPumpRunning());
+
+	harness.Replay(Test::PentairMessageBuilder::CreateValidChecksummedFrame(PUMP_60, CONTROLLER, cmd_power, { 0x04 }));
+	BOOST_CHECK(!device.IsPumpRunning());
+	BOOST_CHECK_EQUAL(device.ReportedRPM().first, 0u);
+
+	const auto pumps = harness.DataHub()->Pumps();
+	BOOST_REQUIRE_EQUAL(pumps.size(), 1u);
+	BOOST_CHECK(Kernel::PumpStatuses::Off == pumps.front()->AuxillaryTraits.TryGet(PumpStatusTrait{}));
+	const auto readings = pumps.front()->AuxillaryTraits.TryGet(PumpReadingsTrait{});
+	BOOST_REQUIRE(readings.has_value());
+	BOOST_CHECK_EQUAL(readings->RPM.value(), 0u);
+
+	// An answer also starts the watchdog again after the pump was silent for too long.
+	device.LetWatchdogExpire();
+	BOOST_REQUIRE(!device.IsWatched());
+	harness.Replay(Test::PentairMessageBuilder::CreateValidChecksummedFrame(PUMP_60, CONTROLLER, cmd_power, { 0x04 }));
+	BOOST_CHECK(device.IsWatched());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
