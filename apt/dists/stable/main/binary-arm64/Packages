@@ -3,11 +3,11 @@ Architecture: arm64
 Depends: libc6 (>= 2.36), systemd
 Priority: optional
 Section: net
-Filename: pool/main/a/aqualink-automate/aqualink-automate_0.18.0~beta.5_arm64.deb
-Size: 14599838
-SHA256: 31f8f344a25cf9f9599931b2a26fe8ce1c4f79110107735ea6027575dda83894
-SHA1: 108b3146b582560d3a0e33e8d5df304c34b0ce7f
-MD5sum: 81f98d32b13267e68aefe30444963f83
+Filename: pool/main/a/aqualink-automate/aqualink-automate_0.18.0~rc.1_arm64.deb
+Size: 14611432
+SHA256: b63d1f35664354ca2391eed274e95349dd9cc555344a2ce621fb34234663cdeb
+SHA1: a94fad6d66ffbcb5c7012551ff96e43c834a9c37
+MD5sum: 79fb9a3c351e07405a425bde67c186c3
 Description: Control Jandy Aqualink RS pool equipment via common IoT integrations
  # Aqualink Automate
  .
@@ -105,6 +105,7 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  | [docs/MATTER.md](docs/MATTER.md) | Pairing the Matter bridge into a smart-home platform. |
  | [docs/hardware-rs485-connectivity.md](docs/hardware-rs485-connectivity.md) | RS-485 wiring and serial connectivity. |
  | [docs/wall-panel.md](docs/wall-panel.md) | Show the web interface on an Android tablet or photo frame on a wall. |
+ | [docs/photo-frame-panel.md](docs/photo-frame-panel.md) | Make an Arzopa P156W photo frame into a wall panel with an SD card. |
  | [docs/hardware-server-automation.md](docs/hardware-server-automation.md) | Host and server hosting requirements. |
  | [CONTRIBUTING.md](docs/CONTRIBUTING.md) | How to contribute code and report issues. |
  | [SECURITY.md](docs/SECURITY.md) | Security policy and reporting. |
@@ -144,6 +145,6 @@ Description: Control Jandy Aqualink RS pool equipment via common IoT integration
  The [AqualinkD](https://github.com/sfeakes/AqualinkD) project by sfeakes gave the initial idea for this project. The initial goal was an equivalent app that also operates on Windows and macOS.
 Homepage: https://github.com/iainchesworthlabs/aqualink-automate
 Maintainer: Iain Chesworth
-Version: 0.18.0~beta.5
-Installed-Size: 66272
+Version: 0.18.0~rc.1
+Installed-Size: 66282
 
