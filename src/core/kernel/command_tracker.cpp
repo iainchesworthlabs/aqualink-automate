@@ -117,9 +117,9 @@ namespace AqualinkAutomate::Kernel
 		AnnounceFinished();
 	}
 
-	void CommandTracker::NotifyConfirmed(std::string_view id)
+	void CommandTracker::NotifyApplied(std::string_view id)
 	{
-		if (auto* entry = FindUnfinished(id); nullptr != entry)
+		if (auto* entry = FindUnfinished(id); (nullptr != entry) && entry->command.sent_at.has_value())
 		{
 			Finish(*entry, CommandState::Applied, {});
 		}

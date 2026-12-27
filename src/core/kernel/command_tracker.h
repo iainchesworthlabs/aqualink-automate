@@ -41,7 +41,7 @@ namespace AqualinkAutomate::Kernel
 	// Controllers report when a command left for the wire (NotifySent) or was given up on
 	// (NotifyAbandoned). Whether it took EFFECT is decided only by evidence: a predicate over state
 	// the panel reported, never over anything the app wrote optimistically, or by a controller that
-	// saw the panel report the result (NotifyConfirmed). The tracker observes; it
+	// saw the panel report the result (NotifyApplied). The tracker observes; it
 	// never resends, because a repeated toggle would undo the first.
 	//
 	// Single-threaded like the hubs: call everything from the main loop thread.
@@ -122,9 +122,9 @@ namespace AqualinkAutomate::Kernel
 		void NotifySent(std::string_view id, SteadyTimePoint now = std::chrono::steady_clock::now());
 		void NotifyAbandoned(std::string_view id, std::string reason);
 
-		// The controller saw the panel show the new value after it saved it. This is the evidence for
-		// a command that `evidence` cannot prove, for example because no other report follows.
-		void NotifyConfirmed(std::string_view id);
+		// The controller saw the panel report the new state after it sent the command. The command then
+		// does not wait for EDIT_SETTLE_TIME and one more report, which possibly never follows.
+		void NotifyApplied(std::string_view id);
 
 		// Check the evidence and the deadlines of every unfinished command. Called from the main loop.
 		void Poll(SteadyTimePoint now = std::chrono::steady_clock::now());

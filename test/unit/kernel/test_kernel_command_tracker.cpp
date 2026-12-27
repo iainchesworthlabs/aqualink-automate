@@ -107,25 +107,32 @@ BOOST_AUTO_TEST_CASE(ScreenEdit_IgnoresEvidenceSeenBeforeItWasSent)
 	BOOST_CHECK(asked_since.value() == (tracker.Find(id)->sent_at.value() + CommandTracker::EDIT_SETTLE_TIME));
 }
 
-BOOST_AUTO_TEST_CASE(ConfirmedByTheController_IsApplied)
-{
-	const auto id = tracker.Track(MakeRequest(), t0);
-	tracker.NotifySent(id, t0);
-	tracker.NotifyConfirmed(id);
-	BOOST_CHECK(CommandState::Applied == StateOf(id));
-}
-
 BOOST_AUTO_TEST_CASE(OnFailed_IsCalledForAFailureOnly)
 {
 	int failures{ 0 };
 	auto request = MakeRequest();
 	request.on_failed = [&failures] { ++failures; };
 
-	tracker.NotifyConfirmed(tracker.Track(request, t0));
+	const auto id = tracker.Track(request, t0);
+	tracker.NotifySent(id, t0);
+	tracker.NotifyApplied(id);
 	BOOST_CHECK_EQUAL(failures, 0);
 
 	tracker.NotifyAbandoned(tracker.Track(request, t0), "no answer");
 	BOOST_CHECK_EQUAL(failures, 1);
+}
+
+// A fast controller sees the report in less than EDIT_SETTLE_TIME, and the next one can come much later.
+BOOST_AUTO_TEST_CASE(Applied_CountsOnlyAfterTheCommandWasSent)
+{
+	const auto id = tracker.Track({ .description = "set the pool setpoint to 30", .evidence = [](auto) { return false; }, .evidence_only_after_sent = true });
+
+	tracker.NotifyApplied(id);
+	BOOST_CHECK(CommandState::Queued == tracker.Find(id)->state);
+
+	tracker.NotifySent(id);
+	tracker.NotifyApplied(id);
+	BOOST_CHECK(CommandState::Applied == tracker.Find(id)->state);
 }
 
 BOOST_AUTO_TEST_CASE(NoPossibleEvidence_EndsWhenSent)
