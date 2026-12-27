@@ -1,0 +1,1 @@
+**The log no longer shows a warning for each command when the app does not emulate the Serial Adapter.** The app then sends the command through a different device, so the message is now in the debug log only.
