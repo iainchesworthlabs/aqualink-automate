@@ -1,0 +1,1 @@
+**After a quick restart, the app knows the panel model approximately 45 seconds sooner.** It now reads the Diagnostics page before the Equipment ON/OFF page, because the panel keeps the Equipment ON/OFF page open for approximately 45 seconds. The faster commands are thus also ready sooner.
