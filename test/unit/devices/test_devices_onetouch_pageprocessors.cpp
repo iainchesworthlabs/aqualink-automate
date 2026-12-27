@@ -632,6 +632,38 @@ namespace
 	}
 }
 
+// After a quick restart of the app, the panel does not send its first screen. The Diagnostics page
+// then gives the model.
+BOOST_AUTO_TEST_CASE(DiagnosticsPage_GivesTheModel_OnlyIfItIsNotKnown)
+{
+	const auto diagnostics = [](const std::string& type)
+		{
+			return Test::OneTouchDevice::TestPage
+			{
+				{ 0x0, "Model   B0029221" },
+				{ 0x1, type },
+				{ 0x2, "Firmware   T.0.1" },
+				{ 0x6, "    Sensors     " },
+				{ 0x7, "Water         OK" },
+				{ 0xB, "      Next      " }
+			};
+		};
+
+	Test::OneTouchDevice rig;
+	rig.LoadAndSignalTestPage(diagnostics("Type  ??????????"));
+	BOOST_CHECK(Kernel::SystemBoards::Unknown == rig.DataHub().SystemBoard);
+
+	rig.LoadAndSignalTestPage(diagnostics("Type  RS-8 Combo"));
+	BOOST_CHECK(Kernel::SystemBoards::RS8_Combo == rig.DataHub().SystemBoard);
+	BOOST_CHECK_EQUAL(static_cast<int>(rig.DataHub().ExpectedAuxillaryCount), 7);
+	BOOST_CHECK_EQUAL(rig.DataHub().EquipmentVersions.Get("Model"), "B0029221");
+	BOOST_CHECK_EQUAL(rig.DataHub().EquipmentVersions.Get("Type"), "RS-8 Combo");
+	BOOST_CHECK_EQUAL(rig.DataHub().EquipmentVersions.Get("Revision"), "REV T.0.1");
+
+	rig.LoadAndSignalTestPage(diagnostics("Type  RS-4 Combo"));
+	BOOST_CHECK(Kernel::SystemBoards::RS8_Combo == rig.DataHub().SystemBoard);
+}
+
 // For a DUAL-body panel, the REV page and the splash build the identical set of bodies
 // (Pool + Spa) with the identical active flag (Pool active by default circulation mode).
 BOOST_AUTO_TEST_CASE(VersionAndStartUpBuildIdenticalBodies_DualBody)

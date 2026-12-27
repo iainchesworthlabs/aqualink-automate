@@ -1099,7 +1099,9 @@ namespace AqualinkAutomate::Navigation
 
 		LogWarning(Channel::Navigation, [this, &edge] { return std::format("Navigator: Page {} has no row '{}' - failing navigation without a key press",
 			std::to_underlying(m_CurrentPage), edge.label); });
-		m_TargetRowMissing = (edge.target == m_TargetPage);
+		// The label menus are behind any auxiliary of the list, so a list without that row does not offer them.
+		const MenuPage* next_page = m_Model.GetPage(edge.target);
+		m_TargetRowMissing = (edge.target == m_TargetPage) || (next_page && next_page->multi_instance);
 		m_State = State::Failed;
 		return std::nullopt;
 	}

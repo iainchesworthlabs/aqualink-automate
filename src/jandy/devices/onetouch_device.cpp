@@ -1265,6 +1265,7 @@ namespace AqualinkAutomate::Devices
 		if (m_SpiderEngine->GetState() == Navigation::SpiderEngine::State::Failed)
 		{
 			LogError(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine failed - entering ScrapingFaulted", DeviceId()));
+			m_StartupProgramReadPending = true;   // after the recovery
 			m_OpState = OperatingStates::ScrapingFaulted;
 			Status(Devices::DeviceStatus_FaultOccurred{});
 			return;

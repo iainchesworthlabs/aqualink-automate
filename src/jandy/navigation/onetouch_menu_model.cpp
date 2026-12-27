@@ -257,10 +257,9 @@ namespace AqualinkAutomate::Navigation
 		//   B/C/D auxes discoverable without fixed line positions.
 		//
 		//   The label here is the controller's DEFAULT row text (e.g. "Aux B1").
-		//   The "Label Aux" list always renders these default Aux IDs (the
-		//   user-assigned custom name is shown on the LabelAux detail page, not
-		//   in this list), so a case-insensitive prefix match by FindLineByLabel
-		//   reliably locates each row regardless of any custom naming.
+		//   Some panels show the user-assigned name in the list instead (seen on an
+		//   RS-8 Combo, REV T).  These rows cannot be found, so the visit policy
+		//   skips the label pages when the list shows names only.
 		//
 		//   trigger_line is a starting cursor hint AND the per-edge identity key
 		//   used by the SpiderEngine's multi-instance visited set

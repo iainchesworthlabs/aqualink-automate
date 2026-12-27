@@ -134,6 +134,7 @@ namespace AqualinkAutomate::Devices
 		// cold-start splash and the REV page); builds the bodies of water via
 		// DataHub::ApplyPoolConfiguration so both call sites stay consistent.
 		void DecodePanelConfiguration(const Utility::ScreenDataPage& page) const;
+		void SetPanelConfiguration(const std::string& model_number, const std::string& panel_type, const std::string& fw_revision) const;
 
 		// Fold a just-completed Program detail page into m_ControllerSchedules and republish the
 		// snapshot. The page also says how many programs the equipment has, so entries beyond that
