@@ -1,10 +1,14 @@
 #include "navigation/visit_policies.h"
 
+#include <cstddef>
+#include <string>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
 
+#include "auxillaries/jandy_auxillary_id.h"
 #include "logging/logging.h"
+#include "utility/string_manipulation.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -14,6 +18,32 @@ namespace AqualinkAutomate::Navigation
 	// =========================================================================
 	// FullDiscoveryVisitPolicy
 	// =========================================================================
+
+	namespace
+	{
+		// Some panels list the names that a person gave ("Spa Jets >"), others the numbers ("Aux1 >").
+		// A row can only be found by its number.
+		bool ShowsNamesOnly(const Utility::ScreenDataPage& list)
+		{
+			bool has_row = false;
+			for (std::size_t line = 1; line < list.Size(); ++line)
+			{
+				const auto& text = list[line].Text;
+				const auto marker = text.find('>');
+				if (std::string::npos == marker)
+				{
+					continue;
+				}
+				if (Auxillaries::ParseAuxId(Utility::TrimWhitespace(text.substr(0, marker))).has_value())
+				{
+					return false;
+				}
+				has_row = true;
+			}
+			return has_row;
+		}
+	}
+	// unnamed namespace
 
 	FullDiscoveryVisitPolicy::FullDiscoveryVisitPolicy(
 		PageVisitCallback on_page,
@@ -29,7 +59,7 @@ namespace AqualinkAutomate::Navigation
 
 	bool FullDiscoveryVisitPolicy::ShouldFollow(const MenuEdge& edge) const
 	{
-		return !m_FollowEdge || m_FollowEdge(edge);
+		return !(m_SkipLabelPages && IsLabelPage(edge.target)) && (!m_FollowEdge || m_FollowEdge(edge));
 	}
 
 	bool FullDiscoveryVisitPolicy::IsLabelPage(PageId page)
@@ -90,12 +120,15 @@ namespace AqualinkAutomate::Navigation
 		case SetAquapure:
 			return 0;
 
-		// Pages that do not change what a person sees first. The panel model and revision are on the
-		// first screen that the panel sends, so they do not wait for these.
+		// The panel model, which selects the rows of the Label Aux list to open. The first screen that
+		// the panel sends also gives it, but the panel does not always send that screen.
+		case DiagnosticsSensors:
+			return 1;
+
+		// Pages that do not change what a person sees first.
 		case HelpKeys:
 		case HelpService:
 		case Version:
-		case DiagnosticsSensors:
 		case DiagnosticsRemotes:
 		case DiagnosticsErrors:
 		case DiagnosticsIAQStatus:
@@ -104,10 +137,10 @@ namespace AqualinkAutomate::Navigation
 		case ProgramGroup:
 		case Lockouts:
 		case PasswordSettings:
-			return 2;
+			return 3;
 
 		default:
-			return 1;
+			return 2;
 		}
 	}
 
@@ -115,6 +148,12 @@ namespace AqualinkAutomate::Navigation
 	{
 		LogDebug(Channel::Scraping, std::format("FullDiscoveryVisitPolicy: Visited page {}",
 			std::to_underlying(page)));
+
+		if ((PageId::LabelAuxList == page) && !m_SkipLabelPages && ShowsNamesOnly(content))
+		{
+			LogInfo(Channel::Scraping, "FullDiscoveryVisitPolicy: The Label Aux list shows names and no auxiliary numbers - skipping the label pages");
+			m_SkipLabelPages = true;
+		}
 
 		if (m_OnPage)
 		{

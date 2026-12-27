@@ -21,6 +21,7 @@ namespace AqualinkAutomate::Navigation
 	// by the emulated OneTouch when the DataHub already carries aux labels seeded
 	// passively by a real iAqualink2 (AqualinkTouch 0x33) — re-scraping those
 	// labels would walk ~36 pages under the 30s watchdog for data we already hold.
+	// The same happens during the crawl if the list shows names instead of auxiliary numbers.
 	// All other crawl targets (setpoints, equipment, diagnostics, etc.) are
 	// unaffected, and the full label scrape still runs when no labels are seeded.
 	//
