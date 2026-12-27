@@ -454,7 +454,17 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_PartialWrites_KeepEachPairComplete)
 	BOOST_REQUIRE_MESSAGE(!ec, ec.message());
 
 	auto server = listener.Accept();
-	const auto negotiation = ServerRead(server, 256).size();
+
+	// The request for RFC2217 and the five settings arrive in more than one piece. Read all of them, or
+	// the last ones are taken as data.
+	constexpr std::size_t NEGOTIATION_SIZE{ 3 + 10 + (4 * 7) };
+	std::size_t negotiation = 0;
+	while (negotiation < NEGOTIATION_SIZE)
+	{
+		const auto count = ServerRead(server, 256).size();
+		BOOST_REQUIRE_GT(count, 0u);
+		negotiation += count;
+	}
 
 	std::vector<uint8_t> data(8'000'001, 0xFF);
 	data.front() = 0x24;
@@ -480,7 +490,7 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_PartialWrites_KeepEachPairComplete)
 		received += read;
 	}
 
-	BOOST_CHECK_GE(negotiation, 3u);
+	BOOST_CHECK_EQUAL(negotiation, NEGOTIATION_SIZE);
 	// Linux and macOS take a part of the data. Windows takes all of it, however long it is.
 	BOOST_WARN(was_partial);
 	BOOST_CHECK(is_all_ff);
