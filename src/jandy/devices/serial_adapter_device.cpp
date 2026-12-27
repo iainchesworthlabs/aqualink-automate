@@ -439,7 +439,8 @@ namespace AqualinkAutomate::Devices
 		// dispatcher fall back to another controller rather than swallowing the command.
 		if (!IsEmulationActive())
 		{
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): Not actively emulating - cannot {}", DeviceId(), what));
+			// Normal when the adapter is not selected. The dispatcher warns if no device takes the command.
+			LogDebug(Channel::Devices, std::format("SerialAdapterDevice ({}): Not actively emulating - cannot {}", DeviceId(), what));
 			return false;
 		}
 
