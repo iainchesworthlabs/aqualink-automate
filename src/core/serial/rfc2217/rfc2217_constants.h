@@ -13,6 +13,8 @@ namespace AqualinkAutomate::Serial::RFC2217::Constants
 	constexpr uint8_t DO = 0xFD;
 	constexpr uint8_t DONT = 0xFE;
 
+	constexpr uint8_t BINARY_OPTION = 0;
+	constexpr uint8_t SUPPRESS_GO_AHEAD_OPTION = 3;
 	constexpr uint8_t COM_PORT_OPTION = 44;
 
 	// COM Port Control Commands
