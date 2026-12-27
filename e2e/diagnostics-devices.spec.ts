@@ -63,3 +63,27 @@ test('Diagnostics page asks for the capture list once, not in a loop', async ({ 
   // The page reads the list when it opens. Nothing on a page at rest asks for it again.
   expect(captureRequests).toBe(1);
 });
+
+// Without an emulated OneTouch, the app does not compare the equipment with the panel model.
+test.describe('Equipment validation', () => {
+  // page.route() does not see the requests that the service worker makes.
+  test.use({ serviceWorkers: 'block' });
+
+  for (const [name, validation, expected, css] of [
+    ['no result', undefined, 'Not done', ''],
+    ['a good result', { passed: true, anomalies: [] }, 'Passed', 'val-ok'],
+    ['a bad result', { passed: false, anomalies: ['x'] }, 'Failed', 'val-bad'],
+  ] as const) {
+    test(`System Health shows the equipment validation: ${name}`, async ({ page }) => {
+      await page.route('**/api/health/detailed', (route) => route.fulfill({
+        json: { status: 'ok', ready: true, uptime_seconds: 60, checks: { configuration: { status: 'ok', ready: true, equipment_validation: validation } } },
+      }));
+
+      await page.goto('/');
+      await page.locator('.nav-link', { hasText: 'Diagnostics' }).click();
+      const value = page.locator('.health-kv', { hasText: 'Validation' }).locator('span').last();
+      await expect(value).toHaveText(expected);
+      await expect(value).toHaveClass(css);
+    });
+  }
+});

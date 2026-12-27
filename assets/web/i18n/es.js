@@ -253,6 +253,7 @@
         'diag.validation': 'Validación',
         'diag.passed': 'Superada',
         'diag.failed': 'Fallida',
+        'diag.not_done': 'No realizada',
         'diag.auxiliaries': 'Auxiliares',
         'diag.power_centers': 'Centros de alimentación',
         'diag.equipment': 'Equipos',
