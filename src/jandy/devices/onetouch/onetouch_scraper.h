@@ -152,6 +152,10 @@ namespace AqualinkAutomate::Devices
 		// skips adding a duplicate. Returns false when there is no existing device to reconcile.
 		bool ReconcileExistingEquipmentAux(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const;
 
+		// The Equipment ON/OFF page shows a relay only by its name, and that can be "Booster Pump".
+		// Update the relay with that name. Returns false when no relay has it.
+		bool UpdateAuxNamedLikePump(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const;
+
 		// Update a pump or heater that is already in the device graph from its row on the
 		// Equipment ON/OFF page. Returns false when it is not in the graph yet.
 		bool UpdateExistingPumpOrHeater(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device);

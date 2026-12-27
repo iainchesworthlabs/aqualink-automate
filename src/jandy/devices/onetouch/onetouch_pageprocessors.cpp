@@ -240,6 +240,11 @@ namespace AqualinkAutomate::Devices
 					continue;
 				}
 
+				if (UpdateAuxNamedLikePump(new_device))
+				{
+					continue;
+				}
+
 				if (UpdateExistingPumpOrHeater(new_device))
 				{
 					continue;
@@ -282,6 +287,34 @@ namespace AqualinkAutomate::Devices
 		// override, not yet independently confirmed" marker so the slot now reads as detected.
 		existing->AuxillaryTraits.Set(Auxillaries::SynthesizedTrait{}, false);
 		Auxillaries::RemoveOrphanAuxPlaceholders(m_DataHub->Devices, aux_id, existing);
+		return true;
+	}
+
+	bool OneTouchScraper::UpdateAuxNamedLikePump(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		const auto label = new_device->AuxillaryTraits.TryGet(LabelTrait{});
+		if (!label.has_value() || (AuxillaryTypes::Pump != new_device->AuxillaryTraits.TryGet(AuxillaryTypeTrait{})))
+		{
+			return false;
+		}
+
+		const auto aux = Auxillaries::FindAuxByCustomLabel(m_DataHub->Devices, label.value());
+		if (nullptr == aux)
+		{
+			return false;
+		}
+
+		Auxillaries::RemovePumpsNamedLikeAux(m_DataHub->Devices, aux);
+
+		// A row in transition ("***") decodes as Unknown: keep the last real state.
+		const auto status = new_device->AuxillaryTraits.TryGet(PumpStatusTrait{});
+		if ((Kernel::PumpStatuses::Running == status) || (Kernel::PumpStatuses::Off == status))
+		{
+			aux->AuxillaryTraits.Set(AuxillaryStatusTrait{}, (Kernel::PumpStatuses::Running == status) ? Kernel::AuxillaryStatuses::On : Kernel::AuxillaryStatuses::Off);
+			m_DataHub->EmitButtonStateChange(aux->Id(), ConvertStatusToString(aux), label.value());
+		}
 		return true;
 	}
 
@@ -957,6 +990,7 @@ namespace AqualinkAutomate::Devices
 				// Drop any legacy placeholder for this aux now superseded by this device
 				// (one-time cleanup when upgrading from a pre-stable-id cache).
 				Auxillaries::RemoveOrphanAuxPlaceholders(m_DataHub->Devices, aux_id.value(), aux_ptr);
+				Auxillaries::RemovePumpsNamedLikeAux(m_DataHub->Devices, aux_ptr);
 			}
 		}
 	}
