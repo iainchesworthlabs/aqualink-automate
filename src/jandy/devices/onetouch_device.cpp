@@ -24,6 +24,7 @@
 #include "navigation/visit_policies.h"
 #include "platform/system_clock_sync.h"
 #include "scheduling/promotion_constraints.h"
+#include "startup/jandy_panel_features.h"
 #include "utility/case_insensitive_comparision.h"
 #include "utility/jandy_equipment_validator.h"
 #include "utility/jandy_pool_configuration_decoder.h"
@@ -908,7 +909,10 @@ namespace AqualinkAutomate::Devices
 
 	bool OneTouchDevice::CanEditSpaLink() const
 	{
-		return m_DataHub && m_DataHub->SpaLinkEditing && !m_DataHub->IsReplay && IsEmulationActive();
+		return m_DataHub
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.spa_link_editing, Jandy::Startup::PanelFeature::SpaLinkEditing, m_DataHub->EquipmentVersions.FirmwareRevision())
+			&& !m_DataHub->IsReplay
+			&& IsEmulationActive();
 	}
 
 	Capabilities::ActuationResult OneTouchDevice::ReadSpaLink()
@@ -1151,11 +1155,16 @@ namespace AqualinkAutomate::Devices
 		constexpr std::chrono::seconds CHECK_INTERVAL{ 10 };
 
 		const auto steady_now = std::chrono::steady_clock::now();
-		if (!m_DataHub || !m_DataHub->CorrectPanelClock || m_DataHub->IsReplay || !IsEmulationActive() || GoalInProgress() || (steady_now < m_NextClockCheck))
+		if (!m_DataHub || m_DataHub->IsReplay || !IsEmulationActive() || GoalInProgress() || (steady_now < m_NextClockCheck))
 		{
 			return;
 		}
 		m_NextClockCheck = steady_now + CHECK_INTERVAL;
+
+		if (!Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.clock_correction, Jandy::Startup::PanelFeature::ClockCorrection, m_DataHub->EquipmentVersions.FirmwareRevision()))
+		{
+			return;
+		}
 
 		// The goal can only start from a page of the menu model.
 		if (Navigation::PageId::Unknown == m_MenuModel.DetectPage(DisplayedPage()))

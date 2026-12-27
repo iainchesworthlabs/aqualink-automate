@@ -142,9 +142,9 @@ options:
   pool_configuration: auto
   listen_only: false
   jandy_allow_network_queries: false
-  jandy_fast_commands: "off"
-  jandy_correct_panel_clock: false
-  jandy_spa_link_editing: false
+  jandy_faster_commands: auto
+  jandy_panel_clock: auto
+  jandy_spa_link_buttons: auto
   jandy_device_type: auto
   jandy_device_id: ""
   install_companion_package: false
@@ -219,18 +219,19 @@ schema:
   # Network links only: send the routine Serial Adapter queries also when an iAqualink
   # reports the same values (--jandy-allow-network-queries).
   jandy_allow_network_queries: bool
-  # Test feature: emulate one more AqualinkTouch at a free address
-  # (--jandy-fast-touch-panel), and with `pages_and_setpoints`, send temperature set
-  # points in one message (--jandy-one-message-setpoints). `pages_and_notices`
-  # asks the panel to report each change (--jandy-change-notices). `all` does all of these,
-  # and also sends on/off commands in one message (--jandy-one-message-switching).
-  jandy_fast_commands: list(off|pages|pages_and_notices|pages_and_setpoints|all)
-  # Test feature: set the clock of the panel to the time of Home Assistant when it is
-  # wrong (--jandy-correct-panel-clock).
-  jandy_correct_panel_clock: bool
-  # Test feature: let a person change what the buttons of a Spa Link do
-  # (--jandy-spa-link-editing).
-  jandy_spa_link_editing: bool
+  # The next three depend on the revision of the panel: `auto` turns on what the revision
+  # has. They have new names, because an installation can have the old "off" default saved.
+  # Emulate one more AqualinkTouch at a free address (--jandy-fast-touch-panel), and with
+  # `pages_and_setpoints`, send temperature set points in one message
+  # (--jandy-one-message-setpoints). `pages_and_notices` asks the panel to report each
+  # change (--jandy-change-notices). `all` does all of these, and also sends on/off
+  # commands in one message (--jandy-one-message-switching).
+  jandy_faster_commands: list(auto|off|pages|pages_and_notices|pages_and_setpoints|all)
+  # Set the clock of the panel to the time of Home Assistant when it is wrong
+  # (--jandy-correct-panel-clock).
+  jandy_panel_clock: list(auto|on|off)
+  # Let a person change what the buttons of a Spa Link do (--jandy-spa-link-editing).
+  jandy_spa_link_buttons: list(auto|on|off)
   # `auto` (default) emulates the app's full default device set — OneTouch (menu
   # scraping) + IAQ (status) + SerialAdapter (commands) — by omitting --jandy-device-type
   # entirely. Pick a single type to restrict emulation to just that device (e.g.

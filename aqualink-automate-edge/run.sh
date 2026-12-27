@@ -98,20 +98,34 @@ if bashio::config.true 'jandy_allow_network_queries'; then
     args+=("--jandy-allow-network-queries")
 fi
 
-if bashio::config.true 'jandy_correct_panel_clock'; then
-    args+=("--jandy-correct-panel-clock")
+# With `auto`, the app decides from the revision of the panel, so it gets no flag.
+panel_clock="$(bashio::config 'jandy_panel_clock')"
+if [ "${panel_clock}" != "auto" ]; then
+    args+=("--jandy-correct-panel-clock" "${panel_clock}")
 fi
 
-if bashio::config.true 'jandy_spa_link_editing'; then
-    args+=("--jandy-spa-link-editing")
+spa_link_buttons="$(bashio::config 'jandy_spa_link_buttons')"
+if [ "${spa_link_buttons}" != "auto" ]; then
+    args+=("--jandy-spa-link-editing" "${spa_link_buttons}")
 fi
 
-case "$(bashio::config 'jandy_fast_commands')" in
-    pages) args+=("--jandy-fast-touch-panel") ;;
-    pages_and_notices) args+=("--jandy-fast-touch-panel" "--jandy-change-notices") ;;
-    pages_and_setpoints) args+=("--jandy-fast-touch-panel" "--jandy-one-message-setpoints") ;;
-    all) args+=("--jandy-fast-touch-panel" "--jandy-one-message-setpoints" "--jandy-one-message-switching" "--jandy-change-notices") ;;
-esac
+fast_commands="$(bashio::config 'jandy_faster_commands')"
+if [ "${fast_commands}" != "auto" ]; then
+    touch_panel="on"
+    setpoints="off"
+    switching="off"
+    notices="off"
+    case "${fast_commands}" in
+        off) touch_panel="off" ;;
+        pages_and_notices) notices="on" ;;
+        pages_and_setpoints) setpoints="on" ;;
+        all) setpoints="on"; switching="on"; notices="on" ;;
+    esac
+    args+=("--jandy-fast-touch-panel" "${touch_panel}")
+    args+=("--jandy-one-message-setpoints" "${setpoints}")
+    args+=("--jandy-one-message-switching" "${switching}")
+    args+=("--jandy-change-notices" "${notices}")
+fi
 
 # ── MQTT ───────────────────────────────────────────────────────────────────────
 mqtt_mode="$(bashio::config 'mqtt_mode')"

@@ -511,7 +511,6 @@
 
         'spalink.title': 'Spa Link 按键',
         'spalink.desc': '应用在面板的 System Setup 菜单中读取和更改 Spa Link 遥控器的按键。这可能需要几分钟，在此期间应用无法执行其他需要菜单的命令。',
-        'spalink.test_feature': '这是测试功能。我们尚未在真实面板上测试。',
         'spalink.read': '从面板读取',
         'spalink.read_first': '要更改按键，请先从面板读取按键。',
         'spalink.button': '按键 {n}',

@@ -831,7 +831,7 @@ curl -X POST http://127.0.0.1:8080/api/equipment/iaq \
 
 ### POST /api/equipment/spa-link
 
-This is a test feature. It needs `--jandy-spa-link-editing` and an emulated OneTouch. `GET` shows this in `can_edit`.
+This needs an emulated OneTouch, and a panel revision that permits it (`--jandy-spa-link-editing`). `GET` shows this in `can_edit`.
 
 **`read`** reads the eight buttons and the list of possible functions from the menus of the panel. **`assign`** gives new functions to one or more buttons. Read the buttons first, because the names must be in `functions`:
 

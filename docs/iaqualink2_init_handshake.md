@@ -134,7 +134,7 @@ serial adapter as two bytes.
 ### Implementation
 
 `IAQDirectDevice` implements this. Each part has its own option, and all are off by default. See
-[Faster commands](configuration.md#faster-commands-test-feature). It answers the start-up messages as the
+[Faster commands](configuration.md#faster-commands). It answers the start-up messages as the
 real module does. For `0x55`, it sends the command byte and zeros, because it has no firmware version
 to show.
 

@@ -27,7 +27,7 @@ namespace AqualinkAutomate::Devices
 			CommandRoute{ SwitchAuxillary,  TouchPanel,    PanelFeature::AqualinkTouch, OneMessage },
 			CommandRoute{ SwitchAuxillary,  OneTouch,      PanelFeature::OneTouch,      Menus },
 
-			// The direct panel is there only if the person turned it on, and is then preferred.
+			// The direct panel is there only if the panel can use it, and is then preferred.
 			CommandRoute{ SetTemperature,   DirectPanel,   PanelFeature::DirectSetpoints, OneMessage },
 			CommandRoute{ SetTemperature,   SerialAdapter, PanelFeature::SerialAdapter, OneMessage },
 			CommandRoute{ SetTemperature,   TouchPanel,    PanelFeature::AqualinkTouch, Pages },
@@ -119,7 +119,9 @@ namespace AqualinkAutomate::Devices
 			return RouteRank{ SpeedFromPriority(priority), position };
 		}
 
-		return Jandy::Startup::IsFeatureUsable(route->needs, panel_revision) ? std::optional{ RouteRank{ route->speed, position } } : std::nullopt;
+		// The direct panel itself has only the features that are on. A person can turn them on for a
+		// revision that is too old.
+		return ((DirectPanel == route->via) || Jandy::Startup::IsFeatureUsable(route->needs, panel_revision)) ? std::optional{ RouteRank{ route->speed, position } } : std::nullopt;
 	}
 
 }

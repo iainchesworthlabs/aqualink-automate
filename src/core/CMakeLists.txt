@@ -290,6 +290,7 @@ target_sources(
 	options/helpers/conflicting_options_helper.cpp 
 	options/helpers/option_dependency_helper.cpp 
 	options/validators/profiler_type_validator.cpp
+	options/validators/feature_switch_validator.cpp
 	options/validators/severity_level_validator.cpp
 	options/validators/syslog_facility_validator.cpp
 	preferences/preferences_service.cpp

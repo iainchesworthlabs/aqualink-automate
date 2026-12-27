@@ -21,6 +21,7 @@
 #include "kernel/circulation.h"
 #include "kernel/equipment_validation.h"
 #include "kernel/equipment_versions.h"
+#include "kernel/feature_switch.h"
 #include "kernel/hub_events/data_hub_config_event.h"
 #include "utility/timeout_duration_string_converter.h"
 #include "kernel/device_graph/device_graph.h"
@@ -504,11 +505,9 @@ namespace AqualinkAutomate::Kernel
 		static constexpr std::chrono::seconds IAQUALINK_STATUS_PERIOD{ 120 };
 		bool AdapterQueriesLimited{ false };
 
-		// Let an emulated OneTouch set the clock of the panel when it is wrong (--jandy-correct-panel-clock).
-		bool CorrectPanelClock{ false };
-
-		// Let a person change what the buttons of a Spa Link do (--jandy-spa-link-editing).
-		bool SpaLinkEditing{ false };
+		// What the person selected for each feature that depends on the revision of the panel. Ask
+		// Jandy::Startup::IsFeatureOn(), which also looks at the revision.
+		PanelFeatureSwitches PanelFeatures{};
 
 		// True if the app controls the pool through a network serial link.
 		bool IsNetworkLink{ false };

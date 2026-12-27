@@ -438,6 +438,8 @@ namespace
 {
 	struct ExtraPanelsFixture : public Test::HubLocatorInjector
 	{
+		void Select(const Kernel::PanelFeatureSwitches& features) { Find<Kernel::DataHub>()->PanelFeatures = features; }
+
 		void ShowRevision(const std::string& revision) { Find<Kernel::DataHub>()->EquipmentVersions.Set("Revision", revision); }
 
 		static void Probe(uint8_t address) { EmitTo<Messages::JandyMessage_Probe>(address, Messages::JandyMessageIds::Probe); }
@@ -461,13 +463,15 @@ namespace
 		}
 	};
 
-	constexpr Equipment::ExtraPanels TOUCH_ONLY{ .fast_touch = true };
-	constexpr Equipment::ExtraPanels BOTH{ .fast_touch = true, .direct_setpoints = true };
+	using enum Kernel::FeatureSwitch;
+	constexpr Kernel::PanelFeatureSwitches TOUCH_ONLY{ .fast_touch_panel = Auto };
+	constexpr Kernel::PanelFeatureSwitches BOTH{ .fast_touch_panel = Auto, .direct_setpoints = Auto };
 }
 
 BOOST_FIXTURE_TEST_CASE(AFreeAddress_GetsAnEmulatedPanel_AlsoBesideARealIAqualink, ExtraPanelsFixture)
 {
-	Equipment::JandyEquipment equipment(*this, false, {}, TOUCH_ONLY);
+	Select(TOUCH_ONLY);
+	Equipment::JandyEquipment equipment(*this);
 	ShowRevision("REV T");
 
 	ProbeWithNoAnswer(0x30, 2);
@@ -499,7 +503,8 @@ BOOST_FIXTURE_TEST_CASE(NoPanel_IfOffOrTheRevisionIsTooOldOrNotKnown, ExtraPanel
 		BOOST_CHECK(nullptr == DeviceAt(0x30));
 	}
 
-	Equipment::JandyEquipment equipment(*this, false, {}, TOUCH_ONLY);
+	Select(TOUCH_ONLY);
+	Equipment::JandyEquipment equipment(*this);
 	for (const auto* revision : { "", "REV P" })
 	{
 		ShowRevision(revision);
@@ -510,7 +515,8 @@ BOOST_FIXTURE_TEST_CASE(NoPanel_IfOffOrTheRevisionIsTooOldOrNotKnown, ExtraPanel
 
 BOOST_FIXTURE_TEST_CASE(AnAddressInUse_IsNotTaken, ExtraPanelsFixture)
 {
-	Equipment::JandyEquipment equipment(*this, false, {}, BOTH);
+	Select(BOTH);
+	Equipment::JandyEquipment equipment(*this);
 	ShowRevision("REV T");
 
 	// A real panel answers at 0x30, and the app already emulates 0xA1, the other half of 0x31.
@@ -530,7 +536,8 @@ BOOST_FIXTURE_TEST_CASE(AnAddressInUse_IsNotTaken, ExtraPanelsFixture)
 // After a quick restart, the controller still polls the panel that the app emulated before.
 BOOST_FIXTURE_TEST_CASE(TheAddressFromBeforeARestart_IsFreeAfterNewProbes, ExtraPanelsFixture)
 {
-	Equipment::JandyEquipment equipment(*this, false, {}, BOTH);
+	Select(BOTH);
+	Equipment::JandyEquipment equipment(*this);
 	ShowRevision("REV T");
 
 	ProbeWithNoAnswer(0x30, 2);
@@ -553,7 +560,8 @@ BOOST_FIXTURE_TEST_CASE(TheAddressFromBeforeARestart_IsFreeAfterNewProbes, Extra
 // A real panel that answered one time keeps its address, also if it is silent later.
 BOOST_FIXTURE_TEST_CASE(ARealPanel_IsOnlyWatched_AndKeepsItsAddress, ExtraPanelsFixture)
 {
-	Equipment::JandyEquipment equipment(*this, false, {}, TOUCH_ONLY);
+	Select(TOUCH_ONLY);
+	Equipment::JandyEquipment equipment(*this);
 	ShowRevision("REV T");
 
 	EmitIAQPoll(0x30);
@@ -572,7 +580,8 @@ BOOST_FIXTURE_TEST_CASE(ARealPanel_IsOnlyWatched_AndKeepsItsAddress, ExtraPanels
 
 BOOST_FIXTURE_TEST_CASE(TheDirectPanel_HasOnlyTheFeaturesThatAreOn, ExtraPanelsFixture)
 {
-	Equipment::JandyEquipment equipment(*this, false, {}, { .fast_touch = true, .change_notices = true });
+	Select({ .fast_touch_panel = Auto, .change_notices = Auto });
+	Equipment::JandyEquipment equipment(*this);
 	ShowRevision("REV T");
 	ProbeWithNoAnswer(0x30);
 
@@ -584,10 +593,76 @@ BOOST_FIXTURE_TEST_CASE(TheDirectPanel_HasOnlyTheFeaturesThatAreOn, ExtraPanelsF
 	BOOST_CHECK(diagnostics["change_notices"].get<bool>());
 }
 
+// By default, the revision of the panel decides.
+BOOST_FIXTURE_TEST_CASE(TheRevision_SelectsTheFeatures, ExtraPanelsFixture)
+{
+	constexpr Kernel::PanelFeatureSwitches ALL_AUTO{ .fast_touch_panel = Auto, .direct_setpoints = Auto, .direct_switching = Auto, .change_notices = Auto };
+
+	// The direct commands are not known before REV T.
+	Select(ALL_AUTO);
+	Equipment::JandyEquipment equipment(*this);
+	ShowRevision("REV Q");
+	ProbeWithNoAnswer(0x30);
+	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30)));
+	BOOST_CHECK(nullptr == DeviceAt(0xA0));
+
+	Test::HubLocatorInjector newer;
+	newer.Find<Kernel::DataHub>()->PanelFeatures = ALL_AUTO;
+	newer.Find<Kernel::DataHub>()->EquipmentVersions.Set("Revision", "REV Yg");
+	Equipment::JandyEquipment newer_equipment(newer);
+	ProbeWithNoAnswer(0x31);
+	const auto* direct = newer.Find<Kernel::EquipmentHub>()->FindDevice([](const Interfaces::IDevice& device)
+		{
+			return device.DeviceId() == Devices::JandyDeviceType(Devices::JandyDeviceId(0xA1));
+		});
+	BOOST_REQUIRE(nullptr != direct);
+	const auto diagnostics = dynamic_cast<const Devices::IAQDirectDevice&>(*direct).DescribeDiagnostics();
+	BOOST_CHECK(diagnostics["setpoints"].get<bool>());
+	BOOST_CHECK(diagnostics["switching"].get<bool>());
+	BOOST_CHECK(diagnostics["change_notices"].get<bool>());
+}
+
+BOOST_FIXTURE_TEST_CASE(APerson_CanTurnAFeatureOnForAnOldRevision, ExtraPanelsFixture)
+{
+	Select({ .fast_touch_panel = On, .direct_setpoints = On, .direct_switching = Auto });
+	Equipment::JandyEquipment equipment(*this);
+	ProbeWithNoAnswer(0x30);
+	BOOST_CHECK(nullptr == DeviceAt(0x30));   // the revision is not known yet
+
+	ShowRevision("REV R");
+	ProbeWithNoAnswer(0x30, 1);
+	const auto* direct = dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA0));
+	BOOST_REQUIRE(nullptr != direct);
+	const auto diagnostics = direct->DescribeDiagnostics();
+	BOOST_CHECK(diagnostics["setpoints"].get<bool>());
+	BOOST_CHECK(!diagnostics["switching"].get<bool>());
+}
+
+BOOST_FIXTURE_TEST_CASE(NoAutomaticPanel_InAReplayOrBesideOurOwnTouchPanel, ExtraPanelsFixture)
+{
+	Select(BOTH);
+	ShowRevision("REV T");
+	Equipment::JandyEquipment equipment(*this);
+
+	Find<Kernel::DataHub>()->IsReplay = true;
+	ProbeWithNoAnswer(0x30);
+	BOOST_CHECK(nullptr == DeviceAt(0x30));
+
+	Find<Kernel::DataHub>()->IsReplay = false;
+	AddEmulatedIAQ(*this, 0x33);
+	ProbeWithNoAnswer(0x30);
+	BOOST_CHECK(nullptr == DeviceAt(0x30));
+
+	Select({ .fast_touch_panel = On });
+	ProbeWithNoAnswer(0x30);
+	BOOST_CHECK(nullptr != DeviceAt(0x30));
+}
+
 // The heartbeats that the app answers do not show a real iAqualink.
 BOOST_FIXTURE_TEST_CASE(EchoOfTheDirectPanel_IsNotARealIAqualink, ExtraPanelsFixture)
 {
-	Equipment::JandyEquipment equipment(*this, false, {}, BOTH);
+	Select(BOTH);
+	Equipment::JandyEquipment equipment(*this);
 	ShowRevision("REV T");
 	ProbeWithNoAnswer(0x30);
 	const auto* other = AddEmulatedIAQ(*this, 0xA1);
