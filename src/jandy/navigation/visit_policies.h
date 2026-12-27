@@ -12,6 +12,7 @@ namespace AqualinkAutomate::Navigation
 
 	using PageVisitCallback = std::function<void(PageId page, const Utility::ScreenDataPage& content)>;
 	using CrawlCompleteCallback = std::function<void()>;
+	using FollowEdgePredicate = std::function<bool(const MenuEdge& edge)>;
 
 	// Visits all pages reachable from the starting position.
 	//
@@ -22,15 +23,20 @@ namespace AqualinkAutomate::Navigation
 	// labels would walk ~36 pages under the 30s watchdog for data we already hold.
 	// All other crawl targets (setpoints, equipment, diagnostics, etc.) are
 	// unaffected, and the full label scrape still runs when no labels are seeded.
+	//
+	// follow_edge selects the rows of the Label Aux list to open, so that the crawl does not
+	// search for auxiliaries that the panel model cannot have. Without it, every row is tried.
 	class FullDiscoveryVisitPolicy : public VisitPolicy
 	{
 	public:
 		explicit FullDiscoveryVisitPolicy(
 			PageVisitCallback on_page = nullptr,
 			CrawlCompleteCallback on_complete = nullptr,
-			bool skip_label_pages = false);
+			bool skip_label_pages = false,
+			FollowEdgePredicate follow_edge = nullptr);
 
 		bool ShouldVisit(PageId page, const MenuPage& info) const override;
+		bool ShouldFollow(const MenuEdge& edge) const override;
 		uint32_t Order(PageId page) const override;
 		void OnPageReached(PageId page, const Utility::ScreenDataPage& content) override;
 		void OnCrawlComplete() override;
@@ -45,6 +51,7 @@ namespace AqualinkAutomate::Navigation
 		PageVisitCallback m_OnPage;
 		CrawlCompleteCallback m_OnComplete;
 		bool m_SkipLabelPages{ false };
+		FollowEdgePredicate m_FollowEdge;
 	};
 
 	// Visits a specific set of pages (for startup scraping or targeted data collection)

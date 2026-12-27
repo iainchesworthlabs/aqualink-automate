@@ -49,7 +49,7 @@ State machine: `Idle, Syncing, Navigating, WaitingForPage, MovingCursor, Enterin
 
 Autonomous crawler owning `MenuModel&`, `Navigator&`, `unique_ptr<VisitPolicy>`. States: `Idle, Syncing, NavigatingToNext, CapturingPage, Complete, Failed`. `ProcessStep(content, line)` is ticked by the device each frame: sync → pick nearest unvisited target (shortest `FindPath`) → drive Navigator → on success `CapturingPage` (policy `OnPageReached`), on failure bump `m_NavigationFailures` (cap `MAX_NAVIGATION_FAILURES`=3) and mark visited to skip.
 
-- **Multi-instance pages** (`MenuPage::multi_instance`, only `LabelAux`): same `PageId`, different content per incoming Select edge. Tracked per-edge; marked fully visited only when **every** incoming edge is crawled. Forgetting `multi_instance=true` scrapes just the first aux.
+- **Multi-instance pages** (`MenuPage::multi_instance`, only `LabelAux`): same `PageId`, different content per incoming Select edge. Tracked per-edge; marked fully visited only when **every** incoming edge is crawled. `VisitPolicy::ShouldFollow(edge)` leaves out edges; `OneTouchDevice` uses it for auxes that the known panel model cannot have. Forgetting `multi_instance=true` scrapes just the first aux.
 - **`SpiderEngine::OnStatusReceived()` is intentionally empty** — the device already calls `Navigator::OnStatusMessageReceived()`. Decrementing again double-counts and breaks pacing.
 - Reachability is graph-derived, not policy-derived: `FullDiscoveryVisitPolicy` allows almost everything; exclude a page by omitting its incoming edge, not by hacking the policy.
 

@@ -146,7 +146,9 @@ namespace AqualinkAutomate::Devices
 			[this]()
 			{
 				LogInfo(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine rediscovery crawl complete", DeviceId()));
-			});
+			},
+			false,
+			[this](const Navigation::MenuEdge& edge) { return !m_DataHub || OneTouch::PanelCanHaveAuxRow(*m_DataHub, edge); });
 		m_SpiderEngine->StartCrawl(std::move(policy));
 
 		return true;
@@ -1130,7 +1132,8 @@ namespace AqualinkAutomate::Devices
 				{
 					LogInfo(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine startup crawl complete", DeviceId()));
 				},
-				skip_label_pages
+				skip_label_pages,
+				[this](const Navigation::MenuEdge& edge) { return !m_DataHub || OneTouch::PanelCanHaveAuxRow(*m_DataHub, edge); }
 			);
 			m_SpiderEngine->StartCrawl(std::move(policy));
 		}

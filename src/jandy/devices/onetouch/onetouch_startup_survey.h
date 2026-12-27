@@ -6,7 +6,7 @@
 
 namespace AqualinkAutomate::Kernel { class DataHub; }
 namespace AqualinkAutomate::Devices { class JandyDeviceType; }
-namespace AqualinkAutomate::Navigation { class SpiderEngine; class MenuModel; }
+namespace AqualinkAutomate::Navigation { class SpiderEngine; class MenuModel; struct MenuEdge; }
 
 namespace AqualinkAutomate::Devices::OneTouch
 {
@@ -30,6 +30,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 	// seeded passively by a real iAqualink2 on the bus). When so, the emulated OneTouch skips the
 	// slow "Label Aux" menu crawl at startup and reuses those labels.
 	bool DataHubHasSeededAuxLabels(const Kernel::DataHub& data_hub);
+
+	// Can the panel have the auxillary of this row of the Label Aux list? True while the panel model
+	// is unknown, and for a row that names no auxillary.
+	bool PanelCanHaveAuxRow(const Kernel::DataHub& data_hub, const Navigation::MenuEdge& edge);
 
 	// True when the DataHub chlorinator is reporting (ChlorinatorStatusTrait not Off/Unknown); the
 	// offline->online edge of this drives the setpoint-refresh's one-shot recovery re-scrape.
