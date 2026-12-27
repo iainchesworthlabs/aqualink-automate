@@ -467,7 +467,7 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_PartialWrites_KeepEachPairComplete)
 	BOOST_REQUIRE_MESSAGE(!ec, ec.message());
 
 	auto server = listener.Accept();
-	const auto negotiation = ServerRead(server, 256).size();
+	const auto negotiation = ServerRead(server, 256).size();   // the settings wait for the answer of the adapter
 
 	std::vector<uint8_t> data(8'000'001, 0xFF);
 	data.front() = 0x24;
@@ -493,7 +493,7 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_PartialWrites_KeepEachPairComplete)
 		received += read;
 	}
 
-	BOOST_CHECK_GE(negotiation, 3u);
+	BOOST_CHECK_EQUAL(negotiation, 3u);
 	// Linux and macOS take a part of the data. Windows takes all of it, however long it is.
 	BOOST_WARN(was_partial);
 	BOOST_CHECK(is_all_ff);
