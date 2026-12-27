@@ -1,1 +1,0 @@
-**An SD card image makes an Arzopa P156W photo frame into a wall panel.** Write the card, put it into the frame, and answer the questions on the screen. The Android of the frame does not change. See the photo frame wall panel guide.

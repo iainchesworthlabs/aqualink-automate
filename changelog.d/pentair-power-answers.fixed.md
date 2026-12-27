@@ -1,1 +1,0 @@
-**A Pentair pump that stops shows as off immediately, and the app no longer reports that it is lost.** While the valves turn between the pool and the spa, the panel sends power commands and does not ask for the status. The app ignored the answers of the pump to these commands. It thus showed the last speed for up to 30 seconds, and then wrote "watchdog expired" in the log.

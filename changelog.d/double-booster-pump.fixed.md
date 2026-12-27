@@ -1,1 +1,0 @@
-**A relay with a name such as "Booster Pump" no longer shows two times.** The app also made a pump from the name on the OneTouch Equipment page, and kept it in the equipment cache. It now removes that second entry when it reads the name of the relay.

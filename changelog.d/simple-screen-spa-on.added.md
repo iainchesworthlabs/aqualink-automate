@@ -1,1 +1,0 @@
-**The simple screen can turn on more equipment with the spa.** In Settings > Simple screen, select the equipment in the column Turn on with the spa, for example the pool light. Start the spa then turns it on after the water flows through the spa. Nothing is selected at first.

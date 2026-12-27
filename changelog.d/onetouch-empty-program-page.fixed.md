@@ -1,1 +1,0 @@
-**On a OneTouch, the app can now read the controller programs if some equipment has no program.** Before, it did not recognize the page of an equipment item with no program. It stopped there, and the Schedules page showed no controller programs. It also could not confirm the creation of the first program of an item, or the deletion of the last one.

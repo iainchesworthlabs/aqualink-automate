@@ -1,1 +1,0 @@
-**At start-up, the app reads the labels of only the auxiliaries that your panel model has.** Before, with `jandy_device_type = onetouch`, it also searched the Label Aux menu of an RS-8 for Aux B1 to Aux D8. That made the first reading longer and wrote hundreds of warnings to the log. If the app does not know the panel model yet, it still searches for all of them.

@@ -8,6 +8,52 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.1] - 2026-12-27
+
+### Added
+
+- **The app knows that the panel starts the filter pump to measure the water temperature.** With a heater or solar heat enabled, the panel runs the pump for about 3 minutes each hour, and then decides if it heats. The dashboard and a new Home Assistant sensor, Panel Activity, now show this. They also show when the panel keeps the pump on to cool a heater that stopped by itself. If only solar heat was on when you switch the pump off, the message says that, and not that a heater cools down. The app uses the times that we recorded on one RS-8 Combo REV T.
+
+- **An SD card image makes an Arzopa P156W photo frame into a wall panel.** Write the card, put it into the frame, and answer the questions on the screen. The Android of the frame does not change. See the photo frame wall panel guide.
+
+- **The simple screen can turn on more equipment with the spa.** In Settings > Simple screen, select the equipment in the column Turn on with the spa, for example the pool light. Start the spa then turns it on after the water flows through the spa. Nothing is selected at first.
+
+### Fixed
+
+- **A temperature set point is not lost if the serial link delays a message.** When the panel asked the app for the new temperature and that message arrived late, the app sent no answer, but counted the set point as sent. The app now sends the set point again from the start.
+
+- **Change notices from the panel work beside a real iAqualink.** With the test options `--jandy-fast-touch-panel` and `--jandy-change-notices`, a panel refused the answer of the app and stopped contact. It also sends the notices to the real iAqualink, where the app did not read them. The app now keeps contact, reads the notices at each iAqualink address, and acknowledges status messages as a real iAqualink does.
+
+- **A new chlorinator level is confirmed when the filter pump is off.** The app now uses the page that the panel shows after it saves the value. Before, the command ended as `Unconfirmed` although the panel had the new level. If a chlorinator command fails, the app shows the old level again.
+
+- **The fast touch panel does not set the chlorinator to 0% by mistake.** With `jandy_fast_commands = pages` on a network link, the app could treat the question of the panel for the new level as a late message and send no answer. The panel then used 0%. The app now always answers this question, also for temperature set points and programs. It also compares the level that the panel shows, sends it one more time if it is wrong, and reports a failure if it stays wrong.
+
+- **A relay with a name such as "Booster Pump" no longer shows two times.** The app also made a pump from the name on the OneTouch Equipment page, and kept it in the equipment cache. It now removes that second entry when it reads the name of the relay.
+
+- **The additional AqualinkTouch for faster commands is also there after a quick restart of the app.** The equipment cache gave the type of the panel, but not its revision, so the app did not read the revision from the Diagnostics page. The app also took the address of its own panel from before the restart for a real AqualinkTouch. Both faults kept the faster commands off until the app had a longer stop.
+
+- **A command soon after the start does not fail because the fast touch panel is not ready.** The app now sends it through a different emulated device until the panel polls the fast touch panel.
+
+- **System Health no longer shows "Failed" for an equipment check that the app did not do.** The app compares the equipment with the panel model only when it reads the menus of an emulated OneTouch panel. In listen-only mode, or without that panel, there is no result. The Validation line now shows "Not done".
+
+- **At start-up, the app reads the labels of only the auxiliaries that your panel model has.** Before, with `jandy_device_type = onetouch`, it also searched the Label Aux menu of an RS-8 for Aux B1 to Aux D8. That made the first reading longer and wrote hundreds of warnings to the log. If the app does not know the panel model yet, it still searches for all of them.
+
+- **On a OneTouch, the app can now read the controller programs if some equipment has no program.** Before, it did not recognize the page of an equipment item with no program. It stopped there, and the Schedules page showed no controller programs. It also could not confirm the creation of the first program of an item, or the deletion of the last one.
+
+- **The app no longer reads old characters of the panel as part of a name on a OneTouch.** Before, an incorrect character could follow a name, and the app could not find the end of the list of Spa Link functions.
+
+- **The log no longer shows "Device class (AqualinkMaster, 0x00) not supported" at startup.** This is the address of the panel, and each reply from a device goes to it. There was no fault.
+
+- **A Pentair pump that stops shows as off immediately, and the app no longer reports that it is lost.** While the valves turn between the pool and the spa, the panel sends power commands and does not ask for the status. The app ignored the answers of the pump to these commands. It thus showed the last speed for up to 30 seconds, and then wrote "watchdog expired" in the log.
+
+- **Commands to Pentair pumps and chlorinators are no longer damaged on a network serial connection (RFC2217).** Each Pentair message starts with the byte 0xFF, and the app sent this byte incorrectly on such a connection. The serial adapter could remove it, so the equipment got a damaged message and ignored it. A few Jandy messages contain the byte too.
+
+- **A Solar Heat entry from an earlier version goes away if the panel has no solar heating.** Version 0.17.0-beta.2 added this entry on each panel, and the equipment cache kept it.
+
+- **The start-up reading completes on a panel that shows names in the Label Aux menu.** The app searched that menu for the numbers of the auxiliaries, stopped with a failure, and did not read the controller programs. It now skips the menu if the list shows only names. If the panel does not send its first screen, for example after a quick restart of the app, the app now reads the panel model from the Diagnostics page.
+
+- **The Temperature Stale alert does not start for some seconds each time the filter pump starts.** With a heater or solar heat enabled, this occurred about once an hour. The alert now starts only if the pump runs for two minutes without a new water temperature.
+
 ## [0.18.0-beta.5] - 2026-12-27
 
 ### Added

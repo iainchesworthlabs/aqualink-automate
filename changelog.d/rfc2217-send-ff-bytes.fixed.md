@@ -1,1 +1,0 @@
-**Commands to Pentair pumps and chlorinators are no longer damaged on a network serial connection (RFC2217).** Each Pentair message starts with the byte 0xFF, and the app sent this byte incorrectly on such a connection. The serial adapter could remove it, so the equipment got a damaged message and ignored it. A few Jandy messages contain the byte too.

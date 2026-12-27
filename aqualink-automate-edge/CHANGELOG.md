@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.18.0-rc.1
+
+**Read this before you start this version.** This is a release candidate: until 0.18.0, we only correct defects. We used the app to control an RS-8 Combo panel (REV T) through a network serial link. The panel confirmed the commands for the light, the relays, the temperature set points, the chlorinator level and its own programs. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the first start. Allow control only when you are at the panel and can see the equipment.
+
+**Corrected:**
+
+- **Commands to Pentair pumps and chlorinators are no longer damaged with `serial_protocol: rfc2217`.** Before, the equipment could ignore them.
+- **`jandy_fast_commands` no longer sets the chlorinator to 0% by mistake.** In 0.18.0-beta.5, leave it at `off`.
+- **A new chlorinator level is confirmed when the filter pump is off.**
+- **The app reads the controller programs also when some equipment has no program**, and when all the auxiliaries have their own names.
+- **The app can complete a change of the Spa Link buttons** (`jandy_spa_link_editing`).
+- **Some equipment no longer shows two times**, for example a relay with the name "Booster Pump".
+- **The Temperature Stale alert no longer starts each time the filter pump starts.**
+
+**Added:**
+
+- **The app knows that the panel starts the filter pump to measure the water temperature.** The new sensor "Panel Activity" shows this.
+- **The simple screen can turn on more equipment with the spa.** You select it in **Settings**. Nothing is selected at first.
+- **An SD card image makes an Arzopa P156W photo frame into a wall panel.**
+
+The test features `jandy_fast_commands`, `jandy_correct_panel_clock` and `jandy_spa_link_editing` stay off by default.
+
+For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md).
+
 ## 0.18.0-beta.5
 
 **Read this before you start this version.** We tested this version on an RS-8 Combo panel (REV T) through a network serial link. It listened, replied for 10 minutes, and showed the pool light correctly, and no equipment switched by itself. The tests used no commands for equipment or set points. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. Allow control only when you are at the panel and can see the equipment.

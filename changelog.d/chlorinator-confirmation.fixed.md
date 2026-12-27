@@ -1,1 +1,0 @@
-**A new chlorinator level is confirmed when the filter pump is off.** The app now uses the page that the panel shows after it saves the value. Before, the command ended as `Unconfirmed` although the panel had the new level. If a chlorinator command fails, the app shows the old level again.
