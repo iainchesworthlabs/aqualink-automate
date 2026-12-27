@@ -1,0 +1,1 @@
+**The Temperature Stale alert does not start for some seconds each time the filter pump starts.** With a heater or solar heat enabled, this occurred about once an hour. The alert now starts only if the pump runs for two minutes without a new water temperature.
