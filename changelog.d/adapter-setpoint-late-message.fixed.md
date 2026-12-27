@@ -1,0 +1,1 @@
+**A temperature set point is not lost if the serial link delays a message.** When the panel asked the app for the new temperature and that message arrived late, the app sent no answer, but counted the set point as sent. The app now sends the set point again from the start.

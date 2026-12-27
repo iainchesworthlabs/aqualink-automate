@@ -7,6 +7,7 @@
 #include "devices/jandy_device_types.h"
 #include "formatters/jandy_device_formatters.h"
 #include "auxillaries/jandy_auxillary_id.h"
+#include "auxillaries/jandy_auxillary_span.h"
 #include "auxillaries/jandy_auxillary_traits_types.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
@@ -44,6 +45,12 @@ namespace AqualinkAutomate::Devices::OneTouch
 		}
 
 		return false;
+	}
+
+	bool PanelCanHaveAuxRow(const Kernel::DataHub& data_hub, const Navigation::MenuEdge& edge)
+	{
+		const auto aux_id = Auxillaries::ParseAuxId(edge.label);
+		return !aux_id.has_value() || Auxillaries::AuxillaryModelSpan::FromDataHub(data_hub).Contains(aux_id.value());
 	}
 
 	bool DataHubChlorinatorOnline(const Kernel::DataHub& data_hub)

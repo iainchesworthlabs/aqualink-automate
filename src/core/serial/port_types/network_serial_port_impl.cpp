@@ -3,6 +3,7 @@
 #include <memory>
 #include <span>
 #include <utility>
+#include <vector>
 
 #include <boost/asio/basic_socket.hpp>
 #include <boost/asio/connect.hpp>
@@ -261,6 +262,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 
 		m_EndpointName = endpoint_name;
 		m_IsOpen = true;
+		m_IsHalfPairSent = false;
 
 		// Set socket to non-blocking so read_some returns would_block
 		// instead of blocking the application when no data is available
@@ -587,6 +589,43 @@ namespace AqualinkAutomate::Serial::PortTypes
 		return bytes_read;
 	}
 
+	std::size_t NetworkSerialPortImpl::WriteEscaped(std::span<const uint8_t> data, boost::system::error_code& ec)
+	{
+		using Serial::RFC2217::Constants::IAC;
+
+		std::vector<uint8_t> escaped;
+		escaped.reserve(data.size() * 2);
+		for (const uint8_t byte : data)
+		{
+			escaped.insert(escaped.end(), (IAC == byte) ? 2 : 1, byte);
+		}
+
+		// The last write stopped between the two bytes of a pair, so its first byte is already sent.
+		const bool is_half_sent = m_IsHalfPairSent && !data.empty() && (IAC == data.front());
+		auto unsent = std::span<const uint8_t>{ escaped }.subspan(is_half_sent ? 1 : 0);
+
+		const auto sent = m_Socket.write_some(boost::asio::buffer(unsent.data(), unsent.size()), ec);
+		if (ec || (0 == sent))
+		{
+			return 0;
+		}
+
+		std::size_t position = sent + (is_half_sent ? 1 : 0);
+		std::size_t complete = 0;
+		for (const uint8_t byte : data)
+		{
+			const std::size_t length = (IAC == byte) ? 2 : 1;
+			if (position < length)
+			{
+				break;
+			}
+			position -= length;
+			++complete;
+		}
+		m_IsHalfPairSent = (0 != position);
+		return complete;
+	}
+
 	std::size_t NetworkSerialPortImpl::write_some(const boost::asio::const_buffer& b)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("NetworkSerialPortImpl::write_some", std::source_location::current());
@@ -611,7 +650,9 @@ namespace AqualinkAutomate::Serial::PortTypes
 			return 0;
 		}
 
-		auto bytes_written = m_Socket.write_some(boost::asio::buffer(b), ec);
+		const auto bytes_written = (nullptr != m_ProtocolHandler)
+			? WriteEscaped(std::span<const uint8_t>{ static_cast<const uint8_t*>(b.data()), b.size() }, ec)
+			: m_Socket.write_some(boost::asio::buffer(b), ec);
 		if (ec)
 		{
 			if (ec == boost::asio::error::would_block || ec == boost::asio::error::try_again)

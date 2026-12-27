@@ -2,12 +2,15 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -48,6 +51,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		// iaq_aux_setpoint.cap, and matching AqualinkD, whose control frame carries a literal 0x31).
 		constexpr char IAQ_CONTROL_FIELD_PREFIX{ '1' };
 
+		constexpr int IAQ_AQUAPURE_STEP{ 5 };                 // the panel can round the output to steps of 5%
 		constexpr uint32_t IAQ_AQUAPURE_SETTLE_POLLS{ 4 };    // the most polls to wait for the result of a command
 		constexpr uint32_t IAQ_AQUAPURE_MAX_UNWIND{ 6 };      // bounded Menu/Back presses while unwinding
 		constexpr uint32_t IAQ_AQUAPURE_POLL_LIMIT{ 200 };    // overall backstop (abandon the goal)
@@ -145,6 +149,8 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_UnwindCount = 0;
 		m_MenuAttempts = 0;
 		m_FieldSelected = false;
+		m_ShownValue.reset();
+		m_HasRetried = false;
 
 		return Capabilities::ActuationResult::Accepted;
 	}
@@ -249,8 +255,10 @@ namespace AqualinkAutomate::Devices::IAQ
 		else    { LogWarning(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): {} abandoned", device_id, goal.desc); }); }
 
 		sink.IssueCommand(IAQ_CMD_DWELL);
-		m_Pending.reset();
 		sink.GoalFinished(ok);
+		m_Pending.reset();
+		m_ShownValue.reset();
+		m_HasRetried = false;
 		m_Phase = Phase::Navigate;
 		m_SettleCount = 0;
 		m_UnwindCount = 0;
@@ -370,24 +378,70 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_Phase = Phase::ReturnHome;
 	}
 
+	void AquaPureWriter::ReadShownValue(const PageModel& page, const ICommandSink& sink, const Goal& goal)
+	{
+		// The panel sends the row again ("Pool 70%") when it has taken the value. The app then leaves
+		// the page, so nothing repeats this while the cell is idle.
+		if (goal.is_boost || (IAQ_PAGE_SET_SWG != page.PageId()) || (Expect::ButtonUpdate != m_Expect) || sink.IsBusy() || (page.ButtonsReceived() == m_ButtonsBefore))
+		{
+			return;
+		}
+
+		const auto index = FindButtonContaining(page, (Kernel::BodyOfWaterIds::Spa == goal.body) ? "Spa" : "Pool");
+		if (!index.has_value())
+		{
+			return;
+		}
+
+		const auto text = Utility::TrimWhitespace(page.Buttons().at(index.value()).name);
+		const auto start = text.find_last_of(' ');
+		if ((std::string::npos == start) || !text.ends_with('%'))
+		{
+			return;
+		}
+
+		uint8_t percentage{ 0 };
+		const auto* first = text.data() + start + 1;
+		const auto* last = text.data() + text.size() - 1;
+		if (const auto [end, error] = std::from_chars(first, last, percentage); (std::errc{} == error) && (last == end))
+		{
+			m_ShownValue = percentage;
+		}
+	}
+
+	bool AquaPureWriter::IsOtherValueShown(const Goal& goal) const
+	{
+		return m_ShownValue.has_value() && (std::abs(static_cast<int>(m_ShownValue.value()) - static_cast<int>(goal.percentage)) >= IAQ_AQUAPURE_STEP);
+	}
+
 	void AquaPureWriter::StepReturnHome(const PageModel& page, ICommandSink& sink, const Goal& goal,
 		const JandyDeviceType& device_id)
 	{
+		// The value is absolute, so it is safe to send it again.
+		if (IsOtherValueShown(goal) && !m_HasRetried && (IAQ_PAGE_SET_SWG == page.PageId()))
+		{
+			LogWarning(Channel::Devices, [&device_id, &goal, this]() { return std::format("IAQ ({}): The panel shows {}% after {}; trying once more", device_id, m_ShownValue.value(), goal.desc); });
+			m_HasRetried = true;
+			m_ShownValue.reset();
+			m_FieldSelected = false;
+			m_Phase = Phase::SelectField;
+			return;
+		}
+
 		// Leave the panel back at home. This is not cosmetic: the live page model is what
 		// DeviceActuator resolves aux buttons against, so parking on a settings page would break
 		// the next equipment toggle.
 		if (IAQ_PAGE_HOME == page.PageId())
 		{
-			FinishGoal(sink, /*ok=*/true, goal, device_id);
+			FinishGoal(sink, /*ok=*/!IsOtherValueShown(goal), goal, device_id);
 			m_Phase = Phase::Done;
 			return;
 		}
 
 		if (m_UnwindCount++ >= IAQ_AQUAPURE_MAX_UNWIND)
 		{
-			// The value was already submitted, so the goal itself succeeded -- only the tidy-up
-			// did not. Report success and stop pressing keys.
-			FinishGoal(sink, /*ok=*/true, goal, device_id);
+			// The value was already submitted, so only the tidy-up failed. Stop pressing keys.
+			FinishGoal(sink, /*ok=*/!IsOtherValueShown(goal), goal, device_id);
 			m_Phase = Phase::Done;
 			return;
 		}
@@ -408,6 +462,11 @@ namespace AqualinkAutomate::Devices::IAQ
 			const Goal goal = m_Pending.value();
 			FinishGoal(sink, /*ok=*/false, goal, device_id);
 			return;
+		}
+
+		if (Phase::ReturnHome == m_Phase)
+		{
+			ReadShownValue(page, sink, m_Pending.value());
 		}
 
 		// Wait for the result of the last command.

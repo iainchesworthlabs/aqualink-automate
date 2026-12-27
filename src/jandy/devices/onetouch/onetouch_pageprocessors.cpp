@@ -240,6 +240,11 @@ namespace AqualinkAutomate::Devices
 					continue;
 				}
 
+				if (UpdateAuxNamedLikePump(new_device))
+				{
+					continue;
+				}
+
 				if (UpdateExistingPumpOrHeater(new_device))
 				{
 					continue;
@@ -282,6 +287,34 @@ namespace AqualinkAutomate::Devices
 		// override, not yet independently confirmed" marker so the slot now reads as detected.
 		existing->AuxillaryTraits.Set(Auxillaries::SynthesizedTrait{}, false);
 		Auxillaries::RemoveOrphanAuxPlaceholders(m_DataHub->Devices, aux_id, existing);
+		return true;
+	}
+
+	bool OneTouchScraper::UpdateAuxNamedLikePump(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		const auto label = new_device->AuxillaryTraits.TryGet(LabelTrait{});
+		if (!label.has_value() || (AuxillaryTypes::Pump != new_device->AuxillaryTraits.TryGet(AuxillaryTypeTrait{})))
+		{
+			return false;
+		}
+
+		const auto aux = Auxillaries::FindAuxByCustomLabel(m_DataHub->Devices, label.value());
+		if (nullptr == aux)
+		{
+			return false;
+		}
+
+		Auxillaries::RemovePumpsNamedLikeAux(m_DataHub->Devices, aux);
+
+		// A row in transition ("***") decodes as Unknown: keep the last real state.
+		const auto status = new_device->AuxillaryTraits.TryGet(PumpStatusTrait{});
+		if ((Kernel::PumpStatuses::Running == status) || (Kernel::PumpStatuses::Off == status))
+		{
+			aux->AuxillaryTraits.Set(AuxillaryStatusTrait{}, (Kernel::PumpStatuses::Running == status) ? Kernel::AuxillaryStatuses::On : Kernel::AuxillaryStatuses::Off);
+			m_DataHub->EmitButtonStateChange(aux->Id(), ConvertStatusToString(aux), label.value());
+		}
 		return true;
 	}
 
@@ -710,10 +743,11 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::DecodePanelConfiguration", std::source_location::current());
 
-		const auto model_number = Utility::TrimWhitespace(page[4].Text);
-		const auto panel_type = Utility::TrimWhitespace(page[5].Text);
-		const auto fw_revision = Utility::TrimWhitespace(page[7].Text);
+		SetPanelConfiguration(Utility::TrimWhitespace(page[4].Text), Utility::TrimWhitespace(page[5].Text), Utility::TrimWhitespace(page[7].Text));
+	}
 
+	void OneTouchScraper::SetPanelConfiguration(const std::string& model_number, const std::string& panel_type, const std::string& fw_revision) const
+	{
 		// The rows of a menu that scrolls can also match the detectors of these pages. Ignore such a
 		// page, so that it does not replace the details that the panel gave before.
 		if (!Utility::IsPanelType(panel_type) || !Jandy::Startup::ParsePanelRevision(fw_revision).has_value())
@@ -765,7 +799,7 @@ namespace AqualinkAutomate::Devices
 		LogInfo(Channel::Devices, [&model_number, &panel_type, &fw_revision]() { return std::format("Aqualink Power Center - Model: {}, Type: {}, Rev: {}", model_number, panel_type, fw_revision); });
 	}
 
-	void OneTouchScraper::PageProcessor_DiagnosticsSensors([[maybe_unused]] const Utility::ScreenDataPage& page) const
+	void OneTouchScraper::PageProcessor_DiagnosticsSensors(const Utility::ScreenDataPage& page) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_DiagnosticsSensors", std::source_location::current());
 
@@ -785,6 +819,21 @@ namespace AqualinkAutomate::Devices
 			Info:   OneTouch Menu Line 10 =
 			Info:   OneTouch Menu Line 11 =       Next 
 		*/
+
+		if (Kernel::SystemBoards::Unknown != m_DataHub->SystemBoard)
+		{
+			return;
+		}
+
+		// The panel sends its first screen only when it starts contact with the device. If the app
+		// restarts quickly, the panel does not see that, and this page is the only one with the model.
+		const auto value_of = [&page](std::size_t line, std::string_view label) -> std::string
+			{
+				const auto text = Utility::TrimWhitespace(page[line].Text);
+				return text.starts_with(label) ? Utility::TrimWhitespace(text.substr(label.size())) : std::string{};
+			};
+		const auto firmware = value_of(2, "Firmware");
+		SetPanelConfiguration(value_of(0, "Model"), value_of(1, "Type"), firmware.empty() ? firmware : std::format("REV {}", firmware));
 	}
 
 	void OneTouchScraper::PageProcessor_DiagnosticsRemotes([[maybe_unused]] const Utility::ScreenDataPage& page) const
@@ -957,6 +1006,7 @@ namespace AqualinkAutomate::Devices
 				// Drop any legacy placeholder for this aux now superseded by this device
 				// (one-time cleanup when upgrading from a pre-stable-id cache).
 				Auxillaries::RemoveOrphanAuxPlaceholders(m_DataHub->Devices, aux_id.value(), aux_ptr);
+				Auxillaries::RemovePumpsNamedLikeAux(m_DataHub->Devices, aux_ptr);
 			}
 		}
 	}

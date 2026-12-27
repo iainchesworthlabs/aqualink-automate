@@ -237,6 +237,21 @@ BOOST_AUTO_TEST_CASE(Read_ShortList_EndsEitherWay)
 	}
 }
 
+BOOST_AUTO_TEST_CASE(Read_EmptyGroup_CompletesWithNoPrograms)
+{
+	auto equipment = Panel::RecordedPanel();
+	for (auto& item : equipment) { item.programs.clear(); }
+	Panel panel(std::move(equipment));
+	Start(panel);
+
+	BOOST_REQUIRE(device->ReadControllerPrograms() == ActuationResult::Accepted);
+	Finish(panel);
+
+	BOOST_CHECK(store->Status() == Scheduling::ControllerScheduleStatus::Available);
+	BOOST_CHECK(store->List().empty());
+	BOOST_CHECK_EQUAL(store->Unread(), 0);
+}
+
 // Equipment that shares a name keeps its own entries, and a second reading replaces the first.
 BOOST_AUTO_TEST_CASE(Read_DuplicateNames_AreAllListed)
 {

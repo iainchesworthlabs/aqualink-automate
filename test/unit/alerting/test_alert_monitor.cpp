@@ -490,6 +490,8 @@ BOOST_AUTO_TEST_CASE(TemperatureStale_RaisesOnlyWhilePumpRunning)
 	SinkRecorder rec;
 	monitor.AddSink(rec.AsSink());
 
+	std::int64_t now = 1000;
+	monitor.SetClock([&now] { return now; });
 	auto data_hub = Find<Kernel::DataHub>();
 
 	// A filter pump, currently running.
@@ -513,6 +515,13 @@ BOOST_AUTO_TEST_CASE(TemperatureStale_RaisesOnlyWhilePumpRunning)
 	// "older than the threshold" without the test having to sleep.
 	data_hub->PoolTemp(Kernel::Temperature::ConvertToTemperatureInCelsius(27.0));
 	data_hub->TemperatureStalenessThreshold = std::chrono::seconds(-1);
+	monitor.EvaluateTemperatureStale();
+
+	// Not at once: the first reading arrives some seconds after the pump starts.
+	now += 119;
+	monitor.EvaluateTemperatureStale();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::TemperatureStale));
+	now += 1;
 	monitor.EvaluateTemperatureStale();
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::TemperatureStale));
 	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::TemperatureStale), 1u);
@@ -544,6 +553,8 @@ BOOST_AUTO_TEST_CASE(TemperatureStale_FollowsActiveBody)
 	SinkRecorder rec;
 	monitor.AddSink(rec.AsSink());
 
+	std::int64_t now = 1000;
+	monitor.SetClock([&now] { return now; });
 	auto data_hub = Find<Kernel::DataHub>();
 
 	auto pump = std::make_shared<Kernel::AuxillaryDevice>();
@@ -566,6 +577,8 @@ BOOST_AUTO_TEST_CASE(TemperatureStale_FollowsActiveBody)
 
 	// A (stale) SPA reading appears -> raises, naming the spa.
 	data_hub->SpaTemp(Kernel::Temperature::ConvertToTemperatureInCelsius(36.0));
+	monitor.EvaluateTemperatureStale();
+	now += 120;
 	monitor.EvaluateTemperatureStale();
 	BOOST_CHECK(monitor.IsRaised(ConditionKeys::TemperatureStale));
 	BOOST_CHECK_EQUAL("spa", rec.transitions.back().params.at("body").get<std::string>());

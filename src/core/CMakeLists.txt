@@ -217,6 +217,7 @@ target_sources(
 	kernel/command_tracker.cpp
 	kernel/data_hub.cpp
 	kernel/panel_clock.cpp
+	kernel/temperature_check_detector.cpp
 	kernel/equipment_hub.cpp
 	kernel/equipment_versions.cpp
 	kernel/flow_rate.cpp 

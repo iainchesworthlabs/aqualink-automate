@@ -361,6 +361,13 @@ BOOST_AUTO_TEST_CASE(Lights_ShowThePumpSpaAndHeaters)
 
 	const auto heater_status = [&heater] { return heater->AuxillaryTraits.TryGet(Traits::HeaterStatusTrait{}); };
 
+	// The option switches S1 #4 and #5 each switch the heater cooldown off. A panel with a heat pump has only #8 on.
+	for (const auto& [switches, is_disabled] : { std::pair<uint8_t, bool>{ 0x08, true }, { 0x10, true }, { 0x80, false } })
+	{
+		harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPTIONS), 0x00, switches));
+		BOOST_CHECK_EQUAL(data_hub->IsHeaterCooldownDisabled, is_disabled);
+	}
+
 	harness.Replay(StatusPollWithLights({ LightPicture::FILTER_PUMP, LightPicture::SPA, LightPicture::POOL_HEATER_ENABLED }));
 	BOOST_CHECK(Kernel::PumpStatuses::Running == pump->AuxillaryTraits.TryGet(Traits::PumpStatusTrait{}));
 	BOOST_CHECK(Kernel::CirculationModes::Spa == data_hub->CirculationMode);
@@ -497,6 +504,7 @@ BOOST_AUTO_TEST_CASE(StatusPolls_WrapTheRotation_AndMarkTheDeviceNormal)
 	{
 		const bool is_query = (data == CMD_TYPE_QUERY) || ((type == 0x00) && (data >= AUX_ID_OFFSET));
 		BOOST_CHECK(is_query);
+		BOOST_CHECK_NE(static_cast<int>(type), 0xFF);   // LEDS: a value that is not known
 	}
 }
 
@@ -589,6 +597,29 @@ BOOST_AUTO_TEST_CASE(DevReady_AfterAddressClaimed_DrainsTheSetSpStep)
 	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].first), 0x00);
 	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].second), 100);
 	BOOST_CHECK(!device.IsEmulationSuppressed());
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 0u);
+}
+
+BOOST_AUTO_TEST_CASE(DevReady_ThatArrivedLate_TheSetpointIsSentAgainFromTheStart)
+{
+	// Regression: the value was counted as sent, although no reply went to the panel.
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	BOOST_REQUIRE(device.SetSpaSetpoint(100) == Capabilities::ActuationResult::Accepted);
+	harness.Replay(StatusPoll());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 1u);
+
+	device.HoldReply(true);
+	harness.Replay(DevReady());
+	BOOST_CHECK_EQUAL(recorder.acks.size(), 1u);
+	device.HoldReply(false);
+
+	harness.Replay(StatusPoll());
+	harness.Replay(DevReady());
+	BOOST_REQUIRE_EQUAL(recorder.acks.size(), 3u);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].first), static_cast<int>(SerialAdapter_SystemTemperatureCommands::SPASP));
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[1].second), static_cast<int>(CMD_TYPE_READY_SP));
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].first), 0x00);
+	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks[2].second), 100);
 	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["pending_command_count"].get<uint32_t>(), 0u);
 }
 

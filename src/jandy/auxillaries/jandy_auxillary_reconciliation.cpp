@@ -133,5 +133,49 @@ namespace AqualinkAutomate::Auxillaries
 		}
 	}
 
+	void RemovePumpsNamedLikeAux(Kernel::DevicesGraph& devices, const std::shared_ptr<Kernel::AuxillaryDevice>& keep)
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		if (nullptr == keep)
+		{
+			return;
+		}
+
+		const auto label = LabelOf(keep);
+		if (!IsCustomLabel(label))
+		{
+			return;
+		}
+
+		for (const auto& pump : devices.FindByTrait(AuxillaryTypeTrait{}, AuxillaryTypes::Pump))
+		{
+			if ((nullptr != pump) && (LabelOf(pump) == label)
+				&& !pump->AuxillaryTraits.Has(PumpTypeTrait{}) && !pump->AuxillaryTraits.Has(PumpSpeedTrait{}))
+			{
+				devices.Remove(pump);
+			}
+		}
+	}
+
+	std::shared_ptr<Kernel::AuxillaryDevice> FindAuxByCustomLabel(const Kernel::DevicesGraph& devices, const std::string& label)
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		if (!IsCustomLabel(label))
+		{
+			return nullptr;
+		}
+
+		for (const auto& aux : devices.FindByTrait(AuxillaryTypeTrait{}, AuxillaryTypes::Auxillary))
+		{
+			if ((nullptr != aux) && (LabelOf(aux) == label))
+			{
+				return aux;
+			}
+		}
+		return nullptr;
+	}
+
 }
 // namespace AqualinkAutomate::Auxillaries

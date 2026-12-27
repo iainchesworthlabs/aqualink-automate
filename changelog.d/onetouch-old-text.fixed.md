@@ -1,0 +1,1 @@
+**The app no longer reads old characters of the panel as part of a name on a OneTouch.** Before, an incorrect character could follow a name, and the app could not find the end of the list of Spa Link functions.

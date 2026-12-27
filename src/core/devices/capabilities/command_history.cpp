@@ -46,7 +46,16 @@ namespace AqualinkAutomate::Devices::Capabilities
 	{
 		if (const auto* entry = OldestUnsent(); nullptr != entry)
 		{
-			m_Tracker->NotifySent(entry->command_id);
+			m_LastSentId = entry->command_id;
+			m_Tracker->NotifySent(m_LastSentId);
+		}
+	}
+
+	void CommandHistory::ReportCommandConfirmed()
+	{
+		if ((nullptr != m_Tracker) && !m_LastSentId.empty())
+		{
+			m_Tracker->NotifyConfirmed(std::exchange(m_LastSentId, {}));
 		}
 	}
 

@@ -55,7 +55,9 @@ namespace AqualinkAutomate::Devices::OneTouch
 	class ValueEditGoal : public IKeypadGoal
 	{
 	public:
-		ValueEditGoal(Navigation::PageId page, uint8_t line, std::string label, int target, std::string desc);
+		// `is_exact` is false if the target is only the nearest value that the panel accepts. The panel
+		// then never shows the requested value, so the goal does not report it as shown.
+		ValueEditGoal(Navigation::PageId page, uint8_t line, std::string label, int target, std::string desc, bool is_exact = true);
 
 		GoalStatus Step(KeypadContext& ctx) override;
 		std::string_view Description() const override { return m_Desc; }
@@ -66,10 +68,17 @@ namespace AqualinkAutomate::Devices::OneTouch
 			Navigating,   // Navigator positioning the cursor on the value row
 			BeginEdit,    // Select pressed to enter the in-place value editor
 			Stepping,     // arrow keys stepping the displayed value toward the target
-			Commit        // Select pressed again to commit the value and leave the editor
+			Commit,       // Select pressed again to commit the value and leave the editor
+			Saved         // waiting until the panel shows the page again with the saved value
 		};
 
 		static constexpr uint32_t STEP_LIMIT{ 500 };
+
+		// Status cycles to wait for the page after the commit. A panel took about 4 (1 s).
+		static constexpr uint32_t SAVED_STEP_LIMIT{ 20 };
+
+		// Has the panel closed its editor? If so, `ctx` receives the result.
+		bool EditorClosed(KeypadContext& ctx) const;
 
 		// True while the page the edit started on is up and the value row still has its label.
 		bool OnValueRow(const KeypadContext& ctx) const;
@@ -80,8 +89,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 		std::string m_Label;    // row label for content-based cursor positioning
 		int m_Target;           // target value in the on-screen units
 		std::string m_Desc;
+		bool m_IsExact{ true };
 		Phase m_Phase{ Phase::Navigating };
 		bool m_Started{ false };
+		bool m_EditorSeen{ false };   // the panel removed the cursor, which it does only in the editor
 		uint32_t m_StepCount{ 0 };
 	};
 

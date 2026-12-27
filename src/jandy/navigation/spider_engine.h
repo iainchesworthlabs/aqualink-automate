@@ -22,6 +22,10 @@ namespace AqualinkAutomate::Navigation
 		// Should this page be visited during the crawl?
 		virtual bool ShouldVisit(PageId page, const MenuPage& info) const = 0;
 
+		// Should this menu row be opened? It is asked for each row that leads to a multi-instance
+		// page, each time a target is chosen, so the answer can change during the crawl.
+		virtual bool ShouldFollow(const MenuEdge& edge) const { return true; }
+
 		// Pages with a lower number are read first. The nearest page is first among equal numbers.
 		virtual uint32_t Order(PageId page) const { return 0; }
 

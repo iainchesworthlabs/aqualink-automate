@@ -107,6 +107,27 @@ BOOST_AUTO_TEST_CASE(ScreenEdit_IgnoresEvidenceSeenBeforeItWasSent)
 	BOOST_CHECK(asked_since.value() == (tracker.Find(id)->sent_at.value() + CommandTracker::EDIT_SETTLE_TIME));
 }
 
+BOOST_AUTO_TEST_CASE(ConfirmedByTheController_IsApplied)
+{
+	const auto id = tracker.Track(MakeRequest(), t0);
+	tracker.NotifySent(id, t0);
+	tracker.NotifyConfirmed(id);
+	BOOST_CHECK(CommandState::Applied == StateOf(id));
+}
+
+BOOST_AUTO_TEST_CASE(OnFailed_IsCalledForAFailureOnly)
+{
+	int failures{ 0 };
+	auto request = MakeRequest();
+	request.on_failed = [&failures] { ++failures; };
+
+	tracker.NotifyConfirmed(tracker.Track(request, t0));
+	BOOST_CHECK_EQUAL(failures, 0);
+
+	tracker.NotifyAbandoned(tracker.Track(request, t0), "no answer");
+	BOOST_CHECK_EQUAL(failures, 1);
+}
+
 BOOST_AUTO_TEST_CASE(NoPossibleEvidence_EndsWhenSent)
 {
 	const auto unknowable = tracker.Track(CommandTracker::Request{ .description = "press a button" }, t0);

@@ -31,6 +31,8 @@ namespace AqualinkAutomate::Pentair::Devices
 	{
 		m_SlotManager.RegisterSlot<Messages::PentairPumpMessage_Status>(
 			[this](const Messages::PentairPumpMessage_Status& msg) { Slot_Pump_Status(msg); });
+		m_SlotManager.RegisterSlot<Messages::PentairPumpMessage_Power>(
+			[this](const Messages::PentairPumpMessage_Power& msg) { Slot_Pump_Power(msg); });
 	}
 
 	PentairVSPPumpDevice::TimestampedRPM PentairVSPPumpDevice::ReportedRPM() const
@@ -115,6 +117,42 @@ namespace AqualinkAutomate::Pentair::Devices
 		m_IsRunning = msg.IsRunning();
 
 		PushStatusToDataHub(msg);
+
+		Capabilities::Restartable::Kick();
+		ReportCommsActive();
+	}
+
+	void PentairVSPPumpDevice::Slot_Pump_Power(const Messages::PentairPumpMessage_Power& msg)
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairVSPPumpDevice::Slot_Pump_Power", std::source_location::current());
+
+		// The command from the panel has the same type; only the answer is from the pump.
+		if (msg.From() != m_Address)
+		{
+			return;
+		}
+
+		if (!msg.PowerOn() && m_IsRunning)
+		{
+			// The pump stops now, and the next status can be a minute away.
+			const auto now = std::chrono::system_clock::now();
+			m_IsRunning = false;
+			m_RPM = std::make_pair(static_cast<uint16_t>(0), now);
+			m_Watts = std::make_pair(static_cast<uint16_t>(0), now);
+			m_GPM = std::make_pair(static_cast<uint8_t>(0), now);
+
+			if (auto device = ResolvePumpDevice(); nullptr != device)
+			{
+				device->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Off);
+				m_DataHub->UpdatePumpReadings(device, Kernel::PumpReadings{
+					.RPM = static_cast<uint16_t>(0),
+					.PowerWatts = static_cast<uint16_t>(0),
+					.Flow = Kernel::FlowRate(0.0 * Units::gpm),
+					.UpdatedAt = now
+				});
+				PublishPumpStatus(*device);
+			}
+		}
 
 		Capabilities::Restartable::Kick();
 		ReportCommsActive();

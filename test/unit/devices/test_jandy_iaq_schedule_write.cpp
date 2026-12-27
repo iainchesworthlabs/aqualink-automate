@@ -15,6 +15,7 @@
 
 #include "scheduling/controller_schedule.h"
 
+#include "support/unit_test_iaq_poll.h"
 #include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
 
@@ -113,6 +114,7 @@ BOOST_AUTO_TEST_CASE(Create_NotRepresentable_IsInvalidValue)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	auto arbitrary_days = ValidProgram();
 	arbitrary_days.days_of_week = 0x15;   // Mon+Wed+Fri -- the controller cannot represent it
@@ -127,6 +129,7 @@ BOOST_AUTO_TEST_CASE(Create_Valid_IsAccepted_ThenBusy)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	BOOST_CHECK(device.CreateControllerProgram(ValidProgram()) == Capabilities::ActuationResult::Accepted);
 	// A second request while the first is in flight is rejected as Busy (transient -- the
@@ -188,6 +191,7 @@ BOOST_AUTO_TEST_CASE(Create_FullFlow_Add_Pick_Times_Day_AndCompletes)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	std::vector<uint8_t> cmds;
 	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
@@ -255,6 +259,7 @@ BOOST_AUTO_TEST_CASE(Create_ScrollsPicker_WhenDeviceNotOnFirstPage)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	std::vector<uint8_t> cmds;
 	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
@@ -295,6 +300,7 @@ BOOST_AUTO_TEST_CASE(Delete_NotEmulated_IsNotSupported_EmptyTarget_IsInvalid)
 	BOOST_CHECK(passive.DeleteControllerProgram(ValidProgram("Pool Heat")) == Capabilities::ActuationResult::NotSupported);
 
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	BOOST_CHECK(device.DeleteControllerProgram(ValidProgram("")) == Capabilities::ActuationResult::InvalidValue);
 }
 
@@ -303,6 +309,7 @@ BOOST_AUTO_TEST_CASE(Delete_ClicksRow_Delete_Ok_AndCompletes)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	std::vector<uint8_t> cmds;
 	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
@@ -347,6 +354,7 @@ BOOST_AUTO_TEST_CASE(Edit_NotEmulated_IsNotSupported_NotRepresentable_IsInvalid)
 	BOOST_CHECK(passive.EditControllerProgram(ValidProgram("Pool Heat"), ValidProgram("Pool Heat")) == Capabilities::ActuationResult::NotSupported);
 
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 	// Empty existing target -> InvalidValue.
 	BOOST_CHECK(device.EditControllerProgram(ValidProgram(""), ValidProgram("Pool Heat")) == Capabilities::ActuationResult::InvalidValue);
 	// A desired program the controller cannot represent (Mon+Wed+Fri) -> InvalidValue.
@@ -360,6 +368,7 @@ BOOST_AUTO_TEST_CASE(Edit_ClicksRow_Edit_SetsTimesAndDay_AndCompletes)
 	Test::MockReplayHarness harness;
 	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
 	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
 
 	std::vector<uint8_t> cmds;
 	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(

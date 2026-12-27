@@ -134,6 +134,7 @@ namespace AqualinkAutomate::Devices
 		// cold-start splash and the REV page); builds the bodies of water via
 		// DataHub::ApplyPoolConfiguration so both call sites stay consistent.
 		void DecodePanelConfiguration(const Utility::ScreenDataPage& page) const;
+		void SetPanelConfiguration(const std::string& model_number, const std::string& panel_type, const std::string& fw_revision) const;
 
 		// Fold a just-completed Program detail page into m_ControllerSchedules and republish the
 		// snapshot. The page also says how many programs the equipment has, so entries beyond that
@@ -151,6 +152,10 @@ namespace AqualinkAutomate::Devices
 		// (grant identity, copy status, prune legacy placeholders) and return true so the caller
 		// skips adding a duplicate. Returns false when there is no existing device to reconcile.
 		bool ReconcileExistingEquipmentAux(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const;
+
+		// The Equipment ON/OFF page shows a relay only by its name, and that can be "Booster Pump".
+		// Update the relay with that name. Returns false when no relay has it.
+		bool UpdateAuxNamedLikePump(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const;
 
 		// Update a pump or heater that is already in the device graph from its row on the
 		// Equipment ON/OFF page. Returns false when it is not in the graph yet.

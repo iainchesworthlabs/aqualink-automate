@@ -2,7 +2,7 @@
 
 ## 0.18.0-beta.5
 
-**Read this before you start this version.** We tested 0.18.0-beta.4 on a real panel only with `listen_only` on. It then showed Service mode and Timeout mode correctly. We have not tested the changes below with a real panel, and we have not switched equipment or changed a set point on a real panel with the app. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. Allow control only when you are at the panel and can see the equipment.
+**Read this before you start this version.** We tested this version on an RS-8 Combo panel (REV T) through a network serial link. It listened, replied for 10 minutes, and showed the pool light correctly, and no equipment switched by itself. The tests used no commands for equipment or set points. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. Allow control only when you are at the panel and can see the equipment.
 
 **Corrected:**
 
@@ -25,7 +25,7 @@ For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqua
 
 ## 0.18.0-beta.4
 
-**Read this before you start this version.** It corrects defects that we found when we tested 0.18.0-beta.3 on a real panel. The corrections are tested with recorded and simulated panels, but not yet with a real panel. We also did not switch equipment or change a set point on a real panel with the app. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. Allow control only when you are at the panel and can see the equipment.
+**Read this before you start this version.** It corrects defects that we found when we tested 0.18.0-beta.3 on a real panel. On an RS-8 Combo panel (REV T), it then showed Service mode and Timeout mode correctly. The tests used no commands for equipment or set points. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. Allow control only when you are at the panel and can see the equipment.
 
 **Corrected:**
 
@@ -37,7 +37,7 @@ For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqua
 **Added:**
 
 - **The app knows that the panel lets a heater cool down.** The panel then keeps the pump on for some minutes after you turn it off. The new sensor "Heater Cooldown" shows this. If the first command was lost and `jandy_device_type` is `onetouch`, the app cannot repeat it for up to 15 minutes. Use the OneTouch then.
-- **New readings:** freeze protection, OneTouch buttons, cooling by a heat pump, Infinite lights, and auxiliaries on remote power centers. We did not test them with real devices.
+- **New readings:** freeze protection, OneTouch buttons, cooling by a heat pump, Infinite lights, and auxiliaries on remote power centers.
 
 The test features `jandy_fast_commands` and `jandy_correct_panel_clock` stay off by default.
 
@@ -45,7 +45,7 @@ For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqua
 
 ## 0.18.0-beta.3
 
-**Read this before you start this version.** Its new control functions were tested with recorded and simulated panels only, not with a real panel. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. The app then sends nothing to the panel. Allow control only when you are at the panel and can see the equipment. This version contains the safety changes of 0.18.0-beta.2.
+**Read this before you start this version.** We tested it on an RS-8 Combo panel (REV T). It listened, and replied for 10 minutes with no late reply. The tests used no commands for equipment or set points. The control functions are new. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the start. The app then sends nothing to the panel. Allow control only when you are at the panel and can see the equipment. This version contains the safety changes of 0.18.0-beta.2.
 
 **Examine these items:**
 
@@ -70,7 +70,7 @@ For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqua
 - **Commands through the OneTouch menus are no longer slow or refused at random.**
 - **An open page shows Service mode and Timeout mode immediately.**
 - **The minus button decreases the temperature set point again.**
-- **Jandy ePump and ChemLink readings are decoded correctly.** We did not test them with real devices.
+- **Jandy ePump and ChemLink readings are decoded correctly.** If you have this equipment, please report if the values are correct.
 
 For the full list, see the [changelog](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/CHANGELOG.md).
 

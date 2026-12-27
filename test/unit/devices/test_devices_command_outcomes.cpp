@@ -27,6 +27,7 @@
 #include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 
+#include "jandy/messages/jandy_message_ack.h"
 #include "support/onetouch_test_device.h"
 #include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
@@ -197,6 +198,7 @@ BOOST_AUTO_TEST_CASE(RejectedCommand_IsNotTracked)
 BOOST_AUTO_TEST_CASE(IAQSetpoint_IsSentWhenThePanelTakesTheValue)
 {
 	AddController<ExpirableIAQ>(IAQ_ID);
+	IAQPoll();   // a controller that the panel does not poll takes no commands
 	BOOST_REQUIRE(dispatcher.SetPoolSetpoint(82) == Result::Success);
 
 	for (int i = 0; i < 4; ++i)
@@ -212,6 +214,7 @@ BOOST_AUTO_TEST_CASE(IAQSetpoint_IsSentWhenThePanelTakesTheValue)
 BOOST_AUTO_TEST_CASE(IAQSetpoint_FailsWhenThePanelNeverAsksForTheValue)
 {
 	AddController<ExpirableIAQ>(IAQ_ID);
+	IAQPoll();   // a controller that the panel does not poll takes no commands
 	BOOST_REQUIRE(dispatcher.SetPoolSetpoint(82) == Result::Success);
 	for (int i = 0; i < 100; ++i)
 	{
@@ -223,6 +226,7 @@ BOOST_AUTO_TEST_CASE(IAQSetpoint_FailsWhenThePanelNeverAsksForTheValue)
 BOOST_AUTO_TEST_CASE(IAQPageButton_IsUnconfirmedOnceSent)
 {
 	AddController<ExpirableIAQ>(IAQ_ID);
+	IAQPoll();   // a controller that the panel does not poll takes no commands
 	BOOST_REQUIRE(dispatcher.SelectIAQPageButton(3) == Result::Success);
 	BOOST_CHECK(CommandState::Queued == Last().state);
 	IAQPoll();
@@ -234,17 +238,20 @@ BOOST_AUTO_TEST_CASE(Chlorinator_TheOptimisticWriteIsNotEvidence)
 	using namespace Kernel::AuxillaryTraitsTypes;
 
 	auto* iaq = AddController<ExpirableIAQ>(IAQ_ID);
+	IAQPoll();   // a controller that the panel does not poll takes no commands
 	auto chlorinator = std::make_shared<Kernel::AuxillaryDevice>();
 	chlorinator->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Chlorinator);
+	chlorinator->AuxillaryTraits.Set(ChlorinatorPoolSetpointTrait{}, uint8_t{ 45 });
 	data_hub->Devices.Add(chlorinator);
 
 	BOOST_REQUIRE(dispatcher.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Result::Success);
-	BOOST_REQUIRE(chlorinator->AuxillaryTraits.TryGet(ChlorinatorPoolSetpointTrait{}).has_value());   // shown at once...
+	BOOST_CHECK(chlorinator->AuxillaryTraits.TryGet(ChlorinatorPoolSetpointTrait{}) == 60);           // shown at once...
 	tracker->Poll();
 	BOOST_CHECK(CommandState::Queued == Last().state);                                                 // ...but not proven
 
 	iaq->StopPolling();
 	BOOST_CHECK(CommandState::Failed == Last().state);
+	BOOST_CHECK(chlorinator->AuxillaryTraits.TryGet(ChlorinatorPoolSetpointTrait{}) == 45);           // the old value again
 
 	// What the panel reports is kept apart from what was written.
 	const auto before = std::chrono::system_clock::now();
@@ -253,6 +260,81 @@ BOOST_AUTO_TEST_CASE(Chlorinator_TheOptimisticWriteIsNotEvidence)
 	BOOST_CHECK(data_hub->ChlorinatorSetpointReportedSince(Kernel::BodyOfWaterIds::Pool, 60, before));
 	BOOST_CHECK(!data_hub->ChlorinatorSetpointReportedSince(Kernel::BodyOfWaterIds::Spa, 60, before));
 	BOOST_CHECK(!data_hub->ChlorinatorSetpointReportedSince(Kernel::BodyOfWaterIds::Pool, 65, before));
+}
+
+// With no flow, the cell reports 0%, so only the page of the panel can confirm the new level.
+BOOST_AUTO_TEST_CASE(IAQChlorinator_ThePageOfThePanelDecidesTheResult)
+{
+	using namespace Kernel::AuxillaryTraitsTypes;
+	constexpr uint8_t PAGE_AQUAPURE{ 0x30 };
+	constexpr uint8_t PAGE_HOME{ 0x01 };
+	constexpr uint8_t SUBMIT_KEY{ 0x80 };
+
+	AddController<ExpirableIAQ>(IAQ_ID);
+	IAQPoll();
+	auto chlorinator = std::make_shared<Kernel::AuxillaryDevice>();
+	chlorinator->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Chlorinator);
+	data_hub->Devices.Add(chlorinator);
+
+	uint8_t key{ 0 };
+	const boost::signals2::scoped_connection keys = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&key](std::reference_wrapper<const Messages::JandyMessage_Ack> reply)
+		{
+			std::vector<uint8_t> contents;
+			BOOST_CHECK(reply.get().SerializeContents(contents));
+			key = contents.at(1);
+		});
+
+	const auto row = [this](const std::string& text)
+		{
+			std::vector<uint8_t> payload{ 0x00, 0x00, 0x00, 0x01 };
+			payload.insert(payload.end(), text.begin(), text.end());
+			Frame(IAQ_ID, Messages::JandyMessageIds::IAQ_PageButton, payload);
+		};
+
+	const auto run = [&](const std::string& result)
+		{
+			chlorinator->AuxillaryTraits.Set(ChlorinatorPoolSetpointTrait{}, uint8_t{ 100 });
+			Frame(IAQ_ID, Messages::JandyMessageIds::IAQ_PageStart, { PAGE_AQUAPURE });
+			row("Pool 100%");
+			BOOST_REQUIRE(dispatcher.SetChlorinatorPercentage(95, Kernel::BodyOfWaterIds::Pool) == Result::Success);
+			for (int i = 0; (i < 100) && !Last().finished_at.has_value(); ++i)
+			{
+				key = 0;
+				IAQPoll();
+				if (SUBMIT_KEY == key)
+				{
+					Frame(IAQ_ID, Messages::JandyMessageIds::IAQ_ControlReady, {});
+					row(result);
+				}
+				else if (0x02 == key)
+				{
+					Frame(IAQ_ID, Messages::JandyMessageIds::IAQ_PageStart, { PAGE_HOME });
+				}
+			}
+			return Last().state;
+		};
+
+	BOOST_CHECK(CommandState::Applied == run("Pool 95%"));
+	BOOST_CHECK(chlorinator->AuxillaryTraits.TryGet(ChlorinatorPoolSetpointTrait{}) == 95);
+
+	BOOST_CHECK(CommandState::Failed == run("Pool 0%"));
+	BOOST_CHECK(chlorinator->AuxillaryTraits.TryGet(ChlorinatorPoolSetpointTrait{}) != 95);
+}
+
+// A fast panel that the controller has not started to poll must leave the command to another one.
+BOOST_AUTO_TEST_CASE(IAQWithoutASession_TakesNoCommand)
+{
+	auto* iaq = AddController<ExpirableIAQ>(IAQ_ID);
+	Frame(IAQ_ID, Messages::JandyMessageIds::Probe, {});
+	BOOST_CHECK(dispatcher.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) != Result::Success);
+
+	IAQPoll();
+	BOOST_CHECK(dispatcher.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) == Result::Success);
+
+	iaq->StopPolling();
+	Frame(IAQ_ID, Messages::JandyMessageIds::Probe, {});
+	BOOST_CHECK(dispatcher.SetChlorinatorPercentage(60, Kernel::BodyOfWaterIds::Pool) != Result::Success);
 }
 
 BOOST_AUTO_TEST_CASE(OneTouchPollingStops_TheGoalFails)
