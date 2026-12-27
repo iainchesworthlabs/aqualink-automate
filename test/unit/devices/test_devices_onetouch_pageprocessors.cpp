@@ -664,6 +664,24 @@ BOOST_AUTO_TEST_CASE(DiagnosticsPage_GivesTheModel_OnlyIfItIsNotKnown)
 	BOOST_CHECK(Kernel::SystemBoards::RS8_Combo == rig.DataHub().SystemBoard);
 }
 
+// The equipment cache gives the system board of the last run, but no model and no revision.
+BOOST_AUTO_TEST_CASE(DiagnosticsPage_GivesTheRevision_IfOnlyTheSystemBoardIsKnown)
+{
+	Test::OneTouchDevice rig;
+	rig.DataHub().SystemBoard = Kernel::SystemBoards::RS8_Combo;
+
+	rig.LoadAndSignalTestPage(Test::OneTouchDevice::TestPage
+		{
+			{ 0x0, "Model   B0029221" },
+			{ 0x1, "Type  RS-8 Combo" },
+			{ 0x2, "Firmware       T" },
+			{ 0x6, "    Sensors     " },
+			{ 0xB, "      Next      " }
+		});
+	BOOST_CHECK_EQUAL(rig.DataHub().EquipmentVersions.Get("Model"), "B0029221");
+	BOOST_CHECK_EQUAL(rig.DataHub().EquipmentVersions.Get("Revision"), "REV T");
+}
+
 // For a DUAL-body panel, the REV page and the splash build the identical set of bodies
 // (Pool + Spa) with the identical active flag (Pool active by default circulation mode).
 BOOST_AUTO_TEST_CASE(VersionAndStartUpBuildIdenticalBodies_DualBody)

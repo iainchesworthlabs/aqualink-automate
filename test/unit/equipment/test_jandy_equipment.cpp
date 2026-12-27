@@ -527,6 +527,49 @@ BOOST_FIXTURE_TEST_CASE(AnAddressInUse_IsNotTaken, ExtraPanelsFixture)
 	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA2)));
 }
 
+// After a quick restart, the controller still polls the panel that the app emulated before.
+BOOST_FIXTURE_TEST_CASE(TheAddressFromBeforeARestart_IsFreeAfterNewProbes, ExtraPanelsFixture)
+{
+	Equipment::JandyEquipment equipment(*this, false, {}, BOTH);
+	ShowRevision("REV T");
+
+	ProbeWithNoAnswer(0x30, 2);
+	EmitIAQPoll(0x30);
+	EmitIAQHeartbeat(0xA0);
+	EmitIAQPoll(0x30);
+	EmitStatus(0x48);
+	BOOST_CHECK(nullptr == DeviceAt(0x30));
+	BOOST_CHECK(nullptr == DeviceAt(0xA0));
+
+	ProbeWithNoAnswer(0x30, 2);
+	BOOST_CHECK(nullptr == DeviceAt(0x30));
+	ProbeWithNoAnswer(0x30, 1);
+	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA0)));
+	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
+	BOOST_REQUIRE(nullptr != panel);
+	BOOST_CHECK(panel->IsEmulated());
+}
+
+// A real panel that answered one time keeps its address, also if it is silent later.
+BOOST_FIXTURE_TEST_CASE(ARealPanel_IsOnlyWatched_AndKeepsItsAddress, ExtraPanelsFixture)
+{
+	Equipment::JandyEquipment equipment(*this, false, {}, TOUCH_ONLY);
+	ShowRevision("REV T");
+
+	EmitIAQPoll(0x30);
+	EmitAckTo(0x00);
+	EmitIAQHeartbeat(0xA1);
+	EmitAckTo(0x00);
+	EmitIAQPoll(0x30);
+
+	ProbeWithNoAnswer(0x30);
+	ProbeWithNoAnswer(0x31);
+	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
+	BOOST_REQUIRE(nullptr != panel);
+	BOOST_CHECK(!panel->IsEmulated());
+	BOOST_CHECK(nullptr == DeviceAt(0x31));
+}
+
 BOOST_FIXTURE_TEST_CASE(TheDirectPanel_HasOnlyTheFeaturesThatAreOn, ExtraPanelsFixture)
 {
 	Equipment::JandyEquipment equipment(*this, false, {}, { .fast_touch = true, .change_notices = true });
