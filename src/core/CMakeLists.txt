@@ -147,6 +147,7 @@ target_sources(
 	http/webroute_schedules.cpp
 	http/webroute_session.cpp
 	http/webroute_sessions.cpp
+	http/webroute_panel_features.cpp
 	http/webroute_setup.cpp
 	http/webroute_user.cpp
 	http/webroute_user_password.cpp

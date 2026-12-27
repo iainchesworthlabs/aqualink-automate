@@ -67,9 +67,9 @@ namespace AqualinkAutomate::Jandy
 			}
 		}
 
-		if (auto data_hub = hub_locator.Find<Kernel::DataHub>(); (nullptr != data_hub) && !jandy_settings.disable_emulation)
+		if (auto data_hub = hub_locator.Find<Kernel::DataHub>(); nullptr != data_hub)
 		{
-			data_hub->PanelFeatures = jandy_settings.panel_features;
+			data_hub->PanelFeatures = jandy_settings.EffectivePanelFeatures();
 		}
 		equipment_hub->AddEquipment(std::make_unique<Equipment::JandyEquipment>(hub_locator, decode_to_master, jandy_settings.light_relays));
 

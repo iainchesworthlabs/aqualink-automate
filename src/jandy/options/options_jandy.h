@@ -46,11 +46,15 @@ namespace AqualinkAutomate::Jandy::Options
 			.clock_correction = Kernel::FeatureSwitch::Auto,
 			.spa_link_editing = Kernel::FeatureSwitch::Auto
 		};
+		bool devices_selected{ false };            // the person selected the devices to emulate
 		bool auto_startup{ false };                // detect the controller from the bus and choose what to emulate
 		JandyEmulatedDeviceCollection emulated_devices{};
 		std::string navigation_password{};  // 4-digit password for menu navigation
 		std::uint32_t chlorinator_setpoint_refresh_interval{ 300 };  // seconds between Set-AquaPure menu re-scrapes of the configured chlorinator % (0 = disabled)
 		std::vector<Devices::JandyLightRelay> light_relays{};  // which aux relay switches each colour-light controller
+
+		// The panel features that agree with the other settings.
+		Kernel::PanelFeatureSwitches EffectivePanelFeatures() const;
 	};
 
 	class OptionsProcessor

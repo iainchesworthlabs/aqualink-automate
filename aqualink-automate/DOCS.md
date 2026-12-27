@@ -166,6 +166,8 @@ only if you want the version in the app. The app then stores its data in `/data`
 | `jandy_device_type` | Advanced. The device that the app emulates on the bus. `auto` (default) emulates OneTouch, IAQ, and Serial Adapter, which is correct for most panels. Select one type only if the app must emulate only that device. |
 | `jandy_device_id` | Advanced. The bus address for one selected type. If it is empty, the add-on uses the default address of that type (OneTouch: 0x41). The add-on ignores this option when the type is `auto`. |
 
+With `auto`, you can also select each of these features on the Settings page of the app (**Panel features**). An option that is not `auto` has priority over that page.
+
 The app always stores your UI preferences and an equipment cache in `/data`. With the
 cache, the dashboard shows immediately after a restart. No configuration is necessary.
 

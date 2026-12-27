@@ -332,6 +332,7 @@ target_sources(
 	unit/http/test_http_auth_branches.cpp
 	unit/http/test_http_auxslots.cpp
 	unit/http/test_http_backup.cpp
+	unit/http/test_http_panel_features.cpp
 	unit/http/test_http_setup.cpp
 	unit/http/test_http_chlorinator_branches.cpp
 	unit/http/test_http_controller_schedules_branches.cpp

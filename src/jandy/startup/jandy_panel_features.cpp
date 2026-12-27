@@ -48,6 +48,18 @@ namespace AqualinkAutomate::Jandy::Startup
 			FeatureRule{ PanelFeature::SpaLinkEditing,       "I", false, { TestedOnPanel, "T" } }
 		};
 
+		using Kernel::PanelFeatureSwitches;
+
+		constexpr std::array SELECTABLE_FEATURES
+		{
+			SelectableFeature{ PanelFeature::FastTouchPanel,  "fast_touch_panel", "fast touch panel", "jandy-fast-touch-panel", &PanelFeatureSwitches::fast_touch_panel },
+			SelectableFeature{ PanelFeature::DirectSetpoints, "direct_setpoints", "one-message set points", "jandy-one-message-setpoints", &PanelFeatureSwitches::direct_setpoints },
+			SelectableFeature{ PanelFeature::DirectSwitching, "direct_switching", "one-message on/off commands", "jandy-one-message-switching", &PanelFeatureSwitches::direct_switching },
+			SelectableFeature{ PanelFeature::ChangeNotices,   "change_notices", "change notices", "jandy-change-notices", &PanelFeatureSwitches::change_notices },
+			SelectableFeature{ PanelFeature::ClockCorrection, "clock_correction", "clock correction", "jandy-correct-panel-clock", &PanelFeatureSwitches::clock_correction },
+			SelectableFeature{ PanelFeature::SpaLinkEditing,  "spa_link_editing", "Spa Link editing", "jandy-spa-link-editing", &PanelFeatureSwitches::spa_link_editing }
+		};
+
 		const FeatureRule* FindRule(PanelFeature feature)
 		{
 			const auto rule = std::ranges::find(FEATURE_RULES, feature, &FeatureRule::feature);
@@ -162,6 +174,11 @@ namespace AqualinkAutomate::Jandy::Startup
 		default:
 			return false;
 		}
+	}
+
+	std::span<const SelectableFeature> SelectableFeatures()
+	{
+		return SELECTABLE_FEATURES;
 	}
 
 	bool IsFeatureOn(Kernel::FeatureSwitch selected, PanelFeature feature, std::string_view panel_revision)

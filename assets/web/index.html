@@ -3728,7 +3728,7 @@
                 </div>
             </div>
 
-            <!-- Spa Link buttons. Hidden unless the server can change them (a test feature, off by default). -->
+            <!-- Spa Link buttons. Hidden unless the server can change them. -->
             <div class="card mb-2 settings-card" id="settings-spa-link" x-data="spaLinkCard()" x-show="canEdit" x-cloak
                  x-effect="(route === 'settings' && $store.auth.ready && $store.auth.can('equipment.view')) ? onShown() : onHidden()">
                 <div class="card-header card-header-split">
@@ -3757,6 +3757,51 @@
                     </div>
                     <p class="settings-hint" x-show="hasNumbers" x-text="$t('spalink.same_name')"></p>
                     <p class="settings-hint" role="status" x-show="statusText" x-text="statusText"></p>
+                    <p class="trends-error" x-show="error" x-cloak x-text="error"></p>
+                </div>
+            </div>
+
+            <!-- Features that depend on the revision of the panel -->
+            <div class="card mb-2 settings-card" id="settings-panel-features" x-data="panelFeaturesCard()" x-show="visible" x-cloak
+                 x-effect="if (route === 'settings' && $store.auth.ready && $store.auth.can('system.admin')) onShown()">
+                <div class="card-header card-header-split">
+                    <span x-text="$t('panel_features.title')"></span>
+                    <div class="settings-card-actions">
+                        <span class="badge badge-good" x-show="saved" x-cloak x-text="$t('settings.saved')"></span>
+                        <button type="button" class="sched-new-btn" :disabled="!canSave" @click="save()" x-text="$t('common.save')"></button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <p class="settings-card-desc" x-text="$t('panel_features.desc')"></p>
+                    <p class="settings-hint" id="panel-features-revision" x-text="revisionText"></p>
+                    <p class="settings-hint" x-show="state && !state.can_send" x-text="$t('panel_features.listen_only')"></p>
+                    <template x-for="feature in features" :key="feature.id">
+                        <div class="settings-toggle-row">
+                            <div class="settings-toggle-text">
+                                <div class="settings-toggle-title">
+                                    <label :for="'panel-feature-' + feature.id" x-text="$t('panel_features.name_' + feature.id)"></label>
+                                    <span class="badge" :class="feature.active ? 'badge-good' : 'badge-muted'" x-text="feature.active ? $t('common.on') : $t('common.off')"></span>
+                                    <span class="badge badge-warn" x-show="feature.support === 'too_old'" x-text="$t('panel_features.too_old')"></span>
+                                </div>
+                                <div class="settings-toggle-sub" x-text="$t('panel_features.desc_' + feature.id)"></div>
+                                <div class="settings-toggle-sub" x-text="hint(feature)"></div>
+                            </div>
+                            <select :id="'panel-feature-' + feature.id" class="settings-input panel-feature-select"
+                                    :disabled="saving || feature.locked || needsTouchPanel(feature)" @change="choose(feature, $event.target.value)">
+                                <option value="auto" :selected="chosen(feature) === 'auto'" x-text="$t('panel_features.auto')"></option>
+                                <option value="on" :selected="chosen(feature) === 'on'" x-text="$t('common.on')"></option>
+                                <option value="off" :selected="chosen(feature) === 'off'" x-text="$t('common.off')"></option>
+                            </select>
+                        </div>
+                    </template>
+                    <label class="settings-toggle-row" x-show="hasRisk" x-cloak>
+                        <div class="settings-toggle-text">
+                            <div class="settings-toggle-title" x-text="$t('panel_features.accept')"></div>
+                            <div class="settings-toggle-sub" x-text="$t('panel_features.accept_sub')"></div>
+                        </div>
+                        <input type="checkbox" class="settings-switch" x-model="accepted" :aria-label="$t('panel_features.accept')">
+                    </label>
+                    <p class="settings-hint" role="status" x-show="state && state.restart_required" x-cloak x-text="$t('panel_features.restart')"></p>
                     <p class="trends-error" x-show="error" x-cloak x-text="error"></p>
                 </div>
             </div>
@@ -4120,6 +4165,7 @@
     <script src="scripts/components/device-card.js"></script>
     <script src="scripts/components/entitlement-editor.js"></script>
     <script src="scripts/components/energy-card.js"></script>
+    <script src="scripts/components/panel-features-card.js"></script>
     <script src="scripts/components/spa-link-card.js"></script>
     <!-- View scripts -->
     <script src="scripts/views/simple-view.js"></script>
