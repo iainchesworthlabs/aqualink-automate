@@ -1431,13 +1431,16 @@
                 <p class="simple-setup-text"><span x-text="foundText"></span> <span x-text="$t('simple.setup_desc')"></span></p>
                 <template x-if="$store.simple.candidates().length > 0">
                     <div class="simple-choices" :class="{ 'is-single': !hasSpa }">
-                        <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-show="hasSpa" x-text="$t('simple.spa_off_too')"></span></div>
+                        <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-show="hasSpa" x-text="$t('simple.spa_on_too')"></span><span x-show="hasSpa" x-text="$t('simple.spa_off_too')"></span></div>
                         <template x-for="button in $store.simple.candidates()" :key="button.id">
                             <div class="simple-choice">
                                 <span x-text="button.display_label || button.label"></span>
                                 <input type="checkbox" class="settings-switch" :checked="$store.simple.isShown(button)"
                                        @change="$store.simple.choose('show', button, $event.target.checked)"
                                        :aria-label="(button.display_label || button.label) + ': ' + $t('simple.show')">
+                                <input type="checkbox" class="settings-switch" x-show="hasSpa" :checked="$store.simple.startsWithSpa(button)"
+                                       @change="$store.simple.choose('spaOn', button, $event.target.checked)"
+                                       :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_on_too')">
                                 <input type="checkbox" class="settings-switch" x-show="hasSpa" :checked="$store.simple.stopsWithSpa(button)"
                                        @change="$store.simple.choose('spaOff', button, $event.target.checked)"
                                        :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_off_too')">
@@ -3611,13 +3614,16 @@
                     </label>
                     <template x-if="$store.simple.candidates().length > 0">
                         <div class="simple-choices">
-                            <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
+                            <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_on_too')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
                             <template x-for="button in $store.simple.candidates()" :key="button.id">
                                 <div class="simple-choice">
                                     <span x-text="button.display_label || button.label"></span>
                                     <input type="checkbox" class="settings-switch" :checked="$store.simple.isShown(button)"
                                            @change="$store.simple.choose('show', button, $event.target.checked)"
                                            :aria-label="(button.display_label || button.label) + ': ' + $t('simple.show')">
+                                    <input type="checkbox" class="settings-switch" :checked="$store.simple.startsWithSpa(button)"
+                                           @change="$store.simple.choose('spaOn', button, $event.target.checked)"
+                                           :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_on_too')">
                                     <input type="checkbox" class="settings-switch" :checked="$store.simple.stopsWithSpa(button)"
                                            @change="$store.simple.choose('spaOff', button, $event.target.checked)"
                                            :aria-label="(button.display_label || button.label) + ': ' + $t('simple.spa_off_too')">

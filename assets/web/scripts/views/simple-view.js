@@ -23,14 +23,17 @@ const SIMPLE_HIDDEN_TYPES = ['pump', 'heater', 'chlorinator', 'cleaner', 'sprink
 
 document.addEventListener('alpine:init', () => {
     Alpine.store('simple', {
-        // The choices of the user, by device label: { show: { label: bool }, spaOff: { label: bool } }.
+        // The choices of the user, by device label: { show, spaOn, spaOff }, each { label: bool }.
         // The names are stable, but the device ids are not. `confirmed` ends the first-time setup.
-        choices: { show: {}, spaOff: {}, confirmed: false },
+        choices: { show: {}, spaOn: {}, spaOff: {}, confirmed: false },
         loaded: false,
         startHere: localStorage.getItem(SIMPLE_START_KEY) === 'true',
 
         apply(saved) {
-            this.choices = { show: { ...saved?.show }, spaOff: { ...saved?.spaOff }, confirmed: saved?.confirmed === true };
+            this.choices = {
+                show: { ...saved?.show }, spaOn: { ...saved?.spaOn }, spaOff: { ...saved?.spaOff },
+                confirmed: saved?.confirmed === true
+            };
             this.loaded = true;
         },
 
@@ -84,6 +87,11 @@ document.addEventListener('alpine:init', () => {
             const label = this._names(button);
             return SIMPLE_SHOWN_TYPES.includes(String(button.device_type || '').toLowerCase())
                 || SIMPLE_SHOWN_WORDS.some((word) => label.includes(word));
+        },
+
+        // Only what a person selected, because this switches equipment on.
+        startsWithSpa(button) {
+            return this.choices.spaOn[button.label] === true;
         },
 
         stopsWithSpa(button) {
@@ -236,8 +244,8 @@ function simpleView() {
                 steps.push(this._step('simple.step_heater_on', () => active(this.spaHeater),
                     () => pool().setHeaterMode(this.spaHeater, true)));
             }
-            // Do not start the heater if the water does not flow through the spa.
-            return this._run('start', steps, true);
+            steps.push(...this._deviceSteps('simple.step_device_on', (b) => Alpine.store('simple').startsWithSpa(b), true));
+            return this._run('start', steps);
         },
 
         stopSpa() {
@@ -246,12 +254,7 @@ function simpleView() {
                 steps.push(this._step('simple.step_heater_off', () => !active(this.spaHeater),
                     () => pool().setHeaterMode(this.spaHeater, false)));
             }
-            const store = Alpine.store('simple');
-            for (const { id, label, display_label } of store.candidates().filter((b) => store.stopsWithSpa(b) && active(b))) {
-                steps.push(this._step('simple.step_device_off',
-                    () => !active(pool().buttons.find((b) => b.id === id)),
-                    () => pool().toggleButton(id), { device: display_label || label }));
-            }
+            steps.push(...this._deviceSteps('simple.step_device_off', (b) => Alpine.store('simple').stopsWithSpa(b), false));
             if (this.hasPool) {
                 const step = this._step('simple.step_spa_off', () => !pool().spaModeActive || pool().heaterCooldown,
                     () => pool().toggleSpaMode(false));
@@ -259,11 +262,19 @@ function simpleView() {
                 step.isNeeded = () => pool().spaModeActive;
                 steps.push(step);
             }
-            return this._run('stop', steps, false);
+            return this._run('stop', steps);
         },
 
         retry() {
             return this.job.kind === 'start' ? this.startSpa() : this.stopSpa();
+        },
+
+        /** One step for each selected device that does not have the state `on`. */
+        _deviceSteps(key, isSelected, on) {
+            return Alpine.store('simple').candidates().filter((b) => isSelected(b) && active(b) !== on)
+                .map(({ id, label, display_label }) => this._step(key,
+                    () => active(pool().buttons.find((b) => b.id === id)) === on,
+                    () => pool().toggleButton(id), { device: display_label || label }));
         },
 
         _step(key, isDone, run, params) {
@@ -271,12 +282,13 @@ function simpleView() {
         },
 
         // One step at a time, because the controller does one command at a time.
-        async _run(kind, steps, stopAtFailure) {
+        async _run(kind, steps) {
             if (!this.canUseSpa) return;
             this.job = { kind, steps, finished: false, failed: false };
             const job = this.job;
             for (const step of job.steps) {
-                if (job.failed && stopAtFailure) break;
+                // Do not start the heater or the jets if the water does not flow through the spa.
+                if (kind === 'start' && job.steps[0].state === 'failed') break;
                 step.state = 'running';
                 if (!step.isDone() || step.isNeeded?.()) {
                     // The result comes some minutes later if the panel lets the heater cool down first.
