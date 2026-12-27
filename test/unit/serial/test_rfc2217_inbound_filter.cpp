@@ -151,6 +151,19 @@ BOOST_AUTO_TEST_CASE(Subnegotiation_SplitAcrossReads_RetainsState)
 	BOOST_CHECK_EQUAL_COLLECTIONS(chunk2.begin(), chunk2.end(), expected2.begin(), expected2.end());
 }
 
+BOOST_AUTO_TEST_CASE(EscapedIAC_SplitAcrossReads_IsOneDataByte)
+{
+	HandlerFixture fixture;
+
+	const auto chunk1 = Filter(fixture.handler, { 0x07, Constants::IAC });
+	const auto chunk2 = Filter(fixture.handler, { Constants::IAC, 0x08 });
+
+	const std::vector<uint8_t> expected1{ 0x07 };
+	const std::vector<uint8_t> expected2{ Constants::IAC, 0x08 };
+	BOOST_CHECK_EQUAL_COLLECTIONS(chunk1.begin(), chunk1.end(), expected1.begin(), expected1.end());
+	BOOST_CHECK_EQUAL_COLLECTIONS(chunk2.begin(), chunk2.end(), expected2.begin(), expected2.end());
+}
+
 // =============================================================================
 // FilterInboundData compacts in place: the returned length never exceeds the
 // input length, and an all-control buffer yields zero data bytes.

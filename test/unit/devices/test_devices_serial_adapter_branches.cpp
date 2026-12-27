@@ -504,6 +504,7 @@ BOOST_AUTO_TEST_CASE(StatusPolls_WrapTheRotation_AndMarkTheDeviceNormal)
 	{
 		const bool is_query = (data == CMD_TYPE_QUERY) || ((type == 0x00) && (data >= AUX_ID_OFFSET));
 		BOOST_CHECK(is_query);
+		BOOST_CHECK_NE(static_cast<int>(type), 0xFF);   // LEDS: a value that is not known
 	}
 }
 

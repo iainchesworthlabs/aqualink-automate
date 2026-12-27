@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <memory>
+#include <span>
 #include <string>
 
 #include <boost/asio/any_io_executor.hpp>
@@ -87,6 +88,11 @@ namespace AqualinkAutomate::Serial::PortTypes
 		// Turn the result of a socket read into the bytes of the serial line: close the port
 		// after a failure and remove the RFC2217 control sequences.
 		std::size_t CompleteRead(const boost::asio::mutable_buffer& b, std::size_t bytes_read, boost::system::error_code& ec);
+
+		// RFC2217 only: send each 0xFF byte of the serial line as two, because one 0xFF starts a
+		// command for the adapter. Gives the number of bytes of the serial line that were sent.
+		std::size_t WriteEscaped(std::span<const uint8_t> data, boost::system::error_code& ec);
+		bool m_IsHalfPairSent{ false };   // the socket took only the first of two 0xFF bytes
 
 		// Expires with this object, so that a read that completes afterwards does nothing.
 		std::shared_ptr<int> m_Lifetime{ std::make_shared<int>() };
