@@ -4,7 +4,7 @@
 # usage: make-root.sh <new folder> <Debian keyring>
 #
 # Run it as root. On a computer that is not arm64, qemu-user-static must run arm64 programs (binfmt_misc).
-# Necessary packages: mmdebstrap qemu-user-static
+# Necessary packages: arch-test mmdebstrap qemu-user-static
 set -euo pipefail
 
 [ $# = 2 ] || { sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 2; }
