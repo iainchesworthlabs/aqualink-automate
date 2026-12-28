@@ -14,6 +14,8 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **You can select the features of your panel on the Settings page.** The new card shows the revision of the panel, the features that it supports, and the features that are on. If the revision of your panel is too old for a feature, you can still turn it on after you accept that it can fail. The selection applies after a restart of the app.
 
+- **The photo frame panel shows the logo, the name and the version while it starts.** Before, it showed text from Linux and an empty screen. On a card from 0.18.0-rc.1, an upgrade adds the picture only to the second part of the start. Write the card again to see it from the beginning.
+
 ### Changed
 
 - **The app now turns on the features that the revision of your panel has.** This is for the fast touch panel, one-message set points, one-message on/off commands, change notices, the correction of the panel clock, and changes of the Spa Link buttons. They were off by default before. A feature stays off if the panel is too old for it, or while the app does not know the revision. Each option (for example `--jandy-fast-touch-panel`) now has the values `auto`, `on` and `off`. In the Home Assistant add-on, `jandy_faster_commands`, `jandy_panel_clock` and `jandy_spa_link_buttons` replace `jandy_fast_commands`, `jandy_correct_panel_clock` and `jandy_spa_link_editing`.

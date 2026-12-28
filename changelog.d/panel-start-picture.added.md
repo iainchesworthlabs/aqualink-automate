@@ -1,1 +1,0 @@
-**The photo frame panel shows the logo, the name and the version while it starts.** Before, it showed text from Linux and an empty screen. On a card from 0.18.0-rc.1, an upgrade adds the picture only to the second part of the start. Write the card again to see it from the beginning.
