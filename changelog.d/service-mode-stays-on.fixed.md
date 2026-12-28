@@ -1,0 +1,1 @@
+**Service mode stays on until the panel ends it.** In service mode, the panel shows its Equipment Status screen for about 5 seconds of each 35. The app read this as the end of service mode. Thus it showed the message about service mode again and again, changed the Home Assistant sensors each time, and accepted commands during these seconds.
