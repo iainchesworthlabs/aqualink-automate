@@ -1,1 +1,0 @@
-**The app now asks the panel if service mode or timeout mode is still on.** It asks one time each second while the panel is in one of these modes. Before, on a network serial link, it used only the text on the OneTouch screen. If the app only listens, it still uses the screen.

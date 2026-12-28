@@ -9,6 +9,7 @@
 - **The faster commands, the change notices, the correction of the panel clock and the changes of the Spa Link buttons are now on by default**, if your panel has the necessary revision. They stay off if the panel is too old, or while `listen_only` is on.
 - **Three options have new names and new values.** `jandy_faster_commands`, `jandy_panel_clock` and `jandy_spa_link_buttons` replace `jandy_fast_commands`, `jandy_correct_panel_clock` and `jandy_spa_link_editing`. All three start at `auto`. To keep a feature off, set its new option to `off`.
 - **After a quick restart, the app knows the panel model approximately 45 seconds sooner.**
+- **The app asks the panel if service mode or timeout mode is still on**, one time each second while the panel is in one of these modes.
 
 **Added:**
 

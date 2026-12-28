@@ -22,6 +22,8 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **After a quick restart, the app knows the panel model approximately 45 seconds sooner.** It now reads the Diagnostics page before the Equipment ON/OFF page, because the panel keeps the Equipment ON/OFF page open for approximately 45 seconds. The faster commands are thus also ready sooner.
 
+- **The app now asks the panel if service mode or timeout mode is still on.** It asks one time each second while the panel is in one of these modes. Before, on a network serial link, it used only the text on the OneTouch screen. If the app only listens, it still uses the screen.
+
 ### Fixed
 
 - **Service mode stays on until the panel ends it.** In service mode, the panel shows its Equipment Status screen for about 5 seconds of each 35. The app read this as the end of service mode. Thus it showed the message about service mode again and again, changed the Home Assistant sensors each time, and accepted commands during these seconds.
