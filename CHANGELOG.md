@@ -24,6 +24,8 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 ### Fixed
 
+- **Service mode stays on until the panel ends it.** In service mode, the panel shows its Equipment Status screen for about 5 seconds of each 35. The app read this as the end of service mode. Thus it showed the message about service mode again and again, changed the Home Assistant sensors each time, and accepted commands during these seconds.
+
 - **The app tells you when a network serial adapter (RFC2217) has the wrong settings.** The log now has a warning if the adapter does not use RFC2217, or if it uses a different baud rate or other line settings. Before, the log always said that the adapter accepted them. The app also sends the settings only after the adapter agrees, so an adapter that is set to raw TCP no longer puts them on the pool wiring. If the adapter asks the app to stop sending, the app obeys.
 
 - **The log no longer shows a warning for each command when the app does not emulate the Serial Adapter.** The app then sends the command through a different device, so the message is now in the debug log only.

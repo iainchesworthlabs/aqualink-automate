@@ -13,9 +13,11 @@
 **Added:**
 
 - **You can select the features of your panel in Settings.** If the revision of your panel is too old for a feature, you can still turn it on after you accept that it can fail.
+- **The photo frame panel shows the logo and the version while it starts.**
 
 **Corrected:**
 
+- **Service mode stays on until the panel ends it.** Before, the app showed the message about service mode again and again, and accepted commands for some seconds each time.
 - **The app tells you when a network serial adapter has the wrong settings** (`serial_protocol: rfc2217`). It also sends the settings only after the adapter agrees.
 - **The log no longer shows a warning for each command when the app does not emulate the Serial Adapter.**
 
