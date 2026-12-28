@@ -497,6 +497,13 @@ namespace AqualinkAutomate::Kernel
 		void NoteAdapterQuery(MenuClock::time_point now = MenuClock::now()) { m_AdapterLastQueryAt = now; }
 		bool IsAdapterQuiet(MenuClock::time_point now = MenuClock::now()) const { return !m_AdapterLastQueryAt.has_value() || ((now - m_AdapterLastQueryAt.value()) >= MENU_QUIET_PERIOD); }
 
+		// While the controller is in service mode or timeout mode, the Serial Adapter asks for the
+		// mode this often, also if the routine queries are off.
+		static constexpr std::chrono::milliseconds MODE_QUERY_PERIOD{ 1000 };
+
+		void NoteModeQuery(MenuClock::time_point now = MenuClock::now()) { m_LastModeQueryAt = now; }
+		bool IsModeQueryDue(MenuClock::time_point now = MenuClock::now()) const { return (Kernel::EquipmentMode::Normal != m_Mode) && !IsMenuInUse(now) && (!m_LastModeQueryAt.has_value() || ((now - m_LastModeQueryAt.value()) >= MODE_QUERY_PERIOD)); }
+
 		// ---- Routine Serial Adapter queries on a network link ------------------------------------
 		// Each routine query is a reply that can count as a button at a different address if it
 		// is late. On a network serial link, the adapter thus sends none while an iAqualink (a
@@ -527,6 +534,7 @@ namespace AqualinkAutomate::Kernel
 		std::optional<MenuClock::time_point> m_IAqualinkLastStatusAt{};
 		std::optional<MenuClock::time_point> m_OneTouchLastPollAt{};
 		std::optional<MenuClock::time_point> m_MenuLastUsedAt{};
+		std::optional<MenuClock::time_point> m_LastModeQueryAt{};
 		std::optional<MenuClock::time_point> m_AdapterLastQueryAt{};
 
 	public:
