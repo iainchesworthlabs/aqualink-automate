@@ -20,7 +20,7 @@ Only the board `rockchip,rk3326-rf102g-lp3-v10` (Arzopa P156W, 15.6 inch, touch)
 | `kernel/` | Linux 7.1.2: configuration, device tree, patches, and `build.sh` |
 | `initramfs/` | The first program. It selects the system on the card and starts it |
 | `system/` | The Debian packages, and the programs in `/opt/panel` |
-| `image/` | `make-card.py`, which makes the SD card image, and `make-update.py`, which makes a signed upgrade |
+| `image/` | `make-card.py`, which makes the SD card image, `make-update.py`, which makes a signed upgrade, and `make-start-picture.py`, which draws the picture for the start |
 | `keys/` | The public keys for upgrades, and how to make them |
 | `tests/` | Tests that need no panel |
 
@@ -51,7 +51,9 @@ A build does not take newer Debian packages if the work folder has packages alre
 4. U-Boot starts Linux from the partition `boot`.
 5. `initramfs/init` selects system a or b, and starts the kernel of that system through kexec.
 
-An upgrade replaces only a system. It does not change the boot loader or the partition `boot`.
+The logo shows from step 4 until the first page is there: `initramfs/show-picture.c` draws it, and then `system/kiosk.py`. The picture has the version only after step 5.
+
+An upgrade replaces only a system. It does not change the boot loader or the partition `boot`, so an old card shows the start picture only after step 5.
 
 ## Upgrade
 
