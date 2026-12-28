@@ -474,7 +474,12 @@ BOOST_AUTO_TEST_CASE(StatusPoll_InServiceMode_AsksOnlyForTheOperatingMode)
 	panel_reports(SerialAdapter_SCS_OpModes::Service);
 	BOOST_CHECK(Kernel::EquipmentMode::Service == data_hub->Mode());
 
+	// A pause after a late reply also stops this query.
 	data_hub->NoteModeQuery(now - Kernel::DataHub::MODE_QUERY_PERIOD);
+	device.LimitReplies(Capabilities::ReplyLimit::EmptyOnly);
+	BOOST_CHECK(no_query == reply_to_poll());
+	device.LimitReplies(Capabilities::ReplyLimit::None);
+
 	BOOST_CHECK(mode_query == reply_to_poll());
 	panel_reports(SerialAdapter_SCS_OpModes::Timeout);
 	BOOST_CHECK(Kernel::EquipmentMode::TimeOut == data_hub->Mode());
