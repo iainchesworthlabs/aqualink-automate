@@ -13,7 +13,7 @@ import gi
 gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
-from gi.repository import Gdk, GLib, Gtk, WebKit  # noqa: E402
+from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 # Blur, shadows and transitions need much time on this small graphics chip.
 STYLE = """* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important;
@@ -155,6 +155,29 @@ class Backlight:
 
 
 def activate(app):
+    """Show the logo at once, because WebKit needs some seconds to start."""
+    logo = Gtk.Picture.new_for_filename("/opt/panel/start.png")
+    logo.set_content_fit(Gtk.ContentFit.SCALE_DOWN)
+    logo.add_css_class("start")
+    colours = Gtk.CssProvider()
+    colours.load_from_string(".start { background: #0f172a; }")
+    Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), colours, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+    layers = Gtk.Overlay()
+    layers.add_overlay(logo)
+    window = Gtk.ApplicationWindow(application=app, title="Aqualink")
+    window.set_child(layers)
+    # cage gives the whole screen to the window. A request for the full screen makes cage 0.2.1 stop.
+    window.set_decorated(False)
+    window.set_cursor(Gdk.Cursor.new_from_name("none"))
+    window.present()
+    note("logo")
+    GLib.timeout_add(300, open_browser, window, layers, logo)
+
+
+def open_browser(window, layers, logo):
+    from gi.repository import WebKit
+
     # A finger is less steady than a mouse. With the normal values, a tap that moves 8 pixels is a scroll, and a tap
     # of half a second is a long press, so WebKit does not make a click.
     values = Gtk.Settings.get_default()
@@ -187,7 +210,13 @@ def activate(app):
     context = WebKit.WebContext(memory_pressure_settings=limit)
     view = WebKit.WebView(web_context=context, settings=settings, user_content_manager=content, zoom_level=float(os.environ.get("PANEL_ZOOM", "1.5")))
     view.connect("context-menu", lambda *_: True)
-    view.connect("load-changed", lambda _, event: note("load %s" % event.value_nick))
+
+    def loaded(_, event):
+        note("load %s" % event.value_nick)
+        if event == WebKit.LoadEvent.FINISHED:
+            logo.set_visible(False)
+
+    view.connect("load-changed", loaded)
 
     def failed(_, event, uri, error):
         note("failed %s: %s" % (uri, error.message))
@@ -223,10 +252,7 @@ def activate(app):
             waiting[0] = GLib.timeout_add_seconds(20, stop_page)
 
     view.connect("notify::is-web-process-responsive", answers)
-    window = Gtk.ApplicationWindow(application=app, title="Aqualink")
-    window.set_child(view)
-    # cage gives the whole screen to the window. A request for the full screen makes cage 0.2.1 stop.
-    window.set_decorated(False)
+    layers.set_child(view)
 
     def wake():
         view.evaluate_javascript("window.panelWake && panelWake()", -1, None, None, None, None)
@@ -235,8 +261,6 @@ def activate(app):
     touches = Gtk.EventControllerLegacy(propagation_phase=Gtk.PropagationPhase.CAPTURE)
     touches.connect("event", backlight.event)
     window.add_controller(touches)
-    window.set_cursor(Gdk.Cursor.new_from_name("none"))
-    window.present()
     note("WebKit %d.%d.%d, renderer %s" % (WebKit.get_major_version(), WebKit.get_minor_version(),
                                            WebKit.get_micro_version(), type(window.get_renderer()).__name__))
 
@@ -256,6 +280,7 @@ def activate(app):
 
     # start_page() can wait for the settings service, so it must not stop the window.
     threading.Thread(target=lambda: GLib.idle_add(load, *start_page()), daemon=True).start()
+    return False
 
 
 application = Gtk.Application(application_id="com.iainchesworthlabs.aqualink.panel")
