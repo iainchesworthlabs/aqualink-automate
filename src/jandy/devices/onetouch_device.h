@@ -27,6 +27,7 @@
 #include "devices/capabilities/describable.h"
 #include "devices/capabilities/device_actuator.h"
 #include "devices/capabilities/emulated.h"
+#include "devices/capabilities/laminar_controller.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/capabilities/screen.h"
 #include "devices/capabilities/setpoint_controller.h"
@@ -56,7 +57,7 @@ namespace AqualinkAutomate::Devices
 
 	class OneTouchScraper;  // devices/onetouch/onetouch_scraper.h — owns the read path (page/status processors)
 
-	class OneTouchDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::ChlorinatorController, public Capabilities::SpaSwitchConfigurator, public Capabilities::SpaLinkConfigurator, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public Interfaces::IEquipmentDiscoveryController
+	class OneTouchDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::ChlorinatorController, public Capabilities::SpaSwitchConfigurator, public Capabilities::SpaLinkConfigurator, public Capabilities::LaminarController, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public Interfaces::IEquipmentDiscoveryController
 	{
 		inline static constexpr uint8_t ONETOUCH_PAGE_LINES = 12;
 		inline static constexpr std::chrono::seconds ONETOUCH_TIMEOUT_DURATION{ std::chrono::seconds(30) };
@@ -137,6 +138,11 @@ namespace AqualinkAutomate::Devices
 
 		// SpaSwitchConfigurator: the function set the OneTouch picker cycles (the canonical list).
 		std::vector<std::string> AvailableFunctions() const override;
+
+		// LaminarController: select a pattern in the menus. Off unless DataHub::PanelFeatures permits
+		// it. See OneTouch::LaminarPatternGoal.
+		bool CanSetLaminarPattern() const override;
+		Capabilities::ActuationResult SetLaminarPattern(Kernel::LightPatterns pattern) override;
 
 		// SpaLinkConfigurator: read and change the Spa Link buttons in the System Setup menu. Off
 		// unless DataHub::PanelFeatures permits it. See OneTouch::SpaLinkGoal.

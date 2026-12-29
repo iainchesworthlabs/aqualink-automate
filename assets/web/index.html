@@ -2161,11 +2161,11 @@
                                 </template>
                                 <template x-if="!isDimmer">
                                     <select class="settings-input light-control" :disabled="locked"
-                                            :aria-label="$t('dash.light_colour_aria', { name })"
+                                            :aria-label="$t(isLaminar ? 'dash.light_pattern_aria' : 'dash.light_colour_aria', { name })"
                                             @change="setColour($event.target.value); $event.target.value = ''">
-                                        <option value="" x-text="$t('dash.light_choose_colour')"></option>
+                                        <option value="" x-text="$t(isLaminar ? 'dash.light_choose_pattern' : 'dash.light_choose_colour')"></option>
                                         <template x-for="colour in colours" :key="colour">
-                                            <option data-i18n-exempt :value="colour" x-text="colour"></option>
+                                            <option :data-i18n-exempt="!isLaminar" :value="colour" x-text="window.AquaUI.lightPatternLabel(colour)"></option>
                                         </template>
                                     </select>
                                 </template>

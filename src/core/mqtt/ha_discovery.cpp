@@ -1075,8 +1075,24 @@ namespace AqualinkAutomate::Mqtt
 		}
 
 		const auto dispatcher = m_CommandDispatcher.lock();
-		if (!dispatcher || !dispatcher->CanSetLights() || !light->IsSettable())
+		if (!dispatcher || !dispatcher->CanSetLight(light.value()))
 		{
+			return;
+		}
+
+		if (Kernel::LightTypes::Laminar == light->Type)
+		{
+			const auto select_key = std::format("{}_pattern_select", key);
+			cmps[select_key] = {
+				{"p", "select"},
+				{"name", std::format("{} Pattern Selection", label.value())},
+				{"unique_id", UniqueId(select_key)},
+				{"state_topic", DeviceStateTopic(slug)},
+				{"value_template", "{{ value_json.light_pattern | default(none) }}"},
+				{"command_topic", LightCommandTopic(slug)},
+				{"command_template", "{\"light_pattern\": {{ value | tojson }}}"},
+				{"options", magic_enum::enum_names<Kernel::LightPatterns>()}
+			};
 			return;
 		}
 

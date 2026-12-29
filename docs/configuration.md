@@ -474,6 +474,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | `--jandy-spa-link-editing` | | `auto`, `on`, `off` | `auto` | Change what the buttons of a Spa Link do. See [Change the Spa Link buttons](#change-the-spa-link-buttons). |
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
+| `--jandy-laminar-pattern` | | `auto`, `on`, `off` | `off` | Select the pattern of the laminar jets in the menus of the panel. Tested only on an emulator, so it is off by default. See [Select the pattern of the laminar jets](#select-the-pattern-of-the-laminar-jets). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
 | `--jandy-device-type` | | enum list | `onetouch iaq serialadapter` | Emulation types, with a space between them: `rs_keypad`, `onetouch`, `iaq`, `pda`, `serialadapter`, `spasideremote`, `unknown`. |
 | `--jandy-device-id` | | hex list | per-type (see below) | Hex device IDs (`0xNN`), with a space between them. Use the same sequence as `--jandy-device-type`. |
@@ -521,10 +522,11 @@ Not all panels have the same functions. The app reads the revision of the panel 
 | Light levels and colours | `--jandy-one-message-lights` | T (emulator only) |
 | Clock correction | `--jandy-correct-panel-clock` | I |
 | Spa Link button changes | `--jandy-spa-link-editing` | I |
+| Laminar patterns | `--jandy-laminar-pattern` | T (emulator only) |
 
 Each option has three values:
 
-- `auto` (the default, except for the light levels and colours): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first five features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
+- `auto` (the default, except for the light levels, the colours and the laminar patterns): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first five features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
 - `on`, or the option without a value: the feature is on, also if the revision is too old or there is a real iAqualink. The panel can then ignore the commands or do something different, and the real iAqualink can go offline.
 - `off`: the feature is always off.
 
@@ -596,6 +598,16 @@ The app sets the clock only when all these conditions are true:
 - The hour does not change in the next five minutes.
 
 The app presses a key only when the panel highlights the field that it expects. In all other cases, it leaves the page and tries again after an hour. After three tries without a good result, it stops until the next restart. The log gives the reason when the app waits (`devices` channel, `Panel clock:`).
+
+### Select the pattern of the laminar jets
+
+With `--jandy-laminar-pattern`, the app selects the pattern of a laminar pulse controller in the menus of an emulated OneTouch. An auxiliary must have the label `Laminar Plsr`. The panel opens the list of patterns only when it switches that auxiliary on. Thus:
+
+- If the lights are off, the command also switches them on.
+- If the lights are on, the panel first switches them off, which takes 5 seconds, and then on again.
+- `NoPulse` gives a steady light. It does not switch the lights off.
+
+If the app cannot select the pattern, the lights stay on with the previous pattern. The pages come from the training emulator of the manufacturer (T.0.1). We did not test this on a real panel.
 
 ### Change the Spa Link buttons
 

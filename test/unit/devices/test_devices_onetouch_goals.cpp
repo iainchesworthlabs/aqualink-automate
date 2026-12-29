@@ -10,11 +10,15 @@
 #include "devices/onetouch/onetouch_keypad.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
+#include "jandy/devices/onetouch_device.h"
+#include "kernel/data_hub.h"
 #include "navigation/menu_model.h"
 #include "navigation/navigator.h"
 #include "navigation/onetouch_menu_model.h"
 #include "scheduling/controller_schedule.h"
 #include "utility/screen_data_page.h"
+
+#include "support/unit_test_hublocatorinjector.h"
 
 using namespace AqualinkAutomate;
 using namespace AqualinkAutomate::Devices;
@@ -100,6 +104,24 @@ namespace
 			SetLine(5, "Pool Light   OFF");
 			SetLine(6, "Aux2         OFF");
 			SetLine(11, "   ^^ More vv   ");
+		}
+
+		void ShowLaminarRow(const std::string& state)
+		{
+			ShowEquipmentOnOffPage();
+			SetLine(6, "Laminar Plsr " + state);
+			cursor = 6;
+		}
+
+		void ShowLaminarPage()
+		{
+			ClearPage();
+			uint8_t line = 0;
+			for (const auto* text : { "  Laminar Light", "  Pulse Control", "", "OFF", "Timed Slow", "Timed Med", "Timed Fast", "Random Group", "Random Single", "Pattern Slow", "Pattern Fast", "" })
+			{
+				SetLine(line++, text);
+			}
+			cursor = Navigator::CURSOR_LINE_NONE;
 		}
 
 		void ShowSetTemperaturePage(int pool_value)
@@ -339,6 +361,77 @@ BOOST_AUTO_TEST_CASE(Toggle_ServicePage_Fails)
 	ShowServicePage();
 	auto r = Step(goal);
 	BOOST_CHECK(r.status == GoalStatus::Failed);
+}
+
+//=============================================================================
+// LaminarPatternGoal, with the pages that the T.0.1 training emulator shows
+//=============================================================================
+
+BOOST_AUTO_TEST_CASE(LaminarPattern_FromOff_OpensThePageAndSelects)
+{
+	LaminarPatternGoal goal(Kernel::LightPatterns::TimedFast);
+
+	ShowLaminarRow("OFF");
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::Select);
+
+	// Nothing until the page is complete, which the highlight shows.
+	ShowLaminarPage();
+	BOOST_CHECK(!Step(goal).key.has_value());
+
+	cursor = 4;
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::LineDown);
+	cursor = 6;
+	auto r = Step(goal);
+	BOOST_CHECK(r.key == NavKeyCommand::Select);
+	BOOST_CHECK(r.command_sent);
+
+	ClearPage();   // "Please wait... Cycling to chosen setting"
+	SetLine(4, "     Please     ");
+	r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+
+	ShowLaminarRow(" ON");
+	BOOST_CHECK(Step(goal).status == GoalStatus::Done);
+}
+
+BOOST_AUTO_TEST_CASE(LaminarPattern_FromOn_WaitsUntilTheJetsAreOff)
+{
+	LaminarPatternGoal goal(Kernel::LightPatterns::NoPulse);
+
+	ShowLaminarRow(" ON");
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::Select);
+
+	ClearPage();   // "will turn OFF in 5 seconds": no key
+	SetLine(3, " Laminar Pulse  ");
+	SetLine(9, "  SELECT now.   ");
+	cursor = Navigator::CURSOR_LINE_NONE;
+	BOOST_CHECK(!Step(goal).key.has_value());
+
+	ShowLaminarRow("OFF");
+	BOOST_CHECK(!Step(goal).key.has_value());
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::Select);
+
+	ShowLaminarPage();
+	cursor = 4;
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::LineUp);
+	cursor = 3;
+	BOOST_CHECK(Step(goal).command_sent);
+}
+
+BOOST_AUTO_TEST_CASE(LaminarPattern_StopsIfThePageCloses)
+{
+	LaminarPatternGoal goal(Kernel::LightPatterns::PatternFast);
+
+	ShowLaminarRow("OFF");
+	Step(goal);
+	ShowLaminarPage();
+	cursor = 4;
+	Step(goal);
+	ShowLaminarRow(" ON");
+	const auto r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Failed);
+	BOOST_CHECK(!r.key.has_value());
 }
 
 //=============================================================================
@@ -992,6 +1085,28 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_NavigationFails_GoalFails)
 	ShowServicePage();
 	auto r = Step(goal);
 	BOOST_CHECK(r.status == GoalStatus::Failed);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_FIXTURE_TEST_SUITE(OneTouchLaminarDevice_TestSuite, Test::HubLocatorInjector)
+
+BOOST_AUTO_TEST_CASE(ThePattern_NeedsTheOptionAndEmulation)
+{
+	using Capabilities::ActuationResult;
+	const auto make_device = [this](bool emulated) { return std::make_unique<OneTouchDevice>(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, emulated); };
+	const auto hub = Find<Kernel::DataHub>();
+	const auto device = make_device(true);
+
+	hub->PanelFeatures.laminar_pattern = Kernel::FeatureSwitch::Off;
+	BOOST_CHECK(!device->CanSetLaminarPattern());
+	BOOST_CHECK(ActuationResult::NotSupported == device->SetLaminarPattern(Kernel::LightPatterns::TimedFast));
+
+	hub->PanelFeatures.laminar_pattern = Kernel::FeatureSwitch::On;
+	BOOST_CHECK(!make_device(false)->CanSetLaminarPattern());
+	BOOST_CHECK(device->CanSetLaminarPattern());
+	BOOST_CHECK(ActuationResult::Accepted == device->SetLaminarPattern(Kernel::LightPatterns::TimedFast));
+	BOOST_CHECK(ActuationResult::Busy == device->SetLaminarPattern(Kernel::LightPatterns::NoPulse));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -60,8 +60,8 @@ namespace AqualinkAutomate::Kernel
 		std::optional<LightPatterns> Pattern;   // of a laminar controller
 		std::optional<LightModels> Model;       // of a colour light
 
-		// Does a command exist for its level or colour? The OneTouch menu alone can select a laminar pattern.
-		bool IsSettable() const { return (LightTypes::Dimmer == Type) || (Model.has_value() && HasPatterns); }
+		// Does a command exist for its level, colour or pattern?
+		bool IsSettable() const { return (LightTypes::ColourLight != Type) || (Model.has_value() && HasPatterns); }
 
 		bool operator==(const LightDescription&) const = default;
 

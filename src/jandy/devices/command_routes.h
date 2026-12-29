@@ -22,6 +22,7 @@ namespace AqualinkAutomate::Devices
 		SetCirculation,
 		SwitchHeater,
 		SetLight,
+		SetLaminarPattern,
 		PressPageButton,
 		WriteProgram,
 		ReadProgram

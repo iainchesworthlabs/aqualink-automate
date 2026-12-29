@@ -1,3 +1,4 @@
+#include <array>
 #include <format>
 #include <utility>
 #include <vector>
@@ -19,6 +20,39 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Devices::OneTouch
 {
+
+	namespace
+	{
+		constexpr std::string_view LAMINAR_PAGE_TITLE{ "Laminar Light" };
+
+		// The text of each pattern on the page of the panel, in the order of LightPatterns.
+		constexpr std::array<std::string_view, magic_enum::enum_count<Kernel::LightPatterns>()> LAMINAR_ROWS
+		{
+			"OFF", "Timed Slow", "Timed Med", "Timed Fast", "Random Group", "Random Single", "Pattern Slow", "Pattern Fast"
+		};
+
+		// The state in a row of the Equipment ON/OFF page. Empty if the row is for other equipment:
+		// the Navigator finds rows by prefix.
+		std::optional<Kernel::AuxillaryStatuses> RowState(const KeypadContext& ctx, std::size_t line, std::string_view label)
+		{
+			const Utility::AuxillaryStateStringConverter row{ (line < ctx.page.Size()) ? LineText(ctx.page, line) : std::string{} };
+			const bool is_row = row.Label().has_value() && row.State().has_value() && Utility::EqualsCaseInsensitive(row.Label().value(), label);
+			return is_row ? std::optional{ row.State().value() } : std::nullopt;
+		}
+
+		std::optional<uint8_t> FindRow(const KeypadContext& ctx, const auto& matches)
+		{
+			for (uint8_t line = 0; line < ctx.page.Size(); ++line)
+			{
+				if (matches(line))
+				{
+					return line;
+				}
+			}
+			return std::nullopt;
+		}
+	}
+	// unnamed namespace
 
 	ToggleGoal::ToggleGoal(std::string label, std::optional<bool> want_on) :
 		m_Label(std::move(label)),
@@ -111,6 +145,120 @@ namespace AqualinkAutomate::Devices::OneTouch
 		if (ctx.navigator.IsComplete())
 		{
 			return ctx.navigator.IsSuccess() ? GoalStatus::Done : GoalStatus::Failed;
+		}
+
+		return GoalStatus::Running;
+	}
+
+	LaminarPatternGoal::LaminarPatternGoal(Kernel::LightPatterns pattern) :
+		m_Pattern(pattern),
+		m_Desc(std::format("set the laminar pattern to {}", magic_enum::enum_name(pattern)))
+	{
+	}
+
+	GoalStatus LaminarPatternGoal::Open(KeypadContext& ctx)
+	{
+		if (!m_Started)
+		{
+			ctx.navigator.NavigateToItem(Navigation::PageId::EquipmentOnOff, 0, std::string{ AUX_LABEL }, Navigation::PageId::Unknown);
+			m_Started = true;
+		}
+		if (const auto nav_cmd = ctx.navigator.OnPageUpdate(ctx.page, ctx.highlighted_line); nav_cmd.has_value())
+		{
+			ctx.Emit(nav_cmd.value());
+		}
+		if (!ctx.navigator.IsComplete())
+		{
+			return GoalStatus::Running;
+		}
+
+		const auto state = ctx.navigator.IsSuccess() ? RowState(ctx, ctx.highlighted_line, AUX_LABEL) : std::nullopt;
+		if (!state.has_value())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Cannot read the state of '{}' on the panel - not pressing Select", ctx.DeviceId(), AUX_LABEL));
+			return GoalStatus::Failed;
+		}
+
+		if (Kernel::AuxillaryStatuses::Pending == state)
+		{
+			return (++m_WaitCount > WAIT_LIMIT) ? GoalStatus::Failed : GoalStatus::Running;
+		}
+
+		const bool is_on = (Kernel::AuxillaryStatuses::Off != state);
+		if (is_on && m_WasOn)
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): '{}' is on again - the pattern stays as it is", ctx.DeviceId(), AUX_LABEL));
+			return GoalStatus::Failed;
+		}
+
+		ctx.Emit(Navigation::NavKeyCommand::Select);
+		m_WasOn = is_on;
+		m_WaitCount = 0;
+		m_Phase = is_on ? Phase::SwitchingOff : Phase::Choosing;
+		return GoalStatus::Running;
+	}
+
+	GoalStatus LaminarPatternGoal::Choose(KeypadContext& ctx)
+	{
+		if (LAMINAR_PAGE_TITLE != LineText(ctx.page, 0))
+		{
+			// The panel closes the page after 15 seconds. The jets are then on with the previous pattern.
+			if (m_PageSeen || (++m_WaitCount > WAIT_LIMIT))
+			{
+				LogWarning(Channel::Devices, std::format("OneTouch ({}): The page with the laminar patterns is not open - the pattern stays as it is", ctx.DeviceId()));
+				return GoalStatus::Failed;
+			}
+			return GoalStatus::Running;
+		}
+		m_PageSeen = true;
+
+		// The panel sends the highlight last, so wait for it: the page is then complete.
+		const auto row = FindRow(ctx, [&](uint8_t line) { return LineText(ctx.page, line) == LAMINAR_ROWS.at(std::to_underlying(m_Pattern)); });
+		if (!row.has_value() || (Navigation::Navigator::CURSOR_LINE_NONE == ctx.highlighted_line))
+		{
+			return GoalStatus::Running;
+		}
+
+		if (ctx.MoveCursorToward(row.value()))
+		{
+			ctx.Emit(Navigation::NavKeyCommand::Select);
+			ctx.command_sent = true;
+			m_StepCount = 0;
+			m_Phase = Phase::Saved;
+		}
+		return GoalStatus::Running;
+	}
+
+	GoalStatus LaminarPatternGoal::Step(KeypadContext& ctx)
+	{
+		if (++m_StepCount > STEP_LIMIT)
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} exceeded {} steps", ctx.DeviceId(), m_Desc, STEP_LIMIT));
+			return GoalStatus::Failed;
+		}
+
+		switch (m_Phase)
+		{
+		case Phase::Opening:
+			return Open(ctx);
+
+		case Phase::SwitchingOff:
+			if (const auto row = FindRow(ctx, [&ctx](uint8_t line) { return Kernel::AuxillaryStatuses::Off == RowState(ctx, line, AUX_LABEL); }); row.has_value())
+			{
+				m_Started = false;
+				m_WaitCount = 0;
+				m_Phase = Phase::Opening;
+				return GoalStatus::Running;
+			}
+			return (++m_WaitCount > WAIT_LIMIT) ? GoalStatus::Failed : GoalStatus::Running;
+
+		case Phase::Choosing:
+			return Choose(ctx);
+
+		case Phase::Saved:
+			return (FindRow(ctx, [&ctx](uint8_t line) { return RowState(ctx, line, AUX_LABEL).has_value(); }).has_value() || (m_StepCount >= SAVED_STEP_LIMIT))
+				? GoalStatus::Done
+				: GoalStatus::Running;
 		}
 
 		return GoalStatus::Running;

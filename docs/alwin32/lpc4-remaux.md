@@ -116,7 +116,13 @@ The Power Center contacts `0x90` only after an auxiliary has the label `Laminar 
 Equipment ON/OFF opens the page `Laminar Light` / `Pulse Control` with 8 choices. The panel then sends `11 n`,
 with `n` as in the table above, about every 3 seconds. There is no reply.
 
-The app shows the pattern (`LaminarControllerDevice`). It sends nothing to this address and does not answer for it.
+The page opens only when Select switches the auxiliary on, and the highlight is then on the last pattern. It
+closes after 15 seconds, or with Back, and the auxiliary stays on. After Select on a different pattern, the
+panel shows `Please wait... Cycling to chosen setting` for 5 seconds. `OFF` on the page is pattern 0: the
+relay stays on. If the auxiliary is on, Select shows `Laminar Pulse will turn OFF in 5 seconds. If you want
+to change setting press SELECT now.` A second Select did nothing in 11 tries, and the auxiliary went off.
+
+`LaminarPatternGoal` uses these pages. The app shows the pattern (`LaminarControllerDevice`). It sends nothing to this address and does not answer for it.
 
 ---
 

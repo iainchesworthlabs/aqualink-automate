@@ -2832,10 +2832,11 @@ paths:
     post:
       tags:
         - Equipment
-      summary: Set the level or the colour of a light
+      summary: Set the level, the colour or the pattern of a light
       description: |-
         Sets the level of a dimmer, or the colour of a colour light. Send only one of the two fields.
-        Turn on `--jandy-one-message-lights` first. To change a colour, the panel switches the light
+        Turn on `--jandy-one-message-lights` first. `light_pattern` also sets the pattern of a laminar
+        pulse controller, with `--jandy-laminar-pattern`: this switches the lights on. To change a colour, the panel switches the light
         off and on again, together with all other equipment on the same relay.
       operationId: setLight
       parameters:
@@ -2860,7 +2861,7 @@ paths:
                   description: The level of a dimmer. 0 switches it off.
                 light_pattern:
                   type: string
-                  description: A colour, one of `light_patterns` of the light
+                  description: A colour or a pattern, one of `light_patterns` of the light
             example:
               brightness_percent: 60
       responses:
@@ -4109,7 +4110,7 @@ components:
       properties:
         id:
           type: string
-          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing]
+          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing, laminar_pattern]
         minimum_revision: { type: string, example: T, description: The first panel revision that has the feature }
         support: { type: string, enum: [supported, too_old, revision_unknown] }
         evidence:

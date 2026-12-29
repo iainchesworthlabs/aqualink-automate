@@ -907,6 +907,37 @@ namespace AqualinkAutomate::Devices
 	}
 
 
+	bool OneTouchDevice::CanSetLaminarPattern() const
+	{
+		return m_DataHub
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.laminar_pattern, Jandy::Startup::PanelFeature::LaminarPattern, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
+			&& !m_DataHub->IsReplay
+			&& IsEmulationActive();
+	}
+
+	Capabilities::ActuationResult OneTouchDevice::SetLaminarPattern(Kernel::LightPatterns pattern)
+	{
+		if (!CanSetLaminarPattern())
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		if (const auto reason = ReasonCannotActuate("set the laminar pattern"); reason.has_value())
+		{
+			return reason.value();
+		}
+
+		InterruptBackgroundReading();
+		if (GoalInProgress())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy; cannot set the laminar pattern", DeviceId()));
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		m_Runner.TryStart(std::make_unique<OneTouch::LaminarPatternGoal>(pattern));
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued laminar pattern {}", DeviceId(), magic_enum::enum_name(pattern)));
+		return Capabilities::ActuationResult::Accepted;
+	}
+
 	bool OneTouchDevice::CanEditSpaLink() const
 	{
 		return m_DataHub

@@ -7,6 +7,7 @@
 #include <nlohmann/json.hpp>
 
 #include "jandy/devices/capabilities/device_actuator.h"
+#include "jandy/devices/capabilities/laminar_controller.h"
 #include "jandy/devices/capabilities/light_controller.h"
 #include "jandy/devices/command_dispatcher.h"
 #include "jandy/devices/onetouch_device.h"
@@ -89,6 +90,18 @@ namespace
 		std::optional<uint8_t> LastLevel;
 		std::optional<uint8_t> LastColour;
 	};
+
+	class RecordingLaminarController : public Interfaces::IDevice, public Capabilities::LaminarController
+	{
+	public:
+		RecordingLaminarController() : IDevice(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40))) {}
+
+		bool CanSetLaminarPattern() const override { return true; }
+		Capabilities::ActuationResult SetLaminarPattern(LightPatterns pattern) override { LastPattern = pattern; return Capabilities::ActuationResult::Accepted; }
+		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::Lowest; }
+
+		std::optional<LightPatterns> LastPattern;
+	};
 }
 
 BOOST_FIXTURE_TEST_SUITE(CommandDispatcher_TestSuite, CommandDispatcherFixture)
@@ -108,17 +121,18 @@ BOOST_AUTO_TEST_CASE(Light_TheValueMustFitTheKindOfLight)
 		return device->Id();
 	};
 	const auto relay = add("Relay", std::nullopt);
+	const auto laminar = add("Laminar Pulse", LightDescription::Laminar(LightPatterns::TimedSlow));
 	const auto dimmer = add("Dimmer", LightDescription::Dimmer(uint8_t{ 0 }));
 	const auto colour = add("Colour", LightDescription::ColourLight(LightModels::SamSal));
 	const auto unknown = add("Unknown make", LightDescription::ColourLight(std::nullopt));
 
-	BOOST_CHECK(!dispatcher.CanSetLights());
+	BOOST_CHECK(!dispatcher.CanSetLight(LightDescription::Dimmer(uint8_t{ 0 })));
 	BOOST_CHECK(NoSerialAdapter == dispatcher.SetLightLevel(dimmer, 50));
 
 	auto recorder = std::make_unique<RecordingLightController>();
 	auto* const controller = recorder.get();
 	equipment_hub->AddDevice(std::move(recorder));
-	BOOST_CHECK(dispatcher.CanSetLights());
+	BOOST_CHECK(dispatcher.CanSetLight(LightDescription::Dimmer(uint8_t{ 0 })));
 
 	BOOST_CHECK(DeviceNotFound == dispatcher.SetLightLevel(boost::uuids::uuid{}, 50));
 	BOOST_CHECK(UnknownEquipmentType == dispatcher.SetLightLevel(relay, 50));
@@ -129,6 +143,20 @@ BOOST_AUTO_TEST_CASE(Light_TheValueMustFitTheKindOfLight)
 	BOOST_CHECK(InvalidValue == dispatcher.SetLightPattern(colour, "white"));
 	BOOST_CHECK(!controller->LastLevel.has_value());
 	BOOST_CHECK(!controller->LastColour.has_value());
+
+	// Another controller sets the pattern of the laminar jets.
+	BOOST_CHECK(!dispatcher.CanSetLight(LightDescription::Laminar(std::nullopt)));
+	BOOST_CHECK(!dispatcher.CanSetLight(LightDescription::ColourLight(std::nullopt)));
+	BOOST_CHECK(NoSerialAdapter == dispatcher.SetLightPattern(laminar, "TimedFast"));
+	auto laminar_recorder = std::make_unique<RecordingLaminarController>();
+	auto* const laminar_controller = laminar_recorder.get();
+	equipment_hub->AddDevice(std::move(laminar_recorder));
+	BOOST_CHECK(dispatcher.CanSetLight(LightDescription::Laminar(std::nullopt)));
+	BOOST_CHECK(InvalidValue == dispatcher.SetLightPattern(laminar, "White"));
+	BOOST_CHECK(Success == dispatcher.SetLightPattern(laminar, "TimedSlow"));   // it shows this pattern now
+	BOOST_CHECK(!laminar_controller->LastPattern.has_value());
+	BOOST_CHECK(Success == dispatcher.SetLightPattern(laminar, "TimedFast"));
+	BOOST_CHECK(LightPatterns::TimedFast == laminar_controller->LastPattern);
 
 	BOOST_CHECK(Success == dispatcher.SetLightLevel(dimmer, 50));
 	BOOST_CHECK(50 == controller->LastLevel);

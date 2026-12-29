@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "devices/onetouch/onetouch_keypad.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "navigation/menu_model.h"
 #include "scheduling/controller_schedule.h"
 
@@ -45,6 +46,47 @@ namespace AqualinkAutomate::Devices::OneTouch
 		bool m_Pressed{ false };
 		uint32_t m_StepCount{ 0 };
 		uint32_t m_RowSettleCount{ 0 };
+	};
+
+	// Select a pattern of the laminar jets. Select on the row of the jets opens the page with the
+	// patterns only while they are off, and switches them on at the same time. If they are on, Select
+	// switches them off after 5 seconds, and the goal then starts again. A second Select in that time
+	// did nothing in the emulator, although the panel asks for it.
+	class LaminarPatternGoal : public IKeypadGoal
+	{
+	public:
+		explicit LaminarPatternGoal(Kernel::LightPatterns pattern);
+
+		GoalStatus Step(KeypadContext& ctx) override;
+		std::string_view Description() const override { return m_Desc; }
+
+		// The panel has a laminar controller only if an auxiliary has this label.
+		static constexpr std::string_view AUX_LABEL{ "Laminar Plsr" };
+
+	private:
+		enum class Phase
+		{
+			Opening,      // Navigator positioning the cursor on the row, then Select
+			SwitchingOff, // the jets were on; wait until the row shows OFF
+			Choosing,     // the page with the patterns
+			Saved         // the pattern is sent; wait until the panel closes the page
+		};
+
+		static constexpr uint32_t STEP_LIMIT{ 500 };
+		static constexpr uint32_t WAIT_LIMIT{ 100 };        // for the row or the page
+		static constexpr uint32_t SAVED_STEP_LIMIT{ 40 };   // the panel shows "Please wait" for 5 s
+
+		GoalStatus Open(KeypadContext& ctx);
+		GoalStatus Choose(KeypadContext& ctx);
+
+		Kernel::LightPatterns m_Pattern;
+		std::string m_Desc;
+		Phase m_Phase{ Phase::Opening };
+		bool m_Started{ false };
+		bool m_WasOn{ false };
+		bool m_PageSeen{ false };
+		uint32_t m_StepCount{ 0 };
+		uint32_t m_WaitCount{ 0 };
 	};
 
 	// On-screen VALUE EDITOR (SetpointController + chlorinator %): the Navigator positions the

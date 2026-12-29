@@ -164,11 +164,15 @@
         return button.brightness_percent != null && isActiveStatus(button.status);
     }
 
+    // A laminar pattern in the language of the page. The colours of a light are text of the panel.
+    function lightPatternLabel(name) {
+        return LIGHT_PATTERN_KEYS[name] ? window.AquaI18n.t(LIGHT_PATTERN_KEYS[name]) : name;
+    }
+
     // The state of a device as text: the pattern of a light that has one, or else its status, with
     // the level of a light that is on.
     function deviceStateLabel(button) {
-        const key = LIGHT_PATTERN_KEYS[button.light_pattern];
-        if (key) { return window.AquaI18n.t(key); }
+        if (LIGHT_PATTERN_KEYS[button.light_pattern]) { return lightPatternLabel(button.light_pattern); }
         const status = buttonStatusLabel(button.status);
         return hasLightLevel(button) ? status + ' \u00b7 ' + window.AquaI18n.formatNumber(button.brightness_percent) + '%' : status;
     }
@@ -254,6 +258,7 @@
         operatingStateKey,
         buttonStatusKey,
         buttonStatusLabel,
+        lightPatternLabel,
         deviceStateLabel,
         hasLightLevel,
         equipmentVersionLabel

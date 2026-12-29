@@ -24,7 +24,7 @@ namespace
 {
 
 	template<typename DeviceType>
-	nlohmann::json BuildButtonJson(const DeviceType& device, const nlohmann::json& label_overrides, bool show_aux_id, bool can_set_lights)
+	nlohmann::json BuildButtonJson(const DeviceType& device, const nlohmann::json& label_overrides, bool show_aux_id, const AqualinkAutomate::Interfaces::ICommandDispatcher* dispatcher)
 	{
 		using namespace AqualinkAutomate;
 
@@ -80,7 +80,7 @@ namespace
 		if (const auto light = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}); light.has_value())
 		{
 			Kernel::WriteLightDescription(button, light.value());
-			button["light_settable"] = can_set_lights && light->IsSettable();
+			button["light_settable"] = (nullptr != dispatcher) && dispatcher->CanSetLight(light.value());
 		}
 
 		return button;
@@ -126,12 +126,10 @@ namespace AqualinkAutomate::HTTP
 		const nlohmann::json label_overrides = m_PreferencesHub ? m_PreferencesHub->LabelOverrides : nlohmann::json::object();
 		const bool show_aux_id = m_PreferencesHub && m_PreferencesHub->ShowAuxIdInLabel;
 
-		const bool can_set_lights = m_CommandDispatcher && m_CommandDispatcher->CanSetLights();
-
 		const auto all_devices = m_DataHub->Devices.FindByTrait(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{});
-		std::ranges::for_each(all_devices, [&buttons, &label_overrides, show_aux_id, can_set_lights](const auto& device)
+		std::ranges::for_each(all_devices, [&buttons, &label_overrides, show_aux_id, this](const auto& device)
 			{
-				buttons.push_back(BuildButtonJson(device, label_overrides, show_aux_id, can_set_lights));
+				buttons.push_back(BuildButtonJson(device, label_overrides, show_aux_id, m_CommandDispatcher.get()));
 			}
 		);
 

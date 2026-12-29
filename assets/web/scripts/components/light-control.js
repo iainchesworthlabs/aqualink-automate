@@ -1,5 +1,5 @@
 /**
- * Light control: the level of a dimmer, or the colour of a colour light.
+ * Light control: the level of a dimmer, the colour of a colour light, or the pattern of laminar jets.
  *
  * Only for a light with `light_settable`. The names of the colours come from the panel, in the
  * order of its menu, and stay in English. The panel does not report the colour that a light shows,
@@ -12,6 +12,7 @@ function lightControl(id) {
         get light() { return Alpine.store('pool').buttons.find((b) => b.id === id) || {}; },
         get name() { return this.light.display_label || this.light.label || ''; },
         get isDimmer() { return this.light.light_type === 'Dimmer'; },
+        get isLaminar() { return this.light.light_type === 'Laminar'; },
         get colours() { return this.light.light_patterns || []; },
         get level() { return this.picked ?? this.light.brightness_percent ?? 0; },
         get changed() { return this.picked !== null && this.picked !== this.light.brightness_percent; },

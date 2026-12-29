@@ -543,7 +543,7 @@ namespace
 		CommandResult SetHeaterMode(Kernel::BodyOfWaterIds body, bool enable) override { heater_calls.emplace_back(body, enable); return CommandResult::Success; }
 		CommandResult SetLightLevel(const boost::uuids::uuid& uuid, std::uint8_t percent) override { light_levels.emplace_back(uuid, percent); return CommandResult::Success; }
 		CommandResult SetLightPattern(const boost::uuids::uuid& uuid, std::string_view name) override { light_patterns.emplace_back(uuid, name); return CommandResult::Success; }
-		bool CanSetLights() const override { return can_set_lights; }
+		bool CanSetLight(const Kernel::LightDescription& light) const override { return can_set_lights && light.IsSettable(); }
 		std::vector<std::pair<boost::uuids::uuid, std::uint8_t>> light_levels;
 		std::vector<std::pair<boost::uuids::uuid, std::string>> light_patterns;
 		bool can_set_lights{ true };
@@ -655,6 +655,17 @@ BOOST_AUTO_TEST_CASE(Test_LightCommand_SetsTheLevelOrTheColour)
 	send("pool_light", R"({"light_pattern": "Light Green"})");
 	BOOST_REQUIRE_EQUAL(dispatcher->light_patterns.size(), 1u);
 	BOOST_CHECK(dispatcher->light_patterns[0] == std::pair(colour_light->Id(), std::string{ "Light Green" }));
+
+	const auto laminar = std::make_shared<Kernel::AuxillaryDevice>("Laminar Pulse");
+	laminar->AuxillaryTraits.Set(Traits::AuxillaryTypeTrait{}, Traits::AuxillaryTypes::Light);
+	laminar->AuxillaryTraits.Set(Traits::LabelTrait{}, std::string{ "Laminar Pulse" });
+	laminar->AuxillaryTraits.Set(Traits::LightDescriptionTrait{}, Kernel::LightDescription::Laminar(std::nullopt));
+	data_hub->Devices.Add(laminar);
+	hub.OnDevicesPublished();
+	BOOST_CHECK(!hub.HasCommand("device/laminar_pulse"));
+	send("laminar_pulse", R"({"light_pattern": "TimedFast"})");
+	BOOST_REQUIRE_EQUAL(dispatcher->light_patterns.size(), 2u);
+	BOOST_CHECK(dispatcher->light_patterns[1] == std::pair(laminar->Id(), std::string{ "TimedFast" }));
 
 	BOOST_CHECK(dispatcher->device_calls.empty());
 	send("patio", "OFF");

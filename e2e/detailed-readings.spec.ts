@@ -135,6 +135,7 @@ test('freeze protection and OneTouch buttons follow SystemStateUpdate events', a
 test('the level of a dimmer and the colour of a light can be set', async ({ page }) => {
   const dimmerId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b95';
   const colourId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b97';
+  const laminarId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b99';
   await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
     { id: dimmerId, label: 'Patio', display_label: 'Patio', device_type: 'Auxillary', status: 'On', controllable: true,
       light_type: 'Dimmer', brightness_percent: 75, light_settable: true },
@@ -142,6 +143,8 @@ test('the level of a dimmer and the colour of a light can be set', async ({ page
       light_type: 'ColourLight', light_model: 'SamSal', light_pattern: null, light_patterns: ['White', 'Blue'], light_settable: true },
     { id: '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b98', label: 'Garden', display_label: 'Garden', device_type: 'Auxillary', status: 'On', controllable: true,
       light_type: 'Dimmer', brightness_percent: 50, light_settable: false },
+    { id: laminarId, label: 'Laminar Pulse', display_label: 'Laminar Pulse', device_type: 'Light', status: 'On', controllable: false,
+      light_type: 'Laminar', light_pattern: 'TimedSlow', light_patterns: ['NoPulse', 'TimedSlow', 'PatternFast'], light_settable: true },
   ] } }));
   const sent: [string, object][] = [];
   await page.route('**/api/equipment/lights/*', (route) => {
@@ -151,7 +154,7 @@ test('the level of a dimmer and the colour of a light can be set', async ({ page
 
   await page.goto('/#dashboard');
   const lights = page.getByTestId('light-controls');
-  await expect(lights.locator('.light-row')).toHaveCount(2);
+  await expect(lights.locator('.light-row')).toHaveCount(3);
 
   const set = lights.getByRole('button', { name: 'Set' });
   await expect(set).toBeDisabled();
@@ -164,4 +167,7 @@ test('the level of a dimmer and the colour of a light can be set', async ({ page
   await colours.selectOption('Blue');
   await expect.poll(() => sent[1]).toEqual([colourId, { light_pattern: 'Blue' }]);
   await expect(colours).toHaveValue('');
+
+  await lights.getByLabel('Pattern of Laminar Pulse').selectOption({ index: 3 });
+  await expect.poll(() => sent[2]).toEqual([laminarId, { light_pattern: 'PatternFast' }]);
 });

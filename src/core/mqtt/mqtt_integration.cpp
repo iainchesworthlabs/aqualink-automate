@@ -320,8 +320,24 @@ namespace AqualinkAutomate::Mqtt
 			return commandable;
 		}
 
+		/// Every device that can have a light/{slug} command topic. The laminar controller is a light
+		/// that cannot be switched, so it is not in CommandableDevices().
+		std::vector<DeviceIdentity> SettableLights(const Kernel::DataHub& data_hub)
+		{
+			std::vector<DeviceIdentity> lights;
+			for (const auto& devices : { data_hub.Auxillaries(), data_hub.Lights() })
+			{
+				std::ranges::copy_if(IdentifyDevices(devices), std::back_inserter(lights), [](const DeviceIdentity& identity)
+				{
+					const auto light = identity.device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+					return light.has_value() && light->IsSettable();
+				});
+			}
+			return lights;
+		}
+
 		/// The device that has this slug now, with its name. Empty if there is none.
-		std::optional<DeviceIdentity> FindCommandableDevice(const std::weak_ptr<Kernel::DataHub>& weak_data_hub, const std::string& slug)
+		std::optional<DeviceIdentity> FindDevice(const std::weak_ptr<Kernel::DataHub>& weak_data_hub, const std::string& slug, std::vector<DeviceIdentity> (*candidates)(const Kernel::DataHub&))
 		{
 			const auto data_hub = weak_data_hub.lock();
 			if (!data_hub)
@@ -329,7 +345,7 @@ namespace AqualinkAutomate::Mqtt
 				return std::nullopt;
 			}
 
-			const auto devices = CommandableDevices(*data_hub);
+			const auto devices = candidates(*data_hub);
 			const auto it = std::ranges::find(devices, slug, &DeviceIdentity::slug);
 			return (it != devices.end()) ? std::optional{ *it } : std::nullopt;
 		}
@@ -344,7 +360,7 @@ namespace AqualinkAutomate::Mqtt
 			const std::string& slug,
 			const nlohmann::json& payload)
 		{
-			const auto identity = FindCommandableDevice(weak_data_hub, slug);
+			const auto identity = FindDevice(weak_data_hub, slug, CommandableDevices);
 			const auto label = identity.has_value() ? identity->name : slug;
 
 			LogDebug(Channel::Mqtt, std::format("Received device command for '{}'", label));
@@ -404,7 +420,7 @@ namespace AqualinkAutomate::Mqtt
 			using enum Interfaces::ICommandDispatcher::CommandResult;
 			constexpr double MAXIMUM_PERCENT{ 100.0 };
 
-			const auto identity = FindCommandableDevice(weak_data_hub, slug);
+			const auto identity = FindDevice(weak_data_hub, slug, SettableLights);
 			nlohmann::json extra{ {"device_id", identity.has_value() ? identity->name : slug} };
 			try
 			{
@@ -1040,11 +1056,10 @@ namespace AqualinkAutomate::Mqtt
 		}
 
 		// A device can be reported as a light after its device topic was registered.
-		for (const auto& identity : CommandableDevices(*data_hub))
+		for (const auto& identity : SettableLights(*data_hub))
 		{
-			const auto light = identity.device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
 			const auto command_key = std::format("light/{}", identity.slug);
-			if (!light.has_value() || !light->IsSettable() || m_Hub->HasCommand(command_key))
+			if (m_Hub->HasCommand(command_key))
 			{
 				continue;
 			}

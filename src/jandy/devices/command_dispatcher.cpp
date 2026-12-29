@@ -16,6 +16,7 @@
 #include "devices/capabilities/controller_schedule_writer.h"
 #include "devices/capabilities/device_actuator.h"
 #include "devices/capabilities/heater_controller.h"
+#include "devices/capabilities/laminar_controller.h"
 #include "devices/capabilities/light_controller.h"
 #include "devices/capabilities/page_navigator.h"
 #include "devices/capabilities/setpoint_controller.h"
@@ -473,13 +474,26 @@ namespace AqualinkAutomate::Devices
 			CommandResult::DeviceNotFound);
 	}
 
-	bool CommandDispatcher::CanSetLights() const
+	bool CommandDispatcher::CanSetLight(const Kernel::LightDescription& light) const
 	{
+		if (!light.IsSettable())
+		{
+			return false;
+		}
+
 		bool found{ false };
-		m_EquipmentHub->ForEachDevice([&found](Interfaces::IDevice& device)
+		m_EquipmentHub->ForEachDevice([&found, &light](Interfaces::IDevice& device)
 			{
-				const auto* controller = dynamic_cast<const Capabilities::LightController*>(&device);
-				found = found || ((nullptr != controller) && controller->CanSetLights());
+				if (Kernel::LightTypes::Laminar == light.Type)
+				{
+					const auto* controller = dynamic_cast<const Capabilities::LaminarController*>(&device);
+					found = found || ((nullptr != controller) && controller->CanSetLaminarPattern());
+				}
+				else
+				{
+					const auto* controller = dynamic_cast<const Capabilities::LightController*>(&device);
+					found = found || ((nullptr != controller) && controller->CanSetLights());
+				}
 			});
 		return found;
 	}
@@ -527,6 +541,10 @@ namespace AqualinkAutomate::Devices
 			return CommandResult::DeviceNotFound;
 		}
 		const auto description = light->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+		if (description.has_value() && (Kernel::LightTypes::Laminar == description->Type))
+		{
+			return SetLaminarPattern(light, name);
+		}
 		if (!description.has_value() || !description->Model.has_value() || !description->HasPatterns)
 		{
 			return CommandResult::UnknownEquipmentType;
@@ -553,6 +571,39 @@ namespace AqualinkAutomate::Devices
 				},
 				.evidence_only_after_sent = true },
 			[&](Capabilities::LightController& controller) { return controller.SetLightColour(light, position); },
+			CommandResult::NoSerialAdapter);
+	}
+
+	CommandDispatcher::CommandResult CommandDispatcher::SetLaminarPattern(const std::shared_ptr<Kernel::AuxillaryDevice>& light, std::string_view name)
+	{
+		const auto pattern = magic_enum::enum_cast<Kernel::LightPatterns>(name);
+		if (!pattern.has_value())
+		{
+			return CommandResult::InvalidValue;
+		}
+
+		const auto shows_pattern = [weak_light = std::weak_ptr(light), pattern]()
+		{
+			const auto light = weak_light.lock();
+			const auto now = (nullptr != light) ? light->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}) : std::nullopt;
+			return now.has_value() && (now->Pattern == pattern);
+		};
+
+		// The panel switches the lights off and on for each selection, so do not select the same pattern
+		// again. NoPulse is also what the controller shows while the lights are off.
+		const bool is_done = shows_pattern() && (Kernel::LightPatterns::NoPulse != pattern);
+
+		return DispatchToCapable<Capabilities::LaminarController>(
+			CommandKind::SetLaminarPattern,
+			Kernel::CommandTracker::Request{
+				.description = std::format("set '{}' to {}", DeviceLabel(light), name),
+				.target = std::format("device:{}", boost::uuids::to_string(light->Id())),
+				.evidence = [shows_pattern](std::chrono::system_clock::time_point) { return shows_pattern(); },
+				.evidence_only_after_sent = !is_done },
+			[&](Capabilities::LaminarController& controller)
+			{
+				return is_done ? Capabilities::ActuationResult::Accepted : controller.SetLaminarPattern(pattern.value());
+			},
 			CommandResult::NoSerialAdapter);
 	}
 

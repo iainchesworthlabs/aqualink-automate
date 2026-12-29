@@ -235,7 +235,7 @@ These routes are available when the web server is enabled.
 | GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`, `panel_time`, `clock_difference_minutes` (how far the clock of the panel is ahead of the server, null if not known). |
 | POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 | GET | `/api/equipment/commands/{command_id}` | `200` JSON | The result of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. For all other methods, the server returns `405`. |
-| POST | `/api/equipment/lights/{light_id}` | `200` JSON | Set the level of a dimmer (`brightness_percent`) or the colour of a colour light (`light_pattern`). `400` (bad value), `404` (no such device), `422` (the device does not have this control), `409` (controller busy, try again soon), `503` (no controller can do it). See [Set the level or the colour of a light](#set-the-level-or-the-colour-of-a-light). |
+| POST | `/api/equipment/lights/{light_id}` | `200` JSON | Set the level of a dimmer (`brightness_percent`) the colour of a colour light, or the pattern of laminar jets (`light_pattern`). `400` (bad value), `404` (no such device), `422` (the device does not have this control), `409` (controller busy, try again soon), `503` (no controller can do it). See [Set the level or the colour of a light](#set-the-level-or-the-colour-of-a-light). |
 | POST | `/api/equipment/heater` | `200` JSON | Enable/disable a heater by body of water (`pool`/`spa`/`solar`). `400` (bad value), `409` (controller busy, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 
 ### Buttons
@@ -636,7 +636,7 @@ A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), such a
 
 An auxiliary that the panel reports as a dimmer or a colour light has the field `light_type` (`Dimmer` or `ColourLight`). Its type stays `Auxillary`, and you switch it as before. A dimmer also has `brightness_percent` (0 to 100). It is `0` while the dimmer is off, and `null` while the level is not known. For a colour light on a relay, `light_model` is the make that you selected in the panel (`JandyColors`, `SamSal`, `ColorLogic`, `JandyLed` or `IntelliBrite`), and `light_patterns` lists its colours. Its `light_pattern` is always `null`, because the panel does not report the colour. An RS-485 colour-light controller has `light_type` `ColourLight` and `brightness_percent`. A light on a plain relay has none of these fields, because the panel does not tell it apart from other equipment. The app reads the level from the Equipment ON/OFF page of the OneTouch, and from the iAqualink status. The training emulator of the manufacturer (T.0.1) confirms the OneTouch page. We did not compare the iAqualink status with a dimmer. In the response of `GET /api/equipment/buttons`, `light_settable` tells you if the app can set the level or the colour now.
 
-A laminar pulse controller (LPC4, bus id `0x90`) is a `Light` with the label `Laminar Pulse` `light_type` `Laminar`, and the field `light_pattern`. `light_patterns` lists its patterns: `NoPulse`, `TimedSlow` (a pulse each 8 seconds), `TimedMedium` (4 seconds), `TimedFast` (1 second), `RandomGroup`, `RandomSingle`, `PatternSlow` or `PatternFast`. `status` is `Off` for `NoPulse` and `On` for the others. It does not tell you if the lights have power. The panel sends the pattern only when an auxiliary has the label `Laminar Plsr`. If it stops for 30 seconds, `light_pattern` is `null` and `status` is `Unknown`. You select the pattern at the panel: the app only shows it. The meanings come from the simulator of the manufacturer.
+A laminar pulse controller (LPC4, bus id `0x90`) is a `Light` with the label `Laminar Pulse` `light_type` `Laminar`, and the field `light_pattern`. `light_patterns` lists its patterns: `NoPulse`, `TimedSlow` (a pulse each 8 seconds), `TimedMedium` (4 seconds), `TimedFast` (1 second), `RandomGroup`, `RandomSingle`, `PatternSlow` or `PatternFast`. `status` is `Off` for `NoPulse` and `On` for the others. It does not tell you if the lights have power. The panel sends the pattern only when an auxiliary has the label `Laminar Plsr`. If it stops for 30 seconds, `light_pattern` is `null` and `status` is `Unknown`. To select a pattern from the app, turn on `--jandy-laminar-pattern`. The meanings come from the simulator of the manufacturer.
 
 The `status` values are different for each type:
 
@@ -837,7 +837,7 @@ The server returns these codes for failures:
 
 ### Set the level or the colour of a light
 
-`POST /api/equipment/lights/{light_id}` sets one value. `{light_id}` is the `id` of the button. Turn on `--jandy-one-message-lights` first (see [configuration.md](configuration.md#faster-commands)).
+`POST /api/equipment/lights/{light_id}` sets one value. `{light_id}` is the `id` of the button. Turn on `--jandy-one-message-lights` first, or `--jandy-laminar-pattern` for laminar jets (see [configuration.md](configuration.md#faster-commands)).
 
 ```bash
 curl -X POST http://127.0.0.1:8080/api/equipment/lights/<uuid> \

@@ -74,7 +74,7 @@ namespace
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult ReadControllerPrograms() override { return CommandResult::Success; }
 		bool HasControllerProgramSource() const override { return true; }
-		bool CanSetLights() const override { return can_set_lights; }
+		bool CanSetLight(const Kernel::LightDescription& light) const override { return can_set_lights && light.IsSettable(); }
 		bool can_set_lights{ true };
 	};
 
