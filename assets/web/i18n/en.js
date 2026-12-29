@@ -1154,6 +1154,7 @@
 
         // Administration overlay — shell + tabs
         'admin.title': 'Administration',
+        'admin.login_off': 'The login is off, so there are no users, groups, API keys, or panel approvals. All the people who can open this page have full access. To change this, set the Home Assistant option enable_auth, or start the app with --auth-mode enabled.',
         'admin.sections_aria': 'Administration sections',
         'admin.users': 'Users',
         'admin.groups': 'Groups',
@@ -1320,7 +1321,7 @@
         'admin.backup_section.kiosk': 'Kiosk PIN',
 
         // Setup overlay
-        'setup.title': 'Setup',
+        'setup.title': 'Pool app setup',
         'setup.open': 'Open setup',
         'setup.no_controller': 'No messages from a pool controller.',
         'setup.restart_needed': 'To use the new setup, restart the app.',
@@ -1406,6 +1407,13 @@
         'demo.running': 'Demo with a simulated pool. It controls no real equipment.',
         'demo.failed': 'The demo could not start in this browser. Try the latest version of Chrome, Edge, Firefox or Safari.',
         'demo.about': 'About the app',
+        // ---- The wall panel itself ----
+        'wallpanel.title': 'This wall panel',
+        'wallpanel.open': 'Open panel setup',
+        'wallpanel.hint': 'Change the address of the pool app, the network, the time zone, or the screen of this panel. You can also hold the top left corner of the screen for 3 seconds.',
+        'wallpanel.example_data': 'Example data',
+        'wallpanel.connect': 'Connect to the pool app',
+
         // ---- Quick Controls (the route and the keys are "simple") ----
         'simple.title': 'Quick Controls',
         'simple.open': 'Open',
@@ -1433,6 +1441,8 @@
         'simple.chlorinator_problem': 'Chlorinator: {problem}',
         'simple.chlorinator_off': 'The chlorinator is off',
         'simple.target': 'Target',
+        'simple.pool_resting': 'The water goes to the spa',
+        'simple.start_pool': 'Back to the pool',
         'simple.spa_off': 'The spa is off',
         'simple.spa_on': 'The spa is on',
         'simple.spa_ready': 'The spa is ready',

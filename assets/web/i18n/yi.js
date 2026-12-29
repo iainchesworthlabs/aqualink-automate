@@ -1147,6 +1147,7 @@
 
         // Administration overlay — shell + tabs
         'admin.title': 'אַדמיניסטראַציע',
+        'admin.login_off': 'די אַרײַנלאָגירונג איז אויסגעלאָשן, דערפֿאַר זענען נישטאָ קיין באַניצער, גרופּעס, API־שליסלען אָדער טאַוול־באַשטעטיקונגען. יעדער וואָס קען עפֿענען דעם בלאַט האָט פֿולן צוטריט. כּדי דאָס צו ענדערן, שטעלט אָן די אָפּציע enable_auth אין Home Assistant, אָדער סטאַרט די אַפּ מיט --auth-mode enabled.',
         'admin.sections_aria': 'אַדמיניסטראַציע-אָפּטיילן',
         'admin.users': 'באַניצער',
         'admin.groups': 'גרופעס',
@@ -1313,7 +1314,7 @@
         'admin.backup_section.kiosk': 'קיאָסק-PIN',
 
         // Setup overlay
-        'setup.title': 'ערשטע אײַנשטעלונג',
+        'setup.title': 'אײַנשטעלונג פֿון דער באַסיין־אַפּ',
         'setup.open': 'עפֿענען די אײַנשטעלונג',
         'setup.no_controller': 'קיין מעלדונגען פֿון אַ באַסיין־קאָנטראָלער.',
         'setup.restart_needed': 'הייבט אָן די אַפּליקאַציע פֿון ס\'נײַ צו ניצן די נײַע אײַנשטעלונג.',
@@ -1399,6 +1400,13 @@
         'demo.running': 'אַ דעמאָ מיט אַ סימולירטן באַסיין. זי קאָנטראָלירט ניט קיין אמתע אויסריכט.',
         'demo.failed': 'די דעמאָ האָט זיך ניט געקענט אָנהייבן אין דעם בלעטערער. פּרוּווט די לעצטע ווערסיע פֿון Chrome, Edge, Firefox אָדער Safari.',
         'demo.about': 'וועגן דער אַפּ',
+        // ---- The wall panel itself ----
+        'wallpanel.title': 'די וואַנט־טאַוול',
+        'wallpanel.open': 'עפֿענען די טאַוול־אײַנשטעלונג',
+        'wallpanel.hint': 'ענדערט דעם אַדרעס פֿון דער באַסיין־אַפּ, די נעץ, די צײַט־זאָנע אָדער דעם עקראַן פֿון דער טאַוול. איר קענט אויך האַלטן דעם אויבערשטן לינקן ווינקל פֿון עקראַן 3 סעקונדעס.',
+        'wallpanel.example_data': 'בײַשפּיל־דאַטן',
+        'wallpanel.connect': 'פֿאַרבינדן מיט דער באַסיין־אַפּ',
+
         // ---- Quick Controls (the route and the keys are "simple") ----
         'simple.title': 'שנעלע קאָנטראָל',
         'simple.open': 'עפֿענען',
@@ -1426,6 +1434,8 @@
         'simple.chlorinator_problem': 'כלאָרינאַטאָר: {problem}',
         'simple.chlorinator_off': 'דער כלאָרינאַטאָר איז אויסגעלאָשן',
         'simple.target': 'ציל־טעמפּעראַטור',
+        'simple.pool_resting': 'דאָס וואַסער גייט צום ספּאַ',
+        'simple.start_pool': 'צוריק צום באַסיין',
         'simple.spa_off': 'דער ספּאַ איז אויסגעלאָשן',
         'simple.spa_on': 'דער ספּאַ אַרבעט',
         'simple.spa_ready': 'דער ספּאַ איז גרייט',

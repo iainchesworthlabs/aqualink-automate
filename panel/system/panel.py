@@ -23,6 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import connection
 import pairing
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
@@ -40,7 +41,7 @@ RTW88 = {"D723": ["rtw88_8723x", "rtw88_8723d", "rtw88_8723ds"], "D724": ["rtw88
          "B822": ["rtw88_8822b", "rtw88_8822bs"], "C822": ["rtw88_8822c", "rtw88_8822cs"]}
 log_part = sys.argv[1]
 lock = threading.RLock()
-page_checked = {"time": 0.0, "ok": False, "address": ""}
+checker = connection.Checker()
 
 
 def note(text):
@@ -340,20 +341,20 @@ def app_address():
 
 
 def app_answers():
-    """Say if the pool app answers. Ask at most every 2 seconds."""
+    """Say if the pool app answers, and why not."""
     target = app_address()
-    # This route needs no login. The example data does not have it.
-    check = target if target == DEMO else urllib.parse.urljoin(target, "api/health")
-    if page_checked["address"] != target or time.monotonic() - page_checked["time"] > 2:
-        try:
-            with urllib.request.urlopen(check, timeout=4) as answer:
-                good = answer.status == 200
-        except urllib.error.HTTPError as error:
-            good = error.code in (401, 403)  # A proxy with its own login.
-        except (OSError, ValueError):
-            good = False
-        page_checked.update(time=time.monotonic(), ok=good, address=target)
-    return page_checked["ok"]
+    if target == DEMO:
+        return {"ok": True, "text": ""}  # The example data is on the panel itself.
+    found = checker.ask(target)
+    # A proxy can send http to https. Keep that address, because the key of the panel is only for one address.
+    final = found.get("final", target)
+    if found["ok"] and final != target:
+        with lock:
+            if settings.get("address") == target:
+                note("the server uses a different address, so the panel uses it too")
+                pairing.set_address(settings, final)
+                save_settings()
+    return found
 
 
 class Page(http.server.BaseHTTPRequestHandler):
@@ -370,7 +371,8 @@ class Page(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/state":
-            answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=app_answers(),
+            found = app_answers()
+            answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=found["ok"], problem=found["text"],
                           version=read(FOLDER + "/version"), screen=screen(),
                           zone=settings.get("zone", ""), new=is_new(), start=settings.get("start", "simple"))
             return self.send(200, answer)

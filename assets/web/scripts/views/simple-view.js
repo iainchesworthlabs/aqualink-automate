@@ -207,8 +207,27 @@ function simpleView() {
 
         // ---- Temperatures ------------------------------------------------
         note(field) {
-            if (!pool().tempHas(field)) return pool().tempReason(field);
             return pool().tempFreshness(field) === 'stale' ? pool().tempCaption(field) : '';
+        },
+
+        /** With two filter pumps, the pool and the spa can both run, and each has its own temperature. */
+        get isSeparate() { return /dual ?equipment/i.test(Alpine.store('system').poolConfiguration); },
+
+        /**
+         * With one filter pump, the water goes to the pool or to the spa, and the controller measures
+         * only that water. The other one rests: its card has no temperature, and offers to start it.
+         */
+        get isPoolResting() { return this.hasSpa && this.hasPool && !this.isSeparate && this.spaOn; },
+        get isSpaResting() { return !this.isSeparate && !this.spaOn && !this.job; },
+
+        /** The old temperature of a card that rests, in small text. */
+        lastTemp(field, text) {
+            return pool().tempHas(field) ? `${text} · ${pool().tempCaption(field)}` : '';
+        },
+
+        /** The words in place of a temperature that is not there, or ''. */
+        noTemp(field) {
+            return pool().tempHas(field) ? '' : pool().tempReason(field);
         },
 
         // ---- Spa ---------------------------------------------------------

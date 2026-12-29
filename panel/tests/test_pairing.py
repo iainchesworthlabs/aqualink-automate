@@ -36,6 +36,12 @@ def test_message_gives_the_key_or_none():
     assert pairing.read_message('{"pairing": null}') is None
 
 
+def test_page_can_open_the_setup():
+    assert pairing.opens_setup('{"setup": true}')
+    assert not pairing.opens_setup('{"setup": "http://other"}')
+    assert not pairing.opens_setup('{"pairing": null}')
+
+
 def test_key_is_kept_only_for_the_address_in_the_settings():
     settings = {"address": "http://pool:8099"}
     assert pairing.change(settings, "http://other:8099/", KEY) == (False, False)

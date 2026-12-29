@@ -1146,6 +1146,7 @@
 
         // Administration overlay — shell + tabs
         'admin.title': 'الإدارة',
+        'admin.login_off': 'تسجيل الدخول متوقف، لذلك لا يوجد مستخدمون ولا مجموعات ولا مفاتيح API ولا موافقات للوحات. كل من يستطيع فتح هذه الصفحة لديه وصول كامل. لتغيير ذلك، فعّل الخيار enable_auth في Home Assistant، أو شغّل التطبيق باستخدام --auth-mode enabled.',
         'admin.sections_aria': 'أقسام الإدارة',
         'admin.users': 'المستخدمون',
         'admin.groups': 'المجموعات',
@@ -1312,7 +1313,7 @@
         'admin.backup_section.kiosk': 'رمز PIN للكشك',
 
         // Setup overlay
-        'setup.title': 'الإعداد الأولي',
+        'setup.title': 'إعداد تطبيق المسبح',
         'setup.open': 'فتح الإعداد الأولي',
         'setup.no_controller': 'لا توجد رسائل من وحدة تحكم المسبح.',
         'setup.restart_needed': 'أعد تشغيل التطبيق لاستخدام الإعداد الجديد.',
@@ -1398,6 +1399,13 @@
         'demo.running': 'عرض توضيحي بمسبح مُحاكى. لا يتحكم في أي معدات حقيقية.',
         'demo.failed': 'تعذّر تشغيل العرض التوضيحي في هذا المتصفح. جرّب أحدث إصدار من Chrome أو Edge أو Firefox أو Safari.',
         'demo.about': 'حول التطبيق',
+        // ---- The wall panel itself ----
+        'wallpanel.title': 'لوحة الحائط هذه',
+        'wallpanel.open': 'فتح إعداد اللوحة',
+        'wallpanel.hint': 'غيّر عنوان تطبيق المسبح أو الشبكة أو المنطقة الزمنية أو شاشة هذه اللوحة. يمكنك أيضًا الضغط على الزاوية العلوية اليسرى من الشاشة لمدة 3 ثوانٍ.',
+        'wallpanel.example_data': 'بيانات تجريبية',
+        'wallpanel.connect': 'الاتصال بتطبيق المسبح',
+
         // ---- Quick Controls (the route and the keys are "simple") ----
         'simple.title': 'التحكم السريع',
         'simple.open': 'فتح',
@@ -1425,6 +1433,8 @@
         'simple.chlorinator_problem': 'جهاز الكلور: {problem}',
         'simple.chlorinator_off': 'جهاز الكلور متوقف',
         'simple.target': 'الحرارة المطلوبة',
+        'simple.pool_resting': 'الماء موجّه إلى السبا',
+        'simple.start_pool': 'العودة إلى المسبح',
         'simple.spa_off': 'السبا متوقف',
         'simple.spa_on': 'السبا يعمل',
         'simple.spa_ready': 'السبا جاهز',

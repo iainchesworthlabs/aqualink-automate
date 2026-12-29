@@ -59,7 +59,7 @@ def ask(what, data=None, wait=6):
 
 
 def start_page():
-    """Return the page to open, if it starts with the simple screen, and the key of the panel. The page is the one in the settings, or the setup page
+    """Return the page to open, if it starts with Quick Controls, and the key of the panel. The page is the one in the settings, or the setup page
     if that one does not answer. The service for the settings starts at the same time."""
     for _ in range(20):
         try:
@@ -75,8 +75,8 @@ def start_page():
 class Pairing:
     """Give the page the key of the panel, and tell panel.py when the page changes it."""
 
-    def __init__(self, view, add, remove):
-        self.view, self.add, self.remove = view, add, remove
+    def __init__(self, view, add, remove, open_setup):
+        self.view, self.add, self.remove, self.open_setup = view, add, remove, open_setup
         self.saved, self.script, self.order = {}, None, threading.Lock()
         self.waiting = None
 
@@ -87,7 +87,11 @@ class Pairing:
 
     def message(self, _, value):
         try:
-            key = pairing.read_message(value.to_json(0))
+            text = value.to_json(0)
+            if pairing.opens_setup(text):
+                self.open_setup()
+                return
+            key = pairing.read_message(text)
         except (ValueError, TypeError):
             note("a message of the page is not correct")
             return
@@ -273,7 +277,10 @@ def open_browser(window, layers, logo):
     view = WebKit.WebView(web_context=context, settings=settings, user_content_manager=content, zoom_level=float(os.environ.get("PANEL_ZOOM", "1.5")))
     view.connect("context-menu", lambda *_: True)
 
-    keys = Pairing(view, add, content.remove_script)
+    def open_setup():
+        view.load_uri(SETUP + "#menu")
+
+    keys = Pairing(view, add, content.remove_script, open_setup)
     content.connect("script-message-received::panel", keys.message)
     content.register_script_message_handler("panel", None)
 
@@ -324,7 +331,7 @@ def open_browser(window, layers, logo):
     def wake():
         view.evaluate_javascript("window.panelWake && panelWake()", -1, None, None, None, None)
 
-    backlight = Backlight(lambda: view.load_uri(SETUP + "#menu"), wake)
+    backlight = Backlight(open_setup, wake)
     touches = Gtk.EventControllerLegacy(propagation_phase=Gtk.PropagationPhase.CAPTURE)
     touches.connect("event", backlight.event)
     window.add_controller(touches)

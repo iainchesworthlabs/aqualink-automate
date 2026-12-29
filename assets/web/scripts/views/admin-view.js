@@ -28,6 +28,11 @@ function adminView() {
             { id: 'signin', labelKey: 'admin.sign_in' },
         ],
 
+        // Without the login, the server has no users, groups, keys, or kiosk settings.
+        get availableTabs() {
+            return this.$store.auth.isEnabled ? this.tabs : this.tabs.filter((t) => t.id === 'backup');
+        },
+
         // Entitlements reference tab state (read-only vocabulary listing).
         vocabulary: [],
         vocabError: '',
@@ -36,9 +41,10 @@ function adminView() {
         show() {
             // Defensive: never open for a non-admin even if the event fires.
             if (!this.$store.auth.can('system.admin')) { return; }
+            if (!this.availableTabs.some((t) => t.id === this.tab)) { this.tab = this.availableTabs[0].id; }
             this.created = true;
             this.open = true;
-            if (!this.vocabLoaded) { this.fetchVocabulary(); }
+            if (this.$store.auth.isEnabled && !this.vocabLoaded) { this.fetchVocabulary(); }
         },
 
         hide() {

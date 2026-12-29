@@ -1150,6 +1150,7 @@
 
         // Administration overlay — shell + tabs
         'admin.title': 'Administración',
+        'admin.login_off': 'El inicio de sesión está desactivado, por lo que no hay usuarios, grupos, claves de API ni aprobaciones de paneles. Todas las personas que pueden abrir esta página tienen acceso completo. Para cambiarlo, active la opción enable_auth en Home Assistant o inicie la aplicación con --auth-mode enabled.',
         'admin.sections_aria': 'Secciones de administración',
         'admin.users': 'Usuarios',
         'admin.groups': 'Grupos',
@@ -1316,7 +1317,7 @@
         'admin.backup_section.kiosk': 'PIN del quiosco',
 
         // Setup overlay
-        'setup.title': 'Configuración inicial',
+        'setup.title': 'Configuración de la aplicación de la piscina',
         'setup.open': 'Abrir configuración inicial',
         'setup.no_controller': 'No hay mensajes de un controlador de piscina.',
         'setup.restart_needed': 'Reinicie la aplicación para usar la nueva configuración.',
@@ -1402,6 +1403,13 @@
         'demo.running': 'Demostración con una piscina simulada. No controla ningún equipo real.',
         'demo.failed': 'La demostración no pudo iniciarse en este navegador. Pruebe la última versión de Chrome, Edge, Firefox o Safari.',
         'demo.about': 'Acerca de la aplicación',
+        // ---- The wall panel itself ----
+        'wallpanel.title': 'Este panel de pared',
+        'wallpanel.open': 'Configurar el panel',
+        'wallpanel.hint': 'Cambie la dirección de la aplicación de la piscina, la red, la zona horaria o la pantalla de este panel. También puede mantener pulsada la esquina superior izquierda de la pantalla durante 3 segundos.',
+        'wallpanel.example_data': 'Datos de ejemplo',
+        'wallpanel.connect': 'Conectar con la aplicación de la piscina',
+
         // ---- Quick Controls (the route and the keys are "simple") ----
         'simple.title': 'Controles rápidos',
         'simple.open': 'Abrir',
@@ -1429,6 +1437,8 @@
         'simple.chlorinator_problem': 'Clorador: {problem}',
         'simple.chlorinator_off': 'El clorador está apagado',
         'simple.target': 'Temperatura deseada',
+        'simple.pool_resting': 'El agua va al spa',
+        'simple.start_pool': 'Volver a la piscina',
         'simple.spa_off': 'El spa está apagado',
         'simple.spa_on': 'El spa está encendido',
         'simple.spa_ready': 'El spa está listo',

@@ -1149,6 +1149,7 @@
 
         // Administration overlay — shell + tabs
         'admin.title': 'ניהול',
+        'admin.login_off': 'הכניסה עם חשבון כבויה, ולכן אין משתמשים, קבוצות, מפתחות API או אישורי פאנלים. לכל מי שיכול לפתוח את הדף הזה יש גישה מלאה. כדי לשנות זאת, הפעילו את האפשרות enable_auth ב-Home Assistant, או הפעילו את האפליקציה עם --auth-mode enabled.',
         'admin.sections_aria': 'מקטעי ניהול',
         'admin.users': 'משתמשים',
         'admin.groups': 'קבוצות',
@@ -1315,7 +1316,7 @@
         'admin.backup_section.kiosk': 'קוד PIN של הקיוסק',
 
         // Setup overlay
-        'setup.title': 'הגדרה ראשונית',
+        'setup.title': 'הגדרת אפליקציית הבריכה',
         'setup.open': 'פתיחת ההגדרה הראשונית',
         'setup.no_controller': 'אין הודעות מבקר בריכה.',
         'setup.restart_needed': 'הפעילו מחדש את היישום כדי להשתמש בהגדרה החדשה.',
@@ -1401,6 +1402,13 @@
         'demo.running': 'הדגמה עם בריכה מדומה. היא אינה שולטת בציוד אמיתי.',
         'demo.failed': 'לא ניתן היה להפעיל את ההדגמה בדפדפן זה. נסו את הגרסה העדכנית של Chrome,‏ Edge,‏ Firefox או Safari.',
         'demo.about': 'אודות האפליקציה',
+        // ---- The wall panel itself ----
+        'wallpanel.title': 'פאנל הקיר הזה',
+        'wallpanel.open': 'פתיחת הגדרות הפאנל',
+        'wallpanel.hint': 'שינוי הכתובת של אפליקציית הבריכה, הרשת, אזור הזמן או המסך של הפאנל הזה. אפשר גם ללחוץ על הפינה השמאלית העליונה של המסך במשך 3 שניות.',
+        'wallpanel.example_data': 'נתוני דוגמה',
+        'wallpanel.connect': 'חיבור לאפליקציית הבריכה',
+
         // ---- Quick Controls (the route and the keys are "simple") ----
         'simple.title': 'שליטה מהירה',
         'simple.open': 'פתיחה',
@@ -1428,6 +1436,8 @@
         'simple.chlorinator_problem': 'מכלור: {problem}',
         'simple.chlorinator_off': 'המכלור כבוי',
         'simple.target': 'טמפרטורת יעד',
+        'simple.pool_resting': 'המים זורמים לספא',
+        'simple.start_pool': 'חזרה לבריכה',
         'simple.spa_off': 'הספא כבוי',
         'simple.spa_on': 'הספא פועל',
         'simple.spa_ready': 'הספא מוכן',
