@@ -507,8 +507,8 @@ With `--auth-mode disabled`, all persons who can connect to the API can use the 
 
 | Method | Route | Requires | Description |
 |---|---|---|---|
-| GET | `/api/panel-features` | `system.admin` | `{revision, can_send, change_blocked, restart_required, features}`. Each feature has `{id, minimum_revision, support, evidence, evidence_revision, selected, active, locked}`. |
-| PUT | `/api/panel-features` | `system.admin` | Save selections for the next start: `{features: {<id>: "auto" \| "on" \| "off"}, accept_risk}`. `409` with the code `risk_not_accepted` if you turn on a feature that the panel is not known to support without `accept_risk: true`; `409` for a locked feature; `422` if the app cannot start with the selections. |
+| GET | `/api/panel-features` | `system.admin` | `{revision, can_send, change_blocked, restart_required, features}`. Each feature has `{id, minimum_revision, support, evidence, evidence_revision, disturbs_iaqualink, selected, active, locked}`. |
+| PUT | `/api/panel-features` | `system.admin` | Save selections for the next start: `{features: {<id>: "auto" \| "on" \| "off"}, accept_risk}`. `409` with the code `risk_not_accepted` if you turn on a feature without `accept_risk: true`, and the panel is not known to support it or it disturbs a real iAqualink; `409` for a locked feature; `422` if the app cannot start with the selections. |
 
 ### Administration
 

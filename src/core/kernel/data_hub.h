@@ -540,6 +540,10 @@ namespace AqualinkAutomate::Kernel
 		// Jandy::Startup::IsFeatureOn(), which also looks at the revision.
 		PanelFeatureSwitches PanelFeatures{};
 
+		// True after a real iAqualink answered on the bus, for as long as the app operates. Some panel
+		// features take its status pages, so they do not turn on by themselves beside it.
+		bool HasRealIAqualink{ false };
+
 		// True if the app controls the pool through a network serial link.
 		bool IsNetworkLink{ false };
 

@@ -8,10 +8,10 @@ import { test, expect, Page } from '@playwright/test';
 // The service worker proxies /api fetches, which Playwright cannot intercept.
 test.use({ serviceWorkers: 'block' });
 
-type Feature = { id: string; minimum_revision: string; support: string; evidence: string; evidence_revision: string; selected: string; active: boolean; locked: boolean };
+type Feature = { id: string; minimum_revision: string; support: string; evidence: string; evidence_revision: string; selected: string; active: boolean; locked: boolean; disturbs_iaqualink: boolean };
 
 function feature(id: string, minimum_revision: string, changes: Partial<Feature> = {}): Feature {
-  return { id, minimum_revision, support: 'supported', evidence: 'tested', evidence_revision: 'T', selected: 'auto', active: true, locked: false, ...changes };
+  return { id, minimum_revision, support: 'supported', evidence: 'tested', evidence_revision: 'T', selected: 'auto', active: true, locked: false, disturbs_iaqualink: false, ...changes };
 }
 
 // A panel with REV R: it has a fast touch panel, but not the one-message commands.
@@ -66,6 +66,25 @@ test('a feature turns on for a panel that is too old, only after the risk is acc
   await expect(card.getByLabel('One-message set points')).toHaveValue('on');
   await expect(accept).toBeHidden();
   expect(puts).toEqual([{ features: { direct_setpoints: 'on' }, accept_risk: true }]);
+});
+
+test('a feature that disturbs a real iAqualink turns on only after the risk is accepted', async ({ page }) => {
+  const features = oldPanel();
+  Object.assign(features[0], { disturbs_iaqualink: true, active: false });
+  const puts = await stubFeatures(page, features);
+  await page.goto('/#settings');
+
+  const card = page.locator('#settings-panel-features');
+  await expect(card.getByText('Off with Automatic, because your panel also has a real iAqualink.')).toBeVisible();
+  await card.getByLabel('Fast touch panel').selectOption('on');
+  await expect(card.getByText('This feature can take the status pages of your real iAqualink.')).toBeVisible();
+  await expect(card.getByText('The revision of your panel is not known to support it.')).toBeHidden();
+  await expect(card.getByRole('button', { name: 'Save' })).toBeDisabled();
+
+  await card.getByLabel('I accept that this can fail').check();
+  await card.getByRole('button', { name: 'Save' }).click();
+  await expect(card.getByRole('status')).toBeVisible();
+  expect(puts).toEqual([{ features: { fast_touch_panel: 'on' }, accept_risk: true }]);
 });
 
 test('a change without a risk needs no acceptance', async ({ page }) => {

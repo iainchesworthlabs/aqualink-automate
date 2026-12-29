@@ -98,8 +98,13 @@ namespace AqualinkAutomate::Jandy::Startup
 	};
 	std::span<const SelectableFeature> SelectableFeatures();
 
-	// The same, but the person can also turn the feature on for a revision that is too old, or off.
-	bool IsFeatureOn(Kernel::FeatureSwitch selected, PanelFeature feature, std::string_view panel_revision);
+	// Does the feature take something that a real iAqualink on the bus needs? The panel sends each
+	// status page to only one iAqualink. With one more at 0xA0, a REV T panel sent the pages that the
+	// real one asked for to the one of the app, and the real one was offline.
+	bool DisturbsRealIAqualink(PanelFeature feature);
+
+	// The same as IsFeatureUsable(), but the person can also turn the feature on in each case, or off.
+	bool IsFeatureOn(Kernel::FeatureSwitch selected, PanelFeature feature, std::string_view panel_revision, bool has_real_iaqualink);
 
 }
 // namespace AqualinkAutomate::Jandy::Startup

@@ -466,9 +466,103 @@ namespace
 	using enum Kernel::FeatureSwitch;
 	constexpr Kernel::PanelFeatureSwitches TOUCH_ONLY{ .fast_touch_panel = Auto };
 	constexpr Kernel::PanelFeatureSwitches BOTH{ .fast_touch_panel = Auto, .direct_setpoints = Auto };
+	constexpr Kernel::PanelFeatureSwitches ALL_AUTO{ .fast_touch_panel = Auto, .direct_setpoints = Auto, .direct_switching = Auto, .change_notices = Auto };
+
+	void EmitRealIAqualink(int exchanges = 3)
+	{
+		for (int i = 0; i < exchanges; ++i)
+		{
+			EmitIAQHeartbeat(0xA3);
+			EmitAckTo(0x00);
+		}
+	}
 }
 
-BOOST_FIXTURE_TEST_CASE(AFreeAddress_GetsAnEmulatedPanel_AlsoBesideARealIAqualink, ExtraPanelsFixture)
+// The panel sends each status page to only one iAqualink. With 0x30 and 0xA0 on, a real one got no
+// pages and was offline.
+BOOST_FIXTURE_TEST_CASE(NoAutomaticPanel_BesideARealIAqualink, ExtraPanelsFixture)
+{
+	Select(ALL_AUTO);
+	Equipment::JandyEquipment equipment(*this);
+	EmitRealIAqualink();
+	ShowRevision("REV T");
+
+	ProbeWithNoAnswer(0x30, 5);
+	ProbeWithNoAnswer(0x31, 5);
+	for (const uint8_t address : { 0x30, 0x31, 0xA0, 0xA1 })
+	{
+		BOOST_CHECK(nullptr == DeviceAt(address));
+	}
+}
+
+BOOST_FIXTURE_TEST_CASE(ARealIAqualinkThatAppearsLater_StopsTheAutomaticPanels, ExtraPanelsFixture)
+{
+	Select(ALL_AUTO);
+	Equipment::JandyEquipment equipment(*this);
+	ShowRevision("REV T");
+	ProbeWithNoAnswer(0x30);
+
+	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
+	const auto* direct = dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA0));
+	BOOST_REQUIRE((nullptr != panel) && (nullptr != direct));
+
+	EmitRealIAqualink(2);
+	BOOST_CHECK(panel->IsEmulationActive() && direct->IsEmulationActive());
+
+	EmitRealIAqualink(1);
+	BOOST_CHECK(!panel->IsEmulationActive());
+	BOOST_CHECK(!direct->IsEmulationActive());
+
+	// They do not come back at a different address.
+	ProbeWithNoAnswer(0x31, 5);
+	BOOST_CHECK(nullptr == DeviceAt(0x31));
+}
+
+BOOST_FIXTURE_TEST_CASE(APerson_CanTurnAFeatureOnBesideARealIAqualink, ExtraPanelsFixture)
+{
+	Select({ .fast_touch_panel = On, .direct_setpoints = On, .direct_switching = Auto, .change_notices = Auto });
+	Equipment::JandyEquipment equipment(*this);
+	ShowRevision("REV T");
+	ProbeWithNoAnswer(0x30);
+
+	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
+	const auto* direct = dynamic_cast<const Devices::IAQDirectDevice*>(DeviceAt(0xA0));
+	BOOST_REQUIRE((nullptr != panel) && (nullptr != direct));
+	BOOST_CHECK(direct->DescribeDiagnostics()["change_notices"].get<bool>());
+
+	EmitRealIAqualink();
+	BOOST_CHECK(panel->IsEmulationActive() && direct->IsEmulationActive());
+	const auto diagnostics = direct->DescribeDiagnostics();
+	BOOST_CHECK(diagnostics["setpoints"].get<bool>());
+	BOOST_CHECK(!diagnostics["switching"].get<bool>());
+	BOOST_CHECK(!diagnostics["change_notices"].get<bool>());
+}
+
+BOOST_FIXTURE_TEST_CASE(OnlyTheTouchPanel_BesideARealIAqualink, ExtraPanelsFixture)
+{
+	Select({ .fast_touch_panel = On, .direct_setpoints = Auto, .direct_switching = Auto, .change_notices = Auto });
+	Equipment::JandyEquipment equipment(*this);
+	ShowRevision("REV T");
+	EmitRealIAqualink();
+	ProbeWithNoAnswer(0x30);
+
+	BOOST_CHECK(nullptr != dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30)));
+	BOOST_CHECK(nullptr == DeviceAt(0xA0));
+}
+
+// Some buses show a real iAqualink where there is none.
+BOOST_FIXTURE_TEST_CASE(PresenceGatingDisabled_KeepsTheAutomaticPanel, ExtraPanelsFixture)
+{
+	Find<Kernel::DataHub>()->PresenceGatingDisabled = true;
+	Select(ALL_AUTO);
+	Equipment::JandyEquipment equipment(*this);
+	EmitRealIAqualink();
+	ShowRevision("REV T");
+	ProbeWithNoAnswer(0x30);
+	BOOST_CHECK(nullptr != DeviceAt(0x30));
+}
+
+BOOST_FIXTURE_TEST_CASE(AFreeAddress_GetsAnEmulatedPanel, ExtraPanelsFixture)
 {
 	Select(TOUCH_ONLY);
 	Equipment::JandyEquipment equipment(*this);
@@ -480,14 +574,8 @@ BOOST_FIXTURE_TEST_CASE(AFreeAddress_GetsAnEmulatedPanel_AlsoBesideARealIAqualin
 
 	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
 	BOOST_REQUIRE(nullptr != panel);
-	BOOST_CHECK(nullptr == DeviceAt(0xA0));
-
-	for (int i = 0; i < 5; ++i)
-	{
-		EmitIAQPoll(0x33);
-		EmitAckTo(0x00);
-	}
 	BOOST_CHECK(panel->IsEmulationActive());
+	BOOST_CHECK(nullptr == DeviceAt(0xA0));
 
 	// One is sufficient.
 	ProbeWithNoAnswer(0x31);
@@ -596,8 +684,6 @@ BOOST_FIXTURE_TEST_CASE(TheDirectPanel_HasOnlyTheFeaturesThatAreOn, ExtraPanelsF
 // By default, the revision of the panel decides.
 BOOST_FIXTURE_TEST_CASE(TheRevision_SelectsTheFeatures, ExtraPanelsFixture)
 {
-	constexpr Kernel::PanelFeatureSwitches ALL_AUTO{ .fast_touch_panel = Auto, .direct_setpoints = Auto, .direct_switching = Auto, .change_notices = Auto };
-
 	// The direct commands are not known before REV T.
 	Select(ALL_AUTO);
 	Equipment::JandyEquipment equipment(*this);
