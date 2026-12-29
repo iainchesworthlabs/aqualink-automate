@@ -1397,8 +1397,8 @@
         'demo.running': 'عرض توضيحي بمسبح مُحاكى. لا يتحكم في أي معدات حقيقية.',
         'demo.failed': 'تعذّر تشغيل العرض التوضيحي في هذا المتصفح. جرّب أحدث إصدار من Chrome أو Edge أو Firefox أو Safari.',
         'demo.about': 'حول التطبيق',
-        // ---- Simple screen ----
-        'simple.title': 'الشاشة البسيطة',
+        // ---- Quick Controls (the route and the keys are "simple") ----
+        'simple.title': 'التحكم السريع',
         'simple.open': 'فتح',
         'simple.settings_desc': 'شاشة لمن يريد استخدام المسبح أو السبا فقط. تعرض درجة الحرارة وحالة الماء والمعدات التي تختارها.',
         'simple.start_here': 'ابدأ بهذه الشاشة على هذا الجهاز',
@@ -1446,7 +1446,7 @@
         'simple.step_device_on': 'تشغيل {device}',
         'simple.step_device_off': 'إيقاف {device}',
         'simple.step_spa_off': 'توجيه الماء إلى المسبح',
-        'simple.setup_title': 'تحقق من الشاشة البسيطة',
+        'simple.setup_title': 'تحقق من التحكم السريع',
         'simple.found_both': 'تم العثور على: مسبح وسبا.',
         'simple.found_pool': 'تم العثور على: مسبح.',
         'simple.found_spa': 'تم العثور على: سبا.',

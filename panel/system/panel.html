@@ -175,7 +175,7 @@ const STEPS = [
       act('Enter the address', enterAddress), now.address ? act('Use example data', () => ask('/address', { address: '' }).then(refresh, failed)) : ''],
     next: () => 'Continue' },
   { title: 'Choose the first screen', text: 'The panel shows this screen after a start, and when nobody uses it.',
-    body: (now) => [pick('simple', 'Simple screen', 'Large buttons to use the pool and the spa'), pick('dashboard', 'Dashboard', 'All equipment, temperatures and controls'),
+    body: (now) => [pick('simple', 'Quick Controls', 'Large buttons to use the pool and the spa'), pick('dashboard', 'Dashboard', 'All equipment, temperatures and controls'),
       line('Position of the picture', POSITIONS[now.screen.rotation], true), act('Turn the picture', () => ask('/screen', { rotation: (now.screen.rotation + 90) % 360 }).then(refresh, failed))],
     next: () => 'Finish' },
 ];

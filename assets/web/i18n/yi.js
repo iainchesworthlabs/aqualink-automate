@@ -1398,8 +1398,8 @@
         'demo.running': 'אַ דעמאָ מיט אַ סימולירטן באַסיין. זי קאָנטראָלירט ניט קיין אמתע אויסריכט.',
         'demo.failed': 'די דעמאָ האָט זיך ניט געקענט אָנהייבן אין דעם בלעטערער. פּרוּווט די לעצטע ווערסיע פֿון Chrome, Edge, Firefox אָדער Safari.',
         'demo.about': 'וועגן דער אַפּ',
-        // ---- Simple screen ----
-        'simple.title': 'פּשוטער עקראַן',
+        // ---- Quick Controls (the route and the keys are "simple") ----
+        'simple.title': 'שנעלע קאָנטראָל',
         'simple.open': 'עפֿענען',
         'simple.settings_desc': 'אַן עקראַן פֿאַר מענטשן וואָס ווילן נאָר ניצן דעם באַסיין אָדער דעם ספּאַ. ער ווײַזט די טעמפּעראַטור, צי דאָס וואַסער איז גוט, און די אויסגעקליבענע געצײַג.',
         'simple.start_here': 'אָנהייבן מיט דעם עקראַן אויף דעם מכשיר',
@@ -1447,7 +1447,7 @@
         'simple.step_device_on': 'אָנצינדן {device}',
         'simple.step_device_off': 'אויסלעשן {device}',
         'simple.step_spa_off': 'שיקן דאָס וואַסער צום באַסיין',
-        'simple.setup_title': 'קאָנטראָלירן דעם פּשוטן עקראַן',
+        'simple.setup_title': 'איבערקוקן די שנעלע קאָנטראָל',
         'simple.found_both': 'געפֿונען: אַ באַסיין און אַ ספּאַ.',
         'simple.found_pool': 'געפֿונען: אַ באַסיין.',
         'simple.found_spa': 'געפֿונען: אַ ספּאַ.',

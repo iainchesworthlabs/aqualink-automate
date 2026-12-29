@@ -3656,11 +3656,11 @@
                 </div>
             </div>
 
-            <!-- Simple screen -->
+            <!-- Quick Controls -->
             <div class="card mb-2 settings-card" id="settings-simple">
                 <div class="card-header card-header-split">
                     <span x-text="$t('simple.title')"></span>
-                    <a class="btn" href="#simple" x-text="$t('simple.open')"></a>
+                    <a class="btn" href="#quick-controls" x-text="$t('simple.open')"></a>
                 </div>
                 <div class="card-body">
                     <p class="settings-card-desc" x-text="$t('simple.settings_desc')"></p>
@@ -3672,7 +3672,7 @@
                         <input type="checkbox" class="settings-switch" :checked="$store.simple.startHere"
                                @change="$store.simple.setStartHere($event.target.checked)" :aria-label="$t('simple.start_here')">
                     </label>
-                    <template x-if="$store.simple.candidates().length > 0">
+                    <template x-if="$store.simple.canSelect && $store.simple.candidates().length > 0">
                         <div class="simple-choices">
                             <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_on_too')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
                             <template x-for="button in $store.simple.candidates()" :key="button.id">

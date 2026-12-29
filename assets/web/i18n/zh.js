@@ -1399,8 +1399,8 @@
         'demo.running': '使用模拟泳池的演示，不会控制任何真实设备。',
         'demo.failed': '演示无法在此浏览器中启动。请尝试最新版本的 Chrome、Edge、Firefox 或 Safari。',
         'demo.about': '关于本应用',
-        // ---- Simple screen ----
-        'simple.title': '简易屏幕',
+        // ---- Quick Controls (the route and the keys are "simple") ----
+        'simple.title': '快捷控制',
         'simple.open': '打开',
         'simple.settings_desc': '适合只想使用泳池或水疗的人。它显示温度、水质是否正常以及您选择的设备。',
         'simple.start_here': '在此设备上从此屏幕启动',
@@ -1448,7 +1448,7 @@
         'simple.step_device_on': '打开 {device}',
         'simple.step_device_off': '关闭 {device}',
         'simple.step_spa_off': '将水送往泳池',
-        'simple.setup_title': '检查简易屏幕',
+        'simple.setup_title': '检查快捷控制',
         'simple.found_both': '已找到：泳池和水疗池。',
         'simple.found_pool': '已找到：泳池。',
         'simple.found_spa': '已找到：水疗池。',

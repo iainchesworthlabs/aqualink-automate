@@ -1397,8 +1397,8 @@
         'demo.running': 'シミュレーションのプールによるデモです。実際の機器は制御しません。',
         'demo.failed': 'このブラウザーではデモを開始できませんでした。Chrome、Edge、Firefox、Safari の最新バージョンをお試しください。',
         'demo.about': 'アプリについて',
-        // ---- Simple screen ----
-        'simple.title': 'シンプル画面',
+        // ---- Quick Controls (the route and the keys are "simple") ----
+        'simple.title': 'クイック操作',
         'simple.open': '開く',
         'simple.settings_desc': 'プールやスパを使うだけの方のための画面です。水温、水の状態、選択した機器を表示します。',
         'simple.start_here': 'この端末ではこの画面から開始する',
@@ -1446,7 +1446,7 @@
         'simple.step_device_on': '{device} を入れる',
         'simple.step_device_off': '{device} を切る',
         'simple.step_spa_off': '水をプールへ送る',
-        'simple.setup_title': 'シンプル画面の確認',
+        'simple.setup_title': 'クイック操作の確認',
         'simple.found_both': '検出：プールとスパ。',
         'simple.found_pool': '検出：プール。',
         'simple.found_spa': '検出：スパ。',

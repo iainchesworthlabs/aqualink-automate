@@ -1400,8 +1400,8 @@
         'demo.running': 'הדגמה עם בריכה מדומה. היא אינה שולטת בציוד אמיתי.',
         'demo.failed': 'לא ניתן היה להפעיל את ההדגמה בדפדפן זה. נסו את הגרסה העדכנית של Chrome,‏ Edge,‏ Firefox או Safari.',
         'demo.about': 'אודות האפליקציה',
-        // ---- Simple screen ----
-        'simple.title': 'מסך פשוט',
+        // ---- Quick Controls (the route and the keys are "simple") ----
+        'simple.title': 'שליטה מהירה',
         'simple.open': 'פתיחה',
         'simple.settings_desc': 'מסך למי שרוצה רק להשתמש בבריכה או בספא. הוא מציג את הטמפרטורה, אם המים תקינים, ואת הציוד שבחרתם.',
         'simple.start_here': 'להתחיל במסך זה במכשיר זה',
@@ -1449,7 +1449,7 @@
         'simple.step_device_on': 'הפעלת {device}',
         'simple.step_device_off': 'כיבוי {device}',
         'simple.step_spa_off': 'הזרמת המים לבריכה',
-        'simple.setup_title': 'בדיקת המסך הפשוט',
+        'simple.setup_title': 'בדיקת השליטה המהירה',
         'simple.found_both': 'נמצאו: בריכה וספא.',
         'simple.found_pool': 'נמצאה: בריכה.',
         'simple.found_spa': 'נמצא: ספא.',
