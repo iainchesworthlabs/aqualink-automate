@@ -1,0 +1,1 @@
+**The photo frame panel keeps its approval on the SD card.** When you approve the panel in Aqualink Automate, it does not ask again after a restart, a power failure or an upgrade. If you enter the address of a different server, the panel deletes the key.
