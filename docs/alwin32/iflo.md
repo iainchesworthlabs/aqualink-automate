@@ -206,7 +206,7 @@ i.e. the raw 3 inbound parameter bytes echoed back — a short acknowledge, not 
   confirms the 16-bit sum and the header `A5 00 dest src cmd len`, including the version byte
   at idx 4 above. It also carries watts at data bytes 3-4 and RPM at 5-6, which is the layout
   `src/pentair/` decodes. A run on 2026-12-29 showed that this simulator does the same:
-  `FF 00 FF A5 00 .. .. 07 0F 00 00 00 00 64 HH LL 4B` with 100 W on its screen. An earlier version of this
+  `FF 00 FF A5 00 .. .. 07 0F 00 00 00 00 64 HH LL 4B` with 100 W on its screen, and `03 52` with 850 W. An earlier version of this
   document read bytes 3-4 as RPM.
 
 ---

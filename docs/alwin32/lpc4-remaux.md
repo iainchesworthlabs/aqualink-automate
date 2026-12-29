@@ -243,7 +243,7 @@ second power center in 1 second and named its relays `Aux B1` to `Aux B8`.
 | `09 n 00/01` | relay `n` (1 to 8) off or on |
 | `08 n 00 PP` | dimmer level in percent (`PP`): one byte, after a zero |
 | `02` + 5 bytes | the lights: two bits for each. The first is Auto (`01`), Service (`04`) and Time-Out (`20`), then B1 (`40`); the second byte starts with B2 (`01`) |
-| reply `01 bits key` | `bits`: relay B1 is bit 0. `key`: the button that is pressed now, `01` Mode, `02` Aux8 to `09` Aux15 |
+| reply `01 bits key` | `bits`: relay B1 is bit 0. `key`: the button that is pressed now, `01` Mode, `02` Aux8 to `09` Aux15, so relay number + 1 |
 
 So the third byte of the reply is not always 0 (§2.5). The OneTouch shows a dimmed relay with its level in
 place of `ON`, for example `Aux B3       75%`. Service mode switches all eight relays off, and Auto puts them back.
