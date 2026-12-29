@@ -84,6 +84,9 @@ The options form sets the options of the app (see the
 - **Web UI.** Home Assistant supplies the UI through **ingress**. To open it, use the
   sidebar or **Open Web UI**. Your Home Assistant login protects it, and it is **not
   available on the LAN**. The authentication of the app is thus off by default.
+- **Quick Controls.** For people who only want to use the pool or the spa, the UI has a screen
+  with large buttons. To open it, select the house icon in the top bar. See
+  [Quick Controls](usage-and-api.md#quick-controls).
 - **Direct access.** A wall panel and a reverse proxy cannot use the sidebar. Set
   `direct_access` to on, and the add-on opens port `8099` on the Home Assistant host. See
   [Direct access](#direct-access).
