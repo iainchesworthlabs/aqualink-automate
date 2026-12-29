@@ -42,9 +42,14 @@ document.addEventListener('alpine:init', () => {
             localStorage.setItem(SIMPLE_START_KEY, String(start));
         },
 
+        // The selection is the same for all users, so the server takes it only from an administrator.
+        get canSelect() {
+            return Alpine.store('auth').can('system.admin');
+        },
+
         // Ask only a person who can save the answer, and only when there is equipment to show.
         get needsSetup() {
-            return this.loaded && !this.choices.confirmed && Alpine.store('auth').can('prefs.self')
+            return this.loaded && !this.choices.confirmed && this.canSelect
                 && Alpine.store('pool').buttons.length > 0;
         },
 

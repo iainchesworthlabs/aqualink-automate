@@ -94,12 +94,13 @@ function setupView() {
             this.form = null;
             if (!await this._load()) { return; }
 
-            const { connection, emulation, mqtt, history, schedules } = this.status.settings;
+            const { connection, emulation, mqtt, matter, history, schedules } = this.status.settings;
             this.form = {
                 connection: { serial_port: '', remote_serial_port: '', transport: 'rfc2217', ...connection },
                 // A new connection can be another controller, so sending is off until the user says yes.
                 emulation: { enabled: emulation.enabled && !this.status.needed },
                 mqtt: { ...mqtt },
+                matter: { ...matter },
                 history: { ...history },
                 schedules: { ...schedules },
             };
@@ -200,6 +201,12 @@ function setupView() {
             return !!m && (!m.enabled || (m.host.trim().length > 0 && Number.isInteger(m.port) && m.port >= 1 && m.port <= 65535));
         },
 
+        // A Home Assistant that uses the two connections shows each device two times.
+        get duplicateRisk() {
+            const { mqtt, matter } = this.form || {};
+            return !!mqtt && mqtt.enabled && mqtt.home_assistant && matter.enabled;
+        },
+
         get canSave() {
             return this.canChange && !this.saving
                 && (this.locked('connection') || this.connectionValid)
@@ -208,13 +215,14 @@ function setupView() {
 
         // Only the groups that the server does not lock.
         requestBody() {
-            const { mqtt, emulation, history, schedules } = this.form;
+            const { mqtt, matter, emulation, history, schedules } = this.form;
             const groups = {
                 connection: this.connectionBody(),
                 emulation,
                 mqtt: mqtt.enabled
                     ? { enabled: true, host: mqtt.host.trim(), port: mqtt.port, username: mqtt.username.trim(), tls: mqtt.tls, home_assistant: mqtt.home_assistant }
                     : { enabled: false },
+                matter: { enabled: matter.enabled },
                 history: { enabled: history.enabled },
                 schedules: { enabled: schedules.enabled },
             };

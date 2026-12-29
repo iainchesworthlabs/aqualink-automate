@@ -146,6 +146,22 @@ Users can change their password, see their active sessions, and sign out on one 
 
 For the routes, see [Usage and API](usage-and-api.md).
 
+### Wall panels
+
+A wall panel can get its own access, so that nobody types a password on it. This is optional. On a network that you trust, a panel also operates with the authentication off.
+
+1. On the login screen of the panel, select **Connect a wall panel**. The panel shows a code.
+2. On a different device, open **Administration → Kiosk** as an administrator. Make sure that the code and the address are correct.
+3. Type a name, select the access, and approve the panel. The panel then opens the dashboard, and does the same after each restart.
+
+![The Kiosk tab of the Administration view, with a wall panel that waits for an approval](assets/webui-panel-approval.png)
+
+- The panel gets an **API key** without an expiry date. It never gets `system.admin`. To disconnect a panel, revoke its key in the **API keys** tab.
+- The code is not a password. It only shows that the two screens refer to the same request. The panel collects its key with a random value that it does not show.
+- A request is valid for 10 minutes. The app keeps a maximum of 8 requests, and one for each address. The audit trail records each decision and each new key.
+- The panel stores the key without encryption, in the browser or on its SD card. A person who can take the panel can thus read the key. Revoke it if you lose the panel.
+- Without HTTPS, a person who can read the traffic on your network can read the key. This is also true for all other logins.
+
 ### Sign-in through a reverse proxy
 
 With `--auth-provider-proxy`, a reverse proxy signs the user in and sends the name of the user in request headers. For the options, see the [Configuration reference](configuration.md#authentication-and-identity-options). The web UI sends a request with those headers to `POST /api/auth/proxy` to get a session. No other route reads them.

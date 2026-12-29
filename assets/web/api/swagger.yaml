@@ -531,6 +531,69 @@ paths:
         '401': { description: Wrong PIN or kiosk not enabled (one indistinguishable error) }
         '429': { description: "Too many attempts. See Retry-After" }
 
+  /api/auth/pairing:
+    post:
+      tags:
+        - Authentication
+      summary: Ask for the access of a wall panel
+      description: |-
+        A wall panel without a keyboard starts here. The panel shows `code`, and keeps
+        `request_id` secret. An administrator sees the same code at `/api/pairing` and approves
+        it. The panel then gets its key from `/api/auth/pairing/claim`. The request has no body.
+        A new request replaces the request that waits from the same address. The server keeps the
+        requests in memory only. Available only with `--auth-mode enabled`.
+      operationId: authPairingStart
+      security:
+        - {}
+      responses:
+        '201':
+          description: The panel waits for an approval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id: { type: string }
+                  code: { type: string, pattern: '^[0-9]{6}$' }
+                  expires_in: { type: integer, description: Seconds until the request is too old }
+              example: { request_id: 5b1f0c…, code: "402917", expires_in: 600 }
+        '429': { description: Too many panels wait for an approval }
+
+  /api/auth/pairing/claim:
+    post:
+      tags:
+        - Authentication
+      summary: Get the key of an approved wall panel
+      description: |-
+        The panel sends this request at regular intervals (the web UI uses 3 seconds) until the
+        administrator decides. The response gives the key one time only. The key is an API key
+        without an expiry date. To stop the access, revoke it at `/api/apikeys/{key_id}`.
+      operationId: authPairingClaim
+      security:
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id]
+              properties:
+                request_id: { type: string }
+      responses:
+        '200':
+          description: The request waits, or is approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [pending, approved] }
+                  token: { type: string, description: The API key. Only when the request is approved }
+              example: { status: approved, token: aak_… }
+        '404': { description: "The request is unknown, too old, refused, or already collected" }
+
   /api/auth/oidc/start:
     post:
       tags:
@@ -680,6 +743,67 @@ paths:
         '204': { description: Kiosk PIN elevation disabled }
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
+
+  /api/pairing:
+    get:
+      tags: [Administration]
+      summary: List the wall panels that wait for an approval
+      description: Requires `system.admin`.
+      operationId: pairingList
+      responses:
+        '200':
+          description: The panels that wait
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code: { type: string }
+                        peer_ip: { type: string }
+                        expires_in: { type: integer }
+              example: { requests: [{ code: "402917", peer_ip: 192.168.1.20, expires_in: 541 }] }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+    post:
+      tags: [Administration]
+      summary: Approve or refuse a wall panel
+      description: |-
+        With `approve: true`, `label` and `entitlements` are necessary. The entitlements must
+        include `equipment.view`, and cannot include `system.admin`. Requires `system.admin`.
+      operationId: pairingDecide
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, approve]
+              properties:
+                code: { type: string }
+                approve: { type: boolean }
+                label: { type: string, description: The name of the API key }
+                entitlements:
+                  type: array
+                  items: { type: string }
+            example: { code: "402917", approve: true, label: Gym panel, entitlements: ["equipment.view", "equipment.control.aux:*"] }
+      responses:
+        '200':
+          description: The decision is saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approved: { type: boolean }
+        '400': { description: "A field is missing or incorrect (`invalid_request`), or a panel cannot have these entitlements (`entitlements_not_suitable`)" }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+        '404': { description: No panel waits with this code }
 
   /api/backup:
     get:
@@ -906,7 +1030,7 @@ paths:
                   locked:
                     type: array
                     description: The groups that are set on the command line
-                    items: { type: string, enum: [connection, emulation, history, mqtt, schedules] }
+                    items: { type: string, enum: [connection, emulation, history, matter, mqtt, schedules] }
                   settings: { $ref: '#/components/schemas/SetupSettings' }
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
@@ -2314,7 +2438,7 @@ paths:
 
         The server merges the `ui` object at its top level. For example, `{ui: {locale: "fr"}}`
         changes only `ui.locale`, and `ui.chemistryBands` stays the same. `ui.simple` has the equipment
-        selection of the simple screen: `{show: {<label>: true}, spaOn: {<label>: true}, spaOff: {<label>: true}, confirmed: true}`.
+        selection of Quick Controls: `{show: {<label>: true}, spaOn: {<label>: true}, spaOff: {<label>: true}, confirmed: true}`.
         The key `confirmed` ends the first-time setup of that screen. To delete a `ui.*` key, set it to null.
       operationId: updatePreferences
       requestBody:
@@ -3955,6 +4079,11 @@ components:
             password_set: { type: boolean, readOnly: true }
             tls: { type: boolean, default: false }
             home_assistant: { type: boolean, default: false, description: Home Assistant discovery }
+        matter:
+          type: object
+          description: "The Matter bridge. Only the container image has one"
+          properties:
+            enabled: { type: boolean }
         history:
           type: object
           properties:

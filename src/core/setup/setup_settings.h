@@ -36,6 +36,9 @@ namespace AqualinkAutomate::Setup
 		};
 		Mqtt Broker{};
 
+		// Only the container image has the Matter bridge, and its entrypoint starts it.
+		bool MatterEnabled{ true };
+
 		std::string HistoryDatabase{};   // Empty: off.
 		std::string SchedulesFile{};     // Empty: off.
 	};

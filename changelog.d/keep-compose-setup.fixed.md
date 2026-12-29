@@ -1,0 +1,1 @@
+**Docker Compose keeps the setup when you replace the container.** The `docker-compose.yml` file now has a volume for the settings that you save in the web UI. Before, they were lost with the old container.

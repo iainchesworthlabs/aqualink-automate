@@ -194,7 +194,7 @@ A release also has these files:
 - **Runtime libraries:** each package contains the shared libraries from vcpkg, in a private directory. You do not have to install other dependencies.
 - **Example configurations:** each package contains the `examples/*.conf` files.
 - **Home Assistant companion package:** `aqualink-automate-homeassistant-companion-<version>.zip` has the dashboard, the blueprints, and the helpers package from `homeassistant/companion/`, and a `VERSION` file. It does not have the CI tests. It has a signature and an attestation, the same as the packages. See [Home Assistant companion package](homeassistant-companion.md).
-- **Photo frame panel:** `aqualink-automate-panel-p156w-<version>.img.xz` (the SD card), `.upd` (an upgrade with the signature of the panel key), and `-packages.txt` (the Debian packages and their source versions). A release has them only if the secret `PANEL_SIGNING_KEY` is set. See [Photo frame wall panel](photo-frame-panel.md) and [Photo frame panel in CI](ci-cd.md#photo-frame-panel-photo-frame-panelyml).
+- **Arzopa wall panel:** `aqualink-automate-panel-p156w-<version>.img.xz` (the SD card), `.upd` (an upgrade with the signature of the panel key), and `-packages.txt` (the Debian packages and their source versions). A release has them only if the secret `PANEL_SIGNING_KEY` is set. See [Photo frame wall panel](photo-frame-panel.md) and [Photo frame panel in CI](ci-cd.md#photo-frame-panel-photo-frame-panelyml).
 - **Docker image:** `ghcr.io/<owner>/aqualink-automate`, with these tags:
 
   | Tag | Example | When | Can change |

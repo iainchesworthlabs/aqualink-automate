@@ -23,6 +23,54 @@ export MATTER_ENABLED=false
 # add-on updates.
 readonly DATA=/data
 
+# ── Direct access on the local network (opt-in; default OFF → ingress only) ─────
+# The Supervisor publishes a port only when it creates the container. So set the port, and
+# restart the add-on one time. The state file prevents a restart loop. It also records that
+# this option opened the port, so that a port from the Network panel stays as the user set it.
+readonly DIRECT_ACCESS_STATE="${DATA}/direct-access"
+
+restart_with_direct_port() {
+    bashio::api.supervisor POST "/addons/self/options" "{\"network\":{\"8099/tcp\":$1}}" > /dev/null \
+        && bashio::addon.restart
+}
+
+direct_port="$(bashio::addon.port '8099' || true)"
+direct_state="$(cat "${DIRECT_ACCESS_STATE}" 2> /dev/null || true)"
+if bashio::config.true 'direct_access'; then
+    if bashio::var.has_value "${direct_port}"; then
+        if [ "${direct_state}" = "requested" ]; then
+            echo opened > "${DIRECT_ACCESS_STATE}"
+        fi
+        bashio::log.info "The web UI is also available on your network, at port ${direct_port} of the Home Assistant host."
+        if ! bashio::config.true 'enable_auth'; then
+            bashio::log.info "There is no login on this port. To add one, set enable_auth to on."
+        fi
+    elif [ "${direct_state}" = "requested" ]; then
+        rm -f "${DIRECT_ACCESS_STATE}"
+        bashio::log.warning "Home Assistant did not open port 8099. Set a host port for 8099/tcp in the Network panel of this add-on."
+    # A port that is in use would stop this add-on from starting. 172.30.32.1 is the host.
+    elif timeout 2 bash -c '< /dev/tcp/172.30.32.1/8099' 2> /dev/null; then
+        bashio::log.warning "Port 8099 of the Home Assistant host is in use, so there is no direct access. Set a different host port for 8099/tcp in the Network panel of this add-on."
+    else
+        echo requested > "${DIRECT_ACCESS_STATE}"
+        bashio::log.info "The add-on opens port 8099 on your network, and restarts."
+        if restart_with_direct_port 8099; then
+            exit 0
+        fi
+        rm -f "${DIRECT_ACCESS_STATE}"
+        bashio::log.warning "The add-on cannot open port 8099. Set a host port for 8099/tcp in the Network panel of this add-on."
+    fi
+elif [ -n "${direct_state}" ]; then
+    rm -f "${DIRECT_ACCESS_STATE}"
+    if bashio::var.has_value "${direct_port}"; then
+        bashio::log.info "Direct access is off. The add-on closes port ${direct_port}, and restarts."
+        if restart_with_direct_port null; then
+            exit 0
+        fi
+        bashio::log.warning "The add-on cannot close port ${direct_port}. Remove the host port in the Network panel of this add-on."
+    fi
+fi
+
 # Base flags: bind all interfaces on port 8099 (the ingress_port; also the opt-in
 # direct port). Plain HTTP — TLS is terminated by Home Assistant's ingress proxy.
 args=("--address" "0.0.0.0" "--http-port" "8099" "--disable-https")
@@ -129,6 +177,12 @@ fi
 
 # ── MQTT ───────────────────────────────────────────────────────────────────────
 mqtt_mode="$(bashio::config 'mqtt_mode')"
+# Home Assistant shows each device two times if it gets the equipment through MQTT and Matter.
+if [ "$(bashio::config 'home_assistant_integration')" = "matter" ]; then
+    mqtt_mode=disabled
+    bashio::log.info "Home Assistant uses Matter, so MQTT is off. Install and start the Aqualink Matter Bridge add-on. The pairing code is in its log."
+    bashio::log.info "If Home Assistant used MQTT before, delete the old aqualink-automate device in Settings > Devices & Services > MQTT."
+fi
 if [ "${mqtt_mode}" = "auto" ]; then
     if bashio::services.available 'mqtt'; then
         args+=("--mqtt")

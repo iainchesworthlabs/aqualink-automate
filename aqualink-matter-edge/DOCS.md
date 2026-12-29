@@ -1,14 +1,21 @@
 # Aqualink Matter Bridge (Edge)
 
 This add-on makes your pool equipment available to Apple Home and other Matter apps. It gets
-the equipment from the **Aqualink Automate (Edge)** add-on.
+the equipment from the **Aqualink Automate** or **Aqualink Automate (Edge)** add-on.
 
-You do not need it for Home Assistant. The main add-on already supplies the equipment through
-MQTT, with more data than Matter permits.
+Home Assistant usually gets the equipment from the main add-on through MQTT, with more data than
+Matter permits. You do not need this add-on for that.
+
+To use Matter for Home Assistant and not MQTT, set **Connection to Home Assistant** to `matter` in
+the main add-on. Then pair this bridge with Home Assistant.
+
+**Important:** Do not pair this bridge with a Home Assistant that uses MQTT for the pool. It then
+shows each device two times. See
+[MQTT or Matter](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/MATTER.md#mqtt-or-matter).
 
 ## Before you start
 
-- Install and start **Aqualink Automate (Edge)**.
+- Install and start **Aqualink Automate** or **Aqualink Automate (Edge)**.
 - Make sure that IPv6 is on in **Settings → System → Network**.
 - Connect your phone to the same network as Home Assistant. Discovery often does not operate
   between different networks or VLANs.

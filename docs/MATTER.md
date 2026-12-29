@@ -31,6 +31,66 @@ start it yourself.
  └───────────────────────┘  /ws/equipment   └──────────────────────────┘
 ```
 
+## MQTT or Matter
+
+MQTT and Matter are two methods to connect the pool to a home app. You do not need the two. Use
+**one method for each home app**:
+
+| Your home app | Use |
+| --- | --- |
+| Home Assistant | MQTT (recommended), or Matter |
+| Apple Home, Google Home, Alexa, SmartThings | Matter |
+| Home Assistant and one of the other apps | MQTT for Home Assistant, and Matter for the other app |
+
+**Important:** Do not connect the same Home Assistant through MQTT and Matter. It then shows each
+device two times. Home Assistant does not combine devices from different integrations, and the app
+cannot correct this.
+
+### Select the method
+
+- **Home Assistant add-on:** set `home_assistant_integration` to `mqtt` (the default) or `matter`.
+  For `matter`, also install the Matter bridge add-on. See
+  [Matter in Home Assistant](homeassistant-addon.md#matter).
+- **Docker:** open **Setup** in the web UI, and select **MQTT**, **Matter**, or the two in the
+  **Services** step. Then restart the container. If the options or `MATTER_ENABLED=false` set the
+  value, the setup shows it but cannot change it.
+- **Other installations:** they do not include the Matter bridge. Use MQTT, or
+  [build the bridge](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/matter-bridge/README.md).
+
+If you change Home Assistant from MQTT to Matter, delete the **aqualink-automate** device in
+**Settings → Devices & Services → MQTT**. The history stays with the old entities, and the new
+entities start without history.
+
+### What Home Assistant shows
+
+| Equipment or data | Through MQTT | Through Matter |
+| --- | --- | --- |
+| Pumps, auxiliaries, spa mode | Switch | Switch |
+| Light relay | Switch, or a light with `--jandy-light-aux-map` | Switch |
+| Colour-light controller | State and brightness (read-only) | — |
+| Heater | Thermostat, enable switch, state | Thermostat (heat and off) |
+| Solar heater | Enable switch, state | Thermostat with the pool setpoint |
+| Pool and spa setpoints | Number, and the thermostat | The thermostat |
+| Chlorinator output | Number for each body, and a switch | A **light** with a brightness for each body (see below) |
+| Chlorinator boost | Yes | Switch |
+| Pool, spa and air temperature | Sensor, with the time of the last value | Sensor |
+| pH, ORP, salt level | Sensor | — (Matter has no type for them) |
+| Pump speed, power and flow | Sensor | — |
+| Estimated power, energy and cost | Sensor | — |
+| Circulation mode with spillover | Select | — |
+| Freeze protection, service mode, heater cooldown, panel activity | Sensor | — |
+| Alerts (chlorinator fault, low salt, lost communication) | Sensor | — |
+| [Companion package](homeassistant-companion.md) (dashboards, automations) | Yes | No, it uses the MQTT entities |
+| MQTT broker | Necessary | Not necessary |
+
+Home Assistant shows each dimmable plug as a light. With Matter, the chlorinator output is thus a
+light in Home Assistant, and "turn off all the lights" also stops the chlorinator. To prevent this,
+do not put it in an area or a group with lights, and do not expose it to voice assistants.
+
+The Matter column comes from the device types of the bridge, and from the rules in the
+[Matter integration](https://www.home-assistant.io/integrations/matter/) of Home Assistant
+(December 2026).
+
 ## Cross-controller actuation (why this works on any rig)
 
 A **command dispatcher** sends the commands to the RS-485 bus. Each active controller
@@ -91,6 +151,7 @@ the Matter options, see the [Configuration reference](configuration.md).
 
 - App: `--matter false` (or `matter = false` in the configuration file).
 - Docker: `-e MATTER_ENABLED=false`. The two settings stop the sidecar.
+- Web UI: clear **Matter** in the setup, and restart the container.
 - Other options: `--matter-storage-path` (default `/data/matter`), `--matter-status-port`
   (default `8099`, localhost only), `--matter-passcode`, `--matter-discriminator`
   (if the passcode or discriminator is `0`, the sidecar makes a random value and stores it).
@@ -132,7 +193,7 @@ available only on Linux. On Docker Desktop (macOS or Windows), disable Matter wi
      and restart that app. Then go to **Settings → Connectivity → Matter → Add device**, and
      scan the QR code. After you pair, set the option to off, because it permits test
      certificates from all new devices. If the equipment is already in Home Assistant through
-     MQTT, you do not need Matter there.
+     MQTT, do not pair Matter there. See [MQTT or Matter](#mqtt-or-matter).
    - **Alexa:** Alexa app → *Devices* → **+** → *Add Device* → *Other* → *Matter* → scan
      the QR code, or type the manual code.
    - **Google Home:** first register the test vendor ID `0xFFF1` and the product ID `0x8000`

@@ -136,8 +136,18 @@
                 </div>
             </template>
 
+            <!-- WALL PANEL: this screen asked for a connection and waits for the approval. -->
+            <template x-if="$store.auth.pairing">
+                <div class="login-pairing" role="status">
+                    <p class="login-subtitle" x-text="$t('auth.panel_instructions')"></p>
+                    <p class="login-pairing-code" data-i18n-exempt dir="ltr" x-text="$store.auth.pairing?.code"></p>
+                    <p class="login-subtitle" x-text="$t('auth.panel_waiting')"></p>
+                    <button class="login-sso-submit login-secondary" type="button" @click="$store.auth.cancelPairing()" x-text="$t('common.cancel')"></button>
+                </div>
+            </template>
+
             <!-- LOGIN: accounts exist — sign in. -->
-            <template x-if="!$store.auth.setupRequired">
+            <template x-if="!$store.auth.setupRequired && !$store.auth.pairing">
                 <div>
                     <p class="login-subtitle" x-text="$t('auth.signin_subtitle')"></p>
                     <form @submit.prevent="submitLogin()">
@@ -174,6 +184,13 @@
                                 <span x-show="$store.auth.busy" x-cloak x-text="$t('auth.checking')"></span>
                             </button>
                         </form>
+                    </div>
+
+                    <!-- WALL PANEL: gets its own access, without a keyboard. -->
+                    <div class="login-sso">
+                        <div class="login-divider"><span x-text="$t('auth.or')"></span></div>
+                        <button class="login-sso-submit login-secondary" type="button" @click="$store.auth.startPairing()"
+                                :disabled="$store.auth.busy" x-text="$t('auth.panel_connect')"></button>
                     </div>
                 </div>
             </template>
@@ -837,7 +854,43 @@
                     </template>
                 </section>
 
-                <!-- ===== KIOSK TAB ===== -->
+                <!-- ===== KIOSK TAB: wall panels, and then the PIN ===== -->
+                <section role="group" x-show="tab === 'kiosk'" x-data="adminPanelsView()" id="admin-panels"
+                         :aria-label="$t('admin.panels')" x-effect="watch(open && tab === 'kiosk')">
+                    <div class="admin-section-head">
+                        <h3 class="admin-subhead" x-text="$t('admin.panels')"></h3>
+                    </div>
+                    <p class="admin-guest-note" style="display:block" x-text="$t('admin.panels_explainer')"></p>
+                    <p class="account-ok" x-show="approved" x-cloak x-text="$t('admin.panel_approved', { name: approved })" role="status"></p>
+                    <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+                    <p class="account-muted admin-empty" x-show="panels.length === 0" x-text="$t('admin.no_panels')"></p>
+
+                    <template x-for="p in panels" :key="p.code">
+                        <form class="admin-panel" @submit.prevent="decide(p, true)">
+                            <div class="admin-kiosk-status">
+                                <span class="admin-panel-code" data-i18n-exempt dir="ltr" x-text="p.code"></span>
+                                <span class="account-muted" x-text="$t('admin.panel_address', { ip: p.peer_ip })"></span>
+                            </div>
+                            <div class="admin-form-grid">
+                                <label class="admin-field">
+                                    <span x-text="$t('admin.panel_name')"></span>
+                                    <input class="login-input" type="text" x-model="p.name" required>
+                                </label>
+                                <label class="admin-field">
+                                    <span x-text="$t('admin.panel_access')"></span>
+                                    <select class="login-input" x-model="p.access">
+                                        <option value="control" x-text="$t('admin.panel_access_control')"></option>
+                                        <option value="view" x-text="$t('admin.panel_access_view')"></option>
+                                    </select>
+                                </label>
+                            </div>
+                            <div class="admin-panel-actions">
+                                <button class="account-btn account-btn-secondary" type="button" :disabled="busy" @click="decide(p, false)" x-text="$t('admin.panel_refuse')"></button>
+                                <button class="account-btn" type="submit" :disabled="busy" x-text="$t('admin.panel_approve')"></button>
+                            </div>
+                        </form>
+                    </template>
+                </section>
                 <section role="tabpanel" x-show="tab === 'kiosk'" x-data="adminKioskView()"
                          x-effect="if (open && tab === 'kiosk') ensureLoaded()">
                     <div class="admin-section-head">
@@ -1354,6 +1407,11 @@
                                 </div>
                             </fieldset>
                             <label class="setup-choice">
+                                <input type="checkbox" id="setup-matter" x-model="form.matter.enabled" :disabled="locked('matter')">
+                                <span><strong x-text="$t('setup.matter')"></strong><small x-text="locked('matter') ? $t('setup.locked') : $t('setup.matter_hint')"></small></span>
+                            </label>
+                            <p class="login-hint" id="setup-duplicate-warning" role="status" x-show="duplicateRisk" x-text="$t('settings.matter_mqtt_warning')"></p>
+                            <label class="setup-choice">
                                 <input type="checkbox" x-model="form.history.enabled" :disabled="locked('history')">
                                 <span><strong x-text="$t('setup.history')"></strong><small x-text="locked('history') ? $t('setup.locked') : $t('setup.history_hint')"></small></span>
                             </label>
@@ -1373,6 +1431,8 @@
                                 <dd x-text="form.emulation.enabled ? $t('setup.control_on') : $t('setup.control_monitor')"></dd>
                                 <dt x-text="$t('setup.mqtt')"></dt>
                                 <dd x-text="form.mqtt.enabled ? $t('common.on') : $t('common.off')"></dd>
+                                <dt x-text="$t('setup.matter')"></dt>
+                                <dd x-text="form.matter.enabled ? $t('common.on') : $t('common.off')"></dd>
                                 <dt x-text="$t('setup.history')"></dt>
                                 <dd x-text="form.history.enabled ? $t('common.on') : $t('common.off')"></dd>
                                 <dt x-text="$t('setup.schedules')"></dt>
@@ -3596,11 +3656,11 @@
                 </div>
             </div>
 
-            <!-- Simple screen -->
+            <!-- Quick Controls -->
             <div class="card mb-2 settings-card" id="settings-simple">
                 <div class="card-header card-header-split">
                     <span x-text="$t('simple.title')"></span>
-                    <a class="btn" href="#simple" x-text="$t('simple.open')"></a>
+                    <a class="btn" href="#quick-controls" x-text="$t('simple.open')"></a>
                 </div>
                 <div class="card-body">
                     <p class="settings-card-desc" x-text="$t('simple.settings_desc')"></p>
@@ -3612,7 +3672,7 @@
                         <input type="checkbox" class="settings-switch" :checked="$store.simple.startHere"
                                @change="$store.simple.setStartHere($event.target.checked)" :aria-label="$t('simple.start_here')">
                     </label>
-                    <template x-if="$store.simple.candidates().length > 0">
+                    <template x-if="$store.simple.canSelect && $store.simple.candidates().length > 0">
                         <div class="simple-choices">
                             <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_on_too')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
                             <template x-for="button in $store.simple.candidates()" :key="button.id">
@@ -3913,6 +3973,7 @@
                           x-text="!matter.enabled ? $t('common.disabled') : (matter.paired ? $t('settings.paired', { count: matter.fabrics ?? 0 }) : (matter.running ? $t('settings.ready_to_pair') : $t('status.starting')))"></span>
                 </div>
                 <p class="settings-card-desc" x-text="$t('settings.matter_desc')"></p>
+                <p class="settings-hint" id="matter-mqtt-warning" x-show="matter.enabled &amp;&amp; mqtt.enabled &amp;&amp; mqtt.home_assistant_enabled" x-cloak x-text="$t('settings.matter_mqtt_warning')"></p>
                 <template x-if="!matter.enabled">
                     <div class="settings-unavailable">
                         <span class="settings-unavailable-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3l18 18M10.7 5.1A9 9 0 0 1 18.9 13M5.1 10.7A9 9 0 0 0 13 18.9"/></svg></span>
@@ -4181,6 +4242,7 @@
     <script src="scripts/views/admin-groups-view.js"></script>
     <script src="scripts/views/admin-apikeys-view.js"></script>
     <script src="scripts/views/admin-kiosk-view.js"></script>
+    <script src="scripts/views/admin-panels-view.js"></script>
     <script src="scripts/views/admin-backup-view.js"></script>
     <script src="scripts/views/setup-view.js"></script>
     <script src="scripts/views/admin-signin-view.js"></script>

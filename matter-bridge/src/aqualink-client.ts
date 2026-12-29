@@ -69,6 +69,19 @@ export class AqualinkClient {
     return (await this.getJson<{ buttons?: RawButton[] | null }>("/api/equipment/buttons")).buttons ?? [];
   }
 
+  /**
+   * Whether Home Assistant already gets the equipment through MQTT. Undefined when the app
+   * does not say, for example because the token cannot read the diagnostics.
+   */
+  async usesHomeAssistantMqtt(): Promise<boolean | undefined> {
+    try {
+      const mqtt = await this.getJson<{ enabled?: boolean; home_assistant_enabled?: boolean }>("/api/diagnostics/mqtt");
+      return mqtt.enabled === true && mqtt.home_assistant_enabled === true;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** True once the system is past "starting" and the API serves equipment. */
   async isReady(): Promise<boolean> {
     try {

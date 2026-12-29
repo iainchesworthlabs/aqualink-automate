@@ -23,7 +23,9 @@ import { test, expect, Page, BrowserContext } from '@playwright/test';
  *   2. granting the Guest scope chlorinator control unlocks that control;
  *   3. signing in from the guest dashboard elevates to full control;
  *   4. a configured kiosk PIN elevates an anonymous visitor into the target
- *      group, and the admin Kiosk tab reflects the config.
+ *      group, and the admin Kiosk tab reflects the config;
+ *   5. a wall panel shows a code, gets its own API key when the administrator
+ *      approves it, and loses the access when the key is revoked.
  */
 
 const ADMIN_USER = 'guestadmin';
@@ -235,5 +237,66 @@ test.describe.serial('Guest mode + kiosk PIN', () => {
     await expectSwgUnlocked(guest);
 
     await guest.context().close();
+  });
+
+  test('an administrator approves a wall panel, which then keeps its access until the key is revoked', async ({ page }) => {
+    test.setTimeout(60_000);
+    await setupAdmin(page);
+    await setGuestScope(page, []);
+
+    const panel = await anonymousPage(page.context());
+    // The Linux wall panel receives the key through this channel, because it loses its web storage.
+    await panel.addInitScript(() => {
+      const reports: unknown[] = JSON.parse(sessionStorage.getItem('reports') || '[]');
+      (window as any).webkit = { messageHandlers: { panel: { postMessage(message: unknown) {
+        reports.push(message);
+        sessionStorage.setItem('reports', JSON.stringify(reports));
+      } } } };
+    });
+    const reports = () => panel.evaluate(() => JSON.parse(sessionStorage.getItem('reports') || '[]'));
+
+    await panel.goto('/');
+    await panel.getByRole('button', { name: 'Connect a wall panel' }).click();
+    const code = (await panel.locator('.login-pairing-code').textContent())!.trim();
+    expect(code).toMatch(/^\d{6}$/);
+
+    await page.locator('button[title="Administration"]').click();
+    await page.locator('.admin-tab', { hasText: 'Kiosk' }).click();
+    const request = page.locator('#admin-panels form', { hasText: code });
+    await request.getByLabel('Name').fill('Gym panel');
+    // The list is read again every 3 seconds. That must not remove the name.
+    await page.waitForResponse('**/api/pairing');
+    await expect(request.getByLabel('Name')).toHaveValue('Gym panel');
+    await request.getByRole('button', { name: 'Approve' }).click();
+    await expect(page.locator('#admin-panels')).toContainText('“Gym panel” is approved');
+
+    await expectLiveDashboard(panel);
+    await expectSwgUnlocked(panel);
+    const key = await panel.evaluate(() => localStorage.getItem('aqualink_panel_key'));
+    expect(key).toMatch(/^aak_[0-9a-f]{64}$/);
+    expect(await reports()).toEqual([{ pairing: key }]);
+
+    const me: any = (await adminApi(panel, 'GET', '/api/auth/me')).json;
+    expect(me).toMatchObject({ authenticated: true, provider: 'ApiKey', username: 'Gym panel' });
+    expect(me.entitlements).not.toContain('system.admin');
+
+    // Signs in by itself after a restart.
+    await panel.reload();
+    await expectLiveDashboard(panel);
+
+    const keys: any = (await adminApi(page, 'GET', '/api/apikeys')).json;
+    expect((await adminApi(page, 'DELETE', `/api/apikeys/${me.id}`)).status).toBeLessThan(300);
+    expect(keys.map((k: any) => k.label)).toContain('Gym panel');
+    await panel.reload();
+    await expect(panel.locator('.login-overlay')).toBeVisible();
+    expect(await panel.evaluate(() => localStorage.getItem('aqualink_panel_key'))).toBeNull();
+    expect(await reports()).toEqual([{ pairing: key }, { pairing: null }]);
+
+    // A refused panel goes back to the sign-in screen.
+    await panel.getByRole('button', { name: 'Connect a wall panel' }).click();
+    await page.locator('#admin-panels').getByRole('button', { name: 'Refuse' }).click();
+    await expect(panel.locator('.login-overlay').getByRole('alert')).toContainText('The code is not valid now');
+
+    await panel.context().close();
   });
 });
