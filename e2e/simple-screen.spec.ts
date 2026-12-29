@@ -9,7 +9,7 @@ import { test, expect, type Page } from '@playwright/test';
 test.use({ serviceWorkers: 'block' });
 
 type Body = 'Pool' | 'Spa';
-interface Pool { bodies?: Body[]; salt?: number; ph?: number; orp?: number; spaTemp?: number | null; poolTemp?: null; separate?: boolean; failHeater?: boolean; cooldown?: boolean; setup?: boolean; spaOn?: string[]; failWater?: boolean; }
+interface Pool { bodies?: Body[]; salt?: number; ph?: number; orp?: number; spaTemp?: number | null; poolTemp?: null; separate?: boolean; fahrenheit?: boolean; whole?: boolean; spaTarget?: number; failHeater?: boolean; cooldown?: boolean; setup?: boolean; spaOn?: string[]; failWater?: boolean; }
 
 const temperature = (celsius: number) =>
   ({ celsius, fahrenheit: celsius * 1.8 + 32, last_updated: Math.floor(Date.now() / 1000), stale: false });
@@ -19,7 +19,7 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   const commands: string[] = [];
   let spaOn = false;
   let coolingDown = false;
-  let spaTarget = 38;
+  let spaTarget = pool.spaTarget ?? 38;
   const buttons = [
     ...(pool.separate ? [['Pool Pump', 'Pump', 'Running'], ['Spa Heat', 'Heater', 'Off'], ['Spa Pump', 'Pump', 'Off']] : [['Filter Pump', 'Pump', 'Running'], ['Spa Heat', 'Heater', 'Off']]), ['Pool Light', 'Auxillary', 'On'],
     ['Spa Jets', 'Auxillary', 'On'], ['Cleaner', 'Auxillary', 'Off'], ['Aux5', 'Auxillary', 'Off'],
@@ -34,10 +34,10 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   let simple: object = { confirmed: !pool.setup, spaOn: Object.fromEntries((pool.spaOn ?? []).map((label) => [label, true])) };
   await page.route('**/api/preferences', (route) => {
     if (route.request().method() === 'PUT') simple = route.request().postDataJSON().ui.simple ?? simple;
-    return route.fulfill({ json: { temperature_units: 'Celsius', ui: { simple } } });
+    return route.fulfill({ json: { temperature_units: pool.fahrenheit ? 'Fahrenheit' : 'Celsius', ui: { simple } } });
   });
   await page.route('**/api/equipment', (route) => route.fulfill({ json: {
-    temperatures: { pool: pool.poolTemp === null ? null : temperature(28), spa: pool.spaTemp === null ? null : temperature(pool.spaTemp ?? 30), air: temperature(24), spa_setpoint: temperature(spaTarget) },
+    temperatures: { pool: pool.poolTemp === null ? null : temperature(pool.whole ? 30 : 28), spa: pool.spaTemp === null ? null : temperature(pool.spaTemp ?? 30), air: temperature(pool.whole ? 25 : 24), spa_setpoint: temperature(spaTarget) },
     chemistry: { salt_ppm: pool.salt ?? 3600, ph: pool.ph ?? null, orp_mv: pool.orp ?? null, chlorinator: null },
     configuration: { pool_configuration: pool.separate ? 'DualBody_DualEquipment' : 'DualBody_SharedEquipment', heater_cooldown: coolingDown, panel_activity: coolingDown ? 'HeaterCooldown' : 'NoActivity', bodies: bodies.map((id) => ({ id, label: id, is_active: pool.separate ? id === 'Pool' || spaOn : (id === 'Spa') === spaOn })) },
   } }));
@@ -202,6 +202,24 @@ test('changes the target temperature by one degree', async ({ page }) => {
   await spa(page).getByRole('button', { name: 'Increase' }).click();
   await expect(spa(page).locator('.simple-target-value')).toHaveText('38°C');
   expect(commands).toEqual(['setpoint:37', 'setpoint:38']);
+});
+
+test('in Fahrenheit, one press is one degree', async ({ page }) => {
+  // The other temperatures are whole in both units, so only the target tells the unit of the panel.
+  const commands = await openWith(page, { fahrenheit: true, whole: true, spaTarget: (101 - 32) / 1.8 });
+  await expect(spa(page).locator('.simple-target-value')).toHaveText('101°F');
+  await spa(page).getByRole('button', { name: 'Increase' }).click();
+  await expect(spa(page).locator('.simple-target-value')).toHaveText('102°F');
+  await expect.poll(() => commands.length).toBe(1);
+  expect(Number(commands[0].split(':')[1]) * 1.8 + 32).toBeCloseTo(102, 5);
+});
+
+test('a panel with Celsius always gets whole degrees Celsius', async ({ page }) => {
+  const commands = await openWith(page, { fahrenheit: true, spaTarget: 38 });
+  await expect(spa(page).locator('.simple-target-value')).toHaveText('100.4°F');
+  await spa(page).getByRole('button', { name: 'Increase' }).click();
+  await expect(spa(page).locator('.simple-target-value')).toHaveText('102.2°F');
+  expect(commands).toEqual(['setpoint:39']);
 });
 
 test('shows when the spa is ready', async ({ page }) => {
