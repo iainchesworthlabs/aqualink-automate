@@ -22,7 +22,7 @@
  *                                  throw-away state dir
  *   - setup                     <- no replay: a serial port that does not
  *                                  exist, and a local TCP server as the panel
- *   - photo frame panel         <- its own page with example answers, no binary
+ *   - Arzopa wall panel         <- its own pages and example data, no binary
  *
  * Usage (from the repo root, Node >= 20 with dev deps installed):
  *
@@ -34,10 +34,10 @@
  * (defaults to this repo's assets/web). Playwright browsers must be
  * installed (`npx playwright install chromium`).
  *
- * Shots: hero, mobile (phone + tablet dashboard, simple screen), trends, energy, schedules,
+ * Shots: hero, mobile (phone + tablet dashboard), trends, energy, schedules,
  * settings, about (language card, licence/copyright rows, licences card), rtl,
  * auth (wizard + admin + account menu + login), setup (connection test),
- * panel (first start of the photo frame panel).
+ * panel (Arzopa wall panel: first setup, setup page, Quick Controls).
  */
 const { chromium } = require('@playwright/test');
 const { spawn } = require('node:child_process');
@@ -236,18 +236,6 @@ async function captureMobile(browser) {
       await tidy(page);
       await page.waitForTimeout(400);
       await page.screenshot(png('aqualink-automate-tablet-dashboard.png'));
-      await ctx.close();
-    });
-
-    // The simple screen at the size of a wall display.
-    await shot('webui-simple.png', async () => {
-      const { ctx, page } = await newPage(browser, base, { width: 1280, height: 720 });
-      await page.goto('/#simple');
-      await page.getByRole('button', { name: 'Use this screen' }).click({ timeout: 20_000 });
-      await page.locator('.simple-tile').first().waitFor({ timeout: 20_000 });
-      await page.waitForTimeout(750);
-      await tidy(page);
-      await page.screenshot(png('webui-simple.png'));
       await ctx.close();
     });
   });
@@ -590,23 +578,110 @@ async function captureSetup(browser) {
 }
 
 // ---------------------------------------------------------------------------
-// First start of the photo frame panel. The page comes from panel/system/panel.html
-// without the application, so the answers of the panel's own service are examples.
+// The Arzopa wall panel: its guided first setup, its setup page, and Quick Controls
+// ("simple" in the code).
+// No application is necessary. The setup pages come from panel/system/panel.html, with example
+// answers from the panel's own service. Quick Controls is the web UI with panel/system/demo.js,
+// which is the example data that the panel shows when it has no address.
+// The window is 1280 x 720, because the panel shows its 1920 x 1080 screen with a zoom of 1.5.
+const PANEL_SIZE = { width: 1280, height: 720 };
+
 async function capturePanel(browser) {
-  console.log('--- photo frame panel (no application) ---');
+  console.log('--- Arzopa wall panel (no application) ---');
+  const html = path.join(ROOT, 'panel', 'system', 'panel.html');
   const state = {
     new: true, page: 'http://127.0.0.1:9004/', address: '', answers: true, version: '', zone: '', start: 'simple',
     wired: { present: true, cable: true, address: '192.168.1.60' }, wifi: { present: true },
     screen: { brightness: 80, minutes: 10, rotation: 0 },
   };
-  await shot('photo-frame-panel-setup.png', async () => {
-    const { ctx, page } = await newPage(browser, 'http://panel.test', { width: 1280, height: 720 });
+  const open = async (changes, hash = '') => {
+    const { ctx, page } = await newPage(browser, 'http://panel.test', PANEL_SIZE);
     await page.route('**/*', (route) => (new URL(route.request().url()).pathname === '/state'
-      ? route.fulfill({ json: state })
-      : route.fulfill({ path: path.join(ROOT, 'panel', 'system', 'panel.html'), contentType: 'text/html; charset=utf-8' })));
-    await page.goto('/');
+      ? route.fulfill({ json: { ...state, ...changes } })
+      : route.fulfill({ path: html, contentType: 'text/html; charset=utf-8' })));
+    await page.goto(`/${hash}`);
+    return { ctx, page };
+  };
+  // Go to a step of the guide. Each step has one title.
+  const step = async (page, title) => {
+    const heading = page.locator('#guide-title');
+    await heading.filter({ hasText: /./ }).waitFor({ timeout: 10_000 });
+    while (await heading.textContent() !== title) await page.locator('#guide-next').click({ timeout: 5_000 });
+  };
+  const address = '192.168.1.10:8099';
+
+  await shot('photo-frame-panel-setup.png', async () => {
+    const { ctx, page } = await open({});
     await page.getByText('Connected', { exact: true }).waitFor({ timeout: 10_000 });
     await page.screenshot(png('photo-frame-panel-setup.png'));
+    await ctx.close();
+  });
+  await shot('arzopa-panel-address.png', async () => {
+    const { ctx, page } = await open({ zone: 'Europe/London', address });
+    await step(page, 'Find Aqualink Automate');
+    await page.getByText('It answers').waitFor({ timeout: 10_000 });
+    await page.screenshot(png('arzopa-panel-address.png'));
+    await ctx.close();
+  });
+  await shot('arzopa-panel-first-screen.png', async () => {
+    const { ctx, page } = await open({ zone: 'Europe/London', address });
+    await step(page, 'Choose the first screen');
+    await page.screenshot({ ...png('arzopa-panel-first-screen.png'), fullPage: true });
+    await ctx.close();
+  });
+  await shot('arzopa-panel-settings.png', async () => {
+    const { ctx, page } = await open({ new: false, zone: 'Europe/London', address, version: '0.18.0' }, '#menu');
+    await page.getByText('London').waitFor({ timeout: 10_000 });
+    await page.screenshot({ ...png('arzopa-panel-settings.png'), fullPage: true });
+    await ctx.close();
+  });
+
+  const web = path.join(ROOT, 'assets', 'web');
+  const openDemo = async (address) => {
+    const { ctx, page } = await newPage(browser, 'http://demo.test', PANEL_SIZE);
+    await page.route('**/*', (route) => {
+      const name = decodeURIComponent(new URL(route.request().url()).pathname).slice(1) || 'index.html';
+      if (name === 'demo.js') return route.fulfill({ path: path.join(ROOT, 'panel', 'system', 'demo.js') });
+      if (name === 'index.html') {
+        const index = fs.readFileSync(path.join(web, name), 'utf8').replace('<script', '<script src="demo.js"></script><script');
+        return route.fulfill({ body: index, contentType: 'text/html; charset=utf-8' });
+      }
+      const file = path.join(web, name);
+      return fs.existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
+    });
+    await page.goto(address);
+    // The label of the example data covers a part of the page.
+    await page.addStyleTag({ content: 'body > [data-i18n-exempt] { display: none !important; }' });
+    return { ctx, page };
+  };
+  await shot('webui-simple-setup.png', async () => {
+    const { ctx, page } = await openDemo('/?setup#simple');
+    await page.locator('.simple-choice').first().waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(750);
+    await page.screenshot({ ...png('webui-simple-setup.png'), fullPage: true });
+    await ctx.close();
+  });
+  await shot('webui-simple.png', async () => {
+    const { ctx, page } = await openDemo('/#simple');
+    await page.locator('.simple-tile').first().waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(750);
+    await page.screenshot(png('webui-simple.png'));
+    await ctx.close();
+  });
+  await shot('webui-simple-spa.png', async () => {
+    const { ctx, page } = await openDemo('/#simple');
+    await page.locator('.simple-card--spa .simple-main-btn:visible').first().click({ timeout: 20_000 });
+    await page.locator('.simple-card--spa .simple-main-btn.is-stop:visible').waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(1500);
+    await page.screenshot(png('webui-simple-spa.png'));
+    await ctx.close();
+  });
+  await shot('webui-simple-settings.png', async () => {
+    const { ctx, page } = await openDemo('/#settings');
+    const card = page.locator('#settings-simple');
+    await card.locator('.simple-choice').first().waitFor({ timeout: 20_000 });
+    await page.waitForTimeout(750);
+    await card.screenshot(png('webui-simple-settings.png'));
     await ctx.close();
   });
 }

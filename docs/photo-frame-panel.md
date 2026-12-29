@@ -1,6 +1,6 @@
-# Photo frame wall panel
+# Arzopa wall panel
 
-*For users who want to make an Arzopa P156W photo frame into a wall panel.*
+*For users who want to make an Arzopa P156W photo frame into a wall panel. For other panels, see [Wall panels](panels.md).*
 
 The panel system is a small Linux system on an SD card. It starts the frame and shows the web interface of Aqualink Automate on the full screen. You write the card on a computer, put it into the frame, and answer four questions on the screen. No `adb`, unlock, or other tool is necessary.
 
@@ -12,8 +12,28 @@ The Android of the frame stays on its internal storage, and the panel system nev
 
 - An Arzopa P156W, 15.6 inch, with touch. Other frames can look the same and have a different board inside. The card examines the board, and does not start Linux on a different one.
 - An SD card of 2 GB or more. All data on the card is lost.
-- An Aqualink Automate server on the same network. If you use the Home Assistant add-on, set a host port for `8099/tcp`. See [Home Assistant add-on](homeassistant-addon.md).
+- An Aqualink Automate server that the panel can open without a login. If you use the Home Assistant add-on, first turn on its network port. See [Connect to the Home Assistant add-on](panels.md#connect-to-the-home-assistant-add-on).
 - An Ethernet cable with a USB adapter, or Wi-Fi. A cable is better for a panel that does not move.
+
+### Network and power through one cable
+
+The frame has no Ethernet socket. We tested these parts, which bring the network and the power through one Ethernet cable:
+
+| Part | Connection |
+| --- | --- |
+| PoE switch or PoE injector | Puts the power on the Ethernet cable. |
+| PoE splitter with a 12 V output | The power output goes to the power input of the frame. The network output goes to the USB adapter. |
+| USB Ethernet adapter with the ASIX AX88179B chip | Goes to the **USB-A** socket of the frame. If the adapter has a USB-C plug, use a USB-C to USB-A adapter. |
+
+- Before you connect the splitter, compare it with the label on the power supply of the frame. The voltage and the polarity must be the same. The splitter must supply the same current or more.
+- Use the USB-A socket. The adapter did not operate in the USB-C socket.
+- The panel system also has drivers for other adapters, such as those with a Realtek RTL8152 or RTL8153 chip. We did not test them.
+
+You can also use the power supply of the frame, and connect only the network adapter.
+
+### Wi-Fi
+
+The frame that we tested has only 2.4 GHz Wi-Fi. The panel connects to networks with a WPA2 password, and to networks without a password. It does not connect to a network that has only WPA3, or that needs a user name.
 
 ## Write the card
 
@@ -34,11 +54,27 @@ The first start continues for approximately one minute. The panel reads the firm
 2. **Connect the panel.** Connect an Ethernet cable, or select **Set up Wi-Fi**. If the panel has the two, it uses the cable, and changes to Wi-Fi when the cable has no connection.
 3. **Set the time zone.** The panel needs it for the clock and for the permitted Wi-Fi channels.
 4. **Find Aqualink Automate.** Enter the address that you use to open Aqualink Automate on a computer, for example `192.168.1.10:8099`. Without an address, the panel shows example data.
-5. **Choose the first screen.** Select the [simple screen](usage-and-api.md#simple-screen) or the dashboard. You can also turn the picture. It is horizontal unless you change it.
+5. **Choose the first screen.** Select [Quick Controls](usage-and-api.md#quick-controls) or the dashboard. You can also turn the picture. It is horizontal unless you change it.
+
+![The third question on the panel: the address of Aqualink Automate, and if it answers](assets/arzopa-panel-address.png)
+
+![The last question on the panel: the first screen and the position of the picture](assets/arzopa-panel-first-screen.png)
+
+If you selected Quick Controls, the panel then shows the equipment that it found. Select the equipment to show, and touch **Use this screen**. The server keeps this selection for all devices.
+
+![The first use of Quick Controls: a list of the equipment, with switches for each one](assets/webui-simple-setup.png)
+
+## Use the panel
+
+- After 10 minutes without a touch, the screen becomes dark. The first touch only makes it bright, and does not press a button. You can change the time on the setup page.
+- Quick Controls comes back after 5 minutes without a touch, if it is the first screen. To see all the controls, touch **All controls**.
+- If the server does not answer, the panel shows "Waiting for Aqualink Automate". It opens the first screen when the server answers.
 
 ## Change the settings
 
 To open the setup page, hold the top left corner of the screen for 3 seconds. The page has the network, the address, the time zone, the brightness, and the position of the picture. It also shows the version of the panel system. To answer the questions of the first start again, select **Do the first setup again**. The panel keeps the present settings until you change them. The page is in English only.
+
+![The setup page, with the connection, the screen, and the buttons to change the settings](assets/arzopa-panel-settings.png)
 
 The settings are on the card. When you write the card again, you lose them.
 
@@ -63,16 +99,20 @@ The panel accepts only a file with the signature of this project. The web interf
 | The frame starts Android. | The frame did not find a correct card. Put the card in again with the power disconnected. If this does not help, write the card again. |
 | The screen stays dark. | Disconnect the power for 10 seconds. If the screen stays dark after three minutes, remove the card. When Android starts, the frame is not damaged. The board is possibly a different one. |
 | The panel does not find the network. | Examine the cable and the USB adapter, or set up Wi-Fi on the setup page. |
-| "Waiting for Aqualink Automate" | The panel has a network, but the server does not answer. Open the same address on a computer. |
+| "Waiting for Aqualink Automate" | The panel has a network, but the server does not answer. Open the same address on a computer. For the add-on, make sure that its network port is on. |
+| "Connection to server lost" | The page comes through a proxy that does not pass WebSocket connections. See [Use a reverse proxy](panels.md#use-a-reverse-proxy). |
+| The panel shows a login. | The panel has no keyboard for it. See [Select who can use the panel](panels.md#select-who-can-use-the-panel). |
+| The clock is wrong. | The panel gets the time from the internet (UDP port 123). Examine the firewall, and the time zone on the setup page. |
 | A touch is in the wrong position. | On the setup page, select **Calibrate the touch screen**. |
 
 ## Security
 
-- All persons who can touch the panel can use the controls of the web interface. To set limits, use the accounts of the server. See [Security](SECURITY.md).
+- All persons who can touch the panel can use the controls of the web interface. To set limits, see [Select who can use the panel](panels.md#select-who-can-use-the-panel).
 - The card holds the Wi-Fi password. Keep the card safe, or write it again before you give it to a different person.
 - The panel accepts connections only on port `8081`, for signed upgrades.
 
 ## Related guides
 
+- To connect a panel to Home Assistant or through a proxy, see [Wall panels](panels.md).
 - To use an Android tablet, see [Android wall panel](wall-panel.md).
 - To build the panel system, see the [developer notes](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/panel/README.md).

@@ -1,10 +1,10 @@
 # Android wall panel
 
-*For users who want to show Aqualink Automate on an Android tablet or photo frame on a wall.*
+*For users who want to show Aqualink Automate on an Android tablet or photo frame on a wall. For other panels, see [Wall panels](panels.md).*
 
 The wall panel is a small Android app. It shows the web interface on the full screen, and it can be the first screen after the device starts. The interface comes from your Aqualink Automate server, so an update of the server also updates the panel. The app itself has only the screens for the setup, the panel settings, and connection problems.
 
-For an Arzopa P156W photo frame, there is also a system on an SD card that needs no Android. See [Photo frame wall panel](photo-frame-panel.md).
+For an Arzopa P156W photo frame, there is also a system on an SD card that needs no Android. See [Arzopa wall panel](photo-frame-panel.md).
 
 The app is a trial. There is no release package yet, so you build it from the source code.
 
@@ -12,7 +12,7 @@ The app is a trial. There is no release package yet, so you build it from the so
 
 - Android 8.0 (API level 26) or later.
 - Android System WebView 108 or later. We did not examine older versions, except version 61, which is the original version on some photo frames. The interface does not show with version 61.
-- A network connection to the server. If you use the Home Assistant add-on, set a host port for `8099/tcp`. See [Home Assistant add-on](homeassistant-addon.md).
+- A network connection to the server. If you use the Home Assistant add-on, first turn on its network port. See [Connect to the Home Assistant add-on](panels.md#connect-to-the-home-assistant-add-on).
 
 To see the WebView version, run `adb shell dumpsys webviewupdate`.
 
@@ -71,9 +71,9 @@ To open the panel settings, hold the top left corner of the screen for 4 seconds
 | Home app | Selects the app that starts with the device. |
 | Android settings | Opens the settings of Android. You need this when the panel is the home app. |
 
-## Show the simple screen
+## Show Quick Controls
 
-For a panel that all the family uses, open **Settings** in the web interface on the panel. Under **Simple screen**, set **Start with this screen on this device**. See [Simple screen](usage-and-api.md#simple-screen).
+For a panel that all the family uses, open **Settings** in the web interface on the panel. Under **Quick Controls**, set **Start with this screen on this device**. See [Quick Controls](usage-and-api.md#quick-controls).
 
 ## If there is no connection
 

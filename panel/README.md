@@ -4,9 +4,9 @@
 
 The panel starts Linux from an SD card and shows the web interface of Aqualink Automate on the full screen. The Android of the frame stays on its internal storage. Without the card, the frame starts Android.
 
-For the instructions for users, see [Photo frame wall panel](../docs/photo-frame-panel.md).
+For the instructions for users, see [Arzopa wall panel](../docs/photo-frame-panel.md).
 
-The first start and upgrades over the network were tested on a real frame. A complete card image from the release job was not yet tested.
+The first start, upgrades over the network, and a complete card image from the release job were tested on a real frame.
 
 ## Supported hardware
 

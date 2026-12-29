@@ -79,7 +79,8 @@ The options form sets the options of the app (see the
 - **Web UI.** Home Assistant supplies the UI through **ingress**. To open it, use the
   sidebar or **Open Web UI**. Your Home Assistant login protects it, and it is **not
   available on the LAN**. The authentication of the app is thus off by default. For direct
-  LAN access (for example, a wall tablet), set a host port for `8099/tcp` in the
+  LAN access (for example, a [wall panel](panels.md#connect-to-the-home-assistant-add-on)
+  or a [reverse proxy](panels.md#use-a-reverse-proxy)), set a host port for `8099/tcp` in the
   **Network** panel. That port has no authentication by default. Put a firewall in front
   of it, **or** enable `enable_auth` with `auth_username` and `auth_password`. The app
   creates the administrator when you first enable this. `/api/health` stays open for the
