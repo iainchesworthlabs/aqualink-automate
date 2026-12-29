@@ -710,6 +710,8 @@ The app sees a cooldown in one of these ways, but only if a heater was on in the
 - The panel shows the pump as changing (`***` on the OneTouch, or a light that flashes in the Serial Adapter poll).
 - The app sent the command to switch the pump or spa mode off, and the panel still reports it on after 15 seconds.
 
+On a panel with separate equipment for the pool and the spa, the app uses only what the panel reports: the light of that pump flashes in the Serial Adapter poll, or the iAqualink status has the spa off and still gives its water temperature. The training emulator of the manufacturer (RS-2/10 Dual, T.0.1) does both, and stopped the spa pump 5 minutes after the heater. A shared heater (an option switch on the board) is an exception: while its valves turn, that emulator stops both pumps, but reports them as on. The app then shows them as on too.
+
 During a cooldown:
 
 - The status of the pump stays `Running`, because the pump runs.

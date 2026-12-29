@@ -240,9 +240,15 @@ namespace AqualinkAutomate::Kernel
 		// nullopt if no cooldown is in progress.
 		std::optional<CooldownReason> HeaterCooldown(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
 
+		// Only for separate equipment, where the panel shows which pump it keeps on: the pump of this
+		// body was switched off, but still runs. It is a cooldown only if a heater was on before.
+		void BodyPumpKeptOn(BodyOfWaterIds body, bool is_kept_on);
+
 	private:
 		bool IsAnyHeaterOn() const;
 		bool IsWaterHeaterOn() const;
+		void FollowSharedPump(std::chrono::steady_clock::time_point now);
+		bool IsBodyPumpCooling(BodyOfWaterIds body, std::chrono::steady_clock::time_point now) const;
 
 		struct CooldownInProgress
 		{
@@ -251,6 +257,8 @@ namespace AqualinkAutomate::Kernel
 			bool is_for_solar{ false };
 		};
 		std::optional<CooldownInProgress> m_HeaterCooldown;
+		bool m_IsPoolPumpKeptOn{ false };
+		bool m_IsSpaPumpKeptOn{ false };
 		std::optional<std::chrono::steady_clock::time_point> m_HeaterLastOn;
 		std::optional<std::chrono::steady_clock::time_point> m_WaterHeaterLastOn; // not solar heat
 

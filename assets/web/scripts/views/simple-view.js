@@ -241,8 +241,15 @@ function simpleView() {
             return active(this.spaHeater) ? 'heating' : 'unheated';
         },
 
+        /** Does the panel keep the water of the spa moving after heating? */
+        get isSpaCooling() {
+            // With separate equipment, the pump that cools down can also be the one of the pool.
+            return pool().heaterCooldown
+                && (!pool().hasSeparateEquipment || (pool().bodyPumpState('spa') === 'running' && !active(this.spaHeater)));
+        },
+
         get spaText() {
-            if (pool().heaterCooldown) return t(pool().panelActivity === 'SolarHeatHold' ? 'simple.solar_hold' : 'simple.cooldown');
+            if (this.isSpaCooling) return t(pool().panelActivity === 'SolarHeatHold' ? 'simple.solar_hold' : 'simple.cooldown');
             const target = pool()._displayTemp(pool().spaSetpoint);
             if (this.spaState === 'heating') return t('simple.spa_heating', { target });
             if (this.spaState === 'unheated') return t(this.spaHeater ? 'simple.spa_unheated' : 'simple.spa_on');
@@ -280,7 +287,10 @@ function simpleView() {
             steps.push(...this._deviceSteps('simple.step_device_off', (b) => Alpine.store('simple').stopsWithSpa(b), false));
             if (pool().hasSeparateEquipment) {
                 // The pool has its own pump, which must not change.
-                steps.push(this._step('simple.step_spa_pump_off', () => pool().bodyPumpState('spa') === 'off', () => pool().setBodyPump('spa', false)));
+                const step = this._step('simple.step_spa_pump_off', () => pool().bodyPumpState('spa') === 'off' || this.isSpaCooling,
+                    () => pool().setBodyPump('spa', false));
+                step.isNeeded = () => pool().bodyPumpState('spa') !== 'off';
+                steps.push(step);
             } else if (this.hasPool) {
                 const step = this._step('simple.step_spa_off', () => !pool().spaModeActive || pool().heaterCooldown,
                     () => pool().toggleSpaMode(false));

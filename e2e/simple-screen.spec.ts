@@ -83,6 +83,13 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   await page.route('**/api/equipment/buttons/*', (route) => {
     const id = route.request().url().split('/').pop()!;
     const button = buttons.find((each) => each.id === id)!;
+    if (pool.separate && pool.cooldown && button.label === 'Spa Pump' && button.status !== 'Off') {
+      // The panel reports the pump as on until the heater is cool.
+      commands.push('toggle:Spa Pump');
+      coolingDown = true;
+      notify('CirculationUpdate', { heater_cooldown: true, panel_activity: 'HeaterCooldown', bodies: bodies.map((each) => ({ id: each, is_active: true })) });
+      return route.fulfill({ json: { command_id: 'cooldown' } });
+    }
     if (coolingDown && button.device_type === 'Pump') {
       commands.push('toggle:Filter Pump');
       return route.fulfill({ json: { command_id: 'pump-off' } });
@@ -230,6 +237,16 @@ test('with two pumps, the pool and the spa both stay normal', async ({ page }) =
   await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
   // The pool pump and the pool do not change.
   await expect.poll(() => commands.slice(2), { timeout: 15_000 }).toEqual(['heater:false', 'toggle:Spa Jets', 'toggle:Spa Pump']);
+});
+
+test('with two pumps, says that the heater of the spa cools down', async ({ page }) => {
+  const commands = await openWith(page, { separate: true, cooldown: true });
+  await spa(page).getByRole('button', { name: 'Start the spa' }).click();
+  await expect.poll(() => commands, { timeout: 15_000 }).toEqual(['toggle:Spa Pump', 'heater:true']);
+  await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
+  await expect(spa(page)).toContainText('The heater cools down', { timeout: 25_000 });
+  await expect(spa(page).locator('li.is-failed')).toHaveCount(0);
+  expect(commands.slice(2)).toEqual(['heater:false', 'toggle:Spa Jets', 'toggle:Spa Pump']);
 });
 
 test('a step that fails stays on the screen with its name', async ({ page }) => {

@@ -39,7 +39,7 @@ namespace AqualinkAutomate::Messages
 			SpaSetpoint = 0x06,
 			AirTemp = 0x07,
 			WaterTemp = 0x08,
-			WaterTempAlt = 0x09,   // HYPOTHESIS: the spa's own reading in spa mode; no capture yet.
+			WaterTempAlt = 0x09,   // The spa on a panel with two pumps (training emulator). Not yet seen on other panels.
 			PanelType = 0x0e,
 			TemperatureUnits = 0x0f,
 			FreezeProtection = 0x1a
@@ -450,15 +450,16 @@ namespace AqualinkAutomate::Messages
 		const auto is_reading = [](const std::optional<uint16_t>& raw) { return raw.has_value() && (WATER_TEMP_NO_READING_MAX < raw.value()); };
 		if (Kernel::PoolConfigurations::DualBody_DualEquipment == m_PoolConfiguration)
 		{
-			// HYPOTHESIS: with two pumps, both temperatures can be in one message. A single value
-			// belongs to the pool, unless only the spa pump runs. No capture yet.
-			if (m_PumpOn && is_reading(water_raw))
+			// Each body has its own field. The training emulator (RS-2/10 Dual, T.0.1) sends a field
+			// some seconds after that pump starts, and until it stops. This includes the time when the
+			// spa pump runs on after heating and the panel already reports the spa as off.
+			if (is_reading(water_raw))
 			{
 				m_PoolTemp = to_temperature(water_raw.value());
 			}
-			if (const auto spa_raw = (m_PumpOn || is_reading(water_alt_raw)) ? water_alt_raw : water_raw; m_SpaMode && is_reading(spa_raw))
+			if (is_reading(water_alt_raw))
 			{
-				m_SpaTemp = to_temperature(spa_raw.value());
+				m_SpaTemp = to_temperature(water_alt_raw.value());
 			}
 		}
 		else if (const auto active_raw = water_alt_raw.has_value() ? water_alt_raw : water_raw; m_PumpOn && is_reading(active_raw))

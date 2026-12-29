@@ -187,12 +187,13 @@ The payload is a count, that many field IDs, then one value per ID in the same o
 | `0x05` | Pool setpoint | 2, big-endian |
 | `0x06` | Spa setpoint | 2, big-endian |
 | `0x07` | Air temperature | 2, big-endian |
-| `0x08` | Water temperature of the circulating body; present only while the pump runs | 2, big-endian |
+| `0x08` | Water temperature of the circulating body (on a Dual panel, of the pool); present only while the pump runs | 2, big-endian |
+| `0x09` | On a Dual panel, water temperature of the spa; present only while the spa pump runs | 2, big-endian |
 | `0x0e` | Panel type (`0x00` Combo, `0x01` Only, `0x02` Dual) | 1 |
 | `0x0f` | Temperature units (`0x00` Fahrenheit, `0x01` Celsius) | 1 |
 | `0x1a` | Freeze protection is active | 1 |
 
-Checked against the RS-8 Combo captures in `test/fixtures/`. `0x09` is decoded as a water temperature too, on the **hypothesis** that it is the spa's reading; no capture confirms it. `0x0e`, `0x0f` and `0x1a` come from the training emulator of the manufacturer (revision T.0.1). The captures agree with the first two (a Combo panel set to Celsius), and `0x1a` was always `0x00` in them.
+Checked against the RS-8 Combo captures in `test/fixtures/`. `0x09` comes from the training emulator set to RS-2/10 Dual (T.0.1, 2026-12-29); no capture of a Combo panel has it. On that Dual, `0x00` is the pool pump and `0x02` the spa pump. Each temperature comes some seconds after its pump starts. After heating, the panel sets `0x02` to `0x00` at once but keeps the spa pump on, and `0x09` stays until that pump stops. `0x0e`, `0x0f` and `0x1a` come from the training emulator of the manufacturer (revision T.0.1). The captures agree with the first two (a Combo panel set to Celsius), and `0x1a` was always `0x00` in them.
 
 Temperatures are whole degrees in the panel's own units, which `0x0f` gives. No capture shows `0x0f` on a Fahrenheit panel, so the values have priority: a setpoint above 40, or a measured temperature above 60, means Fahrenheit.
 

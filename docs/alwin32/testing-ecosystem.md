@@ -94,6 +94,12 @@ This path is what produces **per-model/config** captures: set `Pwrcntr.exe`'s `C
 config-dependent branches (spa logic, `0x29`/`0x2a` page type, freeze protection) that a single
 hardware unit can't.
 
+`tools/emulator/record_dual_panel.py` operates a panel with separate equipment in `Pwrcntr.exe`: it answers as
+an iAqualink, a Serial Adapter and a OneTouch, switches the pumps and heaters, and writes a `.cap` file.
+`tools/emulator/watch_relays.ps1` records the relays that `Simio.exe` shows, for comparison. Use both only with
+the emulator, never on a port that leads to a real controller. Read the port at all times while `Pwrcntr.exe`
+has it open, because `Pwrcntr.exe` hangs when nobody takes its bytes.
+
 ---
 
 ## Turning a fixture into a behaviour test
