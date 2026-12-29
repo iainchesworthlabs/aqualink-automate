@@ -1110,6 +1110,50 @@ namespace AqualinkAutomate::Kernel
 		return m_ChemistryController;
 	}
 
+	const std::optional<ChemistryControllerSettings>& DataHub::LastKnownChemistryController() const
+	{
+		m_ThreadChecker.Check();
+		return m_LastKnownChemistryController;
+	}
+
+	void DataHub::RestoreChemistryController(const ChemistryControllerSettings& settings)
+	{
+		m_ThreadChecker.Check();
+		m_LastKnownChemistryController = settings.AsCached();
+	}
+
+	bool DataHub::HasPowerCenter(Kernel::PowerCenterIds power_center) const
+	{
+		const auto index = static_cast<std::size_t>(std::to_underlying(power_center));
+		return (index < ExpectedPowerCenterCount) || ((1 < ExpectedPowerCenterCount) && AnsweringPowerCenters[index]);
+	}
+
+	uint8_t DataHub::PowerCenterCount() const
+	{
+		uint8_t count{ ExpectedPowerCenterCount };
+		for (uint8_t index = ExpectedPowerCenterCount; index < Kernel::MAX_POWER_CENTERS; ++index)
+		{
+			if (HasPowerCenter(static_cast<Kernel::PowerCenterIds>(index)))
+			{
+				count = static_cast<uint8_t>(index + 1);
+			}
+		}
+		return count;
+	}
+
+	uint8_t DataHub::AuxillaryCount() const
+	{
+		uint8_t count{ ExpectedAuxillaryCount };
+		for (uint8_t index = ExpectedPowerCenterCount; index < Kernel::MAX_POWER_CENTERS; ++index)
+		{
+			if (HasPowerCenter(static_cast<Kernel::PowerCenterIds>(index)))
+			{
+				count = static_cast<uint8_t>(count + Kernel::POWER_CENTER_AUX_CAPACITY[index]);
+			}
+		}
+		return count;
+	}
+
 	void DataHub::ChemistryController(const std::optional<ChemistryControllerSettings>& settings)
 	{
 		m_ThreadChecker.Check();
@@ -1120,6 +1164,10 @@ namespace AqualinkAutomate::Kernel
 		}
 
 		m_ChemistryController = settings;
+		if (settings.has_value())
+		{
+			m_LastKnownChemistryController = settings;
+		}
 
 		EmitChemistryEvent([this](DataHub_ConfigEvent_Chemistry& update_event)
 			{

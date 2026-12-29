@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -140,6 +141,16 @@ namespace AqualinkAutomate::Kernel
 		// 0 until the version page is scraped. Used to validate the discovered equipment set.
 		uint8_t ExpectedAuxillaryCount{ 0 };
 		uint8_t ExpectedPowerCenterCount{ 0 };
+
+		// The remote power centers whose board answers the controller. The model does not say how many
+		// there are: an RS-16 counts two power centers, and takes up to two more.
+		std::array<bool, Kernel::MAX_POWER_CENTERS> AnsweringPowerCenters{};
+
+		// The model and the boards that answer, together. The counts are 0 until the model is known. A
+		// panel with one power center takes no remote ones, so there an answer changes nothing.
+		bool HasPowerCenter(Kernel::PowerCenterIds power_center) const;
+		uint8_t PowerCenterCount() const;    // up to the last one
+		uint8_t AuxillaryCount() const;
 
 		// Outcome of cross-checking discovered equipment against the expected layout; set once
 		// the startup scrape completes (std::nullopt until then).
@@ -420,6 +431,12 @@ namespace AqualinkAutomate::Kernel
 		ppm_quantity SaltLevel() const;
 		const std::optional<ChemistryControllerSettings>& ChemistryController() const;
 
+		// The settings that the controller sent last, also from before a restart of the app. The panel
+		// asks for them only when the controller connects, so the device shows these (as cached) when
+		// the controller replies again.
+		const std::optional<ChemistryControllerSettings>& LastKnownChemistryController() const;
+		void RestoreChemistryController(const ChemistryControllerSettings& settings);
+
 		void ORP(const Kernel::ORP& orp);
 		void pH(const Kernel::pH& pH);
 		void SaltLevel(const ppm_quantity& salt_level_in_ppm);
@@ -430,6 +447,7 @@ namespace AqualinkAutomate::Kernel
 		Kernel::pH m_pH{ 0.0f };
 		ppm_quantity m_SaltLevel{ 0 };
 		std::optional<ChemistryControllerSettings> m_ChemistryController{ std::nullopt };
+		std::optional<ChemistryControllerSettings> m_LastKnownChemistryController{ std::nullopt };
 
 	//---------------------------------------------------------------------
 	// DEVICES GRAPH

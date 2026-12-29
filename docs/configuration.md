@@ -348,7 +348,7 @@ These options are for the type of pool and the equipment cache.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--pool-configuration` | | enum | `auto` | Installation type. Accepted: `pool-only`, `spa-only`, `combo`, `dual`, `auto`. |
-| `--equipment-cache-file` | | string | none | JSON cache of the discovered equipment, so that the dashboard shows immediately after a restart. If it is empty, there is no cache. The cache also keeps the last known chlorinator targets. After a restart, these have the mark "last known" (`setpoints_cached`) until the panel confirms them. |
+| `--equipment-cache-file` | | string | none | JSON cache of the discovered equipment, so that the dashboard shows immediately after a restart. If it is empty, there is no cache. The cache also keeps the last known chlorinator targets. After a restart, these have the mark "last known" (`setpoints_cached`) until the panel confirms them. It does the same for the settings of a ChemLink. |
 | `--temperature-staleness-threshold` | | uint | `600` | Age in seconds after which the app marks a temperature as stale. |
 
 The `--pool-configuration` values have these meanings:

@@ -293,6 +293,39 @@ namespace AqualinkAutomate::Equipment
 		}
 	}
 
+	void JandyEquipment::DetectPowerCenters(const Messages::JandyMessage& message)
+	{
+		const auto asked = std::exchange(m_AwaitingPowerCenter, std::nullopt);
+
+		if (Messages::JandyMessageIds::Ack == message.Id())
+		{
+			if (!asked.has_value() || (++m_PowerCenterExchanges[*asked] != POWER_CENTER_EXCHANGES))
+			{
+				return;
+			}
+
+			// Address 0x28 is power center B, and 0x2A is D. The fourth address has no auxillaries.
+			constexpr std::uint8_t FIRST_ADDRESS{ 0x28 };
+			const auto index = static_cast<std::size_t>(*asked - FIRST_ADDRESS + 1);
+			if (index < m_DataHub->AnsweringPowerCenters.size())
+			{
+				m_DataHub->AnsweringPowerCenters[index] = true;
+				LogInfo(Channel::Equipment, std::format("The remote power center {} (0x{:02x}) answers the controller", static_cast<char>('A' + index), *asked));
+			}
+			return;
+		}
+
+		if (asked.has_value())
+		{
+			m_PowerCenterExchanges.erase(*asked);
+		}
+
+		if (Devices::DeviceClasses::RemotePowerCenter == message.Destination().Class())
+		{
+			m_AwaitingPowerCenter = message.Destination().Id()();
+		}
+	}
+
 	void JandyEquipment::OnRealIAqualinkFound() const
 	{
 		using namespace Jandy::Startup;
@@ -523,6 +556,7 @@ namespace AqualinkAutomate::Equipment
 		HoldReplyIfLate(message);
 		WatchForLateReplies(message);
 		DetectRealIAqualink(message);
+		DetectPowerCenters(message);
 		ReportPanelFeatures();
 		AddExtraPanels(message);
 

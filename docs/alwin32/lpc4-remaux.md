@@ -257,7 +257,12 @@ place of `ON`, for example `Aux B3       75%`. Service mode switches all eight r
 Select on a dimmer line that is off switches it on at its last level (`08 03 00 4B`), and opens a page with
 steps of 25%. Select on a line that shows a level switches it off (`08 03 00 00`), with no page.
 
-`RemotePowerCenterDevice` reads the lights. It ignores the dimmer level and the reply.
+An RS-16 (29231) takes remote power centers at `28` (B1 to B8), `29` (C1 to C8) and `2A` (D1 to D8). It
+also sends messages to `2B`, but has no auxiliaries for it. An RS-8 lists none. The controller polls these
+addresses also when there is no board, so only a reply shows that one is there.
+
+`RemotePowerCenterDevice` reads the lights. It ignores the dimmer level and the reply. `JandyEquipment`
+counts the replies: after five in a row, the app knows that this power center is there.
 
 ---
 

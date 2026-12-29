@@ -1,4 +1,6 @@
+#include <charconv>
 #include <chrono>
+#include <cmath>
 #include <format>
 #include <string>
 
@@ -46,7 +48,8 @@ namespace AqualinkAutomate::Kernel
 				{"delay_minutes", orp.DelayMinutes},
 				{"wait_for_ph", orp.WaitForPh},
 				{"stop_ph", orp.StopPh},
-				{"next_cleaning", DateToJson(orp.NextCleaning)}
+				{"next_cleaning", DateToJson(orp.NextCleaning)},
+				{"cached", orp.IsCached}
 			};
 		}
 
@@ -62,7 +65,81 @@ namespace AqualinkAutomate::Kernel
 				{"feed_continuous", ContinuousToJson(ph.Feed)},
 				{"delay_minutes", ph.DelayMinutes},
 				{"next_cleaning", DateToJson(ph.NextCleaning)},
-				{"next_calibration", DateToJson(ph.NextCalibration)}
+				{"next_calibration", DateToJson(ph.NextCalibration)},
+				{"cached", ph.IsCached}
+			};
+		}
+
+		std::optional<MonthAndDay> DateFromJson(const nlohmann::json& j)
+		{
+			if (!j.is_string())
+			{
+				return std::nullopt;
+			}
+
+			const auto text = j.get<std::string>();
+			MonthAndDay date;
+			const auto* end = text.data() + text.size();
+			const auto month = std::from_chars(text.data(), end, date.Month);
+			if ((std::errc{} != month.ec) || (end == month.ptr) || ('-' != *month.ptr))
+			{
+				return std::nullopt;
+			}
+			const auto day = std::from_chars(month.ptr + 1, end, date.Day);
+			return ((std::errc{} == day.ec) && (end == day.ptr)) ? std::optional{ date } : std::nullopt;
+		}
+
+		std::optional<FeedTime> FeedFromJson(const nlohmann::json& part)
+		{
+			if (!part.at("feed_continuous").is_boolean())
+			{
+				return std::nullopt;
+			}
+			if (part.at("feed_continuous").get<bool>())
+			{
+				return FeedTime{ .IsContinuous = true };
+			}
+			return FeedTime{ .Duration = std::chrono::round<std::chrono::milliseconds>(std::chrono::duration<double>(part.at("feed_seconds").get<double>())) };
+		}
+
+		uint8_t TenthsFromJson(const nlohmann::json& j)
+		{
+			return static_cast<uint8_t>(std::lround(j.get<double>() * 10.0));
+		}
+
+		template<typename ENUM_TYPE>
+		ENUM_TYPE ValueFromJson(const nlohmann::json& j)
+		{
+			return magic_enum::enum_cast<ENUM_TYPE>(j.get<std::string>()).value_or(ENUM_TYPE::Unknown);
+		}
+
+		OrpControlSettings OrpFromJson(const nlohmann::json& orp)
+		{
+			return {
+				.SetpointMillivolts = orp.at("setpoint_mv").get<uint16_t>(),
+				.HighAlertMillivolts = orp.at("high_alert_mv").get<uint16_t>(),
+				.LowAlertMillivolts = orp.at("low_alert_mv").get<uint16_t>(),
+				.Feeder = ValueFromJson<ChemicalFeeders>(orp.at("feeder")),
+				.Feed = FeedFromJson(orp),
+				.DelayMinutes = orp.at("delay_minutes").get<uint8_t>(),
+				.WaitForPh = orp.at("wait_for_ph").get<bool>(),
+				.StopPh = orp.at("stop_ph").get<bool>(),
+				.NextCleaning = DateFromJson(orp.at("next_cleaning"))
+			};
+		}
+
+		PhControlSettings PhFromJson(const nlohmann::json& ph)
+		{
+			return {
+				.SetpointTenths = TenthsFromJson(ph.at("setpoint")),
+				.HighAlertTenths = TenthsFromJson(ph.at("high_alert")),
+				.LowAlertTenths = TenthsFromJson(ph.at("low_alert")),
+				.Feeder = ValueFromJson<ChemicalFeeders>(ph.at("feeder")),
+				.Chemical = ValueFromJson<PhChemicals>(ph.at("chemical")),
+				.Feed = FeedFromJson(ph),
+				.DelayMinutes = ph.at("delay_minutes").get<uint8_t>(),
+				.NextCleaning = DateFromJson(ph.at("next_cleaning")),
+				.NextCalibration = DateFromJson(ph.at("next_calibration"))
 			};
 		}
 	}
@@ -74,6 +151,46 @@ namespace AqualinkAutomate::Kernel
 			{"orp", settings.Orp.has_value() ? OrpToJson(settings.Orp.value()) : nlohmann::json(nullptr)},
 			{"ph", settings.Ph.has_value() ? PhToJson(settings.Ph.value()) : nlohmann::json(nullptr)}
 		};
+	}
+
+	std::optional<ChemistryControllerSettings> ChemistryControllerSettingsFromJson(const nlohmann::json& j)
+	{
+		if (!j.is_object())
+		{
+			return std::nullopt;
+		}
+
+		try
+		{
+			ChemistryControllerSettings settings;
+			if (j.contains("orp") && j["orp"].is_object())
+			{
+				settings.Orp = OrpFromJson(j["orp"]);
+			}
+			if (j.contains("ph") && j["ph"].is_object())
+			{
+				settings.Ph = PhFromJson(j["ph"]);
+			}
+			return (settings.Orp.has_value() || settings.Ph.has_value()) ? std::optional{ settings.AsCached() } : std::nullopt;
+		}
+		catch (const nlohmann::json::exception&)
+		{
+			return std::nullopt;
+		}
+	}
+
+	ChemistryControllerSettings ChemistryControllerSettings::AsCached() const
+	{
+		auto settings = *this;
+		if (settings.Orp.has_value())
+		{
+			settings.Orp->IsCached = true;
+		}
+		if (settings.Ph.has_value())
+		{
+			settings.Ph->IsCached = true;
+		}
+		return settings;
 	}
 
 }

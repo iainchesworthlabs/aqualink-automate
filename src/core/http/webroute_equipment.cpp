@@ -84,8 +84,8 @@ namespace AqualinkAutomate::HTTP
 			config["pool_configuration"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfiguration) };
 			config["configuration_source"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfigurationSource) };
 			JSON::AddPanelState(config, *m_DataHub);
-			config["expected_auxillary_count"] = static_cast<int>(m_DataHub->ExpectedAuxillaryCount);
-			config["expected_power_center_count"] = static_cast<int>(m_DataHub->ExpectedPowerCenterCount);
+			config["expected_auxillary_count"] = static_cast<int>(m_DataHub->AuxillaryCount());
+			config["expected_power_center_count"] = static_cast<int>(m_DataHub->PowerCenterCount());
 
 			// Equipment validation (discovered set vs the model's expected layout). Null until
 			// the startup scrape completes; thereafter exposes counts + any anomalies so a

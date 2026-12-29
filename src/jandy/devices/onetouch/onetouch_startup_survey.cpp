@@ -94,8 +94,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 			+ data_hub.CountOfType(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Sprinkler));
 
 		auto result = Utility::ValidateDiscoveredEquipment(
-			data_hub.ExpectedAuxillaryCount,
-			data_hub.ExpectedPowerCenterCount,
+			data_hub.AuxillaryCount(),
+			data_hub.PowerCenterCount(),
 			discovered_aux_ids,
 			reconfigured_aux_relays);
 

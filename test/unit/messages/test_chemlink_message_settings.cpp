@@ -35,7 +35,7 @@ BOOST_AUTO_TEST_CASE(OrpSettings)
 	const nlohmann::json settings = Kernel::ChemistryControllerSettings{ .Orp = msg.Orp(), .Ph = msg.Ph() };
 	BOOST_CHECK_EQUAL(settings.dump(), nlohmann::json::parse(R"({
 		"orp": { "setpoint_mv": 750, "high_alert_mv": 800, "low_alert_mv": 600, "feeder": "Liquid", "feed_seconds": 15.0, "feed_continuous": false,
-			"delay_minutes": 45, "wait_for_ph": false, "stop_ph": true, "next_cleaning": "12-22" },
+			"delay_minutes": 45, "wait_for_ph": false, "stop_ph": true, "next_cleaning": "12-22", "cached": false },
 		"ph": null })").dump());
 }
 
@@ -48,7 +48,7 @@ BOOST_AUTO_TEST_CASE(PhSettings)
 	BOOST_CHECK_EQUAL(settings.dump(), nlohmann::json::parse(R"({
 		"orp": null,
 		"ph": { "setpoint": 8.0, "high_alert": 7.9, "low_alert": 7.4, "feeder": "ErosionLowPressure", "chemical": "Base",
-			"feed_seconds": 600.0, "feed_continuous": false, "delay_minutes": 5, "next_cleaning": "07-30", "next_calibration": "12-15" } })").dump());
+			"feed_seconds": 600.0, "feed_continuous": false, "delay_minutes": 5, "next_cleaning": "07-30", "next_calibration": "12-15", "cached": false } })").dump());
 }
 
 BOOST_AUTO_TEST_CASE(UnknownValues_AreNotGuessed)

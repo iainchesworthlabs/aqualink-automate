@@ -161,17 +161,18 @@
         'Base': 'chemctl.base'
     };
 
-    // The rows of the settings of a chemistry controller, as { key, value }. A part that the
-    // controller did not send has no rows.
+    // The rows of the settings of a chemistry controller, as { key, value, cached }. A part that the
+    // controller did not send has no rows. A cached row is from before a restart of the app.
     function chemistryControllerRows(controller) {
         const i18n = window.AquaI18n;
         const name = (value) => (CHEMISTRY_VALUE_KEYS[value] ? i18n.t(CHEMISTRY_VALUE_KEYS[value]) : value);
         const date = (value) => (value ? i18n.formatMonthAndDay(...value.split('-').map(Number)) : '--');
         const phValue = (value) => i18n.formatNumber(value, { minimumFractionDigits: 1 });
         const rows = [];
+        const add = (cached, ...items) => rows.push(...items.map((item) => ({ ...item, cached: !!cached })));
         if (controller?.orp) {
             const orp = controller.orp;
-            rows.push(
+            add(orp.cached,
                 { key: 'chemctl.orp_target', value: `${i18n.formatNumber(orp.setpoint_mv)} mV` },
                 { key: 'chemctl.orp_alerts', value: `${i18n.formatNumber(orp.low_alert_mv)} – ${i18n.formatNumber(orp.high_alert_mv)} mV` },
                 { key: 'chemctl.orp_feeder', value: name(orp.feeder) },
@@ -179,7 +180,7 @@
         }
         if (controller?.ph) {
             const ph = controller.ph;
-            rows.push(
+            add(ph.cached,
                 { key: 'chemctl.ph_target', value: phValue(ph.setpoint) },
                 { key: 'chemctl.ph_alerts', value: `${phValue(ph.low_alert)} – ${phValue(ph.high_alert)}` },
                 { key: 'chemctl.ph_feeder', value: `${name(ph.feeder)}, ${name(ph.chemical)}` },

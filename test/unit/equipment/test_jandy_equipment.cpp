@@ -905,6 +905,34 @@ BOOST_AUTO_TEST_CASE(EachSupportedClass_CreatesExactlyOneDevice)
     BOOST_CHECK_EQUAL(DeviceCount(*equipment_hub), one_per_class.size());
 }
 
+BOOST_AUTO_TEST_CASE(RemotePowerCenters_AreFoundByTheirAnswers)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto& answering = hub_locator.Find<Kernel::DataHub>()->AnsweringPowerCenters;
+
+	for (int i = 0; i < 5; ++i)
+	{
+		BOOST_CHECK(!answering[2]);
+		EmitStatus(0x28);          // nobody answers
+		EmitStatus(0x29);
+		EmitAckTo(0x00);
+		EmitStatus(0x2B);          // answers, but has no auxiliaries
+		EmitAckTo(0x00);
+		EmitStatus(0x2A);
+		if (4 != i)
+		{
+			EmitAckTo(0x00);       // not five in a row
+		}
+		EmitStatus(0x48);
+		EmitAckTo(0x00);
+	}
+
+	BOOST_CHECK(!answering[1]);
+	BOOST_CHECK(answering[2]);
+	BOOST_CHECK(!answering[3]);
+}
+
 // The messages when a ChemLink connects. The panel asks for each group of settings one time, and
 // the request for the ORP settings is the one that adds the device.
 BOOST_AUTO_TEST_CASE(ChemlinkConnects_AllSettingsAreRead)

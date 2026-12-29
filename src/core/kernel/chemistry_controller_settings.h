@@ -57,6 +57,7 @@ namespace AqualinkAutomate::Kernel
 		bool WaitForPh{ false };
 		bool StopPh{ false };
 		std::optional<MonthAndDay> NextCleaning;
+		bool IsCached{ false };    // from before a restart of the app, or before the controller was silent
 
 		bool operator==(const OrpControlSettings&) const = default;
 	};
@@ -73,6 +74,7 @@ namespace AqualinkAutomate::Kernel
 		uint8_t DelayMinutes{ 0 };
 		std::optional<MonthAndDay> NextCleaning;
 		std::optional<MonthAndDay> NextCalibration;
+		bool IsCached{ false };
 
 		bool operator==(const PhControlSettings&) const = default;
 	};
@@ -84,10 +86,16 @@ namespace AqualinkAutomate::Kernel
 		std::optional<PhControlSettings> Ph;
 
 		bool operator==(const ChemistryControllerSettings&) const = default;
+
+		// The same settings, with each part marked as last known.
+		ChemistryControllerSettings AsCached() const;
 	};
 
 	// The "controller" object of the chemistry data, for the API, the events and MQTT.
 	void to_json(nlohmann::json& j, const ChemistryControllerSettings& settings);
+
+	// The opposite, for the equipment cache. Gives nothing for data that is not valid.
+	std::optional<ChemistryControllerSettings> ChemistryControllerSettingsFromJson(const nlohmann::json& j);
 
 }
 // namespace AqualinkAutomate::Kernel
