@@ -87,7 +87,7 @@ A minimum below the tested revision is always a claim.
 |------|---------|----------|
 | Serial Adapter, with the equipment lights in its poll | I | Tested on T. Minimum: TroubleFreePool |
 | OneTouch, with clock correction and Spa Link changes | I | Tested on T. Minimum: TroubleFreePool (first OneTouch) |
-| AqualinkTouch, fast touch panel beside an iAqualink | Q | Tested on T. Minimum: TroubleFreePool (first touch panel) |
+| AqualinkTouch, fast touch panel | Q | Tested on T. Minimum: TroubleFreePool (first touch panel) |
 | iAqualink | R | Recorded on T. Minimum: TroubleFreePool |
 | Temperature set point in one message | T | Tested on T. AqualinkD reports T.2 |
 | On/off command in one message, change notices | T | Tested on T: auxiliaries. The training emulator (T.0.1) also does pump, heaters and spa mode |

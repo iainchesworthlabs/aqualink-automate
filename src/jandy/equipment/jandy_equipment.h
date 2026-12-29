@@ -11,6 +11,7 @@
 
 #include "interfaces/iequipment.h"
 #include "interfaces/istatuspublisher.h"
+#include "devices/iaq_direct_device.h"
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_id.h"
 #include "devices/jandy_device_types.h"
@@ -44,10 +45,16 @@ namespace AqualinkAutomate::Equipment
 		void DetectRealIAqualink(const Messages::JandyMessage& message);
 		void SuppressEmulatedIAqualinks() const;
 
+		// The panel sends each status page to only one iAqualink, so do not take them from the real one:
+		// stop the extra panels, or the part of them that the person did not turn on.
+		void LimitExtraPanels() const;
+		void OnRealIAqualinkFound() const;
+
 		// Add the extra panels, once the panel's revision is known to permit them and an address
 		// is known to be free.
 		void AddExtraPanels(const Messages::JandyMessage& message);
 		bool CanAddExtraPanels() const;
+		Devices::DirectPanelFeatures SelectedDirectFeatures() const;
 
 		// Tell the person one time which features the revision of the panel turns on.
 		void ReportPanelFeatures();
@@ -102,7 +109,6 @@ namespace AqualinkAutomate::Equipment
 		// some other device can arrive late, in the slot of an address where there is no device.
 		// They must be consecutive at one address: late replies that are days apart are not proof.
 		static constexpr std::uint8_t REAL_IAQUALINK_EXCHANGES{ 3 };
-		bool m_RealIAqualinkFound{ false };
 		std::optional<std::uint8_t> m_AwaitingIAqualinkAckFrom{};
 		std::unordered_map<std::uint8_t, std::uint8_t> m_IAqualinkExchanges{};
 
@@ -111,6 +117,7 @@ namespace AqualinkAutomate::Equipment
 
 		FastTouchAddress m_FastTouchAddress{};
 		std::string m_ReportedRevision{};
+		bool m_ReportedWithRealIAqualink{ false };
 		std::optional<std::uint8_t> m_FastTouchPanel{};   // its address, once added
 
 		// --jandy-light-aux-map: the aux relay that switches each colour-light controller.

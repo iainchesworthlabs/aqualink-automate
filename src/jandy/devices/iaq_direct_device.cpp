@@ -208,6 +208,12 @@ namespace AqualinkAutomate::Devices
 		return Queue(Switch{ .id = ID_SPA_MODE, .on = (Kernel::CirculationModes::Spa == mode) });
 	}
 
+	void IAQDirectDevice::LimitFeatures(DirectPanelFeatures features)
+	{
+		m_CancelNotices = m_AskedForNotices && m_Features.change_notices && !features.change_notices;
+		m_Features = features;
+	}
+
 	bool IAQDirectDevice::CanAcceptCommands() const
 	{
 		return IsEmulationActive() && IsRunning() && !m_RefusedByPanel && (m_Heartbeats >= HEARTBEATS_BEFORE_COMMANDS);
@@ -298,6 +304,11 @@ namespace AqualinkAutomate::Devices
 		else if (m_Features.change_notices && !m_NoticesRefused && !m_AskedForNotices && (m_Heartbeats >= HEARTBEATS_BEFORE_COMMANDS))
 		{
 			m_AskedForNotices = true;
+			Signal_AckMessage(PRESENT, ASK_WHICH_CHANGES);
+		}
+		else if (std::exchange(m_CancelNotices, false))
+		{
+			// The answer to the question that follows has no devices.
 			Signal_AckMessage(PRESENT, ASK_WHICH_CHANGES);
 		}
 		else if (std::exchange(m_WantMainStatus, false))

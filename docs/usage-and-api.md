@@ -89,9 +89,9 @@ Quick Controls is a screen for people who only want to use the pool or the spa. 
 - **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
 - **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
 
-Many pools have one filter pump for the pool and the spa, so the water goes to only one of them. The controller measures only the temperature of that water. The card of the other one then has a dashed border, and shows its last temperature in small text. While the spa is off, its card has the button **Start the spa**. While the spa is on, the card of the pool shows "The water goes to the spa" and has the button **Back to the pool**, which also turns off the spa. If the pool and the spa each have a filter pump, the two temperatures stay on the screen.
+Many pools have one filter pump for the pool and the spa, so the water goes to only one of them. The controller measures only the temperature of that water. The card of the other one then has a dashed border, and shows its last temperature in small text. While the spa is off, its card shows "Off" and has the button **Start the spa**. While the spa is on, the card of the pool shows "Spa active". To send the water to the pool again, use **Turn off the spa** on the card of the spa. If the pool and the spa each have a filter pump, the two temperatures stay on the screen.
 
-![Quick Controls while the spa heats: the card of the pool has the button to go back to the pool](assets/webui-simple-spa.png)
+![Quick Controls while the spa heats: the card of the pool shows "Spa active"](assets/webui-simple-spa.png)
 
 The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Quick Controls**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection for all devices. If the login is on, only an administrator can make it. Until then, all other persons and approved wall panels see the equipment that the screen finds by itself. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
 
@@ -507,8 +507,8 @@ With `--auth-mode disabled`, all persons who can connect to the API can use the 
 
 | Method | Route | Requires | Description |
 |---|---|---|---|
-| GET | `/api/panel-features` | `system.admin` | `{revision, can_send, change_blocked, restart_required, features}`. Each feature has `{id, minimum_revision, support, evidence, evidence_revision, selected, active, locked}`. |
-| PUT | `/api/panel-features` | `system.admin` | Save selections for the next start: `{features: {<id>: "auto" \| "on" \| "off"}, accept_risk}`. `409` with the code `risk_not_accepted` if you turn on a feature that the panel is not known to support without `accept_risk: true`; `409` for a locked feature; `422` if the app cannot start with the selections. |
+| GET | `/api/panel-features` | `system.admin` | `{revision, can_send, change_blocked, restart_required, features}`. Each feature has `{id, minimum_revision, support, evidence, evidence_revision, disturbs_iaqualink, selected, active, locked}`. |
+| PUT | `/api/panel-features` | `system.admin` | Save selections for the next start: `{features: {<id>: "auto" \| "on" \| "off"}, accept_risk}`. `409` with the code `risk_not_accepted` if you turn on a feature without `accept_risk: true`, and the panel is not known to support it or it disturbs a real iAqualink; `409` for a locked feature; `422` if the app cannot start with the selections. |
 
 ### Administration
 

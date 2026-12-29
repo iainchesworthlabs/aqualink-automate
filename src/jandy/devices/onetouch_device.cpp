@@ -910,7 +910,7 @@ namespace AqualinkAutomate::Devices
 	bool OneTouchDevice::CanEditSpaLink() const
 	{
 		return m_DataHub
-			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.spa_link_editing, Jandy::Startup::PanelFeature::SpaLinkEditing, m_DataHub->EquipmentVersions.FirmwareRevision())
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.spa_link_editing, Jandy::Startup::PanelFeature::SpaLinkEditing, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
 			&& !m_DataHub->IsReplay
 			&& IsEmulationActive();
 	}
@@ -1161,7 +1161,7 @@ namespace AqualinkAutomate::Devices
 		}
 		m_NextClockCheck = steady_now + CHECK_INTERVAL;
 
-		if (!Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.clock_correction, Jandy::Startup::PanelFeature::ClockCorrection, m_DataHub->EquipmentVersions.FirmwareRevision()))
+		if (!Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.clock_correction, Jandy::Startup::PanelFeature::ClockCorrection, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink))
 		{
 			return;
 		}
