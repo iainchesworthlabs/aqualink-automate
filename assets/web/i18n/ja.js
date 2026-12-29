@@ -1449,6 +1449,8 @@
         'simple.step_failed': '未完了',
         'simple.try_again': 'もう一度試す',
         'simple.step_spa_on': '水をスパへ送る',
+        'simple.step_spa_pump_on': 'スパのポンプを始動',
+        'simple.step_spa_pump_off': 'スパのポンプを停止',
         'simple.step_pump_on': 'ポンプを開始する',
         'simple.step_heater_on': 'スパヒーターを入れる',
         'simple.step_heater_off': 'スパヒーターを切る',

@@ -1451,6 +1451,8 @@
         'simple.step_failed': '未完成',
         'simple.try_again': '重试',
         'simple.step_spa_on': '将水送往水疗',
+        'simple.step_spa_pump_on': '启动水疗水泵',
+        'simple.step_spa_pump_off': '停止水疗水泵',
         'simple.step_pump_on': '启动水泵',
         'simple.step_heater_on': '打开水疗加热器',
         'simple.step_heater_off': '关闭水疗加热器',

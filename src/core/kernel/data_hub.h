@@ -193,6 +193,10 @@ namespace AqualinkAutomate::Kernel
 	public:
 		CirculationModes CirculationMode{ CirculationModes::Pool };
 
+		// A "Dual Equipment" panel: the pool and the spa each have a filter pump, and both can run
+		// at the same time. Then CirculationMode says only if the spa pump runs.
+		bool HasSeparateEquipment() const;
+
 		// Update the decoded circulation mode and, for a dual-body system, the active
 		// body that follows it. Fans out a Circulation config event to WS/MQTT consumers
 		// only when the resolved state actually changes (callers may invoke it every
@@ -236,9 +240,15 @@ namespace AqualinkAutomate::Kernel
 		// nullopt if no cooldown is in progress.
 		std::optional<CooldownReason> HeaterCooldown(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
 
+		// Only for separate equipment, where the panel shows which pump it keeps on: the pump of this
+		// body was switched off, but still runs. It is a cooldown only if a heater was on before.
+		void BodyPumpKeptOn(BodyOfWaterIds body, bool is_kept_on);
+
 	private:
 		bool IsAnyHeaterOn() const;
 		bool IsWaterHeaterOn() const;
+		void FollowSharedPump(std::chrono::steady_clock::time_point now);
+		bool IsBodyPumpCooling(BodyOfWaterIds body, std::chrono::steady_clock::time_point now) const;
 
 		struct CooldownInProgress
 		{
@@ -247,6 +257,8 @@ namespace AqualinkAutomate::Kernel
 			bool is_for_solar{ false };
 		};
 		std::optional<CooldownInProgress> m_HeaterCooldown;
+		bool m_IsPoolPumpKeptOn{ false };
+		bool m_IsSpaPumpKeptOn{ false };
 		std::optional<std::chrono::steady_clock::time_point> m_HeaterLastOn;
 		std::optional<std::chrono::steady_clock::time_point> m_WaterHeaterLastOn; // not solar heat
 
@@ -445,7 +457,19 @@ namespace AqualinkAutomate::Kernel
 		// it as equal (same type + label) -- leaving the pump's status unset forever. This marks
 		// such a device as the filter circulation pump so it is found and updated instead.
 		// Idempotent; returns how many devices were adopted.
+		//
+		// On a panel with separate equipment, "Pool Pump" and "Spa Pump" are the filter pumps.
 		std::size_t AdoptUntypedFilterPumps();
+
+		// The filter pump of one body, on a panel with separate equipment. Null when not known.
+		std::shared_ptr<Kernel::AuxillaryDevice> BodyPump(BodyOfWaterIds body) const;
+
+		// nullopt when the app does not know the pump of this body, or its state.
+		std::optional<bool> IsBodyPumpRunning(BodyOfWaterIds body) const;
+
+		// On a panel with separate equipment, the pumps show which bodies are active. Call this after
+		// a change of their states. No effect on other panels.
+		void UpdateActiveBodiesFromPumps();
 
 		// Is any discovered filter pump running? nullopt when none has been discovered yet, so a
 		// caller can tell "no pump running" from "we do not know about a pump".

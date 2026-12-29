@@ -117,6 +117,7 @@ namespace AqualinkAutomate::Devices
 
 		bool StatusProcessor_ShouldSkipLineProcessing(const HintArrayType& hint_array, const std::string_view line_to_process);
 		void StatusProcessor_FilterPump(const Utility::ScreenDataPage& page, const uint8_t line_id);
+		void StatusProcessor_BodyPump(const Utility::ScreenDataPage& page, const uint8_t line_id);
 		void StatusProcessor_PoolHeat(const Utility::ScreenDataPage& page, const uint8_t line_id);
 		void StatusProcessor_SpaHeat(const Utility::ScreenDataPage& page, const uint8_t line_id);
 		void StatusProcessor_SolarHeat(const Utility::ScreenDataPage& page, const uint8_t line_id);

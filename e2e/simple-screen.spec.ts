@@ -21,7 +21,7 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   let coolingDown = false;
   let spaTarget = 38;
   const buttons = [
-    ['Filter Pump', 'Pump', 'Running'], ['Spa Heat', 'Heater', 'Off'], ['Pool Light', 'Auxillary', 'On'],
+    ...(pool.separate ? [['Pool Pump', 'Pump', 'Running'], ['Spa Heat', 'Heater', 'Off'], ['Spa Pump', 'Pump', 'Off']] : [['Filter Pump', 'Pump', 'Running'], ['Spa Heat', 'Heater', 'Off']]), ['Pool Light', 'Auxillary', 'On'],
     ['Spa Jets', 'Auxillary', 'On'], ['Cleaner', 'Auxillary', 'Off'], ['Aux5', 'Auxillary', 'Off'],
   ].map(([label, device_type, status], index) => ({ id: `b${index}`, label, device_type, status, controllable: true }))
     .filter((button) => bodies.includes('Spa') || !button.label.startsWith('Spa'));
@@ -39,7 +39,7 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   await page.route('**/api/equipment', (route) => route.fulfill({ json: {
     temperatures: { pool: pool.poolTemp === null ? null : temperature(28), spa: pool.spaTemp === null ? null : temperature(pool.spaTemp ?? 30), air: temperature(24), spa_setpoint: temperature(spaTarget) },
     chemistry: { salt_ppm: pool.salt ?? 3600, ph: pool.ph ?? null, orp_mv: pool.orp ?? null, chlorinator: null },
-    configuration: { pool_configuration: pool.separate ? 'DualBody_DualEquipment' : 'DualBody_SharedEquipment', heater_cooldown: coolingDown, panel_activity: coolingDown ? 'HeaterCooldown' : 'NoActivity', bodies: bodies.map((id) => ({ id, label: id, is_active: (id === 'Spa') === spaOn })) },
+    configuration: { pool_configuration: pool.separate ? 'DualBody_DualEquipment' : 'DualBody_SharedEquipment', heater_cooldown: coolingDown, panel_activity: coolingDown ? 'HeaterCooldown' : 'NoActivity', bodies: bodies.map((id) => ({ id, label: id, is_active: pool.separate ? id === 'Pool' || spaOn : (id === 'Spa') === spaOn })) },
   } }));
   await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons } }));
 
@@ -53,6 +53,10 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   const setStatus = (id: string, status: string) => {
     const button = buttons.find((each) => each.id === id)!;
     button.status = status;
+    if (button.label === 'Spa Pump') {
+      spaOn = status !== 'Off';
+      notify('CirculationUpdate', { bodies: bodies.map((each) => ({ id: each, is_active: each === 'Pool' || spaOn })) });
+    }
     notify('ButtonStateChange', { button_id: id, status, label: button.label });
   };
   await page.route('**/api/equipment/commands/*', (route) => route.fulfill({ json: { command_id: route.request().url().split('/').pop(), state: 'Queued' } }));
@@ -79,6 +83,13 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   await page.route('**/api/equipment/buttons/*', (route) => {
     const id = route.request().url().split('/').pop()!;
     const button = buttons.find((each) => each.id === id)!;
+    if (pool.separate && pool.cooldown && button.label === 'Spa Pump' && button.status !== 'Off') {
+      // The panel reports the pump as on until the heater is cool.
+      commands.push('toggle:Spa Pump');
+      coolingDown = true;
+      notify('CirculationUpdate', { heater_cooldown: true, panel_activity: 'HeaterCooldown', bodies: bodies.map((each) => ({ id: each, is_active: true })) });
+      return route.fulfill({ json: { command_id: 'cooldown' } });
+    }
     if (coolingDown && button.device_type === 'Pump') {
       commands.push('toggle:Filter Pump');
       return route.fulfill({ json: { command_id: 'pump-off' } });
@@ -216,11 +227,26 @@ test('with one pump, the pool or the spa rests', async ({ page }) => {
 });
 
 test('with two pumps, the pool and the spa both stay normal', async ({ page }) => {
-  await openWith(page, { separate: true });
+  const commands = await openWith(page, { separate: true });
   await expect(page.locator('.is-resting')).toHaveCount(0);
   await expect(poolCard(page).locator('.simple-temp')).toHaveText('28°C');
   await expect(spa(page).locator('.simple-temp')).toHaveText('30°C');
-  await expect(spa(page).getByRole('button', { name: 'Start the spa' })).toBeVisible();
+  await spa(page).getByRole('button', { name: 'Start the spa' }).click();
+  await expect.poll(() => commands, { timeout: 15_000 }).toEqual(['toggle:Spa Pump', 'heater:true']);
+  await expect(page.locator('.is-resting')).toHaveCount(0);
+  await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
+  // The pool pump and the pool do not change.
+  await expect.poll(() => commands.slice(2), { timeout: 15_000 }).toEqual(['heater:false', 'toggle:Spa Jets', 'toggle:Spa Pump']);
+});
+
+test('with two pumps, says that the heater of the spa cools down', async ({ page }) => {
+  const commands = await openWith(page, { separate: true, cooldown: true });
+  await spa(page).getByRole('button', { name: 'Start the spa' }).click();
+  await expect.poll(() => commands, { timeout: 15_000 }).toEqual(['toggle:Spa Pump', 'heater:true']);
+  await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
+  await expect(spa(page)).toContainText('The heater cools down', { timeout: 25_000 });
+  await expect(spa(page).locator('li.is-failed')).toHaveCount(0);
+  expect(commands.slice(2)).toEqual(['heater:false', 'toggle:Spa Jets', 'toggle:Spa Pump']);
 });
 
 test('a step that fails stays on the screen with its name', async ({ page }) => {

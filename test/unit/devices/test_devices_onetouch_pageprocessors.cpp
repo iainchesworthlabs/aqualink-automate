@@ -1,5 +1,7 @@
 #include <chrono>
 #include <algorithm>
+#include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -724,6 +726,163 @@ BOOST_AUTO_TEST_CASE(VersionAndStartUpBuildIdenticalBodies_SingleBody)
 	const std::pair<Kernel::BodyOfWaterIds, bool> pool_active{ Kernel::BodyOfWaterIds::Pool, true };
 	BOOST_CHECK(version_bodies.front() == pool_active);
 	BOOST_CHECK_EQUAL(CountActive(version_bodies), 1u);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// A panel with separate equipment ("Dual"): the pool and the spa each have a filter pump, and both
+// can run at the same time. The home page and the Equipment ON/OFF rows are those of an RS-2/10 Dual.
+//=============================================================================
+
+namespace
+{
+	class DualPanel : public Test::OneTouchDevice
+	{
+	public:
+		DualPanel()
+		{
+			InitialiseOneTouchDevice();
+		}
+
+		void ShowEquipment(const std::string& pool_pump, const std::string& spa_pump)
+		{
+			LoadAndSignalTestPage(
+			{
+				{ 0x0, "Pool Pump    " + pool_pump },
+				{ 0x1, "Spa Pump     " + spa_pump },
+				{ 0x2, "Pool Heat    ENA" },
+				{ 0x3, "Spa Heat     OFF" },
+				{ 0x4, "Aux1         OFF" },
+				{ 0x5, "Aux2         OFF" },
+				{ 0x6, "Aux3         OFF" },
+				{ 0x7, "Aux4         OFF" },
+				{ 0x8, "Aux5         OFF" },
+				{ 0x9, "Aux6         OFF" },
+				{ 0xA, "Aux B1       OFF" },
+				{ 0xB, "   ^^ More vv   " }
+			});
+		}
+
+		void ShowStatus(const std::string& line_2, const std::string& line_3)
+		{
+			LoadAndSignalTestPage(
+			{
+				{ 0x0, "EQUIPMENT STATUS" },
+				{ 0x1, "                " },
+				{ 0x2, line_2 },
+				{ 0x3, line_3 },
+				{ 0x4, "                " },
+				{ 0x5, "                " },
+				{ 0x6, "                " },
+				{ 0x7, "                " },
+				{ 0x8, "                " },
+				{ 0x9, "                " },
+				{ 0xA, "                " },
+				{ 0xB, "                " }
+			});
+		}
+
+		std::pair<bool, bool> ActiveBodies()
+		{
+			return { DataHub().GetBody(Kernel::BodyOfWaterIds::Pool)->get().IsActive(), DataHub().GetBody(Kernel::BodyOfWaterIds::Spa)->get().IsActive() };
+		}
+
+		std::pair<std::optional<bool>, std::optional<bool>> RunningPumps()
+		{
+			return { DataHub().IsBodyPumpRunning(Kernel::BodyOfWaterIds::Pool), DataHub().IsBodyPumpRunning(Kernel::BodyOfWaterIds::Spa) };
+		}
+	};
+
+	using Bodies = std::pair<bool, bool>;
+	using PumpStates = std::pair<std::optional<bool>, std::optional<bool>>;
+}
+
+BOOST_FIXTURE_TEST_SUITE(DualEquipment_TestSuite, DualPanel)
+
+BOOST_AUTO_TEST_CASE(EachBodyHasItsOwnFilterPump)
+{
+	BOOST_REQUIRE(DataHub().HasSeparateEquipment());
+
+	ShowEquipment(" ON", " ON");
+	BOOST_CHECK_EQUAL(DataHub().FilterPumps().size(), 2u);
+	BOOST_CHECK((RunningPumps() == PumpStates{ true, true }));
+	BOOST_CHECK((ActiveBodies() == Bodies{ true, true }));
+
+	ShowEquipment(" ON", "OFF");
+	BOOST_CHECK((RunningPumps() == PumpStates{ true, false }));
+	BOOST_CHECK((ActiveBodies() == Bodies{ true, false }));
+
+	ShowEquipment("OFF", " ON");
+	BOOST_CHECK((RunningPumps() == PumpStates{ false, true }));
+	BOOST_CHECK((ActiveBodies() == Bodies{ false, true }));
+	BOOST_CHECK(DataHub().SpaMode());
+
+	ShowEquipment("OFF", "OFF");
+	BOOST_CHECK((RunningPumps() == PumpStates{ false, false }));
+	BOOST_CHECK(!DataHub().SpaMode());
+	BOOST_CHECK_EQUAL(DataHub().FilterPumps().size(), 2u);
+}
+
+// On the other panels, the temperature takes the place of the pump row while the pump runs. No
+// recording shows a dual panel with both pumps on, so the two temperature rows are an assumption.
+BOOST_AUTO_TEST_CASE(HomePage_BothTemperaturesAreReported)
+{
+	ShowEquipment(" ON", " ON");
+	LoadAndSignalTestPage(
+	{
+		{ 0x0, "                " },
+		{ 0x1, "                " },
+		{ 0x2, "                " },
+		{ 0x3, "Spa Mode      ON" },
+		{ 0x4, "                " },
+		{ 0x5, "   Pool 82`F    " },
+		{ 0x6, "   Spa 100`F    " },
+		{ 0x7, "    Air 72`F    " },
+		{ 0x8, "                " },
+		{ 0x9, "Equipment ON/OFF" },
+		{ 0xA, "OneTouch  ON/OFF" },
+		{ 0xB, "   Menu / Help  " }
+	});
+
+	const auto pool = DataHub().CurrentTempForReporting(Kernel::BodyOfWaterIds::Pool);
+	const auto spa = DataHub().CurrentTempForReporting(Kernel::BodyOfWaterIds::Spa);
+	BOOST_REQUIRE(pool.has_value());
+	BOOST_REQUIRE(spa.has_value());
+	BOOST_CHECK_CLOSE(pool->InFahrenheit().value(), 82.0, 0.1);
+	BOOST_CHECK_CLOSE(spa->InFahrenheit().value(), 100.0, 0.1);
+
+	// The spa pump stops: only the pool temperature is current.
+	ShowEquipment(" ON", "OFF");
+	BOOST_CHECK(DataHub().CurrentTempForReporting(Kernel::BodyOfWaterIds::Pool).has_value());
+	BOOST_CHECK(!DataHub().CurrentTempForReporting(Kernel::BodyOfWaterIds::Spa).has_value());
+}
+
+BOOST_AUTO_TEST_CASE(StatusPage_GivesTheStateOfEachPump)
+{
+	ShowEquipment("OFF", "OFF");
+
+	ShowStatus("   Pool Pump    ", "    Spa Pump    ");
+	BOOST_CHECK((RunningPumps() == PumpStates{ true, true }));
+	BOOST_CHECK((ActiveBodies() == Bodies{ true, true }));
+
+	// The page lists only the equipment that is on.
+	ShowStatus("   Pool Pump    ", "                ");
+	BOOST_CHECK(RunningPumps().first == true);
+	BOOST_CHECK_EQUAL(DataHub().FilterPumps().size(), 2u);
+}
+
+BOOST_AUTO_TEST_CASE(OneSharedPumpFromBefore_IsRemoved)
+{
+	using namespace Kernel::AuxillaryTraitsTypes;
+
+	auto shared_pump = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Pump, LabelTrait::COMMON_LABEL_FILTER_PUMP);
+	shared_pump->AuxillaryTraits.Set(PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
+	DataHub().Devices.Add(shared_pump);
+
+	ShowEquipment(" ON", "OFF");
+	BOOST_CHECK(DataHub().Devices.FindByLabel(LabelTrait::COMMON_LABEL_FILTER_PUMP).empty());
+	BOOST_CHECK_EQUAL(DataHub().FilterPumps().size(), 2u);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

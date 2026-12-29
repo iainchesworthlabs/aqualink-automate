@@ -200,6 +200,11 @@ namespace AqualinkAutomate::Devices
 		{
 			return Capabilities::ActuationResult::NotSupported;
 		}
+		if ((nullptr != m_DataHub) && m_DataHub->HasSeparateEquipment())
+		{
+			// This ID switches the spa pump there, and that is not a choice between the pool and the spa.
+			return Capabilities::ActuationResult::MappingFailed;
+		}
 		return Queue(Switch{ .id = ID_SPA_MODE, .on = (Kernel::CirculationModes::Spa == mode) });
 	}
 

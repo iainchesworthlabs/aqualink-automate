@@ -1452,6 +1452,8 @@
         'simple.step_failed': 'לא הסתיים',
         'simple.try_again': 'ניסיון נוסף',
         'simple.step_spa_on': 'הזרמת המים לספא',
+        'simple.step_spa_pump_on': 'הפעלת משאבת הספא',
+        'simple.step_spa_pump_off': 'עצירת משאבת הספא',
         'simple.step_pump_on': 'הפעלת המשאבה',
         'simple.step_heater_on': 'הפעלת מחמם הספא',
         'simple.step_heater_off': 'כיבוי מחמם הספא',
