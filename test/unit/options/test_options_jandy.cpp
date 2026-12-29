@@ -119,58 +119,46 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_AllowNetworkQueries)
 	BOOST_CHECK(with.value().Get<Jandy::Options::JandySettings>().value().get().allow_network_queries);
 }
 
-// Both add emulated devices to the bus, so the person must ask for them.
-BOOST_AUTO_TEST_CASE(Test_Jandy_FastTouchPanel)
+// The revision of the panel selects these features, unless the person does.
+BOOST_AUTO_TEST_CASE(Test_Jandy_PanelFeatures)
 {
-	const auto settings = [](const std::vector<const char*>& args)
+	using enum Kernel::FeatureSwitch;
+	const auto features = [](const std::vector<const char*>& args)
 	{
 		const auto result = RunFullPipeline(args);
 		BOOST_REQUIRE(result.has_value());
-		return Jandy::Options::JandySettings{ result.value().Get<Jandy::Options::JandySettings>().value().get() };
+		return result.value().Get<Jandy::Options::JandySettings>().value().get().EffectivePanelFeatures();
 	};
 
-	BOOST_CHECK(!settings({ "program" }).fast_touch_panel);
-	BOOST_CHECK(!settings({ "program" }).one_message_setpoints);
-	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel" }).fast_touch_panel);
-	BOOST_CHECK(!settings({ "program", "--jandy-fast-touch-panel" }).one_message_setpoints);
-	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel", "--jandy-one-message-setpoints" }).one_message_setpoints);
-
-	BOOST_CHECK(!settings({ "program", "--jandy-fast-touch-panel" }).one_message_switching);
-	BOOST_CHECK(!settings({ "program", "--jandy-fast-touch-panel" }).change_notices);
-	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel", "--jandy-one-message-switching" }).one_message_switching);
-	BOOST_CHECK(settings({ "program", "--jandy-fast-touch-panel", "--jandy-change-notices" }).change_notices);
-
-	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-one-message-setpoints" }).has_value());
-	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-one-message-switching" }).has_value());
-	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-change-notices" }).has_value());
-}
-
-// It changes the panel, so the person must ask for it.
-BOOST_AUTO_TEST_CASE(Test_Jandy_CorrectPanelClock)
-{
-	const auto is_on = [](const std::vector<const char*>& args)
+	const auto defaults = features({ "program" });
+	for (const auto value : { defaults.fast_touch_panel, defaults.direct_setpoints, defaults.direct_switching, defaults.change_notices, defaults.clock_correction, defaults.spa_link_editing })
 	{
-		const auto result = RunFullPipeline(args);
-		BOOST_REQUIRE(result.has_value());
-		return result.value().Get<Jandy::Options::JandySettings>().value().get().correct_panel_clock;
-	};
+		BOOST_CHECK(Auto == value);
+	}
 
-	BOOST_CHECK(!is_on({ "program" }));
-	BOOST_CHECK(is_on({ "program", "--jandy-correct-panel-clock" }));
-}
+	// Without a value, as before when these were flags.
+	BOOST_CHECK(On == features({ "program", "--jandy-fast-touch-panel" }).fast_touch_panel);
+	BOOST_CHECK(On == features({ "program", "--jandy-correct-panel-clock" }).clock_correction);
+	BOOST_CHECK(On == features({ "program", "--jandy-spa-link-editing", "true" }).spa_link_editing);
+	BOOST_CHECK(Off == features({ "program", "--jandy-spa-link-editing", "off" }).spa_link_editing);
+	BOOST_CHECK(Off == features({ "program", "--jandy-correct-panel-clock", "false" }).clock_correction);
+	BOOST_CHECK(Auto == features({ "program", "--jandy-change-notices", "auto" }).change_notices);
+	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-change-notices", "sometimes" }).has_value());
 
-// No real panel has confirmed the function page yet, so the person must ask for it.
-BOOST_AUTO_TEST_CASE(Test_Jandy_SpaLinkEditing)
-{
-	const auto is_on = [](const std::vector<const char*>& args)
+	// The direct features need the fast touch panel.
+	for (const auto* option : { "--jandy-one-message-setpoints", "--jandy-one-message-switching", "--jandy-change-notices" })
 	{
-		const auto result = RunFullPipeline(args);
-		BOOST_REQUIRE(result.has_value());
-		return result.value().Get<Jandy::Options::JandySettings>().value().get().spa_link_editing;
-	};
+		BOOST_CHECK(On == features({ "program", option }).fast_touch_panel);
+		BOOST_CHECK(!RunFullPipeline({ "program", option, "--jandy-fast-touch-panel", "off" }).has_value());
+	}
 
-	BOOST_CHECK(!is_on({ "program" }));
-	BOOST_CHECK(is_on({ "program", "--jandy-spa-link-editing" }));
+	// The app adds no address to a list of devices that the person selected.
+	BOOST_CHECK(Off == features({ "program", "--jandy-device-type", "onetouch" }).fast_touch_panel);
+	BOOST_CHECK(On == features({ "program", "--jandy-device-type", "onetouch", "--jandy-fast-touch-panel", "on" }).fast_touch_panel);
+
+	const auto listening = features({ "program", "--jandy-disable-emulation", "--jandy-fast-touch-panel", "on" });
+	BOOST_CHECK(Off == listening.fast_touch_panel);
+	BOOST_CHECK(Off == listening.clock_correction);
 }
 
 //=============================================================================

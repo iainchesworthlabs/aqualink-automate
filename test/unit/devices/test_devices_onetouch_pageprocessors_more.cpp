@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include <boost/signals2/connection.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include <nlohmann/json.hpp>
@@ -162,6 +163,37 @@ BOOST_AUTO_TEST_CASE(TimeoutPage_PutsTheEquipmentIntoTimeoutMode)
 
 	BOOST_CHECK(device.DisplayedPageType() == SDP::ScreenDataPageTypes::Page_TimeOut);
 	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::TimeOut);
+}
+
+BOOST_AUTO_TEST_CASE(EquipmentStatusPage_DoesNotEndServiceOrTimeoutMode)
+{
+	const std::vector<PageLine> home_page{ { 9, "Equipment ON/OFF" }, { 10, "OneTouch  ON/OFF" }, { 11, "   Menu / Help  " } };
+
+	uint32_t mode_changes{ 0 };
+	const boost::signals2::scoped_connection connection = data_hub->SystemStateSignal.connect([&mode_changes]() { ++mode_changes; });
+
+	// A real REV T panel in service mode shows its status page for 5 seconds, then the service page
+	// for 30 seconds, and so on.
+	for (int cycle = 0; cycle < 3; ++cycle)
+	{
+		ShowPage({ { 3, "  Service Mode  " }, { 5, " No  operations " }, { 6, "  allowed here  " } });
+		BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::Service);
+
+		ShowPage({ { 0, "Equipment Status" } });
+		BOOST_CHECK(device.DisplayedPageType() == SDP::ScreenDataPageTypes::Page_EquipmentStatus);
+		BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::Service);
+	}
+	BOOST_CHECK_EQUAL(mode_changes, 1u);
+
+	ShowPage(home_page);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::Normal);
+
+	ShowPage({ { 3, "  Timeout Mode  " }, { 10, "    02:57:39    " } });
+	ShowPage({ { 0, "Equipment Status" } });
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::TimeOut);
+
+	ShowPage(home_page);
+	BOOST_CHECK(data_hub->Mode() == Kernel::EquipmentMode::Normal);
 }
 
 //=============================================================================

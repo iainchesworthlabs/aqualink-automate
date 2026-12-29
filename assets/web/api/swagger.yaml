@@ -808,6 +808,75 @@ paths:
         '401': { description: Anonymous request }
         '403': { description: "The user does not have system.admin, or authentication is disabled" }
 
+  /api/panel-features:
+    get:
+      tags: [Administration]
+      summary: Get the features that depend on the revision of the panel
+      description: "Requires `system.admin`."
+      operationId: panelFeaturesGet
+      responses:
+        '200':
+          description: The features
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  revision: { type: string, nullable: true, example: REV T, description: "Null until the app reads it from the panel" }
+                  can_send: { type: boolean, description: "False in listen-only mode. All features are then off." }
+                  change_blocked:
+                    type: string
+                    nullable: true
+                    enum: [no_settings_file]
+                    description: "The reason why you cannot use `PUT`, or null if you can"
+                  restart_required: { type: boolean, description: "True if the saved selections require a restart" }
+                  features:
+                    type: array
+                    items: { $ref: '#/components/schemas/PanelFeature' }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+        '500': { description: "The server cannot read the settings" }
+    put:
+      tags: [Administration]
+      summary: Select features for the next start
+      description: |-
+        Send only the features that you want to change. To turn on a feature that the revision of the
+        panel is not known to support, also send `accept_risk: true`. Requires `system.admin`.
+      operationId: panelFeaturesSave
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [features]
+              properties:
+                features:
+                  type: object
+                  description: The key is the `id` of a feature
+                  additionalProperties: { type: string, enum: [auto, 'on', 'off'] }
+                  example: { direct_setpoints: 'on' }
+                accept_risk: { type: boolean, default: false }
+      responses:
+        '200':
+          description: The server saved the selections
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  restart_required: { type: boolean }
+        '400': { description: The request body is not valid }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+        '409':
+          description: |-
+            `setting_locked`: the command line sets the feature. `risk_not_accepted`: the panel is not
+            known to support the feature, and `accept_risk` is not true. `no_settings_file`: there is
+            no settings file.
+        '422': { description: "The app cannot start with these selections" }
+        '500': { description: "The server cannot save the settings" }
+
   /api/setup:
     get:
       tags: [Administration]
@@ -2749,7 +2818,7 @@ paths:
       description: |-
         Returns the eight buttons as the panel showed them last, and the progress of a read or a
         change. `can_edit` is true if the app can open the Spa Link menu: this needs
-        `--jandy-spa-link-editing` (a test feature) and an emulated OneTouch.
+        an emulated OneTouch, and `--jandy-spa-link-editing` must not be off.
 
         `functions` lists the names that the panel offers. It is empty until the first `read`. If
         the panel has a name more than one time, each one has a number: "Swim Jet (2)". The panel does not show which of them a button
@@ -3848,6 +3917,23 @@ components:
         serial_port: { type: string, description: For `local`, example: /dev/ttyUSB0 }
         remote_serial_port: { type: string, description: 'For `network`: host and port', example: '192.168.1.50:8899' }
         transport: { type: string, enum: [rfc2217, raw], default: rfc2217, description: For `network` }
+
+    PanelFeature:
+      type: object
+      properties:
+        id:
+          type: string
+          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, clock_correction, spa_link_editing]
+        minimum_revision: { type: string, example: T, description: The first panel revision that has the feature }
+        support: { type: string, enum: [supported, too_old, revision_unknown] }
+        evidence:
+          type: string
+          enum: [tested, recorded, claimed]
+          description: "How the project knows this: a test on a panel, a recording of a panel, or a claim of other persons"
+        evidence_revision: { type: string, description: The panel revision of the test or the recording }
+        selected: { type: string, enum: [auto, 'on', 'off'], description: The selection for the next start }
+        active: { type: boolean, description: True if the app uses the feature now }
+        locked: { type: boolean, description: True if the command line sets it }
 
     SetupSettings:
       type: object

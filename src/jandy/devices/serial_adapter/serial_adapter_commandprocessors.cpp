@@ -47,23 +47,37 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
-	void SerialAdapterDevice::Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode) const
+	void SerialAdapterDevice::Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode)
 	{
+		using enum Messages::SerialAdapter_SCS_OpModes;
+
+		const auto previous = std::exchange(m_ReportedOpMode, op_mode);
+		if (previous != op_mode)
+		{
+			LogInfo(Channel::Devices, std::format("Serial Adapter ({}): the panel reports the operating mode {}", DeviceId(), magic_enum::enum_name(op_mode)));
+		}
+
 		switch (op_mode)
 		{
-		case Messages::SerialAdapter_SCS_OpModes::Auto:
-			JandyController::m_DataHub->Mode(Kernel::EquipmentMode::Normal);
+		case Auto:
+			// The screen of a OneTouch can also show service mode. "Auto" ends it only if this panel
+			// reported service mode or timeout mode before. If not, the two sources do not agree, and
+			// the app must not send commands while somebody works on the equipment.
+			if ((Service == previous) || (Timeout == previous))
+			{
+				JandyController::m_DataHub->Mode(Kernel::EquipmentMode::Normal);
+			}
 			break;
 
-		case Messages::SerialAdapter_SCS_OpModes::Service:
+		case Service:
 			JandyController::m_DataHub->Mode(Kernel::EquipmentMode::Service);
 			break;
 
-		case Messages::SerialAdapter_SCS_OpModes::Timeout:
+		case Timeout:
 			JandyController::m_DataHub->Mode(Kernel::EquipmentMode::TimeOut);
 			break; 
 
-		case Messages::SerialAdapter_SCS_OpModes::Unknown:
+		case Unknown:
 		default:
 			break;
 		}

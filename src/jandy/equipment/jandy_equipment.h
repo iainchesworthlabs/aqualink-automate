@@ -29,19 +29,10 @@
 namespace AqualinkAutomate::Equipment
 {
 
-	// Emulated iAqualink panels beside a real one. All are off unless the person turns them on.
-	struct ExtraPanels
-	{
-		bool fast_touch{ false };         // a page panel at a free 0x30-0x32 address
-		bool direct_setpoints{ false };   // its 0xA0-0xA2 half, for one-message set points
-		bool direct_switching{ false };   // the same half, for on/off commands
-		bool change_notices{ false };     // the same half, to hear of each change
-	};
-
 	class JandyEquipment : public Interfaces::IEquipment, public Interfaces::IStatusPublisher
 	{
 	public:
-		explicit JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master = false, std::vector<Devices::JandyLightRelay> light_relays = {}, ExtraPanels extra_panels = {});
+		explicit JandyEquipment(Kernel::HubLocator& hub_locator, bool decode_to_master = false, std::vector<Devices::JandyLightRelay> light_relays = {});
 		~JandyEquipment() override;
 
 	private:
@@ -56,6 +47,10 @@ namespace AqualinkAutomate::Equipment
 		// Add the extra panels, once the panel's revision is known to permit them and an address
 		// is known to be free.
 		void AddExtraPanels(const Messages::JandyMessage& message);
+		bool CanAddExtraPanels() const;
+
+		// Tell the person one time which features the revision of the panel turns on.
+		void ReportPanelFeatures();
 		bool IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id) const;
 
 		// Connect IdentifyAndAddDevice as a slot of every supplied message type's
@@ -114,8 +109,8 @@ namespace AqualinkAutomate::Equipment
 		LateReplyGuard m_LateReplyGuard{};
 		LateArrivalDetector m_LateArrivalDetector{};
 
-		ExtraPanels m_ExtraPanels{};
 		FastTouchAddress m_FastTouchAddress{};
+		std::string m_ReportedRevision{};
 		std::optional<std::uint8_t> m_FastTouchPanel{};   // its address, once added
 
 		// --jandy-light-aux-map: the aux relay that switches each colour-light controller.

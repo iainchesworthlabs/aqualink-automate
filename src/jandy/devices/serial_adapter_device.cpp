@@ -134,6 +134,19 @@ namespace AqualinkAutomate::Devices
 					ReportCommandSent();
 				}
 			}
+			else if ((nullptr != JandyController::m_DataHub) && JandyController::m_DataHub->IsModeQueryDue())
+			{
+				// Only the panel knows when service mode ends. A screen shows it later, or not at all.
+				LogTrace(Channel::Devices, "ProcessControllerUpdates -> Query for the operating mode");
+				ack_type = magic_enum::enum_integer(SerialAdapter_SystemConfigurationStatuses::OPMODE);
+				ack_data_value = std::to_underlying(Messages::SerialAdapter_CommandTypes::Query);
+
+				if (IsEmulationActive())
+				{
+					JandyController::m_DataHub->NoteModeQuery();
+					JandyController::m_DataHub->NoteAdapterQuery();
+				}
+			}
 			else if (!IsQueryAllowed())
 			{
 				// Answer the poll, but with no query. If this answer is late, 0x00 is not a key.
@@ -439,7 +452,8 @@ namespace AqualinkAutomate::Devices
 		// dispatcher fall back to another controller rather than swallowing the command.
 		if (!IsEmulationActive())
 		{
-			LogWarning(Channel::Devices, std::format("SerialAdapterDevice ({}): Not actively emulating - cannot {}", DeviceId(), what));
+			// Normal when the adapter is not selected. The dispatcher warns if no device takes the command.
+			LogDebug(Channel::Devices, std::format("SerialAdapterDevice ({}): Not actively emulating - cannot {}", DeviceId(), what));
 			return false;
 		}
 

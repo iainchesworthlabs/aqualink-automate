@@ -37,8 +37,9 @@ The command line overrides the saved settings, and the saved settings override t
 | Connection | `--serial-port`, `--remote-serial-port`, `--baudrate`, `--rfc2217`, `--no-rfc2217`, `--rawtcp` |
 | Emulation | `--jandy-disable-emulation`, `--jandy-device-type`, `--jandy-device-id`, `--jandy-auto-startup` |
 | MQTT | `--mqtt`, `--mqtt-host`, `--mqtt-port`, `--mqtt-username`, `--mqtt-password`, `--mqtt-tls`, `--home-assistant` |
+| Fast touch panel | `--jandy-fast-touch-panel`, `--jandy-one-message-setpoints`, `--jandy-one-message-switching`, `--jandy-change-notices` |
 
-The app can also save `--history-db` and `--schedules-file`. It saves no other options.
+The app can also save `--history-db`, `--schedules-file`, `--jandy-correct-panel-clock`, and `--jandy-spa-link-editing`. It saves no other options.
 
 In a container, set `--settings-file` to a path on a volume. If you do not, you lose the file when you replace the container.
 
@@ -463,12 +464,12 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. Use this if the serial link is slow. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
-| `--jandy-fast-touch-panel` | | flag | off | Test feature. Emulate one more AqualinkTouch at a free `0x30` to `0x32` address, also beside a real iAqualink. See [Faster commands](#faster-commands-test-feature). |
-| `--jandy-one-message-setpoints` | | flag | off | Test feature. Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
-| `--jandy-one-message-switching` | | flag | off | Test feature. Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |
-| `--jandy-change-notices` | | flag | off | Test feature. Ask the panel to report each change of the equipment. Requires `--jandy-fast-touch-panel`. |
-| `--jandy-correct-panel-clock` | | flag | off | Test feature. Set the clock of the panel to the local time when it is wrong. See [Correct the clock of the panel](#correct-the-clock-of-the-panel-test-feature). |
-| `--jandy-spa-link-editing` | | flag | off | Test feature. Change what the buttons of a Spa Link do. See [Change the Spa Link buttons](#change-the-spa-link-buttons-test-feature). |
+| `--jandy-fast-touch-panel` | | `auto`, `on`, `off` | `auto` | Emulate one more AqualinkTouch at a free `0x30` to `0x32` address, also beside a real iAqualink. See [Faster commands](#faster-commands). |
+| `--jandy-one-message-setpoints` | | `auto`, `on`, `off` | `auto` | Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-one-message-switching` | | `auto`, `on`, `off` | `auto` | Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-change-notices` | | `auto`, `on`, `off` | `auto` | Ask the panel to report each change of the equipment. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-correct-panel-clock` | | `auto`, `on`, `off` | `auto` | Set the clock of the panel to the local time when it is wrong. See [Correct the clock of the panel](#correct-the-clock-of-the-panel). |
+| `--jandy-spa-link-editing` | | `auto`, `on`, `off` | `auto` | Change what the buttons of a Spa Link do. See [Change the Spa Link buttons](#change-the-spa-link-buttons). |
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
@@ -503,21 +504,44 @@ If you give more types than IDs, the other types get their default ID from the t
 
 A Jandy colour light has two parts on the bus. A controller (ids `0xF0`–`0xF4`) reports the on/off state and the brightness, and an aux relay switches the light. No message tells the app which relay belongs to which controller, so set `--jandy-light-aux-map`. After the app finds the relay, it sends the commands for the light to that relay. The state of the light still comes from its controller. The app does not accept an ID outside `0xF0`–`0xF4`, a name that is not an aux relay, or two entries for one light. The brightness is read-only.
 
-### Faster commands (test feature)
+### Features and the revision of the panel
+
+Not all panels have the same functions. The app reads the revision of the panel (for example `REV T`) and compares it with the first revision that has each feature. A later revision also has the feature: `T` is after `MMM`, and `T.2` is after `T`.
+
+| Feature | Option | First revision |
+| --- | --- | --- |
+| Fast touch panel | `--jandy-fast-touch-panel` | Q |
+| One-message set points | `--jandy-one-message-setpoints` | T |
+| One-message on/off commands | `--jandy-one-message-switching` | T |
+| Change notices | `--jandy-change-notices` | T |
+| Clock correction | `--jandy-correct-panel-clock` | I |
+| Spa Link button changes | `--jandy-spa-link-editing` | I |
+
+Each option has three values:
+
+- `auto` (the default): the feature is on if the revision of the panel has it. It stays off until the app has read the revision.
+- `on`, or the option without a value: the feature is on, also if the revision is too old. The panel can then ignore the commands or do something different.
+- `off`: the feature is always off.
+
+The card **Panel features** on the Settings page shows the revision of your panel, and for each feature the first revision, the revision that it was tested on, and if the feature is on. You can select a different value there. If the panel is too old for a feature, or its revision is not known, you must accept the risk before you can turn the feature on. The app keeps the selection in the [saved settings](#saved-settings) and uses it after a restart. The card cannot change an option that is on the command line. The app shows the card only if it has a settings file.
+
+The log shows the result one time, when the app has read the revision (`Features for a panel with ...`). `--jandy-disable-emulation` turns all of them off. The app also stops its replies for a time after a late reply, with each value of these options. For the sources of the revisions, see [aqualink_rs_revisions.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/aqualink_rs_revisions.md).
+
+### Faster commands
 
 For each command, the app uses the fastest route that the panel supports, and tries the next route if that one cannot do the command. The table of routes is in `src/jandy/devices/command_routes.cpp`, and the minimum panel revision for each is in `src/jandy/startup/jandy_panel_features.cpp`.
 
 | Command | Routes, fastest first |
 | --- | --- |
-| Switch an auxiliary | Serial Adapter, one message (test feature), AqualinkTouch, OneTouch |
-| Switch a heater, or select pool or spa | Serial Adapter, one message (test feature) |
-| Temperature set point | One message (test feature), Serial Adapter, AqualinkTouch, OneTouch |
+| Switch an auxiliary | Serial Adapter, one message, AqualinkTouch, OneTouch |
+| Switch a heater, or select pool or spa | Serial Adapter, one message |
+| Temperature set point | One message, Serial Adapter, AqualinkTouch, OneTouch |
 | Chlorinator output and boost | AqualinkTouch, OneTouch |
 | Controller programs | AqualinkTouch, OneTouch |
 
 The OneTouch changes the chlorinator output by 5% for each key press. The AqualinkTouch sends the complete value. But the app stops its own iAqualink emulation if there is a real iAqualink, so on such a system only the OneTouch route remains.
 
-`--jandy-fast-touch-panel` adds one more emulated AqualinkTouch. The app adds it only if the panel is Rev Q or later, and only at an address that the panel probed three times without an answer. If a device answered at an address before, the app does not use that address. After a quick restart, the panel can still send messages to the address that the app used before. The app then waits until the panel probes that address again, which can take approximately one minute. The address `0x33` is for a real iAqualink, so the app does not use it.
+`--jandy-fast-touch-panel` adds one more emulated AqualinkTouch. The app adds it only at an address that the panel probed three times without an answer. With `auto`, the app does not add it if you select the devices with `--jandy-device-type`, or if the app already emulates an AqualinkTouch. If a device answered at an address before, the app does not use that address. After a quick restart, the panel can still send messages to the address that the app used before. The app then waits until the panel probes that address again, which can take approximately one minute. The address `0x33` is for a real iAqualink, so the app does not use it.
 
 `--jandy-one-message-setpoints` also adds the `0xA0` to `0xA2` half of that panel. The app then sends a temperature set point in one message. If the panel does not report the new value in approximately 8 seconds, the app sends the command through the next route, and uses that route until you start it again.
 
@@ -527,7 +551,7 @@ If you change the pool and the spa set point at almost the same time, both go in
 
 `--jandy-change-notices` asks the panel to report each change of the equipment. After a report, the app reads the status at the next poll. The panel keeps only one list of devices to report, and this list replaces the list of a real iAqualink. If the panel does not take the answer of the app, the app writes a warning to the log and continues without change notices.
 
-**Warning:** No recording shows that a panel accepts these emulated panels beside a real iAqualink. Each more address is also one more place where a late reply can operate the wrong equipment. Do not use these options on a slow network link. See [Late replies](hardware-rs485-connectivity.md#late-replies).
+**Warning:** Each more address is also one more place where a late reply can operate the wrong equipment. On a slow network link, set `--jandy-fast-touch-panel off`. See [Late replies](hardware-rs485-connectivity.md#late-replies).
 
 ## Pentair options
 
@@ -543,9 +567,9 @@ The app uses the local time of its host for its schedules, and compares the cloc
 
 If the two clocks differ by five minutes or more, the app shows the `panel_clock_wrong` alert (see [Alerts](mqtt-home-assistant.md)). The computer must get its time from the network (NTP), or the comparison has no meaning.
 
-### Correct the clock of the panel (test feature)
+### Correct the clock of the panel
 
-With `--jandy-correct-panel-clock`, the app sets the date and time of the panel to the local time. It uses the Set Time page of the emulated OneTouch. It is off by default, because we did not test it with a real panel yet.
+With `--jandy-correct-panel-clock`, which is on by default, the app sets the date and time of the panel to the local time. It uses the Set Time page of the emulated OneTouch.
 
 The app sets the clock only when all these conditions are true:
 
@@ -557,11 +581,11 @@ The app sets the clock only when all these conditions are true:
 
 The app presses a key only when the panel highlights the field that it expects. In all other cases, it leaves the page and tries again after an hour. After three tries without a good result, it stops until the next restart. The log gives the reason when the app waits (`devices` channel, `Panel clock:`).
 
-### Change the Spa Link buttons (test feature)
+### Change the Spa Link buttons
 
 With `--jandy-spa-link-editing`, the Settings page has a card for the eight buttons of the Spa Link remote. First read the buttons from the panel, then select the new functions and save them. This also needs an emulated OneTouch.
 
-It is off by default, because we did not test it with a real panel yet. The menu and the list of buttons are confirmed by a recording of a real panel. The page where you select a function is known only from the training emulator of the manufacturer. If that page is not as the app expects, the app stops and changes nothing.
+It is on by default. If a page of the panel is not as the app expects, the app stops and changes nothing.
 
 - The app uses the System Setup menu of the panel. This can take some minutes, and the emulated OneTouch cannot do other commands during that time.
 - The app changes only the buttons that you changed on the card. It does not change the number of Spa Links, and it operates only with a panel that has one.

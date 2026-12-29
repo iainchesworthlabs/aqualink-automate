@@ -378,9 +378,18 @@ BOOST_AUTO_TEST_CASE(ServiceModeOnTheOneTouchScreen_StopsCommandsOfAllController
 	BOOST_CHECK(dispatcher.SetHeaterMode(Kernel::BodyOfWaterIds::Pool, true) == Result::NoSerialAdapter);
 	BOOST_CHECK(dispatcher.SetChlorinatorPercentage(50, Kernel::BodyOfWaterIds::Pool) == Result::NoSerialAdapter);
 
-	// The panel shows this page first when somebody ends service mode.
+	// The panel also shows this page for some seconds during service mode. The commands stay off.
 	Frame(ONETOUCH_ID, PDA_Clear, { 0, 0 });
 	show_line(0, "Equipment Status");
+	poll();
+	BOOST_CHECK(Kernel::EquipmentMode::Service == data_hub->Mode());
+	BOOST_CHECK(dispatcher.SetPoolSetpoint(84) == Result::NoSerialAdapter);
+
+	// The home page shows that somebody ended service mode.
+	Frame(ONETOUCH_ID, PDA_Clear, { 0, 0 });
+	show_line(9, "Equipment ON/OFF");
+	show_line(10, "OneTouch  ON/OFF");
+	show_line(11, "   Menu / Help  ");
 	poll();
 	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode());
 	BOOST_CHECK(dispatcher.SetPoolSetpoint(84) == Result::Success);

@@ -7,7 +7,7 @@
 #
 # Run it as root on Debian or Ubuntu. Necessary packages: those of kernel/build.sh and
 # system/make-root.sh, libc6-dev-arm64-cross, python3-dev, python3-setuptools,
-# device-tree-compiler, squashfs-tools and swig. The work folder keeps the kernel and the Debian packages for the next build.
+# device-tree-compiler, python3-pil, squashfs-tools and swig. The work folder keeps the kernel and the Debian packages for the next build.
 # The key file can hold more than one public key. The panel accepts an upgrade that has the signature of one of them.
 # "test" makes a system that accepts signed test scripts. Never release it. See README.md.
 set -euo pipefail
@@ -38,15 +38,17 @@ fi
 
 "$here/kernel/build.sh" "$work/kernel" "$work/kernel/output" "$work/regulatory"
 
-for program in kexec-load touch-firmware; do
+for program in kexec-load touch-firmware show-picture; do
   aarch64-linux-gnu-gcc -D_GNU_SOURCE -Os -Wall -Wextra -Werror -static -s "$here/initramfs/$program.c" -o "$work/$program"
 done
 
 "$here/system/finish-root.sh" "$work/root" "$here/../assets/web" "$work/kernel/output/modules" "$version" "$key" "$kind"
-mkdir -p "$work/root/boot"
+mkdir -p "$work/root/boot" "$work/pictures"
+python3 -I "$here/image/make-start-picture.py" "$here/../assets/web" "$version" "$work/pictures"
+cp "$work/pictures/version.png" "$work/root/opt/panel/start.png"
 cp "$work/kernel/output/Image" "$work/root/boot/"
 python3 -I "$here/initramfs/make-initramfs.py" "$work/root/usr/bin/busybox" "$here/initramfs/init" "$here/initramfs/udhcpc.sh" \
-  "$work/kexec-load" "$work/touch-firmware" "$work/root/boot/initramfs.gz"
+  "$work/kexec-load" "$work/touch-firmware" "$work/show-picture" "$work/pictures" "$work/root/boot/initramfs.gz"
 
 # Each version of each package, for the release notes and for the source code of the packages.
 chroot "$work/root" dpkg-query --show --showformat '${Package} ${Version} ${source:Package} ${source:Version}\n' > "$output/packages.txt"

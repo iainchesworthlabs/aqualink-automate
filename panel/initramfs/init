@@ -11,8 +11,21 @@ mount -t proc proc /proc
 mount -t sysfs sysfs /sys
 mount -t devtmpfs devtmpfs /dev
 mkdir -p /log
+# From here, only faults of the kernel show on the screen.
+dmesg -n 3
 echo "panel: start" > /dev/kmsg
 printf '\033[?25l' > /dev/tty1 2>/dev/null
+
+# The logo stays on the screen until the dashboard starts. The first kernel comes from the card and does not change
+# in an upgrade, so its picture has no version. It names the system for the next kernel in panel.slot.
+logo() {
+  picture=/start.ppm
+  grep -q 'panel.slot=' /proc/cmdline && picture=/version.ppm
+  tries=0
+  while [ ! -e /dev/fb0 ] && [ $tries -lt 20 ]; do usleep 250000; tries=$((tries + 1)); done
+  show-picture $picture 2> /dev/kmsg
+}
+logo &
 
 # Print the name of the partition $1. The disk must be an SD card, never the internal storage (type MMC).
 card() {
@@ -154,10 +167,7 @@ mount -t debugfs debugfs /sys/kernel/debug
 protect
 ( count=0; while [ $count -lt 12 ]; do protect; sleep 1; count=$((count + 1)); done ) &
 sleep 2
-# From here, only faults of the kernel show on the screen.
-dmesg -n 3
 touch_firmware
-show "Linux $(uname -r) is starting the dashboard."
 network
 save 1-early
 
@@ -186,7 +196,7 @@ other_kernel() {
   save 1-early
   # If the new kernel stops, the watchdog restarts the frame. A close without the letter V keeps it on.
   [ -c /dev/watchdog ] && echo start > /dev/watchdog
-  kexec-load /low/boot/Image /tmp/next.gz "$(cat /proc/cmdline) panel.slot=$slot watchdog.open_timeout=120" 2> /dev/kmsg
+  kexec-load /low/boot/Image /tmp/next.gz "$(sed 's/loglevel=[0-9]*/loglevel=4/' /proc/cmdline) panel.slot=$slot watchdog.open_timeout=120" 2> /dev/kmsg
 }
 
 slot=$(sed -n 's/.*panel.slot=\([ab]\).*/\1/p' /proc/cmdline)

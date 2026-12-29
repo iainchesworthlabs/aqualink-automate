@@ -28,7 +28,7 @@ DECLARE_GLOBAL_DATA_PTR;
 
 static const char BOARD[] = "rockchip,rk3326-rf102g-lp3-v10";
 static const char LINUX_ARGUMENTS[] =
-	"console=tty1 consoleblank=0 loglevel=6 clk_ignore_unused watchdog.open_timeout=120";
+	"console=tty1 consoleblank=0 loglevel=4 clk_ignore_unused watchdog.open_timeout=120";
 
 enum {
 	FIT_ADDRESS = 0x10000000,

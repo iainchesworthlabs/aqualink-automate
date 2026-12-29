@@ -329,7 +329,7 @@ BOOST_AUTO_TEST_CASE(TestFullDiscoveryPolicy_ReadsThePagesOfCommonTasksFirst)
 {
 	const FullDiscoveryVisitPolicy policy;
 
-	for (const auto first : { PageId::EquipmentOnOff, PageId::SetTemperature, PageId::SetAquapure })
+	for (const auto first : { PageId::SetTemperature, PageId::SetAquapure })
 	{
 		BOOST_CHECK_LT(policy.Order(first), policy.Order(PageId::SetTime));
 		BOOST_CHECK_LT(policy.Order(first), policy.Order(PageId::DiagnosticsSensors));
@@ -338,6 +338,10 @@ BOOST_AUTO_TEST_CASE(TestFullDiscoveryPolicy_ReadsThePagesOfCommonTasksFirst)
 	// This page has the panel model, which limits the search of the Label Aux list.
 	BOOST_CHECK_LT(policy.Order(PageId::DiagnosticsSensors), policy.Order(PageId::LabelAuxList));
 	BOOST_CHECK_LT(policy.Order(PageId::SetTime), policy.Order(PageId::Program));
+
+	// The app waits about 45 seconds on this page, so it comes after the panel model.
+	BOOST_CHECK_LT(policy.Order(PageId::DiagnosticsSensors), policy.Order(PageId::EquipmentOnOff));
+	BOOST_CHECK_LT(policy.Order(PageId::EquipmentOnOff), policy.Order(PageId::LabelAuxList));
 }
 
 // =============================================================================
