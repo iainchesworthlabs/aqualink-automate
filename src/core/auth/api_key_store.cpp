@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cstdlib>
 #include <span>
 #include <stdexcept>
 
@@ -20,6 +21,10 @@ namespace AqualinkAutomate::Auth
 		constexpr std::string_view KEY_PREFIX{ "aak_" };
 		constexpr std::string_view BOOTSTRAP_KEY_ID{ "bootstrap-legacy-token" };
 		constexpr std::size_t KEY_RANDOM_BYTES{ 32 };
+
+		// An open socket checks its key every few seconds. Writing the time of each
+		// check would wear out the storage of a small computer.
+		constexpr std::int64_t LAST_USED_STEP_SECONDS{ 15 * 60 };
 
 		std::string ToHex(std::span<const std::uint8_t> data)
 		{
@@ -44,6 +49,7 @@ namespace AqualinkAutomate::Auth
 				{ "label", key.Label },
 				{ "secret_sha256", key.SecretSha256Hex },
 				{ "entitlements", key.Entitlements.ToStrings() },
+				{ "group", key.Group },
 				{ "expiry", key.ExpiryUnix },
 				{ "last_used", key.LastUsedUnix },
 				{ "revoked", key.Revoked }
@@ -57,6 +63,7 @@ namespace AqualinkAutomate::Auth
 			key.Label = json.value("label", "");
 			key.SecretSha256Hex = json.value("secret_sha256", "");
 			key.Entitlements = EntitlementSet::Parse(json.value("entitlements", std::vector<std::string>{}));
+			key.Group = json.value("group", "");
 			key.ExpiryUnix = json.value("expiry", std::int64_t{ 0 });
 			key.LastUsedUnix = json.value("last_used", std::int64_t{ 0 });
 			key.Revoked = json.value("revoked", false);
@@ -94,6 +101,16 @@ namespace AqualinkAutomate::Auth
 
 	std::string ApiKeyStore::Create(std::string label, EntitlementSet entitlements, std::int64_t expiry_unix, std::string& out_key_id)
 	{
+		return Add({ .Label = std::move(label), .Entitlements = std::move(entitlements), .ExpiryUnix = expiry_unix }, out_key_id);
+	}
+
+	std::string ApiKeyStore::CreateForGroup(std::string label, std::string group, std::string& out_key_id)
+	{
+		return Add({ .Label = std::move(label), .Group = std::move(group) }, out_key_id);
+	}
+
+	std::string ApiKeyStore::Add(ApiKeyRecord key, std::string& out_key_id)
+	{
 		std::array<std::uint8_t, KEY_RANDOM_BYTES> random_bytes{};
 
 		if (1 != RAND_bytes(random_bytes.data(), static_cast<int>(random_bytes.size())))
@@ -104,12 +121,8 @@ namespace AqualinkAutomate::Auth
 		// Hex keeps the secret URL/header-safe without a base64url helper.
 		const std::string secret = std::string{ KEY_PREFIX } + ToHex(random_bytes);
 
-		ApiKeyRecord key;
 		key.Id = boost::uuids::to_string(boost::uuids::random_generator()());
-		key.Label = std::move(label);
 		key.SecretSha256Hex = DigestOf(secret);
-		key.Entitlements = std::move(entitlements);
-		key.ExpiryUnix = expiry_unix;
 
 		out_key_id = key.Id;
 
@@ -186,8 +199,11 @@ namespace AqualinkAutomate::Auth
 			return std::nullopt;
 		}
 
-		it->LastUsedUnix = now_unix;
-		Save();
+		if (std::abs(now_unix - it->LastUsedUnix) >= LAST_USED_STEP_SECONDS)
+		{
+			it->LastUsedUnix = now_unix;
+			Save();
+		}
 
 		return *it;
 	}

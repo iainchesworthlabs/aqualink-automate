@@ -85,8 +85,8 @@ panel_icon: mdi:pool
 panel_title: Aqualink
 # Optional direct LAN port. By default the UI is reached ONLY through the Home
 # Assistant sidebar (ingress); this port stays unmapped, which is why it appears under
-# "Show disabled ports" in the add-on's Network panel. To ALSO reach the UI directly
-# on your LAN (e.g. a wall tablet), set a host port there — 8099 is a fine choice.
+# "Show disabled ports" in the add-on's Network panel. The `direct_access` option maps it
+# to host port 8099 (see run.sh). For a different port, set it in the Network panel.
 # That direct path is UNAUTHENTICATED unless you turn on "Require web UI login" below.
 ports:
   "8099/tcp": null
@@ -118,6 +118,7 @@ watchdog: "http://[HOST]:8099/api/health"
 options:
   serial_protocol: usb
   serial_port: ""
+  home_assistant_integration: mqtt
   mqtt_mode: auto
   mqtt_host: ""
   mqtt_port: 1883
@@ -128,6 +129,7 @@ options:
   home_assistant_discovery: true
   ha_device_id: ""
   ha_child_devices: false
+  direct_access: false
   enable_auth: false
   auth_username: admin
   home_assistant_sign_in: false
@@ -160,6 +162,11 @@ schema:
   # (NOT the `device()` type, so no '' validation error and it is always visible);
   # run.sh rejects an empty value.
   serial_port: str
+  # How Home Assistant gets the equipment. With `matter`, run.sh ignores the mqtt_* and ha_*
+  # options, and the user pairs the separate Matter bridge add-on (aqualink-matter-edge/) with
+  # Home Assistant. One of the two, because Home Assistant shows each device twice with both.
+  # The default keeps the behaviour of the versions that did not have this option.
+  home_assistant_integration: list(mqtt|matter)
   # auto -> discover the HA broker ; manual -> the fields below ; disabled -> no MQTT
   mqtt_mode: list(auto|manual|disabled)
   # Broker host for manual mode. Plain `str` (surfaced with an empty default in `options`
@@ -183,6 +190,9 @@ schema:
   ha_device_id: match(^[A-Za-z0-9_-]*$)
   # Off by default: Home Assistant before 2026.11 rejects a discovery payload with child devices.
   ha_child_devices: bool
+  # Opens the direct LAN port above, for a wall panel or a reverse proxy: run.sh sets the
+  # port through the Supervisor and restarts the add-on one time.
+  direct_access: bool
   # Web UI login. Off by default — ingress fronts the UI with Home Assistant's own
   # login. Turn ON (and set auth_password) if you publish the direct LAN port above,
   # so that path is not left unauthenticated; the admin is created on first start.

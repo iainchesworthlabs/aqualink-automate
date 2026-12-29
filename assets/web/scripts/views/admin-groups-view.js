@@ -6,7 +6,7 @@
  *   - create / edit  (POST /api/groups {name, entitlements[]}) — upsert
  *   - delete         (DELETE /api/groups/{name}) — built-in groups return 409
  *
- * Built-in groups (Everyone / Guest / Administrators) are editable but NOT
+ * Built-in groups (Everyone / Guest / Administrators / Wall panels) are editable but NOT
  * deletable — the delete control is hidden for them. Editing the **Guest** group
  * is the guest-scope editor: Guest is the deny-by-default identity applied to a
  * not-logged-in visitor, so we label its editor prominently so an admin
@@ -72,6 +72,9 @@ function adminGroupsView() {
         // Guest is the anonymous-visitor identity; flag it so the edit panel can
         // explain the deny-by-default guest scope.
         isGuest(name) { return String(name).toLowerCase() === 'guest'; },
+
+        // The built-in group that an approved wall panel gets by default.
+        isWallPanels(name) { return name === 'Wall panels'; },
 
         // ---- Create ----
         openCreate() {

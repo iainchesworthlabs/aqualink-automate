@@ -23,6 +23,7 @@ namespace AqualinkAutomate::Options
 		constexpr std::array EMULATION_GROUP{ "jandy-disable-emulation"sv, "jandy-device-type"sv, "jandy-device-id"sv, "jandy-auto-startup"sv };
 		// One group, so that a saved broker never receives the password of another one.
 		constexpr std::array MQTT_GROUP{ "mqtt"sv, "mqtt-host"sv, "mqtt-port"sv, "mqtt-username"sv, "mqtt-password"sv, "mqtt-tls"sv, "home-assistant"sv };
+		constexpr std::array MATTER_GROUP{ "matter"sv };
 		constexpr std::array HISTORY_GROUP{ "history-db"sv };
 		constexpr std::array SCHEDULES_GROUP{ "schedules-file"sv };
 
@@ -31,7 +32,7 @@ namespace AqualinkAutomate::Options
 		constexpr std::array PANEL_CLOCK_GROUP{ "jandy-correct-panel-clock"sv };
 		constexpr std::array SPA_LINK_GROUP{ "jandy-spa-link-editing"sv };
 
-		constexpr std::array<std::span<const std::string_view>, 8> SAVED_OPTION_GROUPS{ CONNECTION_GROUP, EMULATION_GROUP, MQTT_GROUP, HISTORY_GROUP, SCHEDULES_GROUP, TOUCH_PANEL_GROUP, PANEL_CLOCK_GROUP, SPA_LINK_GROUP };
+		constexpr std::array<std::span<const std::string_view>, 9> SAVED_OPTION_GROUPS{ CONNECTION_GROUP, EMULATION_GROUP, MQTT_GROUP, MATTER_GROUP, HISTORY_GROUP, SCHEDULES_GROUP, TOUCH_PANEL_GROUP, PANEL_CLOCK_GROUP, SPA_LINK_GROUP };
 
 		bool IsSingleLine(std::string_view value)
 		{

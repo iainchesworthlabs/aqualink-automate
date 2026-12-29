@@ -61,6 +61,7 @@
 #include "auth/kiosk_service.h"
 #include "auth/kiosk_store.h"
 #include "auth/oidc_client.h"
+#include "auth/panel_pairing.h"
 #include "auth/proxy_identity.h"
 #include "auth/session_service.h"
 #include "auth/session_store.h"
@@ -117,6 +118,7 @@
 #include "http/webroute_health.h"
 #include "http/webroute_health_detailed.h"
 #include "http/webroute_kiosk.h"
+#include "http/webroute_pairing.h"
 #include "http/webroute_metrics.h"
 #include "http/webroute_session.h"
 #include "http/webroute_sessions.h"
@@ -275,6 +277,7 @@ static std::expected<AqualinkAutomate::Setup::SetupSettings, std::string> Evalua
 			Options::History::OptionsProcessor{},
 			Options::Mqtt::OptionsProcessor{},
 			Options::Scheduling::OptionsProcessor{},
+			Options::Matter::OptionsProcessor{},
 			Options::Serial::OptionsProcessor{},
 			Jandy::Options::OptionsProcessor{})
 		| Options::Finalise();
@@ -1064,6 +1067,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		std::shared_ptr<AqualinkAutomate::Auth::SessionService> auth_session_service{};
 		std::shared_ptr<AqualinkAutomate::Auth::KioskStore> auth_kiosk{};
 		std::shared_ptr<AqualinkAutomate::Auth::KioskService> auth_kiosk_service{};
+		std::shared_ptr<AqualinkAutomate::Auth::PanelPairing> auth_panel_pairing{};
 		std::optional<AqualinkAutomate::Auth::ProxyIdentityConfig> auth_proxy_identity{};   // Set when proxy sign-in is on.
 		std::shared_ptr<AqualinkAutomate::Auth::OidcClient> auth_oidc_client{};                 // Set when OIDC sign-in is on.
 
@@ -1337,6 +1341,12 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				}
 
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Kiosk>(*auth_kiosk_service, io_context.get_executor()));
+
+				// A wall panel asks for its own API key, and an administrator approves it.
+				auth_panel_pairing = std::make_shared<Auth::PanelPairing>(Auth::PanelPairing::Config{});
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthPairing>(*auth_panel_pairing));
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthPairingClaim>(*auth_panel_pairing, *auth_api_keys, *auth_audit));
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Pairing>(*auth_panel_pairing, *auth_group_store, *auth_audit));
 
 				// The admin/user-management surface (docs/auth-redesign.md §6-§7):
 				// users, groups, entitlement vocabulary, API keys and sessions.

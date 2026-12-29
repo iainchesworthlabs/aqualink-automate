@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,6 +23,8 @@ namespace AqualinkAutomate::Auth
 	//   - Everyone        entitlements every subject (incl. anonymous) holds
 	//   - Guest           what the anonymous subject may do when auth is ON
 	//   - Administrators  holds system.admin (superuser)
+	//   - Wall panels     the default group of an approved wall panel (see
+	//                     panel_pairing.h): it shows and controls the pool
 	//=========================================================================
 
 	struct Group
@@ -36,6 +39,9 @@ namespace AqualinkAutomate::Auth
 		inline constexpr std::string_view EVERYONE{ "Everyone" };
 		inline constexpr std::string_view GUEST{ "Guest" };
 		inline constexpr std::string_view ADMINISTRATORS{ "Administrators" };
+		inline constexpr std::string_view WALL_PANELS{ "Wall panels" };
+
+		inline constexpr std::array ALL{ EVERYONE, GUEST, ADMINISTRATORS, WALL_PANELS };
 	}
 
 	//=========================================================================
@@ -48,7 +54,8 @@ namespace AqualinkAutomate::Auth
 	{
 	public:
 		// A registry pre-seeded with the built-in groups (Everyone and Guest
-		// start EMPTY — deny-by-default; Administrators holds system.admin).
+		// start EMPTY — deny-by-default; Administrators holds system.admin;
+		// Wall panels shows and controls the pool).
 		static GroupRegistry WithBuiltIns();
 
 		void Upsert(Group group);

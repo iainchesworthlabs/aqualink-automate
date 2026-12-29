@@ -31,6 +31,10 @@ button.main { background: #0b7f8c; }
 .choice { display: block; width: 100%; text-align: left; padding: 20px 24px; margin-top: 14px; border: 3px solid transparent; }
 .choice[aria-pressed=true] { border-color: #67cfa0; }
 .choice small { display: block; font-size: 20px; color: #b7c7cc; }
+/* The keys and the button to save must be visible together. */
+.entry { display: flex; gap: 14px; align-items: center; } .entry .field { flex: 1; min-width: 0; } #schemes { flex: none; }
+#schemes [aria-pressed=true] { background: #0b7f8c; }
+#entry { margin-top: -20px; } #entry .keys button { min-height: 58px; }
 .last { justify-content: space-between; margin-top: 28px; }
 .keys { margin-top: 18px; display: grid; gap: 8px; }
 .keys div { display: flex; gap: 8px; justify-content: center; }
@@ -58,6 +62,7 @@ button.main { background: #0b7f8c; }
       <div class="row"><span>Ethernet</span><span id="wired"></span></div>
       <div class="row"><span>Wi-Fi</span><span id="wifi" class="name"></span></div>
       <div class="row"><span>Aqualink Automate</span><span id="app" class="name"></span></div>
+      <p id="problem" class="bad" role="status" hidden></p>
       <div class="row"><span>Time zone</span><span id="zone" class="name"></span></div>
       <p style="margin-top:14px">The panel uses Ethernet when a cable is connected, and Wi-Fi when there is no cable.</p>
     </section>
@@ -99,7 +104,7 @@ button.main { background: #0b7f8c; }
   <div id="entry" hidden>
     <h1 id="entry-title"></h1>
     <p id="entry-text"></p>
-    <div class="field" id="field" aria-live="polite"></div>
+    <div class="entry"><div id="schemes" hidden><button id="http">http</button> <button id="https">https</button></div><div class="field" id="field" aria-live="polite"></div></div>
     <p id="entry-error" class="bad" role="alert"></p>
     <div class="keys" id="keys"></div>
     <div class="buttons">
@@ -134,6 +139,14 @@ function show(name) {
 
 function text(id, words, good, idle) { $(id).textContent = words; $(id).className = `${idle ? '' : good ? 'good' : 'bad'} name`; }
 
+// A second request stops the first one, and the browser can need some seconds to open the dashboard.
+let opened = -Infinity;
+function openPage(again) {
+  if (!page || (!again && performance.now() - opened < 30000)) return;
+  opened = performance.now();
+  location.replace(page);
+}
+
 async function refresh() {
   try {
     const now = await ask('/state');
@@ -147,13 +160,14 @@ async function refresh() {
       : wifi.state === '4WAY_HANDSHAKE' || wifi.state === 'DISCONNECTED' || wifi.state === 'SCANNING' ? `Trying to connect to ${wifi.network}. If this takes long, check the password.` : `Connecting to ${wifi.network}`, wifi?.address, !wifi?.network || wired?.address);
     const place = now.address || 'Example data';
     text('zone', now.zone ? zoneName(now.zone) : 'Not set', now.zone);
-    text('app', now.answers ? place : `${place} does not answer`, now.answers);
+    text('app', place, now.answers);
+    $('problem').hidden = now.answers; $('problem').textContent = now.problem;
     const online = wired?.address || wifi?.address;
     $('title').textContent = leave && !now.answers ? 'Waiting for Aqualink Automate' : 'Panel setup';
-    $('reason').textContent = !leave || now.answers ? `Version ${now.version}` : online ? 'The panel is on the network, but Aqualink Automate does not answer. The dashboard opens when it does.' : 'The panel has no network. Connect a cable, or set up Wi-Fi.';
+    $('reason').textContent = !leave || now.answers ? `Version ${now.version}` : online ? 'The panel is on the network, but it has no connection to Aqualink Automate. The dashboard opens when it has one.' : 'The panel has no network. Connect a cable, or set up Wi-Fi.';
     display(now.screen);
     $('open').disabled = !now.answers;
-    if (leave && now.answers && view === 'home') location.replace(page);
+    if (leave && now.answers && view === 'home') openPage();
   } catch { $(fresh ? 'guide-message' : 'message').textContent = 'The network service of the panel does not answer.'; }
 }
 
@@ -171,11 +185,11 @@ const STEPS = [
     next: (now) => now.zone && 'Continue' },
   { title: 'Find Aqualink Automate', text: 'Enter the address that you use to open Aqualink Automate on a computer. You can also look around with example data first.',
     body: (now) => [line('Address', now.address || 'Example data', true),
-      now.address ? line('Connection', now.answers ? 'It answers' : 'No answer yet. Check the address, and that Aqualink Automate is on.', now.answers) : '',
+      now.address ? line('Connection', now.answers ? 'It answers' : now.problem, now.answers) : '',
       act('Enter the address', enterAddress), now.address ? act('Use example data', () => ask('/address', { address: '' }).then(refresh, failed)) : ''],
     next: () => 'Continue' },
   { title: 'Choose the first screen', text: 'The panel shows this screen after a start, and when nobody uses it.',
-    body: (now) => [pick('simple', 'Simple screen', 'Large buttons to use the pool and the spa'), pick('dashboard', 'Dashboard', 'All equipment, temperatures and controls'),
+    body: (now) => [pick('simple', 'Quick Controls', 'Large buttons to use the pool and the spa'), pick('dashboard', 'Dashboard', 'All equipment, temperatures and controls'),
       line('Position of the picture', POSITIONS[now.screen.rotation], true), act('Turn the picture', () => ask('/screen', { rotation: (now.screen.rotation + 90) % 360 }).then(refresh, failed))],
     next: () => 'Finish' },
 ];
@@ -203,7 +217,7 @@ function pick(name, label, words) {
 function guide(now) {
   last = now;
   // Draw only a change, because a new button under a finger loses the touch.
-  const sign = JSON.stringify([step, start, now.wired, now.wifi, now.zone, now.address, now.answers, now.screen]);
+  const sign = JSON.stringify([step, start, now.wired, now.wifi, now.zone, now.address, now.answers, now.problem, now.screen]);
   if (sign === drawn) return;
   drawn = sign;
   const { title, text: words, body, next } = STEPS[step], label = next(now);
@@ -223,7 +237,7 @@ $('guide-next').onclick = async () => {
   try {
     await ask('/finish', { start });
     $('guide-title').textContent = 'The panel is ready';
-    $('guide-text').textContent = 'The first screen opens in some seconds. To open the setup page later, hold the top left corner for 3 seconds.';
+    $('guide-text').textContent = 'The first screen opens in some seconds. To open the setup page later, select Settings, then Open panel setup, or hold the top left corner for 3 seconds.';
     $('guide-body').hidden = true; $('guide-next').parentNode.hidden = true; clearInterval(timer);
   } catch (error) { failed(error); $('guide-next').disabled = false; }
 };
@@ -308,7 +322,17 @@ function key(label, press, kind) {
   return button;
 }
 
-function change(text) { value = text; $('field').textContent = value; $('entry-error').textContent = ''; }
+// http or https is a choice, so that nobody has to type it. An address with http:// or https:// in front sets it too.
+let scheme = 'http';
+function secure(name) { scheme = name; for (const id of ['http', 'https']) $(id).ariaPressed = id === name; }
+$('http').onclick = () => secure('http');
+$('https').onclick = () => secure('https');
+
+function change(text) {
+  const found = !$('schemes').hidden && /^(https?):\/\/(.*)$/i.exec(text);
+  if (found) { secure(found[1].toLowerCase()); text = found[2]; }
+  value = text; $('field').textContent = value; $('entry-error').textContent = '';
+}
 
 function keyboard() {
   const add = (sign) => () => { change(value + sign); if (layer === 'large') { layer = 'small'; keyboard(); } };
@@ -322,6 +346,7 @@ function keyboard() {
 }
 
 function enter(title, words, start, done) {
+  $('schemes').hidden = true;
   $('entry-title').textContent = title; $('entry-text').textContent = words;
   layer = 'small'; send = done; change(start); keyboard(); show('entry');
 }
@@ -331,13 +356,15 @@ $('save').onclick = async () => {
   try { await send(value); home(); } catch (error) { $('entry-error').textContent = error.message; }
   $('save').disabled = false;
 };
-$('open').onclick = () => { if (page) location.replace(page); };
+$('open').onclick = () => openPage(true);
 $('setup-zone').onclick = $('regions').onclick = regions;
 $('setup-wifi').onclick = $('again').onclick = search;
 $('forget').onclick = () => ask('/wifi', {}).then(home, failed);
 async function enterAddress() {
   const now = await ask('/state').catch(() => ({ address: '' }));
-  enter('Address of Aqualink Automate', 'For example 192.168.1.10:8099. If you leave it empty, the panel shows example data.', now.address, (address) => ask('/address', { address }));
+  enter('Address of Aqualink Automate', 'For example 192.168.1.10:8099. Select https only if the address starts with https on a computer. If you leave it empty, the panel shows example data.', '',
+    (address) => ask('/address', { address: address.trim() && `${scheme}://${address.trim()}` }));
+  $('schemes').hidden = false; secure('http'); change(now.address);
 }
 $('setup-address').onclick = enterAddress;
 $('calibrate').onclick = () => show('confirm');

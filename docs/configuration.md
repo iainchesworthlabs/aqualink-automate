@@ -39,9 +39,9 @@ The command line overrides the saved settings, and the saved settings override t
 | MQTT | `--mqtt`, `--mqtt-host`, `--mqtt-port`, `--mqtt-username`, `--mqtt-password`, `--mqtt-tls`, `--home-assistant` |
 | Fast touch panel | `--jandy-fast-touch-panel`, `--jandy-one-message-setpoints`, `--jandy-one-message-switching`, `--jandy-change-notices` |
 
-The app can also save `--history-db`, `--schedules-file`, `--jandy-correct-panel-clock`, and `--jandy-spa-link-editing`. It saves no other options.
+The app can also save `--matter`, `--history-db`, `--schedules-file`, `--jandy-correct-panel-clock`, and `--jandy-spa-link-editing`. It saves no other options.
 
-In a container, set `--settings-file` to a path on a volume. If you do not, you lose the file when you replace the container.
+In a container, set `--settings-file` to a path on a volume. If you do not, you lose the file when you replace the container. The `docker-compose.yml` file of the project already keeps it on a volume.
 
 The file has the same format as the configuration file, and only its owner can read it. If the file has an incorrect value, the app writes an error to the log and starts without the file.
 
@@ -454,6 +454,7 @@ These options are for the Matter (smart-home) bridge sidecar.
 
 - Without the flag, or with `--matter` and no value, the bridge is **on**.
 - With `--matter false` (or `matter = false` in the file), the bridge is **off**.
+- You can also select it in the setup of the web UI. See [MQTT or Matter](MATTER.md#mqtt-or-matter).
 
 The bridge is a separate Node.js process. The Docker image includes it, starts it, and gives it these options. Other installations do not include it. For the pairing procedure and the Docker network requirement, see [MATTER.md](MATTER.md).
 
@@ -463,7 +464,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. Use this if the serial link is slow. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
+| `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. |
 | `--jandy-fast-touch-panel` | | `auto`, `on`, `off` | `auto` | Emulate one more AqualinkTouch at a free `0x30` to `0x32` address, also beside a real iAqualink. See [Faster commands](#faster-commands). |
 | `--jandy-one-message-setpoints` | | `auto`, `on`, `off` | `auto` | Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-one-message-switching` | | `auto`, `on`, `off` | `auto` | Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |

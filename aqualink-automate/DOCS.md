@@ -42,11 +42,35 @@ discovery do not use it.
 
 The direct LAN port is **separate and optional**. By default it has no host port, and the
 **Network** panel shows it only when **"Show disabled ports"** is on. The UI in the
-sidebar does not need this port. If you also want to open the UI directly on your LAN
-(for example, on a wall tablet), set a host port for `8099/tcp` in that panel.
+sidebar does not need this port.
 
-**Warning:** The direct LAN port has **no authentication by default**. Put a firewall in
-front of it, or enable **Require web UI login** (see below).
+### Direct access on the local network
+
+A wall panel and a reverse proxy cannot use the sidebar, because it needs a Home Assistant
+login. For these, open the direct port:
+
+| Option | Description |
+|---|---|
+| `direct_access` | Off by default. When this is on, the web UI and the HTTP API are also available at `http://<address of Home Assistant>:8099`. The add-on restarts one time to open the port. If you set the option to off again, the add-on closes the port. |
+
+To use a different port, keep the option off and set a host port for `8099/tcp` in the
+**Network** panel.
+
+**Warning:** The direct port has **no login by default**, so all persons on your network can
+use the pool controls. If you do not want this, enable **Require web UI login** (see below).
+Do not make the port available on the internet without the login.
+
+**Wall panel.** Type the address above in the settings of the panel. If the login is on,
+select **Connect a wall panel** on the panel. Then open the UI from the sidebar, go to
+**Administration → Kiosk**, select the group of the panel, and approve the code that the
+panel shows. The panel then connects without a login.
+
+**Nginx Proxy Manager.** Add a proxy host with these values:
+
+- Scheme: `http`
+- Forward hostname: the IP address of Home Assistant
+- Forward port: `8099`
+- **Websockets Support**: on. Without it, the UI shows "Connection to server lost".
 
 ### Require web UI login
 
@@ -99,6 +123,7 @@ devices of the host. As an alternative, use the Terminal add-on
 
 | Option | Description |
 |---|---|
+| `home_assistant_integration` | How Home Assistant gets your equipment. `mqtt` (default): all the controls and readings, with the options below. `matter`: the basic controls, without a broker. The add-on then ignores the options below. See [Matter as an alternative](#matter-as-an-alternative). |
 | `mqtt_mode` | `auto` (recommended): use the broker that Home Assistant already uses. No other MQTT settings are necessary. `manual`: use the broker settings below. `disabled`: no MQTT. |
 | `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`, `mqtt_tls` | Used only when `mqtt_mode` is `manual`. In `auto` mode, the Supervisor supplies them. |
 | `home_assistant_discovery` | Publish discovery data, so that your pool devices show in Home Assistant automatically. |
@@ -107,6 +132,23 @@ devices of the host. As an alternative, use the Terminal add-on
 
 With `mqtt_mode: auto` and the Mosquitto add-on, the add-on finds the broker through the
 Supervisor. You do **not** type MQTT credentials.
+
+#### Matter as an alternative
+
+1. Set `home_assistant_integration` to `matter`, and restart this add-on.
+2. If Home Assistant used MQTT before, delete the **aqualink-automate** device in
+   **Settings → Devices & Services → MQTT**. If you do not, its old entities stay as unavailable.
+3. Install and start **Aqualink Matter Bridge (Edge)** from the same repository. The pairing
+   code is in its **Log** tab.
+4. Pair it with Home Assistant. See the
+   [Matter guide](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/MATTER.md#mqtt-or-matter).
+   The guide also has a list of what Home Assistant shows with each method.
+
+To use Apple Home or a different app in addition to Home Assistant, keep `mqtt`. Pair the bridge
+only with the other app. If you pair it with a Home Assistant that uses MQTT, each device shows
+two times.
+
+#### Device ID
 
 At the first start, the add-on makes a unique Home Assistant device identifier and stores
 it in `/data`. Your equipment thus stays the **same** device after restarts and updates.
@@ -158,7 +200,7 @@ only if you want the version in the app. The app then stores its data in `/data`
 | `log_to_file` | Off by default. The add-on also writes a JSON log file with timestamps to its config folder, and rotates it. See [Debugging a live add-on](#debugging-a-live-add-on). |
 | `log_channels` | Advanced. Empty by default. Gives more detail for specific areas, and keeps the other areas at the usual level. Example: `devices=debug,navigation=debug`. See [Debugging a live add-on](#debugging-a-live-add-on). |
 | `pool_configuration` | `auto` (default), `pool-only`, `spa-only`, `combo`, or `dual`. |
-| `listen_only` | Off by default. The app shows the pool status, but sends nothing to the panel and cannot operate the equipment. The panel sends some values only to a device that replies, so the app shows fewer values. Use this if the serial adapter is on a slow network. |
+| `listen_only` | Off by default. The app shows the pool status, but sends nothing to the panel and cannot operate the equipment. The panel sends some values only to a device that replies, so the app shows fewer values. |
 | `jandy_allow_network_queries` | Advanced. Off by default. Has an effect only for `rfc2217` and `rawtcp`. The app then sends its routine Serial Adapter queries also when an iAqualink reports the same values. If one is late, it can operate the wrong equipment. |
 | `jandy_faster_commands` | `auto` by default: the app uses the faster commands that the revision of the panel supports. For them, it emulates one more AqualinkTouch panel at a free address. With `pages`, it uses only the pages of that panel. With `pages_and_setpoints`, it also sends temperature set points in one message. With `pages_and_notices`, it asks the panel to report each change of the equipment, and sends no one-message commands. With `all`, it does all of these, also if the revision is too old. Each more address is one more place for a late reply, so use `off` on a slow network link. |
 | `jandy_panel_clock` | `auto` by default. With `auto` or `on`, the app sets the date and time of the panel to the time of Home Assistant if they differ by three minutes or more. It does this in the Set Time menu, and only when no program of the panel starts or stops near that time. |
@@ -245,9 +287,7 @@ Tell us what you did, and at what time.
 
 ## Notes
 
-- This add-on has no Matter bridge. Home Assistant does not need one, because it gets your
-  equipment through MQTT discovery. For Apple Home and other Matter apps, install
-  **Aqualink Matter Bridge (Edge)** from the same repository. It operates with
-  **Aqualink Automate (Edge)**.
+- This add-on has no Matter bridge. For Matter, install **Aqualink Matter Bridge (Edge)** from
+  the same repository. It operates with the two channels of this add-on.
 - For the serial wiring, and for all options and topics, see the
   [project documentation](https://github.com/iainchesworthlabs/aqualink-automate/tree/main/docs).

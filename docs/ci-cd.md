@@ -570,7 +570,7 @@ The artifact `wall-panel-debug` has the app package. Each run signs it with a ne
 
 ## Photo frame panel (photo-frame-panel.yml)
 
-This workflow builds the SD card image of the [photo frame wall panel](photo-frame-panel.md) from the source code: the boot loader, Linux, and a Debian system. It runs for pushes to `main` and `develop`, and for pull requests into them, if `panel/` or the workflow change. You can also start it by hand. The artifact `photo-frame-panel` is for tests only. Its key is new for each run, so a panel with this image accepts no upgrades.
+This workflow builds the SD card image of the [Arzopa wall panel](photo-frame-panel.md) from the source code: the boot loader, Linux, and a Debian system. It runs for pushes to `main` and `develop`, and for pull requests into them, if `panel/` or the workflow change. You can also start it by hand. The artifact `photo-frame-panel` is for tests only. Its key is new for each run, so a panel with this image accepts no upgrades.
 
 In a release, the job `photo-frame-panel` of `release.yml` makes the files for users: `aqualink-automate-panel-p156w-<version>.img.xz` (the card), `.upd` (the signed upgrade), and `-packages.txt` (the version of each Debian package). It needs the secret `PANEL_SIGNING_KEY` and the public keys in `panel/keys/`. Without them, the release has no panel files. If this job fails, the release continues without them.
 

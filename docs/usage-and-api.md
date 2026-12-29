@@ -49,7 +49,7 @@ aqualink-automate --serial-port /dev/ttyUSB0 --address 0.0.0.0 --http-port 8080
 
 **Security:** Authentication is off by default. With `0.0.0.0`, all persons on your network can control the pool. Before you use this address, enable authentication (see [Security model](#security-model)) and HTTPS.
 
-**Set up the app in the web UI.** You can also start the app without a serial option, and open the web UI. If there is no connection to a controller, the setup opens automatically. It shows a list of the serial ports. It also listens on a port to find if the controller is there. The setup saves the connection, control, MQTT, history, and schedules. The app sends messages to the controller only if you select **Monitor and control**. To use the saved setup, restart the app. You can open the setup again from the Settings page.
+**Set up the app in the web UI.** You can also start the app without a serial option, and open the web UI. If there is no connection to a controller, the setup opens automatically. It shows a list of the serial ports. It also listens on a port to find if the controller is there. The setup saves the connection, control, MQTT, history, and schedules. The app sends messages to the controller only if you select **Monitor and control**. To use the saved setup, restart the app. To open the setup again, go to **Settings → Pool app setup**, and select **Open setup**.
 
 ![The setup, after a successful connection test](assets/webui-setup.png)
 
@@ -76,18 +76,28 @@ The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/RE
 
 ![The Settings view — appearance (theme, accent, language, units) and server-side system preferences](assets/webui-settings-language.png)
 
-### Simple screen
+<a id="simple-screen"></a>
 
-The simple screen is for people who only want to use the pool or the spa. To open it, select the house icon in the top bar (on a phone, **More > Simple screen**), go to **Settings > Simple screen**, or add `#simple` to the address.
+### Quick Controls
 
-![The simple screen — pool and spa temperatures, the water state, the spa button, and equipment](assets/webui-simple.png)
+Quick Controls is a screen for people who only want to use the pool or the spa. To open it, select the house icon in the top bar (on a phone, **More > Quick Controls**), go to **Settings > Quick Controls**, or add `#quick-controls` to the address. The earlier address, `#simple`, also operates.
+
+![Quick Controls — pool and spa temperatures, the water state, the spa button, and equipment](assets/webui-simple.png)
 
 - **Water.** The screen shows only a result if there are no problems. If a value is out of its limits, or if the chlorinator reports a problem, it tells you what is wrong. The limits are the "Bad" limits in **Settings**. The screen also lists the values that your system does not measure. Test those values by hand.
 - **Start the spa.** One button sends the water to the spa and turns on the spa heater. It can also turn on other equipment that you select, such as a light. The screen then shows if the spa is heating or ready.
 - **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
 - **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
 
-The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Simple screen**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+Many pools have one filter pump for the pool and the spa, so the water goes to only one of them. The controller measures only the temperature of that water. The card of the other one then has a dashed border, and shows its last temperature in small text. While the spa is off, its card shows "Off" and has the button **Start the spa**. While the spa is on, the card of the pool shows "Spa active". To send the water to the pool again, use **Turn off the spa** on the card of the spa. If the pool and the spa each have a filter pump, the two temperatures stay on the screen.
+
+![Quick Controls while the spa heats: the card of the pool shows "Spa active"](assets/webui-simple-spa.png)
+
+The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Quick Controls**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection for all devices. If the login is on, only an administrator can make it. Until then, all other persons and approved wall panels see the equipment that the screen finds by itself. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+
+![Quick Controls in Settings: the equipment to show, and the equipment to turn on or off with the spa](assets/webui-simple-settings.png)
+
+To use this screen on a wall, see [Wall panels](panels.md).
 
 The spa buttons use the circulation and heater commands, so they have the same requirements. See [Equipment](#equipment).
 
@@ -441,6 +451,8 @@ These routes are available only with `--auth-mode enabled`. They require **no en
 | POST | `/api/auth/oidc/start` | open | **Sign-in through OpenID Connect.** Available only with `--auth-provider-oidc`. The request has no body. The response is `{authorization_url, state}`. The client stores `state`, and then sends the browser to `authorization_url`. `502` if the server cannot connect to the provider, or if the provider setup is incorrect. The log gives the reason. |
 | POST | `/api/auth/oidc/finish` | open | Send the `{code, state}` from the provider to get a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session. Before this, the client **must** make sure that `state` is the same as the value that it stored. If it does not, an attacker can sign in the user to the account of the attacker. `401` if the sign-in is unknown, expired, or already used, or if the provider refused it. `403` if the account is disabled, or if the server cannot create it. |
 | POST | `/api/auth/pin` | open | **Kiosk PIN login:** send `{pin}` to get a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session in the group that the administrator selected. `401` if the PIN is incorrect or disabled; `429` (`Retry-After: 900`) after too many failures. |
+| POST | `/api/auth/pairing` | open | **Wall panel:** ask for access without a keyboard. The request has no body. `201` with `{request_id, code, expires_in}`. The panel shows `code` and keeps `request_id` secret. `429` if too many panels wait. |
+| POST | `/api/auth/pairing/claim` | open | Send `{request_id}` until an administrator decides. The response is `{status:"pending"}` or `{status:"approved", token}`. The token is an API key, and the server gives it one time only. `404` if the request is refused, too old, or already collected. |
 
 ### Guest mode
 
@@ -453,6 +465,15 @@ These routes are available only with `--auth-mode enabled`. They require **no en
 | DELETE | `/api/kiosk` | `system.admin` | Disable the kiosk PIN, delete it, and stop all kiosk sessions. `204`. |
 
 Kiosk sessions show in `/api/sessions` with the subject id `kiosk`, and an administrator can stop them. They do not have `prefs.self`, because a shared device has no preferences of its own.
+
+### Wall panels
+
+These routes are the administrator's side of `/api/auth/pairing`. In the web UI, use the Kiosk tab of the Administration view. See [Wall panels in SECURITY.md](SECURITY.md#wall-panels).
+
+| Method | Path | Entitlement | Behaviour |
+|---|---|---|---|
+| GET | `/api/pairing` | `system.admin` | The panels that wait: `{requests:[{code, peer_ip, expires_in}]}`. |
+| POST | `/api/pairing` | `system.admin` | Decide about one panel: `{code, approve, label, target_group}`. `label` and `target_group` are necessary only for an approval. The panel gets the entitlements of the group, and follows later changes to it. `400` if a field is incorrect, or if the group does not exist, does not have `equipment.view`, or has `system.admin`. `404` if no panel waits with this code. |
 
 ### Backup and restore
 
@@ -501,12 +522,12 @@ These routes are available only with `--auth-mode enabled`. Most of them require
 | PUT | `/api/users/{user_id}` | `system.admin` | Change `username`, `groups`, `direct_entitlements`, or `disabled`. `disabled:true` also stops all the sessions of the user. `409` if the username already exists, or if this is the last administrator. |
 | DELETE | `/api/users/{user_id}` | `system.admin` | Delete the account, its sessions, and its preferences. The audit trail stays. `409` for the last enabled administrator. |
 | PUT | `/api/users/{user_id}/password` | `prefs.self` | Set a password. An administrator can set all passwords, and other users only their own (`403`). This stops all the sessions of the user. `400` if the password has fewer than 12 characters. `409` for an account that signs in through a provider. |
-| GET | `/api/groups` | `system.admin` | List groups (name, entitlements, `built_in`). |
+| GET | `/api/groups` | `system.admin` | List groups (name, entitlements, `built_in`). The built-in groups are Everyone, Guest, Administrators, and Wall panels. |
 | POST | `/api/groups` | `system.admin` | Create or change a group from `{name, entitlements}`. `400` if an entitlement is unknown. |
 | DELETE | `/api/groups/{group_name}` | `system.admin` | Delete a group. `404` unknown; `409` for a built-in group. |
 | GET | `/api/entitlements` | `system.admin` | List all the entitlements that you can assign (`{"actions":[...]}`). |
 | GET | `/api/signin-providers` | `system.admin` | Read the setup of single sign-on. `proxy` and `oidc` each have `enabled`, `options[]` (`{name, value}`, without the client secret), and `groups[]` (`{provider_group, app_group, exists}`). An empty `provider_group` applies to all users. `oidc.last_failure` is `{reason, time_unix}`, or `null` after a successful sign-in. |
-| GET | `/api/apikeys` | `system.admin` | List the API keys (id, label, entitlements, expiry, last used, revoked), without the secrets. |
+| GET | `/api/apikeys` | `system.admin` | List the API keys (id, label, entitlements, group, expiry, last used, revoked), without the secrets. Only the key of an approved wall panel has a `group`. |
 | POST | `/api/apikeys` | `system.admin` | Create a key from `{label, entitlements, expiry_unix?}`. The `201` response has the `secret` (`aak_...`) and a `warning`. The server **shows the secret only one time**. `400` missing label or incorrect entitlements. |
 | DELETE | `/api/apikeys/{key_id}` | `system.admin` | Revoke a key. It stays in the list with the revoked mark. `404` unknown. |
 | GET | `/api/sessions` | `prefs.self` | List the active sessions. An administrator sees all sessions, and other users only their own. |
@@ -1072,7 +1093,7 @@ The server sends a WebSocket ping after approximately **30 seconds** without dat
 
 The ping keeps the connection open when the pool does not change. Without it, a reverse proxy closes a connection that has no data. For example, nginx closes it after 60 seconds.
 
-If you use a reverse proxy, set its idle timeout to **60 seconds or more**. With less than approximately 30 seconds, the proxy closes the connection.
+For the setup of a reverse proxy, see [Use a reverse proxy](panels.md#use-a-reverse-proxy). Set its idle timeout to **60 seconds or more**. With less than approximately 30 seconds, the proxy closes the connection.
 
 ## Prometheus metrics
 

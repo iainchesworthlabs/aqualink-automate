@@ -18,6 +18,24 @@ namespace AqualinkAutomate::Auth
 
 		registry.Upsert(Group{ .Name = std::string{ BuiltInGroups::ADMINISTRATORS }, .Entitlements = std::move(admin_entitlements), .BuiltIn = true });
 
+		EntitlementSet panel_entitlements;
+		for (const auto action : {
+			Vocabulary::EQUIPMENT_VIEW,
+			Vocabulary::EQUIPMENT_CONTROL_HEATER,
+			Vocabulary::EQUIPMENT_CONTROL_SETPOINTS,
+			Vocabulary::EQUIPMENT_CONTROL_CIRCULATION,
+			Vocabulary::EQUIPMENT_CONTROL_CHLORINATOR,
+			Vocabulary::EQUIPMENT_CONTROL_IAQ,
+			Vocabulary::EQUIPMENT_CONTROL_SPASIDE,
+			Vocabulary::SCHEDULES_VIEW,
+			Vocabulary::PREFS_SELF })
+		{
+			panel_entitlements.Add(Entitlement{ std::string{ action } });
+		}
+		panel_entitlements.Add(Entitlement{ std::string{ Vocabulary::EQUIPMENT_CONTROL_AUX }, "*" });
+
+		registry.Upsert(Group{ .Name = std::string{ BuiltInGroups::WALL_PANELS }, .Entitlements = std::move(panel_entitlements), .BuiltIn = true });
+
 		return registry;
 	}
 

@@ -23,6 +23,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import connection
+import pairing
+
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 PRIVATE = "/run/panel-private"  # The log page must not show the settings.
 SETTINGS = PRIVATE + "/settings.json"
@@ -38,7 +41,7 @@ RTW88 = {"D723": ["rtw88_8723x", "rtw88_8723d", "rtw88_8723ds"], "D724": ["rtw88
          "B822": ["rtw88_8822b", "rtw88_8822bs"], "C822": ["rtw88_8822c", "rtw88_8822cs"]}
 log_part = sys.argv[1]
 lock = threading.RLock()
-page_checked = {"time": 0.0, "ok": False, "address": ""}
+checker = connection.Checker()
 
 
 def note(text):
@@ -338,18 +341,20 @@ def app_address():
 
 
 def app_answers():
-    """Say if the pool app answers. Ask at most every 2 seconds."""
+    """Say if the pool app answers, and why not."""
     target = app_address()
-    if page_checked["address"] != target or time.monotonic() - page_checked["time"] > 2:
-        try:
-            with urllib.request.urlopen(target, timeout=4) as answer:
-                good = answer.status < 500
-        except urllib.error.HTTPError as error:
-            good = error.code < 500
-        except (OSError, ValueError):
-            good = False
-        page_checked.update(time=time.monotonic(), ok=good, address=target)
-    return page_checked["ok"]
+    if target == DEMO:
+        return {"ok": True, "text": ""}  # The example data is on the panel itself.
+    found = checker.ask(target)
+    # A proxy can send http to https. Keep that address, because the key of the panel is only for one address.
+    final = found.get("final", target)
+    if found["ok"] and final != target:
+        with lock:
+            if settings.get("address") == target:
+                note("the server uses a different address, so the panel uses it too")
+                pairing.set_address(settings, final)
+                save_settings()
+    return found
 
 
 class Page(http.server.BaseHTTPRequestHandler):
@@ -366,12 +371,17 @@ class Page(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/state":
-            answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=app_answers(),
+            found = app_answers()
+            answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=found["ok"], problem=found["text"],
                           version=read(FOLDER + "/version"), screen=screen(),
                           zone=settings.get("zone", ""), new=is_new(), start=settings.get("start", "simple"))
             return self.send(200, answer)
         if self.path == "/screen":
             return self.send(200, screen())
+        # Another web page cannot send this header, so it cannot read the key.
+        if self.path == "/pairing" and self.headers.get("X-Panel") == "1":
+            with lock:
+                return self.send(200, pairing.current(settings))
         if self.path == "/zones":
             return self.send(200, {"zones": sorted(zones())})
         if self.path.split("?")[0] == "/":
@@ -391,6 +401,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "The request is not correct."})
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
+                  "/pairing": self.pairing,
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
             return self.send(404, {})
@@ -436,8 +447,26 @@ class Page(http.server.BaseHTTPRequestHandler):
             return 400, {"error": "The address is not correct."}
         with lock:
             settings["ready"] = not is_new()
-            settings["address"] = text
+            pairing.set_address(settings, text)
             return (200, {"page": app_address()}) if save_settings() else (500, {"error": "The card did not save the settings."})
+
+    def pairing(self, data):
+        """Keep the key that the page got from Aqualink Automate, or remove it."""
+        key = data.get("key")
+        if not isinstance(data.get("page"), str) or not (key is None or pairing.valid(key)):
+            return 400, {"error": "The key is not correct."}
+        with lock:
+            before = settings.get("pairing")
+            allowed, changed = pairing.change(settings, data["page"], key)
+            if not allowed:
+                return 403, {"error": "This page is not the one in the settings."}
+            if changed and not save_settings():
+                # The browser sends the key again when the page loads.
+                settings.pop("pairing", None)
+                if before:
+                    settings["pairing"] = before
+                return 500, {"error": "The card did not save the settings."}
+        return 200, {}
 
     def screen(self, data):
         new = dict(screen(), **{key: data[key] for key in ("brightness", "minutes", "rotation") if key in data})

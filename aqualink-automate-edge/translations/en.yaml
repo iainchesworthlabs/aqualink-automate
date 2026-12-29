@@ -20,6 +20,14 @@ configuration:
       because it does not change after a restart. You can also use /dev/ttyUSB0. The
       add-on makes USB adapters available automatically. For "rfc2217" or "rawtcp",
       type the address of the adapter as host:port (example: 192.168.1.50:8899).
+  home_assistant_integration:
+    name: Connection to Home Assistant
+    description: >-
+      How Home Assistant gets your pool equipment. "mqtt" gives all the controls and
+      readings, and uses the MQTT settings below. "matter" gives the basic controls, needs
+      no broker, and ignores the MQTT settings. For "matter", also install the Aqualink
+      Matter Bridge add-on and pair it with Home Assistant. To use only other apps
+      (example: Apple Home) with Matter, keep "mqtt".
   mqtt_mode:
     name: MQTT mode
     description: >-
@@ -90,6 +98,14 @@ configuration:
       Show the pool, the spa, and each chlorinator as separate devices below the main
       device. This requires Home Assistant 2026.11 or later. For an earlier version,
       keep this off, because Home Assistant then rejects all the entities.
+  direct_access:
+    name: Direct access on the local network
+    description: >-
+      Off by default. When this is on, the web UI is also available at port 8099 of this
+      Home Assistant host, for a wall panel or a reverse proxy. The add-on restarts one
+      time to open the port. All persons on your network can then use the pool controls,
+      unless you also set "Require web UI login" to on. Do not make the port available on
+      the internet without the login.
   enable_auth:
     name: Require web UI login
     description: >-
@@ -166,8 +182,7 @@ configuration:
     name: Listen only
     description: >-
       Off by default. When on, the app shows the pool status but sends nothing to the
-      panel, so it cannot operate the equipment. Use this if the serial adapter is on a
-      slow network: a late message can operate the wrong equipment.
+      panel, so it cannot operate the equipment.
   jandy_allow_network_queries:
     name: Serial Adapter queries on a network link (advanced)
     description: >-

@@ -42,9 +42,14 @@ document.addEventListener('alpine:init', () => {
             localStorage.setItem(SIMPLE_START_KEY, String(start));
         },
 
+        // The selection is the same for all users, so the server takes it only from an administrator.
+        get canSelect() {
+            return Alpine.store('auth').can('system.admin');
+        },
+
         // Ask only a person who can save the answer, and only when there is equipment to show.
         get needsSetup() {
-            return this.loaded && !this.choices.confirmed && Alpine.store('auth').can('prefs.self')
+            return this.loaded && !this.choices.confirmed && this.canSelect
                 && Alpine.store('pool').buttons.length > 0;
         },
 
@@ -202,8 +207,27 @@ function simpleView() {
 
         // ---- Temperatures ------------------------------------------------
         note(field) {
-            if (!pool().tempHas(field)) return pool().tempReason(field);
             return pool().tempFreshness(field) === 'stale' ? pool().tempCaption(field) : '';
+        },
+
+        /** With two filter pumps, the pool and the spa can both run, and each has its own temperature. */
+        get isSeparate() { return /dual ?equipment/i.test(Alpine.store('system').poolConfiguration); },
+
+        /**
+         * With one filter pump, the water goes to the pool or to the spa, and the controller measures
+         * only that water. The other one rests, and its card has no temperature.
+         */
+        get isPoolResting() { return this.hasSpa && this.hasPool && !this.isSeparate && this.spaOn; },
+        get isSpaResting() { return !this.isSeparate && !this.spaOn && !this.job; },
+
+        /** The old temperature of a card that rests, in small text. */
+        lastTemp(field, text) {
+            return pool().tempHas(field) ? `${text} · ${pool().tempCaption(field)}` : '';
+        },
+
+        /** The words in place of a temperature that is not there, or ''. */
+        noTemp(field) {
+            return pool().tempHas(field) ? '' : pool().tempReason(field);
         },
 
         // ---- Spa ---------------------------------------------------------
@@ -225,7 +249,7 @@ function simpleView() {
             const target = pool()._displayTemp(pool().spaSetpoint);
             if (this.spaState === 'heating') return t('simple.spa_heating', { target });
             if (this.spaState === 'unheated') return t(this.spaHeater ? 'simple.spa_unheated' : 'simple.spa_on');
-            return t(`simple.spa_${this.spaState}`);
+            return t(this.spaState === 'off' ? 'common.off' : `simple.spa_${this.spaState}`);
         },
 
         get canUseSpa() {

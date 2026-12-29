@@ -396,6 +396,7 @@ nav .nav-controls {
     display: flex;
     align-items: center;
     justify-content: center;
+    overflow-y: auto;
     background: rgba(15, 23, 42, 0.92);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
@@ -403,6 +404,7 @@ nav .nav-controls {
 
 .login-card {
     position: relative;
+    margin: auto;   /* A card that is higher than the screen starts at the top, and scrolls. */
     width: min(360px, 90vw);
     background: var(--bg-card);
     border: 1px solid var(--border-color);
@@ -446,6 +448,17 @@ nav .nav-controls {
     height: 1px;
     background: var(--border-color);
 }
+/* Large enough to read the code from the other side of a room. */
+.login-pairing-code {
+    margin: 0.5rem 0 1rem;
+    font-size: 4rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-primary);
+}
+#admin-panels { margin-bottom: 1.25rem; }
+.admin-panel-code { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text-primary); }
 .login-pin-submit,
 .login-sso-submit {
     background: var(--surface-3, rgba(255,255,255,0.06));
@@ -553,6 +566,13 @@ nav .nav-controls {
     font-weight: 600;
     cursor: pointer;
     font-size: 0.95rem;
+}
+
+/* Sign-in is the usual action, so the wall panel buttons are less prominent. */
+.login-secondary {
+    background: transparent;
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
 }
 
 .login-submit:disabled,

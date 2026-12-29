@@ -75,6 +75,9 @@ namespace AqualinkAutomate::Auth
 		void Add(Entitlement entitlement);
 		void Merge(const EntitlementSet& other);
 
+		// Remove every entitlement for this action, whatever its selector.
+		void Remove(std::string_view action);
+
 		bool Contains(const Entitlement& entitlement) const;
 
 		// True when any member entitlement matches the (action, resource) pair.

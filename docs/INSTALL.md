@@ -345,7 +345,7 @@ For more detail, use `GET /api/health/detailed`, which can require authenticatio
 docker compose up
 ```
 
-The `app` service builds the `runtime` target, and uses the restart policy `unless-stopped`. It sets `MATTER_ENABLED=true` and stores the Matter data in the `matter-data` volume (`/data/matter`). It uses `network_mode: host`, so it has **no** `ports:` mapping. The next section tells you why.
+The `app` service builds the `runtime` target, and uses the restart policy `unless-stopped`. It sets `MATTER_ENABLED=true`, stores the Matter data in the `matter-data` volume (`/data/matter`), and stores the saved setup in the `app-state` volume (`/data/state`). It uses `network_mode: host`, so it has **no** `ports:` mapping. The next section tells you why.
 
 ### Matter bridge and host networking
 
@@ -363,6 +363,8 @@ Matter uses IPv6 mDNS (UDP 5540 and 5353) to find and pair devices. The bridge n
   docker run -p 80:80 -e MATTER_ENABLED=false aqualink-automate
   ```
   `MATTER_ENABLED=false` is the same as the app flag `--matter false`. The app operates without the Matter sidecar.
+
+MQTT and Matter are independent, and you can use one of them or the two. Select them in the setup of the web UI (**Settings → Pool app setup → Open setup**), or with options. To make the selection, see [MQTT or Matter](MATTER.md#mqtt-or-matter).
 
 For more data about the bridge, see [Matter bridge](MATTER.md) and the [`matter-bridge/`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/matter-bridge/README.md) README.
 

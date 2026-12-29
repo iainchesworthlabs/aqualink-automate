@@ -21,7 +21,8 @@ namespace AqualinkAutomate::Auth
 	// and only its SHA-256 digest is persisted; presented keys are matched by
 	// digest.  (API keys are high-entropy random values, so a fast hash — not
 	// argon2 — is the correct primitive; the comparison is by fixed-length
-	// digest lookup.)  Keys carry their entitlements directly, an optional
+	// digest lookup.)  Keys carry their entitlements directly, or name a group
+	// and have the entitlements of that group (a wall panel), and carry an optional
 	// expiry, and a last-used timestamp for hygiene audits.
 	//
 	// The legacy --api-auth-token folds in as a pre-seeded bootstrap key when
@@ -35,6 +36,7 @@ namespace AqualinkAutomate::Auth
 		std::string Label{};
 		std::string SecretSha256Hex{};
 		EntitlementSet Entitlements{};
+		std::string Group{};               // Empty == only the direct entitlements.
 		std::int64_t ExpiryUnix{ 0 };      // 0 == never expires.
 		std::int64_t LastUsedUnix{ 0 };    // 0 == never used.
 		bool Revoked{ false };
@@ -55,6 +57,9 @@ namespace AqualinkAutomate::Auth
 		// one-time secret ("aak_..." — NEVER persisted or logged).
 		std::string Create(std::string label, EntitlementSet entitlements, std::int64_t expiry_unix, std::string& out_key_id);
 
+		// Create a key that never expires and has the entitlements of a group.
+		std::string CreateForGroup(std::string label, std::string group, std::string& out_key_id);
+
 		// Idempotently seed the legacy --api-auth-token as the bootstrap key
 		// (system.admin scope, no expiry) so it keeps working under auth-mode.
 		void SeedBootstrapKey(std::string_view legacy_token);
@@ -65,13 +70,16 @@ namespace AqualinkAutomate::Auth
 		bool RemoveBootstrapKey();
 
 		// Resolve a presented secret to its ACTIVE record (not revoked, not
-		// expired at `now_unix`), stamping last-used.  nullopt otherwise.
+		// expired at `now_unix`), stamping last-used in steps of 15 minutes.
+		// nullopt otherwise.
 		std::optional<ApiKeyRecord> Authenticate(std::string_view presented_secret, std::int64_t now_unix);
 
 		bool Revoke(std::string_view id, std::string& error);
 
 	private:
 		ApiKeyStore() = default;
+
+		std::string Add(ApiKeyRecord key, std::string& out_key_id);
 
 		void Save() const;
 

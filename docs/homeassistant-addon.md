@@ -67,6 +67,11 @@ The options form sets the options of the app (see the
 
   Then set the device or address in `serial_port`. For `usb`, type a path (we recommend
   `/dev/serial/by-id/…`). For a network protocol, type a **`host:port`**.
+- **Connection to Home Assistant.** `home_assistant_integration` selects how Home Assistant
+  gets the equipment. `mqtt` is the default and gives all the controls and readings. `matter`
+  gives the basic controls and does not need a broker. With `matter`, the add-on ignores the
+  MQTT options, and you must also install the [Matter bridge add-on](#matter). For the
+  differences, see [MQTT or Matter](MATTER.md#mqtt-or-matter).
 - **MQTT.** We recommend `mqtt_mode: auto`. The add-on then finds the broker of Home
   Assistant through the Supervisor, and you do **not** type MQTT credentials. `manual` uses
   the broker fields. `disabled` sets MQTT to off. With `home_assistant_discovery`, your
@@ -78,12 +83,14 @@ The options form sets the options of the app (see the
   ([steps](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/aqualink-automate/DOCS.md#keep-your-entities-after-a-reinstall)).
 - **Web UI.** Home Assistant supplies the UI through **ingress**. To open it, use the
   sidebar or **Open Web UI**. Your Home Assistant login protects it, and it is **not
-  available on the LAN**. The authentication of the app is thus off by default. For direct
-  LAN access (for example, a wall tablet), set a host port for `8099/tcp` in the
-  **Network** panel. That port has no authentication by default. Put a firewall in front
-  of it, **or** enable `enable_auth` with `auth_username` and `auth_password`. The app
-  creates the administrator when you first enable this. `/api/health` stays open for the
-  watchdog.
+  available on the LAN**. The authentication of the app is thus off by default.
+- **Direct access.** A wall panel and a reverse proxy cannot use the sidebar. Set
+  `direct_access` to on, and the add-on opens port `8099` on the Home Assistant host. See
+  [Direct access](#direct-access).
+- **Login.** The direct port has no login by default. This is a valid selection on a
+  network that you trust. To add a login, enable `enable_auth` with `auth_username` and
+  `auth_password`. The app creates the administrator when you first enable this.
+  `/api/health` stays open for the watchdog.
 
   If `home_assistant_sign_in` is also on, the app uses the Home Assistant user of each
   person who opens the UI from the sidebar. For this, `run.sh` enables
@@ -109,6 +116,27 @@ The options form sets the options of the app (see the
   files in these two folders, and it does not change `configuration.yaml`. You can also get the
   blueprints without this option: import them from the
   [docs](homeassistant-companion.md#blueprints), or download the release zip.
+
+## Direct access
+
+When `direct_access` is on, the web UI and the HTTP API are available at
+`http://<address of Home Assistant>:8099`, without the Home Assistant login. `run.sh` sets the
+host port through the Supervisor, and restarts the add-on one time. If a different program uses
+port `8099`, the add-on writes a warning and continues without direct access. Then set a
+different host port for `8099/tcp` in the **Network** panel. If you set `direct_access` to off
+again, the add-on closes the port that it opened. It does not change a port that you set in the
+**Network** panel.
+
+**Security:** All persons on your network can use this port. Select one of these:
+
+- **No login.** Keep `enable_auth` off if you trust all persons and devices on your network.
+- **Login.** Set `enable_auth` to on. A wall panel then gets
+  [its own access](SECURITY.md#wall-panels), and nobody types a password on it. You select the group that controls what the panel can do.
+
+Do not make the port available on the internet without a login.
+
+To connect a panel or a proxy such as Nginx Proxy Manager, see [Wall panels](panels.md) and
+[Use a reverse proxy](panels.md#use-a-reverse-proxy).
 
 ## Serial captures
 
@@ -177,8 +205,22 @@ the same bus addresses.
 ## Matter
 
 To use the equipment in Apple Home, Google Home, Alexa or SmartThings, install a second
-add-on from the same repository: **Aqualink Matter Bridge (Edge)**. It operates only with
-**Aqualink Automate (Edge)**. The stable channel has no Matter add-on yet.
+add-on from the same repository: **Aqualink Matter Bridge (Edge)**. It operates with the
+stable channel and the Edge channel of Aqualink Automate.
+
+You can also use it for Home Assistant itself, as an alternative to MQTT:
+
+1. In the main add-on, set `home_assistant_integration` to `matter`, and restart it.
+2. If Home Assistant used MQTT before, delete the **aqualink-automate** device in
+   **Settings → Devices & Services → MQTT**.
+3. Install and start the bridge as shown below.
+4. Pair the bridge with Home Assistant. See [Pairing](MATTER.md#pairing). Home Assistant refuses
+   the test certificate of the bridge until you change a setting for this.
+
+If Home Assistant uses MQTT, do not pair the bridge with it. It then shows each device two times.
+The bridge writes a reminder about this in its log.
+
+To install the bridge:
 
 1. Install and start **Aqualink Matter Bridge (Edge)**. The defaults are correct for most
    installations.
@@ -187,7 +229,7 @@ add-on from the same repository: **Aqualink Matter Bridge (Edge)**. It operates 
 
 | Option | Function |
 |---|---|
-| `app_url` | Address of the app. If it is empty, the add-on finds **Aqualink Automate (Edge)** on the same Home Assistant. |
+| `app_url` | Address of the app. If it is empty, the add-on finds Aqualink Automate on the same Home Assistant. |
 | `api_token` | API key. Necessary only if `enable_auth` is on in the main add-on. |
 | `matter_port` | UDP port for Matter on the host (default `5540`). |
 
@@ -201,6 +243,6 @@ in a different container.
 
 ## Notes
 
-- This add-on does not contain an active **Matter** bridge. Home Assistant does not need one,
-  because it gets the equipment through MQTT. For Apple Home, see [Matter](#matter).
+- This add-on does not contain an active **Matter** bridge. For Matter, install the second
+  add-on. See [Matter](#matter).
 - The add-on has the same version as the app release that it uses.

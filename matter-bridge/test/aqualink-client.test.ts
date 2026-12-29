@@ -52,6 +52,16 @@ test("setButton skips the toggle when the device is already in the wanted state"
   assert.deepEqual(captured.map((c) => c.method), ["GET", "GET", "POST", "POST"]);
 });
 
+test("usesHomeAssistantMqtt is true only when MQTT and discovery are on", async () => {
+  const ask = (json: unknown, ok = true) =>
+    new AqualinkClient({ apiUrl: "http://h", fetchImpl: makeFetch([], { ok, status: ok ? 200 : 403, json }) }).usesHomeAssistantMqtt();
+
+  assert.equal(await ask({ enabled: true, home_assistant_enabled: true }), true);
+  assert.equal(await ask({ enabled: true, home_assistant_enabled: false }), false);
+  assert.equal(await ask({ enabled: false }), false);
+  assert.equal(await ask({}, false), undefined);
+});
+
 test("setHeater names the heater, and commands carry the CSRF header", async () => {
   const captured: Captured[] = [];
   const client = new AqualinkClient({ apiUrl: "http://h", fetchImpl: makeFetch(captured, {}) });

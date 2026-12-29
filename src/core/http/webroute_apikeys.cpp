@@ -24,6 +24,7 @@ namespace AqualinkAutomate::HTTP
 				{ "id", key.Id },
 				{ "label", key.Label },
 				{ "entitlements", key.Entitlements.ToStrings() },
+				{ "group", key.Group },
 				{ "expiry_unix", key.ExpiryUnix },
 				{ "last_used_unix", key.LastUsedUnix },
 				{ "revoked", key.Revoked }

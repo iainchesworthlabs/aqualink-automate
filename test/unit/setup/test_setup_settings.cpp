@@ -89,8 +89,29 @@ BOOST_AUTO_TEST_CASE(Files_AreChosenByTheApplication)
 	BOOST_TEST(off->at("history-db").empty());
 }
 
+BOOST_AUTO_TEST_CASE(Matter_IsIndependentOfMqtt)
+{
+	Saved.Entries = { { "mqtt", "true" }, { "mqtt-host", "broker.lan" } };
+
+	const auto off = Apply({ { "matter", { { "enabled", false } } } });
+	BOOST_REQUIRE(off.has_value());
+	const Options::SettingsEntries expected{ { "mqtt", "true" }, { "mqtt-host", "broker.lan" }, { "matter", "false" } };
+	BOOST_TEST((expected == *off));
+
+	const auto instead = Apply({ { "mqtt", { { "enabled", false } } }, { "matter", { { "enabled", true } } } });
+	BOOST_REQUIRE(instead.has_value());
+	BOOST_TEST(instead->at("mqtt") == "false");
+	BOOST_TEST(instead->at("matter") == "true");
+	BOOST_TEST(!instead->contains("mqtt-host"));
+
+	Saved.CommandLineOptions = { "matter" };
+	BOOST_TEST(ErrorCode({ { "matter", { { "enabled", true } } } }) == "setting_locked");
+	BOOST_TEST(Setup::LockedGroups(Saved).size() == 1u);
+}
+
 BOOST_AUTO_TEST_CASE(BadRequests_AreRefused)
 {
+	BOOST_TEST(ErrorCode({ { "matter", { { "enabled", "yes" } } } }) == "invalid_request");
 	BOOST_TEST(ErrorCode(json::array()) == "invalid_request");
 	BOOST_TEST(ErrorCode(json::object()) == "invalid_request");
 	BOOST_TEST(ErrorCode({ { "history", true } }) == "invalid_request");
