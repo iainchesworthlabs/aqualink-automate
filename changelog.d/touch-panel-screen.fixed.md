@@ -1,0 +1,1 @@
+**Diagnostics shows the screen of the emulated AqualinkTouch.** Beside a real iAqualink, the panel sends the emulated AqualinkTouch its pages but no status messages. Its card in **Diagnostics** was then empty and showed that it was still starting. The card now shows the page that is on the panel, with its texts and buttons.

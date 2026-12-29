@@ -249,6 +249,13 @@ namespace AqualinkAutomate::Devices
 		// but the content is the heartbeat liveness, not decoded system status.
 		void RenderCloudLinkScreen();
 
+		// The page that the panel shows on an emulated AqualinkTouch, for the diagnostics. Beside a real
+		// iAqualink, the panel sends it pages but no status, so RenderStatusScreen has nothing to show.
+		nlohmann::json DescribeLivePage() const;
+
+		// Valid data arrived: leave StartUp, a fault, or "not present".
+		void EnterNormalOperation(std::string_view source);
+
 		Utility::ScreenDataPage m_StatusPage{ IAQ_STATUS_PAGE_LINES };
 		Utility::ScreenDataPage m_TableInfo{ IAQ_MESSAGE_TABLE_LINES };
 

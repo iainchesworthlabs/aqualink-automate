@@ -64,16 +64,23 @@ namespace AqualinkAutomate::Devices
 
 		ProcessMainStatus(msg);
 
-		if (IsAwaitingValidData())
-		{
-			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): MainStatus received during {} -> entering NormalOperation", DeviceId(), magic_enum::enum_name(m_OpState)); });
-			m_OpState = OperatingStates::NormalOperation;
-			Status(Devices::DeviceStatus_Normal{});
-		}
+		EnterNormalOperation("MainStatus");
 
 		ProcessControllerUpdates(false, msg.RawId());
 
 		Restartable::Kick();
+	}
+
+	void IAQDevice::EnterNormalOperation(std::string_view source)
+	{
+		if (!IsAwaitingValidData())
+		{
+			return;
+		}
+
+		LogInfo(Channel::Devices, [this, source]() { return std::format("IAQ ({}): {} received during {} -> entering NormalOperation", DeviceId(), source, magic_enum::enum_name(m_OpState)); });
+		m_OpState = OperatingStates::NormalOperation;
+		Status(Devices::DeviceStatus_Normal{});
 	}
 
 	void IAQDevice::Slot_IAQ_AuxStatus(const Messages::IAQMessage_AuxStatus& msg)
@@ -84,12 +91,7 @@ namespace AqualinkAutomate::Devices
 
 		ProcessAuxStatus(msg);
 
-		if (IsAwaitingValidData())
-		{
-			LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): AuxStatus received during {} -> entering NormalOperation", DeviceId(), magic_enum::enum_name(m_OpState)); });
-			m_OpState = OperatingStates::NormalOperation;
-			Status(Devices::DeviceStatus_Normal{});
-		}
+		EnterNormalOperation("AuxStatus");
 
 		ProcessControllerUpdates(false, msg.RawId());
 
@@ -106,6 +108,7 @@ namespace AqualinkAutomate::Devices
 		// (0x3b = the 4-Function detail) so it never issues a row-select/commit off that page. This
 		// also invalidates the accumulated Schedule-list title/rows and the device-picker rows.
 		m_PageModel.OnPageStart(msg.PageId());
+		m_TableInfo.Clear();
 
 		m_SM_PageUpdate.process_event(Utility::ScreenDataPageUpdaterImpl::evSequenceStart());
 		m_SM_PageUpdate.process_event(Utility::ScreenDataPageUpdaterImpl::evClear());
@@ -143,6 +146,7 @@ namespace AqualinkAutomate::Devices
 
 		m_SM_PageUpdate.process_event(Utility::ScreenDataPageUpdaterImpl::evSequenceEnd());
 		m_PageModel.OnPageEnd();
+		EnterNormalOperation("A page");
 
 		if ((nullptr != m_DataHub) && msg.PanelTime().has_value())
 		{
