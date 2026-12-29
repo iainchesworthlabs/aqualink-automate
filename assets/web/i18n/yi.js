@@ -236,6 +236,22 @@
         'chem.orp': 'ORP',
         'chem.salt': 'זאַלץ',
 
+        'chemctl.orp_target': 'ORP ציל',
+        'chemctl.orp_alerts': 'ORP וואָרענונג־גרענעצן',
+        'chemctl.orp_feeder': 'ORP פֿידער',
+        'chemctl.orp_cleaning': 'קומענדיקע ORP רייניקונג',
+        'chemctl.ph_target': 'pH ציל',
+        'chemctl.ph_alerts': 'pH וואָרענונג־גרענעצן',
+        'chemctl.ph_feeder': 'pH פֿידער',
+        'chemctl.ph_cleaning': 'קומענדיקע pH רייניקונג',
+        'chemctl.ph_calibration': 'קומענדיקע pH קאַליבראַציע',
+        'chemctl.granular': 'גראַנולן',
+        'chemctl.liquid': 'פֿליסיק',
+        'chemctl.erosion_high_pressure': 'עראָזיע, הויכער דרוק',
+        'chemctl.erosion_low_pressure': 'עראָזיע, נידעריקער דרוק',
+        'chemctl.acid': 'זײַערס',
+        'chemctl.base': 'באַזע',
+
         // ---- Diagnostics ---------------------------------------------------------
         'diag.system_health': 'סיסטעם-געזונט',
         'diag.ready': 'גרייט',

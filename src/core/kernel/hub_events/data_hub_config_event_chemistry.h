@@ -4,6 +4,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "kernel/chemistry_controller_settings.h"
 #include "kernel/orp.h"
 #include "kernel/ph.h"
 #include "kernel/hub_events/data_hub_config_event.h"
@@ -32,6 +33,10 @@ namespace AqualinkAutomate::Kernel
 		std::optional<nlohmann::json> Chlorinator() const;
 		void Chlorinator(const nlohmann::json& chlorinator);
 
+		// The settings of a chemistry controller. Present only when they changed; null means that
+		// the controller is gone.
+		void Controller(const std::optional<ChemistryControllerSettings>& settings);
+
 		nlohmann::json ToJSON() const override;
 
 	private:
@@ -39,6 +44,7 @@ namespace AqualinkAutomate::Kernel
 		std::optional<Kernel::pH> m_pH{ std::nullopt };
 		std::optional<Units::ppm_quantity> m_SaltLevel{ std::nullopt };
 		std::optional<nlohmann::json> m_Chlorinator{ std::nullopt };
+		std::optional<nlohmann::json> m_Controller{ std::nullopt };
 	};
 
 }

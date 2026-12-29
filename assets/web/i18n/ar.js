@@ -238,6 +238,22 @@
         'chem.orp': 'ORP',
         'chem.salt': 'الملح',
 
+        'chemctl.orp_target': 'هدف ORP',
+        'chemctl.orp_alerts': 'حدود تنبيه ORP',
+        'chemctl.orp_feeder': 'مغذي ORP',
+        'chemctl.orp_cleaning': 'تنظيف ORP القادم',
+        'chemctl.ph_target': 'هدف pH',
+        'chemctl.ph_alerts': 'حدود تنبيه pH',
+        'chemctl.ph_feeder': 'مغذي pH',
+        'chemctl.ph_cleaning': 'تنظيف pH القادم',
+        'chemctl.ph_calibration': 'معايرة pH القادمة',
+        'chemctl.granular': 'حبيبي',
+        'chemctl.liquid': 'سائل',
+        'chemctl.erosion_high_pressure': 'تآكل، ضغط عالٍ',
+        'chemctl.erosion_low_pressure': 'تآكل، ضغط منخفض',
+        'chemctl.acid': 'حمض',
+        'chemctl.base': 'قاعدة',
+
         // ---- Diagnostics ---------------------------------------------------------
         'diag.system_health': 'صحة النظام',
         'diag.ready': 'جاهز',

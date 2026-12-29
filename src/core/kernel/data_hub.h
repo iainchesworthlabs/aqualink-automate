@@ -18,6 +18,7 @@
 #include "interfaces/ihub.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
+#include "kernel/chemistry_controller_settings.h"
 #include "kernel/circulation.h"
 #include "kernel/equipment_validation.h"
 #include "kernel/equipment_versions.h"
@@ -414,15 +415,18 @@ namespace AqualinkAutomate::Kernel
 		Kernel::ORP ORP() const;
 		Kernel::pH pH() const;
 		ppm_quantity SaltLevel() const;
+		const std::optional<ChemistryControllerSettings>& ChemistryController() const;
 
 		void ORP(const Kernel::ORP& orp);
 		void pH(const Kernel::pH& pH);
 		void SaltLevel(const ppm_quantity& salt_level_in_ppm);
+		void ChemistryController(const std::optional<ChemistryControllerSettings>& settings);
 
 	private:
 		Kernel::ORP m_ORP{ 0.0f };
 		Kernel::pH m_pH{ 0.0f };
 		ppm_quantity m_SaltLevel{ 0 };
+		std::optional<ChemistryControllerSettings> m_ChemistryController{ std::nullopt };
 
 	//---------------------------------------------------------------------
 	// DEVICES GRAPH

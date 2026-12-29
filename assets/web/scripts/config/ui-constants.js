@@ -146,6 +146,49 @@
         return faults.map((f) => (HEATER_FAULT_KEYS[f] ? window.AquaI18n.t(HEATER_FAULT_KEYS[f]) : f)).join(', ');
     }
 
+    // ---- Chemistry controller display text ------------------------------------
+    // Catalogue keys for the backend ChemicalFeeders and PhChemicals enum names. MBV, a type of
+    // feeder, has the same name in all languages.
+    const CHEMISTRY_VALUE_KEYS = {
+        'None': 'common.none',
+        'Granular': 'chemctl.granular',
+        'Liquid': 'chemctl.liquid',
+        'ErosionHighPressure': 'chemctl.erosion_high_pressure',
+        'ErosionLowPressure': 'chemctl.erosion_low_pressure',
+        'Salt': 'chem.salt',
+        'Unknown': 'common.unknown',
+        'Acid': 'chemctl.acid',
+        'Base': 'chemctl.base'
+    };
+
+    // The rows of the settings of a chemistry controller, as { key, value }. A part that the
+    // controller did not send has no rows.
+    function chemistryControllerRows(controller) {
+        const i18n = window.AquaI18n;
+        const name = (value) => (CHEMISTRY_VALUE_KEYS[value] ? i18n.t(CHEMISTRY_VALUE_KEYS[value]) : value);
+        const date = (value) => (value ? i18n.formatMonthAndDay(...value.split('-').map(Number)) : '--');
+        const phValue = (value) => i18n.formatNumber(value, { minimumFractionDigits: 1 });
+        const rows = [];
+        if (controller?.orp) {
+            const orp = controller.orp;
+            rows.push(
+                { key: 'chemctl.orp_target', value: `${i18n.formatNumber(orp.setpoint_mv)} mV` },
+                { key: 'chemctl.orp_alerts', value: `${i18n.formatNumber(orp.low_alert_mv)} – ${i18n.formatNumber(orp.high_alert_mv)} mV` },
+                { key: 'chemctl.orp_feeder', value: name(orp.feeder) },
+                { key: 'chemctl.orp_cleaning', value: date(orp.next_cleaning) });
+        }
+        if (controller?.ph) {
+            const ph = controller.ph;
+            rows.push(
+                { key: 'chemctl.ph_target', value: phValue(ph.setpoint) },
+                { key: 'chemctl.ph_alerts', value: `${phValue(ph.low_alert)} – ${phValue(ph.high_alert)}` },
+                { key: 'chemctl.ph_feeder', value: `${name(ph.feeder)}, ${name(ph.chemical)}` },
+                { key: 'chemctl.ph_cleaning', value: date(ph.next_cleaning) },
+                { key: 'chemctl.ph_calibration', value: date(ph.next_calibration) });
+        }
+        return rows;
+    }
+
     // ---- Device operating-state display keys ----------------------------------
     // Catalog key for a backend OperatingStates enum name (magic_enum::enum_name
     // over IAQDevice/OneTouchDevice's OperatingStates — a cross-boundary contract,
@@ -227,6 +270,7 @@
         operatingStateKey,
         buttonStatusKey,
         buttonStatusLabel,
+        chemistryControllerRows,
         equipmentVersionLabel
     };
 })(typeof window !== 'undefined' ? window : globalThis);

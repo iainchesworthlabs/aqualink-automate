@@ -243,6 +243,23 @@
         'chem.orp': 'ORP',
         'chem.salt': 'Salt',
 
+        // Settings of a chemistry controller (ChemLink), in the Detailed view.
+        'chemctl.orp_target': 'ORP target',
+        'chemctl.orp_alerts': 'ORP alert limits',
+        'chemctl.orp_feeder': 'ORP feeder',
+        'chemctl.orp_cleaning': 'Next ORP cleaning',
+        'chemctl.ph_target': 'pH target',
+        'chemctl.ph_alerts': 'pH alert limits',
+        'chemctl.ph_feeder': 'pH feeder',
+        'chemctl.ph_cleaning': 'Next pH cleaning',
+        'chemctl.ph_calibration': 'Next pH calibration',
+        'chemctl.granular': 'Granular',
+        'chemctl.liquid': 'Liquid',
+        'chemctl.erosion_high_pressure': 'Erosion, high pressure',
+        'chemctl.erosion_low_pressure': 'Erosion, low pressure',
+        'chemctl.acid': 'Acid',
+        'chemctl.base': 'Base',
+
         // ---- Diagnostics ---------------------------------------------------------
         'diag.system_health': 'System Health',
         'diag.ready': 'Ready',

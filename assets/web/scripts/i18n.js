@@ -249,6 +249,17 @@
     };
 
     // Format a Date (or epoch/ISO input) as a locale-correct date without a time.
+    // A date without a year, for example "22 Dec".
+    api.formatMonthAndDay = function (month, day) {
+        const d = new Date(2024, month - 1, day); // 2024 has a 29 February
+        const locale = activeFormatLocale();
+        try {
+            return cachedFormat('md', locale, null, () => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' })).format(d);
+        } catch (_) {
+            return `${month}-${day}`;
+        }
+    };
+
     api.formatDate = function (value) {
         const d = (value instanceof Date) ? value : new Date(value);
         if (isNaN(d.getTime())) return String(value);

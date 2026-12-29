@@ -207,6 +207,9 @@ BOOST_AUTO_TEST_CASE(Test_HttpRoutes_ApiEquipment_ChemistryNestedShape_NoChlorin
 	// No chlorinator on the bus -> the chlorinator sub-object is null.
 	BOOST_REQUIRE(chemistry.contains("chlorinator"));
 	BOOST_CHECK(chemistry["chlorinator"].is_null());
+
+	// The same applies to a chemistry controller.
+	BOOST_CHECK(chemistry.at("controller").is_null());
 }
 
 BOOST_AUTO_TEST_CASE(Test_HttpRoutes_ApiEquipment_ChemistryNestedShape_WithChlorinator)

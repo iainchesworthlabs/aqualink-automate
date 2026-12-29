@@ -566,7 +566,8 @@ Returns the full state of the equipment:
       "status": "Generating",
       "health": "Ok",
       "health_flags": ["Ok"]
-    }
+    },
+    "controller": null
   },
   "configuration": {
     "pool_configuration": "PoolOnly",
@@ -600,6 +601,7 @@ Notes about the fields:
 - `salt_ppm` can be `0`. The server does **not** change it to null.
 - `orp_mv` and `ph` are `null` when the panel reports `0`, because there is no sensor.
 - `chlorinator` is `null` if the app did not discover a chlorinator (SWG).
+- `controller` has the settings of a Jandy ChemLink: `orp` and `ph`, each with the target, the alert limits, the feeder and the next cleaning. The fields are in the `ChemistryController` schema of `swagger.yaml`. It is `null` until the app sees the settings, and after the ChemLink does not reply for 30 seconds. The panel reads the settings only when the ChemLink connects, and sends them again when you change one at the panel. If the app starts later, it thus shows them after the next change, or after the panel or the ChemLink restarts. The app only shows them: you change them at the panel. We know the meanings from the simulator of the manufacturer, and did not compare them with a real ChemLink.
 - `generating_percent` is the output **at this moment**. It is `0` when the cell does not operate.
 - `generating_reason` is the reason for the output: `Generating`, `Off` (the setpoint is 0%), `PumpOff` (no filter pump operates), `NoFlow` (a pump operates, but there is no water flow), `Fault` (a warning or an error), `Idle` (the reason is not known), or `Unknown` (there is no data yet).
 - `health` is the most important health condition of the cell. More than one condition can be active at the same time, and `health_flags` lists all of them. Hardware conditions are more important than chemistry conditions, and chemistry conditions are more important than maintenance conditions.
@@ -1075,7 +1077,7 @@ These are the fields that the UI uses from each `payload`:
 | Event type | Payload fields |
 |---|---|
 | `TemperatureUpdate` | `pool_temp`, `spa_temp`, `air_temp`, `pool_setpoint`, `spa_setpoint` — each one is an object `{celsius, fahrenheit}`, the same as in `/api/equipment` |
-| `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). The field is there only when the chlorinator changed. The app examines the state each second, and immediately after a successful `POST /api/equipment/chlorinator`. If it is `null`, the chlorinator is no longer available. A client must thus examine if the field *is there*, and not only its value |
+| `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). The field is there only when the chlorinator changed. The app examines the state each second, and immediately after a successful `POST /api/equipment/chlorinator`. If it is `null`, the chlorinator is no longer available. A client must thus examine if the field *is there*, and not only its value. `controller` works in the same way: it is there only when the settings of a ChemLink changed |
 | `PumpUpdate` | `device_id`, `label`, `rpm`, `power_watts`, `flow_gpm`, `readings_last_updated` (Unix seconds). If the pump stops reporting, all the readings are `null`. This event does not confirm a command. `ButtonStateChange` does that |
 | `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_cooling`, `heater_faults` (array of fault names). If the heater stops reporting, the three values are `null` |
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |

@@ -15,6 +15,7 @@
 #include "messages/jandy_message_status.h"
 #include "messages/jandy_message_unknown.h"
 #include "messages/chemlink/chemlink_message_response.h"
+#include "messages/chemlink/chemlink_message_settings.h"
 #include "messages/epump/epump_message_status.h"
 #include "messages/epump/epump_message_rpm.h"
 #include "messages/epump/epump_message_stop.h"
@@ -85,6 +86,7 @@ namespace AqualinkAutomate::Factory
 
 		// Register the Chemlink message types
 		REGISTER_MESSAGE(Messages::ChemlinkMessage_Response, Messages::JandyMessageIds::Chemlink_Response),
+		REGISTER_MESSAGE(Messages::ChemlinkMessage_Settings, Messages::JandyMessageIds::Chemlink_Settings),
 
 		// Register the Heater message types
 		REGISTER_MESSAGE(Messages::HeaterMessage_Request, Messages::JandyMessageIds::Heater_Request),

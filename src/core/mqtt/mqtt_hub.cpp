@@ -806,6 +806,7 @@ namespace AqualinkAutomate::Mqtt
 			chemistry["salt"] = {
 				{"value_ppm", value_or_null(data_hub->SaltLevel().value())}
 			};
+			chemistry["controller"] = data_hub->ChemistryController().has_value() ? nlohmann::json(data_hub->ChemistryController().value()) : nlohmann::json(nullptr);
 		}
 
 		return chemistry;

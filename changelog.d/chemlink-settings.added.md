@@ -1,0 +1,1 @@
+**The app shows the settings of a Jandy ChemLink.** The Detailed view, the API and MQTT have the targets and the alert limits for ORP and pH, the types of feeder, and the next cleaning and calibration. The app sees them when the ChemLink connects to the panel, and when you change a setting at the panel.
