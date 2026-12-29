@@ -1487,7 +1487,7 @@
         'simple.spa_ready': 'The spa is ready',
         'simple.spa_heating': 'Heating to {target}',
         'simple.spa_unheated': 'The spa is on, but the heater is off',
-        'simple.cooldown': 'The heater cools down. This can take 10 minutes.',
+        'simple.cooldown': 'Heater cooling down. This can take 10 minutes.',
         'simple.solar_hold': 'The pump still runs after solar heat. This can take 10 minutes.',
         'simple.start_spa': 'Start the spa',
         'simple.heat_spa': 'Heat the spa',
