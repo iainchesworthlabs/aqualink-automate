@@ -522,6 +522,16 @@ namespace AqualinkAutomate::Devices
 				return Capabilities::ActuationResult::MappingFailed;
 
 			case AuxillaryTypes::Pump:
+				// On a panel with separate equipment, SPA switches the spa side: the manual of the
+				// Serial Adapter lists SPA for "dual equipment" models. It is also the command that
+				// SetCirculationMode sends to such a panel.
+				if ((nullptr != m_DataHub) && (device == m_DataHub->BodyPump(Kernel::BodyOfWaterIds::Spa)))
+				{
+					LogInfo(Channel::Devices, std::format("SerialAdapterDevice: Actuating pump command SPA (action=0x{:02x})", magic_enum::enum_integer(action)));
+					QueuePumpCommand(SerialAdapter_SystemPumpCommands::SPA, action);
+					return Capabilities::ActuationResult::Accepted;
+				}
+
 				// Where there is a second, separate spa pump, PUMP drives the filter pump and not
 				// that one. The command for a spa pump is unconfirmed, so do not guess.
 				if (label.contains("Spa") && !((nullptr != JandyController::m_DataHub) && (Kernel::PoolConfigurations::SingleBody == JandyController::m_DataHub->PoolConfiguration)))

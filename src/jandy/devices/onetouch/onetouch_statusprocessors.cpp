@@ -100,6 +100,11 @@ namespace AqualinkAutomate::Devices
 
 		LogDebug(Channel::Devices, [this]() { return std::format("OneTouch ({}): OneTouch device is checking for a StatusProcessor_FilterPump status line.", DeviceId()); });
 
+		if (m_DataHub->HasSeparateEquipment())
+		{
+			return;   // StatusProcessor_BodyPump
+		}
+
 		static const boost::regex re("filter pump", boost::regex_constants::icase);
 		static const HintArrayType hints{ 'f', 'i' };
 
@@ -145,6 +150,36 @@ namespace AqualinkAutomate::Devices
 				}
 				m_DataHub->EmitButtonStateChange(pump->Id(), status_string, pump_lbl);
 			}
+		}
+	}
+
+	void OneTouchScraper::StatusProcessor_BodyPump(const Utility::ScreenDataPage& page, const uint8_t line_id)
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		// Only a panel with separate equipment has these pumps. The names are the ones in its other
+		// menus; there is no recording of its status page with a pump on. The owner's manual also
+		// calls the pool pump of such a panel the filter pump.
+		if (!m_DataHub->HasSeparateEquipment())
+		{
+			return;
+		}
+
+		static const boost::regex re("(filter|pool|spa) pump", boost::regex_constants::icase);
+		const auto line = Utility::TrimWhitespace(page[line_id].Text);
+		if (!boost::regex_match(line, re))
+		{
+			return;
+		}
+
+		const bool is_spa = ('s' == std::tolower(static_cast<unsigned char>(line.front())));
+		const auto& label = is_spa ? LabelTrait::COMMON_LABEL_SPA_PUMP : LabelTrait::COMMON_LABEL_POOL_PUMP;
+		m_ListedEquipment[label] = { .OnThisPage = true };
+
+		if (const auto pump = m_DataHub->BodyPump(is_spa ? Kernel::BodyOfWaterIds::Spa : Kernel::BodyOfWaterIds::Pool); nullptr != pump)
+		{
+			pump->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Running);
+			m_DataHub->EmitButtonStateChange(pump->Id(), ConvertStatusToString(pump), label);
 		}
 	}
 

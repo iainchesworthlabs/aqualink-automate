@@ -193,6 +193,10 @@ namespace AqualinkAutomate::Kernel
 	public:
 		CirculationModes CirculationMode{ CirculationModes::Pool };
 
+		// A "Dual Equipment" panel: the pool and the spa each have a filter pump, and both can run
+		// at the same time. Then CirculationMode says only if the spa pump runs.
+		bool HasSeparateEquipment() const;
+
 		// Update the decoded circulation mode and, for a dual-body system, the active
 		// body that follows it. Fans out a Circulation config event to WS/MQTT consumers
 		// only when the resolved state actually changes (callers may invoke it every
@@ -445,7 +449,19 @@ namespace AqualinkAutomate::Kernel
 		// it as equal (same type + label) -- leaving the pump's status unset forever. This marks
 		// such a device as the filter circulation pump so it is found and updated instead.
 		// Idempotent; returns how many devices were adopted.
+		//
+		// On a panel with separate equipment, "Pool Pump" and "Spa Pump" are the filter pumps.
 		std::size_t AdoptUntypedFilterPumps();
+
+		// The filter pump of one body, on a panel with separate equipment. Null when not known.
+		std::shared_ptr<Kernel::AuxillaryDevice> BodyPump(BodyOfWaterIds body) const;
+
+		// nullopt when the app does not know the pump of this body, or its state.
+		std::optional<bool> IsBodyPumpRunning(BodyOfWaterIds body) const;
+
+		// On a panel with separate equipment, the pumps show which bodies are active. Call this after
+		// a change of their states. No effect on other panels.
+		void UpdateActiveBodiesFromPumps();
 
 		// Is any discovered filter pump running? nullopt when none has been discovered yet, so a
 		// caller can tell "no pump running" from "we do not know about a pump".

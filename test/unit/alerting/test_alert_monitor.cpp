@@ -477,6 +477,44 @@ BOOST_AUTO_TEST_CASE(SerialCommsLoss_RaisesAfterTimeout_ClearsOnTraffic)
 	monitor.Stop();
 }
 
+// With separate equipment, each body has its own pump and its own current temperature.
+BOOST_AUTO_TEST_CASE(TemperatureStale_SeparateEquipment_ChecksEachBody)
+{
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+	AlertMonitor monitor(io, *this, settings);
+	SinkRecorder rec;
+	monitor.AddSink(rec.AsSink());
+	std::int64_t now = 1000;
+	monitor.SetClock([&now] { return now; });
+
+	auto data_hub = Find<Kernel::DataHub>();
+	const auto add_pump = [&data_hub](const std::string& label)
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+		auto pump = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Pump, label);
+		pump->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Running);
+		data_hub->Devices.Add(pump);
+		return pump;
+	};
+	add_pump("Pool Pump");
+	const auto spa_pump = add_pump("Spa Pump");
+	data_hub->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_DualEquipment);
+	data_hub->SpaTemp(Kernel::Temperature::ConvertToTemperatureInCelsius(38.0));
+	data_hub->TemperatureStalenessThreshold = std::chrono::seconds(-1);
+
+	monitor.EvaluateTemperatureStale();
+	now += 120;
+	monitor.EvaluateTemperatureStale();
+	BOOST_REQUIRE(monitor.IsRaised(ConditionKeys::TemperatureStale));
+	BOOST_CHECK_EQUAL("spa", rec.transitions.back().params.at("body").get<std::string>());
+
+	// The pool pump still runs, but it does not circulate the spa.
+	spa_pump->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpStatusTrait{}, Kernel::PumpStatuses::Off);
+	monitor.EvaluateTemperatureStale();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::TemperatureStale));
+}
+
 // temperature_stale raises only for the UNEXPECTED flavour of staleness: the
 // pump is running (so the active body's sensor should be reporting) yet the
 // reading is older than the staleness threshold.  Pump-off staleness is the

@@ -61,6 +61,9 @@ namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
 	{
 	public:
 		static const std::string COMMON_LABEL_FILTER_PUMP;
+		// A panel with separate equipment has these two filter pumps.
+		static const std::string COMMON_LABEL_POOL_PUMP;
+		static const std::string COMMON_LABEL_SPA_PUMP;
 
 	public:
 		TraitKey Name() const final { return std::string{"LabelTrait"}; }

@@ -25,6 +25,9 @@ namespace AqualinkAutomate::Messages
 		bool PumpOn() const;
 		bool SpaMode() const;
 
+		// False when the panel leaves the spa field out of the message.
+		bool ReportsSpaMode() const;
+
 		// Actual (measured) temperatures. The current wire format only carries the
 		// ACTIVE body's water temperature (and only while the pump is running), so
 		// pool/spa are optional: absent means "no reading in this message", never 0.

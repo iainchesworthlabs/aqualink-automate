@@ -100,9 +100,13 @@ namespace AqualinkAutomate::Devices
 		// Update circulation mode + active body from the MainStatus spa-mode flag. This is
 		// the single authority for decoded circulation state and fans out a CirculationUpdate
 		// event to WS/MQTT consumers only when the resolved state actually changes.
-		m_DataHub->SetCirculationMode(msg.SpaMode()
-			? Kernel::CirculationModes::Spa
-			: Kernel::CirculationModes::Pool);
+		// With separate equipment, the pumps below give the active bodies.
+		if (!m_DataHub->HasSeparateEquipment())
+		{
+			m_DataHub->SetCirculationMode(msg.SpaMode()
+				? Kernel::CirculationModes::Spa
+				: Kernel::CirculationModes::Pool);
+		}
 
 		// Update temperatures in the DataHub. Absent values mean "no reading in this
 		// message" (e.g. water temp while the pump is off) and must NOT be written:
@@ -150,6 +154,19 @@ namespace AqualinkAutomate::Devices
 		}
 
 		// Update filter pump status.
+		if (m_DataHub->HasSeparateEquipment())
+		{
+			UpdateBodyPump(Kernel::BodyOfWaterIds::Pool, msg.PumpOn());
+
+			// HYPOTHESIS: on this type of panel, the spa field is the state of the spa pump. The Serial
+			// Adapter manual gives such a panel the same SPA command as a combo panel. No recording yet.
+			if (msg.ReportsSpaMode())
+			{
+				UpdateBodyPump(Kernel::BodyOfWaterIds::Spa, msg.SpaMode());
+			}
+			m_DataHub->UpdateActiveBodiesFromPumps();
+		}
+		else
 		{
 			// Query the filtered pump view once; only re-query after creating a new pump
 			// (the Add invalidates the first snapshot).  Previously FilterPumps() ran a
@@ -171,9 +188,8 @@ namespace AqualinkAutomate::Devices
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpStatusTrait{}, Kernel::PumpStatuses::Unknown);
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
 
-				// Filter pump is Shared in combo/dual systems, Pool in single-body.
-				auto body_id = (m_DataHub->PoolConfiguration == Kernel::PoolConfigurations::DualBody_SharedEquipment
-					|| m_DataHub->PoolConfiguration == Kernel::PoolConfigurations::DualBody_DualEquipment)
+				// Filter pump is Shared in combo systems, Pool in single-body.
+				auto body_id = (m_DataHub->PoolConfiguration == Kernel::PoolConfigurations::DualBody_SharedEquipment)
 					? Kernel::BodyOfWaterIds::Shared
 					: Kernel::BodyOfWaterIds::Pool;
 				ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, body_id);
@@ -207,6 +223,30 @@ namespace AqualinkAutomate::Devices
 		// live state into the device's Screen so the diagnostics "Actual Devices"
 		// card shows real data rather than a Page_Unknown blank.
 		RenderStatusScreen(msg);
+	}
+
+	void IAQDevice::UpdateBodyPump(Kernel::BodyOfWaterIds body, bool is_on) const
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		auto pump = m_DataHub->BodyPump(body);
+		if ((nullptr == pump) && (m_DataHub->AdoptUntypedFilterPumps() > 0))
+		{
+			pump = m_DataHub->BodyPump(body);
+		}
+		if (nullptr == pump)
+		{
+			// The same names as in the OneTouch menus of these panels.
+			pump = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Pump, (Kernel::BodyOfWaterIds::Spa == body) ? LabelTrait::COMMON_LABEL_SPA_PUMP : LabelTrait::COMMON_LABEL_POOL_PUMP);
+			pump->AuxillaryTraits.Set(PumpSpeedTrait{}, Kernel::PumpSpeeds::Unknown);
+			pump->AuxillaryTraits.Set(PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
+			pump->AuxillaryTraits.Set(BodyOfWaterTrait{}, body);
+			m_DataHub->Devices.Add(pump);
+			m_DataHub->AdoptUntypedFilterPumps();
+		}
+
+		pump->AuxillaryTraits.Set(PumpStatusTrait{}, is_on ? Kernel::PumpStatuses::Running : Kernel::PumpStatuses::Off);
+		m_DataHub->EmitButtonStateChange(pump->Id(), ConvertStatusToString(pump), pump->AuxillaryTraits.TryGet(LabelTrait{}).value_or(std::string{}));
 	}
 
 	void IAQDevice::UpdateHeaterDevice(const std::string& label, Kernel::HeaterStatuses status, Kernel::BodyOfWaterIds body_id) const

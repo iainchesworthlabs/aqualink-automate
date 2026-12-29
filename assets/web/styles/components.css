@@ -2532,6 +2532,7 @@ main input[type="range"] { accent-color: var(--accent); }
     padding: 18px 20px; border-radius: var(--radius-row);
     background: var(--surface-2); border: 1px solid var(--border);
 }
+.circ-row + .circ-row { margin-top: 10px; }
 .circ-icon {
     display: grid; place-items: center; flex: none;
     width: 44px; height: 44px; border-radius: 13px;

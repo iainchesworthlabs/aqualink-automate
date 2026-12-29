@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <utility>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -114,6 +115,11 @@ namespace AqualinkAutomate::Messages
 	bool IAQMessage_MainStatus::SpaMode() const
 	{
 		return m_SpaMode;
+	}
+
+	bool IAQMessage_MainStatus::ReportsSpaMode() const
+	{
+		return std::ranges::contains(m_DeviceIds, std::to_underlying(MainStatusFields::SpaMode));
 	}
 
 	std::optional<Kernel::Temperature> IAQMessage_MainStatus::PoolTemperature() const
@@ -369,6 +375,7 @@ namespace AqualinkAutomate::Messages
 		std::optional<uint16_t> spa_setpoint_raw;
 		std::optional<uint16_t> air_raw;
 		std::optional<uint16_t> water_raw;
+		std::optional<uint16_t> water_alt_raw;
 		std::optional<uint16_t> units_raw;
 
 		for (const auto id : m_DeviceIds)
@@ -403,8 +410,8 @@ namespace AqualinkAutomate::Messages
 			case MainStatusFields::PoolSetpoint: pool_setpoint_raw = raw; break;
 			case MainStatusFields::SpaSetpoint:  spa_setpoint_raw = raw; break;
 			case MainStatusFields::AirTemp:      air_raw = raw; break;
-			case MainStatusFields::WaterTemp:    [[fallthrough]];
-			case MainStatusFields::WaterTempAlt: water_raw = raw; break;
+			case MainStatusFields::WaterTemp:    water_raw = raw; break;
+			case MainStatusFields::WaterTempAlt: water_alt_raw = raw; break;
 			case MainStatusFields::PanelType:    m_PoolConfiguration = RawToPoolConfiguration(static_cast<uint8_t>(raw)); break;
 			case MainStatusFields::TemperatureUnits: units_raw = raw; break;
 			case MainStatusFields::FreezeProtection: m_FreezeProtectionActive = (0x00 != raw); break;
@@ -414,7 +421,7 @@ namespace AqualinkAutomate::Messages
 		// Temperatures are whole degrees in the controller's own display units.
 		const bool is_only_fahrenheit =
 			(MAX_SETPOINT_CELSIUS < std::max(pool_setpoint_raw.value_or(0), spa_setpoint_raw.value_or(0))) ||
-			(MAX_MEASURED_CELSIUS < std::max(air_raw.value_or(0), water_raw.value_or(0)));
+			(MAX_MEASURED_CELSIUS < std::max({ air_raw.value_or(0), water_raw.value_or(0), water_alt_raw.value_or(0) }));
 
 		if (is_only_fahrenheit || (UNITS_FAHRENHEIT == units_raw))
 		{
@@ -440,9 +447,23 @@ namespace AqualinkAutomate::Messages
 		// The water value is the ACTUAL temperature of whichever body the pump is
 		// circulating (spa in spa mode, else pool), so it is only meaningful while the
 		// pump runs. The setpoints must never be reported as measured temperatures.
-		if (water_raw.has_value() && m_PumpOn && (WATER_TEMP_NO_READING_MAX < water_raw.value()))
+		const auto is_reading = [](const std::optional<uint16_t>& raw) { return raw.has_value() && (WATER_TEMP_NO_READING_MAX < raw.value()); };
+		if (Kernel::PoolConfigurations::DualBody_DualEquipment == m_PoolConfiguration)
 		{
-			(m_SpaMode ? m_SpaTemp : m_PoolTemp) = to_temperature(water_raw.value());
+			// HYPOTHESIS: with two pumps, both temperatures can be in one message. A single value
+			// belongs to the pool, unless only the spa pump runs. No capture yet.
+			if (m_PumpOn && is_reading(water_raw))
+			{
+				m_PoolTemp = to_temperature(water_raw.value());
+			}
+			if (const auto spa_raw = (m_PumpOn || is_reading(water_alt_raw)) ? water_alt_raw : water_raw; m_SpaMode && is_reading(spa_raw))
+			{
+				m_SpaTemp = to_temperature(spa_raw.value());
+			}
+		}
+		else if (const auto active_raw = water_alt_raw.has_value() ? water_alt_raw : water_raw; m_PumpOn && is_reading(active_raw))
+		{
+			(m_SpaMode ? m_SpaTemp : m_PoolTemp) = to_temperature(active_raw.value());
 		}
 
 		m_HeaterSetpoint = m_SpaMode ? m_SpaSetpoint : m_PoolSetpoint;

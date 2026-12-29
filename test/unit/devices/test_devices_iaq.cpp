@@ -1,6 +1,8 @@
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -234,6 +236,52 @@ BOOST_AUTO_TEST_CASE(MainStatus_PanelFieldsReachTheDataHub)
 	send(AqualinkAutomate::Messages::JandyMessageIds::IAQ_OneTouchStatus, { 0x01, 0x02, 0x01, 0x08, 'S', 'p', 'a', ' ', 'M', 'o', 'd', 'e' });
 	BOOST_REQUIRE_EQUAL(hub->OneTouchButtons().size(), 1u);
 	BOOST_CHECK((hub->OneTouchButtons().front() == Kernel::OneTouchButton{ .Id = 2, .Label = "Spa Mode", .IsOn = true }));
+}
+
+// A panel with separate equipment (field 0x0e is 2). No recording of such a panel exists: that the
+// spa field is the spa pump, and that both water temperatures can come together, are assumptions.
+BOOST_AUTO_TEST_CASE(MainStatus_SeparateEquipment_GivesEachBodyItsPumpAndTemperature)
+{
+	Test::MockReplayHarness harness;
+	TestIAQDevice device(std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID)), harness.HubLocatorRef(), /*is_emulated=*/true);
+	const auto& hub = harness.DataHub();
+
+	const auto send = [&harness](uint8_t pump, uint8_t spa, uint8_t water, uint8_t second_water)
+	{
+		harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, static_cast<uint8_t>(AqualinkAutomate::Messages::JandyMessageIds::IAQ_MainStatus), {
+			0x0a, 0x00, 0x01, 0x02, 0x03, 0x04, 0x07, 0x08, 0x09, 0x0e, 0x0f,
+			pump, 0x00, spa, 0x00, 0x00, 0x00, 0x18, 0x00, water, 0x00, second_water, 0x02, 0x01 }));
+	};
+	const auto celsius = [&hub](Kernel::BodyOfWaterIds body)
+	{
+		const auto temperature = hub->CurrentTempForReporting(body);
+		return temperature.has_value() ? std::optional<int>{ static_cast<int>(std::lround(temperature->InCelsius().value())) } : std::nullopt;
+	};
+	const auto is_running = [&hub](Kernel::BodyOfWaterIds body) { return hub->IsBodyPumpRunning(body); };
+	using enum Kernel::BodyOfWaterIds;
+
+	send(0x01, 0x01, 27, 38);
+	BOOST_REQUIRE(hub->HasSeparateEquipment());
+	BOOST_CHECK_EQUAL(hub->FilterPumps().size(), 2u);
+	BOOST_CHECK(hub->Devices.FindByLabel("Filter Pump").empty());
+	BOOST_CHECK(is_running(Pool) == true);
+	BOOST_CHECK(is_running(Spa) == true);
+	BOOST_CHECK(celsius(Pool) == 27);
+	BOOST_CHECK(celsius(Spa) == 38);
+
+	// Only the pool pump.
+	send(0x01, 0x00, 27, 0);
+	BOOST_CHECK(is_running(Spa) == false);
+	BOOST_CHECK(celsius(Pool) == 27);
+	BOOST_CHECK(!celsius(Spa).has_value());
+
+	// Only the spa pump: one temperature belongs to the spa.
+	send(0x00, 0x01, 39, 0);
+	BOOST_CHECK(is_running(Pool) == false);
+	BOOST_CHECK(is_running(Spa) == true);
+	BOOST_CHECK(celsius(Spa) == 39);
+	BOOST_CHECK(!celsius(Pool).has_value());
+	BOOST_CHECK_EQUAL(hub->FilterPumps().size(), 2u);
 }
 
 BOOST_AUTO_TEST_CASE(MainStatus_RendersKnownSystemStatusPage)

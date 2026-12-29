@@ -358,7 +358,7 @@ The `--pool-configuration` values have these meanings:
 | `pool-only` | Single body. |
 | `spa-only` | Single body (same model as `pool-only`). |
 | `combo` | Dual body, shared equipment. |
-| `dual` | Dual body, separate equipment. |
+| `dual` | Dual body, separate equipment: the pool and the spa each have a filter pump, and both can operate at the same time (Jandy "Dual" models, such as RS-2/6 and RS-2/10). |
 | `auto` | The app detects the type from the bus (the default). |
 
 ## Scheduling and preferences options
