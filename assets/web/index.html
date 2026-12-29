@@ -3540,17 +3540,19 @@
             <div class="section-title mt-2" x-text="$t('settings.title')"></div>
 
             <!-- The panel itself: only in the browser of a wall panel, which has this message handler. -->
-            <div class="card mb-2 settings-card" id="settings-wall-panel" x-show="panelHandler" x-cloak>
-                <div class="card-header card-header-split">
-                    <span x-text="$t('wallpanel.title')"></span>
-                    <div class="settings-card-actions">
-                        <button class="sched-new-btn" @click="panelHandler.postMessage({ setup: true })" x-text="$t('wallpanel.open')"></button>
+            <template x-if="panelHandler">
+                <div class="card mb-2 settings-card" id="settings-wall-panel">
+                    <div class="card-header card-header-split">
+                        <span x-text="$t('wallpanel.title')"></span>
+                        <div class="settings-card-actions">
+                            <button class="sched-new-btn" @click="panelHandler.postMessage({ setup: true })" x-text="$t('wallpanel.open')"></button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p class="settings-card-desc" x-text="$t('wallpanel.hint')"></p>
                     </div>
                 </div>
-                <div class="card-body">
-                    <p class="settings-card-desc" x-text="$t('wallpanel.hint')"></p>
-                </div>
-            </div>
+            </template>
 
             <div class="settings-two-col mb-2">
                 <!-- Appearance (client-side prefs) -->
