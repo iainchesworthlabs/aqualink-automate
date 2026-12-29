@@ -229,6 +229,7 @@ namespace AqualinkAutomate::Devices
 		// Create (if missing) and update a heater device in the DataHub, then emit a
 		// button-state change.  Factored out of ProcessMainStatus so the three heater
 		// updates share one code path.
+		void UpdateBodyPump(Kernel::BodyOfWaterIds body, bool is_on) const;
 		void UpdateHeaterDevice(const std::string& label, Kernel::HeaterStatuses status, Kernel::BodyOfWaterIds body_id) const;
 
 		// Once home is established, queue the page-survey navigation sequence (built from the

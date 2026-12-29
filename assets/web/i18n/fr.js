@@ -1453,6 +1453,8 @@
         'simple.step_failed': 'non terminé',
         'simple.try_again': 'Réessayer',
         'simple.step_spa_on': 'Envoyer l’eau vers le spa',
+        'simple.step_spa_pump_on': 'Démarrer la pompe du spa',
+        'simple.step_spa_pump_off': 'Arrêter la pompe du spa',
         'simple.step_pump_on': 'Démarrer la pompe',
         'simple.step_heater_on': 'Allumer le chauffage du spa',
         'simple.step_heater_off': 'Éteindre le chauffage du spa',

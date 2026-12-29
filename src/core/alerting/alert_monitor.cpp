@@ -525,15 +525,24 @@ namespace AqualinkAutomate::Alerting
 		// While the pump IS running the active body's sensor should be reporting, so
 		// a reading older than the staleness threshold suggests something is wrong
 		// (sensor fault, decode gap, wiring).
-		const bool pump_running = IsFilterPumpRunning();
+		bool pump_running = IsFilterPumpRunning();
 
 		// The active body is the one the pump circulates — the only body whose sensor
 		// can report.  *IsStale() is pure age and false for a never-set reading, so a
 		// fresh boot with no reading yet does not raise (serial_comms_loss covers total
 		// silence).
-		const bool spa_active = m_DataHub->SpaMode();
-		const bool is_stale = spa_active ? m_DataHub->SpaTempIsStale() : m_DataHub->PoolTempIsStale();
+		bool spa_active = m_DataHub->SpaMode();
+		bool is_stale = spa_active ? m_DataHub->SpaTempIsStale() : m_DataHub->PoolTempIsStale();
 
+		if (m_DataHub->HasSeparateEquipment())
+		{
+			// Each body has its own pump, and both sensors can report at the same time.
+			const bool is_pool_stale = (true == m_DataHub->IsBodyPumpRunning(Kernel::BodyOfWaterIds::Pool)) && m_DataHub->PoolTempIsStale();
+			const bool is_spa_stale = (true == m_DataHub->IsBodyPumpRunning(Kernel::BodyOfWaterIds::Spa)) && m_DataHub->SpaTempIsStale();
+			pump_running = is_pool_stale || is_spa_stale;
+			is_stale = pump_running;
+			spa_active = is_spa_stale && !is_pool_stale;
+		}
 
 		// The last reading is always old when the pump starts, and the next one needs some seconds.
 		// Without a delay, each hourly temperature check of the panel raises this alert.
@@ -608,7 +617,10 @@ namespace AqualinkAutomate::Alerting
 		}
 
 		const std::int64_t now = m_Clock();
-		const bool pump_running = IsFilterPumpRunning();
+		// With separate equipment, it is not known which pump gives the device its power or its flow.
+		const bool pump_running = m_DataHub && m_DataHub->HasSeparateEquipment()
+			? (true == m_DataHub->IsBodyPumpRunning(Kernel::BodyOfWaterIds::Pool)) && (true == m_DataHub->IsBodyPumpRunning(Kernel::BodyOfWaterIds::Spa))
+			: IsFilterPumpRunning();
 
 		std::set<std::string, std::less<>> silent_keys;
 		bool changed = false;

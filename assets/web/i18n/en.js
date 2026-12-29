@@ -1457,6 +1457,8 @@
         'simple.step_failed': 'not finished',
         'simple.try_again': 'Try again',
         'simple.step_spa_on': 'Send the water to the spa',
+        'simple.step_spa_pump_on': 'Start the spa pump',
+        'simple.step_spa_pump_off': 'Stop the spa pump',
         'simple.step_pump_on': 'Start the pump',
         'simple.step_heater_on': 'Turn on the spa heater',
         'simple.step_heater_off': 'Turn off the spa heater',

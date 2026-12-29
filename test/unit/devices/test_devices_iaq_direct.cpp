@@ -309,6 +309,13 @@ BOOST_AUTO_TEST_CASE(EquipmentInTheCorrectState_GetsNoCommand)
 	BOOST_CHECK(ActuationResult::Accepted == device.SetCirculationMode(Kernel::CirculationModes::Pool));
 }
 
+// The switch for spa mode is known only from panels that share one set of equipment.
+BOOST_AUTO_TEST_CASE(SeparateEquipment_LeavesSpaModeToTheOtherControllers)
+{
+	harness.DataHub()->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_DualEquipment);
+	BOOST_CHECK(ActuationResult::MappingFailed == device.SetCirculationMode(Kernel::CirculationModes::Spa));
+}
+
 BOOST_AUTO_TEST_CASE(AChangeBeforeTheTurn_CancelsTheCommand)
 {
 	BOOST_REQUIRE(ActuationResult::Accepted == device.SetHeaterMode(Kernel::BodyOfWaterIds::Pool, true));
