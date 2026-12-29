@@ -103,6 +103,8 @@ If your server uses a certificate from your own authority, the panel does not kn
 3. On the computer, find the certificate with the same name. Compare the SHA-256 fingerprint with the one on the panel.
 4. If they are the same, touch **The fingerprint is the same, accept it**. The panel opens the dashboard after some seconds.
 
+![The page to compare the certificate, with its name, date and SHA-256 fingerprint](assets/arzopa-panel-certificate.png)
+
 If the fingerprint is different, do not accept it. A different device possibly answers in place of your server.
 
 The panel accepts the authority only for the address in the settings. If you change the host name, the port, or from `https` to `http`, the panel forgets the authority. The panel still examines the dates of the certificate and the name in it. To remove the authority, touch **Remove** on the setup page.

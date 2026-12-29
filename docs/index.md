@@ -22,7 +22,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 <section class="icl-section" id="features"><div class="icl-wrap">
 <h2>Functions</h2>
 <ul class="icl-points">
-<li><h3>Web UI</h3><p>See the temperatures and the water chemistry. Control the pumps, heaters, lights and chlorinator. The web UI operates on phones, tablets and computers, in nine languages.</p></li>
+<li><h3>Web UI</h3><p>See the temperatures and the water chemistry. Control the pumps, heaters, lights and chlorinator. For family and guests, <a href="usage-and-api/#quick-controls">Quick Controls</a> has large buttons for the pool and the spa. The web UI operates on phones, tablets and computers, in nine languages.</p></li>
 <li><h3>Home Assistant</h3><p>Home Assistant finds the pool equipment through MQTT. There is also an <a href="homeassistant-addon/">add-on</a> and a <a href="homeassistant-companion/">package of automations and dashboards</a>.</p></li>
 <li><h3>Matter</h3><p>Scan a QR code to add the pool to Apple Home, Google Home, Alexa or SmartThings. <a href="MATTER/">Read about Matter</a>.</p></li>
 <li><h3>Schedules and trends</h3><p>Start and stop equipment at set times. Keep a history of temperatures, chemistry and equipment operation, and show it as graphs.</p></li>
@@ -44,7 +44,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 <h3>Arzopa wall panel</h3>
 <p>Make an Arzopa P156W photo frame into a wall panel for the pool. Write an SD card, put it into the frame, and answer four questions on the screen. One Ethernet cable can supply the network and the power. The Android of the frame does not change. <a href="photo-frame-panel/">Read the Arzopa guide</a>.</p>
 <div class="aa-shots">
-<figure class="aa-shot"><img src="assets/webui-simple.png" width="2560" height="1440" loading="lazy" alt="The wall panel. It shows the pool and spa temperatures and has large buttons for the spa and the equipment."><figcaption>Large buttons for the pool, the spa and the equipment.</figcaption></figure>
+<figure class="aa-shot"><img src="assets/webui-simple.png" width="2560" height="1440" loading="lazy" alt="Quick Controls on the wall panel. It shows the pool and spa temperatures and has large buttons for the spa and the equipment."><figcaption>Quick Controls has large buttons for the spa and the equipment.</figcaption></figure>
 <figure class="aa-shot"><img src="assets/photo-frame-panel-setup.png" width="2560" height="1440" loading="lazy" alt="The first question on the panel: connect an Ethernet cable, or set up Wi-Fi."><figcaption>The first start asks for the network, the time zone, the address and the first screen.</figcaption></figure>
 </div>
 <h3>Android tablets</h3>

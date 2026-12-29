@@ -656,6 +656,18 @@ async function capturePanel(browser) {
     await page.screenshot(png('arzopa-panel-no-answer.png'));
     await ctx.close();
   });
+  await shot('arzopa-panel-certificate.png', async () => {
+    const offered = {
+      name: 'Home CA', until: '31 December 2035', authority: true,
+      fingerprint: Array.from({ length: 32 }, (_, i) => ((i * 37 + 0x5c) % 256).toString(16).padStart(2, '0').toUpperCase()).join(':'),
+    };
+    const problem = 'The server answers, but its certificate is from an authority that the panel does not know.';
+    const { ctx, page } = await open({ new: false, zone: 'Europe/London', address: 'https://pool.example.com', answers: false, problem, offered, version: '0.18.0' });
+    await page.getByRole('button', { name: 'Look at the certificate' }).click({ timeout: 10_000 });
+    await page.getByText('SHA-256 fingerprint', { exact: true }).waitFor({ timeout: 10_000 });
+    await page.screenshot(png('arzopa-panel-certificate.png'));
+    await ctx.close();
+  });
   await shot('arzopa-panel-first-screen.png', async () => {
     const { ctx, page } = await open({ zone: 'Europe/London', address });
     await step(page, 'Choose the first screen');

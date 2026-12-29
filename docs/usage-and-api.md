@@ -89,7 +89,7 @@ Quick Controls is a screen for people who only want to use the pool or the spa. 
 - **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
 - **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
 
-Many pools have one filter pump for the pool and the spa, so the water goes to only one of them. The controller measures only the temperature of that water. The card of the other one then has a dashed border, and shows its last temperature in small text. While the spa is off, its card shows "Off" and has the button **Start the spa**. While the spa is on, the card of the pool shows "Spa active". To send the water to the pool again, use **Turn off the spa** on the card of the spa. If the pool and the spa each have a filter pump, the two temperatures stay on the screen.
+Many pools have one filter pump for the pool and the spa, so the water goes to only one of them. The controller measures only the temperature of that water. The card of the other one then has a dashed border, and shows its last temperature in small text. While the spa is off, its card shows "Off" and has the button **Start the spa**. While the spa is on, the card of the pool shows "Spa active". To send the water to the pool again, use **Turn off the spa** on the card of the spa. If the pool and the spa each have a filter pump, the two temperatures stay on the screen. **Start the spa** and **Turn off the spa** then operate only the spa pump, and the pool continues to run.
 
 ![Quick Controls while the spa heats: the card of the pool shows "Spa active"](assets/webui-simple-spa.png)
 
