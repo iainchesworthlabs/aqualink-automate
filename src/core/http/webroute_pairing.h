@@ -5,6 +5,7 @@
 #include "auth/api_key_store.h"
 #include "auth/audit_log.h"
 #include "auth/entitlement_vocabulary.h"
+#include "auth/group_store.h"
 #include "auth/panel_pairing.h"
 #include "interfaces/iwebroute.h"
 
@@ -43,11 +44,12 @@ namespace AqualinkAutomate::HTTP
 	};
 
 	// The administrator's side. GET lists the panels that wait; POST { code, approve,
-	// label, entitlements } decides about one of them.
+	// label, target_group } decides about one of them. The panel gets the entitlements of
+	// the group, and follows later changes to it.
 	class WebRoute_Pairing : public Interfaces::IWebRoute<PAIRING_ROUTE_URL>
 	{
 	public:
-		WebRoute_Pairing(Auth::PanelPairing& pairing, Auth::AuditLog& audit);
+		WebRoute_Pairing(Auth::PanelPairing& pairing, Auth::GroupStore& groups, Auth::AuditLog& audit);
 
 		HTTP::Response OnRequest(const HTTP::Request& req) final;
 
@@ -58,6 +60,7 @@ namespace AqualinkAutomate::HTTP
 
 	private:
 		Auth::PanelPairing& m_Pairing;
+		Auth::GroupStore& m_Groups;
 		Auth::AuditLog& m_Audit;
 	};
 

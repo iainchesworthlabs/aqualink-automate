@@ -13,7 +13,7 @@ namespace AqualinkAutomate::HTTP
 	inline constexpr char GROUP_ROUTE_URL[] = "/api/groups/{group_name}";
 
 	// Individual group (docs/auth-redesign.md §4): DELETE removes a
-	// (non-built-in) group — built-ins (Everyone/Guest/Administrators) answer
+	// (non-built-in) group — built-ins (see BuiltInGroups) answer
 	// 409, an unknown name 404.  Memberships referencing the deleted group
 	// degrade safely (no entitlements), so every member's TokenVersion is
 	// bumped for D15 immediate propagation.

@@ -4,7 +4,6 @@
 #include <chrono>
 #include <string>
 
-#include "auth/entitlement.h"
 #include "auth/panel_pairing.h"
 
 using namespace AqualinkAutomate;
@@ -18,7 +17,7 @@ namespace
 	{
 		Auth::PanelPairing::Approval MakeApproval()
 		{
-			return { .Label = "Gym panel", .Entitlements = Auth::EntitlementSet::Parse({ "equipment.view" }), .ApprovedBy = "admin-1" };
+			return { .Label = "Gym panel", .Group = "Wall panels", .ApprovedBy = "admin-1" };
 		}
 
 		std::chrono::system_clock::time_point Now{ std::chrono::sys_days{ std::chrono::year{ 2026 } / 1 / 1 } };
@@ -52,7 +51,7 @@ BOOST_FIXTURE_TEST_CASE(Test_PanelPairing_ApprovedRequestIsCollectedOnce, PanelP
 	BOOST_CHECK(ClaimState::Approved == claim.State);
 	BOOST_CHECK_EQUAL(claim.Approved.Label, "Gym panel");
 	BOOST_CHECK_EQUAL(claim.Approved.ApprovedBy, "admin-1");
-	BOOST_CHECK(claim.Approved.Entitlements.Permits("equipment.view"));
+	BOOST_CHECK_EQUAL(claim.Approved.Group, "Wall panels");
 
 	BOOST_CHECK(ClaimState::Unknown == Pairing.Collect(started->RequestId).State);
 }

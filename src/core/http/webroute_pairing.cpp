@@ -34,8 +34,9 @@ namespace AqualinkAutomate::HTTP
 		}
 
 		// A panel on a wall is open to everybody in the room, so it never gets administrator rights.
-		bool IsSuitableForPanel(const Auth::EntitlementSet& entitlements)
+		bool IsSuitableForPanel(const Auth::GroupRegistry& groups, const std::string& group)
 		{
+			const auto entitlements = groups.ResolveEffectiveEntitlements({}, { group });
 			return entitlements.Permits(Auth::Vocabulary::EQUIPMENT_VIEW) && !entitlements.Permits(Auth::Vocabulary::SYSTEM_ADMIN);
 		}
 	}
@@ -101,7 +102,7 @@ namespace AqualinkAutomate::HTTP
 		}
 
 		std::string key_id;
-		const auto token = m_Keys.Create(claim.Approved.Label, std::move(claim.Approved.Entitlements), 0, key_id);
+		const auto token = m_Keys.CreateForGroup(claim.Approved.Label, std::move(claim.Approved.Group), key_id);
 
 		m_Audit.Record(MakeAdminAuditEvent(claim.Approved.ApprovedBy, "auth.panel_paired", "apikey", key_id, Routing::CurrentPeerIp(), claim.Approved.Label));
 
@@ -112,8 +113,9 @@ namespace AqualinkAutomate::HTTP
 	// /api/pairing
 	//=========================================================================
 
-	WebRoute_Pairing::WebRoute_Pairing(Auth::PanelPairing& pairing, Auth::AuditLog& audit) :
+	WebRoute_Pairing::WebRoute_Pairing(Auth::PanelPairing& pairing, Auth::GroupStore& groups, Auth::AuditLog& audit) :
 		m_Pairing(pairing),
+		m_Groups(groups),
 		m_Audit(audit)
 	{
 	}
@@ -158,28 +160,27 @@ namespace AqualinkAutomate::HTTP
 		}
 
 		auto label = TextField(body, "label");
+		auto group = TextField(body, "target_group");
 
-		if (label.empty())
+		if (label.empty() || group.empty())
 		{
-			return MakeErrorResponse(req, HTTP::Status::bad_request, "invalid_request", "A panel needs a 'label'");
+			return MakeErrorResponse(req, HTTP::Status::bad_request, "invalid_request", "A panel needs a 'label' and a 'target_group'");
 		}
 
-		std::string error;
-		auto entitlements = ParseEntitlementsField(body.value("entitlements", nlohmann::json{}), error);
-		if (!entitlements.has_value())
+		if (!m_Groups.Registry().Find(group).has_value())
 		{
-			return MakeErrorResponse(req, HTTP::Status::bad_request, "invalid_request", error);
+			return MakeErrorResponse(req, HTTP::Status::bad_request, "unknown_group", "The 'target_group' does not exist");
 		}
-		if (!IsSuitableForPanel(*entitlements))
+		if (!IsSuitableForPanel(m_Groups.Registry(), group))
 		{
-			return MakeErrorResponse(req, HTTP::Status::bad_request, "entitlements_not_suitable", "A panel must have 'equipment.view', and cannot have 'system.admin'");
+			return MakeErrorResponse(req, HTTP::Status::bad_request, "group_not_suitable", "The group of a panel must have 'equipment.view', and cannot have 'system.admin'");
 		}
-		if (!m_Pairing.Approve(code, { .Label = std::move(label), .Entitlements = std::move(*entitlements), .ApprovedBy = actor }))
+		if (!m_Pairing.Approve(code, { .Label = std::move(label), .Group = group, .ApprovedBy = actor }))
 		{
 			return UnknownRequest(req);
 		}
 
-		m_Audit.Record(MakeAdminAuditEvent(actor, "auth.panel_approved", "pairing", code, Routing::CurrentPeerIp()));
+		m_Audit.Record(MakeAdminAuditEvent(actor, "auth.panel_approved", "pairing", code, Routing::CurrentPeerIp(), std::format("target group {}", group)));
 		return MakeJsonResponse(req, HTTP::Status::ok, nlohmann::json{ { "approved", true } }.dump());
 	}
 

@@ -7,7 +7,6 @@
 #include <string_view>
 #include <vector>
 
-#include "auth/entitlement.h"
 #include "auth/jwt_codec.h"
 
 namespace AqualinkAutomate::Auth
@@ -44,7 +43,7 @@ namespace AqualinkAutomate::Auth
 		struct Approval
 		{
 			std::string Label;
-			EntitlementSet Entitlements;
+			std::string Group;
 			std::string ApprovedBy;
 		};
 

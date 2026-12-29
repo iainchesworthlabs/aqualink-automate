@@ -773,8 +773,9 @@ paths:
       tags: [Administration]
       summary: Approve or refuse a wall panel
       description: |-
-        With `approve: true`, `label` and `entitlements` are necessary. The entitlements must
-        include `equipment.view`, and cannot include `system.admin`. Requires `system.admin`.
+        With `approve: true`, `label` and `target_group` are necessary. The panel gets the
+        entitlements of this group, and follows later changes to the group. The group must have
+        `equipment.view`, and cannot have `system.admin`. Requires `system.admin`.
       operationId: pairingDecide
       requestBody:
         required: true
@@ -787,10 +788,8 @@ paths:
                 code: { type: string }
                 approve: { type: boolean }
                 label: { type: string, description: The name of the API key }
-                entitlements:
-                  type: array
-                  items: { type: string }
-            example: { code: "402917", approve: true, label: Gym panel, entitlements: ["equipment.view", "equipment.control.aux:*"] }
+                target_group: { type: string, description: The group of the panel }
+            example: { code: "402917", approve: true, label: Gym panel, target_group: Wall panels }
       responses:
         '200':
           description: The decision is saved
@@ -800,7 +799,7 @@ paths:
                 type: object
                 properties:
                   approved: { type: boolean }
-        '400': { description: "A field is missing or incorrect (`invalid_request`), or a panel cannot have these entitlements (`entitlements_not_suitable`)" }
+        '400': { description: "A field is missing or incorrect (`invalid_request`), the group does not exist (`unknown_group`), or a panel cannot have this group (`group_not_suitable`)" }
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
         '404': { description: No panel waits with this code }
@@ -1263,7 +1262,7 @@ paths:
       summary: List groups
       description: >
         Returns every group with its entitlement set and whether it is a
-        built-in (Everyone/Guest/Administrators - editable but undeletable).
+        built-in (Everyone/Guest/Administrators/Wall panels - editable but undeletable).
       operationId: listGroups
       responses:
         '200':
@@ -1383,9 +1382,11 @@ paths:
       tags: [Administration]
       summary: List API keys
       description: |-
-        Returns the data of all the API keys: id, label, entitlements, expiry, last use, and
-        revoked flag. It does not return the secret. The server shows the secret only one time,
-        when you create the key.
+        Returns the data of all the API keys: id, label, entitlements, group, expiry, last use,
+        and revoked flag. The key of an approved wall panel has a `group`, and gets the
+        entitlements of that group. For all other keys, `group` is empty. The server records the
+        last use in steps of 15 minutes. It does not return the secret. The server shows the
+        secret only one time, when you create the key.
       operationId: listApiKeys
       responses:
         '200':
@@ -1396,6 +1397,7 @@ paths:
                 - id: "9c1d1c9e-8f2a-4a7e-b0d3-1f0f6a2b3c4d"
                   label: ha-bridge
                   entitlements: ["equipment.view"]
+                  group: ""
                   expiry_unix: 0
                   last_used_unix: 1767225600
                   revoked: false
@@ -1426,6 +1428,7 @@ paths:
                 id: "9c1d1c9e-8f2a-4a7e-b0d3-1f0f6a2b3c4d"
                 label: ha-bridge
                 entitlements: ["equipment.view"]
+                group: ""
                 expiry_unix: 1798761600
                 last_used_unix: 0
                 revoked: false

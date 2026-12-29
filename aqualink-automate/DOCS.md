@@ -62,8 +62,8 @@ Do not make the port available on the internet without the login.
 
 **Wall panel.** Type the address above in the settings of the panel. If the login is on,
 select **Connect a wall panel** on the panel. Then open the UI from the sidebar, go to
-**Administration → Kiosk**, and approve the code that the panel shows. The panel then
-connects without a login.
+**Administration → Kiosk**, select the group of the panel, and approve the code that the
+panel shows. The panel then connects without a login.
 
 **Nginx Proxy Manager.** Add a proxy host with these values:
 
