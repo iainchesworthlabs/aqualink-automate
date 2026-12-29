@@ -73,10 +73,10 @@ namespace
 			return std::make_shared<JandyDeviceType>(JandyDeviceId(address));
 		}
 
-		void Request(uint8_t heater)
+		void Request(uint8_t heater, uint8_t mode = 0x19)
 		{
 			Harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(
-				heater, static_cast<uint8_t>(Messages::JandyMessageIds::Heater_Request), { 0x19, 90, 104, 85 }));
+				heater, static_cast<uint8_t>(Messages::JandyMessageIds::Heater_Request), { mode, 90, 104, 85 }));
 		}
 
 		void Reply(uint8_t state, uint8_t faults)
@@ -182,18 +182,25 @@ BOOST_AUTO_TEST_CASE(Replay_FaultBits_AreDecodedPerHeaterClass)
 	}
 }
 
-BOOST_AUTO_TEST_CASE(Replay_OfflineStateBit_IsAFaultOnTheLxHeaterOnly)
+BOOST_AUTO_TEST_CASE(Replay_OfflineStateBit_IsAFaultOnEachHeater)
 {
 	HeaterDevice lx(IdOf(LX_HEATER), Harness.HubLocatorRef());
 	HeaterDevice lxi(IdOf(LXI_HEATER), Harness.HubLocatorRef());
+	HeaterDevice pump(IdOf(HEAT_PUMP), Harness.HubLocatorRef());
 
 	Request(LX_HEATER);
 	Reply(0x10, 0x00);
 	Request(LXI_HEATER);
 	Reply(0x10, 0x00);
 
-	BOOST_CHECK(lx.Report()->Faults == std::set<HeaterFaults>{ HeaterFaults::Offline });
-	BOOST_CHECK(lxi.Report()->Faults.empty());
+	// 0x40 is the J4 jumper of the heat pump.
+	Request(HEAT_PUMP);
+	Reply(0x50, 0x00);
+
+	const std::set<HeaterFaults> offline{ HeaterFaults::Offline };
+	BOOST_CHECK(lx.Report()->Faults == offline);
+	BOOST_CHECK(lxi.Report()->Faults == offline);
+	BOOST_CHECK(pump.Report()->Faults == offline);
 }
 
 // From logs of the AqualinkD project: 0x40 idle, 0x48 heating, 0x68 cooling.
@@ -247,6 +254,33 @@ BOOST_AUTO_TEST_CASE(Report_GoesToTheEntriesTheHeaterServes)
 	Reply(0x00, 0x00);
 	BOOST_CHECK_EQUAL(faults_of(heat_pump), "[]");
 	BOOST_CHECK_EQUAL(faults_of(pool), R"(["HighLimit"])");
+}
+
+// One heater serves both bodies of water. The request says which one it heats.
+BOOST_AUTO_TEST_CASE(Report_RunningIsForTheBodyThatThePanelAskedFor)
+{
+	const auto pool = AddPanelHeater("Pool Heat");
+	const auto spa = AddPanelHeater("Spa Heat");
+	HeaterDevice gas(IdOf(LXI_HEATER), Harness.HubLocatorRef());
+
+	const auto running = [](const std::shared_ptr<Kernel::AuxillaryDevice>& heater) { return nlohmann::json(*heater).at("heater_running").get<bool>(); };
+
+	Request(LXI_HEATER, 0x1A);
+	Reply(RUNNING, 0x10);
+	BOOST_CHECK(!running(pool));
+	BOOST_CHECK(running(spa));
+	BOOST_CHECK_EQUAL(nlohmann::json(*pool).at("heater_faults").dump(), R"(["HighLimit"])");
+
+	Request(LXI_HEATER, 0x19);
+	Reply(RUNNING, 0x00);
+	BOOST_CHECK(running(pool));
+	BOOST_CHECK(!running(spa));
+
+	// The panel asks for no body, but the heater says that it operates.
+	Request(LXI_HEATER, 0x00);
+	Reply(RUNNING, 0x00);
+	BOOST_CHECK(running(pool));
+	BOOST_CHECK(running(spa));
 }
 
 BOOST_AUTO_TEST_CASE(Report_IsAnnouncedOnlyWhenItChanges)

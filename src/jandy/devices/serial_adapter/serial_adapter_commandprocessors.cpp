@@ -185,9 +185,21 @@ namespace AqualinkAutomate::Devices
 
 		ApplyAuxillaryLights(picture.value());
 
-		// On a panel with two sets of equipment, the pump and spa lights are for two pumps, and there
-		// is no recording of such a panel.
-		if (Kernel::PoolConfigurations::DualBody_DualEquipment != data_hub.PoolConfiguration)
+		if (data_hub.HasSeparateEquipment())
+		{
+			// These are the lights of the two pumps, and the other controllers report the pumps. A light
+			// flashes while the panel keeps a pump on after heating. It also flashes while the panel
+			// holds both pumps for the valves of a shared heater: a heater is then enabled, but not on.
+			const bool is_heater_waiting = (SerialAdapter::LightState::Off != picture->At(LightPicture::POOL_HEATER_ENABLED))
+				|| (SerialAdapter::LightState::Off != picture->At(LightPicture::SPA_HEATER_ENABLED));
+			const auto is_flashing = [&picture](std::uint8_t light) { return SerialAdapter::LightState::Flashing == picture->At(light); };
+			JandyController::m_DataHub->BodyPumpKeptOn(Kernel::BodyOfWaterIds::Pool, !is_heater_waiting && is_flashing(LightPicture::FILTER_PUMP));
+			if (!is_heater_waiting)
+			{
+				JandyController::m_DataHub->BodyPumpKeptOn(Kernel::BodyOfWaterIds::Spa, is_flashing(LightPicture::SPA));
+			}
+		}
+		else
 		{
 			ApplyFilterPumpLight(picture->At(LightPicture::FILTER_PUMP));
 			ApplySpaLight(picture->At(LightPicture::SPA));

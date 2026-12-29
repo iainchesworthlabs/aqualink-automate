@@ -257,6 +257,23 @@ document.addEventListener('alpine:init', () => {
             return ids.includes('pool') && ids.includes('spa');
         },
 
+        /** True for a "Dual Equipment" panel: the pool and the spa each have a pump, and both can run. */
+        get hasSeparateEquipment() {
+            return this.hasDualBody && Alpine.store('system').poolConfiguration === 'DualBody_DualEquipment';
+        },
+
+        /** The filter pump of the 'pool' or the 'spa', on a panel with separate equipment. */
+        bodyPump(body) {
+            if (!this.hasSeparateEquipment) return null;
+            const label = `${body} pump`;
+            return this.buttons.find((b) => String(b.label || '').trim().toLowerCase() === label) || null;
+        },
+
+        /** 'running', 'off' or 'unknown': the pump that moves the water of this body. */
+        bodyPumpState(body) {
+            return this.hasSeparateEquipment ? this._pumpStateOf(this.bodyPump(body)) : this.pumpState;
+        },
+
         /** What the panel does by itself at this moment, or '' if there is nothing to explain. */
         get panelActivityText() {
             const key = PANEL_ACTIVITY_TEXTS[this.panelActivity];
@@ -361,7 +378,7 @@ document.addEventListener('alpine:init', () => {
 
         // The unexpected flavour: stale while the pump is circulating.
         tempStaleUnexpected(field) {
-            return this.tempFreshness(field) === 'stale' && this.pumpState === 'running';
+            return this.tempFreshness(field) === 'stale' && this._pumpStateFor(field) === 'running';
         },
 
         // Why there is no reading at all (shown under the '--'). Water bodies
@@ -370,27 +387,41 @@ document.addEventListener('alpine:init', () => {
         tempReason(field) {
             const t = window.AquaI18n.t;
             if (field === 'poolTemp' || field === 'spaTemp') {
-                if (this.pumpState === 'off') return t('dash.not_measuring');
-                const isActiveBody = (field === 'spaTemp') === this.spaModeActive;
-                if (this.pumpState === 'running' && !isActiveBody) return t('dash.not_circulating');
+                const pumpState = this._pumpStateFor(field);
+                if (pumpState === 'off') return t('dash.not_measuring');
+                const isActiveBody = this.hasSeparateEquipment || (field === 'spaTemp') === this.spaModeActive;
+                if (pumpState === 'running' && !isActiveBody) return t('dash.not_circulating');
             }
             return t('dash.no_reading');
         },
 
+        _pumpStateFor(field) {
+            return this.bodyPumpState(field === 'spaTemp' ? 'spa' : 'pool');
+        },
+
         // Filter-pump run state derived from the buttons list: 'running',
-        // 'off', or 'unknown' (buttons not loaded / status not reported).
+        // 'off', or 'unknown' (buttons not loaded / status not reported). On a panel with separate
+        // equipment, it is 'running' if one of the two pumps runs.
         get pumpState() {
+            if (this.hasSeparateEquipment) {
+                const states = ['pool', 'spa'].map((body) => this._pumpStateOf(this.bodyPump(body)));
+                return ['running', 'unknown'].find((state) => states.includes(state)) || 'off';
+            }
             const ui = window.AquaUI || {};
             const kws = (ui.DEVICE_KEYWORDS && ui.DEVICE_KEYWORDS.pump) || ['pump', 'filter'];
             const match = ui.labelMatchesKeywords || ((label, ks) => {
                 const l = String(label == null ? '' : label).toLowerCase();
                 return ks.some(k => l.includes(k));
             });
+            return this._pumpStateOf(this.buttons.find(b => b.label && match(b.label, kws)));
+        },
+
+        _pumpStateOf(pump) {
+            const ui = window.AquaUI || {};
             const isActive = ui.isActiveStatus || ((status) => {
                 const s = String(status == null ? '' : status).toLowerCase();
                 return s === 'on' || s === 'running' || s === 'heating' || s === 'enabled';
             });
-            const pump = this.buttons.find(b => b.label && match(b.label, kws));
             if (!pump) return 'unknown';
             if (isActive(pump.status)) return 'running';
             const s = String(pump.status || '').toLowerCase();
@@ -778,6 +809,25 @@ document.addEventListener('alpine:init', () => {
             return !(this.heaterCooldown && (isPump || key === 'circulation'));
         },
 
+        /**
+         * True if the panel itself uses Celsius. It reports whole degrees in its own unit, so a value
+         * that is whole in Celsius but not in Fahrenheit can come only from a panel with Celsius.
+         */
+        get _panelUsesCelsius() {
+            const isWhole = (value) => Math.abs(value - Math.round(value)) < 0.05;
+            return [this.poolSetpoint, this.spaSetpoint, this._poolTempRaw, this._spaTempRaw, this._airTempRaw]
+                .some((value) => typeof value?.celsius === 'number' && isWhole(value.celsius) && !isWhole(value.celsius * 9 / 5 + 32));
+        },
+
+        /**
+         * One press of a stepper is one degree in the unit that the user sees. A panel with Celsius
+         * takes only whole degrees Celsius, so there a press is always 1 °C, or it could do nothing.
+         */
+        _steppedCelsius(celsius, delta) {
+            if (this.displayUnits !== 'Fahrenheit' || this._panelUsesCelsius) return Math.round(celsius + delta);
+            return (Math.round(celsius * 9 / 5 + 32) + delta - 32) * 5 / 9;
+        },
+
         async adjustSetpoint(target, delta) {
             const key = `setpoint:${target}`;
             if (!Alpine.store('system').commandsEnabled) {
@@ -789,11 +839,7 @@ document.addEventListener('alpine:init', () => {
                 const current = target === 'pool' ? this.poolSetpoint : this.spaSetpoint;
                 const currentCelsius = typeof current === 'object' ? current.celsius : parseFloat(current);
                 if (isNaN(currentCelsius)) return;
-                // The backend quantizes setpoints to whole degrees (std::round in
-                // webroute_equipment_setpoints.cpp); round the optimistic value the
-                // same way so the UI never shows a fractional value the controller
-                // will not honour.
-                const newTemp = Math.round(currentCelsius + delta);
+                const newTemp = this._steppedCelsius(currentCelsius, delta);
                 const body = {};
                 body[target] = newTemp;
 
@@ -821,12 +867,12 @@ document.addEventListener('alpine:init', () => {
                 try { data = await resp.json(); } catch (_) { /* tolerate empty/non-JSON body */ }
                 const targetResult = data?.[target];
                 if (targetResult?.status === 'success') {
-                    // Prefer the server's authoritative (quantized) celsius value.
+                    // Prefer the server's celsius value. The old Fahrenheit value is not correct any more.
                     const applied = targetResult.celsius != null ? targetResult.celsius : newTemp;
                     if (target === 'pool' && typeof this.poolSetpoint === 'object') {
-                        this.poolSetpoint = { ...this.poolSetpoint, celsius: applied };
+                        this.poolSetpoint = { ...this.poolSetpoint, celsius: applied, fahrenheit: null };
                     } else if (target === 'spa' && typeof this.spaSetpoint === 'object') {
-                        this.spaSetpoint = { ...this.spaSetpoint, celsius: applied };
+                        this.spaSetpoint = { ...this.spaSetpoint, celsius: applied, fahrenheit: null };
                     }
                     const outcome = await this._followCommand(key, targetResult.command_id);
                     if (outcome === 'Failed' || outcome === 'Unconfirmed') {
@@ -899,6 +945,18 @@ document.addEventListener('alpine:init', () => {
                 this._setCommandState(id, 'rejected');
                 Alpine.store('toast').show(window.AquaI18n.t('toast.command_failed_conn'), 'error');
             }
+        },
+
+        /** Switch the pump of one body on or off. The API only offers a toggle, so compare first. */
+        async setBodyPump(body, enable) {
+            const pump = this.bodyPump(body);
+            if (!pump || this.bodyPumpState(body) === (enable ? 'running' : 'off')) { return; }
+            if (this.bodyPumpState(body) === 'unknown') {
+                // A toggle could switch the pump the wrong way.
+                this._setCommandState(pump.id, 'blocked');
+                return;
+            }
+            await this.toggleButton(pump.id);
         },
 
         // Toggle the circulation mode between pool (enable=false) and spa

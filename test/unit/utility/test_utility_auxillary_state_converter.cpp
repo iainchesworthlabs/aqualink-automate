@@ -66,6 +66,28 @@ BOOST_AUTO_TEST_CASE(TestConvert_PendingState)
 	BOOST_CHECK(converter.State().value() == AuxillaryStatuses::Pending);
 }
 
+// Lines of a dimmer, as the Alwin32 training emulator shows them (RS-16 Combo, Aux B3).
+BOOST_AUTO_TEST_CASE(TestConvert_DimmerLevel_IsOn)
+{
+	for (const std::string line : { "Aux B3       75%", "Aux B3      100%", "Aux B3 5%" })
+	{
+		AuxillaryStateStringConverter converter(line);
+		BOOST_REQUIRE_MESSAGE(converter.Label().has_value(), line);
+		BOOST_CHECK_EQUAL(converter.Label().value(), "Aux B3");
+		BOOST_CHECK(converter.State().value() == AuxillaryStatuses::On);
+	}
+
+	AuxillaryStateStringConverter off("Aux B3        0%");
+	BOOST_CHECK(off.State().value() == AuxillaryStatuses::Off);
+}
+
+// The speed page of a variable-speed pump is a line in the list of equipment. It is not equipment.
+BOOST_AUTO_TEST_CASE(TestConvert_PumpSpeedLine_ReturnsError)
+{
+	AuxillaryStateStringConverter converter("VSP1 Spd Adj");
+	BOOST_CHECK(!converter.Label().has_value());
+}
+
 // =============================================================================
 // Invalid inputs
 // =============================================================================

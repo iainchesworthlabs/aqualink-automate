@@ -8,7 +8,7 @@ namespace AqualinkAutomate::Devices::IAQ
 	void PageModel::UpsertButton(uint8_t index, std::string name, Messages::ButtonStatuses status)
 	{
 		++m_ButtonsReceived;
-		m_Buttons[index] = PageButtonInfo{ std::move(name), status };
+		m_Buttons[index] = PageButtonInfo{ std::move(name), status, m_PagesStarted };
 	}
 
 	std::optional<uint8_t> PageModel::FindButtonByLabel(const std::string& label) const

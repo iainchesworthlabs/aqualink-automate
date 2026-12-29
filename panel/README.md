@@ -81,7 +81,9 @@ At the first start, `system/panel.html` shows a guide: network, time zone, addre
 
 To open the setup page, hold the top left corner of the screen for 3 seconds, or select **Settings > Open panel setup** in the web interface. The page has the network, the address of Aqualink Automate, the time zone, the brightness, and the locked position of the picture. The position is horizontal unless you change it. The settings stay on the SD card.
 
-`system/connection.py` asks the address for `/api/health` in the background and puts each failure into words: name, port, no answer, or certificate. The panel uses the certificate authorities of Debian, so `https` works only with a certificate that one of them signed. The panel never skips the check of a certificate. If the server sends `http` to `https` on the same host, the panel saves the new address.
+`system/connection.py` asks the address for `/api/health` in the background and puts each failure into words: name, port, no answer, or certificate. The panel uses the certificate authorities of Debian. The panel never skips the check of a certificate. If the server sends `http` to `https` on the same host, the panel saves the new address.
+
+`system/authority.py` lets a person accept the authority of a home network. If the only problem is an unknown authority, the setup page shows the last certificate that the server sent, with its SHA-256 fingerprint. The person compares it with a different computer. `panel.py` then keeps that one certificate in the settings, only for that address, and adds it to the authorities of Debian for its own check and for the browser. The browser reads this list only when it starts, so it starts again. The signature, the dates, and the name in the certificate must still be correct.
 
 If the server requires a login, a person approves the panel once. The page then has a key in `localStorage`, under `aqualink_panel_key`. The browser keeps its data in memory only, so the panel keeps the key with the settings:
 

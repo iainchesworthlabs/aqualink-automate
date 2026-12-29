@@ -57,6 +57,8 @@ namespace AqualinkAutomate::Devices
 		// Copies m_Report to each panel heater entry this unit serves.
 		void PublishReport();
 		bool Serves(const Kernel::AuxillaryDevice& panel_heater) const;
+		// False if the last request of the panel was for the other body of water.
+		bool IsRequestedFor(const Kernel::AuxillaryDevice& panel_heater) const;
 
 	private:
 		std::shared_ptr<Kernel::DataHub> m_DataHub;

@@ -84,6 +84,9 @@ The options form sets the options of the app (see the
 - **Web UI.** Home Assistant supplies the UI through **ingress**. To open it, use the
   sidebar or **Open Web UI**. Your Home Assistant login protects it, and it is **not
   available on the LAN**. The authentication of the app is thus off by default.
+- **Quick Controls.** For people who only want to use the pool or the spa, the UI has a screen
+  with large buttons. To open it, select the house icon in the top bar. See
+  [Quick Controls](usage-and-api.md#quick-controls).
 - **Direct access.** A wall panel and a reverse proxy cannot use the sidebar. Set
   `direct_access` to on, and the add-on opens port `8099` on the Home Assistant host. See
   [Direct access](#direct-access).
@@ -126,6 +129,24 @@ port `8099`, the add-on writes a warning and continues without direct access. Th
 different host port for `8099/tcp` in the **Network** panel. If you set `direct_access` to off
 again, the add-on closes the port that it opened. It does not change a port that you set in the
 **Network** panel.
+
+### https for direct access
+
+Set `direct_access_https` to on to use `https` on the direct port. The address is then
+`https://<name of Home Assistant>:8099`. `certfile` and `keyfile` are the names of the files in
+the `/ssl` folder of Home Assistant. The usual names are `fullchain.pem` and `privkey.pem`.
+
+- Ingress and the watchdog need `http` on container port `8099`. Thus the app listens for
+  `https` on container port `8443`, and `run.sh` connects host port `8099` to it. It closes the
+  `http` port that it opened. For a different host port, set `8443/tcp` in the **Network** panel.
+- The certificate must be for the name or the IP address in the address. The file must have the
+  complete chain. A wall panel can
+  [accept your own certificate](photo-frame-panel.md#accept-your-own-certificate).
+- `run.sh` examines the files first, because the app does not start with incorrect files. If
+  there is an error, the log shows it, and the app starts without `https`. The sidebar and the
+  pool controls continue to operate. `run.sh` then does not change the open ports. If you
+  change from `http` to `https` with incorrect files, the `http` port thus stays open.
+- After you renew the certificate, restart the add-on. Until then, the app uses the old one.
 
 **Security:** All persons on your network can use this port. Select one of these:
 

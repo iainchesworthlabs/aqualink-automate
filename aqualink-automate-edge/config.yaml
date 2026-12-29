@@ -10,7 +10,7 @@
 # `version` is the single source of truth: it is both the wrapper image tag pulled and
 # the base image tag built FROM. The CI `Home Assistant Add-on` check enforces it.
 name: Aqualink Automate (Edge)
-version: "0.18.0-rc.3"
+version: "0.18.0-rc.4"
 slug: aqualink_automate_edge
 # Pre-1.0: no stable release exists yet, so the main channel is marked experimental.
 # Flip to `stable` at the first non-prerelease release. The generated Edge channel
@@ -92,8 +92,12 @@ panel_title: Aqualink (Edge)
 # That direct path is UNAUTHENTICATED unless you turn on "Require web UI login" below.
 ports:
   "8099/tcp": null
+  # https for direct access (`direct_access_https`). Ingress needs http on 8099, so this is a
+  # different port of the container. run.sh maps it to host port 8099.
+  "8443/tcp": null
 ports_description:
   "8099/tcp": Optional. Opens the web UI directly from your LAN. There is no login unless you enable the login option. The sidebar does not need this port.
+  "8443/tcp": Optional. The same as 8099/tcp, but with https. Set the option for https to on first.
 # Liveness watchdog: the Supervisor polls this and restarts the add-on if it stops
 # answering (e.g. a hung poll loop). It reaches the container over the internal hassio
 # network on the fixed CONTAINER port 8099 — NOT the [PORT] host mapping, which may be
@@ -132,6 +136,9 @@ options:
   ha_device_id: ""
   ha_child_devices: false
   direct_access: false
+  direct_access_https: false
+  certfile: fullchain.pem
+  keyfile: privkey.pem
   enable_auth: false
   auth_username: admin
   home_assistant_sign_in: false
@@ -195,6 +202,11 @@ schema:
   # Opens the direct LAN port above, for a wall panel or a reverse proxy: run.sh sets the
   # port through the Supervisor and restarts the add-on one time.
   direct_access: bool
+  # https in place of http on that port, with files in the /ssl share of Home Assistant (the
+  # usual names of its own certificate). run.sh examines them, and does not stop if they are bad.
+  direct_access_https: bool
+  certfile: str?
+  keyfile: str?
   # Web UI login. Off by default — ingress fronts the UI with Home Assistant's own
   # login. Turn ON (and set auth_password) if you publish the direct LAN port above,
   # so that path is not left unauthenticated; the admin is created on first start.

@@ -106,6 +106,21 @@ configuration:
       time to open the port. All persons on your network can then use the pool controls,
       unless you also set "Require web UI login" to on. Do not make the port available on
       the internet without the login.
+  direct_access_https:
+    name: Use https for direct access
+    description: >-
+      Off by default. When this is on, port 8099 on your network uses https in place of
+      http, with a certificate from the /ssl folder of Home Assistant. The sidebar does not
+      change. After you renew the certificate, restart the add-on.
+  certfile:
+    name: Certificate file for https
+    description: >-
+      The name of the file in the /ssl folder. It must have the complete chain. The usual
+      name is fullchain.pem.
+  keyfile:
+    name: Private key file for https
+    description: >-
+      The name of the file in the /ssl folder. The usual name is privkey.pem.
   enable_auth:
     name: Require web UI login
     description: >-
@@ -193,7 +208,9 @@ configuration:
     name: Faster commands
     description: >-
       With auto, the app uses the faster commands that the revision of the panel supports.
-      For them, it emulates one more AqualinkTouch panel at a free address. With pages, the
+      For them, it emulates one more AqualinkTouch panel at a free address. Auto keeps them
+      off beside a real iAqualink, because they can put it offline. The other values turn
+      them on also beside a real iAqualink. With pages, the
       app uses only the pages of that panel. With pages_and_setpoints, it also sends
       temperature set points in one message. With pages_and_notices, it asks the panel to
       report each change of the equipment. With all, it does all of these, also if the
@@ -237,3 +254,4 @@ configuration:
       aqualink-automate/. It does not change configuration.yaml or other files.
 network:
   8099/tcp: Optional direct web UI and HTTP API on your LAN (no authentication, unless you enable the login option)
+  8443/tcp: The same with https. Set "Use https for direct access" to on first.

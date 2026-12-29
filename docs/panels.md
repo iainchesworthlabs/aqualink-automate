@@ -24,9 +24,9 @@ If the server is a package or a container, use the same address as on your compu
 
 ### Select http or https
 
-Use the same start of the address as on your computer. The direct port of the Home Assistant add-on uses `http`.
+Use the same start of the address as on your computer. The direct port of the Home Assistant add-on uses `http`, unless you turn on [https for direct access](homeassistant-addon.md#https-for-direct-access).
 
-If the address starts with `https`, the server or the proxy must have a certificate that the panel trusts. The Arzopa wall panel accepts only a certificate from a public authority, such as Let's Encrypt. It does not accept a self-signed certificate, or a certificate from your own authority. If you have one of these, use the `http` address of the server.
+If the address starts with `https`, the server or the proxy must have a certificate that the panel trusts. The Arzopa wall panel accepts a certificate from a public authority, such as Let's Encrypt. If you have your own authority, or a self-signed certificate, you can [accept it on the panel](photo-frame-panel.md#accept-your-own-certificate) after you compare its fingerprint.
 
 ## Connect to the Home Assistant add-on
 
@@ -38,7 +38,7 @@ The sidebar of Home Assistant needs a Home Assistant login, so a panel cannot us
 4. On a computer, open `http://<address of Home Assistant>:8099`. Aqualink Automate opens without the Home Assistant login.
 5. Enter the same address and port on the panel. Example: `192.168.1.10:8099`. On the Arzopa wall panel, select **http**.
 
-If a different program uses port `8099`, keep the option off. In the **Network** panel, turn on **Show disabled ports**, and type a free port number next to `8099/tcp`. For more data, see [Direct access](homeassistant-addon.md#direct-access).
+If a different program uses port `8099`, keep the option off. In the **Network** panel, turn on **Show disabled ports**, and type a free port number next to `8099/tcp`, or next to `8443/tcp` if you use `https`. For more data, see [Direct access](homeassistant-addon.md#direct-access).
 
 **Security:** This port has no login by default. All persons on the network can then control the pool. Read [Select who can use the panel](#select-who-can-use-the-panel) before you turn it on.
 
@@ -140,5 +140,5 @@ A panel in a separate network needs these connections:
 | --- | --- |
 | The address does not open on a computer. | Make sure that `direct_access` is on, and read the log of the add-on. It shows a warning if a different program uses the port. For a package, examine `--address`. |
 | The page opens, but shows "Connection to server lost". | The proxy does not pass WebSocket connections. Turn on **Websockets Support**. |
-| The proxy shows "502 Bad Gateway". | The proxy cannot connect to the server. Examine the address, the port, and the scheme `http`. |
+| The proxy shows "502 Bad Gateway". | The proxy cannot connect to the server. Examine the address, the port, and the scheme (`http` or `https`). |
 | The panel shows a login. | The login of the app is on. See [Approve a wall panel](#approve-a-wall-panel). |

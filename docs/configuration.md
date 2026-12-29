@@ -358,7 +358,7 @@ The `--pool-configuration` values have these meanings:
 | `pool-only` | Single body. |
 | `spa-only` | Single body (same model as `pool-only`). |
 | `combo` | Dual body, shared equipment. |
-| `dual` | Dual body, separate equipment. |
+| `dual` | Dual body, separate equipment: the pool and the spa each have a filter pump, and both can operate at the same time (Jandy "Dual" models, such as RS-2/6 and RS-2/10). |
 | `auto` | The app detects the type from the bus (the default). |
 
 ## Scheduling and preferences options
@@ -465,7 +465,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. |
-| `--jandy-fast-touch-panel` | | `auto`, `on`, `off` | `auto` | Emulate one more AqualinkTouch at a free `0x30` to `0x32` address, also beside a real iAqualink. See [Faster commands](#faster-commands). |
+| `--jandy-fast-touch-panel` | | `auto`, `on`, `off` | `auto` | Emulate one more AqualinkTouch at a free `0x30` to `0x32` address. With `auto`, it stays off beside a real iAqualink. See [Faster commands](#faster-commands). |
 | `--jandy-one-message-setpoints` | | `auto`, `on`, `off` | `auto` | Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-one-message-switching` | | `auto`, `on`, `off` | `auto` | Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-change-notices` | | `auto`, `on`, `off` | `auto` | Ask the panel to report each change of the equipment. Requires `--jandy-fast-touch-panel`. |
@@ -520,13 +520,13 @@ Not all panels have the same functions. The app reads the revision of the panel 
 
 Each option has three values:
 
-- `auto` (the default): the feature is on if the revision of the panel has it. It stays off until the app has read the revision.
-- `on`, or the option without a value: the feature is on, also if the revision is too old. The panel can then ignore the commands or do something different.
+- `auto` (the default): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first four features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
+- `on`, or the option without a value: the feature is on, also if the revision is too old or there is a real iAqualink. The panel can then ignore the commands or do something different, and the real iAqualink can go offline.
 - `off`: the feature is always off.
 
-The card **Panel features** on the Settings page shows the revision of your panel, and for each feature the first revision, the revision that it was tested on, and if the feature is on. You can select a different value there. If the panel is too old for a feature, or its revision is not known, you must accept the risk before you can turn the feature on. The app keeps the selection in the [saved settings](#saved-settings) and uses it after a restart. The card cannot change an option that is on the command line. The app shows the card only if it has a settings file.
+The card **Panel features** on the Settings page shows the revision of your panel, and for each feature the first revision, the revision that it was tested on, and if the feature is on. You can select a different value there. If the panel is too old for a feature, if its revision is not known, or if the feature disturbs a real iAqualink, you must accept the risk before you can turn the feature on. The app keeps the selection in the [saved settings](#saved-settings) and uses it after a restart. The card cannot change an option that is on the command line. The app shows the card only if it has a settings file.
 
-The log shows the result one time, when the app has read the revision (`Features for a panel with ...`). `--jandy-disable-emulation` turns all of them off. The app also stops its replies for a time after a late reply, with each value of these options. For the sources of the revisions, see [aqualink_rs_revisions.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/aqualink_rs_revisions.md).
+The log shows the result when the app has read the revision, and again if it then finds a real iAqualink (`Features for a panel with ...`). `--jandy-disable-emulation` turns all of them off. The app also stops its replies for a time after a late reply, with each value of these options. For the sources of the revisions, see [aqualink_rs_revisions.md](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/aqualink_rs_revisions.md).
 
 ### Faster commands
 
@@ -540,7 +540,7 @@ For each command, the app uses the fastest route that the panel supports, and tr
 | Chlorinator output and boost | AqualinkTouch, OneTouch |
 | Controller programs | AqualinkTouch, OneTouch |
 
-The OneTouch changes the chlorinator output by 5% for each key press. The AqualinkTouch sends the complete value. But the app stops its own iAqualink emulation if there is a real iAqualink, so on such a system only the OneTouch route remains.
+The OneTouch changes the chlorinator output by 5% for each key press. The AqualinkTouch sends the complete value. But the app stops its own iAqualink emulation if there is a real iAqualink, so on such a system only the OneTouch route remains, unless you turn on the fast touch panel yourself.
 
 `--jandy-fast-touch-panel` adds one more emulated AqualinkTouch. The app adds it only at an address that the panel probed three times without an answer. With `auto`, the app does not add it if you select the devices with `--jandy-device-type`, or if the app already emulates an AqualinkTouch. If a device answered at an address before, the app does not use that address. After a quick restart, the panel can still send messages to the address that the app used before. The app then waits until the panel probes that address again, which can take approximately one minute. The address `0x33` is for a real iAqualink, so the app does not use it.
 
@@ -550,9 +550,17 @@ If you change the pool and the spa set point at almost the same time, both go in
 
 `--jandy-one-message-switching` sends on/off commands for the filter pump, the heaters, the spa mode, and the auxiliaries in one message. The panel changes the state each time it gets such a command, so a repeated command switches the wrong way. The app thus reads the state immediately before the command, sends nothing if the state is already correct, and never sends a command again. Before the first command, it sends a refresh, which switches nothing. If the panel does not do that, the app sends no on/off commands on this route. The app does not use this route for dimmers and colour lights, or for heaters on a panel that is not a combination pool and spa panel.
 
-`--jandy-change-notices` asks the panel to report each change of the equipment. After a report, the app reads the status at the next poll. The panel keeps only one list of devices to report, and this list replaces the list of a real iAqualink. If the panel does not take the answer of the app, the app writes a warning to the log and continues without change notices.
+`--jandy-change-notices` asks the panel to report each change of the equipment. After a report, the app reads the status at the next poll. The panel keeps only one list of devices to report, and this list replaces the list of a real iAqualink. If you set the option from `on` to a different value, the panel can keep the list until the iAqualink starts again. If the panel does not take the answer of the app, the app writes a warning to the log and continues without change notices.
 
 **Warning:** Each more address is also one more place where a late reply can operate the wrong equipment. On a slow network link, set `--jandy-fast-touch-panel off`. See [Late replies](hardware-rs485-connectivity.md#late-replies).
+
+#### Faster commands and a real iAqualink
+
+The panel sends each status page to only one iAqualink. In a test on a REV T panel, the app had an AqualinkTouch at `0x30` and an iAqualink at `0xA0` beside a real iAqualink. The panel then sent the pages that the real one asked for to the app: 1,429 of 1,437 in 25 minutes. The phone app showed the pool as offline.
+
+With `auto`, the app thus adds none of these panels if there is a real iAqualink or AqualinkTouch on the bus. It finds one after three answers in sequence. If one appears later, the app stops the panels that it added, and does not add them again before a restart. The app then uses the other routes, and it does not read the changes of the equipment as quickly.
+
+With `on`, the app adds the panel and writes a warning to the log. In an 11 minute test with only `--jandy-fast-touch-panel on`, the real iAqualink got all its pages. To use this, set the three other options to `off` or `auto`. If the iAqualink phone app shows the pool as offline, set the option to `auto` and restart the app. If the iAqualink stays offline, turn its power off and on.
 
 ## Pentair options
 

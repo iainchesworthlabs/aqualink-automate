@@ -211,6 +211,36 @@ namespace AqualinkAutomate::Equipment
 			});
 	}
 
+	void JandyEquipment::LimitExtraPanels() const
+	{
+		using enum Kernel::FeatureSwitch;
+
+		if (!m_FastTouchPanel.has_value())
+		{
+			return;
+		}
+
+		const auto features = SelectedDirectFeatures();
+		const bool keep_panel = (On == m_DataHub->PanelFeatures.fast_touch_panel);
+		const bool keep_direct = keep_panel && (features.setpoints || features.switching || features.change_notices);
+
+		m_EquipmentHub->ForEachDevice([&](Interfaces::IDevice& device)
+			{
+				if (auto* direct = dynamic_cast<Devices::IAQDirectDevice*>(&device); nullptr != direct)
+				{
+					direct->LimitFeatures(features);
+					if (!keep_direct)
+					{
+						direct->SuppressEmulation();
+					}
+				}
+				else if (auto* panel = dynamic_cast<Devices::IAQDevice*>(&device); (nullptr != panel) && (panel->DeviceId().Id()() == m_FastTouchPanel) && !keep_panel)
+				{
+					panel->SuppressEmulation();
+				}
+			});
+	}
+
 	void JandyEquipment::DetectRealIAqualink(const Messages::JandyMessage& message)
 	{
 		using enum Messages::JandyMessageIds;
@@ -220,12 +250,18 @@ namespace AqualinkAutomate::Equipment
 			// An ACK does not name its sender: it belongs to the message immediately before it.
 			if (m_AwaitingIAqualinkAckFrom.has_value())
 			{
-				m_RealIAqualinkFound = m_RealIAqualinkFound || (++m_IAqualinkExchanges[*m_AwaitingIAqualinkAckFrom] >= REAL_IAQUALINK_EXCHANGES);
+				const bool is_real = (++m_IAqualinkExchanges[*m_AwaitingIAqualinkAckFrom] >= REAL_IAQUALINK_EXCHANGES);
 				m_AwaitingIAqualinkAckFrom.reset();
+
+				if (is_real && !m_DataHub->HasRealIAqualink && !m_DataHub->PresenceGatingDisabled)
+				{
+					m_DataHub->HasRealIAqualink = true;
+					OnRealIAqualinkFound();
+				}
 			}
 
 			// Do this on each ACK, because auto-startup can add an emulated iAqualink later.
-			if (m_RealIAqualinkFound && !m_DataHub->PresenceGatingDisabled)
+			if (m_DataHub->HasRealIAqualink)
 			{
 				SuppressEmulatedIAqualinks();
 			}
@@ -252,6 +288,45 @@ namespace AqualinkAutomate::Equipment
 		{
 			m_AwaitingIAqualinkAckFrom = message.Destination().Id()();
 		}
+	}
+
+	void JandyEquipment::OnRealIAqualinkFound() const
+	{
+		using namespace Jandy::Startup;
+
+		if (m_FastTouchPanel.has_value() && (Kernel::FeatureSwitch::Auto == m_DataHub->PanelFeatures.fast_touch_panel))
+		{
+			LogNotify(Channel::Equipment, "There is a real iAqualink on the bus; the app stops the AqualinkTouch that it added for faster commands, because it can take the status pages of the real one");
+		}
+		LimitExtraPanels();
+
+		std::string selected_features;
+		for (const auto& selectable : SelectableFeatures())
+		{
+			if (DisturbsRealIAqualink(selectable.feature) && (Kernel::FeatureSwitch::On == m_DataHub->PanelFeatures.*selectable.selected))
+			{
+				selected_features += std::format("{}--{}", selected_features.empty() ? "" : ", ", selectable.option);
+			}
+		}
+		if (!selected_features.empty())
+		{
+			LogWarning(Channel::Equipment, std::format("There is a real iAqualink on the bus. The features that you turned on ({}) can take its status pages, and its phone app can then show the pool as offline. If this occurs, set these options to auto or off", selected_features));
+		}
+	}
+
+	Devices::DirectPanelFeatures JandyEquipment::SelectedDirectFeatures() const
+	{
+		using Jandy::Startup::PanelFeature;
+
+		const auto revision = m_DataHub->EquipmentVersions.FirmwareRevision();
+		const auto is_on = [&](Kernel::FeatureSwitch selected, PanelFeature feature) { return Jandy::Startup::IsFeatureOn(selected, feature, revision, m_DataHub->HasRealIAqualink); };
+		const auto& selected = m_DataHub->PanelFeatures;
+		return
+		{
+			.setpoints = is_on(selected.direct_setpoints, PanelFeature::DirectSetpoints),
+			.switching = is_on(selected.direct_switching, PanelFeature::DirectSwitching),
+			.change_notices = is_on(selected.change_notices, PanelFeature::ChangeNotices)
+		};
 	}
 
 	bool JandyEquipment::CanAddExtraPanels() const
@@ -290,19 +365,32 @@ namespace AqualinkAutomate::Equipment
 		using namespace Jandy::Startup;
 
 		const auto revision = m_DataHub ? m_DataHub->EquipmentVersions.FirmwareRevision() : std::string{};
-		if ((revision == m_ReportedRevision) || !ParsePanelRevision(revision).has_value())
+		const bool has_real_iaqualink = m_DataHub && m_DataHub->HasRealIAqualink;
+		if (((revision == m_ReportedRevision) && (has_real_iaqualink == m_ReportedWithRealIAqualink)) || !ParsePanelRevision(revision).has_value())
 		{
 			return;
 		}
 		m_ReportedRevision = revision;
+		m_ReportedWithRealIAqualink = has_real_iaqualink;
 
 		std::string list;
 		for (const auto& [feature, id, name, option, selected] : SelectableFeatures())
 		{
 			const auto feature_switch = m_DataHub->PanelFeatures.*selected;
-			const bool is_on = IsFeatureOn(feature_switch, feature, revision);
-			const bool is_too_old = (FeatureSupport::TooOld == SupportFor(feature, revision)) && (Kernel::FeatureSwitch::Off != feature_switch);
-			list += std::format("{}{} ({}{})", list.empty() ? "" : ", ", name, is_on ? "on" : "off", is_too_old ? std::format(", needs REV {}", MinimumRevision(feature)) : "");
+			const bool is_on = IsFeatureOn(feature_switch, feature, revision, has_real_iaqualink);
+			std::string reason;
+			if (Kernel::FeatureSwitch::Off != feature_switch)
+			{
+				if (FeatureSupport::TooOld == SupportFor(feature, revision))
+				{
+					reason = std::format(", needs REV {}", MinimumRevision(feature));
+				}
+				else if (has_real_iaqualink && DisturbsRealIAqualink(feature))
+				{
+					reason = is_on ? ", beside a real iAqualink" : ", because of the real iAqualink";
+				}
+			}
+			list += std::format("{}{} ({}{})", list.empty() ? "" : ", ", name, is_on ? "on" : "off", reason);
 		}
 		LogInfo(Channel::Equipment, std::format("Features for a panel with {}: {}", revision, list));
 	}
@@ -321,7 +409,7 @@ namespace AqualinkAutomate::Equipment
 		const auto revision = m_DataHub->EquipmentVersions.FirmwareRevision();
 		const auto& selected = m_DataHub->PanelFeatures;
 		// The revision also selects the features of the 0xA0 half, so wait for it in each case.
-		if (!ParsePanelRevision(revision).has_value() || !IsFeatureOn(selected.fast_touch_panel, PanelFeature::FastTouchPanel, revision))
+		if (!ParsePanelRevision(revision).has_value() || !IsFeatureOn(selected.fast_touch_panel, PanelFeature::FastTouchPanel, revision, m_DataHub->HasRealIAqualink))
 		{
 			return;
 		}
@@ -341,12 +429,7 @@ namespace AqualinkAutomate::Equipment
 		m_FastTouchPanel = *address;
 		LogNotify(Channel::Equipment, std::format("The app adds an emulated AqualinkTouch at 0x{:02x} for faster commands", *address));
 
-		const Devices::DirectPanelFeatures features
-		{
-			.setpoints = IsFeatureOn(selected.direct_setpoints, PanelFeature::DirectSetpoints, revision),
-			.switching = IsFeatureOn(selected.direct_switching, PanelFeature::DirectSwitching, revision),
-			.change_notices = IsFeatureOn(selected.change_notices, PanelFeature::ChangeNotices, revision)
-		};
+		const auto features = SelectedDirectFeatures();
 		if (features.setpoints || features.switching || features.change_notices)
 		{
 			const Devices::JandyDeviceId direct_id{ FastTouchAddress::DirectHalf(*address) };

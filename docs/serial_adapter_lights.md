@@ -10,6 +10,11 @@ One exception: if the filter pump light flashes while the pump is on, and a heat
 minutes, the app reports a heater cooldown. An RS-8 Combo REV T showed this on 2026-12-27: the light bytes
 changed from `00 14 00 00 01` to `00 24 00 00 00` during the cooldown, and to all `00` after it.
 
+On a panel with separate equipment, light 7 is the pool pump and light 6 is the spa pump. The training
+emulator (RS-2/10 Dual, T.0.1) flashes the light of a pump that it keeps on after heating: `00 18 00 00 00`
+for the spa pump, with the pool pump on. With a shared heater, both lights also flash while the panel stops
+both pumps for the valves (`00 28 00 40 00`). A heater is then enabled but not on, and this is not a cooldown.
+
 | Light | Equipment |
 | --- | --- |
 | 5, 4, 3 | Aux 1, Aux 2, Aux 3 |

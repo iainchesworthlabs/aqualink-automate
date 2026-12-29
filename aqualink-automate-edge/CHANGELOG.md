@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.18.0-rc.4
+
+This is a release candidate. It also contains all the changes of 0.18.0-rc.3, which was not published. No option that you use now changes its value.
+
+**Fixed:**
+
+- **The app no longer puts a real iAqualink offline.** With `auto`, `jandy_faster_commands` now stays off beside a real iAqualink. If you set it to `off` because of this fault, you can set it to `auto` again. If the iAqualink stays offline, turn its power off and on.
+- **A pool and a spa with separate equipment (Jandy "Dual" models) show and operate at the same time.** Quick Controls starts and stops only the spa pump.
+- **In Fahrenheit, the + and - buttons change a target temperature by 1 °F.**
+- **The app reads more of the messages of heaters, chillers, dimmers and the Spa Link correctly.**
+- **Diagnostics shows the screen of the emulated AqualinkTouch.**
+
+**Added:**
+
+- **Direct access can use `https`**, with a certificate from the `/ssl` folder of Home Assistant. Set **Use https for direct access** to on. It is off by default.
+- **The Arzopa wall panel can use `https` with a certificate from your own authority**, after you compare its fingerprint.
+
 ## 0.18.0-rc.3
 
 This is a release candidate. No option that you use now changes its value. The two new options start at the present behaviour.

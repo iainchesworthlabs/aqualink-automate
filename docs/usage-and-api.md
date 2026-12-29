@@ -89,7 +89,7 @@ Quick Controls is a screen for people who only want to use the pool or the spa. 
 - **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
 - **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
 
-Many pools have one filter pump for the pool and the spa, so the water goes to only one of them. The controller measures only the temperature of that water. The card of the other one then has a dashed border, and shows its last temperature in small text. While the spa is off, its card shows "Off" and has the button **Start the spa**. While the spa is on, the card of the pool shows "Spa active". To send the water to the pool again, use **Turn off the spa** on the card of the spa. If the pool and the spa each have a filter pump, the two temperatures stay on the screen.
+Many pools have one filter pump for the pool and the spa, so the water goes to only one of them. The controller measures only the temperature of that water. The card of the other one then has a dashed border, and shows its last temperature in small text. While the spa is off, its card shows "Off" and has the button **Start the spa**. While the spa is on, the card of the pool shows "Spa active". To send the water to the pool again, use **Turn off the spa** on the card of the spa. If the pool and the spa each have a filter pump, the two temperatures stay on the screen. **Start the spa** and **Turn off the spa** then operate only the spa pump, and the pool continues to run.
 
 ![Quick Controls while the spa heats: the card of the pool shows "Spa active"](assets/webui-simple-spa.png)
 
@@ -507,8 +507,8 @@ With `--auth-mode disabled`, all persons who can connect to the API can use the 
 
 | Method | Route | Requires | Description |
 |---|---|---|---|
-| GET | `/api/panel-features` | `system.admin` | `{revision, can_send, change_blocked, restart_required, features}`. Each feature has `{id, minimum_revision, support, evidence, evidence_revision, selected, active, locked}`. |
-| PUT | `/api/panel-features` | `system.admin` | Save selections for the next start: `{features: {<id>: "auto" \| "on" \| "off"}, accept_risk}`. `409` with the code `risk_not_accepted` if you turn on a feature that the panel is not known to support without `accept_risk: true`; `409` for a locked feature; `422` if the app cannot start with the selections. |
+| GET | `/api/panel-features` | `system.admin` | `{revision, can_send, change_blocked, restart_required, features}`. Each feature has `{id, minimum_revision, support, evidence, evidence_revision, disturbs_iaqualink, selected, active, locked}`. |
+| PUT | `/api/panel-features` | `system.admin` | Save selections for the next start: `{features: {<id>: "auto" \| "on" \| "off"}, accept_risk}`. `409` with the code `risk_not_accepted` if you turn on a feature without `accept_risk: true`, and the panel is not known to support it or it disturbs a real iAqualink; `409` for a locked feature; `422` if the app cannot start with the selections. |
 
 ### Administration
 
@@ -627,7 +627,7 @@ Notes about the fields:
 
 A variable-speed pump also has `rpm`, `power_watts`, `flow_gpm`, and `readings_last_updated` (Unix seconds). These are the values that the pump reports. When a pump starts, it can run faster than the set speed to prime (example: a Pentair IntelliFlo at 3450 rpm). They are here, on the single-button route, and in `devices.pumps` of `GET /api/equipment`. The four values are `null` until the pump reports, and again when it stops reporting. If a pump is off but reports, it sends `0`. At this time, the app reads only Pentair variable-speed pumps. We did not compare the readings with a real pump.
 
-A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heater_running`, `heater_cooling` and `heater_faults` to its panel entry, in the same places. `heater_cooling` is `true` while a heat pump cools the water. `heater_running` comes from the heater, and `status` comes from the panel. `heater_faults` lists all the active faults, and is empty if there are none. If a heater stops reporting for 30 seconds, the three fields are `null`. One gas heater heats the pool and the spa, so `Pool Heat` and `Spa Heat` show the same report. The report of a heat pump is on `Heat Pump`. The meanings of the faults come from the simulators of the manufacturer. We did not compare them with a real heater. How a heat pump reports that it cools comes from logs of the AqualinkD project.
+A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heater_running`, `heater_cooling` and `heater_faults` to its panel entry, in the same places. `heater_cooling` is `true` while a heat pump cools the water. `heater_running` comes from the heater, and `status` comes from the panel. `heater_faults` lists all the active faults, and is empty if there are none. If a heater stops reporting for 30 seconds, the three fields are `null`. One gas heater heats the pool and the spa, so `Pool Heat` and `Spa Heat` show the same faults. `heater_running` is `true` only for the one that the panel asks the heater to heat. The report of a heat pump is on `Heat Pump` or `Chiller`, the name that the panel gives it. The meanings of the faults come from the simulators of the manufacturer. We did not compare them with a real heater. How a heat pump reports that it cools comes from logs of the AqualinkD project.
 
 `controllable` is `false` for the types `Chlorinator` and `Unknown`, and for a `Light` without a link to its relay.
 
@@ -709,6 +709,8 @@ The app sees a cooldown in one of these ways, but only if a heater was on in the
 
 - The panel shows the pump as changing (`***` on the OneTouch, or a light that flashes in the Serial Adapter poll).
 - The app sent the command to switch the pump or spa mode off, and the panel still reports it on after 15 seconds.
+
+On a panel with separate equipment for the pool and the spa, the app uses only what the panel reports: the light of that pump flashes in the Serial Adapter poll, or the iAqualink status has the spa off and still gives its water temperature. The training emulator of the manufacturer (RS-2/10 Dual, T.0.1) does both, and stopped the spa pump 5 minutes after the heater. A shared heater (an option switch on the board) is an exception: while its valves turn, that emulator stops both pumps, but reports them as on. The app then shows them as on too.
 
 During a cooldown:
 

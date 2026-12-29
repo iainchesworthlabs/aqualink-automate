@@ -54,7 +54,8 @@ info:
     <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`. `mode` is `Pool`,
     `Spa`, `SpaFill`, `SpaDrain`, or `Spillover`. `active_body` and `bodies[].id` are `Pool`,
     `Spa`, or `Shared`. `panel_activity` is the same as `configuration.panel_activity` in
-    `GET /api/equipment`.
+    `GET /api/equipment`. On a panel with separate equipment, both bodies can be active: `mode` is
+    then `Spa` while the spa pump operates, and `bodies` gives the state of each body.
 
     **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode"|"timeout_mode",
     "pool_configuration": <string>, "equipment_mode": <string>, "freeze_protection_active":
@@ -964,7 +965,8 @@ paths:
       summary: Select features for the next start
       description: |-
         Send only the features that you want to change. To turn on a feature that the revision of the
-        panel is not known to support, also send `accept_risk: true`. Requires `system.admin`.
+        panel is not known to support, or that disturbs a real iAqualink, also send
+        `accept_risk: true`. Requires `system.admin`.
       operationId: panelFeaturesSave
       requestBody:
         required: true
@@ -995,8 +997,8 @@ paths:
         '409':
           description: |-
             `setting_locked`: the command line sets the feature. `risk_not_accepted`: the panel is not
-            known to support the feature, and `accept_risk` is not true. `no_settings_file`: there is
-            no settings file.
+            known to support the feature, or the feature disturbs a real iAqualink, and `accept_risk`
+            is not true. `no_settings_file`: there is no settings file.
         '422': { description: "The app cannot start with these selections" }
         '500': { description: "The server cannot save the settings" }
 
@@ -3016,10 +3018,10 @@ paths:
 
         Each remote has a `buttons` array with these fields for each key:
 
-        - `index`: the code of the key (1..button_count)
-        - `switch` and `button`: the position in the controller configuration, or 0 if the app
-          does not know it
-        - `assignable`: true if the app knows the position, and can thus program the key
+        - `index`: the number of the key (1..button_count). For a Spa Link, 9 is the Display key
+        - `switch` and `button`: the position in the controller configuration, or 0. The buttons
+          of a Spa Link have no switch number
+        - `assignable`: true if you can program the key with `assign`
         - `pressable`: the same as `emulated`
         - `function`: the function of the key, or empty
         - `requested`: a new function that the controller did not confirm yet
@@ -4058,6 +4060,11 @@ components:
           enum: [tested, recorded, claimed]
           description: "How the project knows this: a test on a panel, a recording of a panel, or a claim of other persons"
         evidence_revision: { type: string, description: The panel revision of the test or the recording }
+        disturbs_iaqualink:
+          type: boolean
+          description: |-
+            True if there is a real iAqualink on the bus, and the feature can take its status pages.
+            With `auto`, the feature is then off.
         selected: { type: string, enum: [auto, 'on', 'off'], description: The selection for the next start }
         active: { type: boolean, description: True if the app uses the feature now }
         locked: { type: boolean, description: True if the command line sets it }
@@ -4502,7 +4509,8 @@ components:
           nullable: true
           description: |-
             True while the heater reports that it operates. This is different from state/status, which
-            comes from the panel. The field is there only after a heater reports. If the heater stops
+            comes from the panel. If one heater serves the pool and the spa, it is true only for the one
+            that the panel asks it to heat. The field is there only after a heater reports. If the heater stops
             reporting, it is null.
           example: true
         heater_cooling:
@@ -4745,7 +4753,10 @@ components:
           description: Display label
         is_active:
           type: boolean
-          description: Whether this body is currently active
+          description: |
+            Whether this body is currently active. Usually only one body is active. On a panel with
+            separate equipment (`DualBody_DualEquipment`), each body has its own pump, so both can
+            be active at the same time.
         temperature:
           $ref: '#/components/schemas/Temperature'
         setpoint:
@@ -5476,7 +5487,7 @@ components:
           properties:
             page_type:
               type: string
-              description: Detected page type
+              description: Detected page type. For an emulated AqualinkTouch, the title of the page that the panel shows.
               example: "Page_System"
             mode:
               type: string
@@ -5486,7 +5497,7 @@ components:
               type: array
               items:
                 type: string
-              description: Screen line contents
+              description: Screen line contents. For an emulated AqualinkTouch, the texts of the page, then its buttons in brackets with their state if they are not off.
         navigator:
           type: object
           description: Navigator state (OneTouch only)

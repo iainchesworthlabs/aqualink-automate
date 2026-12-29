@@ -61,6 +61,27 @@ sequence is not limited to a boot. Constant values do not show what `0x61`, `0x5
 type `0x1f` / cmd `0x00`). Per AqualinkD `iaqualink.c` (also RE'd): after a number of beats the
 device requests MainStatus, which returns as `0x70` / `0x73`.
 
+## The panel sends each status page to one iAqualink
+
+A unit asks for the status pages in its heartbeat replies at `0xA0`–`0xA3`. The panel sends the page
+to one `0x30`–`0x33` address, which is not always the one of the unit that asked. Recordings of a
+REV T panel with a real unit at `0x33` and `0xA3` (2026-12-26 to 2026-12-29):
+
+| Emulated by the app | Pages to the real unit | Pages to the app |
+| --- | --- | --- |
+| Nothing | All | – |
+| `0x30` | 76 of 76, in 11 minutes | 0 |
+| `0x30` and `0xA0`, with change notices | 8 of 1,437 requests, in 25 minutes | 1,429 |
+
+On the training emulator (REV T.0.1), two complete units get each other's pages: the pages that `0xA3`
+asks for go to `0x30`, and the pages that `0xA0` asks for go to `0x33`. Empty replies at `0xA0` are
+sufficient for this, so the change notices are not the cause. With `0x30` alone, all pages stay at
+`0x33`, but come later (0.47 s, not 0.27 s, on average). `0x33` gets its pages again 1 to 3 s after the
+second unit stops. The list of change notices stays in the controller, which then sends the notices to
+`0x33`.
+
+The app thus adds none of these addresses by itself beside a real unit (`DisturbsRealIAqualink()`).
+
 ## One-message commands
 
 A module can send commands without pages. Our recordings do not contain this sequence. It comes from
@@ -187,12 +208,13 @@ The payload is a count, that many field IDs, then one value per ID in the same o
 | `0x05` | Pool setpoint | 2, big-endian |
 | `0x06` | Spa setpoint | 2, big-endian |
 | `0x07` | Air temperature | 2, big-endian |
-| `0x08` | Water temperature of the circulating body; present only while the pump runs | 2, big-endian |
+| `0x08` | Water temperature of the circulating body (on a Dual panel, of the pool); present only while the pump runs | 2, big-endian |
+| `0x09` | On a Dual panel, water temperature of the spa; present only while the spa pump runs | 2, big-endian |
 | `0x0e` | Panel type (`0x00` Combo, `0x01` Only, `0x02` Dual) | 1 |
 | `0x0f` | Temperature units (`0x00` Fahrenheit, `0x01` Celsius) | 1 |
 | `0x1a` | Freeze protection is active | 1 |
 
-Checked against the RS-8 Combo captures in `test/fixtures/`. `0x09` is decoded as a water temperature too, on the **hypothesis** that it is the spa's reading; no capture confirms it. `0x0e`, `0x0f` and `0x1a` come from the training emulator of the manufacturer (revision T.0.1). The captures agree with the first two (a Combo panel set to Celsius), and `0x1a` was always `0x00` in them.
+Checked against the RS-8 Combo captures in `test/fixtures/`. `0x09` comes from the training emulator set to RS-2/10 Dual (T.0.1, 2026-12-29); no capture of a Combo panel has it. On that Dual, `0x00` is the pool pump and `0x02` the spa pump. Each temperature comes some seconds after its pump starts. After heating, the panel sets `0x02` to `0x00` at once but keeps the spa pump on, and `0x09` stays until that pump stops. `0x0e`, `0x0f` and `0x1a` come from the training emulator of the manufacturer (revision T.0.1). The captures agree with the first two (a Combo panel set to Celsius), and `0x1a` was always `0x00` in them.
 
 Temperatures are whole degrees in the panel's own units, which `0x0f` gives. No capture shows `0x0f` on a Fahrenheit panel, so the values have priority: a setpoint above 40, or a measured temperature above 60, means Fahrenheit.
 

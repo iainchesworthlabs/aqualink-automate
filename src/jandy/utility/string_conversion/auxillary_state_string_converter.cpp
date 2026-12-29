@@ -10,7 +10,7 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Utility
 {
-	const std::string AuxillaryStateStringConverter::REGEX_PATTERN{ R"((.{1,13})\s+(ON|OFF|ENA|\*\*\*))" };
+	const std::string AuxillaryStateStringConverter::REGEX_PATTERN{ R"((.{1,13})\s+(ON|OFF|ENA|\*\*\*|[0-9]{1,3}%))" };
 	const boost::regex AuxillaryStateStringConverter::REGEX_PARSER{ REGEX_PATTERN };
 
 	AuxillaryStateStringConverter::AuxillaryStateStringConverter() noexcept :
@@ -108,6 +108,11 @@ namespace AqualinkAutomate::Utility
 			else if ("***" == status.value())
 			{
 				m_State = Kernel::AuxillaryStatuses::Pending;
+			}
+			else if (status.value().ends_with('%'))
+			{
+				// A dimmer shows its level in place of ON, for example "Aux B3       75%".
+				m_State = (std::string::npos == status.value().find_first_not_of("0%")) ? Kernel::AuxillaryStatuses::Off : Kernel::AuxillaryStatuses::On;
 			}
 			else
 			{

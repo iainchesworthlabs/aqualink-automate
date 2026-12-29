@@ -210,15 +210,12 @@ function simpleView() {
             return pool().tempFreshness(field) === 'stale' ? pool().tempCaption(field) : '';
         },
 
-        /** With two filter pumps, the pool and the spa can both run, and each has its own temperature. */
-        get isSeparate() { return /dual ?equipment/i.test(Alpine.store('system').poolConfiguration); },
-
         /**
          * With one filter pump, the water goes to the pool or to the spa, and the controller measures
          * only that water. The other one rests, and its card has no temperature.
          */
-        get isPoolResting() { return this.hasSpa && this.hasPool && !this.isSeparate && this.spaOn; },
-        get isSpaResting() { return !this.isSeparate && !this.spaOn && !this.job; },
+        get isPoolResting() { return this.hasSpa && this.hasPool && !pool().hasSeparateEquipment && this.spaOn; },
+        get isSpaResting() { return !pool().hasSeparateEquipment && !this.spaOn && !this.job; },
 
         /** The old temperature of a card that rests, in small text. */
         lastTemp(field, text) {
@@ -244,8 +241,15 @@ function simpleView() {
             return active(this.spaHeater) ? 'heating' : 'unheated';
         },
 
+        /** Does the panel keep the water of the spa moving after heating? */
+        get isSpaCooling() {
+            // With separate equipment, the pump that cools down can also be the one of the pool.
+            return pool().heaterCooldown
+                && (!pool().hasSeparateEquipment || (pool().bodyPumpState('spa') === 'running' && !active(this.spaHeater)));
+        },
+
         get spaText() {
-            if (pool().heaterCooldown) return t(pool().panelActivity === 'SolarHeatHold' ? 'simple.solar_hold' : 'simple.cooldown');
+            if (this.isSpaCooling) return t(pool().panelActivity === 'SolarHeatHold' ? 'simple.solar_hold' : 'simple.cooldown');
             const target = pool()._displayTemp(pool().spaSetpoint);
             if (this.spaState === 'heating') return t('simple.spa_heating', { target });
             if (this.spaState === 'unheated') return t(this.spaHeater ? 'simple.spa_unheated' : 'simple.spa_on');
@@ -259,7 +263,9 @@ function simpleView() {
 
         startSpa() {
             const steps = [];
-            if (this.hasPool) {
+            if (pool().hasSeparateEquipment) {
+                steps.push(this._step('simple.step_spa_pump_on', () => pool().bodyPumpState('spa') === 'running', () => pool().setBodyPump('spa', true)));
+            } else if (this.hasPool) {
                 steps.push(this._step('simple.step_spa_on', () => pool().spaModeActive, () => pool().toggleSpaMode(true)));
             } else if (this.pump) {
                 steps.push(this._step('simple.step_pump_on', () => active(this.pump), () => pool().toggleButton(this.pump.id)));
@@ -279,7 +285,13 @@ function simpleView() {
                     () => pool().setHeaterMode(this.spaHeater, false)));
             }
             steps.push(...this._deviceSteps('simple.step_device_off', (b) => Alpine.store('simple').stopsWithSpa(b), false));
-            if (this.hasPool) {
+            if (pool().hasSeparateEquipment) {
+                // The pool has its own pump, which must not change.
+                const step = this._step('simple.step_spa_pump_off', () => pool().bodyPumpState('spa') === 'off' || this.isSpaCooling,
+                    () => pool().setBodyPump('spa', false));
+                step.isNeeded = () => pool().bodyPumpState('spa') !== 'off';
+                steps.push(step);
+            } else if (this.hasPool) {
                 const step = this._step('simple.step_spa_off', () => !pool().spaModeActive || pool().heaterCooldown,
                     () => pool().toggleSpaMode(false));
                 // The first command can be lost, so another press during a cooldown sends it again.

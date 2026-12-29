@@ -110,6 +110,14 @@ Verified by reading the 8 dword entries of the table:
 **None.** `RemoteStatus` is not imported and is never called. The LPC4 is a passive
 command receiver only — it has no salinity/level/fault data to report.
 
+## 1.6 Messages seen in a run (2026-12-29)
+
+The Power Center contacts `0x90` only after an auxiliary has the label `Laminar Plsr`. Select on that line in
+Equipment ON/OFF opens the page `Laminar Light` / `Pulse Control` with 8 choices. The panel then sends `11 n`,
+with `n` as in the table above, about every 3 seconds. There is no reply.
+
+The app has no class for this address, so it ignores these messages.
+
 ---
 
 # Part 2 — `Remaux.exe` : Auxiliary Power Center (remote relay/aux controller)
@@ -224,6 +232,26 @@ is "on" in *either* array** (8-bit array `+0x9c…` OR 16-bit array `+0x7c…` n
 (The two halves of `0x4015d2` OR into the same byte, so a relay set via the 8-bit *or* the
 16-bit path lights the same status bit.) Mapping relay index ↔ the `Aux8..Aux15`/`Pump`
 labels (which of the 8 buttons is index 1) is **`[INFERRED]`** — not pinned from code.
+
+## 2.6 Messages seen in a run (2026-12-29)
+
+Power Center T.0.1 as RS-16 Combo, messages from the shared memory of `NetIO.dll`. The panel found the
+second power center in 1 second and named its relays `Aux B1` to `Aux B8`.
+
+| message | meaning |
+|---|---|
+| `09 n 00/01` | relay `n` (1 to 8) off or on |
+| `08 n 00 PP` | dimmer level in percent (`PP`): one byte, after a zero |
+| `02` + 5 bytes | the lights: two bits for each. The first is Auto (`01`), Service (`04`) and Time-Out (`20`), then B1 (`40`); the second byte starts with B2 (`01`) |
+| reply `01 bits key` | `bits`: relay B1 is bit 0. `key`: the button that is pressed now, `01` Mode, `02` Aux8 to `09` Aux15, so relay number + 1 |
+
+So the third byte of the reply is not always 0 (§2.5). The OneTouch shows a dimmed relay with its level in
+place of `ON`, for example `Aux B3       75%`. Service mode switches all eight relays off, and Auto puts them back.
+
+Select on a dimmer line that is off switches it on at its last level (`08 03 00 4B`), and opens a page with
+steps of 25%. Select on a line that shows a level switches it off (`08 03 00 00`), with no page.
+
+`RemotePowerCenterDevice` reads the lights. It ignores the dimmer level and the reply.
 
 ---
 

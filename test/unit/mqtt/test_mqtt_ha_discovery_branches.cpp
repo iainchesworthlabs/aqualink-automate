@@ -154,9 +154,9 @@ BOOST_AUTO_TEST_SUITE_END()
 
 BOOST_FIXTURE_TEST_SUITE(TestSuite_HaDiscoveryBranches_Circulation, DiscoveryFixture)
 
-BOOST_AUTO_TEST_CASE(Test_Circulation_DualBodyDualEquipment_EmitsSpaModeSwitchAndSelect)
+BOOST_AUTO_TEST_CASE(Test_Circulation_DualBodySharedEquipment_EmitsSpaModeSwitchAndSelect)
 {
-	data_hub->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_DualEquipment, Kernel::ConfigurationSource::UserSpecified);
+	data_hub->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_SharedEquipment, Kernel::ConfigurationSource::UserSpecified);
 
 	ha.PublishDiscoveryConfigs();
 
@@ -182,6 +182,20 @@ BOOST_AUTO_TEST_CASE(Test_Circulation_DualBodyDualEquipment_EmitsSpaModeSwitchAn
 	// The read-only mode sensor + the equipment-mode sensor are always present.
 	BOOST_CHECK(cmps.contains("circulation_mode"));
 	BOOST_CHECK_EQUAL(cmps["equipment_mode"]["state_topic"], "aqualink/pool/configuration");
+}
+
+// The pool and the spa can operate together, so there is no choice of one mode.
+BOOST_AUTO_TEST_CASE(Test_Circulation_DualBodyDualEquipment_OmitsTheSelect)
+{
+	data_hub->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_DualEquipment, Kernel::ConfigurationSource::UserSpecified);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto cmps = LastConfigComponents(Queue());
+	BOOST_CHECK(cmps.contains("spa_mode_switch"));
+	BOOST_CHECK(!cmps.contains("circulation_mode_select"));
+	BOOST_CHECK(cmps.contains("pool_temp"));
+	BOOST_CHECK(cmps.contains("spa_temp"));
 }
 
 BOOST_AUTO_TEST_CASE(Test_Circulation_SingleBody_OmitsWritableSpaModeEntities)

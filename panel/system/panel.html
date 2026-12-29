@@ -63,6 +63,8 @@ button.main { background: #0b7f8c; }
       <div class="row"><span>Wi-Fi</span><span id="wifi" class="name"></span></div>
       <div class="row"><span>Aqualink Automate</span><span id="app" class="name"></span></div>
       <p id="problem" class="bad" role="status" hidden></p>
+      <div class="buttons" id="offered" style="margin:0 0 14px" hidden><button id="see-certificate">Look at the certificate</button></div>
+      <div class="row" id="accepted" hidden><span>Accepted certificate</span><span><span id="accepted-name" class="name"></span> <button id="remove-certificate">Remove</button></span></div>
       <div class="row"><span>Time zone</span><span id="zone" class="name"></span></div>
       <p style="margin-top:14px">The panel uses Ethernet when a cable is connected, and Wi-Fi when there is no cable.</p>
     </section>
@@ -113,6 +115,18 @@ button.main { background: #0b7f8c; }
     </div>
   </div>
 
+  <div id="trust" hidden>
+    <h1>Compare the certificate</h1>
+    <p id="trust-text"></p>
+    <section class="card">
+      <div class="row"><span>Name</span><span id="trust-name" style="overflow-wrap:anywhere;text-align:right"></span></div>
+      <div class="row"><span>Valid until</span><span id="trust-until"></span></div>
+      <div class="row"><span>SHA-256 fingerprint</span><span id="trust-fingerprint" dir="ltr" style="font:20px/1.5 monospace;white-space:pre;padding:8px 0"></span></div>
+    </section>
+    <p id="trust-error" class="bad" role="alert"></p>
+    <div class="buttons"><button data-home>Cancel</button><button class="main" id="accept">The fingerprint is the same, accept it</button></div>
+  </div>
+
   <div id="confirm" hidden>
     <h1>Calibrate the touch screen</h1>
     <p>The panel starts again and shows a cross in each corner. Touch the middle of each cross.</p>
@@ -133,7 +147,7 @@ async function ask(path, data) {
 
 function show(name) {
   view = name;
-  for (const id of ['guide', 'home', 'list', 'zones', 'entry', 'confirm']) $(id).hidden = id !== name;
+  for (const id of ['guide', 'home', 'list', 'zones', 'entry', 'trust', 'confirm']) $(id).hidden = id !== name;
   scrollTo(0, 0);
 }
 
@@ -147,11 +161,28 @@ function openPage(again) {
   location.replace(page);
 }
 
+// A certificate from an authority that the panel does not know. A person compares it before the panel accepts it.
+let certificate = null;
+function compare() {
+  const { name, until, fingerprint, authority } = certificate;
+  $('trust-text').textContent = 'On a computer that you trust, open Aqualink Automate, then open the details of its certificate. Find the certificate with this name and compare the SHA-256 fingerprint. If it is different, do not accept it. '
+    + (authority ? 'The panel then trusts each certificate that this authority signs.' : 'This is the certificate of the server itself. When the server gets a new one, you must do this again.');
+  $('trust-name').textContent = name;
+  $('trust-until').textContent = until;
+  $('trust-fingerprint').textContent = fingerprint.match(/.{1,24}/g).join('\n').replace(/:(?=\n|$)/g, '');
+  $('trust-error').textContent = '';
+  show('trust');
+}
+$('see-certificate').onclick = compare;
+$('accept').onclick = () => ask('/trust', { fingerprint: certificate.fingerprint }).then(home, (error) => { $('trust-error').textContent = error.message; });
+$('remove-certificate').onclick = () => ask('/trust', {}).then(refresh, failed);
+
 async function refresh() {
   try {
     const now = await ask('/state');
     page = now.page;
     fresh = now.new;
+    certificate = now.offered;
     if (fresh && view === 'home') show('guide');
     if (fresh) { guide(now); return; }
     const { wired, wifi } = now;
@@ -162,6 +193,8 @@ async function refresh() {
     text('zone', now.zone ? zoneName(now.zone) : 'Not set', now.zone);
     text('app', place, now.answers);
     $('problem').hidden = now.answers; $('problem').textContent = now.problem;
+    $('offered').hidden = !certificate;
+    $('accepted').hidden = !now.accepted; $('accepted-name').textContent = now.accepted;
     const online = wired?.address || wifi?.address;
     $('title').textContent = leave && !now.answers ? 'Waiting for Aqualink Automate' : 'Panel setup';
     $('reason').textContent = !leave || now.answers ? `Version ${now.version}` : online ? 'The panel is on the network, but it has no connection to Aqualink Automate. The dashboard opens when it has one.' : 'The panel has no network. Connect a cable, or set up Wi-Fi.';
@@ -186,6 +219,7 @@ const STEPS = [
   { title: 'Find Aqualink Automate', text: 'Enter the address that you use to open Aqualink Automate on a computer. You can also look around with example data first.',
     body: (now) => [line('Address', now.address || 'Example data', true),
       now.address ? line('Connection', now.answers ? 'It answers' : now.problem, now.answers) : '',
+      now.offered ? act('Look at the certificate', compare) : '',
       act('Enter the address', enterAddress), now.address ? act('Use example data', () => ask('/address', { address: '' }).then(refresh, failed)) : ''],
     next: () => 'Continue' },
   { title: 'Choose the first screen', text: 'The panel shows this screen after a start, and when nobody uses it.',
@@ -217,7 +251,7 @@ function pick(name, label, words) {
 function guide(now) {
   last = now;
   // Draw only a change, because a new button under a finger loses the touch.
-  const sign = JSON.stringify([step, start, now.wired, now.wifi, now.zone, now.address, now.answers, now.problem, now.screen]);
+  const sign = JSON.stringify([step, start, now.wired, now.wifi, now.zone, now.address, now.answers, now.problem, now.offered, now.screen]);
   if (sign === drawn) return;
   drawn = sign;
   const { title, text: words, body, next } = STEPS[step], label = next(now);

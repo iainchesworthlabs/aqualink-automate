@@ -268,8 +268,7 @@ BOOST_AUTO_TEST_CASE(Chiller_BareLabel_CreatesChillerAndReportsHeating)
 {
 	ShowEquipmentStatus({ "Chiller         " });
 
-	// The chiller is modelled as a heater device carrying the "ChillerCooling" label.
-	auto status = HeaterStatusOf("ChillerCooling");
+	auto status = HeaterStatusOf("Chiller");
 	BOOST_REQUIRE(status.has_value());
 	BOOST_CHECK(status.value() == Kernel::HeaterStatuses::Heating);
 }
@@ -278,7 +277,7 @@ BOOST_AUTO_TEST_CASE(Chiller_EnaSuffix_ReportsEnabled)
 {
 	ShowEquipmentStatus({ "Chiller      ENA" });
 
-	auto status = HeaterStatusOf("ChillerCooling");
+	auto status = HeaterStatusOf("Chiller");
 	BOOST_REQUIRE(status.has_value());
 	BOOST_CHECK(status.value() == Kernel::HeaterStatuses::Enabled);
 }

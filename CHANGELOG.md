@@ -8,7 +8,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.4] - 2026-12-30
+
+### Added
+
+- **The direct port of the Home Assistant add-on can use `https`.** It uses a certificate from the `/ssl` folder of Home Assistant. Set **Use https for direct access** to on. This is off by default.
+
+- **The Arzopa wall panel can use `https` with a certificate from your own authority.** The setup page shows the name and the SHA-256 fingerprint of the authority. Compare it with a computer, and accept it. The panel does not skip any check.
+
+### Fixed
+
+- **The app no longer puts a real iAqualink offline.** The fast touch panel, the one-message commands and the change notices take the status pages that a real iAqualink asks the panel for. With `auto`, these features now stay off if there is a real iAqualink on the bus, and they stop if one appears later. You can still turn them on yourself, after a warning. If your iAqualink phone app still shows the pool as offline after this update, turn the power of the iAqualink off and on.
+
+- **In Fahrenheit, the + and - buttons change a target temperature by 1 °F.** Before, one press changed it by 1 °C, which is almost 2 °F, and the screen showed the old value until the panel answered. If the panel itself uses Celsius, one press stays 1 °C.
+
+- **On a panel with a filter pump for the pool and one for the spa, Quick Controls starts and stops only the spa pump.** The pool continues to run.
+
+- **A pool and a spa with separate equipment (Jandy "Dual" models) now show and operate at the same time.** Each one has its own filter pump, so the app shows both pumps, both water temperatures and both active bodies, and the dashboard switches each pump by itself. Before, only one body could be active, and the app hid the temperature of the other one. After heating, the panel keeps a pump on for some minutes, and the app shows that pump as running with the reason. Home Assistant has no "Circulation Mode" select on these panels, because the pool and the spa do not exclude each other. The dashboard also shows "Heater On" when any heater is on, and not only for the first one.
+
+- **Diagnostics shows the screen of the emulated AqualinkTouch.** Beside a real iAqualink, the panel sends the emulated AqualinkTouch its pages but no status messages. Its card in **Diagnostics** was then empty and showed that it was still starting. The card now shows the page that is on the panel, with its texts and buttons.
+
+- **The app reads more of the messages of heaters, chillers, dimmers and the Spa Link correctly.** `Offline` is now a fault for the LXi heater and the heat pump, as for the LX. With one heater for the pool and the spa, only the one that it heats shows as running. A chiller is one entry with the name `Chiller`. The keys of a Spa Link have the same numbers as in the list of the panel. An auxiliary with a dimmer shows as on when the panel shows its level, such as 75%, and the app can switch it off.
+
 ## [0.18.0-rc.3] - 2026-12-29
+
+This version was not published. All its changes are in 0.18.0-rc.4.
 
 ### Added
 
