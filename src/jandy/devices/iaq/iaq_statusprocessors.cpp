@@ -158,11 +158,13 @@ namespace AqualinkAutomate::Devices
 		{
 			UpdateBodyPump(Kernel::BodyOfWaterIds::Pool, msg.PumpOn());
 
-			// HYPOTHESIS: on this type of panel, the spa field is the state of the spa pump. The Serial
-			// Adapter manual gives such a panel the same SPA command as a combo panel. No recording yet.
+			// The spa field is what the spa pump was told to do. After heating, the panel keeps that
+			// pump on for some minutes, and only the water temperature then shows that it runs.
 			if (msg.ReportsSpaMode())
 			{
-				UpdateBodyPump(Kernel::BodyOfWaterIds::Spa, msg.SpaMode());
+				const bool is_kept_on = !msg.SpaMode() && msg.SpaTemperature().has_value();
+				UpdateBodyPump(Kernel::BodyOfWaterIds::Spa, msg.SpaMode() || is_kept_on);
+				m_DataHub->BodyPumpKeptOn(Kernel::BodyOfWaterIds::Spa, is_kept_on);
 			}
 			m_DataHub->UpdateActiveBodiesFromPumps();
 		}

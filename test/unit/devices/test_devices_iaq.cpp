@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "jandy/devices/iaq_device.h"
+#include "jandy/devices/serial_adapter_device.h"
 #include "jandy/devices/iaq/iaq_page_registry.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
@@ -22,6 +23,7 @@
 
 #include "support/unit_test_iaq_poll.h"
 #include "support/unit_test_hublocatorinjector.h"
+#include "support/unit_test_loadfixture.h"
 #include "support/unit_test_mockreplayharness.h"
 #include "support/unit_test_protocolmessagebuilder.h"
 
@@ -238,50 +240,105 @@ BOOST_AUTO_TEST_CASE(MainStatus_PanelFieldsReachTheDataHub)
 	BOOST_CHECK((hub->OneTouchButtons().front() == Kernel::OneTouchButton{ .Id = 2, .Label = "Spa Mode", .IsOn = true }));
 }
 
-// A panel with separate equipment (field 0x0e is 2). No recording of such a panel exists: that the
-// spa field is the spa pump, and that both water temperatures can come together, are assumptions.
+// The status messages of the training emulator set to RS-2/10 Dual (T.0.1), recorded on 2026-12-29.
+// The water temperatures are 65 (0x41) for the pool and 60 (0x3c) for the spa, in Fahrenheit.
 BOOST_AUTO_TEST_CASE(MainStatus_SeparateEquipment_GivesEachBodyItsPumpAndTemperature)
 {
 	Test::MockReplayHarness harness;
 	TestIAQDevice device(std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID)), harness.HubLocatorRef(), /*is_emulated=*/true);
 	const auto& hub = harness.DataHub();
 
-	const auto send = [&harness](uint8_t pump, uint8_t spa, uint8_t water, uint8_t second_water)
+	const auto send = [&harness](const std::vector<uint8_t>& payload)
 	{
-		harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, static_cast<uint8_t>(AqualinkAutomate::Messages::JandyMessageIds::IAQ_MainStatus), {
-			0x0a, 0x00, 0x01, 0x02, 0x03, 0x04, 0x07, 0x08, 0x09, 0x0e, 0x0f,
-			pump, 0x00, spa, 0x00, 0x00, 0x00, 0x18, 0x00, water, 0x00, second_water, 0x02, 0x01 }));
+		harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, static_cast<uint8_t>(AqualinkAutomate::Messages::JandyMessageIds::IAQ_MainStatus), payload));
 	};
-	const auto celsius = [&hub](Kernel::BodyOfWaterIds body)
+	const auto fahrenheit = [&hub](Kernel::BodyOfWaterIds body)
 	{
 		const auto temperature = hub->CurrentTempForReporting(body);
-		return temperature.has_value() ? std::optional<int>{ static_cast<int>(std::lround(temperature->InCelsius().value())) } : std::nullopt;
+		return temperature.has_value() ? std::optional<int>{ static_cast<int>(std::lround(temperature->InFahrenheit().value())) } : std::nullopt;
 	};
 	const auto is_running = [&hub](Kernel::BodyOfWaterIds body) { return hub->IsBodyPumpRunning(body); };
 	using enum Kernel::BodyOfWaterIds;
 
-	send(0x01, 0x01, 27, 38);
+	// Only the pool pump, which has just started: no water temperature yet.
+	send({ 0x0a, 0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x0e, 0x0f, 0x1a, 0x01, 0x00, 0x00, 0x00, 0x00, 0x61, 0x00, 0x66, 0x00, 0x48, 0x02, 0x00, 0x00 });
 	BOOST_REQUIRE(hub->HasSeparateEquipment());
 	BOOST_CHECK_EQUAL(hub->FilterPumps().size(), 2u);
 	BOOST_CHECK(hub->Devices.FindByLabel("Filter Pump").empty());
 	BOOST_CHECK(is_running(Pool) == true);
-	BOOST_CHECK(is_running(Spa) == true);
-	BOOST_CHECK(celsius(Pool) == 27);
-	BOOST_CHECK(celsius(Spa) == 38);
-
-	// Only the pool pump.
-	send(0x01, 0x00, 27, 0);
 	BOOST_CHECK(is_running(Spa) == false);
-	BOOST_CHECK(celsius(Pool) == 27);
-	BOOST_CHECK(!celsius(Spa).has_value());
+	BOOST_CHECK(!fahrenheit(Pool).has_value());
 
-	// Only the spa pump: one temperature belongs to the spa.
-	send(0x00, 0x01, 39, 0);
+	// Only the spa pump: its temperature is in its own field.
+	send({ 0x0b, 0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x09, 0x0e, 0x0f, 0x1a, 0x00, 0x00, 0x01, 0x00, 0x00, 0x61, 0x00, 0x66, 0x00, 0x48, 0x00, 0x3c, 0x02, 0x00, 0x00 });
 	BOOST_CHECK(is_running(Pool) == false);
 	BOOST_CHECK(is_running(Spa) == true);
-	BOOST_CHECK(celsius(Spa) == 39);
-	BOOST_CHECK(!celsius(Pool).has_value());
+	BOOST_CHECK(fahrenheit(Spa) == 60);
+	BOOST_CHECK(!fahrenheit(Pool).has_value());
+
+	// Both pumps and both heaters.
+	send({ 0x0c, 0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0e, 0x0f, 0x1a, 0x01, 0x01, 0x01, 0x01, 0x00, 0x61, 0x00, 0x66, 0x00, 0x48, 0x00, 0x41, 0x00, 0x3c, 0x02, 0x00, 0x00 });
+	BOOST_CHECK(is_running(Pool) == true);
+	BOOST_CHECK(is_running(Spa) == true);
+	BOOST_CHECK(fahrenheit(Pool) == 65);
+	BOOST_CHECK(fahrenheit(Spa) == 60);
+	hub->UpdatePanelActivity();
+	BOOST_CHECK(!hub->HeaterCooldown().has_value());
+
+	// The spa and its heater are off, but the panel keeps the spa pump on for the heater.
+	send({ 0x0c, 0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0e, 0x0f, 0x1a, 0x01, 0x00, 0x00, 0x00, 0x00, 0x61, 0x00, 0x66, 0x00, 0x48, 0x00, 0x41, 0x00, 0x3c, 0x02, 0x00, 0x00 });
+	BOOST_CHECK(is_running(Spa) == true);
+	BOOST_CHECK(hub->HeaterCooldown() == Kernel::DataHub::CooldownReason::SpaModeOff);
+	BOOST_CHECK(hub->PanelActivity() == Kernel::PanelActivities::HeaterCooldown);
+
+	// The spa pump stopped.
+	send({ 0x0b, 0x00, 0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x08, 0x0e, 0x0f, 0x1a, 0x01, 0x00, 0x00, 0x00, 0x00, 0x61, 0x00, 0x66, 0x00, 0x48, 0x00, 0x41, 0x02, 0x00, 0x00 });
+	BOOST_CHECK(is_running(Pool) == true);
+	BOOST_CHECK(is_running(Spa) == false);
+	BOOST_CHECK(!hub->HeaterCooldown().has_value());
 	BOOST_CHECK_EQUAL(hub->FilterPumps().size(), 2u);
+}
+
+// Recordings of a panel with separate equipment. P and S are the pumps that run.
+BOOST_AUTO_TEST_CASE(RecordedSeparateEquipment_ShowsThePumpsAndTheCooldown)
+{
+	using States = std::vector<std::string>;
+
+	const auto states_of = [](const std::string& recording)
+	{
+		Test::MockReplayHarness harness;
+		TestIAQDevice iaq(std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID)), harness.HubLocatorRef(), /*is_emulated=*/false);
+		SerialAdapterDevice serial_adapter(std::make_shared<JandyDeviceType>(JandyDeviceId(0x48)), harness.HubLocatorRef(), /*is_emulated=*/false);
+		const auto& hub = harness.DataHub();
+
+		States states;
+		for (const auto& frame : Test::LoadFixtureFrames(recording))
+		{
+			harness.Replay(frame);
+			hub->UpdatePanelActivity();
+			if (!hub->HasSeparateEquipment())
+			{
+				continue;
+			}
+
+			std::string state{ (true == hub->IsBodyPumpRunning(Kernel::BodyOfWaterIds::Pool)) ? "P" : "-" };
+			state += (true == hub->IsBodyPumpRunning(Kernel::BodyOfWaterIds::Spa)) ? "S" : "-";
+			state += hub->HeaterCooldown().has_value() ? " cooldown" : "";
+			if (states.empty() || (state != states.back()))
+			{
+				states.push_back(state);
+			}
+		}
+		return states;
+	};
+
+	// Each pump by itself through the Serial Adapter, the same in one message, and two times spa heat.
+	BOOST_TEST(states_of("fixtures/alwin32/dual/separate_equipment.cap") ==
+		(States{ "--", "P-", "PS", "-S", "--", "P-", "PS", "-S", "--", "PS", "PS cooldown", "PS", "PS cooldown", "PS", "--" }), boost::test_tools::per_element());
+
+	// While the valves of the shared heater turn, both lights flash. That is not a cooldown.
+	BOOST_TEST(states_of("fixtures/alwin32/dual/separate_equipment_shared_heater.cap") ==
+		(States{ "--", "PS", "PS cooldown", "-S cooldown" }), boost::test_tools::per_element());
 }
 
 BOOST_AUTO_TEST_CASE(MainStatus_RendersKnownSystemStatusPage)

@@ -685,6 +685,47 @@ BOOST_AUTO_TEST_CASE(TestCommandLight_LinkedToRelay_ActuatesTheRelay)
 	BOOST_CHECK(nullptr == actuator->LastDevice);
 }
 
+// With separate equipment, the panel shows which of the two pumps it keeps on.
+BOOST_AUTO_TEST_CASE(TestSpaPumpOff_OfSeparateEquipment_WaitsForTheHeaterToCoolDown)
+{
+	using namespace std::chrono_literals;
+
+	const auto tracker = std::make_shared<CommandTracker>();
+	CommandDispatcher tracked(data_hub, equipment_hub, tracker);
+	equipment_hub->AddDevice(std::make_unique<RecordingActuator>());
+
+	const auto add_pump = [this](const char* label)
+	{
+		auto pump = std::make_shared<AuxillaryDevice>(AuxillaryTypes::Pump, label);
+		pump->AuxillaryTraits.Set(PumpStatusTrait{}, PumpStatuses::Running);
+		data_hub->Devices.Add(pump);
+		return pump;
+	};
+	const auto pool_pump = add_pump("Pool Pump");
+	const auto spa_pump = add_pump("Spa Pump");
+	auto heater = std::make_shared<AuxillaryDevice>(AuxillaryTypes::Heater, "Spa Heat");
+	heater->AuxillaryTraits.Set(HeaterStatusTrait{}, HeaterStatuses::Heating);
+	data_hub->Devices.Add(heater);
+	data_hub->ApplyPoolConfiguration(PoolConfigurations::DualBody_DualEquipment);
+	data_hub->UpdatePanelActivity();
+
+	const auto state_after = [&](const std::shared_ptr<AuxillaryDevice>& pump, std::chrono::seconds delay)
+	{
+		BOOST_REQUIRE(ICommandDispatcher::CommandResult::Success == tracked.CommandByUuid(pump->Id(), ICommandDispatcher::DeviceAction::Off));
+		const auto id = tracker->LastCommandId();
+		const auto sent_at = std::chrono::steady_clock::now();
+		tracker->NotifySent(id, sent_at);
+		data_hub->BodyPumpKeptOn(BodyOfWaterIds::Spa, true);
+		tracker->Poll(sent_at + 16s);
+		tracker->Poll(sent_at + delay);
+		return tracker->Find(id)->state;
+	};
+
+	BOOST_CHECK(CommandState::Queued == state_after(spa_pump, 5min));
+	// The other pump does not cool a heater, so its command has the usual time.
+	BOOST_CHECK(CommandState::Unconfirmed == state_after(pool_pump, 5min));
+}
+
 // The panel keeps the filter pump on for some minutes after heating, so that the heater cools down.
 BOOST_AUTO_TEST_CASE(TestPumpOff_DuringHeaterCooldown_WaitsAndIsNotSentAgain)
 {

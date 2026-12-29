@@ -157,9 +157,8 @@ namespace AqualinkAutomate::Devices
 	{
 		using namespace Kernel::AuxillaryTraitsTypes;
 
-		// Only a panel with separate equipment has these pumps. The names are the ones in its other
-		// menus; there is no recording of its status page with a pump on. The owner's manual also
-		// calls the pool pump of such a panel the filter pump.
+		// Only a panel with separate equipment has these pumps. The training emulator (T.0.1) shows the
+		// names "Pool Pump" and "Spa Pump". The owner's manual also calls the pool pump the filter pump.
 		if (!m_DataHub->HasSeparateEquipment())
 		{
 			return;

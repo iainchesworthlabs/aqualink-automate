@@ -265,8 +265,7 @@ namespace AqualinkAutomate::Kernel
 		m_ThreadChecker.Check();
 		if (HasSeparateEquipment())
 		{
-			// Each body has its own pump and heater, and there is no recording of such a panel.
-			return false;
+			return IsBodyPumpCooling((CooldownReason::SpaModeOff == reason) ? BodyOfWaterIds::Spa : BodyOfWaterIds::Pool, now);
 		}
 
 		const bool heater_was_on = IsAnyHeaterOn() || (m_HeaterLastOn.has_value() && ((now - m_HeaterLastOn.value()) < HEATER_COOLDOWN_LIMIT));
@@ -286,9 +285,33 @@ namespace AqualinkAutomate::Kernel
 		m_HeaterCooldown.reset();
 	}
 
+	void DataHub::BodyPumpKeptOn(BodyOfWaterIds body, bool is_kept_on)
+	{
+		m_ThreadChecker.Check();
+		((BodyOfWaterIds::Spa == body) ? m_IsSpaPumpKeptOn : m_IsPoolPumpKeptOn) = is_kept_on;
+	}
+
+	bool DataHub::IsBodyPumpCooling(BodyOfWaterIds body, std::chrono::steady_clock::time_point now) const
+	{
+		const bool is_kept_on = (BodyOfWaterIds::Spa == body) ? m_IsSpaPumpKeptOn : m_IsPoolPumpKeptOn;
+		return is_kept_on
+			&& m_WaterHeaterLastOn.has_value()
+			&& ((now - m_WaterHeaterLastOn.value()) < HEATER_COOLDOWN_LIMIT)
+			&& (true == IsBodyPumpRunning(body));
+	}
+
 	std::optional<DataHub::CooldownReason> DataHub::HeaterCooldown(std::chrono::steady_clock::time_point now) const
 	{
 		m_ThreadChecker.Check();
+		if (HasSeparateEquipment())
+		{
+			if (IsBodyPumpCooling(BodyOfWaterIds::Spa, now))
+			{
+				return CooldownReason::SpaModeOff;
+			}
+			return IsBodyPumpCooling(BodyOfWaterIds::Pool, now) ? std::make_optional(CooldownReason::FilterPumpOff) : std::nullopt;
+		}
+
 		if (!m_HeaterCooldown.has_value() || (now >= m_HeaterCooldown->ends_by))
 		{
 			return std::nullopt;
@@ -310,6 +333,11 @@ namespace AqualinkAutomate::Kernel
 	PanelActivities DataHub::PanelActivity(std::chrono::steady_clock::time_point now) const
 	{
 		m_ThreadChecker.Check();
+		if (HasSeparateEquipment())
+		{
+			// The other known times and causes are from panels with one filter pump.
+			return HeaterCooldown(now).has_value() ? PanelActivities::HeaterCooldown : PanelActivities::NoActivity;
+		}
 		if (HeaterCooldown(now).has_value() && m_HeaterCooldown->is_for_solar)
 		{
 			return PanelActivities::SolarHeatHold;
@@ -328,12 +356,6 @@ namespace AqualinkAutomate::Kernel
 	void DataHub::UpdatePanelActivity(std::chrono::steady_clock::time_point now)
 	{
 		m_ThreadChecker.Check();
-		if (HasSeparateEquipment())
-		{
-			// The known times and causes are from panels with one filter pump.
-			return;
-		}
-
 		if (IsAnyHeaterOn())
 		{
 			m_HeaterLastOn = now;
@@ -342,29 +364,10 @@ namespace AqualinkAutomate::Kernel
 		{
 			m_WaterHeaterLastOn = now;
 		}
-
-		m_IsHeating = std::ranges::any_of(Heaters(), [](const auto& heater)
-			{
-				using namespace AuxillaryTraitsTypes;
-				const bool is_solar = (BodyOfWaterIds::Shared == heater->AuxillaryTraits.TryGet(BodyOfWaterTrait{}));
-				return !is_solar && (HeaterStatuses::Heating == heater->AuxillaryTraits.TryGet(HeaterStatusTrait{}));
-			});
-		if (m_IsHeating)
+		if (!HasSeparateEquipment())
 		{
-			m_LastHeating = now;
+			FollowSharedPump(now);
 		}
-		else if (true != AnyFilterPumpRunning())
-		{
-			// The pump stopped, so the cooldown is over, also if the pump starts again.
-			m_LastHeating.reset();
-		}
-
-		if (!HeaterCooldown(now).has_value())
-		{
-			// Do not let an old cooldown come back when the pump starts again.
-			m_HeaterCooldown.reset();
-		}
-		m_TemperatureCheck.Update(TemperatureCheckState(), now);
 
 		const auto activity = PanelActivity(now);
 		if (activity == m_PublishedActivity)
@@ -392,6 +395,32 @@ namespace AqualinkAutomate::Kernel
 			break;
 		}
 		PublishCirculationState(now);
+	}
+
+	void DataHub::FollowSharedPump(std::chrono::steady_clock::time_point now)
+	{
+		m_IsHeating = std::ranges::any_of(Heaters(), [](const auto& heater)
+			{
+				using namespace AuxillaryTraitsTypes;
+				const bool is_solar = (BodyOfWaterIds::Shared == heater->AuxillaryTraits.TryGet(BodyOfWaterTrait{}));
+				return !is_solar && (HeaterStatuses::Heating == heater->AuxillaryTraits.TryGet(HeaterStatusTrait{}));
+			});
+		if (m_IsHeating)
+		{
+			m_LastHeating = now;
+		}
+		else if (true != AnyFilterPumpRunning())
+		{
+			// The pump stopped, so the cooldown is over, also if the pump starts again.
+			m_LastHeating.reset();
+		}
+
+		if (!HeaterCooldown(now).has_value())
+		{
+			// Do not let an old cooldown come back when the pump starts again.
+			m_HeaterCooldown.reset();
+		}
+		m_TemperatureCheck.Update(TemperatureCheckState(), now);
 	}
 
 	void DataHub::NoteFilterPumpCommandedOn(std::chrono::steady_clock::time_point now)

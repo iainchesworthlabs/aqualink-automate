@@ -254,14 +254,16 @@ namespace AqualinkAutomate::Devices
 		const bool is_filter_pump = std::ranges::contains(m_DataHub->FilterPumps(), target);
 		if (is_filter_pump && (false == expected))
 		{
-			AllowForHeaterCooldown(command, m_DataHub, Kernel::DataHub::CooldownReason::FilterPumpOff);
+			// With separate equipment, the spa pump has the part that spa mode has on other panels.
+			const auto reason = (target == m_DataHub->BodyPump(Kernel::BodyOfWaterIds::Spa)) ? Kernel::DataHub::CooldownReason::SpaModeOff : Kernel::DataHub::CooldownReason::FilterPumpOff;
+			AllowForHeaterCooldown(command, m_DataHub, reason);
 			// Off, and not Toggle: the panel reports the pump as on although it was switched off.
 			const auto repeat = [&]()
 			{
 				return DispatchToStateSetter<Capabilities::DeviceActuator>(CommandKind::SwitchAuxillary, command,
 					[&target](Capabilities::DeviceActuator& actuator) { return actuator.ActuateDevice(target, Capabilities::ActuationAction::Off); });
 			};
-			if (const auto result = FollowHeaterCooldown(command, Kernel::DataHub::CooldownReason::FilterPumpOff, repeat); result.has_value())
+			if (const auto result = FollowHeaterCooldown(command, reason, repeat); result.has_value())
 			{
 				return result.value();
 			}
