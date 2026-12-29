@@ -2150,7 +2150,7 @@
                         <template x-for="button in otherButtons()" :key="button.id">
                             <div class="other-equip-row">
                                 <span class="other-equip-label" x-text="button.display_label || button.label"></span>
-                                <span class="other-equip-status text-muted" x-text="button.status || $t('dash.status_only')"></span>
+                                <span class="other-equip-status text-muted" x-text="button.status ? window.AquaUI.deviceStateLabel(button) : $t('dash.status_only')"></span>
                             </div>
                         </template>
                     </div>

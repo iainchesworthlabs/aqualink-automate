@@ -86,6 +86,15 @@
         'heater_fault.high_refrigerant_pressure': 'ضغط المبرّد مرتفع',
         'heater_fault.offline': 'غير متصل',
 
+        'light_pattern.no_pulse': 'بدون نبض',
+        'light_pattern.timed_slow': 'كل 8 ثوانٍ',
+        'light_pattern.timed_medium': 'كل 4 ثوانٍ',
+        'light_pattern.timed_fast': 'كل ثانية',
+        'light_pattern.random_group': 'عشوائي، مجموعة',
+        'light_pattern.random_single': 'عشوائي، فردي',
+        'light_pattern.pattern_slow': 'نمط، بطيء',
+        'light_pattern.pattern_fast': 'نمط، سريع',
+
         // Chlorinator output state (ChlorinatorGeneratingReason): WHY the cell is at its
         // current output. Shown under the SWG reading, where a bare "0%" cannot say whether
         // the chlorinator is switched off or simply waiting for the filter pump.

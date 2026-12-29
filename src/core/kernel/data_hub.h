@@ -99,6 +99,7 @@ namespace AqualinkAutomate::Kernel
 		// Stores what the heater unit at a bus address reports (std::nullopt once it has gone
 		// silent) on a panel heater entry, and fans out an event when that changes the entry.
 		void UpdateHeaterReport(const std::shared_ptr<Kernel::AuxillaryDevice>& device, uint8_t unit_address, const std::optional<HeaterReport>& report) const;
+		void UpdateLightPattern(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::optional<LightPatterns>& pattern) const;
 
 	//---------------------------------------------------------------------
 	// EQUIPMENT CONFIGURATION

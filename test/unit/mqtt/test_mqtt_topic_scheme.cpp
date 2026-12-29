@@ -298,6 +298,33 @@ BOOST_AUTO_TEST_CASE(Test_Light_PublishesReadOnlyEntitiesAndNoCommandTopic)
 	}
 }
 
+BOOST_AUTO_TEST_CASE(Test_LaminarLight_HasPatternSensorAndNoBrightness)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeSchemeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	ha.ConnectDataHub(data_hub);
+
+	auto light = MakeDevice(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Light, "Laminar Pulse");
+	light->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LightPatternTrait{}, Kernel::LightPatterns::TimedSlow);
+	data_hub->Devices.Add(light);
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+
+	const auto payload = nlohmann::json::parse(queue[0].payload);
+	const auto& cmps = payload.at("cmps");
+	BOOST_REQUIRE(cmps.contains("light_laminar_pulse_pattern"));
+	BOOST_CHECK_EQUAL(cmps.at("light_laminar_pulse_pattern").at("p").get<std::string>(), "sensor");
+	BOOST_CHECK_EQUAL(cmps.at("light_laminar_pulse_pattern").at("state_topic").get<std::string>(), "aqualink/device/laminar_pulse");
+	BOOST_CHECK(!cmps.contains("light_laminar_pulse_brightness"));
+}
+
 BOOST_AUTO_TEST_SUITE_END()
 
 //=============================================================================

@@ -290,6 +290,7 @@ target_sources(
 	unit/devices/test_devices_onetouch.cpp
 	unit/devices/test_devices_pda.cpp
 	unit/devices/test_devices_keypad.cpp
+	unit/devices/test_devices_laminar_controller.cpp
 	unit/devices/test_devices_lights.cpp
 	unit/devices/test_devices_protocol_coverage.cpp
 	unit/devices/test_devices_serial_adapter.cpp

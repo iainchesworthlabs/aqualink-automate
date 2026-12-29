@@ -64,6 +64,29 @@ test('heater faults follow HeaterUpdate events', async ({ page }) => {
   await expect(values).toHaveText(['--', '--']);
 });
 
+test('laminar pattern follows LightUpdate events', async ({ page }) => {
+  const lightId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b94';
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
+    { id: lightId, label: 'Laminar Pulse', display_label: 'Laminar Pulse', device_type: 'Light', status: 'On', controllable: false,
+      light_pattern: 'TimedSlow' },
+  ] } }));
+
+  await page.goto('/#dashboard');
+  const state = page.locator('.other-equip-row').filter({ hasText: 'Laminar Pulse' }).locator('.other-equip-status');
+  await expect(state).toHaveText('Every 8 seconds');
+
+  const send = (type: string, payload: object) => page.evaluate((event) => {
+    (window as any).Alpine.store('pool').handleEvent(event);
+  }, { type, payload });
+
+  await send('LightUpdate', { device_id: lightId, label: 'Laminar Pulse', light_pattern: 'RandomSingle' });
+  await expect(state).toHaveText('Random, single');
+
+  await send('LightUpdate', { device_id: lightId, label: 'Laminar Pulse', light_pattern: null });
+  await send('ButtonStateChange', { button_id: lightId, status: 'Unknown' });
+  await expect(state).toHaveText('Unknown');
+});
+
 test('freeze protection and OneTouch buttons follow SystemStateUpdate events', async ({ page }) => {
   await page.goto('/#detailed');
   const freeze = page.getByTestId('freeze-protection');

@@ -878,6 +878,20 @@ namespace AqualinkAutomate::Mqtt
 				};
 			}
 
+			// A light with a pattern has no brightness.
+			if (dev->AuxillaryTraits.Has(Kernel::AuxillaryTraitsTypes::LightPatternTrait{}))
+			{
+				const auto pattern_key = std::format("light_{}_pattern", slug);
+				cmps[pattern_key] = {
+					{"p", "sensor"},
+					{"name", std::format("{} Pattern", label.value())},
+					{"unique_id", UniqueId(pattern_key)},
+					{"state_topic", m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug))},
+					{"value_template", "{{ value_json.light_pattern | default(none) }}"}
+				};
+				continue;
+			}
+
 			// From the device's JSON blob. The aux relay that switches this light cannot report it.
 			auto brightness_key = std::format("light_{}_brightness", slug);
 			cmps[brightness_key] = {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <set>
 #include <string>
 
@@ -11,6 +12,7 @@
 #include "kernel/auxillary_devices/chlorinator_status.h"
 #include "kernel/auxillary_devices/heater_report.h"
 #include "kernel/auxillary_devices/heater_status.h"
+#include "kernel/auxillary_devices/light_pattern.h"
 #include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_devices/pump_speed.h"
 #include "kernel/auxillary_devices/pump_status.h"
@@ -194,6 +196,13 @@ namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
 	{
 	public:
 		TraitKey Name() const final { return std::string{"BrightnessLevelTrait"}; }
+	};
+
+	// Empty if the pattern is not known.
+	class LightPatternTrait : public MutableTraitType<std::optional<LightPatterns>>
+	{
+	public:
+		TraitKey Name() const final { return std::string{"LightPatternTrait"}; }
 	};
 
 	// The id of the relay device that switches a light. A light controller only reports state,

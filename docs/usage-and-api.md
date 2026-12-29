@@ -633,6 +633,8 @@ A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heat
 
 A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), and **not** the aux relay that switches the light. It gives you the state. We did not test this with a real light controller: how it reports comes from logs of the AqualinkD project. The relay is a controllable `Auxillary` in the same list. To control the light, link it to its relay with `--jandy-light-aux-map` (see [configuration.md](configuration.md)). The app then sends a toggle of the light to the relay. Without the link, `POST /api/equipment/buttons/{id}` for a light returns `422`.
 
+A laminar pulse controller (LPC4, bus id `0x90`) is a `Light` with the label `Laminar Pulse` and the field `light_pattern`: `NoPulse`, `TimedSlow` (a pulse each 8 seconds), `TimedMedium` (4 seconds), `TimedFast` (1 second), `RandomGroup`, `RandomSingle`, `PatternSlow` or `PatternFast`. `status` is `Off` for `NoPulse` and `On` for the others. It does not tell you if the lights have power. The panel sends the pattern only when an auxiliary has the label `Laminar Plsr`. If it stops for 30 seconds, `light_pattern` is `null` and `status` is `Unknown`. You select the pattern at the panel: the app only shows it. The meanings come from the simulator of the manufacturer.
+
 The `status` values are different for each type:
 
 | Type | Values |
@@ -1032,7 +1034,7 @@ Each frame is a JSON object with two fields:
 { "type": "<EventType>", "payload": { } }
 ```
 
-`type` is one of these values: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, `CommandOutcome`, or `Unknown`.
+`type` is one of these values: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `LightUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, `CommandOutcome`, or `Unknown`.
 
 ### What each endpoint sends
 
@@ -1043,6 +1045,7 @@ Each frame is a JSON object with two fields:
 - `CirculationUpdate` — circulation/heater mode changes, the start and end of a [heater cooldown](#heater-cooldown) (`heater_cooldown`), and [what the panel does by itself](#what-the-panel-does-by-itself) (`panel_activity`)
 - `PumpUpdate` — the speed, the power, or the flow of a variable-speed pump changed, or the pump stopped reporting
 - `HeaterUpdate` — a heater that reports on the bus started or stopped, its faults changed, or it stopped reporting
+- `LightUpdate` — the pattern of a laminar pulse controller changed, or the panel stopped sending it
 - `ButtonStateChange`
 - `SystemStatusChange`
 - `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
@@ -1078,6 +1081,7 @@ These are the fields that the UI uses from each `payload`:
 | `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). The field is there only when the chlorinator changed. The app examines the state each second, and immediately after a successful `POST /api/equipment/chlorinator`. If it is `null`, the chlorinator is no longer available. A client must thus examine if the field *is there*, and not only its value |
 | `PumpUpdate` | `device_id`, `label`, `rpm`, `power_watts`, `flow_gpm`, `readings_last_updated` (Unix seconds). If the pump stops reporting, all the readings are `null`. This event does not confirm a command. `ButtonStateChange` does that |
 | `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_cooling`, `heater_faults` (array of fault names). If the heater stops reporting, the three values are `null` |
+| `LightUpdate` | `device_id`, `label`, `light_pattern`. If the panel stops sending the pattern, it is `null` |
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |
 | `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode`, `freeze_protection_active`, `onetouch_buttons` |
 | `SystemStatusChange` | `status_type`, `source_name`, `source_type` |

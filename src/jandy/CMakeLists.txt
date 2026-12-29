@@ -44,6 +44,7 @@ target_sources(
 	devices/capabilities/scrapeable.cpp
 	devices/capabilities/screen.cpp 
 	devices/keypad_device.cpp
+	devices/laminar_controller_device.cpp
 	devices/lights_device.cpp
 	devices/onetouch_device.cpp
 	devices/pda_device.cpp

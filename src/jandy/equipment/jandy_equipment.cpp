@@ -17,6 +17,7 @@
 #include "devices/iaq_device.h"
 #include "devices/iaq_direct_device.h"
 #include "devices/keypad_device.h"
+#include "devices/laminar_controller_device.h"
 #include "devices/lights_device.h"
 #include "devices/remote_power_center_device.h"
 #include "devices/onetouch_device.h"
@@ -613,6 +614,11 @@ namespace AqualinkAutomate::Equipment
 			case Devices::DeviceClasses::RemotePowerCenter:
 				LogInfo(Channel::Equipment, [&message] { return std::format("Adding new remote power center device with id: {}", message.Destination().Id()); });
 				m_EquipmentHub->AddDevice(std::make_unique<Devices::RemotePowerCenterDevice>(std::move(device_id), m_HubLocator));
+				break;
+
+			case Devices::DeviceClasses::LaminarController:
+				LogInfo(Channel::Equipment, [&message] { return std::format("Adding new laminar controller device with id: {}", message.Destination().Id()); });
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::LaminarControllerDevice>(std::move(device_id), m_HubLocator));
 				break;
 
 			case Devices::DeviceClasses::Jandy_Light:

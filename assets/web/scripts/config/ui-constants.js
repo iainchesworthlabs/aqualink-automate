@@ -146,6 +146,25 @@
         return faults.map((f) => (HEATER_FAULT_KEYS[f] ? window.AquaI18n.t(HEATER_FAULT_KEYS[f]) : f)).join(', ');
     }
 
+    // ---- Light pattern display text -------------------------------------------
+    // Catalogue key for each backend LightPatterns enum name.
+    const LIGHT_PATTERN_KEYS = {
+        'NoPulse': 'light_pattern.no_pulse',
+        'TimedSlow': 'light_pattern.timed_slow',
+        'TimedMedium': 'light_pattern.timed_medium',
+        'TimedFast': 'light_pattern.timed_fast',
+        'RandomGroup': 'light_pattern.random_group',
+        'RandomSingle': 'light_pattern.random_single',
+        'PatternSlow': 'light_pattern.pattern_slow',
+        'PatternFast': 'light_pattern.pattern_fast'
+    };
+
+    // The state of a device as text: the pattern of a light that has one, or else its status.
+    function deviceStateLabel(button) {
+        const key = LIGHT_PATTERN_KEYS[button.light_pattern];
+        return key ? window.AquaI18n.t(key) : buttonStatusLabel(button.status);
+    }
+
     // ---- Device operating-state display keys ----------------------------------
     // Catalog key for a backend OperatingStates enum name (magic_enum::enum_name
     // over IAQDevice/OneTouchDevice's OperatingStates — a cross-boundary contract,
@@ -227,6 +246,7 @@
         operatingStateKey,
         buttonStatusKey,
         buttonStatusLabel,
+        deviceStateLabel,
         equipmentVersionLabel
     };
 })(typeof window !== 'undefined' ? window : globalThis);

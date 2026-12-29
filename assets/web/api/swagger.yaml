@@ -42,7 +42,7 @@ info:
 
     Each frame is a JSON object `{ "type": <string>, "payload": <object> }`. The types on
     `/ws/equipment` include `ChemistryUpdate`, `TemperatureUpdate`, `CirculationUpdate`,
-    `PumpUpdate`, `HeaterUpdate`, `ButtonStateChange`, `SystemStatusChange`,
+    `PumpUpdate`, `HeaterUpdate`, `LightUpdate`, `ButtonStateChange`, `SystemStatusChange`,
     `SystemStateUpdate`, `AlertTransition`, and `CommandOutcome`.
 
     **`ChemistryUpdate`** has `ph`, `orp`, and `salt_level`. It also has a `chlorinator`
@@ -74,6 +74,11 @@ info:
     <bool|null>, "heater_cooling": <bool|null>, "heater_faults": <string[]|null> }`. The values are the same as in the
     HeaterReport schema. The server sends it when the report of a heater changes. If the
     heater stops reporting, the server sends it one time with null values.
+
+    **`LightUpdate`** is `{ "device_id": <string>, "label": <string>, "light_pattern":
+    <string|null> }`. The value is the same as in the LightPattern schema. The server sends it
+    when the pattern of a light changes. If the panel stops sending the pattern, the server
+    sends it one time with a null value.
 
     **`CommandOutcome`** is a `TrackedCommand` (see Schemas). The server sends it one time for
     each accepted command, when the command gets to a final state. It can come before the HTTP
@@ -2549,6 +2554,7 @@ paths:
                   - $ref: '#/components/schemas/Button'
                   - $ref: '#/components/schemas/PumpReadings'
                   - $ref: '#/components/schemas/HeaterReport'
+                  - $ref: '#/components/schemas/LightPattern'
               example:
                 id: "550e8400-e29b-41d4-a716-446655440000"
                 label: "Pool Light"
@@ -4500,6 +4506,29 @@ components:
           description: "The time of the last report of the pump, in Unix seconds (variable-speed pumps only)"
           example: 1782600000
 
+    LightPattern:
+      type: object
+      description: The pattern of a laminar pulse controller
+      properties:
+        light_pattern:
+          type: string
+          nullable: true
+          enum:
+            - "NoPulse"
+            - "TimedSlow"
+            - "TimedMedium"
+            - "TimedFast"
+            - "RandomGroup"
+            - "RandomSingle"
+            - "PatternSlow"
+            - "PatternFast"
+            - null
+          description: |-
+            The pattern that the panel sends to the controller. TimedSlow, TimedMedium and TimedFast
+            are a pulse each 8, 4 and 1 seconds. The field is there only for a light with patterns. If
+            the panel stops sending the pattern, it is null.
+          example: "TimedSlow"
+
     HeaterReport:
       type: object
       description: The data that a heater reports on the RS-485 bus
@@ -4604,6 +4633,7 @@ components:
         - $ref: '#/components/schemas/Button'
         - $ref: '#/components/schemas/PumpReadings'
         - $ref: '#/components/schemas/HeaterReport'
+        - $ref: '#/components/schemas/LightPattern'
         - type: object
           properties:
             device_type:

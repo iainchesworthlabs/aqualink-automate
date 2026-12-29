@@ -1,0 +1,1 @@
+**The app shows the pattern of a laminar pulse controller.** With an auxiliary that has the label `Laminar Plsr`, the panel sends the selected pattern to the controller. The web interface, the API and Home Assistant show it as `Laminar Pulse`. You select the pattern at the panel.

@@ -12,6 +12,7 @@
 #include "http/server/responses/response_405.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/heater_report.h"
+#include "kernel/auxillary_devices/light_pattern.h"
 #include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "logging/logging.h"
@@ -76,6 +77,7 @@ namespace
 
 		Kernel::WritePumpReadings(button, *device);
 		Kernel::WriteHeaterReports(button, *device);
+		Kernel::WriteLightPattern(button, *device);
 
 		return button;
 	}

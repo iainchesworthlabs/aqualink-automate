@@ -53,6 +53,10 @@ namespace AqualinkAutomate::HTTP
 				SetFromEvent(WebSocket_EventTypes::HeaterUpdate, std::dynamic_pointer_cast<Kernel::DataHub_ConfigEvent_HeaterReport>(config_event));
 				break;
 
+			case Kernel::Hub_EventTypes::LightPattern:
+				SetFromEvent(WebSocket_EventTypes::LightUpdate, std::dynamic_pointer_cast<Kernel::DataHub_ConfigEvent_LightPattern>(config_event));
+				break;
+
 			case Kernel::Hub_EventTypes::PumpReadings:
 				SetFromEvent(WebSocket_EventTypes::PumpUpdate, std::dynamic_pointer_cast<Kernel::DataHub_ConfigEvent_PumpReadings>(config_event));
 				break;

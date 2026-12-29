@@ -116,7 +116,7 @@ The Power Center contacts `0x90` only after an auxiliary has the label `Laminar 
 Equipment ON/OFF opens the page `Laminar Light` / `Pulse Control` with 8 choices. The panel then sends `11 n`,
 with `n` as in the table above, about every 3 seconds. There is no reply.
 
-The app has no class for this address, so it ignores these messages.
+The app shows the pattern (`LaminarControllerDevice`). It sends nothing to this address and does not answer for it.
 
 ---
 

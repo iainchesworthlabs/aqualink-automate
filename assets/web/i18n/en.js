@@ -91,6 +91,16 @@
         'heater_fault.high_refrigerant_pressure': 'High refrigerant pressure',
         'heater_fault.offline': 'Offline',
 
+        // Patterns of a laminar pulse controller (LightPatterns), shown as the state of its lights.
+        'light_pattern.no_pulse': 'No pulsing',
+        'light_pattern.timed_slow': 'Every 8 seconds',
+        'light_pattern.timed_medium': 'Every 4 seconds',
+        'light_pattern.timed_fast': 'Every second',
+        'light_pattern.random_group': 'Random, group',
+        'light_pattern.random_single': 'Random, single',
+        'light_pattern.pattern_slow': 'Pattern, slow',
+        'light_pattern.pattern_fast': 'Pattern, fast',
+
         // Chlorinator output state (ChlorinatorGeneratingReason): WHY the cell is at its
         // current output. Shown under the SWG reading, where a bare "0%" cannot say whether
         // the chlorinator is switched off or simply waiting for the filter pump.
