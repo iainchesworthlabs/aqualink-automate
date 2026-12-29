@@ -62,6 +62,8 @@ The first start continues for approximately one minute. The panel reads the firm
 
 If you selected Quick Controls, the panel then shows the equipment that it found. Select the equipment to show, and touch **Use this screen**. The server keeps this selection for all devices.
 
+If the login of the app is on, the panel does not ask for this. Sign in on a computer as an administrator, and make the selection in **Settings > Quick Controls**. Until then, the panel shows the equipment that it finds by itself.
+
 ![The first use of Quick Controls: a list of the equipment, with switches for each one](assets/webui-simple-setup.png)
 
 ## Use the panel
