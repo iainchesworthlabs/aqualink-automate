@@ -1449,6 +1449,8 @@
         'simple.step_failed': 'لم يكتمل',
         'simple.try_again': 'حاول مرة أخرى',
         'simple.step_spa_on': 'توجيه الماء إلى السبا',
+        'simple.step_spa_pump_on': 'تشغيل مضخة السبا',
+        'simple.step_spa_pump_off': 'إيقاف مضخة السبا',
         'simple.step_pump_on': 'تشغيل المضخة',
         'simple.step_heater_on': 'تشغيل سخان السبا',
         'simple.step_heater_off': 'إيقاف سخان السبا',

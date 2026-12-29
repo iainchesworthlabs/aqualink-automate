@@ -1450,6 +1450,8 @@
         'simple.step_failed': 'נישט פֿאַרענדיקט',
         'simple.try_again': 'פּרוּוון נאָך אַ מאָל',
         'simple.step_spa_on': 'שיקן דאָס וואַסער צום ספּאַ',
+        'simple.step_spa_pump_on': 'שטעל אָן די ספּאַ־פּאָמפּע',
+        'simple.step_spa_pump_off': 'שטעל אָפּ די ספּאַ־פּאָמפּע',
         'simple.step_pump_on': 'אָנצינדן די פּאָמפּע',
         'simple.step_heater_on': 'אָנצינדן דעם ספּאַ־הייצער',
         'simple.step_heater_off': 'אויסלעשן דעם ספּאַ־הייצער',
