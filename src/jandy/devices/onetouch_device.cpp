@@ -180,6 +180,17 @@ namespace AqualinkAutomate::Devices
 		return m_DataHub->IsAdapterQuiet();
 	}
 
+	bool OneTouchDevice::IsPanelClosedForService() const
+	{
+		if ((nullptr != m_DataHub) && (Kernel::EquipmentMode::Normal != m_DataHub->Mode()))
+		{
+			return true;
+		}
+
+		const auto page = m_MenuModel.DetectPage(DisplayedPage());
+		return (Navigation::PageId::Service == page) || (Navigation::PageId::TimeOut == page);
+	}
+
 	void OneTouchDevice::ProcessControllerUpdates()
 	{
 		// Non-Status message variant - don't send key commands
@@ -209,6 +220,20 @@ namespace AqualinkAutomate::Devices
 
 		if (IsReplyHeld() || (Capabilities::ReplyLimit::None != CurrentReplyLimit()))
 		{
+			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
+			return;
+		}
+
+		if (IsEmulated() && IsPanelClosedForService())
+		{
+			// Do not use the menus now. A start-up scrape and a read of the programs start again later.
+			if ((OperatingStates::StartUp == m_OpState) || (OperatingStates::Scraping == m_OpState) || GoalInProgress())
+			{
+				const bool is_program_read = m_StartupProgramReadActive;
+				DropPendingWork("the panel is in service mode or timeout mode");
+				m_StartupProgramReadPending = m_StartupProgramReadPending || is_program_read;
+			}
+			m_KeyCommand_ToSend = KeyCommands::NoKeyCommand;
 			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
 			return;
 		}

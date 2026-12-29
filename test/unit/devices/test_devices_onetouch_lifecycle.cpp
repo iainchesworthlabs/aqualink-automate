@@ -438,6 +438,80 @@ BOOST_AUTO_TEST_CASE(SetpointRefresh_StopsWhenTheRepliesAreLimited)
 	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
 }
 
+BOOST_AUTO_TEST_CASE(ServiceMode_StartUpScrapeWaitsAndStartsAgainAfterIt)
+{
+	TestDevice device(device_type, *this, /*emulated*/ true);
+
+	// The app starts while the panel is in service mode, on the page between two service pages.
+	RenderSystemPage(device);
+	device.DeliverStatusFrameForTest();
+	BOOST_REQUIRE_EQUAL(OperatingStateOf(device), "Scraping");
+
+	data_hub->Mode(Kernel::EquipmentMode::Service);
+	for (int i = 0; i < 100; ++i)
+	{
+		device.DeliverStatusFrameForTest();
+		BOOST_REQUIRE_EQUAL(OperatingStateOf(device), "ColdStart");
+	}
+
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
+	device.DeliverStatusFrameForTest();
+	BOOST_CHECK_EQUAL(OperatingStateOf(device), "Scraping");
+}
+
+// The Serial Adapter can report the end of service mode before the OneTouch leaves its service page.
+BOOST_AUTO_TEST_CASE(ServiceMode_StartUpScrapeWaitsUntilTheServicePageIsGone)
+{
+	TestDevice device(device_type, *this, /*emulated*/ true);
+	device.RenderScreenLineForTest(3, "  Service Mode  ");
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
+	device.DeliverStatusFrameForTest();
+	BOOST_CHECK_EQUAL(OperatingStateOf(device), "ColdStart");
+
+	device.RenderScreenLineForTest(3, std::string(16, ' '));
+	RenderSystemPage(device);
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
+	device.DeliverStatusFrameForTest();
+	BOOST_CHECK_EQUAL(OperatingStateOf(device), "Scraping");
+}
+
+BOOST_AUTO_TEST_CASE(ServiceMode_StopsTheReadOfTheProgramsAndReadsThemAfterIt)
+{
+	TestDevice device(device_type, *this, /*emulated*/ true);
+
+	// A scrape that ends asks for the read. The recovery alone does not.
+	RecoverToNormalOperation(device);
+	device.RequestStartupProgramReadForTest();
+	device.DeliverStatusFrameForTest();
+	BOOST_REQUIRE(device.KeypadBusyForTest());
+
+	data_hub->Mode(Kernel::EquipmentMode::Service);
+	for (int i = 0; i < 5; ++i)
+	{
+		device.DeliverStatusFrameForTest();
+		BOOST_REQUIRE(!device.KeypadBusyForTest());
+	}
+
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
+	device.DeliverStatusFrameForTest();
+	BOOST_CHECK(device.KeypadBusyForTest());
+}
+
+BOOST_AUTO_TEST_CASE(ServiceMode_StartsNoSetpointRefresh)
+{
+	TestDevice device(device_type, *this, /*emulated*/ true);
+	RecoverToNormalOperation(device);
+	device.EnableChlorinatorSetpointRefresh(std::chrono::seconds(60));
+
+	data_hub->Mode(Kernel::EquipmentMode::TimeOut);
+	device.DeliverStatusFrameForTest();
+	BOOST_CHECK(!device.KeypadBusyForTest());
+
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
+	device.DeliverStatusFrameForTest();
+	BOOST_CHECK(device.KeypadBusyForTest());
+}
+
 BOOST_AUTO_TEST_CASE(SetpointRefresh_DeferredWhileUserGoalInFlight)
 {
 	TestDevice device(device_type, *this, /*emulated*/ true);

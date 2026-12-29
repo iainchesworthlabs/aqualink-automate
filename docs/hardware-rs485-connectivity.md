@@ -167,7 +167,8 @@ On a network link, the app also sends fewer messages. It reads each value from t
 - The app sees a change of the temperatures and set points at the panel in approximately 20 seconds, and not in a few seconds. It sees a change of the equipment immediately, because each poll to the Serial Adapter shows the equipment lights.
 - On a system with only a pool or only a spa, the app does not see a change of the second (maintenance) set point at the panel until you start the app again.
 - If no iAqualink reports the status for two minutes, the app sends the queries again. It does the same if the panel polls no OneTouch (a real one, or the one that the app emulates), because only the OneTouch screen or the queries show service mode.
-- While the panel is in service mode or timeout mode, the app asks the panel for its operating mode one time each second. It sends no other routine query for this. The answer shows when the mode ends. If the app only listens, it uses the home page of the OneTouch.
+- While the panel is in service mode or timeout mode, the app asks the panel for its operating mode one time each second. After the first read of the values, it sends no other routine query in these modes. The answer shows when the mode ends. If the app only listens, it uses the home page of the OneTouch.
+- In service mode and timeout mode, the app does not use the OneTouch menus. If the app starts in one of these modes, it reads the menus and the controller programs after the mode ends.
 
 To send the queries at all times, use `--jandy-allow-network-queries`.
 
