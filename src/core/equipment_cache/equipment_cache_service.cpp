@@ -104,6 +104,13 @@ namespace AqualinkAutomate::EquipmentCache
 			devices.push_back(std::move(d));
 		}
 		json["devices"] = std::move(devices);
+
+		// The panel reads the settings of a ChemLink only when it connects, so a restart of the app
+		// would lose them.
+		if (const auto& controller = m_DataHub->LastKnownChemistryController(); controller.has_value())
+		{
+			json["chemistry_controller"] = controller->AsCached();
+		}
 		return json;
 	}
 
@@ -225,6 +232,14 @@ namespace AqualinkAutomate::EquipmentCache
 		if (!m_DataHub || !json.is_object()) { return; }
 
 		ApplyConfigurationFromSnapshot(json);
+
+		if (json.contains("chemistry_controller") && !m_DataHub->LastKnownChemistryController().has_value())
+		{
+			if (const auto controller = Kernel::ChemistryControllerSettingsFromJson(json["chemistry_controller"]); controller.has_value())
+			{
+				m_DataHub->RestoreChemistryController(controller.value());
+			}
+		}
 
 		if (!json.contains("devices") || !json["devices"].is_array()) { return; }
 
@@ -355,6 +370,11 @@ namespace AqualinkAutomate::EquipmentCache
 		{
 			fingerprint += '|';
 			fingerprint += part;
+		}
+		if (const auto& controller = m_DataHub->LastKnownChemistryController(); controller.has_value())
+		{
+			fingerprint += '|';
+			fingerprint += nlohmann::json(controller->AsCached()).dump();
 		}
 		return fingerprint;
 	}

@@ -465,6 +465,23 @@ BOOST_AUTO_TEST_CASE(AuxStatus_AnAuxTheDecodedModelCannotHave_IsNotCreated)
 	BOOST_CHECK(nullptr != hub->Devices.FindById(Auxillaries::AuxStableId(Auxillaries::JandyAuxillaryIds::Aux_1)));
 }
 
+BOOST_AUTO_TEST_CASE(AuxStatus_AnAuxOfARemotePowerCenterThatAnswers_IsCreated)
+{
+	Test::MockReplayHarness harness;
+	auto hub = harness.DataHub();
+	hub->SystemBoard = Kernel::SystemBoards::RS16_Combo;
+	hub->ExpectedPowerCenterCount = 2;
+	hub->ExpectedAuxillaryCount = 15;
+	hub->AnsweringPowerCenters[2] = true;
+
+	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/false);
+
+	harness.Replay(AuxStatus({ { 0x10, true, "Aux C1" }, { 0x18, true, "Aux D1" } }));
+
+	BOOST_CHECK(nullptr != hub->Devices.FindById(Auxillaries::AuxStableId(Auxillaries::JandyAuxillaryIds::Aux_C1)));
+	BOOST_CHECK(nullptr == hub->Devices.FindById(Auxillaries::AuxStableId(Auxillaries::JandyAuxillaryIds::Aux_D1)));
+}
+
 BOOST_AUTO_TEST_CASE(AuxStatus_AnOperatorForcedAbsentAux_IsRemovedAndStaysRemoved)
 {
 	// An operator override that says "this slot does not exist" must survive the next wire

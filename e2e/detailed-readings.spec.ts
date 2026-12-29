@@ -86,6 +86,11 @@ test('ChemLink settings follow ChemistryUpdate events', async ({ page }) => {
     delay_minutes: 45, next_cleaning: null, next_calibration: '01-05' } });
   await expect(values).toHaveText(['750 mV', '600 – 800 mV', 'Liquid', 'Dec 22',
     '7.4', '7.0 – 7.8', 'Granular, Acid', '--', 'Jan 5']);
+  await expect(values.locator('.kv-note')).toHaveCount(0);
+
+  // From before a restart of the app.
+  await send({ orp: { ...orp, cached: true }, ph: null });
+  await expect(values.locator('.kv-note')).toHaveText(Array(4).fill('last known'));
 
   await send(null);
   await expect(values).toHaveCount(0);

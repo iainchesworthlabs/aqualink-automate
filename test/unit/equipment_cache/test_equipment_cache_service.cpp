@@ -1,3 +1,4 @@
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -577,6 +578,45 @@ BOOST_AUTO_TEST_CASE(SnapshotApply_ChlorinatorTargets_RoundTripAndAreFlaggedCach
 	// What the dashboard / MQTT see: the values, marked as last-known rather than live.
 	BOOST_CHECK(hub->ChlorinatorSetpointsCached());
 	BOOST_CHECK(hub->ChlorinatorSnapshot()["setpoints_cached"].get<bool>());
+}
+
+BOOST_AUTO_TEST_CASE(SnapshotApply_RestoresTheChemistryControllerAsLastKnown)
+{
+	boost::asio::io_context io;
+	Options::Equipment::EquipmentSettings settings;
+
+	const Kernel::ChemistryControllerSettings original{
+		.Orp = Kernel::OrpControlSettings{ .SetpointMillivolts = 750, .HighAlertMillivolts = 800, .LowAlertMillivolts = 600,
+			.Feeder = Kernel::ChemicalFeeders::Liquid, .Feed = Kernel::FeedTime{ .Duration = std::chrono::milliseconds{ 1500 } },
+			.DelayMinutes = 45, .WaitForPh = true, .StopPh = false, .NextCleaning = Kernel::MonthAndDay{ 12, 22 } },
+		.Ph = Kernel::PhControlSettings{ .SetpointTenths = 74, .HighAlertTenths = 78, .LowAlertTenths = 70,
+			.Feeder = Kernel::ChemicalFeeders::Granular, .Chemical = Kernel::PhChemicals::Acid, .Feed = Kernel::FeedTime{ .IsContinuous = true },
+			.DelayMinutes = 5, .NextCalibration = Kernel::MonthAndDay{ 1, 5 } } };
+	Find<Kernel::DataHub>()->ChemistryController(original);
+	const auto snapshot = EquipmentCache::EquipmentCacheService(io, *this, settings).Snapshot();
+
+	Test::HubLocatorInjector fresh;
+	EquipmentCache::EquipmentCacheService(io, fresh, settings).ApplySnapshot(snapshot);
+
+	const auto hub = fresh.Find<Kernel::DataHub>();
+	BOOST_REQUIRE(hub->LastKnownChemistryController().has_value());
+	BOOST_CHECK(original.AsCached() == hub->LastKnownChemistryController().value());
+
+	// Not shown before the controller replies.
+	BOOST_CHECK(!hub->ChemistryController().has_value());
+}
+
+BOOST_AUTO_TEST_CASE(SnapshotApply_MalformedChemistryController_IsIgnored)
+{
+	boost::asio::io_context io;
+	Options::Equipment::EquipmentSettings settings;
+	EquipmentCache::EquipmentCacheService service(io, *this, settings);
+
+	service.ApplySnapshot({ { "chemistry_controller", "text" } });
+	service.ApplySnapshot({ { "chemistry_controller", { { "orp", nullptr }, { "ph", nullptr } } } });
+	service.ApplySnapshot({ { "chemistry_controller", { { "orp", { { "setpoint_mv", "high" } } } } } });
+
+	BOOST_CHECK(!Find<Kernel::DataHub>()->LastKnownChemistryController().has_value());
 }
 
 BOOST_AUTO_TEST_CASE(SnapshotApply_CachedTarget_DoesNotOverrideALiveDiscoveredDevice)

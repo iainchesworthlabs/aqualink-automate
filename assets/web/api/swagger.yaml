@@ -4508,8 +4508,9 @@ components:
       description: |-
         The settings of a chemistry controller (Jandy ChemLink). It is null if there is no controller,
         or if the app did not see its settings yet. The panel reads them only when the controller
-        connects, and sends them again when you change one at the panel. You can only read them. Dates are `MM-DD`, because the
-        controller sends no year.
+        connects, and sends them again when you change one at the panel. After a restart, the app shows
+        the last known settings when the controller replies, with `cached` true. You can only read them.
+        Dates are `MM-DD`, because the controller sends no year.
       properties:
         orp:
           type: object
@@ -4526,6 +4527,7 @@ components:
             wait_for_ph: { type: boolean, description: The setting "WAIT PH" of the controller, example: false }
             stop_ph: { type: boolean, description: The setting "STOP PH" of the controller, example: true }
             next_cleaning: { type: string, nullable: true, description: The next cleaning of the sensor, example: "12-22" }
+            cached: { type: boolean, description: True if the settings are the last known ones and the controller did not send them again, example: false }
         ph:
           type: object
           nullable: true
@@ -4541,6 +4543,7 @@ components:
             delay_minutes: { type: integer, example: 45 }
             next_cleaning: { type: string, nullable: true, example: "12-22" }
             next_calibration: { type: string, nullable: true, example: "12-22" }
+            cached: { type: boolean, description: As for ORP, example: false }
 
     HeaterReport:
       type: object

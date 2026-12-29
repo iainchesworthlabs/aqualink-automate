@@ -2214,7 +2214,7 @@
                             </div>
                         </template>
                         <template x-for="row in window.AquaUI.chemistryControllerRows($store.pool.chemistryController)" :key="row.key">
-                            <div class="kv-row" data-testid="chemistry-controller"><span class="kv-k" x-text="$t(row.key)"></span><span class="kv-v" x-text="row.value"></span></div>
+                            <div class="kv-row" data-testid="chemistry-controller"><span class="kv-k" x-text="$t(row.key)"></span><span class="kv-v"><span x-text="row.value"></span> <template x-if="row.cached"><small class="kv-note" x-text="$t('detail.last_known')"></small></template></span></div>
                         </template>
                     </div>
                 </div>
