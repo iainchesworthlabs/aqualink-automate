@@ -5,7 +5,7 @@
 #include "kernel/hub_events/data_hub_config_event_chemistry.h"
 #include "kernel/hub_events/data_hub_config_event_circulation.h"
 #include "kernel/hub_events/data_hub_config_event_heater_report.h"
-#include "kernel/hub_events/data_hub_config_event_light_pattern.h"
+#include "kernel/hub_events/data_hub_config_event_light.h"
 #include "kernel/hub_events/data_hub_config_event_pump_readings.h"
 #include "kernel/hub_events/data_hub_config_event_temperature.h"
 #include "kernel/hub_events/equipment_hub_system_event_status_change.h"
@@ -173,17 +173,17 @@ namespace AqualinkAutomate::Kernel
 		ConfigUpdateSignal(std::make_shared<DataHub_ConfigEvent_HeaterReport>(device->Id(), label, reports));
 	}
 
-	void DataHub::UpdateLightPattern(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::optional<LightPatterns>& pattern) const
+	void DataHub::UpdateLight(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const LightDescription& light) const
 	{
-		if ((nullptr == device) || (device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::LightPatternTrait{}).value_or(std::nullopt) == pattern))
+		if ((nullptr == device) || (device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::LightDescriptionTrait{}) == light))
 		{
 			return;
 		}
 
-		device->AuxillaryTraits.Set(AuxillaryTraitsTypes::LightPatternTrait{}, pattern);
+		device->AuxillaryTraits.Set(AuxillaryTraitsTypes::LightDescriptionTrait{}, light);
 
 		const std::string label = device->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::LabelTrait{}).value_or(std::string{});
-		ConfigUpdateSignal(std::make_shared<DataHub_ConfigEvent_LightPattern>(device->Id(), label, pattern));
+		ConfigUpdateSignal(std::make_shared<DataHub_ConfigEvent_Light>(device->Id(), label, light));
 	}
 
 	void DataHub::SetCirculationMode(CirculationModes mode)

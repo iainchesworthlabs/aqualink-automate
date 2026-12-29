@@ -24,6 +24,7 @@ namespace AqualinkAutomate::Utility
 
 		static const uint8_t MAXIMUM_STRING_LENGTH = 16;
 		static const uint8_t MINIMUM_STRING_LENGTH = 4;
+		static const uint8_t MAXIMUM_LEVEL = 100;
 
 	public:
 		AuxillaryStateStringConverter() noexcept;
@@ -38,12 +39,16 @@ namespace AqualinkAutomate::Utility
 		std::expected<std::string, boost::system::error_code> Label() const noexcept;
 		std::expected<Kernel::AuxillaryStatuses, boost::system::error_code> State() const noexcept;
 
+		// The level in percent, if the panel shows one in place of ON. Only a dimmer has a level.
+		std::optional<uint8_t> Level() const noexcept;
+
 	private:
 		void ConvertStringToStatus(const std::string& auxillary_status_string) noexcept;
 		std::tuple<std::optional<std::string>, std::optional<std::string>> ValidateAndExtractData(const std::string& auxillary_status_string) const noexcept;
 
 		std::string m_Label;
 		Kernel::AuxillaryStatuses m_State{ Kernel::AuxillaryStatuses::Unknown };
+		std::optional<uint8_t> m_Level;
 
 		std::optional<ErrorCodes::StringConversion_ErrorCodes> m_ErrorOccurred;
 	};

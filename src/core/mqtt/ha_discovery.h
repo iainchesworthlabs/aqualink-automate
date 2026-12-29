@@ -182,6 +182,9 @@ namespace AqualinkAutomate::Mqtt
 		/// nothing for a heater known only from the panel.
 		void AddHeaterReportComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
 
+		// The brightness and the pattern of a light that has them. Read-only.
+		void AddLightDescriptionComponents(nlohmann::json& cmps, const std::string& key, const std::string& slug, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
+
 		/// Add the chlorinator's extra entities (generating %, boost, health, setpoint,
 		/// boost switch) that read the device's JSON status blob.
 		void AddChlorinatorComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;

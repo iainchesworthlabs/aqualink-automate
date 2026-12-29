@@ -82,7 +82,6 @@ namespace AqualinkAutomate::Devices
 			light->AuxillaryTraits.Set(AuxillaryTypeTrait{}, AuxillaryTypes::Light);
 			light->AuxillaryTraits.Set(LabelTrait{}, std::string{ "Laminar Pulse" });
 			light->AuxillaryTraits.Set(AuxillaryStatusTrait{}, Kernel::AuxillaryStatuses::Unknown);
-			light->AuxillaryTraits.Set(LightPatternTrait{}, std::optional<Kernel::LightPatterns>{});
 			m_DataHub->Devices.Add(light);
 		}
 		return light;
@@ -104,7 +103,7 @@ namespace AqualinkAutomate::Devices
 		}
 		light->AuxillaryTraits.Set(AuxillaryStatusTrait{}, status);
 
-		m_DataHub->UpdateLightPattern(light, m_Pattern);
+		m_DataHub->UpdateLight(light, Kernel::LightDescription::Laminar(m_Pattern));
 		m_DataHub->EmitButtonStateChange(light->Id(), ConvertStatusToString(light), light->AuxillaryTraits.TryGet(LabelTrait{}).value_or(std::string{}));
 	}
 

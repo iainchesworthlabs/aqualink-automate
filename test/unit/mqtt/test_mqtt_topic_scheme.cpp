@@ -258,7 +258,7 @@ BOOST_AUTO_TEST_CASE(Test_Light_PublishesReadOnlyEntitiesAndNoCommandTopic)
 
 	auto light = MakeDevice(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Light, "Light 0xf0");
 	light->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryStatusTrait{}, Kernel::AuxillaryStatuses::On);
-	light->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BrightnessLevelTrait{}, static_cast<uint8_t>(4));
+	light->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}, Kernel::LightDescription{ .Type = Kernel::LightTypes::ColourLight, .HasBrightness = true, .BrightnessPercent = uint8_t{ 4 } });
 	data_hub->Devices.Add(light);
 
 	ha.PublishDiscoveryConfigs();
@@ -309,7 +309,7 @@ BOOST_AUTO_TEST_CASE(Test_LaminarLight_HasPatternSensorAndNoBrightness)
 	ha.ConnectDataHub(data_hub);
 
 	auto light = MakeDevice(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Light, "Laminar Pulse");
-	light->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LightPatternTrait{}, Kernel::LightPatterns::TimedSlow);
+	light->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}, Kernel::LightDescription::Laminar(Kernel::LightPatterns::TimedSlow));
 	data_hub->Devices.Add(light);
 
 	ha.PublishDiscoveryConfigs();
@@ -323,6 +323,34 @@ BOOST_AUTO_TEST_CASE(Test_LaminarLight_HasPatternSensorAndNoBrightness)
 	BOOST_CHECK_EQUAL(cmps.at("light_laminar_pulse_pattern").at("p").get<std::string>(), "sensor");
 	BOOST_CHECK_EQUAL(cmps.at("light_laminar_pulse_pattern").at("state_topic").get<std::string>(), "aqualink/device/laminar_pulse");
 	BOOST_CHECK(!cmps.contains("light_laminar_pulse_brightness"));
+}
+
+BOOST_AUTO_TEST_CASE(Test_Dimmer_KeepsItsSwitchAndHasBrightnessSensor)
+{
+	boost::asio::io_context ioc;
+	auto settings = MakeSchemeTestSettings();
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+
+	auto data_hub = std::make_shared<Kernel::DataHub>();
+	ha.ConnectDataHub(data_hub);
+
+	auto dimmer = MakeDevice(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Auxillary, "Patio");
+	dimmer->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}, Kernel::LightDescription::Dimmer(uint8_t{ 75 }));
+	data_hub->Devices.Add(dimmer);
+	data_hub->Devices.Add(MakeDevice(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Auxillary, "Relay"));
+
+	ha.PublishDiscoveryConfigs();
+
+	auto& queue = Test::MqttClientPacketTest::GetPublishQueue(*client);
+	BOOST_REQUIRE_EQUAL(queue.size(), 1);
+
+	const auto payload = nlohmann::json::parse(queue[0].payload);
+	const auto& cmps = payload.at("cmps");
+	BOOST_CHECK_EQUAL(cmps.at("aux_patio").at("p").get<std::string>(), "switch");
+	BOOST_REQUIRE(cmps.contains("aux_patio_brightness"));
+	BOOST_CHECK_EQUAL(cmps.at("aux_patio_brightness").at("state_topic").get<std::string>(), "aqualink/device/patio");
+	BOOST_CHECK(!cmps.contains("aux_relay_brightness"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

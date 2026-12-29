@@ -75,10 +75,9 @@ info:
     HeaterReport schema. The server sends it when the report of a heater changes. If the
     heater stops reporting, the server sends it one time with null values.
 
-    **`LightUpdate`** is `{ "device_id": <string>, "label": <string>, "light_pattern":
-    <string|null> }`. The value is the same as in the LightPattern schema. The server sends it
-    when the pattern of a light changes. If the panel stops sending the pattern, the server
-    sends it one time with a null value.
+    **`LightUpdate`** has `device_id`, `label`, and the fields of the Light schema that the light
+    has. The server sends it when the brightness or the pattern of a light changes, and one time
+    with a null value when that value is no longer known.
 
     **`CommandOutcome`** is a `TrackedCommand` (see Schemas). The server sends it one time for
     each accepted command, when the command gets to a final state. It can come before the HTTP
@@ -2554,7 +2553,7 @@ paths:
                   - $ref: '#/components/schemas/Button'
                   - $ref: '#/components/schemas/PumpReadings'
                   - $ref: '#/components/schemas/HeaterReport'
-                  - $ref: '#/components/schemas/LightPattern'
+                  - $ref: '#/components/schemas/Light'
               example:
                 id: "550e8400-e29b-41d4-a716-446655440000"
                 label: "Pool Light"
@@ -4506,28 +4505,39 @@ components:
           description: "The time of the last report of the pump, in Unix seconds (variable-speed pumps only)"
           example: 1782600000
 
-    LightPattern:
+    Light:
       type: object
-      description: The pattern of a laminar pulse controller
+      description: |-
+        What a light can do, and its last values. A field is there only if the light has that
+        feature. A light on a plain relay has none of these fields, because the panel does not tell
+        it apart from other equipment.
       properties:
+        light_type:
+          type: string
+          enum: ["Dimmer", "ColourLight", "Laminar"]
+          description: The equipment that the panel reports. A dimmer or a colour light is an `Auxillary`.
+          example: "Dimmer"
+        brightness_percent:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: The brightness. A dimmer that is off has 0. If the brightness is not known, it is null.
+          example: 75
         light_pattern:
           type: string
           nullable: true
-          enum:
-            - "NoPulse"
-            - "TimedSlow"
-            - "TimedMedium"
-            - "TimedFast"
-            - "RandomGroup"
-            - "RandomSingle"
-            - "PatternSlow"
-            - "PatternFast"
-            - null
           description: |-
-            The pattern that the panel sends to the controller. TimedSlow, TimedMedium and TimedFast
-            are a pulse each 8, 4 and 1 seconds. The field is there only for a light with patterns. If
-            the panel stops sending the pattern, it is null.
+            The selected pattern, one of `light_patterns`. For a laminar pulse controller, TimedSlow,
+            TimedMedium and TimedFast are a pulse each 8, 4 and 1 seconds. If the panel stops sending
+            the pattern, it is null.
           example: "TimedSlow"
+        light_patterns:
+          type: array
+          items:
+            type: string
+          description: The patterns that this light has, in the order of the menu of the panel
+          example: ["NoPulse", "TimedSlow", "TimedMedium", "TimedFast", "RandomGroup", "RandomSingle", "PatternSlow", "PatternFast"]
 
     HeaterReport:
       type: object
@@ -4612,11 +4622,10 @@ components:
             sprinkler, heater). False for the chlorinator, which has a setpoint in %, and for devices
             of an unknown type.
 
-            A `Light` is an RS-485 colour-light controller, and not the aux relay that switches the
-            light. The relay is in the same list as an `Auxillary`, and you can control it. You can
-            control a light only if `--jandy-light-aux-map` links it to its relay. The app then sends
-            the command to that relay. If there is no link, this field is false, and a command returns
-            422.
+            A `Light` is an RS-485 colour-light controller, and the app can only read it. If an aux
+            relay supplies power to the controller, `--jandy-light-aux-map` can link the light to that
+            relay, and the app then sends the command to the relay. If there is no link, this field is
+            false, and a command returns 422.
           example: true
         status:
           type: string
@@ -4633,7 +4642,7 @@ components:
         - $ref: '#/components/schemas/Button'
         - $ref: '#/components/schemas/PumpReadings'
         - $ref: '#/components/schemas/HeaterReport'
-        - $ref: '#/components/schemas/LightPattern'
+        - $ref: '#/components/schemas/Light'
         - type: object
           properties:
             device_type:

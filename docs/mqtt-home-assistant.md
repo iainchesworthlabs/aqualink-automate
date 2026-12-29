@@ -356,14 +356,16 @@ The app also publishes one or more entities for each pool device that it discove
 | Chlorinator | `switch` + extras | `state_on: On`, `state_off: Off`, plus the entities below. |
 | Light | `sensor` + `binary_sensor` or `light` | Sensor: the raw state (`On` / `Off` / `Enabled` / `Pending` / `Unknown`). Binary sensor "{label} On" (read-only): `ON` when the raw state is `On` or `Enabled`, and `OFF` for all other states. If you map a light with `--jandy-light-aux-map`, it gets a `light` entity that you can control, and no binary sensor. The command is on `command/device/{slug}`. The `sensor` "{label} Brightness" (%) shows `brightness_percent` from the JSON status. A laminar pulse controller has the `sensor` "{label} Pattern" (`light_pattern`) in its place. |
 
+An auxiliary that is a dimmer keeps its `switch`, and also has the `sensor` "{label} Brightness" (%).
+
 The switch entities send `ON` and `OFF` to their command topic.
 
 > **Why lights are read-only by default.** A light here is an RS-485 colour-light controller
-> (bus ids `0xF0`–`0xF4`), which only reports its state. It is *not* the aux relay that
-> switches the light. The app publishes that relay as an `Auxiliary` switch. The bus data
-> does not show which relay belongs to which light. If you set `--jandy-light-aux-map` (see
-> [configuration.md](configuration.md)), the app sends the commands for the light to that
-> relay.
+> (bus ids `0xF0`–`0xF4`). The panel switches it through the data cable, and the app does not
+> send those commands. If an aux relay supplies power to your controller, which the Jandy
+> manual tells you not to do, set `--jandy-light-aux-map` (see
+> [configuration.md](configuration.md)). The app then sends the commands for the light to
+> that relay. A light on a relay, without a controller, is an `Auxiliary` switch.
 
 The other entities of the chlorinator read its JSON status at `aqualink/device/{slug}`. "Output State", "Boost Mode", and "Health" are `enum` sensors. Home Assistant thus shows their values in the automation editor.
 

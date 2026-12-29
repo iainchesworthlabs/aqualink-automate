@@ -825,6 +825,7 @@ namespace AqualinkAutomate::Mqtt
 		for (const auto& identity : IdentifyDevices(data_hub->Auxillaries()))
 		{
 			AddDeviceSwitch(cmps, TopicScheme::DeviceCategory::Auxillary, identity, "On", "Off");
+			AddLightDescriptionComponents(cmps, std::format("aux_{}", identity.slug), identity.slug, identity.device);
 		}
 
 		// Lights. A light is a separate RS-485 colour-light controller (bus ids 0xF0-0xF4) that
@@ -878,31 +879,7 @@ namespace AqualinkAutomate::Mqtt
 				};
 			}
 
-			// A light with a pattern has no brightness.
-			if (dev->AuxillaryTraits.Has(Kernel::AuxillaryTraitsTypes::LightPatternTrait{}))
-			{
-				const auto pattern_key = std::format("light_{}_pattern", slug);
-				cmps[pattern_key] = {
-					{"p", "sensor"},
-					{"name", std::format("{} Pattern", label.value())},
-					{"unique_id", UniqueId(pattern_key)},
-					{"state_topic", m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug))},
-					{"value_template", "{{ value_json.light_pattern | default(none) }}"}
-				};
-				continue;
-			}
-
-			// From the device's JSON blob. The aux relay that switches this light cannot report it.
-			auto brightness_key = std::format("light_{}_brightness", slug);
-			cmps[brightness_key] = {
-				{"p", "sensor"},
-				{"name", std::format("{} Brightness", label.value())},
-				{"unique_id", UniqueId(brightness_key)},
-				{"state_topic", m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug))},
-				{"value_template", "{{ value_json.brightness_percent | default(none) }}"},
-				{"unit_of_measurement", "%"},
-				{"state_class", "measurement"}
-			};
+			AddLightDescriptionComponents(cmps, std::format("light_{}", slug), slug, dev);
 		}
 
 		// Heaters -> a read-only sensor (multi-state: Off/Heating/Enabled) for the detailed status,
@@ -1053,6 +1030,43 @@ namespace AqualinkAutomate::Mqtt
 			{"state_topic", DeviceStateTopic(slug)},
 			{"value_template", "{{ 'None' if value_json.heater_faults is none else (value_json.heater_faults | join(', ') or 'OK') }}"}
 		};
+	}
+
+	void HomeAssistantDiscovery::AddLightDescriptionComponents(nlohmann::json& cmps, const std::string& key, const std::string& slug, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const
+	{
+		const auto label = DeviceLabel(dev);
+		const auto light = dev->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+		if (!label.has_value() || !light.has_value())
+		{
+			return;
+		}
+
+		// The values come from the device's JSON blob, and are null while they are not known.
+		if (light->HasBrightness)
+		{
+			const auto brightness_key = std::format("{}_brightness", key);
+			cmps[brightness_key] = {
+				{"p", "sensor"},
+				{"name", std::format("{} Brightness", label.value())},
+				{"unique_id", UniqueId(brightness_key)},
+				{"state_topic", DeviceStateTopic(slug)},
+				{"value_template", "{{ value_json.brightness_percent | default(none) }}"},
+				{"unit_of_measurement", "%"},
+				{"state_class", "measurement"}
+			};
+		}
+
+		if (light->HasPatterns)
+		{
+			const auto pattern_key = std::format("{}_pattern", key);
+			cmps[pattern_key] = {
+				{"p", "sensor"},
+				{"name", std::format("{} Pattern", label.value())},
+				{"unique_id", UniqueId(pattern_key)},
+				{"state_topic", DeviceStateTopic(slug)},
+				{"value_template", "{{ value_json.light_pattern | default(none) }}"}
+			};
+		}
 	}
 
 	void HomeAssistantDiscovery::AddPumpReadingComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const

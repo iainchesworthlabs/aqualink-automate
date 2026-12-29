@@ -20,8 +20,9 @@
  *   PumpUpdate         → { device_id, label, rpm, power_watts, flow_gpm, readings_last_updated }
  *                          (variable-speed pumps; every reading is null once the pump stops reporting)
  *   HeaterUpdate       → { device_id, label, heater_running, heater_cooling, heater_faults }
- *   LightUpdate        → { device_id, label, light_pattern }
  *                          (heaters that report on the bus; all are null once the heater goes silent)
+ *   LightUpdate        → { device_id, label, light_type, brightness_percent?, light_pattern?, light_patterns? }
+ *                          (a light has only the fields for what it can do; a value is null while it is not known)
  *   CommandOutcome     → { command_id, description, state, detail, queued_at, sent_at, finished_at }
  */
 

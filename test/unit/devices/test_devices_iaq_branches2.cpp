@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <functional>
 #include <string>
 #include <tuple>
@@ -430,6 +431,27 @@ BOOST_AUTO_TEST_CASE(StatusScreen_SummarisesTheAuxOnOffStateFromTheDataHub)
 	const auto joined = JoinScreenLines(device);
 	BOOST_CHECK(joined.find("Pool Light: On") != std::string::npos);
 	BOOST_CHECK(joined.find("Spa Blower: Off") != std::string::npos);
+}
+
+// The kinds come from the program of the panel (T.0.1). No recording has a dimmer or a colour light.
+BOOST_AUTO_TEST_CASE(AuxStatus_TellsALightFromARelay)
+{
+	Test::MockReplayHarness harness;
+	IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/false);
+
+	const auto light_after = [&harness](uint8_t state, uint8_t kind, uint8_t value)
+	{
+		harness.Replay(Build(MessageIds::IAQ_AuxStatus, { 0x01, 0x01, state, 0x01, kind, value, 0x02, 'L', '1' }));
+		const auto aux = harness.DataHub()->Devices.FindById(Auxillaries::AuxStableId(Auxillaries::JandyAuxillaryIds::Aux_1));
+		BOOST_REQUIRE(nullptr != aux);
+		return aux->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+	};
+
+	BOOST_CHECK(!light_after(1, 0, 0).has_value());
+	BOOST_CHECK(light_after(1, 1, 75) == Kernel::LightDescription::Dimmer(uint8_t{ 75 }));
+	BOOST_CHECK(light_after(0, 1, 75) == Kernel::LightDescription::Dimmer(uint8_t{ 0 }));
+	BOOST_CHECK(light_after(1, 1, 101) == Kernel::LightDescription::Dimmer(std::nullopt));
+	BOOST_CHECK(light_after(1, 2, 3) == Kernel::LightDescription{ .Type = Kernel::LightTypes::ColourLight });
 }
 
 BOOST_AUTO_TEST_CASE(AuxStatus_AnUnknownDeviceIndex_IsSkipped)

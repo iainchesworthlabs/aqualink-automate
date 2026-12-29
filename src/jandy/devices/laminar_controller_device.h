@@ -8,7 +8,7 @@
 #include "devices/jandy_device_types.h"
 #include "devices/capabilities/restartable.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
-#include "kernel/auxillary_devices/light_pattern.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
 #include "messages/aquarite/aquarite_message_percent.h"

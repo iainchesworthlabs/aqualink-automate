@@ -205,8 +205,8 @@ target_sources(
 	kernel/auxillary_devices/auxillary_status.cpp
 	kernel/auxillary_devices/chlorinator_status.cpp
 	kernel/auxillary_devices/heater_report.cpp
-	kernel/auxillary_devices/light_pattern.cpp
 	kernel/auxillary_devices/heater_status.cpp
+	kernel/auxillary_devices/light_description.cpp
 	kernel/auxillary_devices/pump_readings.cpp
 	kernel/auxillary_devices/pump_speed.cpp
 	kernel/auxillary_devices/pump_status.cpp
@@ -239,7 +239,7 @@ target_sources(
 	kernel/hub_events/data_hub_config_event_chemistry.cpp
 	kernel/hub_events/data_hub_config_event_circulation.cpp
 	kernel/hub_events/data_hub_config_event_heater_report.cpp
-	kernel/hub_events/data_hub_config_event_light_pattern.cpp
+	kernel/hub_events/data_hub_config_event_light.cpp
 	kernel/hub_events/data_hub_config_event_pump_readings.cpp
 	kernel/hub_events/data_hub_config_event_temperature.cpp
 	kernel/hub_events/equipment_hub_system_event.cpp

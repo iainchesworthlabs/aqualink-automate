@@ -73,7 +73,10 @@ BOOST_AUTO_TEST_CASE(EachPattern_IsShown)
 		Send(LAMINAR, pattern);
 
 		const auto entry = Entry();
+		BOOST_CHECK_EQUAL(entry.at("light_type").get<std::string>(), "Laminar");
 		BOOST_CHECK_EQUAL(entry.at("light_pattern").get<std::string>(), names[pattern]);
+		BOOST_CHECK(entry.at("light_patterns").get<std::vector<std::string>>() == names);
+		BOOST_CHECK(!entry.contains("brightness_percent"));
 
 		const auto status = Harness.DataHub()->Lights().front()->AuxillaryTraits.TryGet(AuxillaryStatusTrait{});
 		BOOST_CHECK(status == ((0 == pattern) ? Kernel::AuxillaryStatuses::Off : Kernel::AuxillaryStatuses::On));
@@ -94,7 +97,7 @@ BOOST_AUTO_TEST_CASE(Change_IsAnnouncedOnce)
 	std::vector<nlohmann::json> updates;
 	Harness.DataHub()->ConfigUpdateSignal.connect([&updates](const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event)
 	{
-		if (Kernel::Hub_EventTypes::LightPattern == event->Type())
+		if (Kernel::Hub_EventTypes::Light == event->Type())
 		{
 			const HTTP::WebSocket_Event ws_event(event);
 			BOOST_CHECK(HTTP::WebSocket_EventTypes::LightUpdate == ws_event.Type());

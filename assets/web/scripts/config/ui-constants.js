@@ -159,10 +159,18 @@
         'PatternFast': 'light_pattern.pattern_fast'
     };
 
-    // The state of a device as text: the pattern of a light that has one, or else its status.
+    // True if the device is a light that is on at a level the app knows.
+    function hasLightLevel(button) {
+        return button.brightness_percent != null && isActiveStatus(button.status);
+    }
+
+    // The state of a device as text: the pattern of a light that has one, or else its status, with
+    // the level of a light that is on.
     function deviceStateLabel(button) {
         const key = LIGHT_PATTERN_KEYS[button.light_pattern];
-        return key ? window.AquaI18n.t(key) : buttonStatusLabel(button.status);
+        if (key) { return window.AquaI18n.t(key); }
+        const status = buttonStatusLabel(button.status);
+        return hasLightLevel(button) ? status + ' \u00b7 ' + window.AquaI18n.formatNumber(button.brightness_percent) + '%' : status;
     }
 
     // ---- Device operating-state display keys ----------------------------------
@@ -247,6 +255,7 @@
         buttonStatusKey,
         buttonStatusLabel,
         deviceStateLabel,
+        hasLightLevel,
         equipmentVersionLabel
     };
 })(typeof window !== 'undefined' ? window : globalThis);

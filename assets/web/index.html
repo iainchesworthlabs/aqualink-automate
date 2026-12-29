@@ -2123,6 +2123,7 @@
                              no separate switch or on/off text (state is carried by the fill). -->
                         <span class="eq-control-body">
                             <span class="eq-control-label" x-text="button.display_label || button.label"></span>
+                            <span class="eq-control-status" x-show="hasLevel(button)" x-cloak x-text="statusLabel(button)"></span>
                         </span>
                         <!-- Locked affordance for guests / unentitled subjects. -->
                         <span class="eq-lock" x-show="!$store.auth.can('equipment.control.aux', button.id)" x-cloak

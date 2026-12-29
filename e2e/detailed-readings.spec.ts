@@ -87,6 +87,31 @@ test('laminar pattern follows LightUpdate events', async ({ page }) => {
   await expect(state).toHaveText('Unknown');
 });
 
+test('dimmer level follows LightUpdate events', async ({ page }) => {
+  const dimmerId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b95';
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
+    { id: dimmerId, label: 'Patio', display_label: 'Patio', device_type: 'Auxillary', status: 'On', controllable: true,
+      light_type: 'Dimmer', brightness_percent: 75 },
+    { id: '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b96', label: 'Jets', display_label: 'Jets', device_type: 'Auxillary', status: 'On', controllable: true },
+  ] } }));
+
+  await page.goto('/#dashboard');
+  const level = page.locator('.eq-control').filter({ hasText: 'Patio' }).locator('.eq-control-status');
+  await expect(level).toHaveText('On · 75%');
+  await expect(page.locator('.eq-control').filter({ hasText: 'Jets' }).locator('.eq-control-status')).toBeHidden();
+
+  const send = (type: string, payload: object) => page.evaluate((event) => {
+    (window as any).Alpine.store('pool').handleEvent(event);
+  }, { type, payload });
+
+  await send('LightUpdate', { device_id: dimmerId, label: 'Patio', light_type: 'Dimmer', brightness_percent: 25 });
+  await expect(level).toHaveText('On · 25%');
+
+  await send('LightUpdate', { device_id: dimmerId, label: 'Patio', light_type: 'Dimmer', brightness_percent: 0 });
+  await send('ButtonStateChange', { button_id: dimmerId, status: 'Off' });
+  await expect(level).toBeHidden();
+});
+
 test('freeze protection and OneTouch buttons follow SystemStateUpdate events', async ({ page }) => {
   await page.goto('/#detailed');
   const freeze = page.getByTestId('freeze-protection');
