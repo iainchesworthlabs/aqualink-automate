@@ -464,7 +464,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. Use this if the serial link is slow. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
+| `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. |
 | `--jandy-fast-touch-panel` | | `auto`, `on`, `off` | `auto` | Emulate one more AqualinkTouch at a free `0x30` to `0x32` address, also beside a real iAqualink. See [Faster commands](#faster-commands). |
 | `--jandy-one-message-setpoints` | | `auto`, `on`, `off` | `auto` | Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-one-message-switching` | | `auto`, `on`, `off` | `auto` | Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |

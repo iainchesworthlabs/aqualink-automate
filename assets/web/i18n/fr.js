@@ -1335,7 +1335,7 @@
         'setup.transport': 'Protocole',
         'setup.transport_rfc2217': 'RFC2217',
         'setup.transport_raw': 'TCP brut',
-        'setup.network_warning': 'Si le réseau est lent, un message tardif de l’application peut actionner le mauvais équipement. L’application s’arrête un moment quand elle le détecte, mais ne peut pas toujours l’éviter. Un adaptateur USB est plus sûr. Pour ne rien envoyer, sélectionnez « Surveillance seule » à l’étape suivante.',
+        'setup.network_warning': 'Si le réseau est lent, un message tardif de l’application peut actionner le mauvais équipement. L’application s’arrête un moment quand elle le détecte, mais ne peut pas toujours l’éviter. Un adaptateur USB est plus sûr.',
         'setup.test_explainer': 'Le test écoute pendant 10 secondes au maximum. Il n\'envoie rien au contrôleur.',
         'setup.test': 'Tester la connexion',
         'setup.testing': 'Écoute en cours…',

@@ -1332,7 +1332,7 @@
         'setup.transport': 'Protokoll',
         'setup.transport_rfc2217': 'RFC2217',
         'setup.transport_raw': 'Raw TCP',
-        'setup.network_warning': 'Bei einem langsamen Netzwerk kann eine verspätete Nachricht der Anwendung das falsche Gerät schalten. Die Anwendung hält dann eine Zeit lang an, kann es aber nicht immer verhindern. Ein USB-Adapter ist sicherer. Um nichts zu senden, wählen Sie im nächsten Schritt „Nur überwachen“.',
+        'setup.network_warning': 'Bei einem langsamen Netzwerk kann eine verspätete Nachricht der Anwendung das falsche Gerät schalten. Die Anwendung hält dann eine Zeit lang an, kann es aber nicht immer verhindern. Ein USB-Adapter ist sicherer.',
         'setup.test_explainer': 'Der Test hört bis zu 10 Sekunden zu. Er sendet nichts an die Steuerung.',
         'setup.test': 'Verbindung testen',
         'setup.testing': 'Hört zu…',
