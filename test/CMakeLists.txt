@@ -72,6 +72,7 @@ target_sources(
 	unit/http/test_http_command_outcome.cpp
 	unit/http/test_http_controller_schedules.cpp
 	unit/http/test_http_heater.cpp
+	unit/http/test_http_light.cpp
 	unit/http/test_http_controller_schedule_adopt.cpp
 	unit/http/test_http_schedule_promote.cpp
 	unit/http/test_http_schedules.cpp

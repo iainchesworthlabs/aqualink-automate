@@ -451,7 +451,7 @@ BOOST_AUTO_TEST_CASE(AuxStatus_TellsALightFromARelay)
 	BOOST_CHECK(light_after(1, 1, 75) == Kernel::LightDescription::Dimmer(uint8_t{ 75 }));
 	BOOST_CHECK(light_after(0, 1, 75) == Kernel::LightDescription::Dimmer(uint8_t{ 0 }));
 	BOOST_CHECK(light_after(1, 1, 101) == Kernel::LightDescription::Dimmer(std::nullopt));
-	BOOST_CHECK(light_after(1, 2, 3) == Kernel::LightDescription{ .Type = Kernel::LightTypes::ColourLight });
+	BOOST_CHECK(light_after(1, 2, 3) == Kernel::LightDescription::ColourLight(Kernel::LightModels::ColorLogic));
 }
 
 BOOST_AUTO_TEST_CASE(AuxStatus_AnUnknownDeviceIndex_IsSkipped)

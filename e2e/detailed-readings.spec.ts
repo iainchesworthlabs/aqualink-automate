@@ -131,3 +131,37 @@ test('freeze protection and OneTouch buttons follow SystemStateUpdate events', a
   await expect(freeze.locator('.kv-v')).toHaveText('On');
   await expect(buttons.locator('.kv-v')).toHaveText('Spa Mode');
 });
+
+test('the level of a dimmer and the colour of a light can be set', async ({ page }) => {
+  const dimmerId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b95';
+  const colourId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b97';
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
+    { id: dimmerId, label: 'Patio', display_label: 'Patio', device_type: 'Auxillary', status: 'On', controllable: true,
+      light_type: 'Dimmer', brightness_percent: 75, light_settable: true },
+    { id: colourId, label: 'Pool Light', display_label: 'Pool Light', device_type: 'Auxillary', status: 'Off', controllable: true,
+      light_type: 'ColourLight', light_model: 'SamSal', light_pattern: null, light_patterns: ['White', 'Blue'], light_settable: true },
+    { id: '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b98', label: 'Garden', display_label: 'Garden', device_type: 'Auxillary', status: 'On', controllable: true,
+      light_type: 'Dimmer', brightness_percent: 50, light_settable: false },
+  ] } }));
+  const sent: [string, object][] = [];
+  await page.route('**/api/equipment/lights/*', (route) => {
+    sent.push([route.request().url().split('/').pop()!, route.request().postDataJSON()]);
+    return route.fulfill({ json: { status: 'success', command_id: `command-${sent.length}` } });
+  });
+
+  await page.goto('/#dashboard');
+  const lights = page.getByTestId('light-controls');
+  await expect(lights.locator('.light-row')).toHaveCount(2);
+
+  const set = lights.getByRole('button', { name: 'Set' });
+  await expect(set).toBeDisabled();
+  await lights.getByLabel('Level of Patio').fill('30');
+  await set.click();
+  await expect.poll(() => sent).toEqual([[dimmerId, { brightness_percent: 30 }]]);
+
+  // The panel does not report a colour, so the list goes back to its first line.
+  const colours = lights.getByLabel('Colour of Pool Light');
+  await colours.selectOption('Blue');
+  await expect.poll(() => sent[1]).toEqual([colourId, { light_pattern: 'Blue' }]);
+  await expect(colours).toHaveValue('');
+});

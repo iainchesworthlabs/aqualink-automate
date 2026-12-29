@@ -235,6 +235,7 @@ These routes are available when the web server is enabled.
 | GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`, `panel_time`, `clock_difference_minutes` (how far the clock of the panel is ahead of the server, null if not known). |
 | POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 | GET | `/api/equipment/commands/{command_id}` | `200` JSON | The result of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. For all other methods, the server returns `405`. |
+| POST | `/api/equipment/lights/{light_id}` | `200` JSON | Set the level of a dimmer (`brightness_percent`) or the colour of a colour light (`light_pattern`). `400` (bad value), `404` (no such device), `422` (the device does not have this control), `409` (controller busy, try again soon), `503` (no controller can do it). See [Set the level or the colour of a light](#set-the-level-or-the-colour-of-a-light). |
 | POST | `/api/equipment/heater` | `200` JSON | Enable/disable a heater by body of water (`pool`/`spa`/`solar`). `400` (bad value), `409` (controller busy, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 
 ### Buttons
@@ -633,7 +634,7 @@ A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heat
 
 A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), such as Jandy Infinite WaterColors. A light on an aux relay is an `Auxillary`. A `Light` gives you the state. We did not test this with a real light controller: how it reports comes from logs of the AqualinkD project. The panel switches these lights through the data cable, and the app can only read them. If an aux relay supplies power to the controller, link the light to that relay with `--jandy-light-aux-map` (see [configuration.md](configuration.md)). The app then sends a toggle of the light to the relay. Without the link, `POST /api/equipment/buttons/{id}` for a light returns `422`.
 
-An auxiliary that the panel reports as a dimmer or a colour light has the field `light_type` (`Dimmer` or `ColourLight`). Its type stays `Auxillary`, and you switch it as before. A dimmer also has `brightness_percent` (0 to 100). It is `0` while the dimmer is off, and `null` while the level is not known. A colour light on a relay has no colour in the API yet. An RS-485 colour-light controller has `light_type` `ColourLight` and `brightness_percent`. A light on a plain relay has none of these fields, because the panel does not tell it apart from other equipment. The app reads the level from the Equipment ON/OFF page of the OneTouch, and from the iAqualink status. The training emulator of the manufacturer (T.0.1) confirms the OneTouch page. We did not compare the iAqualink status with a dimmer. You cannot set the level from the app yet.
+An auxiliary that the panel reports as a dimmer or a colour light has the field `light_type` (`Dimmer` or `ColourLight`). Its type stays `Auxillary`, and you switch it as before. A dimmer also has `brightness_percent` (0 to 100). It is `0` while the dimmer is off, and `null` while the level is not known. For a colour light on a relay, `light_model` is the make that you selected in the panel (`JandyColors`, `SamSal`, `ColorLogic`, `JandyLed` or `IntelliBrite`), and `light_patterns` lists its colours. Its `light_pattern` is always `null`, because the panel does not report the colour. An RS-485 colour-light controller has `light_type` `ColourLight` and `brightness_percent`. A light on a plain relay has none of these fields, because the panel does not tell it apart from other equipment. The app reads the level from the Equipment ON/OFF page of the OneTouch, and from the iAqualink status. The training emulator of the manufacturer (T.0.1) confirms the OneTouch page. We did not compare the iAqualink status with a dimmer. In the response of `GET /api/equipment/buttons`, `light_settable` tells you if the app can set the level or the colour now.
 
 A laminar pulse controller (LPC4, bus id `0x90`) is a `Light` with the label `Laminar Pulse` `light_type` `Laminar`, and the field `light_pattern`. `light_patterns` lists its patterns: `NoPulse`, `TimedSlow` (a pulse each 8 seconds), `TimedMedium` (4 seconds), `TimedFast` (1 second), `RandomGroup`, `RandomSingle`, `PatternSlow` or `PatternFast`. `status` is `Off` for `NoPulse` and `On` for the others. It does not tell you if the lights have power. The panel sends the pattern only when an auxiliary has the label `Laminar Plsr`. If it stops for 30 seconds, `light_pattern` is `null` and `status` is `Unknown`. You select the pattern at the panel: the app only shows it. The meanings come from the simulator of the manufacturer.
 
@@ -833,6 +834,19 @@ The server returns these codes for failures:
 | `422` | The type of equipment is unknown. |
 | `503` | No command dispatcher, serial adapter, or device is available. |
 | `500` | Other failures. |
+
+### Set the level or the colour of a light
+
+`POST /api/equipment/lights/{light_id}` sets one value. `{light_id}` is the `id` of the button. Turn on `--jandy-one-message-lights` first (see [configuration.md](configuration.md#faster-commands)).
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/equipment/lights/<uuid> \
+  -H 'Content-Type: application/json' -d '{"brightness_percent": 60}'
+curl -X POST http://127.0.0.1:8080/api/equipment/lights/<uuid> \
+  -H 'Content-Type: application/json' -d '{"light_pattern": "Light Green"}'
+```
+
+A level of 0 switches the dimmer off. The name of the colour must be one of `light_patterns`. To change the colour, the panel switches the light off and on again.
 
 ### POST /api/equipment/heater
 

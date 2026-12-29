@@ -2828,6 +2828,58 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/equipment/lights/{light_id}:
+    post:
+      tags:
+        - Equipment
+      summary: Set the level or the colour of a light
+      description: |-
+        Sets the level of a dimmer, or the colour of a colour light. Send only one of the two fields.
+        Turn on `--jandy-one-message-lights` first. To change a colour, the panel switches the light
+        off and on again, together with all other equipment on the same relay.
+      operationId: setLight
+      parameters:
+        - name: light_id
+          in: path
+          required: true
+          description: The `id` of the light in `GET /api/equipment/buttons`
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                brightness_percent:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: The level of a dimmer. 0 switches it off.
+                light_pattern:
+                  type: string
+                  description: A colour, one of `light_patterns` of the light
+            example:
+              brightness_percent: 60
+      responses:
+        '200':
+          description: Command accepted
+          content:
+            application/json:
+              example:
+                brightness_percent: 60
+                status: "success"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
+        '400': { description: "Invalid value, or not exactly one of the two fields" }
+        '404': { description: No such device }
+        '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"light_busy\"`." }
+        '422': { description: The device does not have this control }
+        '503': { description: "No controller can set lights, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/equipment/heater:
     post:
       tags:
@@ -4057,7 +4109,7 @@ components:
       properties:
         id:
           type: string
-          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, clock_correction, spa_link_editing]
+          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing]
         minimum_revision: { type: string, example: T, description: The first panel revision that has the feature }
         support: { type: string, enum: [supported, too_old, revision_unknown] }
         evidence:
@@ -4517,6 +4569,15 @@ components:
           enum: ["Dimmer", "ColourLight", "Laminar"]
           description: The equipment that the panel reports. A dimmer or a colour light is an `Auxillary`.
           example: "Dimmer"
+        light_model:
+          type: string
+          enum: ["JandyColors", "SamSal", "ColorLogic", "JandyLed", "IntelliBrite"]
+          description: The make of a colour light on a relay, as selected in the panel. Absent for other lights.
+        light_settable:
+          type: boolean
+          description: |-
+            Only in the list of buttons. True if `POST /api/equipment/lights/{light_id}` can set the
+            level or the colour now.
         brightness_percent:
           type: integer
           nullable: true
@@ -4530,13 +4591,14 @@ components:
           description: |-
             The selected pattern, one of `light_patterns`. For a laminar pulse controller, TimedSlow,
             TimedMedium and TimedFast are a pulse each 8, 4 and 1 seconds. If the panel stops sending
-            the pattern, it is null.
+            the pattern, it is null. For a colour light on a relay, it is always null, because the panel
+            does not report the colour.
           example: "TimedSlow"
         light_patterns:
           type: array
           items:
             type: string
-          description: The patterns that this light has, in the order of the menu of the panel
+          description: The patterns or colours that this light has, in the order of the menu of the panel
           example: ["NoPulse", "TimedSlow", "TimedMedium", "TimedFast", "RandomGroup", "RandomSingle", "PatternSlow", "PatternFast"]
 
     HeaterReport:

@@ -950,6 +950,36 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        /** Set `{ brightness_percent }` or `{ light_pattern }` of a light. The panel confirms it later. */
+        async setLight(id, value) {
+            if (this.isCommandInFlight(id)) { return; }
+            if (!Alpine.store('system').commandsEnabled) {
+                this._setCommandState(id, 'blocked');
+                return;
+            }
+
+            try {
+                this._setCommandState(id, 'sending');
+                const resp = await fetch(`/api/equipment/lights/${encodeURIComponent(id)}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(value)
+                });
+                if (!resp.ok) {
+                    const reason = await this._readErrorReason(resp);
+                    console.warn(`Light command for '${id}' rejected (HTTP ${resp.status}):`, reason);
+                    this._setCommandState(id, 'rejected');
+                    Alpine.store('toast').show(window.AquaI18n.t('toast.command_failed_reason', { reason }), 'error');
+                    return;
+                }
+                await this._followCommand(id, (await resp.json()).command_id);
+            } catch (e) {
+                console.error('Failed to set the light:', e);
+                this._setCommandState(id, 'rejected');
+                Alpine.store('toast').show(window.AquaI18n.t('toast.command_failed_conn'), 'error');
+            }
+        },
+
         /** Switch the pump of one body on or off. The API only offers a toggle, so compare first. */
         async setBodyPump(body, enable) {
             const pump = this.bodyPump(body);

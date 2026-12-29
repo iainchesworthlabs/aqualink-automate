@@ -320,6 +320,20 @@ namespace AqualinkAutomate::Mqtt
 			return commandable;
 		}
 
+		/// The device that has this slug now, with its name. Empty if there is none.
+		std::optional<DeviceIdentity> FindCommandableDevice(const std::weak_ptr<Kernel::DataHub>& weak_data_hub, const std::string& slug)
+		{
+			const auto data_hub = weak_data_hub.lock();
+			if (!data_hub)
+			{
+				return std::nullopt;
+			}
+
+			const auto devices = CommandableDevices(*data_hub);
+			const auto it = std::ranges::find(devices, slug, &DeviceIdentity::slug);
+			return (it != devices.end()) ? std::optional{ *it } : std::nullopt;
+		}
+
 		/// Body of a dynamic device/{slug} command handler. Parses an ON/OFF action from the
 		/// payload and dispatches it to the device that has this slug NOW: the panel can report
 		/// the labels after the topic was registered.
@@ -330,17 +344,8 @@ namespace AqualinkAutomate::Mqtt
 			const std::string& slug,
 			const nlohmann::json& payload)
 		{
-			std::shared_ptr<Kernel::AuxillaryDevice> device;
-			std::string label{ slug };
-			if (auto data_hub = weak_data_hub.lock(); data_hub)
-			{
-				const auto devices = CommandableDevices(*data_hub);
-				if (const auto it = std::ranges::find(devices, slug, &DeviceIdentity::slug); it != devices.end())
-				{
-					device = it->device;
-					label = it->name;
-				}
-			}
+			const auto identity = FindCommandableDevice(weak_data_hub, slug);
+			const auto label = identity.has_value() ? identity->name : slug;
 
 			LogDebug(Channel::Mqtt, std::format("Received device command for '{}'", label));
 			try
@@ -372,8 +377,8 @@ namespace AqualinkAutomate::Mqtt
 					return;
 				}
 
-				const auto result = device
-					? dispatcher->CommandByUuid(device->Id(), action)
+				const auto result = identity.has_value()
+					? dispatcher->CommandByUuid(identity->device->Id(), action)
 					: Interfaces::ICommandDispatcher::CommandResult::DeviceNotFound;
 
 				LogDebug(Channel::Mqtt, std::format("Device command for '{}': action={}, result={}",
@@ -383,6 +388,67 @@ namespace AqualinkAutomate::Mqtt
 			catch (const std::exception& ex)
 			{
 				LogError(Channel::Mqtt, std::format("Error handling device command for '{}': {}", label, ex.what()));
+			}
+		}
+
+		/// Body of a dynamic light/{slug} command handler: {"brightness_percent": 0 to 100} or
+		/// {"light_pattern": name}. ON and OFF are the same as on device/{slug}, so that one Home
+		/// Assistant light needs only one topic.
+		void HandleLightCommand(
+			const CommandResponder& responder,
+			const std::weak_ptr<Interfaces::ICommandDispatcher>& weak_dispatcher,
+			const std::weak_ptr<Kernel::DataHub>& weak_data_hub,
+			const std::string& slug,
+			const nlohmann::json& payload)
+		{
+			using enum Interfaces::ICommandDispatcher::CommandResult;
+			constexpr double MAXIMUM_PERCENT{ 100.0 };
+
+			const auto identity = FindCommandableDevice(weak_data_hub, slug);
+			nlohmann::json extra{ {"device_id", identity.has_value() ? identity->name : slug} };
+			try
+			{
+				const auto dispatcher = weak_dispatcher.lock();
+				if (!dispatcher)
+				{
+					LogWarning(Channel::Mqtt, "Command dispatcher not available for light command");
+					extra["error"] = "command dispatcher not available";
+					responder.Respond("light", "error", extra);
+					return;
+				}
+
+				auto result = InvalidValue;
+				if (!identity.has_value())
+				{
+					result = DeviceNotFound;
+				}
+				else if (const auto action = ParsePayloadString(payload); ("ON" == action) || ("OFF" == action))
+				{
+					using enum Interfaces::ICommandDispatcher::DeviceAction;
+					extra["action"] = action;
+					result = dispatcher->CommandByUuid(identity->device->Id(), ("ON" == action) ? On : Off);
+				}
+				else if (const auto level = payload.find("brightness_percent"); (payload.end() != level) && level->is_number())
+				{
+					const auto percent = level->get<double>();
+					extra["brightness_percent"] = percent;
+					if ((0.0 <= percent) && (MAXIMUM_PERCENT >= percent))
+					{
+						result = dispatcher->SetLightLevel(identity->device->Id(), static_cast<uint8_t>(std::lround(percent)));
+					}
+				}
+				else if (const auto pattern = payload.find("light_pattern"); (payload.end() != pattern) && pattern->is_string())
+				{
+					const auto name = pattern->get<std::string>();
+					extra["light_pattern"] = SanitiseForLog(name);
+					result = dispatcher->SetLightPattern(identity->device->Id(), name);
+				}
+
+				responder.Respond("light", CommandResultToString(result), extra);
+			}
+			catch (const std::exception& ex) // NOSONAR(cpp:S1181) — boundary: MQTT command-handler callback; an escaping exception would unwind into the hub's dispatch loop.
+			{
+				LogError(Channel::Mqtt, std::format("Error handling light command for '{}': {}", slug, ex.what()));
 			}
 		}
 
@@ -729,6 +795,11 @@ namespace AqualinkAutomate::Mqtt
 				m_HaDiscovery->ConnectDataHub(data_hub);
 			}
 
+			if (m_HaDiscovery && command_dispatcher)
+			{
+				m_HaDiscovery->ConnectCommandDispatcher(command_dispatcher);
+			}
+
 			if (m_HaDiscovery && preferences_hub)
 			{
 				m_HaDiscovery->ConnectPreferencesHub(preferences_hub);
@@ -965,6 +1036,23 @@ namespace AqualinkAutomate::Mqtt
 				[responder, weak_dispatcher, weak_data_hub = m_DataHub, slug = identity.slug](std::string_view /*topic*/, const nlohmann::json& payload)
 				{
 					HandleDynamicDeviceCommand(responder, weak_dispatcher, weak_data_hub, slug, payload);
+				});
+		}
+
+		// A device can be reported as a light after its device topic was registered.
+		for (const auto& identity : CommandableDevices(*data_hub))
+		{
+			const auto light = identity.device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+			const auto command_key = std::format("light/{}", identity.slug);
+			if (!light.has_value() || !light->IsSettable() || m_Hub->HasCommand(command_key))
+			{
+				continue;
+			}
+
+			m_Hub->RegisterCommand(command_key,
+				[responder, weak_dispatcher, weak_data_hub = m_DataHub, slug = identity.slug](std::string_view /*topic*/, const nlohmann::json& payload)
+				{
+					HandleLightCommand(responder, weak_dispatcher, weak_data_hub, slug, payload);
 				});
 		}
 

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,12 +16,15 @@
 #include "devices/capabilities/controller_schedule_writer.h"
 #include "devices/capabilities/device_actuator.h"
 #include "devices/capabilities/heater_controller.h"
+#include "devices/capabilities/light_controller.h"
 #include "devices/capabilities/page_navigator.h"
 #include "devices/capabilities/setpoint_controller.h"
 #include "auxillaries/jandy_auxillary_id.h"
 #include "devices/command_dispatcher.h"
 #include "devices/setpoint_evidence.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
+#include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "logging/logging.h"
 #include "scheduling/controller_schedule.h"
 
@@ -467,6 +471,89 @@ namespace AqualinkAutomate::Devices
 				} },
 			[&enable](Capabilities::ChlorinatorController& controller) { return controller.SetChlorinatorBoost(enable); },
 			CommandResult::DeviceNotFound);
+	}
+
+	bool CommandDispatcher::CanSetLights() const
+	{
+		bool found{ false };
+		m_EquipmentHub->ForEachDevice([&found](Interfaces::IDevice& device)
+			{
+				const auto* controller = dynamic_cast<const Capabilities::LightController*>(&device);
+				found = found || ((nullptr != controller) && controller->CanSetLights());
+			});
+		return found;
+	}
+
+	CommandDispatcher::CommandResult CommandDispatcher::SetLightLevel(const boost::uuids::uuid& uuid, uint8_t percent)
+	{
+		constexpr uint8_t MAXIMUM_PERCENT{ 100 };
+
+		const auto light = m_DataHub->Devices.FindById(uuid);
+		if (!light)
+		{
+			return CommandResult::DeviceNotFound;
+		}
+		const auto description = light->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+		if (!description.has_value() || (Kernel::LightTypes::Dimmer != description->Type))
+		{
+			return CommandResult::UnknownEquipmentType;
+		}
+		if (MAXIMUM_PERCENT < percent)
+		{
+			return CommandResult::InvalidValue;
+		}
+
+		return DispatchToCapable<Capabilities::LightController>(
+			CommandKind::SetLight,
+			Kernel::CommandTracker::Request{
+				.description = std::format("set '{}' to {}%", DeviceLabel(light), percent),
+				.target = std::format("device:{}", boost::uuids::to_string(uuid)),
+				.evidence = [weak_light = std::weak_ptr(light), percent](std::chrono::system_clock::time_point)
+				{
+					const auto light = weak_light.lock();
+					const auto now = (nullptr != light) ? light->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}) : std::nullopt;
+					return now.has_value() && (now->BrightnessPercent == percent);
+				},
+				.evidence_only_after_sent = true },
+			[&](Capabilities::LightController& controller) { return controller.SetLightLevel(light, percent); },
+			CommandResult::NoSerialAdapter);
+	}
+
+	CommandDispatcher::CommandResult CommandDispatcher::SetLightPattern(const boost::uuids::uuid& uuid, std::string_view name)
+	{
+		const auto light = m_DataHub->Devices.FindById(uuid);
+		if (!light)
+		{
+			return CommandResult::DeviceNotFound;
+		}
+		const auto description = light->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+		if (!description.has_value() || !description->Model.has_value() || !description->HasPatterns)
+		{
+			return CommandResult::UnknownEquipmentType;
+		}
+
+		const auto colours = Kernel::ColoursOf(description->Model.value());
+		const auto colour = std::ranges::find(colours, name);
+		if (colours.end() == colour)
+		{
+			return CommandResult::InvalidValue;
+		}
+		const auto position = static_cast<uint8_t>(std::distance(colours.begin(), colour) + 1);
+
+		return DispatchToCapable<Capabilities::LightController>(
+			CommandKind::SetLight,
+			Kernel::CommandTracker::Request{
+				.description = std::format("set '{}' to the colour {}", DeviceLabel(light), name),
+				.target = std::format("device:{}", boost::uuids::to_string(uuid)),
+				// The panel reports only that the light is on, and not its colour.
+				.evidence = [weak_light = std::weak_ptr(light)](std::chrono::system_clock::time_point)
+				{
+					const auto light = weak_light.lock();
+					return (nullptr != light) && (Kernel::AuxillaryTraitsTypes::ReportedOnState(*light) == true);
+				},
+				.evidence_only_after_sent = true },
+			[&](Capabilities::LightController& controller) { return controller.SetLightColour(light, position); },
+			CommandResult::NoSerialAdapter);
 	}
 
 	CommandDispatcher::CommandResult CommandDispatcher::SelectIAQPageButton(uint8_t button_index)

@@ -532,7 +532,7 @@ namespace AqualinkAutomate::Devices
 			}
 			else if (Messages::AuxSwitchKinds::ColourLight == info.kind)
 			{
-				m_DataHub->UpdateLight(aux_ptr, Kernel::LightDescription{ .Type = Kernel::LightTypes::ColourLight });
+				m_DataHub->UpdateLight(aux_ptr, Kernel::LightDescription::ColourLight(magic_enum::enum_cast<Kernel::LightModels>(info.value)));
 			}
 
 			// Signal that a button state change has occurred.

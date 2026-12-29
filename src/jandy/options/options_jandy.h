@@ -43,6 +43,7 @@ namespace AqualinkAutomate::Jandy::Options
 			.direct_setpoints = Kernel::FeatureSwitch::Auto,
 			.direct_switching = Kernel::FeatureSwitch::Auto,
 			.change_notices = Kernel::FeatureSwitch::Auto,
+			.direct_lights = Kernel::FeatureSwitch::Off,   // not tested on a real panel
 			.clock_correction = Kernel::FeatureSwitch::Auto,
 			.spa_link_editing = Kernel::FeatureSwitch::Auto
 		};
@@ -61,9 +62,9 @@ namespace AqualinkAutomate::Jandy::Options
 	{
 	private:
 		// Without a value, the option turns the feature on. These options were flags before.
-		static boost::program_options::typed_value<Kernel::FeatureSwitch>* FeatureSwitchValue()
+		static boost::program_options::typed_value<Kernel::FeatureSwitch>* FeatureSwitchValue(Kernel::FeatureSwitch default_value = Kernel::FeatureSwitch::Auto)
 		{
-			return boost::program_options::value<Kernel::FeatureSwitch>()->default_value(Kernel::FeatureSwitch::Auto, "auto")->implicit_value(Kernel::FeatureSwitch::On, "on");
+			return boost::program_options::value<Kernel::FeatureSwitch>()->default_value(default_value, (Kernel::FeatureSwitch::Off == default_value) ? "off" : "auto")->implicit_value(Kernel::FeatureSwitch::On, "on");
 		}
 
 		AppOptionPtr OPTION_DISABLEEMULATION{ make_appoption("jandy-disable-emulation", "Disable Jandy controller emulation", boost::program_options::bool_switch()->default_value(false)) };
@@ -73,6 +74,7 @@ namespace AqualinkAutomate::Jandy::Options
 		AppOptionPtr OPTION_ONEMESSAGESETPOINTS{ make_appoption("jandy-one-message-setpoints", "Send pool and spa temperature set points in one message: auto, on or off. It needs --jandy-fast-touch-panel", FeatureSwitchValue()) };
 		AppOptionPtr OPTION_ONEMESSAGESWITCHING{ make_appoption("jandy-one-message-switching", "Send on/off commands in one message when no Serial Adapter can: auto, on or off. It needs --jandy-fast-touch-panel", FeatureSwitchValue()) };
 		AppOptionPtr OPTION_CHANGENOTICES{ make_appoption("jandy-change-notices", "Ask the panel to report each change of the equipment: auto, on or off. It needs --jandy-fast-touch-panel", FeatureSwitchValue()) };
+		AppOptionPtr OPTION_ONEMESSAGELIGHTS{ make_appoption("jandy-one-message-lights", "Set the level of a dimmer or the colour of a colour light: auto, on or off. Not tested on a real panel. It needs --jandy-fast-touch-panel", FeatureSwitchValue(Kernel::FeatureSwitch::Off)) };
 		AppOptionPtr OPTION_CORRECTPANELCLOCK{ make_appoption("jandy-correct-panel-clock", "Set the clock of the panel to the local time of this computer when it is wrong: auto, on or off. OneTouch emulation must be active, and a time service must keep the clock of this computer correct (Linux only)", FeatureSwitchValue()) };
 		AppOptionPtr OPTION_SPALINKEDITING{ make_appoption("jandy-spa-link-editing", "Let a person change what the buttons of a Spa Link do, on the Settings page: auto, on or off. OneTouch emulation must be active", FeatureSwitchValue()) };
 		AppOptionPtr OPTION_AUTOSTARTUP{ make_appoption("jandy-auto-startup", "Detect the controller type and revision from the bus, then select what to emulate and where to get data (overrides --jandy-device-type)", boost::program_options::bool_switch()->default_value(false)) };
@@ -91,6 +93,7 @@ namespace AqualinkAutomate::Jandy::Options
 			OPTION_ONEMESSAGESETPOINTS,
 			OPTION_ONEMESSAGESWITCHING,
 			OPTION_CHANGENOTICES,
+			OPTION_ONEMESSAGELIGHTS,
 			OPTION_CORRECTPANELCLOCK,
 			OPTION_SPALINKEDITING,
 			OPTION_AUTOSTARTUP,

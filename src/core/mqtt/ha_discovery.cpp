@@ -50,6 +50,11 @@ namespace AqualinkAutomate::Mqtt
 		m_PreferencesHub = preferences_hub;
 	}
 
+	void HomeAssistantDiscovery::ConnectCommandDispatcher(const std::shared_ptr<Interfaces::ICommandDispatcher>& command_dispatcher)
+	{
+		m_CommandDispatcher = command_dispatcher;
+	}
+
 	void HomeAssistantDiscovery::ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub)
 	{
 		m_EnergyHub = energy_hub;
@@ -1056,7 +1061,8 @@ namespace AqualinkAutomate::Mqtt
 			};
 		}
 
-		if (light->HasPatterns)
+		// Not for a colour light: the panel never reports its colour.
+		if (light->HasPatterns && !light->Model.has_value())
 		{
 			const auto pattern_key = std::format("{}_pattern", key);
 			cmps[pattern_key] = {
@@ -1067,6 +1073,39 @@ namespace AqualinkAutomate::Mqtt
 				{"value_template", "{{ value_json.light_pattern | default(none) }}"}
 			};
 		}
+
+		const auto dispatcher = m_CommandDispatcher.lock();
+		if (!dispatcher || !dispatcher->CanSetLights() || !light->IsSettable())
+		{
+			return;
+		}
+
+		// The template schema puts the complete request in one message. With the other schemas, Home
+		// Assistant can send ON and a level as two messages, and the second one finds the app busy.
+		const auto light_key = std::format("{}_light", key);
+		nlohmann::json entity{
+			{"p", "light"},
+			{"schema", "template"},
+			{"name", std::format("{} Light", label.value())},
+			{"unique_id", UniqueId(light_key)},
+			{"command_topic", LightCommandTopic(slug)},
+			{"command_off_template", "OFF"},
+			{"state_topic", DeviceStateTopic(slug)},
+			{"state_template", "{{ 'on' if value_json.state == 'On' else 'off' }}"}
+		};
+		if (light->HasBrightness)
+		{
+			// Home Assistant counts the brightness from 0 to 255. The lowest level must not become 0, which is off.
+			entity["brightness_template"] = "{{ ((value_json.brightness_percent | default(0, true)) * 2.55) | round | int }}";
+			entity["command_on_template"] = "{% if brightness is defined %}{\"brightness_percent\": {{ [(brightness / 2.55) | round | int, 1] | max }}}{% else %}ON{% endif %}";
+		}
+		else
+		{
+			// A device can show a colour as an effect only: the panel has a list of names, and no colour values.
+			entity["effect_list"] = Kernel::ColoursOf(light->Model.value());
+			entity["command_on_template"] = "{% if effect is defined %}{\"light_pattern\": {{ effect | tojson }}}{% else %}ON{% endif %}";
+		}
+		cmps[light_key] = std::move(entity);
 	}
 
 	void HomeAssistantDiscovery::AddPumpReadingComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const
@@ -1526,6 +1565,11 @@ namespace AqualinkAutomate::Mqtt
 	std::string HomeAssistantDiscovery::HeaterCommandTopic(const std::string& slug) const
 	{
 		return m_Client->BuildTopic(std::format("command/heater/{}", slug));
+	}
+
+	std::string HomeAssistantDiscovery::LightCommandTopic(const std::string& slug) const
+	{
+		return m_Client->BuildTopic(std::format("command/light/{}", slug));
 	}
 
 }

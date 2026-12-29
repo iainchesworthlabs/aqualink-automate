@@ -351,6 +351,7 @@ BOOST_AUTO_TEST_CASE(Test_Dimmer_KeepsItsSwitchAndHasBrightnessSensor)
 	BOOST_REQUIRE(cmps.contains("aux_patio_brightness"));
 	BOOST_CHECK_EQUAL(cmps.at("aux_patio_brightness").at("state_topic").get<std::string>(), "aqualink/device/patio");
 	BOOST_CHECK(!cmps.contains("aux_relay_brightness"));
+	BOOST_CHECK(!cmps.contains("aux_patio_light"));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

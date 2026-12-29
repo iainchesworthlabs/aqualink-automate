@@ -46,6 +46,7 @@ namespace AqualinkAutomate::Jandy::Startup
 		DirectSetpoints,          // temperature set points in one message to an iAqualink
 		DirectSwitching,          // on/off commands in one message to an iAqualink
 		ChangeNotices,            // the panel reports each change to an iAqualink that asks for it
+		DirectLights,             // the level of a dimmer or the colour of a light, in one message to an iAqualink
 		IAqualinkCloud,
 		AddressedPumps,
 		InfiniteWatercolors,

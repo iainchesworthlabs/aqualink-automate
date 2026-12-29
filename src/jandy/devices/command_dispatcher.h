@@ -55,6 +55,9 @@ namespace AqualinkAutomate::Devices
 		CommandResult SetChlorinatorBoost(bool enable) override;
 		CommandResult SetCirculationMode(Kernel::CirculationModes mode) override;
 		CommandResult SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable) override;
+		CommandResult SetLightLevel(const boost::uuids::uuid& uuid, uint8_t percent) override;
+		CommandResult SetLightPattern(const boost::uuids::uuid& uuid, std::string_view name) override;
+		bool CanSetLights() const override;
 		CommandResult SelectIAQPageButton(uint8_t button_index) override;
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule& program) override;

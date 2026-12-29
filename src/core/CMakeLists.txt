@@ -127,6 +127,7 @@ target_sources(
 	http/webroute_equipment_chlorinator.cpp
 	http/webroute_equipment_iaq.cpp
 	http/webroute_equipment_heater.cpp
+	http/webroute_equipment_light.cpp
 	http/webroute_equipment_circulation.cpp
 	http/webroute_equipment_command.cpp
 	http/webroute_equipment_devices.cpp

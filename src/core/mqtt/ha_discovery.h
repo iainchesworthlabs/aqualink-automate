@@ -8,6 +8,7 @@
 #include <boost/signals2.hpp>
 #include <nlohmann/json.hpp>
 
+#include "interfaces/icommanddispatcher.h"
 #include "kernel/data_hub.h"
 #include "kernel/energy_hub.h"
 #include "kernel/preferences_hub.h"
@@ -51,6 +52,10 @@ namespace AqualinkAutomate::Mqtt
 		/// HA does not convert number entities to its own unit system, so they
 		/// follow the user's Temperature_DisplayUnits preference instead.
 		void ConnectPreferencesHub(const std::shared_ptr<Kernel::PreferencesHub>& preferences_hub);
+
+		/// Connect the command dispatcher. A light gets an entity that sets its level or colour only
+		/// while there is a controller for such commands.
+		void ConnectCommandDispatcher(const std::shared_ptr<Interfaces::ICommandDispatcher>& command_dispatcher);
 
 		/// Connect to the energy hub. The energy sensors exist only while it is enabled.
 		void ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub);
@@ -182,7 +187,8 @@ namespace AqualinkAutomate::Mqtt
 		/// nothing for a heater known only from the panel.
 		void AddHeaterReportComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
 
-		// The brightness and the pattern of a light that has them. Read-only.
+		// The brightness and the pattern of a light that has them, and a `light` entity that sets them
+		// if a command exists.
 		void AddLightDescriptionComponents(nlohmann::json& cmps, const std::string& key, const std::string& slug, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const;
 
 		/// Add the chlorinator's extra entities (generating %, boost, health, setpoint,
@@ -195,6 +201,7 @@ namespace AqualinkAutomate::Mqtt
 		std::string ChlorinatorCommandTopic(const std::string& command) const;
 		std::string CirculationCommandTopic() const;
 		std::string HeaterCommandTopic(const std::string& slug) const;
+		std::string LightCommandTopic(const std::string& slug) const;
 
 		/// Resolve which bodies are installed, for config-respecting entity gating. Returns
 		/// {has_pool, has_spa}. Until bodies are known (config not yet detected) BOTH are true so
@@ -208,6 +215,7 @@ namespace AqualinkAutomate::Mqtt
 		std::weak_ptr<Kernel::DataHub> m_DataHub;
 		std::weak_ptr<Kernel::PreferencesHub> m_PreferencesHub;
 		std::weak_ptr<Kernel::EnergyHub> m_EnergyHub;
+		std::weak_ptr<Interfaces::ICommandDispatcher> m_CommandDispatcher;
 
 		// Discovery component keys published last cycle (key -> platform "p"). A component that
 		// disappears - a removed/relabelled device, or a config-gated entity (e.g. the Spa sensor

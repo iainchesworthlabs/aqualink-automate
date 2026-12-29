@@ -238,6 +238,35 @@ namespace
 		}
 	};
 
+	// Aux 1 is a dimmer, and Aux 2 is a SAm/SAL colour light.
+	struct LightsFixture : public DirectPanelFixture
+	{
+		LightsFixture() :
+			DirectPanelFixture({ .setpoints = false, .lights = true })
+		{
+			Connect();
+		}
+
+		static std::shared_ptr<Kernel::AuxillaryDevice> Aux(Auxillaries::JandyAuxillaryIds id)
+		{
+			auto aux = std::make_shared<Kernel::AuxillaryDevice>();
+			aux->AuxillaryTraits.Set(Auxillaries::JandyAuxillaryId{}, id);
+			return aux;
+		}
+
+		// The panel reports a dimmer as on or off, with its last level.
+		void ShowDimmer(bool on, uint8_t level) { Show(0x01, on, 0x01, 0x01, level); }
+		void ShowColourLight(bool on) { Show(0x02, on, 0x07, 0x02, 0x02); }
+
+		void Show(uint8_t aux, bool on, uint8_t type, uint8_t kind, uint8_t value)
+		{
+			Send(AUX_STATUS, { 0x01, aux, static_cast<uint8_t>(on), type, kind, value, 0x04, 'A', 'u', 'x', '1' }, PAGE_HALF);
+		}
+
+		const std::shared_ptr<Kernel::AuxillaryDevice> dimmer{ Aux(Auxillaries::JandyAuxillaryIds::Aux_1) };
+		const std::shared_ptr<Kernel::AuxillaryDevice> colour_light{ Aux(Auxillaries::JandyAuxillaryIds::Aux_2) };
+	};
+
 	const Bytes ALL_CHANGES{ Filled({ 0x58, 0xFF, 0xFF, 0xFF, 0xFF, 0x07 }) };
 
 	struct NoticesFixture : public DirectPanelFixture
@@ -409,6 +438,107 @@ BOOST_AUTO_TEST_CASE(HeatersOfOtherPanelTypes_AndUnknownStates_AreRefused)
 
 	harness.DataHub()->PoolConfiguration = Kernel::PoolConfigurations::SingleBody;
 	BOOST_CHECK(ActuationResult::MappingFailed == device.SetHeaterMode(Kernel::BodyOfWaterIds::Pool, true));
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+// The bytes that a T.0.1 panel program took in the emulator.
+BOOST_FIXTURE_TEST_SUITE(IAQDirectDevice_Lights_TestSuite, LightsFixture)
+
+BOOST_AUTO_TEST_CASE(TheLevelOfADimmer_IsSentAndConfirmed)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetLightLevel(dimmer, 30));
+	BOOST_CHECK(ActuationResult::Busy == device.SetLightLevel(dimmer, 40));
+
+	BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
+	ShowDimmer(true, 75);
+	BOOST_CHECK(ASK_FOR_TURN == Send(HEARTBEAT));
+	BOOST_CHECK((Filled({ 0x73, 0x01, 0x21, 30 }) == Send(COMMAND_READY)));
+
+	BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
+	ShowDimmer(true, 30);
+	Send(HEARTBEAT);
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+	BOOST_CHECK(ActuationResult::Accepted == device.SetLightLevel(dimmer, 0));
+}
+
+BOOST_AUTO_TEST_CASE(AColour_IsSentAsItsPosition_AndTheLightCanGoOffFirst)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetLightColour(colour_light, 5));
+	Send(HEARTBEAT);
+	ShowColourLight(true);   // it is on, but the app does not know the colour, so the command goes
+	Send(HEARTBEAT);
+	BOOST_CHECK((Filled({ 0x73, 0x01, 0x22, 5 }) == Send(COMMAND_READY)));
+
+	for (int i = 0; i < 12; ++i)
+	{
+		BOOST_CHECK(ASK_FOR_AUX_STATUS == Send(HEARTBEAT));
+		ShowColourLight(false);
+	}
+	ShowColourLight(true);
+	Send(HEARTBEAT);
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+	BOOST_CHECK(!device.IsRefusedByPanel());
+}
+
+// For a relay, the same command changes the state.
+BOOST_AUTO_TEST_CASE(ARelay_GetsNoLevel)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetLightLevel(dimmer, 30));
+	Send(HEARTBEAT);
+	Show(0x01, true, 0x01, 0x00, 0x00);
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetLightColour(dimmer, 3));
+	Send(HEARTBEAT);
+	ShowDimmer(true, 50);
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+}
+
+BOOST_AUTO_TEST_CASE(ALightThatHasTheValue_GetsNoCommand)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetLightLevel(dimmer, 0));
+	Send(HEARTBEAT);
+	ShowDimmer(false, 75);
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+}
+
+BOOST_AUTO_TEST_CASE(NoReport_LeavesTheRouteOpen)
+{
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetLightLevel(dimmer, 30));
+	Send(HEARTBEAT);
+	ShowDimmer(true, 75);
+	Send(HEARTBEAT);
+	Send(COMMAND_READY);
+	for (int i = 0; i < 30; ++i)
+	{
+		BOOST_CHECK(ASK_FOR_TURN != Send(HEARTBEAT));
+	}
+	BOOST_CHECK(device.CanSetLights());
+	BOOST_CHECK(ActuationResult::Accepted == device.SetLightLevel(dimmer, 30));
+}
+
+BOOST_AUTO_TEST_CASE(OffForALight_IsTheValueZero)
+{
+	ShowColourLight(true);
+	BOOST_REQUIRE(ActuationResult::Accepted == device.ActuateDevice(colour_light, Capabilities::ActuationAction::Off));
+	Send(HEARTBEAT);
+	ShowColourLight(true);
+	Send(HEARTBEAT);
+	BOOST_CHECK((Filled({ 0x73, 0x01, 0x22, 0 }) == Send(COMMAND_READY)));
+
+	// To switch it on needs a colour, so a different controller does that.
+	BOOST_CHECK(ActuationResult::NotSupported == device.ActuateDevice(dimmer, Capabilities::ActuationAction::On));
+}
+
+BOOST_AUTO_TEST_CASE(IncorrectValues_AreRefused)
+{
+	BOOST_CHECK(ActuationResult::InvalidValue == device.SetLightLevel(dimmer, 101));
+	BOOST_CHECK(ActuationResult::MappingFailed == device.SetLightLevel(Aux(Auxillaries::JandyAuxillaryIds::ExtraAux), 50));
+	BOOST_CHECK(ActuationResult::MappingFailed == device.SetLightLevel(nullptr, 50));
+	device.LimitFeatures({ .setpoints = false, .lights = false });
+	BOOST_CHECK(!device.CanSetLights());
+	BOOST_CHECK(ActuationResult::NotSupported == device.SetLightLevel(dimmer, 50));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

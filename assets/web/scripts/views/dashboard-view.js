@@ -60,6 +60,10 @@ function dashboardView() {
             return Alpine.store('pool').buttons.filter(b => b.controllable && !this.isHeater(b));
         },
 
+        settableLights() {
+            return Alpine.store('pool').buttons.filter(b => b.light_settable);
+        },
+
         otherButtons() {
             return Alpine.store('pool').buttons.filter(b => !b.controllable && b.device_type !== 'Chlorinator');
         }

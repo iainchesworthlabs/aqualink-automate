@@ -28,7 +28,7 @@ namespace AqualinkAutomate::Options
 		constexpr std::array SCHEDULES_GROUP{ "schedules-file"sv };
 
 		// One group, because the other features need the fast touch panel.
-		constexpr std::array TOUCH_PANEL_GROUP{ "jandy-fast-touch-panel"sv, "jandy-one-message-setpoints"sv, "jandy-one-message-switching"sv, "jandy-change-notices"sv };
+		constexpr std::array TOUCH_PANEL_GROUP{ "jandy-fast-touch-panel"sv, "jandy-one-message-setpoints"sv, "jandy-one-message-switching"sv, "jandy-change-notices"sv, "jandy-one-message-lights"sv };
 		constexpr std::array PANEL_CLOCK_GROUP{ "jandy-correct-panel-clock"sv };
 		constexpr std::array SPA_LINK_GROUP{ "jandy-spa-link-editing"sv };
 

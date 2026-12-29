@@ -1,11 +1,13 @@
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
 #include <nlohmann/json.hpp>
 
 #include "jandy/devices/capabilities/device_actuator.h"
+#include "jandy/devices/capabilities/light_controller.h"
 #include "jandy/devices/command_dispatcher.h"
 #include "jandy/devices/onetouch_device.h"
 #include "jandy/devices/serial_adapter_device.h"
@@ -19,6 +21,7 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/auxillary_devices/auxillary_status.h"
 #include "kernel/auxillary_devices/heater_status.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_devices/pump_status.h"
 #include "kernel/circulation.h"
 
@@ -72,9 +75,66 @@ namespace
 		std::shared_ptr<AuxillaryDevice> LastDevice;
 		Capabilities::ActuationAction LastAction{ Capabilities::ActuationAction::Toggle };
 	};
+
+	class RecordingLightController : public Interfaces::IDevice, public Capabilities::LightController
+	{
+	public:
+		RecordingLightController() : IDevice(std::make_shared<JandyDeviceType>(JandyDeviceId(0xA0))) {}
+
+		bool CanSetLights() const override { return true; }
+		Capabilities::ActuationResult SetLightLevel(const std::shared_ptr<AuxillaryDevice>&, uint8_t percent) override { LastLevel = percent; return Capabilities::ActuationResult::Accepted; }
+		Capabilities::ActuationResult SetLightColour(const std::shared_ptr<AuxillaryDevice>&, uint8_t position) override { LastColour = position; return Capabilities::ActuationResult::Accepted; }
+		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::Lowest; }
+
+		std::optional<uint8_t> LastLevel;
+		std::optional<uint8_t> LastColour;
+	};
 }
 
 BOOST_FIXTURE_TEST_SUITE(CommandDispatcher_TestSuite, CommandDispatcherFixture)
+
+BOOST_AUTO_TEST_CASE(Light_TheValueMustFitTheKindOfLight)
+{
+	using enum Interfaces::ICommandDispatcher::CommandResult;
+	const auto add = [this](const std::string& label, const std::optional<LightDescription>& light)
+	{
+		auto device = std::make_shared<AuxillaryDevice>(label);
+		device->AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, AuxillaryTraitsTypes::AuxillaryTypes::Auxillary);
+		if (light.has_value())
+		{
+			device->AuxillaryTraits.Set(AuxillaryTraitsTypes::LightDescriptionTrait{}, light.value());
+		}
+		data_hub->Devices.Add(device);
+		return device->Id();
+	};
+	const auto relay = add("Relay", std::nullopt);
+	const auto dimmer = add("Dimmer", LightDescription::Dimmer(uint8_t{ 0 }));
+	const auto colour = add("Colour", LightDescription::ColourLight(LightModels::SamSal));
+	const auto unknown = add("Unknown make", LightDescription::ColourLight(std::nullopt));
+
+	BOOST_CHECK(!dispatcher.CanSetLights());
+	BOOST_CHECK(NoSerialAdapter == dispatcher.SetLightLevel(dimmer, 50));
+
+	auto recorder = std::make_unique<RecordingLightController>();
+	auto* const controller = recorder.get();
+	equipment_hub->AddDevice(std::move(recorder));
+	BOOST_CHECK(dispatcher.CanSetLights());
+
+	BOOST_CHECK(DeviceNotFound == dispatcher.SetLightLevel(boost::uuids::uuid{}, 50));
+	BOOST_CHECK(UnknownEquipmentType == dispatcher.SetLightLevel(relay, 50));
+	BOOST_CHECK(UnknownEquipmentType == dispatcher.SetLightLevel(colour, 50));
+	BOOST_CHECK(InvalidValue == dispatcher.SetLightLevel(dimmer, 101));
+	BOOST_CHECK(UnknownEquipmentType == dispatcher.SetLightPattern(dimmer, "White"));
+	BOOST_CHECK(UnknownEquipmentType == dispatcher.SetLightPattern(unknown, "White"));
+	BOOST_CHECK(InvalidValue == dispatcher.SetLightPattern(colour, "white"));
+	BOOST_CHECK(!controller->LastLevel.has_value());
+	BOOST_CHECK(!controller->LastColour.has_value());
+
+	BOOST_CHECK(Success == dispatcher.SetLightLevel(dimmer, 50));
+	BOOST_CHECK(50 == controller->LastLevel);
+	BOOST_CHECK(Success == dispatcher.SetLightPattern(colour, "Light Green"));
+	BOOST_CHECK(2 == controller->LastColour);
+}
 
 // =============================================================================
 // Device-not-found Paths

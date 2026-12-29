@@ -176,6 +176,7 @@ The payload can be JSON or plain text (for example, a number, `ON`, or `OFF`). T
 | `aqualink/command/refresh` | (any) | Update the status, and publish a response. |
 | `aqualink/command/device` | JSON `{ "device_id": ..., "action": ... }` | Toggle a device by its UUID or label. This command **always toggles**, and `action` has no effect. To set on or off, use `command/device/{slug}`. |
 | `aqualink/command/device/{slug}` | `ON` or `OFF` | Set one device to on or off. |
+| `aqualink/command/light/{slug}` | JSON `{ "brightness_percent": 0`–`100 }` or `{ "light_pattern": <name> }`, or `ON` or `OFF` | Set the level of a dimmer, or the colour of a colour light. Requires `--jandy-one-message-lights`. The name of the colour is one of `light_patterns` in `aqualink/device/{slug}`. |
 | `aqualink/command/setpoint` | JSON `{ "target": "pool"\|"spa", "temperature": <celsius> }` | Set the temperature of a body. The value is always in Celsius. |
 | `aqualink/command/setpoint/pool` | plain number | Set the pool setpoint. The unit is the `temperature_units` preference (Celsius by default). The Home Assistant number entities use this topic. |
 | `aqualink/command/setpoint/spa` | plain number | Set the spa setpoint. The unit is the same as for `setpoint/pool`. |
@@ -190,7 +191,7 @@ The payload can be JSON or plain text (for example, a number, `ON`, or `OFF`). T
 
 ### Responses
 
-For each command except `status`, the app publishes a JSON response. The topic is `aqualink/response/` and the first part of the command: `refresh`, `device`, `setpoint`, `heater`, `chlorinator`, or `circulation`. For example, the response to `command/device/{slug}` is on `aqualink/response/device`. The `status` command only publishes the status topics again.
+For each command except `status`, the app publishes a JSON response. The topic is `aqualink/response/` and the first part of the command: `refresh`, `device`, `light`, `setpoint`, `heater`, `chlorinator`, or `circulation`. For example, the response to `command/device/{slug}` is on `aqualink/response/device`. The `status` command only publishes the status topics again.
 
 ```json
 {
@@ -357,6 +358,8 @@ The app also publishes one or more entities for each pool device that it discove
 | Light | `sensor` + `binary_sensor` or `light` | Sensor: the raw state (`On` / `Off` / `Enabled` / `Pending` / `Unknown`). Binary sensor "{label} On" (read-only): `ON` when the raw state is `On` or `Enabled`, and `OFF` for all other states. If you map a light with `--jandy-light-aux-map`, it gets a `light` entity that you can control, and no binary sensor. The command is on `command/device/{slug}`. The `sensor` "{label} Brightness" (%) shows `brightness_percent` from the JSON status. A laminar pulse controller has the `sensor` "{label} Pattern" (`light_pattern`) in its place. |
 
 An auxiliary that is a dimmer keeps its `switch`, and also has the `sensor` "{label} Brightness" (%).
+
+With `--jandy-one-message-lights`, a dimmer and a colour light of a known make also have the `light` entity "{label} Light". It sends its commands to `command/light/{slug}`. For a dimmer, it has a brightness. If you turn it on without a brightness, the app sends the usual `ON` command, and the panel selects the level. For a colour light, the colours of the panel are its effects. The entity shows no effect, because the panel does not report the colour.
 
 The switch entities send `ON` and `OFF` to their command topic.
 

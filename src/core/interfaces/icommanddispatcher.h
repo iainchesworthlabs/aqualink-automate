@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include <boost/uuid/uuid.hpp>
 
@@ -54,6 +55,14 @@ namespace AqualinkAutomate::Interfaces
 		// Enable/disable a heater identified by its body of water (Pool/Spa heater, or Shared for
 		// the solar heater).
 		virtual CommandResult SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable) = 0;
+
+		// Set the level of a dimmer (0 to 100 percent), or select a colour of a colour light by the
+		// name in its list (see Kernel::ColoursOf). A dispatcher without these has no such lights.
+		virtual CommandResult SetLightLevel(const boost::uuids::uuid&, uint8_t) { return CommandResult::UnknownEquipmentType; }
+		virtual CommandResult SetLightPattern(const boost::uuids::uuid&, std::string_view) { return CommandResult::UnknownEquipmentType; }
+		// Is there a controller for these commands?
+		virtual bool CanSetLights() const { return false; }
+
 		virtual CommandResult SelectIAQPageButton(uint8_t button_index) = 0;
 
 		// Create / delete one of the CONTROLLER's own internal programs (its built-in timers) by

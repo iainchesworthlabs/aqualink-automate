@@ -69,7 +69,7 @@ BOOST_AUTO_TEST_CASE(TheRevisionDecides_UnlessThePersonDoes)
 	BOOST_CHECK(!IsFeatureOn(Off, ChangeNotices, "REV T", false));
 
 	// Beside a real iAqualink, only the person can turn on what takes its status pages.
-	for (const auto feature : { FastTouchPanel, DirectSetpoints, DirectSwitching, ChangeNotices })
+	for (const auto feature : { FastTouchPanel, DirectSetpoints, DirectSwitching, ChangeNotices, DirectLights })
 	{
 		BOOST_CHECK(!IsFeatureOn(Auto, feature, "REV T", true));
 		BOOST_CHECK(IsFeatureOn(On, feature, "REV T", true));

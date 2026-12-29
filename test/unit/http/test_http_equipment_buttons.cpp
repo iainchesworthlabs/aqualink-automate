@@ -74,6 +74,8 @@ namespace
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult ReadControllerPrograms() override { return CommandResult::Success; }
 		bool HasControllerProgramSource() const override { return true; }
+		bool CanSetLights() const override { return can_set_lights; }
+		bool can_set_lights{ true };
 	};
 
 	struct EquipmentButtonsFixture : public AqualinkAutomate::Test::HubLocatorInjector
@@ -295,6 +297,22 @@ BOOST_FIXTURE_TEST_SUITE(TestSuite_HttpRoutes_EquipmentButtons, EquipmentButtons
 // so HasStatus() was false and BOTH button routes silently dropped the "status"
 // member for every light -- a state the UI could not paint.
 //-----------------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(Light_IsSettable_WhileThereIsAControllerForIt)
+{
+	const auto light = SeedDevice("Patio", Traits::AuxillaryTypes::Auxillary);
+	light->AuxillaryTraits.Set(Traits::LightDescriptionTrait{}, Kernel::LightDescription::Dimmer(uint8_t{ 40 }));
+	const auto relay = SeedDevice("Relay", Traits::AuxillaryTypes::Auxillary);
+	RegisterDispatcher();
+
+	const auto collection = GetCollection();
+	BOOST_CHECK_EQUAL(FindButton(collection, light->Id()).at("light_settable").get<bool>(), true);
+	BOOST_CHECK_EQUAL(FindButton(collection, light->Id()).at("brightness_percent").get<int>(), 40);
+	BOOST_CHECK(!FindButton(collection, relay->Id()).contains("light_settable"));
+
+	dispatcher->can_set_lights = false;
+	BOOST_CHECK_EQUAL(FindButton(GetCollection(), light->Id()).at("light_settable").get<bool>(), false);
+}
 
 BOOST_AUTO_TEST_CASE(GetCollection_LightReportsItsStatus)
 {

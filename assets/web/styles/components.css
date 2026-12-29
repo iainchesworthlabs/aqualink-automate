@@ -470,6 +470,23 @@ html.dark .gauge-card {
     border-bottom: 1px solid var(--border-color);
 }
 
+.light-section {
+    margin-top: 1rem;
+}
+
+.light-row {
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+}
+
+.light-control {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex: 0 1 22rem;
+    min-width: 0;
+}
+
 .other-equip-row:last-child {
     border-bottom: none;
 }

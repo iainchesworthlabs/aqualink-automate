@@ -40,6 +40,8 @@ namespace AqualinkAutomate::Jandy::Startup
 			FeatureRule{ PanelFeature::DirectSetpoints,      "T", false, { TestedOnPanel, "T" } },
 			FeatureRule{ PanelFeature::DirectSwitching,      "T", false, { TestedOnPanel, "T" } },
 			FeatureRule{ PanelFeature::ChangeNotices,        "T", false, { TestedOnPanel, "T" } },
+			// Seen only with a T.0.1 panel program in an emulator.
+			FeatureRule{ PanelFeature::DirectLights,         "T", false, { Claimed, "T.0.1" } },
 			FeatureRule{ PanelFeature::IAqualinkCloud,       "R", false, { Recorded, "T" } },
 			FeatureRule{ PanelFeature::AddressedPumps,       "W", false, { Claimed, "W" } },
 			FeatureRule{ PanelFeature::InfiniteWatercolors,  "Y", false, { Claimed, "Y" } },
@@ -56,6 +58,7 @@ namespace AqualinkAutomate::Jandy::Startup
 			SelectableFeature{ PanelFeature::DirectSetpoints, "direct_setpoints", "one-message set points", "jandy-one-message-setpoints", &PanelFeatureSwitches::direct_setpoints },
 			SelectableFeature{ PanelFeature::DirectSwitching, "direct_switching", "one-message on/off commands", "jandy-one-message-switching", &PanelFeatureSwitches::direct_switching },
 			SelectableFeature{ PanelFeature::ChangeNotices,   "change_notices", "change notices", "jandy-change-notices", &PanelFeatureSwitches::change_notices },
+			SelectableFeature{ PanelFeature::DirectLights,    "direct_lights", "one-message light levels and colours", "jandy-one-message-lights", &PanelFeatureSwitches::direct_lights },
 			SelectableFeature{ PanelFeature::ClockCorrection, "clock_correction", "clock correction", "jandy-correct-panel-clock", &PanelFeatureSwitches::clock_correction },
 			SelectableFeature{ PanelFeature::SpaLinkEditing,  "spa_link_editing", "Spa Link editing", "jandy-spa-link-editing", &PanelFeatureSwitches::spa_link_editing }
 		};
@@ -187,7 +190,7 @@ namespace AqualinkAutomate::Jandy::Startup
 
 		// The pages stayed with the real one in an 11 minute test of the fast touch panel alone. That
 		// is too short for a default, so it is in the list also.
-		return std::ranges::contains(std::array{ FastTouchPanel, DirectSetpoints, DirectSwitching, ChangeNotices }, feature);
+		return std::ranges::contains(std::array{ FastTouchPanel, DirectSetpoints, DirectSwitching, ChangeNotices, DirectLights }, feature);
 	}
 
 	bool IsFeatureOn(Kernel::FeatureSwitch selected, PanelFeature feature, std::string_view panel_revision, bool has_real_iaqualink)

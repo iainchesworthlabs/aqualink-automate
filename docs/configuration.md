@@ -469,6 +469,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | `--jandy-one-message-setpoints` | | `auto`, `on`, `off` | `auto` | Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-one-message-switching` | | `auto`, `on`, `off` | `auto` | Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-change-notices` | | `auto`, `on`, `off` | `auto` | Ask the panel to report each change of the equipment. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-one-message-lights` | | `auto`, `on`, `off` | `off` | Set the level of a dimmer and the colour of a colour light. Tested only on an emulator, so it is off by default. Requires `--jandy-fast-touch-panel`. See [Faster commands](#faster-commands). |
 | `--jandy-correct-panel-clock` | | `auto`, `on`, `off` | `auto` | Set the clock of the panel to the local time when it is wrong. See [Correct the clock of the panel](#correct-the-clock-of-the-panel). |
 | `--jandy-spa-link-editing` | | `auto`, `on`, `off` | `auto` | Change what the buttons of a Spa Link do. See [Change the Spa Link buttons](#change-the-spa-link-buttons). |
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
@@ -517,12 +518,13 @@ Not all panels have the same functions. The app reads the revision of the panel 
 | One-message set points | `--jandy-one-message-setpoints` | T |
 | One-message on/off commands | `--jandy-one-message-switching` | T |
 | Change notices | `--jandy-change-notices` | T |
+| Light levels and colours | `--jandy-one-message-lights` | T (emulator only) |
 | Clock correction | `--jandy-correct-panel-clock` | I |
 | Spa Link button changes | `--jandy-spa-link-editing` | I |
 
 Each option has three values:
 
-- `auto` (the default): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first four features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
+- `auto` (the default, except for the light levels and colours): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first five features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
 - `on`, or the option without a value: the feature is on, also if the revision is too old or there is a real iAqualink. The panel can then ignore the commands or do something different, and the real iAqualink can go offline.
 - `off`: the feature is always off.
 
@@ -539,6 +541,7 @@ For each command, the app uses the fastest route that the panel supports, and tr
 | Switch an auxiliary | Serial Adapter, one message, AqualinkTouch, OneTouch |
 | Switch a heater, or select pool or spa | Serial Adapter, one message |
 | Temperature set point | One message, Serial Adapter, AqualinkTouch, OneTouch |
+| Level of a dimmer, colour of a light | One message |
 | Chlorinator output and boost | AqualinkTouch, OneTouch |
 | Controller programs | AqualinkTouch, OneTouch |
 
@@ -550,7 +553,9 @@ The OneTouch changes the chlorinator output by 5% for each key press. The Aquali
 
 If you change the pool and the spa set point at almost the same time, both go in one message.
 
-`--jandy-one-message-switching` sends on/off commands for the filter pump, the heaters, the spa mode, and the auxiliaries in one message. The panel changes the state each time it gets such a command, so a repeated command switches the wrong way. The app thus reads the state immediately before the command, sends nothing if the state is already correct, and never sends a command again. Before the first command, it sends a refresh, which switches nothing. If the panel does not do that, the app sends no on/off commands on this route. The app does not use this route for dimmers and colour lights, or for heaters on a panel that is not a combination pool and spa panel.
+`--jandy-one-message-switching` sends on/off commands for the filter pump, the heaters, the spa mode, and the auxiliaries in one message. The panel changes the state each time it gets such a command, so a repeated command switches the wrong way. The app thus reads the state immediately before the command, sends nothing if the state is already correct, and never sends a command again. Before the first command, it sends a refresh, which switches nothing. If the panel does not do that, the app sends no on/off commands on this route. The app does not use this route for heaters on a panel that is not a combination pool and spa panel. For dimmers and colour lights, it uses this route only with `--jandy-one-message-lights`.
+
+`--jandy-one-message-lights` sets the level of a dimmer and the colour of a colour light. Unlike an on/off command, such a command contains the complete value, so the panel cannot switch the wrong way. The app reads the type of the light immediately before the command, and sends nothing if the auxiliary is a plain relay. To change a colour, the panel switches the light off and on, some lights for 30 seconds or more. If you switch the light off in that time, it can come on again. It switches all equipment on the same relay with it. **Do not set a colour if other equipment, for example a cleaner, uses the same circuit.** The app knows a colour light only if you assigned its make in the setup menu of the panel. We tested this on the training emulator of the manufacturer (T.0.1), and not on a real panel.
 
 `--jandy-change-notices` asks the panel to report each change of the equipment. After a report, the app reads the status at the next poll. The panel keeps only one list of devices to report, and this list replaces the list of a real iAqualink. If you set the option from `on` to a different value, the panel can keep the list until the iAqualink starts again. If the panel does not take the answer of the app, the app writes a warning to the log and continues without change notices.
 
@@ -759,6 +764,7 @@ The app checks two rules at startup. If your options break a rule, the app does 
 | Jandy | dependency | `--jandy-one-message-setpoints` requires `--jandy-fast-touch-panel` |
 | Jandy | dependency | `--jandy-one-message-switching` requires `--jandy-fast-touch-panel` |
 | Jandy | dependency | `--jandy-change-notices` requires `--jandy-fast-touch-panel` |
+| Jandy | dependency | `--jandy-one-message-lights` requires `--jandy-fast-touch-panel` |
 | Developer | conflict | `--replay-filename` ↔ `--record-serial` |
 | Developer | conflict | `--replay-filename` ↔ `--simulated-pool` |
 | Developer | dependency | `--replay-filename` requires `--dev-mode` |
