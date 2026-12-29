@@ -12,7 +12,7 @@ The Android of the frame stays on its internal storage, and the panel system nev
 
 - An Arzopa P156W, 15.6 inch, with touch. Other frames can look the same and have a different board inside. The card examines the board, and does not start Linux on a different one.
 - An SD card of 2 GB or more. All data on the card is lost.
-- An Aqualink Automate server that the panel can open without a login. If you use the Home Assistant add-on, first turn on its network port. See [Connect to the Home Assistant add-on](panels.md#connect-to-the-home-assistant-add-on).
+- An Aqualink Automate server that the panel can open. If you use the Home Assistant add-on, first turn on its direct access. See [Connect to the Home Assistant add-on](panels.md#connect-to-the-home-assistant-add-on).
 - An Ethernet cable with a USB adapter, or Wi-Fi. A cable is better for a panel that does not move.
 
 ### Network and power through one cable
@@ -76,7 +76,7 @@ To open the setup page, hold the top left corner of the screen for 3 seconds. Th
 
 ![The setup page, with the connection, the screen, and the buttons to change the settings](assets/arzopa-panel-settings.png)
 
-The settings are on the card. When you write the card again, you lose them.
+The settings are on the card. When you write the card again, you lose them. If you approved the panel in Aqualink Automate, the card also holds its key. If you lose the card, or give it to someone, remove the approval in Aqualink Automate.
 
 ## Upgrade
 
@@ -99,9 +99,10 @@ The panel accepts only a file with the signature of this project. The web interf
 | The frame starts Android. | The frame did not find a correct card. Put the card in again with the power disconnected. If this does not help, write the card again. |
 | The screen stays dark. | Disconnect the power for 10 seconds. If the screen stays dark after three minutes, remove the card. When Android starts, the frame is not damaged. The board is possibly a different one. |
 | The panel does not find the network. | Examine the cable and the USB adapter, or set up Wi-Fi on the setup page. |
-| "Waiting for Aqualink Automate" | The panel has a network, but the server does not answer. Open the same address on a computer. For the add-on, make sure that its network port is on. |
+| "Waiting for Aqualink Automate" | The panel has a network, but the server does not answer. Open the same address on a computer. For the add-on, make sure that `direct_access` is on. |
 | "Connection to server lost" | The page comes through a proxy that does not pass WebSocket connections. See [Use a reverse proxy](panels.md#use-a-reverse-proxy). |
-| The panel shows a login. | The panel has no keyboard for it. See [Select who can use the panel](panels.md#select-who-can-use-the-panel). |
+| The panel shows a login. | Select **Connect a wall panel**, and approve the code on a different device. See [Approve a wall panel](panels.md#approve-a-wall-panel). |
+| The panel asks for an approval after each start. | The panel system on the card is too old to keep the approval. [Upgrade](#upgrade) it. |
 | The clock is wrong. | The panel gets the time from the internet (UDP port 123). Examine the firewall, and the time zone on the setup page. |
 | A touch is in the wrong position. | On the setup page, select **Calibrate the touch screen**. |
 

@@ -18,7 +18,7 @@ For a panel that all the family uses, start with [Quick Controls](usage-and-api.
 
 ## Before you start
 
-The panel needs an address that it can open without a different login. To test an address, open it in a private window of a browser on a computer in the same network. You must see Aqualink Automate, with no login of Home Assistant or of a proxy.
+The panel needs an address that it can open without the login of a different program. To test an address, open it in a private window of a browser on a computer in the same network. You must see Aqualink Automate, with no login of Home Assistant or of a proxy.
 
 If the server is a package or a container, use the same address as on your computer. By default, a package accepts connections only from its own machine. To change this, see [`--address`](configuration.md#web-server-and-security-options).
 
@@ -26,16 +26,15 @@ If the address starts with `https://`, the server or the proxy must have a certi
 
 ## Connect to the Home Assistant add-on
 
-The sidebar of Home Assistant needs a Home Assistant login, so a panel cannot use it. The add-on also has its own network port, which is off by default. To turn it on:
+The sidebar of Home Assistant needs a Home Assistant login, so a panel cannot use it. The add-on can also open its own port on the network. This is off by default. To turn it on:
 
 1. In Home Assistant, go to **Settings → Add-ons → Aqualink Automate → Configuration**.
-2. In the **Network** panel, turn on **Show disabled ports**.
-3. Type `8099` next to `8099/tcp`, and save.
-4. Restart the add-on.
-5. On a computer, open `http://<address of Home Assistant>:8099`. Aqualink Automate opens without the Home Assistant login.
-6. Enter the same address and port on the panel. Example: `192.168.1.10:8099`.
+2. Set **Direct access on the local network** (`direct_access`) to on, and save.
+3. Restart the add-on. It opens the port, and restarts one more time.
+4. On a computer, open `http://<address of Home Assistant>:8099`. Aqualink Automate opens without the Home Assistant login.
+5. Enter the same address and port on the panel. Example: `192.168.1.10:8099`.
 
-You can use a different port number if `8099` is not free. The sidebar continues to operate as before.
+If a different program uses port `8099`, keep the option off. In the **Network** panel, turn on **Show disabled ports**, and type a free port number next to `8099/tcp`. For more data, see [Direct access](homeassistant-addon.md#direct-access).
 
 **Security:** This port has no login by default. All persons on the network can then control the pool. Read [Select who can use the panel](#select-who-can-use-the-panel) before you turn it on.
 
@@ -86,14 +85,26 @@ A person who can touch the panel can use all the controls that it shows. There i
 | --- | --- | --- |
 | No login (the default) | The panel starts and operates by itself. So does each other device that can open the address. | You trust all devices on that network, or a firewall limits them. |
 | Login on, and the **Guest** group has `equipment.view` | The panel shows the pool without a login, and its controls are locked. To change something, a person signs in on a different device. | The panel must only show the pool. |
-| Login on, and a person signs in on the panel | The panel has the access of that account or [kiosk PIN](SECURITY.md#guest-scope-and-kiosk-pin-slice-3). | The panel has a keyboard on its screen, as Android has. |
+| Login on, and you approve the panel | The panel gets its own access. It connects by itself, also after a restart. You can stop its access at any time. | You do not trust all devices on the network. |
+| Login on, and a person types the [kiosk PIN](SECURITY.md#guest-scope-and-kiosk-pin-slice-3) | The panel has the access of the PIN until it restarts. | The panel has a keyboard on its screen, as Android has. |
 
 Before you select a method, read these points:
 
 - The Guest group applies to all devices without a login, and not only to the panel. If you give it control entitlements, each device on the network has the same control.
-- **Do not use a login on the Arzopa wall panel itself.** It has no keyboard on the screen for the web interface, and it forgets a login when it starts again.
-- A panel with a kiosk PIN asks for the PIN again after it starts again.
+- The Arzopa wall panel has no keyboard on the screen for the web interface. Approve it, and do not use a password or a PIN on it.
 - In the add-on, the option **Require web UI login** turns the login on. It also applies to the sidebar. See [Require web UI login](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/aqualink-automate/DOCS.md#require-web-ui-login).
+
+### Approve a wall panel
+
+Do these steps one time for each panel:
+
+1. On the login screen of the panel, select **Connect a wall panel**. The panel shows a code.
+2. On a different device, sign in as an administrator. Go to **Administration → Kiosk**.
+3. Make sure that the code is the same. Type a name, select the access, and approve the panel.
+
+![The Kiosk tab of the Administration view, with a wall panel that waits for an approval](assets/webui-panel-approval.png)
+
+The Arzopa wall panel keeps the approval on its SD card. If you enter the address of a different server, you must approve the panel again. If you lose the panel or the card, revoke its key. For the details, see [Wall panels in the security guide](SECURITY.md#wall-panels).
 
 ### Limit the network
 
@@ -111,7 +122,7 @@ A panel in a separate network needs these connections:
 
 | Problem | Solution |
 | --- | --- |
-| The address does not open on a computer. | Make sure that the add-on has a host port, and that you started it again. For a package, examine `--address`. |
+| The address does not open on a computer. | Make sure that `direct_access` is on, and read the log of the add-on. It shows a warning if a different program uses the port. For a package, examine `--address`. |
 | The page opens, but shows "Connection to server lost". | The proxy does not pass WebSocket connections. Turn on **Websockets Support**. |
 | The proxy shows "502 Bad Gateway". | The proxy cannot connect to the server. Examine the address, the port, and the scheme `http`. |
-| The panel shows a login. | The login of the app is on. See [Select who can use the panel](#select-who-can-use-the-panel). |
+| The panel shows a login. | The login of the app is on. See [Approve a wall panel](#approve-a-wall-panel). |

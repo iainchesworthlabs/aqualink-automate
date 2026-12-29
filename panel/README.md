@@ -81,6 +81,14 @@ At the first start, `system/panel.html` shows a guide: network, time zone, addre
 
 Hold the top left corner of the screen for 3 seconds. The page has the network, the address of Aqualink Automate, the time zone, the brightness, and the locked position of the picture. The position is horizontal unless you change it. The settings stay on the SD card.
 
+If the server requires a login, a person approves the panel once. The page then has a key in `localStorage`, under `aqualink_panel_key`. The browser keeps its data in memory only, so the panel keeps the key with the settings:
+
+- When the key changes, the page calls `webkit.messageHandlers.panel.postMessage({pairing: key})`, or sends `null` when it has no key any more.
+- `kiosk.py` puts the key into `localStorage` before the scripts of the page start, only at the address that it belongs to.
+- `panel.py` accepts a key only for the address in the settings. If the address changes to a different server, it deletes the key.
+
+Someone who has the card can read the key. Remove the approval in Aqualink Automate if you lose the card.
+
 The page is not translated yet.
 
 ## Tests
