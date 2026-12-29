@@ -478,7 +478,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | `--jandy-device-id` | | hex list | per-type (see below) | Hex device IDs (`0xNN`), with a space between them. Use the same sequence as `--jandy-device-type`. |
 | `--jandy-nav-password` | | string | `""` | 4-digit password for the Jandy menus that have password protection. |
 | `--chlorinator-setpoint-refresh-interval` | | seconds | `300` | Seconds between the times when the app reads the chlorinator Pool/Spa % again from the Set AquaPure menu. `0` disables this, and also the conditions below. OneTouch or IAQ emulation must be active, and the menu must be free. |
-| `--jandy-light-aux-map` | | pair list | none | `<light id>=<aux>` pairs, with a space between them (example: `0xf0=Aux3 0xf1=AuxB1`). Each pair gives the aux relay of a colour-light controller. If a light has no pair, the app can only read it. See below. |
+| `--jandy-light-aux-map` | | pair list | none | `<light id>=<aux>` pairs, with a space between them (example: `0xf0=Aux3 0xf1=AuxB1`). Each pair gives the aux relay that supplies power to a colour-light controller. Do not set it for an installation that follows the Jandy manual. If a light has no pair, the app can only read it. See below. |
 
 The app can read the chlorinator Pool/Spa % only from the Set AquaPure menu page, because the RS-485 protocol has no command for it. If you change the target at the panel or in iAqualink, the app sees the change the next time that it reads the page. The app reads the page at each interval, and also in these conditions:
 
@@ -503,7 +503,9 @@ If you do not set `--jandy-device-id`, the app uses these IDs:
 
 If you give more types than IDs, the other types get their default ID from the table.
 
-A Jandy colour light has two parts on the bus. A controller (ids `0xF0`–`0xF4`) reports the on/off state and the brightness, and an aux relay switches the light. No message tells the app which relay belongs to which controller, so set `--jandy-light-aux-map`. After the app finds the relay, it sends the commands for the light to that relay. The state of the light still comes from its controller. The app does not accept an ID outside `0xF0`–`0xF4`, a name that is not an aux relay, or two entries for one light. The brightness is read-only.
+A Jandy Infinite WaterColors controller (ids `0xF0`–`0xF4`) reports the on/off state and the brightness of its lights. The Jandy manual says to connect it directly to a breaker and not to a relay. The panel then switches the lights through the data cable, and the app can only read them. Do not set `--jandy-light-aux-map` for such an installation.
+
+If an aux relay supplies power to your controller, set `--jandy-light-aux-map`. No message tells the app which relay that is. After the app finds the relay, it sends the commands for the light to that relay. The state of the light still comes from its controller. The app does not accept an ID outside `0xF0`–`0xF4`, a name that is not an aux relay, or two entries for one light. The brightness is read-only.
 
 ### Features and the revision of the panel
 

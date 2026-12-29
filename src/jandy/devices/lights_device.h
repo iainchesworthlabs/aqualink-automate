@@ -25,9 +25,10 @@ namespace AqualinkAutomate::Devices
 	// surfaces it into the DataHub as an auxillary device (AuxillaryTypes::Light)
 	// so the diagnostics / API / MQTT layers can observe it.
 	//
-	// The controller only reports state; the light is switched by an aux relay that nothing
-	// on the wire identifies. When the operator names that relay, the light is linked to it
-	// (DrivingRelayTrait) so commands for the light can be sent to the relay.
+	// The panel switches these lights over RS-485, and the app does not send those commands: it
+	// only reads. Jandy's manual says to wire the controller to a breaker, not to a relay. When an
+	// operator did use an aux relay and names it, the light is linked to it (DrivingRelayTrait) so
+	// commands for the light can be sent to the relay.
 	class LightsDevice : public JandyDevice, public Capabilities::Restartable, public Capabilities::CommsReporting
 	{
 		inline static const std::chrono::seconds LIGHTS_TIMEOUT_DURATION{ std::chrono::seconds(30) };

@@ -67,6 +67,8 @@ direction. The layouts come from logs of the AqualinkD project. None of our reco
 replies with `0x31`. Byte 38 is the brightness in percent, and bit 7 of byte 45 is set while the light is
 on. `LightMessage_Status` reads these two. The controller sets the brightness with `0x4B` (byte 6), and the
 colour with `0x3A` (red, green and blue in bytes 6 to 8). The app does not send these commands.
+The Jandy manual asks for panel revision Y or later, allows 4 controllers and 4 zones, and says to connect
+the controller directly to a breaker, not to a relay.
 
 **TruSense chemistry sensors** (`0x84` to `0x87`). The controller sends `20 <item>`, and the sensor replies
 with `28 20 <item>` and a value of two bytes, high byte first. Item 1 (from `0x84`) is a raw value for the pH, and item 2
