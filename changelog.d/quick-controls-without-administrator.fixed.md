@@ -1,0 +1,1 @@
+**A person without administrator access can use Quick Controls before its first setup.** Before, the screen asked for the equipment selection, but only an administrator could save it, so the question did not go away. The screen now shows the equipment that it finds until an administrator makes the selection.

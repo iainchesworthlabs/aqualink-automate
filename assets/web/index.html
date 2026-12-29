@@ -3672,7 +3672,7 @@
                         <input type="checkbox" class="settings-switch" :checked="$store.simple.startHere"
                                @change="$store.simple.setStartHere($event.target.checked)" :aria-label="$t('simple.start_here')">
                     </label>
-                    <template x-if="$store.simple.candidates().length > 0">
+                    <template x-if="$store.simple.canSelect && $store.simple.candidates().length > 0">
                         <div class="simple-choices">
                             <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_on_too')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
                             <template x-for="button in $store.simple.candidates()" :key="button.id">
