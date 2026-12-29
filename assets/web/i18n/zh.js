@@ -237,6 +237,22 @@
         'chem.orp': 'ORP',
         'chem.salt': '盐度',
 
+        'chemctl.orp_target': 'ORP目标值',
+        'chemctl.orp_alerts': 'ORP警报范围',
+        'chemctl.orp_feeder': 'ORP加药器',
+        'chemctl.orp_cleaning': '下次ORP清洁',
+        'chemctl.ph_target': 'pH目标值',
+        'chemctl.ph_alerts': 'pH警报范围',
+        'chemctl.ph_feeder': 'pH加药器',
+        'chemctl.ph_cleaning': '下次pH清洁',
+        'chemctl.ph_calibration': '下次pH校准',
+        'chemctl.granular': '颗粒',
+        'chemctl.liquid': '液体',
+        'chemctl.erosion_high_pressure': '溶蚀式(高压)',
+        'chemctl.erosion_low_pressure': '溶蚀式(低压)',
+        'chemctl.acid': '酸',
+        'chemctl.base': '碱',
+
         // ---- Diagnostics ---------------------------------------------------------
         'diag.system_health': '系统健康',
         'diag.ready': '就绪',

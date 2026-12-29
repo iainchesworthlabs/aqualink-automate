@@ -239,6 +239,22 @@
         'chem.orp': 'ORP',
         'chem.salt': 'Sal',
 
+        'chemctl.orp_target': 'Objetivo de ORP',
+        'chemctl.orp_alerts': 'Límites de alerta de ORP',
+        'chemctl.orp_feeder': 'Dosificador de ORP',
+        'chemctl.orp_cleaning': 'Próxima limpieza de ORP',
+        'chemctl.ph_target': 'Objetivo de pH',
+        'chemctl.ph_alerts': 'Límites de alerta de pH',
+        'chemctl.ph_feeder': 'Dosificador de pH',
+        'chemctl.ph_cleaning': 'Próxima limpieza de pH',
+        'chemctl.ph_calibration': 'Próxima calibración de pH',
+        'chemctl.granular': 'Granulado',
+        'chemctl.liquid': 'Líquido',
+        'chemctl.erosion_high_pressure': 'Erosión, alta presión',
+        'chemctl.erosion_low_pressure': 'Erosión, baja presión',
+        'chemctl.acid': 'Ácido',
+        'chemctl.base': 'Base',
+
         // ---- Diagnostics ---------------------------------------------------------
         'diag.system_health': 'Salud del sistema',
         'diag.ready': 'Listo',

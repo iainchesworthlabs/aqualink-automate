@@ -1090,6 +1090,29 @@ namespace AqualinkAutomate::Kernel
 			});
 	}
 
+	const std::optional<ChemistryControllerSettings>& DataHub::ChemistryController() const
+	{
+		m_ThreadChecker.Check();
+		return m_ChemistryController;
+	}
+
+	void DataHub::ChemistryController(const std::optional<ChemistryControllerSettings>& settings)
+	{
+		m_ThreadChecker.Check();
+
+		if (m_ChemistryController == settings)
+		{
+			return;
+		}
+
+		m_ChemistryController = settings;
+
+		EmitChemistryEvent([this](DataHub_ConfigEvent_Chemistry& update_event)
+			{
+				update_event.Controller(m_ChemistryController);
+			});
+	}
+
 	std::vector<std::shared_ptr<Kernel::AuxillaryDevice>> DataHub::DevicesOfType(AuxillaryTraitsTypes::AuxillaryTypes type) const
 	{
 		m_ThreadChecker.Check();

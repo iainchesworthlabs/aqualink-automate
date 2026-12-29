@@ -49,6 +49,8 @@ info:
     object when the setpoints, the output, or the health of the chlorinator change. The object
     is the same as `chemistry.chlorinator` in `GET /api/equipment`. If it is `null`, the
     chlorinator is no longer available. A client must thus examine if the key is there.
+    In the same way, it has `controller` (the same as `chemistry.controller`) when the settings
+    of a chemistry controller change.
 
     **`CirculationUpdate`** is `{ "mode": <string>, "spa_mode": <bool>, "heater_cooldown": <bool>, "panel_activity": <string>, "active_body":
     <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`. `mode` is `Pool`,
@@ -4500,6 +4502,46 @@ components:
           description: "The time of the last report of the pump, in Unix seconds (variable-speed pumps only)"
           example: 1782600000
 
+    ChemistryController:
+      type: object
+      nullable: true
+      description: |-
+        The settings of a chemistry controller (Jandy ChemLink). It is null if there is no controller,
+        or if the app did not see its settings yet. The panel reads them only when the controller
+        connects, and sends them again when you change one at the panel. You can only read them. Dates are `MM-DD`, because the
+        controller sends no year.
+      properties:
+        orp:
+          type: object
+          nullable: true
+          description: The settings for ORP. It is null until the controller sends them
+          properties:
+            setpoint_mv: { type: integer, description: The target in mV, example: 750 }
+            high_alert_mv: { type: integer, example: 800 }
+            low_alert_mv: { type: integer, example: 600 }
+            feeder: { type: string, enum: [None, Granular, Liquid, ErosionHighPressure, ErosionLowPressure, MBV, Salt, Unknown], example: Liquid }
+            feed_seconds: { type: number, nullable: true, description: How long the feeder operates each time. It is null if the feed is continuous or not known, example: 15 }
+            feed_continuous: { type: boolean, nullable: true, description: True if the feeder operates continuously. It is null if the feed time is not known, example: false }
+            delay_minutes: { type: integer, description: The delay between two feeds, example: 45 }
+            wait_for_ph: { type: boolean, description: The setting "WAIT PH" of the controller, example: false }
+            stop_ph: { type: boolean, description: The setting "STOP PH" of the controller, example: true }
+            next_cleaning: { type: string, nullable: true, description: The next cleaning of the sensor, example: "12-22" }
+        ph:
+          type: object
+          nullable: true
+          description: The settings for pH. It is null until the controller sends them
+          properties:
+            setpoint: { type: number, description: The target, example: 7.4 }
+            high_alert: { type: number, example: 7.8 }
+            low_alert: { type: number, example: 7.0 }
+            feeder: { type: string, enum: [None, Granular, Liquid, ErosionHighPressure, ErosionLowPressure, MBV, Salt, Unknown], example: Liquid }
+            chemical: { type: string, enum: [Acid, Base, Unknown], example: Acid }
+            feed_seconds: { type: number, nullable: true, example: 60 }
+            feed_continuous: { type: boolean, nullable: true, example: false }
+            delay_minutes: { type: integer, example: 45 }
+            next_cleaning: { type: string, nullable: true, example: "12-22" }
+            next_calibration: { type: string, nullable: true, example: "12-22" }
+
     HeaterReport:
       type: object
       description: The data that a heater reports on the RS-485 bus
@@ -4938,6 +4980,8 @@ components:
                       - GeneralFault
                       - Unknown
                   example: ["Ok"]
+            controller:
+              $ref: '#/components/schemas/ChemistryController'
         configuration:
           type: object
           description: Pool configuration and body-of-water information

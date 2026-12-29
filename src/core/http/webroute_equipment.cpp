@@ -73,6 +73,7 @@ namespace AqualinkAutomate::HTTP
 			chemistry["orp_mv"] = (0 == orp_mv) ? nlohmann::json{} : nlohmann::json(orp_mv);
 			chemistry["ph"] = (0.0 == ph_value) ? nlohmann::json{} : nlohmann::json(ph_value);
 			chemistry["chlorinator"] = BuildChlorinatorJson(m_DataHub);
+			chemistry["controller"] = m_DataHub->ChemistryController().has_value() ? nlohmann::json(m_DataHub->ChemistryController().value()) : nlohmann::json(nullptr);
 
 			jandy_equipment_json["chemistry"] = std::move(chemistry);
 		}

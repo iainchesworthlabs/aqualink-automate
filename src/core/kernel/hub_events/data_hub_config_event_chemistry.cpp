@@ -57,6 +57,11 @@ namespace AqualinkAutomate::Kernel
 		m_SaltLevel = salt_level_in_ppm;
 	}
 
+	void DataHub_ConfigEvent_Chemistry::Controller(const std::optional<ChemistryControllerSettings>& settings)
+	{
+		m_Controller = settings.has_value() ? nlohmann::json(settings.value()) : nlohmann::json(nullptr);
+	}
+
 	nlohmann::json DataHub_ConfigEvent_Chemistry::ToJSON() const
 	{
 		nlohmann::json j;
@@ -85,6 +90,11 @@ namespace AqualinkAutomate::Kernel
 		{
 			// May legitimately be null (chlorinator removed); emit it so a client can clear it.
 			j["chlorinator"] = m_Chlorinator.value();
+		}
+
+		if (m_Controller.has_value())
+		{
+			j["controller"] = m_Controller.value();
 		}
 
 		return j;

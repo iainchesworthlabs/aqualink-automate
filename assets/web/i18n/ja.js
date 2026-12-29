@@ -238,6 +238,22 @@
         'chem.orp': 'ORP',
         'chem.salt': '塩分',
 
+        'chemctl.orp_target': 'ORP目標値',
+        'chemctl.orp_alerts': 'ORP警報範囲',
+        'chemctl.orp_feeder': 'ORP注入装置',
+        'chemctl.orp_cleaning': '次回のORP清掃',
+        'chemctl.ph_target': 'pH目標値',
+        'chemctl.ph_alerts': 'pH警報範囲',
+        'chemctl.ph_feeder': 'pH注入装置',
+        'chemctl.ph_cleaning': '次回のpH清掃',
+        'chemctl.ph_calibration': '次回のpH校正',
+        'chemctl.granular': '顆粒',
+        'chemctl.liquid': '液体',
+        'chemctl.erosion_high_pressure': '溶解式(高圧)',
+        'chemctl.erosion_low_pressure': '溶解式(低圧)',
+        'chemctl.acid': '酸',
+        'chemctl.base': '塩基',
+
         // ---- Diagnostics ---------------------------------------------------------
         'diag.system_health': 'システムヘルス',
         'diag.ready': '準備完了',

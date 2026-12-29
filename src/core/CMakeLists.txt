@@ -216,6 +216,7 @@ target_sources(
 	kernel/auxillary_traits/auxillary_traits_helpers.cpp
 	kernel/auxillary_traits/auxillary_traits_proxy.cpp 
 	kernel/auxillary_traits/auxillary_traits_types.cpp 
+	kernel/chemistry_controller_settings.cpp
 	kernel/circulation.cpp
 	kernel/command_tracker.cpp
 	kernel/data_hub.cpp

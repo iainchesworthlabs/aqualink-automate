@@ -13,7 +13,7 @@
  *
  * WebSocket payload mapping:
  *   TemperatureUpdate → { pool_temp, spa_temp, air_temp }  ({celsius, fahrenheit} objects, same shape as REST)
- *   ChemistryUpdate   → { ph, orp, salt_level, chlorinator? } (numeric values; chlorinator is the
+ *   ChemistryUpdate   → { ph, orp, salt_level, chlorinator?, controller? } (numeric values; chlorinator is the
  *                           same object as chemistry.chlorinator below, present when it changed)
  *   SystemStatusChange → serialised IStatus
  *   ButtonStateChange  → { button_id, status, label? }
@@ -118,6 +118,10 @@ document.addEventListener('alpine:init', () => {
         ph: '--',
         orp: '--',
         saltPpm: '--',
+
+        // Settings of a chemistry controller (ChemLink): { orp, ph }, each null until the
+        // controller sends it. Null as a whole if there is no controller.
+        chemistryController: null,
 
         // Chlorinator (SWG) state — sourced from the nested chemistry.chlorinator
         // block of /api/equipment. Null/unknown until a chlorinator is discovered.
@@ -498,6 +502,7 @@ document.addEventListener('alpine:init', () => {
                     if (data.chemistry.salt_ppm != null && data.chemistry.salt_ppm !== '' && data.chemistry.salt_ppm !== 0) this.saltPpm = data.chemistry.salt_ppm;
 
                     this._applyChlorinator(data.chemistry.chlorinator);
+                    this._setIfChanged('chemistryController', data.chemistry.controller ?? null);
                 }
 
                 // Equipment version — use generic fields array if available
@@ -618,6 +623,7 @@ document.addEventListener('alpine:init', () => {
                         // PRESENCE (not truthiness) is the signal: an explicit null means the
                         // chlorinator is gone and must clear it.
                         if (Object.prototype.hasOwnProperty.call(msg.payload, 'chlorinator')) { this._applyChlorinator(msg.payload.chlorinator); }
+                        if ('controller' in msg.payload) { this.chemistryController = msg.payload.controller; }
                     }
                     break;
 

@@ -34,6 +34,7 @@
 #include "messages/jandy_message_status.h"
 #include "messages/jandy_message_unknown.h"
 #include "messages/chemlink/chemlink_message_response.h"
+#include "messages/chemlink/chemlink_message_settings.h"
 #include "messages/epump/epump_message_status.h"
 #include "messages/epump/epump_message_rpm.h"
 #include "messages/epump/epump_message_watts.h"
@@ -99,6 +100,7 @@ namespace AqualinkAutomate::Equipment
 			Messages::JandyMessage_Status,
 			Messages::JandyMessage_Unknown,
 			Messages::ChemlinkMessage_Response,
+			Messages::ChemlinkMessage_Settings,
 			Messages::EPumpMessage_Status,
 			Messages::EPumpMessage_Stop,
 			Messages::EPumpMessage_RPM,
@@ -607,7 +609,7 @@ namespace AqualinkAutomate::Equipment
 
 			case Devices::DeviceClasses::Chemlink:
 				LogInfo(Channel::Equipment, std::format("Adding new Chemlink device with id: {}", message.Destination().Id()));
-				m_EquipmentHub->AddDevice(std::make_unique<Devices::ChemlinkDevice>(std::move(device_id), m_HubLocator));
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::ChemlinkDevice>(std::move(device_id), m_HubLocator, /*request_seen=*/true));
 				break;
 
 			case Devices::DeviceClasses::RemotePowerCenter:
