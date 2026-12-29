@@ -1,1 +1,0 @@
-**In Fahrenheit, the + and - buttons change a target temperature by 1 °F.** Before, one press changed it by 1 °C, which is almost 2 °F, and the screen showed the old value until the panel answered. If the panel itself uses Celsius, one press stays 1 °C.

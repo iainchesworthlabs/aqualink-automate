@@ -1,1 +1,0 @@
-**The Arzopa wall panel can use `https` with a certificate from your own authority.** The setup page shows the name and the SHA-256 fingerprint of the authority. Compare it with a computer, and accept it. The panel does not skip any check.
