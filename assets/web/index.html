@@ -3898,7 +3898,8 @@
                     <label class="settings-toggle-row" x-show="hasRisk" x-cloak>
                         <div class="settings-toggle-text">
                             <div class="settings-toggle-title" x-text="$t('panel_features.accept')"></div>
-                            <div class="settings-toggle-sub" x-text="$t('panel_features.accept_sub')"></div>
+                            <div class="settings-toggle-sub" x-show="revisionRisk" x-text="$t('panel_features.accept_sub')"></div>
+                            <div class="settings-toggle-sub" x-show="iaqualinkRisk" x-text="$t('panel_features.accept_sub_iaqualink')"></div>
                         </div>
                         <input type="checkbox" class="settings-switch" x-model="accepted" :aria-label="$t('panel_features.accept')">
                     </label>

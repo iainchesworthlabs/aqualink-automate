@@ -964,7 +964,8 @@ paths:
       summary: Select features for the next start
       description: |-
         Send only the features that you want to change. To turn on a feature that the revision of the
-        panel is not known to support, also send `accept_risk: true`. Requires `system.admin`.
+        panel is not known to support, or that disturbs a real iAqualink, also send
+        `accept_risk: true`. Requires `system.admin`.
       operationId: panelFeaturesSave
       requestBody:
         required: true
@@ -995,8 +996,8 @@ paths:
         '409':
           description: |-
             `setting_locked`: the command line sets the feature. `risk_not_accepted`: the panel is not
-            known to support the feature, and `accept_risk` is not true. `no_settings_file`: there is
-            no settings file.
+            known to support the feature, or the feature disturbs a real iAqualink, and `accept_risk`
+            is not true. `no_settings_file`: there is no settings file.
         '422': { description: "The app cannot start with these selections" }
         '500': { description: "The server cannot save the settings" }
 
@@ -4058,6 +4059,11 @@ components:
           enum: [tested, recorded, claimed]
           description: "How the project knows this: a test on a panel, a recording of a panel, or a claim of other persons"
         evidence_revision: { type: string, description: The panel revision of the test or the recording }
+        disturbs_iaqualink:
+          type: boolean
+          description: |-
+            True if there is a real iAqualink on the bus, and the feature can take its status pages.
+            With `auto`, the feature is then off.
         selected: { type: string, enum: [auto, 'on', 'off'], description: The selection for the next start }
         active: { type: boolean, description: True if the app uses the feature now }
         locked: { type: boolean, description: True if the command line sets it }

@@ -83,7 +83,7 @@ BOOST_AUTO_TEST_CASE(Get_ShowsTheRevisionAndEachFeature)
 	BOOST_TEST(!status["restart_required"].get<bool>());
 	BOOST_REQUIRE(2 == status["features"].size());
 	BOOST_TEST(status["features"][1] == json({ { "id", "direct_setpoints" }, { "minimum_revision", "T" }, { "support", "too_old" }, { "evidence", "tested" },
-		{ "evidence_revision", "T" }, { "selected", "auto" }, { "active", false }, { "locked", false } }));
+		{ "evidence_revision", "T" }, { "disturbs_iaqualink", false }, { "selected", "auto" }, { "active", false }, { "locked", false } }));
 
 	Context.Revision = []() { return std::string{}; };
 	BOOST_TEST(Json(Send(verb::get))["revision"].is_null());
@@ -112,6 +112,23 @@ BOOST_AUTO_TEST_CASE(AFeatureForALaterRevision_NeedsAcceptance)
 	const auto back = Send(verb::put, { { "features", { { "direct_setpoints", "auto" }, { "fast_touch_panel", "auto" } } } });
 	BOOST_TEST(back.result() == Status::ok);
 	BOOST_TEST(!Json(back)["restart_required"].get<bool>());
+}
+
+BOOST_AUTO_TEST_CASE(AFeatureThatDisturbsARealIAqualink_NeedsAcceptance)
+{
+	Context.Evaluate = [before = Context.Evaluate](const Options::SettingsEntries& entries)
+		{
+			auto features = before(entries);
+			features->front().DisturbsIAqualink = true;
+			return features;
+		};
+	BOOST_TEST(Json(Send(verb::get))["features"][0]["disturbs_iaqualink"].get<bool>());
+
+	json body{ { "features", { { "fast_touch_panel", "on" } } } };
+	BOOST_TEST(Json(Send(verb::put, body))["code"] == "risk_not_accepted");
+	body["accept_risk"] = true;
+	BOOST_TEST(Send(verb::put, body).result() == Status::ok);
+	BOOST_TEST(Send(verb::put, { { "features", { { "fast_touch_panel", "off" } } } }).result() == Status::ok);
 }
 
 BOOST_AUTO_TEST_CASE(OtherSavedSettings_Stay)

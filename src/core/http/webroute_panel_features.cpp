@@ -93,6 +93,7 @@ namespace AqualinkAutomate::HTTP
 					{ "support", feature.Support },
 					{ "evidence", feature.Evidence },
 					{ "evidence_revision", feature.EvidenceRevision },
+					{ "disturbs_iaqualink", feature.DisturbsIAqualink },
 					{ "selected", NameOf(feature.Selected) },
 					{ "active", feature.Active },
 					{ "locked", m_Context.Saved.IsLocked(feature.Option) }
@@ -150,9 +151,9 @@ namespace AqualinkAutomate::HTTP
 			{
 				return MakeErrorResponse(req, HTTP::Status::conflict, "setting_locked", std::format("'{}' is set on the command line and cannot be changed here", id));
 			}
-			if ((FeatureSwitch::On == *selected) && ("supported" != feature->Support) && !is_risk_accepted)
+			if ((FeatureSwitch::On == *selected) && (("supported" != feature->Support) || feature->DisturbsIAqualink) && !is_risk_accepted)
 			{
-				return MakeErrorResponse(req, HTTP::Status::conflict, "risk_not_accepted", std::format("The panel is not known to support '{}'. To turn it on, send accept_risk", id));
+				return MakeErrorResponse(req, HTTP::Status::conflict, "risk_not_accepted", std::format("'{}' can fail on this panel, or put the real iAqualink offline. To turn it on, send accept_risk", id));
 			}
 			selections[feature->Option] = *selected;
 			changes += std::format("{}{}={}", changes.empty() ? "" : ", ", id, NameOf(*selected));

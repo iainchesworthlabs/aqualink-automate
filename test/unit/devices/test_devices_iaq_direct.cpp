@@ -422,6 +422,20 @@ BOOST_AUTO_TEST_CASE(ItAsksForNoticesOnce_AndReadsTheStatusAfterEach)
 	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
 }
 
+// A real iAqualink appeared: the panel must not keep our list, which it can also use for the real one.
+BOOST_AUTO_TEST_CASE(NoticesThatAreTurnedOff_AreCancelledAtThePanel)
+{
+	Connect();
+	Send(HEARTBEAT);
+	BOOST_REQUIRE(ALL_CHANGES == Send(0x58));
+
+	device.LimitFeatures({ .setpoints = true });
+	BOOST_CHECK((Bytes{ 0x1F, 0x02 } == Send(HEARTBEAT)));
+	BOOST_CHECK(Filled({ 0x58 }) == Send(0x58));
+	BOOST_CHECK(ASK_FOR_NOTHING == Send(HEARTBEAT));
+	BOOST_CHECK(ActuationResult::Accepted == device.SetPoolSetpoint(28));
+}
+
 // Recorded on a REV T panel: the notice for the pool light (Aux 5) went to the real iAqualink.
 BOOST_AUTO_TEST_CASE(ANoticeToAnotherIAqualink_IsUsed_ButNotAnswered)
 {

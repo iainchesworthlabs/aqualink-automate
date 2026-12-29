@@ -61,6 +61,27 @@ sequence is not limited to a boot. Constant values do not show what `0x61`, `0x5
 type `0x1f` / cmd `0x00`). Per AqualinkD `iaqualink.c` (also RE'd): after a number of beats the
 device requests MainStatus, which returns as `0x70` / `0x73`.
 
+## The panel sends each status page to one iAqualink
+
+A unit asks for the status pages in its heartbeat replies at `0xA0`–`0xA3`. The panel sends the page
+to one `0x30`–`0x33` address, which is not always the one of the unit that asked. Recordings of a
+REV T panel with a real unit at `0x33` and `0xA3` (2026-12-26 to 2026-12-29):
+
+| Emulated by the app | Pages to the real unit | Pages to the app |
+| --- | --- | --- |
+| Nothing | All | – |
+| `0x30` | 76 of 76, in 11 minutes | 0 |
+| `0x30` and `0xA0`, with change notices | 8 of 1,437 requests, in 25 minutes | 1,429 |
+
+On the training emulator (REV T.0.1), two complete units get each other's pages: the pages that `0xA3`
+asks for go to `0x30`, and the pages that `0xA0` asks for go to `0x33`. Empty replies at `0xA0` are
+sufficient for this, so the change notices are not the cause. With `0x30` alone, all pages stay at
+`0x33`, but come later (0.47 s, not 0.27 s, on average). `0x33` gets its pages again 1 to 3 s after the
+second unit stops. The list of change notices stays in the controller, which then sends the notices to
+`0x33`.
+
+The app thus adds none of these addresses by itself beside a real unit (`DisturbsRealIAqualink()`).
+
 ## One-message commands
 
 A module can send commands without pages. Our recordings do not contain this sequence. It comes from
