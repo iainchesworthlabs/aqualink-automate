@@ -245,8 +245,8 @@ BOOST_AUTO_TEST_CASE(EquipmentOnOff_DimmedAuxillary_IsOn)
 		return std::nullopt;
 	};
 
-	BOOST_CHECK(status_of("Aux_B2") == Kernel::AuxillaryStatuses::Off);
-	BOOST_CHECK(status_of("Aux_B3") == Kernel::AuxillaryStatuses::On);
+	BOOST_CHECK(status_of("Aux B2") == Kernel::AuxillaryStatuses::Off);
+	BOOST_CHECK(status_of("Aux B3") == Kernel::AuxillaryStatuses::On);
 	BOOST_CHECK_EQUAL(data_hub->Auxillaries().size(), 2u);
 }
 
