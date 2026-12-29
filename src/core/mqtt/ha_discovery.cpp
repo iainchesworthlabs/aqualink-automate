@@ -694,6 +694,12 @@ namespace AqualinkAutomate::Mqtt
 				{"state_off", "OFF"}
 			};
 
+		}
+
+		// With separate equipment, the pool and the spa can operate together, so a choice of one mode
+		// is wrong there. The spa switch and the two pumps control such a panel.
+		if (is_dual_body && !data_hub->HasSeparateEquipment())
+		{
 			cmps["circulation_mode_select"] = {
 				{"p", "select"},
 				{"name", "Circulation Mode"},

@@ -1155,6 +1155,30 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_HeaterAndSpaPump_SendNothing)
 	}
 }
 
+// The manual of the Serial Adapter lists the SPA command for "dual equipment" models.
+BOOST_AUTO_TEST_CASE(ActuateDevice_SpaPumpOfSeparateEquipment_SendsSpa)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), true);
+	const auto pool_pump = MakeTypedDevice(Traits::AuxillaryTypes::Pump, "Pool Pump");
+	const auto spa_pump = MakeTypedDevice(Traits::AuxillaryTypes::Pump, "Spa Pump");
+	harness.DataHub()->Devices.Add(pool_pump);
+	harness.DataHub()->Devices.Add(spa_pump);
+	harness.DataHub()->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_DualEquipment);
+
+	const auto sent = [this](SerialAdapter_SystemPumpCommands command)
+	{
+		for (int i = 0; i < 3; ++i) { harness.Replay(StatusPoll()); }
+		const bool found = std::ranges::any_of(recorder.acks, [command](const auto& ack) { return (CMD_TYPE_SET_ON == ack.first) && (static_cast<uint8_t>(command) == ack.second); });
+		recorder.acks.clear();
+		return found;
+	};
+
+	BOOST_REQUIRE(device.ActuateDevice(spa_pump, Capabilities::ActuationAction::On) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(sent(SerialAdapter_SystemPumpCommands::SPA));
+	BOOST_REQUIRE(device.ActuateDevice(pool_pump, Capabilities::ActuationAction::On) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(sent(SerialAdapter_SystemPumpCommands::PUMP));
+}
+
 BOOST_AUTO_TEST_CASE(SetCirculationMode_SpilloverToPool_TurnsSpilloverOff)
 {
 	SerialAdapterDevice device(id, harness.HubLocatorRef(), true);

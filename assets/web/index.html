@@ -1768,7 +1768,7 @@
             <!-- Circulation + Temperature Setpoints (two-column) -->
             <div class="dash-cols mb-2">
             <!-- Circulation — dual-body (Pool + Spa) systems only -->
-            <template x-if="$store.pool.hasDualBody">
+            <template x-if="$store.pool.hasDualBody && !$store.pool.hasSeparateEquipment">
                 <div class="card">
                     <div class="card-header" x-text="$t('dash.circulation')"></div>
                     <div class="card-body">
@@ -1797,6 +1797,33 @@
                             <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('circulation') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                             <span class="cmd-badge cmd-blocked" x-show="$store.pool.getCommandState('circulation') === 'blocked'" x-transition.opacity x-text="$store.system.disableReason || $t('cmd.blocked')"></span>
                         </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Circulation — a pump for each body, and both can run at the same time -->
+            <template x-if="$store.pool.hasSeparateEquipment">
+                <div class="card" data-testid="separate-circulation">
+                    <div class="card-header" x-text="$t('dash.circulation')"></div>
+                    <div class="card-body">
+                        <template x-for="body in ['pool', 'spa']" :key="body">
+                            <div class="circ-row" :data-testid="'circulation-' + body">
+                                <div class="circ-body">
+                                    <div class="circ-title" x-text="$t('common.' + body)"></div>
+                                    <div class="circ-sub" x-text="$store.pool.bodyPump(body) ? window.AquaUI.buttonStatusLabel($store.pool.bodyPump(body).status) : $t('common.unknown')"></div>
+                                </div>
+                                <div class="circ-seg" role="group" :aria-label="$t('common.' + body)">
+                                    <button type="button" class="circ-seg-btn" :class="{ active: $store.pool.bodyPumpState(body) === 'off' }"
+                                            :aria-pressed="$store.pool.bodyPumpState(body) === 'off'"
+                                            :disabled="!$store.pool.bodyPump(body) || $store.pool.isCommandInFlight($store.pool.bodyPump(body).id)"
+                                            @click="$store.pool.setBodyPump(body, false)" x-text="$t('common.off')"></button>
+                                    <button type="button" class="circ-seg-btn" :class="{ active: $store.pool.bodyPumpState(body) === 'running' }"
+                                            :aria-pressed="$store.pool.bodyPumpState(body) === 'running'"
+                                            :disabled="!$store.pool.bodyPump(body) || $store.pool.isCommandInFlight($store.pool.bodyPump(body).id)"
+                                            @click="$store.pool.setBodyPump(body, true)" x-text="$t('common.on')"></button>
+                                </div>
+                            </div>
+                        </template>
                     </div>
                 </div>
             </template>
@@ -2193,7 +2220,7 @@
                 <div class="card detail-card">
                     <div class="card-header" x-text="$t('detail.circulation')"></div>
                     <div class="detail-kv">
-                        <template x-if="$store.pool.hasDualBody">
+                        <template x-if="$store.pool.hasDualBody && !$store.pool.hasSeparateEquipment">
                             <div class="kv-row"><span class="kv-k" x-text="$t('detail.mode')"></span><span class="kv-v" x-text="$store.pool.spaModeActive ? $t('common.spa') : $t('common.pool')"></span></div>
                         </template>
                         <template x-if="!$store.pool.hasDualBody">

@@ -39,12 +39,14 @@ function poolGraphic() {
             return spa && isActiveStatus(spa.status);
         },
         get pumpActive() {
+            const pool = Alpine.store('pool');
+            if (pool.hasSeparateEquipment) return pool.pumpState === 'running';
             const pump = findButtonByKeywords(keywords.pump);
             return pump && isActiveStatus(pump.status);
         },
         get heaterActive() {
-            const heater = findButtonByKeywords(keywords.heater);
-            return heater && isActiveStatus(heater.status);
+            // A pool can have more than one heater, such as one for the pool and one for the spa.
+            return Alpine.store('pool').buttons.some((b) => b.label && matches(b.label, keywords.heater) && isActiveStatus(b.status));
         },
         get chlorinatorActive() {
             const chlorinator = findButtonByKeywords(keywords.chlorinator);

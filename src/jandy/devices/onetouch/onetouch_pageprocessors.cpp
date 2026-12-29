@@ -251,6 +251,7 @@ namespace AqualinkAutomate::Devices
 				}
 
 				m_DataHub->Devices.Add(new_device);
+				m_DataHub->AdoptUntypedFilterPumps();
 
 				// Collapse any legacy random-id placeholder for this aux onto the device just added.
 				if (auto aux_id_opt = new_device->AuxillaryTraits.TryGet(Auxillaries::JandyAuxillaryId{}); aux_id_opt.has_value())
@@ -259,6 +260,8 @@ namespace AqualinkAutomate::Devices
 				}
 			}
 		}
+
+		m_DataHub->UpdateActiveBodiesFromPumps();
 	}
 
 	bool OneTouchScraper::ReconcileExistingEquipmentAux(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const
@@ -407,9 +410,10 @@ namespace AqualinkAutomate::Devices
 		// allocation.
 		using ScreenLineProcessor = void (OneTouchScraper::*)(const Utility::ScreenDataPage&, const uint8_t);
 
-		static constexpr std::array<ScreenLineProcessor, 9> line_processors
+		static constexpr std::array<ScreenLineProcessor, 10> line_processors
 		{
 			&OneTouchScraper::StatusProcessor_FilterPump,
+			&OneTouchScraper::StatusProcessor_BodyPump,
 			&OneTouchScraper::StatusProcessor_SolarHeat,
 			&OneTouchScraper::StatusProcessor_HeatPump,
 			&OneTouchScraper::StatusProcessor_Chiller,
@@ -438,6 +442,7 @@ namespace AqualinkAutomate::Devices
 		}
 
 		TurnOffUnlistedEquipment(page);
+		m_DataHub->UpdateActiveBodiesFromPumps();
 	}
 
 	void OneTouchScraper::PageProcessor_SelectSpeed([[maybe_unused]] const Utility::ScreenDataPage& page) const

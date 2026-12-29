@@ -54,7 +54,8 @@ info:
     <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`. `mode` is `Pool`,
     `Spa`, `SpaFill`, `SpaDrain`, or `Spillover`. `active_body` and `bodies[].id` are `Pool`,
     `Spa`, or `Shared`. `panel_activity` is the same as `configuration.panel_activity` in
-    `GET /api/equipment`.
+    `GET /api/equipment`. On a panel with separate equipment, both bodies can be active: `mode` is
+    then `Spa` while the spa pump operates, and `bodies` gives the state of each body.
 
     **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode"|"timeout_mode",
     "pool_configuration": <string>, "equipment_mode": <string>, "freeze_protection_active":
@@ -4745,7 +4746,10 @@ components:
           description: Display label
         is_active:
           type: boolean
-          description: Whether this body is currently active
+          description: |
+            Whether this body is currently active. Usually only one body is active. On a panel with
+            separate equipment (`DualBody_DualEquipment`), each body has its own pump, so both can
+            be active at the same time.
         temperature:
           $ref: '#/components/schemas/Temperature'
         setpoint:

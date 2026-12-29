@@ -103,7 +103,7 @@ views:
             entity: sensor.aqualink_automate_circulation_mode
             name: Circulation
             icon: mdi:pump
-          # Dual-body (pool + spa) systems only; hidden elsewhere.
+          # Only for a pool and a spa that share one filter pump; hidden elsewhere.
           - type: tile
             entity: select.aqualink_automate_circulation_mode
             name: Switch body

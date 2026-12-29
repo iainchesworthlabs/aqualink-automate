@@ -195,7 +195,7 @@ namespace AqualinkAutomate::Kernel
 		// installs have a fixed active body (set at configuration) and are left untouched.
 		if (pool && spa)
 		{
-			pool->get().IsActive(!spa_active);
+			pool->get().IsActive(HasSeparateEquipment() ? IsBodyPumpRunning(BodyOfWaterIds::Pool).value_or(true) : !spa_active);
 			spa->get().IsActive(spa_active);
 		}
 
@@ -207,6 +207,22 @@ namespace AqualinkAutomate::Kernel
 		}
 
 		PublishCirculationState();
+	}
+
+	bool DataHub::HasSeparateEquipment() const
+	{
+		return PoolConfigurations::DualBody_DualEquipment == PoolConfiguration;
+	}
+
+	void DataHub::UpdateActiveBodiesFromPumps()
+	{
+		if (!HasSeparateEquipment())
+		{
+			return;
+		}
+
+		const bool is_spa_on = IsBodyPumpRunning(BodyOfWaterIds::Spa).value_or(SpaMode());
+		SetCirculationMode(is_spa_on ? CirculationModes::Spa : CirculationModes::Pool);
 	}
 
 	void DataHub::PublishCirculationState(std::chrono::steady_clock::time_point now)
@@ -247,6 +263,12 @@ namespace AqualinkAutomate::Kernel
 	bool DataHub::BeginHeaterCooldown(CooldownReason reason, std::chrono::steady_clock::time_point now)
 	{
 		m_ThreadChecker.Check();
+		if (HasSeparateEquipment())
+		{
+			// Each body has its own pump and heater, and there is no recording of such a panel.
+			return false;
+		}
+
 		const bool heater_was_on = IsAnyHeaterOn() || (m_HeaterLastOn.has_value() && ((now - m_HeaterLastOn.value()) < HEATER_COOLDOWN_LIMIT));
 		if (!heater_was_on)
 		{
@@ -306,6 +328,12 @@ namespace AqualinkAutomate::Kernel
 	void DataHub::UpdatePanelActivity(std::chrono::steady_clock::time_point now)
 	{
 		m_ThreadChecker.Check();
+		if (HasSeparateEquipment())
+		{
+			// The known times and causes are from panels with one filter pump.
+			return;
+		}
+
 		if (IsAnyHeaterOn())
 		{
 			m_HeaterLastOn = now;
@@ -470,6 +498,15 @@ namespace AqualinkAutomate::Kernel
 		if (m_Bodies.empty())
 		{
 			AddBodiesOfConfiguration(config, single_body_kind);
+		}
+
+		if (is_changed && HasSeparateEquipment())
+		{
+			AdoptUntypedFilterPumps();
+			if (HasAnyFilterPumps())
+			{
+				UpdateActiveBodiesFromPumps();
+			}
 		}
 
 		if (is_changed)
@@ -1115,21 +1152,74 @@ namespace AqualinkAutomate::Kernel
 
 		for (const auto& pump : Pumps())
 		{
-			if (pump->AuxillaryTraits.Has(PumpTypeTrait{}))
+			const auto label = pump->AuxillaryTraits.TryGet(LabelTrait{});
+			if (pump->AuxillaryTraits.Has(PumpTypeTrait{}) || !label.has_value())
 			{
 				continue;
 			}
 
-			if (auto label = pump->AuxillaryTraits.TryGet(LabelTrait{}); label.has_value() && equals_ignoring_case(label.value(), LabelTrait::COMMON_LABEL_FILTER_PUMP))
+			const bool is_pool_pump = HasSeparateEquipment() && equals_ignoring_case(label.value(), LabelTrait::COMMON_LABEL_POOL_PUMP);
+			const bool is_spa_pump = HasSeparateEquipment() && equals_ignoring_case(label.value(), LabelTrait::COMMON_LABEL_SPA_PUMP);
+			if (!is_pool_pump && !is_spa_pump && !equals_ignoring_case(label.value(), LabelTrait::COMMON_LABEL_FILTER_PUMP))
 			{
-				pump->AuxillaryTraits.Set(PumpTypeTrait{}, PumpTypes::FilterCirculation);
-				++adopted;
+				continue;
+			}
 
-				LogInfo(Channel::Equipment, "DataHub: adopted an untyped 'Filter Pump' device as the filter circulation pump");
+			pump->AuxillaryTraits.Set(PumpTypeTrait{}, PumpTypes::FilterCirculation);
+			if (is_pool_pump || is_spa_pump)
+			{
+				pump->AuxillaryTraits.Set(BodyOfWaterTrait{}, is_spa_pump ? BodyOfWaterIds::Spa : BodyOfWaterIds::Pool);
+			}
+			++adopted;
+
+			LogInfo(Channel::Equipment, std::format("DataHub: adopted an untyped '{}' device as a filter circulation pump", label.value()));
+		}
+
+		// Before the app knew the type of the panel, it could make an entry for one shared pump.
+		if (HasSeparateEquipment())
+		{
+			const auto pumps = FilterPumps();
+			const auto has_label = [&equals_ignoring_case](const auto& pump, const std::string& name)
+			{
+				const auto label = pump->AuxillaryTraits.TryGet(LabelTrait{});
+				return label.has_value() && equals_ignoring_case(label.value(), name);
+			};
+			if (std::ranges::any_of(pumps, [&](const auto& pump) { return has_label(pump, LabelTrait::COMMON_LABEL_POOL_PUMP); }))
+			{
+				for (const auto& pump : pumps)
+				{
+					if (has_label(pump, LabelTrait::COMMON_LABEL_FILTER_PUMP))
+					{
+						LogInfo(Channel::Equipment, "DataHub: removed the 'Filter Pump' entry; this panel has a pool pump and a spa pump");
+						Devices.Remove(pump);
+					}
+				}
 			}
 		}
 
 		return adopted;
+	}
+
+	std::shared_ptr<Kernel::AuxillaryDevice> DataHub::BodyPump(BodyOfWaterIds body) const
+	{
+		m_ThreadChecker.Check();
+		if (!HasSeparateEquipment())
+		{
+			return nullptr;
+		}
+
+		const auto pumps = FilterPumps();
+		const auto pump = std::ranges::find_if(pumps, [body](const auto& candidate)
+			{
+				return body == candidate->AuxillaryTraits.TryGet(AuxillaryTraitsTypes::BodyOfWaterTrait{});
+			});
+		return (pumps.end() != pump) ? *pump : nullptr;
+	}
+
+	std::optional<bool> DataHub::IsBodyPumpRunning(BodyOfWaterIds body) const
+	{
+		const auto pump = BodyPump(body);
+		return (nullptr != pump) ? AuxillaryTraitsTypes::ReportedOnState(*pump) : std::nullopt;
 	}
 
 	std::optional<bool> DataHub::AnyFilterPumpRunning() const
@@ -1192,15 +1282,13 @@ namespace AqualinkAutomate::Kernel
 		const auto pool_setpoint = trait_value(ChlorinatorPoolSetpointTrait{});
 		const auto spa_setpoint = trait_value(ChlorinatorSpaSetpointTrait{});
 
-		bool spa_active = false;
-		for (const auto& body : Bodies())
+		// With separate equipment both bodies can be active. The app then shows the pool target.
+		const auto is_active = [this](BodyOfWaterIds id)
 		{
-			if (body.IsActive() && (BodyOfWaterIds::Spa == body.Id()))
-			{
-				spa_active = true;
-				break;
-			}
-		}
+			const auto body = GetBody(id);
+			return body.has_value() && body->get().IsActive();
+		};
+		const bool spa_active = is_active(BodyOfWaterIds::Spa) && !is_active(BodyOfWaterIds::Pool);
 
 		if (spa_active && spa_setpoint.has_value()) { return spa_setpoint; }
 		if (!spa_active && pool_setpoint.has_value()) { return pool_setpoint; }

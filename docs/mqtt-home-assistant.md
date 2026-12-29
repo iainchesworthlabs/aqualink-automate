@@ -279,7 +279,7 @@ The option requires Home Assistant 2026.11 or later. An earlier version does not
 
 ### Static entity types
 
-If the controller does not report a value, or stops reporting it, the entity shows `unknown`. An example is the temperature of the inactive body on a combo system.
+If the controller does not report a value, or stops reporting it, the entity shows `unknown`. An example is the temperature of the inactive body on a combo system. On a panel with separate equipment for the pool and the spa, both temperatures show while both pumps operate.
 
 The app always publishes these entities. If the system does not have a pool or a spa, the app does not publish the entities for it. Until the app detects the configuration, it publishes the entities for the pool and the spa.
 
@@ -303,7 +303,7 @@ The app always publishes these entities. If the system does not have a pool or a
 | Panel Clock Difference | `sensor` | `state_class: measurement`, `entity_category: diagnostic`, unit min. How far the clock of the panel is ahead of the local time of the app. Negative if it is behind, and `unknown` if the app does not know it. |
 | Spa Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
 | Clean Mode | `binary_sensor` | `payload_on: true` / `payload_off: false`. |
-| Circulation Mode (select) | `select` | Dual-body systems only. Options `Pool`, `Spa`, `Spillover`. Command on `command/circulation/mode`. |
+| Circulation Mode (select) | `select` | Only for a pool and a spa that share one set of equipment. Options `Pool`, `Spa`, `Spillover`. Command on `command/circulation/mode`. A panel with separate equipment has a switch for each pump instead. |
 | Estimated Power | `sensor` | `device_class: power`, unit W. The three energy sensors are available only after you set the rated watts of a device. They do not need the history (`--history-db`). Without it, the totals start again from zero when the app restarts. Home Assistant sees this as a new meter cycle, and its long-term statistics continue to add up. Their values are [estimates](usage-and-api.md#energy). |
 | Estimated Energy | `sensor` | `device_class: energy`, `state_class: total_increasing`, unit kWh. You can add it to the Energy dashboard as an individual device. |
 | Estimated Energy Cost | `sensor` | `device_class: monetary`, `state_class: total`, unit = your currency. Available only if you set a tariff (a currency and a rate). Without it, you can calculate the cost in Home Assistant from Estimated Energy. |
@@ -327,7 +327,7 @@ Ten `binary_sensor` entities (`device_class: problem`, `entity_category: diagnos
 | `replies_paused` | Replies Paused |
 | `panel_clock_wrong` | Panel Clock Wrong |
 
-`temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. When the pump is off, no water flows past the sensor, so there is no alert. The alert starts only if this continues for two minutes, because the first reading arrives some seconds after the pump starts.
+`temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. On a panel with separate equipment, the app examines each body with its own pump. When the pump is off, no water flows past the sensor, so there is no alert. The alert starts only if this continues for two minutes, because the first reading arrives some seconds after the pump starts.
 
 The app raises `device_lost_comms` when a device stops replying on the RS-485 bus for more than five minutes, but there is other traffic. This applies to Jandy chlorinators, chemistry controllers, heaters, lights, and ePumps, and to Pentair chlorinators, pumps, and controllers. If there is no traffic on the bus, the app raises only `serial_comms_loss`.
 

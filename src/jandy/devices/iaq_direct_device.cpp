@@ -200,6 +200,11 @@ namespace AqualinkAutomate::Devices
 		{
 			return Capabilities::ActuationResult::NotSupported;
 		}
+		if ((nullptr != m_DataHub) && m_DataHub->HasSeparateEquipment())
+		{
+			// It is not confirmed what this ID switches on a panel with separate equipment.
+			return Capabilities::ActuationResult::MappingFailed;
+		}
 		return Queue(Switch{ .id = ID_SPA_MODE, .on = (Kernel::CirculationModes::Spa == mode) });
 	}
 
