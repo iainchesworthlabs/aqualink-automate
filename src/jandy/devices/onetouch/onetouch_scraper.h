@@ -52,6 +52,7 @@ namespace AqualinkAutomate::Devices
 		// While a read of all programs walks the menu it owns the program snapshot: the pages it
 		// passes are not published one by one.
 		void HoldProgramUpdates(bool hold) { m_HoldProgramUpdates = hold; }
+		bool IsHoldingProgramUpdates() const { return m_HoldProgramUpdates; }
 
 		// Publish the result of a read of all programs, in place of everything known before.
 		void PublishProgramList(const OneTouch::ProgramList& list);

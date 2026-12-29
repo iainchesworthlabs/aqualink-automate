@@ -308,8 +308,8 @@ The read-only diagnostics routes accept only `GET`. For other methods, the serve
 | PUT | `/api/schedules/{uuid}` | `200` JSON | `400`, `404`, `503`. |
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
 | POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (try again soon), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action, or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
-| GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, schedules[]}` | `503` when the store is unavailable. |
-| POST | `/api/controller/schedules/refresh` | `200` `{status:"queued", command_id}`. A panel reads the programs again. Send `GET` until `revision` increases. | `409` panel busy (try again soon); `503` no panel can read them. |
+| GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, reading, unread_programs, schedules[]}` | `503` when the store is unavailable. |
+| POST | `/api/controller/schedules/refresh` | `200` `{status:"queued", command_id}`. A panel reads the programs again. Send `GET` until `reading` is false. If a read is already in progress, the app does not start another one, and the answer is `{status:"reading"}`. | `409` panel busy with a different request (try again soon); `503` no panel can read them. |
 | POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` controller busy (try again soon); `503` no writer. |
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` controller busy (try again soon); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` controller busy (try again soon); `503` no writer. |
@@ -400,8 +400,8 @@ For a scene, the result is that of its worst action. If the app restarts, or if 
 programs yet), or `unsupported` (no connected panel can read them). An emulated AqualinkTouch or
 OneTouch reads the programs at startup and on request (`/refresh`). A OneTouch opens each
 equipment page in turn, so it can take a minute, and the app cannot use the OneTouch menu for
-other commands in that time. `revision` increases after each reading. A OneTouch gives only the
-first program of each equipment item. `unread_programs` is the number of the others.
+other commands in that time. `reading` is true during a reading, and `revision` increases after
+each successful one. A OneTouch gives only the first program of each equipment item. `unread_programs` is the number of the others.
 
 The controller has two program groups (A and B), and only one is active. `active_group` is the
 name of the active group, and each program has its `group`. The app can read only the programs

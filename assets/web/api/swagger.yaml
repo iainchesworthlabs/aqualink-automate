@@ -2153,7 +2153,8 @@ paths:
         reads them from the "Program" menu of the OneTouch or iAQ panel. `status` is `available`,
         `pending_capture` (a panel is connected, but did not show the programs yet), or
         `unsupported` (no panel can read them). `revision` increases by one after each reading, so
-        a client can see when a refresh is completed.
+        a client can see when a refresh is completed. `reading` is true while a panel reads the
+        programs, at startup or on request.
 
         Each entry is a PERIOD (on_local..off_local), and not one action as in /api/schedules. The
         controller has two program groups (A/B), and the app can read only the active group.
@@ -2172,6 +2173,7 @@ paths:
                 active_group: "A"
                 auto_switch: false
                 revision: 3
+                reading: false
                 unread_programs: 0
                 schedules:
                   - id: "iaq-A-1"
@@ -2235,19 +2237,23 @@ paths:
         - Schedules
       summary: Read the programs of the controller again (async)
       description: |-
-        A panel (AqualinkTouch/iAQ) opens its Program pages, reads the programs, and goes back to
-        its home page. This changes nothing in the controller. A `200` tells you only that the
-        request is in the queue. Send `GET /api/controller/schedules` until `revision` increases.
-        The app also does this one time at startup. A OneTouch cannot do this yet, and its
-        programs are listed when the panel shows them. Requires `schedules.edit`.
+        A panel (AqualinkTouch or OneTouch) opens its Program pages and reads the programs. This
+        changes nothing in the controller, but it can take a minute. The app also does this one
+        time at startup. A `200` tells you only that the read is in progress. Send
+        `GET /api/controller/schedules` until `reading` is false. If `revision` did not increase,
+        the read failed.
+
+        The app does one read at a time. If a read is in progress, a second request does not start
+        another one. The status is then `reading`, and there is no `command_id`. Requires
+        `schedules.edit`.
       operationId: refreshControllerSchedules
       responses:
         '200':
-          description: The request is in the queue
+          description: The request is in the queue, or a read was already in progress
           content:
             application/json:
               example: { status: "queued", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
-        '409': { description: "The previous request to the panel is still in progress. Try again soon" }
+        '409': { description: "A different request to the panel is still in progress. Try again soon" }
         '503': { description: No connected panel can read the programs }
         '401':
           $ref: '#/components/responses/Unauthorized'

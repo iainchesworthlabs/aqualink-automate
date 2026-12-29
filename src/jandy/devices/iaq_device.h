@@ -181,6 +181,7 @@ namespace AqualinkAutomate::Devices
 		// READ the controller's programs: visit the Schedule list, then return home. Also runs once by
 		// itself after the start-up page survey.
 		Capabilities::ActuationResult ReadControllerPrograms() override;
+		bool IsReadingControllerPrograms() const override { return m_ScheduleWriter.IsReading(); }
 
 		// Operating-state queries (also exercised by the device tests).
 		bool IsInNormalOperation() const { return m_OpState == OperatingStates::NormalOperation; }

@@ -348,6 +348,7 @@ BOOST_AUTO_TEST_CASE(Read_VisitsTheListThenReturnsHome_AndPressesNothingElse)
 	ScheduleRig rig;
 	BOOST_REQUIRE(rig.writer.QueueRead(true, false, rig.device_id) == Capabilities::ActuationResult::Accepted);
 	BOOST_CHECK(rig.writer.QueueRead(true, false, rig.device_id) == Capabilities::ActuationResult::Busy);
+	BOOST_CHECK(rig.writer.IsReading());
 
 	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_MENU_OR_BACK));
 	rig.ShowPage(PAGE_MENU);

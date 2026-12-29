@@ -576,6 +576,8 @@
         'sched.refresh': 'プログラムを読み取る',
         'sched.refresh_hint': 'パネルからコントローラープログラムを再度読み取ります',
         'sched.refresh_queued': 'パネルからプログラムを読み取っています。1分ほどかかる場合があります。',
+        'sched.read_done': 'コントローラーのプログラムを読み取りました。',
+        'sched.read_failed': 'コントローラーのプログラムを読み取れませんでした。もう一度お試しください。',
         'sched.panel_busy': 'パネルは使用中です。1分後にもう一度お試しください。',
         'sched.panel_unavailable': 'これを実行できるパネルが接続されていません。',
         'sched.panel_failed': 'パネルへの要求に失敗しました。もう一度お試しください。',

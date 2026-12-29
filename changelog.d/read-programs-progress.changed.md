@@ -1,0 +1,1 @@
+**The Schedules page shows when the app reads the controller programs.** A message stays on the page until the panel has finished, also if a different browser started the read. You cannot start a second read during that time. The active program group is now at the top of the page, also when the group has no programs.

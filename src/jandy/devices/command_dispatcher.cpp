@@ -573,6 +573,17 @@ namespace AqualinkAutomate::Devices
 			CommandResult::NoSerialAdapter);
 	}
 
+	bool CommandDispatcher::IsReadingControllerPrograms() const
+	{
+		bool is_reading{ false };
+		m_EquipmentHub->ForEachDevice([&is_reading](Interfaces::IDevice& device)
+		{
+			const auto* panel = dynamic_cast<const Capabilities::ControllerScheduleWriter*>(&device);
+			is_reading = is_reading || ((nullptr != panel) && panel->IsReadingControllerPrograms());
+		});
+		return is_reading;
+	}
+
 	bool CommandDispatcher::HasControllerProgramSource() const
 	{
 		return HasCapable<Capabilities::ControllerScheduleWriter>();

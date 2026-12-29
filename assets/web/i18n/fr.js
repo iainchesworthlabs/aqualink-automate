@@ -577,6 +577,8 @@
         'sched.refresh': 'Lire les programmes',
         'sched.refresh_hint': 'Relire les programmes du contrôleur depuis le panneau',
         'sched.refresh_queued': 'Lecture des programmes depuis le panneau. Cela peut prendre une minute.',
+        'sched.read_done': 'L’application a lu les programmes du contrôleur.',
+        'sched.read_failed': 'L’application n’a pas pu lire les programmes du contrôleur. Réessayez.',
         'sched.panel_busy': 'Le panneau est occupé. Réessayez dans une minute.',
         'sched.panel_unavailable': 'Aucun panneau connecté ne peut faire cela.',
         'sched.panel_failed': 'La demande au panneau a échoué. Réessayez.',
