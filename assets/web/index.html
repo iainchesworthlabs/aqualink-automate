@@ -1815,11 +1815,11 @@
                                 <div class="circ-seg" role="group" :aria-label="$t('common.' + body)">
                                     <button type="button" class="circ-seg-btn" :class="{ active: $store.pool.bodyPumpState(body) === 'off' }"
                                             :aria-pressed="$store.pool.bodyPumpState(body) === 'off'"
-                                            :disabled="!$store.pool.bodyPump(body) || $store.pool.isCommandInFlight($store.pool.bodyPump(body).id)"
+                                            :disabled="$store.pool.bodyPumpState(body) === 'unknown' || $store.pool.isCommandInFlight($store.pool.bodyPump(body).id)"
                                             @click="$store.pool.setBodyPump(body, false)" x-text="$t('common.off')"></button>
                                     <button type="button" class="circ-seg-btn" :class="{ active: $store.pool.bodyPumpState(body) === 'running' }"
                                             :aria-pressed="$store.pool.bodyPumpState(body) === 'running'"
-                                            :disabled="!$store.pool.bodyPump(body) || $store.pool.isCommandInFlight($store.pool.bodyPump(body).id)"
+                                            :disabled="$store.pool.bodyPumpState(body) === 'unknown' || $store.pool.isCommandInFlight($store.pool.bodyPump(body).id)"
                                             @click="$store.pool.setBodyPump(body, true)" x-text="$t('common.on')"></button>
                                 </div>
                             </div>

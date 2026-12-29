@@ -11,10 +11,10 @@ test.use({ serviceWorkers: 'block' });
 const temperature = (celsius: number) =>
   ({ celsius, fahrenheit: celsius * 1.8 + 32, last_updated: Math.floor(Date.now() / 1000), stale: false });
 
-async function openWith(page: Page, running: { pool: boolean; spa: boolean }): Promise<string[]> {
+async function openWith(page: Page, running: { pool: boolean; spa: boolean; spaStatus?: string }): Promise<string[]> {
   const toggled: string[] = [];
   const buttons = [
-    ['Pool Pump', 'Pump', running.pool ? 'Running' : 'Off'], ['Spa Pump', 'Pump', running.spa ? 'Running' : 'Off'],
+    ['Pool Pump', 'Pump', running.pool ? 'Running' : 'Off'], ['Spa Pump', 'Pump', running.spaStatus ?? (running.spa ? 'Running' : 'Off')],
     ['Pool Heat', 'Heater', 'Off'], ['Spa Heat', 'Heater', 'Heating'],
   ].map(([label, device_type, status], index) => ({ id: `b${index}`, label, device_type, status, controllable: true }));
   let notify: (type: string, payload: unknown) => void = () => {};
@@ -73,4 +73,14 @@ test('switches one pump and leaves the other one alone', async ({ page }) => {
   // The pump already runs, so nothing is sent.
   await page.getByTestId('circulation-pool').getByRole('button', { name: 'On' }).click();
   expect(toggled).toEqual(['Spa Pump']);
+});
+
+test('does not switch a pump when its state is not known', async ({ page }) => {
+  const toggled = await openWith(page, { pool: true, spa: false, spaStatus: 'Unknown' });
+  await expect(page.getByTestId('circulation-pool').getByRole('button', { name: 'Off' })).toBeEnabled();
+  for (const name of ['Off', 'On']) {
+    await expect(page.getByTestId('circulation-spa').getByRole('button', { name })).toBeDisabled();
+  }
+  await page.evaluate(() => (window as any).Alpine.store('pool').setBodyPump('spa', true));
+  expect(toggled).toEqual([]);
 });

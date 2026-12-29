@@ -936,6 +936,11 @@ document.addEventListener('alpine:init', () => {
         async setBodyPump(body, enable) {
             const pump = this.bodyPump(body);
             if (!pump || this.bodyPumpState(body) === (enable ? 'running' : 'off')) { return; }
+            if (this.bodyPumpState(body) === 'unknown') {
+                // A toggle could switch the pump the wrong way.
+                this._setCommandState(pump.id, 'blocked');
+                return;
+            }
             await this.toggleButton(pump.id);
         },
 
