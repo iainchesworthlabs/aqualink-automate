@@ -16,30 +16,48 @@ namespace AqualinkAutomate::Jandy::Startup
 			PanelFeature feature;
 			std::string_view minimum_revision;
 			bool usable_when_revision_unknown;
+			FeatureProof proof;
 		};
 
-		// See docs/aqualink_rs_revisions.md for the sources.
+		using enum FeatureEvidence;
+
+		// The minimum is the first revision that is known to have the feature. All later revisions have
+		// it also. See docs/aqualink_rs_revisions.md for the sources.
 		constexpr std::array FEATURE_RULES
 		{
-			FeatureRule{ PanelFeature::RsKeypad,             "C", true },
-			FeatureRule{ PanelFeature::SpaLinkRemote,        "G", true },
-			FeatureRule{ PanelFeature::SerialAdapter,        "I", true },
-			FeatureRule{ PanelFeature::SerialAdapterLights,  "I", true },
-			FeatureRule{ PanelFeature::OneTouch,             "I", true },
-			FeatureRule{ PanelFeature::CpuBoard,             "N", false },
-			FeatureRule{ PanelFeature::VariableSpeedPumps,   "O", false },
-			FeatureRule{ PanelFeature::ChemlinkChlorinators, "P", false },
-			FeatureRule{ PanelFeature::AqualinkTouch,        "Q", true },
-			FeatureRule{ PanelFeature::FastTouchPanel,       "Q", false },
-			// Known to work on T.2, and not tested on T. It has its own setting, and the app uses a
-			// different route if the panel does not do the command.
-			FeatureRule{ PanelFeature::DirectSetpoints,      "T", false },
-			// Both work on the T.0.1 controller of the training emulator, and are not tested on a panel.
-			FeatureRule{ PanelFeature::DirectSwitching,      "T", false },
-			FeatureRule{ PanelFeature::ChangeNotices,        "T", false },
-			FeatureRule{ PanelFeature::IAqualinkCloud,       "R", false },
-			FeatureRule{ PanelFeature::AddressedPumps,       "W", false },
-			FeatureRule{ PanelFeature::InfiniteWatercolors,  "Y", false }
+			FeatureRule{ PanelFeature::RsKeypad,             "C", true,  { Claimed, "C" } },
+			FeatureRule{ PanelFeature::SpaLinkRemote,        "G", true,  { Claimed, "G" } },
+			FeatureRule{ PanelFeature::SerialAdapter,        "I", true,  { TestedOnPanel, "T" } },
+			FeatureRule{ PanelFeature::SerialAdapterLights,  "I", true,  { TestedOnPanel, "T" } },
+			FeatureRule{ PanelFeature::OneTouch,             "I", true,  { TestedOnPanel, "T" } },
+			FeatureRule{ PanelFeature::CpuBoard,             "N", false, { Claimed, "N" } },
+			FeatureRule{ PanelFeature::VariableSpeedPumps,   "O", false, { Claimed, "O" } },
+			FeatureRule{ PanelFeature::ChemlinkChlorinators, "P", false, { Claimed, "P" } },
+			FeatureRule{ PanelFeature::AqualinkTouch,        "Q", true,  { TestedOnPanel, "T" } },
+			FeatureRule{ PanelFeature::FastTouchPanel,       "Q", false, { TestedOnPanel, "T" } },
+			// Not known on R and S, the first revisions with an iAqualink. The app uses a different
+			// route if the panel does not do such a command.
+			FeatureRule{ PanelFeature::DirectSetpoints,      "T", false, { TestedOnPanel, "T" } },
+			FeatureRule{ PanelFeature::DirectSwitching,      "T", false, { TestedOnPanel, "T" } },
+			FeatureRule{ PanelFeature::ChangeNotices,        "T", false, { TestedOnPanel, "T" } },
+			FeatureRule{ PanelFeature::IAqualinkCloud,       "R", false, { Recorded, "T" } },
+			FeatureRule{ PanelFeature::AddressedPumps,       "W", false, { Claimed, "W" } },
+			FeatureRule{ PanelFeature::InfiniteWatercolors,  "Y", false, { Claimed, "Y" } },
+			// These use the menus of the OneTouch.
+			FeatureRule{ PanelFeature::ClockCorrection,      "I", false, { TestedOnPanel, "T" } },
+			FeatureRule{ PanelFeature::SpaLinkEditing,       "I", false, { TestedOnPanel, "T" } }
+		};
+
+		using Kernel::PanelFeatureSwitches;
+
+		constexpr std::array SELECTABLE_FEATURES
+		{
+			SelectableFeature{ PanelFeature::FastTouchPanel,  "fast_touch_panel", "fast touch panel", "jandy-fast-touch-panel", &PanelFeatureSwitches::fast_touch_panel },
+			SelectableFeature{ PanelFeature::DirectSetpoints, "direct_setpoints", "one-message set points", "jandy-one-message-setpoints", &PanelFeatureSwitches::direct_setpoints },
+			SelectableFeature{ PanelFeature::DirectSwitching, "direct_switching", "one-message on/off commands", "jandy-one-message-switching", &PanelFeatureSwitches::direct_switching },
+			SelectableFeature{ PanelFeature::ChangeNotices,   "change_notices", "change notices", "jandy-change-notices", &PanelFeatureSwitches::change_notices },
+			SelectableFeature{ PanelFeature::ClockCorrection, "clock_correction", "clock correction", "jandy-correct-panel-clock", &PanelFeatureSwitches::clock_correction },
+			SelectableFeature{ PanelFeature::SpaLinkEditing,  "spa_link_editing", "Spa Link editing", "jandy-spa-link-editing", &PanelFeatureSwitches::spa_link_editing }
 		};
 
 		const FeatureRule* FindRule(PanelFeature feature)
@@ -121,6 +139,12 @@ namespace AqualinkAutomate::Jandy::Startup
 		return (nullptr != rule) ? rule->minimum_revision : std::string_view{};
 	}
 
+	FeatureProof ProofOf(PanelFeature feature)
+	{
+		const auto* rule = FindRule(feature);
+		return (nullptr != rule) ? rule->proof : FeatureProof{};
+	}
+
 	FeatureSupport SupportFor(PanelFeature feature, std::string_view panel_revision)
 	{
 		const auto revision = ParsePanelRevision(panel_revision);
@@ -147,6 +171,27 @@ namespace AqualinkAutomate::Jandy::Startup
 		}
 
 		case FeatureSupport::TooOld:
+		default:
+			return false;
+		}
+	}
+
+	std::span<const SelectableFeature> SelectableFeatures()
+	{
+		return SELECTABLE_FEATURES;
+	}
+
+	bool IsFeatureOn(Kernel::FeatureSwitch selected, PanelFeature feature, std::string_view panel_revision)
+	{
+		switch (selected)
+		{
+		case Kernel::FeatureSwitch::Auto:
+			return IsFeatureUsable(feature, panel_revision);
+
+		case Kernel::FeatureSwitch::On:
+			return true;
+
+		case Kernel::FeatureSwitch::Off:
 		default:
 			return false;
 		}

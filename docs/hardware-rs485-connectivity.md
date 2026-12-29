@@ -82,6 +82,12 @@ Behavior:
 
 - A remote port uses **RFC2217 by default**. Many serial-to-ethernet adapters support RFC2217, which also sends the serial line settings.
 - If your adapter does not support RFC2217, use `--no-rfc2217`. The app then uses a plain socket.
+- The app sends the serial line settings after the adapter agrees to use RFC2217. The adapter setting for this is often "Telnet" or "RFC2217".
+- Read the log if the app cannot read the data. The log has a warning if the adapter:
+    - refuses RFC2217
+    - sends data, but does not answer about RFC2217. It is then probably set to raw TCP.
+    - uses other line settings than the app asked for, for example a different baud rate. Some adapters have an option to always use their own settings.
+- If the adapter asks the app to stop sending, the app discards its messages until the adapter is ready. The log shows this.
 - To use raw TCP, use `--rawtcp`.
 - Use only one of `--rfc2217`, `--no-rfc2217`, and `--rawtcp`. If you use more than one, the software does not start.
 
@@ -161,6 +167,7 @@ On a network link, the app also sends fewer messages. It reads each value from t
 - The app sees a change of the temperatures and set points at the panel in approximately 20 seconds, and not in a few seconds. It sees a change of the equipment immediately, because each poll to the Serial Adapter shows the equipment lights.
 - On a system with only a pool or only a spa, the app does not see a change of the second (maintenance) set point at the panel until you start the app again.
 - If no iAqualink reports the status for two minutes, the app sends the queries again. It does the same if the panel polls no OneTouch (a real one, or the one that the app emulates), because only the OneTouch screen or the queries show service mode.
+- While the panel is in service mode or timeout mode, the app asks the panel for its operating mode one time each second. It sends no other routine query for this. The answer shows when the mode ends. If the app only listens, it uses the home page of the OneTouch.
 
 To send the queries at all times, use `--jandy-allow-network-queries`.
 

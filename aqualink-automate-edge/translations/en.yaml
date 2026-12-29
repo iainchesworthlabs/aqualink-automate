@@ -174,27 +174,27 @@ configuration:
       Off by default. Only for a network serial adapter. When on, the app sends its
       routine queries also when an iAqualink reports the same values. If the network is
       slow, a late query can operate the wrong equipment.
-  jandy_fast_commands:
-    name: Faster commands (test feature)
+  jandy_faster_commands:
+    name: Faster commands
     description: >-
-      Off by default. With pages, the app emulates one more AqualinkTouch panel at a
-      free address, so that chlorinator changes and other commands are faster. With
-      pages_and_setpoints, it also sends temperature set points in one message. With
-      pages_and_notices, it asks the panel to report each change of the equipment, and
-      sends no one-message commands. With all, it does all of these, and also sends on/off
-      commands in one message when the Serial Adapter cannot. Do not use this on a slow network link, because a late reply can operate the wrong
-      equipment.
-  jandy_correct_panel_clock:
-    name: Correct the panel clock (test feature)
+      With auto, the app uses the faster commands that the revision of the panel supports.
+      For them, it emulates one more AqualinkTouch panel at a free address. With pages, the
+      app uses only the pages of that panel. With pages_and_setpoints, it also sends
+      temperature set points in one message. With pages_and_notices, it asks the panel to
+      report each change of the equipment. With all, it does all of these, also if the
+      revision is too old. Use off on a slow network link, because a late reply can operate
+      the wrong equipment.
+  jandy_panel_clock:
+    name: Correct the panel clock
     description: >-
-      Off by default. When on, the app sets the date and time of the panel to the time of
-      Home Assistant if they differ by three minutes or more. It uses the Set Time menu,
-      and only when no program of the panel starts or stops near that time.
-  jandy_spa_link_editing:
-    name: Change the Spa Link buttons (test feature)
+      With auto or on, the app sets the date and time of the panel to the time of Home
+      Assistant if they differ by three minutes or more. It uses the Set Time menu, and only
+      when no program of the panel starts or stops near that time.
+  jandy_spa_link_buttons:
+    name: Change the Spa Link buttons
     description: >-
-      Off by default. When on, you can change what the buttons of a Spa Link do, on the
-      Settings page. The app uses the System Setup menu of the panel.
+      With auto or on, you can change what the buttons of a Spa Link do, on the Settings page.
+      The app uses the System Setup menu of the panel.
   jandy_device_type:
     name: Jandy device type (advanced)
     description: >-

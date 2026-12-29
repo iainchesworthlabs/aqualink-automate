@@ -447,6 +447,63 @@ BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTh
 	BOOST_CHECK(last_reply_is_a_query());
 }
 
+// In service mode, the adapter asks for the mode once a second and for nothing else.
+BOOST_AUTO_TEST_CASE(StatusPoll_InServiceMode_AsksOnlyForTheOperatingMode)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto data_hub = harness.DataHub();
+	const auto now = Kernel::DataHub::MenuClock::now();
+	const std::pair<uint8_t, uint8_t> no_query{ 0x00, 0x00 };
+	const std::pair<uint8_t, uint8_t> mode_query{ static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), CMD_TYPE_QUERY };
+
+	const auto reply_to_poll = [&] { harness.Replay(StatusPoll()); return recorder.acks.back(); };
+	const auto panel_reports = [&](SerialAdapter_SCS_OpModes mode) { harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), 0x00, static_cast<uint8_t>(mode))); };
+
+	data_hub->AdapterQueriesLimited = true;
+	data_hub->NoteIAqualinkStatus(now);
+	data_hub->NoteOneTouchPoll(now);
+	for (int i = 0; i < 60; ++i) { reply_to_poll(); }
+	harness.Replay(TempStatus(SerialAdapter_SystemTemperatureCommands::UNITS, 0x00));
+	BOOST_REQUIRE(no_query == reply_to_poll());
+
+	// A OneTouch screen shows service mode.
+	data_hub->Mode(Kernel::EquipmentMode::Service);
+	BOOST_CHECK(mode_query == reply_to_poll());
+	BOOST_CHECK(no_query == reply_to_poll());
+
+	panel_reports(SerialAdapter_SCS_OpModes::Service);
+	BOOST_CHECK(Kernel::EquipmentMode::Service == data_hub->Mode());
+
+	// A pause after a late reply also stops this query.
+	data_hub->NoteModeQuery(now - Kernel::DataHub::MODE_QUERY_PERIOD);
+	device.LimitReplies(Capabilities::ReplyLimit::EmptyOnly);
+	BOOST_CHECK(no_query == reply_to_poll());
+	device.LimitReplies(Capabilities::ReplyLimit::None);
+
+	BOOST_CHECK(mode_query == reply_to_poll());
+	panel_reports(SerialAdapter_SCS_OpModes::Timeout);
+	BOOST_CHECK(Kernel::EquipmentMode::TimeOut == data_hub->Mode());
+
+	data_hub->NoteModeQuery(now - Kernel::DataHub::MODE_QUERY_PERIOD);
+	BOOST_CHECK(mode_query == reply_to_poll());
+	panel_reports(SerialAdapter_SCS_OpModes::Auto);
+	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode());
+
+	data_hub->NoteModeQuery(now - Kernel::DataHub::MODE_QUERY_PERIOD);
+	BOOST_CHECK(no_query == reply_to_poll());
+}
+
+BOOST_AUTO_TEST_CASE(OperatingMode_AutoWithoutAnEarlierServiceReply_DoesNotEndServiceMode)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	harness.Replay(StatusPoll());
+	harness.DataHub()->Mode(Kernel::EquipmentMode::Service);
+
+	// The panel does not agree with the screen, so the screen has to end service mode.
+	harness.Replay(DevStatus(static_cast<uint8_t>(SerialAdapter_SystemConfigurationStatuses::OPMODE), 0x00, static_cast<uint8_t>(SerialAdapter_SCS_OpModes::Auto)));
+	BOOST_CHECK(Kernel::EquipmentMode::Service == harness.DataHub()->Mode());
+}
+
 // The same as on a real bus: the notes about the iAqualink and the OneTouch come from messages
 // that the controller sends to them.
 BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithARealIAqualinkAndOneTouch_SendsNoQueriesAfterTheFirstSweep)

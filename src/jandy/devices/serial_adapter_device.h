@@ -153,7 +153,7 @@ namespace AqualinkAutomate::Devices
 		void Slot_SerialAdapter_Unknown(const Messages::JandyMessage_Unknown& msg);
 
 		void Command_SerialAdapter_Model(const uint16_t model_type) const;
-		void Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode) const;
+		void Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode);
 		void Command_SerialAdapter_Options(const Messages::SerialAdapter_SCS_Options& options) const;
 		void Command_SerialAdapter_BatteryCondition(const Messages::SerialAdapter_SCS_BatteryCondition& battery_condition) const;
 		void Command_SerialAdapter_AirTemperature(const Kernel::Temperature& temperature) const;
@@ -208,6 +208,9 @@ namespace AqualinkAutomate::Devices
 		std::optional<SerialAdapter::LightState> m_AppliedSpaLight{};
 		std::map<std::string, Kernel::HeaterStatuses> m_AppliedHeaterLights{};
 		uint32_t m_SweepCount{ 0 };
+
+		// The mode in the panel's last reply.
+		std::optional<Messages::SerialAdapter_SCS_OpModes> m_ReportedOpMode{};
 
 		bool m_SolarHeatConfirmed{ false };
 		bool m_StatusMessageReceived{ false };

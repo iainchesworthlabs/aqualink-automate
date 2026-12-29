@@ -520,7 +520,7 @@ The app numbers equal names in the order of the list: "Swim Jet (1)", "Swim Jet 
 know where the cursor is. It does not count its keys, so a lost key cannot select a wrong function.
 
 `OneTouchDevice` implements `Capabilities::SpaLinkConfigurator`. The API is
-`/api/equipment/spa-link`. It is off unless `--jandy-spa-link-editing` is set.
+`/api/equipment/spa-link`. The option `--jandy-spa-link-editing` can turn it off.
 
 ### Flagged — needs a live RS-485 capture to confirm
 * **Button-index ↔ physical-function map** (which of the 8/9 indices is Pool/Spa/Aux/Heat/

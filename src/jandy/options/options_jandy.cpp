@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <format>
 #include <map>
@@ -127,6 +128,35 @@ namespace AqualinkAutomate::Jandy::Options
 	}
 	// anonymous namespace
 
+	Kernel::PanelFeatureSwitches JandySettings::EffectivePanelFeatures() const
+	{
+		using enum Kernel::FeatureSwitch;
+
+		if (disable_emulation)
+		{
+			return {};
+		}
+
+		auto features = panel_features;
+		if (std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices }, On))
+		{
+			features.fast_touch_panel = On;
+		}
+		else if (devices_selected && (Auto == features.fast_touch_panel))
+		{
+			// The person selected each device that the app emulates, so do not add one.
+			features.fast_touch_panel = Off;
+		}
+
+		if (Off == features.fast_touch_panel)
+		{
+			features.direct_setpoints = Off;
+			features.direct_switching = Off;
+			features.change_notices = Off;
+		}
+		return features;
+	}
+
 	boost::program_options::options_description OptionsProcessor::Options() const
 	{
 		boost::program_options::options_description options(SettingsType::AreaName(), Utility::get_terminal_column_width());
@@ -168,41 +198,29 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.allow_network_queries = OPTION_ALLOWNETWORKQUERIES->As<bool>(vm);
 		}
 
-		if (OPTION_FASTTOUCHPANEL->IsPresent(vm))
-		{
-			settings.fast_touch_panel = OPTION_FASTTOUCHPANEL->As<bool>(vm);
-		}
+		const auto read_switch = [&vm](const auto& option, Kernel::FeatureSwitch& value)
+			{
+				if (option->IsPresent(vm))
+				{
+					value = option->template As<Kernel::FeatureSwitch>(vm);
+				}
+			};
+		auto& features = settings.panel_features;
+		read_switch(OPTION_FASTTOUCHPANEL, features.fast_touch_panel);
+		read_switch(OPTION_ONEMESSAGESETPOINTS, features.direct_setpoints);
+		read_switch(OPTION_ONEMESSAGESWITCHING, features.direct_switching);
+		read_switch(OPTION_CHANGENOTICES, features.change_notices);
+		read_switch(OPTION_CORRECTPANELCLOCK, features.clock_correction);
+		read_switch(OPTION_SPALINKEDITING, features.spa_link_editing);
 
-		if (OPTION_ONEMESSAGESETPOINTS->IsPresent(vm))
-		{
-			settings.one_message_setpoints = OPTION_ONEMESSAGESETPOINTS->As<bool>(vm);
-		}
-
-		if (OPTION_ONEMESSAGESWITCHING->IsPresent(vm))
-		{
-			settings.one_message_switching = OPTION_ONEMESSAGESWITCHING->As<bool>(vm);
-		}
-
-		if (OPTION_CHANGENOTICES->IsPresent(vm))
-		{
-			settings.change_notices = OPTION_CHANGENOTICES->As<bool>(vm);
-		}
-
-		if ((settings.one_message_setpoints || settings.one_message_switching || settings.change_notices) && !settings.fast_touch_panel)
+		// The other three are features of the fast touch panel.
+		if ((Kernel::FeatureSwitch::Off == features.fast_touch_panel)
+			&& std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices }, Kernel::FeatureSwitch::On))
 		{
 			LogError(Channel::Options, "--jandy-one-message-setpoints, --jandy-one-message-switching, and --jandy-change-notices also need --jandy-fast-touch-panel");
 			return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
 		}
-
-		if (OPTION_CORRECTPANELCLOCK->IsPresent(vm))
-		{
-			settings.correct_panel_clock = OPTION_CORRECTPANELCLOCK->As<bool>(vm);
-		}
-
-		if (OPTION_SPALINKEDITING->IsPresent(vm))
-		{
-			settings.spa_link_editing = OPTION_SPALINKEDITING->As<bool>(vm);
-		}
+		settings.devices_selected = OPTION_EMULATEDDEVICETYPE->IsPresent(vm);
 
 		if (OPTION_AUTOSTARTUP->IsPresent(vm))
 		{

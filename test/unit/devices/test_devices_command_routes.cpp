@@ -56,16 +56,17 @@ BOOST_AUTO_TEST_CASE(ARouteThatThePanelDoesNotSupport_IsLeftOut)
 {
 	using enum CommandKind;
 
-	BOOST_CHECK(!Rank(SetTemperature, direct, "REV S").has_value());
-	BOOST_CHECK(!Rank(SetTemperature, direct, "").has_value());
-	BOOST_CHECK(!Rank(SwitchAuxillary, direct, "REV S").has_value());
-	BOOST_CHECK(!Rank(SwitchAuxillary, direct, "").has_value());
 	BOOST_CHECK(!Rank(SetChlorinator, touch, "REV P").has_value());
 	BOOST_CHECK(Rank(SetChlorinator, onetouch, "REV P").has_value());
 
 	// While the revision is not known, the usual routes stay.
 	BOOST_CHECK(Rank(SetChlorinator, touch, "").has_value());
 	BOOST_CHECK(Rank(SwitchAuxillary, adapter, "").has_value());
+
+	// The app adds the direct panel only with the features that are on, also if the person turned
+	// them on for a revision that is too old.
+	BOOST_CHECK(Rank(SetTemperature, direct, "REV S").has_value());
+	BOOST_CHECK(Rank(SwitchAuxillary, direct, "REV S").has_value());
 }
 
 BOOST_AUTO_TEST_CASE(ADeviceWithNoRoute_IsRankedByItsPriority)
