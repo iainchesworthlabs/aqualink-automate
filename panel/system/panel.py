@@ -23,6 +23,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import authority
 import connection
 import pairing
 
@@ -336,6 +337,16 @@ def restart_browser():
     subprocess.Popen(["sh", "-c", "sleep 1; pkill -x cage"])
 
 
+def forget_authority():
+    """An accepted certificate is only for one server."""
+    if not authority.current(settings) and settings.pop("authority", None):
+        authority.tell_browser(None)
+
+
+def shown(certificate):
+    return certificate and {key: value for key, value in certificate.items() if key != "pem"}
+
+
 def app_address():
     return settings.get("address") or DEMO
 
@@ -345,7 +356,7 @@ def app_answers():
     target = app_address()
     if target == DEMO:
         return {"ok": True, "text": ""}  # The example data is on the panel itself.
-    found = checker.ask(target)
+    found = checker.ask(target, authority.current(settings))
     # A proxy can send http to https. Keep that address, because the key of the panel is only for one address.
     final = found.get("final", target)
     if found["ok"] and final != target:
@@ -353,6 +364,7 @@ def app_answers():
             if settings.get("address") == target:
                 note("the server uses a different address, so the panel uses it too")
                 pairing.set_address(settings, final)
+                forget_authority()
                 save_settings()
     return found
 
@@ -373,6 +385,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         if self.path == "/state":
             found = app_answers()
             answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=found["ok"], problem=found["text"],
+                          offered=shown(found.get("offered")), accepted=settings.get("authority", {}).get("name", ""),
                           version=read(FOLDER + "/version"), screen=screen(),
                           zone=settings.get("zone", ""), new=is_new(), start=settings.get("start", "simple"))
             return self.send(200, answer)
@@ -401,7 +414,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "The request is not correct."})
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
-                  "/pairing": self.pairing,
+                  "/pairing": self.pairing, "/trust": self.trust,
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
             return self.send(404, {})
@@ -448,6 +461,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         with lock:
             settings["ready"] = not is_new()
             pairing.set_address(settings, text)
+            forget_authority()
             return (200, {"page": app_address()}) if save_settings() else (500, {"error": "The card did not save the settings."})
 
     def pairing(self, data):
@@ -467,6 +481,28 @@ class Page(http.server.BaseHTTPRequestHandler):
                     settings["pairing"] = before
                 return 500, {"error": "The card did not save the settings."}
         return 200, {}
+
+    def trust(self, data):
+        """Accept the authority that the person compared, or remove it. The fingerprint must be the one on the screen."""
+        wanted = data.get("fingerprint")
+        with lock:
+            address, offered = app_address(), app_answers().get("offered")
+            before = settings.pop("authority", None)
+            if wanted is not None:
+                if not offered or offered["fingerprint"] != wanted:
+                    if before:
+                        settings["authority"] = before
+                    return 409, {"error": "The certificate has changed. Look at it again."}
+                settings["authority"] = {"origin": pairing.origin(address), "pem": offered["pem"], "name": offered["name"]}
+            saved = save_settings()
+            if not saved:
+                settings.pop("authority", None)
+                if before:
+                    settings["authority"] = before
+            authority.tell_browser(authority.current(settings))
+        if not is_new():
+            restart_browser()
+        return (200, {}) if saved else (500, {"error": "The card did not save the settings."})
 
     def screen(self, data):
         new = dict(screen(), **{key: data[key] for key in ("brightness", "minutes", "rotation") if key in data})
@@ -523,6 +559,7 @@ on_card("cp /mnt/log/settings.json %s 2>/dev/null" % SETTINGS)
 settings = load_settings()
 tell_rotation()
 tell_zone()
+authority.tell_browser(authority.current(settings))
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 threading.Thread(target=manage, daemon=True).start()
 threading.Thread(target=clock, daemon=True).start()

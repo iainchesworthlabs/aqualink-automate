@@ -94,6 +94,21 @@ The setup page has the network, the address, the time zone, the brightness, and 
 
 The settings are on the card. When you write the card again, you lose them. If you approved the panel in Aqualink Automate, the card also holds its key. If you lose the card, or give it to someone, remove the approval in Aqualink Automate.
 
+## Accept your own certificate
+
+If your server uses a certificate from your own authority, the panel does not know this authority. The setup page then shows **Look at the certificate**.
+
+1. On a computer that you trust, open the address of the server in a browser, and open the details of its certificate.
+2. On the panel, touch **Look at the certificate**.
+3. On the computer, find the certificate with the same name. Compare the SHA-256 fingerprint with the one on the panel.
+4. If they are the same, touch **The fingerprint is the same, accept it**. The panel opens the dashboard after some seconds.
+
+If the fingerprint is different, do not accept it. A different device possibly answers in place of your server.
+
+The panel accepts the authority only for the address in the settings. If you change the host name, the port, or from `https` to `http`, the panel forgets the authority. The panel still examines the dates of the certificate and the name in it. To remove the authority, touch **Remove** on the setup page.
+
+If the server has a self-signed certificate, the panel accepts only that certificate. When the server gets a new one, do these steps again.
+
 ## Upgrade
 
 The card holds two systems. An upgrade goes to the system that is not in use, so the panel continues to operate. If the new system does not show the dashboard, the panel goes back to the old one.
@@ -133,7 +148,8 @@ The setup page shows why the panel cannot connect to the server.
 | "The name … was not found." | The page shows the DNS server that the panel asked. Add the name to that DNS server, or enter the IP address. |
 | "… is on the network, but nothing answers on port …" | Examine the port. For the add-on, make sure that `direct_access` is on. If the address is a name, compare the IP address on the page with the address of your server. See [the address of the proxy](panels.md#the-address-of-the-proxy). |
 | "… does not answer on port …" | Make sure that the address is correct and that the server is on. If the panel is in a separate network, examine the firewall. |
-| "The server answers, but its certificate …" | The panel does not trust the certificate. The page tells you why. See [Select http or https](panels.md#select-http-or-https). |
+| "The server answers, but its certificate …" | The panel does not trust the certificate. The page tells you why. If the authority is your own, see [Accept your own certificate](#accept-your-own-certificate). |
+| "The server answers, but it does not send the certificate of its authority." | Give the server or the proxy a file with the complete chain (often `fullchain.pem`), not only its own certificate. |
 | "The server does not accept http on this port. Select https." | Enter the address again, and select **https**. |
 | "The server answers on port …, but not with https. Select http." | Enter the address again, and select **http**. |
 | "A server answers, but it is not Aqualink Automate, or it is still starting" | Wait for one minute. If the message stays, examine the port, because a different program possibly uses it. |

@@ -809,6 +809,25 @@ document.addEventListener('alpine:init', () => {
             return !(this.heaterCooldown && (isPump || key === 'circulation'));
         },
 
+        /**
+         * True if the panel itself uses Celsius. It reports whole degrees in its own unit, so a value
+         * that is whole in Celsius but not in Fahrenheit can come only from a panel with Celsius.
+         */
+        get _panelUsesCelsius() {
+            const isWhole = (value) => Math.abs(value - Math.round(value)) < 0.05;
+            return [this.poolSetpoint, this.spaSetpoint, this._poolTempRaw, this._spaTempRaw, this._airTempRaw]
+                .some((value) => typeof value?.celsius === 'number' && isWhole(value.celsius) && !isWhole(value.celsius * 9 / 5 + 32));
+        },
+
+        /**
+         * One press of a stepper is one degree in the unit that the user sees. A panel with Celsius
+         * takes only whole degrees Celsius, so there a press is always 1 °C, or it could do nothing.
+         */
+        _steppedCelsius(celsius, delta) {
+            if (this.displayUnits !== 'Fahrenheit' || this._panelUsesCelsius) return Math.round(celsius + delta);
+            return (Math.round(celsius * 9 / 5 + 32) + delta - 32) * 5 / 9;
+        },
+
         async adjustSetpoint(target, delta) {
             const key = `setpoint:${target}`;
             if (!Alpine.store('system').commandsEnabled) {
@@ -820,11 +839,7 @@ document.addEventListener('alpine:init', () => {
                 const current = target === 'pool' ? this.poolSetpoint : this.spaSetpoint;
                 const currentCelsius = typeof current === 'object' ? current.celsius : parseFloat(current);
                 if (isNaN(currentCelsius)) return;
-                // The backend quantizes setpoints to whole degrees (std::round in
-                // webroute_equipment_setpoints.cpp); round the optimistic value the
-                // same way so the UI never shows a fractional value the controller
-                // will not honour.
-                const newTemp = Math.round(currentCelsius + delta);
+                const newTemp = this._steppedCelsius(currentCelsius, delta);
                 const body = {};
                 body[target] = newTemp;
 
@@ -852,12 +867,12 @@ document.addEventListener('alpine:init', () => {
                 try { data = await resp.json(); } catch (_) { /* tolerate empty/non-JSON body */ }
                 const targetResult = data?.[target];
                 if (targetResult?.status === 'success') {
-                    // Prefer the server's authoritative (quantized) celsius value.
+                    // Prefer the server's celsius value. The old Fahrenheit value is not correct any more.
                     const applied = targetResult.celsius != null ? targetResult.celsius : newTemp;
                     if (target === 'pool' && typeof this.poolSetpoint === 'object') {
-                        this.poolSetpoint = { ...this.poolSetpoint, celsius: applied };
+                        this.poolSetpoint = { ...this.poolSetpoint, celsius: applied, fahrenheit: null };
                     } else if (target === 'spa' && typeof this.spaSetpoint === 'object') {
-                        this.spaSetpoint = { ...this.spaSetpoint, celsius: applied };
+                        this.spaSetpoint = { ...this.spaSetpoint, celsius: applied, fahrenheit: null };
                     }
                     const outcome = await this._followCommand(key, targetResult.command_id);
                     if (outcome === 'Failed' || outcome === 'Unconfirmed') {
