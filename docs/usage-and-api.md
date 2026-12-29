@@ -76,18 +76,24 @@ The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/RE
 
 ![The Settings view — appearance (theme, accent, language, units) and server-side system preferences](assets/webui-settings-language.png)
 
-### Simple screen
+<a id="simple-screen"></a>
 
-The simple screen is for people who only want to use the pool or the spa. To open it, select the house icon in the top bar (on a phone, **More > Simple screen**), go to **Settings > Simple screen**, or add `#simple` to the address.
+### Quick Controls
 
-![The simple screen — pool and spa temperatures, the water state, the spa button, and equipment](assets/webui-simple.png)
+Quick Controls is a screen for people who only want to use the pool or the spa. To open it, select the house icon in the top bar (on a phone, **More > Quick Controls**), go to **Settings > Quick Controls**, or add `#quick-controls` to the address. The earlier address, `#simple`, also operates.
+
+![Quick Controls — pool and spa temperatures, the water state, the spa button, and equipment](assets/webui-simple.png)
 
 - **Water.** The screen shows only a result if there are no problems. If a value is out of its limits, or if the chlorinator reports a problem, it tells you what is wrong. The limits are the "Bad" limits in **Settings**. The screen also lists the values that your system does not measure. Test those values by hand.
 - **Start the spa.** One button sends the water to the spa and turns on the spa heater. It can also turn on other equipment that you select, such as a light. The screen then shows if the spa is heating or ready.
 - **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
 - **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
 
-The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Simple screen**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Quick Controls**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection for all devices. If the login is on, only an administrator can make it. Until then, all other persons and approved wall panels see the equipment that the screen finds by itself. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+
+![Quick Controls in Settings: the equipment to show, and the equipment to turn on or off with the spa](assets/webui-simple-settings.png)
+
+To use this screen on a wall, see [Wall panels](panels.md).
 
 The spa buttons use the circulation and heater commands, so they have the same requirements. See [Equipment](#equipment).
 
@@ -1083,7 +1089,7 @@ The server sends a WebSocket ping after approximately **30 seconds** without dat
 
 The ping keeps the connection open when the pool does not change. Without it, a reverse proxy closes a connection that has no data. For example, nginx closes it after 60 seconds.
 
-If you use a reverse proxy, set its idle timeout to **60 seconds or more**. With less than approximately 30 seconds, the proxy closes the connection.
+For the setup of a reverse proxy, see [Use a reverse proxy](panels.md#use-a-reverse-proxy). Set its idle timeout to **60 seconds or more**. With less than approximately 30 seconds, the proxy closes the connection.
 
 ## Prometheus metrics
 
