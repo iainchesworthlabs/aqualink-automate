@@ -1402,8 +1402,8 @@
         'demo.running': 'Demostración con una piscina simulada. No controla ningún equipo real.',
         'demo.failed': 'La demostración no pudo iniciarse en este navegador. Pruebe la última versión de Chrome, Edge, Firefox o Safari.',
         'demo.about': 'Acerca de la aplicación',
-        // ---- Simple screen ----
-        'simple.title': 'Pantalla sencilla',
+        // ---- Quick Controls (the route and the keys are "simple") ----
+        'simple.title': 'Controles rápidos',
         'simple.open': 'Abrir',
         'simple.settings_desc': 'Una pantalla para quien solo quiere usar la piscina o el spa. Muestra la temperatura, si el agua está bien y los equipos que elija.',
         'simple.start_here': 'Empezar con esta pantalla en este dispositivo',
@@ -1451,7 +1451,7 @@
         'simple.step_device_on': 'Encender {device}',
         'simple.step_device_off': 'Apagar {device}',
         'simple.step_spa_off': 'Enviar el agua a la piscina',
-        'simple.setup_title': 'Revise la pantalla sencilla',
+        'simple.setup_title': 'Revise los controles rápidos',
         'simple.found_both': 'Encontrado: una piscina y un spa.',
         'simple.found_pool': 'Encontrado: una piscina.',
         'simple.found_spa': 'Encontrado: un spa.',

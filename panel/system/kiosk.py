@@ -6,6 +6,7 @@ import os
 import subprocess
 import threading
 import time
+import urllib.error
 import urllib.request
 
 import gi
@@ -14,6 +15,8 @@ gi.require_version("Gdk", "4.0")
 gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
+
+import pairing  # noqa: E402
 
 # Blur, shadows and transitions need much time on this small graphics chip.
 STYLE = """* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important;
@@ -48,23 +51,81 @@ def note(text):
     print("kiosk %.1f s: %s" % (time.monotonic() - START, text), flush=True)
 
 
-def ask(what):
-    with urllib.request.urlopen(SETUP + what, timeout=6) as answer:
+def ask(what, data=None, wait=6):
+    """Ask the service for the settings. With data, change something."""
+    body = None if data is None else json.dumps(data).encode()
+    with urllib.request.urlopen(urllib.request.Request(SETUP + what, body, {"X-Panel": "1"}), timeout=wait) as answer:
         return json.load(answer)
 
 
 def start_page():
-    """Return the page to open, and if it starts with the simple screen. The page is the one in the settings, or the setup page
+    """Return the page to open, if it starts with the simple screen, and the key of the panel. The page is the one in the settings, or the setup page
     if that one does not answer. The service for the settings starts at the same time."""
     for _ in range(20):
         try:
-            now = ask("state")
+            now, saved = ask("state"), ask("pairing")
             if now["new"]:
-                return SETUP + "#menu", True  # The guided first start is not finished.
-            return now["page"] if now["answers"] else SETUP, now["start"] == "simple"
+                return SETUP + "#menu", True, saved  # The guided first start is not finished.
+            return now["page"] if now["answers"] else SETUP, now["start"] == "simple", saved
         except (OSError, ValueError, KeyError):
             time.sleep(0.5)
-    return SETUP, True
+    return SETUP, True, {}
+
+
+class Pairing:
+    """Give the page the key of the panel, and tell panel.py when the page changes it."""
+
+    def __init__(self, view, add, remove):
+        self.view, self.add, self.remove = view, add, remove
+        self.saved, self.script, self.order = {}, None, threading.Lock()
+        self.waiting = None
+
+    def use(self, saved):
+        if self.script:
+            self.remove(self.script)
+        self.saved, self.script = saved, self.add(pairing.script(saved))
+
+    def message(self, _, value):
+        try:
+            key = pairing.read_message(value.to_json(0))
+        except (ValueError, TypeError):
+            note("a message of the page is not correct")
+            return
+        page = self.view.get_uri() or ""
+        before = self.saved
+        # Use the key at once, because the page can load again before the card has it.
+        self.use({"origin": pairing.origin(page), "key": key} if key else {})
+        self.keep(page, key, before)
+
+    def loaded(self):
+        """Keep the key again. The card can be without it when a person changed the address and then changed it back."""
+        page = self.view.get_uri() or ""
+        if self.saved and self.saved["origin"] == pairing.origin(page):
+            self.keep(page, self.saved["key"], self.saved)
+
+    def keep(self, page, key, before):
+        self.waiting = request = object()
+
+        def work():
+            with self.order:
+                # A newer message replaces this one.
+                if self.waiting is not request:
+                    return
+                try:
+                    ask("pairing", {"page": page, "key": key}, 30)
+                except urllib.error.HTTPError as error:
+                    note("the key was not saved: %d" % error.code)
+                    if error.code == 403:
+                        GLib.idle_add(self.refused, request, before)
+                except (OSError, ValueError) as error:
+                    note("the key was not saved: %s" % error)
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def refused(self, request, before):
+        if self.waiting is request:
+            self.use(before)
+        return False
 
 
 class Backlight:
@@ -197,9 +258,10 @@ def open_browser(window, layers, logo):
     content.add_style_sheet(WebKit.UserStyleSheet.new(STYLE, WebKit.UserContentInjectedFrames.ALL_FRAMES,
                                                       WebKit.UserStyleLevel.USER, None, None))
 
-    def add(script):
-        content.add_script(WebKit.UserScript.new(script, WebKit.UserContentInjectedFrames.TOP_FRAME,
-                                                 WebKit.UserScriptInjectionTime.START, None, None))
+    def add(text):
+        script = WebKit.UserScript.new(text, WebKit.UserContentInjectedFrames.TOP_FRAME, WebKit.UserScriptInjectionTime.START, None, None)
+        content.add_script(script)
+        return script
 
     add(SCRIPT)
     # The page is for a desk. On a wall, with a finger, it must be larger.
@@ -211,10 +273,15 @@ def open_browser(window, layers, logo):
     view = WebKit.WebView(web_context=context, settings=settings, user_content_manager=content, zoom_level=float(os.environ.get("PANEL_ZOOM", "1.5")))
     view.connect("context-menu", lambda *_: True)
 
+    keys = Pairing(view, add, content.remove_script)
+    content.connect("script-message-received::panel", keys.message)
+    content.register_script_message_handler("panel", None)
+
     def loaded(_, event):
         note("load %s" % event.value_nick)
         if event == WebKit.LoadEvent.FINISHED:
             logo.set_visible(False)
+            keys.loaded()
 
     view.connect("load-changed", loaded)
 
@@ -274,7 +341,8 @@ def open_browser(window, layers, logo):
     alive()
     GLib.timeout_add_seconds(5, alive)
 
-    def load(address, simple):
+    def load(address, simple, saved):
+        keys.use(saved)
         add(FIRST % ("true" if simple else "false"))
         view.load_uri(os.environ.get("PANEL_PAGE") or address)
 

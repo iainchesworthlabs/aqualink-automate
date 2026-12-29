@@ -1406,8 +1406,8 @@
         'demo.running': 'Demo with a simulated pool. It controls no real equipment.',
         'demo.failed': 'The demo could not start in this browser. Try the latest version of Chrome, Edge, Firefox or Safari.',
         'demo.about': 'About the app',
-        // ---- Simple screen ----
-        'simple.title': 'Simple screen',
+        // ---- Quick Controls (the route and the keys are "simple") ----
+        'simple.title': 'Quick Controls',
         'simple.open': 'Open',
         'simple.settings_desc': 'A screen for people who only want to use the pool or the spa. It shows the temperature, if the water is okay, and the equipment that you select.',
         'simple.start_here': 'Start with this screen on this device',
@@ -1455,7 +1455,7 @@
         'simple.step_device_on': 'Turn on {device}',
         'simple.step_device_off': 'Turn off {device}',
         'simple.step_spa_off': 'Send the water to the pool',
-        'simple.setup_title': 'Check the simple screen',
+        'simple.setup_title': 'Check Quick Controls',
         'simple.found_both': 'Found: a pool and a spa.',
         'simple.found_pool': 'Found: a pool.',
         'simple.found_spa': 'Found: a spa.',

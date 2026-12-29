@@ -21,6 +21,8 @@ const PREPARED_VIEWS = ['dashboard', 'detailed', 'schedules', 'settings', 'trend
 
 // The time without a touch or a key before the page creates the next view.
 const PREPARE_QUIET_MS = 3000;
+// The address of Quick Controls. '#simple' is its old address and must still work.
+const QUICK_CONTROLS_HASH = 'quick-controls';
 
 function app() {
     return {
@@ -118,7 +120,7 @@ function app() {
             element.style.cssText = before;
         },
 
-        // A display that starts with the simple screen goes back to it when nobody uses it.
+        // A display that starts with Quick Controls goes back to it when nobody uses it.
         _returnWhenIdle() {
             let timer = null;
             const restart = () => {
@@ -150,7 +152,8 @@ function app() {
         },
 
         _getRouteFromHash() {
-            const hash = window.location.hash.replace('#', '');
+            let hash = window.location.hash.replace('#', '');
+            if (hash === QUICK_CONTROLS_HASH) hash = 'simple';
             const valid = ['dashboard', 'detailed', 'diagnostics', 'trends', 'schedules', 'settings', 'about', 'simple'];
             if (valid.includes(hash)) return hash;
             return Alpine.store('simple').startHere ? 'simple' : 'dashboard';
@@ -191,7 +194,7 @@ function app() {
         },
 
         navigate(route) {
-            window.location.hash = '#' + route;
+            window.location.hash = '#' + (route === 'simple' ? QUICK_CONTROLS_HASH : route);
         },
 
         isRoute(route) {

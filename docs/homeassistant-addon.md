@@ -135,22 +135,8 @@ again, the add-on closes the port that it opened. It does not change a port that
 
 Do not make the port available on the internet without a login.
 
-**Wall panel.** Type the address above in the settings of the panel. See
-[Wall panel](wall-panel.md) for Android and [Photo frame panel](photo-frame-panel.md) for the
-Arzopa P156W.
-
-**Nginx Proxy Manager.** To use a name such as `aqualink.example.com`, add a proxy host:
-
-| Field | Value |
-|---|---|
-| Scheme | `http` |
-| Forward hostname | The IP address of Home Assistant |
-| Forward port | `8099` |
-| Websockets Support | On. Without it, the page opens but shows "Connection to server lost". |
-
-The proxy must be able to connect to Home Assistant on that port. It can operate on a different
-machine. Without its own login or `enable_auth`, the name gives open access to all persons who
-can connect to the proxy.
+To connect a panel or a proxy such as Nginx Proxy Manager, see [Wall panels](panels.md) and
+[Use a reverse proxy](panels.md#use-a-reverse-proxy).
 
 ## Serial captures
 

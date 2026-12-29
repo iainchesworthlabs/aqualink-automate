@@ -27,7 +27,7 @@ When you touch a subsystem, check (and update if affected) its companion doc:
 | Profiling/logging facade | `docs/profiling.md` |
 | Logging sinks / `--log-sinks` / `--log-syslog-facility` / audit routing (`src/core/logging/sinks/`, `src/core/auth/audit_log.*`) | `docs/logging-sinks-redesign.md`, `docs/configuration.md` (Logging section) **and** `docs/SECURITY.md` (audit trail) |
 | Record/replay, mock harness | `docs/RECORD_REPLAY.md` |
-| Android wall panel (`android/wall-panel/`) | `docs/wall-panel.md` |
+| Android wall panel (`android/wall-panel/`) | `docs/wall-panel.md`; for how each panel connects (port, proxy, login), `docs/panels.md` |
 | Linux wall panel (`panel/`) | `panel/README.md`; for what a user sees (card, first start, settings, upgrade), also `docs/photo-frame-panel.md` |
 | Browser demo (`tools/demo/`, `src/jandy/simulator/`, `src/core/platform/emscripten/`) | `docs/browser-demo.md` |
 | Matter bridge, device-ID maps | `docs/MATTER.md` |

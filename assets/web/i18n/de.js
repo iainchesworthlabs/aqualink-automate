@@ -1399,8 +1399,8 @@
         'demo.running': 'Demo mit einem simulierten Pool. Sie steuert keine echten Geräte.',
         'demo.failed': 'Die Demo konnte in diesem Browser nicht gestartet werden. Versuchen Sie die neueste Version von Chrome, Edge, Firefox oder Safari.',
         'demo.about': 'Über die App',
-        // ---- Simple screen ----
-        'simple.title': 'Einfache Ansicht',
+        // ---- Quick Controls (the route and the keys are "simple") ----
+        'simple.title': 'Schnellsteuerung',
         'simple.open': 'Öffnen',
         'simple.settings_desc': 'Eine Ansicht für alle, die nur Pool oder Spa benutzen möchten. Sie zeigt die Temperatur, ob das Wasser in Ordnung ist, und die ausgewählten Geräte.',
         'simple.start_here': 'Auf diesem Gerät mit dieser Ansicht starten',
@@ -1448,7 +1448,7 @@
         'simple.step_device_on': '{device} einschalten',
         'simple.step_device_off': '{device} ausschalten',
         'simple.step_spa_off': 'Wasser zum Pool leiten',
-        'simple.setup_title': 'Einfache Ansicht prüfen',
+        'simple.setup_title': 'Schnellsteuerung prüfen',
         'simple.found_both': 'Gefunden: ein Pool und ein Spa.',
         'simple.found_pool': 'Gefunden: ein Pool.',
         'simple.found_spa': 'Gefunden: ein Spa.',
