@@ -225,6 +225,44 @@ BOOST_AUTO_TEST_CASE(SystemPage_WaterTemperatures_AreRoutedByArea)
 }
 
 //=============================================================================
+// PageProcessor_EquipmentOnOff - equipment that only some panels have. The lines are
+// those of the Alwin32 training emulators.
+//=============================================================================
+
+BOOST_AUTO_TEST_CASE(EquipmentOnOff_DimmedAuxillary_IsOn)
+{
+	ShowPage({ { 0, "Filter Pump   ON" }, { 1, "Aux B2       OFF" }, { 2, "Aux B3       75%" }, { 3, "VSP1 Spd Adj    " }, { 11, "   ^^ More vv   " } });
+
+	const auto status_of = [this](const std::string& hardware_label) -> std::optional<Kernel::AuxillaryStatuses>
+	{
+		for (const auto& device : data_hub->Auxillaries())
+		{
+			if (hardware_label == device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}))
+			{
+				return device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::AuxillaryStatusTrait{});
+			}
+		}
+		return std::nullopt;
+	};
+
+	BOOST_CHECK(status_of("Aux_B2") == Kernel::AuxillaryStatuses::Off);
+	BOOST_CHECK(status_of("Aux_B3") == Kernel::AuxillaryStatuses::On);
+	BOOST_CHECK_EQUAL(data_hub->Auxillaries().size(), 2u);
+}
+
+// The list of equipment and the status page must give one entry, not two.
+BOOST_AUTO_TEST_CASE(EquipmentOnOff_Chiller_IsOneHeaterEntry)
+{
+	ShowPage({ { 0, "Filter Pump   ON" }, { 1, "Chiller      ENA" }, { 11, "   ^^ More vv   " } });
+	ShowPage({ { 0, "Equipment Status" }, { 2, "    Chiller     " } });
+
+	BOOST_REQUIRE_EQUAL(data_hub->Heaters().size(), 1u);
+	const auto chiller = data_hub->Heaters().front();
+	BOOST_CHECK(chiller->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}) == std::string{ "Chiller" });
+	BOOST_CHECK(chiller->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::HeaterStatusTrait{}) == Kernel::HeaterStatuses::Heating);
+}
+
+//=============================================================================
 // PageProcessor_FreezeProtect
 //=============================================================================
 

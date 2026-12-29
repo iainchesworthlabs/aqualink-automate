@@ -4503,7 +4503,8 @@ components:
           nullable: true
           description: |-
             True while the heater reports that it operates. This is different from state/status, which
-            comes from the panel. The field is there only after a heater reports. If the heater stops
+            comes from the panel. If one heater serves the pool and the spa, it is true only for the one
+            that the panel asks it to heat. The field is there only after a heater reports. If the heater stops
             reporting, it is null.
           example: true
         heater_cooling:

@@ -442,7 +442,8 @@ namespace AqualinkAutomate::Devices
 			// Match for at least CHILLER
 			using Kernel::AuxillaryTraitsTypes::HeaterStatusTrait;
 
-			const std::string chiller_label{ "ChillerCooling" };
+			// The name that the Equipment ON/OFF page also uses, so that both pages give one entry.
+			const std::string chiller_label{ "Chiller" };
 
 			m_ListedEquipment[chiller_label] = { .OnThisPage = true };
 

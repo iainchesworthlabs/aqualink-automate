@@ -322,6 +322,18 @@ all-off / menu / select key). A "Spa Link" press goes on the wire as
 `[0x01 0x00 <btn 1..9>]` from address `0x20`. Button-index ↔ physical-function mapping is
 **`[INFERRED]`** — not labelled in code.
 
+## 2.7 Keys seen in a run (2026-12-29)
+
+The code is not the number of the key in the emulator window:
+
+| key in the window | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | Display |
+|---|---|---|---|---|---|---|---|---|---|
+| code | `09` | `06` | `03` | `08` | `02` | `07` | `04` | `01` | `05` |
+
+Lamps (command `0x02`): `01` is key 3, `04` is key 2, `10` is key 1. The text comes with `03 00` and ASCII, for
+example `30 46 46`. Display changes it between the state and a temperature. For the dual spa switch
+(`0x10`), codes 1 to 4 are the left switch and 5 to 8 the right one, as in Part 1.
+
 ---
 
 ## Summary cross-reference

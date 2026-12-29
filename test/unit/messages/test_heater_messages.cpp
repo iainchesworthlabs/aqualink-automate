@@ -62,6 +62,29 @@ BOOST_AUTO_TEST_CASE(TestDeserialize_HeatPumpModes)
 	BOOST_CHECK(msg.OperatingMode() == HeaterOperatingModes::HeatPumpHeatingPool);
 }
 
+// Requests of an RS-8 Combo training emulator that is set to Celsius.
+BOOST_AUTO_TEST_CASE(TestDeserialize_CelsiusFlag_KeepsTheMode)
+{
+	HeaterMessage_Request msg;
+	auto pkt = MakePacket(0x68, 0x0C, { 0x1E, 0x1A, 0x26, 0x16 });
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(pkt)));
+
+	BOOST_CHECK(msg.OperatingMode() == HeaterOperatingModes::HeatingSpa);
+	BOOST_CHECK(msg.IsCelsius());
+	BOOST_CHECK_EQUAL(msg.PoolSetpoint(), 26);
+	BOOST_CHECK_EQUAL(msg.SpaSetpoint(), 38);
+	BOOST_CHECK_EQUAL(msg.WaterTemperature(), 22);
+
+	std::vector<uint8_t> bytes;
+	BOOST_REQUIRE(msg.SerializeContents(bytes));
+	BOOST_REQUIRE(!bytes.empty());
+	BOOST_CHECK_EQUAL(bytes.front(), 0x1E);
+
+	auto fahrenheit = MakePacket(0x68, 0x0C, { 0x1A, 80, 100, 72 });
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(fahrenheit)));
+	BOOST_CHECK(!msg.IsCelsius());
+}
+
 BOOST_AUTO_TEST_CASE(TestDeserialize_UnknownMode)
 {
 	HeaterMessage_Request msg;
