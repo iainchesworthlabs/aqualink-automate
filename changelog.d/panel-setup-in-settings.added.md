@@ -1,1 +1,0 @@
-**You can open the setup of the photo frame panel from Settings.** Before, you had to know that you must hold the top left corner of the screen. If the panel shows example data, a bar on each page says so and has a button to connect the panel to the pool app.

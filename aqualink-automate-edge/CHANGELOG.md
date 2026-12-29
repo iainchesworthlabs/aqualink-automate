@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.18.0-rc.3
+
+This is a release candidate. No option that you use now changes its value. The two new options start at the present behaviour.
+
+**Added:**
+
+- **You can select MQTT or Matter for Home Assistant.** The new option *Connection to Home Assistant* selects `mqtt` (the default) or `matter`, which needs no broker. The Matter bridge add-on now operates with the stable and the Edge add-on.
+- **Direct access on the local network.** This new option opens the web UI at port 8099, for a wall panel or a reverse proxy. It is off by default.
+- **A wall panel does not need a password.** Select **Connect a wall panel** on the panel, and approve its code in **Administration → Kiosk**. The panel gets the access of the group that you select.
+- **The photo frame panel has its setup in Settings**, and says why it cannot connect to the app.
+
+**Changed:**
+
+- **The simple screen has a new name, Quick Controls.** It shows clearly if the pool or the spa is in use.
+- **The add-on no longer tells you to use `listen_only` on a network serial link.** A network serial link can deliver a reply late, and the app holds back the replies that it detects as late. The option stays available.
+
+**Fixed:**
+
+- **A person without administrator access can use Quick Controls before its first setup.**
+- **Administration explains that the login is off**, in place of an error.
+- **The sign-in window scrolls on a low screen.**
+
 ## 0.18.0-rc.2
 
 **Read this before you start this version.** This is a release candidate. The app now turns on the features that the revision of your panel has. If `serial_protocol` is `rfc2217` or `rawtcp`, turn on `listen_only` before the first start. Allow control only when you are at the panel and can see the equipment.
