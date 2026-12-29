@@ -26,7 +26,7 @@ If the server is a package or a container, use the same address as on your compu
 
 Use the same start of the address as on your computer. The direct port of the Home Assistant add-on uses `http`.
 
-If the address starts with `https`, the server or the proxy must have a certificate that the panel trusts. The Arzopa wall panel accepts only a certificate from a public authority, such as Let's Encrypt. It does not accept a self-signed certificate, or a certificate from your own authority. If you have one of these, use the `http` address of the server.
+If the address starts with `https`, the server or the proxy must have a certificate that the panel trusts. The Arzopa wall panel accepts a certificate from a public authority, such as Let's Encrypt. If you have your own authority, or a self-signed certificate, you can [accept it on the panel](photo-frame-panel.md#accept-your-own-certificate) after you compare its fingerprint.
 
 ## Connect to the Home Assistant add-on
 

@@ -67,7 +67,7 @@ def certificate(tmp_path_factory):
 
 def test_an_answer_is_correct(serve):
     address = "http://" + serve()
-    assert connection.look(address) == (True, "", address)
+    assert connection.look(address) == (True, "", address, None)
 
 
 @pytest.mark.parametrize("status, ok", [(401, True), (403, True), (404, False), (503, False)])
@@ -80,12 +80,12 @@ def test_refused_port():
     with socket.socket() as free:
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-    ok, text, _ = connection.look("http://127.0.0.1:%d" % port)
+    ok, text, *_ = connection.look("http://127.0.0.1:%d" % port)
     assert not ok and "nothing answers on port %d" % port in text
 
 
 def test_name_that_does_not_exist():
-    ok, text, _ = connection.look("http://no-such-name.invalid:8099")
+    ok, text, *_ = connection.look("http://no-such-name.invalid:8099")
     assert not ok and "no-such-name.invalid was not found" in text
 
 
@@ -94,28 +94,28 @@ def test_no_answer():
 
 
 def test_certificate_that_the_panel_does_not_trust(serve, certificate):
-    ok, text, _ = connection.look("https://" + serve(certificate))
+    ok, text, *_ = connection.look("https://" + serve(certificate))
     assert not ok and "self-signed" in text
 
 
 def test_wrong_choice_of_http_and_https(serve, certificate):
-    ok, text, _ = connection.look("https://" + serve())
+    ok, text, *_ = connection.look("https://" + serve())
     assert not ok and "Select http." in text
-    ok, text, _ = connection.look("http://" + serve(certificate))
+    ok, text, *_ = connection.look("http://" + serve(certificate))
     assert not ok and "select https" in text
 
 
 def test_address_of_a_redirect_is_kept(serve):
     other = "http://" + serve()
-    assert connection.look("http://" + serve(go=other) + "/index.html") == (True, "", other + "/index.html")
+    assert connection.look("http://" + serve(go=other) + "/index.html") == (True, "", other + "/index.html", None)
 
 
 def test_checker_does_not_wait_for_a_slow_name_server():
     end = threading.Event()
 
-    def slow(address):
+    def slow(address, pem):
         end.wait(5)
-        return True, "", address
+        return True, "", address, None
 
     checker = connection.Checker(slow)
     begin = time.monotonic()

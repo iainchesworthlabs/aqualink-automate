@@ -3,12 +3,14 @@ import http.client
 import re
 import socket
 import ssl
+import subprocess
 import threading
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
+import authority
 import pairing
 
 WAIT = 4  # Seconds for one connection.
@@ -62,27 +64,39 @@ def reason(error, address):
     return "There is no connection to %s: %s" % (where, cause)
 
 
-def look(address):
-    """Ask the health route, which needs no login. Return if it is correct, a text, and the address that answered."""
+def unknown(error, address):
+    """Return the certificate that a person can accept, if the panel does not know who signed it."""
+    cause = getattr(error, "reason", None)
+    if not isinstance(cause, ssl.SSLCertVerificationError) or cause.verify_code not in authority.UNKNOWN:
+        return None
+    try:
+        return authority.offer(address)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def look(address, pem=None):
+    """Ask the health route, which needs no login. Return if it is correct, a text, and the address that answered. The last
+    value is a certificate that a person can accept, if that is the only problem. pem is the one that they accepted."""
     target = urllib.parse.urljoin(address, "api/health")
     try:
-        with urllib.request.urlopen(target, timeout=WAIT) as answer:
+        with urllib.request.urlopen(target, timeout=WAIT, context=authority.context(pem)) as answer:
             body, final = answer.read(4096), answer.geturl()
     except urllib.error.HTTPError as error:
         if error.code in (401, 403):  # A proxy with its own login.
-            return True, "", address
+            return True, "", address, None
         if error.code == 400 and address.startswith("http:"):
-            return False, "The server does not accept http on this port. Select https.", address
-        return False, "A server answers, but it is not Aqualink Automate, or it is still starting (status %d). Check the port." % error.code, address
+            return False, "The server does not accept http on this port. Select https.", address, None
+        return False, "A server answers, but it is not Aqualink Automate, or it is still starting (status %d). Check the port." % error.code, address, None
     except (OSError, ValueError, http.client.HTTPException) as error:
-        return False, reason(error, address), address
+        return False, reason(error, address), address, None if pem else unknown(error, address)
     if b"uptime_seconds" not in body:
         # A proxy can send the panel to its own login page.
-        return True, "", address
+        return True, "", address, None
     old, new = urllib.parse.urlsplit(address), urllib.parse.urlsplit(final)
     if new.hostname == old.hostname and pairing.origin(final) != pairing.origin(address):
-        return True, "", urllib.parse.urlunsplit((new.scheme, new.netloc, old.path, old.query, ""))
-    return True, "", address
+        return True, "", urllib.parse.urlunsplit((new.scheme, new.netloc, old.path, old.query, "")), None
+    return True, "", address, None
 
 
 class Checker:
@@ -92,8 +106,9 @@ class Checker:
         self.look, self.address, self.result, self.time, self.busy = found, None, CHECKING, 0.0, False
         self.change = threading.Condition()
 
-    def ask(self, address, wait=3):
-        """Return the last result for this address. Wait a short time for the first one."""
+    def ask(self, address, pem=None, wait=3):
+        """Return the last result for this address and accepted certificate. Wait a short time for the first one."""
+        address = (address, pem)
         with self.change:
             if address != self.address:
                 self.address, self.result, self.time, self.busy = address, CHECKING, 0.0, False
@@ -104,8 +119,8 @@ class Checker:
             return self.result if self.address == address else CHECKING
 
     def work(self, address):
-        ok, text, final = self.look(address)
+        ok, text, final, offered = self.look(*address)
         with self.change:
             if address == self.address:
-                self.result, self.time, self.busy = {"ok": ok, "text": text, "final": final}, time.monotonic(), False
+                self.result, self.time, self.busy = {"ok": ok, "text": text, "final": final, "offered": offered}, time.monotonic(), False
                 self.change.notify_all()
