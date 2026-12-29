@@ -64,6 +64,33 @@ test('heater faults follow HeaterUpdate events', async ({ page }) => {
   await expect(values).toHaveText(['--', '--']);
 });
 
+test('ChemLink settings follow ChemistryUpdate events', async ({ page }) => {
+  const orp = { setpoint_mv: 750, high_alert_mv: 800, low_alert_mv: 600, feeder: 'Liquid', feed_seconds: 15,
+    delay_minutes: 45, wait_for_ph: false, stop_ph: true, next_cleaning: '12-22' };
+  await page.route('**/api/equipment', async (route) => {
+    const response = await route.fetch();
+    const equipment = await response.json();
+    equipment.chemistry.controller = { orp, ph: null };
+    await route.fulfill({ response, json: equipment });
+  });
+
+  await page.goto('/#detailed');
+  const values = page.getByTestId('chemistry-controller').locator('.kv-v');
+  await expect(values).toHaveText(['750 mV', '600 – 800 mV', 'Liquid', 'Dec 22']);
+
+  const send = (controller: object | null) => page.evaluate((c) => {
+    (window as any).Alpine.store('pool').handleEvent({ type: 'ChemistryUpdate', payload: { controller: c } });
+  }, controller);
+
+  await send({ orp, ph: { setpoint: 7.4, high_alert: 7.8, low_alert: 7, feeder: 'Granular', chemical: 'Acid', feed_seconds: 15,
+    delay_minutes: 45, next_cleaning: null, next_calibration: '01-05' } });
+  await expect(values).toHaveText(['750 mV', '600 – 800 mV', 'Liquid', 'Dec 22',
+    '7.4', '7.0 – 7.8', 'Granular, Acid', '--', 'Jan 5']);
+
+  await send(null);
+  await expect(values).toHaveCount(0);
+});
+
 test('freeze protection and OneTouch buttons follow SystemStateUpdate events', async ({ page }) => {
   await page.goto('/#detailed');
   const freeze = page.getByTestId('freeze-protection');

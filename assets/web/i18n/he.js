@@ -238,6 +238,22 @@
         'chem.orp': 'ORP',
         'chem.salt': 'מלח',
 
+        'chemctl.orp_target': 'יעד ORP',
+        'chemctl.orp_alerts': 'גבולות התראת ORP',
+        'chemctl.orp_feeder': 'מזין ORP',
+        'chemctl.orp_cleaning': 'ניקוי ORP הבא',
+        'chemctl.ph_target': 'יעד pH',
+        'chemctl.ph_alerts': 'גבולות התראת pH',
+        'chemctl.ph_feeder': 'מזין pH',
+        'chemctl.ph_cleaning': 'ניקוי pH הבא',
+        'chemctl.ph_calibration': 'כיול pH הבא',
+        'chemctl.granular': 'גרגירים',
+        'chemctl.liquid': 'נוזל',
+        'chemctl.erosion_high_pressure': 'שחיקה, לחץ גבוה',
+        'chemctl.erosion_low_pressure': 'שחיקה, לחץ נמוך',
+        'chemctl.acid': 'חומצה',
+        'chemctl.base': 'בסיס',
+
         // ---- Diagnostics ---------------------------------------------------------
         'diag.system_health': 'תקינות המערכת',
         'diag.ready': 'מוכן',

@@ -16,6 +16,8 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **The Arzopa wall panel can use `https` with a certificate from your own authority.** The setup page shows the name and the SHA-256 fingerprint of the authority. Compare it with a computer, and accept it. The panel does not skip any check.
 
+- **The app shows the settings of a Jandy ChemLink.** The Detailed view, the API and MQTT have the targets and the alert limits for ORP and pH, the types of feeder, and the next cleaning and calibration. The app sees them when the ChemLink connects to the panel, and when you change a setting at the panel.
+
 ### Fixed
 
 - **The app no longer puts a real iAqualink offline.** The fast touch panel, the one-message commands and the change notices take the status pages that a real iAqualink asks the panel for. With `auto`, these features now stay off if there is a real iAqualink on the bus, and they stop if one appears later. You can still turn them on yourself, after a warning. If your iAqualink phone app still shows the pool as offline after this update, turn the power of the iAqualink off and on.

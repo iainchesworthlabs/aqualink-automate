@@ -17,6 +17,7 @@
 #include "errors/protocol_errors.h"
 #include "formatters/jandy_device_formatters.h"
 #include "formatters/jandy_message_formatters.h"
+#include "messages/chemlink/chemlink_message_settings.h"
 #include "messages/jandy_message_constants.h"
 #include "messages/jandy_message_ids.h"
 #include "types/jandy_types.h"
@@ -140,6 +141,11 @@ namespace AqualinkAutomate::Factory
 			if (const auto& entry = reply_table[static_cast<std::size_t>(magic_enum::enum_integer(id))]; (CONTROLLER_ADDRESS == destination) && entry.id.has_value())
 			{
 				return entry.creator();
+			}
+
+			if (Messages::ChemlinkMessage_Settings::IsWrite(id, destination))
+			{
+				return CreateMessageFromRaw(Messages::JandyMessageIds::Chemlink_Settings);
 			}
 
 			return CreateMessageFromRaw(id);

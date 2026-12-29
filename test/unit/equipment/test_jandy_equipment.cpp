@@ -904,6 +904,27 @@ BOOST_AUTO_TEST_CASE(EachSupportedClass_CreatesExactlyOneDevice)
     BOOST_CHECK_EQUAL(DeviceCount(*equipment_hub), one_per_class.size());
 }
 
+// The messages when a ChemLink connects. The panel asks for each group of settings one time, and
+// the request for the ORP settings is the one that adds the device.
+BOOST_AUTO_TEST_CASE(ChemlinkConnects_AllSettingsAreRead)
+{
+    Test::MockReplayHarness harness;
+    Equipment::JandyEquipment equipment(harness.HubLocatorRef());
+
+    harness.Replay({
+        Test::MessageBuilder::CreateValidChecksummedMessage(0x80, 0x00, {}),
+        Test::MessageBuilder::CreateValidChecksummedMessage(0x00, 0x01, { 0x00, 0x00 }),
+        Test::MessageBuilder::CreateValidChecksummedMessage(0x80, 0x20, {}),
+        Test::MessageBuilder::CreateValidChecksummedMessage(0x00, 0x22, { 0x20, 0x02, 0x07, 0x2d, 0x4b, 0x50, 0x3c, 0x00, 0x01, 0x0c, 0x16 }),
+        Test::MessageBuilder::CreateValidChecksummedMessage(0x80, 0x01, {}),
+        Test::MessageBuilder::CreateValidChecksummedMessage(0x00, 0x22, { 0x01, 0x02, 0x07, 0x2d, 0x46, 0x50, 0x3c, 0x00, 0x09, 0x1d, 0x03, 0x0f, 0x00 }) });
+
+    const auto& settings = harness.DataHub()->ChemistryController();
+    BOOST_REQUIRE(settings.has_value());
+    BOOST_CHECK(settings->Orp.has_value());
+    BOOST_CHECK(settings->Ph.has_value());
+}
+
 // =============================================================================
 // --decode-to-master: a frame addressed TO the master (class AqualinkMaster,
 // 0x00-0x03) is surfaced for observe-only analysis and creates no device. Only

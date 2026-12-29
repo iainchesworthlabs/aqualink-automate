@@ -16,6 +16,7 @@ This is a release candidate. It also contains all the changes of 0.18.0-rc.3, wh
 
 - **Direct access can use `https`**, with a certificate from the `/ssl` folder of Home Assistant. Set **Use https for direct access** to on. It is off by default.
 - **The Arzopa wall panel can use `https` with a certificate from your own authority**, after you compare its fingerprint.
+- **The app shows the settings of a Jandy ChemLink**, for example the targets for ORP and pH. It does not change them.
 
 ## 0.18.0-rc.3
 

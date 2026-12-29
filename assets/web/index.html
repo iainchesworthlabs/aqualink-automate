@@ -2213,6 +2213,9 @@
                                 <div class="kv-row"><span class="kv-k" x-text="$t('detail.swg_health')"></span><span class="kv-v" x-text="$store.pool.chlorinatorHealthLabel || $store.pool.chlorinatorHealth"></span></div>
                             </div>
                         </template>
+                        <template x-for="row in window.AquaUI.chemistryControllerRows($store.pool.chemistryController)" :key="row.key">
+                            <div class="kv-row" data-testid="chemistry-controller"><span class="kv-k" x-text="$t(row.key)"></span><span class="kv-v" x-text="row.value"></span></div>
+                        </template>
                     </div>
                 </div>
 
