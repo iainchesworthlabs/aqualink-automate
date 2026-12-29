@@ -53,8 +53,12 @@ The first start continues for approximately one minute. The panel reads the firm
 1. **Touch the crosses.** This tells the panel where you touch the screen.
 2. **Connect the panel.** Connect an Ethernet cable, or select **Set up Wi-Fi**. If the panel has the two, it uses the cable, and changes to Wi-Fi when the cable has no connection.
 3. **Set the time zone.** The panel needs it for the clock and for the permitted Wi-Fi channels.
-4. **Find Aqualink Automate.** Enter the address that you use to open Aqualink Automate on a computer, for example `192.168.1.10:8099`. Without an address, the panel shows example data.
+4. **Find Aqualink Automate.** Enter the address that you use to open Aqualink Automate on a computer, for example `192.168.1.10:8099`. Select **http** or **https**. The port of the Home Assistant add-on uses **http**. Before you select **https**, read [Select http or https](panels.md#select-http-or-https). Without an address, the panel shows example data.
 5. **Choose the first screen.** Select [Quick Controls](usage-and-api.md#quick-controls) or the dashboard. You can also turn the picture. It is horizontal unless you change it.
+
+![The page to enter the address, with the buttons http and https and a keyboard](assets/arzopa-panel-address-entry.png)
+
+The panel tests the address and shows the result. If there is no connection, it shows the reason. See [Reasons for no connection](#reasons-for-no-connection).
 
 ![The third question on the panel: the address of Aqualink Automate, and if it answers](assets/arzopa-panel-address.png)
 
@@ -70,11 +74,21 @@ If the login of the app is on, the panel does not ask for this. Sign in on a com
 
 - After 10 minutes without a touch, the screen becomes dark. The first touch only makes it bright, and does not press a button. You can change the time on the setup page.
 - Quick Controls comes back after 5 minutes without a touch, if it is the first screen. To see all the controls, touch **All controls**.
-- If the server does not answer, the panel shows "Waiting for Aqualink Automate". It opens the first screen when the server answers.
+- If the server does not answer, the panel shows "Waiting for Aqualink Automate" and the reason. It opens the first screen when the server answers.
+- If the panel shows example data, a bar at the bottom of each page tells you. The buttons then control no equipment. To enter the address of your server, touch **Connect to the pool app** on the bar.
 
 ## Change the settings
 
-To open the setup page, hold the top left corner of the screen for 3 seconds. The page has the network, the address, the time zone, the brightness, and the position of the picture. It also shows the version of the panel system. To answer the questions of the first start again, select **Do the first setup again**. The panel keeps the present settings until you change them. The page is in English only.
+There are two methods to open the setup page of the panel:
+
+- In the web interface, go to **Settings → This wall panel**, and select **Open panel setup**. From Quick Controls, first touch **All controls**.
+- Hold the top left corner of the screen for 3 seconds. This also operates when the server does not answer.
+
+![The Settings view on the panel. The card "This wall panel" is at the top, and the bar for the example data is at the bottom](assets/arzopa-panel-example-data.png)
+
+**Pool app setup**, also in **Settings**, is a different setup. It changes the server, and not the panel.
+
+The setup page has the network, the address, the time zone, the brightness, and the position of the picture. It also shows the version of the panel system. To answer the questions of the first start again, select **Do the first setup again**. The panel keeps the present settings until you change them. The page is in English only.
 
 ![The setup page, with the connection, the screen, and the buttons to change the settings](assets/arzopa-panel-settings.png)
 
@@ -101,12 +115,28 @@ The panel accepts only a file with the signature of this project. The web interf
 | The frame starts Android. | The frame did not find a correct card. Put the card in again with the power disconnected. If this does not help, write the card again. |
 | The screen stays dark. | Disconnect the power for 10 seconds. If the screen stays dark after three minutes, remove the card. When Android starts, the frame is not damaged. The board is possibly a different one. |
 | The panel does not find the network. | Examine the cable and the USB adapter, or set up Wi-Fi on the setup page. |
-| "Waiting for Aqualink Automate" | The panel has a network, but the server does not answer. Open the same address on a computer. For the add-on, make sure that `direct_access` is on. |
+| "Waiting for Aqualink Automate" | The panel has a network, but no connection to the server. Read the reason on the page, and see [Reasons for no connection](#reasons-for-no-connection). |
 | "Connection to server lost" | The page comes through a proxy that does not pass WebSocket connections. See [Use a reverse proxy](panels.md#use-a-reverse-proxy). |
 | The panel shows a login. | Select **Connect a wall panel**, and approve the code on a different device. See [Approve a wall panel](panels.md#approve-a-wall-panel). |
 | The panel asks for an approval after each start. | The panel system on the card is too old to keep the approval. [Upgrade](#upgrade) it. |
 | The clock is wrong. | The panel gets the time from the internet (UDP port 123). Examine the firewall, and the time zone on the setup page. |
 | A touch is in the wrong position. | On the setup page, select **Calibrate the touch screen**. |
+
+### Reasons for no connection
+
+The setup page shows why the panel cannot connect to the server.
+
+![The setup page when the server does not answer, with the reason below the address](assets/arzopa-panel-no-answer.png)
+
+| Reason on the page | Solution |
+| --- | --- |
+| "The name … was not found." | The page shows the DNS server that the panel asked. Add the name to that DNS server, or enter the IP address. |
+| "… is on the network, but nothing answers on port …" | Examine the port. For the add-on, make sure that `direct_access` is on. If the address is a name, compare the IP address on the page with the address of your server. See [the address of the proxy](panels.md#the-address-of-the-proxy). |
+| "… does not answer on port …" | Make sure that the address is correct and that the server is on. If the panel is in a separate network, examine the firewall. |
+| "The server answers, but its certificate …" | The panel does not trust the certificate. The page tells you why. See [Select http or https](panels.md#select-http-or-https). |
+| "The server does not accept http on this port. Select https." | Enter the address again, and select **https**. |
+| "The server answers on port …, but not with https. Select http." | Enter the address again, and select **http**. |
+| "A server answers, but it is not Aqualink Automate, or it is still starting" | Wait for one minute. If the message stays, examine the port, because a different program possibly uses it. |
 
 ## Security
 

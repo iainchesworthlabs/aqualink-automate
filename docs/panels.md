@@ -22,7 +22,11 @@ The panel needs an address that it can open without the login of a different pro
 
 If the server is a package or a container, use the same address as on your computer. By default, a package accepts connections only from its own machine. To change this, see [`--address`](configuration.md#web-server-and-security-options).
 
-If the address starts with `https://`, the server or the proxy must have a certificate that the panel trusts. The Arzopa wall panel does not accept a self-signed certificate.
+### Select http or https
+
+Use the same start of the address as on your computer. The direct port of the Home Assistant add-on uses `http`.
+
+If the address starts with `https`, the server or the proxy must have a certificate that the panel trusts. The Arzopa wall panel accepts only a certificate from a public authority, such as Let's Encrypt. It does not accept a self-signed certificate, or a certificate from your own authority. If you have one of these, use the `http` address of the server.
 
 ## Connect to the Home Assistant add-on
 
@@ -32,7 +36,7 @@ The sidebar of Home Assistant needs a Home Assistant login, so a panel cannot us
 2. Set **Direct access on the local network** (`direct_access`) to on, and save.
 3. Restart the add-on. It opens the port, and restarts one more time.
 4. On a computer, open `http://<address of Home Assistant>:8099`. Aqualink Automate opens without the Home Assistant login.
-5. Enter the same address and port on the panel. Example: `192.168.1.10:8099`.
+5. Enter the same address and port on the panel. Example: `192.168.1.10:8099`. On the Arzopa wall panel, select **http**.
 
 If a different program uses port `8099`, keep the option off. In the **Network** panel, turn on **Show disabled ports**, and type a free port number next to `8099/tcp`. For more data, see [Direct access](homeassistant-addon.md#direct-access).
 
@@ -58,8 +62,18 @@ A reverse proxy gives the server a name, such as `pool.example.com`, and can add
     | Websockets Support | On |
 
 3. For HTTPS, select a certificate on the **SSL** tab.
-4. Make sure that the DNS server of your network knows the name.
+4. Make sure that the DNS server of your network knows the name, and gives the address of the proxy.
 5. Open the new address on a computer, and then enter it on the panel.
+
+### The address of the proxy
+
+The name of a proxy goes to the machine of the proxy, and not to Home Assistant. If they are different machines, do not put the port of the add-on after the name:
+
+| Address on the panel | Result |
+| --- | --- |
+| `https://pool.example.com` | Correct. The proxy sends the connection to the server. |
+| `http://192.168.1.10:8099` | Correct. The panel connects to Home Assistant without the proxy. |
+| `http://pool.example.com:8099` | Incorrect. The panel looks for port `8099` on the machine of the proxy, and nothing answers. |
 
 ### nginx
 

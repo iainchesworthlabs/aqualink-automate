@@ -51,7 +51,7 @@ cannot correct this.
 - **Home Assistant add-on:** set `home_assistant_integration` to `mqtt` (the default) or `matter`.
   For `matter`, also install the Matter bridge add-on. See
   [Matter in Home Assistant](homeassistant-addon.md#matter).
-- **Docker:** open **Setup** in the web UI, and select **MQTT**, **Matter**, or the two in the
+- **Docker:** open **Settings → Pool app setup** in the web UI, and select **MQTT**, **Matter**, or the two in the
   **Services** step. Then restart the container. If the options or `MATTER_ENABLED=false` set the
   value, the setup shows it but cannot change it.
 - **Other installations:** they do not include the Matter bridge. Use MQTT, or

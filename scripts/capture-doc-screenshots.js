@@ -607,7 +607,7 @@ async function capturePanel(browser) {
   console.log('--- Arzopa wall panel (no application) ---');
   const html = path.join(ROOT, 'panel', 'system', 'panel.html');
   const state = {
-    new: true, page: 'http://127.0.0.1:9004/', address: '', answers: true, version: '', zone: '', start: 'simple',
+    new: true, page: 'http://127.0.0.1:9004/', address: '', answers: true, problem: '', version: '', zone: '', start: 'simple',
     wired: { present: true, cable: true, address: '192.168.1.60' }, wifi: { present: true },
     screen: { brightness: 80, minutes: 10, rotation: 0 },
   };
@@ -625,7 +625,7 @@ async function capturePanel(browser) {
     await heading.filter({ hasText: /./ }).waitFor({ timeout: 10_000 });
     while (await heading.textContent() !== title) await page.locator('#guide-next').click({ timeout: 5_000 });
   };
-  const address = '192.168.1.10:8099';
+  const address = 'http://192.168.1.10:8099';
 
   await shot('photo-frame-panel-setup.png', async () => {
     const { ctx, page } = await open({});
@@ -638,6 +638,22 @@ async function capturePanel(browser) {
     await step(page, 'Find Aqualink Automate');
     await page.getByText('It answers').waitFor({ timeout: 10_000 });
     await page.screenshot(png('arzopa-panel-address.png'));
+    await ctx.close();
+  });
+  await shot('arzopa-panel-address-entry.png', async () => {
+    const { ctx, page } = await open({ zone: 'Europe/London', address });
+    await step(page, 'Find Aqualink Automate');
+    await page.getByRole('button', { name: 'Enter the address' }).click();
+    await page.locator('#schemes').waitFor({ timeout: 10_000 });
+    await page.screenshot(png('arzopa-panel-address-entry.png'));
+    await ctx.close();
+  });
+  await shot('arzopa-panel-no-answer.png', async () => {
+    // The text comes from reason() in panel/system/connection.py.
+    const problem = '192.168.1.10 is on the network, but nothing answers on port 8099. Check the address and the port.';
+    const { ctx, page } = await open({ new: false, zone: 'Europe/London', address, answers: false, problem, version: '0.18.0' });
+    await page.getByText(problem).waitFor({ timeout: 10_000 });
+    await page.screenshot(png('arzopa-panel-no-answer.png'));
     await ctx.close();
   });
   await shot('arzopa-panel-first-screen.png', async () => {
@@ -654,8 +670,10 @@ async function capturePanel(browser) {
   });
 
   const web = path.join(ROOT, 'assets', 'web');
-  const openDemo = async (address) => {
+  const openDemo = async (address, onPanel = false) => {
     const { ctx, page } = await newPage(browser, 'http://demo.test', PANEL_SIZE);
+    // The browser of the panel has this message handler. With it, the page shows the controls of the panel itself.
+    if (onPanel) await page.addInitScript(() => { window.webkit = { messageHandlers: { panel: { postMessage() {} } } }; });
     await page.route('**/*', (route) => {
       const name = decodeURIComponent(new URL(route.request().url()).pathname).slice(1) || 'index.html';
       if (name === 'demo.js') return route.fulfill({ path: path.join(ROOT, 'panel', 'system', 'demo.js') });
@@ -667,8 +685,8 @@ async function capturePanel(browser) {
       return fs.existsSync(file) ? route.fulfill({ path: file }) : route.fulfill({ status: 404 });
     });
     await page.goto(address);
-    // The label of the example data covers a part of the page.
-    await page.addStyleTag({ content: 'body > [data-i18n-exempt] { display: none !important; }' });
+    // These pictures are also for people without a panel, so remove the bar for the example data and its space.
+    if (!onPanel) await page.addStyleTag({ content: '#example-data { display: none !important; } body { padding-bottom: 0 !important; } .simple-view { min-height: calc(100vh - 24px) !important; }' });
     return { ctx, page };
   };
   await shot('webui-simple-setup.png', async () => {
@@ -683,6 +701,15 @@ async function capturePanel(browser) {
     await page.locator('.simple-tile').first().waitFor({ timeout: 20_000 });
     await page.waitForTimeout(750);
     await page.screenshot(png('webui-simple.png'));
+    await ctx.close();
+  });
+  await shot('arzopa-panel-example-data.png', async () => {
+    const { ctx, page } = await openDemo('/#settings', true);
+    const card = page.locator('#settings-wall-panel');
+    await card.waitFor({ timeout: 20_000 });
+    await card.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(750);
+    await page.screenshot(png('arzopa-panel-example-data.png'));
     await ctx.close();
   });
   await shot('webui-simple-spa.png', async () => {

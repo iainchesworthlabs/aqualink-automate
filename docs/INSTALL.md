@@ -364,7 +364,7 @@ Matter uses IPv6 mDNS (UDP 5540 and 5353) to find and pair devices. The bridge n
   ```
   `MATTER_ENABLED=false` is the same as the app flag `--matter false`. The app operates without the Matter sidecar.
 
-MQTT and Matter are independent, and you can use one of them or the two. Select them in the setup of the web UI (**Settings → Open setup**), or with options. To make the selection, see [MQTT or Matter](MATTER.md#mqtt-or-matter).
+MQTT and Matter are independent, and you can use one of them or the two. Select them in the setup of the web UI (**Settings → Pool app setup → Open setup**), or with options. To make the selection, see [MQTT or Matter](MATTER.md#mqtt-or-matter).
 
 For more data about the bridge, see [Matter bridge](MATTER.md) and the [`matter-bridge/`](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/matter-bridge/README.md) README.
 

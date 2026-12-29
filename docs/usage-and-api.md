@@ -49,7 +49,7 @@ aqualink-automate --serial-port /dev/ttyUSB0 --address 0.0.0.0 --http-port 8080
 
 **Security:** Authentication is off by default. With `0.0.0.0`, all persons on your network can control the pool. Before you use this address, enable authentication (see [Security model](#security-model)) and HTTPS.
 
-**Set up the app in the web UI.** You can also start the app without a serial option, and open the web UI. If there is no connection to a controller, the setup opens automatically. It shows a list of the serial ports. It also listens on a port to find if the controller is there. The setup saves the connection, control, MQTT, history, and schedules. The app sends messages to the controller only if you select **Monitor and control**. To use the saved setup, restart the app. You can open the setup again from the Settings page.
+**Set up the app in the web UI.** You can also start the app without a serial option, and open the web UI. If there is no connection to a controller, the setup opens automatically. It shows a list of the serial ports. It also listens on a port to find if the controller is there. The setup saves the connection, control, MQTT, history, and schedules. The app sends messages to the controller only if you select **Monitor and control**. To use the saved setup, restart the app. To open the setup again, go to **Settings → Pool app setup**, and select **Open setup**.
 
 ![The setup, after a successful connection test](assets/webui-setup.png)
 
@@ -88,6 +88,10 @@ Quick Controls is a screen for people who only want to use the pool or the spa. 
 - **Start the spa.** One button sends the water to the spa and turns on the spa heater. It can also turn on other equipment that you select, such as a light. The screen then shows if the spa is heating or ready.
 - **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
 - **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
+
+Many pools have one filter pump for the pool and the spa, so the water goes to only one of them. The controller measures only the temperature of that water. The card of the other one then has a dashed border, and shows its last temperature in small text. While the spa is off, its card has the button **Start the spa**. While the spa is on, the card of the pool shows "The water goes to the spa" and has the button **Back to the pool**, which also turns off the spa. If the pool and the spa each have a filter pump, the two temperatures stay on the screen.
+
+![Quick Controls while the spa heats: the card of the pool has the button to go back to the pool](assets/webui-simple-spa.png)
 
 The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Quick Controls**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection for all devices. If the login is on, only an administrator can make it. Until then, all other persons and approved wall panels see the equipment that the screen finds by itself. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
 
