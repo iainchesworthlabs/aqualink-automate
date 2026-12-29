@@ -80,6 +80,9 @@ namespace AqualinkAutomate::Devices
 		Capabilities::ActuationResult SetCirculationMode(Kernel::CirculationModes mode) override;
 		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::High; }
 
+		// Keep only these features. A command that is not complete goes on.
+		void LimitFeatures(DirectPanelFeatures features);
+
 		// True when the panel did not do a command that the device sent.
 		bool IsRefusedByPanel() const { return m_RefusedByPanel; }
 
@@ -162,13 +165,14 @@ namespace AqualinkAutomate::Devices
 
 		// Not a shared_ptr: the EquipmentHub owns this device.
 		Kernel::EquipmentHub* m_EquipmentHub{ nullptr };
-		const DirectPanelFeatures m_Features;
+		DirectPanelFeatures m_Features;
 		std::optional<Command> m_Command{};
 		std::map<uint8_t, bool> m_States{};   // on or off by command ID; cleared before each read
 		std::set<uint8_t> m_NotRelays{};      // dimmers and colour lights, which other controllers switch
 		uint32_t m_Heartbeats{ 0 };
 		bool m_CommandsWork{ false };         // the panel did a one-message command
 		bool m_AskedForNotices{ false };
+		bool m_CancelNotices{ false };        // the panel must report no more changes
 		uint32_t m_ChangesQuestions{ 0 };     // the same question, with no heartbeat between
 		bool m_NoticesRefused{ false };       // the panel did not take the answer
 		bool m_WantMainStatus{ false };
