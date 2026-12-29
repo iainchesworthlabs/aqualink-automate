@@ -22,7 +22,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 <section class="icl-section" id="features"><div class="icl-wrap">
 <h2>Functions</h2>
 <ul class="icl-points">
-<li><h3>Web UI</h3><p>See the temperatures and the water chemistry. Control the pumps, heaters, lights and chlorinator. The web UI operates on phones, tablets and computers, in nine languages.</p></li>
+<li><h3>Web UI</h3><p>See the temperatures and the water chemistry. Control the pumps, heaters, lights and chlorinator. For family and guests, <a href="usage-and-api/#quick-controls">Quick Controls</a> has large buttons for the pool and the spa. The web UI operates on phones, tablets and computers, in nine languages.</p></li>
 <li><h3>Home Assistant</h3><p>Home Assistant finds the pool equipment through MQTT. There is also an <a href="homeassistant-addon/">add-on</a> and a <a href="homeassistant-companion/">package of automations and dashboards</a>.</p></li>
 <li><h3>Matter</h3><p>Scan a QR code to add the pool to Apple Home, Google Home, Alexa or SmartThings. <a href="MATTER/">Read about Matter</a>.</p></li>
 <li><h3>Schedules and trends</h3><p>Start and stop equipment at set times. Keep a history of temperatures, chemistry and equipment operation, and show it as graphs.</p></li>
@@ -40,13 +40,17 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 </div></section>
 
 <section class="icl-section" id="wall-panel"><div class="icl-wrap">
-<h2>Wall panel</h2>
-<p>Make an Arzopa P156W photo frame into a wall panel for the pool. Write an SD card, put it into the frame, and answer four questions on the screen. The Android of the frame does not change. <a href="photo-frame-panel/">Read the photo frame guide</a>.</p>
+<h2>Wall panels</h2>
+<h3>Arzopa wall panel</h3>
+<p>Make an Arzopa P156W photo frame into a wall panel for the pool. Write an SD card, put it into the frame, and answer four questions on the screen. One Ethernet cable can supply the network and the power. The Android of the frame does not change. <a href="photo-frame-panel/">Read the Arzopa guide</a>.</p>
 <div class="aa-shots">
-<figure class="aa-shot"><img src="assets/webui-simple.png" width="2560" height="1440" loading="lazy" alt="The simple screen. It shows the pool and spa temperatures and has large buttons for the spa and the equipment."><figcaption>The simple screen has large buttons for the pool and the spa.</figcaption></figure>
+<figure class="aa-shot"><img src="assets/webui-simple.png" width="2560" height="1440" loading="lazy" alt="Quick Controls on the wall panel. It shows the pool and spa temperatures and has large buttons for the spa and the equipment."><figcaption>Quick Controls has large buttons for the spa and the equipment.</figcaption></figure>
 <figure class="aa-shot"><img src="assets/photo-frame-panel-setup.png" width="2560" height="1440" loading="lazy" alt="The first question on the panel: connect an Ethernet cable, or set up Wi-Fi."><figcaption>The first start asks for the network, the time zone, the address and the first screen.</figcaption></figure>
 </div>
-<p>For an Android tablet, there is a <a href="wall-panel/">wall panel app</a>.</p>
+<h3>Android tablets</h3>
+<p>There is a <a href="wall-panel/">wall panel app</a> for Android tablets. It is a trial, and you build it from the source code.</p>
+<h3>Home Assistant and reverse proxies</h3>
+<p>A panel can also use the <a href="homeassistant-addon/">Home Assistant add-on</a>. Turn on the network port of the add-on, and enter its address on the panel. The address can go through a reverse proxy, such as Nginx Proxy Manager, with WebSocket support on. The port has no login by default, so read the <a href="SECURITY/">security guide</a> first.</p>
 </div></section>
 
 <section class="icl-section icl-section--tint" id="equipment"><div class="icl-wrap">
@@ -79,6 +83,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 <li><h3><a href="configuration/">Configuration</a></h3><p>All the command line options and settings.</p></li>
 <li><h3><a href="usage-and-api/">Usage and API</a></h3><p>The web UI, the HTTP API and the WebSocket.</p></li>
 <li><h3><a href="mqtt-home-assistant/">MQTT and Home Assistant</a></h3><p>Topics, commands and automatic discovery.</p></li>
+<li><h3><a href="photo-frame-panel/">Arzopa wall panel</a></h3><p>The hardware, the SD card, the first setup and upgrades.</p></li>
 <li><h3><a href="raspberry-pi/">Raspberry Pi</a></h3><p>Which model to use, and how to set it up.</p></li>
 <li><h3><a href="CONTRIBUTING/">Development</a></h3><p>How to build, test and change the software.</p></li>
 </ul>
