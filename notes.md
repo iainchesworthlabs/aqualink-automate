@@ -26,7 +26,7 @@ We tested the app on a Jandy AquaLink RS-8 Combo panel (REV T), through an RFC 2
 
 **If you have a real iAqualink:** in 0.18.0-rc.2, the faster commands put it offline on our test panel. With the setting `off`, it came back online after a restart of the app. In this version, the faster commands stay off by themselves beside a real iAqualink. If you set `jandy_faster_commands` to `off` because of this, you can set it to `auto` again.
 
-**New in this version:** the choice of MQTT or Matter, direct access, the approval of wall panels, the setup of the photo frame panel from Settings, and the pool and spa with separate equipment (Jandy "Dual" models). We made the "Dual" functions with the training emulator of the manufacturer.
+**New in this version:** the choice of MQTT or Matter, direct access, the approval of wall panels, the setup of the photo frame panel from Settings, the pool and spa with separate equipment (Jandy "Dual" models), and the settings of a ChemLink. We made the "Dual" functions, the settings of the ChemLink, and the corrections for heaters, chillers and dimmers with the training emulators of the manufacturer.
 
 **New since 0.18.0-rc.2:** the card on the Settings page that selects the features of the panel, and the question to the panel if service mode or timeout mode is still on.
 
@@ -37,6 +37,8 @@ We tested the app on a Jandy AquaLink RS-8 Combo panel (REV T), through an RFC 2
 - **The direct port of the Home Assistant add-on can use `https`.** It uses a certificate from the `/ssl` folder of Home Assistant. Set **Use https for direct access** to on. This is off by default.
 
 - **The Arzopa wall panel can use `https` with a certificate from your own authority.** The setup page shows the name and the SHA-256 fingerprint of the authority. Compare it with a computer, and accept it. The panel does not skip any check.
+
+- **The app shows the settings of a Jandy ChemLink.** The Detailed view, the API and MQTT have the targets and the alert limits for ORP and pH, the types of feeder, and the next cleaning and calibration. The app sees them when the ChemLink connects to the panel, and when you change a setting at the panel.
 
 - **You can select MQTT or Matter for your home app.** In the Home Assistant add-on, the new option *Connection to Home Assistant* selects `mqtt` (the default, no change for current users) or `matter`, which needs no broker. In the container, the setup screen has a switch for Matter next to the one for MQTT. If you select the two, the app tells you not to pair Matter with a Home Assistant that uses MQTT, because it shows each device two times. The Matter bridge add-on now operates with the stable and the Edge add-on. The Matter guide lists what Home Assistant shows with each method.
 
