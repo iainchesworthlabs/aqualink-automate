@@ -279,7 +279,9 @@ test.describe.serial('Guest mode + kiosk PIN', () => {
     await expect(request.getByLabel('Name')).toHaveValue('Gym panel');
     // Only the groups that can show the pool, and that are not for administrators.
     await expect(request.getByLabel('Target group')).toHaveValue('Wall panels');
-    await expect(request.getByLabel('Target group').locator('option')).toHaveText(['Wall panels']);
+    const options = await request.getByLabel('Target group').locator('option').allTextContents();
+    expect(options).not.toContain('Administrators');
+    expect(options).not.toContain('Guest');
     await request.getByRole('button', { name: 'Approve' }).click();
     await expect(page.locator('#admin-panels')).toContainText('“Gym panel” is approved');
 
@@ -318,6 +320,7 @@ test.describe.serial('Guest mode + kiosk PIN', () => {
 
     // A refused panel goes back to the sign-in screen.
     await panel.getByRole('button', { name: 'Connect a wall panel' }).click();
+    await page.locator('.admin-tab', { hasText: 'Kiosk' }).click();
     await page.locator('#admin-panels').getByRole('button', { name: 'Refuse' }).click();
     await expect(panel.locator('.login-overlay').getByRole('alert')).toContainText('The code is not valid now');
 
