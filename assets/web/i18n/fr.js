@@ -1379,8 +1379,8 @@
         'demo.running': 'Démonstration avec une piscine simulée. Elle ne commande aucun équipement réel.',
         'demo.failed': 'La démonstration n\'a pas pu démarrer dans ce navigateur. Essayez la dernière version de Chrome, Edge, Firefox ou Safari.',
         'demo.about': 'À propos de l\'application',
-        // ---- Simple screen ----
-        'simple.title': 'Écran simple',
+        // ---- Quick Controls (the route and the keys are "simple") ----
+        'simple.title': 'Commandes rapides',
         'simple.open': 'Ouvrir',
         'simple.settings_desc': 'Un écran pour ceux qui veulent seulement utiliser la piscine ou le spa. Il affiche la température, l’état de l’eau et les équipements choisis.',
         'simple.start_here': 'Démarrer avec cet écran sur cet appareil',
@@ -1428,7 +1428,7 @@
         'simple.step_device_on': 'Allumer {device}',
         'simple.step_device_off': 'Éteindre {device}',
         'simple.step_spa_off': 'Envoyer l’eau vers la piscine',
-        'simple.setup_title': 'Vérifier l’écran simple',
+        'simple.setup_title': 'Vérifier les commandes rapides',
         'simple.found_both': 'Trouvé : une piscine et un spa.',
         'simple.found_pool': 'Trouvé : une piscine.',
         'simple.found_spa': 'Trouvé : un spa.',
