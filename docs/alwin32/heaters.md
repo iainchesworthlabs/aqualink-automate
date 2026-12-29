@@ -10,8 +10,11 @@ debug builds; every claim is cited `binary!RVA` (RVA = file VA, ImageBase `0x400
 > (address), in the fault-bit labels, and in the meaning of the first status flag
 > ("On/Off" for the heat pump vs "Heating" for the LXi). The wire protocol is identical.
 >
-> **Important negative result:** *neither heater sim transmits a temperature or a setpoint on
-> the wire.* The sims model the heater as a controller-driven slave that reports only
+> **Runs on 2026-12-29** (Power Center T.0.1 as RS-8 Combo, with `LXI Heater.exe`, `HeatPump.exe` and
+> the LX emulator) correct this analysis. The Power Center **does** send the set points and the water
+> temperature in its request. See §8.
+>
+> **Neither heater sim transmits a temperature or a setpoint on the wire.** The sims model the heater as a controller-driven slave that reports only
 > **state + fault bits**; the setpoint/temperatures live on the controller side (PowerCenter/
 > OneTouch), consistent with the project's "3-state at pump+1 in MainStatus" note. See §6.
 
@@ -104,8 +107,7 @@ standalone setter `0x156e` (`+0xa4>>3 →+0x86`).
 > The LXi gas heater uses **bit 3 = "Heat Cmd"** (turn heat on). The heat pump additionally
 > uses **bit 5** for its "Heater/Chiller" mode select. The sims only *consume* these two
 > bits; other bits of `msg[1]` are ignored by the sim (real firmware may use more). No
-> setpoint value is parsed from the inbound message — **no setpoint command crosses this wire
-> in either sim.**
+> setpoint value is parsed from the inbound message, although the master sends them (§8).
 
 ---
 
@@ -231,8 +233,9 @@ enable echo.) CONFIRMED packing; labels CONFIRMED from resources.
 | Enable command (`0x0C` `msg[1]`) | **bit 3** + **bit 5** (on/off + mode) | **bit 3 = "Heat Cmd"** only |
 | First state flag (`[1]` bit `0x08`) | on/off | **"Heating"** (active) |
 | Fault bits (`[3]`) | refrig-pressure / coil-sensor faults | high-limit / fuselink / air-sensor faults |
-| **Setpoint on wire?** | **NO** | **NO** |
-| **Temperature on wire?** | **NO** | **NO** |
+| **Setpoint in the reply?** | **NO** | **NO** |
+| **Temperature in the reply?** | **NO** | **NO** |
+| **Setpoints and temperature in the request?** | **NO** (three zeros) | **YES** (§8) |
 
 So they are **two different classes** (different addresses) running the **same command
 vocabulary and frame format**. They are *not* the same device — a controller addresses a
@@ -276,3 +279,47 @@ bits, not that packed tri-state byte.
 > `0x0C`/`0x0D` pair (the sim is the vendor's emulator, very likely faithful, but a live
 > capture against a `0x68`/`0x70`-addressed heater would close it) are not resolvable from
 > these slave sims alone.
+
+---
+
+## 8. Messages seen in runs of the emulators (2026-12-29)
+
+The messages come from the shared memory of `NetIO.dll`, not from a serial line, and no real heater was
+involved. The Power Center found each heater without a setting, in 3 to 9 seconds.
+
+**Request to an LX (`0x38`) or LXi (`0x68`):** `0C flags poolSetpoint spaSetpoint waterTemperature`
+
+| flag | meaning |
+|---|---|
+| `0x01` / `0x02` | the pool / the spa: the body of water in use, also while its heat is off |
+| `0x04` | the three temperatures are in °C (in °F without it) |
+| `0x08` | heat is wanted now |
+| `0x10` | the water temperature is valid; without it, the byte is `FF` |
+
+An LX or LXi with its heat off gets `0C 11 50 66 48` (pool) or `0C 12 50 66 48` (spa) with the pump on,
+and `0C 00 50 66 FF` with the pump off.
+
+Example in °C, the spa heater on with the set points 26 and 38 and water of 22: `0C 1E 1A 26 16`.
+
+**Request to a heat pump (`0x70`):** `0C flags 00 00 00`. The flags are `09` to heat the pool, `0A` to heat the
+spa, and `29` to cool the pool.
+
+**Reply:** `0D state temperature faults`. The temperature comes from an LX only (`FE` is no value).
+The state bits are `0x08` operates, `0x10` Off Line (the checkbox is on all three), `0x20` cools (heat pump), and `0x40` the
+J4 jumper (heat pump). The fault bits agree with §5d.
+
+**What the OneTouch shows** (heat pump, DIP switch S2-1 on):
+
+| state | request | reply | Equipment ON/OFF | Equipment Status |
+|---|---|---|---|---|
+| off | `0C 00` | `0D 00` | `Heat Pump    OFF` | no line |
+| enabled, the unit does not operate | `0C 09` | `0D 00` | `Heat Pump    ENA` | ` Heat Pump ENA` |
+| heats | `0C 09` | `0D 08` | `Heat Pump     ON` | `   Heat Pump` |
+| cools | `0C 29` | `0D 28` | `Chiller       ON` | `    Chiller` |
+| enabled to cool, the unit does not operate | `0C 29` | `0D 00` | `Chiller      ENA` | `  Chiller ENA` |
+
+A line becomes `ON` only when the unit replies `0x08`. This is also true for an LX. The name changes from
+`Heat Pump` to `Chiller` with the water temperature, also while the unit is off.
+
+`HeaterDevice` reads these messages. The app has one entry for each name, so it can show `Heat Pump` and
+`Chiller` for one unit.

@@ -246,3 +246,24 @@ In the `0x22` / `0x20` block, `02 07 2d 4b 50 3c 00 01 0c 16` is: delay 45 min (
   `0x4017AC`=RemoteStatus, `0x4017B2`=GetMasterMessage). wtrMatic uses MSVC ILT `E9` →
   `FF25` IAT double-thunks (`RemoteStatus` IAT `0x42BDD8`, `RemoteLogOn` IAT `0x42BDE0`,
   `GetMasterMessage` IAT `0x42BDDC`, `memcpy` IAT `0x42BD08`).
+
+---
+
+## ChemLink messages seen in a run (2026-12-29)
+
+Power Center T.0.1 with the ChemLink emulator at `0x80`, messages from the shared memory of `NetIO.dll`. The panel
+found it 3 seconds after its number was set.
+
+| request | reply | meaning |
+|---|---|---|
+| `02` | `21 02 4B 00 46` | readings: ORP 750 (in tens), pH 7.0 (in tenths) |
+| `20` | `22 20 ..` | the ORP settings |
+| `01` | `22 01 ..` | the pH settings |
+| `03 feeder time delay set high low waitPh stopPh month day` | | write the ORP settings; ORP values in tens |
+| `04 feeder time delay set high low type month day month day 00` | | write the pH settings; pH in tenths; `type` 0 is acid, 1 is base |
+| `05` / `06` | | manual feed of ORP / pH |
+
+`feeder` is `01` granular or `02` liquid. `time` is a code: `07` shows as 15 seconds. The readings of the emulator
+are its set points, so they are no measurement.
+
+`ChemlinkDevice` reads the readings. The app does not read or change the settings.

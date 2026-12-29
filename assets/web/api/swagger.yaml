@@ -3018,10 +3018,10 @@ paths:
 
         Each remote has a `buttons` array with these fields for each key:
 
-        - `index`: the code of the key (1..button_count)
-        - `switch` and `button`: the position in the controller configuration, or 0 if the app
-          does not know it
-        - `assignable`: true if the app knows the position, and can thus program the key
+        - `index`: the number of the key (1..button_count). For a Spa Link, 9 is the Display key
+        - `switch` and `button`: the position in the controller configuration, or 0. The buttons
+          of a Spa Link have no switch number
+        - `assignable`: true if you can program the key with `assign`
         - `pressable`: the same as `emulated`
         - `function`: the function of the key, or empty
         - `requested`: a new function that the controller did not confirm yet
@@ -4509,7 +4509,8 @@ components:
           nullable: true
           description: |-
             True while the heater reports that it operates. This is different from state/status, which
-            comes from the panel. The field is there only after a heater reports. If the heater stops
+            comes from the panel. If one heater serves the pool and the spa, it is true only for the one
+            that the panel asks it to heat. The field is there only after a heater reports. If the heater stops
             reporting, it is null.
           example: true
         heater_cooling:

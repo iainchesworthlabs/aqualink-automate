@@ -147,8 +147,8 @@ Frame index = (obj offset − 0x80):
 | 9 | +0x89 | `0x00` | reserved | `0x413297` |
 | 10 | +0x8A | `0x00` | reserved | `0x4132a1` |
 | 11 | +0x8B | `0x00` | reserved | `0x4132ab` |
-| 12 | +0x8C | `hi(word[+0xA0])` | **running speed/RPM, high byte (big-endian)** | `0x4132b5`,`0x4132c2` |
-| 13 | +0x8D | `lo(word[+0xA0])` | running speed/RPM, low byte | `0x4132cb`,`0x4132db` |
+| 12 | +0x8C | `hi(word[+0xA0])` | **watts, high byte (big-endian)**, see the note below | `0x4132b5`,`0x4132c2` |
+| 13 | +0x8D | `lo(word[+0xA0])` | watts, low byte | `0x4132cb`,`0x4132db` |
 | 14 | +0x8E | `hi([0x42ab90])` | **commanded RPM, high byte (big-endian)** | `0x4132e1`,`0x4132ec` |
 | 15 | +0x8F | `lo([0x42ab90])` | commanded RPM, low byte | `0x4132f2`,`0x4132ff` |
 | 16 | +0x90 | `[0x42ab8c]` | **mode/status byte** (`0x4B` after set-speed, `0` when stopped) | `0x41331c`,`0x413322` |
@@ -156,8 +156,8 @@ Frame index = (obj offset − 0x80):
 | 18 | +0x92 | `0x00` | reserved | `0x413312` |
 | 19 | +0x93 | `0x08` / `0x00` | **run flag**: `0x08` when ramping/running (`+0xA4!=0 && +0x75==1`), else `0` | `0x413343`,`0x4133ab` |
 
-* `word[+0xA0]` is the **live running speed** UI control (DDX control id `0x3EC`/`0x3E8`,
-  `iFlo.exe!0x413052`/`0x413070`), shown as `%d RPM`/`%d GPM`. It is byte-swapped (§5) into
+* `word[+0xA0]` is a UI control (DDX control id `0x3EC`/`0x3E8`,
+  `iFlo.exe!0x413052`/`0x413070`), which a run on 2026-12-29 showed to be the watts. It is byte-swapped (§5) into
   bytes [12][13]. `[0x42ab90]` is the **commanded** RPM set by cmd `0x01`; bytes [14][15].
 * Bytes [5][6] (`+0x85/+0x86`) are not written in any code path I found (no `mov …[+0x85]`
   anywhere in `.text`), so they carry whatever the `RemoteLogOn_iFloVS` 128-byte init buffer
@@ -178,9 +178,8 @@ i.e. the raw 3 inbound parameter bytes echoed back — a short acknowledge, not 
   16-bit values MSB-first into the frame. No further scaling (no imul/idiv) on the RPM — it
   is raw RPM.
 * No GPM/Watts scaling math was observed in the status builder; "GPM"/"WATTS" appear as UI
-  labels only — in this simulator the status frame carries **RPM (running + commanded) and a
-  mode byte**, not watts/flow. (INFERRED: watts/flow are VF-model UI-only here; the real pump
-  reports them in the longer status payload — capture-gated.)
+  labels only — in this simulator the status frame carries **watts, RPM and a
+  mode byte**, not flow. (INFERRED: flow is VF-model UI-only here.)
 
 ---
 
@@ -196,7 +195,7 @@ i.e. the raw 3 inbound parameter bytes echoed back — a short acknowledge, not 
   `0x06` set-RPM, `0x07` request-status. These are candidate command IDs for
   `src/pentair/` pump control — useful even though the project's note says the *field offsets*
   are still capture-gated. The simulator's status frame fields (type=`0x07`, len=`0x0F`,
-  RPM running, RPM commanded, mode byte, run flag) give a concrete starting layout to
+  watts, RPM, mode byte, run flag) give a concrete starting layout to
   reconcile against a live IntelliFlo capture.
 * **Caveat (important):** the simulator transports the `0xA5` payload inside a *Jandy DLE
   frame* (it has only one physical framer). So this RE confirms the **IntelliFlo
@@ -206,7 +205,9 @@ i.e. the raw 3 inbound parameter bytes echoed back — a short acknowledge, not 
   ([Cocoontech, page 4](https://cocoontech.com/threads/intelliflow-pump-rs485-protocol.13548/page-4))
   confirms the 16-bit sum and the header `A5 00 dest src cmd len`, including the version byte
   at idx 4 above. It also carries watts at data bytes 3-4 and RPM at 5-6, which is the layout
-  `src/pentair/` decodes. This simulator instead puts the running RPM in data bytes 3-4 (§4).
+  `src/pentair/` decodes. A run on 2026-12-29 showed that this simulator does the same:
+  `FF 00 FF A5 00 .. .. 07 0F 00 00 00 00 64 HH LL 4B` with 100 W on its screen, and `03 52` with 850 W. An earlier version of this
+  document read bytes 3-4 as RPM.
 
 ---
 

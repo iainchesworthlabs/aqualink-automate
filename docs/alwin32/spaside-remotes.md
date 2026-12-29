@@ -319,8 +319,19 @@ Setter `8button.exe!0x4013d9` writes its argument into `+0xb6`
 (Wrapper RVAs `0x4017be`,`0x4017c6`,`0x4017ce`,`0x4017d6`,`0x4017de`,`0x4017e6`,`0x4017ee`,
 `0x4017f6`,`0x4017fe`.) Nine codes = the **8 named keys + a 9th extra key** (likely an
 all-off / menu / select key). A "Spa Link" press goes on the wire as
-`[0x01 0x00 <btn 1..9>]` from address `0x20`. Button-index ↔ physical-function mapping is
-**`[INFERRED]`** — not labelled in code.
+`[0x01 0x00 <btn 1..9>]` from address `0x20`. §2.7 has the code of each key.
+
+## 2.7 Keys seen in a run (2026-12-29)
+
+The code is not the number of the key in the emulator window:
+
+| key in the window | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | Display |
+|---|---|---|---|---|---|---|---|---|---|
+| code | `09` | `06` | `03` | `08` | `02` | `07` | `04` | `01` | `05` |
+
+Lamps (command `0x02`): `01` is key 3, `04` is key 2, `10` is key 1. The text comes with `03 00` and ASCII, for
+example `30 46 46`. Display changes it between the state and a temperature. The numbers 1, 2 and 5 are
+confirmed as the buttons of the panel's Spa Link list. For the dual spa switch (`0x10`), codes 1 to 4 are the left switch and 5 to 8 the right one, as in Part 1.
 
 ---
 
