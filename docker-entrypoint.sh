@@ -14,8 +14,8 @@
 #     backoff, and a sidecar failure never takes the pool controller (the app)
 #     offline -- a Matter/mDNS hiccup must not knock out pool automation.
 #
-# Opt out of Matter with MATTER_ENABLED=false or the app's own `--matter false`. The app's
-# --matter-* options, from the command line or its config file, also configure the sidecar.
+# Opt out of Matter with MATTER_ENABLED=false, the app's own `--matter false`, or the setup screen.
+# The app's --matter-* options, from the command line or its config file, also configure the sidecar.
 # Everything after the script name is forwarded verbatim to the app (the image CMD).
 
 set -euo pipefail
@@ -55,6 +55,7 @@ matter_enabled=0
 shutting_down=0
 status=0
 config_file=""
+settings_file=""
 
 trim() {
     local s="$1"
@@ -107,10 +108,23 @@ option_from_short_config() {
     return 1
 }
 
-# Resolve an app option the way the app does: arguments win over the config file.
+# The file with the settings that the setup screen saves. Same rule as the app: the option,
+# or settings.conf in the state directory (secure_runtime_paths.cpp).
+find_settings_file() {
+    app_option settings-file "$@" && return 0
+    if [ -n "${STATE_DIRECTORY:-}" ]; then
+        printf '%s' "${STATE_DIRECTORY%%:*}/settings.conf"
+    elif [ -n "${HOME:-}" ]; then
+        printf '%s' "$HOME/.local/state/aqualink-automate/settings.conf"
+    fi
+}
+
+# Resolve an app option the way the app does: arguments win over the saved settings, and
+# those win over the config file.
 app_option() {
     local name="$1"; shift
     option_from_args "$name" "$@" && return 0
+    [ -n "$settings_file" ] && [ -r "$settings_file" ] && option_from_config "$name" "$settings_file" && return 0
     [ -n "$config_file" ] && [ -r "$config_file" ] && option_from_config "$name" "$config_file"
 }
 
@@ -119,6 +133,7 @@ app_option() {
 configure_sidecar() {
     local value
     config_file="$(option_from_args config "$@" || option_from_short_config "$@" || true)"
+    settings_file="$(find_settings_file "$@" || true)"
     if value="$(app_option matter "$@")"; then
         case "${value,,}" in false|no|off|0) MATTER_ENABLED=false ;; esac
     fi
@@ -150,6 +165,11 @@ nap() {
     sleep "$1" &
     wait $! 2>/dev/null || true
 }
+
+# Tell the app too, so that its web UI shows the correct state and does not offer the choice.
+if [ "${MATTER_ENABLED:-true}" = "false" ] && ! option_from_args matter "$@" >/dev/null; then
+    set -- "$@" --matter false
+fi
 
 echo "[entrypoint] starting aqualink-automate"
 "$APP" "$@" &

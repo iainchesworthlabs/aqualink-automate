@@ -12,7 +12,7 @@ The app is a trial. There is no release package yet, so you build it from the so
 
 - Android 8.0 (API level 26) or later.
 - Android System WebView 108 or later. We did not examine older versions, except version 61, which is the original version on some photo frames. The interface does not show with version 61.
-- A network connection to the server. If you use the Home Assistant add-on, first turn on its network port. See [Connect to the Home Assistant add-on](panels.md#connect-to-the-home-assistant-add-on).
+- A network connection to the server. If you use the Home Assistant add-on, set its `direct_access` option to on. See [Direct access](homeassistant-addon.md#direct-access).
 
 To see the WebView version, run `adb shell dumpsys webviewupdate`.
 
@@ -108,7 +108,7 @@ With this value, the full dashboard of a pool and spa system shows without a scr
 
 ## Security
 
-A person who can touch the panel can use all the controls that the server permits, and can open the panel settings. To limit this, enable authentication and use the kiosk PIN or the Guest group. See [Security](SECURITY.md#guest-scope-and-kiosk-pin-slice-3).
+A person who can touch the panel can use all the controls that the server permits, and can open the panel settings. To limit this, enable authentication, and select the access when you [approve the panel](SECURITY.md#wall-panels). As an alternative, use the Guest group or the [kiosk PIN](SECURITY.md#guest-scope-and-kiosk-pin-slice-3).
 
 Many photo frames give root access to all apps, and get no security updates. Put such a device in a separate network if you can, and do not install apps that you do not trust.
 

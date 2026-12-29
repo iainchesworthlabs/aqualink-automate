@@ -20,7 +20,19 @@ else
     if [ "${repository}" = "${own_hostname}" ]; then
         bashio::exit.nok "Cannot find the address of the Aqualink Automate add-on. Set app_url (example: http://192.168.1.10:8099)."
     fi
+    # The bridge operates with the two channels. Use the one that answers. The main add-on
+    # can start after this one, so try again for two minutes.
     AQUALINK_API_URL="http://${repository}aqualink-automate-edge:8099"
+    for ((attempt = 0; attempt < 24; attempt++)); do
+        for channel in aqualink-automate-edge aqualink-automate; do
+            if curl --fail --silent --max-time 2 --output /dev/null "http://${repository}${channel}:8099/api/health"; then
+                AQUALINK_API_URL="http://${repository}${channel}:8099"
+                break 2
+            fi
+        done
+        [ "${attempt}" -ne 0 ] || bashio::log.info "Waiting for the Aqualink Automate add-on."
+        sleep 5
+    done
 fi
 export AQUALINK_API_URL
 

@@ -526,6 +526,23 @@ async function captureAuth(browser) {
       await page.waitForTimeout(300);
     });
 
+    await shot('webui-panel-approval.png', async () => {
+      const panel = await newPage(browser, base);
+      await panel.page.goto('/');
+      await panel.page.getByRole('button', { name: 'Connect a wall panel' }).click();
+      const code = (await panel.page.locator('.login-pairing-code').textContent()).trim();
+      await page.locator('button[title="Administration"]').click();
+      await page.locator('.admin-tab', { hasText: 'Kiosk' }).click();
+      const request = page.locator('#admin-panels form', { hasText: code });
+      await request.waitFor({ timeout: 10_000 });
+      await request.locator('input').fill('Gym panel');
+      await page.waitForTimeout(300);
+      await page.screenshot(png('webui-panel-approval.png'));
+      await panel.ctx.close();
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+    });
+
     await shot('webui-auth-login.png', async () => {
       await page.locator('button[title="Account"]').click();
       await page.locator('.account-card').waitFor({ timeout: 5_000 });

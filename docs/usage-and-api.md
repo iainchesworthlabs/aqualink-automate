@@ -447,6 +447,8 @@ These routes are available only with `--auth-mode enabled`. They require **no en
 | POST | `/api/auth/oidc/start` | open | **Sign-in through OpenID Connect.** Available only with `--auth-provider-oidc`. The request has no body. The response is `{authorization_url, state}`. The client stores `state`, and then sends the browser to `authorization_url`. `502` if the server cannot connect to the provider, or if the provider setup is incorrect. The log gives the reason. |
 | POST | `/api/auth/oidc/finish` | open | Send the `{code, state}` from the provider to get a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session. Before this, the client **must** make sure that `state` is the same as the value that it stored. If it does not, an attacker can sign in the user to the account of the attacker. `401` if the sign-in is unknown, expired, or already used, or if the provider refused it. `403` if the account is disabled, or if the server cannot create it. |
 | POST | `/api/auth/pin` | open | **Kiosk PIN login:** send `{pin}` to get a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session in the group that the administrator selected. `401` if the PIN is incorrect or disabled; `429` (`Retry-After: 900`) after too many failures. |
+| POST | `/api/auth/pairing` | open | **Wall panel:** ask for access without a keyboard. The request has no body. `201` with `{request_id, code, expires_in}`. The panel shows `code` and keeps `request_id` secret. `429` if too many panels wait. |
+| POST | `/api/auth/pairing/claim` | open | Send `{request_id}` until an administrator decides. The response is `{status:"pending"}` or `{status:"approved", token}`. The token is an API key, and the server gives it one time only. `404` if the request is refused, too old, or already collected. |
 
 ### Guest mode
 
@@ -459,6 +461,15 @@ These routes are available only with `--auth-mode enabled`. They require **no en
 | DELETE | `/api/kiosk` | `system.admin` | Disable the kiosk PIN, delete it, and stop all kiosk sessions. `204`. |
 
 Kiosk sessions show in `/api/sessions` with the subject id `kiosk`, and an administrator can stop them. They do not have `prefs.self`, because a shared device has no preferences of its own.
+
+### Wall panels
+
+These routes are the administrator's side of `/api/auth/pairing`. In the web UI, use the Kiosk tab of the Administration view. See [Wall panels in SECURITY.md](SECURITY.md#wall-panels).
+
+| Method | Path | Entitlement | Behaviour |
+|---|---|---|---|
+| GET | `/api/pairing` | `system.admin` | The panels that wait: `{requests:[{code, peer_ip, expires_in}]}`. |
+| POST | `/api/pairing` | `system.admin` | Decide about one panel: `{code, approve, label, entitlements}`. `label` and `entitlements` are necessary only for an approval. `400` if a field is incorrect, or if the entitlements do not include `equipment.view` or include `system.admin`. `404` if no panel waits with this code. |
 
 ### Backup and restore
 
