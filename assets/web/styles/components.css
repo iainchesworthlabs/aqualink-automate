@@ -3483,11 +3483,10 @@ main input[type="range"] { accent-color: var(--accent); }
     background: var(--surface-1); border: 1px solid var(--border); border-radius: 22px;
 }
 .simple-name { margin: 0; font: 600 20px/1.2 var(--font-ui); color: var(--text-dim); }
-.simple-temp { font: 600 clamp(56px, 11vmin, 104px)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
-.simple-temp--pool { font-size: clamp(72px, 20vmin, 168px); }
+.simple-temp { font: 600 clamp(72px, 20vmin, 168px)/1 var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; }
 .simple-temp.is-old { color: var(--text-dim); }
 .simple-no-temp { flex: 1 1 200px; font: 600 clamp(26px, 5vmin, 40px)/1.2 var(--font-ui); color: var(--text); }
-/* A card that rests: its action is the main content, and nothing on it looks like a reading. */
+/* A card that rests: nothing on it looks like a reading. */
 .simple-card.is-resting { background: transparent; border-style: dashed; border-color: var(--border-strong); }
 .simple-rest { display: flex; flex-direction: column; gap: 16px; }
 .simple-rest-title { font: 600 clamp(26px, 5vmin, 40px)/1.2 var(--font-ui); color: var(--text-dim); }

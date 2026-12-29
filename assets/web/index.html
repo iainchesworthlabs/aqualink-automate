@@ -1529,13 +1529,12 @@
                     <template x-if="hasPool && isPoolResting">
                         <div class="simple-rest">
                             <div class="simple-rest-title" x-text="$t('simple.pool_resting')"></div>
-                            <button class="simple-main-btn" :disabled="!canUseSpa" @click="stopSpa()" x-text="$t('simple.start_pool')"></button>
                             <div class="simple-note" x-show="lastTemp('poolTemp', $store.pool.poolTemp)" x-text="lastTemp('poolTemp', $store.pool.poolTemp)"></div>
                         </div>
                     </template>
                     <template x-if="hasPool && !isPoolResting">
                         <div>
-                            <div class="simple-temp simple-temp--pool" x-show="!noTemp('poolTemp')" :class="{ 'is-old': note('poolTemp') }" x-text="$store.pool.poolTemp"></div>
+                            <div class="simple-temp" x-show="!noTemp('poolTemp')" :class="{ 'is-old': note('poolTemp') }" x-text="$store.pool.poolTemp"></div>
                             <div class="simple-no-temp" x-show="noTemp('poolTemp')" x-text="noTemp('poolTemp')"></div>
                             <div class="simple-note" x-show="note('poolTemp')" x-text="note('poolTemp')"></div>
                         </div>
