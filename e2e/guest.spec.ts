@@ -255,7 +255,16 @@ test.describe.serial('Guest mode + kiosk PIN', () => {
     });
     const reports = () => panel.evaluate(() => JSON.parse(sessionStorage.getItem('reports') || '[]'));
 
+    // On a low screen, the card is higher than the window. All of it must be in reach.
+    const size = panel.viewportSize()!;
+    await panel.setViewportSize({ width: 640, height: 360 });
     await panel.goto('/');
+    await panel.getByRole('button', { name: 'Connect a wall panel' }).scrollIntoViewIfNeeded();
+    await expect(panel.getByRole('button', { name: 'Connect a wall panel' })).toBeInViewport({ ratio: 1 });
+    await panel.locator('.login-logo').scrollIntoViewIfNeeded();
+    await expect(panel.locator('.login-logo')).toBeInViewport({ ratio: 1 });
+    await panel.setViewportSize(size);
+
     await panel.getByRole('button', { name: 'Connect a wall panel' }).click();
     const code = (await panel.locator('.login-pairing-code').textContent())!.trim();
     expect(code).toMatch(/^\d{6}$/);
