@@ -97,11 +97,12 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   return commands;
 }
 
+const poolCard = (page: Page) => page.locator('.simple-card:not(.simple-card--spa)');
 const spa = (page: Page) => page.locator('.simple-card--spa');
 
 test('shows the temperature, okay water, and only the useful equipment', async ({ page }) => {
   await openWith(page, { ph: 7.5, orp: 720 });
-  await expect(page.locator('.simple-temp--pool')).toHaveText('28°C');
+  await expect(poolCard(page).locator('.simple-temp')).toHaveText('28°C');
   await expect(page.locator('.simple-water-title')).toHaveText('The water is okay');
   await expect(page.locator('.simple-water-problem')).toHaveCount(0);
   await expect(page.locator('.simple-tile-name')).toHaveText(['Pool Light', 'Spa Jets']);
@@ -132,7 +133,7 @@ test('starts the spa in order, and turns everything off again', async ({ page })
   expect(commands).toEqual(['water:spa', 'heater:true']);
 
   await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
-  await expect(spa(page)).toContainText('The spa is off', { timeout: 15_000 });
+  await expect(spa(page).locator('.simple-rest-title')).toHaveText('Off', { timeout: 15_000 });
   // The pool light has no connection with the spa, so it stays on.
   expect(commands.slice(2)).toEqual(['heater:false', 'toggle:Spa Jets', 'water:pool']);
 });
@@ -198,25 +199,26 @@ test('shows when the spa is ready', async ({ page }) => {
   await expect(spa(page)).toContainText('The spa is ready', { timeout: 15_000 });
 });
 
-test('with one pump, the pool or the spa rests and offers to start', async ({ page }) => {
+test('with one pump, the pool or the spa rests', async ({ page }) => {
   await openWith(page, { spaTemp: null, poolTemp: null });
   const pool = page.locator('.simple-card').first();
   await expect(spa(page)).toHaveClass(/is-resting/);
-  await expect(spa(page)).toContainText('The spa is off');
+  await expect(spa(page).locator('.simple-rest-title')).toHaveText('Off');
   await expect(page.locator('.simple-cards').getByText('--', { exact: true }).filter({ visible: true })).toHaveCount(0);
   await spa(page).getByRole('button', { name: 'Start the spa' }).click();
   await expect(pool).toHaveClass(/is-resting/, { timeout: 15_000 });
   await expect(spa(page)).not.toHaveClass(/is-resting/);
   await expect(page.locator('.simple-cards').getByText('--', { exact: true }).filter({ visible: true })).toHaveCount(0);
-  await expect(pool.getByRole('button', { name: 'Back to the pool' })).toBeEnabled({ timeout: 15_000 });
-  await pool.getByRole('button', { name: 'Back to the pool' }).click();
+  await expect(pool).toContainText('Spa active');
+  await expect(pool.getByRole('button')).toHaveCount(0);
+  await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
   await expect(spa(page)).toHaveClass(/is-resting/, { timeout: 25_000 });
 });
 
 test('with two pumps, the pool and the spa both stay normal', async ({ page }) => {
   await openWith(page, { separate: true });
   await expect(page.locator('.is-resting')).toHaveCount(0);
-  await expect(page.locator('.simple-temp--pool')).toHaveText('28°C');
+  await expect(poolCard(page).locator('.simple-temp')).toHaveText('28°C');
   await expect(spa(page).locator('.simple-temp')).toHaveText('30°C');
   await expect(spa(page).getByRole('button', { name: 'Start the spa' })).toBeVisible();
 });
@@ -232,13 +234,13 @@ test('a step that fails stays on the screen with its name', async ({ page }) => 
 
 test('adapts to a pool without a spa, and to a spa without a pool', async ({ page }) => {
   await openWith(page, { bodies: ['Pool'] });
-  await expect(page.locator('.simple-temp--pool')).toBeVisible();
+  await expect(poolCard(page).locator('.simple-temp')).toBeVisible();
   await expect(spa(page)).toHaveCount(0);
 
   await page.unrouteAll();
   await page.goto('about:blank');
   await openWith(page, { bodies: ['Spa'] });
-  await expect(page.locator('.simple-temp--pool')).toHaveCount(0);
+  await expect(poolCard(page).locator('.simple-temp')).toHaveCount(0);
   await expect(spa(page)).toBeVisible();
 });
 

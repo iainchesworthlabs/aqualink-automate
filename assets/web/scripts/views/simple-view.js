@@ -215,7 +215,7 @@ function simpleView() {
 
         /**
          * With one filter pump, the water goes to the pool or to the spa, and the controller measures
-         * only that water. The other one rests: its card has no temperature, and offers to start it.
+         * only that water. The other one rests, and its card has no temperature.
          */
         get isPoolResting() { return this.hasSpa && this.hasPool && !this.isSeparate && this.spaOn; },
         get isSpaResting() { return !this.isSeparate && !this.spaOn && !this.job; },
@@ -249,7 +249,7 @@ function simpleView() {
             const target = pool()._displayTemp(pool().spaSetpoint);
             if (this.spaState === 'heating') return t('simple.spa_heating', { target });
             if (this.spaState === 'unheated') return t(this.spaHeater ? 'simple.spa_unheated' : 'simple.spa_on');
-            return t(`simple.spa_${this.spaState}`);
+            return t(this.spaState === 'off' ? 'common.off' : `simple.spa_${this.spaState}`);
         },
 
         get canUseSpa() {
