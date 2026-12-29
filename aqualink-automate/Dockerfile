@@ -14,10 +14,11 @@ LABEL org.opencontainers.image.title="Aqualink Automate" \
       org.opencontainers.image.source="https://github.com/iainchesworthlabs/aqualink-automate"
 
 # bashio is a distro-agnostic bash library, so it runs fine on the app's Ubuntu
-# (glibc) base — no musl/Alpine assumptions. jq is bashio's only runtime dep.
+# (glibc) base — no musl/Alpine assumptions. jq is bashio's only runtime dep. run.sh examines
+# the certificate for https with openssl.
 ARG BASHIO_VERSION=v0.16.2
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends jq \
+    && apt-get install -y --no-install-recommends jq openssl \
     && rm -rf /var/lib/apt/lists/* \
     && mkdir -p /tmp/bashio \
     && curl -L -f -s "https://github.com/hassio-addons/bashio/archive/refs/tags/${BASHIO_VERSION}.tar.gz" \

@@ -23,57 +23,139 @@ export MATTER_ENABLED=false
 # add-on updates.
 readonly DATA=/data
 
+# ── https for direct access (opt-in; default OFF) ──────────────────────────────
+# The sidebar needs http on port 8099 of this container, so https has its own port, 8443.
+# The app stops if it cannot read the files. So examine them first, because a mistake in a
+# certificate must never take the pool controller offline.
+use_https=false
+if bashio::config.true 'direct_access_https'; then
+    cert_file="/ssl/$(bashio::config 'certfile')"
+    key_file="/ssl/$(bashio::config 'keyfile')"
+    cert_public="$(openssl x509 -in "${cert_file}" -noout -pubkey 2> /dev/null || true)"
+    key_public="$(openssl pkey -in "${key_file}" -passin pass: -pubout 2> /dev/null || true)"
+    if ! bashio::config.has_value 'certfile' || ! bashio::config.has_value 'keyfile'; then
+        bashio::log.error "https is off, because certfile or keyfile is empty. Enter the names of the files in the /ssl folder of Home Assistant."
+    elif [ -z "${cert_public}" ]; then
+        bashio::log.error "https is off, because ${cert_file} is not there or is not a certificate in PEM format."
+    elif ! openssl crl2pkcs7 -nocrl -certfile "${cert_file}" -out /dev/null 2> /dev/null; then
+        bashio::log.error "https is off, because one of the certificates in ${cert_file} is damaged."
+    elif [ -z "${key_public}" ]; then
+        bashio::log.error "https is off, because ${key_file} is not there, has a password, or is not a private key in PEM format."
+    elif [ "${cert_public}" != "${key_public}" ]; then
+        bashio::log.error "https is off, because the private key ${key_file} is not the one of the certificate ${cert_file}."
+    else
+        use_https=true
+        if ! openssl x509 -in "${cert_file}" -noout -checkend 0 > /dev/null; then
+            bashio::log.warning "The certificate ${cert_file} is out of date. Browsers and wall panels do not accept it."
+        fi
+    fi
+fi
+
 # ── Direct access on the local network (opt-in; default OFF → ingress only) ─────
 # The Supervisor publishes a port only when it creates the container. So set the port, and
-# restart the add-on one time. The state file prevents a restart loop. It also records that
-# this option opened the port, so that a port from the Network panel stays as the user set it.
+# restart the add-on one time. The state file prevents a restart loop. It also records which
+# port this option opened, so that a port from the Network panel stays as the user set it.
 readonly DIRECT_ACCESS_STATE="${DATA}/direct-access"
 
-restart_with_direct_port() {
-    bashio::api.supervisor POST "/addons/self/options" "{\"network\":{\"8099/tcp\":$1}}" > /dev/null \
+# Usage: restart_with_ports <host port for 8099/tcp or null> <host port for 8443/tcp or null>
+restart_with_ports() {
+    bashio::api.supervisor POST "/addons/self/options" "{\"network\":{\"8099/tcp\":$1,\"8443/tcp\":$2}}" > /dev/null \
         && bashio::addon.restart
 }
 
-direct_port="$(bashio::addon.port '8099' || true)"
-direct_state="$(cat "${DIRECT_ACCESS_STATE}" 2> /dev/null || true)"
-if bashio::config.true 'direct_access'; then
-    if bashio::var.has_value "${direct_port}"; then
-        if [ "${direct_state}" = "requested" ]; then
-            echo opened > "${DIRECT_ACCESS_STATE}"
+http_port="$(bashio::addon.port '8099' || true)"
+https_port="$(bashio::addon.port '8443' || true)"
+# "requested" or "opened", then the port of the container. Older versions did not write the port.
+direct_state="" direct_port=""
+if [ -s "${DIRECT_ACCESS_STATE}" ]; then
+    read -r direct_state direct_port < "${DIRECT_ACCESS_STATE}" || true
+fi
+direct_port="${direct_port:-8099}"
+
+if bashio::config.true 'direct_access' && bashio::config.true 'direct_access_https' && [ "${use_https}" = "false" ]; then
+    # Never open a port without https if the user asked for https.
+    bashio::log.error "The add-on does not change the open ports until https can operate."
+elif bashio::config.true 'direct_access'; then
+    if [ "${use_https}" = "true" ]; then
+        wanted=8443 scheme=https wanted_port="${https_port}" other=8099 other_port="${http_port}"
+    else
+        wanted=8099 scheme=http wanted_port="${http_port}" other=8443 other_port="${https_port}"
+    fi
+    if bashio::var.has_value "${wanted_port}"; then
+        if [ "${direct_state} ${direct_port}" = "requested ${wanted}" ]; then
+            echo "opened ${wanted}" > "${DIRECT_ACCESS_STATE}"
         fi
-        bashio::log.info "The web UI is also available on your network, at port ${direct_port} of the Home Assistant host."
+        bashio::log.info "The web UI is also available on your network with ${scheme}, at port ${wanted_port} of the Home Assistant host."
+        if [ "${wanted}" = "8443" ] && bashio::var.has_value "${other_port}"; then
+            bashio::log.warning "Port ${other_port} is also open, without https. To close it, remove the host port for 8099/tcp in the Network panel of this add-on."
+        fi
         if ! bashio::config.true 'enable_auth'; then
             bashio::log.info "There is no login on this port. To add one, set enable_auth to on."
         fi
-    elif [ "${direct_state}" = "requested" ]; then
+    elif [ "${direct_state} ${direct_port}" = "requested ${wanted}" ]; then
         rm -f "${DIRECT_ACCESS_STATE}"
-        bashio::log.warning "Home Assistant did not open port 8099. Set a host port for 8099/tcp in the Network panel of this add-on."
-    # A port that is in use would stop this add-on from starting. 172.30.32.1 is the host.
-    elif timeout 2 bash -c '< /dev/tcp/172.30.32.1/8099' 2> /dev/null; then
-        bashio::log.warning "Port 8099 of the Home Assistant host is in use, so there is no direct access. Set a different host port for 8099/tcp in the Network panel of this add-on."
+        bashio::log.warning "Home Assistant did not open the port. Set a host port for ${wanted}/tcp in the Network panel of this add-on."
     else
-        echo requested > "${DIRECT_ACCESS_STATE}"
-        bashio::log.info "The add-on opens port 8099 on your network, and restarts."
-        if restart_with_direct_port 8099; then
-            exit 0
+        host_port=""
+        if [ "${direct_state} ${direct_port}" = "opened ${other}" ] && bashio::var.has_value "${other_port}"; then
+            # Change between http and https: the port on the network stays the same.
+            host_port="${other_port}"
+            other_port=""
+        # A port that is in use would stop this add-on from starting. 172.30.32.1 is the host.
+        elif timeout 2 bash -c '< /dev/tcp/172.30.32.1/8099' 2> /dev/null; then
+            bashio::log.warning "Port 8099 of the Home Assistant host is in use, so there is no direct access with ${scheme}. Set a different host port for ${wanted}/tcp in the Network panel of this add-on."
+        else
+            host_port=8099
         fi
-        rm -f "${DIRECT_ACCESS_STATE}"
-        bashio::log.warning "The add-on cannot open port 8099. Set a host port for 8099/tcp in the Network panel of this add-on."
+        if [ -n "${host_port}" ]; then
+            echo "requested ${wanted}" > "${DIRECT_ACCESS_STATE}"
+            bashio::log.info "The add-on opens port ${host_port} on your network with ${scheme}, and restarts."
+            bashio::var.has_value "${other_port}" || other_port=null
+            if [ "${wanted}" = "8443" ]; then
+                ports=("${other_port}" "${host_port}")
+            else
+                ports=("${host_port}" "${other_port}")
+            fi
+            if restart_with_ports "${ports[@]}"; then
+                exit 0
+            fi
+            # Keep the record of a port that is still open.
+            if [ "${direct_state}" = "opened" ]; then
+                echo "opened ${direct_port}" > "${DIRECT_ACCESS_STATE}"
+            else
+                rm -f "${DIRECT_ACCESS_STATE}"
+            fi
+            bashio::log.warning "The add-on cannot open port ${host_port}. Set a host port for ${wanted}/tcp in the Network panel of this add-on."
+        fi
     fi
 elif [ -n "${direct_state}" ]; then
     rm -f "${DIRECT_ACCESS_STATE}"
-    if bashio::var.has_value "${direct_port}"; then
-        bashio::log.info "Direct access is off. The add-on closes port ${direct_port}, and restarts."
-        if restart_with_direct_port null; then
+    bashio::var.has_value "${http_port}" || http_port=null
+    bashio::var.has_value "${https_port}" || https_port=null
+    if [ "${direct_port}" = "8443" ]; then
+        closing="${https_port}" https_port=null
+    else
+        closing="${http_port}" http_port=null
+    fi
+    if [ "${closing}" != "null" ]; then
+        bashio::log.info "Direct access is off. The add-on closes port ${closing}, and restarts."
+        if restart_with_ports "${http_port}" "${https_port}"; then
             exit 0
         fi
-        bashio::log.warning "The add-on cannot close port ${direct_port}. Remove the host port in the Network panel of this add-on."
+        bashio::log.warning "The add-on cannot close port ${closing}. Remove the host port in the Network panel of this add-on."
     fi
 fi
 
 # Base flags: bind all interfaces on port 8099 (the ingress_port; also the opt-in
 # direct port). Plain HTTP — TLS is terminated by Home Assistant's ingress proxy.
-args=("--address" "0.0.0.0" "--http-port" "8099" "--disable-https")
+args=("--address" "0.0.0.0" "--http-port" "8099")
+if [ "${use_https}" = "true" ]; then
+    # With --cert alone, the app sends only the first certificate of the file. Wall panels need
+    # the complete chain, and --cachain-cert sends all the certificates of a file.
+    args+=("--https-port" "8443" "--cert" "${cert_file}" "--cert-key" "${key_file}" "--cachain-cert" "${cert_file}")
+else
+    args+=("--disable-https")
+fi
 
 # Auth stays OFF: ingress fronts the UI with Home Assistant's own authentication, so
 # the app's identity system is left disabled (auth-mode defaults to disabled).

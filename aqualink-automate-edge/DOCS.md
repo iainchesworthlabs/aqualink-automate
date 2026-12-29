@@ -52,9 +52,16 @@ login. For these, open the direct port:
 | Option | Description |
 |---|---|
 | `direct_access` | Off by default. When this is on, the web UI and the HTTP API are also available at `http://<address of Home Assistant>:8099`. The add-on restarts one time to open the port. If you set the option to off again, the add-on closes the port. |
+| `direct_access_https` | Off by default. When this is on, the direct port uses `https`, and the address is `https://<name of Home Assistant>:8099`. The sidebar does not change. |
+| `certfile` / `keyfile` | The names of the certificate and of its private key in the `/ssl` folder of Home Assistant. The usual names are `fullchain.pem` and `privkey.pem`. |
 
 To use a different port, keep the option off and set a host port for `8099/tcp` in the
-**Network** panel.
+**Network** panel. If you use `https`, set the host port for `8443/tcp` in its place.
+
+**https.** The certificate must be for the name or the IP address that you type in the address,
+and the file must have the complete chain. If the add-on cannot use the files, it writes an
+error in the log and operates without `https`. It then opens no new port. The sidebar and the
+pool controls continue to operate. After you renew the certificate, restart the add-on.
 
 **Warning:** The direct port has **no login by default**, so all persons on your network can
 use the pool controls. If you do not want this, enable **Require web UI login** (see below).
@@ -67,7 +74,7 @@ panel shows. The panel then connects without a login.
 
 **Nginx Proxy Manager.** Add a proxy host with these values:
 
-- Scheme: `http`
+- Scheme: `http`, or `https` if `direct_access_https` is on
 - Forward hostname: the IP address of Home Assistant
 - Forward port: `8099`
 - **Websockets Support**: on. Without it, the UI shows "Connection to server lost".

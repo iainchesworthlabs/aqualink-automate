@@ -53,7 +53,7 @@ The first start continues for approximately one minute. The panel reads the firm
 1. **Touch the crosses.** This tells the panel where you touch the screen.
 2. **Connect the panel.** Connect an Ethernet cable, or select **Set up Wi-Fi**. If the panel has the two, it uses the cable, and changes to Wi-Fi when the cable has no connection.
 3. **Set the time zone.** The panel needs it for the clock and for the permitted Wi-Fi channels.
-4. **Find Aqualink Automate.** Enter the address that you use to open Aqualink Automate on a computer, for example `192.168.1.10:8099`. Select **http** or **https**. The port of the Home Assistant add-on uses **http**. Before you select **https**, read [Select http or https](panels.md#select-http-or-https). Without an address, the panel shows example data.
+4. **Find Aqualink Automate.** Enter the address that you use to open Aqualink Automate on a computer, for example `192.168.1.10:8099`. Select **http** or **https**. The port of the Home Assistant add-on uses **http**, unless you turned on `https` for it. Before you select **https**, read [Select http or https](panels.md#select-http-or-https). Without an address, the panel shows example data.
 5. **Choose the first screen.** Select [Quick Controls](usage-and-api.md#quick-controls) or the dashboard. You can also turn the picture. It is horizontal unless you change it.
 
 ![The page to enter the address, with the buttons http and https and a keyboard](assets/arzopa-panel-address-entry.png)
