@@ -219,6 +219,21 @@ test('adapts to a pool without a spa, and to a spa without a pool', async ({ pag
   await expect(spa(page)).toBeVisible();
 });
 
+test('does not ask a person who cannot save the answer', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    posture: 'enabled', id: 'panel', username: 'panel', authenticated: true, groups: [],
+    entitlements: ['equipment.view', 'schedules.view', 'prefs.self', 'equipment.control.aux:*'],
+  } }));
+  await openWith(page, { setup: true });
+  await expect(page.locator('.simple-tile-name')).toHaveText(['Pool Light', 'Spa Jets']);
+  await expect(page.locator('.simple-setup')).toHaveCount(0);
+
+  await page.goto('/#settings');
+  const card = page.locator('#settings-simple');
+  await expect(card.getByRole('checkbox', { name: 'Start with this screen on this device' })).toBeVisible();
+  await expect(card.locator('.simple-choices')).toHaveCount(0);
+});
+
 test('asks once to confirm what it found', async ({ page }) => {
   await openWith(page, { setup: true });
   const setup = page.locator('.simple-setup');
