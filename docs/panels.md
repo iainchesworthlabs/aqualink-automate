@@ -85,8 +85,8 @@ A person who can touch the panel can use all the controls that it shows. There i
 | --- | --- | --- |
 | No login (the default) | The panel starts and operates by itself. So does each other device that can open the address. | You trust all devices on that network, or a firewall limits them. |
 | Login on, and the **Guest** group has `equipment.view` | The panel shows the pool without a login, and its controls are locked. To change something, a person signs in on a different device. | The panel must only show the pool. |
-| Login on, and you approve the panel | The panel gets its own access. It connects by itself, also after a restart. You can stop its access at any time. | You do not trust all devices on the network. |
-| Login on, and a person types the [kiosk PIN](SECURITY.md#guest-scope-and-kiosk-pin-slice-3) | The panel has the access of the PIN until it restarts. | The panel has a keyboard on its screen, as Android has. |
+| Login on, and you approve the panel | The panel gets the access of the group that you select. It connects by itself, also after a restart. You can stop its access at any time. | You do not trust all devices on the network. |
+| Login on, and a person types the [kiosk PIN](SECURITY.md#guest-scope-and-kiosk-pin-slice-3) | The device has the access of the PIN until it restarts. | People share a tablet or a computer, and use it for a short time. The device must have a keyboard. |
 
 Before you select a method, read these points:
 
@@ -100,9 +100,11 @@ Do these steps one time for each panel:
 
 1. On the login screen of the panel, select **Connect a wall panel**. The panel shows a code.
 2. On a different device, sign in as an administrator. Go to **Administration → Kiosk**.
-3. Make sure that the code is the same. Type a name, select the access, and approve the panel.
+3. Make sure that the code is the same. Type a name, select the group, and approve the panel.
 
 ![The Kiosk tab of the Administration view, with a wall panel that waits for an approval](assets/webui-panel-approval.png)
+
+The group controls what the panel can do. The usual group is **Wall panels**, which can show and control the pool. If you change a group in **Administration → Groups**, all the panels in that group follow the change. For a panel that must only show the pool, make a new group with `equipment.view` before you approve the panel, and select that group.
 
 The Arzopa wall panel keeps the approval on its SD card. If you enter the address of a different server, you must approve the panel again. If you lose the panel or the card, revoke its key. For the details, see [Wall panels in the security guide](SECURITY.md#wall-panels).
 
