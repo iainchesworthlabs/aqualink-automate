@@ -6,7 +6,7 @@ every 3 seconds. The second panel is 0x30+n with 0xA0+n. A Serial Adapter (0x48)
 pump on and off in each run, so that there is a change to report.
 
 Usage: python share_pages.py <virtual COM port> <output folder> <n: 0, 1 or 2> <run> [run ...]
-Runs: base panel panel+dev dev panel+dev+ask panel+dev+notice dev+notice
+Runs: base panel panel+dev dev panel+dev+ask panel+dev+notice dev+notice panel+keys
 After each run except base, the second panel stops, and the script waits up to 120 s for the pages
 of the real unit.
 """
@@ -34,6 +34,7 @@ class Bus:
         self.next_ask, self.ask_08 = 0.0, True
         self.dev_ask, self.dev_08 = 0.0, True
         self.serial = []
+        self.key = 0               # key of the second panel to send at its next poll
         self.count = collections.Counter()
         self.pending = None        # (time, page) of the last request of the real unit
         self.waits, self.page33 = [], 0.0
@@ -113,7 +114,13 @@ class Bus:
             else:
                 self.ack(cmd)
         elif dest == 0x30 + self.n and self.panel:
-            self.ack(cmd)
+            if cmd in (0x23, 0x24, 0x25, 0x2D):
+                self.log('  to %02x: %02x %s' % (dest, cmd, p.hex(' ')), p.decode('latin-1').encode('ascii', 'replace').decode())
+            if cmd == 0x30 and self.key:
+                self.log('  key %02x from %02x' % (self.key, dest))
+                self.send([0x01, 0x00, self.key]); self.key = 0
+            else:
+                self.ack(cmd)
         elif dest == 0xA0 + self.n and self.dev:
             if cmd == 0x53:
                 b = 0
@@ -148,8 +155,14 @@ def run(b, name, results):
     b.signed = False
     b.log('=== RUN', name)
     b.pump(RUN_SECONDS / 3); b.serial.append((0x81, PUMP)); b.log('  filter pump on')
-    b.pump(RUN_SECONDS / 3); b.serial.append((0x80, PUMP)); b.log('  filter pump off')
-    b.pump(RUN_SECONDS / 3)
+    b.pump(RUN_SECONDS / 6)
+    if 'keys' in parts:
+        b.key = 0x06       # Status
+    b.pump(RUN_SECONDS / 6); b.serial.append((0x80, PUMP)); b.log('  filter pump off')
+    b.pump(RUN_SECONDS / 6)
+    if 'keys' in parts:
+        b.key = 0x01       # Home
+    b.pump(RUN_SECONDS / 6)
     r = {'run': name, 'panel': '0x%02X' % (0x30 + b.n), 'requests': b.count['asked']}
     for cmd in (0x70, 0x72, 0x60, 0x58):
         r['%02x' % cmd] = {'%02x' % k[0]: v for k, v in sorted((k, v) for k, v in b.count.items() if isinstance(k, tuple)) if k[1] == cmd}
