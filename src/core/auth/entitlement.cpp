@@ -149,6 +149,11 @@ namespace AqualinkAutomate::Auth
 		}
 	}
 
+	void EntitlementSet::Remove(std::string_view action)
+	{
+		std::erase_if(m_Entitlements, [action](const auto& entitlement) { return entitlement.Action() == action; });
+	}
+
 	void EntitlementSet::Merge(const EntitlementSet& other)
 	{
 		for (const auto& entitlement : other.m_Entitlements)

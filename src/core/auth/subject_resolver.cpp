@@ -213,6 +213,17 @@ namespace AqualinkAutomate::Auth
 			subject.Provider = SubjectProvider::ApiKey;
 			subject.Entitlements = key->Entitlements;
 
+			if (!key->Group.empty())
+			{
+				// The group is read at each request, so a change to it reaches the panel at once.
+				subject.Groups = { key->Group };
+				subject.Entitlements = deps.Groups->ResolveEffectiveEntitlements(key->Entitlements, subject.Groups);
+
+				// Everybody in the room can use a wall panel, so it never gets
+				// administrator rights, even if its group gets them later.
+				subject.Entitlements.Remove(Vocabulary::SYSTEM_ADMIN);
+			}
+
 			return subject;
 		}
 	}

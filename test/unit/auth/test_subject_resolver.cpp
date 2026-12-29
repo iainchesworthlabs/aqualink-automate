@@ -123,6 +123,47 @@ namespace
 
 BOOST_AUTO_TEST_SUITE(TestSuite_SubjectResolver)
 
+BOOST_FIXTURE_TEST_CASE(Test_Resolver_PanelKeyFollowsItsGroup, ResolverFixture)
+{
+	const std::string group{ Auth::BuiltInGroups::WALL_PANELS };
+	std::string key_id;
+	std::string error;
+	const auto secret = ApiKeys->CreateForGroup("Gym panel", group, key_id);
+
+	const auto approved = Resolve(secret);
+	BOOST_CHECK(approved.Authenticated);
+	BOOST_CHECK(Auth::SubjectProvider::ApiKey == approved.Provider);
+	BOOST_CHECK_EQUAL_COLLECTIONS(approved.Groups.begin(), approved.Groups.end(), &group, &group + 1);
+	BOOST_CHECK(approved.Entitlements.Permits("equipment.view"));
+	BOOST_CHECK(approved.Entitlements.Permits("equipment.control.aux", "any"));
+	BOOST_CHECK(approved.Entitlements.Permits("equipment.control.heater"));
+	BOOST_CHECK(!approved.Entitlements.Permits("schedules.edit"));
+	BOOST_CHECK(!approved.Entitlements.Permits("system.admin"));
+
+	// The group is the source of the access, also after a restart.
+	*ApiKeys = Auth::ApiKeyStore::Load(Dir / "api-keys.json");
+	BOOST_REQUIRE(GroupsStore->Upsert({ .Name = group, .Entitlements = Auth::EntitlementSet::Parse({ "equipment.view" }) }, error));
+	BOOST_CHECK(Resolve(secret).Entitlements.Permits("equipment.view"));
+	BOOST_CHECK(!Resolve(secret).Entitlements.Permits("equipment.control.aux", "any"));
+
+	// A panel does not become an administrator because its group does.
+	BOOST_REQUIRE(GroupsStore->Upsert({ .Name = group, .Entitlements = Auth::EntitlementSet::Parse({ "equipment.view", "system.admin" }) }, error));
+	BOOST_CHECK(Resolve(secret).Entitlements.Permits("equipment.view"));
+	BOOST_CHECK(!Resolve(secret).Entitlements.Permits("system.admin"));
+}
+
+BOOST_FIXTURE_TEST_CASE(Test_Resolver_PanelKeyOfARemovedGroupHasNoAccess, ResolverFixture)
+{
+	std::string key_id;
+	std::string error;
+	BOOST_REQUIRE(GroupsStore->Upsert({ .Name = "Show only", .Entitlements = Auth::EntitlementSet::Parse({ "equipment.view" }) }, error));
+	const auto secret = ApiKeys->CreateForGroup("Gym panel", "Show only", key_id);
+	BOOST_CHECK(Resolve(secret).Entitlements.Permits("equipment.view"));
+
+	BOOST_REQUIRE(GroupsStore->Remove("Show only", error));
+	BOOST_CHECK(Resolve(secret).Entitlements.Empty());
+}
+
 BOOST_FIXTURE_TEST_CASE(Test_Resolver_NoCredentialIsGuest, ResolverFixture)
 {
 	const auto subject = Resolve();

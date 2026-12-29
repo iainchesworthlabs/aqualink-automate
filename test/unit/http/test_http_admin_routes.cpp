@@ -466,7 +466,7 @@ BOOST_FIXTURE_TEST_CASE(Test_AdminRoutes_GroupUpsertValidationAndPropagation, Ad
 
 	// The list shows the built-ins plus Staff.
 	const auto list = BodyOf(Dispatch(MakeRequest(GET, "/api/groups", {}, admin)));
-	BOOST_CHECK_EQUAL(list.size(), 4u);
+	BOOST_CHECK_EQUAL(list.size(), 5u);
 }
 
 BOOST_FIXTURE_TEST_CASE(Test_AdminRoutes_GroupDeleteBuiltInsProtected, AdminRoutesFixture)

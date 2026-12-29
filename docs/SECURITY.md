@@ -142,7 +142,7 @@ Users can change their password, see their active sessions, and sign out on one 
 ### Guest scope and kiosk PIN (Slice 3)
 
 - **Guest access.** A visitor without a login is in the **Guest** group. By default, this group has **no entitlements**, and the visitor sees only the login. If you give it `equipment.view`, visitors can see the dashboard but cannot control the equipment. To change the group, use the Administration view or `POST /api/groups`. You cannot delete the Guest group.
-- **Kiosk PIN.** For a shared tablet or wall panel, an administrator can set a short PIN (`PUT /api/kiosk`, a minimum of 4 characters). The PIN gives the tablet the entitlements of one selected group, without the password of an account. If you disable the kiosk or change the PIN, the kiosk sessions stop immediately. After too many incorrect PINs, the app locks the PIN login (`429` with `Retry-After`).
+- **Kiosk PIN.** For a shared tablet or computer, where people sign in for a short time, an administrator can set a short PIN (`PUT /api/kiosk`, a minimum of 4 characters). The PIN gives the tablet the entitlements of one selected group, without the password of an account. If you disable the kiosk or change the PIN, the kiosk sessions stop immediately. After too many incorrect PINs, the app locks the PIN login (`429` with `Retry-After`). For a panel that is always on, [approve the panel](#wall-panels) as an alternative.
 
 For the routes, see [Usage and API](usage-and-api.md).
 
@@ -150,13 +150,25 @@ For the routes, see [Usage and API](usage-and-api.md).
 
 A wall panel can get its own access, so that nobody types a password on it. This is optional. On a network that you trust, a panel also operates with the authentication off.
 
+An approved panel and the kiosk PIN use the same groups, but for different purposes:
+
+| | Kiosk PIN | Approved panel |
+|---|---|---|
+| Use it for | A shared tablet or computer | A panel that is always on |
+| Who signs in | Each person types the PIN | The panel, by itself, also after a restart |
+| Access | The selected group, until the person signs out or closes the page | The selected group, until you revoke the key |
+| To stop the access | Change the PIN or disable it. This applies to all the devices. | Revoke the key of that one panel |
+
 1. On the login screen of the panel, select **Connect a wall panel**. The panel shows a code.
 2. On a different device, open **Administration → Kiosk** as an administrator. Make sure that the code and the address are correct.
-3. Type a name, select the access, and approve the panel. The panel then opens the dashboard, and does the same after each restart.
+3. Type a name, select the group, and approve the panel. The panel then opens the dashboard, and does the same after each restart.
 
 ![The Kiosk tab of the Administration view, with a wall panel that waits for an approval](assets/webui-panel-approval.png)
 
-- The panel gets an **API key** without an expiry date. It never gets `system.admin`. To disconnect a panel, revoke its key in the **API keys** tab.
+- The panel is a member of the selected **group**, and has the entitlements of that group. If you change the group, the access of the panel changes immediately. If you delete the group, the panel has no access.
+- The default is the built-in group **Wall panels**. It can show and control the pool, but it cannot change the schedules or the settings of the system. For a panel that must only show the pool, make a different group with `equipment.view`, and select it.
+- A panel never gets `system.admin`. The app refuses a group with that entitlement, and ignores the entitlement if the group gets it later.
+- The panel gets an **API key** without an expiry date. The **API keys** tab shows it with its group. To disconnect a panel, revoke its key in the **API keys** tab.
 - The code is not a password. It only shows that the two screens refer to the same request. The panel collects its key with a random value that it does not show.
 - A request is valid for 10 minutes. The app keeps a maximum of 8 requests, and one for each address. The audit trail records each decision and each new key.
 - The panel stores the key without encryption, in the browser or on its SD card. A person who can take the panel can thus read the key. Revoke it if you lose the panel.

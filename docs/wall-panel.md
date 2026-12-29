@@ -108,7 +108,7 @@ With this value, the full dashboard of a pool and spa system shows without a scr
 
 ## Security
 
-A person who can touch the panel can use all the controls that the server permits, and can open the panel settings. To limit this, enable authentication, and select the access when you [approve the panel](SECURITY.md#wall-panels). As an alternative, use the Guest group or the [kiosk PIN](SECURITY.md#guest-scope-and-kiosk-pin-slice-3).
+A person who can touch the panel can use all the controls that the server permits, and can open the panel settings. To limit this, enable authentication, and select the group when you [approve the panel](SECURITY.md#wall-panels). As an alternative, use the Guest group or the [kiosk PIN](SECURITY.md#guest-scope-and-kiosk-pin-slice-3).
 
 Many photo frames give root access to all apps, and get no security updates. Put such a device in a separate network if you can, and do not install apps that you do not trust.
 

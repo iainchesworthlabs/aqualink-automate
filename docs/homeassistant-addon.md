@@ -131,7 +131,7 @@ again, the add-on closes the port that it opened. It does not change a port that
 
 - **No login.** Keep `enable_auth` off if you trust all persons and devices on your network.
 - **Login.** Set `enable_auth` to on. A wall panel then gets
-  [its own access](SECURITY.md#wall-panels), and nobody types a password on it.
+  [its own access](SECURITY.md#wall-panels), and nobody types a password on it. You select the group that controls what the panel can do.
 
 Do not make the port available on the internet without a login.
 

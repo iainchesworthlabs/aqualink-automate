@@ -20,6 +20,8 @@
 #include "auth/api_key_store.h"
 #include "auth/audit_log.h"
 #include "auth/entitlement.h"
+#include "auth/group.h"
+#include "auth/group_store.h"
 #include "auth/panel_pairing.h"
 #include "auth/subject.h"
 #include "http/server/routing/routing.h"
@@ -55,12 +57,13 @@ namespace
 			fs::create_directories(Dir);
 
 			ApiKeys = std::make_shared<Auth::ApiKeyStore>(Auth::ApiKeyStore::Load(Dir / "api-keys.json"));
+			Groups = std::make_unique<Auth::GroupStore>(Auth::GroupStore::Load(Dir / "groups.json"));
 			Audit = std::make_unique<Auth::AuditLog>(Auth::AuditLog::Config{});
 
 			HTTP::Routing::Clear();
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthPairing>(Pairing));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthPairingClaim>(Pairing, *ApiKeys, *Audit));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Pairing>(Pairing, *Audit));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Pairing>(Pairing, *Groups, *Audit));
 
 			HTTP::Routing::SecurityConfig security;
 			security.AuthModeEnabled = true;
@@ -188,14 +191,15 @@ namespace
 			return Dispatch(MakeJsonRequest(POST, "/api/auth/pairing/claim", { { "request_id", started["request_id"] } }, {}));
 		}
 
-		HTTP::Response Approve(const nlohmann::json& started, const nlohmann::json& entitlements, std::string_view bearer = ADMIN_BEARER)
+		HTTP::Response Approve(const nlohmann::json& started, std::string_view group = "Wall panels", std::string_view bearer = ADMIN_BEARER)
 		{
-			return Dispatch(MakeJsonRequest(POST, "/api/pairing", { { "code", started["code"] }, { "approve", true }, { "label", "Gym panel" }, { "entitlements", entitlements } }, bearer));
+			return Dispatch(MakeJsonRequest(POST, "/api/pairing", { { "code", started["code"] }, { "approve", true }, { "label", "Gym panel" }, { "target_group", group } }, bearer));
 		}
 
 		fs::path Dir;
 		Auth::PanelPairing Pairing{ Auth::PanelPairing::Config{} };
 		std::shared_ptr<Auth::ApiKeyStore> ApiKeys;
+		std::unique_ptr<Auth::GroupStore> Groups;
 		std::unique_ptr<Auth::AuditLog> Audit;
 	};
 }
@@ -214,7 +218,7 @@ BOOST_FIXTURE_TEST_CASE(Test_Pairing_ApprovedPanelGetsAWorkingKey, PairingFixtur
 	BOOST_CHECK_EQUAL(requests[0].value("peer_ip", ""), "192.168.1.50");
 	BOOST_CHECK(!requests[0].contains("request_id"));
 
-	const auto approved = Approve(started, { "equipment.view", "equipment.control.aux:*" });
+	const auto approved = Approve(started);
 	BOOST_CHECK(Status::ok == approved.result());
 	BOOST_CHECK(BodyOf(approved).value("approved", false));
 	BOOST_CHECK(ApiKeys->All().empty());
@@ -225,8 +229,8 @@ BOOST_FIXTURE_TEST_CASE(Test_Pairing_ApprovedPanelGetsAWorkingKey, PairingFixtur
 	const auto key = ApiKeys->Authenticate(claimed.value("token", ""), 0);
 	BOOST_REQUIRE(key.has_value());
 	BOOST_CHECK_EQUAL(key->Label, "Gym panel");
-	BOOST_CHECK(key->Entitlements.Permits("equipment.control.aux", "any"));
-	BOOST_CHECK(!key->Entitlements.Permits("system.admin"));
+	BOOST_CHECK_EQUAL(key->Group, "Wall panels");
+	BOOST_CHECK(key->Entitlements.Empty());
 
 	BOOST_CHECK(Status::not_found == Claim(started).result());
 	BOOST_CHECK_EQUAL(ApiKeys->All().size(), 1);
@@ -238,8 +242,8 @@ BOOST_FIXTURE_TEST_CASE(Test_Pairing_OnlyAnAdministratorDecides, PairingFixture)
 
 	BOOST_CHECK(Status::unauthorized == Dispatch(MakeRequest(GET, "/api/pairing", {}, {})).result());
 	BOOST_CHECK(Status::forbidden == Dispatch(MakeRequest(GET, "/api/pairing", {}, VIEWER_BEARER)).result());
-	BOOST_CHECK(Status::unauthorized == Approve(started, { "equipment.view" }, {}).result());
-	BOOST_CHECK(Status::forbidden == Approve(started, { "equipment.view" }, VIEWER_BEARER).result());
+	BOOST_CHECK(Status::unauthorized == Approve(started, "Wall panels", {}).result());
+	BOOST_CHECK(Status::forbidden == Approve(started, "Wall panels", VIEWER_BEARER).result());
 
 	BOOST_CHECK_EQUAL(BodyOf(Claim(started)).value("status", ""), "pending");
 }
@@ -267,7 +271,7 @@ BOOST_FIXTURE_TEST_CASE(Test_Pairing_BadDecisionsAreRejected, PairingFixture)
 		nlohmann::json{ { "approve", true } },
 		nlohmann::json{ { "code", code } },
 		nlohmann::json{ { "code", code }, { "approve", "yes" } },
-		nlohmann::json{ { "code", code }, { "approve", true }, { "entitlements", { "equipment.view" } } },
+		nlohmann::json{ { "code", code }, { "approve", true }, { "target_group", "Wall panels" } },
 		nlohmann::json{ { "code", code }, { "approve", true }, { "label", "x" } },
 		nlohmann::json("text") })
 	{
@@ -279,9 +283,18 @@ BOOST_FIXTURE_TEST_CASE(Test_Pairing_BadDecisionsAreRejected, PairingFixture)
 	BOOST_CHECK(Status::bad_request == Dispatch(MakeRequest(POST, "/api/pairing", "not json")).result());
 
 	// A panel on a wall never gets administrator rights, and is of no use if it can show nothing.
-	BOOST_CHECK(Status::bad_request == Approve(started, { "equipment.view", "system.admin" }).result());
-	BOOST_CHECK(Status::bad_request == Approve(started, { "prefs.self" }).result());
-	BOOST_CHECK(Status::bad_request == Approve(started, { "equipment.view", "no.such.action" }).result());
+	std::string error;
+	BOOST_REQUIRE(Groups->Upsert({ .Name = "Mixed", .Entitlements = Auth::EntitlementSet::Parse({ "equipment.view", "system.admin" }) }, error));
+
+	for (const auto& [group, expected] : { std::pair{ "Administrators", "group_not_suitable" }, std::pair{ "Mixed", "group_not_suitable" }, std::pair{ "Guest", "group_not_suitable" }, std::pair{ "No such group", "unknown_group" } })
+	{
+		BOOST_TEST_CONTEXT(group)
+		{
+			const auto resp = Approve(started, group);
+			BOOST_CHECK(Status::bad_request == resp.result());
+			BOOST_CHECK(resp.body().contains(expected));
+		}
+	}
 
 	BOOST_CHECK_EQUAL(BodyOf(Claim(started)).value("status", ""), "pending");
 }

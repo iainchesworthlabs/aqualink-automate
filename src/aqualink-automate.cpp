@@ -1346,7 +1346,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				auth_panel_pairing = std::make_shared<Auth::PanelPairing>(Auth::PanelPairing::Config{});
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthPairing>(*auth_panel_pairing));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_AuthPairingClaim>(*auth_panel_pairing, *auth_api_keys, *auth_audit));
-				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Pairing>(*auth_panel_pairing, *auth_audit));
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Pairing>(*auth_panel_pairing, *auth_group_store, *auth_audit));
 
 				// The admin/user-management surface (docs/auth-redesign.md §6-§7):
 				// users, groups, entitlement vocabulary, API keys and sessions.

@@ -251,6 +251,7 @@ document.addEventListener('alpine:init', () => {
     const SIGNED_OUT_KEY = 'aqualink_signed_out';
     const OIDC_STATE_KEY = 'aqualink_oidc_state';
     const PAIRING_POLL_MS = 3000;
+    const PANEL_ACCESS_POLL_MS = 60000;
 
     // The provider sends the browser back to this page with the result in the
     // query. Taken out of the address at once, so that a code is neither kept in
@@ -638,6 +639,19 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        // A panel stays open for months, so read again what its group permits. When the
+        // key itself is no longer valid, the closed socket brings the sign-in screen back.
+        followPanelGroup() {
+            setInterval(async () => {
+                if (!this.ready || !window.AqualinkAuth.usesPanelKey()) { return; }
+                try {
+                    const resp = await window.fetch('/api/auth/me');
+                    const me = resp.ok ? await resp.json() : {};
+                    if (me.authenticated && window.AqualinkAuth.usesPanelKey()) { this._applyMe(me); }
+                } catch (_) { /* no connection: the next try can succeed */ }
+            }, PANEL_ACCESS_POLL_MS);
+        },
+
         cancelPairing() {
             this.pairing = null;
         },
@@ -776,4 +790,6 @@ document.addEventListener('alpine:init', () => {
         // 401s a normal request.
         store._localSignOut();
     });
+
+    Alpine.store('auth').followPanelGroup();
 });

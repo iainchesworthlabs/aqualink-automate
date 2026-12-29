@@ -11,7 +11,7 @@ namespace AqualinkAutomate::Auth
 	{
 		constexpr bool IsBuiltInName(std::string_view name)
 		{
-			return (BuiltInGroups::EVERYONE == name) || (BuiltInGroups::GUEST == name) || (BuiltInGroups::ADMINISTRATORS == name);
+			return std::ranges::contains(BuiltInGroups::ALL, name);
 		}
 	}
 	// anonymous namespace

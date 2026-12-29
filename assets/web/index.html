@@ -173,7 +173,7 @@
                                 :disabled="$store.auth.busy" x-text="$t('auth.sign_in_sso')"></button>
                     </div>
 
-                    <!-- KIOSK PIN: quick elevation on a shared wall tablet. -->
+                    <!-- KIOSK PIN: quick elevation on a shared tablet. -->
                     <div class="login-pin" x-show="$store.auth.kioskEnabled" x-cloak>
                         <div class="login-divider"><span x-text="$t('auth.or_use_pin')"></span></div>
                         <form @submit.prevent="submitPin()">
@@ -597,6 +597,7 @@
                                      x-data="entitlementEditor()" x-init="init(grp.entitlements || [])">
                                     <h4 class="admin-panel-title" x-text="$t('admin.entitlements_for', { name: grp.name })"></h4>
                                     <p class="admin-guest-note" x-show="isGuest(grp.name)" x-cloak x-html="$t('admin.guest_note_html')"></p>
+                                    <p class="admin-guest-note" x-show="isWallPanels(grp.name)" x-cloak x-html="$t('admin.panels_group_note_html')"></p>
                                     <div class="ent-editor">
                                         <p class="login-error" x-show="loadError" x-cloak x-text="loadError"></p>
                                         <label class="admin-check-chip ent-admin" :class="{ on: admin }">
@@ -756,6 +757,7 @@
                                         <span class="admin-badge admin-badge-off" x-show="k.revoked" x-cloak x-text="$t('admin.revoked')"></span>
                                     </div>
                                     <div class="admin-row-meta">
+                                        <span class="account-group-chip" x-show="k.group" x-cloak x-text="$t('admin.key_group', { group: k.group })"></span>
                                         <template x-for="e in (k.entitlements || [])" :key="e">
                                             <span class="account-group-chip ent-chip" data-i18n-exempt x-text="describeEnt(e)"></span>
                                         </template>
@@ -861,7 +863,8 @@
                     <div class="admin-section-head">
                         <h3 class="admin-subhead" x-text="$t('admin.panels')"></h3>
                     </div>
-                    <p class="admin-guest-note" style="display:block" x-text="$t('admin.panels_explainer')"></p>
+                    <p class="admin-guest-note" style="display:block" x-text="$t('admin.panels_when')"></p>
+                    <p class="account-muted" x-text="$t('admin.panels_explainer')"></p>
                     <p class="account-ok" x-show="approved" x-cloak x-text="$t('admin.panel_approved', { name: approved })" role="status"></p>
                     <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
                     <p class="account-muted admin-empty" x-show="panels.length === 0" x-text="$t('admin.no_panels')"></p>
@@ -878,12 +881,18 @@
                                     <input class="login-input" type="text" x-model="p.name" required>
                                 </label>
                                 <label class="admin-field">
-                                    <span x-text="$t('admin.panel_access')"></span>
-                                    <select class="login-input" x-model="p.access">
-                                        <option value="control" x-text="$t('admin.panel_access_control')"></option>
-                                        <option value="view" x-text="$t('admin.panel_access_view')"></option>
+                                    <span x-text="$t('admin.target_group')"></span>
+                                    <select class="login-input" x-model="p.group" required>
+                                        <template x-for="g in groups" :key="g.name">
+                                            <option data-i18n-exempt :value="g.name" :selected="g.name === p.group" x-text="g.name"></option>
+                                        </template>
                                     </select>
                                 </label>
+                            </div>
+                            <div class="admin-row-meta">
+                                <template x-for="e in entitlementsOf(p.group)" :key="e">
+                                    <span class="account-group-chip ent-chip" data-i18n-exempt x-text="describeEnt(e)"></span>
+                                </template>
                             </div>
                             <div class="admin-panel-actions">
                                 <button class="account-btn account-btn-secondary" type="button" :disabled="busy" @click="decide(p, false)" x-text="$t('admin.panel_refuse')"></button>
@@ -901,7 +910,8 @@
                         </div>
                     </div>
 
-                    <p class="admin-guest-note" style="display:block" x-html="$t('admin.kiosk_explainer_html')"></p>
+                    <p class="admin-guest-note" style="display:block" x-text="$t('admin.kiosk_when')"></p>
+                    <p class="account-muted" x-html="$t('admin.kiosk_explainer_html')"></p>
 
                     <div class="admin-panel">
                         <div class="admin-kiosk-status">

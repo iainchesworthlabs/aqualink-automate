@@ -258,6 +258,7 @@ test.describe.serial('Guest mode + kiosk PIN', () => {
     // On a low screen, the card is higher than the window. All of it must be in reach.
     const size = panel.viewportSize()!;
     await panel.setViewportSize({ width: 640, height: 360 });
+    await panel.clock.install();
     await panel.goto('/');
     await panel.getByRole('button', { name: 'Connect a wall panel' }).scrollIntoViewIfNeeded();
     await expect(panel.getByRole('button', { name: 'Connect a wall panel' })).toBeInViewport({ ratio: 1 });
@@ -276,6 +277,11 @@ test.describe.serial('Guest mode + kiosk PIN', () => {
     // The list is read again every 3 seconds. That must not remove the name.
     await page.waitForResponse('**/api/pairing');
     await expect(request.getByLabel('Name')).toHaveValue('Gym panel');
+    // Only the groups that can show the pool, and that are not for administrators.
+    await expect(request.getByLabel('Target group')).toHaveValue('Wall panels');
+    const options = await request.getByLabel('Target group').locator('option').allTextContents();
+    expect(options).not.toContain('Administrators');
+    expect(options).not.toContain('Guest');
     await request.getByRole('button', { name: 'Approve' }).click();
     await expect(page.locator('#admin-panels')).toContainText('“Gym panel” is approved');
 
@@ -286,8 +292,19 @@ test.describe.serial('Guest mode + kiosk PIN', () => {
     expect(await reports()).toEqual([{ pairing: key }]);
 
     const me: any = (await adminApi(panel, 'GET', '/api/auth/me')).json;
-    expect(me).toMatchObject({ authenticated: true, provider: 'ApiKey', username: 'Gym panel' });
+    expect(me).toMatchObject({ authenticated: true, provider: 'ApiKey', username: 'Gym panel', groups: ['Wall panels'] });
     expect(me.entitlements).not.toContain('system.admin');
+    await page.locator('.admin-tab', { hasText: 'API keys' }).click();
+    await expect(page.locator('.admin-row', { hasText: 'Gym panel' })).toContainText('Group: Wall panels');
+
+    // The panel follows its group, without a restart.
+    const setPanelGroup = (entitlements: string[]) => adminApi(page, 'POST', '/api/groups', { name: 'Wall panels', entitlements });
+    expect((await setPanelGroup(['equipment.view'])).status).toBe(200);
+    await panel.clock.fastForward(60_000);
+    await expectSwgLocked(panel);
+    expect((await setPanelGroup(me.entitlements)).status).toBe(200);
+    await panel.clock.fastForward(60_000);
+    await expectSwgUnlocked(panel);
 
     // Signs in by itself after a restart.
     await panel.reload();
@@ -303,6 +320,7 @@ test.describe.serial('Guest mode + kiosk PIN', () => {
 
     // A refused panel goes back to the sign-in screen.
     await panel.getByRole('button', { name: 'Connect a wall panel' }).click();
+    await page.locator('.admin-tab', { hasText: 'Kiosk' }).click();
     await page.locator('#admin-panels').getByRole('button', { name: 'Refuse' }).click();
     await expect(panel.locator('.login-overlay').getByRole('alert')).toContainText('The code is not valid now');
 

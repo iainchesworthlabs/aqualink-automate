@@ -473,7 +473,7 @@ These routes are the administrator's side of `/api/auth/pairing`. In the web UI,
 | Method | Path | Entitlement | Behaviour |
 |---|---|---|---|
 | GET | `/api/pairing` | `system.admin` | The panels that wait: `{requests:[{code, peer_ip, expires_in}]}`. |
-| POST | `/api/pairing` | `system.admin` | Decide about one panel: `{code, approve, label, entitlements}`. `label` and `entitlements` are necessary only for an approval. `400` if a field is incorrect, or if the entitlements do not include `equipment.view` or include `system.admin`. `404` if no panel waits with this code. |
+| POST | `/api/pairing` | `system.admin` | Decide about one panel: `{code, approve, label, target_group}`. `label` and `target_group` are necessary only for an approval. The panel gets the entitlements of the group, and follows later changes to it. `400` if a field is incorrect, or if the group does not exist, does not have `equipment.view`, or has `system.admin`. `404` if no panel waits with this code. |
 
 ### Backup and restore
 
@@ -522,12 +522,12 @@ These routes are available only with `--auth-mode enabled`. Most of them require
 | PUT | `/api/users/{user_id}` | `system.admin` | Change `username`, `groups`, `direct_entitlements`, or `disabled`. `disabled:true` also stops all the sessions of the user. `409` if the username already exists, or if this is the last administrator. |
 | DELETE | `/api/users/{user_id}` | `system.admin` | Delete the account, its sessions, and its preferences. The audit trail stays. `409` for the last enabled administrator. |
 | PUT | `/api/users/{user_id}/password` | `prefs.self` | Set a password. An administrator can set all passwords, and other users only their own (`403`). This stops all the sessions of the user. `400` if the password has fewer than 12 characters. `409` for an account that signs in through a provider. |
-| GET | `/api/groups` | `system.admin` | List groups (name, entitlements, `built_in`). |
+| GET | `/api/groups` | `system.admin` | List groups (name, entitlements, `built_in`). The built-in groups are Everyone, Guest, Administrators, and Wall panels. |
 | POST | `/api/groups` | `system.admin` | Create or change a group from `{name, entitlements}`. `400` if an entitlement is unknown. |
 | DELETE | `/api/groups/{group_name}` | `system.admin` | Delete a group. `404` unknown; `409` for a built-in group. |
 | GET | `/api/entitlements` | `system.admin` | List all the entitlements that you can assign (`{"actions":[...]}`). |
 | GET | `/api/signin-providers` | `system.admin` | Read the setup of single sign-on. `proxy` and `oidc` each have `enabled`, `options[]` (`{name, value}`, without the client secret), and `groups[]` (`{provider_group, app_group, exists}`). An empty `provider_group` applies to all users. `oidc.last_failure` is `{reason, time_unix}`, or `null` after a successful sign-in. |
-| GET | `/api/apikeys` | `system.admin` | List the API keys (id, label, entitlements, expiry, last used, revoked), without the secrets. |
+| GET | `/api/apikeys` | `system.admin` | List the API keys (id, label, entitlements, group, expiry, last used, revoked), without the secrets. Only the key of an approved wall panel has a `group`. |
 | POST | `/api/apikeys` | `system.admin` | Create a key from `{label, entitlements, expiry_unix?}`. The `201` response has the `secret` (`aak_...`) and a `warning`. The server **shows the secret only one time**. `400` missing label or incorrect entitlements. |
 | DELETE | `/api/apikeys/{key_id}` | `system.admin` | Revoke a key. It stays in the list with the revoked mark. `404` unknown. |
 | GET | `/api/sessions` | `prefs.self` | List the active sessions. An administrator sees all sessions, and other users only their own. |
