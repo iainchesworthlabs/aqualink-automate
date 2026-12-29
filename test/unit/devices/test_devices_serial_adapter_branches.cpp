@@ -516,6 +516,10 @@ BOOST_AUTO_TEST_CASE(StatusPoll_InServiceMode_AsksOnlyForTheOperatingMode)
 	BOOST_CHECK(mode_query == reply_to_poll());
 	BOOST_CHECK(no_query == reply_to_poll());
 
+	// The panel sends no status to an iAqualink in service mode. That does not start the other queries.
+	data_hub->NoteIAqualinkStatus(now - Kernel::DataHub::IAQUALINK_STATUS_PERIOD);
+	BOOST_CHECK(no_query == reply_to_poll());
+
 	panel_reports(SerialAdapter_SCS_OpModes::Service);
 	BOOST_CHECK(Kernel::EquipmentMode::Service == data_hub->Mode());
 
@@ -534,6 +538,8 @@ BOOST_AUTO_TEST_CASE(StatusPoll_InServiceMode_AsksOnlyForTheOperatingMode)
 	panel_reports(SerialAdapter_SCS_OpModes::Auto);
 	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode());
 
+	// The iAqualink gets the status again after service mode.
+	data_hub->NoteIAqualinkStatus(now);
 	data_hub->NoteModeQuery(now - Kernel::DataHub::MODE_QUERY_PERIOD);
 	BOOST_CHECK(no_query == reply_to_poll());
 }

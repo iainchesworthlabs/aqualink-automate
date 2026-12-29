@@ -1,0 +1,1 @@
+**If the app starts while the panel is in service mode or timeout mode, it reads the OneTouch menus and the controller programs when the mode ends.** Before, it stopped this reading and did not start it again. On a network link, the app also sends only the question about the operating mode in these modes, and not its other routine Serial Adapter queries.
