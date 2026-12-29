@@ -8,8 +8,8 @@ namespace AqualinkAutomate::Kernel
 	// How the person set a feature that not all panels have.
 	enum class FeatureSwitch : std::uint8_t
 	{
-		Auto,   // on if the revision of the panel has it
-		On,     // on, also if the revision of the panel is too old
+		Auto,   // on if the revision of the panel has it, and no other device on the bus needs it off
+		On,     // on in each case
 		Off
 	};
 

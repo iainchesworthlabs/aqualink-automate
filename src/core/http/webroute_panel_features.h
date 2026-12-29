@@ -28,6 +28,7 @@ namespace AqualinkAutomate::HTTP
 		std::string Support{};           // "supported", "too_old" or "revision_unknown".
 		std::string Evidence{};          // "tested", "recorded" or "claimed".
 		std::string EvidenceRevision{};
+		bool DisturbsIAqualink{ false }; // There is a real iAqualink, and the feature can take its status pages.
 		Kernel::FeatureSwitch Selected{ Kernel::FeatureSwitch::Auto };   // For the next start.
 		bool Active{ false };            // Now.
 	};

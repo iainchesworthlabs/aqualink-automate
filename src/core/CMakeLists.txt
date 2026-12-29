@@ -31,6 +31,7 @@ target_sources(
 	auth/external_profile.cpp
 	auth/oidc_client.cpp
 	auth/oidc_id_token.cpp
+	auth/panel_pairing.cpp
 	auth/proxy_identity.cpp
 	auth/kiosk_store.cpp
 	auth/policy_engine.cpp
@@ -107,6 +108,7 @@ target_sources(
 	http/webroute_auth_setup.cpp
 	http/webroute_backup.cpp
 	http/webroute_kiosk.cpp
+	http/webroute_pairing.cpp
 	http/webroute_diagnostics_actualdevices.cpp
 	http/webroute_diagnostics_captures.cpp
 	http/webroute_diagnostics_devices.cpp
@@ -214,6 +216,7 @@ target_sources(
 	kernel/auxillary_traits/auxillary_traits_helpers.cpp
 	kernel/auxillary_traits/auxillary_traits_proxy.cpp 
 	kernel/auxillary_traits/auxillary_traits_types.cpp 
+	kernel/chemistry_controller_settings.cpp
 	kernel/circulation.cpp
 	kernel/command_tracker.cpp
 	kernel/data_hub.cpp

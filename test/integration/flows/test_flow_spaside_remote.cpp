@@ -155,9 +155,9 @@ BOOST_AUTO_TEST_CASE(MasterPoll_NoButton_WritesIdleAck)
 }
 
 //-----------------------------------------------------------------------------
-// PressButton(2) injects button index 2 into the next reply: the wire carries
-// [0x01][0x00][0x02] so the master actuates whatever button 2 is mapped to on
-// the controller.
+// PressButton(2) injects the code of key 2 into the next reply: the wire carries
+// [0x01][0x00][0x06], because a Spa Link sends the code of the key and not its
+// number, so the master actuates whatever key 2 is mapped to on the controller.
 //-----------------------------------------------------------------------------
 BOOST_AUTO_TEST_CASE(PressButton_InjectsButtonIntoNextAck)
 {
@@ -166,7 +166,7 @@ BOOST_AUTO_TEST_CASE(PressButton_InjectsButtonIntoNextAck)
 	ClearWire();
 	ReplayMasterPoll();
 
-	BOOST_CHECK(Wire() == ExpectedAckWireBytes(0x00, 0x02));
+	BOOST_CHECK(Wire() == ExpectedAckWireBytes(0x00, 0x06));
 }
 
 //-----------------------------------------------------------------------------
@@ -176,6 +176,7 @@ BOOST_AUTO_TEST_CASE(PressButton_InjectsButtonIntoNextAck)
 //-----------------------------------------------------------------------------
 BOOST_AUTO_TEST_CASE(PressButton_IsMomentary_ReleasesAfterOneReport)
 {
+	// The code of key 3 of a Spa Link is also 3.
 	remote->PressButton(3);
 
 	ClearWire();

@@ -49,12 +49,15 @@ info:
     object when the setpoints, the output, or the health of the chlorinator change. The object
     is the same as `chemistry.chlorinator` in `GET /api/equipment`. If it is `null`, the
     chlorinator is no longer available. A client must thus examine if the key is there.
+    In the same way, it has `controller` (the same as `chemistry.controller`) when the settings
+    of a chemistry controller change.
 
     **`CirculationUpdate`** is `{ "mode": <string>, "spa_mode": <bool>, "heater_cooldown": <bool>, "panel_activity": <string>, "active_body":
     <string|null>, "bodies": [ { "id": <string>, "is_active": <bool> } ] }`. `mode` is `Pool`,
     `Spa`, `SpaFill`, `SpaDrain`, or `Spillover`. `active_body` and `bodies[].id` are `Pool`,
     `Spa`, or `Shared`. `panel_activity` is the same as `configuration.panel_activity` in
-    `GET /api/equipment`.
+    `GET /api/equipment`. On a panel with separate equipment, both bodies can be active: `mode` is
+    then `Spa` while the spa pump operates, and `bodies` gives the state of each body.
 
     **`SystemStateUpdate`** is `{ "state": "ready"|"starting"|"service_mode"|"timeout_mode",
     "pool_configuration": <string>, "equipment_mode": <string>, "freeze_protection_active":
@@ -531,6 +534,69 @@ paths:
         '401': { description: Wrong PIN or kiosk not enabled (one indistinguishable error) }
         '429': { description: "Too many attempts. See Retry-After" }
 
+  /api/auth/pairing:
+    post:
+      tags:
+        - Authentication
+      summary: Ask for the access of a wall panel
+      description: |-
+        A wall panel without a keyboard starts here. The panel shows `code`, and keeps
+        `request_id` secret. An administrator sees the same code at `/api/pairing` and approves
+        it. The panel then gets its key from `/api/auth/pairing/claim`. The request has no body.
+        A new request replaces the request that waits from the same address. The server keeps the
+        requests in memory only. Available only with `--auth-mode enabled`.
+      operationId: authPairingStart
+      security:
+        - {}
+      responses:
+        '201':
+          description: The panel waits for an approval
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  request_id: { type: string }
+                  code: { type: string, pattern: '^[0-9]{6}$' }
+                  expires_in: { type: integer, description: Seconds until the request is too old }
+              example: { request_id: 5b1f0c…, code: "402917", expires_in: 600 }
+        '429': { description: Too many panels wait for an approval }
+
+  /api/auth/pairing/claim:
+    post:
+      tags:
+        - Authentication
+      summary: Get the key of an approved wall panel
+      description: |-
+        The panel sends this request at regular intervals (the web UI uses 3 seconds) until the
+        administrator decides. The response gives the key one time only. The key is an API key
+        without an expiry date. To stop the access, revoke it at `/api/apikeys/{key_id}`.
+      operationId: authPairingClaim
+      security:
+        - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [request_id]
+              properties:
+                request_id: { type: string }
+      responses:
+        '200':
+          description: The request waits, or is approved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [pending, approved] }
+                  token: { type: string, description: The API key. Only when the request is approved }
+              example: { status: approved, token: aak_… }
+        '404': { description: "The request is unknown, too old, refused, or already collected" }
+
   /api/auth/oidc/start:
     post:
       tags:
@@ -680,6 +746,66 @@ paths:
         '204': { description: Kiosk PIN elevation disabled }
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
+
+  /api/pairing:
+    get:
+      tags: [Administration]
+      summary: List the wall panels that wait for an approval
+      description: Requires `system.admin`.
+      operationId: pairingList
+      responses:
+        '200':
+          description: The panels that wait
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  requests:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        code: { type: string }
+                        peer_ip: { type: string }
+                        expires_in: { type: integer }
+              example: { requests: [{ code: "402917", peer_ip: 192.168.1.20, expires_in: 541 }] }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+    post:
+      tags: [Administration]
+      summary: Approve or refuse a wall panel
+      description: |-
+        With `approve: true`, `label` and `target_group` are necessary. The panel gets the
+        entitlements of this group, and follows later changes to the group. The group must have
+        `equipment.view`, and cannot have `system.admin`. Requires `system.admin`.
+      operationId: pairingDecide
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code, approve]
+              properties:
+                code: { type: string }
+                approve: { type: boolean }
+                label: { type: string, description: The name of the API key }
+                target_group: { type: string, description: The group of the panel }
+            example: { code: "402917", approve: true, label: Gym panel, target_group: Wall panels }
+      responses:
+        '200':
+          description: The decision is saved
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approved: { type: boolean }
+        '400': { description: "A field is missing or incorrect (`invalid_request`), the group does not exist (`unknown_group`), or a panel cannot have this group (`group_not_suitable`)" }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+        '404': { description: No panel waits with this code }
 
   /api/backup:
     get:
@@ -841,7 +967,8 @@ paths:
       summary: Select features for the next start
       description: |-
         Send only the features that you want to change. To turn on a feature that the revision of the
-        panel is not known to support, also send `accept_risk: true`. Requires `system.admin`.
+        panel is not known to support, or that disturbs a real iAqualink, also send
+        `accept_risk: true`. Requires `system.admin`.
       operationId: panelFeaturesSave
       requestBody:
         required: true
@@ -872,8 +999,8 @@ paths:
         '409':
           description: |-
             `setting_locked`: the command line sets the feature. `risk_not_accepted`: the panel is not
-            known to support the feature, and `accept_risk` is not true. `no_settings_file`: there is
-            no settings file.
+            known to support the feature, or the feature disturbs a real iAqualink, and `accept_risk`
+            is not true. `no_settings_file`: there is no settings file.
         '422': { description: "The app cannot start with these selections" }
         '500': { description: "The server cannot save the settings" }
 
@@ -906,7 +1033,7 @@ paths:
                   locked:
                     type: array
                     description: The groups that are set on the command line
-                    items: { type: string, enum: [connection, emulation, history, mqtt, schedules] }
+                    items: { type: string, enum: [connection, emulation, history, matter, mqtt, schedules] }
                   settings: { $ref: '#/components/schemas/SetupSettings' }
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
@@ -1139,7 +1266,7 @@ paths:
       summary: List groups
       description: >
         Returns every group with its entitlement set and whether it is a
-        built-in (Everyone/Guest/Administrators - editable but undeletable).
+        built-in (Everyone/Guest/Administrators/Wall panels - editable but undeletable).
       operationId: listGroups
       responses:
         '200':
@@ -1259,9 +1386,11 @@ paths:
       tags: [Administration]
       summary: List API keys
       description: |-
-        Returns the data of all the API keys: id, label, entitlements, expiry, last use, and
-        revoked flag. It does not return the secret. The server shows the secret only one time,
-        when you create the key.
+        Returns the data of all the API keys: id, label, entitlements, group, expiry, last use,
+        and revoked flag. The key of an approved wall panel has a `group`, and gets the
+        entitlements of that group. For all other keys, `group` is empty. The server records the
+        last use in steps of 15 minutes. It does not return the secret. The server shows the
+        secret only one time, when you create the key.
       operationId: listApiKeys
       responses:
         '200':
@@ -1272,6 +1401,7 @@ paths:
                 - id: "9c1d1c9e-8f2a-4a7e-b0d3-1f0f6a2b3c4d"
                   label: ha-bridge
                   entitlements: ["equipment.view"]
+                  group: ""
                   expiry_unix: 0
                   last_used_unix: 1767225600
                   revoked: false
@@ -1302,6 +1432,7 @@ paths:
                 id: "9c1d1c9e-8f2a-4a7e-b0d3-1f0f6a2b3c4d"
                 label: ha-bridge
                 entitlements: ["equipment.view"]
+                group: ""
                 expiry_unix: 1798761600
                 last_used_unix: 0
                 revoked: false
@@ -2314,7 +2445,7 @@ paths:
 
         The server merges the `ui` object at its top level. For example, `{ui: {locale: "fr"}}`
         changes only `ui.locale`, and `ui.chemistryBands` stays the same. `ui.simple` has the equipment
-        selection of the simple screen: `{show: {<label>: true}, spaOn: {<label>: true}, spaOff: {<label>: true}, confirmed: true}`.
+        selection of Quick Controls: `{show: {<label>: true}, spaOn: {<label>: true}, spaOff: {<label>: true}, confirmed: true}`.
         The key `confirmed` ends the first-time setup of that screen. To delete a `ui.*` key, set it to null.
       operationId: updatePreferences
       requestBody:
@@ -2889,10 +3020,10 @@ paths:
 
         Each remote has a `buttons` array with these fields for each key:
 
-        - `index`: the code of the key (1..button_count)
-        - `switch` and `button`: the position in the controller configuration, or 0 if the app
-          does not know it
-        - `assignable`: true if the app knows the position, and can thus program the key
+        - `index`: the number of the key (1..button_count). For a Spa Link, 9 is the Display key
+        - `switch` and `button`: the position in the controller configuration, or 0. The buttons
+          of a Spa Link have no switch number
+        - `assignable`: true if you can program the key with `assign`
         - `pressable`: the same as `emulated`
         - `function`: the function of the key, or empty
         - `requested`: a new function that the controller did not confirm yet
@@ -3931,6 +4062,11 @@ components:
           enum: [tested, recorded, claimed]
           description: "How the project knows this: a test on a panel, a recording of a panel, or a claim of other persons"
         evidence_revision: { type: string, description: The panel revision of the test or the recording }
+        disturbs_iaqualink:
+          type: boolean
+          description: |-
+            True if there is a real iAqualink on the bus, and the feature can take its status pages.
+            With `auto`, the feature is then off.
         selected: { type: string, enum: [auto, 'on', 'off'], description: The selection for the next start }
         active: { type: boolean, description: True if the app uses the feature now }
         locked: { type: boolean, description: True if the command line sets it }
@@ -3955,6 +4091,11 @@ components:
             password_set: { type: boolean, readOnly: true }
             tls: { type: boolean, default: false }
             home_assistant: { type: boolean, default: false, description: Home Assistant discovery }
+        matter:
+          type: object
+          description: "The Matter bridge. Only the container image has one"
+          properties:
+            enabled: { type: boolean }
         history:
           type: object
           properties:
@@ -4361,6 +4502,46 @@ components:
           description: "The time of the last report of the pump, in Unix seconds (variable-speed pumps only)"
           example: 1782600000
 
+    ChemistryController:
+      type: object
+      nullable: true
+      description: |-
+        The settings of a chemistry controller (Jandy ChemLink). It is null if there is no controller,
+        or if the app did not see its settings yet. The panel reads them only when the controller
+        connects, and sends them again when you change one at the panel. You can only read them. Dates are `MM-DD`, because the
+        controller sends no year.
+      properties:
+        orp:
+          type: object
+          nullable: true
+          description: The settings for ORP. It is null until the controller sends them
+          properties:
+            setpoint_mv: { type: integer, description: The target in mV, example: 750 }
+            high_alert_mv: { type: integer, example: 800 }
+            low_alert_mv: { type: integer, example: 600 }
+            feeder: { type: string, enum: [None, Granular, Liquid, ErosionHighPressure, ErosionLowPressure, MBV, Salt, Unknown], example: Liquid }
+            feed_seconds: { type: number, nullable: true, description: How long the feeder operates each time. It is null if the feed is continuous or not known, example: 15 }
+            feed_continuous: { type: boolean, nullable: true, description: True if the feeder operates continuously. It is null if the feed time is not known, example: false }
+            delay_minutes: { type: integer, description: The delay between two feeds, example: 45 }
+            wait_for_ph: { type: boolean, description: The setting "WAIT PH" of the controller, example: false }
+            stop_ph: { type: boolean, description: The setting "STOP PH" of the controller, example: true }
+            next_cleaning: { type: string, nullable: true, description: The next cleaning of the sensor, example: "12-22" }
+        ph:
+          type: object
+          nullable: true
+          description: The settings for pH. It is null until the controller sends them
+          properties:
+            setpoint: { type: number, description: The target, example: 7.4 }
+            high_alert: { type: number, example: 7.8 }
+            low_alert: { type: number, example: 7.0 }
+            feeder: { type: string, enum: [None, Granular, Liquid, ErosionHighPressure, ErosionLowPressure, MBV, Salt, Unknown], example: Liquid }
+            chemical: { type: string, enum: [Acid, Base, Unknown], example: Acid }
+            feed_seconds: { type: number, nullable: true, example: 60 }
+            feed_continuous: { type: boolean, nullable: true, example: false }
+            delay_minutes: { type: integer, example: 45 }
+            next_cleaning: { type: string, nullable: true, example: "12-22" }
+            next_calibration: { type: string, nullable: true, example: "12-22" }
+
     HeaterReport:
       type: object
       description: The data that a heater reports on the RS-485 bus
@@ -4370,7 +4551,8 @@ components:
           nullable: true
           description: |-
             True while the heater reports that it operates. This is different from state/status, which
-            comes from the panel. The field is there only after a heater reports. If the heater stops
+            comes from the panel. If one heater serves the pool and the spa, it is true only for the one
+            that the panel asks it to heat. The field is there only after a heater reports. If the heater stops
             reporting, it is null.
           example: true
         heater_cooling:
@@ -4613,7 +4795,10 @@ components:
           description: Display label
         is_active:
           type: boolean
-          description: Whether this body is currently active
+          description: |
+            Whether this body is currently active. Usually only one body is active. On a panel with
+            separate equipment (`DualBody_DualEquipment`), each body has its own pump, so both can
+            be active at the same time.
         temperature:
           $ref: '#/components/schemas/Temperature'
         setpoint:
@@ -4795,6 +4980,8 @@ components:
                       - GeneralFault
                       - Unknown
                   example: ["Ok"]
+            controller:
+              $ref: '#/components/schemas/ChemistryController'
         configuration:
           type: object
           description: Pool configuration and body-of-water information
@@ -5344,7 +5531,7 @@ components:
           properties:
             page_type:
               type: string
-              description: Detected page type
+              description: Detected page type. For an emulated AqualinkTouch, the title of the page that the panel shows.
               example: "Page_System"
             mode:
               type: string
@@ -5354,7 +5541,7 @@ components:
               type: array
               items:
                 type: string
-              description: Screen line contents
+              description: Screen line contents. For an emulated AqualinkTouch, the texts of the page, then its buttons in brackets with their state if they are not off.
         navigator:
           type: object
           description: Navigator state (OneTouch only)

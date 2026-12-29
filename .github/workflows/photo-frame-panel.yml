@@ -28,10 +28,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # The version on the panel (Debian 13). Only the tests use it: the image build needs the
+      # Python of the system, which has the packages from apt.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        id: python
+        with:
+          python-version: "3.13"
+          update-environment: false
+
       - name: Run the tests
+        env:
+          PANEL_PYTHON: ${{ steps.python.outputs.python-path }}
         run: |
           set -euo pipefail
-          python3 -m venv "$RUNNER_TEMP/venv"
+          "$PANEL_PYTHON" -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet pytest==9.1.1
           "$RUNNER_TEMP/venv/bin/python" -m pytest panel/tests
 

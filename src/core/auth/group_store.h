@@ -14,7 +14,7 @@ namespace AqualinkAutomate::Auth
 	// GroupStore — persistence for the GroupRegistry (docs/auth-redesign.md
 	// §9): <auth-state-dir>/groups.json, schema-versioned, atomic, owner-only.
 	//
-	// Built-in groups (Everyone/Guest/Administrators) always exist: they are
+	// Built-in groups (see BuiltInGroups) always exist: they are
 	// seeded on first run, re-asserted on load (so a hand-edited file cannot
 	// delete them), may have their ENTITLEMENTS edited (that is how an admin
 	// scopes Guest access), but can never be removed.

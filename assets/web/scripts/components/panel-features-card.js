@@ -2,9 +2,9 @@
  * Panel features card in Settings (GET / PUT /api/panel-features).
  *
  * Not all panels have the same functions. With "Automatic", the server uses a
- * feature if the revision of the panel has it. A person can also turn a feature
- * on for a revision that is too old, but must first accept the risk. The changes
- * apply after a restart of the app.
+ * feature if the revision of the panel has it, and if it does not disturb a real
+ * iAqualink. A person can also turn a feature on in these cases, but must first
+ * accept the risk. The changes apply after a restart of the app.
  *
  * `onShown()` is driven by an x-effect on the route.
  */
@@ -58,6 +58,9 @@ function panelFeaturesCard() {
             const t = window.AquaI18n.t;
             if (feature.locked) return t('setup.locked');
             if (this.needsTouchPanel(feature)) return t('panel_features.needs_touch_panel');
+            if (feature.disturbs_iaqualink) {
+                return t(this.chosen(feature) === 'on' ? 'panel_features.iaqualink_on' : 'panel_features.iaqualink_auto');
+            }
             const minimum = t('panel_features.minimum', { revision: feature.minimum_revision });
             const evidence = feature.evidence === 'tested'
                 ? t('panel_features.tested', { revision: feature.evidence_revision })
@@ -74,9 +77,14 @@ function panelFeaturesCard() {
             return changes;
         },
         get hasChanges() { return Object.keys(this.changes).length > 0; },
-        get hasRisk() {
+        // The reasons why a person must accept a risk before the app saves the changes.
+        get revisionRisk() {
             return this.features.some((feature) => this.changes[feature.id] === 'on' && feature.support !== 'supported');
         },
+        get iaqualinkRisk() {
+            return this.features.some((feature) => this.changes[feature.id] === 'on' && feature.disturbs_iaqualink);
+        },
+        get hasRisk() { return this.revisionRisk || this.iaqualinkRisk; },
         get canSave() { return this.hasChanges && !this.saving && (!this.hasRisk || this.accepted); },
 
         async save() {

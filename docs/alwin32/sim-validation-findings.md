@@ -340,6 +340,18 @@ Spillover), so headless live coverage is limited this campaign. Code-level asses
   (Aux1 Off→On→Off). Confirms the OneTouch DeviceActuator is wired end-to-end against a live master.
 - **Live link** is stable and headless (no Pwrcntr deadlock observed this campaign).
 
+## Separate equipment for the pool and the spa (RS-2/10 Dual, T.0.1, 2026-12-29)
+
+Compared with the relays that `Simio.exe` shows:
+
+- The two filter pumps are independent. The Serial Adapter `SPA` command and the one-message item `0x02` switch only
+  the spa pump; `PUMP` and item `0x00` switch only the pool pump.
+- The iAqualink status (`0x70`) and the Equipment Status page of the OneTouch show both pumps and both heaters.
+- After spa heat, the spa pump runs for 5 minutes more. `0x70` and the Serial Adapter then say that the spa is off. The
+  OneTouch page still lists `Spa Pump`, its light flashes, and `0x70` still has the spa temperature.
+- With the "Share Htr" option switch on (S1, value `0x20`), pool heat stopped both pump relays for 67 seconds, until pool heat went off
+  again. All three controllers reported both pumps as on. The app has no sure sign of this, so it shows them as on.
+
 ## Still to cover
 
 - Larger models (12/16, RS-4/6) — expected to behave as their kind (Combo/Only/Dual); not re-run.

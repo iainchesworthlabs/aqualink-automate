@@ -75,6 +75,20 @@ namespace
 
 	// A master CMD_STATUS (0x02) poll addressed to the adapter (minimum 5-byte status payload).
 	// The lights are two bits each, and light 1 is in the lowest bits of the first byte.
+	// On the wire, a zero follows each data byte 0x10. The light of a pump that runs is 0x10.
+	Frame StatusPollWithData(const std::vector<uint8_t>& data)
+	{
+		const auto message = Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_STATUS, data);
+		std::vector<uint8_t> frame(message.begin(), message.begin() + 4);
+		for (auto it = message.begin() + 4; it != message.end() - 2; ++it)
+		{
+			frame.push_back(*it);
+			if (0x10 == *it) { frame.push_back(0x00); }
+		}
+		frame.insert(frame.end(), message.end() - 2, message.end());
+		return frame;
+	}
+
 	Frame StatusPollWithLights(const std::vector<uint8_t>& lights_on, uint8_t light_flashing = 0)
 	{
 		std::vector<uint8_t> data(5, 0x00);
@@ -87,16 +101,7 @@ namespace
 			data[(light_flashing - 1) / 4] |= static_cast<uint8_t>(0x02 << (2 * ((light_flashing - 1) % 4)));
 		}
 
-		// On the wire, a zero follows each data byte 0x10. The light of a pump that runs is 0x10.
-		const auto message = Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_STATUS, data);
-		std::vector<uint8_t> frame(message.begin(), message.begin() + 4);
-		for (auto it = message.begin() + 4; it != message.end() - 2; ++it)
-		{
-			frame.push_back(*it);
-			if (0x10 == *it) { frame.push_back(0x00); }
-		}
-		frame.insert(frame.end(), message.end() - 2, message.end());
-		return frame;
+		return StatusPollWithData(data);
 	}
 
 	Frame StatusPoll() { return Test::MessageBuilder::CreateValidChecksummedMessage(RSSA_ID, CMD_STATUS, { 0x00, 0x00, 0x00, 0x00, 0x00 }); }
@@ -387,6 +392,46 @@ BOOST_AUTO_TEST_CASE(Lights_ShowThePumpSpaAndHeaters)
 	harness.Replay(StatusPoll());
 	BOOST_CHECK(Kernel::PumpStatuses::Off == pump->AuxillaryTraits.TryGet(Traits::PumpStatusTrait{}));
 	BOOST_CHECK(Kernel::HeaterStatuses::Off == heater_status());
+}
+
+// The lights of the training emulator set to RS-2/10 Dual (T.0.1), recorded on 2026-12-29.
+BOOST_AUTO_TEST_CASE(Lights_OfSeparateEquipment_ShowThePumpThatStaysOnAfterHeating)
+{
+	using CooldownReason = Kernel::DataHub::CooldownReason;
+
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	const auto data_hub = harness.DataHub();
+
+	const auto add_pump = [&data_hub](const char* label)
+	{
+		const auto pump = MakeTypedDevice(Traits::AuxillaryTypes::Pump, label);
+		pump->AuxillaryTraits.Set(Traits::PumpStatusTrait{}, Kernel::PumpStatuses::Running);
+		data_hub->Devices.Add(pump);
+	};
+	add_pump("Pool Pump");
+	add_pump("Spa Pump");
+	const auto heater = MakeTypedDevice(Traits::AuxillaryTypes::Heater, "Spa Heat");
+	data_hub->Devices.Add(heater);
+	data_hub->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_DualEquipment);
+
+	const auto cooldown_with = [this, &data_hub](const std::vector<uint8_t>& lights) -> std::optional<CooldownReason>
+	{
+		harness.Replay(StatusPollWithData(lights));
+		data_hub->UpdatePanelActivity();
+		return data_hub->HeaterCooldown();
+	};
+
+	// A flash without heating before it is not a cooldown.
+	BOOST_CHECK(!cooldown_with({ 0x00, 0x18, 0x00, 0x00, 0x00 }).has_value());
+
+	BOOST_CHECK(!cooldown_with({ 0x00, 0x14, 0x00, 0x00, 0x01 }).has_value());
+	BOOST_CHECK(Kernel::HeaterStatuses::Heating == heater->AuxillaryTraits.TryGet(Traits::HeaterStatusTrait{}));
+	BOOST_CHECK(CooldownReason::SpaModeOff == cooldown_with({ 0x00, 0x18, 0x00, 0x00, 0x00 }));
+	BOOST_CHECK(CooldownReason::FilterPumpOff == cooldown_with({ 0x00, 0x24, 0x00, 0x00, 0x00 }));
+	BOOST_CHECK(!cooldown_with({ 0x00, 0x14, 0x00, 0x00, 0x00 }).has_value());
+
+	// A shared heater waits for its valves, and both lights flash: no cooldown.
+	BOOST_CHECK(!cooldown_with({ 0x00, 0x28, 0x00, 0x40, 0x04 }).has_value());
 }
 
 BOOST_AUTO_TEST_CASE(Lights_PositionsDependOnThePanelSize)
@@ -1153,6 +1198,30 @@ BOOST_AUTO_TEST_CASE(ActuateDevice_HeaterAndSpaPump_SendNothing)
 		BOOST_CHECK_NE(static_cast<int>(ack.second), static_cast<int>(SerialAdapter_SystemPumpCommands::SPA));
 		BOOST_CHECK_NE(static_cast<int>(ack.second), static_cast<int>(SerialAdapter_SystemPumpCommands::PUMP));
 	}
+}
+
+// The manual of the Serial Adapter lists the SPA command for "dual equipment" models.
+BOOST_AUTO_TEST_CASE(ActuateDevice_SpaPumpOfSeparateEquipment_SendsSpa)
+{
+	SerialAdapterDevice device(id, harness.HubLocatorRef(), true);
+	const auto pool_pump = MakeTypedDevice(Traits::AuxillaryTypes::Pump, "Pool Pump");
+	const auto spa_pump = MakeTypedDevice(Traits::AuxillaryTypes::Pump, "Spa Pump");
+	harness.DataHub()->Devices.Add(pool_pump);
+	harness.DataHub()->Devices.Add(spa_pump);
+	harness.DataHub()->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_DualEquipment);
+
+	const auto sent = [this](SerialAdapter_SystemPumpCommands command)
+	{
+		for (int i = 0; i < 3; ++i) { harness.Replay(StatusPoll()); }
+		const bool found = std::ranges::any_of(recorder.acks, [command](const auto& ack) { return (CMD_TYPE_SET_ON == ack.first) && (static_cast<uint8_t>(command) == ack.second); });
+		recorder.acks.clear();
+		return found;
+	};
+
+	BOOST_REQUIRE(device.ActuateDevice(spa_pump, Capabilities::ActuationAction::On) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(sent(SerialAdapter_SystemPumpCommands::SPA));
+	BOOST_REQUIRE(device.ActuateDevice(pool_pump, Capabilities::ActuationAction::On) == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(sent(SerialAdapter_SystemPumpCommands::PUMP));
 }
 
 BOOST_AUTO_TEST_CASE(SetCirculationMode_SpilloverToPool_TurnsSpilloverOff)

@@ -220,7 +220,7 @@ layout with pairs of a tag and a value, but its checksum is wrong, so we do not 
 
 In the `0x22` / `0x20` block, `02 07 2d 4b 50 3c 00 01 0c 16` is: delay 45 min (`2d`), set point 750
 (`4b`), high alert 800 (`50`), low alert 600 (`3c`), stop pH on (`01`), next clean 22 December
-(`0c 16`). The app does not decode this block.
+(`0c 16`). `ChemlinkMessage_Settings` decodes this block.
 
 ### Net for the project
 * Confirms ChemLink address `0x80`/`0x81` (sim only emulates the two-instance pair).
@@ -246,3 +246,55 @@ In the `0x22` / `0x20` block, `02 07 2d 4b 50 3c 00 01 0c 16` is: delay 45 min (
   `0x4017AC`=RemoteStatus, `0x4017B2`=GetMasterMessage). wtrMatic uses MSVC ILT `E9` →
   `FF25` IAT double-thunks (`RemoteStatus` IAT `0x42BDD8`, `RemoteLogOn` IAT `0x42BDE0`,
   `GetMasterMessage` IAT `0x42BDDC`, `memcpy` IAT `0x42BD08`).
+
+---
+
+## ChemLink messages seen in a run (2026-12-29)
+
+Power Center T.0.1 with the ChemLink emulator at `0x80`, messages from the shared memory of `NetIO.dll`. The panel
+found it 3 seconds after its number was set.
+
+| request | reply | meaning |
+|---|---|---|
+| `02` | `21 02 4B 00 46` | readings: ORP 750 (in tens), pH 7.0 (in tenths) |
+| `20` | `22 20` + 10 bytes | the ORP settings |
+| `01` | `22 01` + 12 bytes | the pH settings |
+| `03` + 10 bytes | `01 03 00` | write the ORP settings |
+| `04` + 12 bytes | `01 04 00` | write the pH settings |
+| `05` / `06` | `01 05 00` / `01 06 00` | manual feed of ORP / pH |
+| `09 00` | `21 09 xx` | `xx` is 01 if the level switch is on |
+| `0A 01` / `0A 00` | `01 0A 00` | level switch on / off |
+| `18 00` | `01 18 00` | not known, repeated |
+
+The panel asks for the settings (`20`, `01`) only when the ChemLink connects. It did not ask again in 15 minutes,
+when a person opened a menu page, or after a change. After a change at the panel, it writes all the settings (`03` or
+`04`), often two times.
+
+The settings have the same order in the reply and in the write. We changed each one and saw its byte change:
+
+| byte | ORP (`20`, `03`) | pH (`01`, `04`) |
+|---|---|---|
+| 1 | type of feeder | type of feeder |
+| 2 | code of the feed time | code of the feed time |
+| 3 | delay in minutes | delay in minutes |
+| 4 | set point / 10 | set point x 10 |
+| 5 | high alert / 10 | high alert x 10 |
+| 6 | low alert / 10 | low alert x 10 |
+| 7 | wait pH, 1 is yes | 0 is acid, 1 is base |
+| 8 | stop pH, 1 is yes | next clean, month |
+| 9 | next clean, month | next clean, day |
+| 10 | next clean, day | next calibration, month |
+| 11 | | next calibration, day |
+| 12 | | correction of the pH calibration, signed; probably in tenths |
+
+The defaults are `02 07 2D 4B 50 3C 00 01 0C 16` and `02 07 2D 46 50 3C 00 09 1D 03 0F 00`.
+
+Types of feeder, with the names of the panel: 00 None, 01 Gran, 02 Liquid, 03 ERO HP, 04 MBV, 05 ERO LP, 06 Salt (ORP only).
+We read `ERO` as erosion, with high or low pressure.
+
+Codes of the feed time: 00 is 500 ms, 01 to 05 are 1 to 5 s, 07 is 15 s, 08 is 20 s, 09 is 30 s, 0A to 0E are 1 to 5 min,
+0F is 10 min, 10 is 15 min and 11 is continuous. We did not see 06, which is probably 10 s.
+
+The readings of the emulator are its set points, so they are no measurement.
+
+`ChemlinkDevice` reads the readings and the settings. The app does not change the settings.

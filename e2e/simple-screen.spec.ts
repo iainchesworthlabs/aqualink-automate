@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * The simple screen, for a person who only wants to use the pool or the spa.
+ * Quick Controls, for a person who only wants to use the pool or the spa.
  * The equipment is mocked, so that the tests can use different pools and switch them.
  */
 
@@ -9,7 +9,7 @@ import { test, expect, type Page } from '@playwright/test';
 test.use({ serviceWorkers: 'block' });
 
 type Body = 'Pool' | 'Spa';
-interface Pool { bodies?: Body[]; salt?: number; ph?: number; orp?: number; spaTemp?: number; failHeater?: boolean; cooldown?: boolean; setup?: boolean; spaOn?: string[]; failWater?: boolean; }
+interface Pool { bodies?: Body[]; salt?: number; ph?: number; orp?: number; spaTemp?: number | null; poolTemp?: null; separate?: boolean; fahrenheit?: boolean; whole?: boolean; spaTarget?: number; failHeater?: boolean; cooldown?: boolean; setup?: boolean; spaOn?: string[]; failWater?: boolean; }
 
 const temperature = (celsius: number) =>
   ({ celsius, fahrenheit: celsius * 1.8 + 32, last_updated: Math.floor(Date.now() / 1000), stale: false });
@@ -19,9 +19,9 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   const commands: string[] = [];
   let spaOn = false;
   let coolingDown = false;
-  let spaTarget = 38;
+  let spaTarget = pool.spaTarget ?? 38;
   const buttons = [
-    ['Filter Pump', 'Pump', 'Running'], ['Spa Heat', 'Heater', 'Off'], ['Pool Light', 'Auxillary', 'On'],
+    ...(pool.separate ? [['Pool Pump', 'Pump', 'Running'], ['Spa Heat', 'Heater', 'Off'], ['Spa Pump', 'Pump', 'Off']] : [['Filter Pump', 'Pump', 'Running'], ['Spa Heat', 'Heater', 'Off']]), ['Pool Light', 'Auxillary', 'On'],
     ['Spa Jets', 'Auxillary', 'On'], ['Cleaner', 'Auxillary', 'Off'], ['Aux5', 'Auxillary', 'Off'],
   ].map(([label, device_type, status], index) => ({ id: `b${index}`, label, device_type, status, controllable: true }))
     .filter((button) => bodies.includes('Spa') || !button.label.startsWith('Spa'));
@@ -29,17 +29,17 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
 
   await page.routeWebSocket(/\/ws\/equipment$/, (socket) => {
     notify = (type, payload) => socket.send(JSON.stringify({ type, payload }));
-    notify('SystemStateUpdate', { state: 'ready', pool_configuration: 'Unknown', equipment_mode: 'Normal', alerts: [] });
+    notify('SystemStateUpdate', { state: 'ready', pool_configuration: pool.separate ? 'DualBody_DualEquipment' : 'DualBody_SharedEquipment', equipment_mode: 'Normal', alerts: [] });
   });
   let simple: object = { confirmed: !pool.setup, spaOn: Object.fromEntries((pool.spaOn ?? []).map((label) => [label, true])) };
   await page.route('**/api/preferences', (route) => {
     if (route.request().method() === 'PUT') simple = route.request().postDataJSON().ui.simple ?? simple;
-    return route.fulfill({ json: { temperature_units: 'Celsius', ui: { simple } } });
+    return route.fulfill({ json: { temperature_units: pool.fahrenheit ? 'Fahrenheit' : 'Celsius', ui: { simple } } });
   });
   await page.route('**/api/equipment', (route) => route.fulfill({ json: {
-    temperatures: { pool: temperature(28), spa: temperature(pool.spaTemp ?? 30), air: temperature(24), spa_setpoint: temperature(spaTarget) },
+    temperatures: { pool: pool.poolTemp === null ? null : temperature(pool.whole ? 30 : 28), spa: pool.spaTemp === null ? null : temperature(pool.spaTemp ?? 30), air: temperature(pool.whole ? 25 : 24), spa_setpoint: temperature(spaTarget) },
     chemistry: { salt_ppm: pool.salt ?? 3600, ph: pool.ph ?? null, orp_mv: pool.orp ?? null, chlorinator: null },
-    configuration: { pool_configuration: 'Known', heater_cooldown: coolingDown, panel_activity: coolingDown ? 'HeaterCooldown' : 'NoActivity', bodies: bodies.map((id) => ({ id, label: id, is_active: (id === 'Spa') === spaOn })) },
+    configuration: { pool_configuration: pool.separate ? 'DualBody_DualEquipment' : 'DualBody_SharedEquipment', heater_cooldown: coolingDown, panel_activity: coolingDown ? 'HeaterCooldown' : 'NoActivity', bodies: bodies.map((id) => ({ id, label: id, is_active: pool.separate ? id === 'Pool' || spaOn : (id === 'Spa') === spaOn })) },
   } }));
   await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons } }));
 
@@ -53,6 +53,10 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   const setStatus = (id: string, status: string) => {
     const button = buttons.find((each) => each.id === id)!;
     button.status = status;
+    if (button.label === 'Spa Pump') {
+      spaOn = status !== 'Off';
+      notify('CirculationUpdate', { bodies: bodies.map((each) => ({ id: each, is_active: each === 'Pool' || spaOn })) });
+    }
     notify('ButtonStateChange', { button_id: id, status, label: button.label });
   };
   await page.route('**/api/equipment/commands/*', (route) => route.fulfill({ json: { command_id: route.request().url().split('/').pop(), state: 'Queued' } }));
@@ -79,6 +83,13 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
   await page.route('**/api/equipment/buttons/*', (route) => {
     const id = route.request().url().split('/').pop()!;
     const button = buttons.find((each) => each.id === id)!;
+    if (pool.separate && pool.cooldown && button.label === 'Spa Pump' && button.status !== 'Off') {
+      // The panel reports the pump as on until the heater is cool.
+      commands.push('toggle:Spa Pump');
+      coolingDown = true;
+      notify('CirculationUpdate', { heater_cooldown: true, panel_activity: 'HeaterCooldown', bodies: bodies.map((each) => ({ id: each, is_active: true })) });
+      return route.fulfill({ json: { command_id: 'cooldown' } });
+    }
     if (coolingDown && button.device_type === 'Pump') {
       commands.push('toggle:Filter Pump');
       return route.fulfill({ json: { command_id: 'pump-off' } });
@@ -91,16 +102,18 @@ async function openWith(page: Page, pool: Pool = {}): Promise<string[]> {
     spaTarget = spa;
     return route.fulfill({ json: { spa: { status: 'success', celsius: spa } } });
   });
+  // The old address, which must still work.
   await page.goto('/#simple');
   await expect(page.locator('.simple-view')).toBeVisible();
   return commands;
 }
 
+const poolCard = (page: Page) => page.locator('.simple-card:not(.simple-card--spa)');
 const spa = (page: Page) => page.locator('.simple-card--spa');
 
 test('shows the temperature, okay water, and only the useful equipment', async ({ page }) => {
   await openWith(page, { ph: 7.5, orp: 720 });
-  await expect(page.locator('.simple-temp--pool')).toHaveText('28°C');
+  await expect(poolCard(page).locator('.simple-temp')).toHaveText('28°C');
   await expect(page.locator('.simple-water-title')).toHaveText('The water is okay');
   await expect(page.locator('.simple-water-problem')).toHaveCount(0);
   await expect(page.locator('.simple-tile-name')).toHaveText(['Pool Light', 'Spa Jets']);
@@ -131,7 +144,7 @@ test('starts the spa in order, and turns everything off again', async ({ page })
   expect(commands).toEqual(['water:spa', 'heater:true']);
 
   await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
-  await expect(spa(page)).toContainText('The spa is off', { timeout: 15_000 });
+  await expect(spa(page).locator('.simple-rest-title')).toHaveText('Off', { timeout: 15_000 });
   // The pool light has no connection with the spa, so it stays on.
   expect(commands.slice(2)).toEqual(['heater:false', 'toggle:Spa Jets', 'water:pool']);
 });
@@ -191,10 +204,67 @@ test('changes the target temperature by one degree', async ({ page }) => {
   expect(commands).toEqual(['setpoint:37', 'setpoint:38']);
 });
 
+test('in Fahrenheit, one press is one degree', async ({ page }) => {
+  // The other temperatures are whole in both units, so only the target tells the unit of the panel.
+  const commands = await openWith(page, { fahrenheit: true, whole: true, spaTarget: (101 - 32) / 1.8 });
+  await expect(spa(page).locator('.simple-target-value')).toHaveText('101°F');
+  await spa(page).getByRole('button', { name: 'Increase' }).click();
+  await expect(spa(page).locator('.simple-target-value')).toHaveText('102°F');
+  await expect.poll(() => commands.length).toBe(1);
+  expect(Number(commands[0].split(':')[1]) * 1.8 + 32).toBeCloseTo(102, 5);
+});
+
+test('a panel with Celsius always gets whole degrees Celsius', async ({ page }) => {
+  const commands = await openWith(page, { fahrenheit: true, spaTarget: 38 });
+  await expect(spa(page).locator('.simple-target-value')).toHaveText('100.4°F');
+  await spa(page).getByRole('button', { name: 'Increase' }).click();
+  await expect(spa(page).locator('.simple-target-value')).toHaveText('102.2°F');
+  expect(commands).toEqual(['setpoint:39']);
+});
+
 test('shows when the spa is ready', async ({ page }) => {
   await openWith(page, { spaTemp: 38 });
   await spa(page).getByRole('button', { name: 'Start the spa' }).click();
   await expect(spa(page)).toContainText('The spa is ready', { timeout: 15_000 });
+});
+
+test('with one pump, the pool or the spa rests', async ({ page }) => {
+  await openWith(page, { spaTemp: null, poolTemp: null });
+  const pool = page.locator('.simple-card').first();
+  await expect(spa(page)).toHaveClass(/is-resting/);
+  await expect(spa(page).locator('.simple-rest-title')).toHaveText('Off');
+  await expect(page.locator('.simple-cards').getByText('--', { exact: true }).filter({ visible: true })).toHaveCount(0);
+  await spa(page).getByRole('button', { name: 'Start the spa' }).click();
+  await expect(pool).toHaveClass(/is-resting/, { timeout: 15_000 });
+  await expect(spa(page)).not.toHaveClass(/is-resting/);
+  await expect(page.locator('.simple-cards').getByText('--', { exact: true }).filter({ visible: true })).toHaveCount(0);
+  await expect(pool).toContainText('Spa active');
+  await expect(pool.getByRole('button')).toHaveCount(0);
+  await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
+  await expect(spa(page)).toHaveClass(/is-resting/, { timeout: 25_000 });
+});
+
+test('with two pumps, the pool and the spa both stay normal', async ({ page }) => {
+  const commands = await openWith(page, { separate: true });
+  await expect(page.locator('.is-resting')).toHaveCount(0);
+  await expect(poolCard(page).locator('.simple-temp')).toHaveText('28°C');
+  await expect(spa(page).locator('.simple-temp')).toHaveText('30°C');
+  await spa(page).getByRole('button', { name: 'Start the spa' }).click();
+  await expect.poll(() => commands, { timeout: 15_000 }).toEqual(['toggle:Spa Pump', 'heater:true']);
+  await expect(page.locator('.is-resting')).toHaveCount(0);
+  await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
+  // The pool pump and the pool do not change.
+  await expect.poll(() => commands.slice(2), { timeout: 15_000 }).toEqual(['heater:false', 'toggle:Spa Jets', 'toggle:Spa Pump']);
+});
+
+test('with two pumps, says that the heater of the spa cools down', async ({ page }) => {
+  const commands = await openWith(page, { separate: true, cooldown: true });
+  await spa(page).getByRole('button', { name: 'Start the spa' }).click();
+  await expect.poll(() => commands, { timeout: 15_000 }).toEqual(['toggle:Spa Pump', 'heater:true']);
+  await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
+  await expect(spa(page)).toContainText('The heater cools down', { timeout: 25_000 });
+  await expect(spa(page).locator('li.is-failed')).toHaveCount(0);
+  expect(commands.slice(2)).toEqual(['heater:false', 'toggle:Spa Jets', 'toggle:Spa Pump']);
 });
 
 test('a step that fails stays on the screen with its name', async ({ page }) => {
@@ -208,14 +278,29 @@ test('a step that fails stays on the screen with its name', async ({ page }) => 
 
 test('adapts to a pool without a spa, and to a spa without a pool', async ({ page }) => {
   await openWith(page, { bodies: ['Pool'] });
-  await expect(page.locator('.simple-temp--pool')).toBeVisible();
+  await expect(poolCard(page).locator('.simple-temp')).toBeVisible();
   await expect(spa(page)).toHaveCount(0);
 
   await page.unrouteAll();
   await page.goto('about:blank');
   await openWith(page, { bodies: ['Spa'] });
-  await expect(page.locator('.simple-temp--pool')).toHaveCount(0);
+  await expect(poolCard(page).locator('.simple-temp')).toHaveCount(0);
   await expect(spa(page)).toBeVisible();
+});
+
+test('does not ask a person who cannot save the answer', async ({ page }) => {
+  await page.route('**/api/auth/me', (route) => route.fulfill({ json: {
+    posture: 'enabled', id: 'panel', username: 'panel', authenticated: true, groups: [],
+    entitlements: ['equipment.view', 'schedules.view', 'prefs.self', 'equipment.control.aux:*'],
+  } }));
+  await openWith(page, { setup: true });
+  await expect(page.locator('.simple-tile-name')).toHaveText(['Pool Light', 'Spa Jets']);
+  await expect(page.locator('.simple-setup')).toHaveCount(0);
+
+  await page.goto('/#settings');
+  const card = page.locator('#settings-simple');
+  await expect(card.getByRole('checkbox', { name: 'Start with this screen on this device' })).toBeVisible();
+  await expect(card.locator('.simple-choices')).toHaveCount(0);
 });
 
 test('asks once to confirm what it found', async ({ page }) => {
@@ -242,7 +327,7 @@ test('the setup for a pool without a spa does not ask about a spa', async ({ pag
   await expect(page.locator('.simple-setup')).not.toContainText(/Turn o(n|ff) with the spa/, { useInnerText: true });
 });
 
-test('a device can start with the simple screen', async ({ page }) => {
+test('a device can start with Quick Controls', async ({ page }) => {
   await openWith(page);
   await page.goto('/#settings');
   await page.locator('#settings-simple').getByRole('checkbox', { name: 'Start with this screen on this device' }).check();
@@ -253,11 +338,12 @@ test('a device can start with the simple screen', async ({ page }) => {
   await expect(page.locator('nav.app-nav')).toBeVisible();
 });
 
-test('the house icon opens the simple screen', async ({ page }) => {
+test('the house icon opens Quick Controls', async ({ page }) => {
   await openWith(page, {});
   await page.locator('.simple-link').click();
   await expect(page.locator('.dash-view')).toBeVisible();
-  await page.getByRole('button', { name: 'Simple screen' }).click();
+  await page.getByRole('button', { name: 'Quick Controls' }).click();
   await expect(page.locator('.simple-view')).toBeVisible();
+  await expect(page).toHaveURL(/#quick-controls$/);
   await expect(page.locator('nav.app-nav')).toBeHidden();
 });

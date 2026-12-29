@@ -31,6 +31,7 @@ target_sources(
 	unit/auth/test_jwt.cpp
 	unit/auth/test_mock_idp.cpp
 	unit/auth/test_oidc.cpp
+	unit/auth/test_panel_pairing.cpp
 	unit/auth/test_password_hasher.cpp
 	unit/auth/test_policy_engine.cpp
 	unit/auth/test_session.cpp
@@ -236,6 +237,7 @@ target_sources(
 	unit/navigation/test_navigation_aux_scrolling_discovery.cpp
 	unit/navigation/test_navigation_navigator_branches.cpp
 	unit/messages/test_chemlink_message_response.cpp
+	unit/messages/test_chemlink_message_settings.cpp
 	unit/messages/test_pentair_message_base.cpp
 	unit/devices/test_devices_aquarite.cpp
 	unit/devices/test_chlorinator_setpoint_refresh.cpp
@@ -333,6 +335,7 @@ target_sources(
 	unit/http/test_http_auxslots.cpp
 	unit/http/test_http_backup.cpp
 	unit/http/test_http_panel_features.cpp
+	unit/http/test_http_pairing.cpp
 	unit/http/test_http_setup.cpp
 	unit/http/test_http_chlorinator_branches.cpp
 	unit/http/test_http_controller_schedules_branches.cpp

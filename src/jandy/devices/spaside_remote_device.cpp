@@ -1,3 +1,5 @@
+#include <algorithm>
+#include <array>
 #include <format>
 #include <functional>
 #include <utility>
@@ -11,6 +13,28 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Devices
 {
+
+	namespace
+	{
+		// The codes that a Spa Link sends for keys 1 to 8 and Display, as its training emulator does
+		// (docs/alwin32/spaside-remotes.md). The other remotes send the number of the key.
+		constexpr std::array<uint8_t, 9> SPA_LINK_CODES{ 0x09, 0x06, 0x03, 0x08, 0x02, 0x07, 0x04, 0x01, 0x05 };
+		constexpr uint8_t SPA_LINK_DISPLAY_KEY{ 9 };
+
+		uint8_t CodeOfKey(DeviceClasses device_class, uint8_t key)
+		{
+			const bool is_mapped = (DeviceClasses::SpaRemote == device_class) && (0 < key) && (key <= SPA_LINK_CODES.size());
+			return is_mapped ? SPA_LINK_CODES[key - 1] : key;
+		}
+
+		uint8_t KeyOfCode(DeviceClasses device_class, uint8_t code)
+		{
+			const auto position = std::ranges::find(SPA_LINK_CODES, code);
+			const bool is_mapped = (DeviceClasses::SpaRemote == device_class) && (SPA_LINK_CODES.end() != position);
+			return is_mapped ? static_cast<uint8_t>(std::distance(SPA_LINK_CODES.begin(), position) + 1) : code;
+		}
+	}
+	// anonymous namespace
 
 	SpasideRemoteDevice::SpasideRemoteDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, bool is_emulated) :
 		JandyController(device_id, hub_locator),
@@ -69,9 +93,9 @@ namespace AqualinkAutomate::Devices
 			return;   // the button waits for the next poll
 		}
 
-		// Reply [0x01][0x00][button]: ack_type 0x00, command = the pending button (0 = idle).
+		// Reply [0x01][0x00][code]: ack_type 0x00, command = the code of the pending button (0 = idle).
 		// Signal_AckMessage is gated by Capabilities::Emulated, so it only transmits when emulated.
-		Signal_AckMessage(static_cast<uint8_t>(0x00), m_PendingButton);
+		Signal_AckMessage(static_cast<uint8_t>(0x00), CodeOfKey(DeviceId().Class(), m_PendingButton));
 
 		if (m_PendingButton != 0x00)
 		{
@@ -162,7 +186,7 @@ namespace AqualinkAutomate::Devices
 			return;
 		}
 
-		const uint8_t button = msg.Command();
+		const uint8_t button = KeyOfCode(DeviceId().Class(), msg.Command());
 		if (button != 0x00)
 		{
 			m_LastButton = button;
@@ -176,7 +200,7 @@ namespace AqualinkAutomate::Devices
 		switch (DeviceId().Class())
 		{
 		case DeviceClasses::DualSpaSwitch: return 8;   // 2x4rem: 2 columns x 4 rows
-		case DeviceClasses::SpaRemote:     return 9;   // 8button: 8 keys + a 9th extra/menu key
+		case DeviceClasses::SpaRemote:     return 9;   // 8button: 8 keys, then the Display key
 		default:                           return 0;
 		}
 	}
@@ -205,9 +229,12 @@ namespace AqualinkAutomate::Devices
 				button.button_number = static_cast<uint8_t>((index - 1) % BUTTONS_PER_SWITCH + 1);
 				button.assignable = true;
 			}
-			// Spa Link / unrecognised classes: mapping undecoded -> leave switch/button at 0 and
-			// assignable=false. The key is still listed (so it can be pressed when emulated); it
-			// simply cannot be programmed until the mapping is captured.
+			else if ((DeviceClasses::SpaRemote == DeviceId().Class()) && (SPA_LINK_DISPLAY_KEY != index))
+			{
+				// The number in the panel's own Spa Link list. That list has no switch number, and is
+				// changed as a whole (SetSpaLinkButtons), so the key is not assignable here.
+				button.button_number = index;
+			}
 			layout.push_back(button);
 		}
 

@@ -49,7 +49,7 @@ aqualink-automate --serial-port /dev/ttyUSB0 --address 0.0.0.0 --http-port 8080
 
 **Security:** Authentication is off by default. With `0.0.0.0`, all persons on your network can control the pool. Before you use this address, enable authentication (see [Security model](#security-model)) and HTTPS.
 
-**Set up the app in the web UI.** You can also start the app without a serial option, and open the web UI. If there is no connection to a controller, the setup opens automatically. It shows a list of the serial ports. It also listens on a port to find if the controller is there. The setup saves the connection, control, MQTT, history, and schedules. The app sends messages to the controller only if you select **Monitor and control**. To use the saved setup, restart the app. You can open the setup again from the Settings page.
+**Set up the app in the web UI.** You can also start the app without a serial option, and open the web UI. If there is no connection to a controller, the setup opens automatically. It shows a list of the serial ports. It also listens on a port to find if the controller is there. The setup saves the connection, control, MQTT, history, and schedules. The app sends messages to the controller only if you select **Monitor and control**. To use the saved setup, restart the app. To open the setup again, go to **Settings → Pool app setup**, and select **Open setup**.
 
 ![The setup, after a successful connection test](assets/webui-setup.png)
 
@@ -76,18 +76,28 @@ The [README](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/RE
 
 ![The Settings view — appearance (theme, accent, language, units) and server-side system preferences](assets/webui-settings-language.png)
 
-### Simple screen
+<a id="simple-screen"></a>
 
-The simple screen is for people who only want to use the pool or the spa. To open it, select the house icon in the top bar (on a phone, **More > Simple screen**), go to **Settings > Simple screen**, or add `#simple` to the address.
+### Quick Controls
 
-![The simple screen — pool and spa temperatures, the water state, the spa button, and equipment](assets/webui-simple.png)
+Quick Controls is a screen for people who only want to use the pool or the spa. To open it, select the house icon in the top bar (on a phone, **More > Quick Controls**), go to **Settings > Quick Controls**, or add `#quick-controls` to the address. The earlier address, `#simple`, also operates.
+
+![Quick Controls — pool and spa temperatures, the water state, the spa button, and equipment](assets/webui-simple.png)
 
 - **Water.** The screen shows only a result if there are no problems. If a value is out of its limits, or if the chlorinator reports a problem, it tells you what is wrong. The limits are the "Bad" limits in **Settings**. The screen also lists the values that your system does not measure. Test those values by hand.
 - **Start the spa.** One button sends the water to the spa and turns on the spa heater. It can also turn on other equipment that you select, such as a light. The screen then shows if the spa is heating or ready.
 - **Turn off the spa.** One button turns off the spa heater, turns off the spa equipment such as jets, and sends the water to the pool. The screen shows each step. If a step does not finish, its name stays on the screen.
 - **Equipment.** The screen shows lights, jets, and water features. It finds them by type and name.
 
-The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Simple screen**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+Many pools have one filter pump for the pool and the spa, so the water goes to only one of them. The controller measures only the temperature of that water. The card of the other one then has a dashed border, and shows its last temperature in small text. While the spa is off, its card shows "Off" and has the button **Start the spa**. While the spa is on, the card of the pool shows "Spa active". To send the water to the pool again, use **Turn off the spa** on the card of the spa. If the pool and the spa each have a filter pump, the two temperatures stay on the screen. **Start the spa** and **Turn off the spa** then operate only the spa pump, and the pool continues to run.
+
+![Quick Controls while the spa heats: the card of the pool shows "Spa active"](assets/webui-simple-spa.png)
+
+The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Quick Controls**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection for all devices. If the login is on, only an administrator can make it. Until then, all other persons and approved wall panels see the equipment that the screen finds by itself. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+
+![Quick Controls in Settings: the equipment to show, and the equipment to turn on or off with the spa](assets/webui-simple-settings.png)
+
+To use this screen on a wall, see [Wall panels](panels.md).
 
 The spa buttons use the circulation and heater commands, so they have the same requirements. See [Equipment](#equipment).
 
@@ -441,6 +451,8 @@ These routes are available only with `--auth-mode enabled`. They require **no en
 | POST | `/api/auth/oidc/start` | open | **Sign-in through OpenID Connect.** Available only with `--auth-provider-oidc`. The request has no body. The response is `{authorization_url, state}`. The client stores `state`, and then sends the browser to `authorization_url`. `502` if the server cannot connect to the provider, or if the provider setup is incorrect. The log gives the reason. |
 | POST | `/api/auth/oidc/finish` | open | Send the `{code, state}` from the provider to get a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session. Before this, the client **must** make sure that `state` is the same as the value that it stored. If it does not, an attacker can sign in the user to the account of the attacker. `401` if the sign-in is unknown, expired, or already used, or if the provider refused it. `403` if the account is disabled, or if the server cannot create it. |
 | POST | `/api/auth/pin` | open | **Kiosk PIN login:** send `{pin}` to get a `{access_token, refresh_token, session_id, token_type:"Bearer"}` session in the group that the administrator selected. `401` if the PIN is incorrect or disabled; `429` (`Retry-After: 900`) after too many failures. |
+| POST | `/api/auth/pairing` | open | **Wall panel:** ask for access without a keyboard. The request has no body. `201` with `{request_id, code, expires_in}`. The panel shows `code` and keeps `request_id` secret. `429` if too many panels wait. |
+| POST | `/api/auth/pairing/claim` | open | Send `{request_id}` until an administrator decides. The response is `{status:"pending"}` or `{status:"approved", token}`. The token is an API key, and the server gives it one time only. `404` if the request is refused, too old, or already collected. |
 
 ### Guest mode
 
@@ -453,6 +465,15 @@ These routes are available only with `--auth-mode enabled`. They require **no en
 | DELETE | `/api/kiosk` | `system.admin` | Disable the kiosk PIN, delete it, and stop all kiosk sessions. `204`. |
 
 Kiosk sessions show in `/api/sessions` with the subject id `kiosk`, and an administrator can stop them. They do not have `prefs.self`, because a shared device has no preferences of its own.
+
+### Wall panels
+
+These routes are the administrator's side of `/api/auth/pairing`. In the web UI, use the Kiosk tab of the Administration view. See [Wall panels in SECURITY.md](SECURITY.md#wall-panels).
+
+| Method | Path | Entitlement | Behaviour |
+|---|---|---|---|
+| GET | `/api/pairing` | `system.admin` | The panels that wait: `{requests:[{code, peer_ip, expires_in}]}`. |
+| POST | `/api/pairing` | `system.admin` | Decide about one panel: `{code, approve, label, target_group}`. `label` and `target_group` are necessary only for an approval. The panel gets the entitlements of the group, and follows later changes to it. `400` if a field is incorrect, or if the group does not exist, does not have `equipment.view`, or has `system.admin`. `404` if no panel waits with this code. |
 
 ### Backup and restore
 
@@ -486,8 +507,8 @@ With `--auth-mode disabled`, all persons who can connect to the API can use the 
 
 | Method | Route | Requires | Description |
 |---|---|---|---|
-| GET | `/api/panel-features` | `system.admin` | `{revision, can_send, change_blocked, restart_required, features}`. Each feature has `{id, minimum_revision, support, evidence, evidence_revision, selected, active, locked}`. |
-| PUT | `/api/panel-features` | `system.admin` | Save selections for the next start: `{features: {<id>: "auto" \| "on" \| "off"}, accept_risk}`. `409` with the code `risk_not_accepted` if you turn on a feature that the panel is not known to support without `accept_risk: true`; `409` for a locked feature; `422` if the app cannot start with the selections. |
+| GET | `/api/panel-features` | `system.admin` | `{revision, can_send, change_blocked, restart_required, features}`. Each feature has `{id, minimum_revision, support, evidence, evidence_revision, disturbs_iaqualink, selected, active, locked}`. |
+| PUT | `/api/panel-features` | `system.admin` | Save selections for the next start: `{features: {<id>: "auto" \| "on" \| "off"}, accept_risk}`. `409` with the code `risk_not_accepted` if you turn on a feature without `accept_risk: true`, and the panel is not known to support it or it disturbs a real iAqualink; `409` for a locked feature; `422` if the app cannot start with the selections. |
 
 ### Administration
 
@@ -501,12 +522,12 @@ These routes are available only with `--auth-mode enabled`. Most of them require
 | PUT | `/api/users/{user_id}` | `system.admin` | Change `username`, `groups`, `direct_entitlements`, or `disabled`. `disabled:true` also stops all the sessions of the user. `409` if the username already exists, or if this is the last administrator. |
 | DELETE | `/api/users/{user_id}` | `system.admin` | Delete the account, its sessions, and its preferences. The audit trail stays. `409` for the last enabled administrator. |
 | PUT | `/api/users/{user_id}/password` | `prefs.self` | Set a password. An administrator can set all passwords, and other users only their own (`403`). This stops all the sessions of the user. `400` if the password has fewer than 12 characters. `409` for an account that signs in through a provider. |
-| GET | `/api/groups` | `system.admin` | List groups (name, entitlements, `built_in`). |
+| GET | `/api/groups` | `system.admin` | List groups (name, entitlements, `built_in`). The built-in groups are Everyone, Guest, Administrators, and Wall panels. |
 | POST | `/api/groups` | `system.admin` | Create or change a group from `{name, entitlements}`. `400` if an entitlement is unknown. |
 | DELETE | `/api/groups/{group_name}` | `system.admin` | Delete a group. `404` unknown; `409` for a built-in group. |
 | GET | `/api/entitlements` | `system.admin` | List all the entitlements that you can assign (`{"actions":[...]}`). |
 | GET | `/api/signin-providers` | `system.admin` | Read the setup of single sign-on. `proxy` and `oidc` each have `enabled`, `options[]` (`{name, value}`, without the client secret), and `groups[]` (`{provider_group, app_group, exists}`). An empty `provider_group` applies to all users. `oidc.last_failure` is `{reason, time_unix}`, or `null` after a successful sign-in. |
-| GET | `/api/apikeys` | `system.admin` | List the API keys (id, label, entitlements, expiry, last used, revoked), without the secrets. |
+| GET | `/api/apikeys` | `system.admin` | List the API keys (id, label, entitlements, group, expiry, last used, revoked), without the secrets. Only the key of an approved wall panel has a `group`. |
 | POST | `/api/apikeys` | `system.admin` | Create a key from `{label, entitlements, expiry_unix?}`. The `201` response has the `secret` (`aak_...`) and a `warning`. The server **shows the secret only one time**. `400` missing label or incorrect entitlements. |
 | DELETE | `/api/apikeys/{key_id}` | `system.admin` | Revoke a key. It stays in the list with the revoked mark. `404` unknown. |
 | GET | `/api/sessions` | `prefs.self` | List the active sessions. An administrator sees all sessions, and other users only their own. |
@@ -545,7 +566,8 @@ Returns the full state of the equipment:
       "status": "Generating",
       "health": "Ok",
       "health_flags": ["Ok"]
-    }
+    },
+    "controller": null
   },
   "configuration": {
     "pool_configuration": "PoolOnly",
@@ -579,6 +601,7 @@ Notes about the fields:
 - `salt_ppm` can be `0`. The server does **not** change it to null.
 - `orp_mv` and `ph` are `null` when the panel reports `0`, because there is no sensor.
 - `chlorinator` is `null` if the app did not discover a chlorinator (SWG).
+- `controller` has the settings of a Jandy ChemLink: `orp` and `ph`, each with the target, the alert limits, the feeder and the next cleaning. The fields are in the `ChemistryController` schema of `swagger.yaml`. It is `null` until the app sees the settings, and after the ChemLink does not reply for 30 seconds. The panel reads the settings only when the ChemLink connects, and sends them again when you change one at the panel. If the app starts later, it thus shows them after the next change, or after the panel or the ChemLink restarts. The app only shows them: you change them at the panel. We know the meanings from the simulator of the manufacturer, and did not compare them with a real ChemLink.
 - `generating_percent` is the output **at this moment**. It is `0` when the cell does not operate.
 - `generating_reason` is the reason for the output: `Generating`, `Off` (the setpoint is 0%), `PumpOff` (no filter pump operates), `NoFlow` (a pump operates, but there is no water flow), `Fault` (a warning or an error), `Idle` (the reason is not known), or `Unknown` (there is no data yet).
 - `health` is the most important health condition of the cell. More than one condition can be active at the same time, and `health_flags` lists all of them. Hardware conditions are more important than chemistry conditions, and chemistry conditions are more important than maintenance conditions.
@@ -606,7 +629,7 @@ Notes about the fields:
 
 A variable-speed pump also has `rpm`, `power_watts`, `flow_gpm`, and `readings_last_updated` (Unix seconds). These are the values that the pump reports. When a pump starts, it can run faster than the set speed to prime (example: a Pentair IntelliFlo at 3450 rpm). They are here, on the single-button route, and in `devices.pumps` of `GET /api/equipment`. The four values are `null` until the pump reports, and again when it stops reporting. If a pump is off but reports, it sends `0`. At this time, the app reads only Pentair variable-speed pumps. We did not compare the readings with a real pump.
 
-A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heater_running`, `heater_cooling` and `heater_faults` to its panel entry, in the same places. `heater_cooling` is `true` while a heat pump cools the water. `heater_running` comes from the heater, and `status` comes from the panel. `heater_faults` lists all the active faults, and is empty if there are none. If a heater stops reporting for 30 seconds, the three fields are `null`. One gas heater heats the pool and the spa, so `Pool Heat` and `Spa Heat` show the same report. The report of a heat pump is on `Heat Pump`. The meanings of the faults come from the simulators of the manufacturer. We did not compare them with a real heater. How a heat pump reports that it cools comes from logs of the AqualinkD project.
+A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heater_running`, `heater_cooling` and `heater_faults` to its panel entry, in the same places. `heater_cooling` is `true` while a heat pump cools the water. `heater_running` comes from the heater, and `status` comes from the panel. `heater_faults` lists all the active faults, and is empty if there are none. If a heater stops reporting for 30 seconds, the three fields are `null`. One gas heater heats the pool and the spa, so `Pool Heat` and `Spa Heat` show the same faults. `heater_running` is `true` only for the one that the panel asks the heater to heat. The report of a heat pump is on `Heat Pump` or `Chiller`, the name that the panel gives it. The meanings of the faults come from the simulators of the manufacturer. We did not compare them with a real heater. How a heat pump reports that it cools comes from logs of the AqualinkD project.
 
 `controllable` is `false` for the types `Chlorinator` and `Unknown`, and for a `Light` without a link to its relay.
 
@@ -688,6 +711,8 @@ The app sees a cooldown in one of these ways, but only if a heater was on in the
 
 - The panel shows the pump as changing (`***` on the OneTouch, or a light that flashes in the Serial Adapter poll).
 - The app sent the command to switch the pump or spa mode off, and the panel still reports it on after 15 seconds.
+
+On a panel with separate equipment for the pool and the spa, the app uses only what the panel reports: the light of that pump flashes in the Serial Adapter poll, or the iAqualink status has the spa off and still gives its water temperature. The training emulator of the manufacturer (RS-2/10 Dual, T.0.1) does both, and stopped the spa pump 5 minutes after the heater. A shared heater (an option switch on the board) is an exception: while its valves turn, that emulator stops both pumps, but reports them as on. The app then shows them as on too.
 
 During a cooldown:
 
@@ -1052,7 +1077,7 @@ These are the fields that the UI uses from each `payload`:
 | Event type | Payload fields |
 |---|---|
 | `TemperatureUpdate` | `pool_temp`, `spa_temp`, `air_temp`, `pool_setpoint`, `spa_setpoint` — each one is an object `{celsius, fahrenheit}`, the same as in `/api/equipment` |
-| `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). The field is there only when the chlorinator changed. The app examines the state each second, and immediately after a successful `POST /api/equipment/chlorinator`. If it is `null`, the chlorinator is no longer available. A client must thus examine if the field *is there*, and not only its value |
+| `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). The field is there only when the chlorinator changed. The app examines the state each second, and immediately after a successful `POST /api/equipment/chlorinator`. If it is `null`, the chlorinator is no longer available. A client must thus examine if the field *is there*, and not only its value. `controller` works in the same way: it is there only when the settings of a ChemLink changed |
 | `PumpUpdate` | `device_id`, `label`, `rpm`, `power_watts`, `flow_gpm`, `readings_last_updated` (Unix seconds). If the pump stops reporting, all the readings are `null`. This event does not confirm a command. `ButtonStateChange` does that |
 | `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_cooling`, `heater_faults` (array of fault names). If the heater stops reporting, the three values are `null` |
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |
@@ -1072,7 +1097,7 @@ The server sends a WebSocket ping after approximately **30 seconds** without dat
 
 The ping keeps the connection open when the pool does not change. Without it, a reverse proxy closes a connection that has no data. For example, nginx closes it after 60 seconds.
 
-If you use a reverse proxy, set its idle timeout to **60 seconds or more**. With less than approximately 30 seconds, the proxy closes the connection.
+For the setup of a reverse proxy, see [Use a reverse proxy](panels.md#use-a-reverse-proxy). Set its idle timeout to **60 seconds or more**. With less than approximately 30 seconds, the proxy closes the connection.
 
 ## Prometheus metrics
 

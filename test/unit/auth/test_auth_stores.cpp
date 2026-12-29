@@ -194,6 +194,7 @@ BOOST_FIXTURE_TEST_CASE(Test_GroupStore_BuiltInsUndeletable_CustomGroupsRemovabl
 
 	BOOST_CHECK(!store.Remove(Auth::BuiltInGroups::GUEST, error));
 	BOOST_CHECK(!store.Remove(Auth::BuiltInGroups::ADMINISTRATORS, error));
+	BOOST_CHECK(!store.Remove(Auth::BuiltInGroups::WALL_PANELS, error));
 
 	BOOST_REQUIRE(store.Upsert(Auth::Group{ .Name = "Household", .Entitlements = Auth::EntitlementSet::Parse({ "equipment.view" }) }, error));
 	BOOST_CHECK_MESSAGE(store.Remove("Household", error), error);
@@ -273,6 +274,12 @@ BOOST_FIXTURE_TEST_CASE(Test_ApiKeyStore_CreateAuthenticateRevoke, TempDirFixtur
 	BOOST_CHECK_EQUAL(authenticated->Id, key_id);
 	BOOST_CHECK(authenticated->Entitlements.Permits("equipment.control.aux", "AUX3"));
 	BOOST_CHECK_EQUAL(reloaded.FindById(key_id)->LastUsedUnix, 1000);
+
+	// A key that is in use all the time writes its last use only now and then.
+	BOOST_CHECK(reloaded.Authenticate(secret, 1005).has_value());
+	BOOST_CHECK_EQUAL(reloaded.FindById(key_id)->LastUsedUnix, 1000);
+	BOOST_CHECK(reloaded.Authenticate(secret, 1900).has_value());
+	BOOST_CHECK_EQUAL(reloaded.FindById(key_id)->LastUsedUnix, 1900);
 
 	BOOST_CHECK(!reloaded.Authenticate("aak_wrong", 1000).has_value());
 

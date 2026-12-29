@@ -43,6 +43,8 @@ To try it without a pool, open the [demo in your browser](https://iainchesworthl
 - Local control of your pool system over RS-485, without a cloud service.
 - Two RS-485 protocols. The app controls Jandy/Zodiac (Fluidra) Aqualink RS equipment. For Pentair, it can only read IntelliFlo pumps at this time. See [supported equipment](#supported-equipment-and-protocols).
 - A web UI for control and monitoring, with a light theme and a dark theme. The layout changes for phones, tablets, and desktops.
+- Quick Controls, a screen with large buttons for people who only want to use the pool or the spa. See [Quick Controls](docs/usage-and-api.md#quick-controls).
+- Wall panels, which show the web UI on a screen on the wall. See [Wall panels](docs/panels.md).
 - Nine web UI languages: English, German, Spanish, French, Arabic, Hebrew, Japanese, Simplified Chinese, and Yiddish. The UI has full right-to-left support, and shows numbers and dates in the format of the language. You can also [add a translation](docs/CONTRIBUTING.md#contributing-translations).
 - An HTTP and WebSocket API for your own integrations.
 - Optional authentication and authorization. The app has local user accounts, groups, entitlements, API keys, guest access, and a kiosk PIN for shared devices. See [SECURITY.md](docs/SECURITY.md).
@@ -93,8 +95,9 @@ See [SECURITY.md > Verifying build authenticity](docs/SECURITY.md#verifying-buil
 | [docs/mqtt-home-assistant.md](docs/mqtt-home-assistant.md) | MQTT topics and Home Assistant discovery. |
 | [docs/MATTER.md](docs/MATTER.md) | Pairing the Matter bridge into a smart-home platform. |
 | [docs/hardware-rs485-connectivity.md](docs/hardware-rs485-connectivity.md) | RS-485 wiring and serial connectivity. |
-| [docs/wall-panel.md](docs/wall-panel.md) | Show the web interface on an Android tablet or photo frame on a wall. |
-| [docs/photo-frame-panel.md](docs/photo-frame-panel.md) | Make an Arzopa P156W photo frame into a wall panel with an SD card. |
+| [docs/panels.md](docs/panels.md) | Select a wall panel, and connect it to Home Assistant or through a reverse proxy. |
+| [docs/photo-frame-panel.md](docs/photo-frame-panel.md) | Arzopa wall panel: make an Arzopa P156W photo frame into a panel with an SD card. |
+| [docs/wall-panel.md](docs/wall-panel.md) | Android wall panel: show the web interface on an Android tablet or photo frame. |
 | [docs/hardware-server-automation.md](docs/hardware-server-automation.md) | Host and server hosting requirements. |
 | [CONTRIBUTING.md](docs/CONTRIBUTING.md) | How to contribute code and report issues. |
 | [SECURITY.md](docs/SECURITY.md) | Security policy and reporting. |

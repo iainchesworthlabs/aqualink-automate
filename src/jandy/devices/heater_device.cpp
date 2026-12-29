@@ -21,7 +21,7 @@ namespace AqualinkAutomate::Devices
 	namespace
 	{
 		constexpr uint8_t STATE_RUNNING{ 0x08 };
-		constexpr uint8_t STATE_LX_OFFLINE{ 0x10 };
+		constexpr uint8_t STATE_OFFLINE{ 0x10 };
 
 		// Together with STATE_RUNNING: a heat pump sends 0x48 when it heats and 0x68 when it cools. This
 		// comes from logs of the AqualinkD project. We did not check it with a real heat pump.
@@ -68,7 +68,7 @@ namespace AqualinkAutomate::Devices
 				}
 			}
 
-			if (DeviceClasses::LX_Heater == heater_class && 0 != (msg.StateBits() & STATE_LX_OFFLINE))
+			if (0 != (msg.StateBits() & STATE_OFFLINE))
 			{
 				report.Faults.insert(Offline);
 			}
@@ -189,7 +189,12 @@ namespace AqualinkAutomate::Devices
 		{
 			if (nullptr != panel_heater && Serves(*panel_heater))
 			{
-				m_DataHub->UpdateHeaterReport(panel_heater, DeviceId().Id()(), m_Report);
+				auto report = m_Report;
+				if (report.has_value() && !IsRequestedFor(*panel_heater))
+				{
+					report->IsRunning = false;
+				}
+				m_DataHub->UpdateHeaterReport(panel_heater, DeviceId().Id()(), report);
 			}
 		}
 	}
@@ -199,7 +204,7 @@ namespace AqualinkAutomate::Devices
 		const std::string label = panel_heater.AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}).value_or(std::string{});
 
 		// A heat pump has its own entry, which the panel can also call a chiller. A gas heater serves whichever body calls for heat, so
-		// its report belongs to both the pool and the spa entry. Solar has no unit on the bus.
+		// its report belongs to both the pool and the spa entry (see IsRequestedFor). Solar has no unit on the bus.
 		const bool is_heat_pump_entry = label.contains("Heat Pump") || label.contains("Chiller");
 		if (DeviceClasses::HeatPump == DeviceId().Class())
 		{
@@ -207,6 +212,36 @@ namespace AqualinkAutomate::Devices
 		}
 
 		return !is_heat_pump_entry && !label.contains("Solar");
+	}
+
+	bool HeaterDevice::IsRequestedFor(const Kernel::AuxillaryDevice& panel_heater) const
+	{
+		using enum Messages::HeaterOperatingModes;
+
+		if (DeviceClasses::HeatPump == DeviceId().Class())
+		{
+			return true;
+		}
+
+		const auto body = panel_heater.AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}).value_or(std::string{});
+		switch (m_OperatingMode.first)
+		{
+		case HeatPumpPoolEnabled:
+		case HeatPumpHeatingPool:
+		case PoolEnabled:
+		case HeatingPool:
+			return !body.contains("Spa");
+
+		case HeatPumpSpaEnabled:
+		case HeatPumpHeatingSpa:
+		case SpaEnabled:
+		case HeatingSpa:
+			return !body.contains("Pool");
+
+		default:
+			// The request names no body, so the report counts for both.
+			return true;
+		}
 	}
 
 }

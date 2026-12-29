@@ -120,6 +120,21 @@ BOOST_AUTO_TEST_CASE(IdleAck_ButtonZero_RecordsNoPress)
 	BOOST_CHECK_EQUAL(static_cast<int>(device.LastButton()), 0);
 }
 
+// Codes from the Spa Link training emulator: with button 1 set to Aux2, button 2 to Aux3 and button 5
+// to Aux4 in the panel, the codes 9, 6 and 2 switched these auxiliaries.
+BOOST_AUTO_TEST_CASE(ButtonPress_SpaLink_IsTheNumberOfTheKey)
+{
+	SpasideRemoteDevice device(std::make_shared<JandyDeviceType>(JandyDeviceId(0x20)), *this, false);
+
+	int key = 0;
+	for (const uint8_t code : { 9, 6, 3, 8, 2, 7, 4, 1, 5 })
+	{
+		EmitPollTo(0x20);
+		EmitAck(0x00, code);
+		BOOST_CHECK_EQUAL(static_cast<int>(device.LastButton()), ++key);
+	}
+}
+
 //=============================================================================
 // LED-image decode (Phase 3): the master pushes a cmd-0x02 indicator image; the
 // first payload byte packs four 2-bit indicators (0=off, 1=on, 2/3=blink).
@@ -210,8 +225,8 @@ BOOST_AUTO_TEST_CASE(RealCapture_DualSpaSwitch_PolledAndIdle)
 //=============================================================================
 // ButtonLayout(): the per-key wire-index -> controller switch:button mapping the
 // web layer uses to label and program each key. The 6588 Dual Spa Switch bridges
-// two switches (keys 1-4 = Switch 2, keys 5-8 = Switch 3); a Spa Link's mapping
-// is undecoded, so its keys are listed but not assignable.
+// two switches (keys 1-4 = Switch 2, keys 5-8 = Switch 3); the keys of a
+// Spa Link have the numbers of the panel's list, and are not assignable here.
 //=============================================================================
 
 BOOST_AUTO_TEST_CASE(ButtonLayout_DualSpaSwitch_MapsKeysToSwitches2And3)
@@ -240,10 +255,9 @@ BOOST_AUTO_TEST_CASE(ButtonLayout_DualSpaSwitch_MapsKeysToSwitches2And3)
 	BOOST_CHECK_EQUAL(static_cast<int>(layout[7].button_number), 4);
 }
 
-BOOST_AUTO_TEST_CASE(ButtonLayout_SpaLink_KeysNotAssignable)
+BOOST_AUTO_TEST_CASE(ButtonLayout_SpaLink_HasTheNumbersOfThePanelList)
 {
-	// A Spa Link at 0x20: 9 keys, but the key->switch:button mapping is undecoded, so we never
-	// fabricate a coordinate -- every key is listed (still pressable) but not assignable.
+	// A Spa Link at 0x20: keys 1 to 8 are the buttons of the panel's list, and the ninth is Display.
 	auto spalink_id = std::make_shared<JandyDeviceType>(JandyDeviceId(0x20));
 	SpasideRemoteDevice device(spalink_id, *this, true);
 
@@ -256,7 +270,7 @@ BOOST_AUTO_TEST_CASE(ButtonLayout_SpaLink_KeysNotAssignable)
 		BOOST_CHECK_EQUAL(static_cast<int>(b.index), static_cast<int>(i + 1));
 		BOOST_CHECK(!b.assignable);
 		BOOST_CHECK_EQUAL(static_cast<int>(b.switch_number), 0);
-		BOOST_CHECK_EQUAL(static_cast<int>(b.button_number), 0);
+		BOOST_CHECK_EQUAL(static_cast<int>(b.button_number), (i < 8) ? static_cast<int>(i + 1) : 0);
 	}
 }
 

@@ -47,6 +47,7 @@ namespace AqualinkAutomate::Messages
 
 		// Chemlink commands
 		Chemlink_Response = 0x21,
+		Chemlink_Settings = 0x22,
 
 		// IAQ commands
 		IAQ_PageStart = 0x23,

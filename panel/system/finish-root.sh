@@ -14,7 +14,7 @@ panel=$root/opt/panel
 
 rm -rf "$panel"
 mkdir -p "$panel/web" "$root/mnt/log"
-for program in start restart demo-server.py kiosk.py calibrate.py touchmap.py update.py panel.py dhcp.sh; do
+for program in start restart demo-server.py kiosk.py calibrate.py touchmap.py update.py panel.py pairing.py connection.py authority.py dhcp.sh; do
   install -m 755 "$here/$program" "$panel/$program"
 done
 install -m 644 "$here/panel.html" "$panel/"
@@ -28,7 +28,11 @@ fi
 
 # The example data runs before all other scripts of the page, in place of the server.
 cp -r "$web/." "$panel/web/"
-install -m 644 "$here/demo.js" "$panel/web/"
+# The version for the About page. A source folder without Git has no commit.
+source_git() { git -c safe.directory='*' -C "$here" log -1 --format="$1" 2>/dev/null || true; }
+sed "s|^(()=>{const BUILD={[^}]*}|(()=>{const BUILD={version:'$version',commit:'$(source_git %H)',date:'$(source_git %ci)'}|" \
+  "$here/demo.js" > "$panel/web/demo.js"
+grep -qF "version:'$version'" "$panel/web/demo.js" || { echo "demo.js has changed. Correct $0." >&2; exit 1; }
 first='<script src="scripts/base-path.js"></script>'
 [ "$(grep -cF "$first" "$panel/web/index.html")" = 1 ] || { echo "index.html has changed. Correct $0." >&2; exit 1; }
 sed -i "s|$first|<script src=\"demo.js\"></script>$first|" "$panel/web/index.html"

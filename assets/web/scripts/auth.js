@@ -19,6 +19,8 @@
  *   - REFRESH token: localStorage when "remember me" was ticked (survives a
  *     browser restart), otherwise sessionStorage (dies with the tab).  Refresh
  *     tokens are SINGLE-USE and rotate: every refresh stores the new pair.
+ *   - PANEL KEY: localStorage, on a wall panel that an administrator approved.
+ *     An API key without an expiry, used when no user is signed in on the panel.
  *
  * When posture is "disabled" the app never logs in, no token is attached, and
  * behaviour is identical to a build without the identity system.
@@ -30,6 +32,8 @@
     const REFRESH_KEY = 'aqualink_refresh';
     // Marks where the refresh token lives so a reload restores "remember me".
     const REMEMBER_KEY = 'aqualink_remember';
+    // The Linux wall panel (panel/) writes this item before the page scripts run.
+    const PANEL_KEY = 'aqualink_panel_key';
 
     // Outcomes of a refresh.  Only REFUSED means the session is dead; a network
     // error or a busy server says nothing about it, so the tokens must be kept.
@@ -54,8 +58,23 @@
         }
     }
 
+    let panelKey = '';
+    try { panelKey = localStorage.getItem(PANEL_KEY) || ''; } catch (_) { /* storage unavailable */ }
+
+    function setPanelKey(key) {
+        panelKey = key || '';
+        try {
+            if (panelKey) { localStorage.setItem(PANEL_KEY, panelKey); }
+            else { localStorage.removeItem(PANEL_KEY); }
+        } catch (_) { /* storage unavailable */ }
+
+        // The Linux wall panel loses its web storage at a restart, so it keeps the key itself.
+        const panel = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.panel;
+        if (panel) { panel.postMessage({ pairing: panelKey || null }); }
+    }
+
     function accessTokenValue() {
-        return accessToken;
+        return accessToken || panelKey;
     }
 
     // Persist a freshly-minted access/refresh pair.  `remember` is only honoured
@@ -98,6 +117,10 @@
         refreshToken: readRefresh,
         setTokens,
         clearTokens,
+        panelKey() { return panelKey; },
+        // False while a person is signed in on the panel.
+        usesPanelKey() { return !!panelKey && !accessToken; },
+        setPanelKey,
         // Browsers can't set an Authorization header on a WebSocket upgrade, so
         // the access token rides as a `bearer.<token>` subprotocol next to
         // `aqualink`.  Undefined when no token is stored (unauthenticated /
@@ -132,7 +155,7 @@
 
     function withBearer(init, input) {
         const headers = new Headers(init.headers || (typeof input !== 'string' && input && input.headers) || {});
-        if (accessToken) { headers.set('Authorization', 'Bearer ' + accessToken); }
+        if (accessTokenValue()) { headers.set('Authorization', 'Bearer ' + accessTokenValue()); }
         return Object.assign({}, init, { headers });
     }
 
@@ -140,11 +163,27 @@
     // requests rotates the single-use refresh token exactly once.
     let refreshInFlight = null;
 
+    // A panel key cannot be renewed. Ask the server if it is still valid, because
+    // a socket also closes when the server restarts.
+    function checkPanelKey() {
+        return origFetch('/api/auth/me', withBearer({}, ''))
+            .then((resp) => {
+                if (!resp.ok) { return REFRESH_UNAVAILABLE; }
+                return resp.json().then((me) => (me && me.authenticated ? REFRESHED : REFRESH_REFUSED));
+            })
+            .catch(() => REFRESH_UNAVAILABLE);
+    }
+
     function refreshAccessToken() {
         if (refreshInFlight) { return refreshInFlight; }
 
         const refresh = readRefresh();
-        if (!refresh) { return Promise.resolve(REFRESH_REFUSED); }
+        if (!refresh && !(panelKey && !accessToken)) { return Promise.resolve(REFRESH_REFUSED); }
+
+        if (!refresh) {
+            refreshInFlight = checkPanelKey().finally(() => { refreshInFlight = null; });
+            return refreshInFlight;
+        }
 
         refreshInFlight = origFetch('/api/auth/refresh', {
             method: 'POST',
@@ -178,9 +217,9 @@
         // browsing anonymously has neither; a 401 for them is an ordinary
         // "not entitled" answer on a subject-scoped endpoint, NOT a dead
         // session — so it must not trigger the teardown/redirect below.
-        const hadCred = !!accessToken || !!readRefresh();
+        const hadCred = !!accessTokenValue() || !!readRefresh();
 
-        const firstInit = accessToken ? withBearer(init, input) : init;
+        const firstInit = accessTokenValue() ? withBearer(init, input) : init;
 
         return origFetch(input, firstInit).then((resp) => {
             if (resp.status !== 401 || isAuthEndpoint(url)) {
@@ -211,6 +250,8 @@
 document.addEventListener('alpine:init', () => {
     const SIGNED_OUT_KEY = 'aqualink_signed_out';
     const OIDC_STATE_KEY = 'aqualink_oidc_state';
+    const PAIRING_POLL_MS = 3000;
+    const PANEL_ACCESS_POLL_MS = 60000;
 
     // The provider sends the browser back to this page with the result in the
     // query. Taken out of the address at once, so that a code is neither kept in
@@ -255,11 +296,14 @@ document.addEventListener('alpine:init', () => {
         busy: false,
         error: '',
 
+        // The request of this screen to become a wall panel: { code, requestId, expires }, or null.
+        pairing: null,
+
         // Convenience for markup gating.
         get isEnabled() { return this.posture === 'enabled'; },
 
-        // The account's password lives at an identity provider, not here.
-        get isExternalAccount() { return this.provider === 'Proxy' || this.provider === 'Oidc'; },
+        // The account's password lives at an identity provider, not here. A wall panel has no password.
+        get isExternalAccount() { return ['Proxy', 'Oidc', 'ApiKey'].includes(this.provider); },
 
         // True when an anonymous visitor is browsing under the Guest scope:
         // identity system on, no session, past first-run setup, and the app has
@@ -330,6 +374,8 @@ document.addEventListener('alpine:init', () => {
                 if (outcome === window.AqualinkAuth.REFRESHED) { return true; }
                 if (outcome === window.AqualinkAuth.REFRESH_UNAVAILABLE) { return false; }
                 window.AqualinkAuth.clearTokens();
+                // The person's session is over, so the panel continues with its own key.
+                if (window.AqualinkAuth.panelKey()) { return true; }
             }
 
             return this.proxySignIn && !this._signedOut() && await this._requestProxySession();
@@ -398,6 +444,11 @@ document.addEventListener('alpine:init', () => {
                     && await this._obtainSession(oidcReturn)) {
                     resp = await window.fetch('/api/auth/me');
                     if (resp.ok) { this._applyMe(await resp.json()); }
+                }
+
+                if (this.posture === 'enabled' && !this.authenticated && window.AqualinkAuth.usesPanelKey()) {
+                    // The server does not know the key: an administrator revoked it.
+                    window.AqualinkAuth.setPanelKey('');
                 }
 
                 if (this.posture !== 'enabled') {
@@ -566,6 +617,74 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
+        // Ask to become a wall panel: show a code, and wait until an administrator
+        // approves it. No keyboard is necessary on this screen.
+        async startPairing() {
+            this.error = '';
+            this.busy = true;
+            try {
+                const resp = await window.fetch('/api/auth/pairing', { method: 'POST' });
+                if (resp.status !== 201) {
+                    this.error = window.AquaI18n.t(resp.status === 429 ? 'auth.error_panel_busy' : 'auth.error_signin_failed');
+                    return;
+                }
+                const data = await resp.json();
+                const pairing = { code: data.code, requestId: data.request_id, expires: Date.now() + data.expires_in * 1000 };
+                this.pairing = pairing;
+                this._waitForApproval(pairing.requestId);
+            } catch (_) {
+                this.error = window.AquaI18n.t('auth.error_network');
+            } finally {
+                this.busy = false;
+            }
+        },
+
+        // A panel stays open for months, so read again what its group permits. When the
+        // key itself is no longer valid, the closed socket brings the sign-in screen back.
+        followPanelGroup() {
+            setInterval(async () => {
+                if (!this.ready || !window.AqualinkAuth.usesPanelKey()) { return; }
+                try {
+                    const resp = await window.fetch('/api/auth/me');
+                    const me = resp.ok ? await resp.json() : {};
+                    if (me.authenticated && window.AqualinkAuth.usesPanelKey()) { this._applyMe(me); }
+                } catch (_) { /* no connection: the next try can succeed */ }
+            }, PANEL_ACCESS_POLL_MS);
+        },
+
+        cancelPairing() {
+            this.pairing = null;
+        },
+
+        _waitForApproval(requestId) {
+            setTimeout(async () => {
+                if (!this.pairing || this.pairing.requestId !== requestId) { return; }
+                let resp = null;
+                try {
+                    resp = await window.fetch('/api/auth/pairing/claim', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ request_id: requestId }),
+                    });
+                    const data = resp.ok ? await resp.json() : {};
+                    if (data.status === 'approved') {
+                        this.pairing = null;
+                        window.AqualinkAuth.setPanelKey(data.token);
+                        await this.check();
+                        return;
+                    }
+                } catch (_) { /* no connection: try again until the code is too old */ }
+
+                if (!this.pairing || this.pairing.requestId !== requestId) { return; }
+                if ((resp && resp.status === 404) || Date.now() > this.pairing.expires) {
+                    this.pairing = null;
+                    this.error = window.AquaI18n.t('auth.error_panel_ended');
+                    return;
+                }
+                this._waitForApproval(requestId);
+            }, PAIRING_POLL_MS);
+        },
+
         // The single sign-on button. For a visitor the proxy vouches for, it is
         // shown after they signed out or when the automatic attempt failed.
         async loginWithSso() {
@@ -604,6 +723,7 @@ document.addEventListener('alpine:init', () => {
                     });
                 }
             } catch (_) { /* revoke is best-effort; we drop tokens regardless */ }
+            this._forgetPanel();
             this._setSignedOut(true);
             this._localSignOut();
         },
@@ -619,8 +739,15 @@ document.addEventListener('alpine:init', () => {
                     body: JSON.stringify({ refresh_token: refresh, everywhere: true }),
                 });
             } catch (_) { /* best-effort */ }
+            this._forgetPanel();
             this._setSignedOut(true);
             this._localSignOut();
+        },
+
+        // Signing out of the panel itself disconnects it. A person who signs out on a
+        // panel leaves it connected.
+        _forgetPanel() {
+            if (this.provider === 'ApiKey') { window.AqualinkAuth.setPanelKey(''); }
         },
 
         // Local teardown shared by both sign-out paths and by auth:unauthorized.
@@ -636,6 +763,7 @@ document.addEventListener('alpine:init', () => {
             this.showLogin = true;
             this.id = '';
             this.username = '';
+            this.provider = '';
             this.groups = [];
             this.entitlements = [];
             try {
@@ -662,4 +790,6 @@ document.addEventListener('alpine:init', () => {
         // 401s a normal request.
         store._localSignOut();
     });
+
+    Alpine.store('auth').followPanelGroup();
 });

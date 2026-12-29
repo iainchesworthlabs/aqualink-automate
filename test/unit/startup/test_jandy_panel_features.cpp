@@ -60,13 +60,22 @@ BOOST_AUTO_TEST_CASE(TheRevisionDecides_UnlessThePersonDoes)
 	using enum AqualinkAutomate::Kernel::FeatureSwitch;
 	using enum PanelFeature;
 
-	BOOST_CHECK(IsFeatureOn(Auto, ClockCorrection, "REV MMM"));
-	BOOST_CHECK(!IsFeatureOn(Auto, ClockCorrection, "REV H"));
-	BOOST_CHECK(!IsFeatureOn(Auto, ClockCorrection, ""));
-	BOOST_CHECK(IsFeatureOn(Auto, ChangeNotices, "REV T.2"));
+	BOOST_CHECK(IsFeatureOn(Auto, ClockCorrection, "REV MMM", false));
+	BOOST_CHECK(!IsFeatureOn(Auto, ClockCorrection, "REV H", false));
+	BOOST_CHECK(!IsFeatureOn(Auto, ClockCorrection, "", false));
+	BOOST_CHECK(IsFeatureOn(Auto, ChangeNotices, "REV T.2", false));
 
-	BOOST_CHECK(IsFeatureOn(On, ChangeNotices, "REV MMM"));
-	BOOST_CHECK(!IsFeatureOn(Off, ChangeNotices, "REV T"));
+	BOOST_CHECK(IsFeatureOn(On, ChangeNotices, "REV MMM", false));
+	BOOST_CHECK(!IsFeatureOn(Off, ChangeNotices, "REV T", false));
+
+	// Beside a real iAqualink, only the person can turn on what takes its status pages.
+	for (const auto feature : { FastTouchPanel, DirectSetpoints, DirectSwitching, ChangeNotices })
+	{
+		BOOST_CHECK(!IsFeatureOn(Auto, feature, "REV T", true));
+		BOOST_CHECK(IsFeatureOn(On, feature, "REV T", true));
+	}
+	BOOST_CHECK(IsFeatureOn(Auto, ClockCorrection, "REV T", true));
+	BOOST_CHECK(IsFeatureOn(Auto, SpaLinkEditing, "REV T", true));
 
 	// No minimum is later than the revision that proves the feature.
 	for (const auto feature : { SerialAdapter, OneTouch, AqualinkTouch, FastTouchPanel, DirectSetpoints, DirectSwitching, ChangeNotices, ClockCorrection, SpaLinkEditing })

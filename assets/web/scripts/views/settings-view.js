@@ -48,6 +48,9 @@ function settingsView() {
         values,
         errors: {},
 
+        // The Linux wall panel (panel/) has this handler. It opens the setup of the panel itself.
+        panelHandler: window.webkit?.messageHandlers?.panel,
+
         // Server-backed preferences.
         prefs: {
             temperature_units: 'Celsius',

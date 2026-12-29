@@ -19,6 +19,7 @@ namespace AqualinkAutomate::Factory
 	{
 		inline static const std::string AQUAPURE { "AquaPure" };
 		inline static const std::string CHLORINATOR { "Chlorinator" };
+		inline static const std::string CHILLER { "Chiller" };
 		inline static const std::string CLEANER { "Cleaner" };
 		inline static const std::string HEAT { "Heat" };
 		inline static const std::string HEATER { "Heater" };

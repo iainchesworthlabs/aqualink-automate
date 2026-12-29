@@ -136,8 +136,18 @@
                 </div>
             </template>
 
+            <!-- WALL PANEL: this screen asked for a connection and waits for the approval. -->
+            <template x-if="$store.auth.pairing">
+                <div class="login-pairing" role="status">
+                    <p class="login-subtitle" x-text="$t('auth.panel_instructions')"></p>
+                    <p class="login-pairing-code" data-i18n-exempt dir="ltr" x-text="$store.auth.pairing?.code"></p>
+                    <p class="login-subtitle" x-text="$t('auth.panel_waiting')"></p>
+                    <button class="login-sso-submit login-secondary" type="button" @click="$store.auth.cancelPairing()" x-text="$t('common.cancel')"></button>
+                </div>
+            </template>
+
             <!-- LOGIN: accounts exist — sign in. -->
-            <template x-if="!$store.auth.setupRequired">
+            <template x-if="!$store.auth.setupRequired && !$store.auth.pairing">
                 <div>
                     <p class="login-subtitle" x-text="$t('auth.signin_subtitle')"></p>
                     <form @submit.prevent="submitLogin()">
@@ -163,7 +173,7 @@
                                 :disabled="$store.auth.busy" x-text="$t('auth.sign_in_sso')"></button>
                     </div>
 
-                    <!-- KIOSK PIN: quick elevation on a shared wall tablet. -->
+                    <!-- KIOSK PIN: quick elevation on a shared tablet. -->
                     <div class="login-pin" x-show="$store.auth.kioskEnabled" x-cloak>
                         <div class="login-divider"><span x-text="$t('auth.or_use_pin')"></span></div>
                         <form @submit.prevent="submitPin()">
@@ -174,6 +184,13 @@
                                 <span x-show="$store.auth.busy" x-cloak x-text="$t('auth.checking')"></span>
                             </button>
                         </form>
+                    </div>
+
+                    <!-- WALL PANEL: gets its own access, without a keyboard. -->
+                    <div class="login-sso">
+                        <div class="login-divider"><span x-text="$t('auth.or')"></span></div>
+                        <button class="login-sso-submit login-secondary" type="button" @click="$store.auth.startPairing()"
+                                :disabled="$store.auth.busy" x-text="$t('auth.panel_connect')"></button>
                     </div>
                 </div>
             </template>
@@ -264,7 +281,7 @@
 
             <!-- Tabs -->
             <div class="admin-tabs" role="tablist" :aria-label="$t('admin.sections_aria')">
-                <template x-for="t in tabs" :key="t.id">
+                <template x-for="t in availableTabs" :key="t.id">
                     <button class="admin-tab" :class="{ active: tab === t.id }"
                             role="tab" :aria-selected="tab === t.id"
                             @click="selectTab(t.id)" x-text="$t(t.labelKey)"></button>
@@ -272,6 +289,7 @@
             </div>
 
             <div class="admin-body">
+                <p class="admin-guest-note" x-show="!$store.auth.isEnabled" x-cloak x-text="$t('admin.login_off')"></p>
 
                 <!-- ===== USERS TAB ===== -->
                 <section role="tabpanel" x-show="tab === 'users'" x-data="adminUsersView()"
@@ -579,6 +597,7 @@
                                      x-data="entitlementEditor()" x-init="init(grp.entitlements || [])">
                                     <h4 class="admin-panel-title" x-text="$t('admin.entitlements_for', { name: grp.name })"></h4>
                                     <p class="admin-guest-note" x-show="isGuest(grp.name)" x-cloak x-html="$t('admin.guest_note_html')"></p>
+                                    <p class="admin-guest-note" x-show="isWallPanels(grp.name)" x-cloak x-html="$t('admin.panels_group_note_html')"></p>
                                     <div class="ent-editor">
                                         <p class="login-error" x-show="loadError" x-cloak x-text="loadError"></p>
                                         <label class="admin-check-chip ent-admin" :class="{ on: admin }">
@@ -738,6 +757,7 @@
                                         <span class="admin-badge admin-badge-off" x-show="k.revoked" x-cloak x-text="$t('admin.revoked')"></span>
                                     </div>
                                     <div class="admin-row-meta">
+                                        <span class="account-group-chip" x-show="k.group" x-cloak x-text="$t('admin.key_group', { group: k.group })"></span>
                                         <template x-for="e in (k.entitlements || [])" :key="e">
                                             <span class="account-group-chip ent-chip" data-i18n-exempt x-text="describeEnt(e)"></span>
                                         </template>
@@ -837,7 +857,50 @@
                     </template>
                 </section>
 
-                <!-- ===== KIOSK TAB ===== -->
+                <!-- ===== KIOSK TAB: wall panels, and then the PIN ===== -->
+                <section role="group" x-show="tab === 'kiosk'" x-data="adminPanelsView()" id="admin-panels"
+                         :aria-label="$t('admin.panels')" x-effect="watch(open && tab === 'kiosk')">
+                    <div class="admin-section-head">
+                        <h3 class="admin-subhead" x-text="$t('admin.panels')"></h3>
+                    </div>
+                    <p class="admin-guest-note" style="display:block" x-text="$t('admin.panels_when')"></p>
+                    <p class="account-muted" x-text="$t('admin.panels_explainer')"></p>
+                    <p class="account-ok" x-show="approved" x-cloak x-text="$t('admin.panel_approved', { name: approved })" role="status"></p>
+                    <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+                    <p class="account-muted admin-empty" x-show="panels.length === 0" x-text="$t('admin.no_panels')"></p>
+
+                    <template x-for="p in panels" :key="p.code">
+                        <form class="admin-panel" @submit.prevent="decide(p, true)">
+                            <div class="admin-kiosk-status">
+                                <span class="admin-panel-code" data-i18n-exempt dir="ltr" x-text="p.code"></span>
+                                <span class="account-muted" x-text="$t('admin.panel_address', { ip: p.peer_ip })"></span>
+                            </div>
+                            <div class="admin-form-grid">
+                                <label class="admin-field">
+                                    <span x-text="$t('admin.panel_name')"></span>
+                                    <input class="login-input" type="text" x-model="p.name" required>
+                                </label>
+                                <label class="admin-field">
+                                    <span x-text="$t('admin.target_group')"></span>
+                                    <select class="login-input" x-model="p.group" required>
+                                        <template x-for="g in groups" :key="g.name">
+                                            <option data-i18n-exempt :value="g.name" :selected="g.name === p.group" x-text="g.name"></option>
+                                        </template>
+                                    </select>
+                                </label>
+                            </div>
+                            <div class="admin-row-meta">
+                                <template x-for="e in entitlementsOf(p.group)" :key="e">
+                                    <span class="account-group-chip ent-chip" data-i18n-exempt x-text="describeEnt(e)"></span>
+                                </template>
+                            </div>
+                            <div class="admin-panel-actions">
+                                <button class="account-btn account-btn-secondary" type="button" :disabled="busy" @click="decide(p, false)" x-text="$t('admin.panel_refuse')"></button>
+                                <button class="account-btn" type="submit" :disabled="busy" x-text="$t('admin.panel_approve')"></button>
+                            </div>
+                        </form>
+                    </template>
+                </section>
                 <section role="tabpanel" x-show="tab === 'kiosk'" x-data="adminKioskView()"
                          x-effect="if (open && tab === 'kiosk') ensureLoaded()">
                     <div class="admin-section-head">
@@ -847,7 +910,8 @@
                         </div>
                     </div>
 
-                    <p class="admin-guest-note" style="display:block" x-html="$t('admin.kiosk_explainer_html')"></p>
+                    <p class="admin-guest-note" style="display:block" x-text="$t('admin.kiosk_when')"></p>
+                    <p class="account-muted" x-html="$t('admin.kiosk_explainer_html')"></p>
 
                     <div class="admin-panel">
                         <div class="admin-kiosk-status">
@@ -1354,6 +1418,11 @@
                                 </div>
                             </fieldset>
                             <label class="setup-choice">
+                                <input type="checkbox" id="setup-matter" x-model="form.matter.enabled" :disabled="locked('matter')">
+                                <span><strong x-text="$t('setup.matter')"></strong><small x-text="locked('matter') ? $t('setup.locked') : $t('setup.matter_hint')"></small></span>
+                            </label>
+                            <p class="login-hint" id="setup-duplicate-warning" role="status" x-show="duplicateRisk" x-text="$t('settings.matter_mqtt_warning')"></p>
+                            <label class="setup-choice">
                                 <input type="checkbox" x-model="form.history.enabled" :disabled="locked('history')">
                                 <span><strong x-text="$t('setup.history')"></strong><small x-text="locked('history') ? $t('setup.locked') : $t('setup.history_hint')"></small></span>
                             </label>
@@ -1373,6 +1442,8 @@
                                 <dd x-text="form.emulation.enabled ? $t('setup.control_on') : $t('setup.control_monitor')"></dd>
                                 <dt x-text="$t('setup.mqtt')"></dt>
                                 <dd x-text="form.mqtt.enabled ? $t('common.on') : $t('common.off')"></dd>
+                                <dt x-text="$t('setup.matter')"></dt>
+                                <dd x-text="form.matter.enabled ? $t('common.on') : $t('common.off')"></dd>
                                 <dt x-text="$t('setup.history')"></dt>
                                 <dd x-text="form.history.enabled ? $t('common.on') : $t('common.off')"></dd>
                                 <dt x-text="$t('setup.schedules')"></dt>
@@ -1463,11 +1534,18 @@
 
             <div class="simple-cards" x-show="!$store.simple.needsSetup" :class="{ 'is-single': !hasSpa }">
                 <!-- Is the pool good for a swim: the temperature and the water quality -->
-                <section class="simple-card" :aria-label="$t(hasPool ? 'common.pool' : 'simple.water')">
+                <section class="simple-card" :class="{ 'is-resting': isPoolResting }" :aria-label="$t(hasPool ? 'common.pool' : 'simple.water')">
                     <h2 class="simple-name" x-text="$t(hasPool ? 'common.pool' : 'simple.water')"></h2>
-                    <template x-if="hasPool">
+                    <template x-if="hasPool && isPoolResting">
+                        <div class="simple-rest">
+                            <div class="simple-rest-title" x-text="$t('simple.pool_resting')"></div>
+                            <div class="simple-note" x-show="lastTemp('poolTemp', $store.pool.poolTemp)" x-text="lastTemp('poolTemp', $store.pool.poolTemp)"></div>
+                        </div>
+                    </template>
+                    <template x-if="hasPool && !isPoolResting">
                         <div>
-                            <div class="simple-temp simple-temp--pool" :class="{ 'is-old': note('poolTemp') }" x-text="$store.pool.poolTemp"></div>
+                            <div class="simple-temp" x-show="!noTemp('poolTemp')" :class="{ 'is-old': note('poolTemp') }" x-text="$store.pool.poolTemp"></div>
+                            <div class="simple-no-temp" x-show="noTemp('poolTemp')" x-text="noTemp('poolTemp')"></div>
                             <div class="simple-note" x-show="note('poolTemp')" x-text="note('poolTemp')"></div>
                         </div>
                     </template>
@@ -1485,10 +1563,18 @@
                 </section>
 
                 <template x-if="hasSpa">
-                    <section class="simple-card simple-card--spa" :class="'is-' + spaState" :aria-label="$t('common.spa')">
+                    <section class="simple-card simple-card--spa" :class="['is-' + spaState, isSpaResting ? 'is-resting' : '']" :aria-label="$t('common.spa')">
                         <h2 class="simple-name" x-text="$t('common.spa')"></h2>
+                        <template x-if="isSpaResting">
+                            <div class="simple-rest">
+                                <div class="simple-rest-title" role="status" x-text="spaText"></div>
+                                <button class="simple-main-btn" :disabled="!canUseSpa" @click="startSpa()" x-text="$t('simple.start_spa')"></button>
+                                <div class="simple-note" x-show="lastTemp('spaTemp', $store.pool.spaTemp)" x-text="lastTemp('spaTemp', $store.pool.spaTemp)"></div>
+                            </div>
+                        </template>
                         <div class="simple-spa-row">
-                            <div class="simple-temp" :class="{ 'is-old': note('spaTemp') }" x-text="$store.pool.spaTemp"></div>
+                            <div class="simple-temp" x-show="!isSpaResting && !noTemp('spaTemp')" :class="{ 'is-old': note('spaTemp') }" x-text="$store.pool.spaTemp"></div>
+                            <div class="simple-no-temp" x-show="!isSpaResting && noTemp('spaTemp')" x-text="noTemp('spaTemp')"></div>
                             <div class="simple-target" x-show="spaHeater" role="group" :aria-label="$t('simple.target')">
                                 <span class="simple-target-label" x-text="$t('simple.target')"></span>
                                 <button class="simple-step-btn" :disabled="!canUseSpa" @click="$store.pool.adjustSetpoint('spa', -1)"
@@ -1498,9 +1584,9 @@
                                         :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })">+</button>
                             </div>
                         </div>
-                        <div class="simple-note" x-show="note('spaTemp')" x-text="note('spaTemp')"></div>
+                        <div class="simple-note" x-show="!isSpaResting && note('spaTemp')" x-text="note('spaTemp')"></div>
 
-                        <div class="simple-status" role="status" x-show="!job">
+                        <div class="simple-status" role="status" x-show="!job && !isSpaResting">
                             <span class="simple-dot" aria-hidden="true"></span>
                             <span x-text="spaText"></span>
                         </div>
@@ -1519,7 +1605,7 @@
                             </div>
                         </template>
 
-                        <div class="simple-actions">
+                        <div class="simple-actions" x-show="!isSpaResting">
                             <button class="simple-main-btn" x-show="!job && (spaState === 'off' || (spaState === 'unheated' && spaHeater))"
                                     :disabled="!canUseSpa" @click="startSpa()"
                                     x-text="$t(spaState === 'off' ? 'simple.start_spa' : 'simple.heat_spa')"></button>
@@ -1682,7 +1768,7 @@
             <!-- Circulation + Temperature Setpoints (two-column) -->
             <div class="dash-cols mb-2">
             <!-- Circulation — dual-body (Pool + Spa) systems only -->
-            <template x-if="$store.pool.hasDualBody">
+            <template x-if="$store.pool.hasDualBody && !$store.pool.hasSeparateEquipment">
                 <div class="card">
                     <div class="card-header" x-text="$t('dash.circulation')"></div>
                     <div class="card-body">
@@ -1711,6 +1797,33 @@
                             <span class="cmd-badge cmd-timedout" x-show="$store.pool.getCommandState('circulation') === 'timedout'" x-transition.opacity x-text="$t('cmd.unconfirmed')"></span>
                             <span class="cmd-badge cmd-blocked" x-show="$store.pool.getCommandState('circulation') === 'blocked'" x-transition.opacity x-text="$store.system.disableReason || $t('cmd.blocked')"></span>
                         </div>
+                    </div>
+                </div>
+            </template>
+
+            <!-- Circulation — a pump for each body, and both can run at the same time -->
+            <template x-if="$store.pool.hasSeparateEquipment">
+                <div class="card" data-testid="separate-circulation">
+                    <div class="card-header" x-text="$t('dash.circulation')"></div>
+                    <div class="card-body">
+                        <template x-for="body in ['pool', 'spa']" :key="body">
+                            <div class="circ-row" :data-testid="'circulation-' + body">
+                                <div class="circ-body">
+                                    <div class="circ-title" x-text="$t('common.' + body)"></div>
+                                    <div class="circ-sub" x-text="$store.pool.bodyPump(body) ? window.AquaUI.buttonStatusLabel($store.pool.bodyPump(body).status) : $t('common.unknown')"></div>
+                                </div>
+                                <div class="circ-seg" role="group" :aria-label="$t('common.' + body)">
+                                    <button type="button" class="circ-seg-btn" :class="{ active: $store.pool.bodyPumpState(body) === 'off' }"
+                                            :aria-pressed="$store.pool.bodyPumpState(body) === 'off'"
+                                            :disabled="$store.pool.bodyPumpState(body) === 'unknown' || $store.pool.isCommandInFlight($store.pool.bodyPump(body).id)"
+                                            @click="$store.pool.setBodyPump(body, false)" x-text="$t('common.off')"></button>
+                                    <button type="button" class="circ-seg-btn" :class="{ active: $store.pool.bodyPumpState(body) === 'running' }"
+                                            :aria-pressed="$store.pool.bodyPumpState(body) === 'running'"
+                                            :disabled="$store.pool.bodyPumpState(body) === 'unknown' || $store.pool.isCommandInFlight($store.pool.bodyPump(body).id)"
+                                            @click="$store.pool.setBodyPump(body, true)" x-text="$t('common.on')"></button>
+                                </div>
+                            </div>
+                        </template>
                     </div>
                 </div>
             </template>
@@ -2100,6 +2213,9 @@
                                 <div class="kv-row"><span class="kv-k" x-text="$t('detail.swg_health')"></span><span class="kv-v" x-text="$store.pool.chlorinatorHealthLabel || $store.pool.chlorinatorHealth"></span></div>
                             </div>
                         </template>
+                        <template x-for="row in window.AquaUI.chemistryControllerRows($store.pool.chemistryController)" :key="row.key">
+                            <div class="kv-row" data-testid="chemistry-controller"><span class="kv-k" x-text="$t(row.key)"></span><span class="kv-v" x-text="row.value"></span></div>
+                        </template>
                     </div>
                 </div>
 
@@ -2107,7 +2223,7 @@
                 <div class="card detail-card">
                     <div class="card-header" x-text="$t('detail.circulation')"></div>
                     <div class="detail-kv">
-                        <template x-if="$store.pool.hasDualBody">
+                        <template x-if="$store.pool.hasDualBody && !$store.pool.hasSeparateEquipment">
                             <div class="kv-row"><span class="kv-k" x-text="$t('detail.mode')"></span><span class="kv-v" x-text="$store.pool.spaModeActive ? $t('common.spa') : $t('common.pool')"></span></div>
                         </template>
                         <template x-if="!$store.pool.hasDualBody">
@@ -3462,6 +3578,21 @@
 
             <div class="section-title mt-2" x-text="$t('settings.title')"></div>
 
+            <!-- The panel itself: only in the browser of a wall panel, which has this message handler. -->
+            <template x-if="panelHandler">
+                <div class="card mb-2 settings-card" id="settings-wall-panel">
+                    <div class="card-header card-header-split">
+                        <span x-text="$t('wallpanel.title')"></span>
+                        <div class="settings-card-actions">
+                            <button class="sched-new-btn" @click="panelHandler.postMessage({ setup: true })" x-text="$t('wallpanel.open')"></button>
+                        </div>
+                    </div>
+                    <div class="card-body">
+                        <p class="settings-card-desc" x-text="$t('wallpanel.hint')"></p>
+                    </div>
+                </div>
+            </template>
+
             <div class="settings-two-col mb-2">
                 <!-- Appearance (client-side prefs) -->
                 <div class="card mb-2 settings-card">
@@ -3583,7 +3714,7 @@
                 </div>
 
                 <!-- Setup of the connection and services -->
-                <div class="card mb-2 settings-card" x-show="$store.auth.can('system.admin')">
+                <div class="card mb-2 settings-card" id="settings-app-setup" x-show="$store.auth.can('system.admin')">
                     <div class="card-header card-header-split">
                         <span x-text="$t('setup.title')"></span>
                         <div class="settings-card-actions">
@@ -3596,11 +3727,11 @@
                 </div>
             </div>
 
-            <!-- Simple screen -->
+            <!-- Quick Controls -->
             <div class="card mb-2 settings-card" id="settings-simple">
                 <div class="card-header card-header-split">
                     <span x-text="$t('simple.title')"></span>
-                    <a class="btn" href="#simple" x-text="$t('simple.open')"></a>
+                    <a class="btn" href="#quick-controls" x-text="$t('simple.open')"></a>
                 </div>
                 <div class="card-body">
                     <p class="settings-card-desc" x-text="$t('simple.settings_desc')"></p>
@@ -3612,7 +3743,7 @@
                         <input type="checkbox" class="settings-switch" :checked="$store.simple.startHere"
                                @change="$store.simple.setStartHere($event.target.checked)" :aria-label="$t('simple.start_here')">
                     </label>
-                    <template x-if="$store.simple.candidates().length > 0">
+                    <template x-if="$store.simple.canSelect && $store.simple.candidates().length > 0">
                         <div class="simple-choices">
                             <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_on_too')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
                             <template x-for="button in $store.simple.candidates()" :key="button.id">
@@ -3797,7 +3928,8 @@
                     <label class="settings-toggle-row" x-show="hasRisk" x-cloak>
                         <div class="settings-toggle-text">
                             <div class="settings-toggle-title" x-text="$t('panel_features.accept')"></div>
-                            <div class="settings-toggle-sub" x-text="$t('panel_features.accept_sub')"></div>
+                            <div class="settings-toggle-sub" x-show="revisionRisk" x-text="$t('panel_features.accept_sub')"></div>
+                            <div class="settings-toggle-sub" x-show="iaqualinkRisk" x-text="$t('panel_features.accept_sub_iaqualink')"></div>
                         </div>
                         <input type="checkbox" class="settings-switch" x-model="accepted" :aria-label="$t('panel_features.accept')">
                     </label>
@@ -3913,6 +4045,7 @@
                           x-text="!matter.enabled ? $t('common.disabled') : (matter.paired ? $t('settings.paired', { count: matter.fabrics ?? 0 }) : (matter.running ? $t('settings.ready_to_pair') : $t('status.starting')))"></span>
                 </div>
                 <p class="settings-card-desc" x-text="$t('settings.matter_desc')"></p>
+                <p class="settings-hint" id="matter-mqtt-warning" x-show="matter.enabled &amp;&amp; mqtt.enabled &amp;&amp; mqtt.home_assistant_enabled" x-cloak x-text="$t('settings.matter_mqtt_warning')"></p>
                 <template x-if="!matter.enabled">
                     <div class="settings-unavailable">
                         <span class="settings-unavailable-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3l18 18M10.7 5.1A9 9 0 0 1 18.9 13M5.1 10.7A9 9 0 0 0 13 18.9"/></svg></span>
@@ -4181,6 +4314,7 @@
     <script src="scripts/views/admin-groups-view.js"></script>
     <script src="scripts/views/admin-apikeys-view.js"></script>
     <script src="scripts/views/admin-kiosk-view.js"></script>
+    <script src="scripts/views/admin-panels-view.js"></script>
     <script src="scripts/views/admin-backup-view.js"></script>
     <script src="scripts/views/setup-view.js"></script>
     <script src="scripts/views/admin-signin-view.js"></script>

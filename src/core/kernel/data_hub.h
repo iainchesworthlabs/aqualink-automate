@@ -18,6 +18,7 @@
 #include "interfaces/ihub.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
+#include "kernel/chemistry_controller_settings.h"
 #include "kernel/circulation.h"
 #include "kernel/equipment_validation.h"
 #include "kernel/equipment_versions.h"
@@ -193,6 +194,10 @@ namespace AqualinkAutomate::Kernel
 	public:
 		CirculationModes CirculationMode{ CirculationModes::Pool };
 
+		// A "Dual Equipment" panel: the pool and the spa each have a filter pump, and both can run
+		// at the same time. Then CirculationMode says only if the spa pump runs.
+		bool HasSeparateEquipment() const;
+
 		// Update the decoded circulation mode and, for a dual-body system, the active
 		// body that follows it. Fans out a Circulation config event to WS/MQTT consumers
 		// only when the resolved state actually changes (callers may invoke it every
@@ -236,9 +241,15 @@ namespace AqualinkAutomate::Kernel
 		// nullopt if no cooldown is in progress.
 		std::optional<CooldownReason> HeaterCooldown(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now()) const;
 
+		// Only for separate equipment, where the panel shows which pump it keeps on: the pump of this
+		// body was switched off, but still runs. It is a cooldown only if a heater was on before.
+		void BodyPumpKeptOn(BodyOfWaterIds body, bool is_kept_on);
+
 	private:
 		bool IsAnyHeaterOn() const;
 		bool IsWaterHeaterOn() const;
+		void FollowSharedPump(std::chrono::steady_clock::time_point now);
+		bool IsBodyPumpCooling(BodyOfWaterIds body, std::chrono::steady_clock::time_point now) const;
 
 		struct CooldownInProgress
 		{
@@ -247,6 +258,8 @@ namespace AqualinkAutomate::Kernel
 			bool is_for_solar{ false };
 		};
 		std::optional<CooldownInProgress> m_HeaterCooldown;
+		bool m_IsPoolPumpKeptOn{ false };
+		bool m_IsSpaPumpKeptOn{ false };
 		std::optional<std::chrono::steady_clock::time_point> m_HeaterLastOn;
 		std::optional<std::chrono::steady_clock::time_point> m_WaterHeaterLastOn; // not solar heat
 
@@ -402,15 +415,18 @@ namespace AqualinkAutomate::Kernel
 		Kernel::ORP ORP() const;
 		Kernel::pH pH() const;
 		ppm_quantity SaltLevel() const;
+		const std::optional<ChemistryControllerSettings>& ChemistryController() const;
 
 		void ORP(const Kernel::ORP& orp);
 		void pH(const Kernel::pH& pH);
 		void SaltLevel(const ppm_quantity& salt_level_in_ppm);
+		void ChemistryController(const std::optional<ChemistryControllerSettings>& settings);
 
 	private:
 		Kernel::ORP m_ORP{ 0.0f };
 		Kernel::pH m_pH{ 0.0f };
 		ppm_quantity m_SaltLevel{ 0 };
+		std::optional<ChemistryControllerSettings> m_ChemistryController{ std::nullopt };
 
 	//---------------------------------------------------------------------
 	// DEVICES GRAPH
@@ -445,7 +461,19 @@ namespace AqualinkAutomate::Kernel
 		// it as equal (same type + label) -- leaving the pump's status unset forever. This marks
 		// such a device as the filter circulation pump so it is found and updated instead.
 		// Idempotent; returns how many devices were adopted.
+		//
+		// On a panel with separate equipment, "Pool Pump" and "Spa Pump" are the filter pumps.
 		std::size_t AdoptUntypedFilterPumps();
+
+		// The filter pump of one body, on a panel with separate equipment. Null when not known.
+		std::shared_ptr<Kernel::AuxillaryDevice> BodyPump(BodyOfWaterIds body) const;
+
+		// nullopt when the app does not know the pump of this body, or its state.
+		std::optional<bool> IsBodyPumpRunning(BodyOfWaterIds body) const;
+
+		// On a panel with separate equipment, the pumps show which bodies are active. Call this after
+		// a change of their states. No effect on other panels.
+		void UpdateActiveBodiesFromPumps();
 
 		// Is any discovered filter pump running? nullopt when none has been discovered yet, so a
 		// caller can tell "no pump running" from "we do not know about a pump".
@@ -515,6 +543,10 @@ namespace AqualinkAutomate::Kernel
 		// What the person selected for each feature that depends on the revision of the panel. Ask
 		// Jandy::Startup::IsFeatureOn(), which also looks at the revision.
 		PanelFeatureSwitches PanelFeatures{};
+
+		// True after a real iAqualink answered on the bus, for as long as the app operates. Some panel
+		// features take its status pages, so they do not turn on by themselves beside it.
+		bool HasRealIAqualink{ false };
 
 		// True if the app controls the pool through a network serial link.
 		bool IsNetworkLink{ false };

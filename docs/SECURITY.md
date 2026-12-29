@@ -133,7 +133,7 @@ With `--auth-mode enabled`, `POST /api/auth/login` examines the username and pas
 - **Stored data.** The signing keys, users, groups, API keys, sessions, and user preferences are files in the authentication state directory. Only the owner can read them. The app keeps the authorization of the alert webhook (`--alert-webhook-authorization`) in the preferences file, with `0600` permissions. `GET /api/preferences` tells only if there is a value.
 - **Backups.** `--backup-to` includes users, API keys, the kiosk PIN, the URL of the alert webhook, and the full configuration file only if you set a passphrase. The app then encrypts the backup with XChaCha20-Poly1305, and uses argon2id to make the key from the passphrase. A backup never includes signing keys, sessions, or TLS keys. A restore keeps the old files in a `before-restore-<time>` folder that only the owner can read. Delete this folder when it is not necessary. In the web UI, a restore or a backup with secrets requires `--auth-mode enabled` and `system.admin`. The audit trail records the two actions. Until you restart the app or cancel the restore, the backup stays in the authentication state directory, in a file that only the owner can read. See [Backup and restore options](configuration.md#backup-and-restore-options).
 - **Setup.** `/api/setup` changes the serial connection, the MQTT broker, and other settings for the next start. It requires `system.admin`. With `--auth-mode disabled`, it accepts changes only until the app receives the first message from a controller. Thus, set up a new installation on a network that you trust. The route never returns the MQTT password, and keeps that password only for the same broker host. It cannot change options that are on the command line.
-- **Panel features.** `/api/panel-features` selects features that [depend on the revision of the panel](configuration.md#features-and-the-revision-of-the-panel) for the next start. It requires `system.admin`. With `--auth-mode disabled`, all persons who can connect to the API can use it. They can then also operate the equipment. A feature that the panel is not known to support can operate the wrong equipment, so the route requires `accept_risk`.
+- **Panel features.** `/api/panel-features` selects features that [depend on the revision of the panel](configuration.md#features-and-the-revision-of-the-panel) for the next start. It requires `system.admin`. With `--auth-mode disabled`, all persons who can connect to the API can use it. They can then also operate the equipment. A feature that the panel is not known to support can operate the wrong equipment, and some features can put a real iAqualink offline, so the route requires `accept_risk` for these.
 
 Users can change their password, see their active sessions, and sign out on one device or all devices in the Account menu:
 
@@ -142,9 +142,37 @@ Users can change their password, see their active sessions, and sign out on one 
 ### Guest scope and kiosk PIN (Slice 3)
 
 - **Guest access.** A visitor without a login is in the **Guest** group. By default, this group has **no entitlements**, and the visitor sees only the login. If you give it `equipment.view`, visitors can see the dashboard but cannot control the equipment. To change the group, use the Administration view or `POST /api/groups`. You cannot delete the Guest group.
-- **Kiosk PIN.** For a shared tablet or wall panel, an administrator can set a short PIN (`PUT /api/kiosk`, a minimum of 4 characters). The PIN gives the tablet the entitlements of one selected group, without the password of an account. If you disable the kiosk or change the PIN, the kiosk sessions stop immediately. After too many incorrect PINs, the app locks the PIN login (`429` with `Retry-After`).
+- **Kiosk PIN.** For a shared tablet or computer, where people sign in for a short time, an administrator can set a short PIN (`PUT /api/kiosk`, a minimum of 4 characters). The PIN gives the tablet the entitlements of one selected group, without the password of an account. If you disable the kiosk or change the PIN, the kiosk sessions stop immediately. After too many incorrect PINs, the app locks the PIN login (`429` with `Retry-After`). For a panel that is always on, [approve the panel](#wall-panels) as an alternative.
 
 For the routes, see [Usage and API](usage-and-api.md).
+
+### Wall panels
+
+A wall panel can get its own access, so that nobody types a password on it. This is optional. On a network that you trust, a panel also operates with the authentication off.
+
+An approved panel and the kiosk PIN use the same groups, but for different purposes:
+
+| | Kiosk PIN | Approved panel |
+|---|---|---|
+| Use it for | A shared tablet or computer | A panel that is always on |
+| Who signs in | Each person types the PIN | The panel, by itself, also after a restart |
+| Access | The selected group, until the person signs out or closes the page | The selected group, until you revoke the key |
+| To stop the access | Change the PIN or disable it. This applies to all the devices. | Revoke the key of that one panel |
+
+1. On the login screen of the panel, select **Connect a wall panel**. The panel shows a code.
+2. On a different device, open **Administration → Kiosk** as an administrator. Make sure that the code and the address are correct.
+3. Type a name, select the group, and approve the panel. The panel then opens the dashboard, and does the same after each restart.
+
+![The Kiosk tab of the Administration view, with a wall panel that waits for an approval](assets/webui-panel-approval.png)
+
+- The panel is a member of the selected **group**, and has the entitlements of that group. If you change the group, the access of the panel changes immediately. If you delete the group, the panel has no access.
+- The default is the built-in group **Wall panels**. It can show and control the pool, but it cannot change the schedules or the settings of the system. For a panel that must only show the pool, make a different group with `equipment.view`, and select it.
+- A panel never gets `system.admin`. The app refuses a group with that entitlement, and ignores the entitlement if the group gets it later.
+- The panel gets an **API key** without an expiry date. The **API keys** tab shows it with its group. To disconnect a panel, revoke its key in the **API keys** tab.
+- The code is not a password. It only shows that the two screens refer to the same request. The panel collects its key with a random value that it does not show.
+- A request is valid for 10 minutes. The app keeps a maximum of 8 requests, and one for each address. The audit trail records each decision and each new key.
+- The panel stores the key without encryption, in the browser or on its SD card. A person who can take the panel can thus read the key. Revoke it if you lose the panel.
+- Without HTTPS, a person who can read the traffic on your network can read the key. This is also true for all other logins.
 
 ### Sign-in through a reverse proxy
 

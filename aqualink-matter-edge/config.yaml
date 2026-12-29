@@ -1,18 +1,17 @@
 # Home Assistant add-on manifest for the Matter bridge of Aqualink Automate (Edge).
 #
 # It runs only the Matter bridge, on the host network, and gets the equipment from the
-# Aqualink Automate (Edge) add-on. Install it only to use Matter; the main add-on does not
-# change. See docs/homeassistant-addon.md ("Matter") for why this is a separate add-on.
+# Aqualink Automate add-on (either channel). Install it only to use Matter. See docs/homeassistant-addon.md ("Matter") for why this is a separate add-on.
 #
 # Same image as the main add-on. scripts/sync-homeassistant-addon-version.ps1 keeps
 # `version` equal to the version of aqualink-automate-edge.
 name: Aqualink Matter Bridge (Edge)
-version: "0.18.0-rc.2"
+version: "0.18.0-rc.4"
 slug: aqualink_matter_edge
 stage: experimental
 description: >-
   Adds your pool equipment to Apple Home and other Matter apps. Requires the
-  Aqualink Automate (Edge) add-on.
+  Aqualink Automate add-on.
 url: https://github.com/iainchesworthlabs/aqualink-automate
 image: "ghcr.io/iainchesworthlabs/aqualink-automate/homeassistant-{arch}"
 arch:

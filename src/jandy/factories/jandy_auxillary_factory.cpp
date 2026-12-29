@@ -83,7 +83,7 @@ namespace AqualinkAutomate::Factory
 		}
 		else if (IsHeaterDevice(aux_state.Label().value()))
 		{
-			// Pool Heat, Spa Heat, Heat Pump
+			// Pool Heat, Spa Heat, Heat Pump, Chiller
 			//
 			// Note that ordering means that "Heat Pump" is caught here!
 
@@ -138,7 +138,7 @@ namespace AqualinkAutomate::Factory
 
 	bool JandyAuxillaryFactory::IsHeaterDevice(const std::string& label) const
 	{
-		return boost::algorithm::contains(label, HEAT);
+		return boost::algorithm::contains(label, HEAT) || (CHILLER == label);
 	}
 
 	bool JandyAuxillaryFactory::IsPumpDevice(const std::string& label) const
@@ -215,7 +215,7 @@ namespace AqualinkAutomate::Factory
 							body_id = Pool;
 						else if (label.contains("Spa"))
 							body_id = Spa;
-						else if (label.contains("Solar"))
+						else if (label.contains("Solar") || (CHILLER == label))
 							body_id = Shared;
 						aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, body_id);
 					},

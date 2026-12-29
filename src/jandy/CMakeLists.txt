@@ -102,6 +102,7 @@ target_sources(
 	generator/jandy_message_generator_packetvalidation.cpp
 	messages/chemlink/chemlink_message.cpp
 	messages/chemlink/chemlink_message_response.cpp
+	messages/chemlink/chemlink_message_settings.cpp
 	messages/epump/epump_message.cpp
 	messages/epump/epump_message_status.cpp
 	messages/epump/epump_message_stop.cpp

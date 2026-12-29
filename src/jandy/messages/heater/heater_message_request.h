@@ -30,6 +30,9 @@ namespace AqualinkAutomate::Messages
 	class HeaterMessage_Request : public HeaterMessage, public Interfaces::IMessageSignalRecv<HeaterMessage_Request>
 	{
 	public:
+		// Set when the three temperatures are in degrees Celsius. It is not part of the mode.
+		static const uint8_t FLAG_CELSIUS = 0x04;
+
 		static const uint8_t Index_OperatingMode = 4;
 		static const uint8_t Index_PoolSetpoint = 5;
 		static const uint8_t Index_SpaSetpoint = 6;
@@ -42,6 +45,7 @@ namespace AqualinkAutomate::Messages
 		uint8_t PoolSetpoint() const;
 		uint8_t SpaSetpoint() const;
 		uint8_t WaterTemperature() const;
+		bool IsCelsius() const;
 		std::string ToString() const override;
 		bool SerializeContents(std::vector<uint8_t>& message_bytes) const override;
 		bool DeserializeContents(std::span<const uint8_t> message_bytes) override;
@@ -51,6 +55,7 @@ namespace AqualinkAutomate::Messages
 		uint8_t m_PoolSetpoint{ 0 };
 		uint8_t m_SpaSetpoint{ 0 };
 		uint8_t m_WaterTemperature{ 0 };
+		bool m_IsCelsius{ false };
 	};
 
 }
