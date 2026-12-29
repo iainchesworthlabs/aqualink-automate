@@ -37,6 +37,10 @@ Home Assistant supplies the UI through **ingress**. To open it, use the sidebar 
 the authentication of the app is off by default. Ingress does **not** make the UI
 available on your LAN.
 
+**Quick Controls** is a screen for people who only want to use the pool or the spa. To open
+it, select the house icon in the top bar. To select the equipment that it shows, go to
+**Settings → Quick Controls** in the web UI.
+
 Ingress is **only** for the web UI in a browser. MQTT, serial, and Home Assistant
 discovery do not use it.
 
