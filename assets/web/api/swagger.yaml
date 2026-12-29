@@ -42,7 +42,7 @@ info:
 
     Each frame is a JSON object `{ "type": <string>, "payload": <object> }`. The types on
     `/ws/equipment` include `ChemistryUpdate`, `TemperatureUpdate`, `CirculationUpdate`,
-    `PumpUpdate`, `HeaterUpdate`, `ButtonStateChange`, `SystemStatusChange`,
+    `PumpUpdate`, `HeaterUpdate`, `LightUpdate`, `ButtonStateChange`, `SystemStatusChange`,
     `SystemStateUpdate`, `AlertTransition`, and `CommandOutcome`.
 
     **`ChemistryUpdate`** has `ph`, `orp`, and `salt_level`. It also has a `chlorinator`
@@ -76,6 +76,10 @@ info:
     <bool|null>, "heater_cooling": <bool|null>, "heater_faults": <string[]|null> }`. The values are the same as in the
     HeaterReport schema. The server sends it when the report of a heater changes. If the
     heater stops reporting, the server sends it one time with null values.
+
+    **`LightUpdate`** has `device_id`, `label`, and the fields of the Light schema that the light
+    has. The server sends it when the brightness or the pattern of a light changes, and one time
+    with a null value when that value is no longer known.
 
     **`CommandOutcome`** is a `TrackedCommand` (see Schemas). The server sends it one time for
     each accepted command, when the command gets to a final state. It can come before the HTTP
@@ -2551,6 +2555,7 @@ paths:
                   - $ref: '#/components/schemas/Button'
                   - $ref: '#/components/schemas/PumpReadings'
                   - $ref: '#/components/schemas/HeaterReport'
+                  - $ref: '#/components/schemas/Light'
               example:
                 id: "550e8400-e29b-41d4-a716-446655440000"
                 label: "Pool Light"
@@ -2822,6 +2827,59 @@ paths:
         '400': { description: "Incorrect value (select_button not from 0 to 255, or the type is wrong)" }
         '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"iaq_busy\"`." }
         '503': { description: "No commandable IAQ/AqualinkTouch device / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/equipment/lights/{light_id}:
+    post:
+      tags:
+        - Equipment
+      summary: Set the level, the colour or the pattern of a light
+      description: |-
+        Sets the level of a dimmer, or the colour of a colour light. Send only one of the two fields.
+        Turn on `--jandy-one-message-lights` first. `light_pattern` also sets the pattern of a laminar
+        pulse controller, with `--jandy-laminar-pattern`: this switches the lights on. To change a colour, the panel switches the light
+        off and on again, together with all other equipment on the same relay.
+      operationId: setLight
+      parameters:
+        - name: light_id
+          in: path
+          required: true
+          description: The `id` of the light in `GET /api/equipment/buttons`
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                brightness_percent:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: The level of a dimmer. 0 switches it off.
+                light_pattern:
+                  type: string
+                  description: A colour or a pattern, one of `light_patterns` of the light
+            example:
+              brightness_percent: 60
+      responses:
+        '200':
+          description: Command accepted
+          content:
+            application/json:
+              example:
+                brightness_percent: 60
+                status: "success"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
+        '400': { description: "Invalid value, or not exactly one of the two fields" }
+        '404': { description: No such device }
+        '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"light_busy\"`." }
+        '422': { description: The device does not have this control }
+        '503': { description: "No controller can set lights, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -4054,7 +4112,7 @@ components:
       properties:
         id:
           type: string
-          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, clock_correction, spa_link_editing]
+          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing, laminar_pattern]
         minimum_revision: { type: string, example: T, description: The first panel revision that has the feature }
         support: { type: string, enum: [supported, too_old, revision_unknown] }
         evidence:
@@ -4542,6 +4600,50 @@ components:
             next_cleaning: { type: string, nullable: true, example: "12-22" }
             next_calibration: { type: string, nullable: true, example: "12-22" }
 
+    Light:
+      type: object
+      description: |-
+        What a light can do, and its last values. A field is there only if the light has that
+        feature. A light on a plain relay has none of these fields, because the panel does not tell
+        it apart from other equipment.
+      properties:
+        light_type:
+          type: string
+          enum: ["Dimmer", "ColourLight", "Laminar"]
+          description: The equipment that the panel reports. A dimmer or a colour light is an `Auxillary`.
+          example: "Dimmer"
+        light_model:
+          type: string
+          enum: ["JandyColors", "SamSal", "ColorLogic", "JandyLed", "IntelliBrite"]
+          description: The make of a colour light on a relay, as selected in the panel. Absent for other lights.
+        light_settable:
+          type: boolean
+          description: |-
+            Only in the list of buttons. True if `POST /api/equipment/lights/{light_id}` can set the
+            level or the colour now.
+        brightness_percent:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: The brightness. A dimmer that is off has 0. If the brightness is not known, it is null.
+          example: 75
+        light_pattern:
+          type: string
+          nullable: true
+          description: |-
+            The selected pattern, one of `light_patterns`. For a laminar pulse controller, TimedSlow,
+            TimedMedium and TimedFast are a pulse each 8, 4 and 1 seconds. If the panel stops sending
+            the pattern, it is null. For a colour light on a relay, it is always null, because the panel
+            does not report the colour.
+          example: "TimedSlow"
+        light_patterns:
+          type: array
+          items:
+            type: string
+          description: The patterns or colours that this light has, in the order of the menu of the panel
+          example: ["NoPulse", "TimedSlow", "TimedMedium", "TimedFast", "RandomGroup", "RandomSingle", "PatternSlow", "PatternFast"]
+
     HeaterReport:
       type: object
       description: The data that a heater reports on the RS-485 bus
@@ -4625,11 +4727,10 @@ components:
             sprinkler, heater). False for the chlorinator, which has a setpoint in %, and for devices
             of an unknown type.
 
-            A `Light` is an RS-485 colour-light controller, and not the aux relay that switches the
-            light. The relay is in the same list as an `Auxillary`, and you can control it. You can
-            control a light only if `--jandy-light-aux-map` links it to its relay. The app then sends
-            the command to that relay. If there is no link, this field is false, and a command returns
-            422.
+            A `Light` is an RS-485 colour-light controller, and the app can only read it. If an aux
+            relay supplies power to the controller, `--jandy-light-aux-map` can link the light to that
+            relay, and the app then sends the command to the relay. If there is no link, this field is
+            false, and a command returns 422.
           example: true
         status:
           type: string
@@ -4646,6 +4747,7 @@ components:
         - $ref: '#/components/schemas/Button'
         - $ref: '#/components/schemas/PumpReadings'
         - $ref: '#/components/schemas/HeaterReport'
+        - $ref: '#/components/schemas/Light'
         - type: object
           properties:
             device_type:

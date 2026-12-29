@@ -28,11 +28,12 @@ namespace AqualinkAutomate::Options
 		constexpr std::array SCHEDULES_GROUP{ "schedules-file"sv };
 
 		// One group, because the other features need the fast touch panel.
-		constexpr std::array TOUCH_PANEL_GROUP{ "jandy-fast-touch-panel"sv, "jandy-one-message-setpoints"sv, "jandy-one-message-switching"sv, "jandy-change-notices"sv };
+		constexpr std::array TOUCH_PANEL_GROUP{ "jandy-fast-touch-panel"sv, "jandy-one-message-setpoints"sv, "jandy-one-message-switching"sv, "jandy-change-notices"sv, "jandy-one-message-lights"sv };
 		constexpr std::array PANEL_CLOCK_GROUP{ "jandy-correct-panel-clock"sv };
 		constexpr std::array SPA_LINK_GROUP{ "jandy-spa-link-editing"sv };
+		constexpr std::array LAMINAR_GROUP{ "jandy-laminar-pattern"sv };
 
-		constexpr std::array<std::span<const std::string_view>, 9> SAVED_OPTION_GROUPS{ CONNECTION_GROUP, EMULATION_GROUP, MQTT_GROUP, MATTER_GROUP, HISTORY_GROUP, SCHEDULES_GROUP, TOUCH_PANEL_GROUP, PANEL_CLOCK_GROUP, SPA_LINK_GROUP };
+		constexpr std::array<std::span<const std::string_view>, 10> SAVED_OPTION_GROUPS{ CONNECTION_GROUP, EMULATION_GROUP, MQTT_GROUP, MATTER_GROUP, HISTORY_GROUP, SCHEDULES_GROUP, TOUCH_PANEL_GROUP, PANEL_CLOCK_GROUP, SPA_LINK_GROUP, LAMINAR_GROUP };
 
 		bool IsSingleLine(std::string_view value)
 		{

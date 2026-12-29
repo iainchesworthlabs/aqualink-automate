@@ -189,6 +189,37 @@
         return rows;
     }
 
+    // ---- Light pattern display text -------------------------------------------
+    // Catalogue key for each backend LightPatterns enum name.
+    const LIGHT_PATTERN_KEYS = {
+        'NoPulse': 'light_pattern.no_pulse',
+        'TimedSlow': 'light_pattern.timed_slow',
+        'TimedMedium': 'light_pattern.timed_medium',
+        'TimedFast': 'light_pattern.timed_fast',
+        'RandomGroup': 'light_pattern.random_group',
+        'RandomSingle': 'light_pattern.random_single',
+        'PatternSlow': 'light_pattern.pattern_slow',
+        'PatternFast': 'light_pattern.pattern_fast'
+    };
+
+    // True if the device is a light that is on at a level the app knows.
+    function hasLightLevel(button) {
+        return button.brightness_percent != null && isActiveStatus(button.status);
+    }
+
+    // A laminar pattern in the language of the page. The colours of a light are text of the panel.
+    function lightPatternLabel(name) {
+        return LIGHT_PATTERN_KEYS[name] ? window.AquaI18n.t(LIGHT_PATTERN_KEYS[name]) : name;
+    }
+
+    // The state of a device as text: the pattern of a light that has one, or else its status, with
+    // the level of a light that is on.
+    function deviceStateLabel(button) {
+        if (LIGHT_PATTERN_KEYS[button.light_pattern]) { return lightPatternLabel(button.light_pattern); }
+        const status = buttonStatusLabel(button.status);
+        return hasLightLevel(button) ? status + ' \u00b7 ' + window.AquaI18n.formatNumber(button.brightness_percent) + '%' : status;
+    }
+
     // ---- Device operating-state display keys ----------------------------------
     // Catalog key for a backend OperatingStates enum name (magic_enum::enum_name
     // over IAQDevice/OneTouchDevice's OperatingStates — a cross-boundary contract,
@@ -271,6 +302,9 @@
         buttonStatusKey,
         buttonStatusLabel,
         chemistryControllerRows,
+        lightPatternLabel,
+        deviceStateLabel,
+        hasLightLevel,
         equipmentVersionLabel
     };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -470,6 +470,23 @@ html.dark .gauge-card {
     border-bottom: 1px solid var(--border-color);
 }
 
+.light-section {
+    margin-top: 1rem;
+}
+
+.light-row {
+    flex-wrap: wrap;
+    gap: 0.4rem 1rem;
+}
+
+.light-control {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex: 0 1 22rem;
+    min-width: 0;
+}
+
 .other-equip-row:last-child {
     border-bottom: none;
 }
@@ -1874,7 +1891,8 @@ html.dark .gauge-card { border-color: var(--border); }
 .eq-control-icon { color: var(--text-dim); }
 .eq-control.active .eq-control-icon { color: var(--on-accent); }
 .eq-control-label { font-family: var(--font-ui); font-size: 14px; font-weight: 600; color: var(--text); }
-.eq-control.active .eq-control-label { color: var(--on-accent); }
+.eq-control.active .eq-control-label,
+.eq-control.active .eq-control-status { color: var(--on-accent); }
 
 /* --- Temperature setpoints ---------------------------------------------- */
 .expandable-row { padding: 15px 20px; }

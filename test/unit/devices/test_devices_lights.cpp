@@ -64,7 +64,7 @@ BOOST_AUTO_TEST_CASE(Replay_ReplyToOurPoll_ReachesTheDataHub)
 	const auto lights = harness.DataHub()->Lights();
 	BOOST_REQUIRE_EQUAL(lights.size(), 1u);
 	BOOST_CHECK(lights.front()->AuxillaryTraits.TryGet(AuxillaryStatusTrait{}) == Kernel::AuxillaryStatuses::On);
-	BOOST_CHECK(lights.front()->AuxillaryTraits.TryGet(BrightnessLevelTrait{}) == uint8_t{ 100 });
+	BOOST_CHECK(lights.front()->AuxillaryTraits.TryGet(LightDescriptionTrait{})->BrightnessPercent == uint8_t{ 100 });
 
 	Poll(harness, LIGHT_DEVICE_ID);
 	Reply(harness, false, 25);
@@ -72,7 +72,7 @@ BOOST_AUTO_TEST_CASE(Replay_ReplyToOurPoll_ReachesTheDataHub)
 	BOOST_CHECK(device.LightState().first == Messages::LightStates::Off);
 	BOOST_REQUIRE_EQUAL(harness.DataHub()->Lights().size(), 1u);
 	BOOST_CHECK(lights.front()->AuxillaryTraits.TryGet(AuxillaryStatusTrait{}) == Kernel::AuxillaryStatuses::Off);
-	BOOST_CHECK(lights.front()->AuxillaryTraits.TryGet(BrightnessLevelTrait{}) == uint8_t{ 25 });
+	BOOST_CHECK(lights.front()->AuxillaryTraits.TryGet(LightDescriptionTrait{})->BrightnessPercent == uint8_t{ 25 });
 }
 
 // A reply does not say which light sent it.

@@ -103,12 +103,38 @@ message). The other commands are not tested on a real panel.
 | `02` | Spa mode | 1 byte, ignored: the command changes the state |
 | `05`, `06` | Pool and spa set point | 2 bytes, high byte first, in the units of the panel. A value out of range is ignored |
 | `10` to `15` | OneTouch buttons 1 to 6 | 1 byte |
-| `21` to `3f` | Auxiliaries 1 to 31 | 1 byte. Ignored for a relay, which changes its state. The level of a dimmer. The colour number of a colour light |
+| `21` to `3f` | Auxiliaries 1 to 31 | 1 byte. Ignored for a relay, which changes its state. The level of a dimmer, 0 to 100. For a colour light, the position of the colour in the list of the panel, from 1, and 0 for off |
 | `41` | Refresh: sends `0x70`, and switches nothing | 1 byte |
 
 IDs `00` to `06` are also the field IDs of MainStatus. On a pool-only panel, `01`, `03`, `05`, and `06`
 are for different heaters. The controller ignores the other IDs. These include `19` (chlorinator), `1f`
 (chiller), and `5e` (pump speed), which AqualinkD uses on Rev Yg.
+
+### Lights in AuxStatus
+
+Each entry of `0x72` has five bytes before the label: the state, a type (always `01` until now), the kind,
+a value, and the length of the label. The training emulator of the manufacturer (T.0.1) gives these kinds:
+
+| Kind | Auxiliary | Value |
+|------|-----------|-------|
+| `00` | Relay, also the auxiliary of a laminar pulse controller | `00` |
+| `01` | Dimmer | The level, 0 to 100 |
+| `02` | Colour light | The make: `01` Jandy Colors, `02` SAm/SAL, `03` Color Logic, `04` Jandy LED, `05` IntelliBrite |
+
+The colour numbers of the command `24` are the positions in the menu "Set Color" of the panel, from 1:
+
+| Make | Colours |
+|------|---------|
+| Jandy Colors | Alpine White, Sky Blue, Cobalt Blue, Caribbean Blue, Spring Green, Emerald Green, Emerald Rose, Magenta, Garnet Red, Violet, Color Splash |
+| Jandy LED | Alpine White, Sky Blue, Cobalt Blue, Caribbean Blue, Spring Green, Emerald Green, Emerald Rose, Magenta, Violet, Slow Splash, Fast Splash, USA!!!, Fat Tuesday, Disco Tech |
+| SAm/SAL | White, Light Green, Green, Cyan, Blue, Lavender, Magenta, Light Magenta, Color Splash |
+| Color Logic | Voodoo Lounge, Deep Blue Sea, Afternoon Skies, Emerald, Sangria, Cloud White, Twilight, Tranquility, Gemstone, USA!, Mardi Gras, Cool Cabaret |
+| IntelliBrite | SAm, Party, Romance, Caribbean, American, Cal Sunset, Royal, Blue, Green, Red, White, Magenta |
+
+After such a command, the light reports on and off several times. A command to switch it off during that
+time can fail: a Jandy LED light came on again after such a command, 28 s after the colour command.
+
+The colour that a light shows is in no message. No recording of a real panel has kind `01` or `02`.
 
 ### Heartbeat replies
 

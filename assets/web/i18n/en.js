@@ -91,6 +91,16 @@
         'heater_fault.high_refrigerant_pressure': 'High refrigerant pressure',
         'heater_fault.offline': 'Offline',
 
+        // Patterns of a laminar pulse controller (LightPatterns), shown as the state of its lights.
+        'light_pattern.no_pulse': 'No pulsing',
+        'light_pattern.timed_slow': 'Every 8 seconds',
+        'light_pattern.timed_medium': 'Every 4 seconds',
+        'light_pattern.timed_fast': 'Every second',
+        'light_pattern.random_group': 'Random, group',
+        'light_pattern.random_single': 'Random, single',
+        'light_pattern.pattern_slow': 'Pattern, slow',
+        'light_pattern.pattern_fast': 'Pattern, fast',
+
         // Chlorinator output state (ChlorinatorGeneratingReason): WHY the cell is at its
         // current output. Shown under the SWG reading, where a bare "0%" cannot say whether
         // the chlorinator is switched off or simply waiting for the filter pump.
@@ -186,6 +196,12 @@
         'dash.target_aria': 'Target output percentage',
         'dash.target_body_aria': 'Chlorinator output target for the {body}',
         'dash.set': 'Set',
+        'dash.lights': 'Lights',
+        'dash.light_level_aria': 'Level of {name}',
+        'dash.light_colour_aria': 'Colour of {name}',
+        'dash.light_choose_colour': 'Choose a colour',
+        'dash.light_pattern_aria': 'Pattern of {name}',
+        'dash.light_choose_pattern': 'Choose a pattern',
         'dash.targets_cached': 'Last known targets — waiting for the panel to confirm',
         'dash.boost': 'Boost',
         'dash.heater': 'Heater',
@@ -557,10 +573,14 @@
         'panel_features.desc_direct_switching': 'Switches equipment in one message when the Serial Adapter cannot.',
         'panel_features.name_change_notices': 'Change notices',
         'panel_features.desc_change_notices': 'The panel reports each change of the equipment immediately.',
+        'panel_features.name_direct_lights': 'Light levels and colours',
+        'panel_features.desc_direct_lights': 'Sets the level of a dimmer, or the colour of a colour light.',
         'panel_features.name_clock_correction': 'Clock correction',
         'panel_features.desc_clock_correction': 'Sets the clock of the panel when it is three minutes or more wrong.',
         'panel_features.name_spa_link_editing': 'Spa Link button changes',
         'panel_features.desc_spa_link_editing': 'Lets you change what the buttons of a Spa Link do.',
+        'panel_features.name_laminar_pattern': 'Laminar patterns',
+        'panel_features.desc_laminar_pattern': 'Selects the pattern of the laminar jets in the menus of the panel. The lights go off and on again.',
         'spalink.title': 'Spa Link buttons',
         'spalink.desc': 'The app reads and changes the buttons of the Spa Link remote in the System Setup menu of the panel. This can take some minutes, and the app cannot do other commands that need the menu during that time.',
         'spalink.read': 'Read from panel',
@@ -987,6 +1007,7 @@
         'error.setpoint_busy': 'The previous setpoint command is still in progress. Try again soon.',
         'error.temperature_unit_unknown': 'The app does not know yet if the panel uses Celsius or Fahrenheit. Try again soon.',
         'error.heater_busy': 'The previous heater command is still in progress. Try again soon.',
+        'error.light_busy': 'The previous light command is still in progress. Try again soon.',
         'error.circulation_busy': 'The previous circulation command is still in progress. Try again soon.',
         'error.iaq_busy': 'The previous command is still in progress. Try again soon.',
         'error.invalid_setpoint_payload': 'Invalid setpoint payload.',

@@ -119,7 +119,7 @@ You can thus control a system that has a Serial Adapter, an AqualinkTouch, or a 
 | Pump (single/two-speed)                 | On/Off Plug-in Unit     | on/off (VSP speed not a command yet)     |
 | Aux / Cleaner / Spillover / Sprinkler   | On/Off Plug-in Unit     | toggle                                   |
 | Light relay                             | On/Off Plug-in Unit     | on/off only                              |
-| Colour-light controller (`0xF0`–`0xF4`) | (omitted)               | the API refuses its commands; use the relay of the light |
+| Colour-light controller (`0xF0`–`0xF4`) | (omitted)               | the API refuses its commands, unless `--jandy-light-aux-map` links it to a relay |
 | Heater                                  | Thermostat (heat)       | water temperature, setpoint and heat/off for its body; 2–40 °C |
 | Chlorinator (SWG)                       | Dimmable Plug-in Unit   | level = pool output target; off = 0 %    |
 | Chlorinator, spa output                 | Dimmable Plug-in Unit   | pool and spa systems only; level = spa output target |

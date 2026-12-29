@@ -114,7 +114,7 @@ namespace AqualinkAutomate::Messages
 			info.kind = static_cast<AuxSwitchKinds>(payload[pos]);
 			pos++;
 
-			// Skip the level or the colour
+			info.value = payload[pos];
 			pos++;
 
 			const uint8_t name_len = payload[pos];

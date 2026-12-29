@@ -91,6 +91,54 @@ test('ChemLink settings follow ChemistryUpdate events', async ({ page }) => {
   await expect(values).toHaveCount(0);
 });
 
+test('laminar pattern follows LightUpdate events', async ({ page }) => {
+  const lightId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b94';
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
+    { id: lightId, label: 'Laminar Pulse', display_label: 'Laminar Pulse', device_type: 'Light', status: 'On', controllable: false,
+      light_pattern: 'TimedSlow' },
+  ] } }));
+
+  await page.goto('/#dashboard');
+  const state = page.locator('.other-equip-row').filter({ hasText: 'Laminar Pulse' }).locator('.other-equip-status');
+  await expect(state).toHaveText('Every 8 seconds');
+
+  const send = (type: string, payload: object) => page.evaluate((event) => {
+    (window as any).Alpine.store('pool').handleEvent(event);
+  }, { type, payload });
+
+  await send('LightUpdate', { device_id: lightId, label: 'Laminar Pulse', light_pattern: 'RandomSingle' });
+  await expect(state).toHaveText('Random, single');
+
+  await send('LightUpdate', { device_id: lightId, label: 'Laminar Pulse', light_pattern: null });
+  await send('ButtonStateChange', { button_id: lightId, status: 'Unknown' });
+  await expect(state).toHaveText('Unknown');
+});
+
+test('dimmer level follows LightUpdate events', async ({ page }) => {
+  const dimmerId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b95';
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
+    { id: dimmerId, label: 'Patio', display_label: 'Patio', device_type: 'Auxillary', status: 'On', controllable: true,
+      light_type: 'Dimmer', brightness_percent: 75 },
+    { id: '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b96', label: 'Jets', display_label: 'Jets', device_type: 'Auxillary', status: 'On', controllable: true },
+  ] } }));
+
+  await page.goto('/#dashboard');
+  const level = page.locator('.eq-control').filter({ hasText: 'Patio' }).locator('.eq-control-status');
+  await expect(level).toHaveText('On · 75%');
+  await expect(page.locator('.eq-control').filter({ hasText: 'Jets' }).locator('.eq-control-status')).toBeHidden();
+
+  const send = (type: string, payload: object) => page.evaluate((event) => {
+    (window as any).Alpine.store('pool').handleEvent(event);
+  }, { type, payload });
+
+  await send('LightUpdate', { device_id: dimmerId, label: 'Patio', light_type: 'Dimmer', brightness_percent: 25 });
+  await expect(level).toHaveText('On · 25%');
+
+  await send('LightUpdate', { device_id: dimmerId, label: 'Patio', light_type: 'Dimmer', brightness_percent: 0 });
+  await send('ButtonStateChange', { button_id: dimmerId, status: 'Off' });
+  await expect(level).toBeHidden();
+});
+
 test('freeze protection and OneTouch buttons follow SystemStateUpdate events', async ({ page }) => {
   await page.goto('/#detailed');
   const freeze = page.getByTestId('freeze-protection');
@@ -109,4 +157,44 @@ test('freeze protection and OneTouch buttons follow SystemStateUpdate events', a
     { id: 1, label: 'All OFF', is_on: false }, { id: 2, label: 'Spa Mode', is_on: true }] });
   await expect(freeze.locator('.kv-v')).toHaveText('On');
   await expect(buttons.locator('.kv-v')).toHaveText('Spa Mode');
+});
+
+test('the level of a dimmer and the colour of a light can be set', async ({ page }) => {
+  const dimmerId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b95';
+  const colourId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b97';
+  const laminarId = '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b99';
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
+    { id: dimmerId, label: 'Patio', display_label: 'Patio', device_type: 'Auxillary', status: 'On', controllable: true,
+      light_type: 'Dimmer', brightness_percent: 75, light_settable: true },
+    { id: colourId, label: 'Pool Light', display_label: 'Pool Light', device_type: 'Auxillary', status: 'Off', controllable: true,
+      light_type: 'ColourLight', light_model: 'SamSal', light_pattern: null, light_patterns: ['White', 'Blue'], light_settable: true },
+    { id: '4b8c1e2a-7f3d-4a9b-bc10-2f5e6d7a8b98', label: 'Garden', display_label: 'Garden', device_type: 'Auxillary', status: 'On', controllable: true,
+      light_type: 'Dimmer', brightness_percent: 50, light_settable: false },
+    { id: laminarId, label: 'Laminar Pulse', display_label: 'Laminar Pulse', device_type: 'Light', status: 'On', controllable: false,
+      light_type: 'Laminar', light_pattern: 'TimedSlow', light_patterns: ['NoPulse', 'TimedSlow', 'PatternFast'], light_settable: true },
+  ] } }));
+  const sent: [string, object][] = [];
+  await page.route('**/api/equipment/lights/*', (route) => {
+    sent.push([route.request().url().split('/').pop()!, route.request().postDataJSON()]);
+    return route.fulfill({ json: { status: 'success', command_id: `command-${sent.length}` } });
+  });
+
+  await page.goto('/#dashboard');
+  const lights = page.getByTestId('light-controls');
+  await expect(lights.locator('.light-row')).toHaveCount(3);
+
+  const set = lights.getByRole('button', { name: 'Set' });
+  await expect(set).toBeDisabled();
+  await lights.getByLabel('Level of Patio').fill('30');
+  await set.click();
+  await expect.poll(() => sent).toEqual([[dimmerId, { brightness_percent: 30 }]]);
+
+  // The panel does not report a colour, so the list goes back to its first line.
+  const colours = lights.getByLabel('Colour of Pool Light');
+  await colours.selectOption('Blue');
+  await expect.poll(() => sent[1]).toEqual([colourId, { light_pattern: 'Blue' }]);
+  await expect(colours).toHaveValue('');
+
+  await lights.getByLabel('Pattern of Laminar Pulse').selectOption({ index: 3 });
+  await expect.poll(() => sent[2]).toEqual([laminarId, { light_pattern: 'PatternFast' }]);
 });

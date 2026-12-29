@@ -72,6 +72,7 @@ target_sources(
 	unit/http/test_http_command_outcome.cpp
 	unit/http/test_http_controller_schedules.cpp
 	unit/http/test_http_heater.cpp
+	unit/http/test_http_light.cpp
 	unit/http/test_http_controller_schedule_adopt.cpp
 	unit/http/test_http_schedule_promote.cpp
 	unit/http/test_http_schedules.cpp
@@ -291,6 +292,7 @@ target_sources(
 	unit/devices/test_devices_onetouch.cpp
 	unit/devices/test_devices_pda.cpp
 	unit/devices/test_devices_keypad.cpp
+	unit/devices/test_devices_laminar_controller.cpp
 	unit/devices/test_devices_lights.cpp
 	unit/devices/test_devices_protocol_coverage.cpp
 	unit/devices/test_devices_serial_adapter.cpp

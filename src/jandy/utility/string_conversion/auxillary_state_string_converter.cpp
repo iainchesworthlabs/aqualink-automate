@@ -1,4 +1,6 @@
+#include <charconv>
 #include <format>
+#include <system_error>
 
 #include <boost/regex.hpp>
 
@@ -29,6 +31,7 @@ namespace AqualinkAutomate::Utility
 	AuxillaryStateStringConverter::AuxillaryStateStringConverter(AuxillaryStateStringConverter&& other) noexcept :
 		m_Label(std::move(other.m_Label)),
 		m_State(std::move(other.m_State)),
+		m_Level(other.m_Level),
 		m_ErrorOccurred(std::move(other.m_ErrorOccurred))
 	{
 	}
@@ -39,6 +42,7 @@ namespace AqualinkAutomate::Utility
 		{
 			m_Label = other.m_Label;
 			m_State = other.m_State;
+			m_Level = other.m_Level;
 			m_ErrorOccurred = other.m_ErrorOccurred;
 		}
 
@@ -51,6 +55,7 @@ namespace AqualinkAutomate::Utility
 		{
 			m_Label = std::move(other.m_Label);
 			m_State = std::move(other.m_State);
+			m_Level = other.m_Level;
 			m_ErrorOccurred = std::move(other.m_ErrorOccurred);
 		}
 
@@ -83,9 +88,15 @@ namespace AqualinkAutomate::Utility
 		return m_State;
 	}
 
+	std::optional<uint8_t> AuxillaryStateStringConverter::Level() const noexcept
+	{
+		return m_ErrorOccurred.has_value() ? std::nullopt : m_Level;
+	}
+
 	void AuxillaryStateStringConverter::ConvertStringToStatus(const std::string& auxillary_status_string) noexcept
 	{
 		m_ErrorOccurred = std::nullopt;
+		m_Level = std::nullopt;
 
 		const auto [name, status] = ValidateAndExtractData(auxillary_status_string);
 
@@ -112,7 +123,13 @@ namespace AqualinkAutomate::Utility
 			else if (status.value().ends_with('%'))
 			{
 				// A dimmer shows its level in place of ON, for example "Aux B3       75%".
-				m_State = (std::string::npos == status.value().find_first_not_of("0%")) ? Kernel::AuxillaryStatuses::Off : Kernel::AuxillaryStatuses::On;
+				uint8_t level{ 0 };
+				const auto& text = status.value();
+				if (const auto [end, error] = std::from_chars(text.data(), text.data() + text.size() - 1, level); (std::errc{} == error) && (MAXIMUM_LEVEL >= level))
+				{
+					m_Level = level;
+				}
+				m_State = (0 == m_Level) ? Kernel::AuxillaryStatuses::Off : Kernel::AuxillaryStatuses::On;
 			}
 			else
 			{

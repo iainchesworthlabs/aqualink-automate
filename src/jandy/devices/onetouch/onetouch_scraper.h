@@ -19,6 +19,7 @@
 #include "scheduling/controller_schedule.h"
 #include "utility/screen_data_page.h"
 #include "utility/screen_data_page_processor.h"
+#include "utility/string_conversion/auxillary_state_string_converter.h"
 
 namespace AqualinkAutomate::Devices
 {
@@ -157,6 +158,10 @@ namespace AqualinkAutomate::Devices
 		// The Equipment ON/OFF page shows a relay only by its name, and that can be "Booster Pump".
 		// Update the relay with that name. Returns false when no relay has it.
 		bool UpdateAuxNamedLikePump(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const;
+
+		// Take the level of a dimmer from its row on the Equipment ON/OFF page. The panel shows the
+		// level in place of ON, so a row with ON is a relay.
+		void UpdateDimmerLevel(const Utility::AuxillaryStateStringConverter& row) const;
 
 		// Update a pump or heater that is already in the device graph from its row on the
 		// Equipment ON/OFF page. Returns false when it is not in the graph yet.

@@ -46,11 +46,13 @@ namespace AqualinkAutomate::Jandy::Startup
 		DirectSetpoints,          // temperature set points in one message to an iAqualink
 		DirectSwitching,          // on/off commands in one message to an iAqualink
 		ChangeNotices,            // the panel reports each change to an iAqualink that asks for it
+		DirectLights,             // the level of a dimmer or the colour of a light, in one message to an iAqualink
 		IAqualinkCloud,
 		AddressedPumps,
 		InfiniteWatercolors,
 		ClockCorrection,          // the Set Time menu of the OneTouch
-		SpaLinkEditing            // the Spa Link menu of the OneTouch
+		SpaLinkEditing,           // the Spa Link menu of the OneTouch
+		LaminarPattern            // the page of the laminar jets in the menus of the OneTouch
 	};
 
 	// How we know the first revision of a feature.

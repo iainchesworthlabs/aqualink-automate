@@ -235,6 +235,7 @@ These routes are available when the web server is enabled.
 | GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`, `panel_time`, `clock_difference_minutes` (how far the clock of the panel is ahead of the server, null if not known). |
 | POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 | GET | `/api/equipment/commands/{command_id}` | `200` JSON | The result of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. For all other methods, the server returns `405`. |
+| POST | `/api/equipment/lights/{light_id}` | `200` JSON | Set the level of a dimmer (`brightness_percent`) the colour of a colour light, or the pattern of laminar jets (`light_pattern`). `400` (bad value), `404` (no such device), `422` (the device does not have this control), `409` (controller busy, try again soon), `503` (no controller can do it). See [Set the level or the colour of a light](#set-the-level-or-the-colour-of-a-light). |
 | POST | `/api/equipment/heater` | `200` JSON | Enable/disable a heater by body of water (`pool`/`spa`/`solar`). `400` (bad value), `409` (controller busy, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 
 ### Buttons
@@ -633,7 +634,11 @@ A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heat
 
 `controllable` is `false` for the types `Chlorinator` and `Unknown`, and for a `Light` without a link to its relay.
 
-A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), and **not** the aux relay that switches the light. It gives you the state. We did not test this with a real light controller: how it reports comes from logs of the AqualinkD project. The relay is a controllable `Auxillary` in the same list. To control the light, link it to its relay with `--jandy-light-aux-map` (see [configuration.md](configuration.md)). The app then sends a toggle of the light to the relay. Without the link, `POST /api/equipment/buttons/{id}` for a light returns `422`.
+A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), such as Jandy Infinite WaterColors. A light on an aux relay is an `Auxillary`. A `Light` gives you the state. We did not test this with a real light controller: how it reports comes from logs of the AqualinkD project. The panel switches these lights through the data cable, and the app can only read them. If an aux relay supplies power to the controller, link the light to that relay with `--jandy-light-aux-map` (see [configuration.md](configuration.md)). The app then sends a toggle of the light to the relay. Without the link, `POST /api/equipment/buttons/{id}` for a light returns `422`.
+
+An auxiliary that the panel reports as a dimmer or a colour light has the field `light_type` (`Dimmer` or `ColourLight`). Its type stays `Auxillary`, and you switch it as before. A dimmer also has `brightness_percent` (0 to 100). It is `0` while the dimmer is off, and `null` while the level is not known. For a colour light on a relay, `light_model` is the make that you selected in the panel (`JandyColors`, `SamSal`, `ColorLogic`, `JandyLed` or `IntelliBrite`), and `light_patterns` lists its colours. Its `light_pattern` is always `null`, because the panel does not report the colour. An RS-485 colour-light controller has `light_type` `ColourLight` and `brightness_percent`. A light on a plain relay has none of these fields, because the panel does not tell it apart from other equipment. The app reads the level from the Equipment ON/OFF page of the OneTouch, and from the iAqualink status. The training emulator of the manufacturer (T.0.1) confirms the OneTouch page. We did not compare the iAqualink status with a dimmer. In the response of `GET /api/equipment/buttons`, `light_settable` tells you if the app can set the level or the colour now.
+
+A laminar pulse controller (LPC4, bus id `0x90`) is a `Light` with the label `Laminar Pulse` `light_type` `Laminar`, and the field `light_pattern`. `light_patterns` lists its patterns: `NoPulse`, `TimedSlow` (a pulse each 8 seconds), `TimedMedium` (4 seconds), `TimedFast` (1 second), `RandomGroup`, `RandomSingle`, `PatternSlow` or `PatternFast`. `status` is `Off` for `NoPulse` and `On` for the others. It does not tell you if the lights have power. The panel sends the pattern only when an auxiliary has the label `Laminar Plsr`. If it stops for 30 seconds, `light_pattern` is `null` and `status` is `Unknown`. To select a pattern from the app, turn on `--jandy-laminar-pattern`. The meanings come from the simulator of the manufacturer.
 
 The `status` values are different for each type:
 
@@ -831,6 +836,19 @@ The server returns these codes for failures:
 | `422` | The type of equipment is unknown. |
 | `503` | No command dispatcher, serial adapter, or device is available. |
 | `500` | Other failures. |
+
+### Set the level or the colour of a light
+
+`POST /api/equipment/lights/{light_id}` sets one value. `{light_id}` is the `id` of the button. Turn on `--jandy-one-message-lights` first, or `--jandy-laminar-pattern` for laminar jets (see [configuration.md](configuration.md#faster-commands)).
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/equipment/lights/<uuid> \
+  -H 'Content-Type: application/json' -d '{"brightness_percent": 60}'
+curl -X POST http://127.0.0.1:8080/api/equipment/lights/<uuid> \
+  -H 'Content-Type: application/json' -d '{"light_pattern": "Light Green"}'
+```
+
+A level of 0 switches the dimmer off. The name of the colour must be one of `light_patterns`. To change the colour, the panel switches the light off and on again.
 
 ### POST /api/equipment/heater
 
@@ -1034,7 +1052,7 @@ Each frame is a JSON object with two fields:
 { "type": "<EventType>", "payload": { } }
 ```
 
-`type` is one of these values: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, `CommandOutcome`, or `Unknown`.
+`type` is one of these values: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `LightUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, `CommandOutcome`, or `Unknown`.
 
 ### What each endpoint sends
 
@@ -1045,6 +1063,7 @@ Each frame is a JSON object with two fields:
 - `CirculationUpdate` — circulation/heater mode changes, the start and end of a [heater cooldown](#heater-cooldown) (`heater_cooldown`), and [what the panel does by itself](#what-the-panel-does-by-itself) (`panel_activity`)
 - `PumpUpdate` — the speed, the power, or the flow of a variable-speed pump changed, or the pump stopped reporting
 - `HeaterUpdate` — a heater that reports on the bus started or stopped, its faults changed, or it stopped reporting
+- `LightUpdate` — the brightness or the pattern of a light changed, or is no longer known
 - `ButtonStateChange`
 - `SystemStatusChange`
 - `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
@@ -1080,6 +1099,7 @@ These are the fields that the UI uses from each `payload`:
 | `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). The field is there only when the chlorinator changed. The app examines the state each second, and immediately after a successful `POST /api/equipment/chlorinator`. If it is `null`, the chlorinator is no longer available. A client must thus examine if the field *is there*, and not only its value. `controller` works in the same way: it is there only when the settings of a ChemLink changed |
 | `PumpUpdate` | `device_id`, `label`, `rpm`, `power_watts`, `flow_gpm`, `readings_last_updated` (Unix seconds). If the pump stops reporting, all the readings are `null`. This event does not confirm a command. `ButtonStateChange` does that |
 | `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_cooling`, `heater_faults` (array of fault names). If the heater stops reporting, the three values are `null` |
+| `LightUpdate` | `device_id`, `label`, `light_type`, and those of `brightness_percent`, `light_pattern` and `light_patterns` that the light has. A value that is not known is `null` |
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |
 | `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode`, `freeze_protection_active`, `onetouch_buttons` |
 | `SystemStatusChange` | `status_type`, `source_name`, `source_type` |

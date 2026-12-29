@@ -34,6 +34,7 @@ namespace AqualinkAutomate::Devices
 		Chem_Analyzer,
 		Jandy_ePump_Ext,
 		Jandy_Light,
+		LaminarController,
 		Unknown
 	};
 
@@ -67,6 +68,7 @@ namespace AqualinkAutomate::Devices
 			{DeviceClasses::Chemlink,		{0x80, 0x81, 0x82, 0x83}},
 			{DeviceClasses::Chem_Analyzer,	{0x84, 0x85, 0x86, 0x87}},
 			{DeviceClasses::Jandy_ePump_Ext, {0xE0, 0xE1, 0xE2, 0xE3}},
+			{DeviceClasses::LaminarController, {0x90}},
 			{DeviceClasses::Jandy_Light,	{0xF0, 0xF1, 0xF2, 0xF3, 0xF4}},
 			{UNKNOWN_DEVICE_CLASS,			{UNKNOWN_DEVICE_RAWID}}
 		};

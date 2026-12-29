@@ -18,6 +18,7 @@
 #include "devices/capabilities/device_actuator.h"
 #include "devices/capabilities/emulated.h"
 #include "devices/capabilities/heater_controller.h"
+#include "devices/capabilities/light_controller.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/capabilities/setpoint_controller.h"
 #include "devices/jandy_controller.h"
@@ -42,6 +43,9 @@ namespace AqualinkAutomate::Devices
 		bool setpoints{ true };
 		bool switching{ false };        // on/off commands
 		bool change_notices{ false };   // ask the panel to report each change of the equipment
+		bool lights{ false };           // the level of a dimmer and the colour of a colour light
+
+		bool IsAnyOn() const { return setpoints || switching || change_notices || lights; }
 	};
 
 	// The 0xA0-0xA3 half of an emulated iAqualink. The controller contacts it when it has a page
@@ -54,9 +58,12 @@ namespace AqualinkAutomate::Devices
 	// never sends it again. Before the first one, it sends a refresh, which switches nothing, to
 	// show that the panel does these commands.
 	//
+	// The command for a dimmer or a colour light has the same ID as the on/off command of a relay, but
+	// it sets a value. The device sends it only after the panel reported that type of light.
+	//
 	// If the panel does not do a command, the device accepts no more. It gives a set point to the
 	// next controller, but not an on/off command, because that one can still take effect.
-	class IAQDirectDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::SetpointController, public Capabilities::DeviceActuator, public Capabilities::HeaterController, public Capabilities::CirculationController, public Capabilities::CommandHistory
+	class IAQDirectDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::SetpointController, public Capabilities::DeviceActuator, public Capabilities::HeaterController, public Capabilities::CirculationController, public Capabilities::LightController, public Capabilities::CommandHistory
 	{
 		inline static const std::chrono::seconds TIMEOUT_DURATION{ 30 };
 
@@ -64,6 +71,9 @@ namespace AqualinkAutomate::Devices
 		static constexpr uint32_t HEARTBEATS_BEFORE_COMMANDS{ 3 };
 		static constexpr uint32_t HEARTBEATS_TO_GET_A_TURN{ 3 };
 		static constexpr uint32_t HEARTBEATS_TO_CONFIRM{ 8 };
+
+		// A colour light goes off and on for approximately 10 seconds before it has the new colour.
+		static constexpr uint32_t HEARTBEATS_TO_CONFIRM_COLOUR{ 24 };
 
 		// The panel asks the same question again if it does not take the answer, and stops contact
 		// after ten times.
@@ -78,6 +88,9 @@ namespace AqualinkAutomate::Devices
 		Capabilities::ActuationResult ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction action) override;
 		Capabilities::ActuationResult SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable) override;
 		Capabilities::ActuationResult SetCirculationMode(Kernel::CirculationModes mode) override;
+		bool CanSetLights() const override { return m_Features.lights && IsEmulationActive() && !m_RefusedByPanel; }
+		Capabilities::ActuationResult SetLightLevel(const std::shared_ptr<Kernel::AuxillaryDevice>& light, uint8_t percent) override;
+		Capabilities::ActuationResult SetLightColour(const std::shared_ptr<Kernel::AuxillaryDevice>& light, uint8_t position) override;
 		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::High; }
 
 		// Keep only these features. A command that is not complete goes on.
@@ -112,11 +125,26 @@ namespace AqualinkAutomate::Devices
 			bool on{ false };
 		};
 
-		// One or two set points, or one switch.
+		struct Light
+		{
+			uint8_t id{ 0 };
+			Messages::AuxSwitchKinds kind{ Messages::AuxSwitchKinds::Dimmer };
+			uint8_t value{ 0 };   // 0 is off
+		};
+
+		struct LightState
+		{
+			Messages::AuxSwitchKinds kind{ Messages::AuxSwitchKinds::Dimmer };
+			uint8_t level{ 0 };   // of a dimmer, 0 while it is off
+			bool is_on{ false };
+		};
+
+		// One or two set points, one switch, or one light.
 		struct Command
 		{
 			std::vector<Setpoint> setpoints{};
 			std::optional<Switch> power{};
+			std::optional<Light> light{};
 			Stage stage{ Stage::AskForTurn };
 			uint32_t heartbeats{ 0 };
 			bool is_status_seen{ false };   // since the refresh was sent
@@ -127,6 +155,7 @@ namespace AqualinkAutomate::Devices
 		bool CanAcceptCommands() const;
 		Capabilities::ActuationResult Queue(const Setpoint& setpoint);
 		Capabilities::ActuationResult Queue(const Switch& power);
+		Capabilities::ActuationResult Queue(const Light& light);
 
 		void Enter(Stage stage);
 		bool IsConfirmed() const;
@@ -168,6 +197,7 @@ namespace AqualinkAutomate::Devices
 		DirectPanelFeatures m_Features;
 		std::optional<Command> m_Command{};
 		std::map<uint8_t, bool> m_States{};   // on or off by command ID; cleared before each read
+		std::map<uint8_t, LightState> m_Lights{};   // the same, for dimmers and colour lights
 		std::set<uint8_t> m_NotRelays{};      // dimmers and colour lights, which other controllers switch
 		uint32_t m_Heartbeats{ 0 };
 		bool m_CommandsWork{ false };         // the panel did a one-message command

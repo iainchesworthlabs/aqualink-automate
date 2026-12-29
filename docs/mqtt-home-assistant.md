@@ -176,6 +176,7 @@ The payload can be JSON or plain text (for example, a number, `ON`, or `OFF`). T
 | `aqualink/command/refresh` | (any) | Update the status, and publish a response. |
 | `aqualink/command/device` | JSON `{ "device_id": ..., "action": ... }` | Toggle a device by its UUID or label. This command **always toggles**, and `action` has no effect. To set on or off, use `command/device/{slug}`. |
 | `aqualink/command/device/{slug}` | `ON` or `OFF` | Set one device to on or off. |
+| `aqualink/command/light/{slug}` | JSON `{ "brightness_percent": 0`–`100 }` or `{ "light_pattern": <name> }`, or `ON` or `OFF` | Set the level of a dimmer, the colour of a colour light, or the pattern of laminar jets. Requires `--jandy-one-message-lights`, or `--jandy-laminar-pattern` for laminar jets. `ON` and `OFF` are not for laminar jets. The name of the colour or pattern is one of `light_patterns` in `aqualink/device/{slug}`. |
 | `aqualink/command/setpoint` | JSON `{ "target": "pool"\|"spa", "temperature": <celsius> }` | Set the temperature of a body. The value is always in Celsius. |
 | `aqualink/command/setpoint/pool` | plain number | Set the pool setpoint. The unit is the `temperature_units` preference (Celsius by default). The Home Assistant number entities use this topic. |
 | `aqualink/command/setpoint/spa` | plain number | Set the spa setpoint. The unit is the same as for `setpoint/pool`. |
@@ -190,7 +191,7 @@ The payload can be JSON or plain text (for example, a number, `ON`, or `OFF`). T
 
 ### Responses
 
-For each command except `status`, the app publishes a JSON response. The topic is `aqualink/response/` and the first part of the command: `refresh`, `device`, `setpoint`, `heater`, `chlorinator`, or `circulation`. For example, the response to `command/device/{slug}` is on `aqualink/response/device`. The `status` command only publishes the status topics again.
+For each command except `status`, the app publishes a JSON response. The topic is `aqualink/response/` and the first part of the command: `refresh`, `device`, `light`, `setpoint`, `heater`, `chlorinator`, or `circulation`. For example, the response to `command/device/{slug}` is on `aqualink/response/device`. The `status` command only publishes the status topics again.
 
 ```json
 {
@@ -354,16 +355,20 @@ The app also publishes one or more entities for each pool device that it discove
 | Heater of one body | `climate` | Has the name Pool or Spa, in addition to the heater entities above. The modes `off` and `heat` send `OFF` and `ON` to `command/heater/{slug}`. The action is `heating` while the heater operates, and `idle` while it is enabled but does not operate. The current temperature and the target come from `pool/temperatures`. A new target goes to `command/setpoint/{pool,spa}`. The unit and the range are the same as for the setpoint `number`. The two bodies share a solar heater, so it has no `climate` entity. |
 | Heater that reports on the bus | the above + `binary_sensor` + `sensor` | "{label} Running" from `heater_running`, and "{label} Faults" from `heater_faults` (fault names with commas, or `OK`). A heat pump also has the `binary_sensor` "{label} Cooling" from `heater_cooling`. The values are in the JSON status at `aqualink/device/{slug}`. The app publishes them after the heater reports. If the heater stops reporting, they are unknown. |
 | Chlorinator | `switch` + extras | `state_on: On`, `state_off: Off`, plus the entities below. |
-| Light | `sensor` + `binary_sensor` or `light` | Sensor: the raw state (`On` / `Off` / `Enabled` / `Pending` / `Unknown`). Binary sensor "{label} On" (read-only): `ON` when the raw state is `On` or `Enabled`, and `OFF` for all other states. If you map a light with `--jandy-light-aux-map`, it gets a `light` entity that you can control, and no binary sensor. The command is on `command/device/{slug}`. The `sensor` "{label} Brightness" (%) shows `brightness_percent` from the JSON status. |
+| Light | `sensor` + `binary_sensor` or `light` | Sensor: the raw state (`On` / `Off` / `Enabled` / `Pending` / `Unknown`). Binary sensor "{label} On" (read-only): `ON` when the raw state is `On` or `Enabled`, and `OFF` for all other states. If you map a light with `--jandy-light-aux-map`, it gets a `light` entity that you can control, and no binary sensor. The command is on `command/device/{slug}`. The `sensor` "{label} Brightness" (%) shows `brightness_percent` from the JSON status. A laminar pulse controller has the `sensor` "{label} Pattern" (`light_pattern`) in its place. With `--jandy-laminar-pattern`, it also has the `select` "{label} Pattern Selection", with the command on `command/light/{slug}`. |
+
+An auxiliary that is a dimmer keeps its `switch`, and also has the `sensor` "{label} Brightness" (%).
+
+With `--jandy-one-message-lights`, a dimmer and a colour light of a known make also have the `light` entity "{label} Light". It sends its commands to `command/light/{slug}`. For a dimmer, it has a brightness. If you turn it on without a brightness, the app sends the usual `ON` command, and the panel selects the level. For a colour light, the colours of the panel are its effects. The entity shows no effect, because the panel does not report the colour.
 
 The switch entities send `ON` and `OFF` to their command topic.
 
 > **Why lights are read-only by default.** A light here is an RS-485 colour-light controller
-> (bus ids `0xF0`–`0xF4`), which only reports its state. It is *not* the aux relay that
-> switches the light. The app publishes that relay as an `Auxiliary` switch. The bus data
-> does not show which relay belongs to which light. If you set `--jandy-light-aux-map` (see
-> [configuration.md](configuration.md)), the app sends the commands for the light to that
-> relay.
+> (bus ids `0xF0`–`0xF4`). The panel switches it through the data cable, and the app does not
+> send those commands. If an aux relay supplies power to your controller, which the Jandy
+> manual tells you not to do, set `--jandy-light-aux-map` (see
+> [configuration.md](configuration.md)). The app then sends the commands for the light to
+> that relay. A light on a relay, without a controller, is an `Auxiliary` switch.
 
 The other entities of the chlorinator read its JSON status at `aqualink/device/{slug}`. "Output State", "Boost Mode", and "Health" are `enum` sensors. Home Assistant thus shows their values in the automation editor.
 

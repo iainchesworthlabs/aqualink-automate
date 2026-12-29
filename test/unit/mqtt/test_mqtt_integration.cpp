@@ -11,6 +11,7 @@
 #include <boost/asio.hpp>
 #include <nlohmann/json.hpp>
 
+#include "mqtt/ha_discovery.h"
 #include "mqtt/mqtt_integration.h"
 #include "mqtt/mqtt_hub.h"
 #include "mqtt/mqtt_client.h"
@@ -540,6 +541,12 @@ namespace
 		CommandResult SetChlorinatorBoost(bool enable) override { chlorinator_boosts.push_back(enable); return CommandResult::Success; }
 		CommandResult SetCirculationMode(Kernel::CirculationModes mode) override { circulation_modes.push_back(mode); return CommandResult::Success; }
 		CommandResult SetHeaterMode(Kernel::BodyOfWaterIds body, bool enable) override { heater_calls.emplace_back(body, enable); return CommandResult::Success; }
+		CommandResult SetLightLevel(const boost::uuids::uuid& uuid, std::uint8_t percent) override { light_levels.emplace_back(uuid, percent); return CommandResult::Success; }
+		CommandResult SetLightPattern(const boost::uuids::uuid& uuid, std::string_view name) override { light_patterns.emplace_back(uuid, name); return CommandResult::Success; }
+		bool CanSetLight(const Kernel::LightDescription& light) const override { return can_set_lights && light.IsSettable(); }
+		std::vector<std::pair<boost::uuids::uuid, std::uint8_t>> light_levels;
+		std::vector<std::pair<boost::uuids::uuid, std::string>> light_patterns;
+		bool can_set_lights{ true };
 		CommandResult SelectIAQPageButton(std::uint8_t) override { return CommandResult::Success; }
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
@@ -623,6 +630,80 @@ BOOST_AUTO_TEST_CASE(Test_HeaterCommand_RegisteredForLabelledHeaterWithBody)
 	auto& hub = ConnectAndPublish();
 
 	BOOST_CHECK(hub.HasCommand("heater/pool_heater"));
+}
+
+BOOST_AUTO_TEST_CASE(Test_LightCommand_SetsTheLevelOrTheColour)
+{
+	AddAux("Relay");
+	const auto dimmer = AddAux("Patio");
+	dimmer->AuxillaryTraits.Set(Traits::LightDescriptionTrait{}, Kernel::LightDescription::Dimmer(uint8_t{ 0 }));
+	const auto colour_light = AddAux("Pool Light");
+	colour_light->AuxillaryTraits.Set(Traits::LightDescriptionTrait{}, Kernel::LightDescription::ColourLight(Kernel::LightModels::SamSal));
+
+	auto& hub = ConnectAndPublish();
+	BOOST_CHECK(!hub.HasCommand("light/relay"));
+	const auto send = [&hub](const std::string& slug, const std::string& payload) { hub.GetMqttClient()->OnMessageReceived(hub.CommandTopic("light/" + slug), payload); };
+
+	send("patio", R"({"brightness_percent": 60})");
+	send("patio", R"({"brightness_percent": 101})");
+	send("patio", R"({"brightness_percent": -1})");
+	send("patio", R"({"other": 1})");
+	send("patio", "50");
+	BOOST_REQUIRE_EQUAL(dispatcher->light_levels.size(), 1u);
+	BOOST_CHECK(dispatcher->light_levels[0] == std::pair(dimmer->Id(), std::uint8_t{ 60 }));
+
+	send("pool_light", R"({"light_pattern": "Light Green"})");
+	BOOST_REQUIRE_EQUAL(dispatcher->light_patterns.size(), 1u);
+	BOOST_CHECK(dispatcher->light_patterns[0] == std::pair(colour_light->Id(), std::string{ "Light Green" }));
+
+	const auto laminar = std::make_shared<Kernel::AuxillaryDevice>("Laminar Pulse");
+	laminar->AuxillaryTraits.Set(Traits::AuxillaryTypeTrait{}, Traits::AuxillaryTypes::Light);
+	laminar->AuxillaryTraits.Set(Traits::LabelTrait{}, std::string{ "Laminar Pulse" });
+	laminar->AuxillaryTraits.Set(Traits::LightDescriptionTrait{}, Kernel::LightDescription::Laminar(std::nullopt));
+	data_hub->Devices.Add(laminar);
+	hub.OnDevicesPublished();
+	BOOST_CHECK(!hub.HasCommand("device/laminar_pulse"));
+	send("laminar_pulse", R"({"light_pattern": "TimedFast"})");
+	BOOST_REQUIRE_EQUAL(dispatcher->light_patterns.size(), 2u);
+	BOOST_CHECK(dispatcher->light_patterns[1] == std::pair(laminar->Id(), std::string{ "TimedFast" }));
+
+	BOOST_CHECK(dispatcher->device_calls.empty());
+	send("patio", "OFF");
+	BOOST_REQUIRE_EQUAL(dispatcher->device_calls.size(), 1u);
+	BOOST_CHECK(dispatcher->device_calls[0] == std::pair(dimmer, RecordingHeaterDispatcher::DeviceAction::Off));
+}
+
+BOOST_AUTO_TEST_CASE(Test_SettableLight_HasALightEntityWhileTheAppCanSetIt)
+{
+	AddAux("Patio")->AuxillaryTraits.Set(Traits::LightDescriptionTrait{}, Kernel::LightDescription::Dimmer(uint8_t{ 75 }));
+	AddAux("Pool Light")->AuxillaryTraits.Set(Traits::LightDescriptionTrait{}, Kernel::LightDescription::ColourLight(Kernel::LightModels::SamSal));
+	AddAux("Unknown Make")->AuxillaryTraits.Set(Traits::LightDescriptionTrait{}, Kernel::LightDescription::ColourLight(std::nullopt));
+
+	const auto settings = MakeHaEnabledSettings();
+	const auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	Mqtt::HomeAssistantDiscovery ha(client, settings);
+	ha.ConnectDataHub(data_hub);
+	ha.ConnectCommandDispatcher(dispatcher);
+	const auto publish = [&ha, &client]()
+	{
+		ha.PublishDiscoveryConfigs();
+		return nlohmann::json::parse(Test::MqttClientPacketTest::GetPublishQueue(*client).back().payload).at("cmps");
+	};
+
+	dispatcher->can_set_lights = false;
+	BOOST_CHECK(!publish().contains("aux_patio_light"));
+
+	dispatcher->can_set_lights = true;
+	const auto cmps = publish();
+	BOOST_REQUIRE(cmps.contains("aux_patio_light"));
+	BOOST_CHECK_EQUAL(cmps.at("aux_patio").at("p").get<std::string>(), "switch");
+	BOOST_CHECK(cmps.at("aux_patio_light").at("command_topic").get<std::string>().ends_with("/command/light/patio"));
+	BOOST_CHECK(cmps.at("aux_patio_light").contains("brightness_template"));
+	BOOST_REQUIRE(cmps.contains("aux_pool_light_light"));
+	BOOST_CHECK_EQUAL(cmps.at("aux_pool_light_light").at("effect_list").size(), 9u);
+	BOOST_CHECK_EQUAL(cmps.at("aux_pool_light_light").at("effect_list").front().get<std::string>(), "White");
+	BOOST_CHECK(!cmps.contains("aux_pool_light_pattern"));
+	BOOST_CHECK(!cmps.contains("aux_unknown_make_light"));
 }
 
 BOOST_AUTO_TEST_CASE(Test_HeaterCommand_On_DispatchesEnable)

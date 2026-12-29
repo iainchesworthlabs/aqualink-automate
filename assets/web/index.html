@@ -2123,6 +2123,7 @@
                              no separate switch or on/off text (state is carried by the fill). -->
                         <span class="eq-control-body">
                             <span class="eq-control-label" x-text="button.display_label || button.label"></span>
+                            <span class="eq-control-status" x-show="hasLevel(button)" x-cloak x-text="statusLabel(button)"></span>
                         </span>
                         <!-- Locked affordance for guests / unentitled subjects. -->
                         <span class="eq-lock" x-show="!$store.auth.can('equipment.control.aux', button.id)" x-cloak
@@ -2140,6 +2141,39 @@
                     </button>
                 </template>
             </div>
+
+            <!-- Lights with a level or a colour that the app can set (needs --jandy-one-message-lights) -->
+            <template x-if="settableLights().length > 0">
+                <div class="light-section">
+                    <div class="section-title" x-text="$t('dash.lights')"></div>
+                    <div class="other-equip card mb-2" data-testid="light-controls">
+                        <template x-for="item in settableLights()" :key="item.id">
+                            <div class="other-equip-row light-row" x-data="lightControl(item.id)">
+                                <span class="other-equip-label" x-text="name"></span>
+                                <template x-if="isDimmer">
+                                    <span class="light-control">
+                                        <input type="range" min="0" max="100" step="5" class="swg-slider"
+                                               :value="level" @input="pick($event.target.value)" :disabled="locked"
+                                               :aria-label="$t('dash.light_level_aria', { name })">
+                                        <span class="swg-target-value" x-text="$n(level) + '%'"></span>
+                                        <button class="swg-set-btn" @click="setLevel()" :disabled="locked || !changed" x-text="$t('dash.set')"></button>
+                                    </span>
+                                </template>
+                                <template x-if="!isDimmer">
+                                    <select class="settings-input light-control" :disabled="locked"
+                                            :aria-label="$t(isLaminar ? 'dash.light_pattern_aria' : 'dash.light_colour_aria', { name })"
+                                            @change="setColour($event.target.value); $event.target.value = ''">
+                                        <option value="" x-text="$t(isLaminar ? 'dash.light_choose_pattern' : 'dash.light_choose_colour')"></option>
+                                        <template x-for="colour in colours" :key="colour">
+                                            <option :data-i18n-exempt="!isLaminar" :value="colour" x-text="window.AquaUI.lightPatternLabel(colour)"></option>
+                                        </template>
+                                    </select>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </template>
             </section>
 
             <!-- Other Equipment — configurable / informational, read-only. Hidden when empty. -->
@@ -2150,7 +2184,7 @@
                         <template x-for="button in otherButtons()" :key="button.id">
                             <div class="other-equip-row">
                                 <span class="other-equip-label" x-text="button.display_label || button.label"></span>
-                                <span class="other-equip-status text-muted" x-text="button.status || $t('dash.status_only')"></span>
+                                <span class="other-equip-status text-muted" x-text="button.status ? window.AquaUI.deviceStateLabel(button) : $t('dash.status_only')"></span>
                             </div>
                         </template>
                     </div>
@@ -4295,6 +4329,7 @@
     <script src="scripts/components/chemistry-gauge.js"></script>
     <script src="scripts/components/chlorinator-control.js"></script>
     <script src="scripts/components/equipment-button.js"></script>
+    <script src="scripts/components/light-control.js"></script>
     <script src="scripts/components/device-card.js"></script>
     <script src="scripts/components/entitlement-editor.js"></script>
     <script src="scripts/components/energy-card.js"></script>

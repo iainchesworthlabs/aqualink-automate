@@ -1,4 +1,6 @@
 #include <string>
+#include <utility>
+#include <vector>
 
 #include <boost/test/unit_test.hpp>
 
@@ -69,16 +71,22 @@ BOOST_AUTO_TEST_CASE(TestConvert_PendingState)
 // Lines of a dimmer, as the Alwin32 training emulator shows them (RS-16 Combo, Aux B3).
 BOOST_AUTO_TEST_CASE(TestConvert_DimmerLevel_IsOn)
 {
-	for (const std::string line : { "Aux B3       75%", "Aux B3      100%", "Aux B3 5%" })
+	const std::vector<std::pair<std::string, int>> lines{ { "Aux B3       75%", 75 }, { "Aux B3      100%", 100 }, { "Aux B3 5%", 5 } };
+	for (const auto& [line, level] : lines)
 	{
 		AuxillaryStateStringConverter converter(line);
 		BOOST_REQUIRE_MESSAGE(converter.Label().has_value(), line);
 		BOOST_CHECK_EQUAL(converter.Label().value(), "Aux B3");
 		BOOST_CHECK(converter.State().value() == AuxillaryStatuses::On);
+		BOOST_CHECK(converter.Level() == level);
 	}
 
 	AuxillaryStateStringConverter off("Aux B3        0%");
 	BOOST_CHECK(off.State().value() == AuxillaryStatuses::Off);
+	BOOST_CHECK(off.Level() == 0);
+
+	BOOST_CHECK(!AuxillaryStateStringConverter("Aux B3        ON").Level().has_value());
+	BOOST_CHECK(!AuxillaryStateStringConverter("Aux B3      101%").Level().has_value());
 }
 
 // The speed page of a variable-speed pump is a line in the list of equipment. It is not equipment.

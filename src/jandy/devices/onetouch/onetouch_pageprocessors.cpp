@@ -19,6 +19,7 @@
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "factories/jandy_auxillary_factory.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water.h"
@@ -261,7 +262,45 @@ namespace AqualinkAutomate::Devices
 			}
 		}
 
+		// After all the rows, because a level can only go to an auxillary that is in the device graph.
+		for (std::size_t row_index = 0; row_index < (page.Size() - 1); row_index++)
+		{
+			UpdateDimmerLevel(Utility::AuxillaryStateStringConverter(Utility::TrimWhitespace(page[row_index].Text)));
+		}
+
 		m_DataHub->UpdateActiveBodiesFromPumps();
+	}
+
+	void OneTouchScraper::UpdateDimmerLevel(const Utility::AuxillaryStateStringConverter& row) const
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		const auto label = row.Label();
+		if (!label.has_value())
+		{
+			return;
+		}
+
+		const auto aux_id = Auxillaries::ParseAuxId(label.value());
+		const auto aux = aux_id.has_value()
+			? m_DataHub->Devices.FindById(Auxillaries::AuxStableId(aux_id.value()))
+			: Auxillaries::FindAuxByCustomLabel(m_DataHub->Devices, label.value());
+		if (nullptr == aux)
+		{
+			return;
+		}
+
+		const auto light = aux->AuxillaryTraits.TryGet(LightDescriptionTrait{});
+		const bool is_dimmer = light.has_value() && (Kernel::LightTypes::Dimmer == light->Type);
+
+		if (row.Level().has_value())
+		{
+			m_DataHub->UpdateLight(aux, Kernel::LightDescription::Dimmer(row.Level()));
+		}
+		else if (is_dimmer && (Kernel::AuxillaryStatuses::Off == row.State()))
+		{
+			m_DataHub->UpdateLight(aux, Kernel::LightDescription::Dimmer(uint8_t{ 0 }));
+		}
 	}
 
 	bool OneTouchScraper::ReconcileExistingEquipmentAux(const std::shared_ptr<Kernel::AuxillaryDevice>& new_device) const

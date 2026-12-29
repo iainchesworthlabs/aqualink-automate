@@ -101,6 +101,9 @@ namespace AqualinkAutomate::Kernel
 		// silent) on a panel heater entry, and fans out an event when that changes the entry.
 		void UpdateHeaterReport(const std::shared_ptr<Kernel::AuxillaryDevice>& device, uint8_t unit_address, const std::optional<HeaterReport>& report) const;
 
+		// Stores what a light can do and its last values, and fans out an event when that changes.
+		void UpdateLight(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const LightDescription& light) const;
+
 	//---------------------------------------------------------------------
 	// EQUIPMENT CONFIGURATION
 	//---------------------------------------------------------------------

@@ -138,7 +138,7 @@ namespace AqualinkAutomate::Jandy::Options
 		}
 
 		auto features = panel_features;
-		if (std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices }, On))
+		if (std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices, features.direct_lights }, On))
 		{
 			features.fast_touch_panel = On;
 		}
@@ -153,6 +153,7 @@ namespace AqualinkAutomate::Jandy::Options
 			features.direct_setpoints = Off;
 			features.direct_switching = Off;
 			features.change_notices = Off;
+			features.direct_lights = Off;
 		}
 		return features;
 	}
@@ -210,14 +211,16 @@ namespace AqualinkAutomate::Jandy::Options
 		read_switch(OPTION_ONEMESSAGESETPOINTS, features.direct_setpoints);
 		read_switch(OPTION_ONEMESSAGESWITCHING, features.direct_switching);
 		read_switch(OPTION_CHANGENOTICES, features.change_notices);
+		read_switch(OPTION_ONEMESSAGELIGHTS, features.direct_lights);
 		read_switch(OPTION_CORRECTPANELCLOCK, features.clock_correction);
 		read_switch(OPTION_SPALINKEDITING, features.spa_link_editing);
+		read_switch(OPTION_LAMINARPATTERN, features.laminar_pattern);
 
-		// The other three are features of the fast touch panel.
+		// The one-message commands and the notices are features of the fast touch panel.
 		if ((Kernel::FeatureSwitch::Off == features.fast_touch_panel)
-			&& std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices }, Kernel::FeatureSwitch::On))
+			&& std::ranges::contains(std::array{ features.direct_setpoints, features.direct_switching, features.change_notices, features.direct_lights }, Kernel::FeatureSwitch::On))
 		{
-			LogError(Channel::Options, "--jandy-one-message-setpoints, --jandy-one-message-switching, and --jandy-change-notices also need --jandy-fast-touch-panel");
+			LogError(Channel::Options, "--jandy-one-message-setpoints, --jandy-one-message-switching, --jandy-change-notices, and --jandy-one-message-lights also need --jandy-fast-touch-panel");
 			return std::unexpected(ErrorCodes::Options_ErrorCodes::OptionsValidationFailed);
 		}
 		settings.devices_selected = OPTION_EMULATEDDEVICETYPE->IsPresent(vm);
