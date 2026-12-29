@@ -173,7 +173,7 @@ test('turning the spa off during a heater cooldown is not a failure', async ({ p
   const commands = await openWith(page, { cooldown: true });
   await spa(page).getByRole('button', { name: 'Start the spa' }).click();
   await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
-  await expect(spa(page).getByText('The heater cools down')).toBeVisible();
+  await expect(spa(page).getByText('Heater cooling down')).toBeVisible();
   await expect(spa(page).getByRole('button', { name: 'Try again' })).toBeHidden();
   const timesSent = () => commands.filter((command) => command === 'water:pool').length;
   expect(timesSent()).toBe(1);
@@ -262,7 +262,7 @@ test('with two pumps, says that the heater of the spa cools down', async ({ page
   await spa(page).getByRole('button', { name: 'Start the spa' }).click();
   await expect.poll(() => commands, { timeout: 15_000 }).toEqual(['toggle:Spa Pump', 'heater:true']);
   await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
-  await expect(spa(page)).toContainText('The heater cools down', { timeout: 25_000 });
+  await expect(spa(page)).toContainText('Heater cooling down', { timeout: 25_000 });
   await expect(spa(page).locator('li.is-failed')).toHaveCount(0);
   expect(commands.slice(2)).toEqual(['heater:false', 'toggle:Spa Jets', 'toggle:Spa Pump']);
 });
