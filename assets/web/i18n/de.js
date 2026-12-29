@@ -1147,6 +1147,7 @@
 
         // Administration overlay — shell + tabs
         'admin.title': 'Administration',
+        'admin.login_off': 'Die Anmeldung ist aus. Deshalb gibt es keine Benutzer, Gruppen, API-Schlüssel und Panel-Freigaben. Alle, die diese Seite öffnen können, haben vollen Zugriff. Um das zu ändern, aktivieren Sie in Home Assistant die Option enable_auth, oder starten Sie die App mit --auth-mode enabled.',
         'admin.sections_aria': 'Administrationsbereiche',
         'admin.users': 'Benutzer',
         'admin.groups': 'Gruppen',
@@ -1312,7 +1313,7 @@
         'admin.backup_section.kiosk': 'Kiosk-PIN',
 
         // Setup overlay
-        'setup.title': 'Einrichtung',
+        'setup.title': 'Einrichtung der Pool-App',
         'setup.open': 'Einrichtung öffnen',
         'setup.no_controller': 'Keine Nachrichten von einer Poolsteuerung.',
         'setup.restart_needed': 'Starten Sie die Anwendung neu, um die neue Einrichtung zu verwenden.',
@@ -1398,6 +1399,13 @@
         'demo.running': 'Demo mit einem simulierten Pool. Sie steuert keine echten Geräte.',
         'demo.failed': 'Die Demo konnte in diesem Browser nicht gestartet werden. Versuchen Sie die neueste Version von Chrome, Edge, Firefox oder Safari.',
         'demo.about': 'Über die App',
+        // ---- The wall panel itself ----
+        'wallpanel.title': 'Dieses Wandpanel',
+        'wallpanel.open': 'Panel einrichten',
+        'wallpanel.hint': 'Ändern Sie die Adresse der Pool-App, das Netzwerk, die Zeitzone oder den Bildschirm dieses Panels. Sie können auch die linke obere Ecke des Bildschirms 3 Sekunden lang berühren.',
+        'wallpanel.example_data': 'Beispieldaten',
+        'wallpanel.connect': 'Mit der Pool-App verbinden',
+
         // ---- Quick Controls (the route and the keys are "simple") ----
         'simple.title': 'Schnellsteuerung',
         'simple.open': 'Öffnen',

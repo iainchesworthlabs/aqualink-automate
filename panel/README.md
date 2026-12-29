@@ -79,7 +79,7 @@ At the first start, `initramfs/touch-firmware.c` reads it from the Android kerne
 
 At the first start, `system/panel.html` shows a guide: network, time zone, address, and first screen. The panel saves `ready` in the settings after the last step.
 
-Hold the top left corner of the screen for 3 seconds. The page has the network, the address of Aqualink Automate, the time zone, the brightness, and the locked position of the picture. The position is horizontal unless you change it. The settings stay on the SD card.
+To open the setup page, hold the top left corner of the screen for 3 seconds, or select **Settings > Open panel setup** in the web interface. The page has the network, the address of Aqualink Automate, the time zone, the brightness, and the locked position of the picture. The position is horizontal unless you change it. The settings stay on the SD card.
 
 If the server requires a login, a person approves the panel once. The page then has a key in `localStorage`, under `aqualink_panel_key`. The browser keeps its data in memory only, so the panel keeps the key with the settings:
 

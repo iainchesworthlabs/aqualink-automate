@@ -281,7 +281,7 @@
 
             <!-- Tabs -->
             <div class="admin-tabs" role="tablist" :aria-label="$t('admin.sections_aria')">
-                <template x-for="t in tabs" :key="t.id">
+                <template x-for="t in availableTabs" :key="t.id">
                     <button class="admin-tab" :class="{ active: tab === t.id }"
                             role="tab" :aria-selected="tab === t.id"
                             @click="selectTab(t.id)" x-text="$t(t.labelKey)"></button>
@@ -289,6 +289,7 @@
             </div>
 
             <div class="admin-body">
+                <p class="admin-guest-note" x-show="!$store.auth.isEnabled" x-cloak x-text="$t('admin.login_off')"></p>
 
                 <!-- ===== USERS TAB ===== -->
                 <section role="tabpanel" x-show="tab === 'users'" x-data="adminUsersView()"
@@ -3522,6 +3523,19 @@
 
             <div class="section-title mt-2" x-text="$t('settings.title')"></div>
 
+            <!-- The panel itself: only in the browser of a wall panel, which has this message handler. -->
+            <div class="card mb-2 settings-card" id="settings-wall-panel" x-show="panelHandler" x-cloak>
+                <div class="card-header card-header-split">
+                    <span x-text="$t('wallpanel.title')"></span>
+                    <div class="settings-card-actions">
+                        <button class="sched-new-btn" @click="panelHandler.postMessage({ setup: true })" x-text="$t('wallpanel.open')"></button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <p class="settings-card-desc" x-text="$t('wallpanel.hint')"></p>
+                </div>
+            </div>
+
             <div class="settings-two-col mb-2">
                 <!-- Appearance (client-side prefs) -->
                 <div class="card mb-2 settings-card">
@@ -3643,7 +3657,7 @@
                 </div>
 
                 <!-- Setup of the connection and services -->
-                <div class="card mb-2 settings-card" x-show="$store.auth.can('system.admin')">
+                <div class="card mb-2 settings-card" id="settings-app-setup" x-show="$store.auth.can('system.admin')">
                     <div class="card-header card-header-split">
                         <span x-text="$t('setup.title')"></span>
                         <div class="settings-card-actions">

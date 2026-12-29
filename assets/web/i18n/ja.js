@@ -1146,6 +1146,7 @@
 
         // Administration overlay — shell + tabs
         'admin.title': '管理',
+        'admin.login_off': 'ログインが無効のため、ユーザー、グループ、APIキー、パネルの承認はありません。このページを開ける人は全員、すべての操作ができます。変更するには、Home Assistant の enable_auth オプションを有効にするか、--auth-mode enabled を付けてアプリを起動してください。',
         'admin.sections_aria': '管理セクション',
         'admin.users': 'ユーザー',
         'admin.groups': 'グループ',
@@ -1311,7 +1312,7 @@
         'admin.backup_section.kiosk': 'キオスク PIN',
 
         // Setup overlay
-        'setup.title': '初期設定',
+        'setup.title': 'プールアプリの設定',
         'setup.open': '初期設定を開く',
         'setup.no_controller': 'プールコントローラーからのメッセージがありません。',
         'setup.restart_needed': '新しい設定を使用するには、アプリケーションを再起動してください。',
@@ -1397,6 +1398,13 @@
         'demo.running': 'シミュレーションのプールによるデモです。実際の機器は制御しません。',
         'demo.failed': 'このブラウザーではデモを開始できませんでした。Chrome、Edge、Firefox、Safari の最新バージョンをお試しください。',
         'demo.about': 'アプリについて',
+        // ---- The wall panel itself ----
+        'wallpanel.title': 'この壁掛けパネル',
+        'wallpanel.open': 'パネルの設定を開く',
+        'wallpanel.hint': 'プールアプリのアドレス、ネットワーク、タイムゾーン、このパネルの画面を変更します。画面の左上の角を3秒間押し続けても開けます。',
+        'wallpanel.example_data': 'サンプルデータ',
+        'wallpanel.connect': 'プールアプリに接続',
+
         // ---- Quick Controls (the route and the keys are "simple") ----
         'simple.title': 'クイック操作',
         'simple.open': '開く',

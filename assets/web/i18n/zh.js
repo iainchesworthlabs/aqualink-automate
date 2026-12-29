@@ -1148,6 +1148,7 @@
 
         // Administration overlay — shell + tabs
         'admin.title': '管理',
+        'admin.login_off': '登录已关闭，因此没有用户、组、API 密钥或面板批准。能打开此页面的所有人都拥有完全访问权限。要更改此设置，请在 Home Assistant 中启用 enable_auth 选项，或使用 --auth-mode enabled 启动应用。',
         'admin.sections_aria': '管理板块',
         'admin.users': '用户',
         'admin.groups': '群组',
@@ -1313,7 +1314,7 @@
         'admin.backup_section.kiosk': '自助终端 PIN',
 
         // Setup overlay
-        'setup.title': '初始设置',
+        'setup.title': '泳池应用设置',
         'setup.open': '打开初始设置',
         'setup.no_controller': '没有收到泳池控制器的消息。',
         'setup.restart_needed': '请重新启动应用程序以使用新设置。',
@@ -1399,6 +1400,13 @@
         'demo.running': '使用模拟泳池的演示，不会控制任何真实设备。',
         'demo.failed': '演示无法在此浏览器中启动。请尝试最新版本的 Chrome、Edge、Firefox 或 Safari。',
         'demo.about': '关于本应用',
+        // ---- The wall panel itself ----
+        'wallpanel.title': '此壁挂面板',
+        'wallpanel.open': '打开面板设置',
+        'wallpanel.hint': '更改泳池应用的地址、网络、时区或此面板的屏幕。您也可以按住屏幕左上角 3 秒。',
+        'wallpanel.example_data': '示例数据',
+        'wallpanel.connect': '连接到泳池应用',
+
         // ---- Quick Controls (the route and the keys are "simple") ----
         'simple.title': '快捷控制',
         'simple.open': '打开',

@@ -1150,6 +1150,7 @@
 
         // Administration overlay — shell + tabs
         'admin.title': 'Administration',
+        'admin.login_off': 'La connexion par compte est désactivée. Il n’y a donc pas d’utilisateurs, de groupes, de clés API ni d’approbations de panneaux. Toute personne qui peut ouvrir cette page a un accès complet. Pour changer cela, activez l’option enable_auth dans Home Assistant, ou démarrez l’application avec --auth-mode enabled.',
         'admin.sections_aria': 'Sections d’administration',
         'admin.users': 'Utilisateurs',
         'admin.groups': 'Groupes',
@@ -1315,7 +1316,7 @@
         'admin.backup_section.kiosk': 'PIN du kiosque',
 
         // Setup overlay
-        'setup.title': 'Configuration initiale',
+        'setup.title': 'Configuration de l’application piscine',
         'setup.open': 'Ouvrir la configuration',
         'setup.no_controller': 'Aucun message d\'un contrôleur de piscine.',
         'setup.restart_needed': 'Redémarrez l\'application pour utiliser la nouvelle configuration.',
@@ -1401,6 +1402,13 @@
         'demo.running': 'Démonstration avec une piscine simulée. Elle ne commande aucun équipement réel.',
         'demo.failed': 'La démonstration n\'a pas pu démarrer dans ce navigateur. Essayez la dernière version de Chrome, Edge, Firefox ou Safari.',
         'demo.about': 'À propos de l\'application',
+        // ---- The wall panel itself ----
+        'wallpanel.title': 'Ce panneau mural',
+        'wallpanel.open': 'Configurer le panneau',
+        'wallpanel.hint': 'Modifiez l’adresse de l’application piscine, le réseau, le fuseau horaire ou l’écran de ce panneau. Vous pouvez aussi appuyer 3 secondes sur le coin supérieur gauche de l’écran.',
+        'wallpanel.example_data': 'Données d’exemple',
+        'wallpanel.connect': 'Connecter à l’application piscine',
+
         // ---- Quick Controls (the route and the keys are "simple") ----
         'simple.title': 'Commandes rapides',
         'simple.open': 'Ouvrir',

@@ -36,6 +36,11 @@ def valid(key):
     return isinstance(key, str) and bool(KEY.fullmatch(key))
 
 
+def opens_setup(text):
+    """Say if the page asks for the setup page of the panel."""
+    return json.loads(text) == {"setup": True}
+
+
 def read_message(text):
     """Return the key in a message of the page, or None if the page has no key any more. Other messages are an error."""
     data = json.loads(text)
