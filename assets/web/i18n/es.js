@@ -596,6 +596,8 @@
         'sched.refresh': 'Leer programas',
         'sched.refresh_hint': 'Volver a leer los programas del controlador desde el panel',
         'sched.refresh_queued': 'Leyendo los programas del panel. Puede tardar un minuto.',
+        'sched.read_done': 'La aplicación ha leído los programas del controlador.',
+        'sched.read_failed': 'La aplicación no pudo leer los programas del controlador. Inténtalo de nuevo.',
         'sched.panel_busy': 'El panel está ocupado. Inténtalo de nuevo en un minuto.',
         'sched.panel_unavailable': 'Ningún panel conectado puede hacer esto.',
         'sched.panel_failed': 'La solicitud al panel ha fallado. Inténtalo de nuevo.',

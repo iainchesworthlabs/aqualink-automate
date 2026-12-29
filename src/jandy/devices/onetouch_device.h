@@ -167,6 +167,7 @@ namespace AqualinkAutomate::Devices
 		// Walk the Program equipment list and read each entry's program page. This changes nothing on
 		// the panel. It takes about half a minute, and the keypad is busy for that time.
 		Capabilities::ActuationResult ReadControllerPrograms() override;
+		bool IsReadingControllerPrograms() const override;
 
 		// IEquipmentDiscoveryController: the diagnostics "clear & rediscover" action. Clears every
 		// auto-detected auxillary (sparing any forced Present by an operator override), resets the

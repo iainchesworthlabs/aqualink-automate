@@ -2214,6 +2214,12 @@ main input[type="range"] { accent-color: var(--accent); }
     font-size: 13px; color: var(--text-dim);
 }
 .sched-note svg { flex: none; }
+.sched-note-top { margin-bottom: 16px; }
+.sched-note-spinner {
+    flex: none; width: 17px; height: 17px; border-radius: 50%;
+    border: 2px solid var(--accent); border-right-color: transparent;
+    animation: spin 0.8s linear infinite;
+}
 .sched-note-muted { color: var(--text-faint); }
 
 /* Form card */
@@ -2257,7 +2263,7 @@ main input[type="range"] { accent-color: var(--accent); }
     padding: 11px 20px; border-radius: 11px; border: 1px solid var(--border-strong);
     background: transparent; color: var(--text-dim); font: 600 14px/1 var(--font-ui); cursor: pointer;
 }
-.sched-form-cancel:hover { color: var(--text); border-color: var(--accent); }
+.sched-form-cancel:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
 .sched-form-save {
     padding: 11px 22px; border-radius: 11px; border: none;
     background: var(--accent); color: var(--on-accent); font: 600 14px/1 var(--font-ui); cursor: pointer;

@@ -594,6 +594,8 @@
         'sched.refresh': '读取程序',
         'sched.refresh_hint': '从面板重新读取控制器程序',
         'sched.refresh_queued': '正在从面板读取程序。可能需要一分钟。',
+        'sched.read_done': '应用已读取控制器程序。',
+        'sched.read_failed': '应用无法读取控制器程序。请重试。',
         'sched.panel_busy': '面板正忙。请一分钟后重试。',
         'sched.panel_unavailable': '没有已连接的面板可以执行此操作。',
         'sched.panel_failed': '对面板的请求失败。请重试。',

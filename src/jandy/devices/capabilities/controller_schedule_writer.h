@@ -33,6 +33,9 @@ namespace AqualinkAutomate::Devices::Capabilities
 		// passive or its page walk is not decoded.
 		virtual ActuationResult ReadControllerPrograms() = 0;
 
+		// Is such a read in progress now, at start-up or on request?
+		virtual bool IsReadingControllerPrograms() const = 0;
+
 		// Precedence when several writers are connected at once (only the IAQ implements this today).
 		virtual ActuationPriority ControllerPriority() const = 0;
 	};

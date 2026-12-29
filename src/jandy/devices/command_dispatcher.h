@@ -63,6 +63,7 @@ namespace AqualinkAutomate::Devices
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override;
 		CommandResult ReadControllerPrograms() override;
+		bool IsReadingControllerPrograms() const override;
 		bool HasControllerProgramSource() const override;
 
 	private:

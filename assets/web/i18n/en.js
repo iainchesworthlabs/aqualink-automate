@@ -602,6 +602,8 @@
         'sched.refresh': 'Read programs',
         'sched.refresh_hint': 'Read the controller programs from the panel again',
         'sched.refresh_queued': 'Reading the programs from the panel. This can take a minute.',
+        'sched.read_done': 'The app has read the controller programs.',
+        'sched.read_failed': 'The app could not read the controller programs. Try again.',
         'sched.panel_busy': 'The panel is busy. Try again in a minute.',
         'sched.panel_unavailable': 'No connected panel can do this.',
         'sched.panel_failed': 'The panel did not accept the request. Try again.',

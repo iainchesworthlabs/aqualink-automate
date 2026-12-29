@@ -1141,6 +1141,12 @@ namespace AqualinkAutomate::Devices
 		return Capabilities::ActuationResult::Accepted;
 	}
 
+	bool OneTouchDevice::IsReadingControllerPrograms() const
+	{
+		// The scraper holds its single-page updates from the start of a read to its end.
+		return m_Scraper->IsHoldingProgramUpdates();
+	}
+
 	void OneTouchDevice::ReadProgramsAfterStartup()
 	{
 		if (!m_StartupProgramReadPending || GoalInProgress())

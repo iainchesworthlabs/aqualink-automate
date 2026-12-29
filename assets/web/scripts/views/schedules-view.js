@@ -226,7 +226,7 @@ function schedulesView() {
         loading: false,
         error: '',
         schedules: [],               // app-side point schedules
-        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, unread_programs: 0, schedules: [] },
+        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, reading: false, unread_programs: 0, schedules: [] },
         buttons: [],                 // device labels for the target dropdown
         locationSet: true,           // sunrise/sunset schedules need a location in Settings
         editing: null,               // null | 'new' | <uuid>
@@ -289,6 +289,8 @@ function schedulesView() {
         editingProgram: null,        // null | 'new' | the controller program being edited
         program: _schedDefaultProgram(),
         panelBusy: false,            // a panel request we sent is not finished yet
+        readRequested: false,        // this page asked for the programs and has no result yet
+        _readWatch: null,            // the promise of the loop that waits for the end of a read
         _loaded: false,
 
         onShown() {
@@ -321,6 +323,7 @@ function schedulesView() {
                             active_group: cj.active_group || '',
                             auto_switch: (typeof cj.auto_switch === 'boolean') ? cj.auto_switch : null,
                             revision: cj.revision || 0,
+                            reading: cj.reading === true,
                             unread_programs: cj.unread_programs || 0,
                             schedules: Array.isArray(cj.schedules) ? cj.schedules : [],
                         };
@@ -349,6 +352,8 @@ function schedulesView() {
             } finally {
                 this.loading = false;
             }
+            // Another browser, or the app at start-up, can also have started a read.
+            if (this.controller.reading) { this._watchRead(); }
         },
 
         isButtonAction(t) { return _schedIsButton(t); },
@@ -685,7 +690,8 @@ function schedulesView() {
             return (!target || this.buttons.includes(target)) ? this.buttons : [target, ...this.buttons];
         },
         get formOpen() { return this.editing !== null || this.editingProgram !== null; },
-        get canWritePrograms() { return !this.monitorOnly && !this.panelBusy; },
+        get readingPrograms() { return this.readRequested || this.controller.reading; },
+        get canWritePrograms() { return !this.monitorOnly && !this.panelBusy && !this.readingPrograms; },
 
         newProgram() {
             this.program = _schedDefaultProgram();
@@ -765,14 +771,35 @@ function schedulesView() {
         },
 
         async refreshController() {
+            if (!this.canWritePrograms) { return; }
+            this.readRequested = true;   // before the request, so that a second press does nothing
             this.error = '';
-            let status = 0;
-            try { status = (await fetch('/api/controller/schedules/refresh', { method: 'POST' })).status; } catch (_) { /* reported below */ }
-            if (status !== 200) { this.error = this._panelError(status); return; }
-
-            Alpine.store('toast').show(window.AquaI18n.t('sched.refresh_queued'), 'info');
             const before = this.controller.revision;
-            if (!await this._awaitPanel(() => this.controller.revision !== before)) { this.error = this._panelError(0); }
+            try {
+                let status = 0;
+                try { status = (await fetch('/api/controller/schedules/refresh', { method: 'POST' })).status; } catch (_) { /* reported below */ }
+                if (status !== 200) { this.error = this._panelError(status); return; }
+
+                await this._watchRead();
+                if (this.controller.revision === before) { this.error = window.AquaI18n.t('sched.read_failed'); }
+                else { Alpine.store('toast').show(window.AquaI18n.t('sched.read_done'), 'info'); }
+            } finally {
+                this.readRequested = false;
+            }
+        },
+
+        // Reload until the server says that the panel has finished the read. All callers share one
+        // loop. It reloads at least one time, because a load from before the read has old data.
+        _watchRead() {
+            if (!this._readWatch) {
+                this._readWatch = (async () => {
+                    do {
+                        await new Promise((resolve) => { setTimeout(resolve, SCHED_PANEL_POLL_MS); });
+                        await this.load();
+                    } while (this.controller.reading);
+                })().finally(() => { this._readWatch = null; });
+            }
+            return this._readWatch;
         },
 
         // --- promote an app edge-pair to a controller program -------------

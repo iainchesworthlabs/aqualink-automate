@@ -77,6 +77,8 @@ namespace AqualinkAutomate::Interfaces
 		virtual CommandResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) = 0;
 		// Re-read the controller's programs into the ControllerScheduleStore. Success == queued.
 		virtual CommandResult ReadControllerPrograms() = 0;
+		// Is a panel reading the programs now (at start-up or on request)?
+		virtual bool IsReadingControllerPrograms() const { return false; }
 		// Is any panel present whose Program pages the app can decode (whether or not it may drive them)?
 		virtual bool HasControllerProgramSource() const = 0;
 	};

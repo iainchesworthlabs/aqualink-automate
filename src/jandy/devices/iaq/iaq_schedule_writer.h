@@ -43,6 +43,7 @@ namespace AqualinkAutomate::Devices::IAQ
 
 		// Is a goal currently in flight?
 		bool HasPendingGoal() const { return m_Pending.has_value(); }
+		bool IsReading() const { return m_Pending.has_value() && (Op::Read == m_Pending->op); }
 
 		// Abandon the in-flight goal, if any (the master stopped polling this id).
 		void Cancel(ICommandSink& sink, const JandyDeviceType& device_id);

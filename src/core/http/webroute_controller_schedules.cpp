@@ -95,6 +95,7 @@ namespace AqualinkAutomate::HTTP
 				{ "status", std::string{ Scheduling::ControllerScheduleStatusToString(status) } },
 				{ "active_group", m_Store->ActiveGroup() },
 				{ "revision", m_Store->Revision() },
+				{ "reading", m_Dispatcher && m_Dispatcher->IsReadingControllerPrograms() },
 				{ "unread_programs", m_Store->Unread() },
 				{ "auto_switch", m_Store->AutoSwitch().has_value() ? nlohmann::json(*m_Store->AutoSwitch()) : nlohmann::json(nullptr) },
 				{ "schedules", std::move(arr) },
@@ -261,6 +262,13 @@ namespace AqualinkAutomate::HTTP
 		if (auto err = RequireCommandDispatcher(req, m_Dispatcher); err.has_value())
 		{
 			return std::move(*err);
+		}
+
+		// One read at a time. A second request, from this browser or another one, joins the read in
+		// progress. Otherwise the dispatcher could give it to another connected panel.
+		if (m_Dispatcher->IsReadingControllerPrograms())
+		{
+			return MakeJsonResponse(req, HTTP::Status::ok, nlohmann::json{ { "status", "reading" } }.dump());
 		}
 
 		const auto result = m_Dispatcher->ReadControllerPrograms();

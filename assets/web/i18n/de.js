@@ -596,6 +596,8 @@
         'sched.refresh': 'Programme lesen',
         'sched.refresh_hint': 'Controller-Programme erneut vom Bedienfeld lesen',
         'sched.refresh_queued': 'Die Programme werden vom Bedienfeld gelesen. Das kann eine Minute dauern.',
+        'sched.read_done': 'Die App hat die Steuerungsprogramme gelesen.',
+        'sched.read_failed': 'Die App konnte die Steuerungsprogramme nicht lesen. Versuchen Sie es erneut.',
         'sched.panel_busy': 'Das Bedienfeld ist beschäftigt. Versuchen Sie es in einer Minute erneut.',
         'sched.panel_unavailable': 'Kein verbundenes Bedienfeld kann das ausführen.',
         'sched.panel_failed': 'Die Anfrage an das Bedienfeld ist fehlgeschlagen. Versuchen Sie es erneut.',
