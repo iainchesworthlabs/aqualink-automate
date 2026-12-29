@@ -5486,7 +5486,7 @@ components:
           properties:
             page_type:
               type: string
-              description: Detected page type
+              description: Detected page type. For an emulated AqualinkTouch, the title of the page that the panel shows.
               example: "Page_System"
             mode:
               type: string
@@ -5496,7 +5496,7 @@ components:
               type: array
               items:
                 type: string
-              description: Screen line contents
+              description: Screen line contents. For an emulated AqualinkTouch, the texts of the page, then its buttons in brackets with their state if they are not off.
         navigator:
           type: object
           description: Navigator state (OneTouch only)

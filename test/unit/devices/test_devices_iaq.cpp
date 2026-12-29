@@ -214,6 +214,46 @@ BOOST_AUTO_TEST_CASE(MainStatus_RecoversFromFaultAndNotPresent)
 	}
 }
 
+// Beside a real iAqualink, the panel sends the emulated panel pages but no status (0x70, 0x72).
+BOOST_AUTO_TEST_CASE(PagesWithoutAStatus_GiveAScreenAndNormalOperation)
+{
+	using enum AqualinkAutomate::Messages::JandyMessageIds;
+
+	Test::MockReplayHarness harness;
+	TestIAQDevice device(std::make_shared<JandyDeviceType>(JandyDeviceId(0x30)), harness.HubLocatorRef(), /*is_emulated=*/true);
+	auto send = [&harness](AqualinkAutomate::Messages::JandyMessageIds id, const std::string& payload)
+	{
+		harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(0x30, static_cast<uint8_t>(id), std::vector<uint8_t>(payload.begin(), payload.end())));
+	};
+	using namespace std::string_literals;
+
+	send(IAQ_PageStart, "\x01"s);
+	send(IAQ_PageButton, "\x00\x01\x00\x08""Filter\0Pump\0"s);
+	send(IAQ_PageButton, "\x05\x00\x00\x01""Aux2\0 \0"s);
+	send(IAQ_PageMessage, "\x05""Air Temp\0"s);
+	send(IAQ_TableMessage, "\x00\x01""Row of the first page\0"s);
+	send(IAQ_TitleMessage, "AquaLink Touch\0"s);
+	BOOST_CHECK(!device.IsInNormalOperation());
+	send(IAQ_PageEnd, "\x01\x12\x0b\x0d\x01"s);
+	BOOST_CHECK(device.IsInNormalOperation());
+
+	const auto home = device.DescribeDiagnostics()["screen"];
+	BOOST_CHECK_EQUAL(home["page_type"].get<std::string>(), "AquaLink Touch");
+	BOOST_CHECK_EQUAL(home["mode"].get<std::string>(), "Normal");
+	BOOST_CHECK_EQUAL(home["lines"].dump(), R"(["Air Temp","Row of the first page","[Filter Pump] On","[Aux2]"])");
+
+	// The panel sends only the button when its state changes.
+	send(IAQ_PageButton, "\x05\x01\x00\x01""Aux2\0 \0"s);
+	BOOST_CHECK_EQUAL(device.DescribeDiagnostics()["screen"]["lines"].back().get<std::string>(), "[Aux2] On");
+
+	// A new page removes all of the old one.
+	send(IAQ_PageStart, "\x0f"s);
+	const auto menu = device.DescribeDiagnostics()["screen"];
+	BOOST_CHECK_EQUAL(menu["page_type"].get<std::string>(), "Page 0x0f");
+	BOOST_CHECK_EQUAL(menu["mode"].get<std::string>(), "Updating");
+	BOOST_CHECK(menu["lines"].empty());
+}
+
 // The status of an RS-8 Combo, with the freeze protection on.
 BOOST_AUTO_TEST_CASE(MainStatus_PanelFieldsReachTheDataHub)
 {

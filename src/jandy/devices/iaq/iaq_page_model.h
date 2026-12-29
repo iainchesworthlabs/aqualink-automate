@@ -31,6 +31,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		{
 			std::string name;
 			Messages::ButtonStatuses status{ Messages::ButtonStatuses::Unknown };
+			uint32_t page{ 0 };   // the value of PagesStarted() when the panel sent it
 		};
 
 		// The page identifier of the page the master is currently pushing (IAQ_PageStart's first

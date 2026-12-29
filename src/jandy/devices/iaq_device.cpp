@@ -641,6 +641,58 @@ namespace AqualinkAutomate::Devices
 		}
 	}
 
+	nlohmann::json IAQDevice::DescribeLivePage() const
+	{
+		// The message layer changes the NUL at the end of a text to '?'.
+		const auto clean = [](std::string_view text)
+		{
+			std::string cleaned{ text };
+			while (cleaned.ends_with('?'))
+			{
+				cleaned.pop_back();
+			}
+			return Utility::TrimWhitespace(cleaned);
+		};
+
+		auto lines = nlohmann::json::array();
+		const auto add = [&lines](std::string line)
+		{
+			if (!line.empty())
+			{
+				lines.push_back(std::move(line));
+			}
+		};
+
+		for (const auto* page : { &m_StatusPage, &m_TableInfo })
+		{
+			for (std::size_t row = 0; row < page->Size(); ++row)
+			{
+				add(clean((*page)[row].Text));
+			}
+		}
+
+		for (const auto& [index, button] : m_PageModel.Buttons())
+		{
+			using enum Messages::ButtonStatuses;
+
+			if (button.page != m_PageModel.PagesStarted())
+			{
+				continue;   // from an earlier page
+			}
+
+			const bool is_lit = (Off != button.status) && (Unknown != button.status);
+			add(std::format("[{}]{}{}", clean(button.name), is_lit ? " " : "", is_lit ? magic_enum::enum_name(button.status) : ""));
+		}
+
+		const auto title = clean(m_PageModel.Title());
+		return
+		{
+			{ "page_type", title.empty() ? std::format("Page 0x{:02x}", m_PageModel.PageId()) : title },
+			{ "mode", m_PageModel.IsComplete() ? "Normal" : "Updating" },
+			{ "lines", std::move(lines) }
+		};
+	}
+
 	nlohmann::json IAQDevice::DescribeDiagnostics() const
 	{
 		nlohmann::json j;
@@ -649,7 +701,7 @@ namespace AqualinkAutomate::Devices
 		j["device_id"] = std::format("0x{:02x}", DeviceId().Id()());
 		j["operating_state"] = std::string(magic_enum::enum_name(m_OpState));
 
-		j["screen"] = DescribeScreen();
+		j["screen"] = (IsEmulated() && (0 != m_PageModel.PagesStarted())) ? DescribeLivePage() : DescribeScreen();
 
 		j["pending_command"] = std::format("0x{:02x}", m_PendingCommand);
 		j["command_queue_depth"] = static_cast<uint32_t>(m_CommandQueue.size());
