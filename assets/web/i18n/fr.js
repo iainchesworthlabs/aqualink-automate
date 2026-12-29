@@ -1436,6 +1436,8 @@
         'simple.chlorinator_problem': 'Chlorinateur : {problem}',
         'simple.chlorinator_off': 'Le chlorinateur est éteint',
         'simple.target': 'Température cible',
+        'simple.pool_resting': 'L’eau va vers le spa',
+        'simple.start_pool': 'Revenir à la piscine',
         'simple.spa_off': 'Le spa est éteint',
         'simple.spa_on': 'Le spa est allumé',
         'simple.spa_ready': 'Le spa est prêt',

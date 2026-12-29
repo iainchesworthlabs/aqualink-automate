@@ -1524,11 +1524,19 @@
 
             <div class="simple-cards" x-show="!$store.simple.needsSetup" :class="{ 'is-single': !hasSpa }">
                 <!-- Is the pool good for a swim: the temperature and the water quality -->
-                <section class="simple-card" :aria-label="$t(hasPool ? 'common.pool' : 'simple.water')">
+                <section class="simple-card" :class="{ 'is-resting': isPoolResting }" :aria-label="$t(hasPool ? 'common.pool' : 'simple.water')">
                     <h2 class="simple-name" x-text="$t(hasPool ? 'common.pool' : 'simple.water')"></h2>
-                    <template x-if="hasPool">
+                    <template x-if="hasPool && isPoolResting">
+                        <div class="simple-rest">
+                            <div class="simple-rest-title" x-text="$t('simple.pool_resting')"></div>
+                            <button class="simple-main-btn" :disabled="!canUseSpa" @click="stopSpa()" x-text="$t('simple.start_pool')"></button>
+                            <div class="simple-note" x-show="lastTemp('poolTemp', $store.pool.poolTemp)" x-text="lastTemp('poolTemp', $store.pool.poolTemp)"></div>
+                        </div>
+                    </template>
+                    <template x-if="hasPool && !isPoolResting">
                         <div>
-                            <div class="simple-temp simple-temp--pool" :class="{ 'is-old': note('poolTemp') }" x-text="$store.pool.poolTemp"></div>
+                            <div class="simple-temp simple-temp--pool" x-show="!noTemp('poolTemp')" :class="{ 'is-old': note('poolTemp') }" x-text="$store.pool.poolTemp"></div>
+                            <div class="simple-no-temp" x-show="noTemp('poolTemp')" x-text="noTemp('poolTemp')"></div>
                             <div class="simple-note" x-show="note('poolTemp')" x-text="note('poolTemp')"></div>
                         </div>
                     </template>
@@ -1546,10 +1554,18 @@
                 </section>
 
                 <template x-if="hasSpa">
-                    <section class="simple-card simple-card--spa" :class="'is-' + spaState" :aria-label="$t('common.spa')">
+                    <section class="simple-card simple-card--spa" :class="['is-' + spaState, isSpaResting ? 'is-resting' : '']" :aria-label="$t('common.spa')">
                         <h2 class="simple-name" x-text="$t('common.spa')"></h2>
+                        <template x-if="isSpaResting">
+                            <div class="simple-rest">
+                                <div class="simple-rest-title" role="status" x-text="spaText"></div>
+                                <button class="simple-main-btn" :disabled="!canUseSpa" @click="startSpa()" x-text="$t('simple.start_spa')"></button>
+                                <div class="simple-note" x-show="lastTemp('spaTemp', $store.pool.spaTemp)" x-text="lastTemp('spaTemp', $store.pool.spaTemp)"></div>
+                            </div>
+                        </template>
                         <div class="simple-spa-row">
-                            <div class="simple-temp" :class="{ 'is-old': note('spaTemp') }" x-text="$store.pool.spaTemp"></div>
+                            <div class="simple-temp" x-show="!isSpaResting && !noTemp('spaTemp')" :class="{ 'is-old': note('spaTemp') }" x-text="$store.pool.spaTemp"></div>
+                            <div class="simple-no-temp" x-show="!isSpaResting && noTemp('spaTemp')" x-text="noTemp('spaTemp')"></div>
                             <div class="simple-target" x-show="spaHeater" role="group" :aria-label="$t('simple.target')">
                                 <span class="simple-target-label" x-text="$t('simple.target')"></span>
                                 <button class="simple-step-btn" :disabled="!canUseSpa" @click="$store.pool.adjustSetpoint('spa', -1)"
@@ -1559,9 +1575,9 @@
                                         :aria-label="$t('dash.increase_setpoint', { body: $t('common.spa') })">+</button>
                             </div>
                         </div>
-                        <div class="simple-note" x-show="note('spaTemp')" x-text="note('spaTemp')"></div>
+                        <div class="simple-note" x-show="!isSpaResting && note('spaTemp')" x-text="note('spaTemp')"></div>
 
-                        <div class="simple-status" role="status" x-show="!job">
+                        <div class="simple-status" role="status" x-show="!job && !isSpaResting">
                             <span class="simple-dot" aria-hidden="true"></span>
                             <span x-text="spaText"></span>
                         </div>
@@ -1580,7 +1596,7 @@
                             </div>
                         </template>
 
-                        <div class="simple-actions">
+                        <div class="simple-actions" x-show="!isSpaResting">
                             <button class="simple-main-btn" x-show="!job && (spaState === 'off' || (spaState === 'unheated' && spaHeater))"
                                     :disabled="!canUseSpa" @click="startSpa()"
                                     x-text="$t(spaState === 'off' ? 'simple.start_spa' : 'simple.heat_spa')"></button>

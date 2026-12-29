@@ -1432,6 +1432,8 @@
         'simple.chlorinator_problem': '塩素発生器: {problem}',
         'simple.chlorinator_off': '塩素発生器はオフです',
         'simple.target': '目標温度',
+        'simple.pool_resting': '水はスパへ流れています',
+        'simple.start_pool': 'プールに戻す',
         'simple.spa_off': 'スパはオフです',
         'simple.spa_on': 'スパはオンです',
         'simple.spa_ready': 'スパの準備ができました',

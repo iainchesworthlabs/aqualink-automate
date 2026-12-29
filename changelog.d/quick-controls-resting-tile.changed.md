@@ -1,0 +1,1 @@
+**Quick Controls shows clearly which water is in use.** With one filter pump, only the pool or the spa has a temperature. The other one had `--`, which looked like a fault. Now it has a different style, and a large button to start it. With two filter pumps, both temperatures stay on the screen.

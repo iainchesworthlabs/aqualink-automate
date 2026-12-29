@@ -1433,6 +1433,8 @@
         'simple.chlorinator_problem': 'כלאָרינאַטאָר: {problem}',
         'simple.chlorinator_off': 'דער כלאָרינאַטאָר איז אויסגעלאָשן',
         'simple.target': 'ציל־טעמפּעראַטור',
+        'simple.pool_resting': 'דאָס וואַסער גייט צום ספּאַ',
+        'simple.start_pool': 'צוריק צום באַסיין',
         'simple.spa_off': 'דער ספּאַ איז אויסגעלאָשן',
         'simple.spa_on': 'דער ספּאַ אַרבעט',
         'simple.spa_ready': 'דער ספּאַ איז גרייט',

@@ -1432,6 +1432,8 @@
         'simple.chlorinator_problem': 'جهاز الكلور: {problem}',
         'simple.chlorinator_off': 'جهاز الكلور متوقف',
         'simple.target': 'الحرارة المطلوبة',
+        'simple.pool_resting': 'الماء موجّه إلى السبا',
+        'simple.start_pool': 'العودة إلى المسبح',
         'simple.spa_off': 'السبا متوقف',
         'simple.spa_on': 'السبا يعمل',
         'simple.spa_ready': 'السبا جاهز',

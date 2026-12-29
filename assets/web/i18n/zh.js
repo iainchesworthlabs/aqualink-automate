@@ -1434,6 +1434,8 @@
         'simple.chlorinator_problem': '制氯机：{problem}',
         'simple.chlorinator_off': '制氯机已关闭',
         'simple.target': '目标温度',
+        'simple.pool_resting': '水正送往水疗',
+        'simple.start_pool': '返回泳池',
         'simple.spa_off': '水疗已关闭',
         'simple.spa_on': '水疗已开启',
         'simple.spa_ready': '水疗已就绪',

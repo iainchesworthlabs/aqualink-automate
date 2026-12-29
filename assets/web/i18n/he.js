@@ -1435,6 +1435,8 @@
         'simple.chlorinator_problem': 'מכלור: {problem}',
         'simple.chlorinator_off': 'המכלור כבוי',
         'simple.target': 'טמפרטורת יעד',
+        'simple.pool_resting': 'המים זורמים לספא',
+        'simple.start_pool': 'חזרה לבריכה',
         'simple.spa_off': 'הספא כבוי',
         'simple.spa_on': 'הספא פועל',
         'simple.spa_ready': 'הספא מוכן',

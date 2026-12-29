@@ -1,0 +1,1 @@
+**The photo frame panel says why it cannot connect to the pool app.** It shows if the name was not found, if nothing answers on the port, if there is no answer, or if it does not trust the certificate. Before, a long address hid the message. You can also select http or https when you enter the address.

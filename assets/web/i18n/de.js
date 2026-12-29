@@ -1433,6 +1433,8 @@
         'simple.chlorinator_problem': 'Chlorinator: {problem}',
         'simple.chlorinator_off': 'Der Chlorinator ist aus',
         'simple.target': 'Zieltemperatur',
+        'simple.pool_resting': 'Das Wasser fließt zum Spa',
+        'simple.start_pool': 'Zurück zum Pool',
         'simple.spa_off': 'Das Spa ist aus',
         'simple.spa_on': 'Das Spa ist an',
         'simple.spa_ready': 'Das Spa ist bereit',
