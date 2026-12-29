@@ -1332,7 +1332,7 @@
         'setup.transport': '协议',
         'setup.transport_rfc2217': 'RFC2217',
         'setup.transport_raw': '原始 TCP',
-        'setup.network_warning': '如果网络较慢，应用程序的延迟消息可能会操作错误的设备。应用程序检测到这种情况时会停止一段时间，但不能始终避免。USB 适配器更安全。若不想发送任何消息，请在下一步选择“仅监视”。',
+        'setup.network_warning': '如果网络较慢，应用程序的延迟消息可能会操作错误的设备。应用程序检测到这种情况时会停止一段时间，但不能始终避免。USB 适配器更安全。',
         'setup.test_explainer': '测试最多监听 10 秒。它不会向控制器发送任何内容。',
         'setup.test': '测试连接',
         'setup.testing': '正在监听…',

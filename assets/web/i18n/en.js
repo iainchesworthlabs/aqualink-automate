@@ -1338,7 +1338,7 @@
         'setup.transport': 'Protocol',
         'setup.transport_rfc2217': 'RFC2217',
         'setup.transport_raw': 'Raw TCP',
-        'setup.network_warning': 'If the network is slow, a late message from the app can operate the wrong equipment. The app stops for a time when it sees this, but cannot always prevent it. A USB adapter is safer. To send nothing, select "Monitor only" in the next step.',
+        'setup.network_warning': 'If the network is slow, a late message from the app can operate the wrong equipment. The app stops for a time when it sees this, but cannot always prevent it. A USB adapter is safer.',
         'setup.test_explainer': 'The test listens for a maximum of 10 seconds. It does not send data to the controller.',
         'setup.test': 'Test connection',
         'setup.testing': 'Listening…',

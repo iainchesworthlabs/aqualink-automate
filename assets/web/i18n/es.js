@@ -1334,7 +1334,7 @@
         'setup.transport': 'Protocolo',
         'setup.transport_rfc2217': 'RFC2217',
         'setup.transport_raw': 'TCP sin procesar',
-        'setup.network_warning': 'Si la red es lenta, un mensaje tardío de la aplicación puede accionar el equipo equivocado. La aplicación se detiene un tiempo cuando lo detecta, pero no siempre puede evitarlo. Un adaptador USB es más seguro. Para no enviar nada, seleccione «Solo supervisar» en el paso siguiente.',
+        'setup.network_warning': 'Si la red es lenta, un mensaje tardío de la aplicación puede accionar el equipo equivocado. La aplicación se detiene un tiempo cuando lo detecta, pero no siempre puede evitarlo. Un adaptador USB es más seguro.',
         'setup.test_explainer': 'La prueba escucha durante un máximo de 10 segundos. No envía nada al controlador.',
         'setup.test': 'Probar conexión',
         'setup.testing': 'Escuchando…',

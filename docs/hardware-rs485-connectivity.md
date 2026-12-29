@@ -171,11 +171,12 @@ On a network link, the app also sends fewer messages. It reads each value from t
 
 To send the queries at all times, use `--jandy-allow-network-queries`.
 
-**This does not make a slow network link fully safe.** The app cannot see each delay, so it cannot prevent each late reply. If the link is slow:
+A network serial link can deliver a reply late, and the app holds back the replies that it detects as late. It cannot see each delay, so it cannot prevent each late reply. To make a delay less likely:
 
 - Use a USB adapter on the computer that runs the app.
 - Do not run heavy tasks on a computer that carries the serial link.
-- To send nothing at all, use `--jandy-disable-emulation` (in the Home Assistant add-on, `listen_only`). The app then shows the pool status, but cannot operate the equipment.
+
+To use the app as a display only, set `--jandy-disable-emulation` (in the Home Assistant add-on, `listen_only`). The app then shows the pool status, sends nothing to the panel, and cannot operate the equipment.
 
 ## Serial connection guide — the wires
 
