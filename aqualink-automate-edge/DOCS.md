@@ -42,11 +42,35 @@ discovery do not use it.
 
 The direct LAN port is **separate and optional**. By default it has no host port, and the
 **Network** panel shows it only when **"Show disabled ports"** is on. The UI in the
-sidebar does not need this port. If you also want to open the UI directly on your LAN
-(for example, on a wall tablet), set a host port for `8099/tcp` in that panel.
+sidebar does not need this port.
 
-**Warning:** The direct LAN port has **no authentication by default**. Put a firewall in
-front of it, or enable **Require web UI login** (see below).
+### Direct access on the local network
+
+A wall panel and a reverse proxy cannot use the sidebar, because it needs a Home Assistant
+login. For these, open the direct port:
+
+| Option | Description |
+|---|---|
+| `direct_access` | Off by default. When this is on, the web UI and the HTTP API are also available at `http://<address of Home Assistant>:8099`. The add-on restarts one time to open the port. If you set the option to off again, the add-on closes the port. |
+
+To use a different port, keep the option off and set a host port for `8099/tcp` in the
+**Network** panel.
+
+**Warning:** The direct port has **no login by default**, so all persons on your network can
+use the pool controls. If you do not want this, enable **Require web UI login** (see below).
+Do not make the port available on the internet without the login.
+
+**Wall panel.** Type the address above in the settings of the panel. If the login is on,
+select **Connect a wall panel** on the panel. Then open the UI from the sidebar, go to
+**Administration → Kiosk**, and approve the code that the panel shows. The panel then
+connects without a login.
+
+**Nginx Proxy Manager.** Add a proxy host with these values:
+
+- Scheme: `http`
+- Forward hostname: the IP address of Home Assistant
+- Forward port: `8099`
+- **Websockets Support**: on. Without it, the UI shows "Connection to server lost".
 
 ### Require web UI login
 

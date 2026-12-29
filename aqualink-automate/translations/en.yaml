@@ -98,6 +98,14 @@ configuration:
       Show the pool, the spa, and each chlorinator as separate devices below the main
       device. This requires Home Assistant 2026.11 or later. For an earlier version,
       keep this off, because Home Assistant then rejects all the entities.
+  direct_access:
+    name: Direct access on the local network
+    description: >-
+      Off by default. When this is on, the web UI is also available at port 8099 of this
+      Home Assistant host, for a wall panel or a reverse proxy. The add-on restarts one
+      time to open the port. All persons on your network can then use the pool controls,
+      unless you also set "Require web UI login" to on. Do not make the port available on
+      the internet without the login.
   enable_auth:
     name: Require web UI login
     description: >-

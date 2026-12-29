@@ -87,8 +87,8 @@ panel_icon: mdi:pool
 panel_title: Aqualink (Edge)
 # Optional direct LAN port. By default the UI is reached ONLY through the Home
 # Assistant sidebar (ingress); this port stays unmapped, which is why it appears under
-# "Show disabled ports" in the add-on's Network panel. To ALSO reach the UI directly
-# on your LAN (e.g. a wall tablet), set a host port there — 8099 is a fine choice.
+# "Show disabled ports" in the add-on's Network panel. The `direct_access` option maps it
+# to host port 8099 (see run.sh). For a different port, set it in the Network panel.
 # That direct path is UNAUTHENTICATED unless you turn on "Require web UI login" below.
 ports:
   "8099/tcp": null
@@ -131,6 +131,7 @@ options:
   home_assistant_discovery: true
   ha_device_id: ""
   ha_child_devices: false
+  direct_access: false
   enable_auth: false
   auth_username: admin
   home_assistant_sign_in: false
@@ -191,6 +192,9 @@ schema:
   ha_device_id: match(^[A-Za-z0-9_-]*$)
   # Off by default: Home Assistant before 2026.11 rejects a discovery payload with child devices.
   ha_child_devices: bool
+  # Opens the direct LAN port above, for a wall panel or a reverse proxy: run.sh sets the
+  # port through the Supervisor and restarts the add-on one time.
+  direct_access: bool
   # Web UI login. Off by default — ingress fronts the UI with Home Assistant's own
   # login. Turn ON (and set auth_password) if you publish the direct LAN port above,
   # so that path is not left unauthenticated; the admin is created on first start.

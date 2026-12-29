@@ -83,12 +83,14 @@ The options form sets the options of the app (see the
   ([steps](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/aqualink-automate/DOCS.md#keep-your-entities-after-a-reinstall)).
 - **Web UI.** Home Assistant supplies the UI through **ingress**. To open it, use the
   sidebar or **Open Web UI**. Your Home Assistant login protects it, and it is **not
-  available on the LAN**. The authentication of the app is thus off by default. For direct
-  LAN access (for example, a wall tablet), set a host port for `8099/tcp` in the
-  **Network** panel. That port has no authentication by default. Put a firewall in front
-  of it, **or** enable `enable_auth` with `auth_username` and `auth_password`. The app
-  creates the administrator when you first enable this. `/api/health` stays open for the
-  watchdog.
+  available on the LAN**. The authentication of the app is thus off by default.
+- **Direct access.** A wall panel and a reverse proxy cannot use the sidebar. Set
+  `direct_access` to on, and the add-on opens port `8099` on the Home Assistant host. See
+  [Direct access](#direct-access).
+- **Login.** The direct port has no login by default. This is a valid selection on a
+  network that you trust. To add a login, enable `enable_auth` with `auth_username` and
+  `auth_password`. The app creates the administrator when you first enable this.
+  `/api/health` stays open for the watchdog.
 
   If `home_assistant_sign_in` is also on, the app uses the Home Assistant user of each
   person who opens the UI from the sidebar. For this, `run.sh` enables
@@ -114,6 +116,41 @@ The options form sets the options of the app (see the
   files in these two folders, and it does not change `configuration.yaml`. You can also get the
   blueprints without this option: import them from the
   [docs](homeassistant-companion.md#blueprints), or download the release zip.
+
+## Direct access
+
+When `direct_access` is on, the web UI and the HTTP API are available at
+`http://<address of Home Assistant>:8099`, without the Home Assistant login. `run.sh` sets the
+host port through the Supervisor, and restarts the add-on one time. If a different program uses
+port `8099`, the add-on writes a warning and continues without direct access. Then set a
+different host port for `8099/tcp` in the **Network** panel. If you set `direct_access` to off
+again, the add-on closes the port that it opened. It does not change a port that you set in the
+**Network** panel.
+
+**Security:** All persons on your network can use this port. Select one of these:
+
+- **No login.** Keep `enable_auth` off if you trust all persons and devices on your network.
+- **Login.** Set `enable_auth` to on. A wall panel then gets
+  [its own access](SECURITY.md#wall-panels), and nobody types a password on it.
+
+Do not make the port available on the internet without a login.
+
+**Wall panel.** Type the address above in the settings of the panel. See
+[Wall panel](wall-panel.md) for Android and [Photo frame panel](photo-frame-panel.md) for the
+Arzopa P156W.
+
+**Nginx Proxy Manager.** To use a name such as `aqualink.example.com`, add a proxy host:
+
+| Field | Value |
+|---|---|
+| Scheme | `http` |
+| Forward hostname | The IP address of Home Assistant |
+| Forward port | `8099` |
+| Websockets Support | On. Without it, the page opens but shows "Connection to server lost". |
+
+The proxy must be able to connect to Home Assistant on that port. It can operate on a different
+machine. Without its own login or `enable_auth`, the name gives open access to all persons who
+can connect to the proxy.
 
 ## Serial captures
 
