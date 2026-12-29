@@ -89,7 +89,10 @@ def look(address, pem=None):
             return False, "The server does not accept http on this port. Select https.", address, None
         return False, "A server answers, but it is not Aqualink Automate, or it is still starting (status %d). Check the port." % error.code, address, None
     except (OSError, ValueError, http.client.HTTPException) as error:
-        return False, reason(error, address), address, None if pem else unknown(error, address)
+        try:
+            return False, reason(error, address), address, None if pem else unknown(error, address)
+        except authority.Incomplete:
+            return False, "The server answers, but it does not send the certificate of its authority. Give the server a file with the complete chain.", address, None
     if b"uptime_seconds" not in body:
         # A proxy can send the panel to its own login page.
         return True, "", address, None

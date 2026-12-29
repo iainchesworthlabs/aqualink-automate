@@ -149,6 +149,7 @@ The setup page shows why the panel cannot connect to the server.
 | "… is on the network, but nothing answers on port …" | Examine the port. For the add-on, make sure that `direct_access` is on. If the address is a name, compare the IP address on the page with the address of your server. See [the address of the proxy](panels.md#the-address-of-the-proxy). |
 | "… does not answer on port …" | Make sure that the address is correct and that the server is on. If the panel is in a separate network, examine the firewall. |
 | "The server answers, but its certificate …" | The panel does not trust the certificate. The page tells you why. If the authority is your own, see [Accept your own certificate](#accept-your-own-certificate). |
+| "The server answers, but it does not send the certificate of its authority." | Give the server or the proxy a file with the complete chain (often `fullchain.pem`), not only its own certificate. |
 | "The server does not accept http on this port. Select https." | Enter the address again, and select **https**. |
 | "The server answers on port …, but not with https. Select http." | Enter the address again, and select **http**. |
 | "A server answers, but it is not Aqualink Automate, or it is still starting" | Wait for one minute. If the message stays, examine the port, because a different program possibly uses it. |

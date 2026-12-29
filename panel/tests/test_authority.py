@@ -94,6 +94,11 @@ def test_the_other_checks_stay(serve):
     assert not connection.look(serve("alone"), pem)[0]
 
 
+def test_a_server_that_does_not_send_its_authority(serve):
+    ok, text, _, offered = connection.look(serve("good"))
+    assert not ok and "complete chain" in text and offered is None
+
+
 def test_a_certificate_that_does_not_help_is_not_offered(serve):
     # The server sends an authority that did not sign its certificate.
     assert connection.look(serve("alone", "root"))[3] is None

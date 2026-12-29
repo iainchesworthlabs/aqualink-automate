@@ -18,6 +18,10 @@ UNKNOWN = (18, 19, 20, 21)  # OpenSSL: self-signed, or signed by an authority th
 LIMIT = 16384
 
 
+class Incomplete(Exception):
+    """The server sends its own certificate, but not the one of its authority."""
+
+
 def context(pem=None):
     """Return the checks for a connection. They are the same as those of the browser, which does not use the strict rules
     for the form of a certificate: many authorities for home networks do not obey them."""
@@ -30,13 +34,14 @@ def context(pem=None):
 
 def describe(pem):
     """Return what a person must see before the decision."""
-    text = subprocess.run(["openssl", "x509", "-noout", "-subject", "-enddate", "-dateopt", "iso_8601", "-ext", "basicConstraints",
+    text = subprocess.run(["openssl", "x509", "-noout", "-subject", "-subject_hash", "-issuer_hash", "-enddate", "-dateopt", "iso_8601", "-ext", "basicConstraints",
                            "-nameopt", "sep_multiline,utf8,lname"], input=pem, capture_output=True, text=True, timeout=10).stdout
     names = dict(re.findall(r"^\s+(\w+)=(.+)$", text, re.M))
     until = re.search(r"notAfter=(\d{4}-\d\d-\d\d)", text)
+    hashes = re.findall(r"^[0-9a-f]{8}$", text, re.M)
     number = hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest().upper()
     return {"name": (names.get("commonName") or names.get("organizationName") or "No name")[:100], "until": until[1] if until else "",
-            "fingerprint": ":".join(number[i:i + 2] for i in range(0, 64, 2)), "authority": "CA:TRUE" in text}
+            "fingerprint": ":".join(number[i:i + 2] for i in range(0, 64, 2)), "authority": "CA:TRUE" in text, "own": len(hashes) == 2 and hashes[0] == hashes[1]}
 
 
 def connect(address, checks, wait):
@@ -63,7 +68,11 @@ def offer(address, wait=4):
     except ssl.SSLCertVerificationError as error:
         if error.verify_code in UNKNOWN:
             return None
-    return dict(describe(pem), pem=pem)
+    found = describe(pem)
+    # The browser does not accept a certificate as the start of the trust if a different authority signed it.
+    if not found["authority"] and not found["own"]:
+        raise Incomplete
+    return dict(found, pem=pem)
 
 
 def current(settings):
