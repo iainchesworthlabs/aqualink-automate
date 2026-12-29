@@ -275,6 +275,7 @@ static std::expected<AqualinkAutomate::Setup::SetupSettings, std::string> Evalua
 			Options::History::OptionsProcessor{},
 			Options::Mqtt::OptionsProcessor{},
 			Options::Scheduling::OptionsProcessor{},
+			Options::Matter::OptionsProcessor{},
 			Options::Serial::OptionsProcessor{},
 			Jandy::Options::OptionsProcessor{})
 		| Options::Finalise();

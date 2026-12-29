@@ -67,6 +67,11 @@ The options form sets the options of the app (see the
 
   Then set the device or address in `serial_port`. For `usb`, type a path (we recommend
   `/dev/serial/by-id/…`). For a network protocol, type a **`host:port`**.
+- **Connection to Home Assistant.** `home_assistant_integration` selects how Home Assistant
+  gets the equipment. `mqtt` is the default and gives all the controls and readings. `matter`
+  gives the basic controls and does not need a broker. With `matter`, the add-on ignores the
+  MQTT options, and you must also install the [Matter bridge add-on](#matter). For the
+  differences, see [MQTT or Matter](MATTER.md#mqtt-or-matter).
 - **MQTT.** We recommend `mqtt_mode: auto`. The add-on then finds the broker of Home
   Assistant through the Supervisor, and you do **not** type MQTT credentials. `manual` uses
   the broker fields. `disabled` sets MQTT to off. With `home_assistant_discovery`, your
@@ -177,8 +182,22 @@ the same bus addresses.
 ## Matter
 
 To use the equipment in Apple Home, Google Home, Alexa or SmartThings, install a second
-add-on from the same repository: **Aqualink Matter Bridge (Edge)**. It operates only with
-**Aqualink Automate (Edge)**. The stable channel has no Matter add-on yet.
+add-on from the same repository: **Aqualink Matter Bridge (Edge)**. It operates with the
+stable channel and the Edge channel of Aqualink Automate.
+
+You can also use it for Home Assistant itself, as an alternative to MQTT:
+
+1. In the main add-on, set `home_assistant_integration` to `matter`, and restart it.
+2. If Home Assistant used MQTT before, delete the **aqualink-automate** device in
+   **Settings → Devices & Services → MQTT**.
+3. Install and start the bridge as shown below.
+4. Pair the bridge with Home Assistant. See [Pairing](MATTER.md#pairing). Home Assistant refuses
+   the test certificate of the bridge until you change a setting for this.
+
+If Home Assistant uses MQTT, do not pair the bridge with it. It then shows each device two times.
+The bridge writes a reminder about this in its log.
+
+To install the bridge:
 
 1. Install and start **Aqualink Matter Bridge (Edge)**. The defaults are correct for most
    installations.
@@ -187,7 +206,7 @@ add-on from the same repository: **Aqualink Matter Bridge (Edge)**. It operates 
 
 | Option | Function |
 |---|---|
-| `app_url` | Address of the app. If it is empty, the add-on finds **Aqualink Automate (Edge)** on the same Home Assistant. |
+| `app_url` | Address of the app. If it is empty, the add-on finds Aqualink Automate on the same Home Assistant. |
 | `api_token` | API key. Necessary only if `enable_auth` is on in the main add-on. |
 | `matter_port` | UDP port for Matter on the host (default `5540`). |
 
@@ -201,6 +220,6 @@ in a different container.
 
 ## Notes
 
-- This add-on does not contain an active **Matter** bridge. Home Assistant does not need one,
-  because it gets the equipment through MQTT. For Apple Home, see [Matter](#matter).
+- This add-on does not contain an active **Matter** bridge. For Matter, install the second
+  add-on. See [Matter](#matter).
 - The add-on has the same version as the app release that it uses.

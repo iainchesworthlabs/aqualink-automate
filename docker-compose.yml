@@ -14,9 +14,12 @@ services:
     # MATTER_ENABLED=false (and re-add a `ports: ["80:80"]` mapping if needed).
     network_mode: host
     environment:
-      # Set MATTER_ENABLED=false to disable the Matter bridge sidecar (the app
-      # still runs; this mirrors --matter false).
+      # MQTT or Matter: select them in the setup of the web UI. Use one of them for each home
+      # app (docs/MATTER.md, "MQTT or Matter"). To disable the Matter bridge here, set
+      # MATTER_ENABLED=false (the same as --matter false).
       - MATTER_ENABLED=true
+      # Where the app stores what you select in the setup (a volume, see below).
+      - STATE_DIRECTORY=/data/state
       - MATTER_STORAGE_PATH=/data/matter
       # Your time zone, for the schedules of the app and for the check of the panel clock.
       # Without it, the container uses UTC.
@@ -38,6 +41,8 @@ services:
     volumes:
       # Persist Matter fabric/commissioning state so pairing survives restarts.
       - matter-data:/data/matter
+      # Keep the setup when you replace the container.
+      - app-state:/data/state
       #
       # To use a configuration file instead of CLI arguments, uncomment the
       # following line and copy examples/config-docker.conf to ./config.conf,
@@ -61,3 +66,4 @@ services:
 
 volumes:
   matter-data:
+  app-state:

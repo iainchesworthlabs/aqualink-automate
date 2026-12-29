@@ -1354,6 +1354,11 @@
                                 </div>
                             </fieldset>
                             <label class="setup-choice">
+                                <input type="checkbox" id="setup-matter" x-model="form.matter.enabled" :disabled="locked('matter')">
+                                <span><strong x-text="$t('setup.matter')"></strong><small x-text="locked('matter') ? $t('setup.locked') : $t('setup.matter_hint')"></small></span>
+                            </label>
+                            <p class="login-hint" id="setup-duplicate-warning" role="status" x-show="duplicateRisk" x-text="$t('settings.matter_mqtt_warning')"></p>
+                            <label class="setup-choice">
                                 <input type="checkbox" x-model="form.history.enabled" :disabled="locked('history')">
                                 <span><strong x-text="$t('setup.history')"></strong><small x-text="locked('history') ? $t('setup.locked') : $t('setup.history_hint')"></small></span>
                             </label>
@@ -1373,6 +1378,8 @@
                                 <dd x-text="form.emulation.enabled ? $t('setup.control_on') : $t('setup.control_monitor')"></dd>
                                 <dt x-text="$t('setup.mqtt')"></dt>
                                 <dd x-text="form.mqtt.enabled ? $t('common.on') : $t('common.off')"></dd>
+                                <dt x-text="$t('setup.matter')"></dt>
+                                <dd x-text="form.matter.enabled ? $t('common.on') : $t('common.off')"></dd>
                                 <dt x-text="$t('setup.history')"></dt>
                                 <dd x-text="form.history.enabled ? $t('common.on') : $t('common.off')"></dd>
                                 <dt x-text="$t('setup.schedules')"></dt>
@@ -3913,6 +3920,7 @@
                           x-text="!matter.enabled ? $t('common.disabled') : (matter.paired ? $t('settings.paired', { count: matter.fabrics ?? 0 }) : (matter.running ? $t('settings.ready_to_pair') : $t('status.starting')))"></span>
                 </div>
                 <p class="settings-card-desc" x-text="$t('settings.matter_desc')"></p>
+                <p class="settings-hint" id="matter-mqtt-warning" x-show="matter.enabled &amp;&amp; mqtt.enabled &amp;&amp; mqtt.home_assistant_enabled" x-cloak x-text="$t('settings.matter_mqtt_warning')"></p>
                 <template x-if="!matter.enabled">
                     <div class="settings-unavailable">
                         <span class="settings-unavailable-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3l18 18M10.7 5.1A9 9 0 0 1 18.9 13M5.1 10.7A9 9 0 0 0 13 18.9"/></svg></span>

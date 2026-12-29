@@ -906,7 +906,7 @@ paths:
                   locked:
                     type: array
                     description: The groups that are set on the command line
-                    items: { type: string, enum: [connection, emulation, history, mqtt, schedules] }
+                    items: { type: string, enum: [connection, emulation, history, matter, mqtt, schedules] }
                   settings: { $ref: '#/components/schemas/SetupSettings' }
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
@@ -3955,6 +3955,11 @@ components:
             password_set: { type: boolean, readOnly: true }
             tls: { type: boolean, default: false }
             home_assistant: { type: boolean, default: false, description: Home Assistant discovery }
+        matter:
+          type: object
+          description: "The Matter bridge. Only the container image has one"
+          properties:
+            enabled: { type: boolean }
         history:
           type: object
           properties:

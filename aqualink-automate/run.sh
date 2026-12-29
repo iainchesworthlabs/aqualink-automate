@@ -129,6 +129,12 @@ fi
 
 # ── MQTT ───────────────────────────────────────────────────────────────────────
 mqtt_mode="$(bashio::config 'mqtt_mode')"
+# Home Assistant shows each device two times if it gets the equipment through MQTT and Matter.
+if [ "$(bashio::config 'home_assistant_integration')" = "matter" ]; then
+    mqtt_mode=disabled
+    bashio::log.info "Home Assistant uses Matter, so MQTT is off. Install and start the Aqualink Matter Bridge add-on. The pairing code is in its log."
+    bashio::log.info "If Home Assistant used MQTT before, delete the old aqualink-automate device in Settings > Devices & Services > MQTT."
+fi
 if [ "${mqtt_mode}" = "auto" ]; then
     if bashio::services.available 'mqtt'; then
         args+=("--mqtt")

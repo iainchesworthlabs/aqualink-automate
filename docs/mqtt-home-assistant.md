@@ -8,6 +8,8 @@ This guide tells you how to connect to a broker. It also describes the topics, t
 
 **Do you want dashboards and alerts?** After discovery operates, install the [companion package](homeassistant-companion.md). It has a dashboard, automation blueprints, and helpers.
 
+**MQTT or Matter?** Home Assistant can also get the equipment through Matter, without a broker, but with less data. Do not use the two for the same Home Assistant. See [MQTT or Matter](MATTER.md#mqtt-or-matter).
+
 ## Overview
 
 MQTT is **off by default**. To enable it, use `--mqtt`. The app then connects to your broker and publishes:

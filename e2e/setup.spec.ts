@@ -63,6 +63,15 @@ test.describe('guided setup', () => {
     await expect(overlay.locator('#setup-save')).toBeDisabled();
     await overlay.getByRole('button', { name: 'Back' }).click();
     await overlay.locator('#setup-mqtt-host').fill('broker.test');
+
+    // MQTT and Matter together are possible, with a warning about duplicate devices.
+    const warning = overlay.locator('#setup-duplicate-warning');
+    await expect(overlay.locator('#setup-matter')).toBeChecked();
+    await expect(warning).toBeHidden();
+    await overlay.getByText('Home Assistant discovery', { exact: true }).click();
+    await expect(warning).toBeVisible();
+    await overlay.locator('#setup-matter').uncheck();
+    await expect(warning).toBeHidden();
     await overlay.locator('#setup-next').click();
 
     await expect(overlay.locator('.setup-summary')).toContainText(address);
@@ -73,7 +82,8 @@ test.describe('guided setup', () => {
     expect(status.restart_required).toBe(true);
     expect(status.settings.connection).toEqual({ type: 'network', remote_serial_port: address, transport: 'raw' });
     expect(status.settings.emulation.enabled).toBe(false);
-    expect(status.settings.mqtt).toMatchObject({ enabled: true, host: 'broker.test', port: 1883 });
+    expect(status.settings.mqtt).toMatchObject({ enabled: true, host: 'broker.test', port: 1883, home_assistant: true });
+    expect(status.settings.matter).toEqual({ enabled: false });
   });
 
   test('a saved setup shows the restart notice and can be opened from Settings', async ({ page }) => {

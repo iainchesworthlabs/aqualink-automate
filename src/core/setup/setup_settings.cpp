@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "options/options_history_options.h"
+#include "options/options_matter_options.h"
 #include "options/options_mqtt_options.h"
 #include "options/options_scheduling_options.h"
 #include "options/options_serial_options.h"
@@ -18,11 +19,12 @@ namespace AqualinkAutomate::Setup
 		using Entries = Options::SettingsEntries;
 
 		// JSON name of a group -> one option of it, which finds the others.
-		constexpr std::array<std::pair<std::string_view, std::string_view>, 5> GROUPS
+		constexpr std::array<std::pair<std::string_view, std::string_view>, 6> GROUPS
 		{ {
 			{ "connection", "serial-port" },
 			{ "emulation", "jandy-disable-emulation" },
 			{ "mqtt", "mqtt" },
+			{ "matter", "matter" },
 			{ "history", "history-db" },
 			{ "schedules", "schedules-file" }
 		} };
@@ -146,6 +148,15 @@ namespace AqualinkAutomate::Setup
 			{
 				return MqttEntries(group, current.Broker);
 			}
+			if ("matter" == name)
+			{
+				const auto enabled = FlagFrom(group, "enabled");
+				if (!enabled.has_value())
+				{
+					return Invalid("'matter.enabled' must be true or false");
+				}
+				return Entries{ { "matter", *enabled ? "true" : "false" } };
+			}
 			if ("history" == name)
 			{
 				return FileEntries(group, "history-db", current.HistoryDatabase, state_directory / HISTORY_FILE_NAME);
@@ -178,6 +189,10 @@ namespace AqualinkAutomate::Setup
 				.HomeAssistant = values.home_assistant_enabled
 			};
 		}
+		if (const auto matter = settings.Get<Options::Matter::MatterSettings>(); matter.has_value())
+		{
+			result.MatterEnabled = matter->get().enabled;
+		}
 		if (const auto history = settings.Get<Options::History::HistorySettings>(); history.has_value())
 		{
 			result.HistoryDatabase = history->get().db_path;
@@ -208,6 +223,7 @@ namespace AqualinkAutomate::Setup
 					{ "tls", settings.Broker.UseTls },
 					{ "home_assistant", settings.Broker.HomeAssistant }
 				} },
+			{ "matter", { { "enabled", settings.MatterEnabled } } },
 			{ "history", { { "enabled", !settings.HistoryDatabase.empty() } } },
 			{ "schedules", { { "enabled", !settings.SchedulesFile.empty() } } }
 		};

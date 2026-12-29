@@ -57,6 +57,10 @@ async function main(): Promise<void> {
 
   // Don't block forever on a slow-starting controller; mirror once it's ready.
   await waitForApi(client);
+  if (await client.usesHomeAssistantMqtt()) {
+    log("Home Assistant gets the equipment through MQTT. Do not pair this bridge with that Home Assistant:");
+    log("it would show each device two times. You can pair it with other apps, for example Apple Home.");
+  }
   await refresh(client, bridge);
 
   // One refresh at a time; a request during a refresh causes exactly one more.

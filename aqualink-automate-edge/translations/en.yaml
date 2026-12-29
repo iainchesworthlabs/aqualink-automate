@@ -20,6 +20,14 @@ configuration:
       because it does not change after a restart. You can also use /dev/ttyUSB0. The
       add-on makes USB adapters available automatically. For "rfc2217" or "rawtcp",
       type the address of the adapter as host:port (example: 192.168.1.50:8899).
+  home_assistant_integration:
+    name: Connection to Home Assistant
+    description: >-
+      How Home Assistant gets your pool equipment. "mqtt" gives all the controls and
+      readings, and uses the MQTT settings below. "matter" gives the basic controls, needs
+      no broker, and ignores the MQTT settings. For "matter", also install the Aqualink
+      Matter Bridge add-on and pair it with Home Assistant. To use only other apps
+      (example: Apple Home) with Matter, keep "mqtt".
   mqtt_mode:
     name: MQTT mode
     description: >-

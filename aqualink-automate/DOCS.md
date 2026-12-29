@@ -99,6 +99,7 @@ devices of the host. As an alternative, use the Terminal add-on
 
 | Option | Description |
 |---|---|
+| `home_assistant_integration` | How Home Assistant gets your equipment. `mqtt` (default): all the controls and readings, with the options below. `matter`: the basic controls, without a broker. The add-on then ignores the options below. See [Matter as an alternative](#matter-as-an-alternative). |
 | `mqtt_mode` | `auto` (recommended): use the broker that Home Assistant already uses. No other MQTT settings are necessary. `manual`: use the broker settings below. `disabled`: no MQTT. |
 | `mqtt_host`, `mqtt_port`, `mqtt_username`, `mqtt_password`, `mqtt_tls` | Used only when `mqtt_mode` is `manual`. In `auto` mode, the Supervisor supplies them. |
 | `home_assistant_discovery` | Publish discovery data, so that your pool devices show in Home Assistant automatically. |
@@ -107,6 +108,23 @@ devices of the host. As an alternative, use the Terminal add-on
 
 With `mqtt_mode: auto` and the Mosquitto add-on, the add-on finds the broker through the
 Supervisor. You do **not** type MQTT credentials.
+
+#### Matter as an alternative
+
+1. Set `home_assistant_integration` to `matter`, and restart this add-on.
+2. If Home Assistant used MQTT before, delete the **aqualink-automate** device in
+   **Settings → Devices & Services → MQTT**. If you do not, its old entities stay as unavailable.
+3. Install and start **Aqualink Matter Bridge (Edge)** from the same repository. The pairing
+   code is in its **Log** tab.
+4. Pair it with Home Assistant. See the
+   [Matter guide](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/MATTER.md#mqtt-or-matter).
+   The guide also has a list of what Home Assistant shows with each method.
+
+To use Apple Home or a different app in addition to Home Assistant, keep `mqtt`. Pair the bridge
+only with the other app. If you pair it with a Home Assistant that uses MQTT, each device shows
+two times.
+
+#### Device ID
 
 At the first start, the add-on makes a unique Home Assistant device identifier and stores
 it in `/data`. Your equipment thus stays the **same** device after restarts and updates.
@@ -245,9 +263,7 @@ Tell us what you did, and at what time.
 
 ## Notes
 
-- This add-on has no Matter bridge. Home Assistant does not need one, because it gets your
-  equipment through MQTT discovery. For Apple Home and other Matter apps, install
-  **Aqualink Matter Bridge (Edge)** from the same repository. It operates with
-  **Aqualink Automate (Edge)**.
+- This add-on has no Matter bridge. For Matter, install **Aqualink Matter Bridge (Edge)** from
+  the same repository. It operates with the two channels of this add-on.
 - For the serial wiring, and for all options and topics, see the
   [project documentation](https://github.com/iainchesworthlabs/aqualink-automate/tree/main/docs).
