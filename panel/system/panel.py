@@ -23,6 +23,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+import pairing
+
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 PRIVATE = "/run/panel-private"  # The log page must not show the settings.
 SETTINGS = PRIVATE + "/settings.json"
@@ -340,12 +342,14 @@ def app_address():
 def app_answers():
     """Say if the pool app answers. Ask at most every 2 seconds."""
     target = app_address()
+    # This route needs no login. The example data does not have it.
+    check = target if target == DEMO else urllib.parse.urljoin(target, "api/health")
     if page_checked["address"] != target or time.monotonic() - page_checked["time"] > 2:
         try:
-            with urllib.request.urlopen(target, timeout=4) as answer:
-                good = answer.status < 500
+            with urllib.request.urlopen(check, timeout=4) as answer:
+                good = answer.status == 200
         except urllib.error.HTTPError as error:
-            good = error.code < 500
+            good = error.code in (401, 403)  # A proxy with its own login.
         except (OSError, ValueError):
             good = False
         page_checked.update(time=time.monotonic(), ok=good, address=target)
@@ -372,6 +376,10 @@ class Page(http.server.BaseHTTPRequestHandler):
             return self.send(200, answer)
         if self.path == "/screen":
             return self.send(200, screen())
+        # Another web page cannot send this header, so it cannot read the key.
+        if self.path == "/pairing" and self.headers.get("X-Panel") == "1":
+            with lock:
+                return self.send(200, pairing.current(settings))
         if self.path == "/zones":
             return self.send(200, {"zones": sorted(zones())})
         if self.path.split("?")[0] == "/":
@@ -391,6 +399,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "The request is not correct."})
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
+                  "/pairing": self.pairing,
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
             return self.send(404, {})
@@ -436,8 +445,26 @@ class Page(http.server.BaseHTTPRequestHandler):
             return 400, {"error": "The address is not correct."}
         with lock:
             settings["ready"] = not is_new()
-            settings["address"] = text
+            pairing.set_address(settings, text)
             return (200, {"page": app_address()}) if save_settings() else (500, {"error": "The card did not save the settings."})
+
+    def pairing(self, data):
+        """Keep the key that the page got from Aqualink Automate, or remove it."""
+        key = data.get("key")
+        if not isinstance(data.get("page"), str) or not (key is None or pairing.valid(key)):
+            return 400, {"error": "The key is not correct."}
+        with lock:
+            before = settings.get("pairing")
+            allowed, changed = pairing.change(settings, data["page"], key)
+            if not allowed:
+                return 403, {"error": "This page is not the one in the settings."}
+            if changed and not save_settings():
+                # The browser sends the key again when the page loads.
+                settings.pop("pairing", None)
+                if before:
+                    settings["pairing"] = before
+                return 500, {"error": "The card did not save the settings."}
+        return 200, {}
 
     def screen(self, data):
         new = dict(screen(), **{key: data[key] for key in ("brightness", "minutes", "rotation") if key in data})

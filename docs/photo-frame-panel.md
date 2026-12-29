@@ -40,7 +40,7 @@ The first start continues for approximately one minute. The panel reads the firm
 
 To open the setup page, hold the top left corner of the screen for 3 seconds. The page has the network, the address, the time zone, the brightness, and the position of the picture. It also shows the version of the panel system. To answer the questions of the first start again, select **Do the first setup again**. The panel keeps the present settings until you change them. The page is in English only.
 
-The settings are on the card. When you write the card again, you lose them.
+The settings are on the card. When you write the card again, you lose them. If you approved the panel in Aqualink Automate, the card also holds its key. If you lose the card, or give it to someone, remove the approval in Aqualink Automate.
 
 ## Upgrade
 
