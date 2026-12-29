@@ -1,1 +1,0 @@
-**The setup and the guides no longer tell you to use "listen only" on a network serial link.** A network serial link can deliver a reply late, and the app holds back the replies that it detects as late. The `listen_only` option stays available.
