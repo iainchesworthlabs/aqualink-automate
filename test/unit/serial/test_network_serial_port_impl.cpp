@@ -413,18 +413,21 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_Open_SendsNegotiation_AndFiltersInboundIAC
 	BOOST_CHECK(!ec);
 
 	// Regression: "no flow control" was sent as 0, which only asks for the current setting.
+	// The port sends all settings when the adapter agrees, and again when we set them. Read both
+	// sets, or the rest of the second one mixes with the data below.
 	std::vector<uint8_t> commands;
 	const std::array<uint8_t, 7> no_flow_control{ 0xFF, 0xFA, 0x2C, 0x05, 0x01, 0xFF, 0xF0 };
-	while (std::ranges::search(commands, no_flow_control).empty())
+	const auto has_both_sets = [&commands, &no_flow_control]
+	{
+		const auto first = std::ranges::search(commands, no_flow_control);
+		return !first.empty() && !std::ranges::search(first.end(), commands.end(), no_flow_control.begin(), no_flow_control.end()).empty();
+	};
+	while (!has_both_sets())
 	{
 		const auto chunk = ServerRead(server);
 		BOOST_REQUIRE(!chunk.empty());
 		commands.insert(commands.end(), chunk.begin(), chunk.end());
 		BOOST_REQUIRE_LT(commands.size(), 200u);
-	}
-	while (server.available() > 0)
-	{
-		(void)ServerRead(server, 256);
 	}
 
 	// Inbound: an escaped IAC (FF FF) decodes to a single 0xFF data byte and a
