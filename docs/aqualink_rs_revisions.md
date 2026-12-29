@@ -74,15 +74,35 @@ To make a command or behaviour depend on the revision:
    route that the panel does not support.
 3. For other behaviour, call `IsFeatureUsable()`.
 
-These limits come from AqualinkD (its source code and notes) and are **not tested** by this project:
+`IsFeatureOn()` also looks at the selection of the person (`auto`, `on` or `off`). Use it for a feature
+that has an option.
 
-| Item | Limit |
-|------|-------|
-| Temperature set point in one message | Works on T.2. Not known on T. It works on the training emulator (T.0.1). |
-| On/off command in one message, change notices | Not known on a panel. They work on the training emulator (T.0.1). |
-| Chlorinator output in one message | Recorded on Yg. Does not work on T.2. The app does not have this route. |
-| Pump speed in one message | Recorded on Yg. Does not work on T.2. The app does not have this route. |
-| Virtual auxiliaries | Yg |
+### The limits and what they are based on
+
+*Tested* means that the app used the feature on a real panel of that revision. *Recorded* means that a
+recording of a real panel shows it. *Claimed* means that only a document or a different project says so.
+A minimum below the tested revision is always a claim.
+
+| Item | Minimum | Evidence |
+|------|---------|----------|
+| Serial Adapter, with the equipment lights in its poll | I | Tested on T. Minimum: TroubleFreePool |
+| OneTouch, with clock correction and Spa Link changes | I | Tested on T. Minimum: TroubleFreePool (first OneTouch) |
+| AqualinkTouch, fast touch panel beside an iAqualink | Q | Tested on T. Minimum: TroubleFreePool (first touch panel) |
+| iAqualink | R | Recorded on T. Minimum: TroubleFreePool |
+| Temperature set point in one message | T | Tested on T. AqualinkD reports T.2 |
+| On/off command in one message, change notices | T | Tested on T: auxiliaries. The training emulator (T.0.1) also does pump, heaters and spa mode |
+| Heat pump and LXi heater on RS-485 | N | Claimed: TroubleFreePool |
+| Variable-speed pumps | O | Claimed: TroubleFreePool. AqualinkD's notes say P for the ePump |
+| ChemLink | P | Claimed: TroubleFreePool |
+| AquaPure by RS-485 | L | Claimed: TroubleFreePool. A change of its output from the app side: M |
+| Pump addresses (16 pumps) | W | Claimed: AqualinkD |
+| Infinite WaterColors | Y | Claimed: AqualinkD |
+| Virtual auxiliaries | Yg | Claimed: AqualinkD |
+| Chlorinator output in one message | Yg | Recorded by AqualinkD. T.0.1 and T.2 ignore it. The app does not have this route |
+| Pump speed in one message | Yg | Recorded by AqualinkD. T.0.1 and T.2 ignore it. The app does not have this route |
+
+R and S have an iAqualink, but nobody has shown the direct commands on them. The features thus start at T.
+The TroubleFreePool list stops at R, and names T.2 as the latest revision.
 
 ## How the coordinator uses this
 

@@ -55,4 +55,25 @@ BOOST_AUTO_TEST_CASE(AnUnknownRevision_PermitsOnlySafeFeatures)
 	BOOST_CHECK(!IsFeatureUsable(DirectSetpoints, ""));
 }
 
+BOOST_AUTO_TEST_CASE(TheRevisionDecides_UnlessThePersonDoes)
+{
+	using enum AqualinkAutomate::Kernel::FeatureSwitch;
+	using enum PanelFeature;
+
+	BOOST_CHECK(IsFeatureOn(Auto, ClockCorrection, "REV MMM"));
+	BOOST_CHECK(!IsFeatureOn(Auto, ClockCorrection, "REV H"));
+	BOOST_CHECK(!IsFeatureOn(Auto, ClockCorrection, ""));
+	BOOST_CHECK(IsFeatureOn(Auto, ChangeNotices, "REV T.2"));
+
+	BOOST_CHECK(IsFeatureOn(On, ChangeNotices, "REV MMM"));
+	BOOST_CHECK(!IsFeatureOn(Off, ChangeNotices, "REV T"));
+
+	// No minimum is later than the revision that proves the feature.
+	for (const auto feature : { SerialAdapter, OneTouch, AqualinkTouch, FastTouchPanel, DirectSetpoints, DirectSwitching, ChangeNotices, ClockCorrection, SpaLinkEditing })
+	{
+		BOOST_CHECK(FeatureEvidence::TestedOnPanel == ProofOf(feature).evidence);
+		BOOST_CHECK(FeatureSupport::Supported == SupportFor(feature, ProofOf(feature).revision));
+	}
+}
+
 BOOST_AUTO_TEST_SUITE_END()

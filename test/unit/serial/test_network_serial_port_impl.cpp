@@ -385,6 +385,15 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_Open_SendsNegotiation_AndFiltersInboundIAC
 	BOOST_CHECK_EQUAL(static_cast<int>(negotiation[1]), static_cast<int>(Serial::RFC2217::Constants::WILL));
 	BOOST_CHECK_EQUAL(static_cast<int>(negotiation[2]), static_cast<int>(Serial::RFC2217::Constants::COM_PORT_OPTION));
 
+	// The adapter agrees. The port must read this before it sends the settings.
+	asio::write(server, asio::buffer(std::array<uint8_t, 3>{ Serial::RFC2217::Constants::IAC, Serial::RFC2217::Constants::DO, Serial::RFC2217::Constants::COM_PORT_OPTION }));
+	for (int attempt = 0; (attempt < 2000) && (0 == server.available()); ++attempt)
+	{
+		std::array<uint8_t, 8> buffer{};
+		BOOST_REQUIRE_EQUAL(port.read_some(asio::buffer(buffer), ec), 0u);
+		std::this_thread::yield();
+	}
+
 	// Port settings are forwarded to the handler as RFC2217 commands (each is a
 	// further IAC-framed write), and the error code is cleared.
 	ec = asio::error::fault;
@@ -412,6 +421,10 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_Open_SendsNegotiation_AndFiltersInboundIAC
 		BOOST_REQUIRE(!chunk.empty());
 		commands.insert(commands.end(), chunk.begin(), chunk.end());
 		BOOST_REQUIRE_LT(commands.size(), 200u);
+	}
+	while (server.available() > 0)
+	{
+		(void)ServerRead(server, 256);
 	}
 
 	// Inbound: an escaped IAC (FF FF) decodes to a single 0xFF data byte and a
@@ -454,17 +467,7 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_PartialWrites_KeepEachPairComplete)
 	BOOST_REQUIRE_MESSAGE(!ec, ec.message());
 
 	auto server = listener.Accept();
-
-	// The request for RFC2217 and the five settings arrive in more than one piece. Read all of them, or
-	// the last ones are taken as data.
-	constexpr std::size_t NEGOTIATION_SIZE{ 3 + 10 + (4 * 7) };
-	std::size_t negotiation = 0;
-	while (negotiation < NEGOTIATION_SIZE)
-	{
-		const auto count = ServerRead(server, 256).size();
-		BOOST_REQUIRE_GT(count, 0u);
-		negotiation += count;
-	}
+	const auto negotiation = ServerRead(server, 256).size();   // the settings wait for the answer of the adapter
 
 	std::vector<uint8_t> data(8'000'001, 0xFF);
 	data.front() = 0x24;
@@ -490,13 +493,43 @@ BOOST_AUTO_TEST_CASE(Rfc2217Transport_PartialWrites_KeepEachPairComplete)
 		received += read;
 	}
 
-	BOOST_CHECK_EQUAL(negotiation, NEGOTIATION_SIZE);
+	BOOST_CHECK_EQUAL(negotiation, 3u);
 	// Linux and macOS take a part of the data. Windows takes all of it, however long it is.
 	BOOST_WARN(was_partial);
 	BOOST_CHECK(is_all_ff);
 	BOOST_CHECK_EQUAL(written, data.size());
 	BOOST_CHECK_EQUAL(received, 2 * data.size() - 1);
 	BOOST_CHECK_EQUAL(server.available(), 0u);
+}
+
+// A message that is held back goes out late, and the panel can then take it as the reply of another
+// device. So the port must refuse it, not keep it.
+BOOST_AUTO_TEST_CASE(Rfc2217Transport_SuspendedAdapter_GetsNothing)
+{
+	using namespace Serial::RFC2217::Constants;
+	LoopbackListener listener;
+	NetworkSerialPortImpl port(listener.io.get_executor());
+
+	boost::system::error_code ec;
+	port.open(listener.Endpoint(), ec);
+	BOOST_REQUIRE_MESSAGE(!ec, ec.message());
+	auto server = listener.Accept();
+	(void)ServerRead(server, 256);
+
+	// The data byte shows that the port has read the command before it.
+	asio::write(server, asio::buffer(std::array<uint8_t, 7>{ IAC, SB, COM_PORT_OPTION, FLOWCONTROL_SUSPEND + SERVER_OFFSET, IAC, SE, 0x55 }));
+	BOOST_REQUIRE_EQUAL(ReadWithRetry(port, ec).size(), 1u);
+
+	const std::array<uint8_t, 2> message{ 0x10, 0x02 };
+	BOOST_CHECK_EQUAL(port.write_some(asio::buffer(message), ec), 0u);
+	BOOST_CHECK(ec == asio::error::no_buffer_space);
+	BOOST_CHECK(port.is_open());
+	BOOST_CHECK_EQUAL(server.available(), 0u);
+
+	asio::write(server, asio::buffer(std::array<uint8_t, 7>{ IAC, SB, COM_PORT_OPTION, FLOWCONTROL_RESUME + SERVER_OFFSET, IAC, SE, 0x55 }));
+	BOOST_REQUIRE_EQUAL(ReadWithRetry(port, ec).size(), 1u);
+	BOOST_CHECK_EQUAL(port.write_some(asio::buffer(message), ec), message.size());
+	BOOST_CHECK_EQUAL(ServerRead(server).size(), message.size());
 }
 
 BOOST_AUTO_TEST_CASE(Destructor_WithOpenPort_ClosesConnection)

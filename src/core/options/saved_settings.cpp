@@ -26,7 +26,12 @@ namespace AqualinkAutomate::Options
 		constexpr std::array HISTORY_GROUP{ "history-db"sv };
 		constexpr std::array SCHEDULES_GROUP{ "schedules-file"sv };
 
-		constexpr std::array<std::span<const std::string_view>, 5> SAVED_OPTION_GROUPS{ CONNECTION_GROUP, EMULATION_GROUP, MQTT_GROUP, HISTORY_GROUP, SCHEDULES_GROUP };
+		// One group, because the other features need the fast touch panel.
+		constexpr std::array TOUCH_PANEL_GROUP{ "jandy-fast-touch-panel"sv, "jandy-one-message-setpoints"sv, "jandy-one-message-switching"sv, "jandy-change-notices"sv };
+		constexpr std::array PANEL_CLOCK_GROUP{ "jandy-correct-panel-clock"sv };
+		constexpr std::array SPA_LINK_GROUP{ "jandy-spa-link-editing"sv };
+
+		constexpr std::array<std::span<const std::string_view>, 8> SAVED_OPTION_GROUPS{ CONNECTION_GROUP, EMULATION_GROUP, MQTT_GROUP, HISTORY_GROUP, SCHEDULES_GROUP, TOUCH_PANEL_GROUP, PANEL_CLOCK_GROUP, SPA_LINK_GROUP };
 
 		bool IsSingleLine(std::string_view value)
 		{

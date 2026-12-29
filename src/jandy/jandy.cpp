@@ -67,14 +67,11 @@ namespace AqualinkAutomate::Jandy
 			}
 		}
 
-		const Equipment::ExtraPanels extra_panels
+		if (auto data_hub = hub_locator.Find<Kernel::DataHub>(); nullptr != data_hub)
 		{
-			.fast_touch = jandy_settings.fast_touch_panel && !jandy_settings.disable_emulation,
-			.direct_setpoints = jandy_settings.one_message_setpoints && !jandy_settings.disable_emulation,
-			.direct_switching = jandy_settings.one_message_switching && !jandy_settings.disable_emulation,
-			.change_notices = jandy_settings.change_notices && !jandy_settings.disable_emulation
-		};
-		equipment_hub->AddEquipment(std::make_unique<Equipment::JandyEquipment>(hub_locator, decode_to_master, jandy_settings.light_relays, extra_panels));
+			data_hub->PanelFeatures = jandy_settings.EffectivePanelFeatures();
+		}
+		equipment_hub->AddEquipment(std::make_unique<Equipment::JandyEquipment>(hub_locator, decode_to_master, jandy_settings.light_relays));
 
 		if (jandy_settings.disable_emulation)
 		{
@@ -110,26 +107,6 @@ namespace AqualinkAutomate::Jandy
 			{
 				data_hub->PresenceGatingDisabled = true;
 				LogInfo(Channel::Main, "Presence-gating disabled; an emulated Serial Adapter or iAqualink will not auto-suppress on a suspected real one");
-			}
-		}
-
-		if (jandy_settings.correct_panel_clock)
-		{
-			auto data_hub = hub_locator.Find<Kernel::DataHub>();
-			if (nullptr != data_hub)
-			{
-				data_hub->CorrectPanelClock = true;
-				LogInfo(Channel::Main, "The app sets the clock of the panel to the local time when it is wrong");
-			}
-		}
-
-		if (jandy_settings.spa_link_editing)
-		{
-			auto data_hub = hub_locator.Find<Kernel::DataHub>();
-			if (nullptr != data_hub)
-			{
-				data_hub->SpaLinkEditing = true;
-				LogInfo(Channel::Main, "A person can change what the buttons of a Spa Link do");
 			}
 		}
 

@@ -12,10 +12,9 @@
 
 #include "developer/serial_port_options.h"
 #include "interfaces/iserialportimpl.h"
-#include "interfaces/iserialportprotocol.h"
 #include "logging/logging.h"
 #include "profiling/profiling.h"
-#include "serial/rfc2217/rfc2217_types.h"
+#include "serial/rfc2217/rfc2217_protocol_handler.h"
 
 namespace AqualinkAutomate::Serial::PortTypes
 {
@@ -70,8 +69,8 @@ namespace AqualinkAutomate::Serial::PortTypes
 		bool m_IsOpen{ false };
 
 		bool m_UseRfc2217{ true };
-		std::unique_ptr<Interfaces::ISerialPortProtocol> CreateProtocolHandler();
-		std::unique_ptr<Interfaces::ISerialPortProtocol> m_ProtocolHandler;
+		std::unique_ptr<Serial::RFC2217::ProtocolHandler> CreateProtocolHandler();
+		std::unique_ptr<Serial::RFC2217::ProtocolHandler> m_ProtocolHandler;   // not set for raw TCP
 
 		// Configure a freshly-connected socket (non-blocking mode, TCP_NODELAY) and
 		// initialise the protocol handler.  Extracted from open() so the connect
@@ -92,6 +91,11 @@ namespace AqualinkAutomate::Serial::PortTypes
 		// RFC2217 only: send each 0xFF byte of the serial line as two, because one 0xFF starts a
 		// command for the adapter. Gives the number of bytes of the serial line that were sent.
 		std::size_t WriteEscaped(std::span<const uint8_t> data, boost::system::error_code& ec);
+		// RFC2217 only: send the negotiation and the commands that wait. False if some remain.
+		bool SendControl(boost::system::error_code& ec);
+
+		// Close the port after a hard socket error, and log it one time.
+		void CloseAfterFailure(const char* action, const boost::system::error_code& ec);
 		bool m_IsHalfPairSent{ false };   // the socket took only the first of two 0xFF bytes
 
 		// Expires with this object, so that a read that completes afterwards does nothing.

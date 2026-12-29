@@ -113,9 +113,8 @@ namespace AqualinkAutomate::Navigation
 		using enum PageId;
 		switch (page)
 		{
-		// The equipment, set points and chlorinator output, which people use most.
+		// The set points and chlorinator output, which people use most.
 		case System:
-		case EquipmentOnOff:
 		case SetTemperature:
 		case SetAquapure:
 			return 0;
@@ -124,6 +123,11 @@ namespace AqualinkAutomate::Navigation
 		// the panel sends also gives it, but the panel does not always send that screen.
 		case DiagnosticsSensors:
 			return 1;
+
+		// There is no known key to leave this page: the panel does it after about 45 seconds. The app
+		// also gets the equipment from other pages and devices, so read the pages above first.
+		case EquipmentOnOff:
+			return 2;
 
 		// Pages that do not change what a person sees first.
 		case HelpKeys:
@@ -137,10 +141,10 @@ namespace AqualinkAutomate::Navigation
 		case ProgramGroup:
 		case Lockouts:
 		case PasswordSettings:
-			return 3;
+			return 4;
 
 		default:
-			return 2;
+			return 3;
 		}
 	}
 

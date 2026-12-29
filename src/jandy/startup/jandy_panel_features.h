@@ -3,9 +3,12 @@
 #include <compare>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include "kernel/feature_switch.h"
 
 namespace AqualinkAutomate::Jandy::Startup
 {
@@ -45,7 +48,17 @@ namespace AqualinkAutomate::Jandy::Startup
 		ChangeNotices,            // the panel reports each change to an iAqualink that asks for it
 		IAqualinkCloud,
 		AddressedPumps,
-		InfiniteWatercolors
+		InfiniteWatercolors,
+		ClockCorrection,          // the Set Time menu of the OneTouch
+		SpaLinkEditing            // the Spa Link menu of the OneTouch
+	};
+
+	// How we know the first revision of a feature.
+	enum class FeatureEvidence
+	{
+		TestedOnPanel,   // the app used it on a real panel
+		Recorded,        // a recording of a real panel shows it
+		Claimed          // only a document or a different project says so
 	};
 
 	enum class FeatureSupport
@@ -58,6 +71,14 @@ namespace AqualinkAutomate::Jandy::Startup
 	// The first revision that has the feature.
 	std::string_view MinimumRevision(PanelFeature feature);
 
+	// What the evidence is for the feature, and the revision that it is from.
+	struct FeatureProof
+	{
+		FeatureEvidence evidence{ FeatureEvidence::Claimed };
+		std::string_view revision{};
+	};
+	FeatureProof ProofOf(PanelFeature feature);
+
 	// Compare the revision that the panel shows with the minimum for the feature.
 	FeatureSupport SupportFor(PanelFeature feature, std::string_view panel_revision);
 
@@ -65,6 +86,20 @@ namespace AqualinkAutomate::Jandy::Startup
 	// table: "yes" where the app can see from the bus that the feature works, "no" where a wrong
 	// guess sends messages that the panel does not expect.
 	bool IsFeatureUsable(PanelFeature feature, std::string_view panel_revision);
+
+	// A feature that a person can turn on or off.
+	struct SelectableFeature
+	{
+		PanelFeature feature;
+		std::string_view id;       // in the HTTP API
+		std::string_view name;     // in the log
+		std::string_view option;
+		Kernel::FeatureSwitch Kernel::PanelFeatureSwitches::* selected;
+	};
+	std::span<const SelectableFeature> SelectableFeatures();
+
+	// The same, but the person can also turn the feature on for a revision that is too old, or off.
+	bool IsFeatureOn(Kernel::FeatureSwitch selected, PanelFeature feature, std::string_view panel_revision);
 
 }
 // namespace AqualinkAutomate::Jandy::Startup

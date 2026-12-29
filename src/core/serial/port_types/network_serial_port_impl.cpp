@@ -72,7 +72,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 	}
 
-	std::unique_ptr<Interfaces::ISerialPortProtocol> NetworkSerialPortImpl::CreateProtocolHandler()
+	std::unique_ptr<Serial::RFC2217::ProtocolHandler> NetworkSerialPortImpl::CreateProtocolHandler()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("NetworkSerialPortImpl::CreateProtocolHandler", std::source_location::current());
 
@@ -86,7 +86,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 
 		LogTrace(Channel::Serial, "Creating RFC2217 protocol handler");
-		return std::make_unique<Serial::RFC2217::ProtocolHandler>(m_Socket);
+		return std::make_unique<Serial::RFC2217::ProtocolHandler>();
 	}
 
 	void NetworkSerialPortImpl::open(const std::string& endpoint_name)
@@ -300,6 +300,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 		{
 			LogDebug(Channel::Serial, "Initializing RFC2217 protocol handler");
 			m_ProtocolHandler->Initialize();
+			(void)SendControl(ec);
 		}
 		else
 		{
@@ -419,6 +420,10 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 
 		ec = {};
+		if (is_open())
+		{
+			(void)SendControl(ec);
+		}
 	}
 
 	void NetworkSerialPortImpl::set_character_size(uint8_t bits, boost::system::error_code& ec)
@@ -438,6 +443,10 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 
 		ec = {};
+		if (is_open())
+		{
+			(void)SendControl(ec);
+		}
 	}
 
 	void NetworkSerialPortImpl::set_flow_control(Serial::FlowControl fc, boost::system::error_code& ec)
@@ -457,6 +466,10 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 
 		ec = {};
+		if (is_open())
+		{
+			(void)SendControl(ec);
+		}
 	}
 
 	void NetworkSerialPortImpl::set_parity(Serial::Parity p, boost::system::error_code& ec)
@@ -476,6 +489,10 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 
 		ec = {};
+		if (is_open())
+		{
+			(void)SendControl(ec);
+		}
 	}
 
 	void NetworkSerialPortImpl::set_stop_bits(Serial::StopBits sb, boost::system::error_code& ec)
@@ -495,6 +512,10 @@ namespace AqualinkAutomate::Serial::PortTypes
 		}
 
 		ec = {};
+		if (is_open())
+		{
+			(void)SendControl(ec);
+		}
 	}
 
 	std::size_t NetworkSerialPortImpl::read_some(const boost::asio::mutable_buffer& b)
@@ -557,18 +578,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 				return 0;
 			}
 
-			// A hard socket error (EOF / disconnect / reset) means the port is no
-			// longer usable.  Mark it closed once on the transition so the engine
-			// observes is_open()==false and can attempt a reconnect, and so the
-			// per-frame read loop does not flood the log with the same warning.
-			if (m_IsOpen)
-			{
-				LogWarning(Channel::Serial, std::format("Network serial port '{}' disconnected during read: {}", m_EndpointName, ec.message()));
-				m_IsOpen = false;
-				boost::system::error_code ignored;
-				m_Socket.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ignored);
-				m_Socket.close(ignored);
-			}
+			CloseAfterFailure("read", ec);
 			return 0;
 		}
 
@@ -578,10 +588,14 @@ namespace AqualinkAutomate::Serial::PortTypes
 		// surviving data bytes to the front of the same buffer.
 		if (bytes_read > 0)
 		{
-			if (auto* handler = dynamic_cast<Serial::RFC2217::ProtocolHandler*>(m_ProtocolHandler.get()); nullptr != handler)
+			if (nullptr != m_ProtocolHandler)
 			{
 				auto* const raw = static_cast<uint8_t*>(b.data());
-				bytes_read = handler->FilterInboundData(std::span<uint8_t>{ raw, bytes_read });
+				bytes_read = m_ProtocolHandler->FilterInboundData(std::span<uint8_t>{ raw, bytes_read });
+
+				// Answer the adapter. A failure here closes the port, and the next read reports it.
+				boost::system::error_code ignored;
+				(void)SendControl(ignored);
 			}
 		}
 
@@ -589,9 +603,65 @@ namespace AqualinkAutomate::Serial::PortTypes
 		return bytes_read;
 	}
 
+	void NetworkSerialPortImpl::CloseAfterFailure(const char* action, const boost::system::error_code& ec)
+	{
+		// The peer is gone.  Mark the port closed once on the transition, so that the engine
+		// observes is_open()==false and can attempt a reconnect, and so that the log does not
+		// fill up with the same warning.
+		if (m_IsOpen)
+		{
+			LogWarning(Channel::Serial, std::format("Network serial port '{}' disconnected during {}: {}", m_EndpointName, action, ec.message()));
+			m_IsOpen = false;
+			boost::system::error_code ignored;
+			m_Socket.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ignored);
+			m_Socket.close(ignored);
+		}
+	}
+
+	bool NetworkSerialPortImpl::SendControl(boost::system::error_code& ec)
+	{
+		// Between the two bytes of a pair, the adapter would read these bytes as a different command.
+		if ((nullptr == m_ProtocolHandler) || m_IsHalfPairSent || m_ProtocolHandler->IsSuspended())
+		{
+			return true;
+		}
+
+		while (!m_ProtocolHandler->PendingControl().empty())
+		{
+			const auto pending = m_ProtocolHandler->PendingControl();
+			const auto sent = m_Socket.write_some(boost::asio::buffer(pending.data(), pending.size()), ec);
+			if (ec)
+			{
+				if ((boost::asio::error::would_block == ec) || (boost::asio::error::try_again == ec))
+				{
+					// The rest goes with the next read or write.
+					ec = {};
+				}
+				else
+				{
+					CloseAfterFailure("write", ec);
+				}
+				return false;
+			}
+			m_ProtocolHandler->ControlSent(sent);
+		}
+		return true;
+	}
+
 	std::size_t NetworkSerialPortImpl::WriteEscaped(std::span<const uint8_t> data, boost::system::error_code& ec)
 	{
 		using Serial::RFC2217::Constants::IAC;
+
+		// The rest of a message can be discarded after the first byte of a pair. Complete the pair,
+		// or the adapter reads the next message as a command.
+		if (m_IsHalfPairSent && !data.empty() && (IAC != data.front()))
+		{
+			if ((0 == m_Socket.write_some(boost::asio::buffer(&IAC, 1), ec)) || ec)
+			{
+				return 0;
+			}
+			m_IsHalfPairSent = false;
+		}
 
 		std::vector<uint8_t> escaped;
 		escaped.reserve(data.size() * 2);
@@ -650,6 +720,19 @@ namespace AqualinkAutomate::Serial::PortTypes
 			return 0;
 		}
 
+		if ((nullptr != m_ProtocolHandler) && m_ProtocolHandler->IsSuspended())
+		{
+			// An error, so that the caller discards the message: the panel would take a reply that
+			// goes out later as the reply of another device.
+			ec = boost::asio::error::no_buffer_space;
+			return 0;
+		}
+
+		if (!m_IsHalfPairSent && !SendControl(ec))
+		{
+			return 0;
+		}
+
 		const auto bytes_written = (nullptr != m_ProtocolHandler)
 			? WriteEscaped(std::span<const uint8_t>{ static_cast<const uint8_t*>(b.data()), b.size() }, ec)
 			: m_Socket.write_some(boost::asio::buffer(b), ec);
@@ -664,17 +747,7 @@ namespace AqualinkAutomate::Serial::PortTypes
 				return 0;
 			}
 
-			// A hard socket error means the peer is gone; mark the port closed once
-			// so the engine can observe the disconnect and reconnect, and so the
-			// log does not fill up with the same warning.
-			if (m_IsOpen)
-			{
-				LogWarning(Channel::Serial, std::format("Network serial port '{}' disconnected during write: {}", m_EndpointName, ec.message()));
-				m_IsOpen = false;
-				boost::system::error_code ignored;
-				m_Socket.shutdown(boost::asio::ip::tcp::socket::shutdown_both, ignored);
-				m_Socket.close(ignored);
-			}
+			CloseAfterFailure("write", ec);
 			return 0;
 		}
 

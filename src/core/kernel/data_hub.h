@@ -21,6 +21,7 @@
 #include "kernel/circulation.h"
 #include "kernel/equipment_validation.h"
 #include "kernel/equipment_versions.h"
+#include "kernel/feature_switch.h"
 #include "kernel/hub_events/data_hub_config_event.h"
 #include "utility/timeout_duration_string_converter.h"
 #include "kernel/device_graph/device_graph.h"
@@ -496,6 +497,13 @@ namespace AqualinkAutomate::Kernel
 		void NoteAdapterQuery(MenuClock::time_point now = MenuClock::now()) { m_AdapterLastQueryAt = now; }
 		bool IsAdapterQuiet(MenuClock::time_point now = MenuClock::now()) const { return !m_AdapterLastQueryAt.has_value() || ((now - m_AdapterLastQueryAt.value()) >= MENU_QUIET_PERIOD); }
 
+		// While the controller is in service mode or timeout mode, the Serial Adapter asks for the
+		// mode this often, also if the routine queries are off.
+		static constexpr std::chrono::milliseconds MODE_QUERY_PERIOD{ 1000 };
+
+		void NoteModeQuery(MenuClock::time_point now = MenuClock::now()) { m_LastModeQueryAt = now; }
+		bool IsModeQueryDue(MenuClock::time_point now = MenuClock::now()) const { return (Kernel::EquipmentMode::Normal != m_Mode) && !IsMenuInUse(now) && (!m_LastModeQueryAt.has_value() || ((now - m_LastModeQueryAt.value()) >= MODE_QUERY_PERIOD)); }
+
 		// ---- Routine Serial Adapter queries on a network link ------------------------------------
 		// Each routine query is a reply that can count as a button at a different address if it
 		// is late. On a network serial link, the adapter thus sends none while an iAqualink (a
@@ -504,11 +512,9 @@ namespace AqualinkAutomate::Kernel
 		static constexpr std::chrono::seconds IAQUALINK_STATUS_PERIOD{ 120 };
 		bool AdapterQueriesLimited{ false };
 
-		// Let an emulated OneTouch set the clock of the panel when it is wrong (--jandy-correct-panel-clock).
-		bool CorrectPanelClock{ false };
-
-		// Let a person change what the buttons of a Spa Link do (--jandy-spa-link-editing).
-		bool SpaLinkEditing{ false };
+		// What the person selected for each feature that depends on the revision of the panel. Ask
+		// Jandy::Startup::IsFeatureOn(), which also looks at the revision.
+		PanelFeatureSwitches PanelFeatures{};
 
 		// True if the app controls the pool through a network serial link.
 		bool IsNetworkLink{ false };
@@ -528,6 +534,7 @@ namespace AqualinkAutomate::Kernel
 		std::optional<MenuClock::time_point> m_IAqualinkLastStatusAt{};
 		std::optional<MenuClock::time_point> m_OneTouchLastPollAt{};
 		std::optional<MenuClock::time_point> m_MenuLastUsedAt{};
+		std::optional<MenuClock::time_point> m_LastModeQueryAt{};
 		std::optional<MenuClock::time_point> m_AdapterLastQueryAt{};
 
 	public:
