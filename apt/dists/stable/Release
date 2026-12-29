@@ -1,28 +1,28 @@
 Origin: Aqualink Automate
 Label: Aqualink Automate
 Codename: stable
-Date: Tue, 29 Dec 2026 08:36:24 UTC
+Date: Tue, 29 Dec 2026 23:32:37 UTC
 Architectures: amd64 arm64
 Components: main
 Description: Aqualink Automate APT repository
 MD5Sum:
- 49096f052e02c21adf208e8f32ae22c7 10996 main/binary-amd64/Packages
- 12cfbb4b47112b5e05491cc2f7b4db26 4131 main/binary-amd64/Packages.gz
+ a197be06bac5e4f6c95e54b3b9de765f 11400 main/binary-amd64/Packages
+ d473b6efef5dba153b4df633b68b2839 4271 main/binary-amd64/Packages.gz
  d971d3bbe41152811ef0fd506cc8c6c1 133 main/binary-amd64/Release
- 29c24ebd5cb8ca799c84116d2b973b9d 10996 main/binary-arm64/Packages
- ca14408958635522ccbc9948f1376a4b 4135 main/binary-arm64/Packages.gz
+ 361ec6b619087542ec6225f0a73fbcb5 11400 main/binary-arm64/Packages
+ 766f28d7d8adbbc6393b3e8d4af303db 4272 main/binary-arm64/Packages.gz
  17df63a7897ce330d6be74a7840c3061 133 main/binary-arm64/Release
 SHA1:
- 348735ecd601f8d699b1429afe07aa324564cbae 10996 main/binary-amd64/Packages
- 11565e0de926c43abaeb3e24eff09b236f374bdb 4131 main/binary-amd64/Packages.gz
+ 4851156f58661634bdfad941567a0312e0ad9433 11400 main/binary-amd64/Packages
+ 34d763d447ec87cd5df7a93ffc1324cc81d05f26 4271 main/binary-amd64/Packages.gz
  49b9046ea11419384cb6b70972826d28bcf18e79 133 main/binary-amd64/Release
- 26910e91aec2833b578d85772f532f85245c542c 10996 main/binary-arm64/Packages
- 4033d47da77686a4acc7205b6f5d410e25d384bc 4135 main/binary-arm64/Packages.gz
+ 3bc0911de05921eac951b9f3940b30468df150e1 11400 main/binary-arm64/Packages
+ 06ab5dac5325f997fdc7da09626ae35ca1c70125 4272 main/binary-arm64/Packages.gz
  f734ef360d77d822fbd223b5183408a8900757dd 133 main/binary-arm64/Release
 SHA256:
- 05e9419226d93e65eac3bc1ef7c70b3f6fc0dde1d6c3ea0110d5fe6467fb9b59 10996 main/binary-amd64/Packages
- 1a74e84bc95765c50008f8ec50d8febf1faa6a92a4c01f8233aba488e2cc1f82 4131 main/binary-amd64/Packages.gz
+ cccd5e484ede9de25994cc5527eeae7c7e9aa81f42c2201087c9174699365c46 11400 main/binary-amd64/Packages
+ 1a66f89b3e7e3460a35fe1c7cc7c042de26bd7fd915d400517e444fecb975538 4271 main/binary-amd64/Packages.gz
  b930f48053dc93e634356edbe7f7e233fcaeb2689c3d5d59e92bdd64cfc8c76c 133 main/binary-amd64/Release
- 7d1cacb364b4ff49755b05ef2d38c57583d66258a37b4149f9a43403adf9f756 10996 main/binary-arm64/Packages
- 19d350ef708216817d473a05f3b045d8585b57ecfc752dd042dcae421802ebf8 4135 main/binary-arm64/Packages.gz
+ 9bfcfe1befaa6d0580598622d6c33eea223438b7f04d1dafd53663d446a1d54e 11400 main/binary-arm64/Packages
+ 37d6d53a645016a1649a1bc9a922d173811364b34ae8fbe01387b69d147c097b 4272 main/binary-arm64/Packages.gz
  7e3e72911a1127ccccfdd8769b410fe8d8e6a5f4af24a19080e79afdc9234f48 133 main/binary-arm64/Release
