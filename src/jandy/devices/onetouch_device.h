@@ -352,6 +352,7 @@ namespace AqualinkAutomate::Devices
 		std::chrono::steady_clock::time_point m_NextClockCheck{};
 		PanelClockCorrection::Decision m_LastClockDecision{ PanelClockCorrection::Decision::Correct };
 		bool m_StartupProgramReadPending{ false };
+		OneTouch::EquipmentCheck m_EquipmentCheck;
 		bool m_StartupProgramReadActive{ false };
 		bool m_GoalCommandSent{ false };   // the active goal has sent its command and only watches the result
 		uint32_t m_RefreshStepCount{ 0 };

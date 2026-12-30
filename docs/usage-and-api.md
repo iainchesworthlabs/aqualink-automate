@@ -607,7 +607,7 @@ Notes about the fields:
 - `health` is the most important health condition of the cell. More than one condition can be active at the same time, and `health_flags` lists all of them. Hardware conditions are more important than chemistry conditions, and chemistry conditions are more important than maintenance conditions.
 - `setpoint_percent` is the **configured target** for the active body. If there is no target, it is the last known output.
 - `setpoints_cached` is `true` when the setpoints come from the equipment cache (`--equipment-cache-file`) and the panel did not confirm them yet. A person can change them at the panel or in iAqualink while the app is off, so show such a value as "last known".
-- `validation` is `null` until the app reads the full configuration at startup. The spelling of `expected_auxillary_count`, `expected_auxillaries`, and `discovered_auxillaries` is the correct field name.
+- `validation` is `null` until the app reads the full configuration at startup. If the auxiliaries do not agree with the panel model, the app waits up to 2 minutes more, because the panel can report some of them later. The spelling of `expected_auxillary_count`, `expected_auxillaries`, and `discovered_auxillaries` is the correct field name.
 - A temperature is a `{ "celsius": ..., "fahrenheit": ... }` object, or `null`.
 
 ### GET /api/equipment/buttons

@@ -270,6 +270,7 @@ namespace AqualinkAutomate::Devices
 			SetpointRefresh_ProcessStep();
 			if (is_status_message) { ReadProgramsAfterStartup(); }
 			if (is_status_message) { CorrectPanelClock(); }
+			if (is_status_message && m_DataHub) { m_EquipmentCheck.ProcessStep(*m_DataHub, DeviceId(), std::chrono::steady_clock::now()); }
 			break;
 		}
 
@@ -1252,7 +1253,8 @@ namespace AqualinkAutomate::Devices
 			LogInfo(Channel::Scraping, std::format("OneTouch ({}): Startup scrape complete ({} pages visited) - entering NormalOperation",
 				DeviceId(), m_SpiderEngine->GetVisitedPages().size()));
 			if (m_SpiderEngine) { m_MenuSurveyResult = OneTouch::BuildMenuSurvey(*m_SpiderEngine, m_MenuModel, DeviceId()); }
-			if (m_DataHub) { OneTouch::ValidateDiscoveredEquipment(*m_DataHub, DeviceId()); }
+			m_EquipmentCheck.Start(std::chrono::steady_clock::now());
+			if (m_DataHub) { m_EquipmentCheck.ProcessStep(*m_DataHub, DeviceId(), std::chrono::steady_clock::now()); }
 
 			// The startup crawl already visited Set AquaPure (its page processor scraped the
 			// configured %), so mark startup complete and seed the refresh timer from now - the

@@ -91,34 +91,31 @@ namespace AqualinkAutomate::Auxillaries
 		return true;
 	}
 
-	namespace
+	std::optional<JandyAuxillaryIds> ResolveAuxId(const std::shared_ptr<Kernel::AuxillaryDevice>& device)
 	{
-		// Recover the aux id a device identifies as: the protocol trait first, then the immutable
-		// hardware label ("Aux B1"), then a still-generic display label. A device that resolves to
-		// none of these is not identifiably an aux relay and is left alone.
-		std::optional<JandyAuxillaryIds> ResolveAuxId(const std::shared_ptr<Kernel::AuxillaryDevice>& device)
+		if (auto id = device->AuxillaryTraits.TryGet(JandyAuxillaryId{}); id.has_value())
 		{
-			if (auto id = device->AuxillaryTraits.TryGet(JandyAuxillaryId{}); id.has_value())
-			{
-				return id.value();
-			}
-
-			if (auto hardware_label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}); hardware_label.has_value())
-			{
-				if (auto id = ParseAuxId(std::string_view{ hardware_label.value() }); id.has_value())
-				{
-					return id;
-				}
-			}
-
-			if (auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}); label.has_value())
-			{
-				return ParseAuxId(std::string_view{ label.value() });
-			}
-
-			return std::nullopt;
+			return id.value();
 		}
 
+		if (auto hardware_label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}); hardware_label.has_value())
+		{
+			if (auto id = ParseAuxId(std::string_view{ hardware_label.value() }); id.has_value())
+			{
+				return id;
+			}
+		}
+
+		if (auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}); label.has_value())
+		{
+			return ParseAuxId(std::string_view{ label.value() });
+		}
+
+		return std::nullopt;
+	}
+
+	namespace
+	{
 		// Has an operator-assigned name, i.e. one that does NOT parse back to an aux id. A device
 		// still labelled "Aux B1" was never named by anything; "Garden Lights" was.
 		bool HasCustomLabel(const std::shared_ptr<Kernel::AuxillaryDevice>& device)
