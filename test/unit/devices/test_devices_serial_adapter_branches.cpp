@@ -479,8 +479,12 @@ BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTh
 	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks.back().second), 82);
 
 	// The iAqualink is silent, or the person allows the queries.
+	// Then one query goes out, and the next one only after a pause.
 	data_hub->NoteIAqualinkStatus(now - Kernel::DataHub::IAQUALINK_STATUS_PERIOD);
+	data_hub->NoteAdapterQuery(now - Kernel::DataHub::SLOW_QUERY_PERIOD);
 	BOOST_CHECK(last_reply_is_a_query());
+	BOOST_CHECK(!last_reply_is_a_query());
+	data_hub->NoteAdapterQuery(now - Kernel::DataHub::SLOW_QUERY_PERIOD);
 	data_hub->NoteIAqualinkStatus(now);
 	BOOST_CHECK(!last_reply_is_a_query());
 
@@ -577,7 +581,7 @@ BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithARealIAqualinkAndOneTouch_SendsNo
 
 	BOOST_CHECK_EQUAL(count_queries(60), 60);
 	harness.Replay(TempStatus(SerialAdapter_SystemTemperatureCommands::UNITS, 0x01));
-	BOOST_CHECK_EQUAL(count_queries(5), 5);
+	BOOST_CHECK_EQUAL(count_queries(5), 0);   // a OneTouch gets polls: only one query each 10 s
 
 	// The first message to an address only adds the device. The second one has one relay, Aux 1, that
 	// is off and has the name "Jets".

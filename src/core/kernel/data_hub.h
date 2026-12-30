@@ -540,6 +540,12 @@ namespace AqualinkAutomate::Kernel
 		static constexpr std::chrono::seconds IAQUALINK_STATUS_PERIOD{ 120 };
 		bool AdapterQueriesLimited{ false };
 
+		// If no iAqualink reports, but a OneTouch gets its polls, the lights of the Serial Adapter and
+		// the OneTouch screens show most of the values. The adapter then asks only this often. A real
+		// iAqualink can stop its reports for a long time, for example after service mode.
+		static constexpr std::chrono::seconds SLOW_QUERY_PERIOD{ 10 };
+		bool IsSlowQueryDue(MenuClock::time_point now = MenuClock::now()) const { return !m_AdapterLastQueryAt.has_value() || ((now - m_AdapterLastQueryAt.value()) >= SLOW_QUERY_PERIOD); }
+
 		// What the person selected for each feature that depends on the revision of the panel. Ask
 		// Jandy::Startup::IsFeatureOn(), which also looks at the revision.
 		PanelFeatureSwitches PanelFeatures{};
