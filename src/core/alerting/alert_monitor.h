@@ -86,6 +86,7 @@ namespace AqualinkAutomate::Alerting
 		void EvaluateDeviceLostComms();
 		void EvaluateRepliesPaused();
 		void EvaluatePanelClock();
+		void EvaluateIAqualinkStuck();
 		void EvaluateReminders();
 
 		// Inject a deterministic clock (unix seconds).  Must be called before
@@ -127,6 +128,10 @@ namespace AqualinkAutomate::Alerting
 
 		// The panel sends its time each minute, so an older reading tells nothing about now.
 		static constexpr std::int64_t PANEL_CLOCK_MAX_AGE_SECONDS{ 1800 };
+
+		// iaqualink_stuck is raised after this time. It is longer than
+		// DataHub::IAQUALINK_SERVICE_PAGE_PERIOD, so a usual end of service mode does not raise it.
+		static constexpr std::int64_t IAQUALINK_STUCK_DELAY_SECONDS{ 180 };
 
 	private:
 		struct RaisedAlert
@@ -185,6 +190,9 @@ namespace AqualinkAutomate::Alerting
 
 		// panel_clock_wrong tracking: when the difference became too large.
 		std::optional<std::int64_t> m_PanelClockWrongSince;
+
+		// iaqualink_stuck tracking: since when the panel shows the service page without service mode.
+		std::optional<std::int64_t> m_IAqualinkStuckSince;
 
 		// temperature_stale tracking: since when the pump runs with an old reading.
 		std::optional<std::int64_t> m_TemperatureStaleSince;

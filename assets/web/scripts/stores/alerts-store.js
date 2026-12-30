@@ -19,6 +19,7 @@ const ALERT_LABEL_KEYS = {
     device_lost_comms: 'alert.device_lost_comms',
     replies_paused: 'alert.replies_paused',
     panel_clock_wrong: 'alert.panel_clock_wrong',
+    iaqualink_stuck: 'alert.iaqualink_stuck',
 };
 
 // Catalog keys for the device kinds that device_lost_comms can name.

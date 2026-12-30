@@ -92,7 +92,7 @@ info:
 
     - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
       `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`,
-      `replies_paused`, or `panel_clock_wrong`.
+      `replies_paused`, `panel_clock_wrong`, or `iaqualink_stuck`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
       `salt_low`, and `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for
@@ -120,6 +120,9 @@ info:
     differ by five minutes or more for ten minutes. Its `params` are `{"panel_time":
     "YYYY-MM-DD HH:MM", "local_time": "YYYY-MM-DD HH:MM", "difference_minutes": <int>}`. The
     difference is negative if the panel is behind.
+
+    `iaqualink_stuck` is active when the panel is not in service mode, but shows the service page
+    to the iAqualink for three minutes or more. It has no `params`.
   version: 1.0.0
   contact:
     name: Aqualink Automate
