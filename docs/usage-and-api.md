@@ -930,7 +930,8 @@ curl -X POST http://127.0.0.1:8080/api/equipment/spaside-remotes \
 |---|---|
 | Accepted | `200` |
 | Incorrect switch, button, or function | `400` |
-| Controller busy | `409` |
+| Controller busy | `409` (`spaside_controller_busy`) |
+| Two or more auxiliaries have this name, so the app cannot tell which one the button would get | `409` (`spaside_function_ambiguous`) |
 | No controller can store the assignment | `503` |
 
 **Note:** There are two `503` responses. In developer or replay mode, the body is `{"error":"Spa-side remote control is not available in this mode"}`. If no controller can store an `assign`, the body is `{"error":"No controller can program spa-switch assignments on this system"}`. If `action` is missing or unknown, the server returns `400`.

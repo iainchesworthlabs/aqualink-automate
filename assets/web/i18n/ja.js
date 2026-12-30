@@ -988,6 +988,7 @@
         'error.spaside_button_out_of_range': 'ボタン番号がそのリモコンの範囲外です。',
         'error.spaside_assign_requires_fields': "'assign' には 'switch'・'button'・'function' が必要です。",
         'error.spaside_assign_invalid': '無効なスイッチ/ボタン/機能の割り当てです。',
+        'error.spaside_function_ambiguous': '同じ名前の補助機器が複数あるため、ボタンは変更されませんでした。先にパネルで各補助機器に異なる名前を付けてください。',
         'error.spaside_controller_busy': 'コントローラーが処理中です。しばらくして再試行してください。',
         'error.chlorinator_busy': '以前の塩素発生器コマンドがまだ適用中です。しばらくして再試行してください。',
         'error.spaside_no_programmer': 'このシステムでは spa-switch の割り当てを書き込めるコントローラーがありません。',

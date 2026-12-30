@@ -1,5 +1,6 @@
 #include "devices/iaq/iaq_spaswitch_writer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <format>
@@ -200,24 +201,31 @@ namespace AqualinkAutomate::Devices::IAQ
 		}
 
 		// Target visible in the current picker page? Commit at its slot (0x1c + slot).
-		for (const auto& [slot, function] : page.SpaSwitchPickerRows())
+		const auto& rows = page.SpaSwitchPickerRows();
+		const auto is_target = [&goal](const auto& row) { return Utility::EqualsCaseInsensitive(row.second, goal.function); };
+		if (const auto found = std::ranges::find_if(rows, is_target); rows.end() != found)
 		{
-			if (Utility::EqualsCaseInsensitive(function, goal.function))
+			// Nobody can tell from the name which of two equal names operates which equipment.
+			if (std::ranges::count_if(rows, is_target) > 1)
 			{
-				IssueAndSettle(sink, static_cast<uint8_t>(IAQ_SPASWITCH_COMMIT_CMD_BASE + slot));
-				m_Phase = Phase::Verify;
+				LogWarning(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): more than one function has the name '{}', so {} stays as it is", device_id, goal.function, goal.row_tag); });
+				FinishGoal(sink, false, goal, device_id);
 				return;
 			}
+
+			IssueAndSettle(sink, static_cast<uint8_t>(IAQ_SPASWITCH_COMMIT_CMD_BASE + found->first));
+			m_Phase = Phase::Verify;
+			return;
 		}
 
-		// Not visible: scroll the picker, with wrap-detection (the first row repeating means we
-		// have cycled the whole list without finding F) and a hard scroll bound.
-		const std::string signature = page.SpaSwitchPickerRows().empty() ? std::string{} : page.SpaSwitchPickerRows().begin()->second;
+		// Not visible: scroll the picker, with wrap-detection (the same page again means we have
+		// cycled the whole list without finding F) and a hard scroll bound. One equal name is not
+		// sufficient, because auxiliaries can have equal names.
 		if (!m_FirstPickerSeen.has_value())
 		{
-			m_FirstPickerSeen = signature;
+			m_FirstPickerSeen = rows;
 		}
-		else if (!signature.empty() && (m_ScrollCount > 0) && Utility::EqualsCaseInsensitive(signature, m_FirstPickerSeen.value()))
+		else if (!rows.empty() && (m_ScrollCount > 0) && (rows == m_FirstPickerSeen.value()))
 		{
 			LogWarning(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): function '{}' not offered by the picker for {}", device_id, goal.function, goal.row_tag); });
 			FinishGoal(sink, false, goal, device_id);

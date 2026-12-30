@@ -987,6 +987,7 @@
         'error.spaside_button_out_of_range': '按键编号超出该遥控器的范围。',
         'error.spaside_assign_requires_fields': "'assign' 需要 'switch'、'button' 和 'function'。",
         'error.spaside_assign_invalid': '无效的开关/按键/功能分配。',
+        'error.spaside_function_ambiguous': '有多个辅助设备使用此名称，因此未更改该按键。请先在面板上为每个辅助设备设置不同的名称。',
         'error.spaside_controller_busy': '控制器正在执行操作，请稍后重试。',
         'error.chlorinator_busy': '之前的盐氯机命令仍在应用中，请稍后重试。',
         'error.spaside_no_programmer': '此系统上没有可对水疗开关分配进行编程的控制器。',

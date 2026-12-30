@@ -1,13 +1,20 @@
 #include <memory>
+#include <string>
+#include <utility>
 
 #include <boost/test/unit_test.hpp>
+#include <magic_enum/magic_enum.hpp>
 
+#include "jandy/auxillaries/jandy_auxillary_id.h"
+#include "jandy/auxillaries/jandy_auxillary_traits_types.h"
 #include "jandy/devices/iaq_device.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/onetouch_device.h"
 #include "jandy/devices/spaside_remote_controller.h"
 #include "jandy/devices/spaside_remote_device.h"
+#include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 
 #include "support/unit_test_hublocatorinjector.h"
@@ -201,6 +208,40 @@ BOOST_AUTO_TEST_CASE(SetButtonAssignment_OnlyIncapableController_IsNotAvailable)
 	SpasideRemoteController controller(hub);
 	BOOST_CHECK(controller.SetButtonAssignment(2, 4, "Pool Light")
 		== Interfaces::ISpasideRemoteController::AssignResult::NotAvailable);
+}
+
+BOOST_AUTO_TEST_CASE(SetButtonAssignment_NameOfSeveralAuxillaries_IsRefused)
+{
+	using AR = Interfaces::ISpasideRemoteController::AssignResult;
+	using Auxillaries::JandyAuxillaryIds;
+
+	hub->AddDevice(std::make_unique<OneTouchDevice>(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, /*emulated*/ true));
+
+	auto data_hub = Find<Kernel::DataHub>();
+	const auto add = [&data_hub](JandyAuxillaryIds aux, const std::string& label)
+	{
+		auto device = std::make_shared<Kernel::AuxillaryDevice>(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Auxillary, label);
+		device->AuxillaryTraits.Set(Auxillaries::JandyAuxillaryId{}, aux);
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}, std::string{ magic_enum::enum_name(aux) });
+		data_hub->Devices.Add(std::move(device));
+	};
+	add(JandyAuxillaryIds::Aux_1, "Spa Jets");
+	add(JandyAuxillaryIds::Aux_2, "Swim Jet");
+	add(JandyAuxillaryIds::Aux_3, "Swim Jet");
+
+	SpasideRemoteController controller(hub, data_hub);
+	BOOST_CHECK(AR::AmbiguousFunction == controller.SetButtonAssignment(1, 2, "swim jet"));
+	BOOST_CHECK(AR::Accepted == controller.SetButtonAssignment(1, 2, "Spa Jets"));
+}
+
+BOOST_AUTO_TEST_CASE(SetButtonAssignment_WhileAnotherChangeRuns_IsBusy)
+{
+	using AR = Interfaces::ISpasideRemoteController::AssignResult;
+	hub->AddDevice(std::make_unique<OneTouchDevice>(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, /*emulated*/ true));
+
+	SpasideRemoteController controller(hub);
+	BOOST_REQUIRE(AR::Accepted == controller.SetButtonAssignment(1, 2, "Spa"));
+	BOOST_CHECK(AR::Busy == controller.SetButtonAssignment(1, 3, "Spa"));
 }
 
 BOOST_AUTO_TEST_CASE(Remotes_EmptyHub_ReturnsEmpty)

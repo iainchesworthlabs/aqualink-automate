@@ -13,6 +13,7 @@
 #include "formatters/jandy_device_formatters.h"
 #include "navigation/menu_model.h"
 #include "utility/case_insensitive_comparision.h"
+#include "utility/spa_switch_assignment.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
 #include "utility/string_manipulation.h"
 
@@ -650,7 +651,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 				if (ctx.MoveCursorToward(line.value()))
 				{
 					ctx.Emit(Navigation::NavKeyCommand::Select);
-					m_PickerFirstSeen.reset();
+					m_FunctionAtLastKey.reset();
 					m_Phase = Phase::CyclePicker;
 				}
 			}
@@ -675,8 +676,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 	std::optional<GoalStatus> SpaSwitchGoal::HandleCyclePicker(KeypadContext& ctx)
 	{
 		// The per-button picker (line 1 == "Button <S:B>"). Cycle (LineUp) until the selected
-		// function (line 3) matches the target, then commit. Wrap-detect to bail if the target
-		// is not offered by this controller.
+		// function (line 3) matches the target, then commit. A name that comes back is not the end of
+		// the list, because auxiliaries can have equal names. So only the number of keys ends the search.
 		if (OnPicker(ctx))
 		{
 			auto current = DisplayedFunctionOnRow(ctx.page, PICKER_FUNCTION_LINE);
@@ -691,19 +692,51 @@ namespace AqualinkAutomate::Devices::OneTouch
 				return std::nullopt;
 			}
 
-			if (!m_PickerFirstSeen.has_value())
+			// The panel did not show the effect of the last key yet, or the next function has the same name.
+			if ((m_FunctionAtLastKey == current) && (++m_WaitCount < REPEAT_KEY_AFTER))
 			{
-				m_PickerFirstSeen = current;
+				return std::nullopt;
 			}
-			else if (EqualsCaseInsensitive(current.value(), m_PickerFirstSeen.value()))
+
+			if (++m_PickerKeys > PICKER_KEY_LIMIT)
 			{
 				LogWarning(Channel::Devices, std::format("OneTouch ({}): function '{}' not offered by the picker for {}", ctx.DeviceId(), m_Function, m_RowTag));
+				ctx.Emit(Navigation::NavKeyCommand::Back);   // leave without a change
 				return GoalStatus::Failed;
 			}
 
 			ctx.Emit(Navigation::NavKeyCommand::LineUp);   // cycle to the next function
+			m_FunctionAtLastKey = current;
+			m_WaitCount = 0;
 		}
 		return std::nullopt;   // else: not on the picker yet -- wait
+	}
+
+	std::optional<GoalStatus> SpaSwitchGoal::HandleVerify(const KeypadContext& ctx)
+	{
+		std::string shown;
+		if (LineText(ctx.page, 1).contains("Button Setup"))
+		{
+			if (const auto line = FindLineStartingWith(ctx.page, m_RowTag); line.has_value())
+			{
+				if (const auto row = Utility::ParseSpaSwitchAssignmentLine(LineText(ctx.page, line.value())); row.has_value())
+				{
+					shown = row->function;
+				}
+			}
+		}
+
+		if (EqualsCaseInsensitive(shown, m_Function))
+		{
+			return GoalStatus::Done;
+		}
+
+		if (++m_WaitCount > VERIFY_LIMIT)
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} not confirmed, the panel shows '{}'", ctx.DeviceId(), m_Desc, shown));
+			return GoalStatus::Failed;
+		}
+		return std::nullopt;
 	}
 
 	GoalStatus SpaSwitchGoal::Step(KeypadContext& ctx)
@@ -756,8 +789,14 @@ namespace AqualinkAutomate::Devices::OneTouch
 			// Select writes the chosen function and leaves the picker (back to the Button Setup
 			// list, which then shows "S:B  <function>").
 			ctx.Emit(Navigation::NavKeyCommand::Select);
-			return GoalStatus::Done;
+			m_WaitCount = 0;
+			m_Phase = Verify;
+			break;
 		}
+
+		case Verify:
+			if (auto s = HandleVerify(ctx); s.has_value()) { return s.value(); }
+			break;
 		}
 
 		return GoalStatus::Running;

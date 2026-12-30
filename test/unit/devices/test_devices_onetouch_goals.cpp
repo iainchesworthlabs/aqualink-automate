@@ -832,11 +832,75 @@ BOOST_AUTO_TEST_CASE(SpaSwitch_FullWalk_CyclesPickerAndCommits)
 	BOOST_CHECK(r.status == GoalStatus::Running);
 	BOOST_CHECK(!r.key.has_value());
 
-	// Commit: Select and Done.
+	// Commit: Select. The goal is not done before the row shows the function.
 	r = Step(goal);
-	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(r.status == GoalStatus::Running);
 	BOOST_REQUIRE(r.key.has_value());
 	BOOST_CHECK(r.key.value() == NavKeyCommand::Select);
+
+	r = Step(goal);                 // still on the picker
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+
+	ShowButtonSetupPage(true);      // "1:2  Pool Light"
+	r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(!r.key.has_value());
+}
+
+BOOST_AUTO_TEST_CASE(SpaSwitch_RowShowsAnotherFunctionAfterTheSave_Fails)
+{
+	SpaSwitchGoal goal(1, 2, "Spa Jets");
+	DriveToPicker(*this, goal, "    Spa Jets    ");
+	Step(goal);
+	auto r = Step(goal);
+	BOOST_REQUIRE(r.key.has_value());
+	BOOST_REQUIRE(r.key.value() == NavKeyCommand::Select);
+
+	ShowButtonSetupPage(true);      // "1:2  Pool Light"
+	GoalStatus last = GoalStatus::Running;
+	for (int poll = 0; (poll < 100) && (GoalStatus::Running == last); ++poll)
+	{
+		r = Step(goal);
+		last = r.status;
+		BOOST_CHECK(!r.key.has_value());
+	}
+	BOOST_CHECK(GoalStatus::Failed == last);
+}
+
+// Three auxiliaries with the same label. The picker shows the same name again after a key, and that is
+// not the end of its list.
+BOOST_AUTO_TEST_CASE(SpaSwitch_StartsOnOneOfSeveralEqualNames_ContinuesToTheTarget)
+{
+	const std::vector<std::string> names{ "    Swim Jet    ", "    Swim Jet    ", "    Swim Jet    ", "    Spa Jets    " };
+	SpaSwitchGoal goal(1, 2, "Spa Jets");
+	DriveToPicker(*this, goal, names[0]);
+
+	std::size_t shown{ 0 };
+	std::optional<NavKeyCommand> saved_with;
+	for (int poll = 0; (poll < 30) && !saved_with.has_value(); ++poll)
+	{
+		const auto r = Step(goal);
+		BOOST_REQUIRE(r.status == GoalStatus::Running);
+		if (!r.key.has_value()) { continue; }
+		if (NavKeyCommand::Select == r.key.value()) { saved_with = r.key; continue; }
+		BOOST_REQUIRE(r.key.value() == NavKeyCommand::LineUp);
+		BOOST_REQUIRE(shown + 1 < names.size());
+		ShowPickerPage(names[++shown]);
+	}
+	BOOST_CHECK(saved_with.has_value());
+	BOOST_CHECK_EQUAL(shown, 3u);
+}
+
+BOOST_AUTO_TEST_CASE(SpaSwitch_PickerShowsNoEffectYet_WaitsBeforeTheNextKey)
+{
+	SpaSwitchGoal goal(1, 2, "Pool Light");
+	DriveToPicker(*this, goal, "      Spa       ");
+	BOOST_REQUIRE(Step(goal).key.has_value());
+	BOOST_CHECK(!Step(goal).key.has_value());
+
+	ShowPickerPage("    Spa Heat    ");
+	BOOST_CHECK(Step(goal).key.has_value());
 }
 
 BOOST_AUTO_TEST_CASE(SpaSwitch_PickerChangesBeforeCommit_DoesNotSaveIt)
@@ -867,17 +931,20 @@ BOOST_AUTO_TEST_CASE(SpaSwitch_PickerWraps_FunctionNotOffered_Fails)
 
 	DriveToPicker(*this, goal, "      Spa       ");
 
-	auto r = Step(goal);              // first seen: Spa -> LineUp
-	BOOST_REQUIRE(r.key.has_value());
-	BOOST_CHECK(r.key.value() == NavKeyCommand::LineUp);
+	StepResult r;
+	bool is_spa{ true };
+	int keys{ 0 };
+	do
+	{
+		r = Step(goal);
+		BOOST_REQUIRE(r.key.has_value());
+		is_spa = !is_spa;
+		ShowPickerPage(is_spa ? "      Spa       " : "     Heater     ");
+	} while ((GoalStatus::Running == r.status) && (++keys < 200));
 
-	ShowPickerPage("     Heater     ");
-	r = Step(goal);                   // Heater -> LineUp
-	BOOST_CHECK(r.status == GoalStatus::Running);
-
-	ShowPickerPage("      Spa       ");
-	r = Step(goal);                   // wrapped back to Spa -> not offered
+	// It stops and leaves the page with Back, which saves nothing.
 	BOOST_CHECK(r.status == GoalStatus::Failed);
+	BOOST_CHECK(r.key.value() == NavKeyCommand::Back);
 }
 
 BOOST_AUTO_TEST_CASE(SpaSwitch_PickerNotRenderedYet_Waits)
