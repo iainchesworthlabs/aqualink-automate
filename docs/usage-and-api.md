@@ -93,9 +93,9 @@ Many pools have one filter pump for the pool and the spa, so the water goes to o
 
 ![Quick Controls while the spa heats: the card of the pool shows "Spa active"](assets/webui-simple-spa.png)
 
-The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Quick Controls**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection for all devices. If the login is on, only an administrator can make it. Until then, all other persons and approved wall panels see the equipment that the screen finds by itself. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Quick Controls**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. To change the order of the equipment on the screen, use the arrows beside each name. The server stores the selection and the order for all devices. A screen that is open shows a change after one minute at most. If the login is on, only an administrator can make it. Until then, all other persons and approved wall panels see the equipment that the screen finds by itself. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
 
-![Quick Controls in Settings: the equipment to show, and the equipment to turn on or off with the spa](assets/webui-simple-settings.png)
+![Quick Controls in Settings: the order of the equipment, the equipment to show, and the equipment to turn on or off with the spa](assets/webui-simple-settings.png)
 
 To use this screen on a wall, see [Wall panels](panels.md).
 
@@ -235,6 +235,7 @@ These routes are available when the web server is enabled.
 | GET | `/api/equipment/version` | `200` JSON | `fields[]`, `model_number`, `fw_revision`, `panel_time`, `clock_difference_minutes` (how far the clock of the panel is ahead of the server, null if not known). |
 | POST | `/api/equipment/circulation` | `200` JSON | Set circulation mode (`pool`/`spa`/`spillover`). `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 | GET | `/api/equipment/commands/{command_id}` | `200` JSON | The result of an accepted command (see [below](#what-happened-to-an-accepted-command)). `404` (`code: "unknown_command"`) when the id is unknown. For all other methods, the server returns `405`. |
+| POST | `/api/equipment/lights/{light_id}` | `200` JSON | Set the level of a dimmer (`brightness_percent`) the colour of a colour light, or the pattern of laminar jets (`light_pattern`). `400` (bad value), `404` (no such device), `422` (the device does not have this control), `409` (controller busy, try again soon), `503` (no controller can do it). See [Set the level or the colour of a light](#set-the-level-or-the-colour-of-a-light). |
 | POST | `/api/equipment/heater` | `200` JSON | Enable/disable a heater by body of water (`pool`/`spa`/`solar`). `400` (bad value), `409` (controller busy, try again soon), `503` (no controller is available). For all other methods, the server returns `405`. |
 
 ### Buttons
@@ -265,6 +266,8 @@ These routes are available when the web server is enabled.
 |---|---|---|---|
 | GET | `/api/equipment/setpoints` | `200` JSON | `pool_setpoint`, `spa_setpoint`. |
 | POST | `/api/equipment/setpoints` | `200` JSON | `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available), `500` (dispatch failed for any other reason). |
+| GET | `/api/equipment/chemistry/controller` | `200` JSON | The settings of a ChemLink, the values that the panel accepts, and `can_edit`. |
+| POST | `/api/equipment/chemistry/controller` | `200` JSON | Change the settings of a ChemLink. `400` (unknown setting, or a value that the panel does not accept), `409` (the panel is busy, try again soon), `503` (no controller can do it). |
 | POST | `/api/equipment/chlorinator` | `200` JSON | `400` (bad body), `409` (the previous chlorinator command is still in progress, try again soon), `503` (no chlorinator is available). |
 
 ### Diagnostics
@@ -307,13 +310,13 @@ The read-only diagnostics routes accept only `GET`. For other methods, the serve
 | GET | `/api/schedules/{uuid}` | `200` JSON | `404` unknown; `503`; `400` missing uuid. |
 | PUT | `/api/schedules/{uuid}` | `200` JSON | `400`, `404`, `503`. |
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
-| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (try again soon), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action, or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
-| GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, schedules[]}` | `503` when the store is unavailable. |
-| POST | `/api/controller/schedules/refresh` | `200` `{status:"queued", command_id}`. A panel reads the programs again. Send `GET` until `revision` increases. | `409` panel busy (try again soon); `503` no panel can read them. |
-| POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` controller busy (try again soon); `503` no writer. |
+| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (try again soon), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action, a schedule that is not weekly, or `reason` `ambiguous_name`; `400` not representable (`blockers[]`); `503`. |
+| GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, reading, unread_programs, schedules[]}` | `503` when the store is unavailable. |
+| POST | `/api/controller/schedules/refresh` | `200` `{status:"queued", command_id}`. A panel reads the programs again. Send `GET` until `reading` is false. If a read is already in progress, the app does not start another one, and the answer is `{status:"reading"}`. | `409` panel busy with a different request (try again soon); `503` no panel can read them. |
+| POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` controller busy (try again soon); `422` `reason` `ambiguous_name`: two or more auxiliaries have this name, and the panel shows only names; `503` no writer. |
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` controller busy (try again soon); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` controller busy (try again soon); `503` no writer. |
-| POST | `/api/controller/schedules/{id}/adopt` | `200` `{status:"queued", command_id, schedules[]}`. The server saved two app schedules, and deletes the program from the controller. | `403` no entitlement to control the device; `404` unknown id; `409` panel busy (try again soon); `422` on and off times are equal; `500` cannot save; `503` no scheduler or writer. |
+| POST | `/api/controller/schedules/{id}/adopt` | `200` `{status:"queued", command_id, schedules[]}`. The server saved two app schedules, and deletes the program from the controller. | `403` no entitlement to control the device; `404` unknown id; `409` panel busy (try again soon); `422` on and off times are equal, or `reason` `ambiguous_name`; `500` cannot save; `503` no scheduler or writer. |
 
 There are two types of schedule:
 
@@ -351,12 +354,17 @@ action:
 
 | Type | Field |
 |---|---|
-| `button_on`, `button_off`, `button_toggle` | `target`: device label |
+| `button_on`, `button_off`, `button_toggle` | `target_id`: device id from `GET /api/equipment/buttons`. `target`: the label, for people |
 | `pool_setpoint`, `spa_setpoint` | `value`: 1 to 104 |
 | `chlorinator_percent` (pool), `spa_chlorinator_percent` | `value`: 0 to 100 |
 | `chlorinator_boost_on`, `chlorinator_boost_off` | none |
 | `heater_on`, `heater_off` | `target`: `pool`, `spa` or `solar` |
 | `circulation_mode` | `target`: circulation mode |
+
+The id identifies the device, so a schedule stays correct if you change the label on the panel. If you
+send only `target`, the app finds the device by its label, and adds the id when it has run for 15
+minutes. If two or more auxiliaries have this label, the action does not run, and the result is
+`ambiguous_name`: send `target_id`. The same applies to schedules from older versions.
 
 Heater and circulation actions require the RS serial adapter connection. Without it, the
 result is `no_controller`.
@@ -392,7 +400,7 @@ web UI shows this result in the schedule list as the last run.
 | `superseded` | A later schedule sent a command to the same equipment during the retry time. |
 | `missed` | A one-time schedule was more than 10 minutes late, because the app was off. |
 | `skipped` | A condition was false (`condition_not_met`) or its reading was not available (`reading_unavailable`). |
-| `failed` | The controller rejected the command. `reason` is `device_not_found`, `no_controller`, `unknown_equipment_type`, or `invalid_value`. If `reason` is `not_sent`, a controller accepted the command, but the app did not send it. |
+| `failed` | The controller rejected the command. `reason` is `device_not_found`, `no_controller`, `unknown_equipment_type`, `invalid_value`, or `ambiguous_name` (two or more auxiliaries have the label, and the action has no `target_id`, or the only controller finds equipment by name). If `reason` is `not_sent`, a controller accepted the command, but the app did not send it. |
 
 For a scene, the result is that of its worst action. If the app restarts, or if you edit the schedule, before the result is known, the status stays `accepted`.
 
@@ -400,8 +408,8 @@ For a scene, the result is that of its worst action. If the app restarts, or if 
 programs yet), or `unsupported` (no connected panel can read them). An emulated AqualinkTouch or
 OneTouch reads the programs at startup and on request (`/refresh`). A OneTouch opens each
 equipment page in turn, so it can take a minute, and the app cannot use the OneTouch menu for
-other commands in that time. `revision` increases after each reading. A OneTouch gives only the
-first program of each equipment item. `unread_programs` is the number of the others.
+other commands in that time. `reading` is true during a reading, and `revision` increases after
+each successful one. A OneTouch gives only the first program of each equipment item. `unread_programs` is the number of the others.
 
 The controller has two program groups (A and B), and only one is active. `active_group` is the
 name of the active group, and each program has its `group`. The app can read only the programs
@@ -601,13 +609,14 @@ Notes about the fields:
 - `salt_ppm` can be `0`. The server does **not** change it to null.
 - `orp_mv` and `ph` are `null` when the panel reports `0`, because there is no sensor.
 - `chlorinator` is `null` if the app did not discover a chlorinator (SWG).
-- `controller` has the settings of a Jandy ChemLink: `orp` and `ph`, each with the target, the alert limits, the feeder and the next cleaning. The fields are in the `ChemistryController` schema of `swagger.yaml`. It is `null` until the app sees the settings, and after the ChemLink does not reply for 30 seconds. The panel reads the settings only when the ChemLink connects, and sends them again when you change one at the panel. If the app starts later, it thus shows them after the next change, or after the panel or the ChemLink restarts. The app only shows them: you change them at the panel. We know the meanings from the simulator of the manufacturer, and did not compare them with a real ChemLink.
+- `controller` has the settings of a Jandy ChemLink: `orp` and `ph`, each with the target, the alert limits, the feeder and the next cleaning. The fields are in the `ChemistryController` schema of `swagger.yaml`. It is `null` until the app sees the settings, and after the ChemLink does not reply for 30 seconds. The panel reads the settings only when the ChemLink connects, and sends them again when you change one at the panel. If the app starts later, it cannot see them, and does not ask for them. It thus keeps the last known settings in the equipment cache (`--equipment-cache-file`), and shows them when the ChemLink replies, with `cached` set to `true` in `orp` and `ph`. A person can change them while the app is off, so show them as "last known". The first time, the app shows the settings after the next change, or after the panel or the ChemLink restarts. To change them from the app, turn on `--jandy-chemlink-editing` (see [POST /api/equipment/chemistry/controller](#post-apiequipmentchemistrycontroller)). We know the meanings from the simulator of the manufacturer, and did not compare them with a real ChemLink.
 - `generating_percent` is the output **at this moment**. It is `0` when the cell does not operate.
 - `generating_reason` is the reason for the output: `Generating`, `Off` (the setpoint is 0%), `PumpOff` (no filter pump operates), `NoFlow` (a pump operates, but there is no water flow), `Fault` (a warning or an error), `Idle` (the reason is not known), or `Unknown` (there is no data yet).
 - `health` is the most important health condition of the cell. More than one condition can be active at the same time, and `health_flags` lists all of them. Hardware conditions are more important than chemistry conditions, and chemistry conditions are more important than maintenance conditions.
 - `setpoint_percent` is the **configured target** for the active body. If there is no target, it is the last known output.
 - `setpoints_cached` is `true` when the setpoints come from the equipment cache (`--equipment-cache-file`) and the panel did not confirm them yet. A person can change them at the panel or in iAqualink while the app is off, so show such a value as "last known".
-- `validation` is `null` until the app reads the full configuration at startup. The spelling of `expected_auxillary_count`, `expected_auxillaries`, and `discovered_auxillaries` is the correct field name.
+- `expected_auxillary_count` and `expected_power_center_count` come from the model of the panel. A panel with two or more power centers can have more remote ones than its model counts: an RS-16 counts two, and takes C and D. The app adds one, with 8 auxiliaries, when its board answers the panel.
+- `validation` is `null` until the app reads the full configuration at startup. If the auxiliaries do not agree with the panel model, the app waits up to 2 minutes more, because the panel can report some of them later. The spelling of `expected_auxillary_count`, `expected_auxillaries`, and `discovered_auxillaries` is the correct field name.
 - A temperature is a `{ "celsius": ..., "fahrenheit": ... }` object, or `null`.
 
 ### GET /api/equipment/buttons
@@ -633,7 +642,11 @@ A heater that reports on the RS-485 bus (Jandy LX, LXi, or heat pump) adds `heat
 
 `controllable` is `false` for the types `Chlorinator` and `Unknown`, and for a `Light` without a link to its relay.
 
-A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), and **not** the aux relay that switches the light. It gives you the state. We did not test this with a real light controller: how it reports comes from logs of the AqualinkD project. The relay is a controllable `Auxillary` in the same list. To control the light, link it to its relay with `--jandy-light-aux-map` (see [configuration.md](configuration.md)). The app then sends a toggle of the light to the relay. Without the link, `POST /api/equipment/buttons/{id}` for a light returns `422`.
+A `Light` is an RS-485 colour-light controller (bus ids `0xF0`–`0xF4`), such as Jandy Infinite WaterColors. A light on an aux relay is an `Auxillary`. A `Light` gives you the state. We did not test this with a real light controller: how it reports comes from logs of the AqualinkD project. The panel switches these lights through the data cable, and the app can only read them. If an aux relay supplies power to the controller, link the light to that relay with `--jandy-light-aux-map` (see [configuration.md](configuration.md)). The app then sends a toggle of the light to the relay. Without the link, `POST /api/equipment/buttons/{id}` for a light returns `422`.
+
+An auxiliary that the panel reports as a dimmer or a colour light has the field `light_type` (`Dimmer` or `ColourLight`). Its type stays `Auxillary`, and you switch it as before. A dimmer also has `brightness_percent` (0 to 100). It is `0` while the dimmer is off, and `null` while the level is not known. For a colour light on a relay, `light_model` is the make that you selected in the panel (`JandyColors`, `SamSal`, `ColorLogic`, `JandyLed` or `IntelliBrite`), and `light_patterns` lists its colours. Its `light_pattern` is always `null`, because the panel does not report the colour. An RS-485 colour-light controller has `light_type` `ColourLight` and `brightness_percent`. A light on a plain relay has none of these fields, because the panel does not tell it apart from other equipment. The app reads the level from the Equipment ON/OFF page of the OneTouch, and from the iAqualink status. The training emulator of the manufacturer (T.0.1) confirms the OneTouch page. We did not compare the iAqualink status with a dimmer. In the response of `GET /api/equipment/buttons`, `light_settable` tells you if the app can set the level or the colour now.
+
+A laminar pulse controller (LPC4, bus id `0x90`) is a `Light` with the label `Laminar Pulse` `light_type` `Laminar`, and the field `light_pattern`. `light_patterns` lists its patterns: `NoPulse`, `TimedSlow` (a pulse each 8 seconds), `TimedMedium` (4 seconds), `TimedFast` (1 second), `RandomGroup`, `RandomSingle`, `PatternSlow` or `PatternFast`. `status` is `Off` for `NoPulse` and `On` for the others. It does not tell you if the lights have power. The panel sends the pattern only when an auxiliary has the label `Laminar Plsr`. If it stops for 30 seconds, `light_pattern` is `null` and `status` is `Unknown`. To select a pattern from the app, turn on `--jandy-laminar-pattern`. The meanings come from the simulator of the manufacturer.
 
 The `status` values are different for each type:
 
@@ -805,6 +818,24 @@ curl -X POST http://127.0.0.1:8080/api/equipment/chlorinator \
 
 A `409` tells you that the previous chlorinator command is still in progress. The body also has `error` and `code: "chlorinator_busy"`. Try again soon.
 
+### POST /api/equipment/chemistry/controller
+
+Change the settings of a Jandy ChemLink. Turn on `--jandy-chemlink-editing` first (see [configuration.md](configuration.md#change-the-settings-of-a-chemlink)). Send only the settings that change, with the same field names as `chemistry.controller`:
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/equipment/chemistry/controller \
+  -H 'Content-Type: application/json' \
+  -d '{ "orp": { "setpoint_mv": 700 }, "ph": { "setpoint": 7.6 } }'
+```
+
+- `orp` can have `setpoint_mv`, `high_alert_mv`, `low_alert_mv`, `feed_seconds`, `delay_minutes`, `wait_for_ph` and `stop_ph`.
+- `ph` can have `setpoint`, `high_alert`, `low_alert`, `feed_seconds` and `delay_minutes`.
+- For a feeder that does not stop, send `"feed_continuous": true` and no `feed_seconds`.
+
+`GET` on the same path gives the present `settings`, the `possible` values of each field, and `can_edit`. If one value is not in that list, or a target is not between its low and high alert, the server returns `400` and changes nothing.
+
+The response has a `command_id`. The app opens the menus of the panel, so the change can take some minutes. The command is `Applied` when the panel sends the new settings to the ChemLink. If the app stops in the middle of a request with more than one setting, the panel keeps the settings that are already saved.
+
 ### POST /api/equipment/circulation
 
 Set the circulation mode, which selects the body of water that the pump circulates.
@@ -831,6 +862,19 @@ The server returns these codes for failures:
 | `422` | The type of equipment is unknown. |
 | `503` | No command dispatcher, serial adapter, or device is available. |
 | `500` | Other failures. |
+
+### Set the level or the colour of a light
+
+`POST /api/equipment/lights/{light_id}` sets one value. `{light_id}` is the `id` of the button. Turn on `--jandy-one-message-lights` first, or `--jandy-laminar-pattern` for laminar jets (see [configuration.md](configuration.md#faster-commands)).
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/equipment/lights/<uuid> \
+  -H 'Content-Type: application/json' -d '{"brightness_percent": 60}'
+curl -X POST http://127.0.0.1:8080/api/equipment/lights/<uuid> \
+  -H 'Content-Type: application/json' -d '{"light_pattern": "Light Green"}'
+```
+
+A level of 0 switches the dimmer off. The name of the colour must be one of `light_patterns`. To change the colour, the panel switches the light off and on again.
 
 ### POST /api/equipment/heater
 
@@ -911,7 +955,8 @@ curl -X POST http://127.0.0.1:8080/api/equipment/spaside-remotes \
 |---|---|
 | Accepted | `200` |
 | Incorrect switch, button, or function | `400` |
-| Controller busy | `409` |
+| Controller busy | `409` (`spaside_controller_busy`) |
+| Two or more auxiliaries have this name, so the app cannot tell which one the button would get | `409` (`spaside_function_ambiguous`) |
 | No controller can store the assignment | `503` |
 
 **Note:** There are two `503` responses. In developer or replay mode, the body is `{"error":"Spa-side remote control is not available in this mode"}`. If no controller can store an `assign`, the body is `{"error":"No controller can program spa-switch assignments on this system"}`. If `action` is missing or unknown, the server returns `400`.
@@ -1034,7 +1079,7 @@ Each frame is a JSON object with two fields:
 { "type": "<EventType>", "payload": { } }
 ```
 
-`type` is one of these values: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, `CommandOutcome`, or `Unknown`.
+`type` is one of these values: `ChemistryUpdate`, `StatisticsUpdate`, `TemperatureUpdate`, `CirculationUpdate`, `PumpUpdate`, `HeaterUpdate`, `LightUpdate`, `SystemStatusChange`, `SystemStateUpdate`, `ButtonStateChange`, `AlertTransition`, `CommandOutcome`, or `Unknown`.
 
 ### What each endpoint sends
 
@@ -1045,6 +1090,7 @@ Each frame is a JSON object with two fields:
 - `CirculationUpdate` — circulation/heater mode changes, the start and end of a [heater cooldown](#heater-cooldown) (`heater_cooldown`), and [what the panel does by itself](#what-the-panel-does-by-itself) (`panel_activity`)
 - `PumpUpdate` — the speed, the power, or the flow of a variable-speed pump changed, or the pump stopped reporting
 - `HeaterUpdate` — a heater that reports on the bus started or stopped, its faults changed, or it stopped reporting
+- `LightUpdate` — the brightness or the pattern of a light changed, or is no longer known
 - `ButtonStateChange`
 - `SystemStatusChange`
 - `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
@@ -1080,6 +1126,7 @@ These are the fields that the UI uses from each `payload`:
 | `ChemistryUpdate` | `ph`, `orp`, `salt_level`; and `chlorinator` — the same object as `chemistry.chlorinator` in REST `/api/equipment` (`generating_percent`, `duty_cycle`, `status`, `health`, `health_flags`, `pool_setpoint_percent`, `spa_setpoint_percent`, `setpoint_percent`, `setpoints_cached`, `generating_reason`). The field is there only when the chlorinator changed. The app examines the state each second, and immediately after a successful `POST /api/equipment/chlorinator`. If it is `null`, the chlorinator is no longer available. A client must thus examine if the field *is there*, and not only its value. `controller` works in the same way: it is there only when the settings of a ChemLink changed |
 | `PumpUpdate` | `device_id`, `label`, `rpm`, `power_watts`, `flow_gpm`, `readings_last_updated` (Unix seconds). If the pump stops reporting, all the readings are `null`. This event does not confirm a command. `ButtonStateChange` does that |
 | `HeaterUpdate` | `device_id`, `label`, `heater_running`, `heater_cooling`, `heater_faults` (array of fault names). If the heater stops reporting, the three values are `null` |
+| `LightUpdate` | `device_id`, `label`, `light_type`, and those of `brightness_percent`, `light_pattern` and `light_patterns` that the light has. A value that is not known is `null` |
 | `ButtonStateChange` | `button_id`, `status`, `label` (optional) |
 | `SystemStateUpdate` | `state`, `pool_configuration`, `equipment_mode`, `freeze_protection_active`, `onetouch_buttons` |
 | `SystemStatusChange` | `status_type`, `source_name`, `source_type` |

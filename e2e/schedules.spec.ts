@@ -194,3 +194,37 @@ test('Controller-schedule write route is wired with the command dispatcher', asy
   });
   expect(await postResp.text()).not.toContain('Command dispatcher not available');
 });
+
+test.describe('Equal names', () => {
+  // The app's service worker would otherwise make the requests, out of reach of page.route().
+  test.use({ serviceWorkers: 'block' });
+
+  test('a schedule selects one of two auxiliaries with the same name by its id', async ({ page }) => {
+    test.skip(!SCHEDULER_ENABLED, 'scheduler is disabled in this run');
+    const saved: any[] = [];
+    const left = '11111111-1111-4111-8111-111111111111';
+    const right = '22222222-2222-4222-8222-222222222222';
+    await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [
+      { id: left, label: 'Swim Jet', hardware_id: 'Aux2' },
+      { id: right, label: 'Swim Jet', hardware_id: 'Aux3' },
+    ] } }));
+    await page.route('**/api/schedules', async (route) => {
+      if (route.request().method() === 'POST') {
+        saved.push({ ...route.request().postDataJSON(), uuid: 'one' });
+        await route.fulfill({ status: 201, json: saved[0] });
+        return;
+      }
+      await route.fulfill({ json: saved });
+    });
+
+    await page.goto('/');
+    await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+    await page.getByRole('button', { name: 'New schedule' }).click();
+    await page.locator('#sched-actions').getByLabel('Target device').first().selectOption('Swim Jet (Aux3)');
+    await page.getByRole('button', { name: 'Save schedule' }).click();
+
+    await expect.poll(() => saved.length).toBe(1);
+    expect(saved[0].action).toEqual({ type: 'button_toggle', target: 'Swim Jet', target_id: right });
+    await expect(page.locator('.sched-row', { hasText: 'Swim Jet (Aux3)' })).toBeVisible();
+  });
+});

@@ -19,6 +19,7 @@
 #include "interfaces/icommanddispatcher.h"
 #include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
+#include "kernel/device_graph/device_names.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/controller_schedule.h"
 #include "scheduling/promotion_constraints.h"
@@ -100,6 +101,14 @@ namespace AqualinkAutomate::HTTP
 			{
 				return std::move(*denial);
 			}
+		}
+
+		// The program has only a name, so nobody can tell which of the auxiliaries the app has to switch.
+		if (m_DataHub && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, program.target))
+		{
+			nlohmann::json answer{ { "status", "rejected" } };
+			NoteAmbiguousName(answer, Interfaces::ICommandDispatcher::CommandResult::AmbiguousName);
+			return MakeJsonResponse(req, HTTP::Status::unprocessable_entity, answer.dump());
 		}
 
 		// The copy comes first: the controller's program is not touched until the app has its own.

@@ -183,9 +183,12 @@ BOOST_AUTO_TEST_CASE(Read_FindsEveryProgram_AndChangesNothing)
 	Start(panel);
 	const auto revision = store->Revision();
 
+	BOOST_CHECK(!device->IsReadingControllerPrograms());
 	BOOST_REQUIRE(device->ReadControllerPrograms() == ActuationResult::Accepted);
+	BOOST_CHECK(device->IsReadingControllerPrograms());
 	BOOST_CHECK(device->ReadControllerPrograms() == ActuationResult::Busy);
 	Finish(panel);
+	BOOST_CHECK(!device->IsReadingControllerPrograms());
 
 	// One reading, not one for each page.
 	BOOST_CHECK_EQUAL(store->Revision(), revision + 1);

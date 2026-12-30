@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 
@@ -86,7 +87,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		uint32_t m_PollCount{ 0 };                  // overall backstop
 		uint32_t m_ScrollCount{ 0 };                // picker pages scrolled so far
 		uint32_t m_SettleCount{ 0 };                // polls waited for a page/picker to settle after a command
-		std::optional<std::string> m_FirstPickerSeen;  // wrap-detection while scrolling the picker
+		std::optional<std::map<uint8_t, std::string>> m_FirstPickerSeen;  // wrap-detection while scrolling the picker
 	};
 
 }

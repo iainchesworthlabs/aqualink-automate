@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "devices/onetouch/onetouch_keypad.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "navigation/menu_model.h"
 #include "scheduling/controller_schedule.h"
 
@@ -37,6 +38,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		static constexpr uint32_t ROW_SETTLE_LIMIT{ 100 };
 
 		GoalStatus SelectIfStateDiffers(KeypadContext& ctx);
+		bool ShowsNameMoreThanOnce(const Utility::ScreenDataPage& page) const;
 
 		std::string m_Label;
 		std::string m_Desc;
@@ -45,6 +47,47 @@ namespace AqualinkAutomate::Devices::OneTouch
 		bool m_Pressed{ false };
 		uint32_t m_StepCount{ 0 };
 		uint32_t m_RowSettleCount{ 0 };
+	};
+
+	// Select a pattern of the laminar jets. Select on the row of the jets opens the page with the
+	// patterns only while they are off, and switches them on at the same time. If they are on, Select
+	// switches them off after 5 seconds, and the goal then starts again. A second Select in that time
+	// did nothing in the emulator, although the panel asks for it.
+	class LaminarPatternGoal : public IKeypadGoal
+	{
+	public:
+		explicit LaminarPatternGoal(Kernel::LightPatterns pattern);
+
+		GoalStatus Step(KeypadContext& ctx) override;
+		std::string_view Description() const override { return m_Desc; }
+
+		// The panel has a laminar controller only if an auxiliary has this label.
+		static constexpr std::string_view AUX_LABEL{ "Laminar Plsr" };
+
+	private:
+		enum class Phase
+		{
+			Opening,      // Navigator positioning the cursor on the row, then Select
+			SwitchingOff, // the jets were on; wait until the row shows OFF
+			Choosing,     // the page with the patterns
+			Saved         // the pattern is sent; wait until the panel closes the page
+		};
+
+		static constexpr uint32_t STEP_LIMIT{ 500 };
+		static constexpr uint32_t WAIT_LIMIT{ 100 };        // for the row or the page
+		static constexpr uint32_t SAVED_STEP_LIMIT{ 40 };   // the panel shows "Please wait" for 5 s
+
+		GoalStatus Open(KeypadContext& ctx);
+		GoalStatus Choose(KeypadContext& ctx);
+
+		Kernel::LightPatterns m_Pattern;
+		std::string m_Desc;
+		Phase m_Phase{ Phase::Opening };
+		bool m_Started{ false };
+		bool m_WasOn{ false };
+		bool m_PageSeen{ false };
+		uint32_t m_StepCount{ 0 };
+		uint32_t m_WaitCount{ 0 };
 	};
 
 	// On-screen VALUE EDITOR (SetpointController + chlorinator %): the Navigator positions the
@@ -176,7 +219,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	// SPA-SWITCH ASSIGNMENT edit (SpaSwitchConfigurator): walk the Spa Switch config menu (System
 	// Setup -> Spa Switch -> the number-of-switches page -> Button Setup list -> the "S:B" row ->
-	// the function picker) and cycle the picker until it shows the target function, then Select.
+	// the function picker) and cycle the picker until it shows the target function, then Select. The
+	// goal is done when the row of the button shows the function.
 	// Screen-driven after System Setup because the number-of-switches page must be passed with a
 	// bare Select (no cursor move) so the switch count is preserved.
 	class SpaSwitchGoal : public IKeypadGoal
@@ -195,12 +239,16 @@ namespace AqualinkAutomate::Devices::OneTouch
 			PassNumberPage,   // bare Select on the number-of-switches page -> Button Setup list
 			ToRow,            // cursor to the "S:B" row, then Select -> function picker
 			CyclePicker,      // LineUp-cycle the picker until it shows the target function
-			Commit            // Select to write the function and leave the picker
+			Commit,           // Select to write the function and leave the picker
+			Verify            // back on the Button Setup list: the row must show the function
 		};
 
 		static constexpr uint32_t STEP_LIMIT{ 800 };   // menu walk + up to a full picker cycle
 		static constexpr uint32_t MAX_SCROLL{ 40 };
 		static constexpr uint8_t PICKER_FUNCTION_LINE{ 3 };
+		static constexpr uint32_t PICKER_KEY_LIMIT{ 64 };      // more than the functions of the largest panel
+		static constexpr uint32_t REPEAT_KEY_AFTER{ 3 };       // polls without a change before the next key
+		static constexpr uint32_t VERIFY_LIMIT{ 40 };          // polls to wait for the row after the save
 
 		// Per-phase handlers: nullopt = keep running (fall through to GoalStatus::Running).
 		std::optional<GoalStatus> HandleToSystemSetup(KeypadContext& ctx);
@@ -208,6 +256,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		std::optional<GoalStatus> HandlePassNumberPage(KeypadContext& ctx);
 		std::optional<GoalStatus> HandleToRow(KeypadContext& ctx);
 		std::optional<GoalStatus> HandleCyclePicker(KeypadContext& ctx);
+		std::optional<GoalStatus> HandleVerify(const KeypadContext& ctx);
 
 		// True while this button's function picker is on the screen.
 		bool OnPicker(const KeypadContext& ctx) const;
@@ -221,7 +270,9 @@ namespace AqualinkAutomate::Devices::OneTouch
 		bool m_Started{ false };
 		uint32_t m_StepCount{ 0 };
 		uint32_t m_CursorStuck{ 0 };
-		std::optional<std::string> m_PickerFirstSeen;   // wrap detection while cycling the picker
+		std::optional<std::string> m_FunctionAtLastKey;   // what the picker showed when a key was sent
+		uint32_t m_PickerKeys{ 0 };
+		uint32_t m_WaitCount{ 0 };
 	};
 
 	// Which controller-schedule write a ScheduleWriteGoal performs.

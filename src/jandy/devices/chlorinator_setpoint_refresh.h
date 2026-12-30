@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <optional>
 
 namespace AqualinkAutomate::Devices
 {
@@ -107,7 +108,7 @@ namespace AqualinkAutomate::Devices
 				return Action::None;
 			}
 
-			if (const bool interval_elapsed = (now - m_LastScrape) >= m_Interval; m_RecoveryPending || m_StalePending || interval_elapsed)
+			if (const bool interval_elapsed = !m_LastScrape.has_value() || ((now - *m_LastScrape) >= m_Interval); m_RecoveryPending || m_StalePending || interval_elapsed)
 			{
 				return Action::Scrape;
 			}
@@ -132,7 +133,9 @@ namespace AqualinkAutomate::Devices
 		bool m_OnlineInitialised{ false };   // false until the first online sample establishes the baseline
 		bool m_RecoveryPending{ false };
 		bool m_StalePending{ false };
-		TimePoint m_LastScrape{};   // default = epoch -> first eligible tick scrapes unless seeded
+		// Empty: the first eligible tick scrapes. A zero time point is not sufficient, because the
+		// clock can start at zero when the computer starts.
+		std::optional<TimePoint> m_LastScrape{};
 	};
 
 }

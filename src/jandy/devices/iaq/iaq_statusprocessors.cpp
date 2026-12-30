@@ -20,6 +20,7 @@
 #include "auxillaries/jandy_auxillary_traits_types.h"
 #include "factories/jandy_auxillary_factory.h"
 #include "kernel/auxillary_devices/auxillary_status.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water_ids.h"
@@ -32,6 +33,12 @@ using namespace AqualinkAutomate::Profiling;
 
 namespace AqualinkAutomate::Devices
 {
+
+	namespace
+	{
+		constexpr uint8_t MAXIMUM_PERCENT{ 100 };
+	}
+	// anonymous namespace
 
 	void IAQDevice::ProcessMainStatus(const Messages::IAQMessage_MainStatus& msg)
 	{
@@ -515,6 +522,17 @@ namespace AqualinkAutomate::Devices
 					}
 					aux_ptr->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}, body_id);
 				}
+			}
+
+			// The panel does not say what a relay switches, so a relay tells us nothing about a light.
+			if (Messages::AuxSwitchKinds::Dimmer == info.kind)
+			{
+				const auto level = info.is_on ? info.value : uint8_t{ 0 };
+				m_DataHub->UpdateLight(aux_ptr, Kernel::LightDescription::Dimmer((MAXIMUM_PERCENT >= level) ? std::optional{ level } : std::nullopt));
+			}
+			else if (Messages::AuxSwitchKinds::ColourLight == info.kind)
+			{
+				m_DataHub->UpdateLight(aux_ptr, Kernel::LightDescription::ColourLight(magic_enum::enum_cast<Kernel::LightModels>(info.value)));
 			}
 
 			// Signal that a button state change has occurred.

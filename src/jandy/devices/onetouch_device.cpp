@@ -10,6 +10,7 @@
 #include "auxillaries/jandy_auxillary_traits_types.h"
 #include "devices/device_status.h"
 #include "devices/onetouch_device.h"
+#include "devices/onetouch/onetouch_chemlink_goal.h"
 #include "devices/onetouch/onetouch_goals.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
 #include "devices/onetouch/onetouch_scraper.h"
@@ -19,6 +20,7 @@
 #include "formatters/jandy_device_formatters.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
+#include "kernel/device_graph/device_names.h"
 #include "kernel/system_boards.h"
 #include "navigation/onetouch_menu_model.h"
 #include "navigation/visit_policies.h"
@@ -180,6 +182,17 @@ namespace AqualinkAutomate::Devices
 		return m_DataHub->IsAdapterQuiet();
 	}
 
+	bool OneTouchDevice::IsPanelClosedForService() const
+	{
+		if ((nullptr != m_DataHub) && (Kernel::EquipmentMode::Normal != m_DataHub->Mode()))
+		{
+			return true;
+		}
+
+		const auto page = m_MenuModel.DetectPage(DisplayedPage());
+		return (Navigation::PageId::Service == page) || (Navigation::PageId::TimeOut == page);
+	}
+
 	void OneTouchDevice::ProcessControllerUpdates()
 	{
 		// Non-Status message variant - don't send key commands
@@ -209,6 +222,20 @@ namespace AqualinkAutomate::Devices
 
 		if (IsReplyHeld() || (Capabilities::ReplyLimit::None != CurrentReplyLimit()))
 		{
+			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
+			return;
+		}
+
+		if (IsEmulated() && IsPanelClosedForService())
+		{
+			// Do not use the menus now. A start-up scrape and a read of the programs start again later.
+			if ((OperatingStates::StartUp == m_OpState) || (OperatingStates::Scraping == m_OpState) || GoalInProgress())
+			{
+				const bool is_program_read = m_StartupProgramReadActive;
+				DropPendingWork("the panel is in service mode or timeout mode");
+				m_StartupProgramReadPending = m_StartupProgramReadPending || is_program_read;
+			}
+			m_KeyCommand_ToSend = KeyCommands::NoKeyCommand;
 			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
 			return;
 		}
@@ -270,6 +297,7 @@ namespace AqualinkAutomate::Devices
 			SetpointRefresh_ProcessStep();
 			if (is_status_message) { ReadProgramsAfterStartup(); }
 			if (is_status_message) { CorrectPanelClock(); }
+			if (is_status_message && m_DataHub) { m_EquipmentCheck.ProcessStep(*m_DataHub, DeviceId(), std::chrono::steady_clock::now()); }
 			break;
 		}
 
@@ -532,6 +560,12 @@ namespace AqualinkAutomate::Devices
 				LogInfo(Channel::Devices, std::format("OneTouch ({}): '{}' already {} - no actuation required", DeviceId(), target_label, want_on ? "ON" : "OFF"));
 				return Capabilities::ActuationResult::Accepted;
 			}
+		}
+
+		if ((nullptr != m_DataHub) && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, target_label))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): More than one auxiliary has the name '{}', and the pages show only the name - not switching", DeviceId(), target_label));
+			return Capabilities::ActuationResult::MappingFailed;
 		}
 
 		// One goal at a time: reject a new request while any toggle/setpoint goal is
@@ -907,6 +941,69 @@ namespace AqualinkAutomate::Devices
 	}
 
 
+	bool OneTouchDevice::CanSetLaminarPattern() const
+	{
+		return m_DataHub
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.laminar_pattern, Jandy::Startup::PanelFeature::LaminarPattern, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
+			&& !m_DataHub->IsReplay
+			&& IsEmulationActive();
+	}
+
+	Capabilities::ActuationResult OneTouchDevice::SetLaminarPattern(Kernel::LightPatterns pattern)
+	{
+		if (!CanSetLaminarPattern())
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		if (const auto reason = ReasonCannotActuate("set the laminar pattern"); reason.has_value())
+		{
+			return reason.value();
+		}
+
+		InterruptBackgroundReading();
+		if (GoalInProgress())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy; cannot set the laminar pattern", DeviceId()));
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		m_Runner.TryStart(std::make_unique<OneTouch::LaminarPatternGoal>(pattern));
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued laminar pattern {}", DeviceId(), magic_enum::enum_name(pattern)));
+		return Capabilities::ActuationResult::Accepted;
+	}
+
+	bool OneTouchDevice::CanChangeChemistryController() const
+	{
+		return m_DataHub
+			&& m_DataHub->ChemistryController().has_value()
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.chemlink_editing, Jandy::Startup::PanelFeature::ChemlinkEditing, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
+			&& !m_DataHub->IsReplay
+			&& IsEmulationActive();
+	}
+
+	Capabilities::ActuationResult OneTouchDevice::ChangeChemistryController(const Kernel::ChemistryControllerChange& change)
+	{
+		if (!CanChangeChemistryController())
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		if (const auto reason = ReasonCannotActuate("change the ChemLink"); reason.has_value())
+		{
+			return reason.value();
+		}
+
+		InterruptBackgroundReading();
+		if (GoalInProgress())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy; cannot change the ChemLink", DeviceId()));
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		m_Runner.TryStart(std::make_unique<OneTouch::ChemlinkGoal>(change));
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued ChemLink change: {}", DeviceId(), Kernel::Describe(change)));
+		return Capabilities::ActuationResult::Accepted;
+	}
+
 	bool OneTouchDevice::CanEditSpaLink() const
 	{
 		return m_DataHub
@@ -1085,6 +1182,12 @@ namespace AqualinkAutomate::Devices
 		return Capabilities::ActuationResult::Accepted;
 	}
 
+	bool OneTouchDevice::IsReadingControllerPrograms() const
+	{
+		// The scraper holds its single-page updates from the start of a read to its end.
+		return m_Scraper->IsHoldingProgramUpdates();
+	}
+
 	void OneTouchDevice::ReadProgramsAfterStartup()
 	{
 		if (!m_StartupProgramReadPending || GoalInProgress())
@@ -1252,7 +1355,8 @@ namespace AqualinkAutomate::Devices
 			LogInfo(Channel::Scraping, std::format("OneTouch ({}): Startup scrape complete ({} pages visited) - entering NormalOperation",
 				DeviceId(), m_SpiderEngine->GetVisitedPages().size()));
 			if (m_SpiderEngine) { m_MenuSurveyResult = OneTouch::BuildMenuSurvey(*m_SpiderEngine, m_MenuModel, DeviceId()); }
-			if (m_DataHub) { OneTouch::ValidateDiscoveredEquipment(*m_DataHub, DeviceId()); }
+			m_EquipmentCheck.Start(std::chrono::steady_clock::now());
+			if (m_DataHub) { m_EquipmentCheck.ProcessStep(*m_DataHub, DeviceId(), std::chrono::steady_clock::now()); }
 
 			// The startup crawl already visited Set AquaPure (its page processor scraped the
 			// configured %), so mark startup complete and seed the refresh timer from now - the

@@ -44,6 +44,9 @@ namespace AqualinkAutomate::Devices
 		void Slot_Chemlink_Response(const Messages::ChemlinkMessage_Response& msg);
 		void Slot_Chemlink_Settings(const Messages::ChemlinkMessage_Settings& msg);
 
+		// Our settings, or else the last known ones, for example from before a restart of the app.
+		std::optional<Kernel::ChemistryControllerSettings> SettingsOrLastKnown() const;
+
 	private:
 		std::shared_ptr<Kernel::DataHub> m_DataHub;
 		std::optional<uint16_t> m_ORPMillivolts;

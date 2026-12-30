@@ -53,7 +53,10 @@ namespace
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule& p) override { created.push_back(p); return result_to_return; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule& p) override { deleted.push_back(p); return result_to_return; }
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule& existing, const Scheduling::ControllerSchedule& desired) override { edited.emplace_back(existing, desired); return result_to_return; }
-		CommandResult ReadControllerPrograms() override { return result_to_return; }
+		CommandResult ReadControllerPrograms() override { ++reads; return result_to_return; }
+		bool IsReadingControllerPrograms() const override { return is_reading; }
+		int reads{ 0 };
+		bool is_reading{ false };
 		bool has_source{ true };
 		bool HasControllerProgramSource() const override { return has_source; }
 	};
@@ -173,6 +176,28 @@ BOOST_AUTO_TEST_CASE(Refresh_MapsTheDispatchResult)
 	dispatcher->result_to_return = Result::NoSerialAdapter;
 	BOOST_CHECK_EQUAL(boost::beast::http::status::service_unavailable, refresh(k_post));
 	BOOST_CHECK_EQUAL(boost::beast::http::status::method_not_allowed, refresh(k_get));
+}
+
+// A second browser can ask while a panel reads the programs. That must not start another read.
+BOOST_AUTO_TEST_CASE(Refresh_DuringARead_JoinsIt)
+{
+	const auto tracker = std::make_shared<Kernel::CommandTracker>();
+	tracker->Track({ .description = "another command" });
+	HTTP::WebRoute_ControllerSchedulesRefresh route(dispatcher, tracker);
+	dispatcher->is_reading = true;
+
+	const auto resp = Serialize(route.OnRequest(MakeRequest(k_post, "/api/controller/schedules/refresh", "")));
+
+	BOOST_CHECK_EQUAL(boost::beast::http::status::ok, resp.result());
+	BOOST_CHECK(nlohmann::json::parse(resp.body()) == nlohmann::json({ { "status", "reading" } }));
+	BOOST_CHECK_EQUAL(dispatcher->reads, 0);
+}
+
+BOOST_AUTO_TEST_CASE(Get_TellsIfAReadIsInProgress)
+{
+	BOOST_CHECK_EQUAL(nlohmann::json::parse(Collection(k_get).body())["reading"].get<bool>(), false);
+	dispatcher->is_reading = true;
+	BOOST_CHECK_EQUAL(nlohmann::json::parse(Collection(k_get).body())["reading"].get<bool>(), true);
 }
 
 BOOST_AUTO_TEST_CASE(Refresh_ReturnsTheIdOfTheReadCommand)

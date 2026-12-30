@@ -50,6 +50,7 @@ BOOST_AUTO_TEST_CASE(TheFastestRouteIsFirst)
 	BOOST_CHECK(Rank(SetChlorinator, touch) < Rank(SetChlorinator, onetouch));
 	BOOST_CHECK(Rank(SetTemperature, direct) < Rank(SetTemperature, adapter));
 	BOOST_CHECK(Rank(SetTemperature, adapter) < Rank(SetTemperature, touch));
+	BOOST_CHECK(Rank(SetLight, direct).has_value());
 }
 
 BOOST_AUTO_TEST_CASE(ARouteThatThePanelDoesNotSupport_IsLeftOut)

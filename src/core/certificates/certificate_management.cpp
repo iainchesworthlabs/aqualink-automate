@@ -1,4 +1,5 @@
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
 #include <format>
@@ -11,9 +12,11 @@
 #include <boost/system/error_code.hpp>
 
 #include <openssl/bn.h>
+#include <openssl/err.h>
 #include <openssl/evp.h>
 #include <openssl/pem.h>
 #include <openssl/rand.h>
+#include <openssl/ssl.h>
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
 
@@ -245,6 +248,60 @@ namespace AqualinkAutomate::Certificates
 	}
 	// namespace Detail
 
+	namespace
+	{
+		bool IsAlreadySent(SSL_CTX& ctx, const X509& certificate)
+		{
+			if (0 == X509_cmp(SSL_CTX_get0_certificate(&ctx), &certificate))
+			{
+				return true;
+			}
+
+			STACK_OF(X509)* chain{ nullptr };
+			SSL_CTX_get0_chain_certs(&ctx, &chain);
+
+			for (int index = 0; index < sk_X509_num(chain); ++index)
+			{
+				if (0 == X509_cmp(sk_X509_value(chain, index), &certificate))
+				{
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		// Send the certificates of the file after the certificate of the server. The file can
+		// repeat certificates that the server sends already, such as its own.
+		bool AddChainCertificates(SSL_CTX& ctx, const fs::path& file)
+		{
+			const BioPtr bio(BIO_new_file(file.string().c_str(), "r"), &BIO_free_all);
+			if (nullptr == bio)
+			{
+				ERR_clear_error();
+				return false;
+			}
+
+			std::size_t count{ 0 };
+			while (const auto certificate = X509Ptr(PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr), &X509_free))
+			{
+				if (!IsAlreadySent(ctx, *certificate) && (1 != SSL_CTX_add1_chain_cert(&ctx, certificate.get())))
+				{
+					ERR_clear_error();
+					return false;
+				}
+				++count;
+			}
+
+			// The end of the file gives this error. All others are damaged certificates.
+			const bool at_end = (PEM_R_NO_START_LINE == ERR_GET_REASON(ERR_peek_last_error()));
+			ERR_clear_error();
+
+			return at_end && (0 < count);
+		}
+	}
+	// unnamed namespace
+
 	std::optional<Options::Web::SslCertificate> EnsureSelfSignedMaterial(const Options::Web::SslCertificate& configured)
 	{
 		std::error_code ec;
@@ -314,7 +371,9 @@ namespace AqualinkAutomate::Certificates
 
 		boost::system::error_code ec;
 
-		ctx.use_certificate_file(resolved->certificate.string(), boost::asio::ssl::context::pem, ec);
+		// The file can have more certificates after the one of the server. The server must send
+		// them too, because most clients know only the root of the chain.
+		ctx.use_certificate_chain_file(resolved->certificate.string(), ec);
 		if (ec)
 		{
 			LogWarning(Channel::Certificates, std::format("Certificates::LoadCertificates Failure: Cannot Load Certificate File - Error: {}", ec.message()));
@@ -336,9 +395,9 @@ namespace AqualinkAutomate::Certificates
 				LogWarning(Channel::Certificates, std::format("Certificates::LoadCertificates Failure: cannot find specified ca chain certificate file; path was -> {}", cfg.ca_chain_certificate.value().string()));
 				throw Exceptions::Certificate_NotFound();
 			}
-			else if (ctx.use_certificate_chain_file(cfg.ca_chain_certificate.value().string(), ec); ec)
+			else if (!AddChainCertificates(*ctx.native_handle(), cfg.ca_chain_certificate.value()))
 			{
-				LogWarning(Channel::Certificates, std::format("Certificates::LoadCertificates Failure: Cannot Load CA Chain Certificate File - Error: {}", ec.message()));
+				LogWarning(Channel::Certificates, "Certificates::LoadCertificates Failure: Cannot Load CA Chain Certificate File");
 				throw Exceptions::Certificate_InvalidFormat();
 			}
 

@@ -58,7 +58,8 @@ namespace AqualinkAutomate::Interfaces
 			Accepted,        ///< Queued: a controller is driving its config menu to set the assignment.
 			InvalidRequest,  ///< Out-of-range switch/button, or an empty/unrecognised function name.
 			NotAvailable,    ///< No connected controller can program spa-switch assignments (no configurator).
-			Busy             ///< A controller is mid-operation; retry shortly.
+			Busy,            ///< A controller is mid-operation; retry shortly.
+			AmbiguousFunction ///< Two or more auxiliaries have this name, and the menus do not show which is which.
 		};
 
 	public:

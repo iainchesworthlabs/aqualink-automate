@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
 #include <functional>
@@ -101,6 +102,9 @@ namespace AqualinkAutomate::Kernel
 		// silent) on a panel heater entry, and fans out an event when that changes the entry.
 		void UpdateHeaterReport(const std::shared_ptr<Kernel::AuxillaryDevice>& device, uint8_t unit_address, const std::optional<HeaterReport>& report) const;
 
+		// Stores what a light can do and its last values, and fans out an event when that changes.
+		void UpdateLight(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const LightDescription& light) const;
+
 	//---------------------------------------------------------------------
 	// EQUIPMENT CONFIGURATION
 	//---------------------------------------------------------------------
@@ -137,6 +141,16 @@ namespace AqualinkAutomate::Kernel
 		// 0 until the version page is scraped. Used to validate the discovered equipment set.
 		uint8_t ExpectedAuxillaryCount{ 0 };
 		uint8_t ExpectedPowerCenterCount{ 0 };
+
+		// The remote power centers whose board answers the controller. The model does not say how many
+		// there are: an RS-16 counts two power centers, and takes up to two more.
+		std::array<bool, Kernel::MAX_POWER_CENTERS> AnsweringPowerCenters{};
+
+		// The model and the boards that answer, together. The counts are 0 until the model is known. A
+		// panel with one power center takes no remote ones, so there an answer changes nothing.
+		bool HasPowerCenter(Kernel::PowerCenterIds power_center) const;
+		uint8_t PowerCenterCount() const;    // up to the last one
+		uint8_t AuxillaryCount() const;
 
 		// Outcome of cross-checking discovered equipment against the expected layout; set once
 		// the startup scrape completes (std::nullopt until then).
@@ -417,6 +431,12 @@ namespace AqualinkAutomate::Kernel
 		ppm_quantity SaltLevel() const;
 		const std::optional<ChemistryControllerSettings>& ChemistryController() const;
 
+		// The settings that the controller sent last, also from before a restart of the app. The panel
+		// asks for them only when the controller connects, so the device shows these (as cached) when
+		// the controller replies again.
+		const std::optional<ChemistryControllerSettings>& LastKnownChemistryController() const;
+		void RestoreChemistryController(const ChemistryControllerSettings& settings);
+
 		void ORP(const Kernel::ORP& orp);
 		void pH(const Kernel::pH& pH);
 		void SaltLevel(const ppm_quantity& salt_level_in_ppm);
@@ -427,6 +447,7 @@ namespace AqualinkAutomate::Kernel
 		Kernel::pH m_pH{ 0.0f };
 		ppm_quantity m_SaltLevel{ 0 };
 		std::optional<ChemistryControllerSettings> m_ChemistryController{ std::nullopt };
+		std::optional<ChemistryControllerSettings> m_LastKnownChemistryController{ std::nullopt };
 
 	//---------------------------------------------------------------------
 	// DEVICES GRAPH
@@ -540,6 +561,12 @@ namespace AqualinkAutomate::Kernel
 		static constexpr std::chrono::seconds IAQUALINK_STATUS_PERIOD{ 120 };
 		bool AdapterQueriesLimited{ false };
 
+		// If no iAqualink reports, but a OneTouch gets its polls, the lights of the Serial Adapter and
+		// the OneTouch screens show most of the values. The adapter then asks only this often. A real
+		// iAqualink can stop its reports for a long time, for example after service mode.
+		static constexpr std::chrono::seconds SLOW_QUERY_PERIOD{ 10 };
+		bool IsSlowQueryDue(MenuClock::time_point now = MenuClock::now()) const { return !m_AdapterLastQueryAt.has_value() || ((now - m_AdapterLastQueryAt.value()) >= SLOW_QUERY_PERIOD); }
+
 		// What the person selected for each feature that depends on the revision of the panel. Ask
 		// Jandy::Startup::IsFeatureOn(), which also looks at the revision.
 		PanelFeatureSwitches PanelFeatures{};
@@ -554,6 +581,23 @@ namespace AqualinkAutomate::Kernel
 		void NoteIAqualinkStatus(MenuClock::time_point now = MenuClock::now()) { m_IAqualinkLastStatusAt = now; }
 		bool IsIAqualinkReporting(MenuClock::time_point now = MenuClock::now()) const { return m_IAqualinkLastStatusAt.has_value() && ((now - m_IAqualinkLastStatusAt.value()) < IAQUALINK_STATUS_PERIOD); }
 
+		// In service mode, the panel shows the service page to the iAqualink and sends it no status.
+		// After a quick change to service mode and back, a REV T panel can stay like this for hours,
+		// although it is in Auto. It shows the page again approximately every 42 seconds.
+		static constexpr std::chrono::seconds IAQUALINK_SERVICE_PAGE_PERIOD{ 120 };
+
+		void NoteIAqualinkServicePage(MenuClock::time_point now = MenuClock::now()) { m_IAqualinkLastServicePageAt = now; }
+
+		// True if the panel is not in service mode, but still shows the service page to the iAqualink.
+		// It is also true for a short time after each end of service mode, until the next status.
+		bool IsIAqualinkStuckInService(MenuClock::time_point now = MenuClock::now()) const
+		{
+			return (Kernel::EquipmentMode::Normal == m_Mode)
+				&& m_IAqualinkLastServicePageAt.has_value()
+				&& ((now - m_IAqualinkLastServicePageAt.value()) < IAQUALINK_SERVICE_PAGE_PERIOD)
+				&& (!m_IAqualinkLastStatusAt.has_value() || (m_IAqualinkLastStatusAt.value() < m_IAqualinkLastServicePageAt.value()));
+		}
+
 		// The iAqualink status has no operating mode. Without the queries, only the screen of a
 		// OneTouch (a real one or ours) shows that somebody put the controller in service mode, or
 		// that they are finished. Thus the adapter also asks if no OneTouch gets a poll.
@@ -564,6 +608,7 @@ namespace AqualinkAutomate::Kernel
 
 	private:
 		std::optional<MenuClock::time_point> m_IAqualinkLastStatusAt{};
+		std::optional<MenuClock::time_point> m_IAqualinkLastServicePageAt{};
 		std::optional<MenuClock::time_point> m_OneTouchLastPollAt{};
 		std::optional<MenuClock::time_point> m_MenuLastUsedAt{};
 		std::optional<MenuClock::time_point> m_LastModeQueryAt{};

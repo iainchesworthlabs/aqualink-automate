@@ -21,6 +21,9 @@ namespace AqualinkAutomate::Devices
 		BoostChlorinator,
 		SetCirculation,
 		SwitchHeater,
+		SetLight,
+		SetLaminarPattern,
+		ChangeChemistryController,
 		PressPageButton,
 		WriteProgram,
 		ReadProgram

@@ -159,9 +159,9 @@ These options are for the HTTP/HTTPS server, which supplies the web UI and the R
 | `--disable-content` | | flag | off | Do not serve the web pages. Enable the APIs only. |
 | `--disable-http` | | flag | off | Disable the HTTP server. |
 | `--disable-https` | | flag | off | Disable the HTTPS server. |
-| `--cert` | | string | exe-relative `ssl/cert.pem` | TLS certificate (PEM). If there is no file at the default path, the app makes a unique self-signed certificate at the first start. |
+| `--cert` | | string | exe-relative `ssl/cert.pem` | TLS certificate (PEM). The file can also have the CA certificates of the chain, after the certificate of the server (for example, `fullchain.pem`). The app sends all of them. If there is no file at the default path, the app makes a unique self-signed certificate at the first start. |
 | `--cert-key` | | string | exe-relative `ssl/key.pem` | Private key of the certificate (PEM). If there is no file at the default path, the app makes one with the permission `0600`. The package does not include a key. |
-| `--cachain-cert` | | string | none | CA chain certificate (PEM). |
+| `--cachain-cert` | | string | none | A separate file with the CA certificates of the chain (PEM). The app sends them after the certificate from `--cert`. It is not necessary if the `--cert` file has the full chain. |
 | `--doc-root` | | string | exe-relative `web` asset dir | Directory that contains the web UI. |
 | `--api-auth-token` | | string | none (no auth) | Require a bearer token on all API requests and the WebSocket upgrade. Use a random value with a minimum of 32 characters. If the token has fewer than 16 characters, the app writes a warning at startup. With `--auth-mode enabled`, the token stops working at the first start without this option. |
 | `--api-allowed-origin` | | string (repeatable) | none (check off) | Allowed `Origin` for the API and the WebSocket. If you set it, the app rejects all other origins with HTTP 403. |
@@ -271,7 +271,7 @@ These options publish the pool data to an MQTT broker, with optional Home Assist
 | `--mqtt-port` | | uint16 | `1883` | Broker port. If you use `--mqtt-tls` and do not set a port, the app uses `8883`. |
 | `--mqtt-tls` | | flag | off | Enable TLS for the broker connection. |
 | `--mqtt-ca-cert` | | string | none | TLS CA certificate path. |
-| `--mqtt-client-cert` | | string | none | TLS client certificate path. Requires `--mqtt-client-key`. |
+| `--mqtt-client-cert` | | string | none | TLS client certificate path (PEM). The file can also have the CA certificates of the chain, after the client certificate. Requires `--mqtt-client-key`. |
 | `--mqtt-client-key` | | string | none | TLS client key path. Requires `--mqtt-client-cert`. |
 | `--mqtt-tls-skip-verify` | | flag | off | Do not verify the TLS certificate. |
 | `--mqtt-client-id` | | string | none (auto-generated) | MQTT client identifier. |
@@ -348,7 +348,7 @@ These options are for the type of pool and the equipment cache.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--pool-configuration` | | enum | `auto` | Installation type. Accepted: `pool-only`, `spa-only`, `combo`, `dual`, `auto`. |
-| `--equipment-cache-file` | | string | none | JSON cache of the discovered equipment, so that the dashboard shows immediately after a restart. If it is empty, there is no cache. The cache also keeps the last known chlorinator targets. After a restart, these have the mark "last known" (`setpoints_cached`) until the panel confirms them. |
+| `--equipment-cache-file` | | string | none | JSON cache of the discovered equipment, so that the dashboard shows immediately after a restart. If it is empty, there is no cache. The cache also keeps the last known chlorinator targets. After a restart, these have the mark "last known" (`setpoints_cached`) until the panel confirms them. It does the same for the settings of a ChemLink. |
 | `--temperature-staleness-threshold` | | uint | `600` | Age in seconds after which the app marks a temperature as stale. |
 
 The `--pool-configuration` values have these meanings:
@@ -469,16 +469,19 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | `--jandy-one-message-setpoints` | | `auto`, `on`, `off` | `auto` | Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-one-message-switching` | | `auto`, `on`, `off` | `auto` | Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-change-notices` | | `auto`, `on`, `off` | `auto` | Ask the panel to report each change of the equipment. Requires `--jandy-fast-touch-panel`. |
+| `--jandy-one-message-lights` | | `auto`, `on`, `off` | `off` | Set the level of a dimmer and the colour of a colour light. Tested only on an emulator, so it is off by default. Requires `--jandy-fast-touch-panel`. See [Faster commands](#faster-commands). |
 | `--jandy-correct-panel-clock` | | `auto`, `on`, `off` | `auto` | Set the clock of the panel to the local time when it is wrong. See [Correct the clock of the panel](#correct-the-clock-of-the-panel). |
 | `--jandy-spa-link-editing` | | `auto`, `on`, `off` | `auto` | Change what the buttons of a Spa Link do. See [Change the Spa Link buttons](#change-the-spa-link-buttons). |
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
+| `--jandy-laminar-pattern` | | `auto`, `on`, `off` | `off` | Select the pattern of the laminar jets in the menus of the panel. Tested only on an emulator, so it is off by default. See [Select the pattern of the laminar jets](#select-the-pattern-of-the-laminar-jets). |
+| `--jandy-chemlink-editing` | | `auto`, `on`, `off` | `off` | Let a person change the settings of a ChemLink. They control the chemical feeders. Tested only on an emulator, so it is off by default. See [Change the settings of a ChemLink](#change-the-settings-of-a-chemlink). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
 | `--jandy-device-type` | | enum list | `onetouch iaq serialadapter` | Emulation types, with a space between them: `rs_keypad`, `onetouch`, `iaq`, `pda`, `serialadapter`, `spasideremote`, `unknown`. |
 | `--jandy-device-id` | | hex list | per-type (see below) | Hex device IDs (`0xNN`), with a space between them. Use the same sequence as `--jandy-device-type`. |
 | `--jandy-nav-password` | | string | `""` | 4-digit password for the Jandy menus that have password protection. |
 | `--chlorinator-setpoint-refresh-interval` | | seconds | `300` | Seconds between the times when the app reads the chlorinator Pool/Spa % again from the Set AquaPure menu. `0` disables this, and also the conditions below. OneTouch or IAQ emulation must be active, and the menu must be free. |
-| `--jandy-light-aux-map` | | pair list | none | `<light id>=<aux>` pairs, with a space between them (example: `0xf0=Aux3 0xf1=AuxB1`). Each pair gives the aux relay of a colour-light controller. If a light has no pair, the app can only read it. See below. |
+| `--jandy-light-aux-map` | | pair list | none | `<light id>=<aux>` pairs, with a space between them (example: `0xf0=Aux3 0xf1=AuxB1`). Each pair gives the aux relay that supplies power to a colour-light controller. Do not set it for an installation that follows the Jandy manual. If a light has no pair, the app can only read it. See below. |
 
 The app can read the chlorinator Pool/Spa % only from the Set AquaPure menu page, because the RS-485 protocol has no command for it. If you change the target at the panel or in iAqualink, the app sees the change the next time that it reads the page. The app reads the page at each interval, and also in these conditions:
 
@@ -503,7 +506,9 @@ If you do not set `--jandy-device-id`, the app uses these IDs:
 
 If you give more types than IDs, the other types get their default ID from the table.
 
-A Jandy colour light has two parts on the bus. A controller (ids `0xF0`–`0xF4`) reports the on/off state and the brightness, and an aux relay switches the light. No message tells the app which relay belongs to which controller, so set `--jandy-light-aux-map`. After the app finds the relay, it sends the commands for the light to that relay. The state of the light still comes from its controller. The app does not accept an ID outside `0xF0`–`0xF4`, a name that is not an aux relay, or two entries for one light. The brightness is read-only.
+A Jandy Infinite WaterColors controller (ids `0xF0`–`0xF4`) reports the on/off state and the brightness of its lights. The Jandy manual says to connect it directly to a breaker and not to a relay. The panel then switches the lights through the data cable, and the app can only read them. Do not set `--jandy-light-aux-map` for such an installation.
+
+If an aux relay supplies power to your controller, set `--jandy-light-aux-map`. No message tells the app which relay that is. After the app finds the relay, it sends the commands for the light to that relay. The state of the light still comes from its controller. The app does not accept an ID outside `0xF0`–`0xF4`, a name that is not an aux relay, or two entries for one light. The brightness is read-only.
 
 ### Features and the revision of the panel
 
@@ -515,12 +520,15 @@ Not all panels have the same functions. The app reads the revision of the panel 
 | One-message set points | `--jandy-one-message-setpoints` | T |
 | One-message on/off commands | `--jandy-one-message-switching` | T |
 | Change notices | `--jandy-change-notices` | T |
+| Light levels and colours | `--jandy-one-message-lights` | T (emulator only) |
 | Clock correction | `--jandy-correct-panel-clock` | I |
 | Spa Link button changes | `--jandy-spa-link-editing` | I |
+| Laminar patterns | `--jandy-laminar-pattern` | T (emulator only) |
+| ChemLink changes | `--jandy-chemlink-editing` | T (emulator only) |
 
 Each option has three values:
 
-- `auto` (the default): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first four features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
+- `auto` (the default, except for the light levels, the colours, the laminar patterns and the ChemLink changes): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first five features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
 - `on`, or the option without a value: the feature is on, also if the revision is too old or there is a real iAqualink. The panel can then ignore the commands or do something different, and the real iAqualink can go offline.
 - `off`: the feature is always off.
 
@@ -537,6 +545,7 @@ For each command, the app uses the fastest route that the panel supports, and tr
 | Switch an auxiliary | Serial Adapter, one message, AqualinkTouch, OneTouch |
 | Switch a heater, or select pool or spa | Serial Adapter, one message |
 | Temperature set point | One message, Serial Adapter, AqualinkTouch, OneTouch |
+| Level of a dimmer, colour of a light | One message |
 | Chlorinator output and boost | AqualinkTouch, OneTouch |
 | Controller programs | AqualinkTouch, OneTouch |
 
@@ -548,7 +557,9 @@ The OneTouch changes the chlorinator output by 5% for each key press. The Aquali
 
 If you change the pool and the spa set point at almost the same time, both go in one message.
 
-`--jandy-one-message-switching` sends on/off commands for the filter pump, the heaters, the spa mode, and the auxiliaries in one message. The panel changes the state each time it gets such a command, so a repeated command switches the wrong way. The app thus reads the state immediately before the command, sends nothing if the state is already correct, and never sends a command again. Before the first command, it sends a refresh, which switches nothing. If the panel does not do that, the app sends no on/off commands on this route. The app does not use this route for dimmers and colour lights, or for heaters on a panel that is not a combination pool and spa panel.
+`--jandy-one-message-switching` sends on/off commands for the filter pump, the heaters, the spa mode, and the auxiliaries in one message. The panel changes the state each time it gets such a command, so a repeated command switches the wrong way. The app thus reads the state immediately before the command, sends nothing if the state is already correct, and never sends a command again. Before the first command, it sends a refresh, which switches nothing. If the panel does not do that, the app sends no on/off commands on this route. The app does not use this route for heaters on a panel that is not a combination pool and spa panel. For dimmers and colour lights, it uses this route only with `--jandy-one-message-lights`.
+
+`--jandy-one-message-lights` sets the level of a dimmer and the colour of a colour light. Unlike an on/off command, such a command contains the complete value, so the panel cannot switch the wrong way. The app reads the type of the light immediately before the command, and sends nothing if the auxiliary is a plain relay. To change a colour, the panel switches the light off and on, some lights for 30 seconds or more. If you switch the light off in that time, it can come on again. It switches all equipment on the same relay with it. **Do not set a colour if other equipment, for example a cleaner, uses the same circuit.** The app knows a colour light only if you assigned its make in the setup menu of the panel. We tested this on the training emulator of the manufacturer (T.0.1), and not on a real panel.
 
 `--jandy-change-notices` asks the panel to report each change of the equipment. After a report, the app reads the status at the next poll. The panel keeps only one list of devices to report, and this list replaces the list of a real iAqualink. If you set the option from `on` to a different value, the panel can keep the list until the iAqualink starts again. If the panel does not take the answer of the app, the app writes a warning to the log and continues without change notices.
 
@@ -589,6 +600,28 @@ The app sets the clock only when all these conditions are true:
 - The hour does not change in the next five minutes.
 
 The app presses a key only when the panel highlights the field that it expects. In all other cases, it leaves the page and tries again after an hour. After three tries without a good result, it stops until the next restart. The log gives the reason when the app waits (`devices` channel, `Panel clock:`).
+
+### Select the pattern of the laminar jets
+
+With `--jandy-laminar-pattern`, the app selects the pattern of a laminar pulse controller in the menus of an emulated OneTouch. An auxiliary must have the label `Laminar Plsr`. The panel opens the list of patterns only when it switches that auxiliary on. Thus:
+
+- If the lights are off, the command also switches them on.
+- If the lights are on, the panel first switches them off, which takes 5 seconds, and then on again.
+- `NoPulse` gives a steady light. It does not switch the lights off.
+
+If the app cannot select the pattern, the lights stay on with the previous pattern. The pages come from the training emulator of the manufacturer (T.0.1). We did not test this on a real panel.
+
+### Change the settings of a ChemLink
+
+With `--jandy-chemlink-editing`, the **Water chemistry** card of the Detailed view has the button **Change settings**. The [API](usage-and-api.md#post-apiequipmentchemistrycontroller) and [MQTT](mqtt-home-assistant.md) can change the same settings. **These settings control how much chemical the feeders add. Know what a value does before you change it.**
+
+- You can change the targets, the alert limits, the feed times, the delays, "WAIT PH" and "STOP PH". The type of feeder, acid or base, the dates, the calibration and the manual feed stay at the panel.
+- The app accepts only the values that the menu of the panel has. Each target must be between its two alert limits, which the panel does not examine.
+- The app changes the settings in the menus of an emulated OneTouch, one after the other. It saves a value only when the panel shows the requested one. If the panel shows something different, the app leaves the page without saving.
+- The change is `Applied` only when the panel sends the new settings to the ChemLink.
+- The user needs the permission `equipment.control.chlorinator`.
+
+The pages come from the training emulator of the manufacturer (T.0.1). We did not test this on a real panel.
 
 ### Change the Spa Link buttons
 
@@ -757,6 +790,7 @@ The app checks two rules at startup. If your options break a rule, the app does 
 | Jandy | dependency | `--jandy-one-message-setpoints` requires `--jandy-fast-touch-panel` |
 | Jandy | dependency | `--jandy-one-message-switching` requires `--jandy-fast-touch-panel` |
 | Jandy | dependency | `--jandy-change-notices` requires `--jandy-fast-touch-panel` |
+| Jandy | dependency | `--jandy-one-message-lights` requires `--jandy-fast-touch-panel` |
 | Developer | conflict | `--replay-filename` ↔ `--record-serial` |
 | Developer | conflict | `--replay-filename` ↔ `--simulated-pool` |
 | Developer | dependency | `--replay-filename` requires `--dev-mode` |

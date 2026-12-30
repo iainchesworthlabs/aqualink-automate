@@ -53,6 +53,7 @@ namespace AqualinkAutomate::Scheduling
 		case UnknownEquipmentType: return "unknown_equipment_type";
 		case InvalidValue:         return "invalid_value";
 		case Busy:                 return "busy";
+		case AmbiguousName:        return "ambiguous_name";
 		}
 		return "unknown";
 	}

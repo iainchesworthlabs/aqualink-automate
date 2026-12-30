@@ -535,6 +535,17 @@ BOOST_AUTO_TEST_CASE(Assign_Busy_Returns409)
 	BOOST_CHECK_EQUAL(nlohmann::json::parse(resp.body())["code"].get<std::string>(), "spaside_controller_busy");
 }
 
+BOOST_AUTO_TEST_CASE(Assign_AmbiguousFunction_Returns409_AndIsNotRemembered)
+{
+	RegisterController();
+	controller->assign_result = Interfaces::ISpasideRemoteController::AssignResult::AmbiguousFunction;
+
+	auto resp = Post(R"({"action":"assign","switch":1,"button":2,"function":"Swim Jet"})", MakePreferencesService());
+	BOOST_CHECK_EQUAL(boost::beast::http::status::conflict, resp.result());
+	BOOST_CHECK_EQUAL(nlohmann::json::parse(resp.body())["code"].get<std::string>(), "spaside_function_ambiguous");
+	BOOST_CHECK(!PreferencesHub()->SpaSwitchButtons.contains("1:2"));
+}
+
 BOOST_AUTO_TEST_CASE(Assign_NotAvailable_Returns503)
 {
 	RegisterController();

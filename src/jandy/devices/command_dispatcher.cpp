@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <string>
@@ -10,17 +11,23 @@
 #include <boost/uuid/uuid_io.hpp>
 #include <magic_enum/magic_enum.hpp>
 
+#include "devices/capabilities/chemistry_controller_editor.h"
 #include "devices/capabilities/chlorinator_controller.h"
 #include "devices/capabilities/circulation_controller.h"
 #include "devices/capabilities/controller_schedule_writer.h"
 #include "devices/capabilities/device_actuator.h"
 #include "devices/capabilities/heater_controller.h"
+#include "devices/capabilities/laminar_controller.h"
+#include "devices/capabilities/light_controller.h"
 #include "devices/capabilities/page_navigator.h"
 #include "devices/capabilities/setpoint_controller.h"
 #include "auxillaries/jandy_auxillary_id.h"
 #include "devices/command_dispatcher.h"
 #include "devices/setpoint_evidence.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
+#include "kernel/auxillary_traits/auxillary_traits_types.h"
+#include "kernel/device_graph/device_names.h"
 #include "logging/logging.h"
 #include "scheduling/controller_schedule.h"
 
@@ -158,6 +165,12 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::CommandByLabel(const std::string& label, DeviceAction action)
 	{
+		if (Kernel::IsSharedAuxillaryName(m_DataHub->Devices, label))
+		{
+			LogWarning(Channel::Devices, std::format("CommandDispatcher: More than one auxiliary has the name '{}', so nothing is switched", label));
+			return CommandResult::AmbiguousName;
+		}
+
 		auto matches = m_DataHub->Devices.FindByLabel(label);
 		std::shared_ptr<Kernel::AuxillaryDevice> device;
 		if (!matches.empty())
@@ -278,6 +291,12 @@ namespace AqualinkAutomate::Devices
 		if (is_filter_pump && (true == expected) && (CommandResult::Success == result))
 		{
 			m_DataHub->NoteFilterPumpCommandedOn();
+		}
+
+		// The menus find an auxiliary only by its name, so they refuse one whose name is shared.
+		if ((CommandResult::UnknownEquipmentType == result) && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, DeviceLabel(target)))
+		{
+			return CommandResult::AmbiguousName;
 		}
 		return result;
 	}
@@ -469,6 +488,174 @@ namespace AqualinkAutomate::Devices
 			CommandResult::DeviceNotFound);
 	}
 
+	bool CommandDispatcher::CanSetLight(const Kernel::LightDescription& light) const
+	{
+		if (!light.IsSettable())
+		{
+			return false;
+		}
+
+		bool found{ false };
+		m_EquipmentHub->ForEachDevice([&found, &light](Interfaces::IDevice& device)
+			{
+				if (Kernel::LightTypes::Laminar == light.Type)
+				{
+					const auto* controller = dynamic_cast<const Capabilities::LaminarController*>(&device);
+					found = found || ((nullptr != controller) && controller->CanSetLaminarPattern());
+				}
+				else
+				{
+					const auto* controller = dynamic_cast<const Capabilities::LightController*>(&device);
+					found = found || ((nullptr != controller) && controller->CanSetLights());
+				}
+			});
+		return found;
+	}
+
+	CommandDispatcher::CommandResult CommandDispatcher::SetLightLevel(const boost::uuids::uuid& uuid, uint8_t percent)
+	{
+		constexpr uint8_t MAXIMUM_PERCENT{ 100 };
+
+		const auto light = m_DataHub->Devices.FindById(uuid);
+		if (!light)
+		{
+			return CommandResult::DeviceNotFound;
+		}
+		const auto description = light->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+		if (!description.has_value() || (Kernel::LightTypes::Dimmer != description->Type))
+		{
+			return CommandResult::UnknownEquipmentType;
+		}
+		if (MAXIMUM_PERCENT < percent)
+		{
+			return CommandResult::InvalidValue;
+		}
+
+		return DispatchToCapable<Capabilities::LightController>(
+			CommandKind::SetLight,
+			Kernel::CommandTracker::Request{
+				.description = std::format("set '{}' to {}%", DeviceLabel(light), percent),
+				.target = std::format("device:{}", boost::uuids::to_string(uuid)),
+				.evidence = [weak_light = std::weak_ptr(light), percent](std::chrono::system_clock::time_point)
+				{
+					const auto light = weak_light.lock();
+					const auto now = (nullptr != light) ? light->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}) : std::nullopt;
+					return now.has_value() && (now->BrightnessPercent == percent);
+				},
+				.evidence_only_after_sent = true },
+			[&](Capabilities::LightController& controller) { return controller.SetLightLevel(light, percent); },
+			CommandResult::NoSerialAdapter);
+	}
+
+	CommandDispatcher::CommandResult CommandDispatcher::SetLightPattern(const boost::uuids::uuid& uuid, std::string_view name)
+	{
+		const auto light = m_DataHub->Devices.FindById(uuid);
+		if (!light)
+		{
+			return CommandResult::DeviceNotFound;
+		}
+		const auto description = light->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+		if (description.has_value() && (Kernel::LightTypes::Laminar == description->Type))
+		{
+			return SetLaminarPattern(light, name);
+		}
+		if (!description.has_value() || !description->Model.has_value() || !description->HasPatterns)
+		{
+			return CommandResult::UnknownEquipmentType;
+		}
+
+		const auto colours = Kernel::ColoursOf(description->Model.value());
+		const auto colour = std::ranges::find(colours, name);
+		if (colours.end() == colour)
+		{
+			return CommandResult::InvalidValue;
+		}
+		const auto position = static_cast<uint8_t>(std::distance(colours.begin(), colour) + 1);
+
+		return DispatchToCapable<Capabilities::LightController>(
+			CommandKind::SetLight,
+			Kernel::CommandTracker::Request{
+				.description = std::format("set '{}' to the colour {}", DeviceLabel(light), name),
+				.target = std::format("device:{}", boost::uuids::to_string(uuid)),
+				// The panel reports only that the light is on, and not its colour.
+				.evidence = [weak_light = std::weak_ptr(light)](std::chrono::system_clock::time_point)
+				{
+					const auto light = weak_light.lock();
+					return (nullptr != light) && (Kernel::AuxillaryTraitsTypes::ReportedOnState(*light) == true);
+				},
+				.evidence_only_after_sent = true },
+			[&](Capabilities::LightController& controller) { return controller.SetLightColour(light, position); },
+			CommandResult::NoSerialAdapter);
+	}
+
+	CommandDispatcher::CommandResult CommandDispatcher::SetLaminarPattern(const std::shared_ptr<Kernel::AuxillaryDevice>& light, std::string_view name)
+	{
+		const auto pattern = magic_enum::enum_cast<Kernel::LightPatterns>(name);
+		if (!pattern.has_value())
+		{
+			return CommandResult::InvalidValue;
+		}
+
+		const auto shows_pattern = [weak_light = std::weak_ptr(light), pattern]()
+		{
+			const auto light = weak_light.lock();
+			const auto now = (nullptr != light) ? light->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}) : std::nullopt;
+			return now.has_value() && (now->Pattern == pattern);
+		};
+
+		// The panel switches the lights off and on for each selection, so do not select the same pattern
+		// again. NoPulse is also what the controller shows while the lights are off.
+		const bool is_done = shows_pattern() && (Kernel::LightPatterns::NoPulse != pattern);
+
+		return DispatchToCapable<Capabilities::LaminarController>(
+			CommandKind::SetLaminarPattern,
+			Kernel::CommandTracker::Request{
+				.description = std::format("set '{}' to {}", DeviceLabel(light), name),
+				.target = std::format("device:{}", boost::uuids::to_string(light->Id())),
+				.evidence = [shows_pattern](std::chrono::system_clock::time_point) { return shows_pattern(); },
+				.evidence_only_after_sent = !is_done },
+			[&](Capabilities::LaminarController& controller)
+			{
+				return is_done ? Capabilities::ActuationResult::Accepted : controller.SetLaminarPattern(pattern.value());
+			},
+			CommandResult::NoSerialAdapter);
+	}
+
+	bool CommandDispatcher::CanChangeChemistryController() const
+	{
+		bool found{ false };
+		m_EquipmentHub->ForEachDevice([&found](Interfaces::IDevice& device)
+			{
+				const auto* controller = dynamic_cast<const Capabilities::ChemistryControllerEditor*>(&device);
+				found = found || ((nullptr != controller) && controller->CanChangeChemistryController());
+			});
+		return found;
+	}
+
+	CommandDispatcher::CommandResult CommandDispatcher::ChangeChemistryController(const Kernel::ChemistryControllerChange& change)
+	{
+		const auto& settings = m_DataHub->ChemistryController();
+		if (!Kernel::IsPossible(change) || (settings.has_value() && !Kernel::KeepsTargetBetweenAlerts(Kernel::PresentValues(settings.value()), change)))
+		{
+			return CommandResult::InvalidValue;
+		}
+
+		return DispatchToCapable<Capabilities::ChemistryControllerEditor>(
+			CommandKind::ChangeChemistryController,
+			Kernel::CommandTracker::Request{
+				.description = std::format("change the ChemLink: {}", Kernel::Describe(change)),
+				.target = "chemistry:controller",
+				// After a change, the panel writes all the settings to the ChemLink, and the app reads that.
+				.evidence = [data_hub = m_DataHub, change](std::chrono::system_clock::time_point)
+				{
+					const auto& settings = data_hub->ChemistryController();
+					return settings.has_value() && Kernel::IsReported(settings.value(), change);
+				},
+				.evidence_only_after_sent = true },
+			[&change](Capabilities::ChemistryControllerEditor& controller) { return controller.ChangeChemistryController(change); },
+			CommandResult::DeviceNotFound);
+	}
+
 	CommandDispatcher::CommandResult CommandDispatcher::SelectIAQPageButton(uint8_t button_index)
 	{
 		LogInfo(Channel::Devices, std::format("CommandDispatcher: Selecting IAQ page button index {}", static_cast<int>(button_index)));
@@ -539,6 +726,13 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::CreateControllerProgram(const Scheduling::ControllerSchedule& program)
 	{
+		// The panel lists the equipment only by name.
+		if ((nullptr != m_DataHub) && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, program.target))
+		{
+			LogWarning(Channel::Devices, std::format("CommandDispatcher: More than one auxiliary has the name '{}', so no program is made", program.target));
+			return CommandResult::AmbiguousName;
+		}
+
 		return DispatchToCapable<Capabilities::ControllerScheduleWriter>(
 			CommandKind::WriteProgram,
 			Kernel::CommandTracker::Request{ .description = std::format("create controller program for '{}'", program.target), .sent_is_confirmation = true },
@@ -571,6 +765,17 @@ namespace AqualinkAutomate::Devices
 			Kernel::CommandTracker::Request{ .description = "read controller programs", .sent_is_confirmation = true },
 			[](Capabilities::ControllerScheduleWriter& reader) { return reader.ReadControllerPrograms(); },
 			CommandResult::NoSerialAdapter);
+	}
+
+	bool CommandDispatcher::IsReadingControllerPrograms() const
+	{
+		bool is_reading{ false };
+		m_EquipmentHub->ForEachDevice([&is_reading](Interfaces::IDevice& device)
+		{
+			const auto* panel = dynamic_cast<const Capabilities::ControllerScheduleWriter*>(&device);
+			is_reading = is_reading || ((nullptr != panel) && panel->IsReadingControllerPrograms());
+		});
+		return is_reading;
 	}
 
 	bool CommandDispatcher::HasControllerProgramSource() const

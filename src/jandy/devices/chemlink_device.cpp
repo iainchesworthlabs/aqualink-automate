@@ -75,6 +75,15 @@ namespace AqualinkAutomate::Devices
 		return m_Settings;
 	}
 
+	std::optional<Kernel::ChemistryControllerSettings> ChemlinkDevice::SettingsOrLastKnown() const
+	{
+		if (m_Settings.has_value() || !m_DataHub || !m_DataHub->LastKnownChemistryController().has_value())
+		{
+			return m_Settings;
+		}
+		return m_DataHub->LastKnownChemistryController()->AsCached();
+	}
+
 	void ChemlinkDevice::Slot_Chemlink_Request(const Messages::JandyMessage& msg)
 	{
 		// The watchdog is not kicked here: the panel also asks for a ChemLink that does not exist.
@@ -99,6 +108,12 @@ namespace AqualinkAutomate::Devices
 		{
 			m_DataHub->ORP(Kernel::ORP(static_cast<double>(m_ORPMillivolts.value())));
 			m_DataHub->pH(Kernel::pH(m_pH.value()));
+
+			if (!m_Settings.has_value())
+			{
+				m_Settings = SettingsOrLastKnown();
+				m_DataHub->ChemistryController(m_Settings);
+			}
 		}
 
 		Status(Devices::DeviceStatus_Normal{});
@@ -120,7 +135,7 @@ namespace AqualinkAutomate::Devices
 		LogDebug(Channel::Devices, [this, &msg]() { return std::format("Chemlink (0x{:02x}): {}", DeviceId().Id()(), msg.ToString()); });
 
 		// The ORP and the pH settings come in separate replies.
-		auto settings = m_Settings.value_or(Kernel::ChemistryControllerSettings{});
+		auto settings = SettingsOrLastKnown().value_or(Kernel::ChemistryControllerSettings{});
 		if (msg.Orp().has_value())
 		{
 			settings.Orp = msg.Orp();

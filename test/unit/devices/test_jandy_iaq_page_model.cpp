@@ -78,6 +78,22 @@ BOOST_AUTO_TEST_CASE(FindButtonByLabel_PrefixMatchesTrailingStatusSuffix)
 	BOOST_CHECK_EQUAL(model.FindButtonByLabel("  Spillway  ").value(), 11);
 }
 
+BOOST_AUTO_TEST_CASE(FindButtonByLabel_OnlyTheWholeName_AndOnlyIfItIsUnique)
+{
+	// The home page of a recording (iaq_aux_setpoint.cap).
+	PageModel model;
+	model.UpsertButton(2, "Pool Heat OFF", ButtonStatuses::Off);
+	model.UpsertButton(3, "Spa Heat OFF", ButtonStatuses::Off);
+	model.UpsertButton(6, "Swim Jet OFF", ButtonStatuses::Off);
+	model.UpsertButton(7, "Swim Jet OFF", ButtonStatuses::Off);
+	BOOST_CHECK(!model.FindButtonByLabel("Spa").has_value());
+	BOOST_CHECK(!model.FindButtonByLabel("Swim Jet").has_value());
+
+	model.UpsertButton(12, "Spa ON", ButtonStatuses::On);
+	BOOST_CHECK_EQUAL(model.FindButtonByLabel("Spa").value(), 12);
+	BOOST_CHECK_EQUAL(model.FindButtonByLabel("Spa Heat").value(), 3);
+}
+
 BOOST_AUTO_TEST_CASE(FindButtonByLabel_NoMatchAndEmptyLabel)
 {
 	PageModel model;

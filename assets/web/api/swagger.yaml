@@ -42,7 +42,7 @@ info:
 
     Each frame is a JSON object `{ "type": <string>, "payload": <object> }`. The types on
     `/ws/equipment` include `ChemistryUpdate`, `TemperatureUpdate`, `CirculationUpdate`,
-    `PumpUpdate`, `HeaterUpdate`, `ButtonStateChange`, `SystemStatusChange`,
+    `PumpUpdate`, `HeaterUpdate`, `LightUpdate`, `ButtonStateChange`, `SystemStatusChange`,
     `SystemStateUpdate`, `AlertTransition`, and `CommandOutcome`.
 
     **`ChemistryUpdate`** has `ph`, `orp`, and `salt_level`. It also has a `chlorinator`
@@ -77,6 +77,10 @@ info:
     HeaterReport schema. The server sends it when the report of a heater changes. If the
     heater stops reporting, the server sends it one time with null values.
 
+    **`LightUpdate`** has `device_id`, `label`, and the fields of the Light schema that the light
+    has. The server sends it when the brightness or the pattern of a light changes, and one time
+    with a null value when that value is no longer known.
+
     **`CommandOutcome`** is a `TrackedCommand` (see Schemas). The server sends it one time for
     each accepted command, when the command gets to a final state. It can come before the HTTP
     response that has its `command_id`.
@@ -88,7 +92,7 @@ info:
 
     - `condition` is `chlorinator_fault`, `chlorinator_warning`, `salt_low`, `service_mode`,
       `timeout_mode`, `serial_comms_loss`, `temperature_stale`, `device_lost_comms`,
-      `replies_paused`, or `panel_clock_wrong`.
+      `replies_paused`, `panel_clock_wrong`, or `iaqualink_stuck`.
     - `detail` is the description in English. Its text is a stable contract.
     - `params` has the values. Examples: `{"salt_ppm": 2400, "threshold_ppm": 2700}` for
       `salt_low`, and `{"health": "Warning_LowSalt", "health_flags": ["Warning_LowSalt"]}` for
@@ -116,6 +120,9 @@ info:
     differ by five minutes or more for ten minutes. Its `params` are `{"panel_time":
     "YYYY-MM-DD HH:MM", "local_time": "YYYY-MM-DD HH:MM", "difference_minutes": <int>}`. The
     difference is negative if the panel is behind.
+
+    `iaqualink_stuck` is active when the panel is not in service mode, but shows the service page
+    to the iAqualink for three minutes or more. It has no `params`.
   version: 1.0.0
   contact:
     name: Aqualink Automate
@@ -1988,7 +1995,7 @@ paths:
                   name: "Pool lights at dusk"
                   enabled: true
                   trigger: { type: "sun", event: "sunset", offset_minutes: -15, days_of_week: 127 }
-                  action: { type: "button_on", target: "Pool Light" }
+                  action: { type: "button_on", target: "Pool Light", target_id: "550e8400-e29b-41d4-a716-446655440000" }
                   next_run_local: "2026-12-26T20:28"
         '503': { description: Scheduler is disabled }
         '401':
@@ -1999,10 +2006,15 @@ paths:
       summary: Create a schedule
       description: |-
         Creates a schedule. The server supplies the uuid. The actions are button_on, button_off,
-        and button_toggle (target = device label), pool_setpoint and spa_setpoint (value 1..104),
+        and button_toggle (target_id = device id, target = label), pool_setpoint and spa_setpoint (value 1..104),
         chlorinator_percent and spa_chlorinator_percent (value 0..100), chlorinator_boost_on and
         chlorinator_boost_off, heater_on and heater_off (target = pool, spa or solar), and
         circulation_mode (target = mode).
+
+        `target_id` is the `id` from `GET /api/equipment/buttons`, and identifies the device.
+        `target` is its label, for people. With only `target`, the server finds the device by the
+        label and adds the id later. If two or more auxiliaries have the label, the action then
+        does not run, and the reason is `ambiguous_name`.
 
         A scene has `actions` (a maximum of 10) as an alternative to `action`. The server sends
         them in the given order, and the controller must accept each one before the next. If the
@@ -2031,7 +2043,7 @@ paths:
                   name: "Party lights"
                   enabled: true
                   trigger: { type: "once", date: "2026-12-31", time_local: "20:00" }
-                  action: { type: "button_on", target: "Pool Light" }
+                  action: { type: "button_on", target: "Pool Light", target_id: "550e8400-e29b-41d4-a716-446655440000" }
               conditional:
                 value:
                   name: "Waterfall on hot days"
@@ -2139,7 +2151,7 @@ paths:
           content:
             application/json:
               example: { status: "rejected", reason: "already_on_controller" }
-        '422': { description: "The action is not on or off, the schedule is disabled or not weekly, or there is no opposite schedule" }
+        '422': { description: "The action is not on or off, the schedule is disabled or not weekly, or there is no opposite schedule. With `reason: \"ambiguous_name\"`: two or more auxiliaries have the name of the device, and the panel shows only names" }
         '503': { description: Scheduler disabled / no capable writer }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -2153,7 +2165,8 @@ paths:
         reads them from the "Program" menu of the OneTouch or iAQ panel. `status` is `available`,
         `pending_capture` (a panel is connected, but did not show the programs yet), or
         `unsupported` (no panel can read them). `revision` increases by one after each reading, so
-        a client can see when a refresh is completed.
+        a client can see when a refresh is completed. `reading` is true while a panel reads the
+        programs, at startup or on request.
 
         Each entry is a PERIOD (on_local..off_local), and not one action as in /api/schedules. The
         controller has two program groups (A/B), and the app can read only the active group.
@@ -2172,6 +2185,7 @@ paths:
                 active_group: "A"
                 auto_switch: false
                 revision: 3
+                reading: false
                 unread_programs: 0
                 schedules:
                   - id: "iaq-A-1"
@@ -2225,6 +2239,7 @@ paths:
                 error: "program is not representable on the controller"
                 blockers: ["day_selection_not_expressible"]
         '409': { description: "The controller is busy with an earlier program change. Try again soon" }
+        '422': { description: "Two or more auxiliaries have this name, and the panel shows only names (`reason: \"ambiguous_name\"`)" }
         '503': { description: No controller schedule store / no capable writer present }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2235,19 +2250,23 @@ paths:
         - Schedules
       summary: Read the programs of the controller again (async)
       description: |-
-        A panel (AqualinkTouch/iAQ) opens its Program pages, reads the programs, and goes back to
-        its home page. This changes nothing in the controller. A `200` tells you only that the
-        request is in the queue. Send `GET /api/controller/schedules` until `revision` increases.
-        The app also does this one time at startup. A OneTouch cannot do this yet, and its
-        programs are listed when the panel shows them. Requires `schedules.edit`.
+        A panel (AqualinkTouch or OneTouch) opens its Program pages and reads the programs. This
+        changes nothing in the controller, but it can take a minute. The app also does this one
+        time at startup. A `200` tells you only that the read is in progress. Send
+        `GET /api/controller/schedules` until `reading` is false. If `revision` did not increase,
+        the read failed.
+
+        The app does one read at a time. If a read is in progress, a second request does not start
+        another one. The status is then `reading`, and there is no `command_id`. Requires
+        `schedules.edit`.
       operationId: refreshControllerSchedules
       responses:
         '200':
-          description: The request is in the queue
+          description: The request is in the queue, or a read was already in progress
           content:
             application/json:
               example: { status: "queued", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
-        '409': { description: "The previous request to the panel is still in progress. Try again soon" }
+        '409': { description: "A different request to the panel is still in progress. Try again soon" }
         '503': { description: No connected panel can read the programs }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2366,7 +2385,7 @@ paths:
         '403': { description: "The user does not have the entitlement to control the device" }
         '404': { description: Unknown program id }
         '409': { description: "The previous panel command is still in progress. Try again soon" }
-        '422': { description: "The on time and the off time of the program are the same" }
+        '422': { description: "The on time and the off time of the program are the same. With `reason: \"ambiguous_name\"`: two or more auxiliaries have the name of the program" }
         '500': { description: "The server cannot save the app schedules, and changed nothing" }
         '503': { description: "The scheduler is off, or no panel can delete programs" }
         '401':
@@ -2445,7 +2464,8 @@ paths:
 
         The server merges the `ui` object at its top level. For example, `{ui: {locale: "fr"}}`
         changes only `ui.locale`, and `ui.chemistryBands` stays the same. `ui.simple` has the equipment
-        selection of Quick Controls: `{show: {<label>: true}, spaOn: {<label>: true}, spaOff: {<label>: true}, confirmed: true}`.
+        selection of Quick Controls: `{show: {<label>: true}, spaOn: {<label>: true}, spaOff: {<label>: true}, order: [<label>], confirmed: true}`.
+        `order` has the labels in the order on the screen. Equipment that is not in it comes last.
         The key `confirmed` ends the first-time setup of that screen. To delete a `ui.*` key, set it to null.
       operationId: updatePreferences
       requestBody:
@@ -2551,6 +2571,7 @@ paths:
                   - $ref: '#/components/schemas/Button'
                   - $ref: '#/components/schemas/PumpReadings'
                   - $ref: '#/components/schemas/HeaterReport'
+                  - $ref: '#/components/schemas/Light'
               example:
                 id: "550e8400-e29b-41d4-a716-446655440000"
                 label: "Pool Light"
@@ -2611,7 +2632,7 @@ paths:
                 type: string
               example: "A previous command is still being applied; try again shortly"
         '422':
-          description: Device type cannot be mapped to a control command
+          description: "Device type cannot be mapped to a control command, or the only controller finds equipment by name and two or more auxiliaries have this name"
           content:
             text/plain:
               schema:
@@ -2747,6 +2768,95 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/equipment/chemistry/controller:
+    get:
+      tags:
+        - Equipment
+      summary: Get the settings of the chemistry controller and the values that the panel accepts
+      operationId: getChemistryController
+      responses:
+        '200':
+          description: The settings, the possible values, and if the app can change them now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [can_edit, settings, possible]
+                properties:
+                  can_edit: { type: boolean, description: "False without `--jandy-chemlink-editing`, without a ChemLink, or if the app does not emulate a OneTouch" }
+                  settings:
+                    $ref: '#/components/schemas/ChemistryController'
+                  possible:
+                    type: object
+                    description: "All values that `POST` accepts, by part (`orp`, `ph`) and field name. `feed_continuous` is always possible"
+                    additionalProperties:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - Equipment
+      summary: Change the settings of the chemistry controller
+      description: |-
+        Changes the settings of a Jandy ChemLink in the menus of the panel. These settings control the
+        chemical feeders. Turn on `--jandy-chemlink-editing` first. Send only the fields that change. If
+        one of them is not correct, the server changes nothing.
+
+        The command is Applied when the panel sends the new settings to the ChemLink. This can take
+        some minutes.
+      operationId: changeChemistryController
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                orp:
+                  type: object
+                  minProperties: 1
+                  additionalProperties: false
+                  properties:
+                    setpoint_mv: { type: integer }
+                    high_alert_mv: { type: integer }
+                    low_alert_mv: { type: integer }
+                    feed_seconds: { type: number }
+                    feed_continuous: { type: boolean, enum: [true], description: "In place of `feed_seconds`" }
+                    delay_minutes: { type: integer }
+                    wait_for_ph: { type: boolean }
+                    stop_ph: { type: boolean }
+                ph:
+                  type: object
+                  minProperties: 1
+                  additionalProperties: false
+                  properties:
+                    setpoint: { type: number }
+                    high_alert: { type: number }
+                    low_alert: { type: number }
+                    feed_seconds: { type: number }
+                    feed_continuous: { type: boolean, enum: [true], description: "In place of `feed_seconds`" }
+                    delay_minutes: { type: integer }
+            example:
+              orp: { setpoint_mv: 700 }
+              ph: { setpoint: 7.6 }
+      responses:
+        '200':
+          description: Command accepted
+          content:
+            application/json:
+              example: { status: "success", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
+        '400':
+          description: "A field is not known, or the panel does not accept its value (`code: \"chemistry_invalid\"`), or a target is not between its low and high alert (`code: \"chemistry_limits\"`)"
+        '409': { description: "The panel is busy with an earlier command. Try again soon. The body has `code: \"chemistry_busy\"`." }
+        '503': { description: "No controller can change the settings now, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/equipment/chlorinator:
     post:
       tags:
@@ -2822,6 +2932,59 @@ paths:
         '400': { description: "Incorrect value (select_button not from 0 to 255, or the type is wrong)" }
         '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"iaq_busy\"`." }
         '503': { description: "No commandable IAQ/AqualinkTouch device / dispatcher available, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /api/equipment/lights/{light_id}:
+    post:
+      tags:
+        - Equipment
+      summary: Set the level, the colour or the pattern of a light
+      description: |-
+        Sets the level of a dimmer, or the colour of a colour light. Send only one of the two fields.
+        Turn on `--jandy-one-message-lights` first. `light_pattern` also sets the pattern of a laminar
+        pulse controller, with `--jandy-laminar-pattern`: this switches the lights on. To change a colour, the panel switches the light
+        off and on again, together with all other equipment on the same relay.
+      operationId: setLight
+      parameters:
+        - name: light_id
+          in: path
+          required: true
+          description: The `id` of the light in `GET /api/equipment/buttons`
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                brightness_percent:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+                  description: The level of a dimmer. 0 switches it off.
+                light_pattern:
+                  type: string
+                  description: A colour or a pattern, one of `light_patterns` of the light
+            example:
+              brightness_percent: 60
+      responses:
+        '200':
+          description: Command accepted
+          content:
+            application/json:
+              example:
+                brightness_percent: 60
+                status: "success"
+                command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11"
+        '400': { description: "Invalid value, or not exactly one of the two fields" }
+        '404': { description: No such device }
+        '409': { description: "The previous command is still in progress. Try again soon. The body also has `error` and `code: \"light_busy\"`." }
+        '422': { description: The device does not have this control }
+        '503': { description: "No controller can set lights, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
 
@@ -3093,9 +3256,11 @@ paths:
 
         `action: "assign"` gives a FUNCTION to a switch button, through the Spa Switch or Spa
         Remotes menu of the controller. `switch` is 1..3, `button` is 1..N, and `function` is the
-        name in the menu of the controller (example: "Pool Light"). At this time, only OneTouch
-        can do this. Returns 400 for an incorrect value, 409 if the controller is busy, and 503 if
-        no controller can store the function.
+        name in the menu of the controller (example: "Pool Light"). If two or more auxiliaries have
+        this name, the server refuses it, because the menus do not show which one the button gets.
+        Returns 400 for an incorrect value, 409 if the controller is busy
+        (`spaside_controller_busy`) or the name is not unique (`spaside_function_ambiguous`), and
+        503 if no controller can store the function.
       operationId: commandSpasideRemote
       requestBody:
         required: true
@@ -3120,7 +3285,7 @@ paths:
           description: The command is in the queue. Returns the new list of remotes
         '400': { description: Invalid JSON / missing or unknown action / out-of-range fields }
         '404': { description: No spa-side remote at that address (press) }
-        '409': { description: "A real remote (press), or the previous command is still in progress (assign)" }
+        '409': { description: "A real remote (press). For assign: the previous command is still in progress, or more than one auxiliary has the name in `function`" }
         '503': { description: "No spa-side controller can do the action (dev-mode/replay, or not decoded)" }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -4054,7 +4219,7 @@ components:
       properties:
         id:
           type: string
-          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, clock_correction, spa_link_editing]
+          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing, laminar_pattern, chemlink_editing]
         minimum_revision: { type: string, example: T, description: The first panel revision that has the feature }
         support: { type: string, enum: [supported, too_old, revision_unknown] }
         evidence:
@@ -4199,7 +4364,7 @@ components:
           description: "The time of the status, in Unix seconds (UTC)"
         reason:
           type: string
-          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value, not_sent, condition_not_met, reading_unavailable]
+          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value, ambiguous_name, not_sent, condition_not_met, reading_unavailable]
           description: Present only when `status` is `failed` or `skipped`
         action:
           type: integer
@@ -4508,8 +4673,10 @@ components:
       description: |-
         The settings of a chemistry controller (Jandy ChemLink). It is null if there is no controller,
         or if the app did not see its settings yet. The panel reads them only when the controller
-        connects, and sends them again when you change one at the panel. You can only read them. Dates are `MM-DD`, because the
-        controller sends no year.
+        connects, and sends them again when you change one at the panel. After a restart, the app shows
+        the last known settings when the controller replies, with `cached` true. To change
+        them, use `POST /api/equipment/chemistry/controller`.
+        Dates are `MM-DD`, because the controller sends no year.
       properties:
         orp:
           type: object
@@ -4526,6 +4693,7 @@ components:
             wait_for_ph: { type: boolean, description: The setting "WAIT PH" of the controller, example: false }
             stop_ph: { type: boolean, description: The setting "STOP PH" of the controller, example: true }
             next_cleaning: { type: string, nullable: true, description: The next cleaning of the sensor, example: "12-22" }
+            cached: { type: boolean, description: True if the settings are the last known ones and the controller did not send them again, example: false }
         ph:
           type: object
           nullable: true
@@ -4541,6 +4709,51 @@ components:
             delay_minutes: { type: integer, example: 45 }
             next_cleaning: { type: string, nullable: true, example: "12-22" }
             next_calibration: { type: string, nullable: true, example: "12-22" }
+            cached: { type: boolean, description: As for ORP, example: false }
+
+    Light:
+      type: object
+      description: |-
+        What a light can do, and its last values. A field is there only if the light has that
+        feature. A light on a plain relay has none of these fields, because the panel does not tell
+        it apart from other equipment.
+      properties:
+        light_type:
+          type: string
+          enum: ["Dimmer", "ColourLight", "Laminar"]
+          description: The equipment that the panel reports. A dimmer or a colour light is an `Auxillary`.
+          example: "Dimmer"
+        light_model:
+          type: string
+          enum: ["JandyColors", "SamSal", "ColorLogic", "JandyLed", "IntelliBrite"]
+          description: The make of a colour light on a relay, as selected in the panel. Absent for other lights.
+        light_settable:
+          type: boolean
+          description: |-
+            Only in the list of buttons. True if `POST /api/equipment/lights/{light_id}` can set the
+            level or the colour now.
+        brightness_percent:
+          type: integer
+          nullable: true
+          minimum: 0
+          maximum: 100
+          description: The brightness. A dimmer that is off has 0. If the brightness is not known, it is null.
+          example: 75
+        light_pattern:
+          type: string
+          nullable: true
+          description: |-
+            The selected pattern, one of `light_patterns`. For a laminar pulse controller, TimedSlow,
+            TimedMedium and TimedFast are a pulse each 8, 4 and 1 seconds. If the panel stops sending
+            the pattern, it is null. For a colour light on a relay, it is always null, because the panel
+            does not report the colour.
+          example: "TimedSlow"
+        light_patterns:
+          type: array
+          items:
+            type: string
+          description: The patterns or colours that this light has, in the order of the menu of the panel
+          example: ["NoPulse", "TimedSlow", "TimedMedium", "TimedFast", "RandomGroup", "RandomSingle", "PatternSlow", "PatternFast"]
 
     HeaterReport:
       type: object
@@ -4625,11 +4838,10 @@ components:
             sprinkler, heater). False for the chlorinator, which has a setpoint in %, and for devices
             of an unknown type.
 
-            A `Light` is an RS-485 colour-light controller, and not the aux relay that switches the
-            light. The relay is in the same list as an `Auxillary`, and you can control it. You can
-            control a light only if `--jandy-light-aux-map` links it to its relay. The app then sends
-            the command to that relay. If there is no link, this field is false, and a command returns
-            422.
+            A `Light` is an RS-485 colour-light controller, and the app can only read it. If an aux
+            relay supplies power to the controller, `--jandy-light-aux-map` can link the light to that
+            relay, and the app then sends the command to the relay. If there is no link, this field is
+            false, and a command returns 422.
           example: true
         status:
           type: string
@@ -4646,6 +4858,7 @@ components:
         - $ref: '#/components/schemas/Button'
         - $ref: '#/components/schemas/PumpReadings'
         - $ref: '#/components/schemas/HeaterReport'
+        - $ref: '#/components/schemas/Light'
         - type: object
           properties:
             device_type:

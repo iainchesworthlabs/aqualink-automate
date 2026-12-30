@@ -42,7 +42,8 @@
     { "entity_id": "binary_sensor.aqualink_automate_temperature_stale", "platform": "binary_sensor", "name": "Temperature Stale", "cmps_key": "alert_temperature_stale", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_device_not_responding", "platform": "binary_sensor", "name": "Device Not Responding", "cmps_key": "alert_device_lost_comms", "condition": "always" },
     { "entity_id": "binary_sensor.aqualink_automate_replies_paused", "platform": "binary_sensor", "name": "Replies Paused", "cmps_key": "alert_replies_paused", "condition": "always" },
-    { "entity_id": "binary_sensor.aqualink_automate_panel_clock_wrong", "platform": "binary_sensor", "name": "Panel Clock Wrong", "cmps_key": "alert_panel_clock_wrong", "condition": "always" }
+    { "entity_id": "binary_sensor.aqualink_automate_panel_clock_wrong", "platform": "binary_sensor", "name": "Panel Clock Wrong", "cmps_key": "alert_panel_clock_wrong", "condition": "always" },
+    { "entity_id": "binary_sensor.aqualink_automate_iaqualink_stuck", "platform": "binary_sensor", "name": "iAqualink Stuck", "cmps_key": "alert_iaqualink_stuck", "condition": "always" }
   ],
   "dynamic_entity_note": "Panel-label-driven devices (pumps, auxiliaries, chlorinators, heaters) produce install-specific entity ids of the form <platform>.aqualink_automate_<panel label slug> and are NOT listed here. The thermostats climate.aqualink_automate_pool and climate.aqualink_automate_spa have fixed ids but exist only when that body has its own heater. Companion YAML must only reference them in commented examples or as blueprint inputs without defaults."
 }

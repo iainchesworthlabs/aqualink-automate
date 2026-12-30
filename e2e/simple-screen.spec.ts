@@ -173,7 +173,7 @@ test('turning the spa off during a heater cooldown is not a failure', async ({ p
   const commands = await openWith(page, { cooldown: true });
   await spa(page).getByRole('button', { name: 'Start the spa' }).click();
   await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
-  await expect(spa(page).getByText('The heater cools down')).toBeVisible();
+  await expect(spa(page).getByText('Heater cooling down')).toBeVisible();
   await expect(spa(page).getByRole('button', { name: 'Try again' })).toBeHidden();
   const timesSent = () => commands.filter((command) => command === 'water:pool').length;
   expect(timesSent()).toBe(1);
@@ -262,7 +262,7 @@ test('with two pumps, says that the heater of the spa cools down', async ({ page
   await spa(page).getByRole('button', { name: 'Start the spa' }).click();
   await expect.poll(() => commands, { timeout: 15_000 }).toEqual(['toggle:Spa Pump', 'heater:true']);
   await spa(page).getByRole('button', { name: 'Turn off the spa' }).click();
-  await expect(spa(page)).toContainText('The heater cools down', { timeout: 25_000 });
+  await expect(spa(page)).toContainText('Heater cooling down', { timeout: 25_000 });
   await expect(spa(page).locator('li.is-failed')).toHaveCount(0);
   expect(commands.slice(2)).toEqual(['heater:false', 'toggle:Spa Jets', 'toggle:Spa Pump']);
 });
@@ -319,6 +319,39 @@ test('asks once to confirm what it found', async ({ page }) => {
   await page.reload();
   await expect(page.locator('.simple-tile-name')).toHaveText(['Pool Light', 'Spa Jets', 'Aux5']);
   await expect(setup).toHaveCount(0);
+});
+
+test('the user selects the order of the equipment, and an open screen follows it', async ({ page }) => {
+  await page.clock.install();
+  await openWith(page);
+  await expect(page.locator('.simple-tile-name')).toHaveText(['Pool Light', 'Spa Jets']);
+
+  await page.goto('/#settings');
+  const card = page.locator('#settings-simple');
+  const names = card.locator('.simple-choice-name > span:last-child');
+  await expect(names).toHaveText(['Pool Light', 'Spa Jets', 'Cleaner', 'Aux5']);
+  await expect(card.getByRole('button', { name: 'Pool Light: Move up' })).toBeDisabled();
+  await expect(card.getByRole('button', { name: 'Aux5: Move down' })).toBeDisabled();
+  await card.getByRole('checkbox', { name: 'Aux5: Show' }).check();
+  // Quick presses. The focus stays with the button, so the keyboard can continue.
+  const up = card.getByRole('button', { name: 'Aux5: Move up' });
+  await up.press('Enter');
+  await expect(up).toBeFocused();
+  await up.press('Enter');
+  await up.press('Enter');
+  await expect(names).toHaveText(['Aux5', 'Pool Light', 'Spa Jets', 'Cleaner']);
+  await expect(card.getByRole('button', { name: 'Aux5: Move down' })).toBeFocused();
+
+  // The server keeps the order.
+  await page.goto('/#quick-controls');
+  await page.reload();
+  const tiles = page.locator('.simple-tile-name');
+  await expect(tiles).toHaveText(['Aux5', 'Pool Light', 'Spa Jets']);
+
+  // A different device changes it. New equipment, here Aux5, comes last.
+  await page.evaluate(() => fetch('/api/preferences', { method: 'PUT', body: JSON.stringify({ ui: { simple: { confirmed: true, show: { Aux5: true }, order: ['Gone', 'Spa Jets', 'Pool Light'] } } }) }));
+  await page.clock.runFor(61_000);
+  await expect(tiles).toHaveText(['Spa Jets', 'Pool Light', 'Aux5']);
 });
 
 test('the setup for a pool without a spa does not ask about a spa', async ({ page }) => {

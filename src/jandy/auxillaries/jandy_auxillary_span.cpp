@@ -23,9 +23,10 @@ using namespace AqualinkAutomate::Logging;
 namespace AqualinkAutomate::Auxillaries
 {
 
-	AuxillaryModelSpan::AuxillaryModelSpan(uint8_t power_centers, uint8_t auxillary_count) :
+	AuxillaryModelSpan::AuxillaryModelSpan(uint8_t power_centers, uint8_t auxillary_count, const std::array<bool, Kernel::MAX_POWER_CENTERS>& more_power_centers) :
 		m_PowerCenters(power_centers),
-		m_AuxillaryCount(auxillary_count)
+		m_AuxillaryCount(auxillary_count),
+		m_MorePowerCenters(more_power_centers)
 	{
 	}
 
@@ -41,7 +42,12 @@ namespace AqualinkAutomate::Auxillaries
 			return AuxillaryModelSpan{};
 		}
 
-		return AuxillaryModelSpan{ data_hub.ExpectedPowerCenterCount, data_hub.ExpectedAuxillaryCount };
+		std::array<bool, Kernel::MAX_POWER_CENTERS> present{};
+		for (std::size_t index = 0; index < present.size(); ++index)
+		{
+			present[index] = data_hub.HasPowerCenter(static_cast<Kernel::PowerCenterIds>(index));
+		}
+		return AuxillaryModelSpan{ data_hub.ExpectedPowerCenterCount, data_hub.ExpectedAuxillaryCount, present };
 	}
 
 	bool AuxillaryModelSpan::IsKnown() const
@@ -73,7 +79,8 @@ namespace AqualinkAutomate::Auxillaries
 		}
 
 		// Span check: an aux belonging to a power centre the model does not have.
-		if (std::to_underlying(power_center.value()) >= m_PowerCenters)
+		const auto index = std::to_underlying(power_center.value());
+		if ((index >= m_PowerCenters) && !m_MorePowerCenters[index])
 		{
 			return false;
 		}
@@ -91,34 +98,31 @@ namespace AqualinkAutomate::Auxillaries
 		return true;
 	}
 
-	namespace
+	std::optional<JandyAuxillaryIds> ResolveAuxId(const std::shared_ptr<Kernel::AuxillaryDevice>& device)
 	{
-		// Recover the aux id a device identifies as: the protocol trait first, then the immutable
-		// hardware label ("Aux B1"), then a still-generic display label. A device that resolves to
-		// none of these is not identifiably an aux relay and is left alone.
-		std::optional<JandyAuxillaryIds> ResolveAuxId(const std::shared_ptr<Kernel::AuxillaryDevice>& device)
+		if (auto id = device->AuxillaryTraits.TryGet(JandyAuxillaryId{}); id.has_value())
 		{
-			if (auto id = device->AuxillaryTraits.TryGet(JandyAuxillaryId{}); id.has_value())
-			{
-				return id.value();
-			}
-
-			if (auto hardware_label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}); hardware_label.has_value())
-			{
-				if (auto id = ParseAuxId(std::string_view{ hardware_label.value() }); id.has_value())
-				{
-					return id;
-				}
-			}
-
-			if (auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}); label.has_value())
-			{
-				return ParseAuxId(std::string_view{ label.value() });
-			}
-
-			return std::nullopt;
+			return id.value();
 		}
 
+		if (auto hardware_label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}); hardware_label.has_value())
+		{
+			if (auto id = ParseAuxId(std::string_view{ hardware_label.value() }); id.has_value())
+			{
+				return id;
+			}
+		}
+
+		if (auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}); label.has_value())
+		{
+			return ParseAuxId(std::string_view{ label.value() });
+		}
+
+		return std::nullopt;
+	}
+
+	namespace
+	{
 		// Has an operator-assigned name, i.e. one that does NOT parse back to an aux id. A device
 		// still labelled "Aux B1" was never named by anything; "Garden Lights" was.
 		bool HasCustomLabel(const std::shared_ptr<Kernel::AuxillaryDevice>& device)

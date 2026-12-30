@@ -104,10 +104,12 @@
 #include "http/webroute_equipment_auxslots.h"
 #include "http/webroute_equipment_button.h"
 #include "http/webroute_equipment_buttons.h"
+#include "http/webroute_equipment_chemistry_controller.h"
 #include "http/webroute_equipment_chlorinator.h"
 #include "http/webroute_equipment_devices.h"
 #include "http/webroute_equipment_iaq.h"
 #include "http/webroute_equipment_heater.h"
+#include "http/webroute_equipment_light.h"
 #include "http/webroute_equipment_circulation.h"
 #include "http/webroute_equipment_command.h"
 #include "http/webroute_equipment_setpoints.h"
@@ -598,7 +600,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 			// Spa-side remote control surface (read decoded LED/last-press state; inject button
 			// presses on emulated remotes). Resolved by the /api/equipment/spaside-remotes route.
-			auto spaside_controller = std::make_shared<Devices::SpasideRemoteController>(equipment_hub);
+			auto spaside_controller = std::make_shared<Devices::SpasideRemoteController>(equipment_hub, data_hub);
 			hub_locator.Register<Interfaces::ISpasideRemoteController>(spaside_controller);
 
 			// Runtime profiler control surface (report compiled-in/selected backends,
@@ -1460,9 +1462,11 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Buttons>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_AuxSlots>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_AuxSlot>(hub_locator, preferences_service));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_ChemistryController>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Chlorinator>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_IAQ>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Heater>(hub_locator));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Light>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Command>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Circulation>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Devices>(hub_locator));

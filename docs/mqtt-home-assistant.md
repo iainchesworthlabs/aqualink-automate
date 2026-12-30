@@ -35,7 +35,7 @@ Home Assistant discovery is a separate option (`--home-assistant`), which requir
 | `--mqtt-port` | | uint16 | `1883` | Broker port. If you use `--mqtt-tls` and do not set a port, the app uses `8883`. |
 | `--mqtt-tls` | | bool | `false` | Enable TLS for the broker connection. |
 | `--mqtt-ca-cert` | | string | (none) | CA certificate file that verifies the broker. |
-| `--mqtt-client-cert` | | string | (none) | Client certificate for mutual TLS. Requires `--mqtt-client-key`. |
+| `--mqtt-client-cert` | | string | (none) | Client certificate for mutual TLS (PEM). The file can also have the CA certificates of the chain, after the client certificate. Requires `--mqtt-client-key`. |
 | `--mqtt-client-key` | | string | (none) | Client private key for mutual TLS. Requires `--mqtt-client-cert`. |
 | `--mqtt-tls-skip-verify` | | bool | `false` | Do not verify the certificate of the broker. Use this only for tests (see [Security](#security)). |
 | `--mqtt-client-id` | | string | auto | MQTT client identifier. If it is empty, the app makes one: `aqualink-<8 hex chars>`. |
@@ -176,6 +176,7 @@ The payload can be JSON or plain text (for example, a number, `ON`, or `OFF`). T
 | `aqualink/command/refresh` | (any) | Update the status, and publish a response. |
 | `aqualink/command/device` | JSON `{ "device_id": ..., "action": ... }` | Toggle a device by its UUID or label. This command **always toggles**, and `action` has no effect. To set on or off, use `command/device/{slug}`. |
 | `aqualink/command/device/{slug}` | `ON` or `OFF` | Set one device to on or off. |
+| `aqualink/command/light/{slug}` | JSON `{ "brightness_percent": 0`–`100 }` or `{ "light_pattern": <name> }`, or `ON` or `OFF` | Set the level of a dimmer, the colour of a colour light, or the pattern of laminar jets. Requires `--jandy-one-message-lights`, or `--jandy-laminar-pattern` for laminar jets. `ON` and `OFF` are not for laminar jets. The name of the colour or pattern is one of `light_patterns` in `aqualink/device/{slug}`. |
 | `aqualink/command/setpoint` | JSON `{ "target": "pool"\|"spa", "temperature": <celsius> }` | Set the temperature of a body. The value is always in Celsius. |
 | `aqualink/command/setpoint/pool` | plain number | Set the pool setpoint. The unit is the `temperature_units` preference (Celsius by default). The Home Assistant number entities use this topic. |
 | `aqualink/command/setpoint/spa` | plain number | Set the spa setpoint. The unit is the same as for `setpoint/pool`. |
@@ -183,6 +184,7 @@ The payload can be JSON or plain text (for example, a number, `ON`, or `OFF`). T
 | `aqualink/command/chlorinator/pool/percentage` | number `0`–`100` | The same as the topic above. |
 | `aqualink/command/chlorinator/spa/percentage` | number `0`–`100` | Set the **spa** chlorinator output percentage. |
 | `aqualink/command/chlorinator/boost` | `ON` or `OFF` | Enable or disable chlorinator boost. |
+| `aqualink/command/chemistry/controller` | JSON, for example `{ "orp": { "setpoint_mv": 700 } }` | Change the settings of a ChemLink. The fields are the same as in [the API](usage-and-api.md#post-apiequipmentchemistrycontroller). Requires `--jandy-chemlink-editing`. |
 | `aqualink/command/circulation/mode` | `pool`, `spa`, or `spillover` | Set the circulation mode. |
 | `aqualink/command/heater/{slug}` | `ON` or `OFF` | Enable or disable the thermostat of one heater. The controller selects when the heater operates. |
 
@@ -190,7 +192,7 @@ The payload can be JSON or plain text (for example, a number, `ON`, or `OFF`). T
 
 ### Responses
 
-For each command except `status`, the app publishes a JSON response. The topic is `aqualink/response/` and the first part of the command: `refresh`, `device`, `setpoint`, `heater`, `chlorinator`, or `circulation`. For example, the response to `command/device/{slug}` is on `aqualink/response/device`. The `status` command only publishes the status topics again.
+For each command except `status`, the app publishes a JSON response. The topic is `aqualink/response/` and the first part of the command: `refresh`, `device`, `light`, `setpoint`, `heater`, `chlorinator`, or `circulation`. For example, the response to `command/device/{slug}` is on `aqualink/response/device`. The `status` command only publishes the status topics again.
 
 ```json
 {
@@ -208,6 +210,7 @@ For each command except `status`, the app publishes a JSON response. The topic i
 | `success` | A controller accepted the command. This does not tell you that the panel did it (see below). |
 | `busy` | The previous command is still in progress. Try again soon. |
 | `device_not_found`, `no_serial_adapter` | No device or controller can do the command. `no_serial_adapter` also occurs while the panel is in service mode or timeout mode, and while the app sends no commands (alert `replies_paused`). |
+| `ambiguous_name` | Two or more auxiliaries have the name in the command. Send the id of the device. |
 | `unknown_equipment_type`, `invalid_value`, `invalid_target` | The command or its payload is incorrect. |
 | `error` | All other failures. |
 
@@ -326,6 +329,7 @@ Ten `binary_sensor` entities (`device_class: problem`, `entity_category: diagnos
 | `device_lost_comms` | Device Not Responding |
 | `replies_paused` | Replies Paused |
 | `panel_clock_wrong` | Panel Clock Wrong |
+| `iaqualink_stuck` | iAqualink Stuck |
 
 `temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. On a panel with separate equipment, the app examines each body with its own pump. When the pump is off, no water flows past the sensor, so there is no alert. The alert starts only if this continues for two minutes, because the first reading arrives some seconds after the pump starts.
 
@@ -336,6 +340,8 @@ A chlorinator, heater, or chemistry controller can lose power when the filter pu
 `replies_paused` is on while the app sends no commands, because its replies possibly reach the panel too late. See [Late replies](hardware-rs485-connectivity.md#late-replies).
 
 `panel_clock_wrong` is on when the clock of the panel and the local time of the app differ by five minutes or more for ten minutes. The usual causes are a daylight saving change that nobody set on the panel, and a clock that slowly loses time. Programs in the panel then start at the wrong time. The alert goes off when the difference is three minutes or less. The app corrects the clock of the panel itself if its conditions for this are true. See `--jandy-correct-panel-clock` in [configuration.md](configuration.md#correct-the-clock-of-the-panel).
+
+`iaqualink_stuck` is on when the panel is not in service mode, but shows the service page to the iAqualink for three minutes or more. This occurred on a REV T panel after a quick change to Service and back to Auto, and continued for more than an hour. The iAqualink app can then show old values. The pool and this app continue to operate. To correct it, set the panel to Service, then to Timeout, and then to Auto, and wait 15 seconds in each mode. **Note:** Service mode switches the equipment off.
 
 The sensor *Panel Clock Difference* shows the difference in minutes at all times. It is negative if the panel is behind. The app gets the time of the panel from an iAqualink or a OneTouch (a real one, or the one that the app emulates).
 
@@ -354,16 +360,20 @@ The app also publishes one or more entities for each pool device that it discove
 | Heater of one body | `climate` | Has the name Pool or Spa, in addition to the heater entities above. The modes `off` and `heat` send `OFF` and `ON` to `command/heater/{slug}`. The action is `heating` while the heater operates, and `idle` while it is enabled but does not operate. The current temperature and the target come from `pool/temperatures`. A new target goes to `command/setpoint/{pool,spa}`. The unit and the range are the same as for the setpoint `number`. The two bodies share a solar heater, so it has no `climate` entity. |
 | Heater that reports on the bus | the above + `binary_sensor` + `sensor` | "{label} Running" from `heater_running`, and "{label} Faults" from `heater_faults` (fault names with commas, or `OK`). A heat pump also has the `binary_sensor` "{label} Cooling" from `heater_cooling`. The values are in the JSON status at `aqualink/device/{slug}`. The app publishes them after the heater reports. If the heater stops reporting, they are unknown. |
 | Chlorinator | `switch` + extras | `state_on: On`, `state_off: Off`, plus the entities below. |
-| Light | `sensor` + `binary_sensor` or `light` | Sensor: the raw state (`On` / `Off` / `Enabled` / `Pending` / `Unknown`). Binary sensor "{label} On" (read-only): `ON` when the raw state is `On` or `Enabled`, and `OFF` for all other states. If you map a light with `--jandy-light-aux-map`, it gets a `light` entity that you can control, and no binary sensor. The command is on `command/device/{slug}`. The `sensor` "{label} Brightness" (%) shows `brightness_percent` from the JSON status. |
+| Light | `sensor` + `binary_sensor` or `light` | Sensor: the raw state (`On` / `Off` / `Enabled` / `Pending` / `Unknown`). Binary sensor "{label} On" (read-only): `ON` when the raw state is `On` or `Enabled`, and `OFF` for all other states. If you map a light with `--jandy-light-aux-map`, it gets a `light` entity that you can control, and no binary sensor. The command is on `command/device/{slug}`. The `sensor` "{label} Brightness" (%) shows `brightness_percent` from the JSON status. A laminar pulse controller has the `sensor` "{label} Pattern" (`light_pattern`) in its place. With `--jandy-laminar-pattern`, it also has the `select` "{label} Pattern Selection", with the command on `command/light/{slug}`. |
+
+An auxiliary that is a dimmer keeps its `switch`, and also has the `sensor` "{label} Brightness" (%).
+
+With `--jandy-one-message-lights`, a dimmer and a colour light of a known make also have the `light` entity "{label} Light". It sends its commands to `command/light/{slug}`. For a dimmer, it has a brightness. If you turn it on without a brightness, the app sends the usual `ON` command, and the panel selects the level. For a colour light, the colours of the panel are its effects. The entity shows no effect, because the panel does not report the colour.
 
 The switch entities send `ON` and `OFF` to their command topic.
 
 > **Why lights are read-only by default.** A light here is an RS-485 colour-light controller
-> (bus ids `0xF0`–`0xF4`), which only reports its state. It is *not* the aux relay that
-> switches the light. The app publishes that relay as an `Auxiliary` switch. The bus data
-> does not show which relay belongs to which light. If you set `--jandy-light-aux-map` (see
-> [configuration.md](configuration.md)), the app sends the commands for the light to that
-> relay.
+> (bus ids `0xF0`–`0xF4`). The panel switches it through the data cable, and the app does not
+> send those commands. If an aux relay supplies power to your controller, which the Jandy
+> manual tells you not to do, set `--jandy-light-aux-map` (see
+> [configuration.md](configuration.md)). The app then sends the commands for the light to
+> that relay. A light on a relay, without a controller, is an `Auxiliary` switch.
 
 The other entities of the chlorinator read its JSON status at `aqualink/device/{slug}`. "Output State", "Boost Mode", and "Health" are `enum` sensors. Home Assistant thus shows their values in the automation editor.
 

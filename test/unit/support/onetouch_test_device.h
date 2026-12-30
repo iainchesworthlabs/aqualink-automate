@@ -64,6 +64,9 @@ namespace AqualinkAutomate::Test
 		// Is a keypad goal in flight?
 		bool KeypadBusyForTest() const { return GoalInProgress(); }
 
+		// Ask for the read of the controller programs, as the end of the start-up scrape does.
+		void RequestStartupProgramReadForTest() { m_StartupProgramReadPending = true; }
+
 		// Record bus activity exactly as the message router does for every frame addressed to us.
 		void ResumePollingForTest() { Kick(); }
 	};

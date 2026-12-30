@@ -43,6 +43,9 @@ namespace AqualinkAutomate::Devices
 			CommandRoute{ SetCirculation,   DirectPanel,   PanelFeature::DirectSwitching, OneMessage },
 			CommandRoute{ SwitchHeater,     SerialAdapter, PanelFeature::SerialAdapter, OneMessage },
 			CommandRoute{ SwitchHeater,     DirectPanel,   PanelFeature::DirectSwitching, OneMessage },
+			CommandRoute{ SetLight,         DirectPanel,   PanelFeature::DirectLights, OneMessage },
+			CommandRoute{ SetLaminarPattern, OneTouch,     PanelFeature::OneTouch,      Menus },
+			CommandRoute{ ChangeChemistryController, OneTouch, PanelFeature::OneTouch, Menus },
 			CommandRoute{ PressPageButton,  TouchPanel,    PanelFeature::AqualinkTouch, OneMessage },
 
 			CommandRoute{ WriteProgram,     TouchPanel,    PanelFeature::AqualinkTouch, Pages },

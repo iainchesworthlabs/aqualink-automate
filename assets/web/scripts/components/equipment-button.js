@@ -34,7 +34,11 @@ function equipmentButton() {
         },
 
         statusLabel(button) {
-            return ui.buttonStatusLabel ? ui.buttonStatusLabel(button.status || 'Unknown') : String(button.status || 'Unknown');
+            return ui.deviceStateLabel ? ui.deviceStateLabel({ ...button, status: button.status || 'Unknown' }) : String(button.status || 'Unknown');
+        },
+
+        hasLevel(button) {
+            return !!ui.hasLightLevel && ui.hasLightLevel(button);
         },
 
         cmdState(button) {
@@ -43,6 +47,7 @@ function equipmentButton() {
 
         // Returns an SVG sprite key (see #icon-* symbols in index.html).
         iconKey(button) {
+            if (button.light_type) { return 'light'; }
             const dt = String(button.device_type || '').toLowerCase();
             if (TYPE_ICON[dt]) { return TYPE_ICON[dt]; }
 

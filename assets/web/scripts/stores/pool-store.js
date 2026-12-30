@@ -21,6 +21,8 @@
  *                          (variable-speed pumps; every reading is null once the pump stops reporting)
  *   HeaterUpdate       → { device_id, label, heater_running, heater_cooling, heater_faults }
  *                          (heaters that report on the bus; all are null once the heater goes silent)
+ *   LightUpdate        → { device_id, label, light_type, brightness_percent?, light_pattern?, light_patterns? }
+ *                          (a light has only the fields for what it can do; a value is null while it is not known)
  *   CommandOutcome     → { command_id, description, state, detail, queued_at, sent_at, finished_at }
  */
 
@@ -668,6 +670,7 @@ document.addEventListener('alpine:init', () => {
 
                 case 'PumpUpdate':
                 case 'HeaterUpdate':
+                case 'LightUpdate':
                     // Readings only: this never resolves an in-flight command, which waits
                     // for the device's ButtonStateChange.
                     if (msg.payload?.device_id != null) {
@@ -948,6 +951,36 @@ document.addEventListener('alpine:init', () => {
                 await this._followCommand(id, accepted.command_id);
             } catch (e) {
                 console.error('Failed to toggle button:', e);
+                this._setCommandState(id, 'rejected');
+                Alpine.store('toast').show(window.AquaI18n.t('toast.command_failed_conn'), 'error');
+            }
+        },
+
+        /** Set `{ brightness_percent }` or `{ light_pattern }` of a light. The panel confirms it later. */
+        async setLight(id, value) {
+            if (this.isCommandInFlight(id)) { return; }
+            if (!Alpine.store('system').commandsEnabled) {
+                this._setCommandState(id, 'blocked');
+                return;
+            }
+
+            try {
+                this._setCommandState(id, 'sending');
+                const resp = await fetch(`/api/equipment/lights/${encodeURIComponent(id)}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(value)
+                });
+                if (!resp.ok) {
+                    const reason = await this._readErrorReason(resp);
+                    console.warn(`Light command for '${id}' rejected (HTTP ${resp.status}):`, reason);
+                    this._setCommandState(id, 'rejected');
+                    Alpine.store('toast').show(window.AquaI18n.t('toast.command_failed_reason', { reason }), 'error');
+                    return;
+                }
+                await this._followCommand(id, (await resp.json()).command_id);
+            } catch (e) {
+                console.error('Failed to set the light:', e);
                 this._setCommandState(id, 'rejected');
                 Alpine.store('toast').show(window.AquaI18n.t('toast.command_failed_conn'), 'error');
             }

@@ -10,11 +10,15 @@
 #include "devices/onetouch/onetouch_keypad.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
+#include "jandy/devices/onetouch_device.h"
+#include "kernel/data_hub.h"
 #include "navigation/menu_model.h"
 #include "navigation/navigator.h"
 #include "navigation/onetouch_menu_model.h"
 #include "scheduling/controller_schedule.h"
 #include "utility/screen_data_page.h"
+
+#include "support/unit_test_hublocatorinjector.h"
 
 using namespace AqualinkAutomate;
 using namespace AqualinkAutomate::Devices;
@@ -100,6 +104,24 @@ namespace
 			SetLine(5, "Pool Light   OFF");
 			SetLine(6, "Aux2         OFF");
 			SetLine(11, "   ^^ More vv   ");
+		}
+
+		void ShowLaminarRow(const std::string& state)
+		{
+			ShowEquipmentOnOffPage();
+			SetLine(6, "Laminar Plsr " + state);
+			cursor = 6;
+		}
+
+		void ShowLaminarPage()
+		{
+			ClearPage();
+			uint8_t line = 0;
+			for (const auto* text : { "  Laminar Light", "  Pulse Control", "", "OFF", "Timed Slow", "Timed Med", "Timed Fast", "Random Group", "Random Single", "Pattern Slow", "Pattern Fast", "" })
+			{
+				SetLine(line++, text);
+			}
+			cursor = Navigator::CURSOR_LINE_NONE;
 		}
 
 		void ShowSetTemperaturePage(int pool_value)
@@ -332,6 +354,22 @@ BOOST_AUTO_TEST_CASE(Toggle_CursorOffRow_MovesCursorFirst)
 	BOOST_CHECK(r.key.value() == NavKeyCommand::LineDown);
 }
 
+BOOST_AUTO_TEST_CASE(Toggle_TwoRowsWithTheName_PressesNothing)
+{
+	for (const auto want_on : { std::optional<bool>{}, std::optional<bool>{ true } })
+	{
+		ToggleGoal goal("Swim Jet", want_on);
+		ShowEquipmentOnOffPage();
+		SetLine(5, "Swim Jet     OFF");
+		SetLine(6, "Swim Jet     OFF");
+		cursor = 5;
+
+		const auto r = Step(goal);
+		BOOST_CHECK(r.status == GoalStatus::Failed);
+		BOOST_CHECK(!r.key.has_value());
+	}
+}
+
 BOOST_AUTO_TEST_CASE(Toggle_ServicePage_Fails)
 {
 	ToggleGoal goal("Pool Light");
@@ -339,6 +377,77 @@ BOOST_AUTO_TEST_CASE(Toggle_ServicePage_Fails)
 	ShowServicePage();
 	auto r = Step(goal);
 	BOOST_CHECK(r.status == GoalStatus::Failed);
+}
+
+//=============================================================================
+// LaminarPatternGoal, with the pages that the T.0.1 training emulator shows
+//=============================================================================
+
+BOOST_AUTO_TEST_CASE(LaminarPattern_FromOff_OpensThePageAndSelects)
+{
+	LaminarPatternGoal goal(Kernel::LightPatterns::TimedFast);
+
+	ShowLaminarRow("OFF");
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::Select);
+
+	// Nothing until the page is complete, which the highlight shows.
+	ShowLaminarPage();
+	BOOST_CHECK(!Step(goal).key.has_value());
+
+	cursor = 4;
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::LineDown);
+	cursor = 6;
+	auto r = Step(goal);
+	BOOST_CHECK(r.key == NavKeyCommand::Select);
+	BOOST_CHECK(r.command_sent);
+
+	ClearPage();   // "Please wait... Cycling to chosen setting"
+	SetLine(4, "     Please     ");
+	r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+
+	ShowLaminarRow(" ON");
+	BOOST_CHECK(Step(goal).status == GoalStatus::Done);
+}
+
+BOOST_AUTO_TEST_CASE(LaminarPattern_FromOn_WaitsUntilTheJetsAreOff)
+{
+	LaminarPatternGoal goal(Kernel::LightPatterns::NoPulse);
+
+	ShowLaminarRow(" ON");
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::Select);
+
+	ClearPage();   // "will turn OFF in 5 seconds": no key
+	SetLine(3, " Laminar Pulse  ");
+	SetLine(9, "  SELECT now.   ");
+	cursor = Navigator::CURSOR_LINE_NONE;
+	BOOST_CHECK(!Step(goal).key.has_value());
+
+	ShowLaminarRow("OFF");
+	BOOST_CHECK(!Step(goal).key.has_value());
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::Select);
+
+	ShowLaminarPage();
+	cursor = 4;
+	BOOST_CHECK(Step(goal).key == NavKeyCommand::LineUp);
+	cursor = 3;
+	BOOST_CHECK(Step(goal).command_sent);
+}
+
+BOOST_AUTO_TEST_CASE(LaminarPattern_StopsIfThePageCloses)
+{
+	LaminarPatternGoal goal(Kernel::LightPatterns::PatternFast);
+
+	ShowLaminarRow("OFF");
+	Step(goal);
+	ShowLaminarPage();
+	cursor = 4;
+	Step(goal);
+	ShowLaminarRow(" ON");
+	const auto r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Failed);
+	BOOST_CHECK(!r.key.has_value());
 }
 
 //=============================================================================
@@ -739,11 +848,75 @@ BOOST_AUTO_TEST_CASE(SpaSwitch_FullWalk_CyclesPickerAndCommits)
 	BOOST_CHECK(r.status == GoalStatus::Running);
 	BOOST_CHECK(!r.key.has_value());
 
-	// Commit: Select and Done.
+	// Commit: Select. The goal is not done before the row shows the function.
 	r = Step(goal);
-	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(r.status == GoalStatus::Running);
 	BOOST_REQUIRE(r.key.has_value());
 	BOOST_CHECK(r.key.value() == NavKeyCommand::Select);
+
+	r = Step(goal);                 // still on the picker
+	BOOST_CHECK(r.status == GoalStatus::Running);
+	BOOST_CHECK(!r.key.has_value());
+
+	ShowButtonSetupPage(true);      // "1:2  Pool Light"
+	r = Step(goal);
+	BOOST_CHECK(r.status == GoalStatus::Done);
+	BOOST_CHECK(!r.key.has_value());
+}
+
+BOOST_AUTO_TEST_CASE(SpaSwitch_RowShowsAnotherFunctionAfterTheSave_Fails)
+{
+	SpaSwitchGoal goal(1, 2, "Spa Jets");
+	DriveToPicker(*this, goal, "    Spa Jets    ");
+	Step(goal);
+	auto r = Step(goal);
+	BOOST_REQUIRE(r.key.has_value());
+	BOOST_REQUIRE(r.key.value() == NavKeyCommand::Select);
+
+	ShowButtonSetupPage(true);      // "1:2  Pool Light"
+	GoalStatus last = GoalStatus::Running;
+	for (int poll = 0; (poll < 100) && (GoalStatus::Running == last); ++poll)
+	{
+		r = Step(goal);
+		last = r.status;
+		BOOST_CHECK(!r.key.has_value());
+	}
+	BOOST_CHECK(GoalStatus::Failed == last);
+}
+
+// Three auxiliaries with the same label. The picker shows the same name again after a key, and that is
+// not the end of its list.
+BOOST_AUTO_TEST_CASE(SpaSwitch_StartsOnOneOfSeveralEqualNames_ContinuesToTheTarget)
+{
+	const std::vector<std::string> names{ "    Swim Jet    ", "    Swim Jet    ", "    Swim Jet    ", "    Spa Jets    " };
+	SpaSwitchGoal goal(1, 2, "Spa Jets");
+	DriveToPicker(*this, goal, names[0]);
+
+	std::size_t shown{ 0 };
+	std::optional<NavKeyCommand> saved_with;
+	for (int poll = 0; (poll < 30) && !saved_with.has_value(); ++poll)
+	{
+		const auto r = Step(goal);
+		BOOST_REQUIRE(r.status == GoalStatus::Running);
+		if (!r.key.has_value()) { continue; }
+		if (NavKeyCommand::Select == r.key.value()) { saved_with = r.key; continue; }
+		BOOST_REQUIRE(r.key.value() == NavKeyCommand::LineUp);
+		BOOST_REQUIRE(shown + 1 < names.size());
+		ShowPickerPage(names[++shown]);
+	}
+	BOOST_CHECK(saved_with.has_value());
+	BOOST_CHECK_EQUAL(shown, 3u);
+}
+
+BOOST_AUTO_TEST_CASE(SpaSwitch_PickerShowsNoEffectYet_WaitsBeforeTheNextKey)
+{
+	SpaSwitchGoal goal(1, 2, "Pool Light");
+	DriveToPicker(*this, goal, "      Spa       ");
+	BOOST_REQUIRE(Step(goal).key.has_value());
+	BOOST_CHECK(!Step(goal).key.has_value());
+
+	ShowPickerPage("    Spa Heat    ");
+	BOOST_CHECK(Step(goal).key.has_value());
 }
 
 BOOST_AUTO_TEST_CASE(SpaSwitch_PickerChangesBeforeCommit_DoesNotSaveIt)
@@ -774,17 +947,20 @@ BOOST_AUTO_TEST_CASE(SpaSwitch_PickerWraps_FunctionNotOffered_Fails)
 
 	DriveToPicker(*this, goal, "      Spa       ");
 
-	auto r = Step(goal);              // first seen: Spa -> LineUp
-	BOOST_REQUIRE(r.key.has_value());
-	BOOST_CHECK(r.key.value() == NavKeyCommand::LineUp);
+	StepResult r;
+	bool is_spa{ true };
+	int keys{ 0 };
+	do
+	{
+		r = Step(goal);
+		BOOST_REQUIRE(r.key.has_value());
+		is_spa = !is_spa;
+		ShowPickerPage(is_spa ? "      Spa       " : "     Heater     ");
+	} while ((GoalStatus::Running == r.status) && (++keys < 200));
 
-	ShowPickerPage("     Heater     ");
-	r = Step(goal);                   // Heater -> LineUp
-	BOOST_CHECK(r.status == GoalStatus::Running);
-
-	ShowPickerPage("      Spa       ");
-	r = Step(goal);                   // wrapped back to Spa -> not offered
+	// It stops and leaves the page with Back, which saves nothing.
 	BOOST_CHECK(r.status == GoalStatus::Failed);
+	BOOST_CHECK(r.key.value() == NavKeyCommand::Back);
 }
 
 BOOST_AUTO_TEST_CASE(SpaSwitch_PickerNotRenderedYet_Waits)
@@ -992,6 +1168,28 @@ BOOST_AUTO_TEST_CASE(ScheduleWrite_NavigationFails_GoalFails)
 	ShowServicePage();
 	auto r = Step(goal);
 	BOOST_CHECK(r.status == GoalStatus::Failed);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+BOOST_FIXTURE_TEST_SUITE(OneTouchLaminarDevice_TestSuite, Test::HubLocatorInjector)
+
+BOOST_AUTO_TEST_CASE(ThePattern_NeedsTheOptionAndEmulation)
+{
+	using Capabilities::ActuationResult;
+	const auto make_device = [this](bool emulated) { return std::make_unique<OneTouchDevice>(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, emulated); };
+	const auto hub = Find<Kernel::DataHub>();
+	const auto device = make_device(true);
+
+	hub->PanelFeatures.laminar_pattern = Kernel::FeatureSwitch::Off;
+	BOOST_CHECK(!device->CanSetLaminarPattern());
+	BOOST_CHECK(ActuationResult::NotSupported == device->SetLaminarPattern(Kernel::LightPatterns::TimedFast));
+
+	hub->PanelFeatures.laminar_pattern = Kernel::FeatureSwitch::On;
+	BOOST_CHECK(!make_device(false)->CanSetLaminarPattern());
+	BOOST_CHECK(device->CanSetLaminarPattern());
+	BOOST_CHECK(ActuationResult::Accepted == device->SetLaminarPattern(Kernel::LightPatterns::TimedFast));
+	BOOST_CHECK(ActuationResult::Busy == device->SetLaminarPattern(Kernel::LightPatterns::NoPulse));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

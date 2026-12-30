@@ -237,6 +237,14 @@ views:
               - condition: state
                 entity: binary_sensor.aqualink_automate_panel_clock_wrong
                 state: "on"
+          - type: tile
+            entity: binary_sensor.aqualink_automate_iaqualink_stuck
+            name: iAqualink stuck
+            color: orange
+            visibility:
+              - condition: state
+                entity: binary_sensor.aqualink_automate_iaqualink_stuck
+                state: "on"
           - type: markdown
             content: >-
               No active alerts. Problems with the chlorinator, the salt level, the
@@ -271,6 +279,9 @@ views:
                 state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_panel_clock_wrong
+                state: "off"
+              - condition: state
+                entity: binary_sensor.aqualink_automate_iaqualink_stuck
                 state: "off"
 
       - type: grid

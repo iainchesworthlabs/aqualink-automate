@@ -23,6 +23,14 @@ using namespace AqualinkAutomate::Profiling;
 namespace AqualinkAutomate::Devices
 {
 
+	namespace
+	{
+		// The titles that the panel shows to an iAqualink in service mode and timeout mode.
+		constexpr std::string_view SERVICE_PAGE_TITLE{ "Service Mode" };
+		constexpr std::string_view TIMEOUT_PAGE_TITLE{ "Timeout Mode" };
+	}
+	// unnamed namespace
+
 	void IAQDevice::Slot_IAQ_Poll([[maybe_unused]] const Messages::IAQMessage_Poll& msg)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::Slot_IAQ_Poll", std::source_location::current(), UnitColours::Red);
@@ -315,6 +323,11 @@ namespace AqualinkAutomate::Devices
 		// The Schedule list page's title carries the program group ("Schedule Group
 		// A"/"B" or a custom label); retain it for PublishSchedulePage() on PageEnd.
 		m_PageModel.SetTitle(msg.Title());
+
+		if (m_DataHub && ((SERVICE_PAGE_TITLE == msg.Title()) || (TIMEOUT_PAGE_TITLE == msg.Title())))
+		{
+			m_DataHub->NoteIAqualinkServicePage();
+		}
 
 		ProcessControllerUpdates();
 

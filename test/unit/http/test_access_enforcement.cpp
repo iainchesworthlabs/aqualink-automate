@@ -21,10 +21,12 @@
 #include "http/webroute_equipment.h"
 #include "http/webroute_equipment_button.h"
 #include "http/webroute_equipment_buttons.h"
+#include "http/webroute_equipment_chemistry_controller.h"
 #include "http/webroute_equipment_chlorinator.h"
 #include "http/webroute_equipment_circulation.h"
 #include "http/webroute_equipment_devices.h"
 #include "http/webroute_equipment_heater.h"
+#include "http/webroute_equipment_light.h"
 #include "http/webroute_equipment_iaq.h"
 #include "http/webroute_equipment_setpoints.h"
 #include "http/webroute_equipment_version.h"
@@ -95,11 +97,13 @@ BOOST_AUTO_TEST_CASE(Test_Enforcement_EveryGatedRouteDeclaresAccess)
 	CheckDeclared(HTTP::WebRoute_Equipment{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Button{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Buttons{ hub_locator });
+	CheckDeclared(HTTP::WebRoute_Equipment_ChemistryController{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Chlorinator{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Circulation{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Devices{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Heater{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_IAQ{ hub_locator });
+	CheckDeclared(HTTP::WebRoute_Equipment_Light{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Setpoints{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Version{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_HealthDetailed{ hub_locator });
@@ -115,6 +119,7 @@ BOOST_AUTO_TEST_CASE(Test_Enforcement_ButtonRouteCarriesAuxResourceKind)
 	const HTTP::WebRoute_Equipment_Button route{ hub_locator };
 
 	BOOST_CHECK_EQUAL(std::string{ route.RequiredAccess(POST).ResourceKind }, "aux");
+	BOOST_CHECK_EQUAL(std::string{ HTTP::WebRoute_Equipment_Light{ hub_locator }.RequiredAccess(POST).ResourceKind }, "aux");
 }
 
 BOOST_AUTO_TEST_CASE(Test_Enforcement_DeliberatelyOpenRoutesStayOpen)

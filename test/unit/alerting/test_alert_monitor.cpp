@@ -781,6 +781,45 @@ BOOST_AUTO_TEST_CASE(RepliesPaused_TracksThePause)
 	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::RepliesPaused), 2u);
 }
 
+// iaqualink_stuck: the panel is in Auto, but still shows the service page to the iAqualink.
+BOOST_AUTO_TEST_CASE(IAqualinkStuck_RaisesAfterServiceModeEnds_ClearsWithTheNextStatus)
+{
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+
+	AlertMonitor monitor(io, *this, settings);
+	SinkRecorder rec;
+	monitor.AddSink(rec.AsSink());
+
+	std::int64_t now = 1000;
+	monitor.SetClock([&] { return now; });
+
+	auto data_hub = Find<Kernel::DataHub>();
+	const auto page_time = Kernel::DataHub::MenuClock::now();
+
+	// In service mode, the page is correct.
+	data_hub->Mode(Kernel::EquipmentMode::Service);
+	data_hub->NoteIAqualinkServicePage(page_time);
+	monitor.EvaluateIAqualinkStuck();
+	now += AlertMonitor::IAQUALINK_STUCK_DELAY_SECONDS;
+	monitor.EvaluateIAqualinkStuck();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::IAqualinkStuck));
+
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
+	monitor.EvaluateIAqualinkStuck();
+	now += AlertMonitor::IAQUALINK_STUCK_DELAY_SECONDS - 1;
+	monitor.EvaluateIAqualinkStuck();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::IAqualinkStuck));
+	now += 1;
+	monitor.EvaluateIAqualinkStuck();
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::IAqualinkStuck));
+
+	data_hub->NoteIAqualinkStatus(page_time + std::chrono::seconds(1));
+	monitor.EvaluateIAqualinkStuck();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::IAqualinkStuck));
+	BOOST_CHECK_EQUAL(rec.CountFor(ConditionKeys::IAqualinkStuck), 2u);
+}
+
 // panel_clock_wrong: a difference that continues raises the alert, and one that is small enough
 // clears it.
 BOOST_AUTO_TEST_CASE(PanelClock_RaisesForAContinuousDifference_ClearsWithHysteresis)

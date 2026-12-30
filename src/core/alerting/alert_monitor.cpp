@@ -237,6 +237,7 @@ namespace AqualinkAutomate::Alerting
 		EvaluateDeviceLostComms();
 		EvaluateRepliesPaused();
 		EvaluatePanelClock();
+		EvaluateIAqualinkStuck();
 		EvaluateReminders();
 	}
 
@@ -481,6 +482,32 @@ namespace AqualinkAutomate::Alerting
 		SetCondition(ConditionKeys::PanelClockWrong, true,
 			std::format("The panel clock showed {}, but the local time was {}. Programs in the panel start at the wrong time", panel_time, local_time),
 			{ { "panel_time", panel_time }, { "local_time", local_time }, { "difference_minutes", difference->count() } });
+	}
+
+	void AlertMonitor::EvaluateIAqualinkStuck()
+	{
+		if (!m_DataHub)
+		{
+			return;
+		}
+
+		if (!m_DataHub->IsIAqualinkStuckInService())
+		{
+			m_IAqualinkStuckSince.reset();
+			SetCondition(ConditionKeys::IAqualinkStuck, false, "The panel no longer shows service mode to the iAqualink");
+			return;
+		}
+
+		const std::int64_t now = m_Clock();
+		if (!m_IAqualinkStuckSince.has_value())
+		{
+			m_IAqualinkStuckSince = now;
+		}
+
+		if ((now - m_IAqualinkStuckSince.value()) >= IAQUALINK_STUCK_DELAY_SECONDS)
+		{
+			SetCondition(ConditionKeys::IAqualinkStuck, true, "The panel still shows service mode to the iAqualink, so the iAqualink app can show old values. Set the panel to Service, then to Timeout, and then to Auto. Wait 15 seconds in each mode. This switches the equipment off");
+		}
 	}
 
 	void AlertMonitor::EvaluateSerialCommsLoss()

@@ -161,17 +161,18 @@
         'Base': 'chemctl.base'
     };
 
-    // The rows of the settings of a chemistry controller, as { key, value }. A part that the
-    // controller did not send has no rows.
+    // The rows of the settings of a chemistry controller, as { key, value, cached }. A part that the
+    // controller did not send has no rows. A cached row is from before a restart of the app.
     function chemistryControllerRows(controller) {
         const i18n = window.AquaI18n;
         const name = (value) => (CHEMISTRY_VALUE_KEYS[value] ? i18n.t(CHEMISTRY_VALUE_KEYS[value]) : value);
         const date = (value) => (value ? i18n.formatMonthAndDay(...value.split('-').map(Number)) : '--');
         const phValue = (value) => i18n.formatNumber(value, { minimumFractionDigits: 1 });
         const rows = [];
+        const add = (cached, ...items) => rows.push(...items.map((item) => ({ ...item, cached: !!cached })));
         if (controller?.orp) {
             const orp = controller.orp;
-            rows.push(
+            add(orp.cached,
                 { key: 'chemctl.orp_target', value: `${i18n.formatNumber(orp.setpoint_mv)} mV` },
                 { key: 'chemctl.orp_alerts', value: `${i18n.formatNumber(orp.low_alert_mv)} – ${i18n.formatNumber(orp.high_alert_mv)} mV` },
                 { key: 'chemctl.orp_feeder', value: name(orp.feeder) },
@@ -179,7 +180,7 @@
         }
         if (controller?.ph) {
             const ph = controller.ph;
-            rows.push(
+            add(ph.cached,
                 { key: 'chemctl.ph_target', value: phValue(ph.setpoint) },
                 { key: 'chemctl.ph_alerts', value: `${phValue(ph.low_alert)} – ${phValue(ph.high_alert)}` },
                 { key: 'chemctl.ph_feeder', value: `${name(ph.feeder)}, ${name(ph.chemical)}` },
@@ -187,6 +188,37 @@
                 { key: 'chemctl.ph_calibration', value: date(ph.next_calibration) });
         }
         return rows;
+    }
+
+    // ---- Light pattern display text -------------------------------------------
+    // Catalogue key for each backend LightPatterns enum name.
+    const LIGHT_PATTERN_KEYS = {
+        'NoPulse': 'light_pattern.no_pulse',
+        'TimedSlow': 'light_pattern.timed_slow',
+        'TimedMedium': 'light_pattern.timed_medium',
+        'TimedFast': 'light_pattern.timed_fast',
+        'RandomGroup': 'light_pattern.random_group',
+        'RandomSingle': 'light_pattern.random_single',
+        'PatternSlow': 'light_pattern.pattern_slow',
+        'PatternFast': 'light_pattern.pattern_fast'
+    };
+
+    // True if the device is a light that is on at a level the app knows.
+    function hasLightLevel(button) {
+        return button.brightness_percent != null && isActiveStatus(button.status);
+    }
+
+    // A laminar pattern in the language of the page. The colours of a light are text of the panel.
+    function lightPatternLabel(name) {
+        return LIGHT_PATTERN_KEYS[name] ? window.AquaI18n.t(LIGHT_PATTERN_KEYS[name]) : name;
+    }
+
+    // The state of a device as text: the pattern of a light that has one, or else its status, with
+    // the level of a light that is on.
+    function deviceStateLabel(button) {
+        if (LIGHT_PATTERN_KEYS[button.light_pattern]) { return lightPatternLabel(button.light_pattern); }
+        const status = buttonStatusLabel(button.status);
+        return hasLightLevel(button) ? status + ' \u00b7 ' + window.AquaI18n.formatNumber(button.brightness_percent) + '%' : status;
     }
 
     // ---- Device operating-state display keys ----------------------------------
@@ -271,6 +303,9 @@
         buttonStatusKey,
         buttonStatusLabel,
         chemistryControllerRows,
+        lightPatternLabel,
+        deviceStateLabel,
+        hasLightLevel,
         equipmentVersionLabel
     };
 })(typeof window !== 'undefined' ? window : globalThis);

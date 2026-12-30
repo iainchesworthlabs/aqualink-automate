@@ -1,6 +1,8 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -42,6 +44,22 @@ namespace AqualinkAutomate::Devices::OneTouch
 	// Cross-check the discovered equipment set against the model's expected aux/power-centre layout
 	// and record the outcome on the DataHub (EquipmentValidationResult); logs any anomalies.
 	void ValidateDiscoveredEquipment(Kernel::DataHub& data_hub, const Devices::JandyDeviceType& device_id);
+
+	// Runs that cross-check after the menu crawl. The auxillaries can come later than the crawl: a list
+	// with only their own names gives no numbers, and the Serial Adapter asks nothing while the menu is
+	// in use. So a difference is reported only if it is still there after LONGEST_WAIT.
+	class EquipmentCheck
+	{
+	public:
+		using Clock = std::chrono::steady_clock;
+		static constexpr std::chrono::minutes LONGEST_WAIT{ 2 };
+
+		void Start(Clock::time_point now);
+		void ProcessStep(Kernel::DataHub& data_hub, const Devices::JandyDeviceType& device_id, Clock::time_point now);
+
+	private:
+		std::optional<Clock::time_point> m_Deadline;   // empty when no check waits
+	};
 
 	// Summarise a completed menu crawl: reached/failed pages, classifying failures as expected-absent
 	// (capability-gated) vs notable, and warn if a core page (Equipment ON/OFF) was missed.

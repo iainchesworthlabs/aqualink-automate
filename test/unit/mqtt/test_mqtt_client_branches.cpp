@@ -6,13 +6,16 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <boost/asio.hpp>
+#include <boost/asio/ssl.hpp>
 
 #include "mqtt/mqtt_client.h"
 #include "options/options_mqtt_options.h"
+#include "support/unit_test_certificates.h"
 #include "support/unit_test_mqtt_support.h"
 #include "support/unit_test_mqtt_broker.h"
 
@@ -346,6 +349,59 @@ BOOST_AUTO_TEST_CASE(Test_Tls_ValidCaAndClientCertFiles_LoadAndScheduleReconnect
 	BOOST_CHECK(client->LastError().find("Handshake failed") != std::string::npos);
 
 	client->Stop();
+}
+
+// The broker knows only the root, so it accepts the client only if the client also sends
+// the intermediate certificate from its file.
+BOOST_AUTO_TEST_CASE(Test_Tls_ClientCertFileWithAChain_IsAcceptedByABrokerThatKnowsTheRoot)
+{
+	namespace ssl = boost::asio::ssl;
+	using boost::asio::ip::tcp;
+
+	const auto root = Test::MakeIdentity("Test root", true);
+	const auto intermediate = Test::MakeIdentity("Test intermediate", true, &root);
+	const auto client_identity = Test::MakeIdentity("Test client", false, &intermediate);
+	const auto broker_identity = Test::MakeIdentity("Test broker", false, &root);
+
+	const auto dir = std::filesystem::temp_directory_path() / "aqualink_mqtt_certificate_chain";
+	std::filesystem::create_directories(dir);
+	Test::WriteCertificates(dir / "root.pem", { &root });
+	Test::WriteCertificates(dir / "broker.pem", { &broker_identity });
+	Test::WritePrivateKey(dir / "broker.key", broker_identity);
+	Test::WriteCertificates(dir / "client.pem", { &client_identity, &intermediate });
+	Test::WritePrivateKey(dir / "client.key", client_identity);
+
+	ssl::context broker_context(ssl::context::tls_server);
+	broker_context.use_certificate_file((dir / "broker.pem").string(), ssl::context::pem);
+	broker_context.use_private_key_file((dir / "broker.key").string(), ssl::context::pem);
+	broker_context.load_verify_file((dir / "root.pem").string());
+	broker_context.set_verify_mode(ssl::verify_peer | ssl::verify_fail_if_no_peer_cert);
+
+	boost::asio::io_context ioc;
+	tcp::acceptor acceptor(ioc, tcp::endpoint(boost::asio::ip::make_address("127.0.0.1"), 0));
+	ssl::stream<tcp::socket> stream(ioc, broker_context);
+	std::optional<boost::system::error_code> handshake;
+	acceptor.async_accept(stream.next_layer(), [&](boost::system::error_code ec)
+		{
+			BOOST_REQUIRE(!ec);
+			stream.async_handshake(ssl::stream_base::server, [&](boost::system::error_code result) { handshake = result; });
+		});
+
+	auto settings = MakeBrokerSettings(acceptor.local_endpoint().port());
+	settings.tls.use_tls = true;
+	settings.tls.tls_skip_verify = true;
+	settings.tls.tls_client_cert = (dir / "client.pem").string();
+	settings.tls.tls_client_key = (dir / "client.key").string();
+
+	auto client = std::make_shared<Mqtt::MqttClient>(ioc, settings);
+	client->Start();
+
+	BOOST_REQUIRE(RunUntil(ioc, [&] { return handshake.has_value(); }));
+	BOOST_CHECK_MESSAGE(!*handshake, handshake->message());
+
+	client->Stop();
+	PumpSlices(ioc, 5);
+	std::filesystem::remove_all(dir);
 }
 
 // Files that exist but are not PEM: the CA load error arm and the client

@@ -17,6 +17,7 @@
 #include "devices/iaq_device.h"
 #include "devices/iaq_direct_device.h"
 #include "devices/keypad_device.h"
+#include "devices/laminar_controller_device.h"
 #include "devices/lights_device.h"
 #include "devices/remote_power_center_device.h"
 #include "devices/onetouch_device.h"
@@ -224,7 +225,7 @@ namespace AqualinkAutomate::Equipment
 
 		const auto features = SelectedDirectFeatures();
 		const bool keep_panel = (On == m_DataHub->PanelFeatures.fast_touch_panel);
-		const bool keep_direct = keep_panel && (features.setpoints || features.switching || features.change_notices);
+		const bool keep_direct = keep_panel && features.IsAnyOn();
 
 		m_EquipmentHub->ForEachDevice([&](Interfaces::IDevice& device)
 			{
@@ -292,6 +293,39 @@ namespace AqualinkAutomate::Equipment
 		}
 	}
 
+	void JandyEquipment::DetectPowerCenters(const Messages::JandyMessage& message)
+	{
+		const auto asked = std::exchange(m_AwaitingPowerCenter, std::nullopt);
+
+		if (Messages::JandyMessageIds::Ack == message.Id())
+		{
+			if (!asked.has_value() || (++m_PowerCenterExchanges[*asked] != POWER_CENTER_EXCHANGES))
+			{
+				return;
+			}
+
+			// Address 0x28 is power center B, and 0x2A is D. The fourth address has no auxillaries.
+			constexpr std::uint8_t FIRST_ADDRESS{ 0x28 };
+			const auto index = static_cast<std::size_t>(*asked - FIRST_ADDRESS + 1);
+			if (index < m_DataHub->AnsweringPowerCenters.size())
+			{
+				m_DataHub->AnsweringPowerCenters[index] = true;
+				LogInfo(Channel::Equipment, std::format("The remote power center {} (0x{:02x}) answers the controller", static_cast<char>('A' + index), *asked));
+			}
+			return;
+		}
+
+		if (asked.has_value())
+		{
+			m_PowerCenterExchanges.erase(*asked);
+		}
+
+		if (Devices::DeviceClasses::RemotePowerCenter == message.Destination().Class())
+		{
+			m_AwaitingPowerCenter = message.Destination().Id()();
+		}
+	}
+
 	void JandyEquipment::OnRealIAqualinkFound() const
 	{
 		using namespace Jandy::Startup;
@@ -327,7 +361,8 @@ namespace AqualinkAutomate::Equipment
 		{
 			.setpoints = is_on(selected.direct_setpoints, PanelFeature::DirectSetpoints),
 			.switching = is_on(selected.direct_switching, PanelFeature::DirectSwitching),
-			.change_notices = is_on(selected.change_notices, PanelFeature::ChangeNotices)
+			.change_notices = is_on(selected.change_notices, PanelFeature::ChangeNotices),
+			.lights = is_on(selected.direct_lights, PanelFeature::DirectLights)
 		};
 	}
 
@@ -432,10 +467,10 @@ namespace AqualinkAutomate::Equipment
 		LogNotify(Channel::Equipment, std::format("The app adds an emulated AqualinkTouch at 0x{:02x} for faster commands", *address));
 
 		const auto features = SelectedDirectFeatures();
-		if (features.setpoints || features.switching || features.change_notices)
+		if (features.IsAnyOn())
 		{
 			const Devices::JandyDeviceId direct_id{ FastTouchAddress::DirectHalf(*address) };
-			LogNotify(Channel::Equipment, std::format("The app adds an emulated iAqualink at {} (set points: {}, on/off commands: {}, change notices: {})", direct_id, features.setpoints, features.switching, features.change_notices));
+			LogNotify(Channel::Equipment, std::format("The app adds an emulated iAqualink at {} (set points: {}, on/off commands: {}, change notices: {}, lights: {})", direct_id, features.setpoints, features.switching, features.change_notices, features.lights));
 			m_EquipmentHub->AddDevice(std::make_unique<Devices::IAQDirectDevice>(std::make_shared<Devices::JandyDeviceType>(direct_id), m_HubLocator, features));
 		}
 
@@ -521,6 +556,7 @@ namespace AqualinkAutomate::Equipment
 		HoldReplyIfLate(message);
 		WatchForLateReplies(message);
 		DetectRealIAqualink(message);
+		DetectPowerCenters(message);
 		ReportPanelFeatures();
 		AddExtraPanels(message);
 
@@ -615,6 +651,11 @@ namespace AqualinkAutomate::Equipment
 			case Devices::DeviceClasses::RemotePowerCenter:
 				LogInfo(Channel::Equipment, [&message] { return std::format("Adding new remote power center device with id: {}", message.Destination().Id()); });
 				m_EquipmentHub->AddDevice(std::make_unique<Devices::RemotePowerCenterDevice>(std::move(device_id), m_HubLocator));
+				break;
+
+			case Devices::DeviceClasses::LaminarController:
+				LogInfo(Channel::Equipment, [&message] { return std::format("Adding new laminar controller device with id: {}", message.Destination().Id()); });
+				m_EquipmentHub->AddDevice(std::make_unique<Devices::LaminarControllerDevice>(std::move(device_id), m_HubLocator));
 				break;
 
 			case Devices::DeviceClasses::Jandy_Light:

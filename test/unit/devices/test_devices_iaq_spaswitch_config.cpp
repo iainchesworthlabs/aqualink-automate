@@ -299,4 +299,54 @@ BOOST_AUTO_TEST_CASE(SpaSwitchWrite_PickerScroll_EmitsRowSelectScrollCommit)
 	BOOST_CHECK_EQUAL(static_cast<int>(cmds[2]), 0x1d);   // commit picker slot 1 (0x1c + 1) = Pool Light
 }
 
+// The three "Swim Jet" functions of a real panel. The name does not tell which one is correct.
+BOOST_AUTO_TEST_CASE(SpaSwitchWrite_EqualNamesOnThePickerPage_SavesNothing)
+{
+	Test::MockReplayHarness harness;
+	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
+	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated*/ true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
+
+	std::vector<uint8_t> cmds;
+	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&cmds](std::reference_wrapper<const Messages::JandyMessage_Ack> r)
+		{
+			if (r.get().Command() != 0x00) { cmds.push_back(r.get().Command()); }
+		});
+
+	BOOST_REQUIRE(device.SetSpaSwitchAssignment(1, 2, "Swim Jet") == Capabilities::ActuationResult::Accepted);
+	ReplayDetail(harness, "Pool Light", { {1, "Spa Jets"}, {2, "Swim Jet"}, {3, "Swim Jet"}, {4, "Swim Jet"} });
+	for (int i = 0; i < 30; ++i) { harness.Replay({ Poll() }); }
+
+	BOOST_REQUIRE_EQUAL(cmds.size(), 1u);
+	BOOST_CHECK_EQUAL(static_cast<int>(cmds[0]), 0x17);   // the row only, and no commit
+}
+
+// Two picker pages can start with equal names. That is not the end of the list.
+BOOST_AUTO_TEST_CASE(SpaSwitchWrite_NextPageStartsWithTheSameName_ScrollsOn)
+{
+	Test::MockReplayHarness harness;
+	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
+	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated*/ true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
+
+	std::vector<uint8_t> cmds;
+	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&cmds](std::reference_wrapper<const Messages::JandyMessage_Ack> r)
+		{
+			if (r.get().Command() != 0x00) { cmds.push_back(r.get().Command()); }
+		});
+
+	BOOST_REQUIRE(device.SetSpaSwitchAssignment(1, 2, "Spillway") == Capabilities::ActuationResult::Accepted);
+	ReplayDetail(harness, "Pool Light", { {1, "Swim Jet"}, {2, "Spa"} });
+	for (int i = 0; (i < 30) && (cmds.size() < 2); ++i) { harness.Replay({ Poll() }); }
+	ReplayPicker(harness, { {1, "Swim Jet"}, {2, "Pool Light"} });
+	for (int i = 0; (i < 30) && (cmds.size() < 3); ++i) { harness.Replay({ Poll() }); }
+	ReplayPicker(harness, { {1, "Air Blower"}, {2, "Spillway"} });
+	for (int i = 0; (i < 30) && (cmds.size() < 4); ++i) { harness.Replay({ Poll() }); }
+
+	const std::vector<uint8_t> expected{ 0x17, 0x15, 0x15, 0x1e };
+	BOOST_CHECK_EQUAL_COLLECTIONS(cmds.begin(), cmds.end(), expected.begin(), expected.end());
+}
+
 BOOST_AUTO_TEST_SUITE_END()

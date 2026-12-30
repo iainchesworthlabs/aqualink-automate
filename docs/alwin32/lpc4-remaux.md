@@ -116,7 +116,13 @@ The Power Center contacts `0x90` only after an auxiliary has the label `Laminar 
 Equipment ON/OFF opens the page `Laminar Light` / `Pulse Control` with 8 choices. The panel then sends `11 n`,
 with `n` as in the table above, about every 3 seconds. There is no reply.
 
-The app has no class for this address, so it ignores these messages.
+The page opens only when Select switches the auxiliary on, and the highlight is then on the last pattern. It
+closes after 15 seconds, or with Back, and the auxiliary stays on. After Select on a different pattern, the
+panel shows `Please wait... Cycling to chosen setting` for 5 seconds. `OFF` on the page is pattern 0: the
+relay stays on. If the auxiliary is on, Select shows `Laminar Pulse will turn OFF in 5 seconds. If you want
+to change setting press SELECT now.` A second Select did nothing in 11 tries, and the auxiliary went off.
+
+`LaminarPatternGoal` uses these pages. The app shows the pattern (`LaminarControllerDevice`). It sends nothing to this address and does not answer for it.
 
 ---
 
@@ -251,7 +257,12 @@ place of `ON`, for example `Aux B3       75%`. Service mode switches all eight r
 Select on a dimmer line that is off switches it on at its last level (`08 03 00 4B`), and opens a page with
 steps of 25%. Select on a line that shows a level switches it off (`08 03 00 00`), with no page.
 
-`RemotePowerCenterDevice` reads the lights. It ignores the dimmer level and the reply.
+An RS-16 (29231) takes remote power centers at `28` (B1 to B8), `29` (C1 to C8) and `2A` (D1 to D8). It
+also sends messages to `2B`, but has no auxiliaries for it. An RS-8 lists none. The controller polls these
+addresses also when there is no board, so only a reply shows that one is there.
+
+`RemotePowerCenterDevice` reads the lights. It ignores the dimmer level and the reply. `JandyEquipment`
+counts the replies: after five in a row, the app knows that this power center is there.
 
 ---
 

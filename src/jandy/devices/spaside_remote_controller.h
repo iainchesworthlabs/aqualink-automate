@@ -3,10 +3,12 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "devices/capabilities/spa_link_configurator.h"
 #include "interfaces/ispasideremotecontroller.h"
+#include "kernel/data_hub.h"
 #include "kernel/equipment_hub.h"
 
 namespace AqualinkAutomate::Devices
@@ -20,7 +22,8 @@ namespace AqualinkAutomate::Devices
 	class SpasideRemoteController : public Interfaces::ISpasideRemoteController
 	{
 	public:
-		explicit SpasideRemoteController(std::shared_ptr<Kernel::EquipmentHub> equipment_hub);
+		// `data_hub` gives the names of the auxiliaries. Without it, equal names are not found.
+		explicit SpasideRemoteController(std::shared_ptr<Kernel::EquipmentHub> equipment_hub, std::shared_ptr<Kernel::DataHub> data_hub = nullptr);
 		~SpasideRemoteController() override = default;
 
 		std::vector<RemoteState> Remotes() const override;
@@ -42,6 +45,7 @@ namespace AqualinkAutomate::Devices
 		static constexpr uint8_t MAX_BUTTON_NUMBER{ 16 };
 
 		std::shared_ptr<Kernel::EquipmentHub> m_EquipmentHub;
+		std::shared_ptr<Kernel::DataHub> m_DataHub;
 	};
 
 }

@@ -2123,6 +2123,7 @@
                              no separate switch or on/off text (state is carried by the fill). -->
                         <span class="eq-control-body">
                             <span class="eq-control-label" x-text="button.display_label || button.label"></span>
+                            <span class="eq-control-status" x-show="hasLevel(button)" x-cloak x-text="statusLabel(button)"></span>
                         </span>
                         <!-- Locked affordance for guests / unentitled subjects. -->
                         <span class="eq-lock" x-show="!$store.auth.can('equipment.control.aux', button.id)" x-cloak
@@ -2140,6 +2141,39 @@
                     </button>
                 </template>
             </div>
+
+            <!-- Lights with a level or a colour that the app can set (needs --jandy-one-message-lights) -->
+            <template x-if="settableLights().length > 0">
+                <div class="light-section">
+                    <div class="section-title" x-text="$t('dash.lights')"></div>
+                    <div class="other-equip card mb-2" data-testid="light-controls">
+                        <template x-for="item in settableLights()" :key="item.id">
+                            <div class="other-equip-row light-row" x-data="lightControl(item.id)">
+                                <span class="other-equip-label" x-text="name"></span>
+                                <template x-if="isDimmer">
+                                    <span class="light-control">
+                                        <input type="range" min="0" max="100" step="5" class="swg-slider"
+                                               :value="level" @input="pick($event.target.value)" :disabled="locked"
+                                               :aria-label="$t('dash.light_level_aria', { name })">
+                                        <span class="swg-target-value" x-text="$n(level) + '%'"></span>
+                                        <button class="swg-set-btn" @click="setLevel()" :disabled="locked || !changed" x-text="$t('dash.set')"></button>
+                                    </span>
+                                </template>
+                                <template x-if="!isDimmer">
+                                    <select class="settings-input light-control" :disabled="locked"
+                                            :aria-label="$t(isLaminar ? 'dash.light_pattern_aria' : 'dash.light_colour_aria', { name })"
+                                            @change="setColour($event.target.value); $event.target.value = ''">
+                                        <option value="" x-text="$t(isLaminar ? 'dash.light_choose_pattern' : 'dash.light_choose_colour')"></option>
+                                        <template x-for="colour in colours" :key="colour">
+                                            <option :data-i18n-exempt="!isLaminar" :value="colour" x-text="window.AquaUI.lightPatternLabel(colour)"></option>
+                                        </template>
+                                    </select>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </div>
+            </template>
             </section>
 
             <!-- Other Equipment — configurable / informational, read-only. Hidden when empty. -->
@@ -2150,7 +2184,7 @@
                         <template x-for="button in otherButtons()" :key="button.id">
                             <div class="other-equip-row">
                                 <span class="other-equip-label" x-text="button.display_label || button.label"></span>
-                                <span class="other-equip-status text-muted" x-text="button.status || $t('dash.status_only')"></span>
+                                <span class="other-equip-status text-muted" x-text="button.status ? window.AquaUI.deviceStateLabel(button) : $t('dash.status_only')"></span>
                             </div>
                         </template>
                     </div>
@@ -2214,8 +2248,32 @@
                             </div>
                         </template>
                         <template x-for="row in window.AquaUI.chemistryControllerRows($store.pool.chemistryController)" :key="row.key">
-                            <div class="kv-row" data-testid="chemistry-controller"><span class="kv-k" x-text="$t(row.key)"></span><span class="kv-v" x-text="row.value"></span></div>
+                            <div class="kv-row" data-testid="chemistry-controller"><span class="kv-k" x-text="$t(row.key)"></span><span class="kv-v"><span x-text="row.value"></span> <template x-if="row.cached"><small class="kv-note" x-text="$t('detail.last_known')"></small></template></span></div>
                         </template>
+                    </div>
+                    <!-- ChemLink settings. Hidden unless the server can change them. -->
+                    <div class="chemistry-settings" data-testid="chemistry-settings" x-data="chemistrySettings()" x-show="visible" x-cloak
+                         x-effect="if (route === 'detailed' && $store.auth.ready && $store.auth.can('equipment.control.chlorinator') && $store.pool.chemistryController) onShown()">
+                        <button type="button" class="btn btn-secondary btn-sm" :aria-expanded="open" @click="open = !open" x-text="$t('chemctl.change')"></button>
+                        <div x-show="open">
+                            <p class="settings-hint" x-text="$t('chemctl.change_hint')"></p>
+                            <div class="settings-name-grid">
+                                <template x-for="field in shownFields" :key="id(field)">
+                                    <div class="settings-name-field">
+                                        <label :for="'chemistry-' + id(field)" x-text="$t(field.label)"></label>
+                                        <select :id="'chemistry-' + id(field)" class="settings-input" :disabled="busy" @change="choose(field, Number($event.target.value))">
+                                            <option value="-1" x-show="chosen(field) == null" :selected="chosen(field) == null">–</option>
+                                            <template x-for="(value, index) in options(field)" :key="index">
+                                                <option :value="index" x-text="valueLabel(field, value)" :selected="chosen(field) === value"></option>
+                                            </template>
+                                        </select>
+                                    </div>
+                                </template>
+                            </div>
+                            <button type="button" class="sched-new-btn" :disabled="busy || !hasChanges || !$store.system.commandsEnabled" @click="save()" x-text="$t('common.save')"></button>
+                            <p class="settings-hint" role="status" x-show="resultText" x-text="resultText"></p>
+                            <p class="trends-error" x-show="error" x-cloak x-text="error"></p>
+                        </div>
                     </div>
                 </div>
 
@@ -3216,6 +3274,18 @@
 
             <p class="trends-error" x-show="error" x-cloak x-text="error"></p>
 
+            <!-- A read takes up to a minute, so show that it is in progress -->
+            <div class="sched-note sched-note-top" role="status" x-show="readingPrograms" x-cloak data-testid="programs-reading">
+                <span class="sched-note-spinner" aria-hidden="true"></span>
+                <span x-text="$t('sched.refresh_queued')"></span>
+            </div>
+
+            <!-- The active program group -->
+            <div class="sched-note sched-note-top sched-note-muted" x-show="controllerActiveGroup && !controllerUnsupported && !formOpen" x-cloak>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+                <span><span x-text="$t('sched.active_group_note', { group: controllerActiveGroup })"></span> <span x-text="autoSwitchNote"></span> <span x-text="unreadProgramsNote"></span></span>
+            </div>
+
             <!-- App scheduler disabled (503) empty state -->
             <div class="sched-empty-card" x-show="!appAvailable" x-cloak>
                 <span class="sched-empty-icon sched-empty-icon-muted">
@@ -3311,11 +3381,7 @@
                     </div>
 
                     <!-- controller status note -->
-                    <div class="sched-note sched-note-muted" x-show="hasControllerSchedules && controllerActiveGroup" x-cloak>
-                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-                        <span><span x-text="$t('sched.active_group_note', { group: controllerActiveGroup })"></span> <span x-text="autoSwitchNote"></span> <span x-text="unreadProgramsNote"></span></span>
-                    </div>
-                    <div class="sched-note" x-show="controllerPending" x-cloak>
+                    <div class="sched-note" x-show="controllerPending && !readingPrograms" x-cloak>
                         <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 8v4l3 2M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"/></svg>
                         <span x-text="$t('sched.controller_pending')"></span>
                     </div>
@@ -3516,8 +3582,8 @@
                                         <option :value="x.value" x-text="x.label" :selected="x.value === a.type"></option>
                                     </template>
                                 </select>
-                                <select x-show="isButtonAction(a.type)" x-model="a.target" class="sched-input" :aria-label="$t('sched.target_device')">
-                                    <template x-for="b in buttons" :key="b"><option :value="b" x-text="b" :selected="b === a.target"></option></template>
+                                <select x-show="isButtonAction(a.type)" x-model="a.target_id" @change="deviceChanged(a)" class="sched-input" :aria-label="$t('sched.target_device')">
+                                    <template x-for="d in deviceChoices(a)" :key="d.id"><option :value="d.id" x-text="d.name" :selected="d.id === a.target_id"></option></template>
                                 </select>
                                 <select x-show="isHeaterAction(a.type)" x-model="a.target" class="sched-input sched-action-heater" :aria-label="$t('sched.target_device')">
                                     <template x-for="x in heaters" :key="x.value"><option :value="x.value" x-text="x.label" :selected="x.value === a.target"></option></template>
@@ -3745,10 +3811,23 @@
                     </label>
                     <template x-if="$store.simple.canSelect && $store.simple.candidates().length > 0">
                         <div class="simple-choices">
+                            <p class="settings-card-desc" x-text="$t('simple.order_desc')"></p>
                             <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_on_too')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
-                            <template x-for="button in $store.simple.candidates()" :key="button.id">
+                            <template x-for="(button, index) in $store.simple.candidates()" :key="button.id">
                                 <div class="simple-choice">
-                                    <span x-text="button.display_label || button.label"></span>
+                                    <span class="simple-choice-name">
+                                        <span class="simple-move">
+                                            <button type="button" class="sched-icon-btn" :disabled="index === 0" @click="$store.simple.move(button, -1, $el)"
+                                                    :title="$t('simple.move_up')" :aria-label="(button.display_label || button.label) + ': ' + $t('simple.move_up')">
+                                                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+                                            </button>
+                                            <button type="button" class="sched-icon-btn" :disabled="index === $store.simple.candidates().length - 1" @click="$store.simple.move(button, 1, $el)"
+                                                    :title="$t('simple.move_down')" :aria-label="(button.display_label || button.label) + ': ' + $t('simple.move_down')">
+                                                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                                            </button>
+                                        </span>
+                                        <span x-text="button.display_label || button.label"></span>
+                                    </span>
                                     <input type="checkbox" class="settings-switch" :checked="$store.simple.isShown(button)"
                                            @change="$store.simple.choose('show', button, $event.target.checked)"
                                            :aria-label="(button.display_label || button.label) + ': ' + $t('simple.show')">
@@ -4295,11 +4374,13 @@
     <script src="scripts/components/chemistry-gauge.js"></script>
     <script src="scripts/components/chlorinator-control.js"></script>
     <script src="scripts/components/equipment-button.js"></script>
+    <script src="scripts/components/light-control.js"></script>
     <script src="scripts/components/device-card.js"></script>
     <script src="scripts/components/entitlement-editor.js"></script>
     <script src="scripts/components/energy-card.js"></script>
     <script src="scripts/components/panel-features-card.js"></script>
     <script src="scripts/components/spa-link-card.js"></script>
+    <script src="scripts/components/chemistry-settings.js"></script>
     <!-- View scripts -->
     <script src="scripts/views/simple-view.js"></script>
     <script src="scripts/views/dashboard-view.js"></script>

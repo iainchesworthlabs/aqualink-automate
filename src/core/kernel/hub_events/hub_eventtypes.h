@@ -11,6 +11,7 @@ namespace AqualinkAutomate::Kernel
 		ButtonStateChange,
 		Circulation,
 		HeaterReport,
+		Light,
 		PumpReadings
 	};
 

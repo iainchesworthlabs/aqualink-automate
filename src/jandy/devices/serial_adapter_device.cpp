@@ -240,8 +240,23 @@ namespace AqualinkAutomate::Devices
 
 		// See DataHub::NoteMenuInUse and DataHub::NoteIAqualinkStatus.
 		const auto& data_hub = *JandyController::m_DataHub;
-		const bool has_other_source = data_hub.AdapterQueriesLimited && m_FirstSweepComplete && m_TemperatureUnitsKnown && data_hub.IsIAqualinkReporting() && data_hub.IsOneTouchPolled();
-		return !has_other_source && !data_hub.IsMenuInUse();
+		if (data_hub.IsMenuInUse())
+		{
+			return false;
+		}
+
+		if (!data_hub.AdapterQueriesLimited || !m_FirstSweepComplete || !m_TemperatureUnitsKnown)
+		{
+			return true;
+		}
+
+		// In service mode, the panel sends no status to an iAqualink, and only the mode is of interest.
+		if (Kernel::EquipmentMode::Normal != data_hub.Mode())
+		{
+			return false;
+		}
+
+		return !data_hub.IsOneTouchPolled() || (!data_hub.IsIAqualinkReporting() && data_hub.IsSlowQueryDue());
 	}
 
 	bool SerialAdapterDevice::IsPollableStatusType(const Messages::SerialAdapter_StatusTypes& status_type) const

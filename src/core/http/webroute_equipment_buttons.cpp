@@ -12,6 +12,7 @@
 #include "http/server/responses/response_405.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/heater_report.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "logging/logging.h"
@@ -23,7 +24,7 @@ namespace
 {
 
 	template<typename DeviceType>
-	nlohmann::json BuildButtonJson(const DeviceType& device, const nlohmann::json& label_overrides, bool show_aux_id)
+	nlohmann::json BuildButtonJson(const DeviceType& device, const nlohmann::json& label_overrides, bool show_aux_id, const AqualinkAutomate::Interfaces::ICommandDispatcher* dispatcher)
 	{
 		using namespace AqualinkAutomate;
 
@@ -76,6 +77,11 @@ namespace
 
 		Kernel::WritePumpReadings(button, *device);
 		Kernel::WriteHeaterReports(button, *device);
+		if (const auto light = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}); light.has_value())
+		{
+			Kernel::WriteLightDescription(button, light.value());
+			button["light_settable"] = (nullptr != dispatcher) && dispatcher->CanSetLight(light.value());
+		}
 
 		return button;
 	}
@@ -89,7 +95,8 @@ namespace AqualinkAutomate::HTTP
 	WebRoute_Equipment_Buttons::WebRoute_Equipment_Buttons(Kernel::HubLocator& hub_locator) :
 		Interfaces::IWebRoute<EQUIPMENTBUTTONS_ROUTE_URL>(),
 		m_DataHub(hub_locator.Find<Kernel::DataHub>()),
-		m_PreferencesHub(hub_locator.Find<Kernel::PreferencesHub>())
+		m_PreferencesHub(hub_locator.Find<Kernel::PreferencesHub>()),
+		m_CommandDispatcher(hub_locator.TryFind<Interfaces::ICommandDispatcher>())
     {
     }
 
@@ -120,9 +127,9 @@ namespace AqualinkAutomate::HTTP
 		const bool show_aux_id = m_PreferencesHub && m_PreferencesHub->ShowAuxIdInLabel;
 
 		const auto all_devices = m_DataHub->Devices.FindByTrait(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{});
-		std::ranges::for_each(all_devices, [&buttons, &label_overrides, show_aux_id](const auto& device)
+		std::ranges::for_each(all_devices, [&buttons, &label_overrides, show_aux_id, this](const auto& device)
 			{
-				buttons.push_back(BuildButtonJson(device, label_overrides, show_aux_id));
+				buttons.push_back(BuildButtonJson(device, label_overrides, show_aux_id, m_CommandDispatcher.get()));
 			}
 		);
 
