@@ -45,7 +45,7 @@ description: "Aqualink Automate connects a Jandy AquaLink RS pool controller to 
 <p>Make an Arzopa P156W photo frame into a wall panel for the pool. Write an SD card, put it into the frame, and answer four questions on the screen. One Ethernet cable can supply the network and the power. The Android of the frame does not change. <a href="photo-frame-panel/">Read the Arzopa guide</a>.</p>
 <div class="aa-shots">
 <figure class="aa-shot"><img src="assets/webui-simple.png" width="2560" height="1440" loading="lazy" alt="Quick Controls on the wall panel. It shows the pool and spa temperatures and has large buttons for the spa and the equipment."><figcaption>Quick Controls has large buttons for the spa and the equipment.</figcaption></figure>
-<figure class="aa-shot"><img src="assets/photo-frame-panel-setup.png" width="2560" height="1440" loading="lazy" alt="The first question on the panel: connect an Ethernet cable, or set up Wi-Fi."><figcaption>The first start asks for the network, the time zone, the address and the first screen.</figcaption></figure>
+<figure class="aa-shot"><img src="assets/photo-frame-panel-setup.png" width="2560" height="1440" loading="lazy" alt="The second question on the panel: connect an Ethernet cable, or set up Wi-Fi."><figcaption>The first start asks for the language, the network, the time zone, the address and the first screen.</figcaption></figure>
 </div>
 <h3>Android tablets</h3>
 <p>There is a <a href="wall-panel/">wall panel app</a> for Android tablets. It is a trial, and you build it from the source code.</p>
