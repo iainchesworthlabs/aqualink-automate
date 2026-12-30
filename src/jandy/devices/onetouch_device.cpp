@@ -20,6 +20,7 @@
 #include "formatters/jandy_device_formatters.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
+#include "kernel/device_graph/device_names.h"
 #include "kernel/system_boards.h"
 #include "navigation/onetouch_menu_model.h"
 #include "navigation/visit_policies.h"
@@ -559,6 +560,12 @@ namespace AqualinkAutomate::Devices
 				LogInfo(Channel::Devices, std::format("OneTouch ({}): '{}' already {} - no actuation required", DeviceId(), target_label, want_on ? "ON" : "OFF"));
 				return Capabilities::ActuationResult::Accepted;
 			}
+		}
+
+		if ((nullptr != m_DataHub) && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, target_label))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): More than one auxiliary has the name '{}', and the pages show only the name - not switching", DeviceId(), target_label));
+			return Capabilities::ActuationResult::MappingFailed;
 		}
 
 		// One goal at a time: reject a new request while any toggle/setpoint goal is

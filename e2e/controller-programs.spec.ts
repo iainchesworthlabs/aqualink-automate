@@ -21,7 +21,7 @@ const pump: Program = { id: 'iaq-A-1', name: 'Filter Pump', target: 'Filter Pump
 async function fakeController(page: Page, status = 'available', unread = 0) {
   const state = { programs: [{ ...pump }] as Program[], app: [] as unknown[], revision: 1, requests: [] as { method: string; path: string; body: any }[], reading: false, group: 'A' };
 
-  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [{ label: 'Filter Pump' }, { label: 'Pool Light' }] } }));
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [{ id: 'pump', label: 'Filter Pump' }, { id: 'light', label: 'Pool Light' }] } }));
   await page.route('**/api/schedules', (route) => route.fulfill({ json: state.app }));
   await page.route('**/api/controller/schedules**', async (route) => {
     const req = route.request();

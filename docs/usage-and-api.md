@@ -310,13 +310,13 @@ The read-only diagnostics routes accept only `GET`. For other methods, the serve
 | GET | `/api/schedules/{uuid}` | `200` JSON | `404` unknown; `503`; `400` missing uuid. |
 | PUT | `/api/schedules/{uuid}` | `200` JSON | `400`, `404`, `503`. |
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
-| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (try again soon), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action, or a schedule that is not weekly; `400` not representable (`blockers[]`); `503`. |
+| POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (try again soon), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action, a schedule that is not weekly, or `reason` `ambiguous_name`; `400` not representable (`blockers[]`); `503`. |
 | GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, reading, unread_programs, schedules[]}` | `503` when the store is unavailable. |
 | POST | `/api/controller/schedules/refresh` | `200` `{status:"queued", command_id}`. A panel reads the programs again. Send `GET` until `reading` is false. If a read is already in progress, the app does not start another one, and the answer is `{status:"reading"}`. | `409` panel busy with a different request (try again soon); `503` no panel can read them. |
-| POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` controller busy (try again soon); `503` no writer. |
+| POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` controller busy (try again soon); `422` `reason` `ambiguous_name`: two or more auxiliaries have this name, and the panel shows only names; `503` no writer. |
 | PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` controller busy (try again soon); `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` controller busy (try again soon); `503` no writer. |
-| POST | `/api/controller/schedules/{id}/adopt` | `200` `{status:"queued", command_id, schedules[]}`. The server saved two app schedules, and deletes the program from the controller. | `403` no entitlement to control the device; `404` unknown id; `409` panel busy (try again soon); `422` on and off times are equal; `500` cannot save; `503` no scheduler or writer. |
+| POST | `/api/controller/schedules/{id}/adopt` | `200` `{status:"queued", command_id, schedules[]}`. The server saved two app schedules, and deletes the program from the controller. | `403` no entitlement to control the device; `404` unknown id; `409` panel busy (try again soon); `422` on and off times are equal, or `reason` `ambiguous_name`; `500` cannot save; `503` no scheduler or writer. |
 
 There are two types of schedule:
 
@@ -354,12 +354,17 @@ action:
 
 | Type | Field |
 |---|---|
-| `button_on`, `button_off`, `button_toggle` | `target`: device label |
+| `button_on`, `button_off`, `button_toggle` | `target_id`: device id from `GET /api/equipment/buttons`. `target`: the label, for people |
 | `pool_setpoint`, `spa_setpoint` | `value`: 1 to 104 |
 | `chlorinator_percent` (pool), `spa_chlorinator_percent` | `value`: 0 to 100 |
 | `chlorinator_boost_on`, `chlorinator_boost_off` | none |
 | `heater_on`, `heater_off` | `target`: `pool`, `spa` or `solar` |
 | `circulation_mode` | `target`: circulation mode |
+
+The id identifies the device, so a schedule stays correct if you change the label on the panel. If you
+send only `target`, the app finds the device by its label, and adds the id when it has run for 15
+minutes. If two or more auxiliaries have this label, the action does not run, and the result is
+`ambiguous_name`: send `target_id`. The same applies to schedules from older versions.
 
 Heater and circulation actions require the RS serial adapter connection. Without it, the
 result is `no_controller`.
@@ -395,7 +400,7 @@ web UI shows this result in the schedule list as the last run.
 | `superseded` | A later schedule sent a command to the same equipment during the retry time. |
 | `missed` | A one-time schedule was more than 10 minutes late, because the app was off. |
 | `skipped` | A condition was false (`condition_not_met`) or its reading was not available (`reading_unavailable`). |
-| `failed` | The controller rejected the command. `reason` is `device_not_found`, `no_controller`, `unknown_equipment_type`, or `invalid_value`. If `reason` is `not_sent`, a controller accepted the command, but the app did not send it. |
+| `failed` | The controller rejected the command. `reason` is `device_not_found`, `no_controller`, `unknown_equipment_type`, `invalid_value`, or `ambiguous_name` (two or more auxiliaries have the label, and the action has no `target_id`, or the only controller finds equipment by name). If `reason` is `not_sent`, a controller accepted the command, but the app did not send it. |
 
 For a scene, the result is that of its worst action. If the app restarts, or if you edit the schedule, before the result is known, the status stays `accepted`.
 

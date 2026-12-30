@@ -1,5 +1,7 @@
 #include <format>
+#include <memory>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <boost/uuid/uuid_io.hpp>
@@ -49,11 +51,17 @@ namespace AqualinkAutomate::Scheduling
 			return Auth::Vocabulary::EQUIPMENT_CONTROL_AUX;
 		}
 
-		constexpr bool IsButtonAction(ActionType type)
+		std::vector<std::shared_ptr<Kernel::AuxillaryDevice>> ButtonTargets(const Action& action, const Kernel::DataHub& data_hub)
 		{
-			using enum ActionType;
-
-			return (ButtonOn == type) || (ButtonOff == type) || (ButtonToggle == type);
+			if (!action.target_id.has_value())
+			{
+				return data_hub.Devices.FindByLabel(action.target);
+			}
+			if (auto device = data_hub.Devices.FindById(action.target_id.value()); nullptr != device)
+			{
+				return { std::move(device) };
+			}
+			return {};
 		}
 
 		bool AuthorizeAction(const Auth::Subject& subject, const Action& action, const Kernel::DataHub& data_hub, bool auth_enabled, std::string& error)
@@ -64,11 +72,11 @@ namespace AqualinkAutomate::Scheduling
 
 			if (IsButtonAction(action.type))
 			{
-				// Resolve the target label to the device id(s) it names — the same
+				// Resolve the target to the device id, or the label of an older schedule to the device id(s) it names — the same
 				// identifier the live button route gates on — and require the
 				// subject to be entitled for EVERY match.  An unresolved label is a
 				// schedule targeting an unknown device: fail closed.
-				const auto devices = data_hub.Devices.FindByLabel(action.target);
+				const auto devices = ButtonTargets(action, data_hub);
 
 				if (devices.empty())
 				{

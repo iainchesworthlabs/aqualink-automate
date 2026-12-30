@@ -27,6 +27,7 @@
 #include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
+#include "kernel/device_graph/device_names.h"
 #include "logging/logging.h"
 #include "scheduling/controller_schedule.h"
 
@@ -164,6 +165,12 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::CommandByLabel(const std::string& label, DeviceAction action)
 	{
+		if (Kernel::IsSharedAuxillaryName(m_DataHub->Devices, label))
+		{
+			LogWarning(Channel::Devices, std::format("CommandDispatcher: More than one auxiliary has the name '{}', so nothing is switched", label));
+			return CommandResult::AmbiguousName;
+		}
+
 		auto matches = m_DataHub->Devices.FindByLabel(label);
 		std::shared_ptr<Kernel::AuxillaryDevice> device;
 		if (!matches.empty())
@@ -284,6 +291,12 @@ namespace AqualinkAutomate::Devices
 		if (is_filter_pump && (true == expected) && (CommandResult::Success == result))
 		{
 			m_DataHub->NoteFilterPumpCommandedOn();
+		}
+
+		// The menus find an auxiliary only by its name, so they refuse one whose name is shared.
+		if ((CommandResult::UnknownEquipmentType == result) && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, DeviceLabel(target)))
+		{
+			return CommandResult::AmbiguousName;
 		}
 		return result;
 	}
@@ -713,6 +726,13 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::CreateControllerProgram(const Scheduling::ControllerSchedule& program)
 	{
+		// The panel lists the equipment only by name.
+		if ((nullptr != m_DataHub) && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, program.target))
+		{
+			LogWarning(Channel::Devices, std::format("CommandDispatcher: More than one auxiliary has the name '{}', so no program is made", program.target));
+			return CommandResult::AmbiguousName;
+		}
+
 		return DispatchToCapable<Capabilities::ControllerScheduleWriter>(
 			CommandKind::WriteProgram,
 			Kernel::CommandTracker::Request{ .description = std::format("create controller program for '{}'", program.target), .sent_is_confirmation = true },

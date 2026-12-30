@@ -38,6 +38,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		static constexpr uint32_t ROW_SETTLE_LIMIT{ 100 };
 
 		GoalStatus SelectIfStateDiffers(KeypadContext& ctx);
+		bool ShowsNameMoreThanOnce(const Utility::ScreenDataPage& page) const;
 
 		std::string m_Label;
 		std::string m_Desc;

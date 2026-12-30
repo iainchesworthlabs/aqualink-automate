@@ -200,6 +200,7 @@ namespace AqualinkAutomate::HTTP
 			{ "schedule", Scheduling::ToJson(candidate) },
 		};
 		NoteCommandId(ack, result, m_CommandTracker);
+		NoteAmbiguousName(ack, result);
 		return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
 	}
 

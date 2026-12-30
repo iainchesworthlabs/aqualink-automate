@@ -15,6 +15,7 @@
 #include <nlohmann/json.hpp>
 
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/auxillary_devices/stable_id.h"
 #include "kernel/data_hub.h"
 #include "options/options_scheduling_options.h"
 #include "scheduling/schedule.h"
@@ -38,12 +39,13 @@ namespace
 	struct ScriptedDispatcher : Interfaces::ICommandDispatcher
 	{
 		CommandResult answer{ CommandResult::Success };
-		std::vector<DeviceAction> buttons;
+		std::vector<DeviceAction> buttons;      // sent by label
+		std::vector<boost::uuids::uuid> ids;    // sent by id
 		int setpoints{ 0 };
 
 		CommandResult ToggleByUuid(const boost::uuids::uuid&) override { return answer; }
 		CommandResult ToggleByLabel(const std::string&) override { return answer; }
-		CommandResult CommandByUuid(const boost::uuids::uuid&, DeviceAction) override { return answer; }
+		CommandResult CommandByUuid(const boost::uuids::uuid& id, DeviceAction) override { ids.push_back(id); return answer; }
 		CommandResult CommandByLabel(const std::string&, DeviceAction a) override { buttons.push_back(a); return answer; }
 		CommandResult SetPoolSetpoint(uint8_t) override { ++setpoints; return answer; }
 		CommandResult SetSpaSetpoint(uint8_t) override { ++setpoints; return answer; }
@@ -339,6 +341,83 @@ BOOST_AUTO_TEST_CASE(UnreadableFile_IsCopiedAsideBeforeItCanBeOverwritten)
 	service->Create(DueIn(1min, pump_on));
 
 	BOOST_CHECK_EQUAL(ReadFile(settings.schedules_file + ".damaged"), damaged);
+}
+
+namespace
+{
+	// Two auxiliaries with one name, as on a panel with several swim jets.
+	std::shared_ptr<Kernel::AuxillaryDevice> AddAux(Kernel::DataHub& data_hub, const std::string& hardware_label, const std::string& label)
+	{
+		auto device = std::make_shared<Kernel::AuxillaryDevice>(Kernel::DeriveStableUuid(hardware_label));
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Auxillary);
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}, hardware_label);
+		data_hub.Devices.Add(device);
+		return device;
+	}
+}
+// anonymous namespace
+
+BOOST_AUTO_TEST_CASE(ButtonAction_WithAnId_IsSentById_AndShowsThePresentLabel)
+{
+	auto data_hub = Find<Kernel::DataHub>();
+	AddAux(*data_hub, "Aux2", "Swim Jet");
+	const auto right = AddAux(*data_hub, "Aux3", "Swim Jet");
+
+	auto service = MakeService();
+	const auto created = service->Create(DueIn(0min, { .type = ActionType::ButtonOn, .target = "Swim Jet", .target_id = right->Id() }));
+	service->Tick();
+	BOOST_REQUIRE_EQUAL(mock->ids.size(), 1u);
+	BOOST_CHECK(right->Id() == mock->ids.front());
+	BOOST_CHECK(mock->buttons.empty());
+
+	right->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, std::string{ "Swim Jet Right" });
+	BOOST_CHECK_EQUAL(service->Get(created.uuid)->action.target, "Swim Jet Right");
+}
+
+BOOST_AUTO_TEST_CASE(OlderSchedule_GetsAnId_OnlyLaterAndOnlyForAUniqueLabel)
+{
+	auto data_hub = Find<Kernel::DataHub>();
+	const auto light = AddAux(*data_hub, "Aux5", "Pool Light");
+	const auto left = AddAux(*data_hub, "Aux2", "Swim Jet");
+
+	auto service = MakeService();
+	const auto light_schedule = service->Create(DueIn(300min, { .type = ActionType::ButtonOn, .target = "Pool Light" }));
+	const auto jet_schedule = service->Create(DueIn(300min, { .type = ActionType::ButtonOn, .target = "Swim Jet" }));
+
+	// The panel has not listed the second jet yet, so the label only looks unique.
+	service->Tick();
+	BOOST_CHECK(!service->Get(jet_schedule.uuid)->action.target_id.has_value());
+
+	AddAux(*data_hub, "Aux3", "Swim Jet");
+	now += SchedulerService::EQUIPMENT_SETTLE_TIME;
+	service->Tick();
+	BOOST_CHECK(light->Id() == service->Get(light_schedule.uuid)->action.target_id);
+	BOOST_CHECK(!service->Get(jet_schedule.uuid)->action.target_id.has_value());
+	BOOST_CHECK(ReadFile(settings.schedules_file).contains("target_id"));
+}
+
+BOOST_AUTO_TEST_CASE(ButtonAction_RefusedForASharedName_GivesTheReason)
+{
+	mock->answer = CommandResult::AmbiguousName;
+	auto service = MakeService();
+	const auto created = service->Create(DueIn(0min, { .type = ActionType::ButtonOn, .target = "Swim Jet" }));
+	service->Tick();
+	BOOST_CHECK(RunStatus::Failed == StatusOf(*service, created));
+	BOOST_CHECK_EQUAL(service->LastResult(created.uuid)->reason, "ambiguous_name");
+}
+
+BOOST_AUTO_TEST_CASE(ButtonAction_IdInJson_IsKeptAndChecked)
+{
+	nlohmann::json json{ { "name", "jet" }, { "days_of_week", 1 }, { "time_local", "08:00" },
+		{ "action", { { "type", "button_on" }, { "target", "Swim Jet" }, { "target_id", "550e8400-e29b-41d4-a716-446655440000" } } } };
+	std::string error;
+	const auto schedule = FromJson(json, error);
+	BOOST_REQUIRE(schedule.has_value());
+	BOOST_CHECK(ToJson(*schedule)["action"] == json["action"]);
+
+	json["action"]["target_id"] = "Aux3";
+	BOOST_CHECK(!FromJson(json, error).has_value());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

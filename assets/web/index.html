@@ -3582,8 +3582,8 @@
                                         <option :value="x.value" x-text="x.label" :selected="x.value === a.type"></option>
                                     </template>
                                 </select>
-                                <select x-show="isButtonAction(a.type)" x-model="a.target" class="sched-input" :aria-label="$t('sched.target_device')">
-                                    <template x-for="b in buttons" :key="b"><option :value="b" x-text="b" :selected="b === a.target"></option></template>
+                                <select x-show="isButtonAction(a.type)" x-model="a.target_id" @change="deviceChanged(a)" class="sched-input" :aria-label="$t('sched.target_device')">
+                                    <template x-for="d in deviceChoices(a)" :key="d.id"><option :value="d.id" x-text="d.name" :selected="d.id === a.target_id"></option></template>
                                 </select>
                                 <select x-show="isHeaterAction(a.type)" x-model="a.target" class="sched-input sched-action-heater" :aria-label="$t('sched.target_device')">
                                     <template x-for="x in heaters" :key="x.value"><option :value="x.value" x-text="x.label" :selected="x.value === a.target"></option></template>

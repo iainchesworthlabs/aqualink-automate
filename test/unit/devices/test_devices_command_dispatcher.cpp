@@ -12,6 +12,7 @@
 #include "jandy/devices/capabilities/light_controller.h"
 #include "jandy/devices/command_dispatcher.h"
 #include "jandy/devices/onetouch_device.h"
+#include "jandy/devices/iaq_device.h"
 #include "jandy/devices/serial_adapter_device.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
@@ -25,7 +26,9 @@
 #include "kernel/auxillary_devices/heater_status.h"
 #include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_devices/pump_status.h"
+#include "kernel/auxillary_devices/stable_id.h"
 #include "kernel/circulation.h"
+#include "scheduling/controller_schedule.h"
 
 #include "support/unit_test_hublocatorinjector.h"
 #include "support/unit_test_ostream_support.h"
@@ -951,6 +954,68 @@ BOOST_AUTO_TEST_CASE(TestPumpOff_ThatWasLostWhileAHeaterIsOn_CanBeSentAgain)
 	pump->AuxillaryTraits.Set(PumpStatusTrait{}, PumpStatuses::Off);
 	tracker->Poll();
 	BOOST_CHECK(CommandState::Applied == tracker->Find(repeated)->state);
+}
+
+namespace
+{
+	// Two auxiliaries with one name, as on a panel with several swim jets.
+	std::shared_ptr<Kernel::AuxillaryDevice> AddAux(Kernel::DataHub& data_hub, const std::string& hardware_label, const std::string& label)
+	{
+		auto device = std::make_shared<Kernel::AuxillaryDevice>(Kernel::DeriveStableUuid(hardware_label));
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Auxillary);
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}, hardware_label);
+		data_hub.Devices.Add(device);
+		return device;
+	}
+}
+// anonymous namespace
+
+BOOST_AUTO_TEST_CASE(SharedName_CommandByLabel_SwitchesNothing)
+{
+	auto owned_actuator = std::make_unique<RecordingActuator>();
+	auto* actuator = owned_actuator.get();
+	equipment_hub->AddDevice(std::move(owned_actuator));
+
+	AddAux(*data_hub, "Aux2", "Swim Jet");
+	const auto right = AddAux(*data_hub, "Aux3", "Swim Jet");
+	AddAux(*data_hub, "Aux5", "Pool Light");
+
+	using enum ICommandDispatcher::CommandResult;
+	BOOST_CHECK(AmbiguousName == dispatcher.CommandByLabel("Swim Jet", ICommandDispatcher::DeviceAction::On));
+	BOOST_CHECK(AmbiguousName == dispatcher.ToggleByLabel("Swim Jet"));
+	BOOST_CHECK_EQUAL(actuator->Actuations, 0);
+
+	// The id identifies one of them, and a unique name still works.
+	BOOST_CHECK(Success == dispatcher.CommandByUuid(right->Id(), ICommandDispatcher::DeviceAction::On));
+	BOOST_CHECK(right == actuator->LastDevice);
+	BOOST_CHECK(Success == dispatcher.CommandByLabel("Pool Light", ICommandDispatcher::DeviceAction::On));
+}
+
+BOOST_AUTO_TEST_CASE(SharedName_ThroughTheMenus_IsRefused)
+{
+	equipment_hub->AddDevice(std::make_unique<OneTouchDevice>(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, /*emulated*/ true));
+	AddAux(*data_hub, "Aux2", "Swim Jet");
+	const auto right = AddAux(*data_hub, "Aux3", "Swim Jet");
+	const auto light = AddAux(*data_hub, "Aux5", "Pool Light");
+
+	using enum ICommandDispatcher::CommandResult;
+	BOOST_CHECK(AmbiguousName == dispatcher.CommandByUuid(right->Id(), ICommandDispatcher::DeviceAction::On));
+	BOOST_CHECK(Success == dispatcher.CommandByUuid(light->Id(), ICommandDispatcher::DeviceAction::On));
+}
+
+BOOST_AUTO_TEST_CASE(SharedName_NoProgramIsMade)
+{
+	equipment_hub->AddDevice(std::make_unique<OneTouchDevice>(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, /*emulated*/ true));
+	AddAux(*data_hub, "Aux2", "Swim Jet");
+	AddAux(*data_hub, "Aux3", "Swim Jet");
+
+	Scheduling::ControllerSchedule program;
+	program.target = "swim jet";
+	program.days_of_week = 0x7f;
+	program.on_hour = 9;
+	program.off_hour = 10;
+	BOOST_CHECK(ICommandDispatcher::CommandResult::AmbiguousName == dispatcher.CreateControllerProgram(program));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

@@ -7,6 +7,7 @@
 #include <string_view>
 #include <vector>
 
+#include <boost/uuid/uuid.hpp>
 #include <nlohmann/json.hpp>
 
 #include "kernel/body_of_water_ids.h"
@@ -37,11 +38,18 @@ namespace AqualinkAutomate::Scheduling
 	std::string_view ActionTypeToString(ActionType type);
 	std::optional<ActionType> ActionTypeFromString(std::string_view text);
 
+	// Does the action switch one device on or off?
+	constexpr bool IsButtonAction(ActionType type)
+	{
+		return (ActionType::ButtonOn == type) || (ActionType::ButtonOff == type) || (ActionType::ButtonToggle == type);
+	}
+
 	struct Action
 	{
 		ActionType type{ ActionType::ButtonToggle };
-		std::string target;   // device label (button_*), heater, or circulation mode string
+		std::string target;   // device label (button_*, for people), heater, or circulation mode string
 		int value{ 0 };       // setpoint / chlorinator percentage
+		std::optional<boost::uuids::uuid> target_id{};   // the device of a button_* action; an older schedule has only the label
 	};
 
 	// Do two actions command the same piece of equipment (same device label, or the

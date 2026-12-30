@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -288,6 +289,30 @@ BOOST_AUTO_TEST_CASE(Create_ScrollsPicker_WhenDeviceNotOnFirstPage)
 	BOOST_REQUIRE_GE(cmds.size(), 4u);
 	BOOST_CHECK_EQUAL(static_cast<int>(cmds[2]), 0x15);   // click row 2 (Clean Mode on page 2)
 	BOOST_CHECK_EQUAL(static_cast<int>(cmds[3]), 0x13);   // OK
+}
+
+BOOST_AUTO_TEST_CASE(Create_TwoDevicesWithTheName_SelectsNone)
+{
+	Test::MockReplayHarness harness;
+	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
+	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	Test::SendIAQPoll(device.DeviceId().Id()());
+
+	std::vector<uint8_t> cmds;
+	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&cmds](std::reference_wrapper<const Messages::JandyMessage_Ack> r)
+		{ if (r.get().Command() != 0x00) { cmds.push_back(r.get().Command()); } });
+
+	harness.Replay({ PageStart(IAQ_PAGE_SCHEDULE_LIST), PageEnd() });
+	BOOST_REQUIRE(device.CreateControllerProgram(ValidProgram("Swim Jet")) == Capabilities::ActuationResult::Accepted);
+	for (int i = 0; i < 8; ++i) { harness.Replay({ Poll() }); }
+
+	ReplayPicker(harness, { "Spa Jets", "Swim Jet", "Swim Jet", "Swim Jet" });
+	for (int i = 0; i < 12; ++i) { harness.Replay({ Poll() }); }
+
+	// Add, and then only the way back: no row (0x14 to 0x17) and no OK (0x13).
+	BOOST_REQUIRE_GE(cmds.size(), 1u);
+	BOOST_CHECK(std::ranges::none_of(cmds, [](uint8_t command) { return (command >= 0x13) && (command <= 0x17); }));
 }
 
 //--- delete an existing program ---------------------------------------------

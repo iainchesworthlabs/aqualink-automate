@@ -1995,7 +1995,7 @@ paths:
                   name: "Pool lights at dusk"
                   enabled: true
                   trigger: { type: "sun", event: "sunset", offset_minutes: -15, days_of_week: 127 }
-                  action: { type: "button_on", target: "Pool Light" }
+                  action: { type: "button_on", target: "Pool Light", target_id: "550e8400-e29b-41d4-a716-446655440000" }
                   next_run_local: "2026-12-26T20:28"
         '503': { description: Scheduler is disabled }
         '401':
@@ -2006,10 +2006,15 @@ paths:
       summary: Create a schedule
       description: |-
         Creates a schedule. The server supplies the uuid. The actions are button_on, button_off,
-        and button_toggle (target = device label), pool_setpoint and spa_setpoint (value 1..104),
+        and button_toggle (target_id = device id, target = label), pool_setpoint and spa_setpoint (value 1..104),
         chlorinator_percent and spa_chlorinator_percent (value 0..100), chlorinator_boost_on and
         chlorinator_boost_off, heater_on and heater_off (target = pool, spa or solar), and
         circulation_mode (target = mode).
+
+        `target_id` is the `id` from `GET /api/equipment/buttons`, and identifies the device.
+        `target` is its label, for people. With only `target`, the server finds the device by the
+        label and adds the id later. If two or more auxiliaries have the label, the action then
+        does not run, and the reason is `ambiguous_name`.
 
         A scene has `actions` (a maximum of 10) as an alternative to `action`. The server sends
         them in the given order, and the controller must accept each one before the next. If the
@@ -2038,7 +2043,7 @@ paths:
                   name: "Party lights"
                   enabled: true
                   trigger: { type: "once", date: "2026-12-31", time_local: "20:00" }
-                  action: { type: "button_on", target: "Pool Light" }
+                  action: { type: "button_on", target: "Pool Light", target_id: "550e8400-e29b-41d4-a716-446655440000" }
               conditional:
                 value:
                   name: "Waterfall on hot days"
@@ -2146,7 +2151,7 @@ paths:
           content:
             application/json:
               example: { status: "rejected", reason: "already_on_controller" }
-        '422': { description: "The action is not on or off, the schedule is disabled or not weekly, or there is no opposite schedule" }
+        '422': { description: "The action is not on or off, the schedule is disabled or not weekly, or there is no opposite schedule. With `reason: \"ambiguous_name\"`: two or more auxiliaries have the name of the device, and the panel shows only names" }
         '503': { description: Scheduler disabled / no capable writer }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
@@ -2234,6 +2239,7 @@ paths:
                 error: "program is not representable on the controller"
                 blockers: ["day_selection_not_expressible"]
         '409': { description: "The controller is busy with an earlier program change. Try again soon" }
+        '422': { description: "Two or more auxiliaries have this name, and the panel shows only names (`reason: \"ambiguous_name\"`)" }
         '503': { description: No controller schedule store / no capable writer present }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2379,7 +2385,7 @@ paths:
         '403': { description: "The user does not have the entitlement to control the device" }
         '404': { description: Unknown program id }
         '409': { description: "The previous panel command is still in progress. Try again soon" }
-        '422': { description: "The on time and the off time of the program are the same" }
+        '422': { description: "The on time and the off time of the program are the same. With `reason: \"ambiguous_name\"`: two or more auxiliaries have the name of the program" }
         '500': { description: "The server cannot save the app schedules, and changed nothing" }
         '503': { description: "The scheduler is off, or no panel can delete programs" }
         '401':
@@ -2626,7 +2632,7 @@ paths:
                 type: string
               example: "A previous command is still being applied; try again shortly"
         '422':
-          description: Device type cannot be mapped to a control command
+          description: "Device type cannot be mapped to a control command, or the only controller finds equipment by name and two or more auxiliaries have this name"
           content:
             text/plain:
               schema:
@@ -4358,7 +4364,7 @@ components:
           description: "The time of the status, in Unix seconds (UTC)"
         reason:
           type: string
-          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value, not_sent, condition_not_met, reading_unavailable]
+          enum: [device_not_found, no_controller, unknown_equipment_type, invalid_value, ambiguous_name, not_sent, condition_not_met, reading_unavailable]
           description: Present only when `status` is `failed` or `skipped`
         action:
           type: integer

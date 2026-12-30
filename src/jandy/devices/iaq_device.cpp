@@ -12,6 +12,7 @@
 #include "formatters/jandy_device_formatters.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
+#include "kernel/device_graph/device_names.h"
 #include "messages/iaq/iaq_message_control_data_response.h"
 #include "scheduling/promotion_constraints.h"
 #include "utility/spa_switch_assignment.h"
@@ -256,6 +257,12 @@ namespace AqualinkAutomate::Devices
 			return Capabilities::ActuationResult::MappingFailed;
 		}
 		const std::string target_label{ Utility::TrimWhitespace(label.value()) };
+
+		if ((nullptr != m_DataHub) && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, target_label))
+		{
+			LogWarning(Channel::Devices, std::format("IAQ ({}): More than one auxiliary has the name '{}', and the pages show only the name - not switching", DeviceId(), target_label));
+			return Capabilities::ActuationResult::MappingFailed;
+		}
 
 		// Mid-sequence the panel may be showing any page, so neither the button lookup below nor a
 		// press would be reliable -- and a press would overwrite the sequence's next command.
