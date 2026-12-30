@@ -2251,6 +2251,30 @@
                             <div class="kv-row" data-testid="chemistry-controller"><span class="kv-k" x-text="$t(row.key)"></span><span class="kv-v"><span x-text="row.value"></span> <template x-if="row.cached"><small class="kv-note" x-text="$t('detail.last_known')"></small></template></span></div>
                         </template>
                     </div>
+                    <!-- ChemLink settings. Hidden unless the server can change them. -->
+                    <div class="chemistry-settings" data-testid="chemistry-settings" x-data="chemistrySettings()" x-show="visible" x-cloak
+                         x-effect="if (route === 'detailed' && $store.auth.ready && $store.auth.can('equipment.control.chlorinator') && $store.pool.chemistryController) onShown()">
+                        <button type="button" class="btn btn-secondary btn-sm" :aria-expanded="open" @click="open = !open" x-text="$t('chemctl.change')"></button>
+                        <div x-show="open">
+                            <p class="settings-hint" x-text="$t('chemctl.change_hint')"></p>
+                            <div class="settings-name-grid">
+                                <template x-for="field in shownFields" :key="id(field)">
+                                    <div class="settings-name-field">
+                                        <label :for="'chemistry-' + id(field)" x-text="$t(field.label)"></label>
+                                        <select :id="'chemistry-' + id(field)" class="settings-input" :disabled="busy" @change="choose(field, Number($event.target.value))">
+                                            <option value="-1" x-show="chosen(field) == null" :selected="chosen(field) == null">–</option>
+                                            <template x-for="(value, index) in options(field)" :key="index">
+                                                <option :value="index" x-text="valueLabel(field, value)" :selected="chosen(field) === value"></option>
+                                            </template>
+                                        </select>
+                                    </div>
+                                </template>
+                            </div>
+                            <button type="button" class="sched-new-btn" :disabled="busy || !hasChanges || !$store.system.commandsEnabled" @click="save()" x-text="$t('common.save')"></button>
+                            <p class="settings-hint" role="status" x-show="resultText" x-text="resultText"></p>
+                            <p class="trends-error" x-show="error" x-cloak x-text="error"></p>
+                        </div>
+                    </div>
                 </div>
 
                 <!-- Circulation -->
@@ -4356,6 +4380,7 @@
     <script src="scripts/components/energy-card.js"></script>
     <script src="scripts/components/panel-features-card.js"></script>
     <script src="scripts/components/spa-link-card.js"></script>
+    <script src="scripts/components/chemistry-settings.js"></script>
     <!-- View scripts -->
     <script src="scripts/views/simple-view.js"></script>
     <script src="scripts/views/dashboard-view.js"></script>

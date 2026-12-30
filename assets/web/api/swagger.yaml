@@ -2762,6 +2762,95 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthorized'
 
+  /api/equipment/chemistry/controller:
+    get:
+      tags:
+        - Equipment
+      summary: Get the settings of the chemistry controller and the values that the panel accepts
+      operationId: getChemistryController
+      responses:
+        '200':
+          description: The settings, the possible values, and if the app can change them now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [can_edit, settings, possible]
+                properties:
+                  can_edit: { type: boolean, description: "False without `--jandy-chemlink-editing`, without a ChemLink, or if the app does not emulate a OneTouch" }
+                  settings:
+                    $ref: '#/components/schemas/ChemistryController'
+                  possible:
+                    type: object
+                    description: "All values that `POST` accepts, by part (`orp`, `ph`) and field name. `feed_continuous` is always possible"
+                    additionalProperties:
+                      type: object
+                      additionalProperties:
+                        type: array
+                        items: {}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags:
+        - Equipment
+      summary: Change the settings of the chemistry controller
+      description: |-
+        Changes the settings of a Jandy ChemLink in the menus of the panel. These settings control the
+        chemical feeders. Turn on `--jandy-chemlink-editing` first. Send only the fields that change. If
+        one of them is not correct, the server changes nothing.
+
+        The command is Applied when the panel sends the new settings to the ChemLink. This can take
+        some minutes.
+      operationId: changeChemistryController
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                orp:
+                  type: object
+                  minProperties: 1
+                  additionalProperties: false
+                  properties:
+                    setpoint_mv: { type: integer }
+                    high_alert_mv: { type: integer }
+                    low_alert_mv: { type: integer }
+                    feed_seconds: { type: number }
+                    feed_continuous: { type: boolean, enum: [true], description: "In place of `feed_seconds`" }
+                    delay_minutes: { type: integer }
+                    wait_for_ph: { type: boolean }
+                    stop_ph: { type: boolean }
+                ph:
+                  type: object
+                  minProperties: 1
+                  additionalProperties: false
+                  properties:
+                    setpoint: { type: number }
+                    high_alert: { type: number }
+                    low_alert: { type: number }
+                    feed_seconds: { type: number }
+                    feed_continuous: { type: boolean, enum: [true], description: "In place of `feed_seconds`" }
+                    delay_minutes: { type: integer }
+            example:
+              orp: { setpoint_mv: 700 }
+              ph: { setpoint: 7.6 }
+      responses:
+        '200':
+          description: Command accepted
+          content:
+            application/json:
+              example: { status: "success", command_id: "7d1f0b0e-4c0e-4d55-9a51-6c1a7f3f0c11" }
+        '400':
+          description: "A field is not known, or the panel does not accept its value (`code: \"chemistry_invalid\"`), or a target is not between its low and high alert (`code: \"chemistry_limits\"`)"
+        '409': { description: "The panel is busy with an earlier command. Try again soon. The body has `code: \"chemistry_busy\"`." }
+        '503': { description: "No controller can change the settings now, or commands are stopped (service mode, timeout mode, or the `replies_paused` alert)" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /api/equipment/chlorinator:
     post:
       tags:
@@ -4122,7 +4211,7 @@ components:
       properties:
         id:
           type: string
-          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing, laminar_pattern]
+          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing, laminar_pattern, chemlink_editing]
         minimum_revision: { type: string, example: T, description: The first panel revision that has the feature }
         support: { type: string, enum: [supported, too_old, revision_unknown] }
         evidence:
@@ -4577,7 +4666,8 @@ components:
         The settings of a chemistry controller (Jandy ChemLink). It is null if there is no controller,
         or if the app did not see its settings yet. The panel reads them only when the controller
         connects, and sends them again when you change one at the panel. After a restart, the app shows
-        the last known settings when the controller replies, with `cached` true. You can only read them.
+        the last known settings when the controller replies, with `cached` true. To change
+        them, use `POST /api/equipment/chemistry/controller`.
         Dates are `MM-DD`, because the controller sends no year.
       properties:
         orp:

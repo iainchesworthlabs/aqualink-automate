@@ -184,6 +184,7 @@ The payload can be JSON or plain text (for example, a number, `ON`, or `OFF`). T
 | `aqualink/command/chlorinator/pool/percentage` | number `0`–`100` | The same as the topic above. |
 | `aqualink/command/chlorinator/spa/percentage` | number `0`–`100` | Set the **spa** chlorinator output percentage. |
 | `aqualink/command/chlorinator/boost` | `ON` or `OFF` | Enable or disable chlorinator boost. |
+| `aqualink/command/chemistry/controller` | JSON, for example `{ "orp": { "setpoint_mv": 700 } }` | Change the settings of a ChemLink. The fields are the same as in [the API](usage-and-api.md#post-apiequipmentchemistrycontroller). Requires `--jandy-chemlink-editing`. |
 | `aqualink/command/circulation/mode` | `pool`, `spa`, or `spillover` | Set the circulation mode. |
 | `aqualink/command/heater/{slug}` | `ON` or `OFF` | Enable or disable the thermostat of one heater. The controller selects when the heater operates. |
 

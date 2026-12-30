@@ -124,6 +124,7 @@ target_sources(
 	http/webroute_equipment_spaside_remotes.cpp
 	http/webroute_equipment_button.cpp
 	http/webroute_equipment_buttons.cpp
+	http/webroute_equipment_chemistry_controller.cpp
 	http/webroute_equipment_chlorinator.cpp
 	http/webroute_equipment_iaq.cpp
 	http/webroute_equipment_heater.cpp
@@ -218,6 +219,7 @@ target_sources(
 	kernel/auxillary_traits/auxillary_traits_helpers.cpp
 	kernel/auxillary_traits/auxillary_traits_proxy.cpp 
 	kernel/auxillary_traits/auxillary_traits_types.cpp 
+	kernel/chemistry_controller_change.cpp
 	kernel/chemistry_controller_settings.cpp
 	kernel/circulation.cpp
 	kernel/command_tracker.cpp

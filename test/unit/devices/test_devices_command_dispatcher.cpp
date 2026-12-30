@@ -6,6 +6,7 @@
 #include <boost/test/unit_test.hpp>
 #include <nlohmann/json.hpp>
 
+#include "jandy/devices/capabilities/chemistry_controller_editor.h"
 #include "jandy/devices/capabilities/device_actuator.h"
 #include "jandy/devices/capabilities/laminar_controller.h"
 #include "jandy/devices/capabilities/light_controller.h"
@@ -102,6 +103,18 @@ namespace
 
 		std::optional<LightPatterns> LastPattern;
 	};
+
+	class RecordingChemistryEditor : public Interfaces::IDevice, public Capabilities::ChemistryControllerEditor
+	{
+	public:
+		RecordingChemistryEditor() : IDevice(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40))) {}
+
+		bool CanChangeChemistryController() const override { return true; }
+		Capabilities::ActuationResult ChangeChemistryController(const ChemistryControllerChange& change) override { LastChange = change; return Capabilities::ActuationResult::Accepted; }
+		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::Lowest; }
+
+		std::optional<ChemistryControllerChange> LastChange;
+	};
 }
 
 BOOST_FIXTURE_TEST_SUITE(CommandDispatcher_TestSuite, CommandDispatcherFixture)
@@ -162,6 +175,35 @@ BOOST_AUTO_TEST_CASE(Light_TheValueMustFitTheKindOfLight)
 	BOOST_CHECK(50 == controller->LastLevel);
 	BOOST_CHECK(Success == dispatcher.SetLightPattern(colour, "Light Green"));
 	BOOST_CHECK(2 == controller->LastColour);
+}
+
+// The panel shows the new value in its editor before it saves it, so only its message to the ChemLink
+// after the command proves the change.
+BOOST_AUTO_TEST_CASE(ChemistryController_IsDoneWhenThePanelReportsIt)
+{
+	using enum Interfaces::ICommandDispatcher::CommandResult;
+	const ChemistryControllerChange change{ { ChemistrySettingIds::OrpSetpoint, 700 }, { ChemistrySettingIds::PhSetpoint, 76 } };
+	ChemistryControllerSettings settings{ .Orp = OrpControlSettings{ .SetpointMillivolts = 700 }, .Ph = PhControlSettings{ .SetpointTenths = 74 } };
+
+	BOOST_CHECK(!dispatcher.CanChangeChemistryController());
+	BOOST_CHECK(DeviceNotFound == dispatcher.ChangeChemistryController(change));
+
+	auto recorder = std::make_unique<RecordingChemistryEditor>();
+	auto* const editor = recorder.get();
+	equipment_hub->AddDevice(std::move(recorder));
+	BOOST_CHECK(dispatcher.CanChangeChemistryController());
+	BOOST_CHECK(InvalidValue == dispatcher.ChangeChemistryController({}));
+	BOOST_CHECK(InvalidValue == dispatcher.ChangeChemistryController({ { ChemistrySettingIds::PhSetpoint, 0 } }));
+	BOOST_CHECK(!editor->LastChange.has_value());
+
+	BOOST_CHECK(Success == dispatcher.ChangeChemistryController(change));
+	BOOST_CHECK(change == editor->LastChange);
+
+	BOOST_CHECK(!IsReported(settings, change));
+	settings.Ph->SetpointTenths = 76;
+	BOOST_CHECK(IsReported(settings, change));
+	BOOST_CHECK(!IsReported(settings.AsCached(), change));
+	BOOST_CHECK(!IsReported({}, change));
 }
 
 // =============================================================================

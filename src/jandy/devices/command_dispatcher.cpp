@@ -11,6 +11,7 @@
 #include <boost/uuid/uuid_io.hpp>
 #include <magic_enum/magic_enum.hpp>
 
+#include "devices/capabilities/chemistry_controller_editor.h"
 #include "devices/capabilities/chlorinator_controller.h"
 #include "devices/capabilities/circulation_controller.h"
 #include "devices/capabilities/controller_schedule_writer.h"
@@ -605,6 +606,41 @@ namespace AqualinkAutomate::Devices
 				return is_done ? Capabilities::ActuationResult::Accepted : controller.SetLaminarPattern(pattern.value());
 			},
 			CommandResult::NoSerialAdapter);
+	}
+
+	bool CommandDispatcher::CanChangeChemistryController() const
+	{
+		bool found{ false };
+		m_EquipmentHub->ForEachDevice([&found](Interfaces::IDevice& device)
+			{
+				const auto* controller = dynamic_cast<const Capabilities::ChemistryControllerEditor*>(&device);
+				found = found || ((nullptr != controller) && controller->CanChangeChemistryController());
+			});
+		return found;
+	}
+
+	CommandDispatcher::CommandResult CommandDispatcher::ChangeChemistryController(const Kernel::ChemistryControllerChange& change)
+	{
+		const auto& settings = m_DataHub->ChemistryController();
+		if (!Kernel::IsPossible(change) || (settings.has_value() && !Kernel::KeepsTargetBetweenAlerts(Kernel::PresentValues(settings.value()), change)))
+		{
+			return CommandResult::InvalidValue;
+		}
+
+		return DispatchToCapable<Capabilities::ChemistryControllerEditor>(
+			CommandKind::ChangeChemistryController,
+			Kernel::CommandTracker::Request{
+				.description = std::format("change the ChemLink: {}", Kernel::Describe(change)),
+				.target = "chemistry:controller",
+				// After a change, the panel writes all the settings to the ChemLink, and the app reads that.
+				.evidence = [data_hub = m_DataHub, change](std::chrono::system_clock::time_point)
+				{
+					const auto& settings = data_hub->ChemistryController();
+					return settings.has_value() && Kernel::IsReported(settings.value(), change);
+				},
+				.evidence_only_after_sent = true },
+			[&change](Capabilities::ChemistryControllerEditor& controller) { return controller.ChangeChemistryController(change); },
+			CommandResult::DeviceNotFound);
 	}
 
 	CommandDispatcher::CommandResult CommandDispatcher::SelectIAQPageButton(uint8_t button_index)

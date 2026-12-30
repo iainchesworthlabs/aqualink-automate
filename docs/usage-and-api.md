@@ -266,6 +266,8 @@ These routes are available when the web server is enabled.
 |---|---|---|---|
 | GET | `/api/equipment/setpoints` | `200` JSON | `pool_setpoint`, `spa_setpoint`. |
 | POST | `/api/equipment/setpoints` | `200` JSON | `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available), `500` (dispatch failed for any other reason). |
+| GET | `/api/equipment/chemistry/controller` | `200` JSON | The settings of a ChemLink, the values that the panel accepts, and `can_edit`. |
+| POST | `/api/equipment/chemistry/controller` | `200` JSON | Change the settings of a ChemLink. `400` (unknown setting, or a value that the panel does not accept), `409` (the panel is busy, try again soon), `503` (no controller can do it). |
 | POST | `/api/equipment/chlorinator` | `200` JSON | `400` (bad body), `409` (the previous chlorinator command is still in progress, try again soon), `503` (no chlorinator is available). |
 
 ### Diagnostics
@@ -602,7 +604,7 @@ Notes about the fields:
 - `salt_ppm` can be `0`. The server does **not** change it to null.
 - `orp_mv` and `ph` are `null` when the panel reports `0`, because there is no sensor.
 - `chlorinator` is `null` if the app did not discover a chlorinator (SWG).
-- `controller` has the settings of a Jandy ChemLink: `orp` and `ph`, each with the target, the alert limits, the feeder and the next cleaning. The fields are in the `ChemistryController` schema of `swagger.yaml`. It is `null` until the app sees the settings, and after the ChemLink does not reply for 30 seconds. The panel reads the settings only when the ChemLink connects, and sends them again when you change one at the panel. If the app starts later, it cannot see them, and does not ask for them. It thus keeps the last known settings in the equipment cache (`--equipment-cache-file`), and shows them when the ChemLink replies, with `cached` set to `true` in `orp` and `ph`. A person can change them while the app is off, so show them as "last known". The first time, the app shows the settings after the next change, or after the panel or the ChemLink restarts. The app only shows them: you change them at the panel. We know the meanings from the simulator of the manufacturer, and did not compare them with a real ChemLink.
+- `controller` has the settings of a Jandy ChemLink: `orp` and `ph`, each with the target, the alert limits, the feeder and the next cleaning. The fields are in the `ChemistryController` schema of `swagger.yaml`. It is `null` until the app sees the settings, and after the ChemLink does not reply for 30 seconds. The panel reads the settings only when the ChemLink connects, and sends them again when you change one at the panel. If the app starts later, it cannot see them, and does not ask for them. It thus keeps the last known settings in the equipment cache (`--equipment-cache-file`), and shows them when the ChemLink replies, with `cached` set to `true` in `orp` and `ph`. A person can change them while the app is off, so show them as "last known". The first time, the app shows the settings after the next change, or after the panel or the ChemLink restarts. To change them from the app, turn on `--jandy-chemlink-editing` (see [POST /api/equipment/chemistry/controller](#post-apiequipmentchemistrycontroller)). We know the meanings from the simulator of the manufacturer, and did not compare them with a real ChemLink.
 - `generating_percent` is the output **at this moment**. It is `0` when the cell does not operate.
 - `generating_reason` is the reason for the output: `Generating`, `Off` (the setpoint is 0%), `PumpOff` (no filter pump operates), `NoFlow` (a pump operates, but there is no water flow), `Fault` (a warning or an error), `Idle` (the reason is not known), or `Unknown` (there is no data yet).
 - `health` is the most important health condition of the cell. More than one condition can be active at the same time, and `health_flags` lists all of them. Hardware conditions are more important than chemistry conditions, and chemistry conditions are more important than maintenance conditions.
@@ -810,6 +812,24 @@ curl -X POST http://127.0.0.1:8080/api/equipment/chlorinator \
 **Note:** There are two types of `503` response. If no dispatcher is available, the body is `text/plain` ("Command dispatcher not available"). If a command fails, the body is JSON with the status of each field.
 
 A `409` tells you that the previous chlorinator command is still in progress. The body also has `error` and `code: "chlorinator_busy"`. Try again soon.
+
+### POST /api/equipment/chemistry/controller
+
+Change the settings of a Jandy ChemLink. Turn on `--jandy-chemlink-editing` first (see [configuration.md](configuration.md#change-the-settings-of-a-chemlink)). Send only the settings that change, with the same field names as `chemistry.controller`:
+
+```bash
+curl -X POST http://127.0.0.1:8080/api/equipment/chemistry/controller \
+  -H 'Content-Type: application/json' \
+  -d '{ "orp": { "setpoint_mv": 700 }, "ph": { "setpoint": 7.6 } }'
+```
+
+- `orp` can have `setpoint_mv`, `high_alert_mv`, `low_alert_mv`, `feed_seconds`, `delay_minutes`, `wait_for_ph` and `stop_ph`.
+- `ph` can have `setpoint`, `high_alert`, `low_alert`, `feed_seconds` and `delay_minutes`.
+- For a feeder that does not stop, send `"feed_continuous": true` and no `feed_seconds`.
+
+`GET` on the same path gives the present `settings`, the `possible` values of each field, and `can_edit`. If one value is not in that list, or a target is not between its low and high alert, the server returns `400` and changes nothing.
+
+The response has a `command_id`. The app opens the menus of the panel, so the change can take some minutes. The command is `Applied` when the panel sends the new settings to the ChemLink. If the app stops in the middle of a request with more than one setting, the panel keeps the settings that are already saved.
 
 ### POST /api/equipment/circulation
 

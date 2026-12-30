@@ -10,6 +10,7 @@
 #include "auxillaries/jandy_auxillary_traits_types.h"
 #include "devices/device_status.h"
 #include "devices/onetouch_device.h"
+#include "devices/onetouch/onetouch_chemlink_goal.h"
 #include "devices/onetouch/onetouch_goals.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
 #include "devices/onetouch/onetouch_scraper.h"
@@ -961,6 +962,38 @@ namespace AqualinkAutomate::Devices
 
 		m_Runner.TryStart(std::make_unique<OneTouch::LaminarPatternGoal>(pattern));
 		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued laminar pattern {}", DeviceId(), magic_enum::enum_name(pattern)));
+		return Capabilities::ActuationResult::Accepted;
+	}
+
+	bool OneTouchDevice::CanChangeChemistryController() const
+	{
+		return m_DataHub
+			&& m_DataHub->ChemistryController().has_value()
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.chemlink_editing, Jandy::Startup::PanelFeature::ChemlinkEditing, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
+			&& !m_DataHub->IsReplay
+			&& IsEmulationActive();
+	}
+
+	Capabilities::ActuationResult OneTouchDevice::ChangeChemistryController(const Kernel::ChemistryControllerChange& change)
+	{
+		if (!CanChangeChemistryController())
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		if (const auto reason = ReasonCannotActuate("change the ChemLink"); reason.has_value())
+		{
+			return reason.value();
+		}
+
+		InterruptBackgroundReading();
+		if (GoalInProgress())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy; cannot change the ChemLink", DeviceId()));
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		m_Runner.TryStart(std::make_unique<OneTouch::ChemlinkGoal>(change));
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued ChemLink change: {}", DeviceId(), Kernel::Describe(change)));
 		return Capabilities::ActuationResult::Accepted;
 	}
 

@@ -15,6 +15,7 @@
 
 #include "http/json/json_command_tracker.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/chemistry_controller_change.h"
 #include "kernel/command_tracker.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/circulation.h"
@@ -1163,6 +1164,34 @@ namespace AqualinkAutomate::Mqtt
 		register_percentage_command("chlorinator/percentage", Kernel::BodyOfWaterIds::Pool);
 		register_percentage_command("chlorinator/pool/percentage", Kernel::BodyOfWaterIds::Pool);
 		register_percentage_command("chlorinator/spa/percentage", Kernel::BodyOfWaterIds::Spa);
+
+		if (!m_Hub->HasCommand("chemistry/controller"))
+		{
+			// The same object as POST /api/equipment/chemistry/controller.
+			m_Hub->RegisterCommand("chemistry/controller",
+				[responder, weak_dispatcher](const std::string& /*topic*/, const nlohmann::json& payload)
+				{
+					const auto dispatcher = weak_dispatcher.lock();
+					if (!dispatcher)
+					{
+						LogWarning(Channel::Mqtt, "Command dispatcher not available for the chemistry controller");
+						responder.Respond("chemistry_controller", "error", {{"error", "command dispatcher not available"}});
+						return;
+					}
+
+					const auto change = Kernel::ChemistryControllerChangeFromJson(payload);
+					if (!change.has_value())
+					{
+						LogWarning(Channel::Mqtt, "Chemistry controller command rejected: a setting is unknown, or the panel does not accept its value");
+						responder.Respond("chemistry_controller", STATUS_INVALID_VALUE, nlohmann::json::object());
+						return;
+					}
+
+					const auto result = dispatcher->ChangeChemistryController(change.value());
+					LogDebug(Channel::Mqtt, std::format("Chemistry controller command: {}, result={}", Kernel::Describe(change.value()), std::to_underlying(result)));
+					responder.Respond("chemistry_controller", CommandResultToString(result), nlohmann::json::object());
+				});
+		}
 
 		if (!m_Hub->HasCommand("chlorinator/boost"))
 		{

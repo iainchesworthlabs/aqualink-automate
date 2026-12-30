@@ -21,6 +21,7 @@
 #include "http/webroute_equipment.h"
 #include "http/webroute_equipment_button.h"
 #include "http/webroute_equipment_buttons.h"
+#include "http/webroute_equipment_chemistry_controller.h"
 #include "http/webroute_equipment_chlorinator.h"
 #include "http/webroute_equipment_circulation.h"
 #include "http/webroute_equipment_devices.h"
@@ -96,6 +97,7 @@ BOOST_AUTO_TEST_CASE(Test_Enforcement_EveryGatedRouteDeclaresAccess)
 	CheckDeclared(HTTP::WebRoute_Equipment{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Button{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Buttons{ hub_locator });
+	CheckDeclared(HTTP::WebRoute_Equipment_ChemistryController{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Chlorinator{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Circulation{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Equipment_Devices{ hub_locator });

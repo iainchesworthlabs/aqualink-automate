@@ -104,6 +104,7 @@
 #include "http/webroute_equipment_auxslots.h"
 #include "http/webroute_equipment_button.h"
 #include "http/webroute_equipment_buttons.h"
+#include "http/webroute_equipment_chemistry_controller.h"
 #include "http/webroute_equipment_chlorinator.h"
 #include "http/webroute_equipment_devices.h"
 #include "http/webroute_equipment_iaq.h"
@@ -1461,6 +1462,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Buttons>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_AuxSlots>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_AuxSlot>(hub_locator, preferences_service));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_ChemistryController>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Chlorinator>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_IAQ>(hub_locator));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Equipment_Heater>(hub_locator));

@@ -203,3 +203,60 @@ test('the level of a dimmer and the colour of a light can be set', async ({ page
   await lights.getByLabel('Pattern of Laminar Pulse').selectOption({ index: 3 });
   await expect.poll(() => sent[2]).toEqual([laminarId, { light_pattern: 'PatternFast' }]);
 });
+
+test('a ChemLink change sends only the new values and waits for the panel', async ({ page }) => {
+  const commandId = 'chem-1';
+  const sent: object[] = [];
+  let state = 'Queued';
+  await page.route('**/api/equipment/chemistry/controller', async (route) => {
+    if (route.request().method() === 'POST') {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: { status: 'success', command_id: commandId } });
+    }
+    return route.fulfill({ json: { can_edit: true, settings: null, possible: {
+      orp: { setpoint_mv: [690, 700, 710], high_alert_mv: [800], low_alert_mv: [600], feed_seconds: [0.5, 60], delay_minutes: [45], wait_for_ph: [false, true], stop_ph: [false, true] },
+      ph: { setpoint: [7.4, 7.5], high_alert: [8], low_alert: [6], feed_seconds: [15], delay_minutes: [45] },
+    } } });
+  });
+  await page.route(`**/api/equipment/commands/${commandId}`, (route) => route.fulfill({ json: { command_id: commandId, state } }));
+
+  let hasChemlink = false;
+  await page.route('**/api/equipment', async (route) => {
+    const response = await route.fetch();
+    const equipment = await response.json();
+    equipment.chemistry.controller = hasChemlink ? {
+      orp: { setpoint_mv: 750, high_alert_mv: 800, low_alert_mv: 600, feeder: 'Liquid', feed_seconds: 60, feed_continuous: false,
+        delay_minutes: 45, wait_for_ph: true, stop_ph: true, next_cleaning: '12-22', cached: false },
+      ph: null,
+    } : null;
+    await route.fulfill({ response, json: equipment });
+  });
+
+  await page.goto('/#detailed');
+  const card = page.getByTestId('chemistry-settings');
+  await expect(card).toBeHidden();
+
+  hasChemlink = true;
+  await page.reload();
+  await card.getByRole('button', { name: 'Change settings' }).click();
+  await expect(card.locator('select')).toHaveCount(7);   // no pH settings, so no fields for them
+
+  // A present value that is not in the menu of the panel is shown also.
+  const target = card.getByLabel('ORP target');
+  await expect(target.locator('option:checked')).toHaveText('750 mV');
+  const save = card.getByRole('button', { name: 'Save' });
+  await expect(save).toBeDisabled();
+
+  await target.selectOption({ label: '700 mV' });
+  await card.getByLabel('ORP feed time').selectOption({ label: 'Continuous' });
+  await card.getByLabel('Wait for pH').selectOption({ label: 'No' });
+  await card.getByLabel('Stop pH').selectOption({ label: 'No' });
+  await card.getByLabel('Stop pH').selectOption({ label: 'Yes' });   // back to the present value
+  await save.click();
+  await expect.poll(() => sent).toEqual([{ orp: { setpoint_mv: 700, feed_continuous: true, wait_for_ph: false } }]);
+
+  await expect(card.getByRole('status')).toHaveText('The app changes the settings.');
+  await expect(target).toBeDisabled();
+  state = 'Applied';
+  await expect(card.getByRole('status')).toHaveText('The panel reports the new settings.', { timeout: 15_000 });
+});

@@ -58,6 +58,8 @@ namespace AqualinkAutomate::Devices
 		CommandResult SetLightLevel(const boost::uuids::uuid& uuid, uint8_t percent) override;
 		CommandResult SetLightPattern(const boost::uuids::uuid& uuid, std::string_view name) override;
 		bool CanSetLight(const Kernel::LightDescription& light) const override;
+		CommandResult ChangeChemistryController(const Kernel::ChemistryControllerChange& change) override;
+		bool CanChangeChemistryController() const override;
 		CommandResult SelectIAQPageButton(uint8_t button_index) override;
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule& program) override;

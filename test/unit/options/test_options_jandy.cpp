@@ -140,6 +140,8 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_PanelFeatures)
 	BOOST_CHECK(Off == defaults.direct_lights);
 	BOOST_CHECK(Off == defaults.laminar_pattern);
 	BOOST_CHECK(On == features({ "program", "--jandy-laminar-pattern" }).laminar_pattern);
+	BOOST_CHECK(Off == defaults.chemlink_editing);
+	BOOST_CHECK(On == features({ "program", "--jandy-chemlink-editing" }).chemlink_editing);
 
 	// Without a value, as before when these were flags.
 	BOOST_CHECK(On == features({ "program", "--jandy-fast-touch-panel" }).fast_touch_panel);

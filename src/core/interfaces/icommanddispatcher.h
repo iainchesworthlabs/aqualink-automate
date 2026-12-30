@@ -8,6 +8,7 @@
 
 #include "kernel/auxillary_devices/light_description.h"
 #include "kernel/body_of_water_ids.h"
+#include "kernel/chemistry_controller_change.h"
 #include "kernel/circulation.h"
 
 namespace AqualinkAutomate::Scheduling { struct ControllerSchedule; }
@@ -63,6 +64,11 @@ namespace AqualinkAutomate::Interfaces
 		virtual CommandResult SetLightPattern(const boost::uuids::uuid&, std::string_view) { return CommandResult::UnknownEquipmentType; }
 		// Is there a controller that can do this now?
 		virtual bool CanSetLight(const Kernel::LightDescription&) const { return false; }
+
+		// Change some settings of the chemistry controller (a ChemLink). InvalidValue if the panel does
+		// not accept a value.
+		virtual CommandResult ChangeChemistryController(const Kernel::ChemistryControllerChange&) { return CommandResult::DeviceNotFound; }
+		virtual bool CanChangeChemistryController() const { return false; }
 
 		virtual CommandResult SelectIAQPageButton(uint8_t button_index) = 0;
 

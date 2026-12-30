@@ -475,6 +475,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | `--jandy-disable-presence-gating` | | flag | off | Disable presence-gating. The app then does not stop its emulated Serial Adapter or iAqualink when there can be a real one on the bus. |
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-laminar-pattern` | | `auto`, `on`, `off` | `off` | Select the pattern of the laminar jets in the menus of the panel. Tested only on an emulator, so it is off by default. See [Select the pattern of the laminar jets](#select-the-pattern-of-the-laminar-jets). |
+| `--jandy-chemlink-editing` | | `auto`, `on`, `off` | `off` | Let a person change the settings of a ChemLink. They control the chemical feeders. Tested only on an emulator, so it is off by default. See [Change the settings of a ChemLink](#change-the-settings-of-a-chemlink). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
 | `--jandy-device-type` | | enum list | `onetouch iaq serialadapter` | Emulation types, with a space between them: `rs_keypad`, `onetouch`, `iaq`, `pda`, `serialadapter`, `spasideremote`, `unknown`. |
 | `--jandy-device-id` | | hex list | per-type (see below) | Hex device IDs (`0xNN`), with a space between them. Use the same sequence as `--jandy-device-type`. |
@@ -523,10 +524,11 @@ Not all panels have the same functions. The app reads the revision of the panel 
 | Clock correction | `--jandy-correct-panel-clock` | I |
 | Spa Link button changes | `--jandy-spa-link-editing` | I |
 | Laminar patterns | `--jandy-laminar-pattern` | T (emulator only) |
+| ChemLink changes | `--jandy-chemlink-editing` | T (emulator only) |
 
 Each option has three values:
 
-- `auto` (the default, except for the light levels, the colours and the laminar patterns): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first five features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
+- `auto` (the default, except for the light levels, the colours, the laminar patterns and the ChemLink changes): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first five features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
 - `on`, or the option without a value: the feature is on, also if the revision is too old or there is a real iAqualink. The panel can then ignore the commands or do something different, and the real iAqualink can go offline.
 - `off`: the feature is always off.
 
@@ -608,6 +610,18 @@ With `--jandy-laminar-pattern`, the app selects the pattern of a laminar pulse c
 - `NoPulse` gives a steady light. It does not switch the lights off.
 
 If the app cannot select the pattern, the lights stay on with the previous pattern. The pages come from the training emulator of the manufacturer (T.0.1). We did not test this on a real panel.
+
+### Change the settings of a ChemLink
+
+With `--jandy-chemlink-editing`, the **Water chemistry** card of the Detailed view has the button **Change settings**. The [API](usage-and-api.md#post-apiequipmentchemistrycontroller) and [MQTT](mqtt-home-assistant.md) can change the same settings. **These settings control how much chemical the feeders add. Know what a value does before you change it.**
+
+- You can change the targets, the alert limits, the feed times, the delays, "WAIT PH" and "STOP PH". The type of feeder, acid or base, the dates, the calibration and the manual feed stay at the panel.
+- The app accepts only the values that the menu of the panel has. Each target must be between its two alert limits, which the panel does not examine.
+- The app changes the settings in the menus of an emulated OneTouch, one after the other. It saves a value only when the panel shows the requested one. If the panel shows something different, the app leaves the page without saving.
+- The change is `Applied` only when the panel sends the new settings to the ChemLink.
+- The user needs the permission `equipment.control.chlorinator`.
+
+The pages come from the training emulator of the manufacturer (T.0.1). We did not test this on a real panel.
 
 ### Change the Spa Link buttons
 
