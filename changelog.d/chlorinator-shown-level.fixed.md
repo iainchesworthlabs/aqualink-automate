@@ -1,1 +1,0 @@
-**The chlorinator output on the screen no longer changes between the old and the new value after a command.** The panel can report the old value for some seconds. The app now shows the new value during this time. If the panel still reports a different value 30 seconds after the command, the app reads it again and shows it.

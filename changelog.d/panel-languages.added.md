@@ -1,1 +1,0 @@
-**Arzopa wall panel: the setup of the panel is in all nine languages, and "Select your language" is its first step.** Before, it was in English only. The dashboard and Quick Controls on the panel use the same language. You can change it later on the setup page, or in Settings on the panel. The change is for that panel only.

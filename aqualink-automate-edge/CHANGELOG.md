@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.18.0-rc.6
+
+This is a release candidate. The values of your options do not change.
+
+**`jandy_faster_commands` with the value `auto` does more now.** If there is a real iAqualink and the panel has REV T or later, the app adds one more AqualinkTouch panel. The real iAqualink stays online. To prevent this, set the option to `off`.
+
+**Added:**
+
+- **Filtration runs.** The app can switch the filter pump on again if the panel stops it before the end of its program. This is new and off by default. Select it for the program on the Schedules page. The app scheduler must be on.
+- **The Schedules page tells you when a pool heater program overlaps the program of the filter pump**, because the panel can then stop the pump early.
+- **The setup of the Arzopa wall panel is in all nine languages.**
+
+**Changed:**
+
+- **A change of the chlorinator output is faster beside a real iAqualink**, on a panel with REV T or later.
+
+**Fixed:**
+
+- **The panel is no longer slow for some seconds after a change of the chlorinator output.**
+- **The chlorinator output on the screen no longer changes between the old and the new value after a command.**
+
 ## 0.18.0-rc.5
 
 This is a release candidate. No option that you use now changes its value.

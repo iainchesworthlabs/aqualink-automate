@@ -8,6 +8,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.6] - 2026-12-31
+
+### Added
+
+- **Filtration runs: the filter pump operates for the full time of its program.** The panel can stop the pump early, for example when the water has its set temperature. If you select "Sanitisation filtration run" for a filter pump program on the Schedules page, the app switches the pump on again. It does not do this if you switch the pump off, and not in Service mode. This is new and off by default.
+
+- **The Schedules page tells you when a pool heater program overlaps the program of the filter pump.** The panel can then stop the pump before its off time. If the app scheduler is on, the note also tells you how to get the full filtration time.
+
+- **Arzopa wall panel: the setup of the panel is in all nine languages, and "Select your language" is its first step.** Before, it was in English only. The dashboard and Quick Controls on the panel use the same language. You can change it later on the setup page, or in Settings on the panel. The change is for that panel only.
+
+### Changed
+
+- **The app changes the chlorinator output faster beside a real iAqualink.** On a panel with REV T or later, the app now adds its AqualinkTouch also if there is a real iAqualink on the bus. The real iAqualink keeps its status pages. The one-message commands and the change notices stay off beside a real iAqualink, because they can put it offline. To turn the AqualinkTouch off, set `jandy-fast-touch-panel` to `off`. In the Home Assistant add-on, set `jandy_faster_commands` to `off`.
+
+### Fixed
+
+- **After a change of the chlorinator output through the AqualinkTouch pages, the panel is no longer slow for some seconds.** The app opened the menu of the panel six times to go back to the home page, and the panel stops all displays for 1.5 seconds at each page. The app now goes to the home page directly.
+
+- **The chlorinator output on the screen no longer changes between the old and the new value after a command.** The panel can report the old value for some seconds. The app now shows the new value during this time. If the panel still reports a different value 30 seconds after the command, the app reads it again and shows it.
+
 ## [0.18.0-rc.5] - 2026-12-30
 
 ### Added

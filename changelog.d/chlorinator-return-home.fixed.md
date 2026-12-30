@@ -1,1 +1,0 @@
-**After a change of the chlorinator output through the AqualinkTouch pages, the panel is no longer slow for some seconds.** The app opened the menu of the panel six times to go back to the home page, and the panel stops all displays for 1.5 seconds at each page. The app now goes to the home page directly.
