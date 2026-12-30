@@ -48,7 +48,8 @@ namespace AqualinkAutomate::Jandy::Startup
 			// These use the menus of the OneTouch.
 			FeatureRule{ PanelFeature::ClockCorrection,      "I", false, { TestedOnPanel, "T" } },
 			FeatureRule{ PanelFeature::SpaLinkEditing,       "I", false, { TestedOnPanel, "T" } },
-			FeatureRule{ PanelFeature::LaminarPattern,       "T", false, { Claimed, "T.0.1" } }   // emulator, as above
+			FeatureRule{ PanelFeature::LaminarPattern,       "T", false, { Claimed, "T.0.1" } },  // emulator, as above
+			FeatureRule{ PanelFeature::ChemlinkEditing,      "T", false, { Claimed, "T.0.1" } }   // emulator, as above
 		};
 
 		using Kernel::PanelFeatureSwitches;
@@ -62,7 +63,8 @@ namespace AqualinkAutomate::Jandy::Startup
 			SelectableFeature{ PanelFeature::DirectLights,    "direct_lights", "one-message light levels and colours", "jandy-one-message-lights", &PanelFeatureSwitches::direct_lights },
 			SelectableFeature{ PanelFeature::ClockCorrection, "clock_correction", "clock correction", "jandy-correct-panel-clock", &PanelFeatureSwitches::clock_correction },
 			SelectableFeature{ PanelFeature::SpaLinkEditing,  "spa_link_editing", "Spa Link editing", "jandy-spa-link-editing", &PanelFeatureSwitches::spa_link_editing },
-			SelectableFeature{ PanelFeature::LaminarPattern,  "laminar_pattern", "laminar patterns", "jandy-laminar-pattern", &PanelFeatureSwitches::laminar_pattern }
+			SelectableFeature{ PanelFeature::LaminarPattern,  "laminar_pattern", "laminar patterns", "jandy-laminar-pattern", &PanelFeatureSwitches::laminar_pattern },
+			SelectableFeature{ PanelFeature::ChemlinkEditing, "chemlink_editing", "ChemLink changes", "jandy-chemlink-editing", &PanelFeatureSwitches::chemlink_editing }
 		};
 
 		const FeatureRule* FindRule(PanelFeature feature)

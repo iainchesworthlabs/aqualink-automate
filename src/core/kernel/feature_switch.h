@@ -24,6 +24,7 @@ namespace AqualinkAutomate::Kernel
 		FeatureSwitch clock_correction{ FeatureSwitch::Off };   // set the clock of the panel when it is wrong
 		FeatureSwitch spa_link_editing{ FeatureSwitch::Off };   // change what the buttons of a Spa Link do
 		FeatureSwitch laminar_pattern{ FeatureSwitch::Off };    // select the pattern of the laminar jets
+		FeatureSwitch chemlink_editing{ FeatureSwitch::Off };   // change the settings of a ChemLink
 	};
 
 }

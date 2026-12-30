@@ -45,7 +45,7 @@ namespace AqualinkAutomate::Messages
 			}
 		}
 
-		// The controller sends a code for the time. We did not see code 0x06.
+		// The controller sends a code for the time.
 		std::optional<Kernel::FeedTime> ToFeedTime(uint8_t code)
 		{
 			using namespace std::chrono_literals;
@@ -58,6 +58,7 @@ namespace AqualinkAutomate::Messages
 			case 0x03: return Kernel::FeedTime{ .Duration = 3s };
 			case 0x04: return Kernel::FeedTime{ .Duration = 4s };
 			case 0x05: return Kernel::FeedTime{ .Duration = 5s };
+			case 0x06: return Kernel::FeedTime{ .Duration = 10s };
 			case 0x07: return Kernel::FeedTime{ .Duration = 15s };
 			case 0x08: return Kernel::FeedTime{ .Duration = 20s };
 			case 0x09: return Kernel::FeedTime{ .Duration = 30s };

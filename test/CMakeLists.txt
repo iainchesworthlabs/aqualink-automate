@@ -298,6 +298,7 @@ target_sources(
 	unit/devices/test_devices_serial_adapter.cpp
 	unit/devices/test_devices_spaside_remote.cpp
 	unit/devices/test_devices_spaside_controller.cpp
+	unit/devices/test_devices_onetouch_chemlink.cpp
 	unit/devices/test_devices_onetouch_goals.cpp
 	unit/devices/test_devices_onetouch_lifecycle.cpp
 	unit/devices/test_devices_serial_adapter_branches.cpp
@@ -345,6 +346,7 @@ target_sources(
 	unit/http/test_http_equipment_buttons.cpp
 	unit/http/test_http_equipment_iaq.cpp
 	unit/http/test_http_setpoints_branches.cpp
+	unit/http/test_http_chemistry_controller.cpp
 	unit/http/test_http_spa_link.cpp
 	unit/http/test_http_spaside_remotes.cpp
 	unit/http/test_http_server_branches.cpp

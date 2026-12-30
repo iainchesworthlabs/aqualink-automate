@@ -547,6 +547,8 @@ namespace
 		std::vector<std::pair<boost::uuids::uuid, std::uint8_t>> light_levels;
 		std::vector<std::pair<boost::uuids::uuid, std::string>> light_patterns;
 		bool can_set_lights{ true };
+		CommandResult ChangeChemistryController(const Kernel::ChemistryControllerChange& change) override { chemistry_change = change; return CommandResult::Success; }
+		std::optional<Kernel::ChemistryControllerChange> chemistry_change;
 		CommandResult SelectIAQPageButton(std::uint8_t) override { return CommandResult::Success; }
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
@@ -704,6 +706,21 @@ BOOST_AUTO_TEST_CASE(Test_SettableLight_HasALightEntityWhileTheAppCanSetIt)
 	BOOST_CHECK_EQUAL(cmps.at("aux_pool_light_light").at("effect_list").front().get<std::string>(), "White");
 	BOOST_CHECK(!cmps.contains("aux_pool_light_pattern"));
 	BOOST_CHECK(!cmps.contains("aux_unknown_make_light"));
+}
+
+BOOST_AUTO_TEST_CASE(Test_ChemistryControllerCommand_DispatchesOnlyCorrectChanges)
+{
+	auto& hub = ConnectAndPublish();
+	BOOST_REQUIRE(hub.HasCommand("chemistry/controller"));
+	const auto send = [&hub](const std::string& payload) { hub.GetMqttClient()->OnMessageReceived(hub.CommandTopic("chemistry/controller"), payload); };
+
+	send(R"({"ph":{"setpoint":7.65}})");
+	send("ON");
+	send("");
+	BOOST_CHECK(!dispatcher->chemistry_change.has_value());
+
+	send(R"({"orp":{"setpoint_mv":700},"ph":{"setpoint":7.6}})");
+	BOOST_CHECK(dispatcher->chemistry_change == (Kernel::ChemistryControllerChange{ { Kernel::ChemistrySettingIds::OrpSetpoint, 700 }, { Kernel::ChemistrySettingIds::PhSetpoint, 76 } }));
 }
 
 BOOST_AUTO_TEST_CASE(Test_HeaterCommand_On_DispatchesEnable)

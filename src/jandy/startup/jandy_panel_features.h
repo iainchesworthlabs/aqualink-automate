@@ -52,7 +52,8 @@ namespace AqualinkAutomate::Jandy::Startup
 		InfiniteWatercolors,
 		ClockCorrection,          // the Set Time menu of the OneTouch
 		SpaLinkEditing,           // the Spa Link menu of the OneTouch
-		LaminarPattern            // the page of the laminar jets in the menus of the OneTouch
+		LaminarPattern,           // the page of the laminar jets in the menus of the OneTouch
+		ChemlinkEditing           // the ChemLink menu of the OneTouch
 	};
 
 	// How we know the first revision of a feature.

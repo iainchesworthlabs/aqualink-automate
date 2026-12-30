@@ -215,6 +215,7 @@ namespace AqualinkAutomate::Jandy::Options
 		read_switch(OPTION_CORRECTPANELCLOCK, features.clock_correction);
 		read_switch(OPTION_SPALINKEDITING, features.spa_link_editing);
 		read_switch(OPTION_LAMINARPATTERN, features.laminar_pattern);
+		read_switch(OPTION_CHEMLINKEDITING, features.chemlink_editing);
 
 		// The one-message commands and the notices are features of the fast touch panel.
 		if ((Kernel::FeatureSwitch::Off == features.fast_touch_panel)
