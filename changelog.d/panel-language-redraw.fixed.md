@@ -1,0 +1,1 @@
+**Arzopa wall panel: when you select a language in the first setup, the text and its direction change at the same moment.** Before, the page could show the old text in the new direction for a short time.
