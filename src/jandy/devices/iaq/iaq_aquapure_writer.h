@@ -122,7 +122,7 @@ namespace AqualinkAutomate::Devices::IAQ
 			Navigate,     // page-gated walk to the AquaPure page (0x30)
 			SelectField,  // press the Pool / Spa row (or the boost button) by label
 			Submit,       // arm the control-data value and send the value-submit command
-			ReturnHome,   // unwind off the settings page so the live page model tracks home again
+			ReturnHome,   // leave the settings page, so that the live page model tracks home again
 			Done,
 			Failed
 		};
@@ -145,7 +145,8 @@ namespace AqualinkAutomate::Devices::IAQ
 		uint32_t m_ButtonsBefore{ 0 };
 		std::optional<uint8_t> m_ShownValue;   // what the panel shows on the row after the submit
 		bool m_HasRetried{ false };
-		uint32_t m_UnwindCount{ 0 };    // bounded Menu/Back presses while unwinding
+		uint32_t m_UnwindCount{ 0 };    // bounded Menu/Back presses on the way to the menu
+		uint32_t m_HomeAttempts{ 0 };   // bounded presses of the Home key at the end
 		uint32_t m_MenuAttempts{ 0 };   // bounded presses of the menu's AquaPure entry
 		bool m_FieldSelected{ false };
 		bool m_RouteUnavailable{ false };

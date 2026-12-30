@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -40,6 +41,7 @@ namespace
 	constexpr uint8_t IAQ_PAGE_SET_SWG{ 0x30 };
 
 	constexpr uint8_t CMD_MENU_OR_BACK{ 0x02 };
+	constexpr uint8_t CMD_HOME{ 0x01 };
 	// Confirmed against captures/iaq_chlorinator_set.cap: 0x19 from the menu opens page 0x30.
 	constexpr uint8_t CMD_MENU_TO_AQUAPURE{ 0x19 };
 	constexpr uint8_t CMD_SUBMIT{ 0x80 };
@@ -384,7 +386,7 @@ BOOST_AUTO_TEST_CASE(APanelThatAnswersAtOnce_NeedsOnePollForEachStep)
 	}
 	sink.is_busy = false;
 	page.UpsertButton(0, "Pool 70%", Messages::ButtonStatuses::On);
-	BOOST_CHECK_EQUAL(poll(), CMD_MENU_OR_BACK);
+	BOOST_CHECK_EQUAL(poll(), CMD_HOME);
 
 	show(IAQ_PAGE_HOME, { "Filter Pump" });
 	poll();
@@ -414,7 +416,7 @@ namespace
 				BOOST_REQUIRE_LT(submits, shown.size());
 				page.UpsertButton(0, shown[submits++], Messages::ButtonStatuses::On);
 			}
-			else if (CMD_MENU_OR_BACK == f.sink.last)
+			else if (CMD_HOME == f.sink.last)
 			{
 				page = MakePage(IAQ_PAGE_HOME, { { 0, "Filter Pump" } });
 			}
@@ -429,6 +431,19 @@ BOOST_AUTO_TEST_CASE(ThePanelShowsTheValue_IsReported)
 	BOOST_CHECK_EQUAL(RunWithResults(*this, 95, { "Pool 95%" }), 1);
 	BOOST_CHECK(sink.finished == true);
 	BOOST_CHECK(sink.value_shown);
+}
+
+// Each new page stops the bus for 1.5 s. On a REV T panel, the app opened the menu six times here.
+BOOST_AUTO_TEST_CASE(APanelThatDoesNotGoHome_GetsOnlyTwoKeys)
+{
+	const auto swg = MakePage(IAQ_PAGE_SET_SWG, { { 0, "Pool 60%" }, { 1, "Spa 30%" } });
+	BOOST_REQUIRE(writer.QueuePercentage(60, POOL, true, false, device_id) == Capabilities::ActuationResult::Accepted);
+	Pump(writer, swg, sink, device_id, 100);
+
+	BOOST_CHECK(!writer.HasPendingGoal());
+	BOOST_CHECK(sink.finished == true);
+	BOOST_CHECK_EQUAL(std::ranges::count(sink.issued, CMD_HOME), 2);
+	BOOST_CHECK_EQUAL(std::ranges::count(sink.issued, CMD_MENU_OR_BACK), 0);
 }
 
 BOOST_AUTO_TEST_CASE(ThePanelShowsAnotherValue_IsSentOnceMore)

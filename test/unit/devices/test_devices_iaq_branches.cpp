@@ -50,6 +50,7 @@ namespace
 	// --- commands ------------------------------------------------------------
 	constexpr uint8_t CMD_DWELL{ 0x00 };
 	constexpr uint8_t CMD_MENU_OR_BACK{ 0x02 };
+	constexpr uint8_t CMD_HOME{ 0x01 };
 	constexpr uint8_t CMD_ADD_PROGRAM{ 0x11 };       // also: menu pos0 -> Schedule list; AM/PM toggle
 	constexpr uint8_t CMD_PICKER_SCROLL{ 0x12 };
 	constexpr uint8_t CMD_PICKER_OK{ 0x13 };
@@ -944,8 +945,8 @@ BOOST_AUTO_TEST_CASE(AfterSubmitting_TheWriterUnwindsToHomeAndFinishes)
 	BOOST_REQUIRE_EQUAL(rig.sink.control_values.size(), 1u);
 	BOOST_CHECK_EQUAL(rig.sink.control_values[0], "175");
 
-	// ReturnHome: still on the settings page -> press Menu/Back.
-	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_MENU_OR_BACK));
+	// ReturnHome: still on the settings page -> press Home.
+	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_HOME));
 
 	// Home renders: the goal completes and the panel is left where the actuators expect it.
 	rig.ShowPage(PAGE_HOME);
@@ -1009,7 +1010,7 @@ BOOST_AUTO_TEST_CASE(BoostOff_PressesTheBoostRowAndSubmitsNoValue)
 
 	// A boost press IS the change: no absolute value follows it, and the writer unwinds home.
 	BOOST_CHECK(rig.sink.control_values.empty());
-	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_MENU_OR_BACK));
+	BOOST_CHECK_EQUAL(static_cast<int>(rig.PumpForCommand()), static_cast<int>(CMD_HOME));
 	BOOST_CHECK(rig.sink.control_values.empty());
 }
 

@@ -411,6 +411,8 @@ namespace AqualinkAutomate::Devices
 				.evidence_only_after_sent = true,
 				.on_failed = [data_hub = m_DataHub, percentage, body, shown_before]()
 				{
+					data_hub->ForgetExpectedChlorinatorSetpoint(body, percentage);
+
 					// The panel can have reported another value since, which is then the right one.
 					if (shown_before.has_value() && (ShownChlorinatorSetpoint(*data_hub, body) == percentage))
 					{
@@ -463,6 +465,7 @@ namespace AqualinkAutomate::Devices
 		// The panel has not applied this yet (10-20 s of menu walking): tell the stale-setpoint
 		// detector that a wire/configured difference right now is expected.
 		m_DataHub->NoteChlorinatorSetpointCommand();
+		m_DataHub->ExpectChlorinatorSetpoint(body, percentage);
 
 		// A trait write announces nothing by itself, so an open dashboard (WebSocket) would keep
 		// showing the old target until its next REST fetch -- the "still 75%, can't set 75"

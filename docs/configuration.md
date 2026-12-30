@@ -465,7 +465,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--jandy-disable-emulation` | | flag | off | Disable all Jandy controller emulation. The app then only listens: it sends nothing to the panel, and cannot operate the equipment. |
-| `--jandy-fast-touch-panel` | | `auto`, `on`, `off` | `auto` | Emulate one more AqualinkTouch at a free `0x30` to `0x32` address. With `auto`, it stays off beside a real iAqualink. See [Faster commands](#faster-commands). |
+| `--jandy-fast-touch-panel` | | `auto`, `on`, `off` | `auto` | Emulate one more AqualinkTouch at a free `0x30` to `0x32` address. With `auto`, it stays off beside a real iAqualink if the panel is older than REV T. See [Faster commands](#faster-commands). |
 | `--jandy-one-message-setpoints` | | `auto`, `on`, `off` | `auto` | Send pool and spa temperature set points in one message. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-one-message-switching` | | `auto`, `on`, `off` | `auto` | Send on/off commands in one message when the Serial Adapter cannot. Requires `--jandy-fast-touch-panel`. |
 | `--jandy-change-notices` | | `auto`, `on`, `off` | `auto` | Ask the panel to report each change of the equipment. Requires `--jandy-fast-touch-panel`. |
@@ -528,7 +528,7 @@ Not all panels have the same functions. The app reads the revision of the panel 
 
 Each option has three values:
 
-- `auto` (the default, except for the light levels, the colours, the laminar patterns and the ChemLink changes): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. The first five features also stay off if there is a [real iAqualink](#faster-commands-and-a-real-iaqualink) on the bus.
+- `auto` (the default, except for the light levels, the colours, the laminar patterns and the ChemLink changes): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. Beside a [real iAqualink](#faster-commands-and-a-real-iaqualink), the one-message commands and the change notices also stay off, and the fast touch panel needs REV T.
 - `on`, or the option without a value: the feature is on, also if the revision is too old or there is a real iAqualink. The panel can then ignore the commands or do something different, and the real iAqualink can go offline.
 - `off`: the feature is always off.
 
@@ -549,7 +549,7 @@ For each command, the app uses the fastest route that the panel supports, and tr
 | Chlorinator output and boost | AqualinkTouch, OneTouch |
 | Controller programs | AqualinkTouch, OneTouch |
 
-The OneTouch changes the chlorinator output by 5% for each key press. The AqualinkTouch sends the complete value. But the app stops its own iAqualink emulation if there is a real iAqualink, so on such a system only the OneTouch route remains, unless you turn on the fast touch panel yourself.
+The OneTouch changes the chlorinator output by 5% for each key press. The AqualinkTouch sends the complete value. But the app stops its own iAqualink emulation if there is a real iAqualink, so on such a system only the fast touch panel and the OneTouch route remain.
 
 `--jandy-fast-touch-panel` adds one more emulated AqualinkTouch. The app adds it only at an address that the panel probed three times without an answer. With `auto`, the app does not add it if you select the devices with `--jandy-device-type`, or if the app already emulates an AqualinkTouch. If a device answered at an address before, the app does not use that address. After a quick restart, the panel can still send messages to the address that the app used before. The app then waits until the panel probes that address again, which can take approximately one minute. The address `0x33` is for a real iAqualink, so the app does not use it.
 
@@ -569,9 +569,16 @@ If you change the pool and the spa set point at almost the same time, both go in
 
 The panel sends each status page to only one iAqualink. In a test on a REV T panel, the app had an AqualinkTouch at `0x30` and an iAqualink at `0xA0` beside a real iAqualink. The panel then sent the pages that the real one asked for to the app: 1,429 of 1,437 in 25 minutes. The phone app showed the pool as offline.
 
-With `auto`, the app thus adds none of these panels if there is a real iAqualink or AqualinkTouch on the bus. It finds one after three answers in sequence. If one appears later, the app stops the panels that it added, and does not add them again before a restart. The app then uses the other routes, and it does not read the changes of the equipment as quickly.
+With only the AqualinkTouch at `0x30`, the real iAqualink got all its pages in two tests on the same panel (December 2026), and it stayed online. The app also changed the chlorinator output through `0x30`.
 
-With `on`, the app adds the panel and writes a warning to the log. In an 11 minute test with only `--jandy-fast-touch-panel on`, the real iAqualink got all its pages. To use this, set the three other options to `off` or `auto`. If the iAqualink phone app shows the pool as offline, set the option to `auto` and restart the app. If the iAqualink stays offline, turn its power off and on.
+With `auto`, the app thus does this if there is a real iAqualink or AqualinkTouch on the bus:
+
+- On REV T or later, it adds the AqualinkTouch, but not the iAqualink at `0xA0`. The one-message commands and the change notices stay off.
+- On an earlier revision, it adds none of these panels, because there was no test.
+
+The app finds a real iAqualink after three answers in sequence. If one appears after the app added both panels, the app stops both, and does not add them again before a restart. The app then uses the other routes, and it does not read the changes of the equipment as quickly.
+
+With `on`, the app adds the panel for the feature also beside a real iAqualink, and writes a warning to the log. If the iAqualink phone app shows the pool as offline, set the options to `auto` and restart the app. If the iAqualink stays offline, turn its power off and on.
 
 ## Pentair options
 
