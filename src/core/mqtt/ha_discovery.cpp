@@ -50,6 +50,11 @@ namespace AqualinkAutomate::Mqtt
 		m_PreferencesHub = preferences_hub;
 	}
 
+	void HomeAssistantDiscovery::ConnectCommandDispatcher(const std::shared_ptr<Interfaces::ICommandDispatcher>& command_dispatcher)
+	{
+		m_CommandDispatcher = command_dispatcher;
+	}
+
 	void HomeAssistantDiscovery::ConnectEnergyHub(const std::shared_ptr<Kernel::EnergyHub>& energy_hub)
 	{
 		m_EnergyHub = energy_hub;
@@ -825,6 +830,7 @@ namespace AqualinkAutomate::Mqtt
 		for (const auto& identity : IdentifyDevices(data_hub->Auxillaries()))
 		{
 			AddDeviceSwitch(cmps, TopicScheme::DeviceCategory::Auxillary, identity, "On", "Off");
+			AddLightDescriptionComponents(cmps, std::format("aux_{}", identity.slug), identity.slug, identity.device);
 		}
 
 		// Lights. A light is a separate RS-485 colour-light controller (bus ids 0xF0-0xF4) that
@@ -878,17 +884,7 @@ namespace AqualinkAutomate::Mqtt
 				};
 			}
 
-			// From the device's JSON blob. The aux relay that switches this light cannot report it.
-			auto brightness_key = std::format("light_{}_brightness", slug);
-			cmps[brightness_key] = {
-				{"p", "sensor"},
-				{"name", std::format("{} Brightness", label.value())},
-				{"unique_id", UniqueId(brightness_key)},
-				{"state_topic", m_Client->BuildTopic(TopicScheme::DeviceJsonSubtopic(slug))},
-				{"value_template", "{{ value_json.brightness_percent | default(none) }}"},
-				{"unit_of_measurement", "%"},
-				{"state_class", "measurement"}
-			};
+			AddLightDescriptionComponents(cmps, std::format("light_{}", slug), slug, dev);
 		}
 
 		// Heaters -> a read-only sensor (multi-state: Off/Heating/Enabled) for the detailed status,
@@ -1039,6 +1035,93 @@ namespace AqualinkAutomate::Mqtt
 			{"state_topic", DeviceStateTopic(slug)},
 			{"value_template", "{{ 'None' if value_json.heater_faults is none else (value_json.heater_faults | join(', ') or 'OK') }}"}
 		};
+	}
+
+	void HomeAssistantDiscovery::AddLightDescriptionComponents(nlohmann::json& cmps, const std::string& key, const std::string& slug, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const
+	{
+		const auto label = DeviceLabel(dev);
+		const auto light = dev->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+		if (!label.has_value() || !light.has_value())
+		{
+			return;
+		}
+
+		// The values come from the device's JSON blob, and are null while they are not known.
+		if (light->HasBrightness)
+		{
+			const auto brightness_key = std::format("{}_brightness", key);
+			cmps[brightness_key] = {
+				{"p", "sensor"},
+				{"name", std::format("{} Brightness", label.value())},
+				{"unique_id", UniqueId(brightness_key)},
+				{"state_topic", DeviceStateTopic(slug)},
+				{"value_template", "{{ value_json.brightness_percent | default(none) }}"},
+				{"unit_of_measurement", "%"},
+				{"state_class", "measurement"}
+			};
+		}
+
+		// Not for a colour light: the panel never reports its colour.
+		if (light->HasPatterns && !light->Model.has_value())
+		{
+			const auto pattern_key = std::format("{}_pattern", key);
+			cmps[pattern_key] = {
+				{"p", "sensor"},
+				{"name", std::format("{} Pattern", label.value())},
+				{"unique_id", UniqueId(pattern_key)},
+				{"state_topic", DeviceStateTopic(slug)},
+				{"value_template", "{{ value_json.light_pattern | default(none) }}"}
+			};
+		}
+
+		const auto dispatcher = m_CommandDispatcher.lock();
+		if (!dispatcher || !dispatcher->CanSetLight(light.value()))
+		{
+			return;
+		}
+
+		if (Kernel::LightTypes::Laminar == light->Type)
+		{
+			const auto select_key = std::format("{}_pattern_select", key);
+			cmps[select_key] = {
+				{"p", "select"},
+				{"name", std::format("{} Pattern Selection", label.value())},
+				{"unique_id", UniqueId(select_key)},
+				{"state_topic", DeviceStateTopic(slug)},
+				{"value_template", "{{ value_json.light_pattern | default(none) }}"},
+				{"command_topic", LightCommandTopic(slug)},
+				{"command_template", "{\"light_pattern\": {{ value | tojson }}}"},
+				{"options", magic_enum::enum_names<Kernel::LightPatterns>()}
+			};
+			return;
+		}
+
+		// The template schema puts the complete request in one message. With the other schemas, Home
+		// Assistant can send ON and a level as two messages, and the second one finds the app busy.
+		const auto light_key = std::format("{}_light", key);
+		nlohmann::json entity{
+			{"p", "light"},
+			{"schema", "template"},
+			{"name", std::format("{} Light", label.value())},
+			{"unique_id", UniqueId(light_key)},
+			{"command_topic", LightCommandTopic(slug)},
+			{"command_off_template", "OFF"},
+			{"state_topic", DeviceStateTopic(slug)},
+			{"state_template", "{{ 'on' if value_json.state == 'On' else 'off' }}"}
+		};
+		if (light->HasBrightness)
+		{
+			// Home Assistant counts the brightness from 0 to 255. The lowest level must not become 0, which is off.
+			entity["brightness_template"] = "{{ ((value_json.brightness_percent | default(0, true)) * 2.55) | round | int }}";
+			entity["command_on_template"] = "{% if brightness is defined %}{\"brightness_percent\": {{ [(brightness / 2.55) | round | int, 1] | max }}}{% else %}ON{% endif %}";
+		}
+		else
+		{
+			// A device can show a colour as an effect only: the panel has a list of names, and no colour values.
+			entity["effect_list"] = Kernel::ColoursOf(light->Model.value());
+			entity["command_on_template"] = "{% if effect is defined %}{\"light_pattern\": {{ effect | tojson }}}{% else %}ON{% endif %}";
+		}
+		cmps[light_key] = std::move(entity);
 	}
 
 	void HomeAssistantDiscovery::AddPumpReadingComponents(nlohmann::json& cmps, const std::shared_ptr<Kernel::AuxillaryDevice>& dev) const
@@ -1498,6 +1581,11 @@ namespace AqualinkAutomate::Mqtt
 	std::string HomeAssistantDiscovery::HeaterCommandTopic(const std::string& slug) const
 	{
 		return m_Client->BuildTopic(std::format("command/heater/{}", slug));
+	}
+
+	std::string HomeAssistantDiscovery::LightCommandTopic(const std::string& slug) const
+	{
+		return m_Client->BuildTopic(std::format("command/light/{}", slug));
 	}
 
 }

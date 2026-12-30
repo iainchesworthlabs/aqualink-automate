@@ -1,14 +1,19 @@
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <optional>
 
 #include <nlohmann/json.hpp>
 
 #include "auxillaries/jandy_auxillary_id.h"
+#include "kernel/powercenter.h"
 
 namespace AqualinkAutomate::Kernel
 {
+	class AuxillaryDevice;
 	class DataHub;
 	class DevicesGraph;
 }
@@ -27,6 +32,9 @@ namespace AqualinkAutomate::Auxillaries
 	// every install: nothing here is hardcoded to one site's equipment, the numbers come from
 	// PoolConfigurationDecoder via the version/REV page.
 	//
+	// A panel that can have remote power centers can have more of them than its model counts. A
+	// remote board that answers the controller is evidence of its relays, so the span contains them.
+	//
 	// The span is UNKNOWN until that page has been scraped (SystemBoard still Unknown, or a
 	// zero power-centre count) and an unknown span contains everything, so a not-yet-identified
 	// panel is never trimmed. It bounds the NUMBERED relays only: ExtraAux belongs to no power
@@ -36,7 +44,7 @@ namespace AqualinkAutomate::Auxillaries
 	{
 	public:
 		AuxillaryModelSpan() = default;
-		AuxillaryModelSpan(uint8_t power_centers, uint8_t auxillary_count);
+		AuxillaryModelSpan(uint8_t power_centers, uint8_t auxillary_count, const std::array<bool, Kernel::MAX_POWER_CENTERS>& more_power_centers = {});
 
 		// Build from the model facts the version/REV scrape wrote into the DataHub. Returns an
 		// unknown (permissive) span while the panel model has not been identified.
@@ -50,7 +58,13 @@ namespace AqualinkAutomate::Auxillaries
 	private:
 		uint8_t m_PowerCenters{ 0 };     // 0 == unknown
 		uint8_t m_AuxillaryCount{ 0 };   // 0 == unknown; a TOTAL across centres, not per-centre
+		std::array<bool, Kernel::MAX_POWER_CENTERS> m_MorePowerCenters{};   // remote ones that the model does not count
 	};
+
+	// Recover the aux id a device identifies as: the protocol trait first, then the immutable
+	// hardware label ("Aux B1"), then a still-generic display label. A device that resolves to
+	// none of these is not identifiably an aux relay.
+	std::optional<JandyAuxillaryIds> ResolveAuxId(const std::shared_ptr<Kernel::AuxillaryDevice>& device);
 
 	// Remove every auxillary device whose aux id lies outside `span`, returning how many were
 	// removed. Devices whose aux id cannot be resolved (from the JandyAuxillaryId trait, the

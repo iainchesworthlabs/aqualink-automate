@@ -848,6 +848,7 @@ nav .nav-controls {
     margin: 0.5rem 0;
 }
 .sched-new-btn:disabled { opacity: 0.5; cursor: default; }
+.sched-form-cancel:disabled { opacity: 0.5; cursor: default; }
 .sched-list { display: flex; flex-direction: column; gap: 0.5rem; margin-top: 0.5rem; }
 .sched-row {
     display: flex;

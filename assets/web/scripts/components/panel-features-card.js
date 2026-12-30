@@ -10,7 +10,7 @@
  */
 
 // These use the fast touch panel, so they are off without it.
-const FEATURES_OF_THE_TOUCH_PANEL = ['direct_setpoints', 'direct_switching', 'change_notices'];
+const FEATURES_OF_THE_TOUCH_PANEL = ['direct_setpoints', 'direct_switching', 'change_notices', 'direct_lights'];
 
 function panelFeaturesCard() {
     return {

@@ -20,8 +20,11 @@ namespace AqualinkAutomate::Kernel
 		FeatureSwitch direct_setpoints{ FeatureSwitch::Off };   // its 0xA0-0xA2 half, for one-message set points
 		FeatureSwitch direct_switching{ FeatureSwitch::Off };   // the same half, for on/off commands
 		FeatureSwitch change_notices{ FeatureSwitch::Off };     // the same half, to hear of each change
+		FeatureSwitch direct_lights{ FeatureSwitch::Off };      // the same half, for the level or colour of a light
 		FeatureSwitch clock_correction{ FeatureSwitch::Off };   // set the clock of the panel when it is wrong
 		FeatureSwitch spa_link_editing{ FeatureSwitch::Off };   // change what the buttons of a Spa Link do
+		FeatureSwitch laminar_pattern{ FeatureSwitch::Off };    // select the pattern of the laminar jets
+		FeatureSwitch chemlink_editing{ FeatureSwitch::Off };   // change the settings of a ChemLink
 	};
 
 }

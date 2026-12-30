@@ -250,6 +250,30 @@ BOOST_AUTO_TEST_CASE(EquipmentOnOff_DimmedAuxillary_IsOn)
 	BOOST_CHECK_EQUAL(data_hub->Auxillaries().size(), 2u);
 }
 
+BOOST_AUTO_TEST_CASE(EquipmentOnOff_DimmedAuxillary_HasALevel)
+{
+	const auto light_of = [this](Auxillaries::JandyAuxillaryIds aux_id)
+	{
+		const auto device = data_hub->Devices.FindById(Auxillaries::AuxStableId(aux_id));
+		BOOST_REQUIRE(nullptr != device);
+		return device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{});
+	};
+	using enum Auxillaries::JandyAuxillaryIds;
+
+	ShowPage({ { 0, "Filter Pump   ON" }, { 1, "Aux B2        ON" }, { 2, "Aux B3       75%" }, { 11, "   ^^ More vv   " } });
+	BOOST_CHECK(!light_of(Aux_B2).has_value());
+	BOOST_CHECK(light_of(Aux_B3) == Kernel::LightDescription::Dimmer(uint8_t{ 75 }));
+
+	ShowPage({ { 0, "Filter Pump   ON" }, { 1, "Aux B2       OFF" }, { 2, "Aux B3       OFF" }, { 11, "   ^^ More vv   " } });
+	BOOST_CHECK(!light_of(Aux_B2).has_value());
+	BOOST_CHECK(light_of(Aux_B3) == Kernel::LightDescription::Dimmer(uint8_t{ 0 }));
+
+	// The user can give the dimmer a name, and the panel then shows only that name.
+	data_hub->Devices.FindById(Auxillaries::AuxStableId(Aux_B3))->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, std::string{ "Patio" });
+	ShowPage({ { 0, "Filter Pump   ON" }, { 2, "Patio        50%" }, { 11, "   ^^ More vv   " } });
+	BOOST_CHECK(light_of(Aux_B3) == Kernel::LightDescription::Dimmer(uint8_t{ 50 }));
+}
+
 // The list of equipment and the status page must give one entry, not two.
 BOOST_AUTO_TEST_CASE(EquipmentOnOff_Chiller_IsOneHeaterEntry)
 {

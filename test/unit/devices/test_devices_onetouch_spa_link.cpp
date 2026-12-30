@@ -13,6 +13,7 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include "devices/onetouch/onetouch_goals.h"
 #include "devices/onetouch/onetouch_keypad.h"
 #include "devices/onetouch/onetouch_spa_link_goal.h"
 #include "jandy/devices/capabilities/actuation_types.h"
@@ -27,6 +28,7 @@
 #include "simulator/simulated_onetouch.h"
 #include "simulator/simulated_pool.h"
 #include "utility/screen_data_page.h"
+#include "utility/spa_switch_assignment.h"
 
 #include "support/unit_test_hublocatorinjector.h"
 #include "support/unit_test_onetouchdevice.h"
@@ -311,6 +313,56 @@ BOOST_AUTO_TEST_CASE(OnTheCountPage_TheGoalSendsNoArrowKey)
 		return key;
 	});
 	BOOST_CHECK(!arrow_on_count_page);
+}
+
+BOOST_AUTO_TEST_SUITE_END()
+
+//=============================================================================
+// The Spa Switch buttons, against the same simulated controller
+//=============================================================================
+
+BOOST_FIXTURE_TEST_SUITE(OneTouchSpaSwitchGoalOnPanel_TestSuite, SpaLinkFixture)
+
+BOOST_AUTO_TEST_CASE(EachFunction_IsSaved_AndNoOtherButtonChanges)
+{
+	for (const auto& function : Utility::KnownSpaSwitchFunctions())
+	{
+		auto expected = pool.SpaSwitchButtons();
+		expected[{ 2, 3 }] = function;
+
+		SpaSwitchGoal goal(2, 3, function);
+		BOOST_CHECK_MESSAGE(GoalStatus::Done == Run(goal), function);
+		BOOST_CHECK(pool.SpaSwitchButtons() == expected);
+	}
+}
+
+BOOST_AUTO_TEST_CASE(AFunctionThatThePanelDoesNotHave_ChangesNothing)
+{
+	const auto before = pool.SpaSwitchButtons();
+	SpaSwitchGoal goal(1, 2, "Waterfall");
+	BOOST_CHECK(GoalStatus::Failed == Run(goal));
+	BOOST_CHECK(pool.SpaSwitchButtons() == before);
+}
+
+BOOST_AUTO_TEST_CASE(WithALostKey_SuccessMeansThatThePanelHasTheFunction)
+{
+	const auto before = pool.SpaSwitchButtons();
+	auto expected = before;
+	expected[{ 1, 3 }] = "Pool Light";
+
+	keys.clear();
+	SpaSwitchGoal complete(1, 3, "Pool Light");
+	BOOST_REQUIRE(GoalStatus::Done == Run(complete));
+	const auto key_count = keys.size();
+
+	for (std::size_t lost = 0; lost < key_count; ++lost)
+	{
+		pool.SpaSwitchButtons() = before;
+		std::size_t sent{ 0 };
+		SpaSwitchGoal goal(1, 3, "Pool Light");
+		const auto status = Run(goal, [&sent, lost](std::uint8_t key) { return (sent++ == lost) ? std::uint8_t{ 0 } : key; });
+		BOOST_CHECK_MESSAGE(pool.SpaSwitchButtons() == ((GoalStatus::Done == status) ? expected : before), "key " << lost);
+	}
 }
 
 BOOST_AUTO_TEST_SUITE_END()

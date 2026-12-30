@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.18.0-rc.5
+
+This is a release candidate. No option that you use now changes its value.
+
+**Look at your schedules if two auxiliaries have the same name.** A schedule for such a name does not run until you edit it and select the device.
+
+**Fixed:**
+
+- **A schedule identifies its device by the id, not by the name.** Two auxiliaries with the same name are no longer mixed up in schedules, MQTT commands and changes of the Spa Switch buttons.
+- **If the app starts while the panel is in service mode or timeout mode, it reads the menus and the programs when the mode ends.**
+- **HTTPS and MQTT client certificates with a chain** are sent complete, so a `fullchain.pem` works.
+- **No false warning about missing auxiliaries after a start.**
+- **The app shows the auxiliaries of the remote power centers C and D.**
+
+**Added:**
+
+- **The app can set the level of a dimmer, the colour of a light and the pattern of a laminar pulse controller.** These are new and off by default: see the card **Panel features** on the Settings page.
+- **The app can change the settings of a Jandy ChemLink.** This is new and off by default, on the same card.
+- **You can change the order of the equipment in Quick Controls**, in **Settings → Quick Controls**.
+- **A new alert tells you when the panel still shows service mode to the iAqualink** after service mode ended.
+
+**Changed:**
+
+- **Fewer queries on a network link** when a real iAqualink is quiet.
+- **The Schedules page shows when the app reads the controller programs.**
+
 ## 0.18.0-rc.4
 
 This is a release candidate. It also contains all the changes of 0.18.0-rc.3, which was not published. No option that you use now changes its value.

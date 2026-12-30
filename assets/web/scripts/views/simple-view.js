@@ -14,6 +14,8 @@ const SIMPLE_DONE_SHOWN_MS = 2500;
 const SPA_READY_MARGIN_C = 0.6;
 // Return to this screen when nobody uses the full interface.
 const SIMPLE_RETURN_MS = 5 * 60 * 1000;
+// The time until an open screen shows a selection or an order that a person changed on a different device.
+const SIMPLE_REFRESH_MS = 60 * 1000;
 const SIMPLE_START_KEY = 'startWithSimpleScreen';
 
 // Equipment that people switch for a swim, by device type or by words in its name.
@@ -25,13 +27,15 @@ document.addEventListener('alpine:init', () => {
     Alpine.store('simple', {
         // The choices of the user, by device label: { show, spaOn, spaOff }, each { label: bool }.
         // The names are stable, but the device ids are not. `confirmed` ends the first-time setup.
-        choices: { show: {}, spaOn: {}, spaOff: {}, confirmed: false },
+        // `order` has the labels in the order of the user. Other equipment comes after them.
+        choices: { show: {}, spaOn: {}, spaOff: {}, order: [], confirmed: false },
         loaded: false,
         startHere: localStorage.getItem(SIMPLE_START_KEY) === 'true',
 
         apply(saved) {
             this.choices = {
                 show: { ...saved?.show }, spaOn: { ...saved?.spaOn }, spaOff: { ...saved?.spaOff },
+                order: Array.isArray(saved?.order) ? [...saved.order] : [],
                 confirmed: saved?.confirmed === true
             };
             this.loaded = true;
@@ -57,6 +61,20 @@ document.addEventListener('alpine:init', () => {
             return this._save({ [kind]: { ...this.choices[kind], [button.label]: value } });
         },
 
+        // Move equipment one place up (-1) or down (1) in the list, and thus on the screen.
+        move(button, step, clicked) {
+            const labels = this.candidates().map((b) => b.label);
+            const from = labels.indexOf(button.label);
+            const to = from + step;
+            if (from < 0 || to < 0 || to >= labels.length) return;
+            labels.splice(to, 0, ...labels.splice(from, 1));
+            // Equipment that is not there now, for example after a change of its name, keeps its entry.
+            const absent = this.choices.order.filter((label) => !labels.includes(label));
+            // The row moves in the page, which takes the focus away from the button.
+            Alpine.nextTick(() => (clicked.disabled ? clicked.parentElement.querySelector('button:not(:disabled)') : clicked)?.focus());
+            return this._save({ order: [...labels, ...absent] });
+        },
+
         finishSetup() {
             return this._save({ confirmed: true });
         },
@@ -64,6 +82,11 @@ document.addEventListener('alpine:init', () => {
         async _save(change) {
             const previous = this.choices;
             this.choices = { ...previous, ...change };
+            // Send one change after the other, because a person can press the arrows quickly.
+            const wait = this._saving;
+            let done;
+            this._saving = new Promise((resolve) => { done = resolve; });
+            await wait;
             let saved = false;
             try {
                 const resp = await fetch('/api/preferences', {
@@ -77,13 +100,19 @@ document.addEventListener('alpine:init', () => {
                 this.choices = previous;
                 Alpine.store('toast').show(window.AquaI18n.t('simple.save_failed'), 'error');
             }
+            done();
         },
 
-        // The equipment that a person can put on the screen.
+        // The equipment that a person can put on the screen, in the order of the user.
         candidates() {
-            return Alpine.store('pool').buttons.filter((b) => b.controllable
+            const place = (button) => {
+                const index = this.choices.order.indexOf(button.label);
+                return index < 0 ? Infinity : index;
+            };
+            const found = Alpine.store('pool').buttons.filter((b) => b.controllable
                 && !SIMPLE_HIDDEN_TYPES.includes(String(b.device_type || '').toLowerCase())
                 && !this._isSpaSwitch(b) && !/pump|filter|heat/i.test(b.label || ''));
+            return found.sort((a, b) => (place(a) === place(b) ? 0 : place(a) - place(b)));
         },
 
         isShown(button) {

@@ -136,6 +136,13 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_PanelFeatures)
 		BOOST_CHECK(Auto == value);
 	}
 
+	// Not tested on a real panel yet.
+	BOOST_CHECK(Off == defaults.direct_lights);
+	BOOST_CHECK(Off == defaults.laminar_pattern);
+	BOOST_CHECK(On == features({ "program", "--jandy-laminar-pattern" }).laminar_pattern);
+	BOOST_CHECK(Off == defaults.chemlink_editing);
+	BOOST_CHECK(On == features({ "program", "--jandy-chemlink-editing" }).chemlink_editing);
+
 	// Without a value, as before when these were flags.
 	BOOST_CHECK(On == features({ "program", "--jandy-fast-touch-panel" }).fast_touch_panel);
 	BOOST_CHECK(On == features({ "program", "--jandy-correct-panel-clock" }).clock_correction);
@@ -146,7 +153,7 @@ BOOST_AUTO_TEST_CASE(Test_Jandy_PanelFeatures)
 	BOOST_CHECK(!RunFullPipeline({ "program", "--jandy-change-notices", "sometimes" }).has_value());
 
 	// The direct features need the fast touch panel.
-	for (const auto* option : { "--jandy-one-message-setpoints", "--jandy-one-message-switching", "--jandy-change-notices" })
+	for (const auto* option : { "--jandy-one-message-setpoints", "--jandy-one-message-switching", "--jandy-change-notices", "--jandy-one-message-lights" })
 	{
 		BOOST_CHECK(On == features({ "program", option }).fast_touch_panel);
 		BOOST_CHECK(!RunFullPipeline({ "program", option, "--jandy-fast-touch-panel", "off" }).has_value());

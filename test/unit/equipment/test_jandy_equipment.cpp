@@ -873,7 +873,7 @@ BOOST_AUTO_TEST_CASE(NoReferenceCycle_HubExpiresAfterScope)
 // switch (a distinct device subtype per class). Each address below lands in exactly
 // one arm (see the known-ids table): 0x30 AqualinkTouch, 0xA0 IAQ, 0x40 OneTouch,
 // 0x60 PDA, 0x08 RS_Keypad, 0x48 SerialAdapter, 0x78 ePump, 0x80 Chemlink,
-// 0xF0 Jandy_Light. Each must create exactly one device.
+// 0x90 LaminarController, 0xF0 Jandy_Light. Each must create exactly one device.
 // =============================================================================
 
 BOOST_AUTO_TEST_CASE(EachSupportedClass_CreatesExactlyOneDevice)
@@ -892,6 +892,7 @@ BOOST_AUTO_TEST_CASE(EachSupportedClass_CreatesExactlyOneDevice)
         0x48,  // SerialAdapter                  -> SerialAdapterDevice
         0x78,  // Jandy_ePump                    -> EPumpDevice
         0x80,  // Chemlink                       -> ChemlinkDevice
+        0x90,  // LaminarController              -> LaminarControllerDevice
         0xF0,  // Jandy_Light                    -> LightsDevice
     };
 
@@ -900,8 +901,36 @@ BOOST_AUTO_TEST_CASE(EachSupportedClass_CreatesExactlyOneDevice)
         EmitAckTo(id);
     }
 
-    // Nine distinct classes -> nine devices, proving each switch arm ran once.
+    // One device for each class, proving each switch arm ran once.
     BOOST_CHECK_EQUAL(DeviceCount(*equipment_hub), one_per_class.size());
+}
+
+BOOST_AUTO_TEST_CASE(RemotePowerCenters_AreFoundByTheirAnswers)
+{
+	Test::HubLocatorInjector hub_locator;
+	Equipment::JandyEquipment equipment(hub_locator);
+	const auto& answering = hub_locator.Find<Kernel::DataHub>()->AnsweringPowerCenters;
+
+	for (int i = 0; i < 5; ++i)
+	{
+		BOOST_CHECK(!answering[2]);
+		EmitStatus(0x28);          // nobody answers
+		EmitStatus(0x29);
+		EmitAckTo(0x00);
+		EmitStatus(0x2B);          // answers, but has no auxiliaries
+		EmitAckTo(0x00);
+		EmitStatus(0x2A);
+		if (4 != i)
+		{
+			EmitAckTo(0x00);       // not five in a row
+		}
+		EmitStatus(0x48);
+		EmitAckTo(0x00);
+	}
+
+	BOOST_CHECK(!answering[1]);
+	BOOST_CHECK(answering[2]);
+	BOOST_CHECK(!answering[3]);
 }
 
 // The messages when a ChemLink connects. The panel asks for each group of settings one time, and

@@ -1,3 +1,4 @@
+#include <array>
 #include <format>
 #include <utility>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "formatters/jandy_device_formatters.h"
 #include "navigation/menu_model.h"
 #include "utility/case_insensitive_comparision.h"
+#include "utility/spa_switch_assignment.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
 #include "utility/string_manipulation.h"
 
@@ -19,6 +21,39 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Devices::OneTouch
 {
+
+	namespace
+	{
+		constexpr std::string_view LAMINAR_PAGE_TITLE{ "Laminar Light" };
+
+		// The text of each pattern on the page of the panel, in the order of LightPatterns.
+		constexpr std::array<std::string_view, magic_enum::enum_count<Kernel::LightPatterns>()> LAMINAR_ROWS
+		{
+			"OFF", "Timed Slow", "Timed Med", "Timed Fast", "Random Group", "Random Single", "Pattern Slow", "Pattern Fast"
+		};
+
+		// The state in a row of the Equipment ON/OFF page. Empty if the row is for other equipment:
+		// the Navigator finds rows by prefix.
+		std::optional<Kernel::AuxillaryStatuses> RowState(const KeypadContext& ctx, std::size_t line, std::string_view label)
+		{
+			const Utility::AuxillaryStateStringConverter row{ (line < ctx.page.Size()) ? LineText(ctx.page, line) : std::string{} };
+			const bool is_row = row.Label().has_value() && row.State().has_value() && Utility::EqualsCaseInsensitive(row.Label().value(), label);
+			return is_row ? std::optional{ row.State().value() } : std::nullopt;
+		}
+
+		std::optional<uint8_t> FindRow(const KeypadContext& ctx, const auto& matches)
+		{
+			for (uint8_t line = 0; line < ctx.page.Size(); ++line)
+			{
+				if (matches(line))
+				{
+					return line;
+				}
+			}
+			return std::nullopt;
+		}
+	}
+	// unnamed namespace
 
 	ToggleGoal::ToggleGoal(std::string label, std::optional<bool> want_on) :
 		m_Label(std::move(label)),
@@ -72,11 +107,28 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return GoalStatus::Running;
 	}
 
+	bool ToggleGoal::ShowsNameMoreThanOnce(const Utility::ScreenDataPage& page) const
+	{
+		int rows{ 0 };
+		for (std::size_t line = 0; line < page.Size(); ++line)
+		{
+			const Utility::AuxillaryStateStringConverter row{ Utility::TrimWhitespace(page[line].Text) };
+			if (row.Label().has_value() && row.State().has_value() && Utility::EqualsCaseInsensitive(row.Label().value(), m_Label)) { ++rows; }
+		}
+		return rows > 1;
+	}
+
 	GoalStatus ToggleGoal::Step(KeypadContext& ctx)
 	{
 		if (m_Pressed)
 		{
 			return GoalStatus::Done;   // the one Select went out last cycle
+		}
+
+		if (ShowsNameMoreThanOnce(ctx.page))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): The panel lists more than one '{}' - not pressing Select", ctx.DeviceId(), m_Label));
+			return GoalStatus::Failed;
 		}
 
 		// Kick off the navigation goal once: drive to the Equipment ON/OFF page and find the row whose
@@ -111,6 +163,120 @@ namespace AqualinkAutomate::Devices::OneTouch
 		if (ctx.navigator.IsComplete())
 		{
 			return ctx.navigator.IsSuccess() ? GoalStatus::Done : GoalStatus::Failed;
+		}
+
+		return GoalStatus::Running;
+	}
+
+	LaminarPatternGoal::LaminarPatternGoal(Kernel::LightPatterns pattern) :
+		m_Pattern(pattern),
+		m_Desc(std::format("set the laminar pattern to {}", magic_enum::enum_name(pattern)))
+	{
+	}
+
+	GoalStatus LaminarPatternGoal::Open(KeypadContext& ctx)
+	{
+		if (!m_Started)
+		{
+			ctx.navigator.NavigateToItem(Navigation::PageId::EquipmentOnOff, 0, std::string{ AUX_LABEL }, Navigation::PageId::Unknown);
+			m_Started = true;
+		}
+		if (const auto nav_cmd = ctx.navigator.OnPageUpdate(ctx.page, ctx.highlighted_line); nav_cmd.has_value())
+		{
+			ctx.Emit(nav_cmd.value());
+		}
+		if (!ctx.navigator.IsComplete())
+		{
+			return GoalStatus::Running;
+		}
+
+		const auto state = ctx.navigator.IsSuccess() ? RowState(ctx, ctx.highlighted_line, AUX_LABEL) : std::nullopt;
+		if (!state.has_value())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Cannot read the state of '{}' on the panel - not pressing Select", ctx.DeviceId(), AUX_LABEL));
+			return GoalStatus::Failed;
+		}
+
+		if (Kernel::AuxillaryStatuses::Pending == state)
+		{
+			return (++m_WaitCount > WAIT_LIMIT) ? GoalStatus::Failed : GoalStatus::Running;
+		}
+
+		const bool is_on = (Kernel::AuxillaryStatuses::Off != state);
+		if (is_on && m_WasOn)
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): '{}' is on again - the pattern stays as it is", ctx.DeviceId(), AUX_LABEL));
+			return GoalStatus::Failed;
+		}
+
+		ctx.Emit(Navigation::NavKeyCommand::Select);
+		m_WasOn = is_on;
+		m_WaitCount = 0;
+		m_Phase = is_on ? Phase::SwitchingOff : Phase::Choosing;
+		return GoalStatus::Running;
+	}
+
+	GoalStatus LaminarPatternGoal::Choose(KeypadContext& ctx)
+	{
+		if (LAMINAR_PAGE_TITLE != LineText(ctx.page, 0))
+		{
+			// The panel closes the page after 15 seconds. The jets are then on with the previous pattern.
+			if (m_PageSeen || (++m_WaitCount > WAIT_LIMIT))
+			{
+				LogWarning(Channel::Devices, std::format("OneTouch ({}): The page with the laminar patterns is not open - the pattern stays as it is", ctx.DeviceId()));
+				return GoalStatus::Failed;
+			}
+			return GoalStatus::Running;
+		}
+		m_PageSeen = true;
+
+		// The panel sends the highlight last, so wait for it: the page is then complete.
+		const auto row = FindRow(ctx, [&](uint8_t line) { return LineText(ctx.page, line) == LAMINAR_ROWS.at(std::to_underlying(m_Pattern)); });
+		if (!row.has_value() || (Navigation::Navigator::CURSOR_LINE_NONE == ctx.highlighted_line))
+		{
+			return GoalStatus::Running;
+		}
+
+		if (ctx.MoveCursorToward(row.value()))
+		{
+			ctx.Emit(Navigation::NavKeyCommand::Select);
+			ctx.command_sent = true;
+			m_StepCount = 0;
+			m_Phase = Phase::Saved;
+		}
+		return GoalStatus::Running;
+	}
+
+	GoalStatus LaminarPatternGoal::Step(KeypadContext& ctx)
+	{
+		if (++m_StepCount > STEP_LIMIT)
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} exceeded {} steps", ctx.DeviceId(), m_Desc, STEP_LIMIT));
+			return GoalStatus::Failed;
+		}
+
+		switch (m_Phase)
+		{
+		case Phase::Opening:
+			return Open(ctx);
+
+		case Phase::SwitchingOff:
+			if (const auto row = FindRow(ctx, [&ctx](uint8_t line) { return Kernel::AuxillaryStatuses::Off == RowState(ctx, line, AUX_LABEL); }); row.has_value())
+			{
+				m_Started = false;
+				m_WaitCount = 0;
+				m_Phase = Phase::Opening;
+				return GoalStatus::Running;
+			}
+			return (++m_WaitCount > WAIT_LIMIT) ? GoalStatus::Failed : GoalStatus::Running;
+
+		case Phase::Choosing:
+			return Choose(ctx);
+
+		case Phase::Saved:
+			return (FindRow(ctx, [&ctx](uint8_t line) { return RowState(ctx, line, AUX_LABEL).has_value(); }).has_value() || (m_StepCount >= SAVED_STEP_LIMIT))
+				? GoalStatus::Done
+				: GoalStatus::Running;
 		}
 
 		return GoalStatus::Running;
@@ -502,7 +668,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 				if (ctx.MoveCursorToward(line.value()))
 				{
 					ctx.Emit(Navigation::NavKeyCommand::Select);
-					m_PickerFirstSeen.reset();
+					m_FunctionAtLastKey.reset();
 					m_Phase = Phase::CyclePicker;
 				}
 			}
@@ -527,8 +693,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 	std::optional<GoalStatus> SpaSwitchGoal::HandleCyclePicker(KeypadContext& ctx)
 	{
 		// The per-button picker (line 1 == "Button <S:B>"). Cycle (LineUp) until the selected
-		// function (line 3) matches the target, then commit. Wrap-detect to bail if the target
-		// is not offered by this controller.
+		// function (line 3) matches the target, then commit. A name that comes back is not the end of
+		// the list, because auxiliaries can have equal names. So only the number of keys ends the search.
 		if (OnPicker(ctx))
 		{
 			auto current = DisplayedFunctionOnRow(ctx.page, PICKER_FUNCTION_LINE);
@@ -543,19 +709,51 @@ namespace AqualinkAutomate::Devices::OneTouch
 				return std::nullopt;
 			}
 
-			if (!m_PickerFirstSeen.has_value())
+			// The panel did not show the effect of the last key yet, or the next function has the same name.
+			if ((m_FunctionAtLastKey == current) && (++m_WaitCount < REPEAT_KEY_AFTER))
 			{
-				m_PickerFirstSeen = current;
+				return std::nullopt;
 			}
-			else if (EqualsCaseInsensitive(current.value(), m_PickerFirstSeen.value()))
+
+			if (++m_PickerKeys > PICKER_KEY_LIMIT)
 			{
 				LogWarning(Channel::Devices, std::format("OneTouch ({}): function '{}' not offered by the picker for {}", ctx.DeviceId(), m_Function, m_RowTag));
+				ctx.Emit(Navigation::NavKeyCommand::Back);   // leave without a change
 				return GoalStatus::Failed;
 			}
 
 			ctx.Emit(Navigation::NavKeyCommand::LineUp);   // cycle to the next function
+			m_FunctionAtLastKey = current;
+			m_WaitCount = 0;
 		}
 		return std::nullopt;   // else: not on the picker yet -- wait
+	}
+
+	std::optional<GoalStatus> SpaSwitchGoal::HandleVerify(const KeypadContext& ctx)
+	{
+		std::string shown;
+		if (LineText(ctx.page, 1).contains("Button Setup"))
+		{
+			if (const auto line = FindLineStartingWith(ctx.page, m_RowTag); line.has_value())
+			{
+				if (const auto row = Utility::ParseSpaSwitchAssignmentLine(LineText(ctx.page, line.value())); row.has_value())
+				{
+					shown = row->function;
+				}
+			}
+		}
+
+		if (EqualsCaseInsensitive(shown, m_Function))
+		{
+			return GoalStatus::Done;
+		}
+
+		if (++m_WaitCount > VERIFY_LIMIT)
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} not confirmed, the panel shows '{}'", ctx.DeviceId(), m_Desc, shown));
+			return GoalStatus::Failed;
+		}
+		return std::nullopt;
 	}
 
 	GoalStatus SpaSwitchGoal::Step(KeypadContext& ctx)
@@ -608,8 +806,14 @@ namespace AqualinkAutomate::Devices::OneTouch
 			// Select writes the chosen function and leaves the picker (back to the Button Setup
 			// list, which then shows "S:B  <function>").
 			ctx.Emit(Navigation::NavKeyCommand::Select);
-			return GoalStatus::Done;
+			m_WaitCount = 0;
+			m_Phase = Verify;
+			break;
 		}
+
+		case Verify:
+			if (auto s = HandleVerify(ctx); s.has_value()) { return s.value(); }
+			break;
 		}
 
 		return GoalStatus::Running;

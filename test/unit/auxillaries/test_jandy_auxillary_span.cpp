@@ -120,6 +120,41 @@ BOOST_AUTO_TEST_CASE(MultiCentreModelKeepsItsBanksAndDoesNotUseTheTotalWithinACe
 	BOOST_CHECK(!span.Contains(Aux_D8));
 }
 
+// An RS-16 counts two power centers, and takes remote ones for C1 to C8 and D1 to D8.
+BOOST_AUTO_TEST_CASE(ARemotePowerCenterThatAnswersIsInTheSpan)
+{
+	Kernel::DataHub data_hub;
+	data_hub.SystemBoard = Kernel::SystemBoards::RS16_Combo;
+	data_hub.ExpectedPowerCenterCount = 2;
+	data_hub.ExpectedAuxillaryCount = 15;
+
+	data_hub.AnsweringPowerCenters[2] = true;
+	const auto span = Auxillaries::AuxillaryModelSpan::FromDataHub(data_hub);
+	BOOST_CHECK(span.Contains(Aux_B8));
+	BOOST_CHECK(span.Contains(Aux_C1));
+	BOOST_CHECK(span.Contains(Aux_C8));
+	BOOST_CHECK(!span.Contains(Aux_D1));
+	BOOST_CHECK_EQUAL(static_cast<int>(data_hub.PowerCenterCount()), 3);
+	BOOST_CHECK_EQUAL(static_cast<int>(data_hub.AuxillaryCount()), 23);
+
+	data_hub.AnsweringPowerCenters[3] = true;
+	BOOST_CHECK(Auxillaries::AuxillaryModelSpan::FromDataHub(data_hub).Contains(Aux_D8));
+	BOOST_CHECK_EQUAL(static_cast<int>(data_hub.AuxillaryCount()), 31);
+}
+
+BOOST_AUTO_TEST_CASE(APanelWithOnePowerCenterTakesNoRemoteOnes)
+{
+	Kernel::DataHub data_hub;
+	data_hub.SystemBoard = Kernel::SystemBoards::RS8_Combo;
+	data_hub.ExpectedPowerCenterCount = 1;
+	data_hub.ExpectedAuxillaryCount = 7;
+	data_hub.AnsweringPowerCenters.fill(true);
+
+	BOOST_CHECK(!Auxillaries::AuxillaryModelSpan::FromDataHub(data_hub).Contains(Aux_B1));
+	BOOST_CHECK_EQUAL(static_cast<int>(data_hub.PowerCenterCount()), 1);
+	BOOST_CHECK_EQUAL(static_cast<int>(data_hub.AuxillaryCount()), 7);
+}
+
 BOOST_AUTO_TEST_CASE(ExtraAuxIsAlwaysAdmitted)
 {
 	// ExtraAux belongs to no numbered power centre and the model tables count only numbered

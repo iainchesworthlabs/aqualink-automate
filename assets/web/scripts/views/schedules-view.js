@@ -49,7 +49,7 @@ const SCHED_HEATERS = [
 const SCHED_MAX_ACTIONS = 10;
 
 function _schedDefaultAction() {
-    return { type: 'button_toggle', target: '', value: 0 };
+    return { type: 'button_toggle', target: '', target_id: '', value: 0 };
 }
 
 // The actions of a schedule in the order they are sent: "actions" for a scene,
@@ -202,6 +202,7 @@ function _schedFormToPayload(f) {
     const actions = f.actions.map((a) => {
         const action = { type: a.type };
         if (_schedIsButton(a.type) || _schedIsHeater(a.type) || a.type === 'circulation_mode') { action.target = a.target; }
+        if (_schedIsButton(a.type) && a.target_id) { action.target_id = a.target_id; }
         if (_schedIsValue(a.type)) { action.value = Number(a.value); }
         return action;
     });
@@ -220,14 +221,34 @@ function _schedFormToPayload(f) {
     return payload;
 }
 
+// The devices that a schedule can switch. The id identifies a device; several auxiliaries can have
+// the same label, so their names also show the relay ("Swim Jet (Aux3)").
+function _schedDevices(buttons) {
+    const relays = new Map();
+    for (const b of buttons) {
+        if (!b.label || !b.hardware_id) { continue; }
+        const key = b.label.toLowerCase();
+        relays.set(key, (relays.get(key) || new Set()).add(b.hardware_id));
+    }
+    const byName = new Map();
+    for (const b of buttons) {
+        if (!b.id || !b.label) { continue; }
+        const shared = (relays.get(b.label.toLowerCase())?.size || 0) > 1;
+        const name = (shared && b.hardware_id) ? `${b.label} (${b.hardware_id})` : b.label;
+        // A colour light and its relay have one label: list the relay.
+        if (!byName.has(name) || b.hardware_id) { byName.set(name, { id: b.id, label: b.label, name, shared }); }
+    }
+    return [...byName.values()];
+}
+
 function schedulesView() {
     return {
         appAvailable: true,          // app scheduler enabled (--schedules-file)
         loading: false,
         error: '',
         schedules: [],               // app-side point schedules
-        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, unread_programs: 0, schedules: [] },
-        buttons: [],                 // device labels for the target dropdown
+        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, reading: false, unread_programs: 0, schedules: [] },
+        devices: [],                 // {id, label, name}: the name is different for each device
         locationSet: true,           // sunrise/sunset schedules need a location in Settings
         editing: null,               // null | 'new' | <uuid>
         form: _schedDefaultForm(),
@@ -252,7 +273,26 @@ function schedulesView() {
         removeAction(index) { this.form.actions.splice(index, 1); },
         moveActionUp(index) { this.form.actions.splice(index - 1, 0, this.form.actions.splice(index, 1)[0]); },
         // A target only makes sense for the kind of action it was chosen for.
-        actionTypeChanged(a) { a.target = _schedIsHeater(a.type) ? 'pool' : ''; },
+        actionTypeChanged(a) { a.target = _schedIsHeater(a.type) ? 'pool' : ''; a.target_id = ''; },
+        deviceChanged(a) { a.target = this._device(a.target_id)?.label || a.target; },
+
+        _device(id) { return this.devices.find((d) => d.id === id); },
+        _isSharedLabel(label) { return this.devices.some((d) => d.shared && d.label.toLowerCase() === (label || '').toLowerCase()); },
+        // What to call the device of a button action.
+        deviceName(a) { return this._device(a.target_id)?.name || a.target || ''; },
+        // The devices to choose from, plus the one that the action has now if it is not in the list.
+        deviceChoices(a) {
+            if ((!a.target && !a.target_id) || this._device(a.target_id)) { return this.devices; }
+            return [{ id: a.target_id, name: a.target || a.target_id }, ...this.devices];
+        },
+        // An older schedule has only a label: select its device, if only one device has that label.
+        _withDeviceIds(form) {
+            for (const a of form.actions) {
+                if (!_schedIsButton(a.type) || a.target_id || this._isSharedLabel(a.target)) { continue; }
+                a.target_id = this.devices.find((d) => d.label === a.target)?.id || '';
+            }
+            return form;
+        },
         get needsSerialAdapter() {
             return this.form.actions.some((a) => _schedIsHeater(a.type) || a.type === 'circulation_mode');
         },
@@ -289,6 +329,8 @@ function schedulesView() {
         editingProgram: null,        // null | 'new' | the controller program being edited
         program: _schedDefaultProgram(),
         panelBusy: false,            // a panel request we sent is not finished yet
+        readRequested: false,        // this page asked for the programs and has no result yet
+        _readWatch: null,            // the promise of the loop that waits for the end of a read
         _loaded: false,
 
         onShown() {
@@ -321,6 +363,7 @@ function schedulesView() {
                             active_group: cj.active_group || '',
                             auto_switch: (typeof cj.auto_switch === 'boolean') ? cj.auto_switch : null,
                             revision: cj.revision || 0,
+                            reading: cj.reading === true,
                             unread_programs: cj.unread_programs || 0,
                             schedules: Array.isArray(cj.schedules) ? cj.schedules : [],
                         };
@@ -332,11 +375,7 @@ function schedulesView() {
                     if (b.ok) {
                         const bj = await b.json();
                         const list = Array.isArray(bj) ? bj : (bj.buttons || []);
-                        // De-duplicate labels: the dropdown targets a device BY label, so a
-                        // repeated label is meaningless here — and a duplicate would collide
-                        // on the x-for :key, which crashes Alpine's list reconciliation and
-                        // takes down the whole schedules form.
-                        this.buttons = [...new Set(list.map((x) => x.label).filter(Boolean))];
+                        this.devices = _schedDevices(list);
                     }
                 } catch (_) { /* dropdown is best-effort */ }
 
@@ -349,6 +388,8 @@ function schedulesView() {
             } finally {
                 this.loading = false;
             }
+            // Another browser, or the app at start-up, can also have started a read.
+            if (this.controller.reading) { this._watchRead(); }
         },
 
         isButtonAction(t) { return _schedIsButton(t); },
@@ -364,7 +405,10 @@ function schedulesView() {
             const a = (s && s.action) || {};
             if (a.type !== 'button_on' && a.type !== 'button_off') { return false; }
             const want = (a.type === 'button_on') ? 'button_off' : 'button_on';
-            const target = a.target || '';
+            const device = (x) => x.target_id || x.target || '';
+            const target = device(a);
+            // The panel shows only names, so it cannot hold a program for one of several equal names.
+            if (this._isSharedLabel(a.target)) { return false; }
             const plainWeekly = (x) => _schedTriggerType(x) === 'weekly' && !(x.conditions || []).length && !x.actions;
             if (!target || s.enabled === false || !plainWeekly(s)) { return false; }
             return (this.schedules || []).some((o) => {
@@ -375,7 +419,7 @@ function schedulesView() {
                 return o.enabled !== false
                     && plainWeekly(o)
                     && oa.type === want
-                    && (oa.target || '') === target
+                    && device(oa) === target
                     && (off.days_of_week || 0) === _schedSpanOffDays(on, off);
             });
         },
@@ -383,7 +427,7 @@ function schedulesView() {
         actionSummary(s) {
             const t = window.AquaI18n.t;
             const summary = (a) => {
-                if (_schedIsButton(a.type)) { return `${t('sched.act_' + a.type.replace('button_', ''))} ${a.target}`; }
+                if (_schedIsButton(a.type)) { return `${t('sched.act_' + a.type.replace('button_', ''))} ${this.deviceName(a)}`; }
                 if (a.type === 'circulation_mode') { return t('sched.summary_circulation', { target: a.target }); }
                 const label = t('sched_action.' + a.type);
                 if (_schedIsHeater(a.type)) { return `${label}: ${t('sched_heater.' + a.target)}`; }
@@ -398,7 +442,8 @@ function schedulesView() {
             const r = s && s.last_result;
             if (!r || !r.status) { return ''; }
             const i18n = window.AquaI18n;
-            let result = i18n.t(r.reason === 'reading_unavailable' ? 'sched.result_skipped_no_reading' : 'sched.result_' + r.status);
+            const byReason = { reading_unavailable: 'sched.result_skipped_no_reading', ambiguous_name: 'sched.result_ambiguous_name' };
+            let result = i18n.t(byReason[r.reason] || 'sched.result_' + r.status);
             if (r.action) {
                 const n = i18n.formatNumber;
                 result = i18n.t('sched.result_action', { result, action: n(r.action), total: n(_schedActions(s).length) });
@@ -450,7 +495,7 @@ function schedulesView() {
             return Array.isArray(s.actions) ? '' : this._actionTarget(s.action || {});
         },
         _actionTarget(a) {
-            if (_schedIsButton(a.type)) { return a.target || ''; }
+            if (_schedIsButton(a.type)) { return this.deviceName(a); }
             if (a.type.includes('chlorinator')) { return 'Chlorinator'; }
             if (a.type === 'pool_setpoint') { return 'Pool heater'; }
             if (a.type === 'spa_setpoint') { return 'Spa heater'; }
@@ -600,7 +645,7 @@ function schedulesView() {
         // --- CRUD (app schedules) -------------------------------------
 
         newSchedule() { this.editingProgram = null; this.form = _schedDefaultForm(); this.editing = 'new'; this.error = ''; this.view = 'list'; },
-        editSchedule(s) { this.editingProgram = null; this.form = _schedToForm(s); this.editing = s.uuid; this.error = ''; this.view = 'list'; },
+        editSchedule(s) { this.editingProgram = null; this.form = this._withDeviceIds(_schedToForm(s)); this.editing = s.uuid; this.error = ''; this.view = 'list'; },
         cancel() { this.editing = null; this.editingProgram = null; },
 
         toggleDay(bit) { this.form.days = this.form.days ^ (1 << bit); },
@@ -660,6 +705,11 @@ function schedulesView() {
             return t('sched.panel_failed');
         },
 
+        // Did the server refuse because several auxiliaries have the name?
+        async _isNameRefused(resp) {
+            try { return (await resp.json()).reason === 'ambiguous_name'; } catch (_) { return false; }
+        },
+
         // The server accepts a panel request long before the panel has carried it out. Reload until
         // `isDone` says the result is visible. Returns false when it does not show up in time.
         async _awaitPanel(isDone) {
@@ -682,14 +732,18 @@ function schedulesView() {
         // The panel's own name for a device is not always in the button list, so keep the current one.
         get programTargets() {
             const target = this.program.target;
-            return (!target || this.buttons.includes(target)) ? this.buttons : [target, ...this.buttons];
+            const names = this._programNames();
+            return (!target || names.includes(target)) ? names : [target, ...names];
         },
+        // The panel shows only names, so a name that several auxiliaries have cannot be used.
+        _programNames() { return this.devices.filter((d) => !d.shared).map((d) => d.label); },
         get formOpen() { return this.editing !== null || this.editingProgram !== null; },
-        get canWritePrograms() { return !this.monitorOnly && !this.panelBusy; },
+        get readingPrograms() { return this.readRequested || this.controller.reading; },
+        get canWritePrograms() { return !this.monitorOnly && !this.panelBusy && !this.readingPrograms; },
 
         newProgram() {
             this.program = _schedDefaultProgram();
-            this.program.target = this.buttons[0] || '';
+            this.program.target = this._programNames()[0] || '';
             this.editingProgram = 'new';
             this.error = '';
             this.view = 'list';
@@ -715,7 +769,8 @@ function schedulesView() {
             } catch (_) { /* reported below */ }
             if (!resp || !resp.ok) {
                 const status = resp ? resp.status : 0;
-                this.error = errors[status] || this._panelError(status);
+                const isShared = status === 422 && await this._isNameRefused(resp);
+                this.error = isShared ? t('sched.name_shared') : (errors[status] || this._panelError(status));
                 return false;
             }
 
@@ -765,14 +820,35 @@ function schedulesView() {
         },
 
         async refreshController() {
+            if (!this.canWritePrograms) { return; }
+            this.readRequested = true;   // before the request, so that a second press does nothing
             this.error = '';
-            let status = 0;
-            try { status = (await fetch('/api/controller/schedules/refresh', { method: 'POST' })).status; } catch (_) { /* reported below */ }
-            if (status !== 200) { this.error = this._panelError(status); return; }
-
-            Alpine.store('toast').show(window.AquaI18n.t('sched.refresh_queued'), 'info');
             const before = this.controller.revision;
-            if (!await this._awaitPanel(() => this.controller.revision !== before)) { this.error = this._panelError(0); }
+            try {
+                let status = 0;
+                try { status = (await fetch('/api/controller/schedules/refresh', { method: 'POST' })).status; } catch (_) { /* reported below */ }
+                if (status !== 200) { this.error = this._panelError(status); return; }
+
+                await this._watchRead();
+                if (this.controller.revision === before) { this.error = window.AquaI18n.t('sched.read_failed'); }
+                else { Alpine.store('toast').show(window.AquaI18n.t('sched.read_done'), 'info'); }
+            } finally {
+                this.readRequested = false;
+            }
+        },
+
+        // Reload until the server says that the panel has finished the read. All callers share one
+        // loop. It reloads at least one time, because a load from before the read has old data.
+        _watchRead() {
+            if (!this._readWatch) {
+                this._readWatch = (async () => {
+                    do {
+                        await new Promise((resolve) => { setTimeout(resolve, SCHED_PANEL_POLL_MS); });
+                        await this.load();
+                    } while (this.controller.reading);
+                })().finally(() => { this._readWatch = null; });
+            }
+            return this._readWatch;
         },
 
         // --- promote an app edge-pair to a controller program -------------
@@ -815,7 +891,7 @@ function schedulesView() {
                 return;
             }
             if (resp.status === 422) {
-                this.error = window.AquaI18n.t('sched.promote_no_span');
+                this.error = window.AquaI18n.t(await this._isNameRefused(resp) ? 'sched.name_shared' : 'sched.promote_no_span');
                 return;
             }
             if (resp.status === 409) {

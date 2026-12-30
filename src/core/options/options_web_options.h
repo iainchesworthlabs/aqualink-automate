@@ -81,7 +81,7 @@ namespace AqualinkAutomate::Options::Web
 		AppOptionPtr OPTION_NOHTTPS{ make_appoption("disable-https", "Disable HTTPS support for web services", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_TLSCERT{ make_appoption("cert", "Certificate to use (PEM format)", boost::program_options::value<std::string>()->default_value(Application::DEFAULT_CERTIFICATE)) };
 		AppOptionPtr OPTION_TLSCERTKEY{ make_appoption("cert-key", "Private key of the certificate (PEM format)", boost::program_options::value<std::string>()->default_value(Application::DEFAULT_PRIVATE_KEY)) };
-		AppOptionPtr OPTION_TLSCACERT{ make_appoption("cachain-cert", "CA chain certificate to use (PEM format)", boost::program_options::value<std::string>()) };
+		AppOptionPtr OPTION_TLSCACERT{ make_appoption("cachain-cert", "File with more CA certificates to send after the server certificate (PEM format)", boost::program_options::value<std::string>()) };
 		AppOptionPtr OPTION_DOCROOT{ make_appoption("doc-root", "Directory that contains the HTML files", boost::program_options::value<std::string>()->default_value(Application::DOC_ROOT)) };
 		// Opt-in API auth token; UNSET by default (no auth, backward-compatible). No default_value
 		// so an absent flag leaves the option unset rather than producing an empty-string token.

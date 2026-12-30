@@ -2,9 +2,13 @@
 #include <charconv>
 #include <chrono>
 #include <format>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <utility>
 
+#include <boost/uuid/string_generator.hpp>
+#include <boost/uuid/uuid_io.hpp>
 #include <magic_enum/magic_enum.hpp>
 
 #include "kernel/circulation.h"
@@ -31,12 +35,6 @@ namespace AqualinkAutomate::Scheduling
 			{ ActionType::HeaterOff, "heater_off" },
 			{ ActionType::CirculationMode, "circulation_mode" },
 		} };
-
-		constexpr bool IsButtonAction(ActionType type)
-		{
-			using enum ActionType;
-			return type == ButtonOn || type == ButtonOff || type == ButtonToggle;
-		}
 
 		constexpr bool IsHeaterAction(ActionType type)
 		{
@@ -287,6 +285,18 @@ namespace AqualinkAutomate::Scheduling
 			return false;
 		}
 
+		std::optional<boost::uuids::uuid> UuidFromText(const std::string& text)
+		{
+			try
+			{
+				return boost::uuids::string_generator{}(text);
+			}
+			catch (const std::runtime_error&)
+			{
+				return std::nullopt;
+			}
+		}
+
 		// Parse and validate one action object into `action`. Returns false and sets error on failure.
 		bool ParseAction(const nlohmann::json& action_json, Action& action, std::string& error)
 		{
@@ -307,9 +317,18 @@ namespace AqualinkAutomate::Scheduling
 			if (IsButtonAction(*type))
 			{
 				action.target = JsonStringOr(action_json, "target");
-				if (action.target.empty())
+				if (action_json.contains("target_id"))
 				{
-					error = "action.target (device label) is required for button actions";
+					action.target_id = UuidFromText(JsonStringOr(action_json, "target_id"));
+					if (!action.target_id.has_value())
+					{
+						error = "action.target_id is not a valid device id";
+						return false;
+					}
+				}
+				if (action.target.empty() && !action.target_id.has_value())
+				{
+					error = "action.target_id (device id) or action.target (device label) is required for button actions";
 					return false;
 				}
 			}
@@ -394,6 +413,7 @@ namespace AqualinkAutomate::Scheduling
 		{
 			nlohmann::json json{ { "type", std::string{ ActionTypeToString(action.type) } } };
 			if (HasTarget(action.type)) { json["target"] = action.target; }
+			if (action.target_id.has_value()) { json["target_id"] = boost::uuids::to_string(action.target_id.value()); }
 			if (HasValue(action.type)) { json["value"] = action.value; }
 			return json;
 		}
@@ -431,7 +451,7 @@ namespace AqualinkAutomate::Scheduling
 	{
 		if ((IsButtonAction(lhs.type) && IsButtonAction(rhs.type)) || (IsHeaterAction(lhs.type) && IsHeaterAction(rhs.type)))
 		{
-			return lhs.target == rhs.target;
+			return (lhs.target_id.has_value() && rhs.target_id.has_value()) ? (lhs.target_id == rhs.target_id) : (lhs.target == rhs.target);
 		}
 		if (IsBoostAction(lhs.type) && IsBoostAction(rhs.type))
 		{

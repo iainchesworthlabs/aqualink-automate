@@ -245,6 +245,66 @@ BOOST_AUTO_TEST_CASE(Validate_DiscoveredDisagreesWithModel_RecordsAnomalies)
 	BOOST_CHECK(!result.Anomalies.empty());
 }
 
+// The cache restores an auxiliary with its own name and its hardware label, and without its number.
+BOOST_AUTO_TEST_CASE(Validate_AuxillariesFromTheCache_AreCounted)
+{
+	data_hub->ExpectedAuxillaryCount = 2;
+	data_hub->ExpectedPowerCenterCount = 1;
+
+	for (const auto& [label, hardware_label] : { std::pair{ "Spa Jets", "Aux1" }, std::pair{ "Pool Light", "Aux2" } })
+	{
+		auto aux = std::make_shared<Kernel::AuxillaryDevice>();
+		aux->AuxillaryTraits.Set(ATT::AuxillaryTypeTrait{}, ATT::AuxillaryTypes::Auxillary);
+		aux->AuxillaryTraits.Set(ATT::LabelTrait{}, std::string{ label });
+		aux->AuxillaryTraits.Set(ATT::HardwareLabelTrait{}, std::string{ hardware_label });
+		data_hub->Devices.Add(aux);
+	}
+
+	OneTouch::ValidateDiscoveredEquipment(*data_hub, device_id);
+
+	BOOST_REQUIRE(data_hub->EquipmentValidationResult.has_value());
+	BOOST_CHECK_EQUAL(static_cast<int>(data_hub->EquipmentValidationResult->DiscoveredAuxillaries), 2);
+	BOOST_CHECK(data_hub->EquipmentValidationResult->Passed());
+}
+
+BOOST_AUTO_TEST_CASE(EquipmentCheck_WaitsForAuxillariesThatComeAfterTheCrawl)
+{
+	data_hub->ExpectedAuxillaryCount = 1;
+	data_hub->ExpectedPowerCenterCount = 1;
+	const auto start = OneTouch::EquipmentCheck::Clock::now();
+
+	OneTouch::EquipmentCheck check;
+	check.ProcessStep(*data_hub, device_id, start);
+	BOOST_CHECK(!data_hub->EquipmentValidationResult.has_value());   // no crawl yet
+
+	check.Start(start);
+	check.ProcessStep(*data_hub, device_id, start + std::chrono::seconds(30));
+	BOOST_CHECK(!data_hub->EquipmentValidationResult.has_value());
+
+	AddAux(Auxillaries::JandyAuxillaryIds::Aux_1);
+	check.ProcessStep(*data_hub, device_id, start + std::chrono::seconds(31));
+	BOOST_REQUIRE(data_hub->EquipmentValidationResult.has_value());
+	BOOST_CHECK(data_hub->EquipmentValidationResult->Passed());
+}
+
+BOOST_AUTO_TEST_CASE(EquipmentCheck_ReportsADifferenceThatStays)
+{
+	data_hub->ExpectedAuxillaryCount = 7;
+	data_hub->ExpectedPowerCenterCount = 1;
+	const auto start = OneTouch::EquipmentCheck::Clock::now();
+
+	OneTouch::EquipmentCheck check;
+	check.Start(start);
+	check.ProcessStep(*data_hub, device_id, start + OneTouch::EquipmentCheck::LONGEST_WAIT);
+	BOOST_REQUIRE(data_hub->EquipmentValidationResult.has_value());
+	BOOST_CHECK(!data_hub->EquipmentValidationResult->Passed());
+
+	// One report is sufficient.
+	data_hub->EquipmentValidationResult.reset();
+	check.ProcessStep(*data_hub, device_id, start + std::chrono::hours(1));
+	BOOST_CHECK(!data_hub->EquipmentValidationResult.has_value());
+}
+
 //=============================================================================
 // BuildMenuSurvey
 //=============================================================================

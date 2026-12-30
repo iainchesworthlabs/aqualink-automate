@@ -130,4 +130,18 @@ BOOST_AUTO_TEST_CASE(Test_ScheduleAuth_NonButtonControlTypes)
 	BOOST_CHECK(Scheduling::AuthorizeScheduleAction(SubjectWith({ "equipment.control.circulation" }), TypedSchedule(Scheduling::ActionType::CirculationMode), Hub, true, error));
 }
 
+BOOST_AUTO_TEST_CASE(Test_ScheduleAuth_IdIsWhatCounts)
+{
+	auto other = std::make_shared<Kernel::AuxillaryDevice>();
+	other->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, std::string{ "Spa Jets" });
+	Hub.Devices.Add(other);
+
+	// The label names a device that the user can control, but the id another one.
+	auto schedule = ButtonSchedule("Pool Light");
+	schedule.action.target_id = other->Id();
+	std::string error;
+	const auto scoped = SubjectWith({ std::string{ "equipment.control.aux:" + PoolLightId }.c_str() });
+	BOOST_CHECK(!Scheduling::AuthorizeScheduleAction(scoped, schedule, Hub, true, error));
+}
+
 BOOST_AUTO_TEST_SUITE_END()

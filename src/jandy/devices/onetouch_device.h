@@ -27,6 +27,8 @@
 #include "devices/capabilities/describable.h"
 #include "devices/capabilities/device_actuator.h"
 #include "devices/capabilities/emulated.h"
+#include "devices/capabilities/chemistry_controller_editor.h"
+#include "devices/capabilities/laminar_controller.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/capabilities/screen.h"
 #include "devices/capabilities/setpoint_controller.h"
@@ -56,7 +58,7 @@ namespace AqualinkAutomate::Devices
 
 	class OneTouchScraper;  // devices/onetouch/onetouch_scraper.h — owns the read path (page/status processors)
 
-	class OneTouchDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::ChlorinatorController, public Capabilities::SpaSwitchConfigurator, public Capabilities::SpaLinkConfigurator, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public Interfaces::IEquipmentDiscoveryController
+	class OneTouchDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::ChlorinatorController, public Capabilities::SpaSwitchConfigurator, public Capabilities::SpaLinkConfigurator, public Capabilities::LaminarController, public Capabilities::ChemistryControllerEditor, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public Interfaces::IEquipmentDiscoveryController
 	{
 		inline static constexpr uint8_t ONETOUCH_PAGE_LINES = 12;
 		inline static constexpr std::chrono::seconds ONETOUCH_TIMEOUT_DURATION{ std::chrono::seconds(30) };
@@ -138,6 +140,16 @@ namespace AqualinkAutomate::Devices
 		// SpaSwitchConfigurator: the function set the OneTouch picker cycles (the canonical list).
 		std::vector<std::string> AvailableFunctions() const override;
 
+		// LaminarController: select a pattern in the menus. Off unless DataHub::PanelFeatures permits
+		// it. See OneTouch::LaminarPatternGoal.
+		bool CanSetLaminarPattern() const override;
+		Capabilities::ActuationResult SetLaminarPattern(Kernel::LightPatterns pattern) override;
+
+		// ChemistryControllerEditor: change the settings of a ChemLink in the menus. Off unless
+		// DataHub::PanelFeatures permits it. See OneTouch::ChemlinkGoal.
+		bool CanChangeChemistryController() const override;
+		Capabilities::ActuationResult ChangeChemistryController(const Kernel::ChemistryControllerChange& change) override;
+
 		// SpaLinkConfigurator: read and change the Spa Link buttons in the System Setup menu. Off
 		// unless DataHub::PanelFeatures permits it. See OneTouch::SpaLinkGoal.
 		bool CanEditSpaLink() const override;
@@ -161,6 +173,7 @@ namespace AqualinkAutomate::Devices
 		// Walk the Program equipment list and read each entry's program page. This changes nothing on
 		// the panel. It takes about half a minute, and the keypad is busy for that time.
 		Capabilities::ActuationResult ReadControllerPrograms() override;
+		bool IsReadingControllerPrograms() const override;
 
 		// IEquipmentDiscoveryController: the diagnostics "clear & rediscover" action. Clears every
 		// auto-detected auxillary (sparing any forced Present by an operator override), resets the
@@ -240,6 +253,9 @@ namespace AqualinkAutomate::Devices
 		// while a late query can still move the cursor. See DataHub::NoteMenuInUse.
 		bool IsMenuReady() const;
 
+		// True in service mode and timeout mode, and until their page is gone: the panel accepts no keys.
+		bool IsPanelClosedForService() const;
+
 		// Read a device's current on/off state so an explicit On/Off only acts when the state
 		// actually differs (DeviceActuator).
 		std::optional<bool> CurrentOnState(const std::shared_ptr<Kernel::AuxillaryDevice>& device) const;
@@ -312,6 +328,7 @@ namespace AqualinkAutomate::Devices
 		uint32_t m_FaultRecoveryStatusCount{ 0 };  // consecutive recognised-page Status frames seen during the current faulted dwell (drives AttemptFaultRecovery's hysteresis)
 		uint8_t m_HighlightedLine{ 0 };
 		std::optional<OneTouch::MenuSurveyResult> m_MenuSurveyResult;  // populated when the startup crawl completes
+		bool m_StartupProgramReadPending{ false };  // read the controller programs when the keypad is free
 
 	private:
 		// The on-demand keypad goals (toggle / value-edit / boost / spa-switch / schedule-write)
@@ -351,7 +368,7 @@ namespace AqualinkAutomate::Devices
 		std::shared_ptr<Scheduling::ControllerScheduleStore> m_ScheduleStore;
 		std::chrono::steady_clock::time_point m_NextClockCheck{};
 		PanelClockCorrection::Decision m_LastClockDecision{ PanelClockCorrection::Decision::Correct };
-		bool m_StartupProgramReadPending{ false };
+		OneTouch::EquipmentCheck m_EquipmentCheck;
 		bool m_StartupProgramReadActive{ false };
 		bool m_GoalCommandSent{ false };   // the active goal has sent its command and only watches the result
 		uint32_t m_RefreshStepCount{ 0 };

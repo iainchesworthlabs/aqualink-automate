@@ -11,6 +11,7 @@
 #include "kernel/auxillary_devices/chlorinator_status.h"
 #include "kernel/auxillary_devices/heater_report.h"
 #include "kernel/auxillary_devices/heater_status.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_devices/pump_speed.h"
 #include "kernel/auxillary_devices/pump_status.h"
@@ -190,10 +191,12 @@ namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes
 	// LIGHT TRAITS
 	//---------------------------------------------------------------------
 
-	class BrightnessLevelTrait : public MutableTraitType<uint8_t>
+	// Present on a light controller, and on an auxillary that the panel reports as a dimmer or a
+	// colour light. A light on a plain relay does not have it.
+	class LightDescriptionTrait : public MutableTraitType<LightDescription>
 	{
 	public:
-		TraitKey Name() const final { return std::string{"BrightnessLevelTrait"}; }
+		TraitKey Name() const final { return std::string{"LightDescriptionTrait"}; }
 	};
 
 	// The id of the relay device that switches a light. A light controller only reports state,

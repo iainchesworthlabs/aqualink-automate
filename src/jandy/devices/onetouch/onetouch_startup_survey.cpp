@@ -1,4 +1,6 @@
 #include <format>
+#include <optional>
+#include <set>
 #include <utility>
 #include <vector>
 
@@ -73,31 +75,57 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return (status != Kernel::ChlorinatorStatuses::Off) && (status != Kernel::ChlorinatorStatuses::Unknown);
 	}
 
-	void ValidateDiscoveredEquipment(Kernel::DataHub& data_hub, const Devices::JandyDeviceType& device_id)
+	namespace
 	{
-		// Gather the Jandy ids of every numbered auxillary that was discovered.
-		std::vector<Auxillaries::JandyAuxillaryIds> discovered_aux_ids;
-		for (const auto& aux : data_hub.Auxillaries())
+		Kernel::EquipmentValidation CompareEquipmentWithModel(const Kernel::DataHub& data_hub)
 		{
-			if (aux && aux->AuxillaryTraits.Has(Auxillaries::JandyAuxillaryId{}))
+			// Gather the Jandy ids of every numbered auxillary that was discovered.
+			// The equipment cache gives an auxillary no JandyAuxillaryId, only its hardware label.
+			std::set<Auxillaries::JandyAuxillaryIds> discovered_aux_ids;
+			for (const auto& aux : data_hub.Auxillaries())
 			{
-				discovered_aux_ids.push_back(aux->AuxillaryTraits[Auxillaries::JandyAuxillaryId{}]);
+				if (const auto id = (nullptr != aux) ? Auxillaries::ResolveAuxId(aux) : std::nullopt; id.has_value())
+				{
+					discovered_aux_ids.insert(id.value());
+				}
 			}
+
+			// Equipment occupying an aux relay that is NOT a numbered aux because an IO-board DIP switch
+			// repurposed the relay (cleaner / spillover / sprinkler). Counted toward the relay total so a
+			// DIP-repurposed panel still validates against the model's aux count.
+			const auto reconfigured_aux_relays = static_cast<uint8_t>(
+				data_hub.CountOfType(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Cleaner)
+				+ data_hub.CountOfType(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Spillover)
+				+ data_hub.CountOfType(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Sprinkler));
+
+			return Utility::ValidateDiscoveredEquipment(
+				data_hub.AuxillaryCount(),
+				data_hub.PowerCenterCount(),
+				{ discovered_aux_ids.begin(), discovered_aux_ids.end() },
+				reconfigured_aux_relays);
+		}
+	}
+	// unnamed namespace
+
+	void EquipmentCheck::Start(Clock::time_point now)
+	{
+		m_Deadline = now + LONGEST_WAIT;
+	}
+
+	void EquipmentCheck::ProcessStep(Kernel::DataHub& data_hub, const Devices::JandyDeviceType& device_id, Clock::time_point now)
+	{
+		if (!m_Deadline.has_value() || ((now < m_Deadline.value()) && !CompareEquipmentWithModel(data_hub).Passed()))
+		{
+			return;
 		}
 
-		// Equipment occupying an aux relay that is NOT a numbered aux because an IO-board DIP switch
-		// repurposed the relay (cleaner / spillover / sprinkler). Counted toward the relay total so a
-		// DIP-repurposed panel still validates against the model's aux count.
-		const auto reconfigured_aux_relays = static_cast<uint8_t>(
-			data_hub.CountOfType(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Cleaner)
-			+ data_hub.CountOfType(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Spillover)
-			+ data_hub.CountOfType(Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Sprinkler));
+		m_Deadline.reset();
+		ValidateDiscoveredEquipment(data_hub, device_id);
+	}
 
-		auto result = Utility::ValidateDiscoveredEquipment(
-			data_hub.ExpectedAuxillaryCount,
-			data_hub.ExpectedPowerCenterCount,
-			discovered_aux_ids,
-			reconfigured_aux_relays);
+	void ValidateDiscoveredEquipment(Kernel::DataHub& data_hub, const Devices::JandyDeviceType& device_id)
+	{
+		auto result = CompareEquipmentWithModel(data_hub);
 
 		if (result.ExpectedAuxillaries == 0)
 		{

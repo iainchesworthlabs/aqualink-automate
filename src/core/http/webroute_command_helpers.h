@@ -30,6 +30,7 @@ namespace AqualinkAutomate::HTTP
 		case InvalidValue:         return bad_request;
 		case DeviceNotFound:
 		case NoSerialAdapter:      return service_unavailable;
+		case AmbiguousName:
 		case UnknownEquipmentType: return unprocessable_entity;
 		// A capable controller exists but is still applying an earlier command on the same
 		// shared channel -- transient, unlike the 503 cases above, so a caller should retry
@@ -64,6 +65,17 @@ namespace AqualinkAutomate::HTTP
 		if ((Interfaces::ICommandDispatcher::CommandResult::Success == result) && (nullptr != tracker))
 		{
 			body["command_id"] = tracker->LastCommandId();
+		}
+	}
+
+	// The `reason` of an answer when two or more auxiliaries have the given name.
+	inline constexpr std::string_view REASON_AMBIGUOUS_NAME{ "ambiguous_name" };
+
+	inline void NoteAmbiguousName(nlohmann::json& body, Interfaces::ICommandDispatcher::CommandResult result)
+	{
+		if (Interfaces::ICommandDispatcher::CommandResult::AmbiguousName == result)
+		{
+			body["reason"] = REASON_AMBIGUOUS_NAME;
 		}
 	}
 

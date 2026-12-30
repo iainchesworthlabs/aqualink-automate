@@ -13,6 +13,7 @@
 #include "http/server/responses/response_405.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/heater_report.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_devices/pump_readings.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
 #include "interfaces/icommanddispatcher.h"
@@ -118,6 +119,7 @@ namespace AqualinkAutomate::HTTP
 
 				Kernel::WritePumpReadings(button, *device);
 				Kernel::WriteHeaterReports(button, *device);
+				Kernel::WriteLightDescription(button, *device);
 
 				return MakeJsonResponse(req, HTTP::Status::ok, button.dump());
 			}
@@ -206,6 +208,9 @@ namespace AqualinkAutomate::HTTP
 			LogWarning(Channel::Web, std::format("Cannot toggle device '{}': unknown equipment type", button_id));
 			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN, "Device type cannot be mapped to a control command");
 		}
+
+		case Interfaces::ICommandDispatcher::CommandResult::AmbiguousName:
+			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN, "More than one auxiliary has this name, and the connected controller finds an auxiliary only by its name");
 
 		case Interfaces::ICommandDispatcher::CommandResult::InvalidValue:
 		{

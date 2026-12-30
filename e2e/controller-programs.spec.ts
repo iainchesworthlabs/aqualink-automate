@@ -19,15 +19,15 @@ type Program = { id: string; name: string; target: string; group: string; enable
 const pump: Program = { id: 'iaq-A-1', name: 'Filter Pump', target: 'Filter Pump', group: 'A', enabled: true, days_of_week: 127, on_local: '08:00', off_local: '17:00' };
 
 async function fakeController(page: Page, status = 'available', unread = 0) {
-  const state = { programs: [{ ...pump }] as Program[], app: [] as unknown[], revision: 1, requests: [] as { method: string; path: string; body: any }[] };
+  const state = { programs: [{ ...pump }] as Program[], app: [] as unknown[], revision: 1, requests: [] as { method: string; path: string; body: any }[], reading: false, group: 'A' };
 
-  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [{ label: 'Filter Pump' }, { label: 'Pool Light' }] } }));
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [{ id: 'pump', label: 'Filter Pump' }, { id: 'light', label: 'Pool Light' }] } }));
   await page.route('**/api/schedules', (route) => route.fulfill({ json: state.app }));
   await page.route('**/api/controller/schedules**', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     if (req.method() === 'GET') {
-      await route.fulfill({ json: { status, active_group: 'A', auto_switch: false, unread_programs: unread, revision: state.revision, schedules: state.programs } });
+      await route.fulfill({ json: { status, active_group: state.group, reading: state.reading, auto_switch: false, unread_programs: unread, revision: state.revision, schedules: state.programs } });
       return;
     }
     const body = req.postDataJSON();
@@ -126,4 +126,54 @@ test('the refresh route is not taken for a program id', async ({ request }) => {
 test('the page tells how many programs the panel has that the app cannot read', async ({ page }) => {
   await fakeController(page, 'available', 2);
   await expect(page.getByText('The panel has more programs that the app cannot read (2).')).toBeVisible();
+});
+
+test('two quick presses start one read, and the page shows it until it ends', async ({ page }) => {
+  const state = await fakeController(page);
+  const button = page.getByRole('button', { name: 'Read programs' });
+  await expect(page.locator('.sched-row')).toBeVisible();   // the first load has ended
+  state.reading = true;
+  await button.evaluate((element: HTMLButtonElement) => { element.click(); element.click(); });
+
+  await expect(page.getByTestId('programs-reading')).toBeVisible();
+  await expect(button).toBeDisabled();
+  await page.waitForTimeout(4000);   // longer than one reload of the page's data
+  await expect(page.getByTestId('programs-reading')).toBeVisible();
+
+  state.reading = false;
+  await expect(page.getByTestId('programs-reading')).toBeHidden(CONFIRM);
+  await expect(page.getByText('The app has read the controller programs.')).toBeVisible();
+  await expect(button).toBeEnabled();
+  expect(state.requests.map((r) => r.path)).toEqual(['/api/controller/schedules/refresh']);
+});
+
+test('a read that something else started shows too, and a failed one is reported', async ({ page }) => {
+  const state = await fakeController(page);
+  const button = page.getByRole('button', { name: 'Read programs' });
+  await expect(page.locator('.sched-row')).toBeVisible();
+  state.reading = true;
+  await page.reload();
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+  await expect(page.getByTestId('programs-reading')).toBeVisible();
+  await expect(button).toBeDisabled();
+  state.reading = false;
+  await expect(button).toBeEnabled(CONFIRM);
+  await expect(page.getByTestId('programs-reading')).toBeHidden();
+
+  await button.click();
+  state.revision = 1;   // the panel read nothing new
+  await expect(page.getByText('The app could not read the controller programs. Try again.')).toBeVisible(CONFIRM);
+});
+
+test('the active group shows above the schedules, also when it has no programs', async ({ page }) => {
+  const state = await fakeController(page);
+  const note = page.getByText('This view shows the active program group (A)');
+  await expect(note).toBeVisible();
+  expect((await note.boundingBox())!.y).toBeLessThan((await page.locator('.sched-row').first().boundingBox())!.y);
+
+  state.programs = [];
+  state.group = 'B';
+  await page.reload();
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+  await expect(page.getByText('This view shows the active program group (B)')).toBeVisible();
 });

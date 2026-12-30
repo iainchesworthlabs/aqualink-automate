@@ -79,6 +79,17 @@ namespace AqualinkAutomate::Devices
 			return ID_BEFORE_AUX_1 < id;
 		}
 
+		// The command ID of the auxiliary, or no value if this is not one with a certain ID.
+		std::optional<uint8_t> LightCommandId(const std::shared_ptr<Kernel::AuxillaryDevice>& light)
+		{
+			const auto aux = (nullptr != light) ? light->AuxillaryTraits.TryGet(Auxillaries::JandyAuxillaryId{}) : std::nullopt;
+			if (!aux.has_value() || (Auxillaries::JandyAuxillaryIds::ExtraAux == aux.value()))
+			{
+				return std::nullopt;
+			}
+			return static_cast<uint8_t>(ID_BEFORE_AUX_1 + std::to_underlying(aux.value()));
+		}
+
 		// The message fills the contents with zeros to 17 bytes. A REV T panel refuses a shorter one.
 		void SendLong(const std::string& contents)
 		{
@@ -173,6 +184,23 @@ namespace AqualinkAutomate::Devices
 		return Capabilities::ActuationResult::MappingFailed;
 	}
 
+	Capabilities::ActuationResult IAQDirectDevice::SetLightLevel(const std::shared_ptr<Kernel::AuxillaryDevice>& light, uint8_t percent)
+	{
+		constexpr uint8_t MAXIMUM_PERCENT{ 100 };
+		if (MAXIMUM_PERCENT < percent)
+		{
+			return Capabilities::ActuationResult::InvalidValue;
+		}
+		const auto id = LightCommandId(light);
+		return id.has_value() ? Queue(Light{ .id = id.value(), .kind = Messages::AuxSwitchKinds::Dimmer, .value = percent }) : Capabilities::ActuationResult::MappingFailed;
+	}
+
+	Capabilities::ActuationResult IAQDirectDevice::SetLightColour(const std::shared_ptr<Kernel::AuxillaryDevice>& light, uint8_t position)
+	{
+		const auto id = LightCommandId(light);
+		return id.has_value() ? Queue(Light{ .id = id.value(), .kind = Messages::AuxSwitchKinds::ColourLight, .value = position }) : Capabilities::ActuationResult::MappingFailed;
+	}
+
 	Capabilities::ActuationResult IAQDirectDevice::SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable)
 	{
 		// The other panel types use these IDs for different heaters.
@@ -245,6 +273,12 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDirectDevice::Queue(const Switch& power)
 	{
+		// The value 0 switches a dimmer or a colour light off. To switch one on needs a level or a colour.
+		if (const auto light = m_Lights.find(power.id); !power.on && (m_Lights.end() != light) && CanSetLights())
+		{
+			return Queue(Light{ .id = power.id, .kind = light->second.kind, .value = 0 });
+		}
+
 		if (!m_Features.switching || !CanAcceptCommands() || m_NotRelays.contains(power.id))
 		{
 			return Capabilities::ActuationResult::NotSupported;
@@ -256,6 +290,22 @@ namespace AqualinkAutomate::Devices
 		}
 
 		m_Command = Command{ .power = power, .stage = m_CommandsWork ? Stage::AskForState : Stage::AskForTurn };
+		return Capabilities::ActuationResult::Accepted;
+	}
+
+	Capabilities::ActuationResult IAQDirectDevice::Queue(const Light& light)
+	{
+		if (!CanSetLights() || !CanAcceptCommands())
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		if (m_Command.has_value())
+		{
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		// The same command would change the state of a relay, so read the type first.
+		m_Command = Command{ .light = light, .stage = Stage::AskForState };
 		return Capabilities::ActuationResult::Accepted;
 	}
 
@@ -271,6 +321,16 @@ namespace AqualinkAutomate::Devices
 		{
 			const auto state = m_States.find(m_Command->power->id);
 			return (m_States.end() != state) && (state->second == m_Command->power->on);
+		}
+		if (const auto& light = m_Command->light; light.has_value())
+		{
+			const auto state = m_Lights.find(light->id);
+			if ((m_Lights.end() == state) || (light->kind != state->second.kind))
+			{
+				return false;
+			}
+			// The panel does not report a colour, so there the state is all that it shows.
+			return (Messages::AuxSwitchKinds::Dimmer == light->kind) ? (state->second.level == light->value) : (state->second.is_on == (0 != light->value));
 		}
 		return (nullptr != m_DataHub) && std::ranges::all_of(m_Command->setpoints, [this](const Setpoint& setpoint)
 			{
@@ -366,13 +426,14 @@ namespace AqualinkAutomate::Devices
 			Enter(Stage::AskForState);
 		}
 
-		const uint8_t send_status = (command.power.has_value() && IsAuxiliary(command.power->id)) ? SEND_AUX_STATUS : SEND_MAIN_STATUS;
+		const uint8_t send_status = (command.light.has_value() || (command.power.has_value() && IsAuxiliary(command.power->id))) ? SEND_AUX_STATUS : SEND_MAIN_STATUS;
 		const auto waited_for = [&command](uint32_t heartbeats) { return ++command.heartbeats >= heartbeats; };
 
 		switch (command.stage)
 		{
 		case Stage::AskForState:
 			m_States.clear();
+			m_Lights.clear();
 			Signal_AckMessage(PRESENT, send_status);
 			Enter(Stage::AwaitState);
 			break;
@@ -412,7 +473,8 @@ namespace AqualinkAutomate::Devices
 			break;
 
 		case Stage::AwaitReport:
-			Signal_AckMessage(PRESENT, NOTHING);
+			// A colour light is off for a part of the time that the panel needs.
+			Signal_AckMessage(PRESENT, command.light.has_value() ? send_status : NOTHING);
 			if (IsConfirmed())
 			{
 				m_CommandsWork = true;
@@ -420,9 +482,14 @@ namespace AqualinkAutomate::Devices
 				Finish("the panel reports the change");
 				std::ranges::for_each(sent_ids, [this](const auto& command_id) { ReportCommandApplied(command_id); });
 			}
-			else if (waited_for(HEARTBEATS_TO_CONFIRM))
+			else if (waited_for(command.light.has_value() ? HEARTBEATS_TO_CONFIRM_COLOUR : HEARTBEATS_TO_CONFIRM))
 			{
-				if (IsHeldByHeaterCooldown())
+				if (command.light.has_value())
+				{
+					// The command sets a value, so the panel can still do it. The other commands continue.
+					Finish("the panel did not report the value that the app sent");
+				}
+				else if (IsHeldByHeaterCooldown())
 				{
 					Finish("the panel keeps the water moving after heating");
 				}
@@ -437,7 +504,37 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::OnStates(bool is_auxiliaries)
 	{
-		if (!m_Command.has_value() || !m_Command->power.has_value())
+		if (!m_Command.has_value())
+		{
+			return;
+		}
+
+		if (const auto& light = m_Command->light; light.has_value())
+		{
+			if ((Stage::AwaitState != m_Command->stage) || !is_auxiliaries)
+			{
+				return;
+			}
+
+			const auto state = m_Lights.find(light->id);
+			if ((m_Lights.end() == state) || (light->kind != state->second.kind))
+			{
+				m_Command.reset();
+				ReportCommandAbandoned("the panel does not report this equipment as that type of light");
+			}
+			else if (IsConfirmed() && ((Messages::AuxSwitchKinds::Dimmer == light->kind) || (0 == light->value)))
+			{
+				ReportCommandSent();
+				Finish("the light already had that value, so the app sent nothing");
+			}
+			else
+			{
+				Enter(Stage::AskForTurn);
+			}
+			return;
+		}
+
+		if (!m_Command->power.has_value())
 		{
 			return;
 		}
@@ -472,7 +569,7 @@ namespace AqualinkAutomate::Devices
 		LogWarning(Channel::Devices, std::format("IAQ ({}): The panel did not do a one-message command: {}. The app uses a different route from now on", DeviceId(), reason));
 
 		const auto command = std::exchange(m_Command, std::nullopt).value();
-		if (command.power.has_value())
+		if (command.power.has_value() || command.light.has_value())
 		{
 			ReportCommandAbandoned("the panel did not do the one-message command");
 		}
@@ -599,6 +696,13 @@ namespace AqualinkAutomate::Devices
 				values += '\0';
 				m_Command->sent_ids.push_back(ReportCommandSent());
 			}
+			if (const auto& light = m_Command->light; light.has_value())
+			{
+				LogInfo(Channel::Devices, std::format("IAQ ({}): Setting light 0x{:02x} to {} in one message", DeviceId(), light->id, light->value));
+				ids += static_cast<char>(light->id);
+				values += static_cast<char>(light->value);
+				m_Command->sent_ids.push_back(ReportCommandSent());
+			}
 			for (const auto& setpoint : m_Command->setpoints)
 			{
 				LogInfo(Channel::Devices, std::format("IAQ ({}): Sending the {} set point {} in one message", DeviceId(), magic_enum::enum_name(setpoint.body), setpoint.temperature));
@@ -609,6 +713,7 @@ namespace AqualinkAutomate::Devices
 			}
 
 			m_States.clear();
+			m_Lights.clear();
 			m_Command->sent_at = std::chrono::system_clock::now();
 			SendLong(CommandMessage(ids, values));
 			Enter(Stage::AskForReport);
@@ -693,6 +798,7 @@ namespace AqualinkAutomate::Devices
 			else
 			{
 				m_NotRelays.insert(id);
+				m_Lights[id] = LightState{ .kind = aux.kind, .level = aux.is_on ? aux.value : uint8_t{ 0 }, .is_on = aux.is_on };
 			}
 		}
 
@@ -735,6 +841,7 @@ namespace AqualinkAutomate::Devices
 		j["setpoints"] = m_Features.setpoints;
 		j["switching"] = m_Features.switching;
 		j["change_notices"] = m_Features.change_notices;
+		j["lights"] = m_Features.lights;
 
 		return j;
 	}

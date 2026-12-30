@@ -10,6 +10,7 @@
 #include "devices/spaside_remote_device.h"
 #include "devices/capabilities/spa_switch_configurator.h"
 #include "interfaces/idevice.h"
+#include "kernel/device_graph/device_names.h"
 #include "logging/logging.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -73,8 +74,9 @@ namespace AqualinkAutomate::Devices
 	}
 	// anonymous namespace
 
-	SpasideRemoteController::SpasideRemoteController(std::shared_ptr<Kernel::EquipmentHub> equipment_hub) :
-		m_EquipmentHub(std::move(equipment_hub))
+	SpasideRemoteController::SpasideRemoteController(std::shared_ptr<Kernel::EquipmentHub> equipment_hub, std::shared_ptr<Kernel::DataHub> data_hub) :
+		m_EquipmentHub(std::move(equipment_hub)),
+		m_DataHub(std::move(data_hub))
 	{
 	}
 
@@ -153,6 +155,14 @@ namespace AqualinkAutomate::Devices
 			return AssignResult::NotAvailable;
 		}
 
+		// The menus show only the name, so nobody can tell which of the auxiliaries the button gets. A
+		// wrong one operates the wrong equipment.
+		if ((nullptr != m_DataHub) && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, function))
+		{
+			LogWarning(Channel::Web, std::format("SpasideRemoteController: more than one auxiliary has the name '{}', so switch {} button {} stays as it is", function, switch_number, button_number));
+			return AssignResult::AmbiguousFunction;
+		}
+
 		// Collect every controller that can program assignments (OneTouch / iAQ) and order them by
 		// ControllerPriority (lowest value wins, mirroring CommandDispatcher::FindCapable). We then
 		// try them in order and FALL THROUGH past any that returns NotSupported: a higher-priority
@@ -184,6 +194,7 @@ namespace AqualinkAutomate::Devices
 			case Capabilities::ActuationResult::Accepted:      return AssignResult::Accepted;
 			case Capabilities::ActuationResult::InvalidValue:
 			case Capabilities::ActuationResult::MappingFailed: return AssignResult::InvalidRequest;
+			case Capabilities::ActuationResult::Busy:          return AssignResult::Busy;
 			case Capabilities::ActuationResult::NotSupported:
 			default:
 				// This controller can't do it; try the next-lower-priority configurator.

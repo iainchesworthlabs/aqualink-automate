@@ -45,6 +45,7 @@ target_sources(
 	unit/auxillaries/test_jandy_auxillary_presence_override.cpp
 	unit/auxillaries/test_jandy_auxillary_id_branches.cpp
 	unit/concepts/test_concept_is_c_array.cpp
+	unit/certificates/test_certificate_chain.cpp
 	unit/certificates/test_certificate_generation.cpp
 	unit/certificates/test_certificate_management_branches.cpp
 	unit/equipment_cache/test_equipment_cache_service.cpp
@@ -72,6 +73,7 @@ target_sources(
 	unit/http/test_http_command_outcome.cpp
 	unit/http/test_http_controller_schedules.cpp
 	unit/http/test_http_heater.cpp
+	unit/http/test_http_light.cpp
 	unit/http/test_http_controller_schedule_adopt.cpp
 	unit/http/test_http_schedule_promote.cpp
 	unit/http/test_http_schedules.cpp
@@ -291,11 +293,13 @@ target_sources(
 	unit/devices/test_devices_onetouch.cpp
 	unit/devices/test_devices_pda.cpp
 	unit/devices/test_devices_keypad.cpp
+	unit/devices/test_devices_laminar_controller.cpp
 	unit/devices/test_devices_lights.cpp
 	unit/devices/test_devices_protocol_coverage.cpp
 	unit/devices/test_devices_serial_adapter.cpp
 	unit/devices/test_devices_spaside_remote.cpp
 	unit/devices/test_devices_spaside_controller.cpp
+	unit/devices/test_devices_onetouch_chemlink.cpp
 	unit/devices/test_devices_onetouch_goals.cpp
 	unit/devices/test_devices_onetouch_lifecycle.cpp
 	unit/devices/test_devices_serial_adapter_branches.cpp
@@ -343,6 +347,7 @@ target_sources(
 	unit/http/test_http_equipment_buttons.cpp
 	unit/http/test_http_equipment_iaq.cpp
 	unit/http/test_http_setpoints_branches.cpp
+	unit/http/test_http_chemistry_controller.cpp
 	unit/http/test_http_spa_link.cpp
 	unit/http/test_http_spaside_remotes.cpp
 	unit/http/test_http_server_branches.cpp

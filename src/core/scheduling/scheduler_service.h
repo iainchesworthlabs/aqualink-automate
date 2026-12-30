@@ -62,6 +62,11 @@ namespace AqualinkAutomate::Scheduling
 	// disabled or deleted, if the panel leaves normal mode, if a condition is
 	// no longer met, or if a later schedule commands the same equipment.
 	//
+	// A button action identifies its device by id; the label is for people. A schedule that
+	// has only a label gets the id of the device with that label, but not before the app has
+	// run for EQUIPMENT_SETTLE_TIME: until the panel has listed its auxiliaries, a label that
+	// several of them have can look unique. A label that is not unique runs nothing.
+	//
 	// Schedules persist as a JSON array at --schedules-file (atomic
 	// write-temp-then-rename); empty path => scheduler disabled.  Entries this
 	// version cannot read are kept and written back unchanged.
@@ -75,6 +80,7 @@ namespace AqualinkAutomate::Scheduling
 		static constexpr std::chrono::seconds BUSY_RETRY_INTERVAL{ 5 };
 		static constexpr std::chrono::minutes BUSY_RETRY_WINDOW{ 5 };
 		static constexpr std::chrono::minutes ONCE_GRACE_PERIOD{ 10 };
+		static constexpr std::chrono::minutes EQUIPMENT_SETTLE_TIME{ 15 };
 
 		SchedulerService(boost::asio::io_context& io_context, Kernel::HubLocator& hub_locator, const Options::Scheduling::SchedulingSettings& settings);
 		~SchedulerService();
@@ -127,6 +133,8 @@ namespace AqualinkAutomate::Scheduling
 		void Load();
 		bool Save() const;   // true once the file holds the current schedules
 		void ScheduleTick();
+		void AssignTargetIds(std::chrono::system_clock::time_point now);
+		Schedule WithPresentLabels(Schedule schedule) const;
 		bool IsDue(const Schedule& schedule, std::chrono::system_clock::time_point now) const;
 		void TickOnce(Schedule& schedule, std::chrono::system_clock::time_point now);
 		std::vector<std::chrono::system_clock::time_point> SunRunsNear(const Schedule& schedule, std::chrono::system_clock::time_point around, int days_ahead) const;
@@ -170,6 +178,7 @@ namespace AqualinkAutomate::Scheduling
 		std::map<std::string, ThresholdState, std::less<>> m_Thresholds;     // uuid -> state
 
 		ClockFn m_Clock;
+		std::optional<std::chrono::system_clock::time_point> m_FirstTick;
 		bool m_Running{ false };
 		boost::asio::steady_timer m_Timer;
 		boost::signals2::scoped_connection m_CommandFinishedConnection;

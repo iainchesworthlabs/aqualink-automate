@@ -127,10 +127,12 @@ test('Settings sends a test alert to an ntfy topic and shows the result', async 
     await page.getByRole('button', { name: 'Save and send test' }).click();
 
     await expect(page.getByText('The webhook server received the test.')).toBeVisible({ timeout: 15_000 });
-    expect(received).toHaveLength(1);
-    expect(received[0].headers.authorization).toBe('Bearer tk_e2e');
-    expect(received[0].headers.title).toBeTruthy();
-    expect(received[0].body).not.toContain('{');
+    // The app can send a real alert at the same time: the replay ends, and serial data stops.
+    const tests = received.filter((message) => message.body.includes('test notification'));
+    expect(tests).toHaveLength(1);
+    expect(tests[0].headers.authorization).toBe('Bearer tk_e2e');
+    expect(tests[0].headers.title).toBeTruthy();
+    expect(tests[0].body).not.toContain('{');
 
     // The secret is stored but never returned.
     await expect(page.locator('#pref-webhook-auth')).toHaveValue('');

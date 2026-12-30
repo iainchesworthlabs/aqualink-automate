@@ -292,9 +292,53 @@ The defaults are `02 07 2D 4B 50 3C 00 01 0C 16` and `02 07 2D 46 50 3C 00 09 1D
 Types of feeder, with the names of the panel: 00 None, 01 Gran, 02 Liquid, 03 ERO HP, 04 MBV, 05 ERO LP, 06 Salt (ORP only).
 We read `ERO` as erosion, with high or low pressure.
 
-Codes of the feed time: 00 is 500 ms, 01 to 05 are 1 to 5 s, 07 is 15 s, 08 is 20 s, 09 is 30 s, 0A to 0E are 1 to 5 min,
-0F is 10 min, 10 is 15 min and 11 is continuous. We did not see 06, which is probably 10 s.
+Codes of the feed time: 00 is 500 ms, 01 to 05 are 1 to 5 s, 06 is 10 s, 07 is 15 s, 08 is 20 s, 09 is 30 s, 0A to 0E are 1 to 5 min,
+0F is 10 min, 10 is 15 min and 11 is continuous.
 
 The readings of the emulator are its set points, so they are no measurement.
 
-`ChemlinkDevice` reads the readings and the settings. The app does not change the settings.
+`ChemlinkDevice` reads the readings and the settings. The app never writes to the ChemLink itself. It changes the
+settings in the menus of the panel (`ChemlinkGoal`), and the panel then writes them.
+
+## ChemLink menus of the OneTouch (2026-12-30)
+
+From the same emulators, with a script as the OneTouch at `0x40` on an RS-8 Combo. `ChemlinkGoal` follows this section.
+
+The path is Menu / Help, System Setup, `ChemLink`. The System Setup list has this row only if there is a ChemLink. The
+ChemLink page and the page for ORP:
+
+```
+   ChemLink 1        ORP Setup: CL 1
+
+ORP 750              Feeder    Liquid
+ PH 7.0              Feed Tm   15 Sec
+                     Delay OT  45 Min
+ORP Setup      >     Set Point    750
+PH  Setup      >     HI Alert     800
+                     LOW Alert    600
+ORP Manual Feed>     Wait PH       No
+PH  Manual Feed>     Stop PH      Yes
+                     Next Cln  Dec 22
+Level Switch
+```
+
+The page ` PH Setup: CL 1 ` has the same first six rows, then `Acid/Base`, `Next Cln`, `Next Cal` and `Cal at PH`. When a
+page opens, the panel sends some rows without their value first. It sends the two readings again about every 0.4 s.
+
+Select starts the change of a row: the panel removes the cursor (`08 FF`) and highlights the value (`10`, characters 10
+to 15). Up and Down change the value by one step, and go round at the end of the list. A second Select saves it, and the
+panel writes all the settings to the ChemLink immediately. Back keeps the old value and writes nothing.
+Without a key, the panel goes to its home page after 90 s, and also keeps the old value.
+
+| row | ORP | pH |
+|---|---|---|
+| `Set Point` | 200 to 900, step 10 | 7.0 to 8.2, step 0.1 |
+| `HI Alert` | 650 to 950, step 10 | 7.5 to 8.4, step 0.1 |
+| `LOW Alert` | 100 to 640, step 10 | 6.8 to 7.4, step 0.1 (the default 6.0 is not in the list) |
+| `Delay OT` | 1 to 99 min | 1 to 99 min |
+| `Feed Tm` | the codes above | the codes above |
+
+The panel does not compare the values: it accepts a target of 900 with a high alert of 690. The app does not. A new type
+of feeder also changes the feed time and the delay. In a date, Select on the month already saves.
+
+The app does not use the rows for the manual feed and the pH calibration, and not `Level Switch`, which Select changes.

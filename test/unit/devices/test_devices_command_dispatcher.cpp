@@ -1,13 +1,18 @@
 #include <chrono>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <boost/test/unit_test.hpp>
 #include <nlohmann/json.hpp>
 
+#include "jandy/devices/capabilities/chemistry_controller_editor.h"
 #include "jandy/devices/capabilities/device_actuator.h"
+#include "jandy/devices/capabilities/laminar_controller.h"
+#include "jandy/devices/capabilities/light_controller.h"
 #include "jandy/devices/command_dispatcher.h"
 #include "jandy/devices/onetouch_device.h"
+#include "jandy/devices/iaq_device.h"
 #include "jandy/devices/serial_adapter_device.h"
 #include "jandy/devices/jandy_device_id.h"
 #include "jandy/devices/jandy_device_types.h"
@@ -19,8 +24,11 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/auxillary_devices/auxillary_status.h"
 #include "kernel/auxillary_devices/heater_status.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_devices/pump_status.h"
+#include "kernel/auxillary_devices/stable_id.h"
 #include "kernel/circulation.h"
+#include "scheduling/controller_schedule.h"
 
 #include "support/unit_test_hublocatorinjector.h"
 #include "support/unit_test_ostream_support.h"
@@ -72,9 +80,134 @@ namespace
 		std::shared_ptr<AuxillaryDevice> LastDevice;
 		Capabilities::ActuationAction LastAction{ Capabilities::ActuationAction::Toggle };
 	};
+
+	class RecordingLightController : public Interfaces::IDevice, public Capabilities::LightController
+	{
+	public:
+		RecordingLightController() : IDevice(std::make_shared<JandyDeviceType>(JandyDeviceId(0xA0))) {}
+
+		bool CanSetLights() const override { return true; }
+		Capabilities::ActuationResult SetLightLevel(const std::shared_ptr<AuxillaryDevice>&, uint8_t percent) override { LastLevel = percent; return Capabilities::ActuationResult::Accepted; }
+		Capabilities::ActuationResult SetLightColour(const std::shared_ptr<AuxillaryDevice>&, uint8_t position) override { LastColour = position; return Capabilities::ActuationResult::Accepted; }
+		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::Lowest; }
+
+		std::optional<uint8_t> LastLevel;
+		std::optional<uint8_t> LastColour;
+	};
+
+	class RecordingLaminarController : public Interfaces::IDevice, public Capabilities::LaminarController
+	{
+	public:
+		RecordingLaminarController() : IDevice(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40))) {}
+
+		bool CanSetLaminarPattern() const override { return true; }
+		Capabilities::ActuationResult SetLaminarPattern(LightPatterns pattern) override { LastPattern = pattern; return Capabilities::ActuationResult::Accepted; }
+		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::Lowest; }
+
+		std::optional<LightPatterns> LastPattern;
+	};
+
+	class RecordingChemistryEditor : public Interfaces::IDevice, public Capabilities::ChemistryControllerEditor
+	{
+	public:
+		RecordingChemistryEditor() : IDevice(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40))) {}
+
+		bool CanChangeChemistryController() const override { return true; }
+		Capabilities::ActuationResult ChangeChemistryController(const ChemistryControllerChange& change) override { LastChange = change; return Capabilities::ActuationResult::Accepted; }
+		Capabilities::ActuationPriority ControllerPriority() const override { return Capabilities::ActuationPriority::Lowest; }
+
+		std::optional<ChemistryControllerChange> LastChange;
+	};
 }
 
 BOOST_FIXTURE_TEST_SUITE(CommandDispatcher_TestSuite, CommandDispatcherFixture)
+
+BOOST_AUTO_TEST_CASE(Light_TheValueMustFitTheKindOfLight)
+{
+	using enum Interfaces::ICommandDispatcher::CommandResult;
+	const auto add = [this](const std::string& label, const std::optional<LightDescription>& light)
+	{
+		auto device = std::make_shared<AuxillaryDevice>(label);
+		device->AuxillaryTraits.Set(AuxillaryTraitsTypes::AuxillaryTypeTrait{}, AuxillaryTraitsTypes::AuxillaryTypes::Auxillary);
+		if (light.has_value())
+		{
+			device->AuxillaryTraits.Set(AuxillaryTraitsTypes::LightDescriptionTrait{}, light.value());
+		}
+		data_hub->Devices.Add(device);
+		return device->Id();
+	};
+	const auto relay = add("Relay", std::nullopt);
+	const auto laminar = add("Laminar Pulse", LightDescription::Laminar(LightPatterns::TimedSlow));
+	const auto dimmer = add("Dimmer", LightDescription::Dimmer(uint8_t{ 0 }));
+	const auto colour = add("Colour", LightDescription::ColourLight(LightModels::SamSal));
+	const auto unknown = add("Unknown make", LightDescription::ColourLight(std::nullopt));
+
+	BOOST_CHECK(!dispatcher.CanSetLight(LightDescription::Dimmer(uint8_t{ 0 })));
+	BOOST_CHECK(NoSerialAdapter == dispatcher.SetLightLevel(dimmer, 50));
+
+	auto recorder = std::make_unique<RecordingLightController>();
+	auto* const controller = recorder.get();
+	equipment_hub->AddDevice(std::move(recorder));
+	BOOST_CHECK(dispatcher.CanSetLight(LightDescription::Dimmer(uint8_t{ 0 })));
+
+	BOOST_CHECK(DeviceNotFound == dispatcher.SetLightLevel(boost::uuids::uuid{}, 50));
+	BOOST_CHECK(UnknownEquipmentType == dispatcher.SetLightLevel(relay, 50));
+	BOOST_CHECK(UnknownEquipmentType == dispatcher.SetLightLevel(colour, 50));
+	BOOST_CHECK(InvalidValue == dispatcher.SetLightLevel(dimmer, 101));
+	BOOST_CHECK(UnknownEquipmentType == dispatcher.SetLightPattern(dimmer, "White"));
+	BOOST_CHECK(UnknownEquipmentType == dispatcher.SetLightPattern(unknown, "White"));
+	BOOST_CHECK(InvalidValue == dispatcher.SetLightPattern(colour, "white"));
+	BOOST_CHECK(!controller->LastLevel.has_value());
+	BOOST_CHECK(!controller->LastColour.has_value());
+
+	// Another controller sets the pattern of the laminar jets.
+	BOOST_CHECK(!dispatcher.CanSetLight(LightDescription::Laminar(std::nullopt)));
+	BOOST_CHECK(!dispatcher.CanSetLight(LightDescription::ColourLight(std::nullopt)));
+	BOOST_CHECK(NoSerialAdapter == dispatcher.SetLightPattern(laminar, "TimedFast"));
+	auto laminar_recorder = std::make_unique<RecordingLaminarController>();
+	auto* const laminar_controller = laminar_recorder.get();
+	equipment_hub->AddDevice(std::move(laminar_recorder));
+	BOOST_CHECK(dispatcher.CanSetLight(LightDescription::Laminar(std::nullopt)));
+	BOOST_CHECK(InvalidValue == dispatcher.SetLightPattern(laminar, "White"));
+	BOOST_CHECK(Success == dispatcher.SetLightPattern(laminar, "TimedSlow"));   // it shows this pattern now
+	BOOST_CHECK(!laminar_controller->LastPattern.has_value());
+	BOOST_CHECK(Success == dispatcher.SetLightPattern(laminar, "TimedFast"));
+	BOOST_CHECK(LightPatterns::TimedFast == laminar_controller->LastPattern);
+
+	BOOST_CHECK(Success == dispatcher.SetLightLevel(dimmer, 50));
+	BOOST_CHECK(50 == controller->LastLevel);
+	BOOST_CHECK(Success == dispatcher.SetLightPattern(colour, "Light Green"));
+	BOOST_CHECK(2 == controller->LastColour);
+}
+
+// The panel shows the new value in its editor before it saves it, so only its message to the ChemLink
+// after the command proves the change.
+BOOST_AUTO_TEST_CASE(ChemistryController_IsDoneWhenThePanelReportsIt)
+{
+	using enum Interfaces::ICommandDispatcher::CommandResult;
+	const ChemistryControllerChange change{ { ChemistrySettingIds::OrpSetpoint, 700 }, { ChemistrySettingIds::PhSetpoint, 76 } };
+	ChemistryControllerSettings settings{ .Orp = OrpControlSettings{ .SetpointMillivolts = 700 }, .Ph = PhControlSettings{ .SetpointTenths = 74 } };
+
+	BOOST_CHECK(!dispatcher.CanChangeChemistryController());
+	BOOST_CHECK(DeviceNotFound == dispatcher.ChangeChemistryController(change));
+
+	auto recorder = std::make_unique<RecordingChemistryEditor>();
+	auto* const editor = recorder.get();
+	equipment_hub->AddDevice(std::move(recorder));
+	BOOST_CHECK(dispatcher.CanChangeChemistryController());
+	BOOST_CHECK(InvalidValue == dispatcher.ChangeChemistryController({}));
+	BOOST_CHECK(InvalidValue == dispatcher.ChangeChemistryController({ { ChemistrySettingIds::PhSetpoint, 0 } }));
+	BOOST_CHECK(!editor->LastChange.has_value());
+
+	BOOST_CHECK(Success == dispatcher.ChangeChemistryController(change));
+	BOOST_CHECK(change == editor->LastChange);
+
+	BOOST_CHECK(!IsReported(settings, change));
+	settings.Ph->SetpointTenths = 76;
+	BOOST_CHECK(IsReported(settings, change));
+	BOOST_CHECK(!IsReported(settings.AsCached(), change));
+	BOOST_CHECK(!IsReported({}, change));
+}
 
 // =============================================================================
 // Device-not-found Paths
@@ -821,6 +954,68 @@ BOOST_AUTO_TEST_CASE(TestPumpOff_ThatWasLostWhileAHeaterIsOn_CanBeSentAgain)
 	pump->AuxillaryTraits.Set(PumpStatusTrait{}, PumpStatuses::Off);
 	tracker->Poll();
 	BOOST_CHECK(CommandState::Applied == tracker->Find(repeated)->state);
+}
+
+namespace
+{
+	// Two auxiliaries with one name, as on a panel with several swim jets.
+	std::shared_ptr<Kernel::AuxillaryDevice> AddAux(Kernel::DataHub& data_hub, const std::string& hardware_label, const std::string& label)
+	{
+		auto device = std::make_shared<Kernel::AuxillaryDevice>(Kernel::DeriveStableUuid(hardware_label));
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Auxillary);
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}, hardware_label);
+		data_hub.Devices.Add(device);
+		return device;
+	}
+}
+// anonymous namespace
+
+BOOST_AUTO_TEST_CASE(SharedName_CommandByLabel_SwitchesNothing)
+{
+	auto owned_actuator = std::make_unique<RecordingActuator>();
+	auto* actuator = owned_actuator.get();
+	equipment_hub->AddDevice(std::move(owned_actuator));
+
+	AddAux(*data_hub, "Aux2", "Swim Jet");
+	const auto right = AddAux(*data_hub, "Aux3", "Swim Jet");
+	AddAux(*data_hub, "Aux5", "Pool Light");
+
+	using enum ICommandDispatcher::CommandResult;
+	BOOST_CHECK(AmbiguousName == dispatcher.CommandByLabel("Swim Jet", ICommandDispatcher::DeviceAction::On));
+	BOOST_CHECK(AmbiguousName == dispatcher.ToggleByLabel("Swim Jet"));
+	BOOST_CHECK_EQUAL(actuator->Actuations, 0);
+
+	// The id identifies one of them, and a unique name still works.
+	BOOST_CHECK(Success == dispatcher.CommandByUuid(right->Id(), ICommandDispatcher::DeviceAction::On));
+	BOOST_CHECK(right == actuator->LastDevice);
+	BOOST_CHECK(Success == dispatcher.CommandByLabel("Pool Light", ICommandDispatcher::DeviceAction::On));
+}
+
+BOOST_AUTO_TEST_CASE(SharedName_ThroughTheMenus_IsRefused)
+{
+	equipment_hub->AddDevice(std::make_unique<OneTouchDevice>(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, /*emulated*/ true));
+	AddAux(*data_hub, "Aux2", "Swim Jet");
+	const auto right = AddAux(*data_hub, "Aux3", "Swim Jet");
+	const auto light = AddAux(*data_hub, "Aux5", "Pool Light");
+
+	using enum ICommandDispatcher::CommandResult;
+	BOOST_CHECK(AmbiguousName == dispatcher.CommandByUuid(right->Id(), ICommandDispatcher::DeviceAction::On));
+	BOOST_CHECK(Success == dispatcher.CommandByUuid(light->Id(), ICommandDispatcher::DeviceAction::On));
+}
+
+BOOST_AUTO_TEST_CASE(SharedName_NoProgramIsMade)
+{
+	equipment_hub->AddDevice(std::make_unique<OneTouchDevice>(std::make_shared<JandyDeviceType>(JandyDeviceId(0x40)), *this, /*emulated*/ true));
+	AddAux(*data_hub, "Aux2", "Swim Jet");
+	AddAux(*data_hub, "Aux3", "Swim Jet");
+
+	Scheduling::ControllerSchedule program;
+	program.target = "swim jet";
+	program.days_of_week = 0x7f;
+	program.on_hour = 9;
+	program.off_hour = 10;
+	BOOST_CHECK(ICommandDispatcher::CommandResult::AmbiguousName == dispatcher.CreateControllerProgram(program));
 }
 
 BOOST_AUTO_TEST_SUITE_END()

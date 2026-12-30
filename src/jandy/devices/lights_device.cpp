@@ -1,5 +1,6 @@
 #include <format>
 #include <functional>
+#include <optional>
 #include <source_location>
 #include <string>
 #include <utility>
@@ -9,6 +10,7 @@
 #include "devices/device_status.h"
 #include "devices/lights_device.h"
 #include "kernel/auxillary_devices/auxillary_status.h"
+#include "kernel/auxillary_devices/light_description.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "logging/logging.h"
 #include "profiling/factories/profiling_unit_factory.h"
@@ -32,6 +34,11 @@ namespace AqualinkAutomate::Devices
 			case Messages::LightStates::Off: return Kernel::AuxillaryStatuses::Off;
 			default:                         return Kernel::AuxillaryStatuses::Unknown;
 			}
+		}
+
+		Kernel::LightDescription DescribeLight(std::optional<uint8_t> brightness_percent)
+		{
+			return Kernel::LightDescription{ .Type = Kernel::LightTypes::ColourLight, .HasBrightness = true, .BrightnessPercent = brightness_percent };
 		}
 	}
 	// namespace
@@ -66,6 +73,7 @@ namespace AqualinkAutomate::Devices
 			if (auto lights = m_DataHub->Devices.FindByLabel(label); !lights.empty())
 			{
 				lights.front()->AuxillaryTraits.Set(AuxillaryStatusTrait{}, Kernel::AuxillaryStatuses::Unknown);
+				m_DataHub->UpdateLight(lights.front(), DescribeLight(std::nullopt));
 			}
 		}
 	}
@@ -174,7 +182,7 @@ namespace AqualinkAutomate::Devices
 
 		const auto& device = lights.front();
 		device->AuxillaryTraits.Set(AuxillaryStatusTrait{}, ConvertToAuxillaryStatus(msg.State()));
-		device->AuxillaryTraits.Set(BrightnessLevelTrait{}, msg.Brightness());
+		m_DataHub->UpdateLight(device, DescribeLight(msg.Brightness()));
 		LinkToDrivingRelay(device);
 	}
 

@@ -27,6 +27,7 @@ namespace AqualinkAutomate::Messages
 		bool is_on{false};
 		uint8_t type{0};
 		AuxSwitchKinds kind{AuxSwitchKinds::Relay};
+		uint8_t value{0};         // the level of a dimmer in percent, or the model of a colour light
 		std::string name;
 	};
 

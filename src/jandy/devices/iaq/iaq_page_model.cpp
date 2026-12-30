@@ -1,9 +1,22 @@
 #include "devices/iaq/iaq_page_model.h"
 
+#include <string>
+#include <string_view>
+
 #include "utility/string_manipulation.h"
 
 namespace AqualinkAutomate::Devices::IAQ
 {
+
+	namespace
+	{
+		// The second line of a home-page button: nothing, a state, or a level.
+		bool IsButtonState(std::string_view text)
+		{
+			return text.empty() || ("ON" == text) || ("OFF" == text) || ("ENA" == text) || ("***" == text) || (text.ends_with('%') && !text.contains(' '));
+		}
+	}
+	// unnamed namespace
 
 	void PageModel::UpsertButton(uint8_t index, std::string name, Messages::ButtonStatuses status)
 	{
@@ -19,17 +32,24 @@ namespace AqualinkAutomate::Devices::IAQ
 			return std::nullopt;
 		}
 
-		// Home-page button names carry a trailing status suffix (e.g. "Pool LightON"), so a
-		// prefix match against the trimmed label resolves the live button index.
+		// A home-page button shows its state after the name (e.g. "Pool LightON"). Only a state can
+		// follow the name: "Spa" is not "Spa Heat".
+		std::optional<uint8_t> found;
 		for (const auto& [index, info] : m_Buttons)
 		{
-			if (Utility::TrimWhitespace(info.name).starts_with(target))
+			const std::string name{ Utility::TrimWhitespace(info.name) };
+			if (!name.starts_with(target) || !IsButtonState(Utility::TrimWhitespace(name.substr(target.size()))))
 			{
-				return index;
+				continue;
 			}
+			if (found.has_value())
+			{
+				return std::nullopt;   // two buttons with this name
+			}
+			found = index;
 		}
 
-		return std::nullopt;
+		return found;
 	}
 
 	void PageModel::OnPageStart(uint8_t id)

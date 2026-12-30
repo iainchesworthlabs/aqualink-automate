@@ -147,6 +147,45 @@ BOOST_AUTO_TEST_CASE(ChangeAtThePanel_IsRead)
 	BOOST_CHECK_EQUAL(harness.DataHub()->ChemistryController()->Orp->SetpointMillivolts, 740);
 }
 
+// The panel reads the settings only when the ChemLink connects, so the app cannot see them if it
+// starts later.
+BOOST_AUTO_TEST_CASE(SettingsFromBeforeARestart_AreShownWhenTheChemlinkReplies)
+{
+	harness.DataHub()->RestoreChemistryController({ .Orp = Kernel::OrpControlSettings{ .SetpointMillivolts = 650 }, .Ph = Kernel::PhControlSettings{ .SetpointTenths = 74 } });
+	BOOST_CHECK(!harness.DataHub()->ChemistryController().has_value());
+
+	harness.Replay({ REQUEST, READINGS });
+
+	const auto& settings = harness.DataHub()->ChemistryController();
+	BOOST_REQUIRE(settings.has_value() && settings->Orp.has_value() && settings->Ph.has_value());
+	BOOST_CHECK_EQUAL(settings->Orp->SetpointMillivolts, 650);
+	BOOST_CHECK(settings->Orp->IsCached);
+	BOOST_CHECK(settings->Ph->IsCached);
+
+	// Live settings replace their part only.
+	harness.Replay({ ORP_REQUEST, ORP_SETTINGS });
+	BOOST_CHECK_EQUAL(settings->Orp->SetpointMillivolts, 750);
+	BOOST_CHECK(!settings->Orp->IsCached);
+	BOOST_CHECK(settings->Ph->IsCached);
+}
+
+// The replies can also stop because the serial link stops. Then the ChemLink does not connect again,
+// and the panel does not read the settings.
+BOOST_AUTO_TEST_CASE(RepliesAfterAPause_ShowTheLastSettings)
+{
+	harness.Replay({ ORP_REQUEST, ORP_SETTINGS });
+	device.RearmAtEpoch();
+	Capabilities::Restartable::PollAll();
+	BOOST_REQUIRE(!harness.DataHub()->ChemistryController().has_value());
+
+	harness.Replay({ REQUEST, READINGS });
+
+	const auto& settings = harness.DataHub()->ChemistryController();
+	BOOST_REQUIRE(settings.has_value() && settings->Orp.has_value());
+	BOOST_CHECK_EQUAL(settings->Orp->SetpointMillivolts, 750);
+	BOOST_CHECK(settings->Orp->IsCached);
+}
+
 BOOST_AUTO_TEST_CASE(SettingsOfAnotherChemlink_AreIgnored)
 {
 	harness.Replay({ ORP_REQUEST, Test::MessageBuilder::CreateValidChecksummedMessage(OTHER_CHEMLINK_ID, 0x20, {}), ORP_SETTINGS });

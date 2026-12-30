@@ -479,8 +479,12 @@ BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithAnIAqualink_SendsNoQueriesAfterTh
 	BOOST_CHECK_EQUAL(static_cast<int>(recorder.acks.back().second), 82);
 
 	// The iAqualink is silent, or the person allows the queries.
+	// Then one query goes out, and the next one only after a pause.
 	data_hub->NoteIAqualinkStatus(now - Kernel::DataHub::IAQUALINK_STATUS_PERIOD);
+	data_hub->NoteAdapterQuery(now - Kernel::DataHub::SLOW_QUERY_PERIOD);
 	BOOST_CHECK(last_reply_is_a_query());
+	BOOST_CHECK(!last_reply_is_a_query());
+	data_hub->NoteAdapterQuery(now - Kernel::DataHub::SLOW_QUERY_PERIOD);
 	data_hub->NoteIAqualinkStatus(now);
 	BOOST_CHECK(!last_reply_is_a_query());
 
@@ -516,6 +520,10 @@ BOOST_AUTO_TEST_CASE(StatusPoll_InServiceMode_AsksOnlyForTheOperatingMode)
 	BOOST_CHECK(mode_query == reply_to_poll());
 	BOOST_CHECK(no_query == reply_to_poll());
 
+	// The panel sends no status to an iAqualink in service mode. That does not start the other queries.
+	data_hub->NoteIAqualinkStatus(now - Kernel::DataHub::IAQUALINK_STATUS_PERIOD);
+	BOOST_CHECK(no_query == reply_to_poll());
+
 	panel_reports(SerialAdapter_SCS_OpModes::Service);
 	BOOST_CHECK(Kernel::EquipmentMode::Service == data_hub->Mode());
 
@@ -534,6 +542,8 @@ BOOST_AUTO_TEST_CASE(StatusPoll_InServiceMode_AsksOnlyForTheOperatingMode)
 	panel_reports(SerialAdapter_SCS_OpModes::Auto);
 	BOOST_CHECK(Kernel::EquipmentMode::Normal == data_hub->Mode());
 
+	// The iAqualink gets the status again after service mode.
+	data_hub->NoteIAqualinkStatus(now);
 	data_hub->NoteModeQuery(now - Kernel::DataHub::MODE_QUERY_PERIOD);
 	BOOST_CHECK(no_query == reply_to_poll());
 }
@@ -577,13 +587,25 @@ BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithARealIAqualinkAndOneTouch_SendsNo
 
 	BOOST_CHECK_EQUAL(count_queries(60), 60);
 	harness.Replay(TempStatus(SerialAdapter_SystemTemperatureCommands::UNITS, 0x01));
-	BOOST_CHECK_EQUAL(count_queries(5), 5);
+	BOOST_CHECK_EQUAL(count_queries(5), 0);   // a OneTouch gets polls: only one query each 10 s
 
 	// The first message to an address only adds the device. The second one has one relay, Aux 1, that
 	// is off and has the name "Jets".
 	harness.Replay(build(IAQUALINK_ID, 0x30, {}));
 	harness.Replay(build(IAQUALINK_ID, CMD_IAQ_AUX_STATUS, { 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x04, 'J', 'e', 't', 's' }));
 	BOOST_CHECK_EQUAL(count_queries(60), 0);
+
+	// After service mode, the panel can continue to show the service page and send no status.
+	const auto two_minutes_ago = Kernel::DataHub::MenuClock::now() - Kernel::DataHub::IAQUALINK_STATUS_PERIOD;
+	harness.DataHub()->NoteIAqualinkStatus(two_minutes_ago);
+	BOOST_CHECK(!harness.DataHub()->IsIAqualinkStuckInService());
+	const std::string title{ "Service Mode" };
+	harness.Replay(build(IAQUALINK_ID, 0x2D, { title.begin(), title.end() }));
+	BOOST_CHECK(harness.DataHub()->IsIAqualinkStuckInService());
+
+	// The next status ends this.
+	harness.Replay(build(IAQUALINK_ID, CMD_IAQ_AUX_STATUS, { 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x04, 'J', 'e', 't', 's' }));
+	BOOST_CHECK(!harness.DataHub()->IsIAqualinkStuckInService());
 }
 
 BOOST_AUTO_TEST_CASE(StatusPolls_WrapTheRotation_AndMarkTheDeviceNormal)

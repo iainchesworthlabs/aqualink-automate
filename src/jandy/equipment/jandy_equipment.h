@@ -43,6 +43,10 @@ namespace AqualinkAutomate::Equipment
 		// or a heartbeat from the master, then an ACK), and stop our emulated one if there is
 		// a real one at a different address.
 		void DetectRealIAqualink(const Messages::JandyMessage& message);
+
+		// The controller also asks for remote power centers that it does not have. Only one that
+		// answers is there.
+		void DetectPowerCenters(const Messages::JandyMessage& message);
 		void SuppressEmulatedIAqualinks() const;
 
 		// The panel sends each status page to only one iAqualink, so do not take them from the real one:
@@ -111,6 +115,11 @@ namespace AqualinkAutomate::Equipment
 		static constexpr std::uint8_t REAL_IAQUALINK_EXCHANGES{ 3 };
 		std::optional<std::uint8_t> m_AwaitingIAqualinkAckFrom{};
 		std::unordered_map<std::uint8_t, std::uint8_t> m_IAqualinkExchanges{};
+
+		// Remote power centers: as for a real iAqualink, a number of consecutive exchanges is proof.
+		static constexpr std::uint8_t POWER_CENTER_EXCHANGES{ 5 };
+		std::optional<std::uint8_t> m_AwaitingPowerCenter{};
+		std::unordered_map<std::uint8_t, std::uint8_t> m_PowerCenterExchanges{};
 
 		LateReplyGuard m_LateReplyGuard{};
 		LateArrivalDetector m_LateArrivalDetector{};

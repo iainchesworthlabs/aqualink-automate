@@ -424,10 +424,19 @@ and reverted button 1:2). Stored controller-agnostically on the DataHub; see the
 5. Select (0x04) → the **"Button S:B"** function picker.
 6. cycle (0x06) until the displayed function reads **F** — feedback-driven, exactly like the
    numeric SetTemperature value-step (compare on-screen text to F each step).
-7. Select/Back to confirm; the list then shows `S:B  F`.
+7. Select to save; the list then shows `S:B  F`. The app waits for this row, and reports a failure if
+   it does not show F.
 
-The function picker cycles a fixed list: All OFF, OneTouch 4h, Clean Mode, Spa Mode, Spillway,
+The function picker cycles a fixed list: All OFF, OneTouch 4, Clean Mode, Spa Mode, Spillway,
 Air Blower, Pool Light, Swim Jet, Spa Jets, Filter Pump, Spa, Pool Heat, Spa Heat, Solar Heat, …
+An auxiliary has its label in this list, so equal labels give equal names.
+
+**Equal names.** The picker shows one name at a time, and a key press between two equal names changes
+nothing on the screen. So the app cannot tell which auxiliary a button gets. It refuses a name that two
+or more auxiliaries have (`409`, `spaside_function_ambiguous`), on the OneTouch and on the iAQ. The iAQ
+writer also stops if it sees the name more than one time on a picker page. A name that comes back is not
+the end of the list; the OneTouch goal stops after a fixed number of keys, and the iAQ writer when the
+full picker page comes back.
 
 Implemented as `OneTouchDevice::SpaSwitchEdit_ProcessStep` (a screen-driven `SpaSwitchEditGoal`,
 sibling to the value-edit goal) — the *number-of-switches* page is passed with a **bare Select** so

@@ -548,15 +548,6 @@ namespace AqualinkAutomate::Mqtt
 		// an automation (or a Home Assistant card) can tell a chlorinator that is switched off
 		// from one that is simply waiting for the filter pump. Derived once, in the DataHub, so
 		// MQTT and the web UI cannot disagree about the same cell.
-		// The aux relay that switches a light knows only on and off, so only the light has this.
-		if (TopicScheme::DeviceCategory::Light == category)
-		{
-			if (auto brightness = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::BrightnessLevelTrait{}); brightness.has_value())
-			{
-				j["brightness_percent"] = brightness.value();
-			}
-		}
-
 		if (TopicScheme::DeviceCategory::Chlorinator == category)
 		{
 			if (auto data_hub = m_DataHub.lock(); data_hub)

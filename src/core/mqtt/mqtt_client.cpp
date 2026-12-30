@@ -490,7 +490,7 @@ namespace AqualinkAutomate::Mqtt
 				return;
 			}
 
-			m_SslContext->use_certificate_file(m_Owner.m_Settings.tls.tls_client_cert, as::ssl::context::pem, ec);
+			m_SslContext->use_certificate_chain_file(m_Owner.m_Settings.tls.tls_client_cert, ec);
 			if (ec)
 			{
 				LogError(Channel::Mqtt, [msg = ec.message()] { return std::format("Failed to load client certificate: {}", msg); });
