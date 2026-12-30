@@ -143,6 +143,13 @@ function app() {
             Alpine.store('pool').fetchInitial();
             Alpine.store('ws').connectEquipment();
 
+            // A wall panel shows Quick Controls all day, so get a changed selection or order from the server.
+            setInterval(() => {
+                if (this.route === 'simple' && !document.hidden && !Alpine.store('simple').needsSetup) {
+                    Alpine.store('pool')._fetchDisplayUnits();
+                }
+            }, SIMPLE_REFRESH_MS);
+
             // Periodic fallback: re-fetch equipment data when WS is down
             setInterval(() => {
                 if (!Alpine.store('ws').connected) {

@@ -3597,8 +3597,14 @@ main input[type="range"] { accent-color: var(--accent); }
 .simple-choices-head, .simple-choice { display: grid; grid-template-columns: minmax(0, 1fr) 80px 110px 110px; align-items: center; gap: 12px; }
 .simple-choices-head { font-size: 13px; color: var(--text-dim); overflow-wrap: anywhere; }
 .simple-choice { min-height: 44px; border-top: 1px solid var(--border); }
+.simple-choice-name { display: flex; align-items: center; gap: 12px; padding: 4px 0; min-width: 0; overflow-wrap: anywhere; }
+.simple-move { display: flex; flex: none; gap: 4px; }
 @media (max-width: 639px) {
     .simple-choices:not(.is-single) :is(.simple-choices-head, .simple-choice) { grid-template-columns: minmax(0, 1fr) 52px 76px 76px; gap: 6px; }
+    /* The name and its arrows need the full width, so the switches go below them. */
+    .simple-choice-name { grid-column: 1 / -1; }
+    .simple-choice-name + input { grid-column-start: 2; }
+    .simple-choice:has(.simple-choice-name) { padding-bottom: 10px; }
 }
 
 /* Panel features card (Settings): the selection beside its text */

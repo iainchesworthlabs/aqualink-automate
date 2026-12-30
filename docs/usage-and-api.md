@@ -93,9 +93,9 @@ Many pools have one filter pump for the pool and the spa, so the water goes to o
 
 ![Quick Controls while the spa heats: the card of the pool shows "Spa active"](assets/webui-simple-spa.png)
 
-The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Quick Controls**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. The server stores this selection for all devices. If the login is on, only an administrator can make it. Until then, all other persons and approved wall panels see the equipment that the screen finds by itself. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
+The screen adapts to a pool, a spa, or both. When you open it for the first time, it shows what it found, and you confirm the equipment to show. In **Settings > Quick Controls**, you can select the equipment to show, the equipment to turn on with the spa, and the equipment to turn off with the spa. No equipment turns on with the spa until you select it. To change the order of the equipment on the screen, use the arrows beside each name. The server stores the selection and the order for all devices. A screen that is open shows a change after one minute at most. If the login is on, only an administrator can make it. Until then, all other persons and approved wall panels see the equipment that the screen finds by itself. A device can also start with this screen. The browser of that device stores this option, and the screen comes back after 5 minutes without a touch.
 
-![Quick Controls in Settings: the equipment to show, and the equipment to turn on or off with the spa](assets/webui-simple-settings.png)
+![Quick Controls in Settings: the order of the equipment, the equipment to show, and the equipment to turn on or off with the spa](assets/webui-simple-settings.png)
 
 To use this screen on a wall, see [Wall panels](panels.md).
 
