@@ -240,6 +240,9 @@ namespace AqualinkAutomate::Devices
 		// while a late query can still move the cursor. See DataHub::NoteMenuInUse.
 		bool IsMenuReady() const;
 
+		// True in service mode and timeout mode, and until their page is gone: the panel accepts no keys.
+		bool IsPanelClosedForService() const;
+
 		// Read a device's current on/off state so an explicit On/Off only acts when the state
 		// actually differs (DeviceActuator).
 		std::optional<bool> CurrentOnState(const std::shared_ptr<Kernel::AuxillaryDevice>& device) const;
@@ -312,6 +315,7 @@ namespace AqualinkAutomate::Devices
 		uint32_t m_FaultRecoveryStatusCount{ 0 };  // consecutive recognised-page Status frames seen during the current faulted dwell (drives AttemptFaultRecovery's hysteresis)
 		uint8_t m_HighlightedLine{ 0 };
 		std::optional<OneTouch::MenuSurveyResult> m_MenuSurveyResult;  // populated when the startup crawl completes
+		bool m_StartupProgramReadPending{ false };  // read the controller programs when the keypad is free
 
 	private:
 		// The on-demand keypad goals (toggle / value-edit / boost / spa-switch / schedule-write)
@@ -351,7 +355,6 @@ namespace AqualinkAutomate::Devices
 		std::shared_ptr<Scheduling::ControllerScheduleStore> m_ScheduleStore;
 		std::chrono::steady_clock::time_point m_NextClockCheck{};
 		PanelClockCorrection::Decision m_LastClockDecision{ PanelClockCorrection::Decision::Correct };
-		bool m_StartupProgramReadPending{ false };
 		OneTouch::EquipmentCheck m_EquipmentCheck;
 		bool m_StartupProgramReadActive{ false };
 		bool m_GoalCommandSent{ false };   // the active goal has sent its command and only watches the result
