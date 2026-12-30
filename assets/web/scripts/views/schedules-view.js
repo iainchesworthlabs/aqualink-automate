@@ -97,7 +97,7 @@ const SCHED_PROGRAM_DAYS = [
 ];
 
 function _schedDefaultProgram() {
-    return { target: '', on: '08:00', off: '17:00', days: 0x7f };
+    return { target: '', on: '08:00', off: '17:00', days: 0x7f, filtrationRun: false };
 }
 
 // A controller gives a program no identity beyond its fields, so compare those.
@@ -247,7 +247,7 @@ function schedulesView() {
         loading: false,
         error: '',
         schedules: [],               // app-side point schedules
-        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, reading: false, unread_programs: 0, schedules: [] },
+        controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, reading: false, unread_programs: 0, schedules: [], filtration: { pumps: [] } },
         devices: [],                 // {id, label, name}: the name is different for each device
         locationSet: true,           // sunrise/sunset schedules need a location in Settings
         editing: null,               // null | 'new' | <uuid>
@@ -366,6 +366,7 @@ function schedulesView() {
                             reading: cj.reading === true,
                             unread_programs: cj.unread_programs || 0,
                             schedules: Array.isArray(cj.schedules) ? cj.schedules : [],
+                            filtration: cj.filtration || { pumps: [] },
                         };
                     }
                 } catch (_) { /* controller source is best-effort */ }
@@ -606,6 +607,23 @@ function schedulesView() {
             const count = this.controller.unread_programs;
             return (count > 0) ? window.AquaI18n.t('sched.unread_programs', { count }) : '';
         },
+        // A program of a filter pump can be a filtration run: the app switches the pump on again if the
+        // panel stops it too early. The server lists no pumps if it cannot do this.
+        canBeFiltrationRun(target) {
+            return (this.controller.filtration.pumps || []).some((name) => name.toLowerCase() === (target || '').toLowerCase());
+        },
+        // What occurred in the filtration run that is in progress. Empty if there is nothing to tell.
+        filtrationNote(c) {
+            const run = this.controller.filtration;
+            if (!c || !c.id || run.program_id !== c.id) { return ''; }
+            const t = window.AquaI18n.t;
+            switch (run.status) {
+                case 'restarting': return t('sched.filtration_restarting');
+                case 'switched_off': return t('sched.filtration_switched_off');
+                case 'gave_up': return t('sched.filtration_gave_up');
+                default: return run.restarts > 0 ? t('sched.filtration_restarts', { count: run.restarts }) : '';
+            }
+        },
         get hasControllerSchedules() { return (this.controller.schedules || []).length > 0; },
 
         // --- timeline ------------------------------------------------------
@@ -749,7 +767,7 @@ function schedulesView() {
             this.view = 'list';
         },
         editProgram(c) {
-            this.program = { target: c.target, on: c.on_local, off: c.off_local, days: c.days_of_week };
+            this.program = { target: c.target, on: c.on_local, off: c.off_local, days: c.days_of_week, filtrationRun: c.filtration_run === true };
             this.editingProgram = c;
             this.error = '';
             this.view = 'list';
@@ -790,6 +808,8 @@ function schedulesView() {
                 return;
             }
             const payload = { target: p.target, on_local: p.on, off_local: p.off, days_of_week: Number(p.days) };
+            const canMark = this.canBeFiltrationRun(p.target);
+            if (canMark) { payload.filtration_run = p.filtrationRun; }
             const count = () => this.controller.schedules.filter((c) => _schedSameProgram(c, payload)).length;
             const before = count();
             const existing = this.editingProgram;
@@ -797,8 +817,28 @@ function schedulesView() {
                 await this._sendProgram('/api/controller/schedules', 'POST', payload, () => count() > before);
                 return;
             }
-            if (_schedSameProgram(existing, payload)) { this.editingProgram = null; return; }   // nothing changed
+            if (_schedSameProgram(existing, payload)) {
+                if (!canMark || payload.filtration_run === (existing.filtration_run === true)) { this.editingProgram = null; return; }   // nothing changed
+                await this._saveFiltrationRun(existing, payload);
+                return;
+            }
             await this._sendProgram(`/api/controller/schedules/${encodeURIComponent(existing.id)}`, 'PUT', payload, () => count() > before);
+        },
+
+        // The app itself stores this choice, so there is no wait for the panel.
+        async _saveFiltrationRun(existing, payload) {
+            this.error = '';
+            let resp = null;
+            try {
+                resp = await fetch(`/api/controller/schedules/${encodeURIComponent(existing.id)}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload),
+                });
+            } catch (_) { /* reported below */ }
+            if (!resp || !resp.ok) { this.error = window.AquaI18n.t('sched.save_failed', { status: resp ? resp.status : 0, detail: '' }); return; }
+            this.editingProgram = null;
+            await this.load();
         },
 
         async removeProgram(c) {

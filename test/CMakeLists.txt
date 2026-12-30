@@ -136,6 +136,7 @@ target_sources(
 	unit/preferences/test_user_preferences_store.cpp
 	unit/preferences/test_preferences_branches.cpp
 	unit/scheduling/test_controller_schedule.cpp
+	unit/scheduling/test_filtration_keeper.cpp
 	unit/scheduling/test_promotion_constraints.cpp
 	unit/scheduling/test_run_result.cpp
 	unit/scheduling/test_schedule_authorization.cpp

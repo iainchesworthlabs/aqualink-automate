@@ -161,6 +161,7 @@
 
 // Core — scheduling (time-based automation)
 #include "scheduling/controller_schedule.h"
+#include "scheduling/filtration_keeper.h"
 #include "scheduling/schedule_handover.h"
 #include "scheduling/scheduler_service.h"
 #include "http/webroute_controller_schedules.h"
@@ -1045,6 +1046,13 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			});
 		}
 
+		// Switches the filter pump on again if the panel stops it before the end of a filtration run.
+		std::shared_ptr<Scheduling::FiltrationKeeper> filtration_keeper;
+		if (scheduler_service)
+		{
+			filtration_keeper = std::make_shared<Scheduling::FiltrationKeeper>(hub_locator, controller_schedule_store, scheduler_service);
+		}
+
 		auto web_settings_result = settings.Get<Options::Web::WebSettings>();
 
 		std::unique_ptr<HTTP::HttpServer> http_server;
@@ -1487,8 +1495,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Schedules>(scheduler_service, data_hub));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_SchedulePromote>(scheduler_service, command_dispatcher, controller_schedule_store, schedule_handover, command_tracker));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerScheduleAdopt>(controller_schedule_store, scheduler_service, command_dispatcher, data_hub, command_tracker));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedules>(controller_schedule_store, command_dispatcher, command_tracker));
-			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedule>(controller_schedule_store, command_dispatcher, command_tracker));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedules>(controller_schedule_store, command_dispatcher, command_tracker, scheduler_service, filtration_keeper));
+			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedule>(controller_schedule_store, command_dispatcher, command_tracker, scheduler_service));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_ControllerSchedulesRefresh>(command_dispatcher, command_tracker));
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Version>());
 
@@ -1654,11 +1662,12 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// a change. Sweep it once a second and push one event when it actually differs, so the web
 		// UI and MQTT/Home Assistant learn of it without a REST re-fetch (change-guarded: an
 		// unchanged state emits nothing).
-		Utility::CallbackTimer chlorinator_push_timer(io_context.get_executor(), [&data_hub]()
+		Utility::CallbackTimer chlorinator_push_timer(io_context.get_executor(), [&data_hub, &filtration_keeper]()
 		{
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> chlorinator_push", std::source_location::current());
 			data_hub->PublishChlorinatorStateIfChanged();
 			data_hub->UpdatePanelActivity();
+			if (filtration_keeper) { filtration_keeper->Update(); }
 		});
 		chlorinator_push_timer.StartRepeating(std::chrono::seconds(1));
 

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdint>
+#include <filesystem>
 #include <memory>
 #include <string>
 #include <utility>
@@ -22,9 +23,12 @@
 #include "http/webroute_controller_schedules.h"
 #include "interfaces/icommanddispatcher.h"
 #include "kernel/command_tracker.h"
+#include "options/options_scheduling_options.h"
 #include "scheduling/controller_schedule.h"
+#include "scheduling/scheduler_service.h"
 
 #include "mocks/mock_beast_basicstream_with_timeout.h"
+#include "support/unit_test_hublocatorinjector.h"
 
 using namespace AqualinkAutomate;
 
@@ -65,6 +69,7 @@ namespace
 	{
 		std::shared_ptr<Scheduling::ControllerScheduleStore> store{ std::make_shared<Scheduling::ControllerScheduleStore>() };
 		std::shared_ptr<StubDispatcher> dispatcher{ std::make_shared<StubDispatcher>() };
+		std::shared_ptr<Scheduling::SchedulerService> service;   // null: the app has no schedules file
 
 		Fixture()
 		{
@@ -111,12 +116,12 @@ namespace
 
 		HTTP::Response Collection(boost::beast::http::verb verb, const std::string& body = "")
 		{
-			HTTP::WebRoute_ControllerSchedules route(store, dispatcher);
+			HTTP::WebRoute_ControllerSchedules route(store, dispatcher, {}, service);
 			return Serialize(route.OnRequest(MakeRequest(verb, "/api/controller/schedules", body)));
 		}
 		HTTP::Response Item(boost::beast::http::verb verb, const std::string& id, const std::string& body = "")
 		{
-			HTTP::WebRoute_ControllerSchedule route(store, dispatcher);
+			HTTP::WebRoute_ControllerSchedule route(store, dispatcher, {}, service);
 			return Serialize(route.OnRequest(MakeRequest(verb, "/api/controller/schedules/" + id, body)));
 		}
 	};
@@ -324,6 +329,52 @@ BOOST_AUTO_TEST_CASE(Put_BadBody_Returns400_NoDispatch)
 	auto resp = Item(k_put, "iaq-A-1", R"({"target":"Pool Heat","days_of_week":127,"on_local":"11 o'clock","off_local":"15:00"})");
 	BOOST_CHECK_EQUAL(boost::beast::http::status::bad_request, resp.result());
 	BOOST_CHECK(dispatcher->edited.empty());
+}
+
+BOOST_AUTO_TEST_CASE(FiltrationRun_TheMarkIsStoredByTheApp)
+{
+	Test::HubLocatorInjector hubs;
+	hubs.Register<Interfaces::ICommandDispatcher>(dispatcher);
+	Options::Scheduling::SchedulingSettings settings;
+	settings.schedules_file = (std::filesystem::temp_directory_path() / "aqualink_filtration_route_test.json").string();
+	std::filesystem::remove(settings.schedules_file);
+	boost::asio::io_context io;
+	service = std::make_shared<Scheduling::SchedulerService>(io, hubs, settings);
+
+	auto program = store->List().front();
+	const auto is_marked = [this] { return nlohmann::json::parse(Collection(k_get).body())["schedules"][0]["filtration_run"].get<bool>(); };
+	BOOST_CHECK(!is_marked());
+
+	// Only the mark changes: the panel gets no command.
+	auto body = Scheduling::ToJson(program);
+	body["filtration_run"] = true;
+	auto response = Item(k_put, program.id, body.dump());
+	BOOST_CHECK_EQUAL(boost::beast::http::status::ok, response.result());
+	BOOST_CHECK_EQUAL(nlohmann::json::parse(response.body())["status"].get<std::string>(), "saved");
+	BOOST_CHECK(dispatcher->edited.empty());
+	BOOST_CHECK(is_marked());
+
+	// New times without a mark in the body: the program keeps its mark.
+	auto moved = program;
+	moved.off_hour = 13;
+	Item(k_put, program.id, Scheduling::ToJson(moved).dump());
+	BOOST_CHECK_EQUAL(dispatcher->edited.size(), 1U);
+	BOOST_CHECK(service->IsFiltrationRun(moved));
+
+	// The panel refuses the deletion, and then accepts it.
+	dispatcher->result_to_return = Interfaces::ICommandDispatcher::CommandResult::Busy;
+	Item(k_delete, program.id);
+	BOOST_CHECK(is_marked());
+	dispatcher->result_to_return = Interfaces::ICommandDispatcher::CommandResult::Success;
+	Item(k_delete, program.id);
+	BOOST_CHECK(!is_marked());
+
+	body["on_local"] = "09:00";
+	Collection(k_post, body.dump());
+	BOOST_REQUIRE_EQUAL(dispatcher->created.size(), 1U);
+	BOOST_CHECK(service->IsFiltrationRun(dispatcher->created.front()));
+
+	std::filesystem::remove(settings.schedules_file);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

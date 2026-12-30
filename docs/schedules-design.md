@@ -77,6 +77,36 @@ functions are available. You can then promote it again. `SplitProgram` makes the
 schedules. If a program continues after midnight, the app sets the "off" time on the next day.
 This is an assumption, because no capture shows such a program for one day.
 
+## Filtration runs
+
+The controller starts and stops the filter pump, and the app corrects it between these times. The
+user marks a filter pump program as a filtration run. The app does not store its own times: it uses
+the program in `ControllerScheduleStore`. A program of a group that is not active thus does nothing.
+
+`Scheduling::FiltrationKeeper` follows the pump each second. When the pump stops in a run, it
+decides who did it:
+
+| Sign | Decision |
+|---|---|
+| The app sent a command to switch the pump off | A person. The pump stays off until the next run. |
+| No pool heat or solar heat is enabled, and no program of a heater has just started or ended | A person. This includes "All Off". |
+| A heater cooldown or a check of the water temperature was in progress (`DataHub::PanelActivity`) | The panel |
+| A heater changed at the time of one of its programs, not more than 3 minutes before | The panel |
+| All other stops | A person |
+
+After a stop by the panel, the app waits 60 seconds and switches the pump on. There is a maximum of
+six commands in each run, and none for a stop in the last 10 minutes, because the clock of the panel
+can be wrong. If the app switched the pump on and it is still on 10 minutes after the end of the
+program, the app switches it off one time. It does not do this if a heater operates, in spa mode, if
+a different pump program is active, or if a person switched the pump on with the app.
+
+The controller gives its programs no identity, so a mark contains the device, the days, and the
+times. `SchedulerService` keeps the marks in the schedules file. A version of the app that does not
+know them keeps them in the file.
+
+The history of an RS-8 Combo REV T shows why this is necessary: in December 2026, a program of 4 hours
+gave between 1 hour 35 minutes and 3 hours 5 minutes of filtration.
+
 ## The unified view
 
 The Schedules view (list and 24-hour timeline) shows the two tiers. Each row has a label for

@@ -24,6 +24,7 @@
 #include "kernel/preferences_hub.h"
 #include "logging/logging.h"
 #include "platform/safe_ctime.h"
+#include "scheduling/local_time.h"
 #include "scheduling/scheduler_service.h"
 #include "utility/atomic_file.h"
 
@@ -45,27 +46,6 @@ namespace AqualinkAutomate::Scheduling
 		}
 
 		using TimePoint = std::chrono::system_clock::time_point;
-
-		std::tm LocalTime(TimePoint tp)
-		{
-			std::tm tm{};
-			(void)Platform::SafeLocalTime(tm, std::chrono::system_clock::to_time_t(tp));
-			return tm;
-		}
-
-		// The instant of a local wall-clock time. Out-of-range days and minutes carry
-		// over, and a time skipped by a daylight-saving change moves past the gap.
-		TimePoint FromLocal(int year, int month, int day, int hour, int minute)
-		{
-			std::tm tm{};
-			tm.tm_year = year - 1900;
-			tm.tm_mon = month - 1;
-			tm.tm_mday = day;
-			tm.tm_hour = hour;
-			tm.tm_min = minute;
-			tm.tm_isdst = -1;   // let the C library decide
-			return std::chrono::system_clock::from_time_t(std::mktime(&tm));
-		}
 
 		TimePoint OnceInstant(const Schedule& schedule)
 		{
@@ -715,6 +695,7 @@ namespace AqualinkAutomate::Scheduling
 	void SchedulerService::Load()
 	{
 		m_Schedules.clear();
+		m_FiltrationRuns.clear();
 		m_UnreadableEntries.clear();
 		m_LastResults.clear();
 
@@ -738,7 +719,12 @@ namespace AqualinkAutomate::Scheduling
 			for (const auto& entry : json)
 			{
 				std::string error;
-				if (auto schedule = FromJson(entry, error); schedule.has_value())
+				if (IsFiltrationRunEntry(entry))
+				{
+					if (auto program = FiltrationRunFromJson(entry, error); program.has_value()) { m_FiltrationRuns.push_back(std::move(*program)); }
+					else { m_UnreadableEntries.push_back(entry); }
+				}
+				else if (auto schedule = FromJson(entry, error); schedule.has_value())
 				{
 					if (schedule->uuid.empty()) { schedule->uuid = NewUuid(); }
 					if (entry.contains("last_result"))
@@ -781,6 +767,11 @@ namespace AqualinkAutomate::Scheduling
 			{
 				array.push_back(DescribeForFile(schedule));
 			}
+			// An older version of the app cannot read these entries, but keeps them.
+			for (const auto& program : m_FiltrationRuns)
+			{
+				array.push_back(FiltrationRunToJson(program));
+			}
 			for (const auto& entry : m_UnreadableEntries)
 			{
 				array.push_back(entry);
@@ -800,6 +791,30 @@ namespace AqualinkAutomate::Scheduling
 			// Serialising the schedules (array.dump) can raise a json type_error.
 			LogError(Channel::Main, [&ex] { return std::format("Scheduler: failed to save schedules file: {}", ex.what()); });
 		}
+		return false;
+	}
+
+	bool SchedulerService::IsFiltrationRun(const ControllerSchedule& program) const
+	{
+		return std::ranges::any_of(m_FiltrationRuns, [&program](const ControllerSchedule& marked) { return IsSameProgram(marked, program); });
+	}
+
+	bool SchedulerService::SetFiltrationRun(const ControllerSchedule& program, bool is_filtration_run)
+	{
+		if (IsFiltrationRun(program) == is_filtration_run)
+		{
+			return true;
+		}
+
+		const auto before = m_FiltrationRuns;
+		if (is_filtration_run) { m_FiltrationRuns.push_back(program); }
+		else { std::erase_if(m_FiltrationRuns, [&program](const ControllerSchedule& marked) { return IsSameProgram(marked, program); }); }
+
+		if (Save())
+		{
+			return true;
+		}
+		m_FiltrationRuns = before;
 		return false;
 	}
 

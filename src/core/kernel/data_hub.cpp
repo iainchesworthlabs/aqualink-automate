@@ -442,6 +442,23 @@ namespace AqualinkAutomate::Kernel
 		m_ThreadChecker.Check();
 		m_HeaterCooldown.reset();
 		m_TemperatureCheck.NotePumpCommand(now);
+		m_FilterPumpCommandedOnAt = now;
+	}
+
+	void DataHub::NoteFilterPumpCommandedOff(std::chrono::steady_clock::time_point now)
+	{
+		m_ThreadChecker.Check();
+		m_FilterPumpCommandedOffAt = now;
+	}
+
+	std::optional<std::chrono::steady_clock::time_point> DataHub::FilterPumpCommandedOnAt() const
+	{
+		return m_FilterPumpCommandedOnAt;
+	}
+
+	std::optional<std::chrono::steady_clock::time_point> DataHub::FilterPumpCommandedOffAt() const
+	{
+		return m_FilterPumpCommandedOffAt;
 	}
 
 	TemperatureCheckDetector::PanelState DataHub::TemperatureCheckState() const

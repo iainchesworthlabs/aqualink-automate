@@ -16,7 +16,9 @@
 #include "kernel/command_tracker.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/controller_schedule.h"
+#include "scheduling/filtration_keeper.h"
 #include "scheduling/promotion_constraints.h"
+#include "scheduling/scheduler_service.h"
 #include "utility/case_insensitive_comparision.h"
 
 namespace AqualinkAutomate::HTTP
@@ -51,6 +53,13 @@ namespace AqualinkAutomate::HTTP
 			};
 			return MakeJsonResponse(req, HTTP::Status::bad_request, body.dump());
 		}
+
+		// The optional "filtration_run" of a program body. Any other type than a boolean counts as absent.
+		std::optional<bool> RequestedFiltrationRun(const nlohmann::json& body)
+		{
+			const auto value = body.find("filtration_run");
+			return ((value != body.end()) && value->is_boolean()) ? std::make_optional(value->get<bool>()) : std::nullopt;
+		}
 	}
 
 	//-------------------------------------------------------------------------
@@ -58,10 +67,14 @@ namespace AqualinkAutomate::HTTP
 	//-------------------------------------------------------------------------
 	WebRoute_ControllerSchedules::WebRoute_ControllerSchedules(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
 		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
-		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
+		std::shared_ptr<Kernel::CommandTracker> command_tracker,
+		std::shared_ptr<Scheduling::SchedulerService> service,
+		std::shared_ptr<const Scheduling::FiltrationKeeper> keeper) :
 		m_Store(std::move(store)),
 		m_Dispatcher(std::move(dispatcher)),
-		m_CommandTracker(std::move(command_tracker))
+		m_CommandTracker(std::move(command_tracker)),
+		m_Service(std::move(service)),
+		m_Keeper(std::move(keeper))
 	{
 	}
 
@@ -81,7 +94,9 @@ namespace AqualinkAutomate::HTTP
 			nlohmann::json arr = nlohmann::json::array();
 			for (const auto& schedule : m_Store->List())
 			{
-				arr.push_back(Scheduling::ToJson(schedule));
+				auto entry = Scheduling::ToJson(schedule);
+				entry["filtration_run"] = m_Service && m_Service->IsFiltrationRun(schedule);
+				arr.push_back(std::move(entry));
 			}
 
 			// Nothing read yet and no panel to read from: say so, rather than leave the UI waiting.
@@ -99,6 +114,12 @@ namespace AqualinkAutomate::HTTP
 				{ "unread_programs", m_Store->Unread() },
 				{ "auto_switch", m_Store->AutoSwitch().has_value() ? nlohmann::json(*m_Store->AutoSwitch()) : nlohmann::json(nullptr) },
 				{ "schedules", std::move(arr) },
+				{ "filtration", {
+					{ "pumps", m_Keeper ? m_Keeper->PumpNames() : std::vector<std::string>{} },
+					{ "program_id", m_Keeper ? m_Keeper->ProgramId() : std::string{} },
+					{ "status", std::string{ Scheduling::FiltrationStatusToString(m_Keeper ? m_Keeper->CurrentStatus() : Scheduling::FiltrationKeeper::Status::Idle) } },
+					{ "restarts", m_Keeper ? m_Keeper->Restarts() : 0 },
+				} },
 			};
 			return MakeJsonResponse(req, HTTP::Status::ok, body.dump());
 		}
@@ -132,6 +153,10 @@ namespace AqualinkAutomate::HTTP
 
 			// The write is asynchronous (queued as a page-navigation goal); Success == accepted.
 			const auto result = m_Dispatcher->CreateControllerProgram(*schedule);
+			if (const auto is_filtration_run = RequestedFiltrationRun(body); m_Service && is_filtration_run.has_value() && (Interfaces::ICommandDispatcher::CommandResult::Success == result))
+			{
+				m_Service->SetFiltrationRun(*schedule, *is_filtration_run);
+			}
 			nlohmann::json ack{
 				{ "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" },
 				{ "schedule", Scheduling::ToJson(*schedule) },
@@ -151,10 +176,12 @@ namespace AqualinkAutomate::HTTP
 	//-------------------------------------------------------------------------
 	WebRoute_ControllerSchedule::WebRoute_ControllerSchedule(std::shared_ptr<Scheduling::ControllerScheduleStore> store,
 		std::shared_ptr<Interfaces::ICommandDispatcher> dispatcher,
-		std::shared_ptr<Kernel::CommandTracker> command_tracker) :
+		std::shared_ptr<Kernel::CommandTracker> command_tracker,
+		std::shared_ptr<Scheduling::SchedulerService> service) :
 		m_Store(std::move(store)),
 		m_Dispatcher(std::move(dispatcher)),
-		m_CommandTracker(std::move(command_tracker))
+		m_CommandTracker(std::move(command_tracker)),
+		m_Service(std::move(service))
 	{
 	}
 
@@ -197,7 +224,12 @@ namespace AqualinkAutomate::HTTP
 
 		if (HTTP::Verbs::delete_ == req.method())
 		{
-			const auto result = m_Dispatcher->DeleteControllerProgram(*found);
+			const Scheduling::ControllerSchedule deleted = *found;
+			const auto result = m_Dispatcher->DeleteControllerProgram(deleted);
+			if (m_Service && (Interfaces::ICommandDispatcher::CommandResult::Success == result))
+			{
+				m_Service->SetFiltrationRun(deleted, false);
+			}
 			nlohmann::json ack{ { "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" } };
 			NoteCommandId(ack, result, m_CommandTracker);
 			return MakeJsonResponse(req, StatusForCommandResult(result), ack.dump());
@@ -233,7 +265,23 @@ namespace AqualinkAutomate::HTTP
 				"target cannot be changed by an edit; delete the program and create a new one");
 		}
 
+		const bool is_filtration_run = m_Service && RequestedFiltrationRun(body).value_or(m_Service->IsFiltrationRun(existing));
+		if (Scheduling::IsSameProgram(existing, *desired) && m_Service && (is_filtration_run != m_Service->IsFiltrationRun(existing)))
+		{
+			// Only the mark changes. The app stores it, so the panel has nothing to do.
+			if (!m_Service->SetFiltrationRun(existing, is_filtration_run))
+			{
+				return MakeResponse(req, HTTP::Status::internal_server_error, ContentTypes::TEXT_PLAIN, "failed to save the schedules file");
+			}
+			return MakeJsonResponse(req, HTTP::Status::ok, nlohmann::json{ { "status", "saved" }, { "schedule", Scheduling::ToJson(existing) } }.dump());
+		}
+
 		const auto result = m_Dispatcher->EditControllerProgram(existing, *desired);
+		if (m_Service && (Interfaces::ICommandDispatcher::CommandResult::Success == result))
+		{
+			// The mark of the old times stays until the user removes it, in case the panel cannot make the change.
+			m_Service->SetFiltrationRun(*desired, is_filtration_run);
+		}
 		nlohmann::json ack{
 			{ "status", (result == Interfaces::ICommandDispatcher::CommandResult::Success) ? "queued" : "rejected" },
 			{ "schedule", Scheduling::ToJson(*desired) },

@@ -307,11 +307,19 @@ namespace AqualinkAutomate::Kernel
 
 		// The app sent a command that starts the filter pump. The pump is thus not on because of the panel.
 		void NoteFilterPumpCommandedOn(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+		// The app sent a command that switches the filter pump off.
+		void NoteFilterPumpCommandedOff(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
+
+		// The last command of each kind that the app sent. nullopt if there was none.
+		std::optional<std::chrono::steady_clock::time_point> FilterPumpCommandedOnAt() const;
+		std::optional<std::chrono::steady_clock::time_point> FilterPumpCommandedOffAt() const;
 
 	private:
 		TemperatureCheckDetector::PanelState TemperatureCheckState() const;
 		void PublishCirculationState(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 
+		std::optional<std::chrono::steady_clock::time_point> m_FilterPumpCommandedOnAt;
+		std::optional<std::chrono::steady_clock::time_point> m_FilterPumpCommandedOffAt;
 		TemperatureCheckDetector m_TemperatureCheck;
 		PanelActivities m_PublishedActivity{ PanelActivities::NoActivity };
 		bool m_PublishedHeaterCooldown{ false };
