@@ -159,9 +159,9 @@ These options are for the HTTP/HTTPS server, which supplies the web UI and the R
 | `--disable-content` | | flag | off | Do not serve the web pages. Enable the APIs only. |
 | `--disable-http` | | flag | off | Disable the HTTP server. |
 | `--disable-https` | | flag | off | Disable the HTTPS server. |
-| `--cert` | | string | exe-relative `ssl/cert.pem` | TLS certificate (PEM). If there is no file at the default path, the app makes a unique self-signed certificate at the first start. |
+| `--cert` | | string | exe-relative `ssl/cert.pem` | TLS certificate (PEM). The file can also have the CA certificates of the chain, after the certificate of the server (for example, `fullchain.pem`). The app sends all of them. If there is no file at the default path, the app makes a unique self-signed certificate at the first start. |
 | `--cert-key` | | string | exe-relative `ssl/key.pem` | Private key of the certificate (PEM). If there is no file at the default path, the app makes one with the permission `0600`. The package does not include a key. |
-| `--cachain-cert` | | string | none | CA chain certificate (PEM). |
+| `--cachain-cert` | | string | none | A separate file with the CA certificates of the chain (PEM). The app sends them after the certificate from `--cert`. It is not necessary if the `--cert` file has the full chain. |
 | `--doc-root` | | string | exe-relative `web` asset dir | Directory that contains the web UI. |
 | `--api-auth-token` | | string | none (no auth) | Require a bearer token on all API requests and the WebSocket upgrade. Use a random value with a minimum of 32 characters. If the token has fewer than 16 characters, the app writes a warning at startup. With `--auth-mode enabled`, the token stops working at the first start without this option. |
 | `--api-allowed-origin` | | string (repeatable) | none (check off) | Allowed `Origin` for the API and the WebSocket. If you set it, the app rejects all other origins with HTTP 403. |

@@ -150,9 +150,7 @@ fi
 # direct port). Plain HTTP — TLS is terminated by Home Assistant's ingress proxy.
 args=("--address" "0.0.0.0" "--http-port" "8099")
 if [ "${use_https}" = "true" ]; then
-    # With --cert alone, the app sends only the first certificate of the file. Wall panels need
-    # the complete chain, and --cachain-cert sends all the certificates of a file.
-    args+=("--https-port" "8443" "--cert" "${cert_file}" "--cert-key" "${key_file}" "--cachain-cert" "${cert_file}")
+    args+=("--https-port" "8443" "--cert" "${cert_file}" "--cert-key" "${key_file}")
 else
     args+=("--disable-https")
 fi
