@@ -45,6 +45,7 @@ target_sources(
 	unit/auxillaries/test_jandy_auxillary_presence_override.cpp
 	unit/auxillaries/test_jandy_auxillary_id_branches.cpp
 	unit/concepts/test_concept_is_c_array.cpp
+	unit/certificates/test_certificate_chain.cpp
 	unit/certificates/test_certificate_generation.cpp
 	unit/certificates/test_certificate_management_branches.cpp
 	unit/equipment_cache/test_equipment_cache_service.cpp
