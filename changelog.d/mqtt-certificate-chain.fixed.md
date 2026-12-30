@@ -1,0 +1,1 @@
+**MQTT client certificates with a chain.** The app now sends all the certificates of the `--mqtt-client-cert` file to the broker. Before, it sent only the first one, and a broker that knows only the root certificate refused the connection.

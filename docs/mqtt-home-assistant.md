@@ -35,7 +35,7 @@ Home Assistant discovery is a separate option (`--home-assistant`), which requir
 | `--mqtt-port` | | uint16 | `1883` | Broker port. If you use `--mqtt-tls` and do not set a port, the app uses `8883`. |
 | `--mqtt-tls` | | bool | `false` | Enable TLS for the broker connection. |
 | `--mqtt-ca-cert` | | string | (none) | CA certificate file that verifies the broker. |
-| `--mqtt-client-cert` | | string | (none) | Client certificate for mutual TLS. Requires `--mqtt-client-key`. |
+| `--mqtt-client-cert` | | string | (none) | Client certificate for mutual TLS (PEM). The file can also have the CA certificates of the chain, after the client certificate. Requires `--mqtt-client-key`. |
 | `--mqtt-client-key` | | string | (none) | Client private key for mutual TLS. Requires `--mqtt-client-cert`. |
 | `--mqtt-tls-skip-verify` | | bool | `false` | Do not verify the certificate of the broker. Use this only for tests (see [Security](#security)). |
 | `--mqtt-client-id` | | string | auto | MQTT client identifier. If it is empty, the app makes one: `aqualink-<8 hex chars>`. |
