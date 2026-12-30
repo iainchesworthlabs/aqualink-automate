@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 #include <system_error>
 #include <utility>
@@ -14,9 +15,11 @@
 #include <nlohmann/json.hpp>
 
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/circulation.h"
 #include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
+#include "kernel/device_graph/device_names.h"
 #include "kernel/hub_locator.h"
 #include "kernel/preferences_hub.h"
 #include "logging/logging.h"
@@ -176,6 +179,7 @@ namespace AqualinkAutomate::Scheduling
 		RetryBusy();
 
 		const auto now = m_Clock();
+		AssignTargetIds(now);
 		const auto minute_key = DecomposeLocal(now).key;
 
 		for (auto& schedule : m_Schedules)
@@ -211,6 +215,57 @@ namespace AqualinkAutomate::Scheduling
 			m_LastFiredMinute[schedule.uuid] = minute_key;
 			Fire(schedule);
 		}
+	}
+
+	void SchedulerService::AssignTargetIds(TimePoint now)
+	{
+		if (!m_FirstTick.has_value())
+		{
+			m_FirstTick = now;
+		}
+		if (!m_DataHub || (now - m_FirstTick.value() < EQUIPMENT_SETTLE_TIME))
+		{
+			return;
+		}
+
+		bool is_changed{ false };
+		const auto assign = [this, &is_changed](Action& action)
+		{
+			if (!IsButtonAction(action.type) || action.target_id.has_value() || Kernel::IsSharedAuxillaryName(m_DataHub->Devices, action.target))
+			{
+				return;
+			}
+			if (const auto devices = m_DataHub->Devices.FindByLabel(action.target); !devices.empty())
+			{
+				action.target_id = devices.front()->Id();
+				is_changed = true;
+			}
+		};
+
+		for (auto& schedule : m_Schedules)
+		{
+			assign(schedule.action);
+			std::ranges::for_each(schedule.further_actions, assign);
+		}
+		if (is_changed)
+		{
+			Save();
+		}
+	}
+
+	Schedule SchedulerService::WithPresentLabels(Schedule schedule) const
+	{
+		const auto refresh = [this](Action& action)
+		{
+			const auto device = (m_DataHub && action.target_id.has_value()) ? m_DataHub->Devices.FindById(action.target_id.value()) : nullptr;
+			if (nullptr != device)
+			{
+				action.target = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{}).value_or(action.target);
+			}
+		};
+		refresh(schedule.action);
+		std::ranges::for_each(schedule.further_actions, refresh);
+		return schedule;
 	}
 
 	bool SchedulerService::TickThreshold(const Schedule& schedule, TimePoint now)
@@ -565,14 +620,19 @@ namespace AqualinkAutomate::Scheduling
 	{
 		using DA = Interfaces::ICommandDispatcher::DeviceAction;
 
+		const auto command_device = [this, &action](DA device_action)
+		{
+			return action.target_id.has_value() ? m_Dispatcher->CommandByUuid(action.target_id.value(), device_action) : m_Dispatcher->CommandByLabel(action.target, device_action);
+		};
+
 		switch (action.type)
 		{
 		case ActionType::ButtonOn:
-			return m_Dispatcher->CommandByLabel(action.target, DA::On);
+			return command_device(DA::On);
 		case ActionType::ButtonOff:
-			return m_Dispatcher->CommandByLabel(action.target, DA::Off);
+			return command_device(DA::Off);
 		case ActionType::ButtonToggle:
-			return m_Dispatcher->CommandByLabel(action.target, DA::Toggle);
+			return command_device(DA::Toggle);
 		case ActionType::PoolSetpoint:
 			return m_Dispatcher->SetPoolSetpoint(static_cast<std::uint8_t>(action.value));
 		case ActionType::SpaSetpoint:
@@ -745,14 +805,17 @@ namespace AqualinkAutomate::Scheduling
 
 	std::vector<Schedule> SchedulerService::List() const
 	{
-		return m_Schedules;
+		std::vector<Schedule> schedules;
+		schedules.reserve(m_Schedules.size());
+		std::ranges::transform(m_Schedules, std::back_inserter(schedules), [this](const Schedule& schedule) { return WithPresentLabels(schedule); });
+		return schedules;
 	}
 
 	std::optional<Schedule> SchedulerService::Get(std::string_view uuid) const
 	{
 		for (const auto& schedule : m_Schedules)
 		{
-			if (schedule.uuid == uuid) { return schedule; }
+			if (schedule.uuid == uuid) { return WithPresentLabels(schedule); }
 		}
 		return std::nullopt;
 	}

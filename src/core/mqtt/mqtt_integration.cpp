@@ -62,6 +62,8 @@ namespace AqualinkAutomate::Mqtt
 				return STATUS_INVALID_VALUE;
 			case Busy:
 				return "busy";
+			case AmbiguousName:
+				return "ambiguous_name";
 			default:
 				return "error";
 			}

@@ -354,6 +354,22 @@ BOOST_AUTO_TEST_CASE(Toggle_CursorOffRow_MovesCursorFirst)
 	BOOST_CHECK(r.key.value() == NavKeyCommand::LineDown);
 }
 
+BOOST_AUTO_TEST_CASE(Toggle_TwoRowsWithTheName_PressesNothing)
+{
+	for (const auto want_on : { std::optional<bool>{}, std::optional<bool>{ true } })
+	{
+		ToggleGoal goal("Swim Jet", want_on);
+		ShowEquipmentOnOffPage();
+		SetLine(5, "Swim Jet     OFF");
+		SetLine(6, "Swim Jet     OFF");
+		cursor = 5;
+
+		const auto r = Step(goal);
+		BOOST_CHECK(r.status == GoalStatus::Failed);
+		BOOST_CHECK(!r.key.has_value());
+	}
+}
+
 BOOST_AUTO_TEST_CASE(Toggle_ServicePage_Fails)
 {
 	ToggleGoal goal("Pool Light");

@@ -155,7 +155,7 @@ namespace AqualinkAutomate::Scheduling
 			error = "only weekly schedules with one action and no conditions can be stored on the controller";
 			return std::nullopt;
 		}
-		if (on_schedule.action.target.empty() || on_schedule.action.target != off_schedule.action.target)
+		if (on_schedule.action.target.empty() || !ControlsSameEquipment(on_schedule.action, off_schedule.action))
 		{
 			error = "the ON and OFF schedules must drive the same target device";
 			return std::nullopt;

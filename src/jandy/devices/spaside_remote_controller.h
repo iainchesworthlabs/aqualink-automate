@@ -39,9 +39,6 @@ namespace AqualinkAutomate::Devices
 		// The first controller that can edit the Spa Link buttons now, or nullptr.
 		Capabilities::SpaLinkConfigurator* FindSpaLinkConfigurator() const;
 
-		// Do two or more auxiliaries have this name on the panel?
-		bool IsNameOfSeveralAuxillaries(const std::string& name) const;
-
 		// Sanity bounds for a config request (the controllers number switches 1..3 and buttons
 		// 1..N small); the chosen controller validates the precise function/button.
 		static constexpr uint8_t MAX_SWITCH_NUMBER{ 3 };

@@ -23,6 +23,7 @@ namespace AqualinkAutomate::Interfaces
 		// mid-way through an earlier goal on the same shared command channel. Distinct from
 		// DeviceNotFound/NoSerialAdapter (nothing could EVER serve this) -- a caller should
 		// retry shortly rather than treat it as a hard failure.
+		// AmbiguousName: two or more auxiliaries have the given name, and nothing says which one.
 		enum class CommandResult
 		{
 			Success,
@@ -30,7 +31,8 @@ namespace AqualinkAutomate::Interfaces
 			NoSerialAdapter,
 			UnknownEquipmentType,
 			InvalidValue,
-			Busy
+			Busy,
+			AmbiguousName
 		};
 
 		enum class DeviceAction

@@ -1,5 +1,6 @@
 #include "devices/iaq/iaq_schedule_writer.h"
 
+#include <algorithm>
 #include <bit>
 #include <cctype>
 #include <cstddef>
@@ -407,14 +408,19 @@ namespace AqualinkAutomate::Devices::IAQ
 		}
 
 		// Is the target device visible in the current picker page? (Attribute = the visible row.)
-		for (const auto& [row, label] : page.DevicePickerRows())
+		const auto is_target = [&goal](const auto& entry) { return Utility::EqualsCaseInsensitive(entry.second, goal.program.target); };
+		const auto& rows = page.DevicePickerRows();
+		if (std::ranges::count_if(rows, is_target) > 1)
 		{
-			if (Utility::EqualsCaseInsensitive(label, goal.program.target))
-			{
-				IssueAndSettle(sink, static_cast<uint8_t>(IAQ_SCHEDULE_PICK_ROW_BASE + row));   // click the row
-				m_DeviceClicked = true;
-				return;
-			}
+			LogWarning(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): {} refused -- the panel lists more than one '{}'", device_id, goal.desc, goal.program.target); });
+			FinishGoal(sink, device_id, false);
+			return;
+		}
+		if (const auto row = std::ranges::find_if(rows, is_target); rows.end() != row)
+		{
+			IssueAndSettle(sink, static_cast<uint8_t>(IAQ_SCHEDULE_PICK_ROW_BASE + row->first));   // click the row
+			m_DeviceClicked = true;
+			return;
 		}
 
 		// Not visible: scroll down one page, bounded by IAQ_SCHEDULE_MAX_SCROLLS.

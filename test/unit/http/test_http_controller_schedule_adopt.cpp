@@ -19,6 +19,10 @@
 #include "http/server/server_types.h"
 #include "http/webroute_controller_schedule_adopt.h"
 #include "interfaces/icommanddispatcher.h"
+#include "kernel/auxillary_devices/auxillary_device.h"
+#include "kernel/auxillary_devices/stable_id.h"
+#include "kernel/auxillary_traits/auxillary_traits_types.h"
+#include "kernel/data_hub.h"
 #include "kernel/command_tracker.h"
 #include "options/options_scheduling_options.h"
 #include "scheduling/controller_schedule.h"
@@ -62,6 +66,7 @@ namespace
 		Options::Scheduling::SchedulingSettings settings;
 		boost::asio::io_context io;
 		std::shared_ptr<Scheduling::SchedulerService> service;
+		std::shared_ptr<Kernel::DataHub> data_hub;   // null in most tests: no check of the device
 		std::shared_ptr<StubDispatcher> dispatcher{ std::make_shared<StubDispatcher>() };
 		std::shared_ptr<Kernel::CommandTracker> tracker{ std::make_shared<Kernel::CommandTracker>() };
 		std::shared_ptr<Scheduling::ControllerScheduleStore> store{ std::make_shared<Scheduling::ControllerScheduleStore>() };
@@ -90,7 +95,7 @@ namespace
 
 		HTTP::Response Adopt(const std::string& id)
 		{
-			HTTP::WebRoute_ControllerScheduleAdopt route(store, service, dispatcher, nullptr, tracker);
+			HTTP::WebRoute_ControllerScheduleAdopt route(store, service, dispatcher, data_hub, tracker);
 
 			HTTP::Request req;
 			req.version(11);
@@ -161,6 +166,35 @@ BOOST_AUTO_TEST_CASE(Adopt_UnknownOrZeroLengthProgram_IsRefused)
 	BOOST_CHECK_EQUAL(boost::beast::http::status::not_found, Adopt("iaq-A-1").result());
 	ControllerLists(13, 13);
 	BOOST_CHECK_EQUAL(boost::beast::http::status::unprocessable_entity, Adopt("iaq-A-1").result());
+	BOOST_CHECK(service->List().empty());
+	BOOST_CHECK(dispatcher->deleted.empty());
+}
+
+namespace
+{
+	// Two auxiliaries with one name, as on a panel with several swim jets.
+	std::shared_ptr<Kernel::AuxillaryDevice> AddAux(Kernel::DataHub& data_hub, const std::string& hardware_label, const std::string& label)
+	{
+		auto device = std::make_shared<Kernel::AuxillaryDevice>(Kernel::DeriveStableUuid(hardware_label));
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::AuxillaryTypeTrait{}, Kernel::AuxillaryTraitsTypes::AuxillaryTypes::Auxillary);
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::LabelTrait{}, label);
+		device->AuxillaryTraits.Set(Kernel::AuxillaryTraitsTypes::HardwareLabelTrait{}, hardware_label);
+		data_hub.Devices.Add(device);
+		return device;
+	}
+}
+// anonymous namespace
+
+BOOST_AUTO_TEST_CASE(Adopt_NameOfSeveralAuxillaries_IsRefused)
+{
+	data_hub = Find<Kernel::DataHub>();
+	AddAux(*data_hub, "Aux2", "Filter Pump");
+	AddAux(*data_hub, "Aux3", "Filter Pump");
+	ControllerLists(9, 17);
+
+	const auto response = Adopt("iaq-A-1");
+	BOOST_CHECK_EQUAL(boost::beast::http::status::unprocessable_entity, response.result());
+	BOOST_CHECK_EQUAL("ambiguous_name", nlohmann::json::parse(response.body()).value("reason", ""));
 	BOOST_CHECK(service->List().empty());
 	BOOST_CHECK(dispatcher->deleted.empty());
 }

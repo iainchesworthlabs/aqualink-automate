@@ -1,21 +1,17 @@
 #include <algorithm>
 #include <format>
-#include <set>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <magic_enum/magic_enum.hpp>
 
-#include "auxillaries/jandy_auxillary_traits_types.h"
 #include "devices/spaside_remote_controller.h"
 #include "devices/spaside_remote_device.h"
 #include "devices/capabilities/spa_switch_configurator.h"
 #include "interfaces/idevice.h"
-#include "kernel/auxillary_traits/auxillary_traits_types.h"
+#include "kernel/device_graph/device_names.h"
 #include "logging/logging.h"
-#include "utility/case_insensitive_comparision.h"
-#include "utility/string_manipulation.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -142,27 +138,6 @@ namespace AqualinkAutomate::Devices
 		return PressResult::Success;
 	}
 
-	bool SpasideRemoteController::IsNameOfSeveralAuxillaries(const std::string& name) const
-	{
-		if (nullptr == m_DataHub)
-		{
-			return false;
-		}
-
-		// Count the auxiliaries and not the devices: an auxiliary can have two devices for a short time.
-		std::set<Auxillaries::JandyAuxillaryIds> ids;
-		for (const auto& device : m_DataHub->Devices.FindByTrait(Auxillaries::JandyAuxillaryId{}))
-		{
-			const auto id = device->AuxillaryTraits.TryGet(Auxillaries::JandyAuxillaryId{});
-			const auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{});
-			if (id.has_value() && label.has_value() && Utility::EqualsCaseInsensitive(Utility::TrimWhitespace(label.value()), Utility::TrimWhitespace(name)))
-			{
-				ids.insert(id.value());
-			}
-		}
-		return ids.size() > 1;
-	}
-
 	Interfaces::ISpasideRemoteController::AssignResult SpasideRemoteController::SetButtonAssignment(uint8_t switch_number, uint8_t button_number, const std::string& function)
 	{
 		// Programming is a CONTROLLER-config operation keyed by the controller's own switch
@@ -182,7 +157,7 @@ namespace AqualinkAutomate::Devices
 
 		// The menus show only the name, so nobody can tell which of the auxiliaries the button gets. A
 		// wrong one operates the wrong equipment.
-		if (IsNameOfSeveralAuxillaries(function))
+		if ((nullptr != m_DataHub) && Kernel::IsSharedAuxillaryName(m_DataHub->Devices, function))
 		{
 			LogWarning(Channel::Web, std::format("SpasideRemoteController: more than one auxiliary has the name '{}', so switch {} button {} stays as it is", function, switch_number, button_number));
 			return AssignResult::AmbiguousFunction;

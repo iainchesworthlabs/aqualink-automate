@@ -61,8 +61,8 @@ namespace AqualinkAutomate::Devices::IAQ
 		void UpsertButton(uint8_t index, std::string name, Messages::ButtonStatuses status);
 		void EraseButton(uint8_t index) { m_Buttons.erase(index); }
 
-		// Find the index of the on-screen PageButton whose name matches `label` (prefix match,
-		// since home-page button names carry a trailing status suffix e.g. "Pool LightON").
+		// The index of the on-screen button with this name, without the state that a home-page button
+		// shows after it (e.g. "Pool LightON"). None when two buttons have the name.
 		std::optional<uint8_t> FindButtonByLabel(const std::string& label) const;
 
 		// Schedule-list rows accumulated on IAQ_SCHEDULE_PAGE_ID (0x28): attribute (1-based entry

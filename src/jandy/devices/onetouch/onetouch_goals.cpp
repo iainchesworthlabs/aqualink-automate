@@ -107,11 +107,28 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return GoalStatus::Running;
 	}
 
+	bool ToggleGoal::ShowsNameMoreThanOnce(const Utility::ScreenDataPage& page) const
+	{
+		int rows{ 0 };
+		for (std::size_t line = 0; line < page.Size(); ++line)
+		{
+			const Utility::AuxillaryStateStringConverter row{ Utility::TrimWhitespace(page[line].Text) };
+			if (row.Label().has_value() && row.State().has_value() && Utility::EqualsCaseInsensitive(row.Label().value(), m_Label)) { ++rows; }
+		}
+		return rows > 1;
+	}
+
 	GoalStatus ToggleGoal::Step(KeypadContext& ctx)
 	{
 		if (m_Pressed)
 		{
 			return GoalStatus::Done;   // the one Select went out last cycle
+		}
+
+		if (ShowsNameMoreThanOnce(ctx.page))
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): The panel lists more than one '{}' - not pressing Select", ctx.DeviceId(), m_Label));
+			return GoalStatus::Failed;
 		}
 
 		// Kick off the navigation goal once: drive to the Equipment ON/OFF page and find the row whose

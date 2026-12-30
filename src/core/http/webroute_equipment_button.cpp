@@ -209,6 +209,9 @@ namespace AqualinkAutomate::HTTP
 			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN, "Device type cannot be mapped to a control command");
 		}
 
+		case Interfaces::ICommandDispatcher::CommandResult::AmbiguousName:
+			return MakeResponse(req, HTTP::Status::unprocessable_entity, ContentTypes::TEXT_PLAIN, "More than one auxiliary has this name, and the connected controller finds an auxiliary only by its name");
+
 		case Interfaces::ICommandDispatcher::CommandResult::InvalidValue:
 		{
 			LogWarning(Channel::Web, std::format("Cannot toggle device '{}': invalid value", button_id));
