@@ -459,6 +459,41 @@ BOOST_AUTO_TEST_CASE(ServiceMode_StartUpScrapeWaitsAndStartsAgainAfterIt)
 	BOOST_CHECK_EQUAL(OperatingStateOf(device), "Scraping");
 }
 
+// The reading after service mode is in the background: a command goes first, then the reading continues.
+BOOST_AUTO_TEST_CASE(ServiceMode_ACommandInterruptsTheStartUpScrapeAfterIt)
+{
+	const auto scrape_state = [](const TestDevice& device)
+		{
+			return device.DescribeDiagnostics().at("spider_engine").at("state").get<std::string>();
+		};
+
+	TestDevice device(device_type, *this, /*emulated*/ true);
+	RenderSystemPage(device);
+	data_hub->Mode(Kernel::EquipmentMode::Service);
+	device.DeliverStatusFrameForTest();
+	BOOST_REQUIRE_EQUAL(OperatingStateOf(device), "ColdStart");
+
+	data_hub->Mode(Kernel::EquipmentMode::Normal);
+	device.DeliverStatusFrameForTest();
+	BOOST_REQUIRE_EQUAL(OperatingStateOf(device), "Scraping");
+
+	BOOST_CHECK(device.SetPoolSetpoint(82) == Capabilities::ActuationResult::Accepted);
+	device.DeliverStatusFrameForTest();
+	BOOST_CHECK_EQUAL(scrape_state(device), "Paused");
+	BOOST_CHECK_EQUAL(OperatingStateOf(device), "Scraping");
+
+	// The simulated screen never changes, so the command gives up after its last attempt.
+	for (int i = 0; (i < 2000) && device.KeypadBusyForTest(); ++i)
+	{
+		device.DeliverStatusFrameForTest();
+	}
+	BOOST_REQUIRE(!device.KeypadBusyForTest());
+
+	device.DeliverStatusFrameForTest();
+	BOOST_CHECK_NE(scrape_state(device), "Paused");
+	BOOST_CHECK_EQUAL(OperatingStateOf(device), "Scraping");
+}
+
 // The Serial Adapter can report the end of service mode before the OneTouch leaves its service page.
 BOOST_AUTO_TEST_CASE(ServiceMode_StartUpScrapeWaitsUntilTheServicePageIsGone)
 {
