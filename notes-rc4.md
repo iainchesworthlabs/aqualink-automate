@@ -23,6 +23,7 @@ We tested the app on a Jandy AquaLink RS-8 Combo panel (REV T), through an RFC 2
 | Heater cooldown | Shown while the panel kept the pump on |
 | Start-up reading with a name on each auxiliary | Complete, with the programs |
 | Service mode, Timeout mode and Auto | Shown correctly |
+| Operation beside a real iAqualink | The iAqualink stayed online for the 15 minutes of the test, and its phone app showed the system as online |
 
 **If you have a real iAqualink:** in 0.18.0-rc.2, the faster commands put it offline on our test panel. With the setting `off`, it came back online after a restart of the app. In this version, the faster commands stay off by themselves beside a real iAqualink. If you set `jandy_faster_commands` to `off` because of this, you can set it to `auto` again.
 
@@ -107,4 +108,3 @@ Full install instructions: [docs/INSTALL.md](https://github.com/iainchesworthlab
 **Full Changelog**: https://github.com/iainchesworthlabs/aqualink-automate/compare/v0.18.0-rc.2...v0.18.0-rc.4
 
 > **Release candidate.** Please report all problems.
-
