@@ -267,6 +267,8 @@ namespace AqualinkAutomate::Devices
 		const bool is_filter_pump = std::ranges::contains(m_DataHub->FilterPumps(), target);
 		if (is_filter_pump && (false == expected))
 		{
+			m_DataHub->NoteFilterPumpCommandedOff();
+
 			// With separate equipment, the spa pump has the part that spa mode has on other panels.
 			const auto reason = (target == m_DataHub->BodyPump(Kernel::BodyOfWaterIds::Spa)) ? Kernel::DataHub::CooldownReason::SpaModeOff : Kernel::DataHub::CooldownReason::FilterPumpOff;
 			AllowForHeaterCooldown(command, m_DataHub, reason);

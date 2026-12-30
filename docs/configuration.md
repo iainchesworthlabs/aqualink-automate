@@ -367,7 +367,7 @@ These options set where the app stores the schedules and the preferences.
 
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
-| `--schedules-file` | | string | none | JSON file that stores the schedules. If it is empty, the scheduler is off, and its API routes return `503`. |
+| `--schedules-file` | | string | none | JSON file that stores the schedules and the marks of filtration runs. If it is empty, the scheduler is off, and its API routes return `503`. |
 | `--preferences-file` | | string | none | JSON file that stores the user and admin preferences. If it is empty, the app keeps the preferences in memory, and they are lost at a restart. This includes the location for sunrise and sunset schedules. |
 
 If the scheduler cannot read a schedule (for example, from a newer version), it keeps the schedule in the file without changes.
@@ -411,7 +411,7 @@ A backup never contains history (use `--backup-history-to`), sessions, signing k
 
 The app first examines the full backup. If there is an error, it changes nothing. It copies the old files to a `before-restore-<time>` folder near the state files. That folder can contain secrets, so delete it when it is not necessary.
 
-- The restored schedules are off, because they operate equipment. Examine them, and then enable them on the Schedules page.
+- The restored schedules are off, because they operate equipment. Examine them, and then enable them on the Schedules page. For the same reason, the app does not restore the marks of filtration runs, unless you use `--restore-schedules-enabled`.
 - The app does not change the current configuration file. It saves the one from the backup as `restored-configuration.conf` near the state files.
 - If the backup contains users, all users must sign in again.
 - If this installation has no file for some of the data, the command does not restore that data, and tells you.

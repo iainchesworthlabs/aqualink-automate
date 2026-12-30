@@ -60,6 +60,12 @@ namespace AqualinkAutomate::Scheduling
 	// FromJson, which shares the (json, error) signature.)
 	std::optional<ControllerSchedule> ControllerScheduleFromJson(const nlohmann::json& json, std::string& error);
 
+	// A filtration run is a program of a filter pump that the user marked in the app. The schedules file
+	// keeps the marks between the app schedules, as {"filtration_run": <program>}.
+	nlohmann::json FiltrationRunToJson(const ControllerSchedule& program);
+	bool IsFiltrationRunEntry(const nlohmann::json& entry);
+	std::optional<ControllerSchedule> FiltrationRunFromJson(const nlohmann::json& entry, std::string& error);
+
 	// Do two entries describe the same controller program: same equipment (ignoring case), days and
 	// on/off times? A controller gives its programs no identity beyond these fields.
 	bool IsSameProgram(const ControllerSchedule& a, const ControllerSchedule& b);

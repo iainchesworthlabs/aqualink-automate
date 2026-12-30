@@ -338,6 +338,7 @@ target_sources(
 	setup/setup_settings.cpp
 	scheduling/condition.cpp
 	scheduling/controller_schedule.cpp
+	scheduling/filtration_keeper.cpp
 	scheduling/promotion_constraints.cpp
 	scheduling/run_result.cpp
 	scheduling/schedule.cpp

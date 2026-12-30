@@ -17,6 +17,7 @@
 #include <nlohmann/json.hpp>
 
 #include "options/options_scheduling_options.h"
+#include "scheduling/controller_schedule.h"
 #include "scheduling/run_result.h"
 #include "scheduling/schedule.h"
 
@@ -100,6 +101,12 @@ namespace AqualinkAutomate::Scheduling
 		bool Replace(std::string_view uuid, Schedule schedule);
 		bool Remove(const std::string& uuid);
 
+		// Filtration runs: the controller programs of a filter pump that the user marked. A controller
+		// gives its programs no identity, so a mark names the program by its fields.
+		bool IsFiltrationRun(const ControllerSchedule& program) const;
+		// Returns false if the change did not reach the disk.
+		bool SetFiltrationRun(const ControllerSchedule& program, bool is_filtration_run);
+
 		// The outcome of the schedule's most recent run, if it has ever come due.
 		std::optional<RunResult> LastResult(std::string_view uuid) const;
 
@@ -167,6 +174,7 @@ namespace AqualinkAutomate::Scheduling
 		std::map<std::string, PendingRun, std::less<>> m_BusyRetries;        // uuid -> what is left to do
 		std::map<std::string, std::vector<std::string>, std::less<>> m_AcceptedRuns;  // uuid -> command ids whose results are awaited
 		std::map<std::string, RunResult, std::less<>> m_LastResults;         // uuid -> latest outcome
+		std::vector<ControllerSchedule> m_FiltrationRuns;
 		std::vector<nlohmann::json> m_UnreadableEntries;                     // preserved verbatim across saves
 
 		// Whether a threshold schedule can run at its next crossing. No entry: no reading yet.

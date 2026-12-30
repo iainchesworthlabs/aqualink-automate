@@ -3330,6 +3330,7 @@
                                     <span x-text="e.name"></span>
                                     <span class="sched-owner-tag" :class="e.owner === 'controller' ? 'tag-controller' : 'tag-app'" x-text="e.owner === 'controller' ? $t('sched.owner_controller') : $t('sched.owner_app')"></span>
                                     <span class="sched-group-tag" x-show="e.owner === 'controller' && e.group" x-cloak x-text="$t('sched.group_label', { group: e.group })"></span>
+                                    <span class="sched-group-tag" x-show="e.owner === 'controller' && e.raw.filtration_run" x-cloak x-text="$t('sched.filtration_tag')"></span>
                                     <span class="sched-conflict-flag" x-show="e.conflict" :title="e.conflictMsg" x-text="$t('sched.conflict')"></span>
                                 </div>
                                 <div class="sched-meta">
@@ -3337,6 +3338,7 @@
                                 </div>
                                 <div class="sched-last-run sched-last-run-failed" x-show="needsLocation(e)" x-cloak x-text="$t('sched.location_needed')"></div>
                                 <div class="sched-last-run" :class="{ 'sched-last-run-failed': lastRunFailed(e.raw) }" x-show="e.owner === 'app' && lastRunSummary(e.raw)" x-cloak x-text="lastRunSummary(e.raw)"></div>
+                                <div class="sched-last-run" x-show="e.owner === 'controller' && filtrationNote(e.raw)" x-cloak x-text="filtrationNote(e.raw)"></div>
                                 <div class="sched-row-conflict-msg" x-show="e.conflict && e.conflictMsg" x-cloak x-text="e.conflictMsg"></div>
                             </div>
                             <div class="sched-actions" x-show="e.owner === 'app'">
@@ -3477,6 +3479,10 @@
                             <template x-for="d in programDays" :key="d.mask"><option :value="d.mask" :selected="d.mask === program.days" x-text="d.label"></option></template>
                         </select>
                     </label>
+                    <div x-show="canBeFiltrationRun(program.target)" x-cloak>
+                        <label class="sched-enabled-inline"><input type="checkbox" x-model="program.filtrationRun"> <span x-text="$t('sched.filtration_run')"></span></label>
+                        <p class="sched-form-hint" x-text="$t('sched.filtration_hint')"></p>
+                    </div>
                     <div class="sched-form-actions">
                         <button type="button" class="sched-form-cancel" @click="cancel()" x-text="$t('common.cancel')"></button>
                         <button type="button" class="sched-form-save" @click="saveProgram()" :disabled="!canWritePrograms" x-text="$t('sched.program_save')"></button>
