@@ -3787,10 +3787,23 @@
                     </label>
                     <template x-if="$store.simple.canSelect && $store.simple.candidates().length > 0">
                         <div class="simple-choices">
+                            <p class="settings-card-desc" x-text="$t('simple.order_desc')"></p>
                             <div class="simple-choices-head"><span></span><span x-text="$t('simple.show')"></span><span x-text="$t('simple.spa_on_too')"></span><span x-text="$t('simple.spa_off_too')"></span></div>
-                            <template x-for="button in $store.simple.candidates()" :key="button.id">
+                            <template x-for="(button, index) in $store.simple.candidates()" :key="button.id">
                                 <div class="simple-choice">
-                                    <span x-text="button.display_label || button.label"></span>
+                                    <span class="simple-choice-name">
+                                        <span class="simple-move">
+                                            <button type="button" class="sched-icon-btn" :disabled="index === 0" @click="$store.simple.move(button, -1, $el)"
+                                                    :title="$t('simple.move_up')" :aria-label="(button.display_label || button.label) + ': ' + $t('simple.move_up')">
+                                                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg>
+                                            </button>
+                                            <button type="button" class="sched-icon-btn" :disabled="index === $store.simple.candidates().length - 1" @click="$store.simple.move(button, 1, $el)"
+                                                    :title="$t('simple.move_down')" :aria-label="(button.display_label || button.label) + ': ' + $t('simple.move_down')">
+                                                <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>
+                                            </button>
+                                        </span>
+                                        <span x-text="button.display_label || button.label"></span>
+                                    </span>
                                     <input type="checkbox" class="settings-switch" :checked="$store.simple.isShown(button)"
                                            @change="$store.simple.choose('show', button, $event.target.checked)"
                                            :aria-label="(button.display_label || button.label) + ': ' + $t('simple.show')">
