@@ -14,20 +14,20 @@ test.use({ serviceWorkers: 'block' });
 // The page looks for the result of a panel request every three seconds.
 const CONFIRM = { timeout: 15_000 };
 
-type Program = { id: string; name: string; target: string; group: string; enabled: boolean; days_of_week: number; on_local: string; off_local: string };
+type Program = { id: string; name: string; target: string; group: string; enabled: boolean; days_of_week: number; on_local: string; off_local: string; filtration_run?: boolean };
 
 const pump: Program = { id: 'iaq-A-1', name: 'Filter Pump', target: 'Filter Pump', group: 'A', enabled: true, days_of_week: 127, on_local: '08:00', off_local: '17:00' };
 
 async function fakeController(page: Page, status = 'available', unread = 0) {
-  const state = { programs: [{ ...pump }] as Program[], app: [] as unknown[], revision: 1, requests: [] as { method: string; path: string; body: any }[], reading: false, group: 'A' };
+  const state = { programs: [{ ...pump }] as Program[], app: [] as unknown[], revision: 1, requests: [] as { method: string; path: string; body: any }[], reading: false, group: 'A', filtration: undefined as object | undefined };
 
-  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [{ id: 'pump', label: 'Filter Pump' }, { id: 'light', label: 'Pool Light' }] } }));
+  await page.route('**/api/equipment/buttons', (route) => route.fulfill({ json: { buttons: [{ id: 'pump', label: 'Filter Pump', device_type: 'Pump', pump_type: 'FilterCirculation' }, { id: 'heat', label: 'Pool Heat', device_type: 'Heater', body_of_water: 'Pool' }, { id: 'solar', label: 'Solar Heat', device_type: 'Heater', body_of_water: 'Shared' }, { id: 'light', label: 'Pool Light' }] } }));
   await page.route('**/api/schedules', (route) => route.fulfill({ json: state.app }));
   await page.route('**/api/controller/schedules**', async (route) => {
     const req = route.request();
     const path = new URL(req.url()).pathname;
     if (req.method() === 'GET') {
-      await route.fulfill({ json: { status, active_group: state.group, reading: state.reading, auto_switch: false, unread_programs: unread, revision: state.revision, schedules: state.programs } });
+      await route.fulfill({ json: { status, active_group: state.group, reading: state.reading, auto_switch: false, unread_programs: unread, revision: state.revision, schedules: state.programs, filtration: state.filtration } });
       return;
     }
     const body = req.postDataJSON();
@@ -83,6 +83,68 @@ test('editing keeps the device fixed and sends only a real change', async ({ pag
   await form.getByRole('button', { name: 'Send to controller' }).click();
   await expect(page.getByText('The controller confirmed the change.')).toBeVisible(CONFIRM);
   expect(state.requests).toEqual([{ method: 'PUT', path: '/api/controller/schedules/iaq-A-1', body: { target: 'Filter Pump', on_local: '08:00', off_local: '18:00', days_of_week: 127 } }]);
+});
+
+test('a filter pump program can be a filtration run', async ({ page }) => {
+  const state = await fakeController(page);
+  const row = page.locator('.sched-row', { hasText: 'Filter Pump' });
+  const form = page.getByTestId('program-form');
+  const choice = form.getByLabel('Sanitisation filtration run');
+
+  // The server offers it only if it can follow the pump.
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await expect(choice).toBeHidden();
+  await form.getByRole('button', { name: 'Cancel' }).click();
+
+  state.filtration = { pumps: ['Filter Pump'], program_id: 'iaq-A-1', status: 'restarting', restarts: 0 };
+  await page.reload();
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+  await row.getByRole('button', { name: 'Edit' }).click();
+  await choice.check();
+  await form.getByRole('button', { name: 'Send to controller' }).click();
+  await expect(form).toBeHidden();
+  await expect(row.getByText('Filtration run', { exact: true })).toBeVisible();
+  await expect(row.getByText('The panel stopped the pump.')).toBeVisible();
+  expect(state.requests).toEqual([{ method: 'PUT', path: '/api/controller/schedules/iaq-A-1', body: { target: 'Filter Pump', on_local: '08:00', off_local: '17:00', days_of_week: 127, filtration_run: true } }]);
+
+  await page.getByRole('button', { name: 'New controller program' }).click();
+  await form.getByLabel('Target device').selectOption('Pool Light');
+  await expect(choice).toBeHidden();
+});
+
+test('a pump program that overlaps a pool heater program has a note', async ({ page }) => {
+  const state = await fakeController(page);
+  const row = page.locator('.sched-row', { hasText: 'Filter Pump' });
+  const note = row.getByText(/The panel can stop the pump before the off time/);
+  const show = async (heater: Partial<Program>, own: Partial<Program> = {}) => {
+    state.programs = [{ ...pump, ...own }, { ...pump, id: 'iaq-A-2', name: 'Pool Heat', target: 'Pool Heat', ...heater }];
+    await page.reload();
+    await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+    await expect(page.locator('.sched-row')).toHaveCount(2);
+  };
+
+  await show({ on_local: '09:00', off_local: '13:30' });
+  await expect(note).toHaveText(/\(Pool Heat\)\.$/);
+  await expect(row.locator('.sched-conflict-flag')).toBeHidden();
+
+  // The advice to select a filtration run is there only if the server offers it.
+  state.filtration = { pumps: ['Filter Pump'], program_id: '', status: 'idle', restarts: 0 };
+  await show({ on_local: '09:00', off_local: '13:30' });
+  await expect(note).toHaveText(/select “Sanitisation filtration run”\.$/);
+  await show({ on_local: '09:00', off_local: '13:30' }, { filtration_run: true });
+  await expect(note).toBeHidden();
+
+  // It starts when the pump stops, it operates on different days, or it is solar heat.
+  await show({ on_local: '17:00', off_local: '18:00' });
+  await expect(note).toBeHidden();
+  await show({ days_of_week: 0x60 }, { days_of_week: 0x1f });
+  await expect(note).toBeHidden();
+  await show({ name: 'Solar Heat', target: 'Solar Heat' });
+  await expect(note).toBeHidden();
+
+  // Sunday night continues on Monday.
+  await show({ on_local: '22:00', off_local: '09:00', days_of_week: 0x40 }, { days_of_week: 0x01 });
+  await expect(note).toBeVisible();
 });
 
 test('delete and move to app ask first', async ({ page }) => {

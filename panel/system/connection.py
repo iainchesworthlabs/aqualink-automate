@@ -1,4 +1,5 @@
-"""Find out if Aqualink Automate answers at an address, and if not, say why in words for a person."""
+"""Find out if Aqualink Automate answers at an address, and if not, say why. The reason is the key of a text in
+languages/, with the values for that text, so that the setup page can show it in the language of the person."""
 import http.client
 import re
 import socket
@@ -15,11 +16,12 @@ import pairing
 
 WAIT = 4  # Seconds for one connection.
 AGAIN = 2  # Seconds before the next question.
-CHECKING = {"ok": False, "text": "The panel is trying to connect."}
-TRUST = {10: "is out of date, or the clock of the panel is wrong", 9: "is not valid yet, or the clock of the panel is wrong",
-         62: "is for a different name", 64: "is for a different address",
-         18: "is self-signed, so the panel does not trust it", 19: "is from an authority that the panel does not know",
-         20: "is from an authority that the panel does not know", 21: "is from an authority that the panel does not know"}
+CHECKING = {"ok": False, "text": {"key": "problem.checking"}}
+TRUST = {10: "expired", 9: "early", 62: "name", 64: "address", 18: "self_signed", 19: "unknown", 20: "unknown", 21: "unknown"}
+
+
+def say(name, **values):
+    return dict(values, key="problem." + name)
 
 
 def name_servers():
@@ -40,28 +42,27 @@ def place(host, port):
 
 
 def reason(error, address):
-    """Put an error of a connection into words."""
+    """Return the text for an error of a connection."""
     parts = urllib.parse.urlsplit(address)
     secure, host = parts.scheme == "https", parts.hostname
     port = parts.port or (443 if secure else 80)
     cause = error.reason if isinstance(error, urllib.error.URLError) and isinstance(error.reason, Exception) else error
     if isinstance(cause, socket.gaierror):
         servers = name_servers()
-        return "The name %s was not found. %s Use the IP address, or add the name to that name server." % (
-            host, "The panel asked %s." % " and ".join(servers) if servers else "The network gave the panel no name server.")
+        return say("name_unknown", host=host, servers=", ".join(servers)) if servers else say("no_name_server", host=host)
     if isinstance(cause, ssl.SSLCertVerificationError):
-        why = TRUST.get(cause.verify_code, "is not trusted: %s" % cause.verify_message)
-        return "The server answers, but its certificate %s." % why
+        why = TRUST.get(cause.verify_code)
+        return say("certificate_" + why) if why else say("certificate_other", detail=cause.verify_message)
     if isinstance(cause, ssl.SSLError):
-        return "The server answers on port %d, but not with https. Select http." % port
+        return say("not_https", port=str(port))
     where = place(host, port)
     if isinstance(cause, (http.client.BadStatusLine, ConnectionResetError)) and not secure:
-        return "%s closed the connection on port %d. If the address starts with https on a computer, select https." % (where, port)
+        return say("closed", place=where, port=str(port))
     if isinstance(cause, ConnectionRefusedError):
-        return "%s is on the network, but nothing answers on port %d. Check the address and the port." % (where, port)
+        return say("refused", place=where, port=str(port))
     if isinstance(cause, TimeoutError) or getattr(cause, "errno", None) in (110, 113):
-        return "%s does not answer on port %d. Check that this is the correct address, and that the device is on." % (where, port)
-    return "There is no connection to %s: %s" % (where, cause)
+        return say("no_answer", place=where, port=str(port))
+    return say("other", place=where, detail=str(cause))
 
 
 def unknown(error, address):
@@ -86,13 +87,13 @@ def look(address, pem=None):
         if error.code in (401, 403):  # A proxy with its own login.
             return True, "", address, None
         if error.code == 400 and address.startswith("http:"):
-            return False, "The server does not accept http on this port. Select https.", address, None
-        return False, "A server answers, but it is not Aqualink Automate, or it is still starting (status %d). Check the port." % error.code, address, None
+            return False, say("not_http"), address, None
+        return False, say("status", status=str(error.code)), address, None
     except (OSError, ValueError, http.client.HTTPException) as error:
         try:
             return False, reason(error, address), address, None if pem else unknown(error, address)
         except authority.Incomplete:
-            return False, "The server answers, but it does not send the certificate of its authority. Give the server a file with the complete chain.", address, None
+            return False, say("certificate_incomplete"), address, None
     if b"uptime_seconds" not in body:
         # A proxy can send the panel to its own login page.
         return True, "", address, None

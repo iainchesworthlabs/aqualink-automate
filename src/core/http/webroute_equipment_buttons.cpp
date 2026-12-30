@@ -75,6 +75,15 @@ namespace
 		}
 		button["controllable"] = controllable;
 
+		if (const auto pump_type = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::PumpTypeTrait{}); pump_type.has_value())
+		{
+			button["pump_type"] = std::string{ magic_enum::enum_name(pump_type.value()) };
+		}
+		if (const auto body = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{}); body.has_value())
+		{
+			button["body_of_water"] = std::string{ magic_enum::enum_name(body.value()) };
+		}
+
 		Kernel::WritePumpReadings(button, *device);
 		Kernel::WriteHeaterReports(button, *device);
 		if (const auto light = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LightDescriptionTrait{}); light.has_value())

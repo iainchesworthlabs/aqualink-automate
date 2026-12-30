@@ -16,6 +16,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("WebKit", "6.0")
 from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
+import language  # noqa: E402
 import pairing  # noqa: E402
 
 # Blur, shadows and transitions need much time on this small graphics chip.
@@ -59,24 +60,51 @@ def ask(what, data=None, wait=6):
 
 
 def start_page():
-    """Return the page to open, if it starts with Quick Controls, and the key of the panel. The page is the one in the settings, or the setup page
+    """Return the page to open, if it starts with Quick Controls, the language, and the key of the panel. The page is the one in the settings, or the setup page
     if that one does not answer. The service for the settings starts at the same time."""
     for _ in range(20):
         try:
             now, saved = ask("state"), ask("pairing")
             if now["new"]:
-                return SETUP + "#menu", True, saved  # The guided first start is not finished.
-            return now["page"] if now["answers"] else SETUP, now["start"] == "simple", saved
+                return SETUP + "#menu", True, now["language"], saved  # The guided first start is not finished.
+            return now["page"] if now["answers"] else SETUP, now["start"] == "simple", now["language"], saved
         except (OSError, ValueError, KeyError):
             time.sleep(0.5)
-    return SETUP, True, {}
+    return SETUP, True, "", {}
+
+
+class Language:
+    """Give each page the language of the panel, and keep the one that a person selects in a page."""
+
+    def __init__(self, add, remove):
+        self.add, self.remove, self.script, self.order = add, remove, None, threading.Lock()
+
+    def use(self, code):
+        if self.script:
+            self.remove(self.script)
+        self.script = self.add(language.script(code))
+
+    def select(self, code, page):
+        # The next page needs it at once.
+        self.use(code)
+        if page.startswith(SETUP):
+            return  # The setup page has saved it already. A second time here could come after a newer selection.
+
+        def work():
+            with self.order:
+                try:
+                    ask("language", {"language": code}, 30)
+                except (OSError, ValueError) as error:
+                    note("the language was not saved: %s" % error)
+
+        threading.Thread(target=work, daemon=True).start()
 
 
 class Pairing:
     """Give the page the key of the panel, and tell panel.py when the page changes it."""
 
-    def __init__(self, view, add, remove, open_setup):
-        self.view, self.add, self.remove, self.open_setup = view, add, remove, open_setup
+    def __init__(self, view, add, remove, open_setup, select_language):
+        self.view, self.add, self.remove, self.open_setup, self.select_language = view, add, remove, open_setup, select_language
         self.saved, self.script, self.order = {}, None, threading.Lock()
         self.waiting = None
 
@@ -90,6 +118,10 @@ class Pairing:
             text = value.to_json(0)
             if pairing.opens_setup(text):
                 self.open_setup()
+                return
+            selected = language.read_message(text)
+            if selected:
+                self.select_language(selected, self.view.get_uri() or "")
                 return
             key = pairing.read_message(text)
         except (ValueError, TypeError):
@@ -280,7 +312,8 @@ def open_browser(window, layers, logo):
     def open_setup():
         view.load_uri(SETUP + "#menu")
 
-    keys = Pairing(view, add, content.remove_script, open_setup)
+    languages = Language(add, content.remove_script)
+    keys = Pairing(view, add, content.remove_script, open_setup, languages.select)
     content.connect("script-message-received::panel", keys.message)
     content.register_script_message_handler("panel", None)
 
@@ -348,7 +381,8 @@ def open_browser(window, layers, logo):
     alive()
     GLib.timeout_add_seconds(5, alive)
 
-    def load(address, simple, saved):
+    def load(address, simple, code, saved):
+        languages.use(code)
         keys.use(saved)
         add(FIRST % ("true" if simple else "false"))
         view.load_uri(os.environ.get("PANEL_PAGE") or address)

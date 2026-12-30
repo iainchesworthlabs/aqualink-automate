@@ -2162,6 +2162,7 @@ main input[type="range"] { accent-color: var(--accent); }
 .sched-meta { color: var(--text-dim); font-size: 13px; margin-top: 5px; }
 .sched-last-run { color: var(--text-dim); font-size: 12px; margin-top: 5px; }
 .sched-last-run-failed { color: var(--bad); }
+.sched-heater-note { color: var(--warn); }
 .sched-row-conflict-msg { font-size: 12px; color: var(--bad); margin-top: 5px; }
 .sched-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .sched-icon-btn {

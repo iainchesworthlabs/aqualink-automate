@@ -6,7 +6,7 @@ The panel system is a small Linux system on an SD card. It starts the frame and 
 
 The Android of the frame stays on its internal storage, and the panel system never writes to it. If you remove the card, the frame starts Android again.
 
-![The first question on the panel: connect a cable, or set up Wi-Fi](assets/photo-frame-panel-setup.png)
+![The second question on the panel: connect a cable, or set up Wi-Fi](assets/photo-frame-panel-setup.png)
 
 ## Requirements
 
@@ -51,16 +51,19 @@ Use only the file for the P156W. Some cards for Rockchip devices are "update car
 The first start continues for approximately one minute. The panel reads the firmware of its touch chip from the Android on the internal storage, and keeps it on the card.
 
 1. **Touch the crosses.** This tells the panel where you touch the screen.
-2. **Connect the panel.** Connect an Ethernet cable, or select **Set up Wi-Fi**. If the panel has the two, it uses the cable, and changes to Wi-Fi when the cable has no connection.
-3. **Set the time zone.** The panel needs it for the clock and for the permitted Wi-Fi channels.
-4. **Find Aqualink Automate.** Enter the address that you use to open Aqualink Automate on a computer, for example `192.168.1.10:8099`. Select **http** or **https**. The port of the Home Assistant add-on uses **http**, unless you turned on `https` for it. Before you select **https**, read [Select http or https](panels.md#select-http-or-https). Without an address, the panel shows example data.
-5. **Choose the first screen.** Select [Quick Controls](usage-and-api.md#quick-controls) or the dashboard. You can also turn the picture. It is horizontal unless you change it.
+2. **Select your language.** The panel uses it for these questions, for Quick Controls, and for the dashboard.
+3. **Connect the panel.** Connect an Ethernet cable, or select **Set up Wi-Fi**. If the panel has the two, it uses the cable, and changes to Wi-Fi when the cable has no connection.
+4. **Set the time zone.** The panel needs it for the clock and for the permitted Wi-Fi channels.
+5. **Find Aqualink Automate.** Enter the address that you use to open Aqualink Automate on a computer, for example `192.168.1.10:8099`. Select **http** or **https**. The port of the Home Assistant add-on uses **http**, unless you turned on `https` for it. Before you select **https**, read [Select http or https](panels.md#select-http-or-https). Without an address, the panel shows example data.
+6. **Choose the first screen.** Select [Quick Controls](usage-and-api.md#quick-controls) or the dashboard. You can also turn the picture. It is horizontal unless you change it.
+
+![The first question on the panel: the language](assets/arzopa-panel-language.png)
 
 ![The page to enter the address, with the buttons http and https and a keyboard](assets/arzopa-panel-address-entry.png)
 
 The panel tests the address and shows the result. If there is no connection, it shows the reason. See [Reasons for no connection](#reasons-for-no-connection).
 
-![The third question on the panel: the address of Aqualink Automate, and if it answers](assets/arzopa-panel-address.png)
+![The fourth question on the panel: the address of Aqualink Automate, and if it answers](assets/arzopa-panel-address.png)
 
 ![The last question on the panel: the first screen and the position of the picture](assets/arzopa-panel-first-screen.png)
 
@@ -88,7 +91,7 @@ There are two methods to open the setup page of the panel:
 
 **Pool app setup**, also in **Settings**, is a different setup. It changes the server, and not the panel.
 
-The setup page has the network, the address, the time zone, the brightness, and the position of the picture. It also shows the version of the panel system. To answer the questions of the first start again, select **Do the first setup again**. The panel keeps the present settings until you change them. The page is in English only.
+The setup page has the network, the address, the time zone, the brightness, and the position of the picture. It also shows the version of the panel system. To answer the questions of the first start again, select **Do the first setup again**. The panel keeps the present settings until you change them. To change the language, touch the button beside **Language**. You can also change it in the web interface, in **Settings → Appearance → Language**. The change is for this panel only.
 
 ![The setup page, with the connection, the screen, and the buttons to change the settings](assets/arzopa-panel-settings.png)
 

@@ -2174,6 +2174,18 @@ paths:
         the controller changes the active group by date. It is `null` until an AqualinkTouch shows
         its Program Group page. `unread_programs` is the number of programs that a OneTouch has but
         the app could not read (a OneTouch gives only the first program of each equipment item).
+
+        `filtration_run` is true if the user marked the program as a filtration run. If the panel
+        stops the filter pump before the end of such a program, the app switches the pump on
+        again. `filtration` has these fields:
+
+        - `pumps`: the names of the pumps whose programs can have the mark. The list is empty if
+          the scheduler is off, and on panels with separate pool and spa equipment.
+        - `program_id`: the filtration run that is in progress, or an empty string.
+        - `status`: `idle`, `running`, `restarting` (the panel stopped the pump, and the app
+          switches it on again), `switched_off` (somebody switched the pump off, so it stays off
+          until the next run), or `gave_up` (the pump does not stay on).
+        - `restarts`: the number of times that the pump came on again in this run.
       operationId: listControllerSchedules
       responses:
         '200':
@@ -2196,6 +2208,8 @@ paths:
                     days_of_week: 127
                     on_local: "11:00"
                     off_local: "14:00"
+                    filtration_run: true
+                filtration: { pumps: ["Filter Pump"], program_id: "iaq-A-1", status: "running", restarts: 1 }
         '503': { description: Controller schedule store is unavailable }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -2209,7 +2223,9 @@ paths:
         queue, so use `GET` to see the result. The body is one period. The controller can store
         only on and off for one equipment item, and the days all, weekdays, weekends, or one day.
         If the controller cannot store the program, the server returns `400` with a list of
-        `blockers` (example: `day_selection_not_expressible`). Requires `schedules.edit`.
+        `blockers` (example: `day_selection_not_expressible`). The optional boolean
+        `filtration_run` marks a program of a filter pump as a filtration run. The app stores the
+        mark, not the controller. Requires `schedules.edit`.
       operationId: createControllerSchedule
       requestBody:
         required: true
@@ -2286,7 +2302,11 @@ paths:
         `target` must be the same as in the program, because a panel cannot move a program to
         different equipment. For a different `target`, the server returns `400`. If a OneTouch
         does not show the program, the app stops the change. This can occur if the equipment has
-        more than one program. Requires `schedules.edit`.
+        more than one program.
+
+        The optional boolean `filtration_run` sets or removes the mark of a filtration run. If it
+        is not in the body, the program keeps its mark. If only the mark changes, the app sends
+        nothing to the panel, and the `status` is `saved`. Requires `schedules.edit`.
       operationId: editControllerSchedule
       parameters:
         - name: id
@@ -2322,6 +2342,7 @@ paths:
                 blockers: ["day_selection_not_expressible"]
         '404': { description: Unknown program id }
         '409': { description: "The controller is busy with an earlier program change. Try again soon" }
+        '500': { description: The app cannot save the mark of the filtration run }
         '503': { description: No controller schedule store / no capable writer present }
         '401':
           $ref: '#/components/responses/Unauthorized'
@@ -4875,6 +4896,17 @@ components:
                 - "Sprinkler"
                 - "Unknown"
               example: "Auxillary"
+            pump_type:
+              type: string
+              description: Type of the pump. Only pumps have this field, if the app knows the type.
+              example: "FilterCirculation"
+            body_of_water:
+              type: string
+              description: |-
+                The body of water of the device, if the app knows it. Pool heat has `Pool`, and solar
+                heat has `Shared`.
+              enum: ["Pool", "Spa", "Shared", "Unknown"]
+              example: "Pool"
 
     ButtonToggleResponse:
       allOf:

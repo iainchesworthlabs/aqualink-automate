@@ -51,6 +51,7 @@ namespace AqualinkAutomate::Equipment
 
 		// The panel sends each status page to only one iAqualink, so do not take them from the real one:
 		// stop the extra panels, or the part of them that the person did not turn on.
+		bool KeepFastTouchPanel() const;
 		void LimitExtraPanels() const;
 		void OnRealIAqualinkFound() const;
 

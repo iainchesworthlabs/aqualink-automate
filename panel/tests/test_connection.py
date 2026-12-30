@@ -17,6 +17,7 @@ sys.path.insert(0, str(SYSTEM))
 spec = importlib.util.spec_from_file_location("connection", SYSTEM / "connection.py")
 connection = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(connection)
+from words import english  # noqa: E402
 
 
 class App(http.server.BaseHTTPRequestHandler):
@@ -73,7 +74,7 @@ def test_an_answer_is_correct(serve):
 @pytest.mark.parametrize("status, ok", [(401, True), (403, True), (404, False), (503, False)])
 def test_status(serve, status, ok):
     found = connection.look("http://" + serve(status=status))
-    assert found[0] is ok and (ok or str(status) in found[1])
+    assert found[0] is ok and (ok or str(status) in english(found[1]))
 
 
 def test_refused_port():
@@ -81,28 +82,28 @@ def test_refused_port():
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
     ok, text, *_ = connection.look("http://127.0.0.1:%d" % port)
-    assert not ok and "nothing answers on port %d" % port in text
+    assert not ok and "nothing answers on port %d" % port in english(text)
 
 
 def test_name_that_does_not_exist():
     ok, text, *_ = connection.look("http://no-such-name.invalid:8099")
-    assert not ok and "no-such-name.invalid was not found" in text
+    assert not ok and "no-such-name.invalid was not found" in english(text)
 
 
 def test_no_answer():
-    assert "does not answer on port 8099" in connection.reason(TimeoutError(), "http://192.0.2.1:8099")
+    assert "does not answer on port 8099" in english(connection.reason(TimeoutError(), "http://192.0.2.1:8099"))
 
 
 def test_certificate_that_the_panel_does_not_trust(serve, certificate):
     ok, text, *_ = connection.look("https://" + serve(certificate))
-    assert not ok and "self-signed" in text
+    assert not ok and "self-signed" in english(text)
 
 
 def test_wrong_choice_of_http_and_https(serve, certificate):
     ok, text, *_ = connection.look("https://" + serve())
-    assert not ok and "Select http." in text
+    assert not ok and "Select http." in english(text)
     ok, text, *_ = connection.look("http://" + serve(certificate))
-    assert not ok and "select https" in text
+    assert not ok and "select https" in english(text)
 
 
 def test_address_of_a_redirect_is_kept(serve):

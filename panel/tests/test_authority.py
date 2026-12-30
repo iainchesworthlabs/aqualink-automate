@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(SYSTEM))
 import authority  # noqa: E402
 import connection  # noqa: E402
+from words import english  # noqa: E402
 
 
 class App(http.server.BaseHTTPRequestHandler):
@@ -77,7 +78,7 @@ def serve(certificates):
 def test_accept_the_offered_certificate(serve, certificates, chain, name, is_authority):
     address = serve(*chain)
     ok, text, _, offered = connection.look(address)
-    assert not ok and "certificate" in text
+    assert not ok and "certificate" in english(text)
     assert (offered["name"], offered["authority"]) == (name, is_authority)
     printed = subprocess.run(["openssl", "x509", "-noout", "-fingerprint", "-sha256", "-in", certificates / (name + ".crt")],
                              capture_output=True, text=True).stdout
@@ -88,15 +89,15 @@ def test_accept_the_offered_certificate(serve, certificates, chain, name, is_aut
 def test_the_other_checks_stay(serve):
     pem = connection.look(serve("good", "middle"))[3]["pem"]
     ok, text, _, offered = connection.look(serve("late", "middle"), pem)
-    assert not ok and "out of date" in text and offered is None
+    assert not ok and "out of date" in english(text) and offered is None
     ok, text, _, offered = connection.look(serve("other", "middle"), pem)
-    assert not ok and "different" in text and offered is None
+    assert not ok and "different" in english(text) and offered is None
     assert not connection.look(serve("alone"), pem)[0]
 
 
 def test_a_server_that_does_not_send_its_authority(serve):
     ok, text, _, offered = connection.look(serve("good"))
-    assert not ok and "complete chain" in text and offered is None
+    assert not ok and "complete chain" in english(text) and offered is None
 
 
 def test_a_certificate_that_does_not_help_is_not_offered(serve):
