@@ -271,7 +271,7 @@ These options publish the pool data to an MQTT broker, with optional Home Assist
 | `--mqtt-port` | | uint16 | `1883` | Broker port. If you use `--mqtt-tls` and do not set a port, the app uses `8883`. |
 | `--mqtt-tls` | | flag | off | Enable TLS for the broker connection. |
 | `--mqtt-ca-cert` | | string | none | TLS CA certificate path. |
-| `--mqtt-client-cert` | | string | none | TLS client certificate path. Requires `--mqtt-client-key`. |
+| `--mqtt-client-cert` | | string | none | TLS client certificate path (PEM). The file can also have the CA certificates of the chain, after the client certificate. Requires `--mqtt-client-key`. |
 | `--mqtt-client-key` | | string | none | TLS client key path. Requires `--mqtt-client-cert`. |
 | `--mqtt-tls-skip-verify` | | flag | off | Do not verify the TLS certificate. |
 | `--mqtt-client-id` | | string | none (auto-generated) | MQTT client identifier. |

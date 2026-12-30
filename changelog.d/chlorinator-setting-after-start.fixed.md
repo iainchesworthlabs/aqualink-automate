@@ -1,0 +1,1 @@
+**The chlorinator setting is read soon after the computer starts.** If the app could not finish its first look through the panel menus, and the computer had started less than 5 minutes before, the app waited too long before it tried again.
