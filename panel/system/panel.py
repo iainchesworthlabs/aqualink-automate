@@ -25,6 +25,7 @@ import urllib.request
 
 import authority
 import connection
+import language
 import pairing
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
@@ -387,7 +388,7 @@ class Page(http.server.BaseHTTPRequestHandler):
             answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=found["ok"], problem=found["text"],
                           offered=shown(found.get("offered")), accepted=settings.get("authority", {}).get("name", ""),
                           version=read(FOLDER + "/version"), screen=screen(),
-                          zone=settings.get("zone", ""), new=is_new(), start=settings.get("start", "simple"))
+                          zone=settings.get("zone", ""), language=language.current(settings), new=is_new(), start=settings.get("start", "simple"))
             return self.send(200, answer)
         if self.path == "/screen":
             return self.send(200, screen())
@@ -397,6 +398,9 @@ class Page(http.server.BaseHTTPRequestHandler):
                 return self.send(200, pairing.current(settings))
         if self.path == "/zones":
             return self.send(200, {"zones": sorted(zones())})
+        if self.path in ("/languages/%s.json" % code for code in language.known()):
+            with open(FOLDER + self.path, "rb") as file:
+                return self.send(200, file.read())
         if self.path.split("?")[0] == "/":
             with open(FOLDER + "/panel.html", "rb") as file:
                 return self.send(200, file.read(), "text/html; charset=utf-8")
@@ -405,15 +409,16 @@ class Page(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         # Another web page cannot send this header without a permission that this service never gives.
         if self.headers.get("X-Panel") != "1":
-            return self.send(403, {"error": "This is only for the setup page."})
+            return self.send(403, {"error": "error.setup_only"})
         try:
             size = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(size) or b"{}") if 0 <= size <= 4096 else None
             if not isinstance(data, dict):
                 raise ValueError
         except ValueError:
-            return self.send(400, {"error": "The request is not correct."})
+            return self.send(400, {"error": "error.request"})
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
+                  "/language": self.language,
                   "/pairing": self.pairing, "/trust": self.trust,
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
@@ -424,7 +429,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         with lock:
             found = wifi.scan()
         if found is None:
-            return 503, {"error": "The Wi-Fi adapter does not answer."}
+            return 503, {"error": "error.wifi_adapter"}
         return 200, {"networks": found}
 
     def wifi(self, data):
@@ -434,20 +439,20 @@ class Page(http.server.BaseHTTPRequestHandler):
                 settings.pop("wifi", None)
             else:
                 if not isinstance(ssid, str) or not 0 < len(ssid.encode()) <= 32 or not isinstance(password, str):
-                    return 400, {"error": "The network name is not correct."}
+                    return 400, {"error": "error.network_name"}
                 saved = {"ssid": ssid}
                 if password:
                     if not 8 <= len(password.encode()) <= 63:
-                        return 400, {"error": "The password must have 8 to 63 characters."}
+                        return 400, {"error": "error.password"}
                     saved["psk"] = hashlib.pbkdf2_hmac("sha1", password.encode(), ssid.encode(), 4096, 32).hex()
                 settings["wifi"] = saved
             wifi.stop()
-            return (200, {}) if save_settings() else (500, {"error": "The card did not save the settings."})
+            return (200, {}) if save_settings() else (500, {"error": "error.not_saved"})
 
     def address(self, data):
         text = data.get("address")
         if not isinstance(text, str):
-            return 400, {"error": "The address is not correct."}
+            return 400, {"error": "error.address"}
         text = text.strip()
         if text and "://" not in text:
             text = "http://" + text
@@ -457,29 +462,29 @@ class Page(http.server.BaseHTTPRequestHandler):
         except ValueError:
             good = False
         if not good or re.search(r"[\s\"'<>\\]", text):
-            return 400, {"error": "The address is not correct."}
+            return 400, {"error": "error.address"}
         with lock:
             settings["ready"] = not is_new()
             pairing.set_address(settings, text)
             forget_authority()
-            return (200, {"page": app_address()}) if save_settings() else (500, {"error": "The card did not save the settings."})
+            return (200, {"page": app_address()}) if save_settings() else (500, {"error": "error.not_saved"})
 
     def pairing(self, data):
         """Keep the key that the page got from Aqualink Automate, or remove it."""
         key = data.get("key")
         if not isinstance(data.get("page"), str) or not (key is None or pairing.valid(key)):
-            return 400, {"error": "The key is not correct."}
+            return 400, {"error": "error.key"}
         with lock:
             before = settings.get("pairing")
             allowed, changed = pairing.change(settings, data["page"], key)
             if not allowed:
-                return 403, {"error": "This page is not the one in the settings."}
+                return 403, {"error": "error.other_page"}
             if changed and not save_settings():
                 # The browser sends the key again when the page loads.
                 settings.pop("pairing", None)
                 if before:
                     settings["pairing"] = before
-                return 500, {"error": "The card did not save the settings."}
+                return 500, {"error": "error.not_saved"}
         return 200, {}
 
     def trust(self, data):
@@ -492,7 +497,7 @@ class Page(http.server.BaseHTTPRequestHandler):
                 if not offered or offered["fingerprint"] != wanted:
                     if before:
                         settings["authority"] = before
-                    return 409, {"error": "The certificate has changed. Look at it again."}
+                    return 409, {"error": "error.certificate_changed"}
                 settings["authority"] = {"origin": pairing.origin(address), "pem": offered["pem"], "name": offered["name"]}
             saved = save_settings()
             if not saved:
@@ -502,21 +507,21 @@ class Page(http.server.BaseHTTPRequestHandler):
             authority.tell_browser(authority.current(settings))
         if not is_new():
             restart_browser()
-        return (200, {}) if saved else (500, {"error": "The card did not save the settings."})
+        return (200, {}) if saved else (500, {"error": "error.not_saved"})
 
     def screen(self, data):
         new = dict(screen(), **{key: data[key] for key in ("brightness", "minutes", "rotation") if key in data})
         if new["brightness"] not in range(20, 101) or new["minutes"] not in (0, 2, 5, 10, 30, 60) \
                 or new["rotation"] not in (0, 90, 180, 270):
-            return 400, {"error": "The value is not correct."}
+            return 400, {"error": "error.value"}
         with lock:
             settings["screen"] = new
             tell_rotation()
-            return (200, new) if save_settings() else (500, {"error": "The card did not save the settings."})
+            return (200, new) if save_settings() else (500, {"error": "error.not_saved"})
 
     def zone(self, data):
         if data.get("zone") not in zones():
-            return 400, {"error": "The time zone is not known."}
+            return 400, {"error": "error.zone"}
         with lock:
             settings["zone"] = data["zone"]
             tell_zone()
@@ -525,28 +530,42 @@ class Page(http.server.BaseHTTPRequestHandler):
             saved = save_settings()
         if not is_new():
             restart_browser()
-        return (200, {}) if saved else (500, {"error": "The card did not save the settings."})
+        return (200, {}) if saved else (500, {"error": "error.not_saved"})
+
+    def language(self, data):
+        code = data.get("language")
+        if code not in language.known():
+            return 400, {"error": "error.language"}
+        with lock:
+            if settings.get("language") == code:
+                return 200, {}
+            before = settings.get("language", "")
+            settings["language"] = code
+            if not save_settings():
+                settings["language"] = before
+                return 500, {"error": "error.not_saved"}
+        return 200, {}
 
     def end_guide(self, data):
         """End the guided first start."""
         if data.get("start") not in ("simple", "dashboard"):
-            return 400, {"error": "The first screen is not known."}
+            return 400, {"error": "error.first_screen"}
         with lock:
             settings.setdefault("address", "")
             settings.update(start=data["start"], ready=True)
             saved = save_settings()
         restart_browser()
-        return (200, {}) if saved else (500, {"error": "The card did not save the settings."})
+        return (200, {}) if saved else (500, {"error": "error.not_saved"})
 
     def start_guide(self, _):
         """Show the guided first start again. The settings stay, so each step shows the present value."""
         with lock:
             settings["ready"] = False
-            return (200, {}) if save_settings() else (500, {"error": "The card did not save the settings."})
+            return (200, {}) if save_settings() else (500, {"error": "error.not_saved"})
 
     def calibrate(self, _):
         if not on_card("rm -f /mnt/log/touch-matrix.txt"):
-            return 500, {"error": "The card did not answer."}
+            return 500, {"error": "error.card"}
         subprocess.Popen(["sh", "-c", "sleep 1; sync; exec /opt/panel/restart"])
         return 200, {}
 

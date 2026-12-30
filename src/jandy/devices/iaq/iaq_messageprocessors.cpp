@@ -261,7 +261,7 @@ namespace AqualinkAutomate::Devices
 
 		// "Pool 70%" or "Spa 30%"
 		const auto text = Utility::TrimWhitespace(button_name);
-		const auto report = [this, &text](std::string_view label, Kernel::BodyOfWaterIds body, auto trait)
+		const auto report = [this, &text](std::string_view label, Kernel::BodyOfWaterIds body)
 		{
 			if (!text.starts_with(label) || !text.ends_with('%'))
 			{
@@ -276,16 +276,11 @@ namespace AqualinkAutomate::Devices
 				return;
 			}
 
-			if (const auto chlorinators = m_DataHub->Chlorinators(); !chlorinators.empty())
-			{
-				chlorinators.front()->AuxillaryTraits.Set(trait, percentage);
-				m_DataHub->ConfirmChlorinatorSetpoint(body);
-				m_DataHub->NoteChlorinatorSetpointReported(body, percentage);
-			}
+			m_DataHub->ShowReportedChlorinatorSetpoint(body, percentage);
 		};
 
-		report("Pool ", Kernel::BodyOfWaterIds::Pool, Kernel::AuxillaryTraitsTypes::ChlorinatorPoolSetpointTrait{});
-		report("Spa ", Kernel::BodyOfWaterIds::Spa, Kernel::AuxillaryTraitsTypes::ChlorinatorSpaSetpointTrait{});
+		report("Pool ", Kernel::BodyOfWaterIds::Pool);
+		report("Spa ", Kernel::BodyOfWaterIds::Spa);
 	}
 
 	void IAQDevice::Slot_IAQ_PageButton(const Messages::IAQMessage_PageButton& msg)

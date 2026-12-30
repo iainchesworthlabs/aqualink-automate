@@ -84,15 +84,20 @@ namespace
 namespace
 {
 	constexpr uint8_t IAQ_PAGE_HOME = 0x01;
+	constexpr uint8_t IAQ_PAGE_MENU = 0x0f;
 	constexpr uint8_t BACK = 0x02;
+	constexpr uint8_t HOME = 0x01;
 
-	// Every finished goal returns the panel to the home page: poll until it presses Back, render
-	// home, then let it finish.
+	// Every finished goal returns the panel to the home page: Back opens the menu, and Home leaves it
+	// (Back only opens the menu again there). Render both, then let the goal finish.
 	void ReplayReturnHome(Test::MockReplayHarness& harness, const std::vector<uint8_t>& cmds)
 	{
-		const auto before = cmds.size();
-		for (int i = 0; (i < 20) && (cmds.size() == before); ++i) { harness.Replay({ Poll() }); }
-		harness.Replay({ PageStart(IAQ_PAGE_HOME), PageEnd() });
+		for (const uint8_t page : { IAQ_PAGE_MENU, IAQ_PAGE_HOME })
+		{
+			const auto before = cmds.size();
+			for (int i = 0; (i < 20) && (cmds.size() == before); ++i) { harness.Replay({ Poll() }); }
+			harness.Replay({ PageStart(page), PageEnd() });
+		}
 		for (int i = 0; i < 8; ++i) { harness.Replay({ Poll() }); }
 	}
 }
@@ -239,7 +244,7 @@ BOOST_AUTO_TEST_CASE(Create_FullFlow_Add_Pick_Times_Day_AndCompletes)
 	ReplayList(harness, { "Pool Light\t9:00 AM\t5:00 PM\tM" });       // final program
 	ReplayReturnHome(harness, cmds);                                  // verified -> back home -> done
 
-	const std::vector<uint8_t> expected{ 0x11, 0x16, 0x13, 0x21, 0x11, 0x80, 0x22, 0x80, 0x18, BACK };
+	const std::vector<uint8_t> expected{ 0x11, 0x16, 0x13, 0x21, 0x11, 0x80, 0x22, 0x80, 0x18, BACK, HOME };
 	BOOST_REQUIRE_EQUAL(cmds.size(), expected.size());
 	for (std::size_t i = 0; i < expected.size(); ++i)
 	{
@@ -358,11 +363,12 @@ BOOST_AUTO_TEST_CASE(Delete_ClicksRow_Delete_Ok_AndCompletes)
 	ReplayList(harness, { "Filter Pump\t11:00 AM\t2:00 PM\tAll" });
 	ReplayReturnHome(harness, cmds);                                  // verified -> back home -> done
 
-	BOOST_REQUIRE_EQUAL(cmds.size(), 4u);
+	BOOST_REQUIRE_EQUAL(cmds.size(), 5u);
 	BOOST_CHECK_EQUAL(static_cast<int>(cmds[0]), 0x24);   // click program row 2 (0x22 + 2)
 	BOOST_CHECK_EQUAL(static_cast<int>(cmds[1]), 0x13);   // Delete
 	BOOST_CHECK_EQUAL(static_cast<int>(cmds[2]), 0x01);   // Ok (confirm)
 	BOOST_CHECK_EQUAL(static_cast<int>(cmds[3]), static_cast<int>(BACK));
+	BOOST_CHECK_EQUAL(static_cast<int>(cmds[4]), static_cast<int>(HOME));
 
 	// Goal completed -> panel idle, a fresh request is accepted.
 	BOOST_CHECK(device.DeleteControllerProgram(target) == Capabilities::ActuationResult::Accepted);
@@ -440,7 +446,7 @@ BOOST_AUTO_TEST_CASE(Edit_ClicksRow_Edit_SetsTimesAndDay_AndCompletes)
 	ReplayList(harness, { "Filter Pump\t8:00 AM\t9:00 AM\tAll", "Pool Light\t10:00 AM\t6:00 PM\tW" });   // desired
 	ReplayReturnHome(harness, cmds);                                  // verified -> back home -> done
 
-	const std::vector<uint8_t> expected{ 0x24, 0x12, 0x21, 0x11, 0x80, 0x22, 0x80, 0x1a, BACK };
+	const std::vector<uint8_t> expected{ 0x24, 0x12, 0x21, 0x11, 0x80, 0x22, 0x80, 0x1a, BACK, HOME };
 	BOOST_REQUIRE_EQUAL(cmds.size(), expected.size());
 	for (std::size_t i = 0; i < expected.size(); ++i)
 	{

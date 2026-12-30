@@ -214,17 +214,31 @@ namespace AqualinkAutomate::Equipment
 			});
 	}
 
+	bool JandyEquipment::KeepFastTouchPanel() const
+	{
+		using namespace Jandy::Startup;
+
+		const auto selected = m_DataHub->PanelFeatures.fast_touch_panel;
+		if (Kernel::FeatureSwitch::Auto != selected)
+		{
+			return Kernel::FeatureSwitch::On == selected;
+		}
+
+		// If the app also added the 0xA0 half, the panel can already send the pages of the real
+		// iAqualink to this unit. That the panel stops this when only one half stops is not proved.
+		return IsFeatureOn(selected, PanelFeature::FastTouchPanel, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
+			&& !m_EquipmentHub->DeviceExists(Devices::JandyDeviceType{ Devices::JandyDeviceId{ FastTouchAddress::DirectHalf(*m_FastTouchPanel) } });
+	}
+
 	void JandyEquipment::LimitExtraPanels() const
 	{
-		using enum Kernel::FeatureSwitch;
-
 		if (!m_FastTouchPanel.has_value())
 		{
 			return;
 		}
 
 		const auto features = SelectedDirectFeatures();
-		const bool keep_panel = (On == m_DataHub->PanelFeatures.fast_touch_panel);
+		const bool keep_panel = KeepFastTouchPanel();
 		const bool keep_direct = keep_panel && features.IsAnyOn();
 
 		m_EquipmentHub->ForEachDevice([&](Interfaces::IDevice& device)
@@ -330,16 +344,17 @@ namespace AqualinkAutomate::Equipment
 	{
 		using namespace Jandy::Startup;
 
-		if (m_FastTouchPanel.has_value() && (Kernel::FeatureSwitch::Auto == m_DataHub->PanelFeatures.fast_touch_panel))
+		if (m_FastTouchPanel.has_value() && !KeepFastTouchPanel())
 		{
 			LogNotify(Channel::Equipment, "There is a real iAqualink on the bus; the app stops the AqualinkTouch that it added for faster commands, because it can take the status pages of the real one");
 		}
 		LimitExtraPanels();
 
+		const auto revision = m_DataHub->EquipmentVersions.FirmwareRevision();
 		std::string selected_features;
 		for (const auto& selectable : SelectableFeatures())
 		{
-			if (DisturbsRealIAqualink(selectable.feature) && (Kernel::FeatureSwitch::On == m_DataHub->PanelFeatures.*selectable.selected))
+			if (DisturbsRealIAqualink(selectable.feature, revision) && (Kernel::FeatureSwitch::On == m_DataHub->PanelFeatures.*selectable.selected))
 			{
 				selected_features += std::format("{}--{}", selected_features.empty() ? "" : ", ", selectable.option);
 			}
@@ -422,7 +437,7 @@ namespace AqualinkAutomate::Equipment
 				{
 					reason = std::format(", needs REV {}", MinimumRevision(feature));
 				}
-				else if (has_real_iaqualink && DisturbsRealIAqualink(feature))
+				else if (has_real_iaqualink && DisturbsRealIAqualink(feature, revision))
 				{
 					reason = is_on ? ", beside a real iAqualink" : ", because of the real iAqualink";
 				}

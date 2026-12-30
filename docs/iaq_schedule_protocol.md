@@ -314,7 +314,8 @@ key `0x11` to the list `0x28`, wait for its PageEnd, then Back. The page slots p
 the read presses no other key. `IAQDevice` queues one after the start-up page survey, and
 `POST /api/controller/schedules/refresh` queues one on demand.
 
-Every operation, read or write, ends by pressing Back (`0x02`) until the home page `0x01` is up. The
+Every operation, read or write, ends by pressing Back (`0x02`) until the menu page `0x0f` is up, and then Home
+(`0x01`) for the home page `0x01`. On the menu page, Back only opens the menu again (seen on a REV T panel). The
 equipment buttons exist only there, so a panel left on `0x28` cannot carry out the next equipment
 command. Whether a list longer than one screen needs scrolling has not been captured.
 

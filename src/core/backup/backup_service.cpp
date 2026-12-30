@@ -24,6 +24,7 @@
 #include "options/secret_options.h"
 #include "preferences/preferences_service.h"
 #include "preferences/user_preferences_store.h"
+#include "scheduling/controller_schedule.h"
 #include "scheduling/schedule.h"
 #include "utility/atomic_file.h"
 #include "version/version.h"
@@ -167,6 +168,18 @@ namespace AqualinkAutomate::Backup
 			for (const auto& entry : section)
 			{
 				std::string error;
+				if (Scheduling::IsFiltrationRunEntry(entry))
+				{
+					// The mark lets the app switch the pump on, so it obeys the same option as the schedules.
+					const auto program = Scheduling::FiltrationRunFromJson(entry, error);
+					if (!program.has_value())
+					{
+						return std::unexpected(InvalidSection(SECTION_SCHEDULES, error));
+					}
+					if (keep_enabled) { checked.push_back(Scheduling::FiltrationRunToJson(*program)); }
+					continue;
+				}
+
 				auto schedule = Scheduling::FromJson(entry, error);
 				if (!schedule.has_value())
 				{

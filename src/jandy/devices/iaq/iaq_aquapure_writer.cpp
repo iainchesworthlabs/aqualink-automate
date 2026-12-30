@@ -35,6 +35,10 @@ namespace AqualinkAutomate::Devices::IAQ
 		// That is precisely why every hop below re-reads the page id instead of assuming where a
 		// press landed. Cross-checked against AqualinkD's KEY_IAQTCH_MENU (source/iaqtouch.h).
 		constexpr uint8_t IAQ_CMD_MENU_OR_BACK{ 0x02 };
+
+		// The panel goes to the home page. A real iAqualink sends it when its session starts. From a
+		// page of the menu, 0x02 only opens the menu again (seen on a REV T panel).
+		constexpr uint8_t IAQ_CMD_HOME{ 0x01 };
 		constexpr uint8_t IAQ_CMD_PAGE_BUTTON_BASE{ 0x11 };   // press on-screen PageButton index N -> 0x11 + N
 		constexpr uint8_t IAQ_CMD_SUBMIT_VALUE{ 0x80 };       // submit the armed control-data value
 		constexpr uint8_t IAQ_CMD_DWELL{ 0x00 };              // send nothing this poll
@@ -53,7 +57,8 @@ namespace AqualinkAutomate::Devices::IAQ
 
 		constexpr int IAQ_AQUAPURE_STEP{ 5 };                 // the panel can round the output to steps of 5%
 		constexpr uint32_t IAQ_AQUAPURE_SETTLE_POLLS{ 4 };    // the most polls to wait for the result of a command
-		constexpr uint32_t IAQ_AQUAPURE_MAX_UNWIND{ 6 };      // bounded Menu/Back presses while unwinding
+		constexpr uint32_t IAQ_AQUAPURE_MAX_UNWIND{ 6 };      // bounded Menu/Back presses on the way to the menu
+		constexpr uint32_t IAQ_AQUAPURE_MAX_HOME_ATTEMPTS{ 2 };   // the panel sends nothing for 1.5 s at each new page
 		constexpr uint32_t IAQ_AQUAPURE_POLL_LIMIT{ 200 };    // overall backstop (abandon the goal)
 
 		// Opening AquaPure from the menu. CONFIRMED on a live bus (captures/chlorinator_rs485.cap,
@@ -148,6 +153,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_SettleCount = 0;
 		m_UnwindCount = 0;
 		m_MenuAttempts = 0;
+		m_HomeAttempts = 0;
 		m_FieldSelected = false;
 		m_ShownValue.reset();
 		m_HasRetried = false;
@@ -263,6 +269,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_SettleCount = 0;
 		m_UnwindCount = 0;
 		m_MenuAttempts = 0;
+		m_HomeAttempts = 0;
 		m_FieldSelected = false;
 	}
 
@@ -438,7 +445,7 @@ namespace AqualinkAutomate::Devices::IAQ
 			return;
 		}
 
-		if (m_UnwindCount++ >= IAQ_AQUAPURE_MAX_UNWIND)
+		if (m_HomeAttempts++ >= IAQ_AQUAPURE_MAX_HOME_ATTEMPTS)
 		{
 			// The value was already submitted, so only the tidy-up failed. Stop pressing keys.
 			FinishGoal(sink, /*ok=*/!IsOtherValueShown(goal), goal, device_id);
@@ -446,7 +453,7 @@ namespace AqualinkAutomate::Devices::IAQ
 			return;
 		}
 
-		IssueAndSettle(page, sink, IAQ_CMD_MENU_OR_BACK, Expect::NewPage);
+		IssueAndSettle(page, sink, IAQ_CMD_HOME, Expect::NewPage);
 	}
 
 	void AquaPureWriter::ProcessStep(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id)

@@ -32,3 +32,27 @@ test('without the login, Administration says so and asks for nothing that the se
   await expect(page.locator('.admin-card').getByRole('alert')).toHaveCount(0);
   expect(missing.filter((path) => /entitlements|users|groups|apikeys|kiosk|pairing/.test(path))).toEqual([]);
 });
+
+test('a wall panel keeps its own language, and gives a change to the panel only', async ({ page }) => {
+  await page.addInitScript(() => {
+    const sent: unknown[] = [];
+    Object.assign(window, { sent, panelLanguage: 'de', webkit: { messageHandlers: { panel: { postMessage: (message: unknown) => sent.push(message) } } } });
+    localStorage.setItem('locale', 'de');
+  });
+  const saved: string[] = [];
+  await page.route('**/api/preferences', async (route) => {
+    if (route.request().method() === 'PUT') { saved.push(route.request().postData() ?? ''); await route.fulfill({ json: {} }); return; }
+    const answer = await route.fetch();
+    const preferences = await answer.json();
+    await route.fulfill({ response: answer, json: { ...preferences, ui: { ...preferences.ui, locale: 'fr' } } });
+  });
+  const read = page.waitForResponse('**/api/preferences');
+  await page.goto('/#settings');
+  await read;
+  await expect(page.locator('html')).toHaveAttribute('lang', 'de');
+  await expect(page.getByText('Gilt nur für dieses Wandpanel.')).toBeVisible();
+  await page.getByLabel('Sprache', { exact: true }).selectOption('ja');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+  expect(await page.evaluate(() => (window as unknown as { sent: unknown[] }).sent)).toContainEqual({ language: 'ja' });
+  expect(saved.filter((body) => body.includes('locale'))).toEqual([]);
+});

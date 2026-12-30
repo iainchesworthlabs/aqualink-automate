@@ -42,6 +42,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		constexpr char IAQ_BUTTON_INDEX_POOL{ '1' };           // ASCII value-field prefix ("1" + value)
 
 		constexpr uint8_t IAQ_CMD_BACK{ 0x02 };                // navigate back / unwind toward the menu
+		constexpr uint8_t IAQ_CMD_HOME{ 0x01 };                // from the menu: go to the home page
 		constexpr uint8_t IAQ_CMD_SUBMIT_VALUE{ 0x80 };        // submit the entered value
 		constexpr uint8_t IAQ_CMD_MENU_TO_SCHEDULE{ 0x11 };    // on the menu (0x0f): pos0 -> Schedule list
 		constexpr uint8_t IAQ_CMD_ADD_PROGRAM{ 0x11 };         // on the list (0x28): pos0 -> Add Program -> picker
@@ -372,7 +373,8 @@ namespace AqualinkAutomate::Devices::IAQ
 			FinishGoal(sink, device_id, true);
 			return;
 		}
-		IssueAndSettle(sink, IAQ_CMD_BACK);
+		// On the menu, Back only opens the menu again (seen on a REV T panel).
+		IssueAndSettle(sink, (IAQ_PAGE_MENU == page.PageId()) ? IAQ_CMD_HOME : IAQ_CMD_BACK);
 	}
 
 	void ScheduleWriter::StepAddProgram(const PageModel& page, ICommandSink& sink)

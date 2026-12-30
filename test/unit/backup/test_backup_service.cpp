@@ -143,6 +143,20 @@ BOOST_AUTO_TEST_CASE(PlainBackup_ContainsNoSecrets)
 	BOOST_CHECK(Backup::SectionOutcome::NotPresent == OutcomeOf(contents->Sections, "api_keys") || Backup::SectionOutcome::NeedsPassphrase == OutcomeOf(contents->Sections, "api_keys"));
 }
 
+BOOST_AUTO_TEST_CASE(FiltrationRuns_AreRestoredOnlyWithTheEnabledSchedules)
+{
+	auto backup = MakeBackup(true);
+	backup["sections"]["schedules"].push_back(nlohmann::json::parse(R"({ "filtration_run": { "target": "Filter Pump", "days_of_week": 127, "on_local": "11:00", "off_local": "15:00" } })"));
+
+	BOOST_REQUIRE(Backup::RestoreBackup(backup, Target, {}).has_value());
+	BOOST_CHECK_EQUAL(nlohmann::json::parse(ReadAll(Target.SchedulesFile)).size(), 1U);
+
+	BOOST_REQUIRE(Backup::RestoreBackup(backup, Target, { .KeepSchedulesEnabled = true }).has_value());
+	const auto restored = nlohmann::json::parse(ReadAll(Target.SchedulesFile));
+	BOOST_REQUIRE_EQUAL(restored.size(), 2U);
+	BOOST_CHECK_EQUAL(restored[1]["filtration_run"]["off_local"].get<std::string>(), "15:00");
+}
+
 BOOST_AUTO_TEST_CASE(SecretsCannotBeSavedUnencrypted)
 {
 	const auto contents = Backup::CreateBackup(Source, /*include_secrets=*/true);

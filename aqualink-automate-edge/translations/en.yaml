@@ -208,10 +208,10 @@ configuration:
     name: Faster commands
     description: >-
       With auto, the app uses the faster commands that the revision of the panel supports.
-      For them, it emulates one more AqualinkTouch panel at a free address. Auto keeps them
-      off beside a real iAqualink, because they can put it offline. The other values turn
-      them on also beside a real iAqualink. With pages, the
-      app uses only the pages of that panel. With pages_and_setpoints, it also sends
+      For them, it emulates one more AqualinkTouch panel at a free address. Beside a
+      real iAqualink, auto does the same as pages, and only with REV T or later, because the
+      other commands can put the iAqualink offline. The other values also apply beside a
+      real iAqualink. With pages, the app uses only the pages of that panel. With pages_and_setpoints, it also sends
       temperature set points in one message. With pages_and_notices, it asks the panel to
       report each change of the equipment. With all, it does all of these, also if the
       revision is too old. Use off on a slow network link, because a late reply can operate

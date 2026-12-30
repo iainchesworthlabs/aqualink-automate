@@ -106,6 +106,26 @@ namespace AqualinkAutomate::Scheduling
 		return schedule;
 	}
 
+	namespace
+	{
+		constexpr char FILTRATION_RUN_KEY[] = "filtration_run";
+	}
+
+	nlohmann::json FiltrationRunToJson(const ControllerSchedule& program)
+	{
+		return nlohmann::json{ { FILTRATION_RUN_KEY, ToJson(program) } };
+	}
+
+	bool IsFiltrationRunEntry(const nlohmann::json& entry)
+	{
+		return entry.is_object() && entry.contains(FILTRATION_RUN_KEY);
+	}
+
+	std::optional<ControllerSchedule> FiltrationRunFromJson(const nlohmann::json& entry, std::string& error)
+	{
+		return ControllerScheduleFromJson(entry.at(FILTRATION_RUN_KEY), error);
+	}
+
 	bool IsSameProgram(const ControllerSchedule& a, const ControllerSchedule& b)
 	{
 		constexpr std::uint8_t ALL_DAYS{ 0x7f };

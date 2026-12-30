@@ -119,7 +119,7 @@ When you read the values, remember these points:
 
 ### Languages
 
-The web UI has nine languages: English, German, Spanish, French, Arabic, Hebrew, Japanese, Simplified Chinese, and Yiddish. To select one, go to **Settings → Appearance → Language**. By default, the UI uses the language of the browser. The browser and the server store your selection, so it applies on all your devices.
+The web UI has nine languages: English, German, Spanish, French, Arabic, Hebrew, Japanese, Simplified Chinese, and Yiddish. To select one, go to **Settings → Appearance → Language**. By default, the UI uses the language of the browser. The browser and the server store your selection, so it applies on all your devices. An [Arzopa wall panel](photo-frame-panel.md) has its own language.
 
 For right-to-left languages (Arabic, Hebrew, Yiddish), the layout changes direction automatically. Numbers, dates, and temperatures use the format of the language. For example, Arabic uses Eastern Arabic-Indic digits. All temperatures use the unit (°C or °F) that you select.
 
@@ -311,10 +311,10 @@ The read-only diagnostics routes accept only `GET`. For other methods, the serve
 | PUT | `/api/schedules/{uuid}` | `200` JSON | `400`, `404`, `503`. |
 | DELETE | `/api/schedules/{uuid}` | `204` | `404`, `503`. |
 | POST | `/api/schedules/{uuid}/promote` | `200` `{status:"queued", schedule}` | `404` unknown; `409` panel busy (try again soon), or `reason` `promotion_pending` / `already_on_controller`; `422` no on/off complement, a disabled schedule, a non-button action, a schedule that is not weekly, or `reason` `ambiguous_name`; `400` not representable (`blockers[]`); `503`. |
-| GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, reading, unread_programs, schedules[]}` | `503` when the store is unavailable. |
+| GET | `/api/controller/schedules` | `200` `{status, active_group, auto_switch, revision, reading, unread_programs, schedules[], filtration}` | `503` when the store is unavailable. |
 | POST | `/api/controller/schedules/refresh` | `200` `{status:"queued", command_id}`. A panel reads the programs again. Send `GET` until `reading` is false. If a read is already in progress, the app does not start another one, and the answer is `{status:"reading"}`. | `409` panel busy with a different request (try again soon); `503` no panel can read them. |
 | POST | `/api/controller/schedules` | `200` `{status:"queued", schedule}` | `400` bad body / not representable (with `blockers[]`); `409` controller busy (try again soon); `422` `reason` `ambiguous_name`: two or more auxiliaries have this name, and the panel shows only names; `503` no writer. |
-| PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}` | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` controller busy (try again soon); `503` no writer. |
+| PUT | `/api/controller/schedules/{id}` | `200` `{status:"queued", schedule}`. If only `filtration_run` changes, the panel gets no command, and the `status` is `saved`. | `404` unknown id; `400` bad body / not representable (with `blockers[]`) / changed `target`; `409` controller busy (try again soon); `500` cannot save; `503` no writer. |
 | DELETE | `/api/controller/schedules/{id}` | `200` `{status:"queued"}` | `404` unknown id; `409` controller busy (try again soon); `503` no writer. |
 | POST | `/api/controller/schedules/{id}/adopt` | `200` `{status:"queued", command_id, schedules[]}`. The server saved two app schedules, and deletes the program from the controller. | `403` no entitlement to control the device; `404` unknown id; `409` panel busy (try again soon); `422` on and off times are equal, or `reason` `ambiguous_name`; `500` cannot save; `503` no scheduler or writer. |
 
@@ -327,6 +327,33 @@ There are two types of schedule:
 
 The web UI shows the two types in one timeline. For the design, see
 [schedules-design.md](schedules-design.md).
+
+**Filtration runs.** The panel can stop the filter pump before the end of its program. This
+occurs when a heater is enabled and the water has its set temperature, or when the program of a
+heater ends. The water then gets less filtration, and a salt chlorinator makes less chlorine.
+
+To prevent this, edit the program of the filter pump on the Schedules page, and select
+**Sanitisation filtration run**. If the panel stops the pump too early, the app switches it on
+again after approximately one minute. It is off by default, and you must set it for each program.
+The app must operate during the program, with `--schedules-file` set. In the Home Assistant app, set
+`enable_scheduler` to on.
+
+If a program of a pool heater overlaps the program of the pump, the Schedules page shows a note at
+the program of the pump, unless you marked it as a filtration run.
+
+The app does not start the run, and it obeys a person:
+
+- If you switch the pump off in the app, it stays off until the next run.
+- If the pump stops and there is no cause from a heater, the app thinks that a person did it.
+  The pump stays off until the next run.
+- In Service or Timeout mode, the app does not switch the pump.
+
+> **CAUTION:** If you switch the pump off at the panel while a heater cools down, the app cannot
+> see the difference, and it can switch the pump on again. Use the app to switch it off. Before
+> you do work on the pump, set the panel to Service mode and disconnect the power.
+
+If you change the program at the panel, read the programs again on the Schedules page, and set the
+mark again.
 
 **App schedules.** There are four types of trigger:
 
@@ -629,12 +656,15 @@ Notes about the fields:
       "label": "Filter Pump",
       "display_label": "Filter Pump",
       "status": "On",
-      "device_type": "FilterPump",
+      "device_type": "Pump",
+      "pump_type": "FilterCirculation",
       "controllable": true
     }
   ]
 }
 ```
+
+`pump_type` and `body_of_water` are present if the app knows them. The filter pump has the `pump_type` `FilterCirculation`.
 
 A variable-speed pump also has `rpm`, `power_watts`, `flow_gpm`, and `readings_last_updated` (Unix seconds). These are the values that the pump reports. When a pump starts, it can run faster than the set speed to prime (example: a Pentair IntelliFlo at 3450 rpm). They are here, on the single-button route, and in `devices.pumps` of `GET /api/equipment`. The four values are `null` until the pump reports, and again when it stops reporting. If a pump is off but reports, it sends `0`. At this time, the app reads only Pentair variable-speed pumps. We did not compare the readings with a real pump.
 

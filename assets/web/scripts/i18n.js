@@ -13,7 +13,8 @@
  *     one-time console warning, so missed extractions are visible in dev).
  *   - Locale choice: explicit user choice (localStorage, and mirrored to the
  *     server under preferences.ui.locale for cross-device sync) → server
- *     preference → browser language → 'en'.  <html lang>/<html dir> follow
+ *     preference → browser language → 'en'.  A Linux wall panel (panel/) keeps
+ *     its own language, see panelKeepsLanguage().  <html lang>/<html dir> follow
  *     the active locale; RTL locales flip `dir` (none registered yet).
  *
  * Load order: this file MUST be referenced from index.html AFTER /i18n/en.js
@@ -77,6 +78,14 @@
             if (localeInfo(base)) return base;
         }
         return 'en';
+    }
+
+    // The Linux wall panel (panel/system/language.py) sets window.panelLanguage
+    // before the scripts of the page: the language from its setup, or '' if
+    // nobody selected one there. The choice is for that panel only, so the
+    // server preference neither replaces it nor receives it.
+    function panelKeepsLanguage() {
+        return typeof global.panelLanguage === 'string' && !!(global.webkit && global.webkit.messageHandlers && global.webkit.messageHandlers.panel);
     }
 
     function applyDocumentAttrs(code) {
@@ -335,6 +344,7 @@
             revision: 0,
 
             locales: SUPPORTED_LOCALES,
+            onPanel: panelKeepsLanguage(),
 
             init() {
                 ensureCatalog(this.locale).then(() => { this.revision++; });
@@ -375,6 +385,11 @@
                 this._explicitChoice = true;
                 try { localStorage.setItem(STORAGE_KEY, code); } catch (_) { /* private mode */ }
                 await this._apply(code);
+                if (panelKeepsLanguage()) {
+                    global.panelLanguage = code;
+                    global.webkit.messageHandlers.panel.postMessage({ language: code });
+                    return;
+                }
                 try {
                     await fetch('/api/preferences', {
                         method: 'PUT',
@@ -392,6 +407,7 @@
             },
 
             async _syncFromServer() {
+                if (panelKeepsLanguage() && global.panelLanguage) { return; }
                 // Per-user prefs (the server locale) are prefs.self-gated, but a
                 // disabled posture permits everyone — so gate on the auth store's
                 // can() (one source of truth): auth-off installs keep cross-device

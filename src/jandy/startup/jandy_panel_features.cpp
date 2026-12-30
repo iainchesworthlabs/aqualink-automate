@@ -188,13 +188,19 @@ namespace AqualinkAutomate::Jandy::Startup
 		return SELECTABLE_FEATURES;
 	}
 
-	bool DisturbsRealIAqualink(PanelFeature feature)
+	bool DisturbsRealIAqualink(PanelFeature feature, std::string_view panel_revision)
 	{
 		using enum PanelFeature;
 
-		// The pages stayed with the real one in an 11 minute test of the fast touch panel alone. That
-		// is too short for a default, so it is in the list also.
-		return std::ranges::contains(std::array{ FastTouchPanel, DirectSetpoints, DirectSwitching, ChangeNotices, DirectLights }, feature);
+		if (FastTouchPanel == feature)
+		{
+			// The pages stayed with the real one in two tests of the fast touch panel alone.
+			const auto revision = ParsePanelRevision(panel_revision);
+			const auto proved = ParsePanelRevision(ProofOf(feature).revision);
+			return !revision.has_value() || !proved.has_value() || (revision.value() < proved.value());
+		}
+
+		return std::ranges::contains(std::array{ DirectSetpoints, DirectSwitching, ChangeNotices, DirectLights }, feature);
 	}
 
 	bool IsFeatureOn(Kernel::FeatureSwitch selected, PanelFeature feature, std::string_view panel_revision, bool has_real_iaqualink)
@@ -202,7 +208,7 @@ namespace AqualinkAutomate::Jandy::Startup
 		switch (selected)
 		{
 		case Kernel::FeatureSwitch::Auto:
-			return IsFeatureUsable(feature, panel_revision) && !(has_real_iaqualink && DisturbsRealIAqualink(feature));
+			return IsFeatureUsable(feature, panel_revision) && !(has_real_iaqualink && DisturbsRealIAqualink(feature, panel_revision));
 
 		case Kernel::FeatureSwitch::On:
 			return true;

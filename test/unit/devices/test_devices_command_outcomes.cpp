@@ -269,6 +269,7 @@ BOOST_AUTO_TEST_CASE(IAQChlorinator_ThePageOfThePanelDecidesTheResult)
 	constexpr uint8_t PAGE_AQUAPURE{ 0x30 };
 	constexpr uint8_t PAGE_HOME{ 0x01 };
 	constexpr uint8_t SUBMIT_KEY{ 0x80 };
+	constexpr uint8_t HOME_KEY{ 0x01 };
 
 	AddController<ExpirableIAQ>(IAQ_ID);
 	IAQPoll();
@@ -307,7 +308,7 @@ BOOST_AUTO_TEST_CASE(IAQChlorinator_ThePageOfThePanelDecidesTheResult)
 					Frame(IAQ_ID, Messages::JandyMessageIds::IAQ_ControlReady, {});
 					row(result);
 				}
-				else if (0x02 == key)
+				else if (HOME_KEY == key)
 				{
 					Frame(IAQ_ID, Messages::JandyMessageIds::IAQ_PageStart, { PAGE_HOME });
 				}

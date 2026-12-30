@@ -80,7 +80,10 @@ sufficient for this, so the change notices are not the cause. With `0x30` alone,
 second unit stops. The list of change notices stays in the controller, which then sends the notices to
 `0x33`.
 
-The app thus adds none of these addresses by itself beside a real unit (`DisturbsRealIAqualink()`).
+With `0x30` alone, a REV T panel sent all the pages to the real unit: 76 of 76 on 26 December 2026, and 50 of 50 pairs
+(`0x70` and `0x72`) on 30 December 2026, when the app also changed the chlorinator output through `0x30`.
+
+Beside a real unit, the app thus adds only the `0x30` half by itself, and only on REV T or later (`DisturbsRealIAqualink()`).
 
 ## One-message commands
 
