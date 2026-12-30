@@ -1008,6 +1008,7 @@
         'error.spaside_button_out_of_range': 'رقم الزر خارج نطاق هذا الجهاز.',
         'error.spaside_assign_requires_fields': "يتطلب 'assign' تحديد 'switch' و'button' و'function'.",
         'error.spaside_assign_invalid': 'تعيين مفتاح/زر/وظيفة غير صالح.',
+        'error.spaside_function_ambiguous': 'يحمل أكثر من جهاز مساعد هذا الاسم، لذلك لم يتغيّر الزر. امنح أولاً كل جهاز مساعد اسمًا مختلفًا على اللوحة.',
         'error.spaside_controller_busy': 'هناك عملية جارية في وحدة التحكم؛ أعد المحاولة بعد قليل.',
         'error.chlorinator_busy': 'لا يزال يتم تطبيق أمر سابق لجهاز الكلورة؛ أعد المحاولة بعد قليل.',
         'error.spaside_no_programmer': 'لا توجد وحدة تحكم يمكنها برمجة تعيينات spa-switch على هذا النظام.',

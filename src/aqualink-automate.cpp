@@ -600,7 +600,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 			// Spa-side remote control surface (read decoded LED/last-press state; inject button
 			// presses on emulated remotes). Resolved by the /api/equipment/spaside-remotes route.
-			auto spaside_controller = std::make_shared<Devices::SpasideRemoteController>(equipment_hub);
+			auto spaside_controller = std::make_shared<Devices::SpasideRemoteController>(equipment_hub, data_hub);
 			hub_locator.Register<Interfaces::ISpasideRemoteController>(spaside_controller);
 
 			// Runtime profiler control surface (report compiled-in/selected backends,

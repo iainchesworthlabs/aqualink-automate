@@ -1009,6 +1009,7 @@
         'error.spaside_button_out_of_range': 'Le numéro de touche est hors plage pour cette télécommande.',
         'error.spaside_assign_requires_fields': "'assign' nécessite 'switch', 'button' et 'function'.",
         'error.spaside_assign_invalid': 'Affectation interrupteur/touche/fonction invalide.',
+        'error.spaside_function_ambiguous': 'Plusieurs auxiliaires portent ce nom ; la touche n’a donc pas été modifiée. Donnez d’abord un nom différent à chaque auxiliaire sur le panneau.',
         'error.spaside_controller_busy': 'Une opération du contrôleur est en cours ; réessayez sous peu.',
         'error.chlorinator_busy': 'Une commande de chlorateur précédente est toujours en cours d’application ; réessayez sous peu.',
         'error.spaside_no_programmer': 'Aucun contrôleur ne peut programmer les affectations d’interrupteur spa sur ce système.',

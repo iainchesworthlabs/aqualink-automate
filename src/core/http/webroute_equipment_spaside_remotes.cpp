@@ -329,6 +329,9 @@ namespace AqualinkAutomate::HTTP
 		case Busy:
 			return MakeErrorResponse(req, HTTP::Status::conflict, "spaside_controller_busy", "A controller operation is in progress; retry shortly");
 
+		case AmbiguousFunction:
+			return MakeErrorResponse(req, HTTP::Status::conflict, "spaside_function_ambiguous", "More than one auxiliary has this name, so the button was not changed. Give each auxiliary a different name on the panel first");
+
 		case NotAvailable:
 		default:
 			return MakeErrorResponse(req, HTTP::Status::service_unavailable, "spaside_no_programmer", "No controller can program spa-switch assignments on this system");

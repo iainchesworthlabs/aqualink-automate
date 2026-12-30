@@ -1015,6 +1015,7 @@
         'error.spaside_button_out_of_range': 'The button number is out of range for that remote.',
         'error.spaside_assign_requires_fields': "'assign' requires 'switch', 'button' and 'function'.",
         'error.spaside_assign_invalid': 'Invalid switch/button/function for assignment.',
+        'error.spaside_function_ambiguous': 'More than one auxiliary has this name, so the button was not changed. Give each auxiliary a different name on the panel first.',
         'error.spaside_controller_busy': 'A controller operation is in progress. Try again soon.',
         'error.chlorinator_busy': 'The previous chlorinator command is still in progress. Try again soon.',
         'error.spaside_no_programmer': 'No controller can program spa-switch assignments on this system.',

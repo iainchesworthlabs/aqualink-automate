@@ -1009,6 +1009,7 @@
         'error.spaside_button_out_of_range': 'Die Tastennummer liegt außerhalb des Bereichs dieser Fernbedienung.',
         'error.spaside_assign_requires_fields': "'assign' erfordert 'switch', 'button' und 'function'.",
         'error.spaside_assign_invalid': 'Ungültige Schalter/Tasten/Funktions-Zuweisung.',
+        'error.spaside_function_ambiguous': 'Mehrere Hilfsgeräte haben diesen Namen, daher wurde die Taste nicht geändert. Geben Sie zuerst jedem Hilfsgerät am Panel einen anderen Namen.',
         'error.spaside_controller_busy': 'Eine Controller-Operation läuft; bitte kurz warten.',
         'error.chlorinator_busy': 'Ein vorheriger Chlorinator-Befehl wird noch angewendet; bitte in Kürze erneut versuchen.',
         'error.spaside_no_programmer': 'Kein Controller kann auf diesem System Spa-Switch-Zuweisungen programmieren.',

@@ -109,7 +109,7 @@ namespace AqualinkAutomate::Utility
 		// function the controller can drive. Kept as a static so callers can return a const ref.
 		static const std::vector<std::string> functions{
 			"All OFF",
-			"OneTouch 4h",
+			"OneTouch 4",
 			"Clean Mode",
 			"Spa Mode",
 			"Spillway",

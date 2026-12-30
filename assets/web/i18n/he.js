@@ -1008,6 +1008,7 @@
         'error.spaside_button_out_of_range': 'מספר הלחצן חורג מהטווח של שלט זה.',
         'error.spaside_assign_requires_fields': "'assign' דורש 'switch',‏ 'button' ו-'function'.",
         'error.spaside_assign_invalid': 'שילוב מתג/לחצן/פונקציה לא תקין להקצאה.',
+        'error.spaside_function_ambiguous': 'ליותר מהתקן עזר אחד יש את השם הזה, ולכן הלחצן לא שונה. תנו תחילה לכל התקן עזר שם שונה בלוח.',
         'error.spaside_controller_busy': 'פעולת בקר מתבצעת כעת; נסו שוב בעוד רגע.',
         'error.chlorinator_busy': 'פקודת מכשיר הכלרה קודמת עדיין מוחלת; נסו שוב בעוד רגע.',
         'error.spaside_no_programmer': 'אין בקר שיכול לתכנת הקצאות מתג-ספא במערכת זו.',

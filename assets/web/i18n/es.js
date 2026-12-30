@@ -1009,6 +1009,7 @@
         'error.spaside_button_out_of_range': 'El número de botón está fuera del rango de ese control remoto.',
         'error.spaside_assign_requires_fields': "'assign' requiere 'switch', 'button' y 'function'.",
         'error.spaside_assign_invalid': 'Combinación de interruptor/botón/función inválida para la asignación.',
+        'error.spaside_function_ambiguous': 'Más de un auxiliar tiene este nombre, por lo que el botón no se ha cambiado. Primero asigne a cada auxiliar un nombre distinto en el panel.',
         'error.spaside_controller_busy': 'Hay una operación del controlador en curso; reintente en breve.',
         'error.chlorinator_busy': 'Todavía se está aplicando un comando anterior del clorador; vuelva a intentarlo en breve.',
         'error.spaside_no_programmer': 'Ningún controlador puede programar asignaciones de interruptores del spa en este sistema.',
