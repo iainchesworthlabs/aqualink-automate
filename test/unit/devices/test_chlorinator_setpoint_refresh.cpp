@@ -73,6 +73,15 @@ BOOST_AUTO_TEST_CASE(StartupNotComplete_NeverScrapes)
 
 // --- Timing ------------------------------------------------------------------
 
+// The clock can start at zero with the computer, so the interval has not passed then.
+BOOST_AUTO_TEST_CASE(NeverScraped_ScrapesDirectlyAfterTheComputerStarts)
+{
+	ChlorinatorSetpointRefresh r;
+	r.Configure(300s);
+	r.MarkStartupComplete();
+	BOOST_CHECK(r.Evaluate(true, false, true, ChlorinatorSetpointRefresh::TimePoint{} + 10s) == Action::Scrape);
+}
+
 BOOST_AUTO_TEST_CASE(IntervalNotElapsed_NoScrape)
 {
 	auto r = MakeReady(300s, BASE);
