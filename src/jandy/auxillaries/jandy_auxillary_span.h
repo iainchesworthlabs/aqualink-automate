@@ -3,6 +3,8 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <optional>
 
 #include <nlohmann/json.hpp>
 
@@ -11,6 +13,7 @@
 
 namespace AqualinkAutomate::Kernel
 {
+	class AuxillaryDevice;
 	class DataHub;
 	class DevicesGraph;
 }
@@ -57,6 +60,11 @@ namespace AqualinkAutomate::Auxillaries
 		uint8_t m_AuxillaryCount{ 0 };   // 0 == unknown; a TOTAL across centres, not per-centre
 		std::array<bool, Kernel::MAX_POWER_CENTERS> m_MorePowerCenters{};   // remote ones that the model does not count
 	};
+
+	// Recover the aux id a device identifies as: the protocol trait first, then the immutable
+	// hardware label ("Aux B1"), then a still-generic display label. A device that resolves to
+	// none of these is not identifiably an aux relay.
+	std::optional<JandyAuxillaryIds> ResolveAuxId(const std::shared_ptr<Kernel::AuxillaryDevice>& device);
 
 	// Remove every auxillary device whose aux id lies outside `span`, returning how many were
 	// removed. Devices whose aux id cannot be resolved (from the JandyAuxillaryId trait, the

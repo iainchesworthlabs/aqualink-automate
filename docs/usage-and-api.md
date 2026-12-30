@@ -609,7 +609,7 @@ Notes about the fields:
 - `setpoint_percent` is the **configured target** for the active body. If there is no target, it is the last known output.
 - `setpoints_cached` is `true` when the setpoints come from the equipment cache (`--equipment-cache-file`) and the panel did not confirm them yet. A person can change them at the panel or in iAqualink while the app is off, so show such a value as "last known".
 - `expected_auxillary_count` and `expected_power_center_count` come from the model of the panel. A panel with two or more power centers can have more remote ones than its model counts: an RS-16 counts two, and takes C and D. The app adds one, with 8 auxiliaries, when its board answers the panel.
-- `validation` is `null` until the app reads the full configuration at startup. The spelling of `expected_auxillary_count`, `expected_auxillaries`, and `discovered_auxillaries` is the correct field name.
+- `validation` is `null` until the app reads the full configuration at startup. If the auxiliaries do not agree with the panel model, the app waits up to 2 minutes more, because the panel can report some of them later. The spelling of `expected_auxillary_count`, `expected_auxillaries`, and `discovered_auxillaries` is the correct field name.
 - A temperature is a `{ "celsius": ..., "fahrenheit": ... }` object, or `null`.
 
 ### GET /api/equipment/buttons
