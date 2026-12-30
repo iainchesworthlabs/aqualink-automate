@@ -640,6 +640,8 @@
         'sched.filtration_switched_off': 'ポンプは手動でオフにされました。次の運転までオフのままです。',
         'sched.filtration_gave_up': 'ポンプがオンの状態を保てません。この運転中は再試行しません。',
         'sched.filtration_restarts': 'この運転中にアプリがポンプを再びオンにしました（{count}回）。',
+        'sched.heater_overlap': 'このプログラムはヒーターのプログラム（{heaters}）と時間が重なっているため、パネルがオフ時刻より前にポンプを停止することがあります。',
+        'sched.heater_overlap_fix': '設定時間どおりに運転するには、このプログラムを編集して「{option}」を選択してください。',
         'sched.delete_confirm': 'スケジュール {name} を削除しますか？',
         'sched.save_failed': 'スケジュールは保存されませんでした（{status}）。{detail}',
         'sched.disabled_title': 'アプリスケジューラー無効',

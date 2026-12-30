@@ -3339,6 +3339,7 @@
                                 <div class="sched-last-run sched-last-run-failed" x-show="needsLocation(e)" x-cloak x-text="$t('sched.location_needed')"></div>
                                 <div class="sched-last-run" :class="{ 'sched-last-run-failed': lastRunFailed(e.raw) }" x-show="e.owner === 'app' && lastRunSummary(e.raw)" x-cloak x-text="lastRunSummary(e.raw)"></div>
                                 <div class="sched-last-run" x-show="e.owner === 'controller' && filtrationNote(e.raw)" x-cloak x-text="filtrationNote(e.raw)"></div>
+                                <div class="sched-last-run sched-heater-note" x-show="e.heaterNote" x-cloak x-text="e.heaterNote"></div>
                                 <div class="sched-row-conflict-msg" x-show="e.conflict && e.conflictMsg" x-cloak x-text="e.conflictMsg"></div>
                             </div>
                             <div class="sched-actions" x-show="e.owner === 'app'">

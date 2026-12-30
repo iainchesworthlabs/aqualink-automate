@@ -640,6 +640,8 @@
         'sched.filtration_switched_off': 'מישהו כיבה את המשאבה. היא תישאר כבויה עד המחזור הבא.',
         'sched.filtration_gave_up': 'המשאבה אינה נשארת דלוקה. האפליקציה לא תנסה שוב במחזור הזה.',
         'sched.filtration_restarts': 'האפליקציה הפעילה שוב את המשאבה במחזור הזה ({count}×).',
+        'sched.heater_overlap': 'לוח הבקרה יכול לעצור את המשאבה לפני שעת הכיבוי, כי התוכנית הזאת חופפת לתוכנית של מחמם ({heaters}).',
+        'sched.heater_overlap_fix': 'כדי לקבל את מלוא הזמן, ערכו את התוכנית הזאת ובחרו „{option}”.',
         'sched.delete_confirm': 'למחוק את התזמון {name}?',
         'sched.save_failed': 'התזמון לא נשמר ({status}). {detail}',
         'sched.disabled_title': 'מתזמן האפליקציה מושבת',

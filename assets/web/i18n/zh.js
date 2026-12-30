@@ -639,6 +639,8 @@
         'sched.filtration_switched_off': '有人关闭了水泵。水泵将保持关闭，直到下次运行。',
         'sched.filtration_gave_up': '水泵无法保持开启。本应用在本次运行中不再重试。',
         'sched.filtration_restarts': '本应用在本次运行中重新开启了水泵（{count} 次）。',
+        'sched.heater_overlap': '此程序与加热器程序（{heaters}）的时间重叠，因此面板可能会在关闭时间之前停止水泵。',
+        'sched.heater_overlap_fix': '要获得完整的运行时间，请编辑此程序并选择“{option}”。',
         'sched.delete_confirm': '要删除计划 {name} 吗？',
         'sched.save_failed': '计划未保存（{status}）。{detail}',
         'sched.disabled_title': '应用调度器已禁用',

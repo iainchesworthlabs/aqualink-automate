@@ -641,6 +641,8 @@
         'sched.filtration_switched_off': 'Alguien apagó la bomba. Seguirá apagada hasta el próximo ciclo.',
         'sched.filtration_gave_up': 'La bomba no se mantiene encendida. La aplicación no lo intenta más en este ciclo.',
         'sched.filtration_restarts': 'La aplicación volvió a encender la bomba en este ciclo ({count}×).',
+        'sched.heater_overlap': 'El panel puede parar la bomba antes de la hora de apagado, porque este programa coincide en parte con un programa de calefacción ({heaters}).',
+        'sched.heater_overlap_fix': 'Para obtener el tiempo completo, edite este programa y seleccione «{option}».',
         'sched.delete_confirm': '¿Eliminar la programación {name}?',
         'sched.save_failed': 'La programación no se ha guardado ({status}). {detail}',
         'sched.disabled_title': 'Programador de la app deshabilitado',

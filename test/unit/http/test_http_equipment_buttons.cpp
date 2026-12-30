@@ -511,6 +511,21 @@ BOOST_AUTO_TEST_CASE(Equipment_Get_LabelOverridesFlowIntoDevices)
 // GET/POST /api/equipment/buttons (collection)
 //-----------------------------------------------------------------------------
 
+BOOST_AUTO_TEST_CASE(Buttons_Get_PumpTypeAndBodyOfWater)
+{
+	SeedDevice("Filter Pump", Traits::AuxillaryTypes::Pump, false)->AuxillaryTraits.Set(Traits::PumpTypeTrait{}, Kernel::PumpTypes::FilterCirculation);
+	SeedDevice("Pool Heat", Traits::AuxillaryTypes::Heater, false)->AuxillaryTraits.Set(Traits::BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Pool);
+	SeedDevice("Aux1", Traits::AuxillaryTypes::Auxillary);
+
+	const auto body = nlohmann::json::parse(SendButtons(boost::beast::http::verb::get).body());
+
+	BOOST_CHECK_EQUAL(FindButton(body["buttons"], "Filter Pump").value("pump_type", ""), "FilterCirculation");
+	BOOST_CHECK_EQUAL(FindButton(body["buttons"], "Pool Heat").value("body_of_water", ""), "Pool");
+	const auto aux = FindButton(body["buttons"], "Aux1");
+	BOOST_CHECK(!aux.contains("pump_type"));
+	BOOST_CHECK(!aux.contains("body_of_water"));
+}
+
 BOOST_AUTO_TEST_CASE(Buttons_Get_HardwareIdAndControllabilityPerDeviceType)
 {
 	SeedDevice("Pool Light", Traits::AuxillaryTypes::Auxillary, true, "Aux5");

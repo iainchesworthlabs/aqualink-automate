@@ -641,6 +641,8 @@
         'sched.filtration_switched_off': 'Quelqu’un a arrêté la pompe. Elle reste arrêtée jusqu’au prochain cycle.',
         'sched.filtration_gave_up': 'La pompe ne reste pas en marche. L’application ne réessaie pas pendant ce cycle.',
         'sched.filtration_restarts': 'L’application a remis la pompe en marche pendant ce cycle ({count}×).',
+        'sched.heater_overlap': 'Le panneau peut arrêter la pompe avant l’heure d’arrêt, car ce programme chevauche un programme de chauffage ({heaters}).',
+        'sched.heater_overlap_fix': 'Pour obtenir la durée complète, modifiez ce programme et sélectionnez « {option} ».',
         'sched.delete_confirm': 'Supprimer la planification {name} ?',
         'sched.save_failed': 'La planification n’a pas été enregistrée ({status}). {detail}',
         'sched.disabled_title': 'Planificateur de l’app désactivé',

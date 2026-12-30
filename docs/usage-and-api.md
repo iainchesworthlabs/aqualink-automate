@@ -338,6 +338,9 @@ again after approximately one minute. It is off by default, and you must set it 
 The app must operate during the program, with `--schedules-file` set. In the Home Assistant app, set
 `enable_scheduler` to on.
 
+If a program of a pool heater overlaps the program of the pump, the Schedules page shows a note at
+the program of the pump, unless you marked it as a filtration run.
+
 The app does not start the run, and it obeys a person:
 
 - If you switch the pump off in the app, it stays off until the next run.
@@ -653,12 +656,15 @@ Notes about the fields:
       "label": "Filter Pump",
       "display_label": "Filter Pump",
       "status": "On",
-      "device_type": "FilterPump",
+      "device_type": "Pump",
+      "pump_type": "FilterCirculation",
       "controllable": true
     }
   ]
 }
 ```
+
+`pump_type` and `body_of_water` are present if the app knows them. The filter pump has the `pump_type` `FilterCirculation`.
 
 A variable-speed pump also has `rpm`, `power_watts`, `flow_gpm`, and `readings_last_updated` (Unix seconds). These are the values that the pump reports. When a pump starts, it can run faster than the set speed to prime (example: a Pentair IntelliFlo at 3450 rpm). They are here, on the single-button route, and in `devices.pumps` of `GET /api/equipment`. The four values are `null` until the pump reports, and again when it stops reporting. If a pump is off but reports, it sends `0`. At this time, the app reads only Pentair variable-speed pumps. We did not compare the readings with a real pump.
 

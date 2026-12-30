@@ -4896,6 +4896,17 @@ components:
                 - "Sprinkler"
                 - "Unknown"
               example: "Auxillary"
+            pump_type:
+              type: string
+              description: Type of the pump. Only pumps have this field, if the app knows the type.
+              example: "FilterCirculation"
+            body_of_water:
+              type: string
+              description: |-
+                The body of water of the device, if the app knows it. Pool heat has `Pool`, and solar
+                heat has `Shared`.
+              enum: ["Pool", "Spa", "Shared", "Unknown"]
+              example: "Pool"
 
     ButtonToggleResponse:
       allOf:

@@ -1,0 +1,1 @@
+**The Schedules page tells you when a pool heater program overlaps the program of the filter pump.** The panel can then stop the pump before its off time. If the app scheduler is on, the note also tells you how to get the full filtration time.

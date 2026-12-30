@@ -647,6 +647,8 @@
         'sched.filtration_switched_off': 'Somebody switched the pump off. It stays off until the next run.',
         'sched.filtration_gave_up': 'The pump does not stay on. The app does not try again in this run.',
         'sched.filtration_restarts': 'The app switched the pump on again in this run ({count}×).',
+        'sched.heater_overlap': 'The panel can stop the pump before the off time, because this program overlaps a heater program ({heaters}).',
+        'sched.heater_overlap_fix': 'To get the full time, edit this program and select “{option}”.',
         'sched.delete_confirm': 'Delete the schedule {name}?',
         'sched.save_failed': 'Cannot save the schedule ({status}). {detail}',
         'sched.disabled_title': 'App scheduler disabled',

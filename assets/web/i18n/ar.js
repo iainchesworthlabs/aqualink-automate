@@ -640,6 +640,8 @@
         'sched.filtration_switched_off': 'أوقف شخص ما المضخة. ستبقى متوقفة حتى الدورة التالية.',
         'sched.filtration_gave_up': 'المضخة لا تبقى قيد التشغيل. لن يحاول التطبيق مرة أخرى في هذه الدورة.',
         'sched.filtration_restarts': 'أعاد التطبيق تشغيل المضخة في هذه الدورة ({count}×).',
+        'sched.heater_overlap': 'يمكن أن توقف اللوحة المضخة قبل وقت الإيقاف، لأن هذا البرنامج يتداخل مع برنامج سخان ({heaters}).',
+        'sched.heater_overlap_fix': 'للحصول على المدة الكاملة، عدّل هذا البرنامج واختر «{option}».',
         'sched.delete_confirm': 'هل تريد حذف الجدول {name}؟',
         'sched.save_failed': 'لم يُحفظ الجدول ({status}). {detail}',
         'sched.disabled_title': 'مجدول التطبيق معطّل',

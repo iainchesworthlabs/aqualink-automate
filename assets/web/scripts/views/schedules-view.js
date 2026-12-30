@@ -241,6 +241,16 @@ function _schedDevices(buttons) {
     return [...byName.values()];
 }
 
+// Do two weekly programs operate at the same time? A program that ends at or before its start
+// continues on the next day, and Sunday night continues on Monday.
+function _schedOverlap(a, b) {
+    const WEEK = 7 * 1440;
+    const length = (e) => (((e.end - e.start) + 1440) % 1440) || 1440;
+    const starts = (e) => SCHED_DAYS.filter((d) => (e.days & (1 << d.bit)) !== 0).map((d) => (d.bit * 1440) + e.start);
+    const after = (from, to) => ((to - from) + WEEK) % WEEK;
+    return starts(a).some((x) => starts(b).some((y) => after(x, y) < length(a) || after(y, x) < length(b)));
+}
+
 function schedulesView() {
     return {
         appAvailable: true,          // app scheduler enabled (--schedules-file)
@@ -249,6 +259,8 @@ function schedulesView() {
         schedules: [],               // app-side point schedules
         controller: { status: 'pending_capture', active_group: '', auto_switch: null, revision: 0, reading: false, unread_programs: 0, schedules: [], filtration: { pumps: [] } },
         devices: [],                 // {id, label, name}: the name is different for each device
+        filterPumps: [],             // labels of the filter pumps
+        poolHeaters: [],             // labels of the heaters of the pool, not solar heat
         locationSet: true,           // sunrise/sunset schedules need a location in Settings
         editing: null,               // null | 'new' | <uuid>
         form: _schedDefaultForm(),
@@ -377,6 +389,9 @@ function schedulesView() {
                         const bj = await b.json();
                         const list = Array.isArray(bj) ? bj : (bj.buttons || []);
                         this.devices = _schedDevices(list);
+                        const labels = (isWanted) => list.filter((x) => x.label && isWanted(x)).map((x) => x.label.toLowerCase());
+                        this.filterPumps = labels((x) => x.pump_type === 'FilterCirculation');
+                        this.poolHeaters = labels((x) => x.device_type === 'Heater' && x.body_of_water === 'Pool');
                     }
                 } catch (_) { /* dropdown is best-effort */ }
 
@@ -537,6 +552,24 @@ function schedulesView() {
             }
         },
 
+        // The panel can stop the filter pump when a heater of the pool stops: at the end of the program
+        // of the heater, or when the water has its set temperature. Tell the user if a program of the
+        // pump is exposed to that. A filtration run corrects it, so it gets no note. On a panel with
+        // two filter pumps, the behaviour is not known.
+        _annotateHeaterOverlaps(entries) {
+            if (this.filterPumps.length !== 1) { return; }
+            const programs = entries.filter((e) => e.owner === 'controller' && e.enabled);
+            const heaters = programs.filter((e) => this.poolHeaters.includes(e.target.toLowerCase()));
+            for (const e of programs) {
+                if (e.target.toLowerCase() !== this.filterPumps[0] || e.raw.filtration_run) { continue; }
+                const names = [...new Set(heaters.filter((h) => _schedOverlap(e, h)).map((h) => h.target))];
+                if (names.length === 0) { continue; }
+                const t = window.AquaI18n.t;
+                e.heaterNote = t('sched.heater_overlap', { heaters: names.join(', ') });
+                if (this.canBeFiltrationRun(e.target)) { e.heaterNote += ' ' + t('sched.heater_overlap_fix', { option: t('sched.filtration_run') }); }
+            }
+        },
+
         // The weekday bits and minute an app schedule occupies in the list and the
         // timeline. The timeline shows the coming week, so a one-off appears only when
         // it runs within the next seven days, and a sun schedule at its next time.
@@ -582,6 +615,7 @@ function schedulesView() {
                 });
             }
             this._annotateConflicts(out);
+            this._annotateHeaterOverlaps(out);
             // Entries with no known time (start === null) go last.
             out.sort((a, b) => ((a.start ?? 1440) - (b.start ?? 1440)) || a.owner.localeCompare(b.owner));
             return out;

@@ -641,6 +641,8 @@
         'sched.filtration_switched_off': 'Jemand hat die Pumpe ausgeschaltet. Sie bleibt bis zum nächsten Lauf aus.',
         'sched.filtration_gave_up': 'Die Pumpe bleibt nicht an. Die App versucht es in diesem Lauf nicht noch einmal.',
         'sched.filtration_restarts': 'Die App hat die Pumpe in diesem Lauf wieder eingeschaltet ({count}×).',
+        'sched.heater_overlap': 'Das Bedienfeld kann die Pumpe vor der Ausschaltzeit stoppen, weil sich dieses Programm mit einem Heizungsprogramm überschneidet ({heaters}).',
+        'sched.heater_overlap_fix': 'Für die volle Laufzeit bearbeiten Sie dieses Programm und wählen Sie „{option}“.',
         'sched.delete_confirm': 'Den Zeitplan {name} löschen?',
         'sched.save_failed': 'Der Zeitplan wurde nicht gespeichert ({status}). {detail}',
         'sched.disabled_title': 'App-Zeitplaner deaktiviert',
