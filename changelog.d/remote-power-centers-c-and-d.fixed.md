@@ -1,1 +1,0 @@
-**The app shows the auxiliaries of the remote power centers C and D.** The model of a large panel, such as an RS-16, counts only two power centers, so the app ignored Aux C1 to C8 and Aux D1 to D8. Now it adds them when the board of that power center answers the panel.

@@ -1,1 +1,0 @@
-**No false warning about missing auxiliaries after a start.** If all auxiliaries had their own names, the app could log "Discovered 0 aux relay(s) ... but the model expects 7" although it showed all of them. It now also counts the auxiliaries that it restored from its cache, and waits up to 2 minutes for the panel to report the others.

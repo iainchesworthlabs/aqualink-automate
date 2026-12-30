@@ -1,1 +1,0 @@
-**A new alert, `iaqualink_stuck`, tells you when the panel still shows service mode to the iAqualink after service mode ended, and how to correct it.** This can occur after a quick change to Service and back to Auto.

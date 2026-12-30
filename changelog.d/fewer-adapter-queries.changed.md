@@ -1,1 +1,0 @@
-**Fewer queries on a network link when the iAqualink is quiet.** A real iAqualink can stop its status reports, for example after service mode. The app then asked the panel for the same values two or three times each second. It now sends one query each 10 seconds, so there are fewer messages that can reach the panel too late. This applies if the panel polls a OneTouch.

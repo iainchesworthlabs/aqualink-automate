@@ -1,1 +1,0 @@
-**The app keeps the last known settings of a ChemLink.** The panel sends them only when the ChemLink connects, or when you change one. With an equipment cache, the app now shows them after a restart too, with the mark "last known" until the panel sends them again.
