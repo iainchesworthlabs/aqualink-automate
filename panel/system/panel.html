@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Panel setup</title>
+<title>Aqualink Automate</title>
 <style>
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -22,19 +22,24 @@ button:active { background: #4a6975; }
 button:disabled { opacity: .45; }
 button.main { background: #0b7f8c; }
 .buttons { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 18px; }
-.networks button { display: flex; width: 100%; justify-content: space-between; align-items: center; margin-top: 10px; text-align: left; gap: 16px; }
+.networks button { display: flex; width: 100%; justify-content: space-between; align-items: center; margin-top: 10px; text-align: start; gap: 16px; }
 .field { background: #0f1a20; border: 2px solid #0b7f8c; border-radius: 14px; min-height: 68px; padding: 14px 18px; font-size: 28px; word-break: break-all; }
-.field::after { content: ""; border-left: 3px solid #67cfa0; margin-left: 2px; }
+.field::after { content: ""; border-inline-start: 3px solid #67cfa0; margin-inline-start: 2px; }
 .steps { display: flex; gap: 10px; margin: 0 0 26px; }
 .steps span { flex: 1; height: 8px; border-radius: 4px; background: #2c3f48; }
 .steps .done { background: #67cfa0; }
-.choice { display: block; width: 100%; text-align: left; padding: 20px 24px; margin-top: 14px; border: 3px solid transparent; }
+.choice { display: block; width: 100%; text-align: start; padding: 16px 24px; margin-top: 14px; border: 3px solid transparent; }
 .choice[aria-pressed=true] { border-color: #67cfa0; }
 .choice small { display: block; font-size: 20px; color: #b7c7cc; }
 /* The keys and the button to save must be visible together. */
 .entry { display: flex; gap: 14px; align-items: center; } .entry .field { flex: 1; min-width: 0; } #schemes { flex: none; }
 #schemes [aria-pressed=true] { background: #0b7f8c; }
 #entry { margin-top: -20px; } #entry .keys button { min-height: 58px; }
+.globe { display: flex; gap: 12px; align-items: center; }
+.languages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.languages .choice { margin: 0; text-align: center; }
+/* The same characters have different forms in Japanese and Chinese, so do not leave the font to chance. */
+:lang(ja) { font-family: system-ui, 'VL PGothic', sans-serif; } :lang(zh) { font-family: system-ui, 'WenQuanYi Micro Hei', sans-serif; }
 .last { justify-content: space-between; margin-top: 28px; }
 .keys { margin-top: 18px; display: grid; gap: 8px; }
 .keys div { display: flex; gap: 8px; justify-content: center; }
@@ -51,86 +56,95 @@ button.main { background: #0b7f8c; }
     <p id="guide-text"></p>
     <section id="guide-body"></section>
     <p id="guide-message" class="bad" style="margin-top:18px" role="status"></p>
-    <div class="buttons last"><button id="guide-back">Back</button><button class="main" id="guide-next"></button></div>
+    <div class="buttons last"><button id="guide-back" data-t="button.back"></button><button class="main" id="guide-next"></button></div>
   </div>
 
   <div id="home">
-    <h1 id="title">Panel setup</h1>
+    <h1 id="title" data-t="setup.title"></h1>
     <p id="reason"></p>
     <section>
-      <h2>Connection</h2>
+      <h2 data-t="setup.connection"></h2>
       <div class="row"><span>Ethernet</span><span id="wired"></span></div>
       <div class="row"><span>Wi-Fi</span><span id="wifi" class="name"></span></div>
       <div class="row"><span>Aqualink Automate</span><span id="app" class="name"></span></div>
       <p id="problem" class="bad" role="status" hidden></p>
-      <div class="buttons" id="offered" style="margin:0 0 14px" hidden><button id="see-certificate">Look at the certificate</button></div>
-      <div class="row" id="accepted" hidden><span>Accepted certificate</span><span><span id="accepted-name" class="name"></span> <button id="remove-certificate">Remove</button></span></div>
-      <div class="row"><span>Time zone</span><span id="zone" class="name"></span></div>
-      <p style="margin-top:14px">The panel uses Ethernet when a cable is connected, and Wi-Fi when there is no cable.</p>
+      <div class="buttons" id="offered" style="margin:0 0 14px" hidden><button id="see-certificate" data-t="certificate.look"></button></div>
+      <div class="row" id="accepted" hidden><span data-t="certificate.accepted"></span><span><span id="accepted-name" class="name"></span> <button id="remove-certificate" data-t="button.remove"></button></span></div>
+      <div class="row"><span data-t="setup.time_zone"></span><span id="zone" class="name"></span></div>
+      <p style="margin-top:14px" data-t="setup.uses_cable"></p>
     </section>
     <section>
-      <h2>Screen</h2>
-      <div class="row"><span>Brightness</span><span><button id="darker" aria-label="Darker">&minus;</button> <span id="brightness" style="display:inline-block;width:90px;text-align:center"></span> <button id="brighter" aria-label="Brighter">+</button></span></div>
-      <div class="row" style="padding-top:12px"><span>Position of the picture, locked</span><button id="rotation"></button></div>
-      <div class="row" style="padding-top:12px"><span>Make the screen dark when nobody touches it</span><button id="minutes"></button></div>
+      <h2 data-t="setup.screen"></h2>
+      <div class="row" style="padding-bottom:12px"><span class="globe"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c5.5 6 5.5 13 0 19M12 2.5c-5.5 6-5.5 13 0 19"/></svg> <span data-t="setup.language"></span></span><button id="language"></button></div>
+      <div class="row"><span data-t="setup.brightness"></span><span><button id="darker" data-label="setup.darker">&minus;</button> <span id="brightness" style="display:inline-block;width:90px;text-align:center"></span> <button id="brighter" data-label="setup.brighter">+</button></span></div>
+      <div class="row" style="padding-top:12px"><span data-t="setup.position_locked"></span><button id="rotation"></button></div>
+      <div class="row" style="padding-top:12px"><span data-t="setup.dark"></span><button id="minutes"></button></div>
     </section>
     <div class="buttons">
-      <button class="main" id="open">Open the dashboard</button>
-      <button id="setup-wifi">Set up Wi-Fi</button>
-      <button id="setup-address">Change the Aqualink Automate address</button>
-      <button id="setup-zone">Set the time zone</button>
-      <button id="calibrate">Calibrate the touch screen</button>
-      <button id="guide-again">Do the first setup again</button>
+      <button class="main" id="open" data-t="setup.open"></button>
+      <button id="setup-wifi" data-t="setup.wifi"></button>
+      <button id="setup-address" data-t="setup.address"></button>
+      <button id="setup-zone" data-t="setup.set_zone"></button>
+      <button id="calibrate" data-t="setup.calibrate"></button>
+      <button id="guide-again" data-t="setup.again"></button>
     </div>
     <p id="message" class="bad" style="margin-top:18px" role="status"></p>
   </div>
 
+  <div id="languages" hidden>
+    <h1 data-t="guide.language"></h1>
+    <p data-t="guide.language_help"></p>
+    <section id="languages-list"></section>
+    <p id="languages-error" class="bad" role="alert"></p>
+    <div class="buttons"><button data-home data-t="button.back"></button></div>
+  </div>
+
   <div id="list" hidden>
-    <h1>Wi-Fi networks</h1>
+    <h1 data-t="wifi.title"></h1>
     <p id="list-text"></p>
     <div class="networks" id="networks"></div>
     <div class="buttons">
-      <button data-home>Back</button>
-      <button id="again">Search again</button>
-      <button id="forget">Remove the saved network</button>
+      <button data-home data-t="button.back"></button>
+      <button id="again" data-t="wifi.search_again"></button>
+      <button id="forget" data-t="wifi.remove"></button>
     </div>
   </div>
 
   <div id="zones" hidden>
-    <h1>Time zone</h1>
+    <h1 data-t="setup.time_zone"></h1>
     <p id="zones-text"></p>
     <div class="buttons" id="zones-list"></div>
-    <div class="buttons"><button data-home>Back</button><button id="regions">All regions</button></div>
+    <div class="buttons"><button data-home data-t="button.back"></button><button id="regions" data-t="zone.all_regions"></button></div>
   </div>
 
   <div id="entry" hidden>
     <h1 id="entry-title"></h1>
     <p id="entry-text"></p>
-    <div class="entry"><div id="schemes" hidden><button id="http">http</button> <button id="https">https</button></div><div class="field" id="field" aria-live="polite"></div></div>
+    <div class="entry" dir="ltr"><div id="schemes" hidden><button id="http">http</button> <button id="https">https</button></div><div class="field" id="field" aria-live="polite"></div></div>
     <p id="entry-error" class="bad" role="alert"></p>
-    <div class="keys" id="keys"></div>
+    <div class="keys" id="keys" dir="ltr"></div>
     <div class="buttons">
-      <button data-home>Cancel</button>
-      <button class="main" id="save">Save</button>
+      <button data-home data-t="button.cancel"></button>
+      <button class="main" id="save" data-t="button.save"></button>
     </div>
   </div>
 
   <div id="trust" hidden>
-    <h1>Compare the certificate</h1>
+    <h1 data-t="certificate.title"></h1>
     <p id="trust-text"></p>
     <section class="card">
-      <div class="row"><span>Name</span><span id="trust-name" style="overflow-wrap:anywhere;text-align:right"></span></div>
-      <div class="row"><span>Valid until</span><span id="trust-until"></span></div>
-      <div class="row"><span>SHA-256 fingerprint</span><span id="trust-fingerprint" dir="ltr" style="font:20px/1.5 monospace;white-space:pre;padding:8px 0"></span></div>
+      <div class="row"><span data-t="certificate.name"></span><span id="trust-name" style="overflow-wrap:anywhere;text-align:end"></span></div>
+      <div class="row"><span data-t="certificate.until"></span><span id="trust-until"></span></div>
+      <div class="row"><span data-t="certificate.fingerprint"></span><span id="trust-fingerprint" dir="ltr" style="font:20px/1.5 monospace;white-space:pre;padding:8px 0"></span></div>
     </section>
     <p id="trust-error" class="bad" role="alert"></p>
-    <div class="buttons"><button data-home>Cancel</button><button class="main" id="accept">The fingerprint is the same, accept it</button></div>
+    <div class="buttons"><button data-home data-t="button.cancel"></button><button class="main" id="accept" data-t="certificate.accept"></button></div>
   </div>
 
   <div id="confirm" hidden>
-    <h1>Calibrate the touch screen</h1>
-    <p>The panel starts again and shows a cross in each corner. Touch the middle of each cross.</p>
-    <div class="buttons"><button data-home>Cancel</button><button class="main" id="calibrate-now">Start</button></div>
+    <h1 data-t="setup.calibrate"></h1>
+    <p data-t="calibrate.help"></p>
+    <div class="buttons"><button data-home data-t="button.cancel"></button><button class="main" id="calibrate-now" data-t="button.start"></button></div>
   </div>
 </main>
 <script>
@@ -138,16 +152,67 @@ const $ = (id) => document.getElementById(id);
 // The panel opens this page itself when Aqualink Automate does not answer. With #menu, a person opened it, so it stays.
 let leave = location.hash !== '#menu', fresh = false, page = '', view = 'home', value = '', send = null, layer = 'small';
 
+// The texts are in languages/<code>.json. English is the reserve for a text that is missing.
+const LANGUAGES = { en: 'English', de: 'Deutsch', es: 'Español', fr: 'Français', ar: 'العربية', he: 'עברית', ja: '日本語', zh: '简体中文', yi: 'ייִדיש' };
+const RIGHT_TO_LEFT = ['ar', 'he', 'yi'];
+const texts = {};
+let language = 'en';
+const number = (value) => new Intl.NumberFormat(language === 'ar' ? 'ar-u-nu-arab' : language).format(value);
+
+function t(key, values = {}) {
+  const words = texts[language]?.[key] ?? texts.en?.[key] ?? key;
+  // A name or an address keeps its own direction in a text from right to left.
+  const keep = (value) => typeof value === 'number' ? number(value) : RIGHT_TO_LEFT.includes(language) ? `\u2068${value}\u2069` : value;
+  return words.replace(/\{(\w+)\}/g, (all, name) => name in values ? keep(values[name]) : all);
+}
+
+async function load(code) {
+  if (texts[code]) return;
+  const answer = await fetch(`/languages/${code}.json`);
+  if (!answer.ok) throw new Error('The texts are missing.');
+  texts[code] = await answer.json();
+}
+
+async function use(code) {
+  await Promise.all([load('en'), load(code)]);
+  language = code;
+  document.documentElement.lang = code;
+  document.documentElement.dir = RIGHT_TO_LEFT.includes(code) ? 'rtl' : 'ltr';
+  for (const item of document.querySelectorAll('[data-t]')) item.textContent = t(item.dataset.t);
+  for (const item of document.querySelectorAll('[data-label]')) item.ariaLabel = t(item.dataset.label);
+  $('language').textContent = LANGUAGES[code];
+  drawn = '';
+}
+
+// The panel keeps the language, and kiosk.py gives it to the dashboard.
+async function select(code) {
+  await ask('/language', { language: code });
+  window.webkit?.messageHandlers?.panel?.postMessage({ language: code });
+  await use(code);
+}
+
+function choices(failed) {
+  const list = document.createElement('div');
+  list.className = 'languages';
+  list.append(...Object.entries(LANGUAGES).map(([code, name]) => {
+    const button = document.createElement('button');
+    button.textContent = name; button.lang = code; button.className = 'choice'; button.ariaPressed = code === language;
+    button.onclick = () => select(code).then(home, failed);
+    return button;
+  }));
+  return list;
+}
+
 async function ask(path, data) {
   const answer = await fetch(path, data === undefined ? {} : { method: 'POST', headers: { 'X-Panel': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
   const body = await answer.json();
-  if (!answer.ok) throw new Error(body.error || 'The panel did not accept this.');
+  if (!answer.ok) throw new Error(t(body.error || 'error.refused'));
   return body;
 }
 
 function show(name) {
   view = name;
-  for (const id of ['guide', 'home', 'list', 'zones', 'entry', 'trust', 'confirm']) $(id).hidden = id !== name;
+  for (const id of ['guide', 'home', 'languages', 'list', 'zones', 'entry', 'trust', 'confirm']) $(id).hidden = id !== name;
   scrollTo(0, 0);
 }
 
@@ -165,8 +230,7 @@ function openPage(again) {
 let certificate = null;
 function compare() {
   const { name, until, fingerprint, authority } = certificate;
-  $('trust-text').textContent = 'On a computer that you trust, open Aqualink Automate, then open the details of its certificate. Find the certificate with this name and compare the SHA-256 fingerprint. If it is different, do not accept it. '
-    + (authority ? 'The panel then trusts each certificate that this authority signs.' : 'This is the certificate of the server itself. When the server gets a new one, you must do this again.');
+  $('trust-text').textContent = t(authority ? 'certificate.authority_help' : 'certificate.server_help');
   $('trust-name').textContent = name;
   $('trust-until').textContent = until;
   $('trust-fingerprint').textContent = fingerprint.match(/.{1,24}/g).join('\n').replace(/:(?=\n|$)/g, '');
@@ -180,110 +244,127 @@ $('remove-certificate').onclick = () => ask('/trust', {}).then(refresh, failed);
 async function refresh() {
   try {
     const now = await ask('/state');
+    if (now.language && now.language !== language || !texts.en) await use(now.language || 'en');
     page = now.page;
     fresh = now.new;
     certificate = now.offered;
     if (fresh && view === 'home') show('guide');
     if (fresh) { guide(now); return; }
     const { wired, wifi } = now;
-    text('wired', wired?.address ? `Connected, ${wired.address}` : wired?.cable ? 'Cable connected, waiting for an address' : wired?.present ? 'No cable' : 'No adapter found', wired?.address);
-    text('wifi', wifi?.address ? `Connected to ${wifi.network}, ${wifi.address}` : !wifi?.network ? 'Not set up' : wired?.address ? `${wifi.network}, ready if there is no cable`
-      : wifi.state === '4WAY_HANDSHAKE' || wifi.state === 'DISCONNECTED' || wifi.state === 'SCANNING' ? `Trying to connect to ${wifi.network}. If this takes long, check the password.` : `Connecting to ${wifi.network}`, wifi?.address, !wifi?.network || wired?.address);
-    const place = now.address || 'Example data';
-    text('zone', now.zone ? zoneName(now.zone) : 'Not set', now.zone);
+    text('wired', wired?.address ? t('wired.connected', wired) : t(wired?.cable ? 'wired.waiting' : wired?.present ? 'wired.no_cable' : 'wired.no_adapter'), wired?.address);
+    text('wifi', wifi?.address ? t('wifi.connected', wifi) : !wifi?.network ? t('wifi.not_set') : wired?.address ? t('wifi.ready', wifi)
+      : wifi.state === '4WAY_HANDSHAKE' || wifi.state === 'DISCONNECTED' || wifi.state === 'SCANNING' ? t('wifi.trying', wifi) : t('wifi.connecting', wifi), wifi?.address, !wifi?.network || wired?.address);
+    const place = now.address || t('setup.example_data');
+    text('zone', now.zone ? zoneName(now.zone) : t('setup.not_set'), now.zone);
     text('app', place, now.answers);
-    $('problem').hidden = now.answers; $('problem').textContent = now.problem;
+    $('problem').hidden = now.answers; $('problem').textContent = problem(now);
     $('offered').hidden = !certificate;
     $('accepted').hidden = !now.accepted; $('accepted-name').textContent = now.accepted;
     const online = wired?.address || wifi?.address;
-    $('title').textContent = leave && !now.answers ? 'Waiting for Aqualink Automate' : 'Panel setup';
-    $('reason').textContent = !leave || now.answers ? `Version ${now.version}` : online ? 'The panel is on the network, but it has no connection to Aqualink Automate. The dashboard opens when it has one.' : 'The panel has no network. Connect a cable, or set up Wi-Fi.';
+    $('title').textContent = t(leave && !now.answers ? 'setup.waiting' : 'setup.title');
+    $('reason').textContent = !leave || now.answers ? t('setup.version', now) : t(online ? 'setup.no_server' : 'setup.no_network');
     display(now.screen);
     $('open').disabled = !now.answers;
     if (leave && now.answers && view === 'home') openPage();
-  } catch { $(fresh ? 'guide-message' : 'message').textContent = 'The network service of the panel does not answer.'; }
+  } catch { $(fresh ? 'guide-message' : 'message').textContent = texts.en ? t('error.service') : 'The network service of the panel does not answer.'; }
 }
 
 // The guided first start. Each step can be changed later on the setup page.
 let step = 0, start = 'simple', drawn = '', last = null;
 const online = ({ wired, wifi }) => wired?.address || wifi?.address;
+const problem = (now) => now.problem ? t(now.problem.key, now.problem) : '';
 const STEPS = [
-  { title: 'Connect the panel', text: 'Connect an Ethernet cable, or set up Wi-Fi. With both, the panel uses the cable.',
-    body: (now) => [line('Ethernet', now.wired?.address ? 'Connected' : now.wired?.cable ? 'Waiting for an address' : 'No cable', now.wired?.address),
-      line('Wi-Fi', now.wifi?.address ? `Connected to ${now.wifi.network}` : now.wifi?.network ? `Set up for ${now.wifi.network}` : 'Not set up', now.wifi?.address),
-      act('Set up Wi-Fi', search)],
-    next: (now) => online(now) ? 'Continue' : 'Continue without a network' },
-  { title: 'Set the time zone', text: 'The panel needs it for the clock and for the permitted Wi-Fi channels.',
-    body: (now) => [line('Time zone', now.zone ? zoneName(now.zone) : 'Not set', now.zone), act('Select the time zone', regions)],
-    next: (now) => now.zone && 'Continue' },
-  { title: 'Find Aqualink Automate', text: 'Enter the address that you use to open Aqualink Automate on a computer. You can also look around with example data first.',
-    body: (now) => [line('Address', now.address || 'Example data', true),
-      now.address ? line('Connection', now.answers ? 'It answers' : now.problem, now.answers) : '',
-      now.offered ? act('Look at the certificate', compare) : '',
-      act('Enter the address', enterAddress), now.address ? act('Use example data', () => ask('/address', { address: '' }).then(refresh, failed)) : ''],
-    next: () => 'Continue' },
-  { title: 'Choose the first screen', text: 'The panel shows this screen after a start, and when nobody uses it.',
-    body: (now) => [pick('simple', 'Quick Controls', 'Large buttons to use the pool and the spa'), pick('dashboard', 'Dashboard', 'All equipment, temperatures and controls'),
-      line('Position of the picture', POSITIONS[now.screen.rotation], true), act('Turn the picture', () => ask('/screen', { rotation: (now.screen.rotation + 90) % 360 }).then(refresh, failed))],
-    next: () => 'Finish' },
+  { title: 'guide.language', text: 'guide.language_help',
+    body: () => [choices((error) => { $('guide-message').textContent = error.message; })],
+    // Keep English too, or the dashboard follows the language of the server.
+    leave: (now) => now.language ? undefined : select(language),
+    next: () => t('button.continue') },
+  { title: 'guide.network', text: 'guide.network_help',
+    body: (now) => [line('Ethernet', t(now.wired?.address ? 'guide.connected' : now.wired?.cable ? 'guide.waiting' : 'wired.no_cable'), now.wired?.address),
+      line('Wi-Fi', now.wifi?.address ? t('guide.wifi_connected', now.wifi) : now.wifi?.network ? t('guide.wifi_set', now.wifi) : t('wifi.not_set'), now.wifi?.address),
+      act(t('setup.wifi'), search)],
+    next: (now) => t(online(now) ? 'button.continue' : 'guide.no_network') },
+  { title: 'guide.zone', text: 'guide.zone_help',
+    body: (now) => [line(t('setup.time_zone'), now.zone ? zoneName(now.zone) : t('setup.not_set'), now.zone), act(t('guide.select_zone'), regions)],
+    next: (now) => now.zone && t('button.continue') },
+  { title: 'guide.find', text: 'guide.find_help',
+    body: (now) => [line(t('guide.address'), now.address || t('setup.example_data'), true),
+      now.address ? line(t('setup.connection'), now.answers ? t('guide.answers') : problem(now), now.answers) : '',
+      now.offered ? act(t('certificate.look'), compare) : '',
+      act(t('guide.enter_address'), enterAddress), now.address ? act(t('guide.use_example'), () => ask('/address', { address: '' }).then(refresh, failed)) : ''],
+    next: () => t('button.continue') },
+  { title: 'guide.first_screen', text: 'guide.first_screen_help',
+    body: (now) => [pick('simple', t('guide.quick_controls'), t('guide.quick_controls_help')), pick('dashboard', t('guide.dashboard'), t('guide.dashboard_help')),
+      turnRow(now.screen.rotation)],
+    next: () => t('button.finish') },
 ];
 
 function line(name, words, good) {
   const row = document.createElement('div'), label = document.createElement('span'), state = document.createElement('span');
-  row.className = 'row'; label.textContent = name; state.textContent = words; state.className = good ? 'good' : 'bad';
+  row.className = 'row'; label.textContent = name; label.style.flex = 'none'; state.textContent = words; state.className = good ? 'good' : 'bad';
   row.append(label, state);
+  return row;
+}
+
+// The button is in the row, so that the button to finish stays on the screen.
+function turnRow(rotation) {
+  const row = line(t('guide.position'), t(`position.${rotation}`), true), button = act(t('guide.turn'), () => ask('/screen', { rotation: (rotation + 90) % 360 }).then(refresh, failed));
+  button.style = ''; row.style.marginTop = '14px'; row.lastChild.style.marginInlineStart = 'auto'; row.append(button);
   return row;
 }
 
 function act(label, done) {
   const button = document.createElement('button');
-  button.textContent = label; button.onclick = done; button.style.margin = '18px 14px 0 0';
+  button.textContent = label; button.onclick = done; button.style.marginBlockStart = '18px'; button.style.marginInlineEnd = '14px';
   return button;
 }
 
 function pick(name, label, words) {
   const button = act(label, () => { start = name; guide(last); }), more = document.createElement('small');
   more.textContent = words; button.append(more);
-  button.className = 'choice'; button.style.margin = ''; button.ariaPressed = start === name;
+  button.className = 'choice'; button.style = ''; button.ariaPressed = start === name;
   return button;
 }
 
 function guide(now) {
   last = now;
   // Draw only a change, because a new button under a finger loses the touch.
-  const sign = JSON.stringify([step, start, now.wired, now.wifi, now.zone, now.address, now.answers, now.problem, now.offered, now.screen]);
+  const sign = JSON.stringify([language, step, start, now.wired, now.wifi, now.zone, now.address, now.answers, now.problem, now.offered, now.screen]);
   if (sign === drawn) return;
   drawn = sign;
   const { title, text: words, body, next } = STEPS[step], label = next(now);
-  $('guide-count').textContent = `Step ${step + 1} of ${STEPS.length}`;
+  $('guide-count').textContent = t('guide.step', { step: step + 1, steps: STEPS.length });
   $('guide-steps').replaceChildren(...STEPS.map((_, index) => Object.assign(document.createElement('span'), { className: index <= step ? 'done' : '' })));
-  $('guide-title').textContent = title; $('guide-text').textContent = words;
+  $('guide-title').textContent = t(title); $('guide-text').textContent = t(words);
   $('guide-body').replaceChildren(...body(now).filter(Boolean));
   $('guide-back').style.visibility = step ? 'visible' : 'hidden';
-  $('guide-next').textContent = label || 'Continue'; $('guide-next').disabled = !label;
+  $('guide-next').textContent = label || t('button.continue'); $('guide-next').disabled = !label;
 }
 
 function turn(by) { step += by; drawn = ''; $('guide-message').textContent = ''; scrollTo(0, 0); guide(last); }
 $('guide-back').onclick = () => turn(-1);
 $('guide-next').onclick = async () => {
-  if (step < STEPS.length - 1) return turn(1);
+  if (step < STEPS.length - 1) {
+    $('guide-next').disabled = true;
+    try { await STEPS[step].leave?.(last); turn(1); } catch (error) { failed(error); $('guide-next').disabled = false; }
+    return;
+  }
   $('guide-next').disabled = true;
   try {
     await ask('/finish', { start });
-    $('guide-title').textContent = 'The panel is ready';
-    $('guide-text').textContent = 'The first screen opens in some seconds. To open the setup page later, select Settings, then Open panel setup, or hold the top left corner for 3 seconds.';
+    $('guide-title').textContent = t('guide.ready');
+    $('guide-text').textContent = t('guide.ready_help');
     $('guide-body').hidden = true; $('guide-next').parentNode.hidden = true; clearInterval(timer);
   } catch (error) { failed(error); $('guide-next').disabled = false; }
 };
 
 const MINUTES = [2, 5, 10, 30, 60, 0];
-const POSITIONS = { 0: 'Horizontal', 90: 'Vertical', 180: 'Horizontal, turned round', 270: 'Vertical, turned round' };
 let screenNow = { brightness: 80, minutes: 10, rotation: 0 };
 function display(next) {
   screenNow = next;
-  $('brightness').textContent = `${next.brightness}%`;
-  $('rotation').textContent = POSITIONS[next.rotation];
-  $('minutes').textContent = next.minutes ? `After ${next.minutes} minutes` : 'Never';
+  $('brightness').textContent = new Intl.NumberFormat(language === 'ar' ? 'ar-u-nu-arab' : language, { style: 'percent' }).format(next.brightness / 100);
+  $('rotation').textContent = t(`position.${next.rotation}`);
+  $('minutes').textContent = next.minutes ? t('setup.dark_after', { count: next.minutes }) : t('setup.dark_never');
 }
 const setScreen = (change) => ask('/screen', change).then(display, failed);
 $('darker').onclick = () => setScreen({ brightness: Math.max(20, screenNow.brightness - 10) });
@@ -294,20 +375,20 @@ $('minutes').onclick = () => setScreen({ minutes: MINUTES[(MINUTES.indexOf(scree
 async function search() {
   show('list');
   $('networks').replaceChildren();
-  $('list-text').textContent = 'Searching. This can take half a minute.';
+  $('list-text').textContent = t('wifi.searching');
   $('again').disabled = true;
   try {
     const { networks } = await ask('/scan', {});
-    $('list-text').textContent = networks.length ? 'Select your network.' : 'No network found.';
+    $('list-text').textContent = t(networks.length ? 'wifi.select' : 'wifi.none');
     for (const item of networks) {
       const button = document.createElement('button'), name = document.createElement('span'), info = document.createElement('span');
       name.textContent = item.ssid; name.className = 'name';
-      info.textContent = !item.usable ? 'Not supported' : `${item.level > -60 ? 'Strong' : item.level > -75 ? 'Medium' : 'Weak'}${item.locked ? '' : ', no password'}`;
+      info.textContent = t(!item.usable ? 'wifi.not_supported' : `wifi.${item.level > -60 ? 'strong' : item.level > -75 ? 'medium' : 'weak'}${item.locked ? '' : '_open'}`);
       button.append(name, info);
       button.disabled = !item.usable;
       button.onclick = () => item.locked
-        ? enter(`Password for ${item.ssid}`, 'The password has 8 to 63 characters. The panel keeps it on its card.', '', (password) => {
-            if (password.length < 8) throw new Error('The password must have 8 to 63 characters.');
+        ? enter(t('wifi.password_for', { network: item.ssid }), t('wifi.password_help'), '', (password) => {
+            if (password.length < 8) throw new Error(t('error.password'));
             return ask('/wifi', { ssid: item.ssid, password });
           })
         : ask('/wifi', { ssid: item.ssid }).then(home, failed);
@@ -333,9 +414,9 @@ async function regions() {
       scrollTo(0, 0);
     };
     const names = [...new Set(zones.map((zone) => zone.split('/')[0]))];
-    choose(names.map((name) => [name, name]), 'Select your region. The time zone also gives the permitted Wi-Fi channels.', (region) =>
-      choose(zones.filter((zone) => zone.startsWith(`${region}/`)).map((zone) => [zoneName(zone), zone]), 'Select the city that has your time.', (zone) =>
-        ask('/zone', { zone }).then(() => { home(); if (!fresh) $('message').textContent = 'The browser starts again with the new time zone.'; }, failed)));
+    choose(names.map((name) => [t(`region.${name}`), name]), t('zone.select_region'), (region) =>
+      choose(zones.filter((zone) => zone.startsWith(`${region}/`)).map((zone) => [zoneName(zone), zone]), t('zone.select_city'), (zone) =>
+        ask('/zone', { zone }).then(() => { home(); if (!fresh) $('message').textContent = t('zone.browser_restarts'); }, failed)));
   } catch (error) { failed(error); }
 }
 
@@ -373,9 +454,9 @@ function keyboard() {
   const to = (name) => () => { layer = name; keyboard(); };
   const rows = LAYERS[layer].map((signs) => { const row = document.createElement('div'); row.append(...[...signs].map((sign) => key(sign, add(sign)))); return row; });
   rows[3].prepend(key(layer === 'small' ? 'ABC' : 'abc', to(layer === 'small' ? 'large' : 'small'), 'wide'));
-  rows[3].append(key('Delete', () => change([...value].slice(0, -1).join('')), 'wide'));
+  rows[3].append(key(t('key.delete'), () => change([...value].slice(0, -1).join('')), 'wide'));
   const last = document.createElement('div');
-  last.append(key(layer === 'signs' ? 'abc' : '#+=', to(layer === 'signs' ? 'small' : 'signs'), 'wide'), key('/', add('/')), key(':', add(':')), key('Space', add(' '), 'space'), key(',', add(',')), key('.', add('.')));
+  last.append(key(layer === 'signs' ? 'abc' : '#+=', to(layer === 'signs' ? 'small' : 'signs'), 'wide'), key('/', add('/')), key(':', add(':')), key(t('key.space'), add(' '), 'space'), key(',', add(',')), key('.', add('.')));
   $('keys').replaceChildren(...rows, last);
 }
 
@@ -396,14 +477,19 @@ $('setup-wifi').onclick = $('again').onclick = search;
 $('forget').onclick = () => ask('/wifi', {}).then(home, failed);
 async function enterAddress() {
   const now = await ask('/state').catch(() => ({ address: '' }));
-  enter('Address of Aqualink Automate', 'For example 192.168.1.10:8099. Select https only if the address starts with https on a computer. If you leave it empty, the panel shows example data.', '',
+  enter(t('address.title'), t('address.help'), '',
     (address) => ask('/address', { address: address.trim() && `${scheme}://${address.trim()}` }));
   $('schemes').hidden = false; secure('http'); change(now.address);
 }
 $('setup-address').onclick = enterAddress;
+$('language').onclick = () => {
+  $('languages-error').textContent = '';
+  $('languages-list').replaceChildren(choices((error) => { $('languages-error').textContent = error.message; }));
+  show('languages');
+};
 $('calibrate').onclick = () => show('confirm');
 $('guide-again').onclick = () => ask('/guide', {}).then(refresh, failed);
-$('calibrate-now').onclick = () => ask('/calibrate', {}).then(() => { $('confirm').textContent = 'The panel starts again.'; }, failed);
+$('calibrate-now').onclick = () => ask('/calibrate', {}).then(() => { $('confirm').textContent = t('calibrate.restarts'); }, failed);
 for (const button of document.querySelectorAll('[data-home]')) button.onclick = home;
 // When nobody uses the page for five minutes, go back to the dashboard.
 let idle;

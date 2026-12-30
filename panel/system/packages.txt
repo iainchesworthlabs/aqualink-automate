@@ -9,7 +9,10 @@ libgl1-mesa-dri
 python3-gi
 seatd
 wlr-randr
+# DejaVu has Latin, Arabic and Hebrew. The other two have Japanese and Chinese.
 fonts-dejavu-core
+fonts-vlgothic
+fonts-wqy-microhei
 
 # Touch screen and devices
 python3-evdev

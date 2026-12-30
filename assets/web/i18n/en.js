@@ -1487,6 +1487,7 @@
         // ---- The wall panel itself ----
         'wallpanel.title': 'This wall panel',
         'wallpanel.open': 'Open panel setup',
+        'wallpanel.language_hint': 'Sets the language of this wall panel only.',
         'wallpanel.hint': 'Change the address of the pool app, the network, the time zone, or the screen of this panel. You can also hold the top left corner of the screen for 3 seconds.',
         'wallpanel.example_data': 'Example data',
         'wallpanel.connect': 'Connect to the pool app',

@@ -1478,6 +1478,7 @@
         // ---- The wall panel itself ----
         'wallpanel.title': 'Dieses Wandpanel',
         'wallpanel.open': 'Panel einrichten',
+        'wallpanel.language_hint': 'Gilt nur für dieses Wandpanel.',
         'wallpanel.hint': 'Ändern Sie die Adresse der Pool-App, das Netzwerk, die Zeitzone oder den Bildschirm dieses Panels. Sie können auch die linke obere Ecke des Bildschirms 3 Sekunden lang berühren.',
         'wallpanel.example_data': 'Beispieldaten',
         'wallpanel.connect': 'Mit der Pool-App verbinden',

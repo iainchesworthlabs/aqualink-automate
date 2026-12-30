@@ -1480,6 +1480,7 @@
         // ---- The wall panel itself ----
         'wallpanel.title': 'פאנל הקיר הזה',
         'wallpanel.open': 'פתיחת הגדרות הפאנל',
+        'wallpanel.language_hint': 'חל על פאנל הקיר הזה בלבד.',
         'wallpanel.hint': 'שינוי הכתובת של אפליקציית הבריכה, הרשת, אזור הזמן או המסך של הפאנל הזה. אפשר גם ללחוץ על הפינה השמאלית העליונה של המסך במשך 3 שניות.',
         'wallpanel.example_data': 'נתוני דוגמה',
         'wallpanel.connect': 'חיבור לאפליקציית הבריכה',

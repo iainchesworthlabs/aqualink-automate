@@ -3700,7 +3700,7 @@
                                     <option :value="loc.code" :selected="loc.code === $store.i18n.locale" x-text="loc.name"></option>
                                 </template>
                             </select>
-                            <span class="settings-hint" x-text="$t('settings.language_hint')"></span>
+                            <span class="settings-hint" x-text="$t($store.i18n.onPanel ? 'wallpanel.language_hint' : 'settings.language_hint')"></span>
                         </div>
                         <div class="settings-group-label" x-text="$t('settings.temp_units')"></div>
                         <div class="settings-field">

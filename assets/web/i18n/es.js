@@ -1481,6 +1481,7 @@
         // ---- The wall panel itself ----
         'wallpanel.title': 'Este panel de pared',
         'wallpanel.open': 'Configurar el panel',
+        'wallpanel.language_hint': 'Se aplica solo a este panel de pared.',
         'wallpanel.hint': 'Cambie la dirección de la aplicación de la piscina, la red, la zona horaria o la pantalla de este panel. También puede mantener pulsada la esquina superior izquierda de la pantalla durante 3 segundos.',
         'wallpanel.example_data': 'Datos de ejemplo',
         'wallpanel.connect': 'Conectar con la aplicación de la piscina',
