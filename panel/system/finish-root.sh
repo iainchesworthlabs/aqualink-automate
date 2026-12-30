@@ -13,11 +13,12 @@ root=$1 web=$2 modules=$3 version=$4 key=$5 kind=${6:-}
 panel=$root/opt/panel
 
 rm -rf "$panel"
-mkdir -p "$panel/web" "$root/mnt/log"
-for program in start restart demo-server.py kiosk.py calibrate.py touchmap.py update.py panel.py pairing.py connection.py authority.py dhcp.sh; do
+mkdir -p "$panel/web" "$panel/languages" "$root/mnt/log"
+for program in start restart demo-server.py kiosk.py calibrate.py touchmap.py update.py panel.py pairing.py connection.py authority.py language.py dhcp.sh; do
   install -m 755 "$here/$program" "$panel/$program"
 done
 install -m 644 "$here/panel.html" "$panel/"
+install -m 644 "$here"/languages/*.json "$panel/languages/"
 install -m 644 "$key" "$panel/update.pub"
 cp -r "$modules" "$panel/modules"
 echo "$version" > "$panel/version"

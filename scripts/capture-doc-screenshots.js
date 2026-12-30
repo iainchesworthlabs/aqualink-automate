@@ -607,15 +607,18 @@ async function capturePanel(browser) {
   console.log('--- Arzopa wall panel (no application) ---');
   const html = path.join(ROOT, 'panel', 'system', 'panel.html');
   const state = {
-    new: true, page: 'http://127.0.0.1:9004/', address: '', answers: true, problem: '', version: '', zone: '', start: 'simple',
+    new: true, page: 'http://127.0.0.1:9004/', address: '', answers: true, problem: '', version: '', zone: '', start: 'simple', language: 'en',
     wired: { present: true, cable: true, address: '192.168.1.60' }, wifi: { present: true },
     screen: { brightness: 80, minutes: 10, rotation: 0 },
   };
   const open = async (changes, hash = '') => {
     const { ctx, page } = await newPage(browser, 'http://panel.test', PANEL_SIZE);
-    await page.route('**/*', (route) => (new URL(route.request().url()).pathname === '/state'
-      ? route.fulfill({ json: { ...state, ...changes } })
-      : route.fulfill({ path: html, contentType: 'text/html; charset=utf-8' })));
+    await page.route('**/*', (route) => {
+      const name = new URL(route.request().url()).pathname;
+      if (name === '/state') return route.fulfill({ json: { ...state, ...changes } });
+      if (name.startsWith('/languages/')) return route.fulfill({ path: path.join(path.dirname(html), name) });
+      return route.fulfill({ path: html, contentType: 'text/html; charset=utf-8' });
+    });
     await page.goto(`/${hash}`);
     return { ctx, page };
   };
@@ -627,8 +630,15 @@ async function capturePanel(browser) {
   };
   const address = 'http://192.168.1.10:8099';
 
+  await shot('arzopa-panel-language.png', async () => {
+    const { ctx, page } = await open({});
+    await step(page, 'Select your language');
+    await page.screenshot(png('arzopa-panel-language.png'));
+    await ctx.close();
+  });
   await shot('photo-frame-panel-setup.png', async () => {
     const { ctx, page } = await open({});
+    await step(page, 'Connect the panel');
     await page.getByText('Connected', { exact: true }).waitFor({ timeout: 10_000 });
     await page.screenshot(png('photo-frame-panel-setup.png'));
     await ctx.close();
@@ -650,9 +660,9 @@ async function capturePanel(browser) {
   });
   await shot('arzopa-panel-no-answer.png', async () => {
     // The text comes from reason() in panel/system/connection.py.
-    const problem = '192.168.1.10 is on the network, but nothing answers on port 8099. Check the address and the port.';
+    const problem = { key: 'problem.refused', place: '192.168.1.10', port: '8099' };
     const { ctx, page } = await open({ new: false, zone: 'Europe/London', address, answers: false, problem, version: '0.18.0' });
-    await page.getByText(problem).waitFor({ timeout: 10_000 });
+    await page.getByText('192.168.1.10 is on the network, but nothing answers on port 8099.').waitFor({ timeout: 10_000 });
     await page.screenshot(png('arzopa-panel-no-answer.png'));
     await ctx.close();
   });
@@ -661,7 +671,7 @@ async function capturePanel(browser) {
       name: 'Home CA', until: '31 December 2035', authority: true,
       fingerprint: Array.from({ length: 32 }, (_, i) => ((i * 37 + 0x5c) % 256).toString(16).padStart(2, '0').toUpperCase()).join(':'),
     };
-    const problem = 'The server answers, but its certificate is from an authority that the panel does not know.';
+    const problem = { key: 'problem.certificate_unknown' };
     const { ctx, page } = await open({ new: false, zone: 'Europe/London', address: 'https://pool.example.com', answers: false, problem, offered, version: '0.18.0' });
     await page.getByRole('button', { name: 'Look at the certificate' }).click({ timeout: 10_000 });
     await page.getByText('SHA-256 fingerprint', { exact: true }).waitFor({ timeout: 10_000 });
