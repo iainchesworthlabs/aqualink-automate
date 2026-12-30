@@ -479,13 +479,46 @@ namespace
 }
 
 // The panel sends each status page to only one iAqualink. With 0x30 and 0xA0 on, a real one got no
-// pages and was offline.
-BOOST_FIXTURE_TEST_CASE(NoAutomaticPanel_BesideARealIAqualink, ExtraPanelsFixture)
+// pages and was offline. With 0x30 only, a REV T panel sent it all its pages.
+BOOST_FIXTURE_TEST_CASE(OnlyTheTouchPanel_IsAutomaticBesideARealIAqualink, ExtraPanelsFixture)
 {
 	Select(ALL_AUTO);
 	Equipment::JandyEquipment equipment(*this);
 	EmitRealIAqualink();
 	ShowRevision("REV T");
+
+	ProbeWithNoAnswer(0x30);
+	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
+	BOOST_REQUIRE(nullptr != panel);
+	EmitRealIAqualink();
+	BOOST_CHECK(panel->IsEmulationActive());
+
+	ProbeWithNoAnswer(0x31, 5);
+	for (const uint8_t address : { 0x31, 0xA0, 0xA1 })
+	{
+		BOOST_CHECK(nullptr == DeviceAt(address));
+	}
+}
+
+BOOST_FIXTURE_TEST_CASE(ATouchPanelAlone_StaysWhenARealIAqualinkAppears, ExtraPanelsFixture)
+{
+	Select(TOUCH_ONLY);
+	Equipment::JandyEquipment equipment(*this);
+	ShowRevision("REV T");
+	ProbeWithNoAnswer(0x30);
+
+	const auto* panel = dynamic_cast<const Devices::IAQDevice*>(DeviceAt(0x30));
+	BOOST_REQUIRE((nullptr != panel) && (nullptr == DeviceAt(0xA0)));
+	EmitRealIAqualink();
+	BOOST_CHECK(panel->IsEmulationActive());
+}
+
+BOOST_FIXTURE_TEST_CASE(NoAutomaticPanel_BesideARealIAqualinkOnAnOlderPanel, ExtraPanelsFixture)
+{
+	Select(ALL_AUTO);
+	Equipment::JandyEquipment equipment(*this);
+	EmitRealIAqualink();
+	ShowRevision("REV S");
 
 	ProbeWithNoAnswer(0x30, 5);
 	ProbeWithNoAnswer(0x31, 5);

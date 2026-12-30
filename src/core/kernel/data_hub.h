@@ -529,7 +529,7 @@ namespace AqualinkAutomate::Kernel
 		// an immediate Set AquaPure re-scrape; the OneTouch that can actually walk the menu
 		// consumes the request. One-shot, single-threaded cooperative model, so a plain flag.
 		void RequestChlorinatorSetpointRefresh();
-		bool ConsumeChlorinatorSetpointRefreshRequest();
+		bool ConsumeChlorinatorSetpointRefreshRequest(std::chrono::steady_clock::time_point now = std::chrono::steady_clock::now());
 
 		// This app just queued a setpoint command: until the panel has applied it (a menu walk
 		// takes 10-20 s) a wire/configured difference is expected, not staleness.
@@ -641,6 +641,16 @@ namespace AqualinkAutomate::Kernel
 		void NoteChlorinatorSetpointReported(BodyOfWaterIds body, uint8_t percentage);
 		bool ChlorinatorSetpointReportedSince(BodyOfWaterIds body, uint8_t percentage, std::chrono::system_clock::time_point since) const;
 
+		// The panel can still report the previous target for some seconds after a command: the page of
+		// the setting opens with it, and a different menu can be drawn with it. ShowReported...() keeps
+		// such a report as evidence, but the clients continue to see the target of the command. After
+		// CHLORINATOR_COMMAND_SETTLE_TIME, the panel is right in each case.
+		static constexpr std::chrono::seconds CHLORINATOR_COMMAND_SETTLE_TIME{ 30 };
+		using SetpointClock = std::chrono::steady_clock;
+		void ExpectChlorinatorSetpoint(BodyOfWaterIds body, uint8_t percentage, SetpointClock::time_point now = SetpointClock::now());
+		void ForgetExpectedChlorinatorSetpoint(BodyOfWaterIds body, uint8_t percentage);
+		void ShowReportedChlorinatorSetpoint(BodyOfWaterIds body, uint8_t percentage, SetpointClock::time_point now = SetpointClock::now());
+
 		// Why the cell is (or is not) producing right now -- "0%" alone cannot distinguish a
 		// chlorinator that is switched off from one that is simply waiting for the filter pump.
 		ChlorinatorGeneratingReason ResolveChlorinatorGeneratingReason(const AuxillaryDevice& chlorinator) const;
@@ -667,6 +677,14 @@ namespace AqualinkAutomate::Kernel
 		bool m_ChlorinatorPoolSetpointCached{ false };
 		bool m_ChlorinatorSpaSetpointCached{ false };
 		std::optional<std::chrono::steady_clock::time_point> m_LastChlorinatorSetpointCommand;
+
+		struct ExpectedChlorinatorSetpoint
+		{
+			uint8_t percentage{ 0 };
+			SetpointClock::time_point until;
+			bool is_old_value_reported{ false };   // the last report was not this target
+		};
+		std::map<BodyOfWaterIds, ExpectedChlorinatorSetpoint> m_ExpectedChlorinatorSetpoints;
 
 		struct ReportedChlorinatorSetpoint
 		{

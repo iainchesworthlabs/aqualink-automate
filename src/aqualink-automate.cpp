@@ -351,7 +351,7 @@ static std::expected<std::vector<HTTP::PanelFeatureStatus>, std::string> Evaluat
 				.Support = support_name(SupportFor(feature, revision)),
 				.Evidence = evidence_name(proof.evidence),
 				.EvidenceRevision = std::string{ proof.revision },
-				.DisturbsIAqualink = data_hub.HasRealIAqualink && DisturbsRealIAqualink(feature),
+				.DisturbsIAqualink = data_hub.HasRealIAqualink && DisturbsRealIAqualink(feature, revision),
 				.Selected = jandy_settings.value().get().panel_features.*selected,
 				.Active = IsFeatureOn(data_hub.PanelFeatures.*selected, feature, revision, data_hub.HasRealIAqualink)
 			});

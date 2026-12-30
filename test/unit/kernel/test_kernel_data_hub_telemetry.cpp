@@ -624,6 +624,66 @@ BOOST_AUTO_TEST_CASE(ChlorinatorSetpointCommandWindow)
 	BOOST_CHECK(!hub.ChlorinatorSetpointCommandWithin(0s));    // zero-length window
 }
 
+// Seen on a REV T panel: 60, 55 (command), 60 (the page opens), 55, for up to 30 s.
+BOOST_AUTO_TEST_CASE(Chlorinator_AnOldReportAfterACommand_IsNotShown)
+{
+	using namespace AuxillaryTraitsTypes;
+	using namespace std::chrono_literals;
+
+	DataHub hub;
+	auto device = AddChlorinator(hub);
+	const auto shown = [&device] { return static_cast<int>(device->AuxillaryTraits.TryGet(ChlorinatorPoolSetpointTrait{}).value()); };
+	const auto start = std::chrono::steady_clock::now();
+	const auto since = std::chrono::system_clock::now();
+
+	device->AuxillaryTraits.Set(ChlorinatorPoolSetpointTrait{}, static_cast<uint8_t>(55));   // the target of the command
+	hub.ExpectChlorinatorSetpoint(BodyOfWaterIds::Pool, 55, start);
+	hub.ShowReportedChlorinatorSetpoint(BodyOfWaterIds::Pool, 60, start + 5s);
+	BOOST_CHECK_EQUAL(shown(), 55);
+	BOOST_CHECK(hub.ChlorinatorSetpointReportedSince(BodyOfWaterIds::Pool, 60, since));       // still evidence
+
+	hub.ShowReportedChlorinatorSetpoint(BodyOfWaterIds::Pool, 55, start + 7s);
+	hub.ShowReportedChlorinatorSetpoint(BodyOfWaterIds::Pool, 60, start + 9s);                // the menu of the OneTouch
+	BOOST_CHECK_EQUAL(shown(), 55);
+
+	// The other body has no command.
+	hub.ShowReportedChlorinatorSetpoint(BodyOfWaterIds::Spa, 40, start + 9s);
+	BOOST_CHECK(device->AuxillaryTraits.TryGet(ChlorinatorSpaSetpointTrait{}) == 40);
+
+	// The last report was the old value, so the app reads it again after the wait, one time only.
+	BOOST_CHECK(!hub.ConsumeChlorinatorSetpointRefreshRequest(start + 29s));
+	BOOST_CHECK(hub.ConsumeChlorinatorSetpointRefreshRequest(start + 30s));
+	BOOST_CHECK(!hub.ConsumeChlorinatorSetpointRefreshRequest(start + 31s));
+	hub.ShowReportedChlorinatorSetpoint(BodyOfWaterIds::Pool, 60, start + 40s);
+	BOOST_CHECK_EQUAL(shown(), 60);
+}
+
+BOOST_AUTO_TEST_CASE(Chlorinator_AReportNearTheTarget_AndAFailedCommand)
+{
+	using namespace AuxillaryTraitsTypes;
+	using namespace std::chrono_literals;
+
+	DataHub hub;
+	auto device = AddChlorinator(hub);
+	const auto shown = [&device] { return static_cast<int>(device->AuxillaryTraits.TryGet(ChlorinatorPoolSetpointTrait{}).value()); };
+	const auto start = std::chrono::steady_clock::now();
+
+	// The panel rounds to a step of 5%.
+	hub.ExpectChlorinatorSetpoint(BodyOfWaterIds::Pool, 93, start);
+	hub.ShowReportedChlorinatorSetpoint(BodyOfWaterIds::Pool, 95, start + 5s);
+	BOOST_CHECK_EQUAL(shown(), 95);
+	BOOST_CHECK(!hub.ConsumeChlorinatorSetpointRefreshRequest(start + 30s));
+
+	// After a failure, the panel is right at once. The failure of an older command changes nothing.
+	hub.ExpectChlorinatorSetpoint(BodyOfWaterIds::Pool, 55, start + 40s);
+	hub.ForgetExpectedChlorinatorSetpoint(BodyOfWaterIds::Pool, 93);
+	hub.ShowReportedChlorinatorSetpoint(BodyOfWaterIds::Pool, 80, start + 41s);
+	BOOST_CHECK_EQUAL(shown(), 95);
+	hub.ForgetExpectedChlorinatorSetpoint(BodyOfWaterIds::Pool, 55);
+	hub.ShowReportedChlorinatorSetpoint(BodyOfWaterIds::Pool, 80, start + 42s);
+	BOOST_CHECK_EQUAL(shown(), 80);
+}
+
 BOOST_AUTO_TEST_CASE(Chlorinator_RestoredSetpoints_AreFlaggedCachedUntilConfirmed)
 {
 	using namespace AuxillaryTraitsTypes;

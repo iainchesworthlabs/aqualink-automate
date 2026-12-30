@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdlib>
 #include <ctime>
 #include <format>
 #include <utility>
@@ -1435,9 +1436,18 @@ namespace AqualinkAutomate::Kernel
 		m_ChlorinatorSetpointRefreshRequested = true;
 	}
 
-	bool DataHub::ConsumeChlorinatorSetpointRefreshRequest()
+	bool DataHub::ConsumeChlorinatorSetpointRefreshRequest(std::chrono::steady_clock::time_point now)
 	{
 		m_ThreadChecker.Check();
+
+		// The panel did not come to the target of a command in time, so read its value again.
+		std::erase_if(m_ExpectedChlorinatorSetpoints, [this, now](const auto& entry)
+			{
+				const bool is_over = (now >= entry.second.until);
+				m_ChlorinatorSetpointRefreshRequested = m_ChlorinatorSetpointRefreshRequested || (is_over && entry.second.is_old_value_reported);
+				return is_over;
+			});
+
 		return std::exchange(m_ChlorinatorSetpointRefreshRequested, false);
 	}
 
@@ -1495,6 +1505,58 @@ namespace AqualinkAutomate::Kernel
 	{
 		const auto it = m_ReportedChlorinatorSetpoints.find(body);
 		return (m_ReportedChlorinatorSetpoints.end() != it) && (it->second.percentage == percentage) && (it->second.at >= since);
+	}
+
+	void DataHub::ExpectChlorinatorSetpoint(BodyOfWaterIds body, uint8_t percentage, SetpointClock::time_point now)
+	{
+		m_ThreadChecker.Check();
+		m_ExpectedChlorinatorSetpoints[body] = ExpectedChlorinatorSetpoint{ .percentage = percentage, .until = now + CHLORINATOR_COMMAND_SETTLE_TIME };
+	}
+
+	void DataHub::ForgetExpectedChlorinatorSetpoint(BodyOfWaterIds body, uint8_t percentage)
+	{
+		m_ThreadChecker.Check();
+		if (const auto it = m_ExpectedChlorinatorSetpoints.find(body); (m_ExpectedChlorinatorSetpoints.end() != it) && (it->second.percentage == percentage))
+		{
+			m_ExpectedChlorinatorSetpoints.erase(it);
+		}
+	}
+
+	void DataHub::ShowReportedChlorinatorSetpoint(BodyOfWaterIds body, uint8_t percentage, SetpointClock::time_point now)
+	{
+		using namespace AuxillaryTraitsTypes;
+
+		m_ThreadChecker.Check();
+		const auto chlorinators = Chlorinators();
+		if (chlorinators.empty())
+		{
+			return;
+		}
+
+		NoteChlorinatorSetpointReported(body, percentage);
+
+		if (const auto it = m_ExpectedChlorinatorSetpoints.find(body); (m_ExpectedChlorinatorSetpoints.end() != it) && (now < it->second.until))
+		{
+			// The panel can round the target to a step of 5%, and that is the value to show.
+			constexpr int PANEL_STEP{ 5 };
+			it->second.is_old_value_reported = (std::abs(static_cast<int>(percentage) - static_cast<int>(it->second.percentage)) >= PANEL_STEP);
+			if (it->second.is_old_value_reported)
+			{
+				LogDebug(Channel::Equipment, [body, percentage, target = it->second.percentage]() { return std::format("DataHub: the panel still reports {}% for the {} chlorinator; the app shows the new target {}%", percentage, magic_enum::enum_name(body), target); });
+				return;
+			}
+		}
+
+		auto& traits = chlorinators.front()->AuxillaryTraits;
+		if (BodyOfWaterIds::Spa == body)
+		{
+			traits.Set(ChlorinatorSpaSetpointTrait{}, percentage);
+		}
+		else
+		{
+			traits.Set(ChlorinatorPoolSetpointTrait{}, percentage);
+		}
+		ConfirmChlorinatorSetpoint(body);
 	}
 
 	ChlorinatorGeneratingReason DataHub::ResolveChlorinatorGeneratingReason(const AuxillaryDevice& chlorinator) const

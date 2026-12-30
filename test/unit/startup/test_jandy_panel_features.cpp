@@ -69,11 +69,17 @@ BOOST_AUTO_TEST_CASE(TheRevisionDecides_UnlessThePersonDoes)
 	BOOST_CHECK(!IsFeatureOn(Off, ChangeNotices, "REV T", false));
 
 	// Beside a real iAqualink, only the person can turn on what takes its status pages.
-	for (const auto feature : { FastTouchPanel, DirectSetpoints, DirectSwitching, ChangeNotices, DirectLights })
+	for (const auto feature : { DirectSetpoints, DirectSwitching, ChangeNotices, DirectLights })
 	{
 		BOOST_CHECK(!IsFeatureOn(Auto, feature, "REV T", true));
 		BOOST_CHECK(IsFeatureOn(On, feature, "REV T", true));
 	}
+	// The touch panel alone takes no pages, which is proved on REV T.
+	BOOST_CHECK(IsFeatureOn(Auto, FastTouchPanel, "REV T", true));
+	BOOST_CHECK(IsFeatureOn(Auto, FastTouchPanel, "REV W", true));
+	BOOST_CHECK(!IsFeatureOn(Auto, FastTouchPanel, "REV S", true));
+	BOOST_CHECK(IsFeatureOn(Auto, FastTouchPanel, "REV S", false));
+	BOOST_CHECK(DisturbsRealIAqualink(FastTouchPanel, ""));
 	BOOST_CHECK(IsFeatureOn(Auto, ClockCorrection, "REV T", true));
 	BOOST_CHECK(IsFeatureOn(Auto, SpaLinkEditing, "REV T", true));
 
