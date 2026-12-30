@@ -594,6 +594,18 @@ BOOST_AUTO_TEST_CASE(StatusPoll_NetworkLinkWithARealIAqualinkAndOneTouch_SendsNo
 	harness.Replay(build(IAQUALINK_ID, 0x30, {}));
 	harness.Replay(build(IAQUALINK_ID, CMD_IAQ_AUX_STATUS, { 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x04, 'J', 'e', 't', 's' }));
 	BOOST_CHECK_EQUAL(count_queries(60), 0);
+
+	// After service mode, the panel can continue to show the service page and send no status.
+	const auto two_minutes_ago = Kernel::DataHub::MenuClock::now() - Kernel::DataHub::IAQUALINK_STATUS_PERIOD;
+	harness.DataHub()->NoteIAqualinkStatus(two_minutes_ago);
+	BOOST_CHECK(!harness.DataHub()->IsIAqualinkStuckInService());
+	const std::string title{ "Service Mode" };
+	harness.Replay(build(IAQUALINK_ID, 0x2D, { title.begin(), title.end() }));
+	BOOST_CHECK(harness.DataHub()->IsIAqualinkStuckInService());
+
+	// The next status ends this.
+	harness.Replay(build(IAQUALINK_ID, CMD_IAQ_AUX_STATUS, { 0x01, 0x01, 0x00, 0x01, 0x00, 0x00, 0x04, 'J', 'e', 't', 's' }));
+	BOOST_CHECK(!harness.DataHub()->IsIAqualinkStuckInService());
 }
 
 BOOST_AUTO_TEST_CASE(StatusPolls_WrapTheRotation_AndMarkTheDeviceNormal)

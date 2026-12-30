@@ -326,6 +326,7 @@ Ten `binary_sensor` entities (`device_class: problem`, `entity_category: diagnos
 | `device_lost_comms` | Device Not Responding |
 | `replies_paused` | Replies Paused |
 | `panel_clock_wrong` | Panel Clock Wrong |
+| `iaqualink_stuck` | iAqualink Stuck |
 
 `temperature_stale` is on when the filter pump operates but the water temperature of the active body did not change in the `--temperature-staleness-threshold` time. On a panel with separate equipment, the app examines each body with its own pump. When the pump is off, no water flows past the sensor, so there is no alert. The alert starts only if this continues for two minutes, because the first reading arrives some seconds after the pump starts.
 
@@ -336,6 +337,8 @@ A chlorinator, heater, or chemistry controller can lose power when the filter pu
 `replies_paused` is on while the app sends no commands, because its replies possibly reach the panel too late. See [Late replies](hardware-rs485-connectivity.md#late-replies).
 
 `panel_clock_wrong` is on when the clock of the panel and the local time of the app differ by five minutes or more for ten minutes. The usual causes are a daylight saving change that nobody set on the panel, and a clock that slowly loses time. Programs in the panel then start at the wrong time. The alert goes off when the difference is three minutes or less. The app corrects the clock of the panel itself if its conditions for this are true. See `--jandy-correct-panel-clock` in [configuration.md](configuration.md#correct-the-clock-of-the-panel).
+
+`iaqualink_stuck` is on when the panel is not in service mode, but shows the service page to the iAqualink for three minutes or more. This occurred on a REV T panel after a quick change to Service and back to Auto, and continued for more than an hour. The iAqualink app can then show old values. The pool and this app continue to operate. To correct it, set the panel to Service, then to Timeout, and then to Auto, and wait 15 seconds in each mode. **Note:** Service mode switches the equipment off.
 
 The sensor *Panel Clock Difference* shows the difference in minutes at all times. It is negative if the panel is behind. The app gets the time of the panel from an iAqualink or a OneTouch (a real one, or the one that the app emulates).
 

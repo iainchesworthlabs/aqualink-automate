@@ -560,6 +560,23 @@ namespace AqualinkAutomate::Kernel
 		void NoteIAqualinkStatus(MenuClock::time_point now = MenuClock::now()) { m_IAqualinkLastStatusAt = now; }
 		bool IsIAqualinkReporting(MenuClock::time_point now = MenuClock::now()) const { return m_IAqualinkLastStatusAt.has_value() && ((now - m_IAqualinkLastStatusAt.value()) < IAQUALINK_STATUS_PERIOD); }
 
+		// In service mode, the panel shows the service page to the iAqualink and sends it no status.
+		// After a quick change to service mode and back, a REV T panel can stay like this for hours,
+		// although it is in Auto. It shows the page again approximately every 42 seconds.
+		static constexpr std::chrono::seconds IAQUALINK_SERVICE_PAGE_PERIOD{ 120 };
+
+		void NoteIAqualinkServicePage(MenuClock::time_point now = MenuClock::now()) { m_IAqualinkLastServicePageAt = now; }
+
+		// True if the panel is not in service mode, but still shows the service page to the iAqualink.
+		// It is also true for a short time after each end of service mode, until the next status.
+		bool IsIAqualinkStuckInService(MenuClock::time_point now = MenuClock::now()) const
+		{
+			return (Kernel::EquipmentMode::Normal == m_Mode)
+				&& m_IAqualinkLastServicePageAt.has_value()
+				&& ((now - m_IAqualinkLastServicePageAt.value()) < IAQUALINK_SERVICE_PAGE_PERIOD)
+				&& (!m_IAqualinkLastStatusAt.has_value() || (m_IAqualinkLastStatusAt.value() < m_IAqualinkLastServicePageAt.value()));
+		}
+
 		// The iAqualink status has no operating mode. Without the queries, only the screen of a
 		// OneTouch (a real one or ours) shows that somebody put the controller in service mode, or
 		// that they are finished. Thus the adapter also asks if no OneTouch gets a poll.
@@ -570,6 +587,7 @@ namespace AqualinkAutomate::Kernel
 
 	private:
 		std::optional<MenuClock::time_point> m_IAqualinkLastStatusAt{};
+		std::optional<MenuClock::time_point> m_IAqualinkLastServicePageAt{};
 		std::optional<MenuClock::time_point> m_OneTouchLastPollAt{};
 		std::optional<MenuClock::time_point> m_MenuLastUsedAt{};
 		std::optional<MenuClock::time_point> m_LastModeQueryAt{};
