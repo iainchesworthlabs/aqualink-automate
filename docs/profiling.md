@@ -159,6 +159,9 @@ that tag. Put them in a directory on your `PATH`. The repository does not contai
 
 The memory data comes from global `operator new` and `delete` functions.
 
+The Linux system of the wall panel has its own Tracy client. See "Record a start with Tracy" in
+`panel/README.md`.
+
 ## VTune workflow (incl. AMD hosts)
 
 You can use the ITT functions (tasks, frames, counters, markers) also on AMD CPUs, with the

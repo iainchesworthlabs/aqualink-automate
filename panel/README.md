@@ -41,6 +41,19 @@ The output folder also has `card.img`, the complete SD card.
 
 The last argument of `build.sh`, `test`, makes a test system. It runs signed scripts from the network, and shows its logs on port 8080. Do not release it. Do not put a private key into the repository.
 
+### Record a start with Tracy
+
+Only a test system contains the Tracy client. `tracy/build.sh` compiles it, and `build.sh` adds it only with the argument `test`.
+
+1. Put an empty file with the name `trace.txt` on the first partition of the card, then start the panel. The panel deletes the file, so only this start is recorded.
+2. Connect Tracy 0.14.1 to port 8086 for the browser and the page, and to port 8087 for the settings service.
+
+The trace shows the touches, the pictures, the page loads, the requests, and the programs that the settings service starts. Plots show the processor time and the memory of each program, the graphics chip, and the temperature. The kernel of the panel has no function trace, so Tracy cannot show the threads of WebKit or the switches between threads.
+
+The recording also uses the processor. The zone `read the load` shows how much.
+
+Tracy keeps all data in memory until it connects, thus you can connect after the actions that you want to record. Each port accepts one connection for each start. Do not use a recorded start on a network that you do not trust, because the ports have no password.
+
 A build does not take newer Debian packages if the work folder has packages already. Delete `root` in the work folder to get them.
 
 ## Start from the card

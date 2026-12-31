@@ -6,6 +6,7 @@ When Ethernet works again, Wi-Fi goes off. The settings are on the card, in sett
 
 usage: panel.py <log partition>
 """
+import fcntl
 import glob
 import hashlib
 import http.server
@@ -28,6 +29,7 @@ import connection
 import language
 import pairing
 import theme
+import tracing
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 FONTS = FOLDER + "/web/vendor/fonts/"
@@ -54,7 +56,9 @@ def note(text):
 
 def run(*command, wait=20):
     try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=wait, errors="replace")
+        # Only the name of the program: the other words can have the name of a network.
+        with tracing.zone("run " + command[0]):
+            return subprocess.run(command, capture_output=True, text=True, timeout=wait, errors="replace")
     except (OSError, subprocess.TimeoutExpired) as error:
         return subprocess.CompletedProcess(command, 1, "", str(error))
 
@@ -115,9 +119,20 @@ def adapters():
     return wired, wifi
 
 
+SIOCGIFADDR = 0x8915  # From linux/sockios.h.
+
+
 def address(name):
-    found = re.search(r"inet ([0-9.]+)", run("ip", "-4", "-o", "addr", "show", "dev", name, "scope", "global").stdout) if name else None
-    return found.group(1) if found else ""
+    """Ask the kernel directly. The manager needs this each second, and to start the program `ip` costs much more."""
+    if not name:
+        return ""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as query:
+        try:
+            answer = fcntl.ioctl(query, SIOCGIFADDR, struct.pack("16s24x", name.encode()))
+        except OSError:
+            return ""
+    found = socket.inet_ntoa(answer[20:24])
+    return "" if found.startswith("169.254.") else found  # This is a local address without a router.
 
 
 class Link:
@@ -279,11 +294,12 @@ def step(since):
 
 
 def manage():
+    tracing.thread("network")
     begin = time.monotonic()
     since = {"with": begin, "without": begin}
     while True:
         try:
-            with lock:
+            with lock, tracing.zone("look at the network"):
                 step(since)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             note("fault: %r" % error)
@@ -388,6 +404,13 @@ def app_answers():
 class Page(http.server.BaseHTTPRequestHandler):
     timeout = 60
 
+    def parse_request(self):
+        good = super().parse_request()
+        if good:
+            tracing.thread("request")
+            tracing.say("%s %s" % (self.command, self.path.split("?")[0]))
+        return good
+
     def send(self, status, body, kind="application/json"):
         body = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
@@ -399,7 +422,8 @@ class Page(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/state":
-            found = app_answers()
+            with tracing.zone("ask the app"):
+                found = app_answers()
             answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=found["ok"], problem=found["text"],
                           offered=shown(found.get("offered")), accepted=settings.get("authority", {}).get("name", ""),
                           version=read(FOLDER + "/version"), screen=screen(),
@@ -443,7 +467,9 @@ class Page(http.server.BaseHTTPRequestHandler):
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
             return self.send(404, {})
-        self.send(*action(data))
+        with tracing.zone(self.path):
+            answer = action(data)
+        self.send(*answer)
 
     def scan(self, _):
         with lock:
@@ -587,6 +613,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         pass
 
 
+tracing.start("settings service")
 os.makedirs(PRIVATE, mode=0o700, exist_ok=True)
 on_card("cp /mnt/log/settings.json %s 2>/dev/null" % SETTINGS)
 settings = load_settings()

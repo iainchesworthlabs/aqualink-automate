@@ -19,6 +19,7 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 import language  # noqa: E402
 import pairing  # noqa: E402
 import theme  # noqa: E402
+import tracing  # noqa: E402
 
 # Blur, shadows and transitions need much time on this small graphics chip.
 STYLE = """* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important;
@@ -51,6 +52,7 @@ START = time.monotonic()
 
 def note(text):
     print("kiosk %.1f s: %s" % (time.monotonic() - START, text), flush=True)
+    tracing.say(text)
 
 
 def ask(what, data=None, wait=6):
@@ -109,7 +111,7 @@ class Pairing:
     def __init__(self, view, add, remove, open_setup, choices):
         self.view, self.add, self.remove, self.open_setup, self.choices = view, add, remove, open_setup, choices
         self.saved, self.script, self.order = {}, None, threading.Lock()
-        self.waiting = None
+        self.waiting, self.page = None, tracing.Page()
 
     def use(self, saved):
         if self.script:
@@ -119,6 +121,8 @@ class Pairing:
     def message(self, _, value):
         try:
             text = value.to_json(0)
+            if tracing.tracy and self.page.message(json.loads(text)):
+                return
             if pairing.opens_setup(text):
                 self.open_setup()
                 return
@@ -232,11 +236,15 @@ class Backlight:
         if not begins and not ends and kind != Gdk.EventType.TOUCH_UPDATE:
             return False
         self.touched = time.monotonic()
+        with tracing.zone("touch %s" % kind.value_nick):
+            self.use(kind, begins, event)
+        return False
+
+    def use(self, kind, begins, event):
         if begins and self.dark:
             self.wake()
             self.check()
         self.hold.event(kind, begins, event)
-        return False
 
 
 class Hold:
@@ -284,6 +292,19 @@ class Hold:
         self.box.set_visible(False)
 
 
+def draw_zones(window):
+    """Show in Tracy how long GTK draws a picture. The page itself is drawn before, in the programs of WebKit."""
+    clock, place = window.get_frame_clock(), []
+    clock.connect("before-paint", lambda _: place.append(tracing.begin("draw")))
+
+    def done(_):
+        while place:
+            tracing.end(place.pop())
+        tracing.frame()
+
+    clock.connect("after-paint", done)
+
+
 def activate(app):
     """Show the logo at once, because WebKit needs some seconds to start."""
     logo = Gtk.Picture.new_for_filename("/opt/panel/start.png")
@@ -310,7 +331,8 @@ def activate(app):
 
 
 def open_browser(window, layers, logo):
-    from gi.repository import WebKit
+    with tracing.zone("load WebKit"):
+        from gi.repository import WebKit
 
     # A finger is less steady than a mouse. With the normal values, a tap that moves 8 pixels is a scroll, and a tap
     # of half a second is a long press, so WebKit does not make a click.
@@ -337,6 +359,9 @@ def open_browser(window, layers, logo):
         return script
 
     add(SCRIPT)
+    if tracing.tracy:
+        add(tracing.PAGE)
+        draw_zones(window)
     # The page is for a desk. On a wall, with a finger, it must be larger.
     # The page needs about 350 MB. WebKit starts to give memory back at a third of its limit, and the limit is the memory
     # of the panel (945 MB), so without this it drops prepared pages and program code all the time.
@@ -433,6 +458,7 @@ def open_browser(window, layers, logo):
     return False
 
 
+tracing.start("browser")
 application = Gtk.Application(application_id="com.iainchesworthlabs.aqualink.panel")
 application.connect("activate", activate)
 application.run([])
