@@ -24,6 +24,26 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Devices
 {
+	namespace
+	{
+		std::optional<bool> IsOn(Auxillaries::JandyAuxillaryStatuses status)
+		{
+			switch (status)
+			{
+			case Auxillaries::JandyAuxillaryStatuses::On:
+				return true;
+
+			case Auxillaries::JandyAuxillaryStatuses::Off:
+				return false;
+
+			case Auxillaries::JandyAuxillaryStatuses::Unknown:
+			default:
+				return std::nullopt;
+			}
+		}
+	}
+	// anonymous namespace
+
 	void SerialAdapterDevice::Command_SerialAdapter_Model(const uint16_t model_type) const
 	{
 		if (nullptr == JandyController::m_DataHub)
@@ -142,7 +162,8 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::NoteAuxillaryReply(Auxillaries::JandyAuxillaryIds aux_id, Auxillaries::JandyAuxillaryStatuses status)
 	{
-		if ((nullptr == JandyController::m_DataHub) || (Auxillaries::JandyAuxillaryStatuses::Unknown == status))
+		const auto is_on = IsOn(status);
+		if ((nullptr == JandyController::m_DataHub) || !is_on.has_value())
 		{
 			return;
 		}
@@ -159,7 +180,7 @@ namespace AqualinkAutomate::Devices
 			// The panel size is now known, and the relay has a different light.
 			check = LightCheck{ .light = light.value() };
 		}
-		check.reply = (Auxillaries::JandyAuxillaryStatuses::On == status);
+		check.reply = is_on;
 	}
 
 	void SerialAdapterDevice::ApplyLights(std::span<const uint8_t> data)

@@ -26,7 +26,7 @@ namespace AqualinkAutomate::Devices
 		std::optional<Auxillaries::JandyAuxillaryIds> RelayAuxillary(uint8_t address, std::size_t relay)
 		{
 			const auto bank = static_cast<std::size_t>(address - FIRST_ADDRESS);
-			const auto first = static_cast<std::size_t>(magic_enum::enum_integer(Auxillaries::JandyAuxillaryIds::Aux_B1));
+			constexpr auto first = static_cast<std::size_t>(magic_enum::enum_integer(Auxillaries::JandyAuxillaryIds::Aux_B1));
 
 			// The fourth address has no bank of auxillaries, so this gives nothing for it.
 			return magic_enum::enum_cast<Auxillaries::JandyAuxillaryIds>(static_cast<int>(first + (bank * RemotePowerCenterDevice::RELAYS) + relay));

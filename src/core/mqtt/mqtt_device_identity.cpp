@@ -41,7 +41,7 @@ namespace AqualinkAutomate::Mqtt
 				continue;
 			}
 
-			auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{});
+			const auto label = device->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::LabelTrait{});
 			if (!label.has_value())
 			{
 				continue;
@@ -55,7 +55,7 @@ namespace AqualinkAutomate::Mqtt
 				it->second = std::move(hardware_label);
 			}
 
-			identities.push_back({ device, std::move(slug), std::move(label.value()) });
+			identities.push_back({ device, std::move(slug), label.value() });
 		}
 
 		for (auto& identity : identities)

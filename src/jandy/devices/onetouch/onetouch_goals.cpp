@@ -43,11 +43,11 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		std::optional<uint8_t> FindRow(const KeypadContext& ctx, const auto& matches)
 		{
-			for (uint8_t line = 0; line < ctx.page.Size(); ++line)
+			for (std::size_t line = 0; line < ctx.page.Size(); ++line)
 			{
 				if (matches(line))
 				{
-					return line;
+					return static_cast<uint8_t>(line);
 				}
 			}
 			return std::nullopt;
@@ -231,7 +231,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		m_PageSeen = true;
 
 		// The panel sends the highlight last, so wait for it: the page is then complete.
-		const auto row = FindRow(ctx, [&](uint8_t line) { return LineText(ctx.page, line) == LAMINAR_ROWS.at(std::to_underlying(m_Pattern)); });
+		const auto row = FindRow(ctx, [&](std::size_t line) { return LineText(ctx.page, line) == LAMINAR_ROWS.at(std::to_underlying(m_Pattern)); });
 		if (!row.has_value() || (Navigation::Navigator::CURSOR_LINE_NONE == ctx.highlighted_line))
 		{
 			return GoalStatus::Running;
@@ -261,7 +261,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			return Open(ctx);
 
 		case Phase::SwitchingOff:
-			if (const auto row = FindRow(ctx, [&ctx](uint8_t line) { return Kernel::AuxillaryStatuses::Off == RowState(ctx, line, AUX_LABEL); }); row.has_value())
+			if (const auto row = FindRow(ctx, [&ctx](std::size_t line) { return Kernel::AuxillaryStatuses::Off == RowState(ctx, line, AUX_LABEL); }); row.has_value())
 			{
 				m_Started = false;
 				m_WaitCount = 0;
@@ -274,7 +274,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			return Choose(ctx);
 
 		case Phase::Saved:
-			return (FindRow(ctx, [&ctx](uint8_t line) { return RowState(ctx, line, AUX_LABEL).has_value(); }).has_value() || (m_StepCount >= SAVED_STEP_LIMIT))
+			return (FindRow(ctx, [&ctx](std::size_t line) { return RowState(ctx, line, AUX_LABEL).has_value(); }).has_value() || (m_StepCount >= SAVED_STEP_LIMIT))
 				? GoalStatus::Done
 				: GoalStatus::Running;
 		}

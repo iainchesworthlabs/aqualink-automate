@@ -32,7 +32,7 @@ namespace AqualinkAutomate::Mqtt
 		template<typename ENUM>
 		std::vector<std::string> EnumOptions()
 		{
-			const auto names = magic_enum::enum_names<ENUM>();
+			const auto& names = magic_enum::enum_names<ENUM>();
 			return { names.begin(), names.end() };
 		}
 	}
@@ -949,9 +949,12 @@ namespace AqualinkAutomate::Mqtt
 		for (const auto& heater : data_hub->Heaters())
 		{
 			const auto label = DeviceLabel(heater);
-			const auto body = label.has_value()
-				? heater->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{})
-				: std::nullopt;
+			if (!label.has_value())
+			{
+				continue;
+			}
+
+			const auto body = heater->AuxillaryTraits.TryGet(Kernel::AuxillaryTraitsTypes::BodyOfWaterTrait{});
 
 			// A solar heater is shared between the bodies and has no setpoint of its own.
 			const auto entity = std::ranges::find_if(entities, [&body](const ClimateEntity& e) { return body.has_value() && e.body == body.value(); });
