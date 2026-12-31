@@ -483,6 +483,34 @@ BOOST_AUTO_TEST_CASE(PageSurvey_ThenReadsTheControllerPrograms)
 	BOOST_CHECK(std::ranges::count(cmds, uint8_t{ 0x11 }) == 1);   // Schedule
 }
 
+BOOST_AUTO_TEST_CASE(PageSurvey_PollingStops_ReadsTheProgramsWhenItReturns)
+{
+	// The first poll after a gap cannot carry a command yet. The start-up read must wait, not get lost.
+	Test::MockReplayHarness harness;
+	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_DEVICE_ID));
+	TestIAQDevice device(device_id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	device.EnablePageSurvey(IAQ::DefaultAqualinkTouchRegistry());
+
+	std::vector<uint8_t> cmds;
+	boost::signals2::scoped_connection conn = Messages::JandyMessage_Ack::GetPublisher()->connect(
+		[&cmds](std::reference_wrapper<const Messages::JandyMessage_Ack> r) { cmds.push_back(r.get().Command()); });
+
+	const auto send = [&harness](uint8_t command, const std::vector<uint8_t>& payload)
+		{ harness.Replay(Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_DEVICE_ID, command, payload)); };
+
+	send(static_cast<uint8_t>(AqualinkAutomate::Messages::JandyMessageIds::IAQ_MainStatus), MakeMainStatusPayload_CurrentFormat());
+	send(0x23, { 0x01 });   // home page
+	send(0x28, { 0x00, 0x00 });
+	send(0x30, { 0x00 });
+
+	device.SimulatePollingStopped();
+	cmds.clear();
+	for (int i = 0; i < 4; ++i) { send(0x30, { 0x00 }); }
+
+	BOOST_CHECK_EQUAL(std::ranges::count(cmds, uint8_t{ 0x02 }), 1);   // Menu
+	BOOST_CHECK(device.IsReadingControllerPrograms());
+}
+
 BOOST_AUTO_TEST_CASE(PageSurvey_NotEnabled_NothingQueuedOnHome)
 {
 	Test::MockReplayHarness harness;

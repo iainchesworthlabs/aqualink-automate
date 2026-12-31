@@ -166,6 +166,7 @@ namespace AqualinkAutomate::Devices
 		if (IAQ_SCHEDULE_PAGE_ID == m_PageModel.PageId())
 		{
 			PublishSchedulePage();
+			m_ScheduleWriter.NoteListPublished();
 		}
 		else if (IAQ_PROGRAM_GROUP_PAGE_ID == m_PageModel.PageId())
 		{
@@ -425,6 +426,7 @@ namespace AqualinkAutomate::Devices
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::Slot_IAQ_StartUp", std::source_location::current(), UnitColours::Red);
 
 		LogInfo(Channel::Devices, [this]() { return std::format("IAQ ({}): Received IAQMessage_StartUp - controller startup notification", DeviceId()); });
+		m_ScheduleWriter.NoteSessionRestarted(*this, DeviceId());
 
 		ProcessControllerUpdates();
 
