@@ -141,6 +141,8 @@ add_custom_command(
 	# Stamp the service-worker cache name with the build version: a unique cache
 	# per build whose old offline shells purge on activate (see cmake/stamp_sw_version.cmake).
 	COMMAND ${CMAKE_COMMAND} -D "SW_JS=$<TARGET_FILE_DIR:aqualink-automate>/web/sw.js" -D "AQ_VERSION=${PROJECT_VERSION}" -P "${CMAKE_SOURCE_DIR}/cmake/stamp_sw_version.cmake"
+	# Give the scripts and style sheets a new address when they change (see the script).
+	COMMAND ${CMAKE_COMMAND} -D "WEB_DIR=$<TARGET_FILE_DIR:aqualink-automate>/web" -P "${CMAKE_SOURCE_DIR}/cmake/stamp_web_asset_addresses.cmake"
 	COMMENT "Syncing web assets"
 )
 

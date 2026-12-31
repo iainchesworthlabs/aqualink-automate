@@ -262,6 +262,9 @@ install(CODE "
         -D \"SW_JS=\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${AQ_WEB_DESTINATION}/sw.js\"
         -D \"AQ_VERSION=${PROJECT_VERSION}\"
         -P \"${CMAKE_SOURCE_DIR}/cmake/stamp_sw_version.cmake\")
+    execute_process(COMMAND \"${CMAKE_COMMAND}\"
+        -D \"WEB_DIR=\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${AQ_WEB_DESTINATION}\"
+        -P \"${CMAKE_SOURCE_DIR}/cmake/stamp_web_asset_addresses.cmake\")
 " COMPONENT WebAssets)
 
 # Home Assistant companion package (blueprints, helpers package, dashboard) —
