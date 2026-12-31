@@ -1486,9 +1486,10 @@
         'demo.about': 'アプリについて',
         // ---- The wall panel itself ----
         'wallpanel.title': 'この壁掛けパネル',
+        'wallpanel.setup': 'パネルの設定',
         'wallpanel.open': 'パネルの設定を開く',
         'wallpanel.language_hint': 'この壁掛けパネルだけに適用されます。',
-        'wallpanel.hint': 'プールアプリのアドレス、ネットワーク、タイムゾーン、このパネルの画面を変更します。画面の左上の角を3秒間押し続けても開けます。',
+        'wallpanel.hint': 'プールアプリのアドレス、ネットワーク、タイムゾーン、このパネルの画面を変更します。画面の左上の角を2秒間押し続けても開けます。',
         'wallpanel.example_data': 'サンプルデータ',
         'wallpanel.connect': 'プールアプリに接続',
 

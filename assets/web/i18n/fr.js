@@ -1490,9 +1490,10 @@
         'demo.about': 'À propos de l\'application',
         // ---- The wall panel itself ----
         'wallpanel.title': 'Ce panneau mural',
+        'wallpanel.setup': 'Configuration du panneau',
         'wallpanel.open': 'Configurer le panneau',
         'wallpanel.language_hint': 'S’applique uniquement à ce panneau mural.',
-        'wallpanel.hint': 'Modifiez l’adresse de l’application piscine, le réseau, le fuseau horaire ou l’écran de ce panneau. Vous pouvez aussi appuyer 3 secondes sur le coin supérieur gauche de l’écran.',
+        'wallpanel.hint': 'Modifiez l’adresse de l’application piscine, le réseau, le fuseau horaire ou l’écran de ce panneau. Vous pouvez aussi appuyer 2 secondes sur le coin supérieur gauche de l’écran.',
         'wallpanel.example_data': 'Données d’exemple',
         'wallpanel.connect': 'Connecter à l’application piscine',
 

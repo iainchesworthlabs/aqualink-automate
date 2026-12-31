@@ -617,6 +617,7 @@ async function capturePanel(browser) {
       const name = new URL(route.request().url()).pathname;
       if (name === '/state') return route.fulfill({ json: { ...state, ...changes } });
       if (name.startsWith('/languages/')) return route.fulfill({ path: path.join(path.dirname(html), name) });
+      if (name.startsWith('/fonts/')) return route.fulfill({ path: path.join(ROOT, 'assets', 'web', 'vendor', name) });
       return route.fulfill({ path: html, contentType: 'text/html; charset=utf-8' });
     });
     await page.goto(`/${hash}`);

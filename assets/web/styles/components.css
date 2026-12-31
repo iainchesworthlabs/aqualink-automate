@@ -3529,9 +3529,12 @@ main input[type="range"] { accent-color: var(--accent); }
    Large text and touch areas, because it is also for a display on a wall. ===== */
 .simple-view { display: flex; flex-direction: column; gap: 16px; min-height: calc(100vh - 24px); padding: 12px 0; }
 .simple-top { display: flex; justify-content: flex-end; align-items: center; gap: 16px; min-height: 44px; }
-.simple-lock { margin-inline-end: auto; color: var(--warn); font-weight: 600; }
+.simple-lock { color: var(--warn); font-weight: 600; }
 .simple-link { padding: 12px 18px; border-radius: 12px; color: var(--text-dim); font-weight: 600; text-decoration: none; }
 .simple-link:hover { color: var(--text); background: var(--surface-2); }
+a.simple-link { margin-inline-start: auto; }
+.simple-panel { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; font: inherit; font-weight: 600; cursor: pointer; }
+.simple-panel svg { width: 22px; height: 22px; }
 .simple-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; flex: 1; }
 .simple-cards.is-single { grid-template-columns: minmax(0, 1fr); }
 .simple-card {

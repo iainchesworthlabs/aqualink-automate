@@ -34,17 +34,18 @@ def test_script_gives_the_theme_and_tells_a_change(saved, stored, place, kept, s
     globalThis.location = {origin: %s};
     globalThis.localStorage = {getItem: (name) => store[name], setItem: (name, value) => { store[name] = value; }};
     globalThis.document = {documentElement: {dataset: {}}};
+    globalThis.matchMedia = () => ({matches: false});
     globalThis.MutationObserver = class { constructor(work) { changed = work; } observe() {} };
     window.webkit = {messageHandlers: {panel: {postMessage: (message) => sent.push(message.theme)}}};
     %s
-    document.documentElement.dataset.theme = 'light'; changed(); changed();
-    console.log(JSON.stringify([window.panelTheme, store.theme, sent]));""" % (json.dumps(stored), json.dumps(place), theme.script(saved))
+    const first = document.documentElement.dataset.theme || ''; document.documentElement.dataset.theme = 'light'; changed(); changed();
+    console.log(JSON.stringify([window.panelTheme, store.theme, sent, first]));""" % (json.dumps(stored), json.dumps(place), theme.script(saved))
     found = subprocess.run(["node", "-e", program], capture_output=True, text=True, check=True, timeout=30)
-    assert json.loads(found.stdout) == ["light" if sent else saved, kept, sent]
+    assert json.loads(found.stdout) == ["light" if sent else saved, kept, sent, "" if place.endswith(":9005") else kept or "light"]
 
 
 def test_each_colour_of_the_setup_page_has_a_light_and_a_dark_value():
     page = (SYSTEM / "panel.html").read_text(encoding="utf-8")
     dark, light = (re.search(selector + r" \{(.*)\}", page)[1] for selector in (r":root", r":root\[data-theme=light\]"))
-    names = set(re.findall(r"var\((--\w+)\)", page))
+    names = set(re.findall(r"var\((--\w+)\)", page)) - {"--state", "--font"}
     assert names and names == set(re.findall(r"(--\w+):", dark)) == set(re.findall(r"(--\w+):", light))

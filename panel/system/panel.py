@@ -30,6 +30,7 @@ import pairing
 import theme
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
+FONTS = FOLDER + "/web/vendor/fonts/"
 PRIVATE = "/run/panel-private"  # The log page must not show the settings.
 SETTINGS = PRIVATE + "/settings.json"
 ROTATION = "/run/panel-rotation"
@@ -415,6 +416,11 @@ class Page(http.server.BaseHTTPRequestHandler):
         if self.path in ("/languages/%s.json" % code for code in language.known()):
             with open(FOLDER + self.path, "rb") as file:
                 return self.send(200, file.read())
+        # The fonts of the web interface.
+        name = self.path.rpartition("/")[2]
+        if self.path == "/fonts/" + name and re.fullmatch(r"[\w-]+\.(css|woff2)", name) and os.path.exists(FONTS + name):
+            with open(FONTS + name, "rb") as file:
+                return self.send(200, file.read(), "text/css; charset=utf-8" if name.endswith(".css") else "font/woff2")
         if self.path.split("?")[0] == "/":
             with open(FOLDER + "/panel.html", "rb") as file:
                 return self.send(200, file.read(), "text/html; charset=utf-8")

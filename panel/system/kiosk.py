@@ -79,8 +79,10 @@ class Choice:
 
     def __init__(self, name, script, add, remove):
         self.name, self.make, self.add, self.remove, self.script, self.order = name, script, add, remove, None, threading.Lock()
+        self.value = ""
 
     def use(self, value):
+        self.value = value
         if self.script:
             self.remove(self.script)
         self.script = self.add(self.make(value))
@@ -170,8 +172,8 @@ class Backlight:
     """Make the screen dark when nobody touches it. The first touch makes it bright again and can scroll, but does not press."""
     DARK = 4  # Percent.
 
-    def __init__(self, open_setup, wake):
-        self.open_setup, self.wake, self.holds = open_setup, wake, 0
+    def __init__(self, hold, wake):
+        self.hold, self.wake = hold, wake
         found = glob.glob("/sys/class/backlight/*/brightness")
         self.path = found[0] if found else None
         self.dark, self.touched = False, time.monotonic()
@@ -233,24 +235,53 @@ class Backlight:
         if begins and self.dark:
             self.wake()
             self.check()
-        self.hold(kind, begins, event)
+        self.hold.event(kind, begins, event)
         return False
 
-    def hold(self, kind, begins, event):
-        """Hold the top left corner for 3 seconds to open the setup page. The longest time of Gtk.GestureLongPress is 1 second."""
+
+class Hold:
+    """Hold the top left corner to open the setup page. A bar shows the time that is left.
+    This is not in the page, so it operates also when the page is stuck. The longest time of Gtk.GestureLongPress is 1 second."""
+    TIME = 2.0
+    SHOWN = 0.4  # A usual tap is shorter, so it does not show the bar.
+
+    def __init__(self, open_setup, text):
+        self.open_setup, self.text, self.start, self.timer = open_setup, text, 0, 0
+        self.label, self.bar = Gtk.Label(), Gtk.ProgressBar()
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, halign=Gtk.Align.CENTER, valign=Gtk.Align.START,
+                           margin_top=40, visible=False, can_target=False)
+        self.box.add_css_class("hold")
+        self.box.append(self.label)
+        self.box.append(self.bar)
+
+    def event(self, kind, begins, event):
         found, x, y = event.get_position()
         inside = found and x < 300 and y < 200
         if begins and inside:
-            self.holds = self.holds or GLib.timeout_add_seconds(3, self.held)
-        elif self.holds and not (kind == Gdk.EventType.TOUCH_UPDATE and inside):
-            GLib.source_remove(self.holds)
-            self.holds = 0
-            note("the hold ended: %s at %d, %d" % (kind.value_nick, x, y) if found else "the hold ended: %s" % kind.value_nick)
+            # GTK can give two events for the start of one touch.
+            if not self.timer:
+                self.start = time.monotonic()
+                self.timer = GLib.timeout_add(50, self.step)
+        elif self.timer and not (kind == Gdk.EventType.TOUCH_UPDATE and inside):
+            GLib.source_remove(self.timer)
+            self.end()
 
-    def held(self):
-        self.holds = 0
-        self.open_setup()
-        return False
+    def step(self):
+        part = (time.monotonic() - self.start) / self.TIME
+        if part >= 1:
+            self.end()
+            self.open_setup()
+            return False
+        if part * self.TIME >= self.SHOWN:
+            if not self.box.get_visible():
+                self.label.set_text(self.text())
+                self.box.set_visible(True)
+            self.bar.set_fraction(part)
+        return True
+
+    def end(self):
+        self.timer = 0
+        self.box.set_visible(False)
 
 
 def activate(app):
@@ -259,7 +290,11 @@ def activate(app):
     logo.set_content_fit(Gtk.ContentFit.SCALE_DOWN)
     logo.add_css_class("start")
     colours = Gtk.CssProvider()
-    colours.load_from_string(".start { background: #0f172a; }")
+    colours.load_from_string(""".start { background: #0f172a; }
+.hold { background: #0f172a; color: #ffffff; border: 3px solid #49c0c6; border-radius: 28px; padding: 34px 48px; font-size: 36px; font-weight: 600; }
+.hold trough, .hold progress { min-height: 18px; border-radius: 9px; border: 0; background: #334155; }
+.hold trough { min-width: 760px; }
+.hold progress { background: #49c0c6; }""")
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), colours, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     layers = Gtk.Overlay()
@@ -367,7 +402,9 @@ def open_browser(window, layers, logo):
     def wake():
         view.evaluate_javascript("window.panelWake && panelWake()", -1, None, None, None, None)
 
-    backlight = Backlight(open_setup, wake)
+    hold = Hold(open_setup, lambda: language.text(languages.value, "hold.text"))
+    layers.add_overlay(hold.box)
+    backlight = Backlight(hold, wake)
     touches = Gtk.EventControllerLegacy(propagation_phase=Gtk.PropagationPhase.CAPTURE)
     touches.connect("event", backlight.event)
     window.add_controller(touches)

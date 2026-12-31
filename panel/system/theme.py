@@ -9,8 +9,12 @@ KNOWN = ("light", "dark")
 SCRIPT = """(() => {
   window.panelTheme = %s;
   if (location.origin === 'http://127.0.0.1:9005') return;
-  try { if (window.panelTheme && !localStorage.getItem('theme')) localStorage.setItem('theme', window.panelTheme); } catch (_) {}
   const root = document.documentElement;
+  try {
+    if (window.panelTheme && !localStorage.getItem('theme')) localStorage.setItem('theme', window.panelTheme);
+    // The web interface sets this only after its scripts, and is dark until then.
+    root.dataset.theme = localStorage.getItem('theme') || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } catch (_) {}
   new MutationObserver(() => {
     const now = root.dataset.theme;
     if (!['light', 'dark'].includes(now) || now === window.panelTheme) return;
