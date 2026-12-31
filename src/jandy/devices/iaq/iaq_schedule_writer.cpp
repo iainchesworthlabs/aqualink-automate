@@ -69,6 +69,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		constexpr uint32_t IAQ_SCHEDULE_SETTLE_POLLS{ 4 };    // polls to let the master render after a command
 		constexpr uint32_t IAQ_SCHEDULE_MAX_SCROLLS{ 12 };    // bound the device-picker scroll search
 		constexpr uint32_t IAQ_SCHEDULE_MAX_UNWIND{ 6 };      // bound the walk back to the home page
+		constexpr uint32_t IAQ_SCHEDULE_MAX_RESTARTS{ 2 };    // new sessions of the panel before a read fails
 		constexpr uint32_t IAQ_SCHEDULE_POLL_LIMIT{ 400 };    // overall backstop (abandon the goal)
 
 		// Map a controller-expressible day-of-week bitmask (bit0=Mon..bit6=Sun) to the schedule list's
@@ -212,7 +213,7 @@ namespace AqualinkAutomate::Devices::IAQ
 
 		if (!emulated)
 		{
-			LogDebug(Channel::Devices, [&device_id]() { return std::format("IAQ ({}): ReadControllerPrograms rejected -- device is passive (not emulated)", device_id); });
+			LogDebug(Channel::Devices, [&device_id]() { return std::format("IAQ ({}): ReadControllerPrograms rejected -- not emulated, or the panel does not poll this address", device_id); });
 			return Capabilities::ActuationResult::NotSupported;
 		}
 		if (m_Pending.has_value() || channel_busy)
@@ -235,6 +236,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		m_PollCount = 0;
 		m_SettleCount = 0;
 		m_UnwindCount = 0;
+		m_RestartCount = 0;
 		m_ScrollCount = 0;
 		m_ProgramAdded = false;
 		m_DeviceClicked = false;
@@ -257,6 +259,40 @@ namespace AqualinkAutomate::Devices::IAQ
 		}
 	}
 
+	void ScheduleWriter::NoteListPublished()
+	{
+		if (IsReading())
+		{
+			m_Phase = Phase::ReturnHome;
+		}
+	}
+
+	void ScheduleWriter::NoteSessionRestarted(ICommandSink& sink, const JandyDeviceType& device_id)
+	{
+		if (!m_Pending.has_value())
+		{
+			return;
+		}
+		m_IsSessionUnstable = true;
+		++m_RestartCount;
+
+		// Each operation has its result when only the way back to the home page remains.
+		if (Phase::ReturnHome == m_Phase)
+		{
+			FinishGoal(sink, device_id, true);
+			return;
+		}
+
+		if (!IsReading() || (m_RestartCount > IAQ_SCHEDULE_MAX_RESTARTS))
+		{
+			LogWarning(Channel::Devices, [this, &device_id]() { return std::format("IAQ ({}): the panel started a new session during '{}'", device_id, m_Pending->desc); });
+			FinishGoal(sink, device_id, false);
+			return;
+		}
+		m_Phase = Phase::NavigateToList;
+		m_SettleCount = 0;
+	}
+
 	void ScheduleWriter::FinishGoal(ICommandSink& sink, const JandyDeviceType& device_id, bool ok)
 	{
 		const Goal& goal = m_Pending.value();
@@ -264,6 +300,7 @@ namespace AqualinkAutomate::Devices::IAQ
 		else    { LogWarning(Channel::Devices, [&device_id, &goal]() { return std::format("IAQ ({}): {} abandoned", device_id, goal.desc); }); }
 		sink.IssueCommand(0x00);
 		m_Pending.reset();
+		m_IsSessionUnstable = m_IsSessionUnstable && !(ok && (0 == m_RestartCount));
 		sink.GoalFinished(ok);
 		m_Phase = Phase::NavigateToList;
 		m_ProgramAdded = false;

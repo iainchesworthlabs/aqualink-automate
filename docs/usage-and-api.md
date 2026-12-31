@@ -325,7 +325,9 @@ There are two types of schedule:
 - **Controller schedules** (`/api/controller/schedules`) are the built-in programs of the
   controller, with a start time and a stop time.
 
-The web UI shows the two types in one timeline. For the design, see
+The web UI shows the two types in one list and in one timeline. The timeline shows an overnight
+program in two parts: the evening on its start day, and the morning on the next day. A controller
+program can operate each day, on weekdays, at weekends, or on one day of the week. For the design, see
 [schedules-design.md](schedules-design.md).
 
 **Filtration runs.** The panel can stop the filter pump before the end of its program. This
@@ -449,6 +451,8 @@ result. An edit cannot move a program to different equipment. A OneTouch can edi
 only the program that its screen shows. If the equipment has more than one program and the
 request is for a different one, the app stops the change and writes it to the log. The app also
 refuses a change through a OneTouch if the panel lists more than one item with that name. If the
+panel starts a new session while the fast touch panel shows the programs, the app uses a OneTouch
+for changes until a read completes normally. If the
 controller cannot store the schedule, the server returns `400` with a list of `blockers`. For
 the protocol, see [iaq_schedule_protocol.md](iaq_schedule_protocol.md).
 
