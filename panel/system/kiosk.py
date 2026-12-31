@@ -18,6 +18,7 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 import language  # noqa: E402
 import pairing  # noqa: E402
+import theme  # noqa: E402
 
 # Blur, shadows and transitions need much time on this small graphics chip.
 STYLE = """* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important;
@@ -60,42 +61,42 @@ def ask(what, data=None, wait=6):
 
 
 def start_page():
-    """Return the page to open, if it starts with Quick Controls, the language, and the key of the panel. The page is the one in the settings, or the setup page
+    """Return the page to open, if it starts with Quick Controls, the language, the theme, and the key of the panel. The page is the one in the settings, or the setup page
     if that one does not answer. The service for the settings starts at the same time."""
     for _ in range(20):
         try:
             now, saved = ask("state"), ask("pairing")
             if now["new"]:
-                return SETUP + "#menu", True, now["language"], saved  # The guided first start is not finished.
-            return now["page"] if now["answers"] else SETUP, now["start"] == "simple", now["language"], saved
+                return SETUP + "#menu", True, now["language"], now["theme"], saved  # The guided first start is not finished.
+            return now["page"] if now["answers"] else SETUP, now["start"] == "simple", now["language"], now["theme"], saved
         except (OSError, ValueError, KeyError):
             time.sleep(0.5)
-    return SETUP, True, "", {}
+    return SETUP, True, "", "", {}
 
 
-class Language:
-    """Give each page the language of the panel, and keep the one that a person selects in a page."""
+class Choice:
+    """Give each page the language or the theme of the panel, and keep the one that a person selects in a page."""
 
-    def __init__(self, add, remove):
-        self.add, self.remove, self.script, self.order = add, remove, None, threading.Lock()
+    def __init__(self, name, script, add, remove):
+        self.name, self.make, self.add, self.remove, self.script, self.order = name, script, add, remove, None, threading.Lock()
 
-    def use(self, code):
+    def use(self, value):
         if self.script:
             self.remove(self.script)
-        self.script = self.add(language.script(code))
+        self.script = self.add(self.make(value))
 
-    def select(self, code, page):
+    def select(self, value, page):
         # The next page needs it at once.
-        self.use(code)
+        self.use(value)
         if page.startswith(SETUP):
             return  # The setup page has saved it already. A second time here could come after a newer selection.
 
         def work():
             with self.order:
                 try:
-                    ask("language", {"language": code}, 30)
+                    ask(self.name, {self.name: value}, 30)
                 except (OSError, ValueError) as error:
-                    note("the language was not saved: %s" % error)
+                    note("the %s was not saved: %s" % (self.name, error))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -103,8 +104,8 @@ class Language:
 class Pairing:
     """Give the page the key of the panel, and tell panel.py when the page changes it."""
 
-    def __init__(self, view, add, remove, open_setup, select_language):
-        self.view, self.add, self.remove, self.open_setup, self.select_language = view, add, remove, open_setup, select_language
+    def __init__(self, view, add, remove, open_setup, choices):
+        self.view, self.add, self.remove, self.open_setup, self.choices = view, add, remove, open_setup, choices
         self.saved, self.script, self.order = {}, None, threading.Lock()
         self.waiting = None
 
@@ -119,10 +120,11 @@ class Pairing:
             if pairing.opens_setup(text):
                 self.open_setup()
                 return
-            selected = language.read_message(text)
-            if selected:
-                self.select_language(selected, self.view.get_uri() or "")
-                return
+            for read, choice in self.choices:
+                selected = read(text)
+                if selected:
+                    choice.select(selected, self.view.get_uri() or "")
+                    return
             key = pairing.read_message(text)
         except (ValueError, TypeError):
             note("a message of the page is not correct")
@@ -312,8 +314,9 @@ def open_browser(window, layers, logo):
     def open_setup():
         view.load_uri(SETUP + "#menu")
 
-    languages = Language(add, content.remove_script)
-    keys = Pairing(view, add, content.remove_script, open_setup, languages.select)
+    languages = Choice("language", language.script, add, content.remove_script)
+    themes = Choice("theme", theme.script, add, content.remove_script)
+    keys = Pairing(view, add, content.remove_script, open_setup, [(language.read_message, languages), (theme.read_message, themes)])
     content.connect("script-message-received::panel", keys.message)
     content.register_script_message_handler("panel", None)
 
@@ -381,8 +384,9 @@ def open_browser(window, layers, logo):
     alive()
     GLib.timeout_add_seconds(5, alive)
 
-    def load(address, simple, code, saved):
+    def load(address, simple, code, colours, saved):
         languages.use(code)
+        themes.use(colours)
         keys.use(saved)
         add(FIRST % ("true" if simple else "false"))
         view.load_uri(os.environ.get("PANEL_PAGE") or address)

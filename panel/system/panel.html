@@ -4,36 +4,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aqualink Automate</title>
+<script>
+// kiosk.py gives the colours that the dashboard uses.
+document.documentElement.dataset.theme = window.panelTheme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+</script>
 <style>
 * { box-sizing: border-box; }
+:root { color-scheme: dark; --page: #0f1a20; --card: #1a2930; --text: #e8f0f2; --dim: #b7c7cc; --button: #2c3f48; --pressed: #4a6975; --main: #0b7f8c; --good: #67cfa0; --bad: #f2b56b; }
+:root[data-theme=light] { color-scheme: light; --page: #f3f7fa; --card: #fff; --text: #1d252d; --dim: #51596a; --button: #dfe7ec; --pressed: #b9c9d2; --main: #007e8c; --good: #007a52; --bad: #a34a00; }
 [hidden] { display: none !important; }
-body { margin: 0; min-height: 100vh; background: #0f1a20; color: #e8f0f2; font: 24px/1.4 system-ui, sans-serif; user-select: none; }
+body { margin: 0; min-height: 100vh; background: var(--page); color: var(--text); font: 24px/1.4 system-ui, sans-serif; user-select: none; }
 main { max-width: 980px; margin: 0 auto; padding: 40px 28px; }
 h1 { font-size: 40px; margin: 0 0 8px; }
 h2 { font-size: 26px; margin: 0 0 12px; }
-p { margin: 0 0 14px; color: #b7c7cc; }
-section { background: #1a2930; border-radius: 18px; padding: 24px; margin-top: 22px; }
+p { margin: 0 0 14px; color: var(--dim); }
+section { background: var(--card); border-radius: 18px; padding: 24px; margin-top: 22px; }
 .row { display: flex; gap: 16px; align-items: center; justify-content: space-between; min-height: 56px; }
-.row + .row { border-top: 1px solid #2c3f48; }
-.good { color: #67cfa0; } .bad { color: #f2b56b; }
+.row + .row { border-top: 1px solid var(--button); }
+.good { color: var(--good); } .bad { color: var(--bad); }
 .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-button { font: inherit; color: inherit; background: #2c3f48; border: 0; border-radius: 14px; min-height: 68px; padding: 0 28px; }
-button:active { background: #4a6975; }
+button { font: inherit; color: inherit; background: var(--button); border: 0; border-radius: 14px; min-height: 68px; padding: 0 28px; }
+button:active { background: var(--pressed); }
 button:disabled { opacity: .45; }
-button.main { background: #0b7f8c; }
+button.main { background: var(--main); color: #fff; }
 .buttons { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 18px; }
 .networks button { display: flex; width: 100%; justify-content: space-between; align-items: center; margin-top: 10px; text-align: start; gap: 16px; }
-.field { background: #0f1a20; border: 2px solid #0b7f8c; border-radius: 14px; min-height: 68px; padding: 14px 18px; font-size: 28px; word-break: break-all; }
-.field::after { content: ""; border-inline-start: 3px solid #67cfa0; margin-inline-start: 2px; }
+.field { background: var(--page); border: 2px solid var(--main); border-radius: 14px; min-height: 68px; padding: 14px 18px; font-size: 28px; word-break: break-all; }
+.field::after { content: ""; border-inline-start: 3px solid var(--good); margin-inline-start: 2px; }
 .steps { display: flex; gap: 10px; margin: 0 0 26px; }
-.steps span { flex: 1; height: 8px; border-radius: 4px; background: #2c3f48; }
-.steps .done { background: #67cfa0; }
+.steps span { flex: 1; height: 8px; border-radius: 4px; background: var(--button); }
+.steps .done { background: var(--good); }
 .choice { display: block; width: 100%; text-align: start; padding: 16px 24px; margin-top: 14px; border: 3px solid transparent; }
-.choice[aria-pressed=true] { border-color: #67cfa0; }
-.choice small { display: block; font-size: 20px; color: #b7c7cc; }
+.choice[aria-pressed=true] { border-color: var(--good); }
+.choice small { display: block; font-size: 20px; color: var(--dim); }
 /* The keys and the button to save must be visible together. */
 .entry { display: flex; gap: 14px; align-items: center; } .entry .field { flex: 1; min-width: 0; } #schemes { flex: none; }
-#schemes [aria-pressed=true] { background: #0b7f8c; }
+#schemes [aria-pressed=true] { background: var(--main); color: #fff; }
 #entry { margin-top: -20px; } #entry .keys button { min-height: 58px; }
 .globe { display: flex; gap: 12px; align-items: center; }
 .languages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }

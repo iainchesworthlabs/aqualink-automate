@@ -27,6 +27,7 @@ import authority
 import connection
 import language
 import pairing
+import theme
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 PRIVATE = "/run/panel-private"  # The log page must not show the settings.
@@ -86,6 +87,19 @@ def save_settings():
     os.replace(SETTINGS + ".new", SETTINGS)
     # First a complete copy, then the change of the name, so that a power failure keeps the old settings.
     return on_card("cp %s /mnt/log/settings.new && sync && mv /mnt/log/settings.new /mnt/log/settings.json" % SETTINGS)
+
+
+def keep(name, value):
+    """Change one setting, and write to the card only if it is new."""
+    with lock:
+        before = settings.get(name, "")
+        if before == value:
+            return 200, {}
+        settings[name] = value
+        if not save_settings():
+            settings[name] = before
+            return 500, {"error": "error.not_saved"}
+    return 200, {}
 
 
 def adapters():
@@ -388,7 +402,7 @@ class Page(http.server.BaseHTTPRequestHandler):
             answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=found["ok"], problem=found["text"],
                           offered=shown(found.get("offered")), accepted=settings.get("authority", {}).get("name", ""),
                           version=read(FOLDER + "/version"), screen=screen(),
-                          zone=settings.get("zone", ""), language=language.current(settings), new=is_new(), start=settings.get("start", "simple"))
+                          zone=settings.get("zone", ""), language=language.current(settings), theme=theme.current(settings), new=is_new(), start=settings.get("start", "simple"))
             return self.send(200, answer)
         if self.path == "/screen":
             return self.send(200, screen())
@@ -418,7 +432,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "error.request"})
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
-                  "/language": self.language,
+                  "/language": self.language, "/theme": self.theme,
                   "/pairing": self.pairing, "/trust": self.trust,
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
@@ -534,17 +548,11 @@ class Page(http.server.BaseHTTPRequestHandler):
 
     def language(self, data):
         code = data.get("language")
-        if code not in language.known():
-            return 400, {"error": "error.language"}
-        with lock:
-            if settings.get("language") == code:
-                return 200, {}
-            before = settings.get("language", "")
-            settings["language"] = code
-            if not save_settings():
-                settings["language"] = before
-                return 500, {"error": "error.not_saved"}
-        return 200, {}
+        return keep("language", code) if code in language.known() else (400, {"error": "error.language"})
+
+    def theme(self, data):
+        name = data.get("theme")
+        return keep("theme", name) if name in theme.KNOWN else (400, {"error": "error.request"})
 
     def end_guide(self, data):
         """End the guided first start."""
