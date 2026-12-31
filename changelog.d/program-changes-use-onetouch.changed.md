@@ -1,1 +1,0 @@
-**The app changes controller programs through the OneTouch menus if the fast touch panel is not reliable.** Some panels start their session again while they show the programs, and a change then stops before it is complete. The app detects this and uses the OneTouch. It uses the fast touch panel again after a read that completes normally.

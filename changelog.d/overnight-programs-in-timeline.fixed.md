@@ -1,1 +1,0 @@
-**The timeline shows an overnight program correctly.** A program that starts in the evening and ends the next morning went past the end of the day. The timeline now shows the evening on the first day and the morning on the next day.

@@ -1,1 +1,0 @@
-**A read of the controller programs no longer waits 30 seconds and then fails when you start it soon after a restart of the app.** The app gave the read to its fast touch panel before the controller used that panel, so nothing answered. The app now uses a different panel, or tells you to try again.

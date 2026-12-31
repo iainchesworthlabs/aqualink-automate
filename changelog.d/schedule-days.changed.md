@@ -1,1 +1,0 @@
-**The Schedules page shows on which days each schedule operates.** The list shows the week as seven circles, with words such as "Every day", "Weekdays" or "Fridays". The timeline shows the days for each row, and its bars have the full height of the row. On a phone, the times are above the bar. When you edit a controller program, you select the days with buttons.

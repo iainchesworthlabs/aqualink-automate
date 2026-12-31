@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.18.0-rc.7
+
+This is a release candidate. The values of your options do not change.
+
+**Fixed:**
+
+- **The Schedules page no longer stays locked during a read of the controller programs**, if the panel starts its session again after it sends the list of programs.
+- **A read of the controller programs soon after a restart of the app no longer waits 30 seconds and then fails.**
+- **The timeline shows a program that continues after midnight correctly.**
+
+**Changed:**
+
+- **The Schedules page shows on which days each schedule operates.**
+- **The app changes controller programs through the OneTouch menus if the fast touch panel is not reliable.**
+
 ## 0.18.0-rc.6
 
 This is a release candidate. The values of your options do not change.
