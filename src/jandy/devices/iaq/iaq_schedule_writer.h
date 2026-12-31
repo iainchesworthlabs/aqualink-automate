@@ -45,8 +45,20 @@ namespace AqualinkAutomate::Devices::IAQ
 		bool HasPendingGoal() const { return m_Pending.has_value(); }
 		bool IsReading() const { return m_Pending.has_value() && (Op::Read == m_Pending->op); }
 
+		// Can a change complete? No, if the panel started a new session during the last goal. A read
+		// can still give the list, and a goal without a new session makes this true again.
+		bool CanChangePrograms() const { return !m_IsSessionUnstable; }
+
 		// Abandon the in-flight goal, if any (the master stopped polling this id).
 		void Cancel(ICommandSink& sink, const JandyDeviceType& device_id);
+
+		// The whole Schedule list arrived and is published, so a read has its result. The panel can
+		// restart the session before its next poll, so a read must not wait for that poll.
+		void NoteListPublished();
+
+		// The panel started a new session: its pages are gone. A read with a result is complete, and a
+		// read without one starts again a few times. A change stops, because its state is not known.
+		void NoteSessionRestarted(ICommandSink& sink, const JandyDeviceType& device_id);
 
 		// Service the pending goal: inspect the current page + decoded rows and emit at most one
 		// command into `sink` this poll, page-gated on `page`. `status_page` supplies the time
@@ -129,6 +141,8 @@ namespace AqualinkAutomate::Devices::IAQ
 		uint32_t m_PollCount{ 0 };        // overall backstop
 		uint32_t m_SettleCount{ 0 };      // polls to let the master render after a command
 		uint32_t m_UnwindCount{ 0 };      // bound the walk back to the home page
+		bool m_IsSessionUnstable{ false };   // the panel started a new session during the last goal
+		uint32_t m_RestartCount{ 0 };     // sessions that the panel started during this goal
 		uint32_t m_ScrollCount{ 0 };      // bound the device-picker scroll search
 		bool m_ProgramAdded{ false };     // the Add-Program press has been issued
 		bool m_DeviceClicked{ false };    // the target device row has been clicked (awaiting the OK confirm)

@@ -50,11 +50,17 @@ test('a controller program can be created with the day choices the controller ac
   await page.getByRole('button', { name: 'New controller program' }).click();
 
   const form = page.getByTestId('program-form');
-  await expect(form.getByLabel('Days').locator('option')).toHaveCount(10);
+  const days = form.getByRole('group', { name: 'Days' });
+  await expect(days.getByRole('button', { name: 'Every day' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(days.locator('button:visible')).toHaveCount(4);
+  await days.getByRole('button', { name: 'One day' }).click();
+  await days.getByRole('button', { name: 'Fri' }).click();
+  await expect(days.locator('button:visible')).toHaveCount(11);
+  await expect(days.getByRole('button', { name: 'Fri' })).toHaveAttribute('aria-pressed', 'true');
   await form.getByLabel('Target device').selectOption('Pool Light');
   await form.getByLabel('On time').fill('19:00');
   await form.getByLabel('Off time').fill('22:30');
-  await form.getByLabel('Days').selectOption({ label: 'Weekends' });
+  await form.getByRole('button', { name: 'Weekends' }).click();
   await form.getByRole('button', { name: 'Send to controller' }).click();
 
   await expect(page.locator('.sched-row', { hasText: 'Pool Light' })).toBeVisible(CONFIRM);
@@ -70,7 +76,7 @@ test('editing keeps the device fixed and sends only a real change', async ({ pag
   await row.getByRole('button', { name: 'Edit' }).click();
   await expect(form.getByLabel('Target device')).toBeDisabled();
   await expect(form.getByLabel('Target device')).toHaveValue('Filter Pump');
-  await expect(form.getByLabel('Days')).toHaveValue('127');
+  await expect(form.getByRole('button', { name: 'Every day' })).toHaveAttribute('aria-pressed', 'true');
   await form.getByRole('button', { name: 'Send to controller' }).click();
   await expect(form).toBeHidden();
   expect(state.requests).toEqual([]);
@@ -238,4 +244,60 @@ test('the active group shows above the schedules, also when it has no programs',
   await page.reload();
   await page.locator('.nav-link', { hasText: 'Schedules' }).click();
   await expect(page.getByText('This view shows the active program group (B)')).toBeVisible();
+});
+
+test('the timeline shows an overnight program on both days, inside the day', async ({ page }) => {
+  const state = await fakeController(page);
+  // Thursday 14:00 to Friday 11:00.
+  state.programs = [{ ...pump, name: 'Solar Heat', target: 'Solar Heat', days_of_week: 1 << 3, on_local: '14:00', off_local: '11:00' }];
+  await page.reload();
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+  await page.getByRole('button', { name: 'Timeline' }).click();
+
+  const bars = page.locator('.sched-bar');
+  const position = () => bars.evaluateAll((all) => all.map((bar) => [(bar as HTMLElement).style.left, (bar as HTMLElement).style.width]));
+
+  await page.locator('.sched-timeline-card .sched-day-chip').nth(3).click();
+  await expect.poll(position).toEqual([['58.33%', '41.67%']]);
+  await page.locator('.sched-timeline-card .sched-day-chip').nth(4).click();
+  await expect.poll(position).toEqual([['0%', '45.83%']]);
+  await page.locator('.sched-timeline-card .sched-day-chip').nth(5).click();
+  await expect(bars).toHaveCount(0);
+
+
+  // Every day: the end of yesterday's run and the start of today's run.
+  state.programs[0].days_of_week = 127;
+  await page.reload();
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+  await page.getByRole('button', { name: 'Timeline' }).click();
+  await expect.poll(position).toEqual([['0%', '45.83%'], ['58.33%', '41.67%']]);
+});
+
+test('the list and the timeline show the days of a program', async ({ page }) => {
+  const state = await fakeController(page);
+  state.programs = [
+    { ...pump, id: '1', days_of_week: 31 },
+    { ...pump, id: '2', name: 'Pool Light', target: 'Pool Light', days_of_week: 1 << 4, on_local: '20:00', off_local: '01:00' },
+  ];
+  await page.reload();
+  await page.locator('.nav-link', { hasText: 'Schedules' }).click();
+
+  const row = page.locator('.sched-row', { hasText: 'Pool Light' });
+  await expect(row).toContainText('Fridays · 20:00–01:00 (next day)');
+  await expect(row.locator('.sched-week i')).toHaveText(['M', 'T', 'W', 'T', 'F', 'S', 'S']);
+  await expect(row.locator('.sched-week i.on')).toHaveCount(1);
+  await expect(page.locator('.sched-row', { hasText: 'Filter Pump' })).toContainText('Weekdays · 08:00–17:00');
+
+  await page.getByRole('button', { name: 'Timeline' }).click();
+  await page.locator('.sched-timeline-card .sched-day-chip').nth(4).click();
+  const label = page.locator('.sched-trk-label', { hasText: 'Filter Pump' });
+  await expect(label).toContainText('Weekdays');
+  await expect(label.locator('.sched-week i.on')).toHaveCount(5);
+
+  // On a phone the times do not fit in the bar, so they are above it. The bar fills its row.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(label).toContainText('08:00–17:00');
+  await expect(label.locator('.sched-trk-times')).toBeVisible();
+  const heights = await page.locator('.sched-bar').first().evaluate((bar) => [bar.clientHeight, bar.parentElement!.clientHeight]);
+  expect(heights[0]).toBe(heights[1]);
 });

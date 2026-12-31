@@ -182,6 +182,8 @@ async function use(code) {
   for (const item of document.querySelectorAll('[data-label]')) item.ariaLabel = t(item.dataset.label);
   $('language').textContent = LANGUAGES[code];
   drawn = '';
+  // Draw the step now, and not after the next answer, so that the page never has two languages.
+  if (last && view === 'guide') guide({ ...last, language: code });
 }
 
 // The panel keeps the language, and kiosk.py gives it to the dashboard.

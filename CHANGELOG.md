@@ -8,6 +8,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.7] - 2026-12-31
+
+### Changed
+
+- **The Schedules page shows on which days each schedule operates.** The list shows the week as seven circles, with words such as "Every day", "Weekdays" or "Fridays". The timeline shows the days for each row, and its bars have the full height of the row. On a phone, the times are above the bar. When you edit a controller program, you select the days with buttons.
+
+- **The app changes controller programs through the OneTouch menus if the fast touch panel is not reliable.** Some panels start their session again while they show the programs, and a change then stops before it is complete. The app detects this and uses the OneTouch. It uses the fast touch panel again after a read that completes normally.
+
+### Fixed
+
+- **The Schedules page no longer stays locked during a read of the controller programs.** Some panels start their session again after they send the list of programs. The app then read the list again and again, for some minutes. The list is now the end of the read. If the panel does not send the list, the read fails after a small number of attempts.
+
+- **A read of the controller programs no longer waits 30 seconds and then fails when you start it soon after a restart of the app.** The app gave the read to its fast touch panel before the controller used that panel, so nothing answered. The app now uses a different panel, or tells you to try again.
+
+- **The timeline shows an overnight program correctly.** A program that starts in the evening and ends the next morning went past the end of the day. The timeline now shows the evening on the first day and the morning on the next day.
+
+- **Arzopa wall panel: when you select a language in the first setup, the text and its direction change at the same moment.** Before, the page could show the old text in the new direction for a short time.
+
 ## [0.18.0-rc.6] - 2026-12-31
 
 ### Added
