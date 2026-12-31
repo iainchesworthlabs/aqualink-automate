@@ -115,6 +115,100 @@ BOOST_AUTO_TEST_CASE(Create_NotEmulated_IsNotSupported)
 	BOOST_CHECK(device.CreateControllerProgram(ValidProgram()) == Capabilities::ActuationResult::NotSupported);
 }
 
+BOOST_AUTO_TEST_CASE(Read_BeforeThePanelPolls_IsNotSupported)
+{
+	// After a restart the panel needs some time to find the address. A read that is accepted before
+	// that can only time out, and keeps the read from the other panels.
+	Test::MockReplayHarness harness;
+	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
+	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+
+	BOOST_CHECK(device.ReadControllerPrograms() == Capabilities::ActuationResult::NotSupported);
+	BOOST_CHECK(!device.IsReadingControllerPrograms());
+
+	Test::SendIAQPoll(device.DeviceId().Id()());
+	BOOST_CHECK(device.ReadControllerPrograms() == Capabilities::ActuationResult::Accepted);
+	BOOST_CHECK(device.IsReadingControllerPrograms());
+}
+
+namespace
+{
+	constexpr uint8_t IAQ_STARTUP = 0x29;
+	WireFrame SessionStart() { return Test::MessageBuilder::CreateValidChecksummedMessage(IAQ_UI_ID, IAQ_STARTUP, {}); }
+
+	void PollTimes(Test::MockReplayHarness& harness, int count)
+	{
+		for (int i = 0; i < count; ++i) { harness.Replay({ Poll() }); }
+	}
+}
+
+// Seen on a REV T panel: it starts a new session after the list, before it polls again. The read
+// then started from the beginning each time, for minutes, and the web page stayed locked.
+BOOST_AUTO_TEST_CASE(Read_SessionRestartsAfterTheList_IsComplete)
+{
+	Test::MockReplayHarness harness;
+	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
+	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageEnd(), Poll() });
+
+	BOOST_REQUIRE(device.ReadControllerPrograms() == Capabilities::ActuationResult::Accepted);
+	PollTimes(harness, 1);
+	harness.Replay({ PageStart(IAQ_PAGE_MENU), PageEnd() });
+	PollTimes(harness, 6);
+	harness.Replay({ PageStart(IAQ_PAGE_SCHEDULE_LIST), PageEnd() });
+	BOOST_CHECK(device.IsReadingControllerPrograms());
+
+	harness.Replay({ SessionStart() });
+	BOOST_CHECK(!device.IsReadingControllerPrograms());
+
+	// A change needs more pages, so it would stop. The dispatcher then uses a OneTouch.
+	BOOST_CHECK(device.CreateControllerProgram(ValidProgram()) == Capabilities::ActuationResult::NotSupported);
+
+	// A read without a new session shows that the pages are usable again.
+	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageEnd(), Poll() });
+	BOOST_REQUIRE(device.ReadControllerPrograms() == Capabilities::ActuationResult::Accepted);
+	PollTimes(harness, 1);
+	harness.Replay({ PageStart(IAQ_PAGE_MENU), PageEnd() });
+	PollTimes(harness, 6);
+	harness.Replay({ PageStart(IAQ_PAGE_SCHEDULE_LIST), PageEnd() });
+	PollTimes(harness, 6);
+	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageEnd() });
+	PollTimes(harness, 6);
+	BOOST_REQUIRE(!device.IsReadingControllerPrograms());
+	BOOST_CHECK(device.CreateControllerProgram(ValidProgram()) == Capabilities::ActuationResult::Accepted);
+}
+
+BOOST_AUTO_TEST_CASE(Read_SessionRestartsBeforeTheList_FailsAfterSomeAttempts)
+{
+	Test::MockReplayHarness harness;
+	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
+	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageEnd(), Poll() });
+
+	BOOST_REQUIRE(device.ReadControllerPrograms() == Capabilities::ActuationResult::Accepted);
+	for (int restart = 0; restart < 2; ++restart)
+	{
+		harness.Replay({ SessionStart(), PageStart(IAQ_PAGE_HOME), PageEnd(), Poll() });
+		BOOST_CHECK(device.IsReadingControllerPrograms());
+	}
+	harness.Replay({ SessionStart() });
+	BOOST_CHECK(!device.IsReadingControllerPrograms());
+}
+
+BOOST_AUTO_TEST_CASE(Create_SessionRestarts_IsAbandoned)
+{
+	Test::MockReplayHarness harness;
+	auto id = std::make_shared<JandyDeviceType>(JandyDeviceId(IAQ_UI_ID));
+	IAQDevice device(id, harness.HubLocatorRef(), /*is_emulated=*/true);
+	harness.Replay({ PageStart(IAQ_PAGE_HOME), PageEnd(), Poll() });
+
+	BOOST_REQUIRE(device.CreateControllerProgram(ValidProgram()) == Capabilities::ActuationResult::Accepted);
+	harness.Replay({ SessionStart() });
+
+	// The device is free again, so that a person can look at the result and repeat the change.
+	BOOST_CHECK(device.ReadControllerPrograms() == Capabilities::ActuationResult::Accepted);
+}
+
 BOOST_AUTO_TEST_CASE(Create_NotRepresentable_IsInvalidValue)
 {
 	Test::MockReplayHarness harness;

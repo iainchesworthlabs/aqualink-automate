@@ -243,6 +243,11 @@ function _schedDevices(buttons) {
 
 // Do two weekly programs operate at the same time? A program that ends at or before its start
 // continues on the next day, and Sunday night continues on Monday.
+function _schedSpanSummary(c) {
+    const isOvernight = _schedHm(c.off_local) <= _schedHm(c.on_local);
+    return isOvernight ? window.AquaI18n.t('sched.span_next_day', { on: c.on_local, off: c.off_local }) : `${c.on_local}–${c.off_local}`;
+}
+
 function _schedOverlap(a, b) {
     const WEEK = 7 * 1440;
     const length = (e) => (((e.end - e.start) + 1440) % 1440) || 1440;
@@ -497,8 +502,21 @@ function schedulesView() {
         },
 
         daySummary(mask) {
-            if ((mask & 0x7f) === 0x7f) { return window.AquaI18n.t('sched.every_day'); }
+            const t = window.AquaI18n.t;
+            const choice = SCHED_PROGRAM_DAYS.find((d) => d.mask === (mask & 0x7f));
+            if (choice) { return t(choice.labelKey.replace('day.', 'day_each.')); }
             return SCHED_DAYS.filter((d) => (mask & (1 << d.bit)) !== 0).map((d) => window.AquaI18n.t(d.labelKey)).join(' ') || '—';
+        },
+
+        // The seven circles that show on which days of the week an entry operates. An entry that does
+        // not repeat by the day of the week has none.
+        weekDays(e) {
+            const trigger = (e.owner === 'app' && e.raw.trigger) || {};
+            if (trigger.type === 'once' || trigger.type === 'threshold') { return []; }
+            return this.dayMarks((trigger.type === 'sun') ? trigger.days_of_week : e.days);
+        },
+        dayMarks(mask) {
+            return SCHED_DAYS.map((d) => ({ bit: d.bit, letter: window.AquaI18n.weekdayLetter(d.bit), isOn: (mask & (1 << d.bit)) !== 0 }));
         },
 
         // --- unified model -------------------------------------------------
@@ -537,7 +555,10 @@ function schedulesView() {
                 for (const sp of spans) {
                     const action = switching.find((a) => a.target && sp.target && a.target.toLowerCase() === sp.target.toLowerCase());
                     if (!action) { continue; }
-                    if ((sp.days & e.days) === 0) { continue; }
+                    // The morning of an overnight program is on the day after its start day.
+                    const isMorning = sp.end <= sp.start && e.start < sp.end;
+                    const spanDays = isMorning ? (((sp.days << 1) | (sp.days >> 6)) & 0x7f) : sp.days;
+                    if ((spanDays & e.days) === 0) { continue; }
                     if (this._within(e.start, sp.start, sp.end)) {
                         e.conflict = true;
                         sp.conflict = true;
@@ -601,7 +622,7 @@ function schedulesView() {
                     group: c.group || '',
                     days: c.days_of_week || 0, enabled: c.enabled !== false,
                     start: _schedHm(c.on_local), end: _schedHm(c.off_local),
-                    summary: window.AquaI18n.t('sched.span_summary', { on: c.on_local, off: c.off_local }), raw: c, conflict: false,
+                    summary: _schedSpanSummary(c), raw: c, conflict: false,
                 });
             }
             for (const s of (this.schedules || [])) {
@@ -663,16 +684,44 @@ function schedulesView() {
         // --- timeline ------------------------------------------------------
 
         get timelineRows() {
-            const bit = this.timelineDay;
-            const active = this.unifiedEntries.filter((e) => (e.days & (1 << bit)) !== 0);
             const groups = new Map();
-            for (const e of active) {
+            for (const e of this.unifiedEntries) {
+                const isOnDay = (e.days & (1 << this.timelineDay)) !== 0;
+                const parts = (e.kind === 'span') ? this._spanParts(e) : [];
+                if (!isOnDay && parts.length === 0) { continue; }
                 const key = e.target || e.name;
-                if (!groups.has(key)) { groups.set(key, { label: key, spans: [], points: [] }); }
+                if (!groups.has(key)) { groups.set(key, { label: key, spans: [], points: [], entries: [] }); }
                 const g = groups.get(key);
-                if (e.kind === 'span') { g.spans.push(e); } else { g.points.push(e); }
+                g.entries.push(e);
+                if (e.kind === 'span') { g.spans.push(...parts); } else { g.points.push(e); }
             }
             return [...groups.values()];
+        },
+
+        // The different day selections of the entries in one row.
+        rowDays(row) {
+            const byText = new Map(row.entries.filter((e) => this.weekDays(e).length > 0).map((e) => [this.whenSummary(e), this.weekDays(e)]));
+            return [...byText].map(([text, marks]) => ({ text, marks }));
+        },
+        // The times above the bar on a phone, where they do not fit in the bar.
+        rowTimes(row) {
+            const times = row.entries.map((e) => (e.kind === 'span') ? `${_schedFmtMin(e.start)}–${_schedFmtMin(e.end)}` : _schedFmtMin(e.start));
+            return [...new Set(times)].join(', ');
+        },
+
+        // The parts of a program on the selected day. An overnight program has its evening on the day
+        // that it starts, and its morning on the day after.
+        _spanParts(e) {
+            const isOvernight = e.end <= e.start;
+            const previous = (this.timelineDay + 6) % 7;
+            const parts = [];
+            if (isOvernight && e.end > 0 && (e.days & (1 << previous)) !== 0) {
+                parts.push({ key: `${e.key}:morning`, entry: e, from: 0, to: e.end, isContinued: true, continues: false });
+            }
+            if ((e.days & (1 << this.timelineDay)) !== 0) {
+                parts.push({ key: e.key, entry: e, from: e.start, to: isOvernight ? 1440 : e.end, isContinued: false, continues: isOvernight && e.end > 0 });
+            }
+            return parts;
         },
 
         // The "now" marker is only meaningful when the timeline shows today.
@@ -684,12 +733,8 @@ function schedulesView() {
         },
 
         fmtMin(min) { return _schedFmtMin(min); },
-        barLeft(e) { return `${(e.start / 1440 * 100).toFixed(2)}%`; },
-        barWidth(e) {
-            let d = e.end - e.start;
-            if (d <= 0) { d += 1440; }
-            return `${(d / 1440 * 100).toFixed(2)}%`;
-        },
+        barLeft(part) { return `${(part.from / 1440 * 100).toFixed(2)}%`; },
+        barWidth(part) { return `${((part.to - part.from) / 1440 * 100).toFixed(2)}%`; },
         pointLeft(e) { return `${(e.start / 1440 * 100).toFixed(2)}%`; },
         setView(v) { this.view = v; },
         setTimelineDay(bit) { this.timelineDay = bit; },
@@ -778,8 +823,16 @@ function schedulesView() {
             }
         },
 
-        get programDays() {
-            return SCHED_PROGRAM_DAYS.map((d) => ({ mask: d.mask, label: window.AquaI18n.t(d.labelKey) }));
+        // The panel accepts each day, weekdays, weekends, or exactly one day.
+        get programDayGroups() {
+            const t = window.AquaI18n.t;
+            const groups = SCHED_PROGRAM_DAYS.slice(0, 3).map((d) => ({ mask: d.mask, label: t(d.labelKey), isOn: this.program.days === d.mask }));
+            return [...groups, { mask: 0, label: t('sched.one_day'), isOn: this.isOneDayProgram }];
+        },
+        get isOneDayProgram() { return SCHED_DAYS.some((d) => this.program.days === (1 << d.bit)); },
+        setProgramDays(mask) {
+            if (mask !== 0) { this.program.days = mask; }
+            else if (!this.isOneDayProgram) { this.program.days = 1 << this.timelineDay; }
         },
         // The panel's own name for a device is not always in the button list, so keep the current one.
         get programTargets() {

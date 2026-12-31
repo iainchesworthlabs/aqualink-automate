@@ -1,0 +1,1 @@
+**The Schedules page no longer stays locked during a read of the controller programs.** Some panels start their session again after they send the list of programs. The app then read the list again and again, for some minutes. The list is now the end of the read. If the panel does not send the list, the read fails after a small number of attempts.

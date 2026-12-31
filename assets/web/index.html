@@ -3334,7 +3334,8 @@
                                     <span class="sched-conflict-flag" x-show="e.conflict" :title="e.conflictMsg" x-text="$t('sched.conflict')"></span>
                                 </div>
                                 <div class="sched-meta">
-                                    <span x-text="whenSummary(e)"></span> · <span x-text="e.summary"></span><span x-show="conditionsSummary(e.raw)" x-text="' · ' + conditionsSummary(e.raw)"></span>
+                                    <span class="sched-week" x-show="weekDays(e).length > 0" aria-hidden="true"><template x-for="d in weekDays(e)" :key="d.bit"><i :class="{ on: d.isOn }" x-text="d.letter"></i></template></span>
+                                    <span class="sched-when" x-text="whenSummary(e)"></span> · <span x-text="e.summary"></span><span x-show="conditionsSummary(e.raw)" x-text="' · ' + conditionsSummary(e.raw)"></span>
                                 </div>
                                 <div class="sched-last-run sched-last-run-failed" x-show="needsLocation(e)" x-cloak x-text="$t('sched.location_needed')"></div>
                                 <div class="sched-last-run" :class="{ 'sched-last-run-failed': lastRunFailed(e.raw) }" x-show="e.owner === 'app' && lastRunSummary(e.raw)" x-cloak x-text="lastRunSummary(e.raw)"></div>
@@ -3406,12 +3407,18 @@
                     <div class="sched-timeline-body">
                         <template x-for="row in timelineRows" :key="row.label">
                             <div class="sched-trk-row">
-                                <span class="sched-trk-label" x-text="row.label"></span>
+                                <div class="sched-trk-label">
+                                    <span x-text="row.label"></span>
+                                    <template x-for="d in rowDays(row)" :key="d.text">
+                                        <span class="sched-trk-days"><span x-text="d.text"></span><span class="sched-week sched-week-small" aria-hidden="true"><template x-for="m in d.marks" :key="m.bit"><i :class="{ on: m.isOn }"></i></template></span></span>
+                                    </template>
+                                    <span class="sched-trk-times" x-text="rowTimes(row)"></span>
+                                </div>
                                 <div class="sched-trk">
-                                    <template x-for="e in row.spans" :key="e.key">
-                                        <div class="sched-bar" :class="{ 'sched-bar-conflict': e.conflict, 'sched-bar-off': !e.enabled }"
-                                             :style="`left:${barLeft(e)};width:${barWidth(e)}`" :title="`${e.name} · ${e.summary}`">
-                                            <span class="sched-bar-label" x-text="fmtMin(e.start) + '-' + fmtMin(e.end)"></span>
+                                    <template x-for="p in row.spans" :key="p.key">
+                                        <div class="sched-bar" :class="{ 'sched-bar-conflict': p.entry.conflict, 'sched-bar-off': !p.entry.enabled, 'sched-bar-continues': p.continues, 'sched-bar-continued': p.isContinued }"
+                                             :style="`left:${barLeft(p)};width:${barWidth(p)}`" :title="`${p.entry.name} · ${p.entry.summary}`">
+                                            <span class="sched-bar-label" x-text="fmtMin(p.entry.start) + '–' + fmtMin(p.entry.end)"></span>
                                         </div>
                                     </template>
                                     <template x-for="e in row.points" :key="e.key">
@@ -3474,12 +3481,19 @@
                             <input type="time" x-model="program.off" class="sched-input">
                         </label>
                     </div>
-                    <label class="sched-field">
+                    <div class="sched-field" role="group" :aria-label="$t('sched.days')">
                         <span class="sched-field-label" x-text="$t('sched.days')"></span>
-                        <select x-model.number="program.days" class="sched-input">
-                            <template x-for="d in programDays" :key="d.mask"><option :value="d.mask" :selected="d.mask === program.days" x-text="d.label"></option></template>
-                        </select>
-                    </label>
+                        <div class="sched-days">
+                            <template x-for="g in programDayGroups" :key="g.mask">
+                                <button type="button" class="sched-day-chip" :class="{ active: g.isOn }" :aria-pressed="g.isOn" @click="setProgramDays(g.mask)" x-text="g.label"></button>
+                            </template>
+                        </div>
+                        <div class="sched-days" x-show="isOneDayProgram">
+                            <template x-for="d in days" :key="d.bit">
+                                <button type="button" class="sched-day-chip" :class="{ active: program.days === (1 << d.bit) }" :aria-pressed="program.days === (1 << d.bit)" @click="setProgramDays(1 << d.bit)" x-text="d.label"></button>
+                            </template>
+                        </div>
+                    </div>
                     <div x-show="canBeFiltrationRun(program.target)" x-cloak>
                         <label class="sched-enabled-inline"><input type="checkbox" x-model="program.filtrationRun"> <span x-text="$t('sched.filtration_run')"></span></label>
                         <p class="sched-form-hint" x-text="$t('sched.filtration_hint')"></p>

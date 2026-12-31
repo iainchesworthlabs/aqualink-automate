@@ -269,6 +269,17 @@
         }
     };
 
+    // The shortest form of a weekday (0 = Monday), such as "M".
+    api.weekdayLetter = function (day) {
+        const date = new Date(2024, 0, 1 + day);   // 1 January 2024 is a Monday
+        const locale = activeFormatLocale();
+        try {
+            return cachedFormat('wd', locale, null, () => new Intl.DateTimeFormat(locale, { weekday: 'narrow' })).format(date);
+        } catch (_) {
+            return '';
+        }
+    };
+
     api.formatDate = function (value) {
         const d = (value instanceof Date) ? value : new Date(value);
         if (isNaN(d.getTime())) return String(value);
