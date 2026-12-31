@@ -211,12 +211,17 @@ GitHub supplies more than one type of arm64 machine, and CPU figures can differ 
 
 ### Comparison with develop
 
-Each run that builds keeps its arm64 binaries and libraries. After the merge, the push to `develop` saves them as `perf-baseline-linux-arm64`, for 90 days (job `perf-baseline`). A pull request into `develop` downloads the newest one. `scripts/perf/compare_builds.py` then runs the old build and the new build one after the other on the same machine, five times. The result is a table in the job summary of the **Linux GCC (arm64)** job.
+Each run that builds keeps its arm64 binaries and libraries. After the merge, the push to `develop` saves them as `perf-baseline-linux-arm64`, for 90 days (job `perf-baseline`). A pull request into `develop` downloads the newest one. `scripts/perf/compare_builds.py` then runs the builds one after the other on the same machine, five times. The result is a table in the job summary of the **Linux GCC (arm64)** job.
 
 - The table has five benchmarks, and the CPU time and allocated memory of the app in the three scenarios. A lower value is better.
 - **Clear change** has a value only if the change is a minimum of 2%, and if all the samples of one build are above all the samples of the other. Ignore all other differences.
 - The baseline is the newest build of `develop`. It can be older or newer than the base of the pull request. The table shows the two commits. If the baseline comes from a pull request run, its commit is the last commit of that pull request.
 - If there is no baseline, the summary tells you, and the job continues.
+- A second table compares the pull request with an older build: the last full release (not a beta or a release candidate). If that release has no baseline, it is the oldest baseline. This table shows a slow rise that is too small to see in one pull request.
+
+`scripts/perf/perf-budget.json` has the limits. **Over limit** shows a clear change that is a rise of at least the limit. Above the baseline of `develop`, GitHub shows a warning on the run. Above the older build, it shows a notice. The two never cause the build to fail. The limits are larger than the usual differences between two equal builds: approximately 1% for most benchmarks, 0.1% for memory, and up to 8% for replay CPU. The limit for idle CPU is in ms/s, because the idle value is very small and changes by more than 10% between equal builds.
+
+The job `changes` runs the tests of the limits (`scripts/perf/test_compare_builds.py`).
 
 To compare two local Linux Release builds, put each one in a directory, and then compare the two directories:
 

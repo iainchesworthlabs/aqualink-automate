@@ -45,9 +45,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: tools/ci
-      - name: Test the script
-        run: python3 -m unittest discover -s tools/ci -p 'test_*.py'
+          sparse-checkout: |
+            tools/ci
+            scripts/perf
+      - name: Test the scripts
+        run: |
+          python3 -m unittest discover -s tools/ci -p 'test_*.py'
+          python3 -m unittest discover -s scripts/perf -p 'test_*.py'
       - name: Decide what to run
         id: plan
         env:

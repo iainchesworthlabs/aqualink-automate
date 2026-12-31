@@ -1,0 +1,6 @@
+{
+  "benchmark": { "rise": 10, "unit": "%" },
+  "replay CPU": { "rise": 15, "unit": "%" },
+  "idle CPU": { "rise": 1.0, "unit": "ms/s" },
+  "allocated memory": { "rise": 10, "unit": "%" }
+}
