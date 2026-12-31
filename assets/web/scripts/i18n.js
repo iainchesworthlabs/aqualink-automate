@@ -135,13 +135,18 @@
         return params ? formatMessage(msg, params, locale) : msg;
     }
 
+    // The build gives this script a version in its address (cmake/stamp_web_asset_addresses.cmake).
+    // The catalogs get the same version, so a cache cannot supply those of an earlier one.
+    const versionQuery = new URL(document.currentScript.src).search;
+    const catalogAddress = (code) => `${window.AquaBase || ''}/i18n/${code}.js${versionQuery}`;
+
     // Inject a catalog <script>; resolves once it has registered (or failed —
     // the English fallback then covers every key).
     function ensureCatalog(code) {
         return new Promise((resolve) => {
             if (api.catalogs[code]) { resolve(true); return; }
             const el = document.createElement('script');
-            el.src = `${window.AquaBase || ''}/i18n/${code}.js`;
+            el.src = catalogAddress(code);
             el.onload = () => resolve(!!api.catalogs[code]);
             el.onerror = () => {
                 console.warn(`[i18n] failed to load catalog for '${code}'; falling back to English`);
@@ -342,7 +347,7 @@
     // with English as the interim fallback.
     if (initialLocale !== 'en' && !api.catalogs[initialLocale]) {
         try {
-            document.write('<script src="' + (window.AquaBase || '') + '/i18n/' + initialLocale + '.js"><\/script>');
+            document.write('<script src="' + catalogAddress(initialLocale) + '"><\/script>');
         } catch (_) { /* async fallback in init() */ }
     }
 

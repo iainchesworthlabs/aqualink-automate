@@ -60,6 +60,7 @@ A reverse proxy gives the server a name, such as `pool.example.com`, and can add
     | Forward Hostname / IP | The address of Home Assistant or of the server |
     | Forward Port | `8099`, or the port that you selected |
     | Websockets Support | On |
+    | Cache Assets | Off |
 
 3. For HTTPS, select a certificate on the **SSL** tab.
 4. Make sure that the DNS server of your network knows the name, and gives the address of the proxy.
