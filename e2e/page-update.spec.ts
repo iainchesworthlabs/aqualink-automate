@@ -58,6 +58,12 @@ test('the language files have the version that is in the address of the scripts'
     const response = await route.fetch();
     await route.fulfill({ response, body: (await response.text()).replaceAll(/\.js(\?v=\w+)?"/g, '.js?v=abc123"') });
   });
+  // The server preferences replace the local choice, and an earlier test can have set them.
+  await page.route('**/api/preferences', async (route) => {
+    const response = await route.fetch();
+    const preferences = await response.json();
+    await route.fulfill({ response, json: { ...preferences, ui: { ...preferences.ui, locale: 'de' } } });
+  });
   await page.addInitScript(() => localStorage.setItem('locale', 'de'));
   const catalog = page.waitForResponse(/\/i18n\/de\.js/);
   await page.goto('/');
