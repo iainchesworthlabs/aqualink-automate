@@ -709,6 +709,14 @@ function schedulesView() {
             return [...new Set(times)].join(', ');
         },
 
+        // The text in a bar. Each part of an overnight program shows only its own end, and an arrow to
+        // the other day.
+        partLabel(part) {
+            const start = _schedFmtMin(part.entry.start), end = _schedFmtMin(part.entry.end);
+            if (part.continues) { return `${start} →`; }
+            return part.isContinued ? `→ ${end}` : `${start}–${end}`;
+        },
+
         // The parts of a program on the selected day. An overnight program has its evening on the day
         // that it starts, and its morning on the day after.
         _spanParts(e) {
