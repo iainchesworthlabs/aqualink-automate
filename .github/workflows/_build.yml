@@ -389,28 +389,48 @@ jobs:
       - name: Compare performance with develop (arm64, pull request)
         if: ${{ steps.perf-stage.outcome == 'success' && github.event_name == 'pull_request' }}
         continue-on-error: true
-        timeout-minutes: 15
+        timeout-minutes: 20
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
-          # Only an artifact from this repository's own develop branch, never from a fork.
-          artifact_id=$(gh api "repos/$REPO/actions/artifacts?name=perf-baseline-linux-arm64&per_page=100" --jq '
+          # Only artifacts from this repository's own develop branch, never from a fork.
+          gh api "repos/$REPO/actions/artifacts?name=perf-baseline-linux-arm64&per_page=100" --jq '
             [.artifacts[]
              | select(.expired | not)
              | select(.workflow_run.head_branch == "develop"
                       and .workflow_run.head_repository_id == .workflow_run.repository_id)]
-            | sort_by(.created_at) | last | .id // empty')
-          if [ -z "$artifact_id" ]; then
+            | sort_by(.created_at) | .[] | "\(.id) \(.workflow_run.head_sha)"' > baselines.txt
+          if [ ! -s baselines.txt ]; then
             echo "No performance comparison: develop has no saved baseline yet." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          gh api "repos/$REPO/actions/artifacts/$artifact_id/zip" > perf-baseline.zip
-          mkdir -p perf-base perf-results
-          unzip -p perf-baseline.zip perf-baseline.tar.gz | tar xz -C perf-base
-          python3 scripts/perf/compare_builds.py --base perf-base --head perf-head \
-            --summary perf-results/comparison.md --json perf-results/comparison.json
+          base_id=$(tail -n 1 baselines.txt | cut -d ' ' -f 1)
+
+          # The older build is the last full release. If that has no baseline, it is the
+          # oldest baseline.
+          release_sha=""
+          if release_tag=$(gh api "repos/$REPO/releases/latest" --jq .tag_name); then
+            release_sha=$(gh api "repos/$REPO/commits/$release_tag" --jq .sha || true)
+          fi
+          reference_id=$(awk -v sha="$release_sha" '$2 == sha { print $1 }' baselines.txt | tail -n 1)
+          reference_id=${reference_id:-$(head -n 1 baselines.txt | cut -d ' ' -f 1)}
+
+          fetch_baseline() {
+            gh api "repos/$REPO/actions/artifacts/$1/zip" > perf-baseline.zip
+            mkdir -p "$2"
+            unzip -p perf-baseline.zip perf-baseline.tar.gz | tar xz -C "$2"
+          }
+          fetch_baseline "$base_id" perf-base
+          reference=()
+          if [ "$reference_id" != "$base_id" ] && fetch_baseline "$reference_id" perf-reference; then
+            reference=(--reference perf-reference)
+          fi
+
+          mkdir -p perf-results
+          python3 scripts/perf/compare_builds.py --base perf-base --head perf-head "${reference[@]}" \
+            --annotate --summary perf-results/comparison.md --json perf-results/comparison.json
           cat perf-results/comparison.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload benchmark results (arm64)
