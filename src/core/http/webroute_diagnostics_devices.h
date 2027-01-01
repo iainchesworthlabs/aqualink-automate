@@ -23,7 +23,8 @@ namespace AqualinkAutomate::HTTP
 	// IEmulatedDevice is treated as non-emulated.
 	//
 	// Equipment without a DescribeDiagnostics(), such as a chlorinator, is in the
-	// list from its first reply, with its comms state only.
+	// list from its first reply, with its comms state and its readings. A device
+	// whose DescribeDiagnostics() gives null is not in the list.
 	//
 	// Side-effect free so the emulation filter can be unit tested without
 	// driving a full HTTP request/response cycle.

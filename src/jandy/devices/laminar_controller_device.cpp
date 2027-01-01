@@ -34,6 +34,23 @@ namespace AqualinkAutomate::Devices
 		return m_Pattern;
 	}
 
+	nlohmann::json LaminarControllerDevice::DescribeDiagnostics() const
+	{
+		if (!m_Pattern.has_value())
+		{
+			return nullptr;
+		}
+
+		return
+		{
+			{ "device_type", "LaminarController" },
+			{ "device_id", std::format("0x{:02x}", DeviceId().Id()()) },
+			{ "is_emulated", false },
+			{ "emulation_suppressed", false },
+			{ "readings", { { "light_pattern", std::string(magic_enum::enum_name(*m_Pattern)) } } }
+		};
+	}
+
 	void LaminarControllerDevice::WatchdogTimeoutOccurred()
 	{
 		if (!m_Pattern.has_value())

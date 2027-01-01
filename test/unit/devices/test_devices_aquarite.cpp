@@ -60,6 +60,9 @@ BOOST_AUTO_TEST_CASE(TestConstruction_DefaultValues)
 BOOST_AUTO_TEST_CASE(TestConstruction_WithInitialValues)
 {
 	AquariteDevice device(device_type, *this, 50, 45, 3200);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["output_percent"].get<int>(), 45);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["requested_percent"].get<int>(), 50);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["salt_ppm"].get<int>(), 3200);
 
 	auto reported = device.ReportedGeneratingLevel();
 	auto salt = device.ReportedSaltConcentration();

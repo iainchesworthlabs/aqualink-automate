@@ -5,9 +5,12 @@
 #include <memory>
 #include <optional>
 
+#include <nlohmann/json.hpp>
+
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_types.h"
 #include "devices/serial_adapter/serial_adapter_lights.h"
+#include "interfaces/idescribable.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
 #include "messages/jandy_message_status.h"
@@ -22,7 +25,7 @@ namespace AqualinkAutomate::Devices
 	// auxillaries. This gives the state of the relays that have no light on the panel itself. It
 	// changes only auxillaries that the app found by other means: a controller can also send this
 	// message for a board that it does not have.
-	class RemotePowerCenterDevice : public JandyDevice
+	class RemotePowerCenterDevice : public JandyDevice, public Interfaces::IDescribable
 	{
 	public:
 		static constexpr std::size_t RELAYS{ 8 };
@@ -34,6 +37,9 @@ namespace AqualinkAutomate::Devices
 	public:
 		RemotePowerCenterDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator);
 		~RemotePowerCenterDevice() override = default;
+
+		// Null until the board answers the controller.
+		nlohmann::json DescribeDiagnostics() const override;
 
 	private:
 		void Slot_Status(const Messages::JandyMessage_Status& msg);

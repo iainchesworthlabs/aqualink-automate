@@ -1,6 +1,7 @@
 #include <format>
 #include <source_location>
 #include <string>
+#include <utility>
 
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
@@ -21,8 +22,7 @@ namespace AqualinkAutomate::HTTP
 
 	namespace
 	{
-		// Equipment on the bus, such as a chlorinator, that the app only listens to. Its readings are
-		// in the equipment data, so this tells only that it is there and if it still replies.
+		// Equipment on the bus, such as a chlorinator.
 		nlohmann::json DescribeEquipment(const Devices::Capabilities::CommsReporting& equipment)
 		{
 			return
@@ -32,7 +32,8 @@ namespace AqualinkAutomate::HTTP
 				{ "is_emulated", false },
 				{ "emulation_suppressed", false },
 				{ "comms", std::string(magic_enum::enum_name(equipment.Comms())) },
-				{ "silent_without_filter_pump", Devices::Capabilities::MayBeSilentWithoutFilterPump(equipment.CommsKind()) }
+				{ "silent_without_filter_pump", Devices::Capabilities::MayBeSilentWithoutFilterPump(equipment.CommsKind()) },
+				{ "readings", (Devices::Capabilities::CommsState::Active == equipment.Comms()) ? equipment.DescribeReadings() : nlohmann::json::object() }
 			};
 		}
 	}
@@ -56,7 +57,11 @@ namespace AqualinkAutomate::HTTP
 
 				if (auto describable = dynamic_cast<const Interfaces::IDescribable*>(&device); nullptr != describable)
 				{
-					result.push_back(describable->DescribeDiagnostics());
+					// Null: the app is not sure that the device is there.
+					if (auto description = describable->DescribeDiagnostics(); !description.is_null())
+					{
+						result.push_back(std::move(description));
+					}
 				}
 				else if (auto equipment = dynamic_cast<const Devices::Capabilities::CommsReporting*>(&device);
 					(nullptr != equipment) && (Devices::Capabilities::CommsState::NeverHeard != equipment->Comms()))

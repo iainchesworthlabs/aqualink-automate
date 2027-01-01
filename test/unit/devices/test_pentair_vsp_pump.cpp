@@ -81,6 +81,7 @@ BOOST_AUTO_TEST_CASE(Replay_PumpStatus_DecodesAndSurfacesToDataHub)
 	BOOST_CHECK_EQUAL(device.ReportedWatts().first, 1456u);
 	BOOST_CHECK_EQUAL(device.ReportedGPM().first, 60u);
 	BOOST_CHECK(device.IsPumpRunning());
+	BOOST_CHECK_EQUAL(device.DescribeReadings().dump(), R"({"flow_gpm":60,"on":true,"rpm":2750,"watts":1456})");
 
 	// Hub-level surfaced pump.
 	auto pumps = harness.DataHub()->Pumps();

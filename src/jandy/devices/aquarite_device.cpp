@@ -124,6 +124,17 @@ namespace AqualinkAutomate::Devices
 		m_SlotManager.RegisterSlot<Messages::AquariteMessage_PPM>(std::bind_front(&AquariteDevice::Slot_Aquarite_PPM, this));
 	}
 
+	nlohmann::json AquariteDevice::DescribeReadings() const
+	{
+		return
+		{
+			{ "output_percent", m_Reported.value },
+			{ "requested_percent", RequestedGeneratingLevel().value },
+			{ "salt_ppm", m_SaltPPM.value },
+			{ "health", std::string(magic_enum::enum_name(m_DisplayedHealth)) }
+		};
+	}
+
 	void AquariteDevice::WatchdogTimeoutOccurred()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AquariteDevice::WatchdogTimeoutOccurred", std::source_location::current());

@@ -70,6 +70,8 @@ namespace AqualinkAutomate::Devices
 		void WatchdogTimeoutOccurred() override;
 
 	public:
+		nlohmann::json DescribeReadings() const override;
+
 		void RequestedGeneratingLevel(Percentage new_generating_level);
 		void ReportedGeneratingLevel(Percentage new_generating_level);
 		void ReportedSaltConcentration(PPM new_concentration_level);

@@ -71,6 +71,7 @@ BOOST_AUTO_TEST_CASE(Reply_GivesOrpAndPh)
 	BOOST_CHECK(device.ORPMillivolts() == static_cast<uint16_t>(780));
 	BOOST_REQUIRE(device.pH().has_value());
 	BOOST_CHECK_CLOSE(device.pH().value(), 7.4F, 0.01F);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["orp_mv"].get<int>(), 780);
 
 	BOOST_CHECK(harness.DataHub()->ORP() == 780.0);
 	BOOST_CHECK_CLOSE(harness.DataHub()->pH()(), 7.4F, 0.01F);

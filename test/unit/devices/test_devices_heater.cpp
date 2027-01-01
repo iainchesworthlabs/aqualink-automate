@@ -178,6 +178,8 @@ BOOST_AUTO_TEST_CASE(Replay_FaultBits_AreDecodedPerHeaterClass)
 
 		BOOST_REQUIRE(device.Report().has_value());
 		BOOST_CHECK(!device.Report()->IsRunning);
+		BOOST_CHECK_EQUAL(device.DescribeReadings()["heating"].get<bool>(), false);
+		BOOST_CHECK_EQUAL(device.DescribeReadings()["faults"].size(), faults.size());
 		BOOST_CHECK_MESSAGE(device.Report()->Faults == faults, "wrong faults for heater " << static_cast<int>(address));
 	}
 }

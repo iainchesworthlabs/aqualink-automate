@@ -163,6 +163,11 @@ namespace
 		{
 		}
 
+		nlohmann::json DescribeReadings() const override
+		{
+			return { { "salt_ppm", 3800 } };
+		}
+
 		using CommsReporting::ReportCommsActive;
 		using CommsReporting::ReportCommsLost;
 	};
@@ -190,12 +195,14 @@ BOOST_AUTO_TEST_CASE(Test_DiagnosticsActualDevices_EquipmentIsListedFromItsFirst
 	BOOST_CHECK_EQUAL(active[0]["device_id"].get<std::string>(), "0x50");
 	BOOST_CHECK_EQUAL(active[0]["is_emulated"].get<bool>(), false);
 	BOOST_CHECK_EQUAL(active[0]["comms"].get<std::string>(), "Active");
+	BOOST_CHECK_EQUAL(active[0]["readings"]["salt_ppm"].get<int>(), 3800);
 	BOOST_CHECK_EQUAL(active[0]["silent_without_filter_pump"].get<bool>(), true);
 
 	chlorinator.ReportCommsLost();
 	const auto lost = HTTP::CollectDeviceDiagnostics(*equipment_hub, false);
 	BOOST_REQUIRE_EQUAL(lost.size(), 1U);
 	BOOST_CHECK_EQUAL(lost[0]["comms"].get<std::string>(), "Lost");
+	BOOST_CHECK(lost[0]["readings"].empty());
 
 	BOOST_CHECK(HTTP::CollectDeviceDiagnostics(*equipment_hub, true).empty());
 }

@@ -29,17 +29,50 @@ function deviceCard() {
         return t('time.hours_ago', { n: Math.floor(s / 3600) });
     }
 
-    // Equipment that the app only listens to (chlorinator, heater, pump, ...). The server sends
-    // only if it replies; its readings are on the dashboard.
-    const equipment = (icon, kind) => ({
+    // The readings of equipment, in the order of the card: [reading, label, value to text].
+    const ui = window.AquaUI;
+    const number = (v) => window.AquaI18n.formatNumber(v);
+    const percent = (v) => `${number(v)}%`;
+    const onOff = (v) => (v ? t('common.on') : t('common.off'));
+    const READINGS = [
+        ['on', 'devcard.state', onOff],
+        ['output_percent', 'detail.swg_output', percent],
+        ['requested_percent', 'devcard.requested_output', percent],
+        ['salt_ppm', 'chem.salt', (v) => `${number(v)} ${t('settings.ppm_unit')}`],
+        ['health', 'detail.state', (v) => (ui.swgHealthKey(v) ? t(ui.swgHealthKey(v)) : v)],
+        ['heating', 'detail.heating', yn],
+        ['cooling', 'detail.heater_cooling', yn],
+        ['faults', 'detail.heater_faults', (v) => ui.heaterFaultsLabel(v)],
+        ['rpm', 'pump.speed', (v) => t('pump.speed_value', { value: number(v) })],
+        ['watts', 'pump.power', (v) => t('pump.power_value', { value: number(v) })],
+        ['flow_gpm', 'pump.flow', (v) => t('pump.flow_value', { value: number(v) })],
+        ['orp_mv', 'chem.orp', (v) => `${number(v)} mV`],
+        ['ph', 'chem.ph', (v) => window.AquaI18n.formatNumber(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 })],
+        ['brightness_percent', 'devcard.brightness', percent],
+        ['pool_heater_on', 'sched_heater.pool', onOff],
+        ['spa_heater_on', 'sched_heater.spa', onOff],
+        ['relays_on', 'devcard.relays_on', (v) => v.join(', ') || t('common.none')],
+        ['light_pattern', 'devcard.light_pattern', (v) => ui.lightPatternLabel(v)],
+    ];
+    const readingRows = (d) => READINGS
+        .filter(([key]) => d.readings && d.readings[key] !== undefined)
+        .map(([key, labelKey, text]) => [t(labelKey), text(d.readings[key])]);
+
+    // Equipment that the app only listens to (chlorinator, heater, pump, ...).
+    const equipment = (icon, roleKey) => ({
         icon,
-        roleKey: `alert_device.${kind}`,
+        roleKey,
         summary(d) {
-            if (d.comms !== 'Lost') { return t('devcard.equipment_replies'); }
-            return t(d.silent_without_filter_pump ? 'devcard.equipment_silent_pump' : 'devcard.equipment_silent');
+            if (d.comms === 'Lost') {
+                return t(d.silent_without_filter_pump ? 'devcard.equipment_silent_pump' : 'devcard.equipment_silent');
+            }
+            return readingRows(d).slice(0, 3).map(([label, value]) => `${label}: ${value}`).join(' · ') || t('devcard.equipment_replies');
         },
-        sections() { return []; },
-        active(d) { return d.comms === 'Active'; },
+        sections(d) {
+            const rows = readingRows(d);
+            return rows.length ? [{ label: t('devcard.readings'), rows }] : [];
+        },
+        active(d) { return d.comms !== 'Lost'; },
     });
 
     // An iAqualink has two addresses: 0x30+n for its screens, and 0xA0+n for its cloud link. An
@@ -186,12 +219,14 @@ function deviceCard() {
             active() { return false; },
         },
 
-        Chlorinator: equipment('power', 'chlorinator'),
-        Heater: equipment('power', 'heater'),
-        ChemistryController: equipment('power', 'chemistry_controller'),
-        Light: equipment('power', 'light'),
-        Pump: equipment('power', 'pump'),
-        Controller: equipment('power', 'controller'),
+        Chlorinator: equipment('power', 'alert_device.chlorinator'),
+        Heater: equipment('power', 'alert_device.heater'),
+        ChemistryController: equipment('power', 'alert_device.chemistry_controller'),
+        Light: equipment('power', 'alert_device.light'),
+        Pump: equipment('power', 'alert_device.pump'),
+        Controller: equipment('power', 'alert_device.controller'),
+        RemotePowerCenter: equipment('power', 'devcard.role_power_center'),
+        LaminarController: equipment('power', 'devcard.role_laminar'),
     };
 
     const FALLBACK = {
@@ -283,7 +318,7 @@ function deviceCard() {
         // Passive snooper note for real non-emulated decoders (design copy). Not for equipment,
         // because its own replies are on the bus.
         hasPassiveNote(d) {
-            return d && !d.is_emulated && !d.comms;
+            return d && !d.is_emulated && !d.readings;
         },
         passiveNote() { return t('devcard.passive_note'); },
 

@@ -75,6 +75,7 @@ BOOST_AUTO_TEST_CASE(EachPattern_IsShown)
 		const auto entry = Entry();
 		BOOST_CHECK_EQUAL(entry.at("light_type").get<std::string>(), "Laminar");
 		BOOST_CHECK_EQUAL(entry.at("light_pattern").get<std::string>(), names[pattern]);
+		BOOST_CHECK_EQUAL(Device.DescribeDiagnostics()["readings"]["light_pattern"].get<std::string>(), names[pattern]);
 		BOOST_CHECK(entry.at("light_patterns").get<std::vector<std::string>>() == names);
 		BOOST_CHECK(!entry.contains("brightness_percent"));
 
@@ -89,6 +90,7 @@ BOOST_AUTO_TEST_CASE(OtherMessages_AreIgnored)
 	Send(LAMINAR, 8);
 
 	BOOST_CHECK(!Device.Pattern().has_value());
+	BOOST_CHECK(Device.DescribeDiagnostics().is_null());
 	BOOST_CHECK(Harness.DataHub()->Lights().empty());
 }
 

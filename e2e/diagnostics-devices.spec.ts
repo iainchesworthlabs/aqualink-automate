@@ -49,6 +49,16 @@ test('Diagnostics page renders both device sections via the shared card', async 
   }
 });
 
+test('the recorded chlorinator is an actual device with its readings', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('.nav-link', { hasText: 'Diagnostics' }).click();
+
+  const chlorinator = page.locator('.device-group', { hasText: 'Actual Devices' }).locator('.device-mini-card', { hasText: 'Chlorinator' });
+  await expect(chlorinator.locator('.dmc-summary')).toContainText('SWG output: 40%', { timeout: 15_000 });
+  await chlorinator.click();
+  await expect(page.locator('.diag-modal')).toContainText('3,200 ppm');
+});
+
 test.describe('Device names', () => {
   // page.route() does not see the requests that the service worker makes.
   test.use({ serviceWorkers: 'block' });
