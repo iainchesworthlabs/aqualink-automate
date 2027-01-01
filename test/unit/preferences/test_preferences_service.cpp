@@ -169,6 +169,9 @@ BOOST_AUTO_TEST_CASE(ApplyJson_RejectsBadValues)
 	BOOST_CHECK(!service.ApplyJson(nlohmann::json{ { "alert", { { "comms_timeout_seconds", 0 } } } }, error));
 	BOOST_CHECK(!service.ApplyJson(nlohmann::json{ { "alert", { { "webhook_url", "not-a-url" } } } }, error));
 	BOOST_CHECK(!service.ApplyJson(nlohmann::json{ { "history", { { "retention_days", 0 } } } }, error));
+	// These are 1 in a 32-bit integer: the app would then delete all history older than one day.
+	BOOST_CHECK(!service.ApplyJson(nlohmann::json{ { "alert", { { "comms_timeout_seconds", 4294967297 } } } }, error));
+	BOOST_CHECK(!service.ApplyJson(nlohmann::json{ { "history", { { "retention_days", 4294967297 } } } }, error));
 }
 
 BOOST_AUTO_TEST_CASE(ApplyJson_RejectsWrongTypedFields_WithoutThrowing)

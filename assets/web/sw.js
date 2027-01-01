@@ -59,7 +59,7 @@ self.addEventListener('install', (event) => {
       const cache = await caches.open(CACHE_NAME);
       // Cache entries individually so one missing optional asset does not abort
       // the whole install (addAll is all-or-nothing).
-      await Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(url)));
+      await Promise.allSettled(PRECACHE_URLS.map((url) => cache.add(new Request(url, { cache: 'reload' }))));
       await self.skipWaiting();
     })(),
   );
@@ -138,7 +138,8 @@ self.addEventListener('fetch', (event) => {
         return response;
       } catch (err) {
         // Offline — serve the last good cached copy if we have one.
-        const cached = await cache.match(request);
+        // The precached copies have no version in their address.
+        const cached = (await cache.match(request)) || (await cache.match(request, { ignoreSearch: true }));
         if (cached) {
           return cached;
         }
