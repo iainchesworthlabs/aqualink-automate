@@ -169,7 +169,7 @@
   "upgrade.newest": "面板已是最新版本",
   "upgrade.looking": "正在查找新版本",
   "upgrade.unknown": "面板没有收到响应",
-  "upgrade.look": "重新查找",
+  "upgrade.look": "查找新版本",
   "upgrade.install": "安装新版本",
   "upgrade.install_help": "安装需要几分钟。在此期间您可以使用面板。最后面板会重新启动。如果新版本不能正常启动，则恢复当前版本。",
   "upgrade.loading": "正在安装版本 {version}",
@@ -191,5 +191,7 @@
   "upgrade.file_help": "请从发布页面下载面板的文件。文件名以 .upd 结尾。然后在此处选择该文件。",
   "upgrade.file_releases": "发布页面",
   "upgrade.file_send": "安装",
-  "upgrade.file_refused": "面板没有接受该文件，并保留当前版本。"
+  "upgrade.file_refused": "面板没有接受该文件，并保留当前版本。",
+  "upgrade.daily": "每天查找",
+  "upgrade.not_looked": "面板尚未查找新版本"
 }

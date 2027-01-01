@@ -91,9 +91,10 @@ class Download:
 
 
 class Upgrade:
-    def __init__(self, present, tests, note):
-        """`tests` tells if the person also wants test versions. `note` writes a line to the log."""
-        self.present, self.tests, self.note = present, tests, note
+    def __init__(self, present, tests, daily, note):
+        """`tests` tells if the person also wants test versions, and `daily` if the panel can look by itself. `note` writes a
+        line to the log."""
+        self.present, self.tests, self.daily, self.note = present, tests, daily, note
         self.lock = threading.Lock()
         self.phase, self.percent, self.problem, self.offer, self.looked = "idle", 0, "", None, None
 
@@ -120,8 +121,8 @@ class Upgrade:
         return True
 
     def look(self, now=True):
-        """Ask GitHub for the newest version. Without `now`, only if the last answer is old."""
-        if not now and self.looked is not None and time.monotonic() - self.looked < FRESH:
+        """Ask GitHub for the newest version. Without `now`, only if the panel can look by itself and the last answer is old."""
+        if not now and (not self.daily() or self.looked is not None and time.monotonic() - self.looked < FRESH):
             return False
 
         def work():
@@ -166,9 +167,9 @@ class Upgrade:
             self.phase = "restarting"
         return self.start("loading", work)
 
-    def daily(self):
+    def watch(self):
         """Look once each day, so that the setup page can show that there is a new version."""
         time.sleep(300)
         while True:
-            self.look()
+            self.look(now=False)
             time.sleep(DAY)

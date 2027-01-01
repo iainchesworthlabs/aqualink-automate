@@ -131,6 +131,8 @@ The panel looks for a new version on GitHub once each day, but it installs a ver
 
 If a download stops, the panel continues it. If the new system does not show the dashboard correctly in two starts, the panel goes back to the system from before. The same page then tells you about it.
 
+To stop the daily connection to GitHub, set **Look each day** to **Off**. Then the panel looks for a new version only when you touch **Look for a new version**.
+
 To also get versions that are for tests, such as `0.18.0-rc.10`, set **Test versions** to **On**. If the panel has such a version now, this is the default.
 
 ![The page for the software of the panel, with a new version](assets/arzopa-panel-upgrade.png)
@@ -195,7 +197,7 @@ The setup page shows why the panel cannot connect to the server.
 
 - All persons who can touch the panel can use the controls of the web interface. To set limits, see [Select who can use the panel](panels.md#select-who-can-use-the-panel).
 - The card holds the Wi-Fi password. Keep the card safe, or write it again before you give it to a different person.
-- The panel accepts connections on port `8081`, for signed upgrades. It connects to GitHub once each day to look for a new version, and sends no data about you or your pool. If you turn on **Tracy profiler**, it also accepts connections on ports `8086` and `8087`, without a password.
+- The panel accepts connections on port `8081`, for signed upgrades. It connects to GitHub once each day to look for a new version, and sends no data about you or your pool. To stop this, set **Look each day** to **Off** on the page for the [upgrade](#upgrade). If you turn on **Tracy profiler**, it also accepts connections on ports `8086` and `8087`, without a password.
 
 ## Related guides
 

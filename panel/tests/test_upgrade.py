@@ -88,7 +88,7 @@ def test_the_file_goes_to_the_installer(monkeypatch, status, phase, problem):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     monkeypatch.setattr(upgrade, "INSTALLER", server.server_address)
     monkeypatch.setattr(upgrade.Download.__init__, "__defaults__", (lambda _, start: Answer(data[start:]), lambda _: None))
-    upgrader = upgrade.Upgrade("1.0.0", lambda: False, lambda _: None)
+    upgrader = upgrade.Upgrade("1.0.0", lambda: False, lambda: True, lambda _: None)
     upgrader.offer = {"version": "1.0.1", "address": "x", "size": len(data)}
     assert not upgrader.install("1.0.2")
     assert upgrader.install("1.0.1")
@@ -101,7 +101,7 @@ def test_a_fault_of_the_search_shows_and_the_next_search_is_possible(monkeypatch
     def fetch(*_):
         raise OSError("no network")
     monkeypatch.setattr(upgrade, "fetch", fetch)
-    upgrader = upgrade.Upgrade("1.0.0", lambda: False, lambda _: None)
+    upgrader = upgrade.Upgrade("1.0.0", lambda: False, lambda: True, lambda _: None)
     assert upgrader.look() and wait(upgrader)["problem"] == "upgrade.no_answer" and upgrader.look()
 
 
@@ -123,3 +123,11 @@ def test_an_incomplete_or_changed_system_cannot_start(tmp_path, fault):
     with open(path, "r+b", buffering=0) as disk, pytest.raises(slots.Refused):
         slots.write(disk, io.BytesIO(data), len(image), hashlib.sha256(image).hexdigest())
     assert path.read_bytes()[:slots.HEAD] == bytes(slots.HEAD)
+
+
+def test_a_person_can_stop_the_daily_search(monkeypatch):
+    asked = []
+    monkeypatch.setattr(upgrade, "fetch", lambda address: asked.append(address) or io.BytesIO(b"[]"))
+    upgrader = upgrade.Upgrade("1.0.0", lambda: False, lambda: False, lambda _: None)
+    assert not upgrader.look(now=False) and not asked
+    assert upgrader.look() and wait(upgrader)["looked"] and len(asked) == 1
