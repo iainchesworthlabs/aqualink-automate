@@ -54,6 +54,10 @@ def check(name, passed, detail=""):
     print(f"{'PASS' if passed else 'FAIL'}  {name}  {detail}", flush=True)
 
 
+def count_failed():
+    return failed
+
+
 def check_link(board, name):
     state = board.state()
     link, info = state["app"]["link"], state["board"]
