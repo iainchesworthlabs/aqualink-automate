@@ -115,11 +115,18 @@ namespace AqualinkAutomate::Protocol
 		// starts at message_start in those bytes, this gives its times.
 		std::optional<Interfaces::MessageArrival> TakeArrival(std::size_t bytes_consumed, std::optional<std::size_t> message_start);
 
+		// When the work on a message started. CpuTime has no value where the system cannot measure it.
+		struct ProcessingStart
+		{
+			std::chrono::steady_clock::time_point Time;
+			std::optional<std::chrono::microseconds> CpuTime;
+		};
+
 		// Success-branch body of the ProcessMessages loop: dispatch a decoded
 		// message to its handlers (behind an exception barrier) and record the
 		// per-message processing latency.
 		void HandleParsedMessage(const ProtocolMessagePtr& message,
-								 std::chrono::steady_clock::time_point msg_processing_start,
+								 const ProcessingStart& start,
 								 const Types::ProfilerTypePtr& profiler) const;
 
 		// Error-branch body of the ProcessMessages loop.  Dispatches the error
