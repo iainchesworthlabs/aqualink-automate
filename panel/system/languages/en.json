@@ -169,7 +169,7 @@
   "upgrade.newest": "The panel has the newest version",
   "upgrade.looking": "Looking for a new version",
   "upgrade.unknown": "The panel has no answer",
-  "upgrade.look": "Look again",
+  "upgrade.look": "Look for a new version",
   "upgrade.install": "Install the new version",
   "upgrade.install_help": "The installation needs some minutes. You can use the panel during that time. At the end, the panel starts again. If the new version does not start correctly, the present version comes back.",
   "upgrade.loading": "Installing version {version}",
@@ -191,5 +191,7 @@
   "upgrade.file_help": "Get the file for the panel from the releases page. Its name ends with .upd. Then select it here.",
   "upgrade.file_releases": "Releases page",
   "upgrade.file_send": "Install",
-  "upgrade.file_refused": "The panel did not accept the file, and keeps its present version."
+  "upgrade.file_refused": "The panel did not accept the file, and keeps its present version.",
+  "upgrade.daily": "Look each day",
+  "upgrade.not_looked": "The panel did not look for a new version"
 }

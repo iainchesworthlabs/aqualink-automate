@@ -169,7 +169,7 @@
   "upgrade.newest": "Le panneau a la version la plus récente",
   "upgrade.looking": "Recherche d’une nouvelle version",
   "upgrade.unknown": "Le panneau ne reçoit pas de réponse",
-  "upgrade.look": "Chercher à nouveau",
+  "upgrade.look": "Chercher une nouvelle version",
   "upgrade.install": "Installer la nouvelle version",
   "upgrade.install_help": "L’installation prend quelques minutes. Vous pouvez utiliser le panneau pendant ce temps. À la fin, le panneau redémarre. Si la nouvelle version ne démarre pas correctement, la version actuelle revient.",
   "upgrade.loading": "Installation de la version {version}",
@@ -191,5 +191,7 @@
   "upgrade.file_help": "Téléchargez le fichier du panneau depuis la page des versions. Son nom se termine par .upd. Sélectionnez-le ensuite ici.",
   "upgrade.file_releases": "Page des versions",
   "upgrade.file_send": "Installer",
-  "upgrade.file_refused": "Le panneau n’a pas accepté le fichier et garde sa version actuelle."
+  "upgrade.file_refused": "Le panneau n’a pas accepté le fichier et garde sa version actuelle.",
+  "upgrade.daily": "Chercher chaque jour",
+  "upgrade.not_looked": "Le panneau n’a pas cherché de nouvelle version"
 }

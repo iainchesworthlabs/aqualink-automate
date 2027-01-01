@@ -169,7 +169,7 @@
   "upgrade.newest": "パネルは最新バージョンです",
   "upgrade.looking": "新しいバージョンを探しています",
   "upgrade.unknown": "パネルに応答がありません",
-  "upgrade.look": "もう一度探す",
+  "upgrade.look": "新しいバージョンを探す",
   "upgrade.install": "新しいバージョンをインストール",
   "upgrade.install_help": "インストールには数分かかります。その間もパネルを使えます。最後にパネルが再起動します。新しいバージョンが正しく起動しない場合は、現在のバージョンに戻ります。",
   "upgrade.loading": "バージョン {version} をインストールしています",
@@ -191,5 +191,7 @@
   "upgrade.file_help": "リリースページからパネル用のファイルをダウンロードしてください。名前は .upd で終わります。次に、ここでそのファイルを選択してください。",
   "upgrade.file_releases": "リリースページ",
   "upgrade.file_send": "インストール",
-  "upgrade.file_refused": "パネルはファイルを受け付けませんでした。現在のバージョンのままです。"
+  "upgrade.file_refused": "パネルはファイルを受け付けませんでした。現在のバージョンのままです。",
+  "upgrade.daily": "毎日探す",
+  "upgrade.not_looked": "新しいバージョンをまだ探していません"
 }

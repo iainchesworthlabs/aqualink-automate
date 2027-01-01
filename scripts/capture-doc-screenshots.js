@@ -611,7 +611,7 @@ async function capturePanel(browser) {
     screen: { brightness: 80, minutes: 10, rotation: 0 },
   };
   const upgrade = {
-    present: '0.18.0', previous: '0.17.2', offer: '0.18.1', looked: true, phase: 'idle', percent: 0, problem: '', returned: false, tests: false, address: '192.168.1.60',
+    present: '0.18.0', previous: '0.17.2', offer: '0.18.1', looked: true, phase: 'idle', percent: 0, problem: '', returned: false, tests: false, daily: true, address: '192.168.1.60',
   };
   const open = async (changes, hash = '') => {
     const { ctx, page } = await newPage(browser, 'http://panel.test', PANEL_SIZE);

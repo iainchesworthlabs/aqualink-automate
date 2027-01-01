@@ -386,6 +386,10 @@ def wants_tests():
     return settings.get("test_versions", upgrade.is_test(upgrader.present))
 
 
+def looks_daily():
+    return settings.get("look_daily", True)
+
+
 def previous(fresh=False):
     """Return the version of the other system on the card. While an installation writes there, there is no such system."""
     if upgrader.phase != "idle":
@@ -403,7 +407,7 @@ def returned():
 
 
 card = {}
-upgrader = upgrade.Upgrade(read(FOLDER + "/version"), wants_tests, note)
+upgrader = upgrade.Upgrade(read(FOLDER + "/version"), wants_tests, looks_daily, note)
 
 
 def shown(certificate):
@@ -463,7 +467,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         if self.path == "/screen":
             return self.send(200, screen())
         if self.path == "/upgrade":
-            return self.send(200, dict(upgrader.state(), previous=previous(), returned=returned(), tests=wants_tests(),
+            return self.send(200, dict(upgrader.state(), previous=previous(), returned=returned(), tests=wants_tests(), daily=looks_daily(),
                                              address=state.get("wired", {}).get("address") or state.get("wifi", {}).get("address", "")))
         # Another web page cannot send this header, so it cannot read the key.
         if self.path == "/pairing" and self.headers.get("X-Panel") == "1":
@@ -498,7 +502,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
                   "/language": self.language, "/theme": self.theme, "/tracy": self.tracy,
                   "/pairing": self.pairing, "/trust": self.trust,
-                  "/upgrade/look": self.look, "/upgrade/install": self.install, "/upgrade/return": self.go_back, "/upgrade/tests": self.tests,
+                  "/upgrade/look": self.look, "/upgrade/install": self.install, "/upgrade/return": self.go_back, "/upgrade/tests": self.tests, "/upgrade/daily": self.daily,
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
             return self.send(404, {})
@@ -646,6 +650,10 @@ class Page(http.server.BaseHTTPRequestHandler):
         upgrader.forget()
         return answer
 
+    def daily(self, data):
+        """Say if the panel can ask GitHub by itself. A person can always look for a new version."""
+        return keep("look_daily", data["on"]) if isinstance(data.get("on"), bool) else (400, {"error": "error.request"})
+
     def go_back(self, data):
         """Start the other system on the card, as a trial. If it does not start correctly, this one comes back."""
         found = previous(fresh=True)  # An installation from a computer can also change it.
@@ -693,5 +701,5 @@ authority.tell_browser(authority.current(settings))
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 threading.Thread(target=manage, daemon=True).start()
 threading.Thread(target=clock, daemon=True).start()
-threading.Thread(target=upgrader.daily, daemon=True).start()
+threading.Thread(target=upgrader.watch, daemon=True).start()
 http.server.ThreadingHTTPServer(("127.0.0.1", 9005), Page).serve_forever()
