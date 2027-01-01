@@ -8,7 +8,7 @@ description: "Aqualink Automate operates on your own computer. It has no cloud a
 # Privacy
 
 Aqualink Automate operates on your own computer. It has no cloud account. It does not send usage data or fault reports to us,
-and it does not look for updates.
+and it does not look for updates. The Arzopa wall panel is the exception: it looks for a new version once each day.
 
 ## Data that it keeps
 
@@ -35,7 +35,8 @@ The software can send data to these systems:
 ## Downloads
 
 The packages and downloads come from GitHub. GitHub receives your network address when you download a file or when your package
-manager looks for updates. See the
+manager looks for updates. The [Arzopa wall panel](photo-frame-panel.md) looks for a new version on GitHub once each day, so GitHub
+also receives its network address. See the
 [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## This website
