@@ -98,29 +98,6 @@ save() {
 # Show a short text on the screen.
 show() { printf '\033[2J\033[14;1H%s\n' "$1" | sed 's/^/          /' > /dev/tty1 2>/dev/null; }
 
-adapter() {
-  for interface in /sys/class/net/*; do
-    [ -e "$interface/device" ] && echo "${interface##*/}" && return
-  done
-}
-
-# Use the network only as a client. Nothing listens.
-network() {
-  tries=0
-  while [ -z "$(adapter)" ] && [ $tries -lt 4 ]; do
-    # The converter often fails at the start. Wake the USB root hubs, as the panel app does.
-    for hub in /sys/bus/usb/devices/usb*/power/control; do [ -e "$hub" ] && echo auto > "$hub"; done
-    sleep 3
-    for hub in /sys/bus/usb/devices/usb*/power/control; do [ -e "$hub" ] && echo on > "$hub"; done
-    sleep 7
-    tries=$((tries + 1))
-  done
-  name=$(adapter)
-  [ -n "$name" ] || return
-  ip link set "$name" up
-  udhcpc -i "$name" -n -q -t 8 -s /etc/udhcpc.sh >/dev/null 2>&1
-}
-
 # The touch chip needs a firmware that belongs to the maker of the frame, so it is not in this system.
 # Read it once from the Android on the internal storage, and keep it on the card. The kernel refuses each
 # command that writes to the internal storage (see "never-write" in the device tree).
@@ -165,10 +142,11 @@ release_android() {
 
 mount -t debugfs debugfs /sys/kernel/debug
 protect
-( count=0; while [ $count -lt 12 ]; do protect; sleep 1; count=$((count + 1)); done ) &
-sleep 2
+( while true; do protect; sleep 1; done ) &
+protecting=$!
+tries=0
+while [ -z "$(card testlog)" ] && [ $tries -lt 20 ]; do usleep 250000; tries=$((tries + 1)); done
 touch_firmware
-network
 save 1-early
 
 # Print the letter of the system to start, and count the start if it is a trial.
@@ -217,7 +195,9 @@ if [ ! -x /new/opt/panel/start ]; then
   while true; do sleep 60; done
 fi
 log_part=$(card testlog)
-wait
+# Without the driver of the internal storage, no more disks come. So the protection can stop.
 release_android
+kill $protecting
+protect
 for folder in dev proc sys; do mount --move /$folder /new/$folder; done
 exec switch_root /new /opt/panel/start "/dev/$log_part" "$slot"

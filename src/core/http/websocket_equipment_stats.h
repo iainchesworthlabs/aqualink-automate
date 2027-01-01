@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -16,6 +17,10 @@
 namespace AqualinkAutomate::HTTP
 {
 	inline constexpr char EQUIPMENTSTATS_WEBSOCKET_URL[] = "/ws/equipment/stats";
+
+	// The statistics change with each message on the bus, about 40 times a second. One frame holds all of them, and a
+	// slow client, such as a wall panel, cannot show that many. So each client gets at most one frame in this time.
+	inline constexpr std::chrono::milliseconds EQUIPMENTSTATS_MIN_INTERVAL{ 1000 };
 
 	class WebSocket_Equipment_Stats: public Interfaces::IWebSocket<EQUIPMENTSTATS_WEBSOCKET_URL>
 	{
@@ -40,6 +45,7 @@ namespace AqualinkAutomate::HTTP
 		{
 			std::deque<std::string> queue;
 			bool dirty{ false };
+			std::optional<std::chrono::steady_clock::time_point> last_frame;
 		};
 
 		std::shared_ptr<Kernel::StatisticsHub> m_StatisticsHub{ nullptr };

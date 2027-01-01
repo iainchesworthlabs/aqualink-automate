@@ -160,6 +160,10 @@ A tablet in portrait position shows the cards in more than one column. A tablet 
 
 On small screens, the **Diagnostics** page shows only the most important data. To see the devices, the message statistics, the MQTT broker, the log levels, and the serial recording, select **Show advanced diagnostics**.
 
+The device list has two parts. **Emulated Devices** are the controllers that the app adds to the bus, such as an AqualinkTouch panel. **Actual Devices** are the real ones, with equipment such as a chlorinator, a heater or a pump, and the values that the app decodes. Equipment is in the list from its first reply after the app starts.
+
+An iAqualink has two addresses on the bus: one for its screens (0x30 to 0x33), and one for its cloud link (0xA0 to 0xA3). An AqualinkTouch has only the first one.
+
 <p align="center">
   <img src="assets/aqualink-automate-mobile-dashboard.png" alt="The dashboard on a phone — condensed temperature header, equipment tap-tiles, and a bottom tab bar" width="300">
   &nbsp;&nbsp;
@@ -275,7 +279,7 @@ These routes are available when the web server is enabled.
 | Method | Path | Success | Notes |
 |---|---|---|---|
 | GET | `/api/diagnostics/emulated-devices` | `200` JSON | Per-device diagnostics array (emulated). |
-| GET | `/api/diagnostics/actual-devices` | `200` JSON | Per-device diagnostics array (bus-discovered). |
+| GET | `/api/diagnostics/actual-devices` | `200` JSON | Per-device diagnostics array (bus-discovered), with equipment that replies, such as a chlorinator, and its decoded values. |
 | GET / POST | `/api/diagnostics/logging` | `200` JSON | GET returns channels + levels; POST sets a level. |
 | GET | `/api/diagnostics/options` | `200` JSON | `options[]` of `{name, short_name, description}`. |
 | GET | `/api/diagnostics/mqtt` | `200` JSON | `enabled` + MQTT connection diagnostics. |
@@ -1156,7 +1160,7 @@ Each frame is a JSON object with two fields:
 
 `state` is `ready`, `starting`, `service_mode`, or `timeout_mode`. In the last two, the controller accepts no commands. `freeze_protection_active` is `true` while the panel operates equipment to protect it from freezing, and `null` until the panel sends it. `onetouch_buttons` lists the OneTouch buttons as the panel last sent them. The panel sends them seldom, so a state can be old. Both come from the iAqualink pages of the panel. `alerts` lists the active alerts, in the format of `AlertTransition`. If the client has alerts from an earlier connection, replace them with this list.
 
-`/ws/equipment/stats` sends `StatisticsUpdate` frames.
+`/ws/equipment/stats` sends `StatisticsUpdate` frames. Each frame holds all the statistics. A client gets at most one frame in a second.
 
 ### Per-type payload fields
 

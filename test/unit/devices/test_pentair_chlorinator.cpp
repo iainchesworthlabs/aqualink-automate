@@ -56,6 +56,7 @@ BOOST_AUTO_TEST_CASE(Replay_ChlorinatorStatus_DecodesAndSurfaces)
 
 	// Device-level decode.
 	BOOST_CHECK_EQUAL(device.ReportedSaltPPM(), 3200u);
+	BOOST_CHECK_EQUAL(device.DescribeReadings().dump(), R"({"output_percent":55,"salt_ppm":3200})");
 	BOOST_CHECK_EQUAL(device.ReportedOutputPercent(), output_pct);
 
 	// Hub-level salt level.

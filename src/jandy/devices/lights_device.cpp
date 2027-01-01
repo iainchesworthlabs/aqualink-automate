@@ -56,6 +56,15 @@ namespace AqualinkAutomate::Devices
 		m_SlotManager.RegisterSlot<Messages::LightMessage_Status>(std::bind_front(&LightsDevice::Slot_Light_Status, this));
 	}
 
+	nlohmann::json LightsDevice::DescribeReadings() const
+	{
+		return
+		{
+			{ "on", IsOn() },
+			{ "brightness_percent", m_Brightness.first }
+		};
+	}
+
 	void LightsDevice::WatchdogTimeoutOccurred()
 	{
 		LogWarning(Channel::Devices, [this]() { return std::format("Lights (0x{:02x}): Watchdog timeout occurred - marking device as having lost communications.", DeviceId().Id()()); });

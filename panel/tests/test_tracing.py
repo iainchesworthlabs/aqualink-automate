@@ -29,7 +29,7 @@ def test_only_the_events_of_the_page_count():
 
 
 def test_the_load_of_this_program_is_visible():
-    cpu, memory, _ = tracing.processes()[pathlib.Path("/proc/self/comm").read_text().strip()]
+    cpu, memory, _ = tracing.Processes().read()[pathlib.Path("/proc/self/comm").read_text().strip()]
     assert cpu >= 0 and memory > 1
 
 

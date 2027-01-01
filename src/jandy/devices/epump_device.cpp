@@ -41,6 +41,20 @@ namespace AqualinkAutomate::Devices
 		return m_Watts;
 	}
 
+	nlohmann::json EPumpDevice::DescribeReadings() const
+	{
+		nlohmann::json readings = nlohmann::json::object();
+		if (m_RPM.has_value())
+		{
+			readings["rpm"] = *m_RPM;
+		}
+		if (m_Watts.has_value())
+		{
+			readings["watts"] = *m_Watts;
+		}
+		return readings;
+	}
+
 	void EPumpDevice::WatchdogTimeoutOccurred()
 	{
 		LogWarning(Channel::Devices, [this]() { return std::format("ePump (0x{:02x}): Watchdog timeout occurred - marking device as having lost communications.", DeviceId().Id()()); });

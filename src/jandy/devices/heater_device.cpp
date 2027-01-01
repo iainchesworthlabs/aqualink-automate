@@ -94,6 +94,22 @@ namespace AqualinkAutomate::Devices
 		m_SlotManager.RegisterSlot<Messages::HeaterMessage_Status>([this](const Messages::HeaterMessage_Status& msg) { Slot_Heater_Status(msg); });
 	}
 
+	nlohmann::json HeaterDevice::DescribeReadings() const
+	{
+		nlohmann::json readings{ { "mode", std::string(magic_enum::enum_name(m_OperatingMode.first)) } };
+		if (m_Report.has_value())
+		{
+			readings["heating"] = m_Report->IsRunning && !m_Report->IsCooling;
+			readings["cooling"] = m_Report->IsCooling;
+			readings["faults"] = nlohmann::json::array();
+			for (const auto fault : m_Report->Faults)
+			{
+				readings["faults"].push_back(std::string(magic_enum::enum_name(fault)));
+			}
+		}
+		return readings;
+	}
+
 	void HeaterDevice::WatchdogTimeoutOccurred()
 	{
 		LogWarning(Channel::Devices, [this]() { return std::format("Heater (0x{:02x}): Watchdog timeout occurred - marking device as having lost communications.", DeviceId().Id()()); });

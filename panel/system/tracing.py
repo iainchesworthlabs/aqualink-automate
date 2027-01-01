@@ -11,7 +11,8 @@ import threading
 import time
 
 LIBRARY = os.environ.get("PANEL_TRACY", "")
-SAMPLE = 0.5  # Seconds between two values of a plot. To read them has a cost too, which Tracy shows.
+SAMPLE = 2  # Seconds between two values of a plot. To read them has a cost too, which Tracy shows.
+SEARCH = 10  # After this number of values, look again for files that tell the use of the graphics chip.
 DRAWS = ("cage", "kiosk.py", "WebKit")  # The programs that can use the graphics chip.
 # For each page. The browser is a different program, so its page tells when something begins and ends. Each kind has its
 # own line in Tracy. The end is the second frame after the event, because then the picture has the change.
@@ -159,25 +160,47 @@ def read(path):
         return ""
 
 
-def processes():
-    """Return for each program the seconds of the processor, the memory in MB, and the seconds of the graphics chip."""
-    found, tick, page = {}, os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE")
-    for path in glob.glob("/proc/[0-9]*/stat"):
-        text = read(path)
-        name, _, rest = text.partition("(")[2].rpartition(")")
-        values = rest.split()
-        if len(values) < 22 or values[21] == "0":  # A thread of the kernel has no memory.
-            continue
-        clients = {}
-        for info in glob.glob(path[:-4] + "fdinfo/*") if name.startswith(DRAWS) else ():
-            lines = dict(line.split(":", 1) for line in read(info).splitlines() if ":" in line)
-            if "drm-client-id" in lines:
-                clients[lines["drm-client-id"]] = sum(int(value.split()[0]) for key, value in lines.items() if key.startswith("drm-engine-"))
-        now = found.setdefault(name, [0, 0, 0])
-        now[0] += (int(values[11]) + int(values[12])) / tick
-        now[1] += int(values[21]) * page / 1e6
-        now[2] += sum(clients.values()) / 1e9
-    return found
+class Processes:
+    """Read the load of the programs. To open a file in /proc needs time on this processor, so do not read the threads of
+    the kernel again, and read only the few open files that belong to the graphics chip."""
+
+    def __init__(self):
+        self.kernel, self.files, self.count = set(), {}, 0
+
+    def graphics(self, path):
+        """Return the open files of a program that tell its use of the graphics chip."""
+        if path not in self.files:
+            self.files[path] = [info for info in glob.glob(path + "fdinfo/*") if "drm-client-id" in read(info)]
+        return self.files[path]
+
+    def read(self):
+        """Return for each program the seconds of the processor, the memory in MB, and the seconds of the graphics chip."""
+        found, tick, page = {}, os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE")
+        if self.count % SEARCH == 0:
+            self.kernel, self.files = set(), {}
+        self.count += 1
+        for number in os.listdir("/proc"):
+            if not number.isdigit() or number in self.kernel:
+                continue
+            path = "/proc/%s/" % number
+            text = read(path + "stat")
+            name, _, rest = text.partition("(")[2].rpartition(")")
+            values = rest.split()
+            if len(values) < 22:
+                continue
+            if values[21] == "0":  # A thread of the kernel has no memory.
+                self.kernel.add(number)
+                continue
+            clients = {}
+            for info in self.graphics(path) if name.startswith(DRAWS) else ():
+                lines = dict(line.split(":", 1) for line in read(info).splitlines() if ":" in line)
+                if "drm-client-id" in lines:
+                    clients[lines["drm-client-id"]] = sum(int(value.split()[0]) for key, value in lines.items() if key.startswith("drm-engine-"))
+            now = found.setdefault(name, [0, 0, 0])
+            now[0] += (int(values[11]) + int(values[12])) / tick
+            now[1] += int(values[21]) * page / 1e6
+            now[2] += sum(clients.values()) / 1e9
+        return found
 
 
 def sample():
@@ -185,6 +208,7 @@ def sample():
     thread("plots")
     clocks = [path for path in glob.glob("/sys/class/devfreq/*") if path.endswith("gpu")]
     heat = glob.glob("/sys/class/thermal/thermal_zone*/temp")
+    processes = Processes().read
     before, then = processes(), time.monotonic()
     while True:
         time.sleep(SAMPLE)

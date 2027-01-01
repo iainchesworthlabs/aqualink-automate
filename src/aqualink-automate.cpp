@@ -271,6 +271,24 @@ static Options::Result ParseOptions(int argc, char* argv[], std::optional<Option
 		| Options::ParseSavedSettingsAndConfigFile(std::move(candidate));
 }
 
+// Logged here, and not where the options are processed, because the setup screen and the panel
+// features also process them, to check settings that are not in use.
+static void LogStartSettings(const Options::Settings& settings)
+{
+	if (const auto matter = settings.Get<Options::Matter::MatterSettings>(); matter)
+	{
+		const auto& value = matter.value().get();
+		LogInfo(Channel::Options, [&value] { return std::format("Matter settings: enabled={}, storage_path={}, status_port={}",
+			value.enabled, value.storage_path, value.status_port); });
+	}
+	if (const auto mqtt = settings.Get<Options::Mqtt::MqttSettings>(); mqtt)
+	{
+		const auto& value = mqtt.value().get();
+		LogInfo(Channel::Options, [&value] { return std::format("MQTT settings: enabled={}, broker={}:{}, tls={}, protocol={}, ha={}",
+			value.enabled, value.broker_host, value.broker_port, value.tls.use_tls, ToString(value.protocol_version), value.home_assistant_enabled); });
+	}
+}
+
 // What the setup screen would find after a start with these saved settings. Runs only the
 // option areas that it shows, because others act on the running application.
 static std::expected<AqualinkAutomate::Setup::SetupSettings, std::string> EvaluateSetup(int argc, char* argv[], const Options::SettingsEntries& entries)
@@ -461,6 +479,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			}
 
 			settings = processed_options.value();
+			LogStartSettings(settings);
 		}
 
 		//---------------------------------------------------------------------

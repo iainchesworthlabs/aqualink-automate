@@ -4,13 +4,17 @@
 #include <format>
 #include <source_location>
 #include <span>
+#include <string>
+#include <typeinfo>
 
 #include <boost/asio/buffer.hpp>
 #include <boost/asio/error.hpp>
 #include <boost/circular_buffer.hpp>
+#include <boost/core/demangle.hpp>
 
 #include "errors/protocol_errors.h"
 #include "logging/logging.h"
+#include "platform/thread_cpu_time.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "profiling/profiling.h"
 #include "protocol/message_generator_registry.h"
@@ -40,6 +44,19 @@ namespace AqualinkAutomate::Protocol
 		{
 			const auto start = std::search(buffer.begin(), buffer.end(), FRAME_START.begin(), FRAME_START.end());
 			return (buffer.end() == start) ? std::nullopt : std::optional{ static_cast<std::size_t>(start - buffer.begin()) };
+		}
+
+		// The C++ type of the message, without its namespace.
+		std::string TypeNameOf(const ProtocolMessagePtr& message)
+		{
+			const auto* signal = message.GetSignalInterface();
+			if (nullptr == signal)
+			{
+				return "unknown message";
+			}
+			const auto name = boost::core::demangle(typeid(*signal).name());
+			const auto last_colon = name.rfind(':');
+			return (std::string::npos == last_colon) ? name : name.substr(last_colon + 1);
 		}
 	}
 
@@ -465,7 +482,7 @@ namespace AqualinkAutomate::Protocol
 	}
 
 	void ProtocolTask::HandleParsedMessage(const ProtocolMessagePtr& message,
-										   std::chrono::steady_clock::time_point msg_processing_start,
+										   const ProcessingStart& start,
 										   const Types::ProfilerTypePtr& profiler) const
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::HandleParsedMessage", std::source_location::current());
@@ -494,11 +511,11 @@ namespace AqualinkAutomate::Protocol
 		}
 
 		const auto elapsed_us = std::chrono::duration_cast<std::chrono::microseconds>(
-			std::chrono::steady_clock::now() - msg_processing_start).count();
+			std::chrono::steady_clock::now() - start.Time).count();
 
 		if (m_StatisticsHub)
 		{
-			m_StatisticsHub->LatencyMetrics.MessageProcessingLatency.RecordSince(msg_processing_start);
+			m_StatisticsHub->LatencyMetrics.MessageProcessingLatency.RecordSince(start.Time);
 		}
 
 		// Surface per-message processing latency on the profiler timeline so
@@ -507,8 +524,13 @@ namespace AqualinkAutomate::Protocol
 
 		if (elapsed_us > SLOW_MESSAGE_THRESHOLD_US)
 		{
-			LogWarning(Channel::Protocol, [elapsed_us] { return std::format(
-				"Slow message processing: took {:.2f} ms", static_cast<double>(elapsed_us) / 1000.0); });
+			// Little processor time in a long time means that the machine did not run the
+			// application, or that it waited for a file, and not that a handler is slow.
+			const auto cpu_time = Platform::ThreadCpuTime();
+			LogWarning(Channel::Protocol, [&] { return std::format("Slow message processing: took {:.2f} ms{} ({})",
+				static_cast<double>(elapsed_us) / 1000.0,
+				(start.CpuTime && cpu_time) ? std::format(", with {:.2f} ms of processor time", static_cast<double>((*cpu_time - *start.CpuTime).count()) / 1000.0) : "",
+				TypeNameOf(message)); });
 		}
 	}
 
@@ -570,7 +592,7 @@ namespace AqualinkAutomate::Protocol
 		{
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolThread::ProcessMessages", std::source_location::current());
 
-			auto msg_processing_start = std::chrono::steady_clock::now();
+			const ProcessingStart processing_start{ .Time = std::chrono::steady_clock::now(), .CpuTime = Platform::ThreadCpuTime() };
 
 			// Snapshot the buffer size BEFORE generation so we can enforce the
 			// consume-or-defer invariant: a "keep processing" error code must have
@@ -593,7 +615,7 @@ namespace AqualinkAutomate::Protocol
 					signal->Arrival(arrival);
 				}
 				m_IsReplyTooLate = FindFrameStart(circular_buffer).has_value();
-				HandleParsedMessage(*message, msg_processing_start, profiler);
+				HandleParsedMessage(*message, processing_start, profiler);
 				m_IsReplyTooLate = false;
 			}
 			else if (HandleGenerationError(message.error(), circular_buffer, size_before))

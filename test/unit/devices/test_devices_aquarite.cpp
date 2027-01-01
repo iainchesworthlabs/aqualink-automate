@@ -60,6 +60,8 @@ BOOST_AUTO_TEST_CASE(TestConstruction_DefaultValues)
 BOOST_AUTO_TEST_CASE(TestConstruction_WithInitialValues)
 {
 	AquariteDevice device(device_type, *this, 50, 45, 3200);
+	BOOST_CHECK(!device.DescribeReadings().contains("output_percent"));
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["salt_ppm"].get<int>(), 3200);
 
 	auto reported = device.ReportedGeneratingLevel();
 	auto salt = device.ReportedSaltConcentration();
@@ -224,11 +226,13 @@ BOOST_AUTO_TEST_CASE(PercentNormalValue_WritesUnclampedDutyCycle)
 	Test::MockReplayHarness harness;
 
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(AQUARITE_DEVICE_ID));
-	harness.AddDevice<AquariteDevice>(device_id);
+	auto& device = harness.AddDevice<AquariteDevice>(device_id);
 
 	// 60% generating level — a normal in-range value.
 	auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(AQUARITE_DEVICE_ID, CMD_AQUARITE_PERCENT, { 0x3C });
 	harness.Replay(frame);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["output_percent"].get<int>(), 60);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["boost"].get<bool>(), false);
 
 	auto chlorinators = harness.DataHub()->Chlorinators();
 	BOOST_REQUIRE_EQUAL(chlorinators.size(), 1u);
@@ -251,11 +255,13 @@ BOOST_AUTO_TEST_CASE(PercentBoostSentinel_ClampsDutyCycleAndFlagsBoost)
 	Test::MockReplayHarness harness;
 
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(AQUARITE_DEVICE_ID));
-	harness.AddDevice<AquariteDevice>(device_id);
+	auto& device = harness.AddDevice<AquariteDevice>(device_id);
 
 	// 101 (0x65) is the Boost sentinel, NOT a 101% generating level.
 	auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(AQUARITE_DEVICE_ID, CMD_AQUARITE_PERCENT, { 0x65 });
 	harness.Replay(frame);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["output_percent"].get<int>(), 100);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["boost"].get<bool>(), true);
 
 	auto chlorinators = harness.DataHub()->Chlorinators();
 	BOOST_REQUIRE_EQUAL(chlorinators.size(), 1u);
@@ -280,11 +286,13 @@ BOOST_AUTO_TEST_CASE(PercentServiceSentinel_ClampsDutyCycleToZero)
 	Test::MockReplayHarness harness;
 
 	auto device_id = std::make_shared<JandyDeviceType>(JandyDeviceId(AQUARITE_DEVICE_ID));
-	harness.AddDevice<AquariteDevice>(device_id);
+	auto& device = harness.AddDevice<AquariteDevice>(device_id);
 
 	// 255 (0xFF) is the Service Mode sentinel, NOT a 255% generating level.
 	auto frame = Test::MessageBuilder::CreateValidChecksummedMessage(AQUARITE_DEVICE_ID, CMD_AQUARITE_PERCENT, { 0xFF });
 	harness.Replay(frame);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["output_percent"].get<int>(), 0);
+	BOOST_CHECK_EQUAL(device.DescribeReadings()["boost"].get<bool>(), false);
 
 	auto chlorinators = harness.DataHub()->Chlorinators();
 	BOOST_REQUIRE_EQUAL(chlorinators.size(), 1u);
