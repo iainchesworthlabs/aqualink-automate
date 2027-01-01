@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.18.0-rc.10
+
+This is a release candidate. The values of your options do not change.
+
+**Fixed:**
+
+- **The Diagnostics page no longer blocks a slow device**, such as a wall panel. The app sends the statistics at most once in a second.
+- **Diagnostics shows all devices on the bus, with the correct names** and the values that the app decodes.
+- **The log shows the MQTT and Matter settings only when the app starts.**
+
+**Changed:**
+
+- **The warning about a slow message shows if the app or the computer caused the delay.**
+
 ## 0.18.0-rc.9
 
 This is a release candidate. The values of your options do not change. There is one new network port, `8086/tcp` for the Tracy profiler, and it is closed by default.

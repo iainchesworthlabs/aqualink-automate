@@ -8,6 +8,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.10] - 2027-01-02
+
+### Changed
+
+- **The warning about a slow message shows if the app or the computer caused the delay.** It now shows the processor time and the type of the message. Little processor time means that the computer did not run the app at that moment, for example because of other programs. Windows does not show the processor time.
+
+- **The setup page of the Arzopa wall panel hides the Wi-Fi password.** It shows each new character for a moment, and a button shows or hides the complete password. The page for the Tracy profiler gives a clear warning that the panel starts again immediately, and the texts about Wi-Fi are shorter.
+
+- **The Arzopa wall panel starts faster.** It does not wait for the network adapter and for a fixed time before it starts the dashboard. Also, the measurements for the Tracy profiler use much less processor time.
+
+### Fixed
+
+- **The Diagnostics page no longer blocks a slow device, such as the Arzopa wall panel.** The server sent all the statistics for each message on the bus, about 40 times a second, and the page drew its figures and its graph again each time. Now a client gets them at most once in a second. Before, such a device could stay on Diagnostics after a touch on the menu.
+
+- **Diagnostics shows all devices on the bus, with the correct names.** The list of actual devices now includes equipment such as a chlorinator, a heater, a pump, a ChemLink or a light, with the values that the app decodes. The AqualinkTouch that the app emulates and an iAqualink had the same name, `IAQ`. Now each card has its own name.
+
+- **The log shows the MQTT and Matter settings only when the app starts.** Before, the same lines also came each time a web page read the settings, which looked like a second start.
+
 ## [0.18.0-rc.9] - 2027-01-01
 
 ### Added

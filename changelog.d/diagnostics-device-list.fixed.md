@@ -1,1 +1,0 @@
-**Diagnostics shows all devices on the bus, with the correct names.** The list of actual devices now includes equipment such as a chlorinator, a heater, a pump, a ChemLink or a light, with the values that the app decodes. The AqualinkTouch that the app emulates and an iAqualink had the same name, `IAQ`. Now each card has its own name.

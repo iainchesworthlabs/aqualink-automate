@@ -1,1 +1,0 @@
-**The warning about a slow message shows if the app or the computer caused the delay.** It now shows the processor time and the type of the message. Little processor time means that the computer did not run the app at that moment, for example because of other programs. Windows does not show the processor time.
