@@ -1156,7 +1156,7 @@ Each frame is a JSON object with two fields:
 
 `state` is `ready`, `starting`, `service_mode`, or `timeout_mode`. In the last two, the controller accepts no commands. `freeze_protection_active` is `true` while the panel operates equipment to protect it from freezing, and `null` until the panel sends it. `onetouch_buttons` lists the OneTouch buttons as the panel last sent them. The panel sends them seldom, so a state can be old. Both come from the iAqualink pages of the panel. `alerts` lists the active alerts, in the format of `AlertTransition`. If the client has alerts from an earlier connection, replace them with this list.
 
-`/ws/equipment/stats` sends `StatisticsUpdate` frames.
+`/ws/equipment/stats` sends `StatisticsUpdate` frames. Each frame holds all the statistics. A client gets at most one frame in a second.
 
 ### Per-type payload fields
 

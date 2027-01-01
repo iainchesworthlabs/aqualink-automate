@@ -1,3 +1,4 @@
+#include <chrono>
 #include <cstdint>
 #include <format>
 
@@ -22,8 +23,16 @@ namespace AqualinkAutomate::HTTP
 			m_StatsSlot = m_StatisticsHub->MessageCounts.Signal().connect(
 				[this](uint64_t)
 				{
+					const auto now = std::chrono::steady_clock::now();
 					for (auto& [id, conn] : m_Connections)
 					{
+						// The next message on the bus sends the values that this one does not.
+						if (conn.last_frame.has_value() && ((now - conn.last_frame.value()) < EQUIPMENTSTATS_MIN_INTERVAL))
+						{
+							continue;
+						}
+
+						conn.last_frame = now;
 						conn.dirty = true;
 						MessageQueued(id);
 					}

@@ -316,17 +316,12 @@ nav .nav-controls {
 .connection-dot.connected {
     background: #10b981;
     box-shadow: 0 0 6px rgba(16, 185, 129, 0.6);
-    animation: pulse 2s infinite;
 }
 
 .connection-dot.disconnected {
     background: #ef4444;
 }
 
-@keyframes pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.5; }
-}
 
 /* === Nav status / mode indicators === */
 
