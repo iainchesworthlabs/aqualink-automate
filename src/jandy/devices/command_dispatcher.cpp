@@ -458,7 +458,7 @@ namespace AqualinkAutomate::Devices
 
 		ShowChlorinatorSetpoint(*m_DataHub, body, percentage);
 
-		LogDebug(Channel::Devices, std::format("CommandDispatcher: wrote chlorinator {} setpoint {}% through to cache", magic_enum::enum_name(body), percentage));
+		LogDebug(Channel::Devices, [&] { return std::format("CommandDispatcher: wrote chlorinator {} setpoint {}% through to cache", magic_enum::enum_name(body), percentage); });
 
 		// Whatever this body showed before (a value restored from the equipment cache, say), it is
 		// now the value the user just chose rather than a "last known" one.

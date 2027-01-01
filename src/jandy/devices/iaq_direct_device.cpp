@@ -753,7 +753,7 @@ namespace AqualinkAutomate::Devices
 			break;
 
 		default:
-			LogDebug(Channel::Devices, std::format("IAQ ({}): No answer is known for message 0x{:02x}", DeviceId(), id));
+			LogDebug(Channel::Devices, [&] { return std::format("IAQ ({}): No answer is known for message 0x{:02x}", DeviceId(), id); });
 			break;
 		}
 		Restartable::Kick();

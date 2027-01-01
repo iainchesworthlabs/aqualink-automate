@@ -90,7 +90,7 @@ namespace AqualinkAutomate::Devices
 
 		if (!Jandy::Startup::ParsePanelRevision(fw_revision).has_value())
 		{
-			LogDebug(Channel::Devices, std::format("PDA: Not a version page: revision '{}'", fw_revision));
+			LogDebug(Channel::Devices, [&] { return std::format("PDA: Not a version page: revision '{}'", fw_revision); });
 			return;
 		}
 

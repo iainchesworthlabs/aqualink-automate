@@ -390,7 +390,7 @@ namespace AqualinkAutomate::Devices
 
 		if (const auto span = Auxillaries::AuxillaryModelSpan::FromDataHub(*JandyController::m_DataHub); !span.Contains(aux_id))
 		{
-			LogDebug(Channel::Devices, std::format("Ignoring auxillary status for {}; the detected panel model has no such relay", magic_enum::enum_name(aux_id)));
+			LogDebug(Channel::Devices, [&] { return std::format("Ignoring auxillary status for {}; the detected panel model has no such relay", magic_enum::enum_name(aux_id)); });
 			return;
 		}
 
@@ -398,7 +398,7 @@ namespace AqualinkAutomate::Devices
 		// moment it was applied, otherwise it flip-flops back the next time the panel answers.
 		if (nullptr != JandyController::m_PreferencesHub && Auxillaries::IsForcedAbsent(aux_id, JandyController::m_PreferencesHub->AuxPresenceOverrides))
 		{
-			LogDebug(Channel::Devices, std::format("Ignoring auxillary status for {}; forced absent by operator override", magic_enum::enum_name(aux_id)));
+			LogDebug(Channel::Devices, [&] { return std::format("Ignoring auxillary status for {}; forced absent by operator override", magic_enum::enum_name(aux_id)); });
 			return;
 		}
 
@@ -441,7 +441,7 @@ namespace AqualinkAutomate::Devices
 		}
 		else
 		{
-			LogDebug(Channel::Devices, std::format("Failed to create auxillary device; error reported was: {}", new_aux_ptr.error().message()));
+			LogDebug(Channel::Devices, [&] { return std::format("Failed to create auxillary device; error reported was: {}", new_aux_ptr.error().message()); });
 		}
 
 		//

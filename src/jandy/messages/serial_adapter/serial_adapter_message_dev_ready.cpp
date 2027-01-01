@@ -46,7 +46,7 @@ namespace AqualinkAutomate::Messages
 
 	bool SerialAdapterMessage_DevReady::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes from span into SerialAdapterMessage_DevReady type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} bytes from span into SerialAdapterMessage_DevReady type", message_bytes.size()); });
 
 		return true;
 	}

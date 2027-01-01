@@ -385,7 +385,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 			// Select on the highlighted row ENTERS the in-place value editor (verified vs hardware:
 			// Select then arrows change the value).
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to begin editing '{}'", ctx.DeviceId(), m_Label));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Select to begin editing '{}'", ctx.DeviceId(), m_Label); });
 			ctx.Emit(Navigation::NavKeyCommand::Select);
 			m_Phase = Phase::Stepping;
 			break;
@@ -401,7 +401,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			auto current = DisplayedValue(ctx.page, m_Line);
 			if (!current.has_value())
 			{
-				LogTrace(Channel::Devices, std::format("OneTouch ({}): '{}' value not yet readable - waiting", ctx.DeviceId(), m_Label));
+				LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): '{}' value not yet readable - waiting", ctx.DeviceId(), m_Label); });
 				break;
 			}
 
@@ -413,7 +413,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			}
 
 			ctx.Emit((current.value() < m_Target) ? Navigation::NavKeyCommand::LineUp : Navigation::NavKeyCommand::LineDown);
-			LogTrace(Channel::Devices, std::format("OneTouch ({}): Stepping '{}' {} -> {}", ctx.DeviceId(), m_Label, current.value(), m_Target));
+			LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): Stepping '{}' {} -> {}", ctx.DeviceId(), m_Label, current.value(), m_Target); });
 			break;
 		}
 
@@ -431,7 +431,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 			// Press Select once to COMMIT the edited value and leave the editor (verified vs
 			// hardware: each edit is bracketed Select...Select, NOT Back).
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to commit '{}'", ctx.DeviceId(), m_Label));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Select to commit '{}'", ctx.DeviceId(), m_Label); });
 			ctx.Emit(Navigation::NavKeyCommand::Select);
 			ctx.command_sent = true;
 			m_StepCount = 0;
@@ -511,14 +511,14 @@ namespace AqualinkAutomate::Devices::OneTouch
 			else if (m_Start)
 			{
 				// Idle page ("Operate the chlorinator at 100%"): a single Select starts boost.
-				LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to start boost", ctx.DeviceId()));
+				LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Select to start boost", ctx.DeviceId()); });
 				ctx.Emit(Navigation::NavKeyCommand::Select);
 				m_Phase = Phase::Settle;
 			}
 			else
 			{
 				// Running page: navigate to the "Stop" submenu item and Select it in place.
-				LogDebug(Channel::Devices, std::format("OneTouch ({}): Navigating to 'Stop' to stop boost", ctx.DeviceId()));
+				LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Navigating to 'Stop' to stop boost", ctx.DeviceId()); });
 				ctx.navigator.NavigateToItem(Navigation::PageId::Boost, 0, "Stop", Navigation::PageId::Boost);
 				m_Phase = Phase::Acting;
 			}

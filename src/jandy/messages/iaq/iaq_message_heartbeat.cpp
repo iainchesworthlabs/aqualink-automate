@@ -28,7 +28,7 @@ namespace AqualinkAutomate::Messages
 
 	bool IAQMessage_Heartbeat::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes from span into IAQMessage_Heartbeat type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} bytes from span into IAQMessage_Heartbeat type", message_bytes.size()); });
 
 		return true;
 	}

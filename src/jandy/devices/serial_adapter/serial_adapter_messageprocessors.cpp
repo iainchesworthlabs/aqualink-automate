@@ -290,7 +290,7 @@ namespace AqualinkAutomate::Devices
 		// adapter is already conversing here at start-up.
 		if (m_HasClaimedAddress)
 		{
-			LogTrace(Channel::Devices, std::format("Serial Adapter ({}): solicited {} frame (controller status push to our emulation) -- not a real-adapter collision.", DeviceId(), observed_message_kind));
+			LogTrace(Channel::Devices, [&] { return std::format("Serial Adapter ({}): solicited {} frame (controller status push to our emulation) -- not a real-adapter collision.", DeviceId(), observed_message_kind); });
 			return;
 		}
 

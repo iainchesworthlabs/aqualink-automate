@@ -1,6 +1,7 @@
 #include "auxillaries/jandy_auxillary_id.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <format>
 #include <string>
@@ -94,7 +95,16 @@ namespace AqualinkAutomate::Auxillaries
 
 	boost::uuids::uuid AuxStableId(JandyAuxillaryIds id)
 	{
-		return Kernel::DeriveStableUuid(AuxNativeKey(id));
+		// The id comes from a hash, and the lights in each Serial Adapter poll need several of them.
+		static const auto STABLE_IDS = []
+		{
+			std::array<boost::uuids::uuid, magic_enum::enum_count<JandyAuxillaryIds>()> ids{};
+			std::ranges::transform(magic_enum::enum_values<JandyAuxillaryIds>(), ids.begin(), [](JandyAuxillaryIds aux_id) { return Kernel::DeriveStableUuid(AuxNativeKey(aux_id)); });
+			return ids;
+		}();
+
+		const auto index = magic_enum::enum_index(id);
+		return index.has_value() ? STABLE_IDS[*index] : Kernel::DeriveStableUuid(AuxNativeKey(id));
 	}
 
 }

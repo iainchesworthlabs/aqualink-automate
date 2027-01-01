@@ -88,7 +88,7 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 		
 		Utility::JandyPacket_NullCharHandler_Serialization(message_bytes);
 
-		LogTrace(Channel::Messages, std::format("{} Message (Raw): {}", magic_enum::enum_name(IMessage::Id()), message_bytes));
+		LogTrace(Channel::Messages, [&] { return std::format("{} Message (Raw): {}", magic_enum::enum_name(IMessage::Id()), message_bytes); });
 
 		return true;
 	}
@@ -182,7 +182,7 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 		packet_is_valid &= (MINIMUM_PACKET_LENGTH <= message_bytes.size());
 		packet_is_valid &= (MAXIMUM_PACKET_LENGTH >= message_bytes.size());
 
-		LogTrace(Channel::Messages, std::format("Packet size validation check passed: {}", packet_is_valid));
+		LogTrace(Channel::Messages, [&] { return std::format("Packet size validation check passed: {}", packet_is_valid); });
 
 		return packet_is_valid;
 	}
@@ -202,7 +202,7 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 		packet_is_valid &= (message_bytes[message_bytes.size() - 2] == Messages::HEADER_BYTE_DLE);
 		packet_is_valid &= (message_bytes[message_bytes.size() - 1] == Messages::HEADER_BYTE_ETX);
 
-		LogTrace(Channel::Messages, std::format("Packet framing validation check passed: {}", packet_is_valid));
+		LogTrace(Channel::Messages, [&] { return std::format("Packet framing validation check passed: {}", packet_is_valid); });
 
 		return packet_is_valid;
 	}
@@ -223,7 +223,7 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 
 		packet_is_valid &= (expected_checksum == received_checksum);
 
-		LogTrace(Channel::Messages, std::format("Packet checksum validation check passed: {}", packet_is_valid));
+		LogTrace(Channel::Messages, [&] { return std::format("Packet checksum validation check passed: {}", packet_is_valid); });
 
 		return packet_is_valid;
 	}

@@ -11,6 +11,7 @@
 
 #include "interfaces/iequipment.h"
 #include "interfaces/istatuspublisher.h"
+#include "devices/capabilities/emulated.h"
 #include "devices/iaq_direct_device.h"
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_id.h"
@@ -47,7 +48,7 @@ namespace AqualinkAutomate::Equipment
 		// The controller also asks for remote power centers that it does not have. Only one that
 		// answers is there.
 		void DetectPowerCenters(const Messages::JandyMessage& message);
-		void SuppressEmulatedIAqualinks() const;
+		void SuppressEmulatedIAqualinks();
 
 		// The panel sends each status page to only one iAqualink, so do not take them from the real one:
 		// stop the extra panels, or the part of them that the person did not turn on.
@@ -63,7 +64,7 @@ namespace AqualinkAutomate::Equipment
 
 		// Tell the person one time which features the revision of the panel turns on.
 		void ReportPanelFeatures();
-		bool IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id) const;
+		bool IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id);
 
 		// Connect IdentifyAndAddDevice as a slot of every supplied message type's
 		// static signal in one fold expression, replacing the 38 byte-identical
@@ -82,6 +83,15 @@ namespace AqualinkAutomate::Equipment
 
 		void DisplayUnknownMessages(const Messages::JandyMessage& message) const;
 
+		// The devices that can emulate. The checks below need them for each message, and a
+		// dynamic_cast of each device for each message is slow.
+		struct EmulatedDevice
+		{
+			Interfaces::IDevice* device;
+			Devices::Capabilities::Emulated* emulated;
+		};
+		const std::vector<EmulatedDevice>& EmulatedDevices();
+
 		// Stops our replies for a time if they reach the bus too late (see LateReplyGuard).
 		void WatchForLateReplies(const Messages::JandyMessage& message);
 
@@ -89,6 +99,9 @@ namespace AqualinkAutomate::Equipment
 		void HoldReplyIfLate(const Messages::JandyMessage& message);
 
 		std::vector<boost::signals2::connection> m_MessageConnections;
+
+		std::vector<EmulatedDevice> m_EmulatedDevices{};
+		std::size_t m_ExaminedDeviceCount{ 0 };
 
 		// Device classes already reported as unsupported, so the per-message
 		// dispatch emits a single Notify per distinct class instead of a Debug

@@ -11,11 +11,11 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 		if (auto graph_map_it = m_ScraperGraphs.find(scrape_graph_id); m_ScraperGraphs.end() == graph_map_it)
 		{
-			LogDebug(Channel::Devices, std::format("Scrape -> cannot start; graph id {} does not exist", scrape_graph_id));
+			LogDebug(Channel::Devices, [&] { return std::format("Scrape -> cannot start; graph id {} does not exist", scrape_graph_id); });
 		}
 		else
 		{
-			LogDebug(Channel::Devices, std::format("Scrape -> starting active scrape of graph id {}", scrape_graph_id));
+			LogDebug(Channel::Devices, [&] { return std::format("Scrape -> starting active scrape of graph id {}", scrape_graph_id); });
 			m_ActiveScrape.emplace(scrape_graph_id, ScraperIter::begin(m_ScraperGraphs.at(scrape_graph_id), starting_index));
 		}
 	}
@@ -39,13 +39,13 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 		if (m_Stack_WaitingForMessage.top() != Messages::JandyMessageIds::Status)
 		{
-			LogTrace(Channel::Devices, std::format("OnStatusMessageReceived: waiting for {} not Status",
-				magic_enum::enum_name(m_Stack_WaitingForMessage.top())));
+			LogTrace(Channel::Devices, [&] { return std::format("OnStatusMessageReceived: waiting for {} not Status",
+				magic_enum::enum_name(m_Stack_WaitingForMessage.top())); });
 			return;
 		}
 
-		LogTrace(Channel::Devices, std::format("OnStatusMessageReceived: popping Status, {} remaining",
-			m_Stack_WaitingForMessage.size() - 1));
+		LogTrace(Channel::Devices, [&] { return std::format("OnStatusMessageReceived: popping Status, {} remaining",
+			m_Stack_WaitingForMessage.size() - 1); });
 		m_Stack_WaitingForMessage.pop();
 	}
 
@@ -106,7 +106,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 			}
 			catch (const std::bad_optional_access& eBOA)
 			{
-				LogTrace(Channel::Devices, std::format("Scrape -> was active but could not access graph (exception was -> {})", eBOA.what()));
+				LogTrace(Channel::Devices, [&] { return std::format("Scrape -> was active but could not access graph (exception was -> {})", eBOA.what()); });
 				return std::unexpected(ErrorCodes::Scrapeable_ErrorCodes::NoGraphBeingScraped);
 			}
 		}
@@ -127,7 +127,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 		// 2. If RecoveryInProgress -> delegate to RecoveryNext
 		if (ScrapeState::RecoveryInProgress == m_ScrapeState)
 		{
-			LogDebug(Channel::Scraping, std::format("Recovery in progress, current_page={}", magic_enum::enum_name(current_page)));
+			LogDebug(Channel::Scraping, [&] { return std::format("Recovery in progress, current_page={}", magic_enum::enum_name(current_page)); });
 			return RecoveryNext(current_page);
 		}
 
@@ -137,7 +137,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 		// acknowledges the command) before the page has actually changed.
 		if (!m_Stack_WaitingForMessage.empty())
 		{
-			LogTrace(Channel::Scraping, std::format("Scrape -> waiting for {} more message(s)", m_Stack_WaitingForMessage.size()));
+			LogTrace(Channel::Scraping, [&] { return std::format("Scrape -> waiting for {} more message(s)", m_Stack_WaitingForMessage.size()); });
 			return std::unexpected(ErrorCodes::Scrapeable_ErrorCodes::WaitingForMessage);
 		}
 
@@ -152,7 +152,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 				InitiateRecovery();
 				return std::unexpected(ErrorCodes::Scrapeable_ErrorCodes::PostCommandValidationFailed);
 			}
-			LogDebug(Channel::Scraping, std::format("Post-command validation passed: page={}", magic_enum::enum_name(current_page)));
+			LogDebug(Channel::Scraping, [&] { return std::format("Post-command validation passed: page={}", magic_enum::enum_name(current_page)); });
 			m_ScrapeState = ScrapeState::Idle;
 		}
 
@@ -207,14 +207,14 @@ namespace AqualinkAutomate::Devices::Capabilities
 				InitiateRecovery();
 				return std::unexpected(ErrorCodes::Scrapeable_ErrorCodes::PreCommandValidationFailed);
 			}
-			LogDebug(Channel::Scraping, std::format("Pre-command validation passed: page={}", magic_enum::enum_name(current_page)));
+			LogDebug(Channel::Scraping, [&] { return std::format("Pre-command validation passed: page={}", magic_enum::enum_name(current_page)); });
 
 			// 8. Extract expected destination from target vertex
 			m_ExpectedDestination = target_vertex.page;
 			m_ScrapeState = ScrapeState::AwaitingPostValidation;
 
-			LogDebug(Channel::Scraping, std::format("Sending command, expecting destination={}",
-				magic_enum::enum_name(m_ExpectedDestination)));
+			LogDebug(Channel::Scraping, [&] { return std::format("Sending command, expecting destination={}",
+				magic_enum::enum_name(m_ExpectedDestination)); });
 
 			// 9. Push Status messages onto wait stack
 			// For cursor movements (same page), controller sends 1 Status message.
@@ -236,15 +236,15 @@ namespace AqualinkAutomate::Devices::Capabilities
 				 m_ExpectedDestination == Utility::ScreenDataPageTypes::Page_Unknown);
 			if (bool is_page_transition = !is_cursor_movement)
 			{
-				LogDebug(Channel::Scraping, std::format("Page transition: {} -> {}, waiting for 2 Status messages",
-					magic_enum::enum_name(m_ExpectedSource), magic_enum::enum_name(m_ExpectedDestination)));
+				LogDebug(Channel::Scraping, [&] { return std::format("Page transition: {} -> {}, waiting for 2 Status messages",
+					magic_enum::enum_name(m_ExpectedSource), magic_enum::enum_name(m_ExpectedDestination)); });
 				m_Stack_WaitingForMessage.push(Messages::JandyMessageIds::Status);
 				m_Stack_WaitingForMessage.push(Messages::JandyMessageIds::Status);
 			}
 			else
 			{
-				LogDebug(Channel::Scraping, std::format("Cursor movement on {}, waiting for 1 Status message",
-					magic_enum::enum_name(m_ExpectedSource)));
+				LogDebug(Channel::Scraping, [&] { return std::format("Cursor movement on {}, waiting for 1 Status message",
+					magic_enum::enum_name(m_ExpectedSource)); });
 				m_Stack_WaitingForMessage.push(Messages::JandyMessageIds::Status);
 			}
 
@@ -253,7 +253,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 		}
 		catch (const std::bad_optional_access& eBOA)
 		{
-			LogTrace(Channel::Scraping, std::format("Scrape -> was active but could not access graph (exception was -> {})", eBOA.what()));
+			LogTrace(Channel::Scraping, [&] { return std::format("Scrape -> was active but could not access graph (exception was -> {})", eBOA.what()); });
 			return std::unexpected(ErrorCodes::Scrapeable_ErrorCodes::NoGraphBeingScraped);
 		}
 	}
@@ -333,8 +333,8 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 		// 3. Press Back
 		m_RecoveryBackPresses++;
-		LogDebug(Channel::Scraping, std::format("Recovery step: pressing Back ({}/{}), current_page={}",
-			m_RecoveryBackPresses, MAX_BACK_PRESSES, magic_enum::enum_name(current_page)));
+		LogDebug(Channel::Scraping, [&] { return std::format("Recovery step: pressing Back ({}/{}), current_page={}",
+			m_RecoveryBackPresses, MAX_BACK_PRESSES, magic_enum::enum_name(current_page)); });
 
 		// Wait for 1 Status message after Back press
 		m_Stack_WaitingForMessage.push(Messages::JandyMessageIds::Status);
