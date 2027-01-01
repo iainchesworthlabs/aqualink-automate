@@ -170,6 +170,38 @@ BOOST_AUTO_TEST_CASE(ReplyToAMessageThatPaddingFollowed_IsSent)
 	BOOST_CHECK_EQUAL(SerialImpl().GetTotalBytesWritten(), reply.size());
 }
 
+// Regression: if the computer stopped the app while it handled a message, the reply went out at a
+// time when the controller already polled the next address.
+BOOST_AUTO_TEST_CASE(ReplyAfterAPauseOfTheApp_IsDropped)
+{
+	const boost::signals2::scoped_connection connection = Messages::AquariteMessage_Percent::GetSignal()->connect(
+		[&](const Messages::AquariteMessage_Percent&)
+		{
+			ProtocolTask().EnqueueWrite({ 0x01, 0x02, 0x03 });
+			std::this_thread::sleep_for(Protocol::ProtocolTask::REPLY_TIME_LIMIT);
+		});
+
+	BOOST_CHECK(ProtocolTask().Receive(PercentFrame()));
+	BOOST_CHECK_EQUAL(SerialImpl().GetWriteCallCount(), 0u);
+}
+
+// The controller takes a missing number as 0, and it waits much longer for it.
+BOOST_AUTO_TEST_CASE(AnswerThatTheControllerWaitsFor_IsSentAfterAPauseOfTheApp)
+{
+	const std::vector<std::uint8_t> answer{ 0x01, 0x02, 0x03 };
+	SerialImpl().QueueWriteResponse(answer.size());
+
+	const boost::signals2::scoped_connection connection = Messages::AquariteMessage_Percent::GetSignal()->connect(
+		[&](const Messages::AquariteMessage_Percent&)
+		{
+			ProtocolTask().EnqueueWrite(answer, Protocol::ProtocolTask::ReplyTime::Long);
+			std::this_thread::sleep_for(Protocol::ProtocolTask::REPLY_TIME_LIMIT);
+		});
+
+	BOOST_CHECK(ProtocolTask().Receive(PercentFrame()));
+	BOOST_CHECK_EQUAL(SerialImpl().GetTotalBytesWritten(), answer.size());
+}
+
 BOOST_AUTO_TEST_CASE(MessageQueuedOutsideAHandler_IsSentStraightAway)
 {
 	const std::vector<std::uint8_t> message{ 0x01, 0x02, 0x03 };

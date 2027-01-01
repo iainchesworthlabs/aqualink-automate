@@ -164,7 +164,17 @@ namespace AqualinkAutomate::Protocol
 
 		while (!m_WriteQueue.empty())
 		{
-			auto& buffer = m_WriteQueue.front();
+			const auto& [buffer, answers_message_of] = m_WriteQueue.front();
+
+			// Never stop in the middle of a message that is already partly sent.
+			if (const auto now = std::chrono::steady_clock::now(); (0 == m_WriteOffset) && answers_message_of.has_value() && ((now - *answers_message_of) >= REPLY_TIME_LIMIT))
+			{
+				LogInfo(Channel::Protocol, [age = now - *answers_message_of] { return std::format(
+					"No reply to a message, because the reply was ready only after {} ms; the controller polls again", std::chrono::duration_cast<std::chrono::milliseconds>(age).count()); });
+				m_WriteQueue.pop_front();
+				continue;
+			}
+
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolThread::write_some", std::source_location::current());
 
 			std::size_t bytes_written_this_call = 0;
@@ -462,7 +472,7 @@ namespace AqualinkAutomate::Protocol
 		return (messages_parsed > 0) || (bytes_written > 0);
 	}
 
-	void ProtocolTask::EnqueueWrite(std::vector<uint8_t> buffer)
+	void ProtocolTask::EnqueueWrite(std::vector<uint8_t> buffer, ReplyTime reply_time)
 	{
 		m_ThreadChecker.Check();
 
@@ -472,7 +482,7 @@ namespace AqualinkAutomate::Protocol
 			return;
 		}
 
-		m_WriteQueue.push_back(std::move(buffer));
+		m_WriteQueue.push_back({ .buffer = std::move(buffer), .answers_message_of = (ReplyTime::Short == reply_time) ? m_HandledMessageArrival : std::nullopt });
 
 		if (!m_IsDispatching)
 		{
@@ -615,7 +625,9 @@ namespace AqualinkAutomate::Protocol
 					signal->Arrival(arrival);
 				}
 				m_IsReplyTooLate = FindFrameStart(circular_buffer).has_value();
+				m_HandledMessageArrival = arrival.has_value() ? std::optional{ arrival->last_byte } : std::nullopt;
 				HandleParsedMessage(*message, processing_start, profiler);
+				m_HandledMessageArrival.reset();
 				m_IsReplyTooLate = false;
 			}
 			else if (HandleGenerationError(message.error(), circular_buffer, size_before))
