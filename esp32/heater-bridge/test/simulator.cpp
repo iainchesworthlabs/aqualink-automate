@@ -87,6 +87,8 @@ int main()
 						if (const auto reply = listener.OnByte(bus_byte, app.Outputs().report, may_answer, NowMs()))
 						{
 							++link.replies_sent;
+							link.has_answered = true;
+							link.last_answer_ms = NowMs();
 							Send(Channel::Bus, reply->View());
 						}
 					}
@@ -114,6 +116,8 @@ int main()
 				if (const auto reply = listener.OnByte(byte, app.Outputs().report, app.Settings().may_answer, now_ms))
 				{
 					++link.replies_sent;
+					link.has_answered = true;
+					link.last_answer_ms = now_ms;
 					JandyFrameDecoder decoder;
 					for (const auto reply_byte : reply->View())
 					{
@@ -127,7 +131,6 @@ int main()
 		}
 
 		link.panel_alive = listener.Device().PanelIsAlive(now_ms);
-		link.last_request_ms = listener.Device().LastFrameMs();
 		link.request = listener.Device().Request();
 		link.health = listener.Health();
 		app.Update(now_ms, link);

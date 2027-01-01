@@ -4,7 +4,7 @@
     python emulator_demo.py --emulator-scripts E:\\wt\\emu-unseen-equipment\\scripts
 
 Start bench.py with --panel COM5 first, and then the emulator (up68.sh in the folder above).
-The mock heaters run 10 times faster; the panel runs at its normal speed. Takes up to 35 minutes, or 25 with
+The mock heaters run 10 times faster; the panel runs at its normal speed. Takes about 20 minutes, or 15 with
 --skip-faults.
 """
 
@@ -92,6 +92,18 @@ def main():
     def both_off(app):
         return not app["heat_pump"]["contact"] and not app["gas"]["wanted"]
 
+    def watch_panel(duration_s):
+        """Prints each page that the panel shows by itself."""
+        hl.ui.home()
+        pages = set()
+        end = time.monotonic() + duration_s
+        while time.monotonic() < end:
+            page = hl.page()
+            if page not in pages:
+                pages.add(page)
+                print("    panel:", page, flush=True)
+            time.sleep(0.3)
+
     def seconds(value):
         return "never" if value is None else f"after {value:.1f} s"
 
@@ -133,6 +145,13 @@ def main():
         time.sleep(12)
         print("    panel:", hl.page(), flush=True)
         save("3-gas-fault")
+
+        print("--- Both heaters have a fault", flush=True)
+        board.send("heat_pump_fault refrigerant")
+        check("The page says that nothing heats", board.wait_for(lambda app: app["alerts"]["no_heat"], 10) is not None)
+        watch_panel(40)
+        save("3-both-fail")
+        board.send("heat_pump_fault none")
         board.send("gas_fault none")
         board.send("reset_gas")
         check("Both heaters run again", board.wait_for(both_heat, 120) is not None)
@@ -141,18 +160,23 @@ def main():
     board.send("answer 0")
     opens = board.wait_for(both_off, 5)
     check("Both contacts open", opens is not None, seconds(opens))
-    takes_back = until(heater_relays_on, 60)
+    takes_back = until(heater_relays_on, 240)
     hl.ui.home()
     print("    panel:", hl.page(), flush=True)
-    if takes_back is None:
-        takes_back = until(heater_relays_on, 540)
-        takes_back = None if takes_back is None else takes_back + 60
-        print("    panel:", hl.page(), flush=True)
     save("4-board-silent")
     check("The panel takes its own heater relay back", takes_back is not None, seconds(takes_back))
     board.send("answer 1")
     if takes_back is not None:
-        gives_back = until(lambda: not heater_relays_on(), 60)
+        # The board must not heat before the panel has given the heating back.
+        overlap = 0.0
+        start = last = time.monotonic()
+        while heater_relays_on() and time.monotonic() - start < 60:
+            now = time.monotonic()
+            overlap += now - last if board.state()["app"]["heat_pump"]["contact"] else 0.0
+            last = now
+            time.sleep(0.2)
+        gives_back = None if heater_relays_on() else time.monotonic() - start
+        check("The board waits for the panel", overlap < 2, f"both on for {overlap:.1f} s")
         check("The panel gives the heating to the JXi again", gives_back is not None, seconds(gives_back))
     check("Both heaters run again", board.wait_for(both_heat, 120) is not None)
 

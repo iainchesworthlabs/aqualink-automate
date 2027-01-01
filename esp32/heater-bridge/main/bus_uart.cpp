@@ -100,6 +100,8 @@ namespace HeaterBridge
 			static BusListener listener;
 			uint32_t sent = 0;
 			uint32_t dropped = 0;
+			bool has_answered = false;
+			uint64_t last_answer_ms = 0;
 			LatencyStats reply_times;
 
 			bus_task = xTaskGetCurrentTaskHandle();
@@ -149,6 +151,8 @@ namespace HeaterBridge
 					const auto sent_us = NowUs();
 					const auto gap_us = static_cast<uint32_t>(sent_us) - received.at_us;
 					++sent;
+					has_answered = true;
+					last_answer_ms = NowMs();
 					reply_times.Add(gap_us);
 
 					Trace::Add(Trace::Zone::ReplyGap, Trace::Track::Bus, sent_us - gap_us, sent_us);
@@ -162,7 +166,8 @@ namespace HeaterBridge
 					shared.ChangeLink([&](LinkSnapshot& link)
 					{
 						link.panel_alive = is_alive;
-						link.last_request_ms = listener.Device().LastFrameMs();
+						link.has_answered = has_answered;
+						link.last_answer_ms = last_answer_ms;
 						link.request = listener.Device().Request();
 						link.health = listener.Health();
 						link.reply = reply_times;

@@ -107,6 +107,7 @@ namespace HeaterBridge
 		static constexpr uint64_t WATER_SETTLE_MS{ 3 * 60'000 };
 		static constexpr uint64_t GAS_SILENT_MS{ 90'000 };
 		static constexpr int HEAT_PUMP_BACK_BELOW{ 10 };			// One degree: the smallest step that the panel sends.
+		static constexpr uint64_t HEAT_PUMP_PROVED_MS{ 5 * 60'000 };
 		static constexpr uint64_t HEAT_PUMP_START_LIMIT_MS{ 5 * 60'000 };
 
 		explicit HeatController(uint64_t now_ms);
@@ -152,6 +153,7 @@ namespace HeaterBridge
 		bool m_ColdBoost{ false };
 		bool m_HeatPumpFailed{ false };
 		bool m_HeatPumpAtLimit{ false };
+		uint64_t m_HeatPumpNotRunningMs{ 0 };	// The last time that it did not run well.
 		bool m_BoostTooLong{ false };
 		uint64_t m_GasHeardMs;
 		uint8_t m_GasBlockedBy{ 0 };

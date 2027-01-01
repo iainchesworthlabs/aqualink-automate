@@ -354,6 +354,58 @@ namespace
 		CHECK(!rig.Out().gas_demand && (0 != (rig.Out().alerts & Alert::NO_HEAT)));
 	}
 
+	void AHeatPumpThatRunsAgainIsNoFault()
+	{
+		Rig rig;
+		rig.heat_pump.InjectFault(MockHeatPump::Fault::LowRefrigerant);
+		rig.Spa(260, 310);
+		rig.Run(15 * MINUTE);
+		CHECK(rig.Burns());
+
+		rig.heat_pump.InjectFault(MockHeatPump::Fault::None);
+		rig.gas.InjectFault(MockGasHeater::Fault::HighLimit);
+		rig.Run(3 * MINUTE);
+		CHECK(rig.heat_pump.IsRunning() && (Alert::GAS_LOCKED_OUT == rig.Out().alerts));
+
+		// Gas may help again, and then the heat pump continues alone.
+		rig.gas.InjectFault(MockGasHeater::Fault::None);
+		rig.controller.ResetGas();
+		rig.Run(20 * MINUTE);
+		CHECK(rig.heat_pump.IsRunning() && !rig.Out().gas_demand && (0 == rig.Out().alerts));
+	}
+
+	void AnOldRequestDoesNotHeatAfterAPause()
+	{
+		// The panel takes its own relay back when nobody answers, so both could heat at once.
+		StoredSettings settings;
+		settings.may_answer = true;
+		BridgeApp app(settings);
+		LinkSnapshot link;
+		link.panel_alive = true;
+		link.has_answered = true;
+		link.request = { false, true, true, true, 300, 380, 250 };
+		uint64_t now_ms = 0;
+		const auto run = [&](uint64_t duration_ms, bool is_answering)
+		{
+			for (const auto end = now_ms + duration_ms; now_ms < end; now_ms += 100)
+			{
+				link.last_answer_ms = is_answering ? now_ms : link.last_answer_ms;
+				app.Update(now_ms, link);
+			}
+		};
+
+		run(6 * MINUTE, true);
+		CHECK(app.Outputs().heat_pump_contact);
+		app.Command("answer 0");
+		run(6 * MINUTE, false);
+		CHECK(!app.Outputs().heat_pump_contact && !app.Outputs().gas_cut_off_closed);
+		app.Command("answer 1");
+		run(5 * SECOND, false);
+		CHECK(!app.Outputs().heat_pump_contact && !app.Outputs().gas_cut_off_closed);
+		run(SECOND, true);
+		CHECK(app.Outputs().heat_pump_contact);
+	}
+
 	void GasHeatsAloneAboveTheLimitOfTheHeatPump()
 	{
 		Rig rig;
@@ -463,7 +515,8 @@ namespace
 					}
 				}
 				link.panel_alive = listener.Device().PanelIsAlive(now_ms);
-				link.last_request_ms = listener.Device().LastFrameMs();
+				link.has_answered = true;
+				link.last_answer_ms = now_ms;
 				link.request = listener.Device().Request();
 				app.Update(now_ms, link);
 			}
@@ -564,6 +617,8 @@ int main()
 		{ "GasLockoutLeavesTheHeatPumpOn", GasLockoutLeavesTheHeatPumpOn },
 		{ "SilentGasHeaterIsCutOff", SilentGasHeaterIsCutOff },
 		{ "GasTakesOverFromAFaultyHeatPump", GasTakesOverFromAFaultyHeatPump },
+		{ "AHeatPumpThatRunsAgainIsNoFault", AHeatPumpThatRunsAgainIsNoFault },
+		{ "AnOldRequestDoesNotHeatAfterAPause", AnOldRequestDoesNotHeatAfterAPause },
 		{ "GasHeatsAloneAboveTheLimitOfTheHeatPump", GasHeatsAloneAboveTheLimitOfTheHeatPump },
 		{ "HeatPumpTakesOverFromFaultyGas", HeatPumpTakesOverFromFaultyGas },
 		{ "SessionChoicesEndWithTheSpa", SessionChoicesEndWithTheSpa },

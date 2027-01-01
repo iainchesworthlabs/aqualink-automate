@@ -186,7 +186,11 @@ namespace HeaterBridge
 
 		ControllerInputs inputs;
 		inputs.now_ms = m_AppMs;
-		inputs.panel_alive = m_Link.panel_alive && m_Settings.may_answer;
+
+		// A panel that got no answers takes its own heater relay back. So a request counts only while
+		// the replies reach the panel, and not the old one from before a pause.
+		const bool is_answered = m_Link.has_answered && ((m_RealMs - m_Link.last_answer_ms) < JxiDevice::PANEL_TIMEOUT_MS);
+		inputs.panel_alive = m_Link.panel_alive && m_Settings.may_answer && is_answered;
 		inputs.request = request;
 		inputs.heat_pump = m_HeatPump.Reading();
 		inputs.gas = m_Gas.Reading();
@@ -228,7 +232,7 @@ namespace HeaterBridge
 
 		if (m_LastAlive && !m_Link.panel_alive)
 		{
-			m_StopAfterMs = static_cast<uint32_t>(m_RealMs - m_Link.last_request_ms);
+			m_StopAfterMs = static_cast<uint32_t>(m_RealMs - m_Link.last_answer_ms);
 		}
 		record_change(m_LastAlive, m_Link.panel_alive, "panel_found", "panel_lost");
 		record_change(m_LastContact, outputs.heat_pump_contact, "heat_pump_on", "heat_pump_off");

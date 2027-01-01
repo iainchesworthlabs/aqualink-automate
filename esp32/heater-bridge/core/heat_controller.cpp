@@ -80,8 +80,15 @@ namespace HeaterBridge
 		const bool did_not_start = m_HeatPump.IsOn() && !inputs.heat_pump.running
 			&& (m_HeatPump.InStateFor(inputs.now_ms) >= HEAT_PUMP_START_LIMIT_MS);
 
-		// Kept until the heating ends, so that the gas heater does not stop and start with the fault.
-		m_HeatPumpFailed = m_HeatPumpFailed || inputs.heat_pump.refrigerant_fault || did_not_start;
+		if (!inputs.heat_pump.running || inputs.heat_pump.refrigerant_fault)
+		{
+			m_HeatPumpNotRunningMs = inputs.now_ms;
+		}
+		const bool is_proved = (inputs.now_ms - m_HeatPumpNotRunningMs) >= HEAT_PUMP_PROVED_MS;
+
+		// Kept until the heat pump ran well for some minutes, or the heating ends. So the gas heater
+		// does not stop and start with the fault.
+		m_HeatPumpFailed = (m_HeatPumpFailed && !is_proved) || inputs.heat_pump.refrigerant_fault || did_not_start;
 	}
 
 	GasReason HeatController::DecideGas(const ControllerInputs& inputs, bool spa_heat)
@@ -205,10 +212,10 @@ namespace HeaterBridge
 		m_Outputs.alerts = m_GasBlockedBy;
 		m_Outputs.alerts |= m_BoostTooLong ? Alert::BOOST_TOO_LONG : 0;
 		m_Outputs.alerts |= inputs.heat_pump.refrigerant_fault ? Alert::HEAT_PUMP_FAULT : 0;
-		m_Outputs.alerts |= (m_HeatPumpFailed && !inputs.heat_pump.refrigerant_fault) ? Alert::HEAT_PUMP_NOT_RUNNING : 0;
+		m_Outputs.alerts |= (m_HeatPumpFailed && !inputs.heat_pump.refrigerant_fault && !inputs.heat_pump.running) ? Alert::HEAT_PUMP_NOT_RUNNING : 0;
 		m_Outputs.alerts |= (heat_pump_takes_over || (GasReason::HeatPumpFailed == reason)) ? Alert::TAKEOVER : 0;
 
-		const bool heat_pump_helps = heat_pump_wanted && !m_HeatPumpFailed;
+		const bool heat_pump_helps = heat_pump_wanted && (!m_HeatPumpFailed || inputs.heat_pump.running);
 		const bool gas_helps = gas_was_needed && gas_can_run;
 		m_Outputs.alerts |= (heat && !heat_pump_helps && !gas_helps) ? Alert::NO_HEAT : 0;
 		m_Outputs.alerts |= (heat && m_HeatPumpAtLimit) ? Alert::HEAT_PUMP_LIMIT : 0;

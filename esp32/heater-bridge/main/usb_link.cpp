@@ -68,6 +68,8 @@ namespace HeaterBridge
 			LatencyStats reply_times;
 			uint32_t sent = 0;
 			uint32_t dropped = 0;
+			bool has_answered = false;
+			uint64_t last_answer_ms = 0;
 			uint64_t last_state_ms = 0;
 			bool was_source = false;
 
@@ -89,6 +91,7 @@ namespace HeaterBridge
 					reply_times = {};
 					sent = 0;
 					dropped = 0;
+					has_answered = false;
 				}
 				was_source = is_source;
 
@@ -114,6 +117,8 @@ namespace HeaterBridge
 								Send(Channel::Bus, reply->View());
 								const auto sent_us = NowUs();
 								++sent;
+								has_answered = true;
+								last_answer_ms = NowMs();
 								reply_times.Add(static_cast<uint32_t>(sent_us - read_us));
 								Trace::Add(Trace::Zone::UsbReply, Trace::Track::Usb, read_us, sent_us);
 							}
@@ -155,7 +160,8 @@ namespace HeaterBridge
 					{
 						link = {};
 						link.panel_alive = is_alive;
-						link.last_request_ms = listener.Device().LastFrameMs();
+						link.has_answered = has_answered;
+						link.last_answer_ms = last_answer_ms;
 						link.request = listener.Device().Request();
 						link.health = listener.Health();
 						link.reply = reply_times;
