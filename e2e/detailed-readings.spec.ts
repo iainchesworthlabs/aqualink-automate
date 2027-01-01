@@ -260,3 +260,25 @@ test('a ChemLink change sends only the new values and waits for the panel', asyn
   state = 'Applied';
   await expect(card.getByRole('status')).toHaveText('The panel reports the new settings.', { timeout: 15_000 });
 });
+
+test('the freeze protection set point and Pool Setpoint 2 show only when the panel reports them', async ({ page }) => {
+  let reported = false;
+  await page.route('**/api/equipment', async (route) => {
+    const body = await (await route.fetch()).json();
+    const value = (celsius: number) => (reported ? { celsius, fahrenheit: celsius * 1.8 + 32 } : null);
+    body.temperatures = { ...body.temperatures, freeze_protect: value(3), pool_setpoint_2: value(15) };
+    await route.fulfill({ json: body });
+  });
+  const freeze = page.getByTestId('freeze-setpoint');
+  const pool2 = page.getByTestId('pool-setpoint-2');
+
+  await page.goto('/#detailed');
+  await expect(page.getByText('System status', { exact: true })).toBeVisible();
+  await expect(freeze).toBeHidden();
+  await expect(pool2).toBeHidden();
+
+  reported = true;
+  await page.reload();
+  await expect(freeze.locator('.kv-v')).toContainText('3');
+  await expect(pool2.locator('.kv-v')).toContainText('15');
+});

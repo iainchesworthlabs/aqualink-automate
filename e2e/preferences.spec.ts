@@ -170,6 +170,12 @@ test('the optional sensors for home apps are off by default, and a choice is sav
     await freeze.uncheck();
     await expect.poll(selected).toEqual([]);
 
+    // A change that the server refuses does not stay on the screen.
+    await page.route('**/api/preferences', (route) => route.fulfill({ status: 403, json: { error: 'no' } }));
+    await freeze.click();
+    await expect(page.getByTestId('matter-sensors').locator('.trends-error')).toBeVisible();
+    await expect(freeze).not.toBeChecked();
+
     const bad = await request.put('/api/preferences', { data: { matter_sensors: ['ph'] } });
     expect(bad.status()).toBe(400);
     expect((await bad.json()).code).toBe('invalid_matter_sensors');

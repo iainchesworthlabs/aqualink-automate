@@ -110,6 +110,7 @@ function settingsView() {
         matter: { enabled: false },
         matterSensors: [],
         matterSensorsError: '',
+        _storedMatterSensors: [],
         profiling: { enabled: false, running: false, backend: '', available: [] },
         profilingBusy: false,
         _matterQrPayload: null,
@@ -166,7 +167,8 @@ function settingsView() {
                 this.labelOverrides = (p.label_overrides && typeof p.label_overrides === 'object') ? p.label_overrides : {};
                 this.showAuxIdInLabel = (typeof p.show_aux_id_in_label === 'boolean') ? p.show_aux_id_in_label : false;
 
-                this.matterSensors = p.matter_sensors || [];
+                this._storedMatterSensors = p.matter_sensors || [];
+                this.matterSensors = [...this._storedMatterSensors];
 
                 if (p.energy && typeof p.energy === 'object') {
                     this.energy = { currency: '', default_rate: 0, windows: [], rated_watts: {}, ...p.energy };
@@ -389,7 +391,9 @@ function settingsView() {
 
         // The choices apply instantly. The Matter bridge reads them at its next poll.
         async saveMatterSensors() {
-            await this._putPrefs({ matter_sensors: [...this.matterSensors] }, { errorField: 'matterSensorsError' });
+            const saved = await this._putPrefs({ matter_sensors: [...this.matterSensors] }, { errorField: 'matterSensorsError' });
+            if (saved) { this._storedMatterSensors = saved.matter_sensors; }
+            else { this.matterSensors = [...this._storedMatterSensors]; }
         },
 
         // ---- Server-backed preferences ----
