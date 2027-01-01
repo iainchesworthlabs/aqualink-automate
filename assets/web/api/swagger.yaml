@@ -38,7 +38,7 @@ info:
     These routes are not part of the OpenAPI specification:
 
     - `GET /ws/equipment` sends changes to the equipment.
-    - `GET /ws/equipment/stats` sends changes to the statistics.
+    - `GET /ws/equipment/stats` sends changes to the statistics, at most one frame in a second.
 
     Each frame is a JSON object `{ "type": <string>, "payload": <object> }`. The types on
     `/ws/equipment` include `ChemistryUpdate`, `TemperatureUpdate`, `CirculationUpdate`,
