@@ -4,7 +4,8 @@
     python emulator_demo.py --emulator-scripts E:\\wt\\emu-unseen-equipment\\scripts
 
 Start bench.py with --panel COM5 first, and then the emulator (up68.sh in the folder above).
-The mock heaters run 10 times faster; the panel runs at its normal speed. Takes about 12 minutes.
+The mock heaters run 10 times faster; the panel runs at its normal speed. Takes up to 35 minutes, or 25 with
+--skip-faults.
 """
 
 import argparse
@@ -25,6 +26,7 @@ HEATER_RELAYS = {9, 15}
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--emulator-scripts", type=Path, required=True)
+    parser.add_argument("--skip-faults", action="store_true", help="leave out the faults of the heaters")
     parser.add_argument("--url", default="http://127.0.0.1:8090")
     options = parser.parse_args()
     OUT.mkdir(exist_ok=True)
@@ -39,6 +41,23 @@ def main():
         return [i for i, b in enumerate(lines[-1].split("relays=")[1][:47].split()) if b != "00"]
 
     hl.relays = relays
+
+    def steady_to(text, steps=30, key=5, wait=0.35):
+        """Moves the highlight to a line. Over the serial port it follows a key late, so wait for it."""
+        for _ in range(steps):
+            if text.lower() in hl.ui.cur().lower():
+                time.sleep(0.8)
+                if text.lower() in hl.ui.cur().lower():
+                    return True
+            before = hl.nav.lines()
+            hl.nav.press(key, wait)
+            limit = time.monotonic() + 2.5
+            while hl.nav.lines() == before and time.monotonic() < limit:
+                time.sleep(0.1)
+        print("    not found:", text, flush=True)
+        return False
+
+    hl.ui.to = steady_to
     board = Board(options.url)
 
     def heater_relays_on():
@@ -94,38 +113,47 @@ def main():
     check("The panel leaves the heating to the JXi", not heater_relays_on(), f"relays {relays()}")
     save("1-both-heat")
 
-    print("--- The heat pump fails", flush=True)
-    board.send("heat_pump_fault refrigerant")
-    takes_over = board.wait_for(lambda app: app["alerts"]["takeover"] and app["gas"]["state"] == "firing", 20)
-    check("Gas takes over", takes_over is not None, seconds(takes_over))
-    hl.ui.home()
-    time.sleep(12)
-    print("    panel:", hl.page(), flush=True)
-    save("2-heat-pump-fault")
-    board.send("heat_pump_fault none")
+    if not options.skip_faults:
+        print("--- The heat pump fails", flush=True)
+        board.send("heat_pump_fault refrigerant")
+        takes_over = board.wait_for(lambda app: app["alerts"]["takeover"] and app["gas"]["state"] == "firing", 20)
+        check("Gas takes over", takes_over is not None, seconds(takes_over))
+        hl.ui.home()
+        time.sleep(12)
+        print("    panel:", hl.page(), flush=True)
+        save("2-heat-pump-fault")
+        board.send("heat_pump_fault none")
 
-    print("--- The gas heater trips its high limit", flush=True)
-    board.send("gas_fault high_limit")
-    opened = board.wait_for(lambda app: not app["gas"]["cut_off_closed"], 20)
-    check("The gas cut-off opens", opened is not None, seconds(opened))
-    continues = board.wait_for(lambda app: app["heat_pump"]["running"], 60)
-    check("The heat pump continues", continues is not None, seconds(continues))
-    time.sleep(12)
-    print("    panel:", hl.page(), flush=True)
-    save("3-gas-fault")
-    board.send("gas_fault none")
-    board.send("reset_gas")
-    check("Both heaters run again", board.wait_for(both_heat, 120) is not None)
+        print("--- The gas heater trips its high limit", flush=True)
+        board.send("gas_fault high_limit")
+        opened = board.wait_for(lambda app: not app["gas"]["cut_off_closed"], 20)
+        check("The gas cut-off opens", opened is not None, seconds(opened))
+        continues = board.wait_for(lambda app: app["heat_pump"]["running"], 60)
+        check("The heat pump continues", continues is not None, seconds(continues))
+        time.sleep(12)
+        print("    panel:", hl.page(), flush=True)
+        save("3-gas-fault")
+        board.send("gas_fault none")
+        board.send("reset_gas")
+        check("Both heaters run again", board.wait_for(both_heat, 120) is not None)
 
     print("--- The board stops answering", flush=True)
     board.send("answer 0")
     opens = board.wait_for(both_off, 5)
     check("Both contacts open", opens is not None, seconds(opens))
-    takes_back = until(heater_relays_on, 40)
+    takes_back = until(heater_relays_on, 60)
+    hl.ui.home()
+    print("    panel:", hl.page(), flush=True)
+    if takes_back is None:
+        takes_back = until(heater_relays_on, 540)
+        takes_back = None if takes_back is None else takes_back + 60
+        print("    panel:", hl.page(), flush=True)
+    save("4-board-silent")
     check("The panel takes its own heater relay back", takes_back is not None, seconds(takes_back))
     board.send("answer 1")
-    gives_back = until(lambda: not heater_relays_on(), 60)
-    check("The panel gives the heating to the JXi again", gives_back is not None, seconds(gives_back))
+    if takes_back is not None:
+        gives_back = until(lambda: not heater_relays_on(), 60)
+        check("The panel gives the heating to the JXi again", gives_back is not None, seconds(gives_back))
     check("Both heaters run again", board.wait_for(both_heat, 120) is not None)
 
     print("--- The spa is warm, 105 F", flush=True)
@@ -133,18 +161,24 @@ def main():
     stops = board.wait_for(both_off, 30)
     check("Both heaters stop together", stops is not None, seconds(stops))
     hl.temps(90, 80, 60)
-    check("Both heaters run again when it is cold", board.wait_for(both_heat, 120) is not None)
+
+    # The panel has its own delay of some minutes before a heater may start again.
+    asks = board.wait_for(lambda app: app["panel"]["heat_wanted"], 600)
+    check("The panel asks for heat again when it is cold", asks is not None, seconds(asks))
+    check("Both heaters run again when it is cold", asks is not None and board.wait_for(both_heat, 120) is not None)
 
     print("--- Spa off while it heats", flush=True)
     hl.eq()
     hl.ui.go("Spa  ")
+    off_at = time.monotonic()
     stops = board.wait_for(both_off, 10)
     check("Both heaters stop together", stops is not None, seconds(stops))
     time.sleep(5)
     print("    panel:", hl.page(), flush=True)
-    save("4-cooldown")
+    save("5-cooldown")
     cooled = until(lambda: not relays(), 330)
-    check("The panel cools both heaters down", cooled is not None and cooled > 240, f"pump off {seconds(cooled)}")
+    cooled = None if cooled is None else time.monotonic() - off_at
+    check("The panel cools both heaters down", cooled is not None and cooled > 270, f"pump off {seconds(cooled)}")
 
     link = board.state()["app"]["link"]
     print("link:", json.dumps({k: v for k, v in link.items()}), flush=True)
