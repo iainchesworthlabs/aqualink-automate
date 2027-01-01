@@ -13,6 +13,7 @@
 
 #include "kernel/circulation.h"
 #include "scheduling/schedule.h"
+#include "utility/json_integer.h"
 
 namespace AqualinkAutomate::Scheduling
 {
@@ -357,18 +358,15 @@ namespace AqualinkAutomate::Scheduling
 					error = "action.value (integer) is required";
 					return false;
 				}
-				action.value = action_json["value"].get<int>();
 
-				if (IsSetpointAction(*type) && (action.value < 1 || action.value > 104))
+				const bool is_setpoint = IsSetpointAction(*type);
+				const auto value = Utility::IntegerInRange<int>(action_json["value"], is_setpoint ? 1 : 0, is_setpoint ? 104 : 100);
+				if (!value.has_value())
 				{
-					error = "setpoint value must be 1..104";
+					error = is_setpoint ? "setpoint value must be 1..104" : "chlorinator percentage value must be 0..100";
 					return false;
 				}
-				if (!IsSetpointAction(*type) && (action.value < 0 || action.value > 100))
-				{
-					error = "chlorinator percentage value must be 0..100";
-					return false;
-				}
+				action.value = value.value();
 			}
 
 			return true;

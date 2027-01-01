@@ -88,6 +88,17 @@ BOOST_AUTO_TEST_CASE(Schedule_RejectsChlorinatorOutOfRange)
 	BOOST_CHECK(!FromJson(json, error).has_value());
 }
 
+// 4294967376 is 80 in a 32-bit integer.
+BOOST_AUTO_TEST_CASE(Schedule_RejectsValuesTooLargeForAnInteger)
+{
+	nlohmann::json json = { { "days_of_week", 1 }, { "time_local", "08:00" }, { "action", { { "type", "chlorinator_percent" }, { "value", 4294967376 } } } };
+	std::string error;
+	BOOST_CHECK(!FromJson(json, error).has_value());
+
+	json["action"] = { { "type", "pool_setpoint" }, { "value", 4294967376 } };
+	BOOST_CHECK(!FromJson(json, error).has_value());
+}
+
 BOOST_AUTO_TEST_CASE(Schedule_RejectsMissingDays)
 {
 	nlohmann::json json = { { "time_local", "08:00" }, { "action", { { "type", "button_toggle" }, { "target", "Pool Pump" } } } };
