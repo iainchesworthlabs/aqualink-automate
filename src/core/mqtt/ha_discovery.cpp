@@ -470,8 +470,8 @@ namespace AqualinkAutomate::Mqtt
 		}
 
 		// POOLSP2 / panel "TEMP2" maintenance setpoint -- reported only on single-body systems.
-		// Exposed read-only (a sensor, not a writable number) because the POOLSP2 write path is not
-		// yet validated on live hardware. The template yields none when absent, so HA shows "unknown"
+		// Exposed as a sensor and not as a writable number, because a change is off by default
+		// (--jandy-set-point-editing). The template yields none when absent, so HA shows "unknown"
 		// until the panel reports it.
 		cmps["pool_setpoint_2"] = {
 			{"p", "sensor"},

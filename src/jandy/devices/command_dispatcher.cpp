@@ -20,6 +20,7 @@
 #include "devices/capabilities/laminar_controller.h"
 #include "devices/capabilities/light_controller.h"
 #include "devices/capabilities/page_navigator.h"
+#include "devices/capabilities/panel_set_point_editor.h"
 #include "devices/capabilities/setpoint_controller.h"
 #include "auxillaries/jandy_auxillary_id.h"
 #include "devices/command_dispatcher.h"
@@ -658,6 +659,50 @@ namespace AqualinkAutomate::Devices
 				},
 				.evidence_only_after_sent = true },
 			[&change](Capabilities::ChemistryControllerEditor& controller) { return controller.ChangeChemistryController(change); },
+			CommandResult::DeviceNotFound);
+	}
+
+	bool CommandDispatcher::CanChangePanelSetPoint(Kernel::PanelSetPoint set_point) const
+	{
+		if (!Kernel::RangeOf(set_point, *m_DataHub).has_value())
+		{
+			return false;
+		}
+
+		bool found{ false };
+		m_EquipmentHub->ForEachDevice([&found, set_point](Interfaces::IDevice& device)
+			{
+				const auto* controller = dynamic_cast<const Capabilities::PanelSetPointEditor*>(&device);
+				found = found || ((nullptr != controller) && controller->CanChangePanelSetPoint(set_point));
+			});
+		return found;
+	}
+
+	CommandDispatcher::CommandResult CommandDispatcher::ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees)
+	{
+		const auto range = Kernel::RangeOf(set_point, *m_DataHub);
+		if (!range.has_value())
+		{
+			return m_DataHub->IsSystemTemperatureUnitKnown() ? CommandResult::DeviceNotFound : CommandResult::NoSerialAdapter;
+		}
+		if (!range->Contains(degrees))
+		{
+			LogWarning(Channel::Devices, std::format("CommandDispatcher: The panel does not accept {} for the {} set point, only {} to {}", degrees, magic_enum::enum_name(set_point), range->lowest, range->highest));
+			return CommandResult::InvalidValue;
+		}
+
+		const bool is_freeze = (Kernel::PanelSetPoint::FreezeProtection == set_point);
+		return DispatchToCapable<Capabilities::PanelSetPointEditor>(
+			is_freeze ? CommandKind::ChangeFreezeSetPoint : CommandKind::ChangeSecondSetPoint,
+			Kernel::CommandTracker::Request{
+				.description = std::format("set the {} to {}", is_freeze ? "freeze protection set point" : "second pool set point", degrees),
+				.target = is_freeze ? "setpoint:freeze_protect" : "setpoint:pool_2",
+				.evidence = [data_hub = m_DataHub, set_point, degrees](std::chrono::system_clock::time_point since)
+				{
+					return PanelSetPointReported(*data_hub, set_point, degrees, since);
+				},
+				.evidence_only_after_sent = true },
+			[set_point, degrees](Capabilities::PanelSetPointEditor& controller) { return controller.ChangePanelSetPoint(set_point, degrees); },
 			CommandResult::DeviceNotFound);
 	}
 

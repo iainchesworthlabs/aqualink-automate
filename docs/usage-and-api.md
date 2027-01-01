@@ -264,7 +264,7 @@ These routes are available when the web server is enabled.
 
 | Method | Path | Success | Other codes |
 |---|---|---|---|
-| GET | `/api/equipment/setpoints` | `200` JSON | `pool_setpoint`, `spa_setpoint`. |
+| GET | `/api/equipment/setpoints` | `200` JSON | `pool_setpoint`, `spa_setpoint`, `pool_setpoint_2`, `freeze_protect`, and the `possible` values of the last two. |
 | POST | `/api/equipment/setpoints` | `200` JSON | `400` (bad value), `409` (the previous command is still in progress, try again soon), `503` (no controller is available), `500` (dispatch failed for any other reason). |
 | GET | `/api/equipment/chemistry/controller` | `200` JSON | The settings of a ChemLink, the values that the panel accepts, and `can_edit`. |
 | POST | `/api/equipment/chemistry/controller` | `200` JSON | Change the settings of a ChemLink. `400` (unknown setting, or a value that the panel does not accept), `409` (the panel is busy, try again soon), `503` (no controller can do it). |
@@ -641,7 +641,7 @@ Returns the full state of the equipment:
 
 Notes about the fields:
 
-- `freeze_protect` is the set point of the freeze protection, and not a measured temperature. It is `null` until the OneTouch shows its Freeze Protect page.
+- `freeze_protect` is the set point of the freeze protection, and not a measured temperature. It is `null` until the OneTouch or the AqualinkTouch shows its Freeze Protect page.
 - `matter_sensors` has the [optional sensors for Matter](MATTER.md#optional-sensors) that the user selected in **Settings**.
 - `salt_ppm` can be `0`. The server does **not** change it to null.
 - `orp_mv` and `ph` are `null` when the panel reports `0`, because there is no sensor.
@@ -822,6 +822,8 @@ curl -X POST http://127.0.0.1:8080/api/equipment/setpoints \
   "spa":  { "status": "success", "celsius": 38.0, "command_id": "0b6f8f0a-52c3-4c7e-8b0d-2f4f0f7f9a3e" }
 }
 ```
+
+With `--jandy-set-point-editing` (see [configuration.md](configuration.md#change-the-set-points-of-the-panel-menus)), two more fields are available: `freeze_protect`, and `pool_2` for the second set point of a panel with one body of water. `GET` on the same path gives the values that the panel accepts in `possible.freeze_protect` and `possible.pool_2`. A field is `null` there if the app cannot change it now. If the panel does not accept a value, the server returns `400` with `code: "setpoint_not_accepted"`. Send one of these two fields in a request, because the panel shows one page at a time.
 
 If no command dispatcher is available, the server returns `503` (`text/plain` "Command dispatcher not available"). If one of the commands fails, the JSON body has the `status` of each field, and the HTTP code is for the most important failure:
 

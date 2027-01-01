@@ -24,6 +24,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	namespace
 	{
+		constexpr uint8_t ANY_KEY_LINE{ 10 };
+
 		constexpr std::string_view LAMINAR_PAGE_TITLE{ "Laminar Light" };
 
 		// The text of each pattern on the page of the panel, in the order of LightPatterns.
@@ -297,6 +299,14 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return (LineText(ctx.page, 0) == m_PageTitle) && RowHasLabel(ctx.page, m_Line, m_Label);
 	}
 
+	std::optional<int> ValueEditGoal::ShownValue(const KeypadContext& ctx) const
+	{
+		// The name of a row can have a number: "Temp2       60`F".
+		const std::string text = LineText(ctx.page, m_Line);
+		const auto name = text.find(m_Label);
+		return FirstNumber((std::string::npos == name) ? std::string_view{ text } : std::string_view{ text }.substr(name + m_Label.size()));
+	}
+
 	bool ValueEditGoal::EditorClosed(KeypadContext& ctx) const
 	{
 		const auto title = LineText(ctx.page, 0);
@@ -312,7 +322,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			return false;
 		}
 
-		const auto shown = DisplayedValue(ctx.page, m_Line);
+		const auto shown = ShownValue(ctx);
 		ctx.result_shown = m_IsExact && (shown == m_Target);
 		return shown.has_value();
 	}
@@ -347,6 +357,13 @@ namespace AqualinkAutomate::Devices::OneTouch
 				m_StepCount = 0;
 			}
 
+			// A panel with one body of water first shows a note about its two set points.
+			if (LineText(ctx.page, ANY_KEY_LINE) == "press ANY key")
+			{
+				ctx.Emit(Navigation::NavKeyCommand::LineDown);
+				break;
+			}
+
 			if (auto nav_cmd = ctx.navigator.OnPageUpdate(ctx.page, ctx.highlighted_line); nav_cmd.has_value())
 			{
 				ctx.Emit(nav_cmd.value());
@@ -376,7 +393,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 			// Skip the edit entirely if the row already shows the target value (avoids a pointless
 			// enter/exit-edit toggle). Wait if the value isn't readable yet.
-			if (auto current = DisplayedValue(ctx.page, m_Line); current.has_value() && (current.value() == m_Target))
+			if (auto current = ShownValue(ctx); current.has_value() && (current.value() == m_Target))
 			{
 				LogInfo(Channel::Devices, std::format("OneTouch ({}): '{}' already at target {} - no edit required", ctx.DeviceId(), m_Label, m_Target));
 				ctx.result_shown = m_IsExact;
@@ -398,7 +415,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			// In edit mode, step toward the target per status cycle: LineUp increments, LineDown
 			// decrements (the device applies its own increment - 1 degree for setpoints, 5% for
 			// chlorinator). If the value isn't parseable yet (page mid-render), wait for the next.
-			auto current = DisplayedValue(ctx.page, m_Line);
+			auto current = ShownValue(ctx);
 			if (!current.has_value())
 			{
 				LogTrace(Channel::Devices, std::format("OneTouch ({}): '{}' value not yet readable - waiting", ctx.DeviceId(), m_Label));
@@ -423,7 +440,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			// last poll.
 			if (!OnValueRow(ctx)) { break; }
 			m_EditorSeen = (Navigation::Navigator::CURSOR_LINE_NONE == ctx.highlighted_line);
-			if (DisplayedValue(ctx.page, m_Line) != m_Target)
+			if (ShownValue(ctx) != m_Target)
 			{
 				m_Phase = Phase::Stepping;
 				break;

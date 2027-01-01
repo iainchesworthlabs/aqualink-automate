@@ -29,6 +29,7 @@
 #include "devices/capabilities/emulated.h"
 #include "devices/capabilities/chemistry_controller_editor.h"
 #include "devices/capabilities/laminar_controller.h"
+#include "devices/capabilities/panel_set_point_editor.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/capabilities/screen.h"
 #include "devices/capabilities/setpoint_controller.h"
@@ -58,7 +59,7 @@ namespace AqualinkAutomate::Devices
 
 	class OneTouchScraper;  // devices/onetouch/onetouch_scraper.h — owns the read path (page/status processors)
 
-	class OneTouchDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::ChlorinatorController, public Capabilities::SpaSwitchConfigurator, public Capabilities::SpaLinkConfigurator, public Capabilities::LaminarController, public Capabilities::ChemistryControllerEditor, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public Interfaces::IEquipmentDiscoveryController
+	class OneTouchDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::PanelSetPointEditor, public Capabilities::ChlorinatorController, public Capabilities::SpaSwitchConfigurator, public Capabilities::SpaLinkConfigurator, public Capabilities::LaminarController, public Capabilities::ChemistryControllerEditor, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public Interfaces::IEquipmentDiscoveryController
 	{
 		inline static constexpr uint8_t ONETOUCH_PAGE_LINES = 12;
 		inline static constexpr std::chrono::seconds ONETOUCH_TIMEOUT_DURATION{ std::chrono::seconds(30) };
@@ -149,6 +150,11 @@ namespace AqualinkAutomate::Devices
 		// DataHub::PanelFeatures permits it. See OneTouch::ChemlinkGoal.
 		bool CanChangeChemistryController() const override;
 		Capabilities::ActuationResult ChangeChemistryController(const Kernel::ChemistryControllerChange& change) override;
+
+		// PanelSetPointEditor: off unless DataHub::PanelFeatures permits it. See
+		// OneTouch::FreezeProtectionGoal and OneTouch::ValueEditGoal.
+		bool CanChangePanelSetPoint(Kernel::PanelSetPoint set_point) const override;
+		Capabilities::ActuationResult ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees) override;
 
 		// SpaLinkConfigurator: read and change the Spa Link buttons in the System Setup menu. Off
 		// unless DataHub::PanelFeatures permits it. See OneTouch::SpaLinkGoal.
@@ -345,6 +351,7 @@ namespace AqualinkAutomate::Devices
 		// is line 3 (verified vs onetouch_chlorinator.cap).
 		inline static constexpr uint8_t SETTEMP_POOL_HEAT_LINE{ 2 };
 		inline static constexpr uint8_t SETTEMP_SPA_HEAT_LINE{ 3 };
+		inline static constexpr uint8_t SETTEMP_SECOND_LINE{ 3 };   // "Temp2" on a panel with one body of water
 		inline static constexpr uint8_t ONETOUCH_CHLORINATOR_STEP{ 5 };  // the OneTouch edits AquaPure % in 5% increments
 		// The Set AquaPure Pool-% row the value editor targets is OneTouchScraper::SETAQUAPURE_POOL_LINE.
 

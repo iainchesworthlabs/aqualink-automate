@@ -22,5 +22,13 @@ namespace AqualinkAutomate::Devices
 		return std::lround(reported) == static_cast<long>(expected);
 	}
 
+	bool PanelSetPointReported(const Kernel::DataHub& data_hub, Kernel::PanelSetPoint set_point, uint8_t expected, std::chrono::system_clock::time_point since)
+	{
+		const bool is_freeze = (Kernel::PanelSetPoint::FreezeProtection == set_point);
+		const auto shown = is_freeze ? data_hub.FreezeProtectPoint() : data_hub.PoolTempSetpoint2();
+		const auto updated_at = is_freeze ? data_hub.FreezeProtectPointUpdatedAt() : data_hub.PoolTempSetpoint2UpdatedAt();
+		return shown.has_value() && updated_at.has_value() && (updated_at.value() >= since) && (Kernel::ToPanelDegrees(data_hub, shown.value()) == expected);
+	}
+
 }
 // namespace AqualinkAutomate::Devices

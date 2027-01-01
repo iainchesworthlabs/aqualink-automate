@@ -1,0 +1,1 @@
+**Correct set points on panels with only a pool.** On a panel with one body of water, the quick set point command changed the second set point and not the first one. The app now uses the correct one, and it reads both set points and their heaters from the iAqualink status.

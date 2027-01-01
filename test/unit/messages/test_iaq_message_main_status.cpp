@@ -556,4 +556,20 @@ BOOST_AUTO_TEST_CASE(TestSerialize_ReturnsFalse)
 	BOOST_CHECK(!msg.SerializeContents(out));
 }
 
+// The training emulator as an RS-8 Only, which has two set points for the pool and no spa.
+BOOST_AUTO_TEST_CASE(TestDeserialize_OneBodyOfWater_HasTwoPoolSetPoints)
+{
+	const auto packet = MakePacket(0xA0, 0x70, { 0x0a, 0x00, 0x04, 0x07, 0x0e, 0x0f, 0x11, 0x12, 0x13, 0x14, 0x1a,
+		0x00, 0x00, 0x00, 0x48, 0x01, 0x00, 0x00, 0x00, 0x50, 0x00, 0x00, 0x3c, 0x00 });
+	IAQMessage_MainStatus msg;
+	BOOST_REQUIRE(msg.DeserializeContents(std::span<const uint8_t>(packet)));
+
+	BOOST_REQUIRE(msg.PoolSetpoint().has_value());
+	BOOST_REQUIRE(msg.SecondPoolSetpoint().has_value());
+	BOOST_CHECK(ApproxEqual(msg.PoolSetpoint()->InFahrenheit().value(), 80));
+	BOOST_CHECK(ApproxEqual(msg.SecondPoolSetpoint()->InFahrenheit().value(), 60));
+	BOOST_CHECK(ApproxEqual(msg.AirTemperature()->InFahrenheit().value(), 72));
+	BOOST_CHECK(!msg.SpaSetpoint().has_value());
+}
+
 BOOST_AUTO_TEST_SUITE_END()

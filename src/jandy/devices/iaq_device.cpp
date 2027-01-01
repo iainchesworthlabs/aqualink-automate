@@ -17,6 +17,7 @@
 #include "scheduling/promotion_constraints.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_manipulation.h"
+#include "startup/jandy_panel_features.h"
 
 using namespace AqualinkAutomate::Logging;
 using namespace AqualinkAutomate::Profiling;
@@ -202,6 +203,7 @@ namespace AqualinkAutomate::Devices
 		// command queue and an open control-data handshake; m_PendingCommand is a button press
 		// still waiting for its poll.
 		return m_AquaPureWriter.HasPendingGoal()
+			|| m_SetPointWriter.HasPendingGoal()
 			|| m_SpaSwitchWriter.HasPendingGoal()
 			|| m_ScheduleWriter.HasPendingGoal()
 			|| (0x00 != m_PendingCommand)
@@ -347,7 +349,24 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDevice::SetSpaSetpoint(uint8_t temperature)
 	{
+		if ((nullptr != m_DataHub) && (Kernel::PoolConfigurations::SingleBody == m_DataHub->PoolConfiguration))
+		{
+			return Capabilities::ActuationResult::MappingFailed;   // this button is the second set point there
+		}
 		return QueueSetpoint(IAQ_CMD_SELECT_SPA_HEAT, temperature, "spa");
+	}
+
+	bool IAQDevice::CanChangePanelSetPoint(Kernel::PanelSetPoint) const
+	{
+		return m_DataHub
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.set_point_editing, Jandy::Startup::PanelFeature::SetPointEditing, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
+			&& !m_DataHub->IsReplay
+			&& CanTransmit();
+	}
+
+	Capabilities::ActuationResult IAQDevice::ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees)
+	{
+		return m_SetPointWriter.Queue(set_point, degrees, CanChangePanelSetPoint(set_point), ChannelBusy(), DeviceId());
 	}
 
 	Capabilities::ActuationResult IAQDevice::SetSpaSwitchAssignment(uint8_t switch_number, uint8_t button_number, const std::string& function)
@@ -475,6 +494,11 @@ namespace AqualinkAutomate::Devices
 			m_AquaPureWriter.ProcessStep(m_PageModel, *this, DeviceId());
 		}
 
+		if (is_poll_message && m_SetPointWriter.HasPendingGoal())
+		{
+			m_SetPointWriter.ProcessStep(m_PageModel, m_StatusPage[0].Text, *this, DeviceId());
+		}
+
 		// Read the controller's programs once at start-up, as soon as the page survey is finished.
 		// The first poll after a gap cannot carry a command yet, so the read waits for the next one.
 		if (is_poll_message && m_StartupScheduleReadPending && CanTransmit() && !ChannelBusy())
@@ -514,7 +538,7 @@ namespace AqualinkAutomate::Devices
 			m_PendingCommand = 0x00;
 
 			// A writer goal reports its own end; any other pending command is a complete button press.
-			if (!m_AquaPureWriter.HasPendingGoal() && !m_SpaSwitchWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
+			if (!m_AquaPureWriter.HasPendingGoal() && !m_SetPointWriter.HasPendingGoal() && !m_SpaSwitchWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
 			{
 				ReportCommandSent();
 			}
@@ -530,7 +554,7 @@ namespace AqualinkAutomate::Devices
 		if (ok)
 		{
 			ReportCommandSent();
-			if (m_AquaPureWriter.ValueShown())
+			if (m_AquaPureWriter.ValueShown() || m_SetPointWriter.ValueShown())
 			{
 				ReportCommandConfirmed();
 			}
@@ -560,7 +584,7 @@ namespace AqualinkAutomate::Devices
 		LogWarning(Channel::Devices, [this]() { return std::format("IAQ ({}): No ControlReady within {} polls - discarding undelivered value '{}'", DeviceId(), IAQ_CONTROL_READY_POLL_LIMIT, m_ControlDataValue); });
 		ClearControlValue();
 
-		if (!m_AquaPureWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
+		if (!m_AquaPureWriter.HasPendingGoal() && !m_SetPointWriter.HasPendingGoal() && !m_ScheduleWriter.HasPendingGoal())
 		{
 			ReportCommandAbandoned("the panel did not ask for the new value");
 		}
@@ -611,6 +635,7 @@ namespace AqualinkAutomate::Devices
 		// Drop everything still in flight: a command must not take effect at some arbitrary
 		// later time.
 		m_AquaPureWriter.Cancel(*this, DeviceId());
+		m_SetPointWriter.Cancel(*this, DeviceId());
 		m_SpaSwitchWriter.Cancel(*this, DeviceId());
 		m_ScheduleWriter.Cancel(*this, DeviceId());
 		if (m_IsNumberDue)

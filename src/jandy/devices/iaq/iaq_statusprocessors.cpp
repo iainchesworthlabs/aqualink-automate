@@ -160,6 +160,15 @@ namespace AqualinkAutomate::Devices
 			}
 		}
 
+		if (const auto setpoint = msg.SecondPoolSetpoint(); setpoint.has_value())
+		{
+			m_DataHub->PoolTempSetpoint2(setpoint.value());
+		}
+		if (const auto is_enabled = msg.PoolHeater2Enabled(); is_enabled.has_value())
+		{
+			m_DataHub->PoolHeater2Enabled(is_enabled.value());
+		}
+
 		// Update filter pump status.
 		if (m_DataHub->HasSeparateEquipment())
 		{
