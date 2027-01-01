@@ -16,7 +16,7 @@ All the code uses two factories. For the conventions, see the `backend-observabi
 - **For the process:** `Factory::ProfilerFactory::Instance().Get()->{PlotValue,Message,EmitFrameMark,AppInfo,SetThreadName,Resume,Pause}`.
 
 If no backend is on, the factories return objects that do nothing. The calls stay valid and
-have almost no cost (see [The cost of Tracy](#the-cost-of-tracy)).
+have almost no cost.
 
 ## Tracy is in each build
 
