@@ -1,0 +1,1 @@
+**The Arzopa wall panel can recover from a system that does not start.** After three starts without a dashboard or a setup page, it changes to the other system on the card. An upgrade that stops before its end can never start.

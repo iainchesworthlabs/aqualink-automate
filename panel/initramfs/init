@@ -164,6 +164,41 @@ choose() {
   case "$slot" in a|b) echo "$slot" ;; *) echo a ;; esac
 }
 
+# Print the version of system $1, if it is complete.
+version_of() {
+  mkdir -p /other
+  mount -t squashfs -o ro "/dev/$(card "system-$1")" /other 2>/dev/null || return
+  [ -x /other/opt/panel/start ] && cat /other/opt/panel/version
+  umount /other
+}
+
+# Start the other system from now on, if there is one. $1 is the reason.
+use_other() {
+  other=b; [ "$slot" = b ] && other=a
+  [ -n "$(version_of $other)" ] || return
+  rm -f /log/starts.txt /log/trial.txt
+  echo "$other" > /log/slot.txt
+  echo "The system $slot did not start $1. The other system is back." > /log/last-update.txt
+  sync
+  umount /log
+  echo b > /proc/sysrq-trigger
+  sleep 60
+}
+
+# A system that worked before can have a fault later, for example when the card becomes old. So count the starts, and
+# `start` removes the count when the page is visible. After three starts without success, the other system starts.
+# A person can do the same: disconnect the power three times, each time before the page is there. A trial has its own count.
+# This is in the kernel of the system, and not in the first kernel, so that an upgrade brings it to an old card.
+count_start() {
+  mount -t vfat -o sync "/dev/$(card testlog)" /log || return
+  if [ ! -e /log/trial.txt ]; then
+    count=$(cat /log/starts.txt 2>/dev/null | tr -cd 0-9)
+    [ "${count:-0}" -ge 3 ] && use_other "correctly three times"
+    echo "$((${count:-0} + 1))" > /log/starts.txt
+  fi
+  umount /log
+}
+
 # A system can bring its own kernel. Start it from this one. If this fails, the system runs with this kernel.
 other_kernel() {
   [ -s /low/boot/Image ] && [ -s /low/boot/initramfs.gz ] || return
@@ -179,7 +214,7 @@ other_kernel() {
 
 slot=$(sed -n 's/.*panel.slot=\([ab]\).*/\1/p' /proc/cmdline)
 started=$slot
-[ -n "$slot" ] || slot=$(choose)
+if [ -n "$slot" ]; then count_start; else slot=$(choose); fi
 system=$(card system-$slot)
 echo "panel: system $slot in $system" > /dev/kmsg
 mkdir -p /low /over /new
@@ -191,6 +226,7 @@ fi
 if [ ! -x /new/opt/panel/start ]; then
   echo "panel: cannot start the system in $system" > /dev/kmsg
   save 2-failed
+  mount -t vfat -o sync "/dev/$(card testlog)" /log && use_other "because it is not complete"; umount /log
   show "The dashboard system did not start. The log is on the card."
   while true; do sleep 60; done
 fi
