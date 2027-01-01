@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks a real board through bench.py, which must be running: reply time, load, faults, safe stop.
 
-    python board_check.py [--seconds 60] [--url http://localhost:8090]
+    python board_check.py [--seconds 60] [--url http://127.0.0.1:8090]
 
 It uses the small panel on the board. Nothing else may be connected to the board.
 """
@@ -15,6 +15,7 @@ import urllib.request
 from pathlib import Path
 
 LONGEST_GAP_US = 10_000
+LONGEST_STOP_MS = 10_500
 
 
 class Board:
@@ -63,13 +64,13 @@ def check_link(board, name):
         f"{link['dropped']} dropped, {link['bench_no_reply']} without reply, {link['damaged']} damaged, "
         f"idle {info['idle_percent']} %, lowest heap {info['lowest_heap']}"
     )
-    check(name, wire["count"] > 50 and wire["max_us"] <= LONGEST_GAP_US and not link["bench_no_reply"], detail)
+    check(name, wire["count"] > 50 and wire["min_us"] > 0 and wire["max_us"] <= LONGEST_GAP_US and not link["bench_no_reply"], detail)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--seconds", type=int, default=60)
-    parser.add_argument("--url", default="http://localhost:8090")
+    parser.add_argument("--url", default="http://127.0.0.1:8090")
     options = parser.parse_args()
     board = Board(options.url)
 
@@ -111,7 +112,8 @@ def main():
     board.send("speed 1")
     board.send("bench_cable 0")
     stop = board.wait_for(lambda a: not a["heat_pump"]["contact"] and not a["gas"]["cut_off_closed"], 15)
-    check("Panel cable out: both contacts open", stop is not None and stop < 11, f"after {stop or 0:.1f} s")
+    check("Panel cable out: both contacts open", stop is not None and board.state()["app"]["link"]["stop_after_ms"] <= LONGEST_STOP_MS,
+          f"{board.state()['app']['link']['stop_after_ms']} ms after the last message, measured on the board")
 
     for command in ("bench_cable 1", "bench_spa 0", "bench_spa_heat 0", "speed 1"):
         board.send(command)

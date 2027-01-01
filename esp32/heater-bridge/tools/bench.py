@@ -4,7 +4,7 @@
     python bench.py --board COM9 --serial-number AC:EB:E6:DB:4C:40 --panel COM5
     python bench.py --simulate <path of heater_bridge_simulator>
 
-The web page is on http://localhost:8090 and only this PC can open it. Needs pyserial for a board.
+The web page is on http://127.0.0.1:8090 and only this PC can open it. Needs pyserial for a board.
 
 NEVER give the port of the real pool link to --panel. The tool accepts only the port that
 --panel-allowed names (COM5, one end of the virtual pair of the emulator).
@@ -235,7 +235,7 @@ def main():
         threading.Thread(target=bench.read_panel, daemon=True).start()
     bench.ask(COMMAND, b"source usb" if panel else b"source bench", COMMAND)
 
-    print(f"Web page: http://localhost:{options.web_port}  (Ctrl+C stops)", flush=True)
+    print(f"Web page: http://127.0.0.1:{options.web_port}  (Ctrl+C stops)", flush=True)
     server = ThreadingHTTPServer(("127.0.0.1", options.web_port), make_handler(bench))
     try:
         server.serve_forever()

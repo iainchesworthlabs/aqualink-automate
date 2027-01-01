@@ -155,6 +155,7 @@ namespace HeaterBridge
 					{
 						link = {};
 						link.panel_alive = is_alive;
+						link.last_request_ms = listener.Device().LastFrameMs();
 						link.request = listener.Device().Request();
 						link.health = listener.Health();
 						link.reply = reply_times;

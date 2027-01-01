@@ -1,8 +1,13 @@
 #include "bench_uart.h"
 
+#include <atomic>
+
+#include "driver/gpio.h"
 #include "driver/uart.h"
+#include "esp_attr.h"
 #include "esp_check.h"
 #include "esp_rom_gpio.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "soc/uart_periph.h"
@@ -18,13 +23,34 @@ namespace HeaterBridge
 	{
 		constexpr uart_port_t BENCH_PORT{ UART_NUM_0 };
 		constexpr int BAUD_RATE{ 9'600 };
-		constexpr uint32_t BYTE_TIME_US{ 10 * 1'000'000 / BAUD_RATE };
+		constexpr uint32_t BIT_TIME_US{ 1'000'000 / BAUD_RATE };
 		constexpr TickType_t POLL_INTERVAL{ pdMS_TO_TICKS(250) };
 		constexpr TickType_t REPLY_LIMIT{ pdMS_TO_TICKS(50) };
 		constexpr TickType_t BYTE_LIMIT{ pdMS_TO_TICKS(5) };
 
 		// Just below the bus loop, so that its own measurement is not late either.
 		constexpr UBaseType_t BENCH_PRIORITY{ 21 };
+
+		// Times of the edges on the two lines. The tasks cannot measure the gap: the bus loop has the
+		// higher priority and holds the processor while it waits to reply.
+		DRAM_ATTR std::atomic<uint32_t> last_request_edge_us{ 0 };
+		DRAM_ATTR std::atomic<uint32_t> first_reply_edge_us{ 0 };
+		DRAM_ATTR std::atomic<bool> reply_has_started{ false };
+
+		// Each frame ends with 0x03, so its last rising edge is the start of the last stop bit.
+		void IRAM_ATTR OnRequestEdge(void*)
+		{
+			last_request_edge_us.store(static_cast<uint32_t>(esp_timer_get_time()), std::memory_order_relaxed);
+		}
+
+		void IRAM_ATTR OnReplyEdge(void*)
+		{
+			if (!reply_has_started.load(std::memory_order_relaxed))
+			{
+				first_reply_edge_us.store(static_cast<uint32_t>(esp_timer_get_time()), std::memory_order_relaxed);
+				reply_has_started.store(true, std::memory_order_release);
+			}
+		}
 
 		void SetUpUart()
 		{
@@ -46,6 +72,12 @@ namespace HeaterBridge
 			gpio_set_direction(Pins::BUS_RECEIVE, GPIO_MODE_INPUT_OUTPUT);
 			esp_rom_gpio_connect_out_signal(Pins::BUS_RECEIVE, UART_PERIPH_SIGNAL(BENCH_PORT, SOC_UART_TX_PIN_IDX), false, false);
 			esp_rom_gpio_connect_in_signal(Pins::BUS_TRANSMIT, UART_PERIPH_SIGNAL(BENCH_PORT, SOC_UART_RX_PIN_IDX), false);
+
+			ESP_ERROR_CHECK(gpio_install_isr_service(ESP_INTR_FLAG_IRAM));
+			ESP_ERROR_CHECK(gpio_set_intr_type(Pins::BUS_RECEIVE, GPIO_INTR_POSEDGE));
+			ESP_ERROR_CHECK(gpio_set_intr_type(Pins::BUS_TRANSMIT, GPIO_INTR_NEGEDGE));
+			ESP_ERROR_CHECK(gpio_isr_handler_add(Pins::BUS_RECEIVE, OnRequestEdge, nullptr));
+			ESP_ERROR_CHECK(gpio_isr_handler_add(Pins::BUS_TRANSMIT, OnReplyEdge, nullptr));
 		}
 
 		void RunBenchPanel(void*)
@@ -88,9 +120,9 @@ namespace HeaterBridge
 
 				const auto started_us = NowUs();
 				uart_flush_input(BENCH_PORT);
+				reply_has_started = false;
 				uart_write_bytes(BENCH_PORT, request.bytes.data(), request.size);
 				uart_wait_tx_done(BENCH_PORT, portMAX_DELAY);
-				const auto asked_us = NowUs();
 
 				JandyFrameDecoder decoder;
 				bool is_complete = false;
@@ -101,8 +133,8 @@ namespace HeaterBridge
 					if (is_first)
 					{
 						is_first = false;
-						const auto until_byte_us = static_cast<uint32_t>(NowUs() - asked_us);
-						wire_times.Add((until_byte_us > BYTE_TIME_US) ? (until_byte_us - BYTE_TIME_US) : 0);
+						const auto gap_us = static_cast<int32_t>(first_reply_edge_us - last_request_edge_us - BIT_TIME_US);
+						wire_times.Add(static_cast<uint32_t>(std::max<int32_t>(gap_us, 0)));
 					}
 					is_complete = decoder.Push(byte);
 				}

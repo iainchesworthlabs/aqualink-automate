@@ -55,6 +55,7 @@ namespace HeaterBridge
 		// Everything that the panel last asked for is void when the panel is silent.
 		bool PanelIsAlive(uint64_t now_ms) const;
 
+		uint64_t LastFrameMs() const { return m_LastFrameMs; }
 		const PanelRequest& Request() const { return m_Request; }
 		uint32_t Requests() const { return m_Requests; }
 

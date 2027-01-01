@@ -127,6 +127,7 @@ int main()
 		}
 
 		link.panel_alive = listener.Device().PanelIsAlive(now_ms);
+		link.last_request_ms = listener.Device().LastFrameMs();
 		link.request = listener.Device().Request();
 		link.health = listener.Health();
 		app.Update(now_ms, link);

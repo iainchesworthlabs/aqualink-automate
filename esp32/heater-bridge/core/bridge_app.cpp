@@ -225,6 +225,10 @@ namespace HeaterBridge
 			}
 		};
 
+		if (m_LastAlive && !m_Link.panel_alive)
+		{
+			m_StopAfterMs = static_cast<uint32_t>(m_RealMs - m_Link.last_request_ms);
+		}
 		record_change(m_LastAlive, m_Link.panel_alive, "panel_found", "panel_lost");
 		record_change(m_LastContact, outputs.heat_pump_contact, "heat_pump_on", "heat_pump_off");
 		record_change(m_LastGas, outputs.gas_demand, "gas_on", "gas_off");
@@ -511,9 +515,9 @@ namespace HeaterBridge
 			m_Settings.spa_litres, Bool(m_Settings.may_answer), Bool(m_Settings.profiling));
 
 		const auto& health = m_Link.health;
-		json.Add("\"link\":{\"good\":%lu,\"damaged\":%lu,\"polls\":%lu,\"other_answers\":%lu,\"sent\":%lu,\"dropped\":%lu,\"bench_no_reply\":%lu,",
+		json.Add("\"link\":{\"good\":%lu,\"damaged\":%lu,\"polls\":%lu,\"other_answers\":%lu,\"sent\":%lu,\"dropped\":%lu,\"bench_no_reply\":%lu,\"stop_after_ms\":%lu,",
 			static_cast<unsigned long>(health.good_frames), static_cast<unsigned long>(health.damaged_frames), static_cast<unsigned long>(health.heater_polls),
-			static_cast<unsigned long>(health.other_answers), static_cast<unsigned long>(m_Link.replies_sent), static_cast<unsigned long>(m_Link.replies_dropped), static_cast<unsigned long>(m_Link.bench_no_reply));
+			static_cast<unsigned long>(health.other_answers), static_cast<unsigned long>(m_Link.replies_sent), static_cast<unsigned long>(m_Link.replies_dropped), static_cast<unsigned long>(m_Link.bench_no_reply), static_cast<unsigned long>(m_StopAfterMs));
 		WriteLatency(json, "reply", m_Link.reply);
 		json.Add(",");
 		WriteLatency(json, "wire", m_Link.wire);

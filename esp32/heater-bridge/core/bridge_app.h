@@ -37,6 +37,7 @@ namespace HeaterBridge
 	struct LinkSnapshot
 	{
 		bool panel_alive{ false };
+		uint64_t last_request_ms{ 0 };
 		PanelRequest request{};
 		LinkHealth health{};
 		LatencyStats reply{};			// Measured by the JXi: last byte received to first byte sent.
@@ -103,6 +104,7 @@ namespace HeaterBridge
 		LinkSnapshot m_Link{};
 
 		uint64_t m_RealMs{ 0 };
+		uint32_t m_StopAfterMs{ 0 };	// From the last message of the panel to both heaters off.
 		uint64_t m_AppMs{ 0 };
 		uint32_t m_Speed{ 1 };
 		bool m_Contact{ false };

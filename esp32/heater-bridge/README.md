@@ -19,7 +19,7 @@ An ESP32-C6 that answers the AquaLink panel as one Jandy JXi heater (address `0x
 ```bash
 cmake -S test -B /tmp/heater-bridge -G Ninja && cmake --build /tmp/heater-bridge
 ctest --test-dir /tmp/heater-bridge
-python3 tools/bench.py --simulate /tmp/heater-bridge/heater_bridge_simulator   # http://localhost:8090
+python3 tools/bench.py --simulate /tmp/heater-bridge/heater_bridge_simulator   # http://127.0.0.1:8090
 ```
 
 ## Build and use the board
