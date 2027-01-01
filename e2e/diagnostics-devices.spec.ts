@@ -80,7 +80,7 @@ test.describe('Device names', () => {
     const chlorinator = page.locator('.device-mini-card', { hasText: 'Chlorinator' });
     await expect(chlorinator.locator('.dmc-summary')).toContainText('No reply');
     await expect(chlorinator.locator('.dmc-note')).toHaveCount(0);
-    const pump = page.locator('.device-mini-card', { hasText: 'Pump' });
+    const pump = page.locator('.device-mini-card', { hasText: '0x78' });
     await expect(pump.locator('.dmc-summary')).toHaveText('Speed: 2,500 rpm · Power: 1,234 W');
     await pump.click();
     await expect(page.locator('.diag-modal-name')).toHaveText('Pump');
