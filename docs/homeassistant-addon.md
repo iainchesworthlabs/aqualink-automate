@@ -81,7 +81,8 @@ The options form sets the options of the app (see the
   the identifier is lost. The stable and edge channels have different identifiers. To keep
   the entities of an earlier installation, set `ha_device_id` to its identifier
   ([steps](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/aqualink-automate/DOCS.md#keep-your-entities-after-a-reinstall)).
-- **Web UI.** Home Assistant supplies the UI through **ingress**. To open it, use the
+- **Web UI.** Home Assistant supplies the UI through **ingress**. After an update of the add-on, an
+  open page loads the new version when nobody has used it for one minute. To open it, use the
   sidebar or **Open Web UI**. Your Home Assistant login protects it, and it is **not
   available on the LAN**. The authentication of the app is thus off by default.
 - **Quick Controls.** For people who only want to use the pool or the spa, the UI has a screen

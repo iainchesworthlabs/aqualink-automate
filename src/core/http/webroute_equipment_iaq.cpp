@@ -12,6 +12,7 @@
 #include "http/webroute_equipment_iaq.h"
 #include "logging/logging.h"
 #include "profiling/factories/profiling_unit_factory.h"
+#include "utility/json_integer.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -83,17 +84,17 @@ namespace AqualinkAutomate::HTTP
 				{
 					return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, "select_button must be an integer");
 				}
-				const auto index = field.get<int>();
-				if (index < 0 || index > 255)
+				const auto index = Utility::IntegerInRange<std::uint8_t>(field, 0);
+				if (!index.has_value())
 				{
 					return MakeResponse(req, HTTP::Status::bad_request, ContentTypes::TEXT_PLAIN, "select_button must be 0..255");
 				}
-				const auto r = m_CommandDispatcher->SelectIAQPageButton(static_cast<std::uint8_t>(index));
+				const auto r = m_CommandDispatcher->SelectIAQPageButton(index.value());
 				if (r != CommandResult::Success)
 				{
 					overall = StatusFor(r);
 				}
-				result["select_button"] = { { "status", r == CommandResult::Success ? "success" : "error" }, { "value", index } };
+				result["select_button"] = { { "status", r == CommandResult::Success ? "success" : "error" }, { "value", index.value() } };
 				NoteCommandId(result["select_button"], r, m_CommandTracker);
 				NoteBusyReason(result, r, "iaq_busy", "A previous command is still being applied; try again shortly");
 			}

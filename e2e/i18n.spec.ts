@@ -82,7 +82,7 @@ test.describe('i18n runtime', () => {
     // A parser-inserted script has async === false; a dynamically created one
     // defaults to async === true.
     const syncLoaded = await page.evaluate(() => {
-      const s = document.querySelector('script[src="/i18n/de.js"]') as HTMLScriptElement | null;
+      const s = document.querySelector('script[src^="/i18n/de.js"]') as HTMLScriptElement | null;
       return s ? s.async === false : false;
     });
     expect(syncLoaded, 'saved locale catalog must be parser-loaded at boot (no English flash)').toBe(true);

@@ -25,8 +25,14 @@ namespace AqualinkAutomate::Auth
 			bool Duplicated{ false };
 		};
 
+		// An empty name is a header that is not configured, so it gives an empty result.
 		HeaderLookup FindSingleHeader(const HTTP::Request& req, const std::string& name)
 		{
+			if (name.empty())
+			{
+				return {};
+			}
+
 			const auto [first, last] = req.equal_range(name);
 
 			if (first == last)
@@ -50,7 +56,7 @@ namespace AqualinkAutomate::Auth
 	{
 		const auto user = FindSingleHeader(req, config.UserHeader);
 		const auto id = config.IdHeader.empty() ? user : FindSingleHeader(req, config.IdHeader);
-		const auto groups = config.GroupsHeader.empty() ? HeaderLookup{} : FindSingleHeader(req, config.GroupsHeader);
+		const auto groups = FindSingleHeader(req, config.GroupsHeader);
 
 		if (!IsUsableIdentity(user) || !IsUsableIdentity(id) || groups.Duplicated)
 		{

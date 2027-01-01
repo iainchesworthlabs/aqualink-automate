@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare the performance of two staged builds on the same machine (Linux only).
+"""Compare the performance of staged builds on the same machine (Linux only).
 
 Each build directory holds what stage_build.sh collects:
 
@@ -8,11 +8,15 @@ Each build directory holds what stage_build.sh collects:
   lib/                    the shared libraries that both need
   commit.txt              the commit that was built
 
-The two builds run alternately, so that a slow moment on the machine affects both.
+The builds run alternately, so that a slow moment on the machine affects all of them.
 The result is a Markdown table (for the job summary) and a JSON file with every
 sample. A change is marked only when it is at least MINIMUM_CHANGE_PERCENT and all
-samples of one build are above all samples of the other. This script reports; it never
-fails because a build is slower.
+samples of one build are above all samples of the other.
+
+--reference adds an older build, which shows a slow rise that is too small to see in one
+pull request. A marked rise that reaches its limit in perf-budget.json is a warning
+against the base and a notice against the reference. This script reports; it never fails
+because a build is slower.
 """
 
 import argparse
@@ -51,7 +55,7 @@ MINIMUM_CHANGE_PERCENT = 2.0
 # every benchmark and keeps the fastest result.
 REPETITIONS = 5
 
-SIDES = ("base", "head")
+BUDGET_FILE = pathlib.Path(__file__).with_name("perf-budget.json")
 NANOSECONDS = {"ns": 1.0, "us": 1e3, "ms": 1e6, "s": 1e9}
 
 
@@ -91,13 +95,33 @@ def verdict(base, head, change):
     return ""
 
 
-def table_row(label, unit, base, head):
+def budget_kind(label, unit):
+    """Return the entry of perf-budget.json that applies to a measurement."""
+    if unit == "ns":
+        return "benchmark"
+    if unit == "MiB":
+        return "allocated memory"
+    return "idle CPU" if label.startswith(SCENARIOS["idle"]) else "replay CPU"
+
+
+def over_limit(label, unit, base, head, budget):
+    """Say whether the build is clearly above the base by at least the limit."""
+    base_median = statistics.median(base)
+    rise = statistics.median(head) - base_median
+    percent = 100.0 * rise / base_median if base_median else 0.0
+    limit = budget[budget_kind(label, unit)]
+    return (verdict(base, head, percent) == "higher"
+            and (percent if limit["unit"] == "%" else rise) >= limit["rise"])
+
+
+def table_row(label, unit, base, head, budget):
     base_median = statistics.median(base)
     head_median = statistics.median(head)
     change = 100.0 * (head_median - base_median) / base_median if base_median else 0.0
     spread = 100.0 * (max(base) - min(base)) / base_median if base_median else 0.0
     return (f"| {label} | {base_median:,.2f} {unit} | {head_median:,.2f} {unit} "
-            f"| {change:+.1f}% | {spread:.1f}% | {verdict(base, head, change)} |")
+            f"| {change:+.1f}% | {spread:.1f}% | {verdict(base, head, change)} "
+            f"| {'yes' if over_limit(label, unit, base, head, budget) else ''} |")
 
 
 def commit_of(build):
@@ -107,29 +131,70 @@ def commit_of(build):
         return "unknown"
 
 
-def build_report(builds, samples, notes):
+def comparison_table(samples, old, budget, notes):
+    """Return the Markdown lines that compare this build with an older one."""
+    lines = [
+        "| Measurement | Before | This build | Change | Spread before | Clear change | Over limit |",
+        "|---|---:|---:|---:|---:|---|---|",
+    ]
+    for (label, unit), sides in samples.items():
+        if sides[old] and sides["head"]:
+            lines.append(table_row(label, unit, sides[old], sides["head"], budget))
+        else:
+            notes.append(f"{label}: not available in both the {old} build and this build.")
+    return lines
+
+
+def build_report(builds, samples, notes, budget):
+    head = commit_of(builds["head"])
     lines = [
         "## Performance compared with develop",
         "",
-        f"Base `{commit_of(builds['base'])}`, this build `{commit_of(builds['head'])}`. "
-        "Lower is better. Report only.",
+        f"Before: `{commit_of(builds['base'])}`. This build: `{head}`. "
+        "Lower is better. A slower build does not fail.",
         "",
-        "| Measurement | Base | This build | Change | Spread of base | Clear change |",
-        "|---|---:|---:|---:|---:|---|",
+        *comparison_table(samples, "base", budget, notes),
     ]
-    for (label, unit), sides in samples.items():
-        if sides["base"] and sides["head"]:
-            lines.append(table_row(label, unit, sides["base"], sides["head"]))
-        else:
-            notes.append(f"{label}: not available in both builds.")
+    if "reference" in builds:
+        lines += [
+            "",
+            "### Compared with an older build",
+            "",
+            f"Before: `{commit_of(builds['reference'])}`. This build: `{head}`. "
+            "This table shows slow rises that one pull request does not show.",
+            "",
+            *comparison_table(samples, "reference", budget, notes),
+        ]
+    limits = ", ".join(f"{kind} {limit['rise']:g}{'' if limit['unit'] == '%' else ' '}{limit['unit']}"
+                       for kind, limit in budget.items())
     lines += [
         "",
         "The figures are medians. \"Clear change\" is filled in only when the change is at least "
         f"{MINIMUM_CHANGE_PERCENT:g}% and every sample of one build is above every sample of "
-        "the other.",
+        f"the other. \"Over limit\" is a clear rise of at least: {limits}.",
     ]
     lines += [f"- {note}" for note in notes]
     return "\n".join(lines) + "\n"
+
+
+def annotations(builds, samples, budget):
+    """Return GitHub workflow commands for the measurements that are over their limit."""
+    commands = []
+    for old, level, name in (("base", "warning", "develop"),
+                             ("reference", "notice", "an older build")):
+        if old not in builds:
+            continue
+        slower = [
+            f"{label} {statistics.median(sides[old]):,.2f} to "
+            f"{statistics.median(sides['head']):,.2f} {unit}"
+            for (label, unit), sides in samples.items()
+            if sides[old] and sides["head"]
+            and over_limit(label, unit, sides[old], sides["head"], budget)]
+        if slower:
+            commands.append(
+                f"::{level} title=Performance rise from {name} "
+                f"({commit_of(builds[old])})::{'; '.join(slower)}. See the job summary.")
+    return commands
 
 
 def main():
@@ -137,6 +202,10 @@ def main():
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--base", required=True, type=pathlib.Path, help="staged base build")
     parser.add_argument("--head", required=True, type=pathlib.Path, help="staged build to judge")
+    parser.add_argument("--reference", type=pathlib.Path,
+                        help="staged older build, to show a slow rise")
+    parser.add_argument("--annotate", action="store_true",
+                        help="print GitHub annotations for changes over the limits")
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--min-time", type=float, default=0.05,
                         help="seconds per benchmark repetition")
@@ -147,16 +216,20 @@ def main():
     arguments = parser.parse_args()
 
     builds = {"base": arguments.base.resolve(), "head": arguments.head.resolve()}
-    samples = {(label, "ns"): {side: [] for side in SIDES} for label in BENCHMARKS.values()}
+    if arguments.reference:
+        builds["reference"] = arguments.reference.resolve()
+    sides = list(builds)
+    budget = json.loads(BUDGET_FILE.read_text())
+    samples = {(label, "ns"): {side: [] for side in sides} for label in BENCHMARKS.values()}
     for scenario in SCENARIOS.values():
         for name, unit in APP_FIGURES.values():
-            samples[(f"{scenario}: {name}", unit)] = {side: [] for side in SIDES}
+            samples[(f"{scenario}: {name}", unit)] = {side: [] for side in sides}
     notes = []
     failed = set()
 
     for round_number in range(arguments.rounds):
-        # Swap the order each round, so neither build always runs first.
-        for side in SIDES if round_number % 2 == 0 else reversed(SIDES):
+        # Swap the order each round, so that no build always runs first.
+        for side in sides if round_number % 2 == 0 else reversed(sides):
             print(f"round {round_number + 1} of {arguments.rounds}: {side}", flush=True)
             for name, value in run_benchmarks(builds[side], arguments.min_time).items():
                 samples[(BENCHMARKS[name], "ns")][side].append(value)
@@ -179,12 +252,15 @@ def main():
                     samples[(f"{scenario_label}: {name}", unit)][side].append(figures[figure])
 
     arguments.json.write_text(json.dumps(
-        {"base": commit_of(builds["base"]), "head": commit_of(builds["head"]),
-         "samples": [{"name": label, "unit": unit, **sides}
-                     for (label, unit), sides in samples.items()]}, indent=2) + "\n")
-    report = build_report(builds, samples, notes)
+        {**{side: commit_of(build) for side, build in builds.items()},
+         "samples": [{"name": label, "unit": unit, **values}
+                     for (label, unit), values in samples.items()]}, indent=2) + "\n")
+    report = build_report(builds, samples, notes, budget)
     arguments.summary.write_text(report)
     print(report)
+    if arguments.annotate:
+        for command in annotations(builds, samples, budget):
+            print(command)
     return 0
 
 

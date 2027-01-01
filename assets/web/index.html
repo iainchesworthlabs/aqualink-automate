@@ -3418,7 +3418,7 @@
                                     <template x-for="p in row.spans" :key="p.key">
                                         <div class="sched-bar" :class="{ 'sched-bar-conflict': p.entry.conflict, 'sched-bar-off': !p.entry.enabled, 'sched-bar-continues': p.continues, 'sched-bar-continued': p.isContinued }"
                                              :style="`left:${barLeft(p)};width:${barWidth(p)}`" :title="`${p.entry.name} · ${p.entry.summary}`">
-                                            <span class="sched-bar-label" x-text="fmtMin(p.entry.start) + '–' + fmtMin(p.entry.end)"></span>
+                                            <span class="sched-bar-label" x-text="partLabel(p)"></span>
                                         </div>
                                     </template>
                                     <template x-for="e in row.points" :key="e.key">

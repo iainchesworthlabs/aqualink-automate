@@ -326,7 +326,8 @@ There are two types of schedule:
   controller, with a start time and a stop time.
 
 The web UI shows the two types in one list and in one timeline. The timeline shows an overnight
-program in two parts: the evening on its start day, and the morning on the next day. A controller
+program in two parts: the evening on its start day, and the morning on the next day. An arrow in each
+part points to the other day. A controller
 program can operate each day, on weekdays, at weekends, or on one day of the week. For the design, see
 [schedules-design.md](schedules-design.md).
 

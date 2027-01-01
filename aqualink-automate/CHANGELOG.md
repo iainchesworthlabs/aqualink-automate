@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.18.0-rc.8
+
+This is a release candidate. The values of your options do not change.
+
+**Fixed:**
+
+- **After an update, the page no longer uses the scripts of the old version**, also behind a reverse proxy that tells the browser to keep scripts for hours. You do not have to press **Ctrl+F5** after an update.
+- **An open page loads the new version after an update of the app**, when nobody has used it for one minute.
+- **The app refuses a number that is too large in a schedule or a setting.** Before, a very large history retention could delete older history.
+
+**Changed:**
+
+- **The timeline shows more clearly which part of an overnight program you see.**
+
 ## 0.18.0-rc.7
 
 This is a release candidate. The values of your options do not change.

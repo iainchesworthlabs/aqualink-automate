@@ -52,6 +52,14 @@ const COMMAND_OUTCOMES_KEPT = 32;
 // Re-fetch interval when the buttons endpoint reports it is not yet ready.
 const BUTTONS_RETRY_MS = 5000;
 
+// After an update of the app, the page reloads when nobody has used it for this time.
+const RELOAD_QUIET_MS = 60000;
+const RELOAD_CHECK_MS = 1000;
+let lastInput = -RELOAD_QUIET_MS;
+for (const type of ['pointerdown', 'keydown', 'wheel']) {
+    window.addEventListener(type, () => { lastInput = performance.now(); }, { capture: true, passive: true });
+}
+
 // command_id -> final state, and command_id -> the function that receives it.
 const _commandOutcomes = new Map();
 const _commandWaiters = new Map();
@@ -589,6 +597,7 @@ document.addEventListener('alpine:init', () => {
                     this.gitDate = data.git_info.commit_date || '';
                     this.gitUncommitted = data.git_info.uncommitted_changes || false;
                 }
+                this._reloadAfterUpdate(`${this.softwareVersion} ${this.gitCommit}`);
                 // Forward server timing to system store
                 const sys = Alpine.store('system');
                 if (data.server_start_time) sys.serverStartTime = data.server_start_time;
@@ -597,6 +606,18 @@ document.addEventListener('alpine:init', () => {
                 console.error('Failed to fetch version:', e);
                 Alpine.store('toast').show(window.AquaI18n.t('toast.load_version_failed'), 'warn');
             }
+        },
+
+        // The app can get an update while this page is open, for example in Home Assistant. The page
+        // then has the scripts of the old version, so reload it, but not while a person enters data.
+        _reloadAfterUpdate(version) {
+            this._pageVersion ??= version;
+            if (version === this._pageVersion || this._reloadTimer) { return; }
+            this._reloadTimer = setInterval(() => {
+                if (performance.now() - lastInput < RELOAD_QUIET_MS) { return; }
+                clearInterval(this._reloadTimer);
+                window.location.reload();
+            }, RELOAD_CHECK_MS);
         },
 
         handleEvent(msg) {

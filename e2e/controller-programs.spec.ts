@@ -271,6 +271,7 @@ test('the timeline shows an overnight program on both days, inside the day', asy
   await page.locator('.nav-link', { hasText: 'Schedules' }).click();
   await page.getByRole('button', { name: 'Timeline' }).click();
   await expect.poll(position).toEqual([['0%', '45.83%'], ['58.33%', '41.67%']]);
+  await expect(bars).toHaveText(['→ 11:00', '14:00 →']);
 });
 
 test('the list and the timeline show the days of a program', async ({ page }) => {

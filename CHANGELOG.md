@@ -8,6 +8,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.8] - 2027-01-01
+
+### Changed
+
+- **The timeline shows more clearly which part of an overnight program you see.** The evening bar shows the start time with an arrow, and the morning bar shows an arrow with the end time. The word "now" no longer covers a time on the axis.
+
+### Fixed
+
+- **After an update, the page no longer uses the scripts of the old version.** Some reverse proxies tell the browser to keep scripts for hours. The page then showed the old version until you pressed **Ctrl+F5**. Each version now gives new addresses to its scripts.
+
+- **An open page now loads the new version after an update of the app.** Before, a page that stayed open in Home Assistant continued to use the old version until you reloaded it. The page waits until nobody has used it for one minute.
+
+- **The app refuses a number that is too large in a schedule or a setting.** Before, the API accepted some of these numbers and used a different value. For example, a history retention of 4,294,967,297 days became one day, and the app then deleted the older detailed history.
+
 ## [0.18.0-rc.7] - 2026-12-31
 
 ### Changed

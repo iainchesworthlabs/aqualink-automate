@@ -2453,7 +2453,7 @@ paths:
         field is incorrect, the server rejects the full request.
 
         - `salt_low_ppm`: 0..6000 (0 disables the alert)
-        - `comms_timeout_seconds` and `retention_days`: more than 0
+        - `comms_timeout_seconds` and `retention_days`: 1..4294967295
         - `webhook_url`: empty, or a full http or https URL
         - `webhook_format`: `json`|`ntfy`
         - `webhook_authorization`: printable ASCII. You cannot read it. GET returns only

@@ -447,22 +447,22 @@ namespace AqualinkAutomate::Messages
 		// The water value is the ACTUAL temperature of whichever body the pump is
 		// circulating (spa in spa mode, else pool), so it is only meaningful while the
 		// pump runs. The setpoints must never be reported as measured temperatures.
-		const auto is_reading = [](const std::optional<uint16_t>& raw) { return raw.has_value() && (WATER_TEMP_NO_READING_MAX < raw.value()); };
+		const auto reading = [](std::optional<uint16_t> raw) { return (raw > WATER_TEMP_NO_READING_MAX) ? raw : std::nullopt; };
 		if (Kernel::PoolConfigurations::DualBody_DualEquipment == m_PoolConfiguration)
 		{
 			// Each body has its own field. The training emulator (RS-2/10 Dual, T.0.1) sends a field
 			// some seconds after that pump starts, and until it stops. This includes the time when the
 			// spa pump runs on after heating and the panel already reports the spa as off.
-			if (is_reading(water_raw))
+			if (const auto raw = reading(water_raw); raw.has_value())
 			{
-				m_PoolTemp = to_temperature(water_raw.value());
+				m_PoolTemp = to_temperature(raw.value());
 			}
-			if (is_reading(water_alt_raw))
+			if (const auto raw = reading(water_alt_raw); raw.has_value())
 			{
-				m_SpaTemp = to_temperature(water_alt_raw.value());
+				m_SpaTemp = to_temperature(raw.value());
 			}
 		}
-		else if (const auto active_raw = water_alt_raw.has_value() ? water_alt_raw : water_raw; m_PumpOn && is_reading(active_raw))
+		else if (const auto active_raw = reading(water_alt_raw.has_value() ? water_alt_raw : water_raw); m_PumpOn && active_raw.has_value())
 		{
 			(m_SpaMode ? m_SpaTemp : m_PoolTemp) = to_temperature(active_raw.value());
 		}
