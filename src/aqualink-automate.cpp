@@ -870,7 +870,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		auto protocol_task = std::make_shared<AqualinkAutomate::Protocol::ProtocolTask>(serial_port, statistics_hub, replay_paced);
 		protocol_task->ConnectWriteSignal<Messages::JandyMessage_Ack>();
-		protocol_task->ConnectWriteSignal<Messages::IAQMessage_ControlDataResponse>();
+		protocol_task->ConnectWriteSignal<Messages::IAQMessage_ControlDataResponse>(Protocol::ProtocolTask::ReplyTime::Long);
 
 		//---------------------------------------------------------------------
 		// SUPPORTED EQUIPMENT
