@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <iterator>
+#include <source_location>
 #include <stdexcept>
 #include <string_view>
 
@@ -12,6 +13,7 @@
 #include "auth/session_store.h"
 #include "exceptions/exception_auth_storeerror.h"
 #include "auth/auth_store_file.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -84,6 +86,8 @@ namespace AqualinkAutomate::Auth
 
 	std::string SessionStore::Create(std::string user_id, std::int64_t expiry_unix, std::string user_agent, std::string peer_ip, std::int64_t now_unix, std::string& out_session_id, SubjectProvider provider)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SessionStore::Create", std::source_location::current());
+
 		// Every sign-in opens a session here, so this is where the expired ones are cleared out.
 		PruneExpired(now_unix);
 
@@ -110,6 +114,8 @@ namespace AqualinkAutomate::Auth
 
 	SessionStore::RotateResult SessionStore::Rotate(std::string_view presented_secret, std::int64_t now_unix)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SessionStore::Rotate", std::source_location::current());
+
 		RotateResult result;
 
 		if (presented_secret.empty())

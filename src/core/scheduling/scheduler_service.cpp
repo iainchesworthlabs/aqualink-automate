@@ -5,6 +5,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <source_location>
 #include <sstream>
 #include <system_error>
 #include <utility>
@@ -24,6 +25,7 @@
 #include "kernel/preferences_hub.h"
 #include "logging/logging.h"
 #include "platform/safe_ctime.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/local_time.h"
 #include "scheduling/scheduler_service.h"
 #include "utility/atomic_file.h"
@@ -156,6 +158,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void SchedulerService::Tick()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::Tick", std::source_location::current());
+
 		RetryBusy();
 
 		const auto now = m_Clock();
@@ -250,6 +254,8 @@ namespace AqualinkAutomate::Scheduling
 
 	bool SchedulerService::TickThreshold(const Schedule& schedule, TimePoint now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::TickThreshold", std::source_location::current());
+
 		const auto& [condition, margin, hold_minutes] = schedule.threshold;
 		const auto known = m_Thresholds.find(schedule.uuid);
 
@@ -365,6 +371,8 @@ namespace AqualinkAutomate::Scheduling
 
 	std::optional<std::chrono::system_clock::time_point> SchedulerService::NextRun(const Schedule& schedule) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::NextRun", std::source_location::current());
+
 		if (!schedule.enabled)
 		{
 			return std::nullopt;
@@ -405,6 +413,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void SchedulerService::RetryBusy()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::RetryBusy", std::source_location::current());
+
 		// Attempt() edits m_BusyRetries, so walk a copy.
 		const auto retries = m_BusyRetries;
 
@@ -489,6 +499,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void SchedulerService::Attempt(const Schedule& schedule, PendingRun run)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::Attempt", std::source_location::current());
+
 		using enum Interfaces::ICommandDispatcher::CommandResult;
 
 		// Someone is working at the panel: automation must not run the equipment.
@@ -558,6 +570,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void SchedulerService::SettleRun(const std::string& uuid)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::SettleRun", std::source_location::current());
+
 		const auto run = m_AcceptedRuns.find(uuid);
 		const auto schedule = Get(uuid);
 		if (run == m_AcceptedRuns.end() || !schedule.has_value())
@@ -598,6 +612,8 @@ namespace AqualinkAutomate::Scheduling
 
 	Interfaces::ICommandDispatcher::CommandResult SchedulerService::Dispatch(const Action& action) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::Dispatch", std::source_location::current());
+
 		using DA = Interfaces::ICommandDispatcher::DeviceAction;
 
 		const auto command_device = [this, &action](DA device_action)
@@ -694,6 +710,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void SchedulerService::Load()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::Load", std::source_location::current());
+
 		m_Schedules.clear();
 		m_FiltrationRuns.clear();
 		m_UnreadableEntries.clear();
@@ -755,6 +773,8 @@ namespace AqualinkAutomate::Scheduling
 
 	bool SchedulerService::Save() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::Save", std::source_location::current());
+
 		if (m_Settings.schedules_file.empty())
 		{
 			return false;
@@ -859,6 +879,8 @@ namespace AqualinkAutomate::Scheduling
 
 	bool SchedulerService::Replace(std::string_view uuid, Schedule schedule)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SchedulerService::Replace", std::source_location::current());
+
 		for (auto& existing : m_Schedules)
 		{
 			if (existing.uuid == uuid)

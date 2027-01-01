@@ -5,6 +5,7 @@
 #include <format>
 #include <optional>
 #include <set>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,6 +25,7 @@
 #include "kernel/preferences_hub.h"
 #include "kernel/statistics_hub.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -155,6 +157,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::Start()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::Start", std::source_location::current());
+
 		if (m_Running)
 		{
 			return;
@@ -243,6 +247,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EvaluateSaltLow()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateSaltLow", std::source_location::current());
+
 		// Read the threshold LIVE from preferences (seeded from the CLI at boot),
 		// so a change via the preferences API takes effect without a restart.
 		const std::uint32_t salt_low_ppm = m_PreferencesHub ? m_PreferencesHub->AlertSaltLowPpm : m_Settings.salt_low_ppm;
@@ -291,6 +297,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EvaluateChlorinatorWarning()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateChlorinatorWarning", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;
@@ -346,6 +354,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EvaluateChlorinatorFault()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateChlorinatorFault", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;
@@ -434,6 +444,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EvaluatePanelClock()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluatePanelClock", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;
@@ -486,6 +498,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EvaluateIAqualinkStuck()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateIAqualinkStuck", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;
@@ -512,6 +526,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EvaluateSerialCommsLoss()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateSerialCommsLoss", std::source_location::current());
+
 		if (!m_StatisticsHub || !m_HaveCommsBaseline)
 		{
 			return;
@@ -542,6 +558,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EvaluateTemperatureStale()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateTemperatureStale", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;
@@ -627,6 +645,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EvaluateDeviceLostComms()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateDeviceLostComms", std::source_location::current());
+
 		using namespace Devices::Capabilities;
 
 		if (!m_EquipmentHub)
@@ -755,6 +775,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EmitTransition(std::string_view key, bool raised, std::string detail, nlohmann::json params)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EmitTransition", std::source_location::current());
+
 		AlertTransition transition{ std::string{ key }, raised, m_Clock(), std::move(detail), std::move(params) };
 
 		LogInfo(Channel::Equipment, [&transition, &raised] { return std::format("Alert {} {}: {}", transition.condition, raised ? "RAISED" : "cleared", transition.detail); });
@@ -776,6 +798,8 @@ namespace AqualinkAutomate::Alerting
 
 	void AlertMonitor::EvaluateReminders()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateReminders", std::source_location::current());
+
 		const std::int64_t repeat_seconds = static_cast<std::int64_t>(m_PreferencesHub ? m_PreferencesHub->AlertWebhookRepeatHours : m_Settings.webhook_repeat_hours) * 3600;
 		if (0 == repeat_seconds)
 		{

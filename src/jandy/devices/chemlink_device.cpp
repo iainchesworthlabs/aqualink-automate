@@ -34,6 +34,8 @@ namespace AqualinkAutomate::Devices
 
 	void ChemlinkDevice::WatchdogTimeoutOccurred()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ChemlinkDevice::WatchdogTimeoutOccurred", std::source_location::current());
+
 		LogWarning(Channel::Devices, [this]() { return std::format("Chemlink (0x{:02x}): Watchdog timeout occurred - marking device as having lost communications.", DeviceId().Id()()); });
 
 		Status(Devices::DeviceStatus_LostComms{});

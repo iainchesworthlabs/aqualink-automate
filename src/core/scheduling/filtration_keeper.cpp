@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -13,6 +14,7 @@
 #include "kernel/hub_locator.h"
 #include "kernel/panel_activity.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/filtration_keeper.h"
 #include "scheduling/local_time.h"
 #include "scheduling/scheduler_service.h"
@@ -149,6 +151,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void FiltrationKeeper::Update(SystemTime now, SteadyTime steady_now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("FiltrationKeeper::Update", std::source_location::current());
+
 		FollowHeaters(now, steady_now);
 
 		auto run = FindRun(now);
@@ -284,6 +288,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void FiltrationKeeper::Restart(SteadyTime steady_now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("FiltrationKeeper::Restart", std::source_location::current());
+
 		const auto pump = PumpOf(m_Run->program);
 		if (m_Run->commands >= MAX_COMMANDS_PER_RUN)
 		{
@@ -307,6 +313,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void FiltrationKeeper::FinishRun(SystemTime now, SteadyTime steady_now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("FiltrationKeeper::FinishRun", std::source_location::current());
+
 		if (!m_ToFinish.has_value())
 		{
 			return;

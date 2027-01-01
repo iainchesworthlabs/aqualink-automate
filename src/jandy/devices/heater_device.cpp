@@ -178,6 +178,8 @@ namespace AqualinkAutomate::Devices
 
 	void HeaterDevice::PublishReport()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HeaterDevice::PublishReport", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;

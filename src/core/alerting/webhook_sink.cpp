@@ -1,6 +1,7 @@
 #include <chrono>
 #include <exception>
 #include <format>
+#include <source_location>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -22,6 +23,7 @@
 #include "alerting/webhook_sink.h"
 #include "alerting/webhook_tls.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -259,6 +261,8 @@ namespace AqualinkAutomate::Alerting
 
 	std::string WebhookSink::BuildPayload(const AlertTransition& transition)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("WebhookSink::BuildPayload", std::source_location::current());
+
 		nlohmann::json payload;
 		payload["condition"] = transition.condition;
 		payload["state"] = transition.raised ? "raised" : "cleared";
@@ -298,6 +302,8 @@ namespace AqualinkAutomate::Alerting
 
 	bool WebhookSink::Send(const AlertTransition& transition)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("WebhookSink::Send", std::source_location::current());
+
 		if (!m_ConfigProvider)
 		{
 			return false;

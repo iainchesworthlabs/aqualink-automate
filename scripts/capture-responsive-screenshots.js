@@ -38,8 +38,8 @@ const ADMIN_USER = 'admin';
 const ADMIN_PW = process.env.AQUALINK_BOOTSTRAP_ADMIN_PASSWORD || 'aqualink-test-pw-123456';
 const AUTH_STATE_DIR = AUTH ? fs.mkdtempSync(path.join(os.tmpdir(), 'aqualink-resp-auth-')) : null;
 
-// --replay-filename depends on --dev-mode, --profiler and every per-channel log
-// level (matches the manual boot recipe; the profiler falls back to no-op).
+// --replay-filename depends on --dev-mode and every per-channel log
+// level (matches the manual boot recipe).
 const LOG_CHANNELS = [
   'audit', 'main', 'certificates', 'coroutines', 'developer', 'devices',
   'equipment', 'exceptions', 'messages', 'mqtt', 'navigation', 'options',
@@ -161,7 +161,6 @@ function startApp() {
     '--doc-root', DOC_ROOT,
     '--schedules-file', SCHEDULES_FILE,
     '--jandy-disable-emulation',
-    '--profiler', 'tracy',
     ...LOG_CHANNELS.flatMap((ch) => [`--loglevel-${ch}`, 'info']),
     ...(AUTH ? ['--auth-mode', 'enabled', '--auth-state-dir', AUTH_STATE_DIR, '--bootstrap-admin', ADMIN_USER] : []),
   ], {

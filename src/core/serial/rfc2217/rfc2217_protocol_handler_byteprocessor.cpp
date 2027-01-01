@@ -2,10 +2,12 @@
 #include <cstdint>
 #include <format>
 #include <optional>
+#include <source_location>
 #include <span>
 #include <utility>
 
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "profiling/profiling.h"
 #include "serial/rfc2217/rfc2217_protocol_handler.h"
 
@@ -121,6 +123,8 @@ namespace AqualinkAutomate::Serial::RFC2217
 
 	std::size_t ProtocolHandler::FilterInboundData(std::span<uint8_t> raw, Clock::time_point now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolHandler::FilterInboundData", std::source_location::current());
+
 		// Compact decoded data bytes to the front of the same buffer.  out_pos is
 		// always <= the index of the byte currently being read, so the in-place
 		// rewrite can never overrun its own source.

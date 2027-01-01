@@ -6,6 +6,7 @@
 #include <tracy/Tracy.hpp>
 
 #include "profiling/profiling_units/tracy_frame.h"
+#include "profiling/tracy_session.h"
 
 namespace AqualinkAutomate::Profiling
 {
@@ -41,17 +42,26 @@ namespace AqualinkAutomate::Profiling
 
 	void TracyFrame::Start() const
 	{
-		FrameMarkStart(m_NamePtr);
+		if (const TracySession::Use tracy_use; tracy_use)
+		{
+			FrameMarkStart(m_NamePtr);
+		}
 	}
 
 	void TracyFrame::Mark() const
 	{
-		FrameMarkNamed(m_NamePtr);
+		if (const TracySession::Use tracy_use; tracy_use)
+		{
+			FrameMarkNamed(m_NamePtr);
+		}
 	}
 
 	void TracyFrame::End() const
 	{
-		FrameMarkEnd(m_NamePtr);
+		if (const TracySession::Use tracy_use; tracy_use)
+		{
+			FrameMarkEnd(m_NamePtr);
+		}
 	}
 
 }

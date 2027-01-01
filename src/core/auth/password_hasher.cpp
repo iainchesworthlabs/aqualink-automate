@@ -1,10 +1,12 @@
 #include <array>
+#include <source_location>
 #include <stdexcept>
 
 #include <sodium.h>
 
 #include "auth/password_hasher.h"
 #include "exceptions/exception_auth_storeerror.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -32,6 +34,8 @@ namespace AqualinkAutomate::Auth
 
 	std::string PasswordHasher::Hash(std::string_view password, const Params& params)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PasswordHasher::Hash", std::source_location::current());
+
 		EnsureSodiumInitialised();
 
 		const auto ops = (0 != params.OpsLimit) ? params.OpsLimit : crypto_pwhash_OPSLIMIT_INTERACTIVE;
@@ -49,6 +53,8 @@ namespace AqualinkAutomate::Auth
 
 	bool PasswordHasher::Verify(std::string_view password, std::string_view stored_hash)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PasswordHasher::Verify", std::source_location::current());
+
 		EnsureSodiumInitialised();
 
 		// crypto_pwhash_str_verify needs the NUL-terminated encoded form.

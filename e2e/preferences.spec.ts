@@ -152,3 +152,26 @@ test('Settings sends a test alert to an ntfy topic and shows the result', async 
     server.close();
   }
 });
+
+test('the Tracy profiler switch starts and stops the profiler without a restart', async ({ page, request }) => {
+  const profiling = async () => (await request.get('/api/diagnostics/profiling')).json();
+  test.skip(!(await profiling()).available.includes('tracy'), 'this build has no Tracy');
+
+  try {
+    await page.goto('/');
+    await page.locator('.nav-link', { hasText: 'Settings' }).click();
+    const tracySwitch = page.getByTestId('tracy-switch');
+    await expect(tracySwitch).not.toBeChecked();
+
+    await tracySwitch.click();
+    await expect.poll(async () => (await profiling()).running).toBe(true);
+    await expect(tracySwitch).toBeChecked();
+    expect((await (await request.get('/api/preferences')).json()).tracy).toBe(true);
+
+    await tracySwitch.click();
+    await expect.poll(async () => (await profiling()).running).toBe(false);
+    await expect(tracySwitch).not.toBeChecked();
+  } finally {
+    await request.put('/api/preferences', { data: { tracy: null } });
+  }
+});

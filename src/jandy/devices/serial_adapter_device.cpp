@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <format>
 #include <functional>
+#include <source_location>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -14,6 +15,7 @@
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/pool_configurations.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/overloaded_variant_visitor.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -489,6 +491,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction requested_action)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::ActuateDevice", std::source_location::current());
+
 		if (!CanTransmit("actuate equipment"))
 		{
 			return Capabilities::ActuationResult::NotSupported;
@@ -619,6 +623,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::SetCirculationMode(Kernel::CirculationModes mode)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::SetCirculationMode", std::source_location::current());
+
 		if (!CanTransmit("set circulation mode"))
 		{
 			return Capabilities::ActuationResult::NotSupported;
@@ -684,6 +690,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::SetHeaterMode", std::source_location::current());
+
 		if (!CanTransmit("set heater mode"))
 		{
 			return Capabilities::ActuationResult::NotSupported;

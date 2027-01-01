@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <source_location>
 #include <string>
 #include <string_view>
 
@@ -15,6 +16,7 @@
 #include "devices/jandy_device_types.h"
 #include "formatters/jandy_device_formatters.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "profiling/profiling.h"
 #include "scheduling/promotion_constraints.h"
 #include "utility/case_insensitive_comparision.h"
@@ -316,6 +318,8 @@ namespace AqualinkAutomate::Devices::IAQ
 	void ScheduleWriter::SetTimeField(const PageModel& page, const Utility::ScreenDataPage& status_page,
 		ICommandSink& sink, uint8_t open_cmd, int hour, int minute, Phase next)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ScheduleWriter::SetTimeField", std::source_location::current());
+
 		if (!m_TimeFieldOpened)
 		{
 			if (page.PageId() == IAQ_SCHEDULE_PAGE_ID) { IssueAndSettle(sink, open_cmd); m_TimeFieldOpened = true; }

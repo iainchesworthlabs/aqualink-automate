@@ -38,8 +38,6 @@ A replay does not use hardware. `--replay-filename` operates only if you also us
 options:
 
 - `--dev-mode`.
-- `--profiler <tool>`, with `tracy`, `uprof`, or `vtune`. A usual build does not contain a
-  profiler, and the option then has no effect. But it must be there.
 - **Each** `--loglevel-<channel> <severity>` option. The 18 channels are `certificates`,
   `coroutines`, `developer`, `devices`, `equipment`, `exceptions`, `main`, `messages`,
   `mqtt`, `navigation`, `options`, `platform`, `profiling`, `protocol`, `scraping`,
@@ -47,7 +45,7 @@ options:
   `warning`, `error`, and `fatal`.
 
 **Important:** the command `aqualink-automate --dev-mode --replay-filename session.cap`
-**fails**, because it does not have `--profiler` and the log levels.
+**fails**, because it does not have the log levels.
 
 This is a full command, the same as in `playwright.config.ts`:
 
@@ -55,7 +53,7 @@ This is a full command, the same as in `playwright.config.ts`:
 aqualink-automate \
   --dev-mode \
   --replay-filename session.cap \
-  --profiler tracy \
+  --tracy false \
   --loglevel-certificates info \
   --loglevel-coroutines info \
   --loglevel-developer info \
@@ -103,16 +101,16 @@ above.
 ```bash
 # Default: approximately 15 ms for each frame
 aqualink-automate --dev-mode --replay-filename session.cap \
-  --profiler tracy --loglevel-... info   # ... = the 18 --loglevel-<channel> info options
+  --loglevel-... info   # ... = the 18 --loglevel-<channel> info options
 
 # 10 times faster (fixed period, no buffer overflow)
 aqualink-automate --dev-mode --replay-filename session.cap \
-  --profiler tracy --loglevel-... info \
+  --loglevel-... info \
   --replay-speed 10
 
 # No fixed period, as fast as possible
 aqualink-automate --dev-mode --replay-filename session.cap \
-  --profiler tracy --loglevel-... info \
+  --loglevel-... info \
   --replay-frame-period 0
 ```
 

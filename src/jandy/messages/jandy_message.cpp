@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <source_location>
 #include <span>
 #include <tuple>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "utility/jandy_checksum.h"
 #include "utility/jandy_null_handler.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -70,6 +72,8 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 
 	bool JandyMessage::Serialize(std::vector<uint8_t>& message_bytes) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyMessage::Serialize", std::source_location::current());
+
 		message_bytes.emplace_back(Messages::HEADER_BYTE_DLE);
 		message_bytes.emplace_back(Messages::HEADER_BYTE_STX);
 		message_bytes.emplace_back(JandyMessage::m_Destination.Id()());
@@ -95,6 +99,8 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 
 	bool JandyMessage::Deserialize(const std::span<const std::byte>& message_bytes)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyMessage::Deserialize", std::source_location::current());
+
 		if (!PacketSizeIsValid(message_bytes))
 		{
 			LogDebug(Channel::Messages, "Cannot deserialise JandyMessage packet; packet size is not valid");

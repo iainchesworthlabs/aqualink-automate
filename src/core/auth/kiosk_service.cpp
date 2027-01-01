@@ -1,11 +1,13 @@
 #include <chrono>
 #include <format>
+#include <source_location>
 #include <utility>
 #include <vector>
 
 #include <magic_enum/magic_enum.hpp>
 
 #include "auth/kiosk_service.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -59,6 +61,8 @@ namespace AqualinkAutomate::Auth
 
 	void KioskService::SetPin(std::string raw_pin, std::string target_group, std::string actor_id, std::string peer_ip, boost::asio::any_io_executor executor, SetPinCompletion completion)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("KioskService::SetPin", std::source_location::current());
+
 		if (raw_pin.size() < m_Config.MinPinLength)
 		{
 			m_Audit.Record(MakeKioskEvent("auth.kiosk_configure", "failure", peer_ip, actor_id, "PIN too short"));
@@ -102,6 +106,8 @@ namespace AqualinkAutomate::Auth
 
 	void KioskService::LoginWithPin(std::string raw_pin, std::string peer_ip, std::string user_agent, boost::asio::any_io_executor executor, LoginCompletion completion)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("KioskService::LoginWithPin", std::source_location::current());
+
 		if (IsLockedOut())
 		{
 			m_Audit.Record(MakeKioskEvent("auth.kiosk_login", "failure", peer_ip, {}, "kiosk PIN locked out"));
@@ -130,6 +136,8 @@ namespace AqualinkAutomate::Auth
 
 	void KioskService::HandlePinVerified(bool verified, bool usable, std::string peer_ip, std::string user_agent, LoginCompletion completion)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("KioskService::HandlePinVerified", std::source_location::current());
+
 		if (!usable || !verified)
 		{
 			RecordFailure();

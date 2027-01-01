@@ -4,6 +4,7 @@
 #include <ctime>
 #include <exception>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include "energy/energy_service.h"
@@ -24,6 +25,7 @@
 #include "kernel/statistics_hub.h"
 #include "logging/logging.h"
 #include "platform/safe_ctime.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -144,6 +146,8 @@ namespace AqualinkAutomate::Energy
 
 	void EnergyService::Start()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EnergyService::Start", std::source_location::current());
+
 		if (m_IsRunning)
 		{
 			return;
@@ -254,6 +258,8 @@ namespace AqualinkAutomate::Energy
 
 	void EnergyService::Advance()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EnergyService::Advance", std::source_location::current());
+
 		const std::int64_t now = m_Clock();
 		const std::int64_t seconds = now - m_LastTs;
 
@@ -278,6 +284,8 @@ namespace AqualinkAutomate::Energy
 
 	void EnergyService::Record(std::int64_t now, std::int64_t seconds)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EnergyService::Record", std::source_location::current());
+
 		const auto& settings = m_PreferencesHub->Energy;
 
 		if (m_RunningDevices.empty() && !m_AllStatesKnown)
@@ -334,6 +342,8 @@ namespace AqualinkAutomate::Energy
 
 	void EnergyService::Snapshot()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EnergyService::Snapshot", std::source_location::current());
+
 		const auto& settings = m_PreferencesHub->Energy;
 
 		m_RunningDevices.clear();
@@ -398,6 +408,8 @@ namespace AqualinkAutomate::Energy
 
 	std::vector<EnergyService::DeviceStatus> EnergyService::Devices() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EnergyService::Devices", std::source_location::current());
+
 		const auto& rated_watts = m_PreferencesHub->Energy.rated_watts;
 
 		std::vector<DeviceStatus> result;
@@ -429,6 +441,8 @@ namespace AqualinkAutomate::Energy
 
 	std::vector<EnergyService::DayTotal> EnergyService::Days(const std::string& from, const std::string& to)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EnergyService::Days", std::source_location::current());
+
 		std::vector<DayTotal> result;
 		if (!m_IsRunning)
 		{

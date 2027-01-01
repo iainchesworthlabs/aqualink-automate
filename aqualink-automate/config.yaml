@@ -93,9 +93,13 @@ ports:
   # https for direct access (`direct_access_https`). Ingress needs http on 8099, so this is a
   # different port of the container. run.sh maps it to host port 8099.
   "8443/tcp": null
+  # The Tracy profiler (docs/profiling.md). It listens only while the setting "Tracy profiler"
+  # of the web UI is on, and it has no password.
+  "8086/tcp": null
 ports_description:
   "8099/tcp": Optional. Opens the web UI directly from your LAN. There is no login unless you enable the login option. The sidebar does not need this port.
   "8443/tcp": Optional. The same as 8099/tcp, but with https. Set the option for https to on first.
+  "8086/tcp": Optional. The Tracy profiler, to find the cause of a slow app. It has no password. It operates only while "Tracy profiler" is on in the settings of the web UI.
 # Liveness watchdog: the Supervisor polls this and restarts the add-on if it stops
 # answering (e.g. a hung poll loop). It reaches the container over the internal hassio
 # network on the fixed CONTAINER port 8099 — NOT the [PORT] host mapping, which may be

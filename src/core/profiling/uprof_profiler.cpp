@@ -60,7 +60,7 @@ namespace AqualinkAutomate::Profiling
 #endif
 	}
 
-	void UProf_Profiler::PlotValue(const std::string& name, int64_t value)
+	void UProf_Profiler::PlotValue(std::string_view name, int64_t value)
 	{
 #if defined(UProf_ACTIVITY_LOGGER_ENABLED)
 		auto formatted = std::format("{}: {}", name, value);
@@ -69,7 +69,7 @@ namespace AqualinkAutomate::Profiling
 #endif
 	}
 
-	void UProf_Profiler::PlotValue(const std::string& name, double value)
+	void UProf_Profiler::PlotValue(std::string_view name, double value)
 	{
 #if defined(UProf_ACTIVITY_LOGGER_ENABLED)
 		auto formatted = std::format("{}: {:.2f}", name, value);

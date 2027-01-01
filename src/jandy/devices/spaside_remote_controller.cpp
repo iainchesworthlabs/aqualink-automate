@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <format>
+#include <source_location>
 #include <string>
 #include <utility>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "interfaces/idevice.h"
 #include "kernel/device_graph/device_names.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -99,6 +101,8 @@ namespace AqualinkAutomate::Devices
 
 	Interfaces::ISpasideRemoteController::PressResult SpasideRemoteController::PressButton(uint8_t address, uint8_t button_index)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpasideRemoteController::PressButton", std::source_location::current());
+
 		if (nullptr == m_EquipmentHub)
 		{
 			return PressResult::RemoteNotFound;
@@ -140,6 +144,8 @@ namespace AqualinkAutomate::Devices
 
 	Interfaces::ISpasideRemoteController::AssignResult SpasideRemoteController::SetButtonAssignment(uint8_t switch_number, uint8_t button_number, const std::string& function)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpasideRemoteController::SetButtonAssignment", std::source_location::current());
+
 		// Programming is a CONTROLLER-config operation keyed by the controller's own switch
 		// numbering (1..3) and button numbering (1..N), independent of which spa switches are
 		// bus-attached -- so validate against those, not against any decoded remote.
@@ -210,6 +216,8 @@ namespace AqualinkAutomate::Devices
 
 	std::vector<std::string> SpasideRemoteController::AvailableFunctions() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpasideRemoteController::AvailableFunctions", std::source_location::current());
+
 		// Union the assignable-function lists of every connected configurator (OneTouch / iAQ),
 		// ordered by ControllerPriority (lowest first, as in SetButtonAssignment), deduping while
 		// preserving first-seen order. Both currently return the same canonical list, so in practice

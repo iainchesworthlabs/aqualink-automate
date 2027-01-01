@@ -9,6 +9,7 @@
 
 #include "profiling/profiling_units/unit_colours.h"
 #include "profiling/profiling_units/zone.h"
+#include "profiling/tracy_session.h"
 
 namespace AqualinkAutomate::Profiling
 {
@@ -29,6 +30,8 @@ namespace AqualinkAutomate::Profiling
 		void Value(uint64_t value) const override;
 
 	private:
+		// Declared first, so that the zone ends before the permission does.
+		const TracySession::Use m_TracyUse;
 		std::unique_ptr<tracy::ScopedZone> m_TSZ;
 	};
 

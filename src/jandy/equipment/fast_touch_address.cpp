@@ -1,15 +1,19 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <source_location>
 #include <utility>
 
 #include "equipment/fast_touch_address.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Equipment
 {
 
 	void FastTouchAddress::OnMessage(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("FastTouchAddress::OnMessage", std::source_location::current());
+
 		using enum Messages::JandyMessageIds;
 
 		const std::uint8_t address = destination.Id()();

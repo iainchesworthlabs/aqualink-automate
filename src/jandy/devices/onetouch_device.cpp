@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <functional>
+#include <source_location>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -25,6 +26,7 @@
 #include "navigation/onetouch_menu_model.h"
 #include "navigation/visit_policies.h"
 #include "platform/system_clock_sync.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/promotion_constraints.h"
 #include "startup/jandy_panel_features.h"
 #include "utility/case_insensitive_comparision.h"
@@ -118,6 +120,8 @@ namespace AqualinkAutomate::Devices
 
 	bool OneTouchDevice::RequestFullRediscovery()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::RequestFullRediscovery", std::source_location::current());
+
 		if (!m_SpiderEngine || (Navigation::SpiderEngine::State::Idle != m_SpiderEngine->GetState()) || !IsEmulationActive())
 		{
 			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Rediscovery requested but refused; a crawl is already in progress or the device is not actively emulating", DeviceId()); });
@@ -528,6 +532,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult OneTouchDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction action)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ActuateDevice", std::source_location::current());
+
 		if (nullptr == device)
 		{
 			return Capabilities::ActuationResult::MappingFailed;
@@ -1255,6 +1261,8 @@ namespace AqualinkAutomate::Devices
 
 	void OneTouchDevice::CorrectPanelClock()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::CorrectPanelClock", std::source_location::current());
+
 		constexpr std::chrono::seconds CHECK_INTERVAL{ 10 };
 
 		const auto steady_now = std::chrono::steady_clock::now();
@@ -1307,6 +1315,8 @@ namespace AqualinkAutomate::Devices
 
 	bool OneTouchDevice::ServiceGoalDuringScrape(bool is_status_message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ServiceGoalDuringScrape", std::source_location::current());
+
 		if (!m_Runner.HasActiveGoal())
 		{
 			m_SpiderEngine->Resume();
@@ -1431,6 +1441,8 @@ namespace AqualinkAutomate::Devices
 
 	nlohmann::json OneTouchDevice::DescribeDiagnostics() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::DescribeDiagnostics", std::source_location::current());
+
 		nlohmann::json j;
 
 		j["device_type"] = "OneTouch";

@@ -2,6 +2,7 @@
 #include <chrono>
 #include <format>
 #include <fstream>
+#include <source_location>
 #include <span>
 #include <stdexcept>
 
@@ -11,6 +12,7 @@
 
 #include "auth/jwt_key_store.h"
 #include "exceptions/exception_auth_storeerror.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/atomic_file.h"
 
 namespace AqualinkAutomate::Auth
@@ -85,6 +87,8 @@ namespace AqualinkAutomate::Auth
 
 	JwtKeyStore JwtKeyStore::LoadOrCreate(const std::filesystem::path& key_file)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JwtKeyStore::LoadOrCreate", std::source_location::current());
+
 		JwtKeyStore store;
 		store.m_KeyFile = key_file;
 
@@ -165,6 +169,8 @@ namespace AqualinkAutomate::Auth
 
 	void JwtKeyStore::Save() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JwtKeyStore::Save", std::source_location::current());
+
 		nlohmann::json doc;
 		doc["schema_version"] = SCHEMA_VERSION;
 		doc["active"] = m_Keys.front().Kid;

@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include "logging/logging.h"
@@ -8,6 +9,7 @@
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "formatters/jandy_device_formatters.h"
 #include "navigation/navigator.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -146,6 +148,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ProgramReadGoal::ReadProgram(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProgramReadGoal::ReadProgram", std::source_location::current());
+
 		if (IsProgramListPage(ctx.page))
 		{
 			return KeepWaiting(ctx, true) ? GoalStatus::Running : GoalStatus::Failed;

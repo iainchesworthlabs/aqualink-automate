@@ -1,5 +1,6 @@
 #include <array>
 #include <format>
+#include <source_location>
 #include <utility>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "formatters/jandy_device_formatters.h"
 #include "navigation/menu_model.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/case_insensitive_comparision.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
@@ -120,6 +122,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ToggleGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ToggleGoal::Step", std::source_location::current());
+
 		if (m_Pressed)
 		{
 			return GoalStatus::Done;   // the one Select went out last cycle
@@ -249,6 +253,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus LaminarPatternGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("LaminarPatternGoal::Step", std::source_location::current());
+
 		if (++m_StepCount > STEP_LIMIT)
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} exceeded {} steps", ctx.DeviceId(), m_Desc, STEP_LIMIT));
@@ -319,6 +325,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ValueEditGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ValueEditGoal::Step", std::source_location::current());
+
 		// Frame backstop so a mis-detected page can never wedge NormalOperation (the Navigator's
 		// own timeouts normally drive it to Failed first).
 		if (m_Started)
@@ -528,6 +536,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus BoostGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("BoostGoal::Step", std::source_location::current());
+
 		if (m_Started)
 		{
 			++m_StepCount;
@@ -758,6 +768,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus SpaSwitchGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpaSwitchGoal::Step", std::source_location::current());
+
 		if (m_Started)
 		{
 			++m_StepCount;
@@ -1111,6 +1123,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ScheduleWriteGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ScheduleWriteGoal::Step", std::source_location::current());
+
 		// Frame backstop so a mis-detected page can never wedge NormalOperation.
 		if (m_Started)
 		{

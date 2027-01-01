@@ -2,6 +2,7 @@
 #include <format>
 #include <fstream>
 #include <optional>
+#include <source_location>
 #include <system_error>
 
 #include <magic_enum/magic_enum.hpp>
@@ -12,6 +13,7 @@
 #include "kernel/preferences_hub.h"
 #include "logging/logging.h"
 #include "preferences/preferences_service.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/atomic_file.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -270,6 +272,27 @@ namespace AqualinkAutomate::Preferences
 			return true;
 		}
 
+		bool ValidateTracy(const nlohmann::json& json, std::optional<bool>& tracy, std::string& error, std::string& error_code)
+		{
+			if (!json.contains("tracy"))
+			{
+				return true;
+			}
+			if (json["tracy"].is_null())
+			{
+				tracy.reset();
+				return true;
+			}
+			if (!json["tracy"].is_boolean())
+			{
+				error = "tracy must be null or a boolean";
+				error_code = "invalid_tracy";
+				return false;
+			}
+			tracy = json["tracy"].get<bool>();
+			return true;
+		}
+
 		bool ValidateUi(const nlohmann::json& json, nlohmann::json& ui, std::string& error, std::string& error_code)
 		{
 			if (!json.contains("ui"))
@@ -359,6 +382,8 @@ namespace AqualinkAutomate::Preferences
 
 	nlohmann::json PreferencesService::ToJson() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PreferencesService::ToJson", std::source_location::current());
+
 		nlohmann::json json;
 		if (!m_Hub) { return json; }
 
@@ -381,6 +406,11 @@ namespace AqualinkAutomate::Preferences
 		json["label_overrides"] = m_Hub->LabelOverrides;
 		json["aux_presence_overrides"] = m_Hub->AuxPresenceOverrides;
 		json["show_aux_id_in_label"] = m_Hub->ShowAuxIdInLabel;
+		json["tracy"] = nullptr;
+		if (m_Hub->Tracy.has_value())
+		{
+			json["tracy"] = *m_Hub->Tracy;
+		}
 		json["ui"] = m_Hub->UiPreferences;
 		json["spa_switch_buttons"] = m_Hub->SpaSwitchButtons;
 		return json;
@@ -410,6 +440,8 @@ namespace AqualinkAutomate::Preferences
 
 	bool PreferencesService::Apply(const nlohmann::json& json, bool from_file, std::string& error, std::string& error_code)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PreferencesService::Apply", std::source_location::current());
+
 		if (!m_Hub)
 		{
 			error = "preferences hub unavailable";
@@ -437,6 +469,7 @@ namespace AqualinkAutomate::Preferences
 		auto label_overrides = m_Hub->LabelOverrides;
 		auto aux_presence_overrides = m_Hub->AuxPresenceOverrides;
 		auto show_aux_id = m_Hub->ShowAuxIdInLabel;
+		auto tracy = m_Hub->Tracy;
 		auto ui = m_Hub->UiPreferences;
 		auto spa_switch_buttons = m_Hub->SpaSwitchButtons;
 
@@ -448,6 +481,7 @@ namespace AqualinkAutomate::Preferences
 		if (!ValidateLabelOverrides(json, label_overrides, error, error_code)) { return false; }
 		if (!ValidateAuxPresenceOverrides(json, aux_presence_overrides, error, error_code)) { return false; }
 		if (!ValidateShowAuxId(json, show_aux_id, error, error_code)) { return false; }
+		if (!ValidateTracy(json, tracy, error, error_code)) { return false; }
 		if (!ValidateUi(json, ui, error, error_code)) { return false; }
 		if (!ValidateSpaSwitchButtons(json, spa_switch_buttons, error, error_code)) { return false; }
 
@@ -467,6 +501,8 @@ namespace AqualinkAutomate::Preferences
 		m_Hub->LabelOverrides = std::move(label_overrides);
 		m_Hub->AuxPresenceOverrides = std::move(aux_presence_overrides);
 		m_Hub->ShowAuxIdInLabel = show_aux_id;
+		const bool tracy_changed = (m_Hub->Tracy != tracy);
+		m_Hub->Tracy = tracy;
 		m_Hub->UiPreferences = std::move(ui);
 		m_Hub->SpaSwitchButtons = std::move(spa_switch_buttons);
 
@@ -480,6 +516,10 @@ namespace AqualinkAutomate::Preferences
 		if (energy_changed)
 		{
 			m_Hub->EnergySettingsChangedSignal();
+		}
+		if (tracy_changed)
+		{
+			m_Hub->TracyChangedSignal();
 		}
 
 		// NOTE: this only persists aux_presence_overrides -- it does NOT reconcile the live
@@ -511,6 +551,8 @@ namespace AqualinkAutomate::Preferences
 
 	void PreferencesService::Load()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PreferencesService::Load", std::source_location::current());
+
 		if (!std::filesystem::exists(m_Settings.preferences_file))
 		{
 			return;
@@ -543,6 +585,8 @@ namespace AqualinkAutomate::Preferences
 
 	void PreferencesService::Save() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PreferencesService::Save", std::source_location::current());
+
 		if (m_Settings.preferences_file.empty() || !m_Hub)
 		{
 			return;

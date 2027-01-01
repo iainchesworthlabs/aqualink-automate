@@ -51,6 +51,8 @@ namespace AqualinkAutomate::Navigation
 
 	void SpiderEngine::StartCrawl(std::unique_ptr<VisitPolicy> policy)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpiderEngine::StartCrawl", std::source_location::current());
+
 		m_Policy = std::move(policy);
 		m_Visited.clear();
 		m_Failed.clear();
@@ -261,6 +263,8 @@ namespace AqualinkAutomate::Navigation
 
 	std::optional<PageId> SpiderEngine::ChooseNextTarget() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpiderEngine::ChooseNextTarget", std::source_location::current());
+
 		PageId current = m_Navigator.GetCurrentPage();
 		if (current == PageId::Unknown)
 		{

@@ -7,6 +7,11 @@ namespace AqualinkAutomate::Profiling
 	TracyZone::TracyZone(std::string_view name, const std::source_location& src_loc, UnitColours colour) :
 		Zone(name)
 	{
+		if (!m_TracyUse)
+		{
+			return;
+		}
+
 		std::string name_str(name);
 		const auto* src_loc_data = TracyZone_DataMap::Instance().FindOrInsert(name_str, src_loc, colour);
 		if (src_loc_data)

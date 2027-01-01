@@ -3,6 +3,7 @@
 #include <functional>
 #include <numeric>
 #include <optional>
+#include <source_location>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -70,6 +71,7 @@
 #include "startup/jandy_panel_features.h"
 #include "types/jandy_types.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -263,6 +265,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::DetectRealIAqualink(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::DetectRealIAqualink", std::source_location::current());
+
 		using enum Messages::JandyMessageIds;
 
 		if (Ack == message.Id())
@@ -312,6 +316,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::DetectPowerCenters(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::DetectPowerCenters", std::source_location::current());
+
 		const auto asked = std::exchange(m_AwaitingPowerCenter, std::nullopt);
 
 		if (Messages::JandyMessageIds::Ack == message.Id())
@@ -417,6 +423,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::ReportPanelFeatures()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::ReportPanelFeatures", std::source_location::current());
+
 		using namespace Jandy::Startup;
 
 		const auto revision = m_DataHub ? m_DataHub->EquipmentVersions.FirmwareRevision() : std::string{};
@@ -452,6 +460,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::AddExtraPanels(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::AddExtraPanels", std::source_location::current());
+
 		using namespace Jandy::Startup;
 
 		if (!CanAddExtraPanels())
@@ -515,6 +525,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::WatchForLateReplies(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::WatchForLateReplies", std::source_location::current());
+
 		using Devices::Capabilities::ReplyLimit;
 
 		bool is_emulating{ false };
@@ -560,6 +572,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::HoldReplyIfLate(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::HoldReplyIfLate", std::source_location::current());
+
 		// Only on a network link: a USB adapter holds nothing back, and a replayed recording does
 		// not have the speed of the bus.
 		if (!m_DataHub->IsNetworkLink)
@@ -591,6 +605,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::IdentifyAndAddDevice(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::IdentifyAndAddDevice", std::source_location::current());
+
 		HoldReplyIfLate(message);
 		WatchForLateReplies(message);
 		DetectRealIAqualink(message);

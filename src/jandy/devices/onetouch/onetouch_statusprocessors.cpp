@@ -1,6 +1,7 @@
 #include <array>
 #include <cctype>
 #include <map>
+#include <source_location>
 #include <string>
 #include <utility>
 
@@ -12,6 +13,7 @@
 #include "kernel/body_of_water_ids.h"
 #include "kernel/hub_events/data_hub_config_event_button_state_change.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/string_manipulation.h"
 #include "utility/to_number.h"
 
@@ -49,6 +51,8 @@ namespace AqualinkAutomate::Devices
 
 	void OneTouchScraper::TurnOffUnlistedEquipment(const Utility::ScreenDataPage& page)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::TurnOffUnlistedEquipment", std::source_location::current());
+
 		using namespace Kernel::AuxillaryTraitsTypes;
 
 		std::string page_text;

@@ -1,11 +1,16 @@
+#include <source_location>
+
 #include "auth/entitlement_vocabulary.h"
 #include "auth/policy_engine.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
 
 	Decision PolicyEngine::Decide(const Subject& subject, std::string_view action, const ResourceRef& resource, const Environment& environment)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PolicyEngine::Decide", std::source_location::current());
+
 		using enum Decision;
 
 		if (!environment.AuthEnabled)

@@ -1,11 +1,13 @@
 #include "startup/jandy_startup_service.h"
 
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include "kernel/hub_locator.h"
 #include "kernel/statistics_hub.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "startup/jandy_startup_coordinator.h"
 #include "startup/jandy_startup_environment.h"
 
@@ -38,6 +40,8 @@ namespace AqualinkAutomate::Jandy::Startup
 
 	void JandyStartupService::Tick()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyStartupService::Tick", std::source_location::current());
+
 		if (m_Stopped)
 		{
 			return;

@@ -5,6 +5,7 @@
 #include <format>
 #include <iterator>
 #include <memory>
+#include <source_location>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_integration.h"
 #include "mqtt/mqtt_payload_parsing.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/slugify.h"
 #include "utility/transparent_string_hash.h"
 
@@ -565,6 +567,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttIntegration::Start()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttIntegration::Start", std::source_location::current());
+
 		if (!m_Settings.enabled)
 		{
 			LogInfo(Channel::Mqtt, "MQTT is disabled, skipping start");
@@ -649,6 +653,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttIntegration::Stop()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttIntegration::Stop", std::source_location::current());
+
 		if (!m_Settings.enabled || !m_Hub)
 		{
 			return;

@@ -216,4 +216,52 @@ BOOST_AUTO_TEST_CASE(Test_DeveloperOptions_SimulatedPool_NeedsDevModeAndNoReplay
 	BOOST_CHECK_THROW(processor.Validate(ParseDeveloperOptions(processor, { "program", "--dev-mode", "--simulated-pool", "--replay-filename", "a.cap" })), std::exception);
 }
 
+//-----------------------------------------------------------------------------
+// TRACY
+//-----------------------------------------------------------------------------
+
+BOOST_AUTO_TEST_CASE(Test_DeveloperOptions_Tracy_BuildDecidesUntilTheUserDoes)
+{
+	Options::Developer::OptionsProcessor processor;
+
+	auto absent_vm = ParseDeveloperOptions(processor, { "program" });
+	const auto absent = processor.Process(absent_vm);
+	BOOST_REQUIRE(absent.has_value());
+	BOOST_CHECK_EQUAL(absent->tracy_enabled, Profiling::TRACY_IS_ON_BY_DEFAULT);
+	BOOST_CHECK(!absent->tracy_is_set_by_user);
+
+	auto on_vm = ParseDeveloperOptions(processor, { "program", "--tracy", "true" });
+	const auto on = processor.Process(on_vm);
+	BOOST_REQUIRE(on.has_value());
+	BOOST_CHECK(on->tracy_enabled);
+	BOOST_CHECK(on->tracy_is_set_by_user);
+
+	auto off_vm = ParseDeveloperOptions(processor, { "program", "--tracy", "false" });
+	const auto off = processor.Process(off_vm);
+	BOOST_REQUIRE(off.has_value());
+	BOOST_CHECK(!off->tracy_enabled);
+	BOOST_CHECK(off->tracy_is_set_by_user);
+
+	Factory::ProfilerFactory::Instance().ClearDesired();
+}
+
+BOOST_AUTO_TEST_CASE(Test_DeveloperOptions_Profiler_SelectsOneBackend)
+{
+	Options::Developer::OptionsProcessor processor;
+
+	auto tracy_vm = ParseDeveloperOptions(processor, { "program", "--profiler", "tracy" });
+	const auto tracy = processor.Process(tracy_vm);
+	BOOST_REQUIRE(tracy.has_value());
+	BOOST_CHECK(tracy->tracy_enabled);
+
+	auto vtune_vm = ParseDeveloperOptions(processor, { "program", "--profiler", "vtune" });
+	const auto vtune = processor.Process(vtune_vm);
+	BOOST_REQUIRE(vtune.has_value());
+	BOOST_CHECK(!vtune->tracy_enabled);
+
+	BOOST_CHECK_THROW(processor.Validate(ParseDeveloperOptions(processor, { "program", "--tracy", "true", "--profiler", "vtune" })), std::exception);
+
+	Factory::ProfilerFactory::Instance().ClearDesired();
+}
+
 BOOST_AUTO_TEST_SUITE_END()

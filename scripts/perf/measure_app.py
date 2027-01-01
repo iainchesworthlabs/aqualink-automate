@@ -190,9 +190,11 @@ def measure(exe, scenario, seconds, environment=None):
     with tempfile.NamedTemporaryFile(suffix=".cap") as capture:
         capture.write(REPLAY_CAPTURES[scenario].read_bytes() * CAPTURE_COPIES)
         capture.flush()
+        # Builds up to 0.18.0 need --profiler for a replay. No measured build contains VTune, so
+        # this keeps each profiler off.
         return run_once(
             exe,
-            ["--dev-mode", "--profiler", "tracy",
+            ["--dev-mode", "--profiler", "vtune",
              "--replay-filename", capture.name, "--replay-speed", REPLAY_SPEED],
             seconds, environment)
 

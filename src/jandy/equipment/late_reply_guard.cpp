@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include "equipment/late_reply_guard.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Equipment
 {
@@ -46,6 +48,8 @@ namespace AqualinkAutomate::Equipment
 
 	std::optional<LateReplyGuard::Pause> LateReplyGuard::OnMessage(const Devices::JandyDeviceType& destination, Messages::JandyMessageIds id, bool is_our_address, Clock::time_point now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("LateReplyGuard::OnMessage", std::source_location::current());
+
 		if (Devices::DeviceClasses::AqualinkMaster == destination.Class())
 		{
 			// A reply: it belongs to the message immediately before it.

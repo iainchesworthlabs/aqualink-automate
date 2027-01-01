@@ -1,7 +1,9 @@
 #include <algorithm>
+#include <source_location>
 
 #include "auth/entitlement_vocabulary.h"
 #include "auth/group.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -73,6 +75,8 @@ namespace AqualinkAutomate::Auth
 
 	EntitlementSet GroupRegistry::ResolveEffectiveEntitlements(const EntitlementSet& direct, const std::vector<std::string>& memberships) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("GroupRegistry::ResolveEffectiveEntitlements", std::source_location::current());
+
 		EntitlementSet effective{ direct };
 
 		// Everyone's entitlements apply to every subject, member or not.

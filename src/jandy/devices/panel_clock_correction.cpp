@@ -1,16 +1,20 @@
 #include <algorithm>
 #include <array>
 #include <ctime>
+#include <source_location>
 #include <utility>
 
 #include "devices/panel_clock_correction.h"
 #include "platform/safe_ctime.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Devices
 {
 
 	PanelClockCorrection::Decision PanelClockCorrection::Evaluate(const Inputs& inputs)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PanelClockCorrection::Evaluate", std::source_location::current());
+
 		using enum Decision;
 
 		if (!inputs.reading.has_value() || ((inputs.now - inputs.reading->ReadAt) > MAX_READING_AGE))
