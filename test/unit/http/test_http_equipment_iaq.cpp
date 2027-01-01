@@ -148,6 +148,7 @@ BOOST_AUTO_TEST_CASE(Post_SelectButtonOutOfRange_Returns400)
 	RegisterDispatcher();
 	BOOST_CHECK_EQUAL(boost::beast::http::status::bad_request, Post(R"({"select_button":-1})").result());
 	BOOST_CHECK_EQUAL(boost::beast::http::status::bad_request, Post(R"({"select_button":256})").result());
+	BOOST_CHECK_EQUAL(boost::beast::http::status::bad_request, Post(R"({"select_button":4294967297})").result());
 	BOOST_CHECK(dispatcher->selected_buttons.empty());
 }
 

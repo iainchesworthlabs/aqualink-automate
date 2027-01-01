@@ -6,6 +6,7 @@
 
 #include "scheduling/controller_schedule.h"
 #include "utility/case_insensitive_comparision.h"
+#include "utility/json_integer.h"
 
 namespace AqualinkAutomate::Scheduling
 {
@@ -81,13 +82,13 @@ namespace AqualinkAutomate::Scheduling
 			error = "days_of_week is required and must be an integer bitmask";
 			return std::nullopt;
 		}
-		const auto days = json["days_of_week"].get<int>();
-		if (days < 0 || days > 0x7f)
+		const auto days = Utility::IntegerInRange<std::uint8_t>(json["days_of_week"], 0, 0x7f);
+		if (!days.has_value())
 		{
 			error = "days_of_week must be in the range 0..127";
 			return std::nullopt;
 		}
-		schedule.days_of_week = static_cast<std::uint8_t>(days);
+		schedule.days_of_week = days.value();
 
 		if (!json.contains("on_local") || !json["on_local"].is_string() || !ParseHhMm(json["on_local"].get<std::string>(), schedule.on_hour, schedule.on_minute))
 		{

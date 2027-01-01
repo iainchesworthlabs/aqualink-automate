@@ -1,6 +1,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <system_error>
 
@@ -13,6 +14,7 @@
 #include "logging/logging.h"
 #include "preferences/preferences_service.h"
 #include "utility/atomic_file.h"
+#include "utility/json_integer.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -91,13 +93,14 @@ namespace AqualinkAutomate::Preferences
 			}
 			if (a.contains("comms_timeout_seconds"))
 			{
-				if (!a["comms_timeout_seconds"].is_number_integer() || a["comms_timeout_seconds"].get<std::int64_t>() <= 0)
+				const auto timeout = Utility::IntegerInRange<std::uint32_t>(a["comms_timeout_seconds"], 1);
+				if (!timeout.has_value())
 				{
-					error = "alert.comms_timeout_seconds must be greater than 0";
+					error = std::format("alert.comms_timeout_seconds must be 1..{}", std::numeric_limits<std::uint32_t>::max());
 					error_code = "invalid_comms_timeout";
 					return false;
 				}
-				alert.comms_timeout_seconds = a["comms_timeout_seconds"].get<std::uint32_t>();
+				alert.comms_timeout_seconds = timeout.value();
 			}
 			if (a.contains("webhook_url"))
 			{
@@ -165,13 +168,14 @@ namespace AqualinkAutomate::Preferences
 			}
 			if (const auto& h = json["history"]; h.contains("retention_days"))
 			{
-				if (!h["retention_days"].is_number_integer() || h["retention_days"].get<std::int64_t>() <= 0)
+				const auto days = Utility::IntegerInRange<std::uint32_t>(h["retention_days"], 1);
+				if (!days.has_value())
 				{
-					error = "history.retention_days must be greater than 0";
+					error = std::format("history.retention_days must be 1..{}", std::numeric_limits<std::uint32_t>::max());
 					error_code = "invalid_retention_days";
 					return false;
 				}
-				retention = h["retention_days"].get<std::uint32_t>();
+				retention = days.value();
 			}
 			return true;
 		}
