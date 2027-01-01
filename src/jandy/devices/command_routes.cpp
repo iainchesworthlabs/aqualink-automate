@@ -46,6 +46,14 @@ namespace AqualinkAutomate::Devices
 			CommandRoute{ SetLight,         DirectPanel,   PanelFeature::DirectLights, OneMessage },
 			CommandRoute{ SetLaminarPattern, OneTouch,     PanelFeature::OneTouch,      Menus },
 			CommandRoute{ ChangeChemistryController, OneTouch, PanelFeature::OneTouch, Menus },
+
+			// No one-message command is known for the freeze set point.
+			CommandRoute{ ChangeFreezeSetPoint, TouchPanel, PanelFeature::AqualinkTouch, Pages },
+			CommandRoute{ ChangeFreezeSetPoint, OneTouch,   PanelFeature::OneTouch,      Menus },
+			CommandRoute{ ChangeSecondSetPoint, DirectPanel, PanelFeature::DirectSetpoints, OneMessage },
+			CommandRoute{ ChangeSecondSetPoint, TouchPanel, PanelFeature::AqualinkTouch, Pages },
+			CommandRoute{ ChangeSecondSetPoint, OneTouch,   PanelFeature::OneTouch,      Menus },
+
 			CommandRoute{ PressPageButton,  TouchPanel,    PanelFeature::AqualinkTouch, OneMessage },
 
 			CommandRoute{ WriteProgram,     TouchPanel,    PanelFeature::AqualinkTouch, Pages },

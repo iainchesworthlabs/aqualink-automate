@@ -47,7 +47,8 @@ namespace AqualinkAutomate::Jandy::Options
 			.clock_correction = Kernel::FeatureSwitch::Auto,
 			.spa_link_editing = Kernel::FeatureSwitch::Auto,
 			.laminar_pattern = Kernel::FeatureSwitch::Off,  // not tested on a real panel
-			.chemlink_editing = Kernel::FeatureSwitch::Off  // not tested on a real panel
+			.chemlink_editing = Kernel::FeatureSwitch::Off,  // not tested on a real panel
+			.set_point_editing = Kernel::FeatureSwitch::Off  // not tested on a real panel
 		};
 		bool devices_selected{ false };            // the person selected the devices to emulate
 		bool auto_startup{ false };                // detect the controller from the bus and choose what to emulate
@@ -81,6 +82,7 @@ namespace AqualinkAutomate::Jandy::Options
 		AppOptionPtr OPTION_SPALINKEDITING{ make_appoption("jandy-spa-link-editing", "Let a person change what the buttons of a Spa Link do, on the Settings page: auto, on or off. OneTouch emulation must be active", FeatureSwitchValue()) };
 		AppOptionPtr OPTION_LAMINARPATTERN{ make_appoption("jandy-laminar-pattern", "Select the pattern of the laminar jets in the menus of the panel: auto, on or off. Not tested on a real panel. OneTouch emulation must be active", FeatureSwitchValue(Kernel::FeatureSwitch::Off)) };
 		AppOptionPtr OPTION_CHEMLINKEDITING{ make_appoption("jandy-chemlink-editing", "Let a person change the settings of a ChemLink, such as the pH and ORP set points: auto, on or off. The settings control the chemical feeders. Not tested on a real panel. OneTouch emulation must be active", FeatureSwitchValue(Kernel::FeatureSwitch::Off)) };
+		AppOptionPtr OPTION_SETPOINTEDITING{ make_appoption("jandy-set-point-editing", "Let a person change the freeze protection set point and, on a panel with one body of water, the second pool set point: auto, on or off. Not tested on a real panel", FeatureSwitchValue(Kernel::FeatureSwitch::Off)) };
 		AppOptionPtr OPTION_AUTOSTARTUP{ make_appoption("jandy-auto-startup", "Detect the controller type and revision from the bus, then select what to emulate and where to get data (overrides --jandy-device-type)", boost::program_options::bool_switch()->default_value(false)) };
 		AppOptionPtr OPTION_EMULATEDDEVICETYPE{ make_appoption("jandy-device-type", "Jandy emulation types, with a space between them (example: iaq onetouch)", boost::program_options::value<std::vector<Devices::JandyEmulatedDeviceTypes>>()->multitoken()) };
 		AppOptionPtr OPTION_EMULATEDDEVICEID{ make_appoption("jandy-device-id", "Hex device IDs, with a space between them (example: 0xa1 0x41)", boost::program_options::value<std::vector<Devices::JandyDeviceId>>()->multitoken()) };
@@ -102,6 +104,7 @@ namespace AqualinkAutomate::Jandy::Options
 			OPTION_SPALINKEDITING,
 			OPTION_LAMINARPATTERN,
 			OPTION_CHEMLINKEDITING,
+			OPTION_SETPOINTEDITING,
 			OPTION_AUTOSTARTUP,
 			OPTION_EMULATEDDEVICETYPE,
 			OPTION_EMULATEDDEVICEID,

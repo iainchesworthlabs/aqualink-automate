@@ -6,6 +6,7 @@ When Ethernet works again, Wi-Fi goes off. The settings are on the card, in sett
 
 usage: panel.py <log partition>
 """
+import fcntl
 import glob
 import hashlib
 import http.server
@@ -27,8 +28,11 @@ import authority
 import connection
 import language
 import pairing
+import theme
+import tracing
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
+FONTS = FOLDER + "/web/vendor/fonts/"
 PRIVATE = "/run/panel-private"  # The log page must not show the settings.
 SETTINGS = PRIVATE + "/settings.json"
 ROTATION = "/run/panel-rotation"
@@ -52,7 +56,9 @@ def note(text):
 
 def run(*command, wait=20):
     try:
-        return subprocess.run(command, capture_output=True, text=True, timeout=wait, errors="replace")
+        # Only the name of the program: the other words can have the name of a network.
+        with tracing.zone("run " + command[0]):
+            return subprocess.run(command, capture_output=True, text=True, timeout=wait, errors="replace")
     except (OSError, subprocess.TimeoutExpired) as error:
         return subprocess.CompletedProcess(command, 1, "", str(error))
 
@@ -88,6 +94,19 @@ def save_settings():
     return on_card("cp %s /mnt/log/settings.new && sync && mv /mnt/log/settings.new /mnt/log/settings.json" % SETTINGS)
 
 
+def keep(name, value):
+    """Change one setting, and write to the card only if it is new."""
+    with lock:
+        before = settings.get(name, "")
+        if before == value:
+            return 200, {}
+        settings[name] = value
+        if not save_settings():
+            settings[name] = before
+            return 500, {"error": "error.not_saved"}
+    return 200, {}
+
+
 def adapters():
     """Return the names of the wired and the Wi-Fi adapter, or None."""
     wired = wifi = None
@@ -100,9 +119,20 @@ def adapters():
     return wired, wifi
 
 
+SIOCGIFADDR = 0x8915  # From linux/sockios.h.
+
+
 def address(name):
-    found = re.search(r"inet ([0-9.]+)", run("ip", "-4", "-o", "addr", "show", "dev", name, "scope", "global").stdout) if name else None
-    return found.group(1) if found else ""
+    """Ask the kernel directly. The manager needs this each second, and to start the program `ip` costs much more."""
+    if not name:
+        return ""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as query:
+        try:
+            answer = fcntl.ioctl(query, SIOCGIFADDR, struct.pack("16s24x", name.encode()))
+        except OSError:
+            return ""
+    found = socket.inet_ntoa(answer[20:24])
+    return "" if found.startswith("169.254.") else found  # This is a local address without a router.
 
 
 class Link:
@@ -264,11 +294,12 @@ def step(since):
 
 
 def manage():
+    tracing.thread("network")
     begin = time.monotonic()
     since = {"with": begin, "without": begin}
     while True:
         try:
-            with lock:
+            with lock, tracing.zone("look at the network"):
                 step(since)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
             note("fault: %r" % error)
@@ -338,6 +369,10 @@ def restart_browser():
     subprocess.Popen(["sh", "-c", "sleep 1; pkill -x cage"])
 
 
+def restart():
+    subprocess.Popen(["sh", "-c", "sleep 1; sync; exec /opt/panel/restart"])
+
+
 def forget_authority():
     """An accepted certificate is only for one server."""
     if not authority.current(settings) and settings.pop("authority", None):
@@ -373,6 +408,13 @@ def app_answers():
 class Page(http.server.BaseHTTPRequestHandler):
     timeout = 60
 
+    def parse_request(self):
+        good = super().parse_request()
+        if good:
+            tracing.thread("request")
+            tracing.say("%s %s" % (self.command, self.path.split("?")[0]))
+        return good
+
     def send(self, status, body, kind="application/json"):
         body = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.send_response(status)
@@ -384,11 +426,12 @@ class Page(http.server.BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/state":
-            found = app_answers()
+            with tracing.zone("ask the app"):
+                found = app_answers()
             answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=found["ok"], problem=found["text"],
                           offered=shown(found.get("offered")), accepted=settings.get("authority", {}).get("name", ""),
                           version=read(FOLDER + "/version"), screen=screen(),
-                          zone=settings.get("zone", ""), language=language.current(settings), new=is_new(), start=settings.get("start", "simple"))
+                          zone=settings.get("zone", ""), language=language.current(settings), theme=theme.current(settings), new=is_new(), start=settings.get("start", "simple"), tracy=bool(tracing.tracy))
             return self.send(200, answer)
         if self.path == "/screen":
             return self.send(200, screen())
@@ -401,6 +444,11 @@ class Page(http.server.BaseHTTPRequestHandler):
         if self.path in ("/languages/%s.json" % code for code in language.known()):
             with open(FOLDER + self.path, "rb") as file:
                 return self.send(200, file.read())
+        # The fonts of the web interface.
+        name = self.path.rpartition("/")[2]
+        if self.path == "/fonts/" + name and re.fullmatch(r"[\w-]+\.(css|woff2)", name) and os.path.exists(FONTS + name):
+            with open(FONTS + name, "rb") as file:
+                return self.send(200, file.read(), "text/css; charset=utf-8" if name.endswith(".css") else "font/woff2")
         if self.path.split("?")[0] == "/":
             with open(FOLDER + "/panel.html", "rb") as file:
                 return self.send(200, file.read(), "text/html; charset=utf-8")
@@ -418,12 +466,14 @@ class Page(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "error.request"})
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
-                  "/language": self.language,
+                  "/language": self.language, "/theme": self.theme, "/tracy": self.tracy,
                   "/pairing": self.pairing, "/trust": self.trust,
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
             return self.send(404, {})
-        self.send(*action(data))
+        with tracing.zone(self.path):
+            answer = action(data)
+        self.send(*answer)
 
     def scan(self, _):
         with lock:
@@ -534,17 +584,20 @@ class Page(http.server.BaseHTTPRequestHandler):
 
     def language(self, data):
         code = data.get("language")
-        if code not in language.known():
-            return 400, {"error": "error.language"}
-        with lock:
-            if settings.get("language") == code:
-                return 200, {}
-            before = settings.get("language", "")
-            settings["language"] = code
-            if not save_settings():
-                settings["language"] = before
-                return 500, {"error": "error.not_saved"}
-        return 200, {}
+        return keep("language", code) if code in language.known() else (400, {"error": "error.language"})
+
+    def theme(self, data):
+        name = data.get("theme")
+        return keep("theme", name) if name in theme.KNOWN else (400, {"error": "error.request"})
+
+    def tracy(self, data):
+        """Tracy starts and stops only with the programs that it records, so the panel starts again."""
+        if not isinstance(data.get("on"), bool):
+            return 400, {"error": "error.request"}
+        status, answer = keep("tracy", data["on"])
+        if status == 200 and data["on"] != bool(tracing.tracy):
+            restart()
+        return status, answer
 
     def end_guide(self, data):
         """End the guided first start."""
@@ -566,13 +619,14 @@ class Page(http.server.BaseHTTPRequestHandler):
     def calibrate(self, _):
         if not on_card("rm -f /mnt/log/touch-matrix.txt"):
             return 500, {"error": "error.card"}
-        subprocess.Popen(["sh", "-c", "sleep 1; sync; exec /opt/panel/restart"])
+        restart()
         return 200, {}
 
     def log_message(self, *arguments):
         pass
 
 
+tracing.start("settings service")
 os.makedirs(PRIVATE, mode=0o700, exist_ok=True)
 on_card("cp /mnt/log/settings.json %s 2>/dev/null" % SETTINGS)
 settings = load_settings()

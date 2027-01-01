@@ -69,6 +69,12 @@ export class AqualinkClient {
     return (await this.getJson<{ buttons?: RawButton[] | null }>("/api/equipment/buttons")).buttons ?? [];
   }
 
+  /** GET /api/alerts - the names of the active alerts. */
+  async getActiveAlerts(): Promise<string[]> {
+    const { active } = await this.getJson<{ active?: Array<{ condition: string }> | null }>("/api/alerts?limit=1");
+    return (active ?? []).map((alert) => alert.condition);
+  }
+
   /**
    * Whether Home Assistant already gets the equipment through MQTT. Undefined when the app
    * does not say, for example because the token cannot read the diagnostics.

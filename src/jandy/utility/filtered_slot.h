@@ -35,16 +35,16 @@ namespace AqualinkAutomate::Utility
 			{
 				if (m_DeviceId != msg.Destination().Id())
 				{
-					LogTrace(Channel::Signals, std::format("Filtering message (type: {}) as device's id ({}) does not match destination ({})", typeid(MESSAGE_TYPE*).name(), m_DeviceId, msg.Destination().Id()));
+					LogTrace(Channel::Signals, [&] { return std::format("Filtering message (type: {}) as device's id ({}) does not match destination ({})", typeid(MESSAGE_TYPE*).name(), m_DeviceId, msg.Destination().Id()); });
 				}
 				else
 				{
-					LogDebug(Channel::Signals, std::format("Handling message (type: {}) as device's id ({}) matches destination ({})", typeid(MESSAGE_TYPE*).name(), m_DeviceId, msg.Destination().Id()));
+					LogDebug(Channel::Signals, [&] { return std::format("Handling message (type: {}) as device's id ({}) matches destination ({})", typeid(MESSAGE_TYPE*).name(), m_DeviceId, msg.Destination().Id()); });
 					m_Handler(msg);
 				}
 			};
 
-			LogDebug(Channel::Signals, std::format("Connecting slot handler for message  (type: {}) for device id ({}) ", typeid(MESSAGE_TYPE*).name(), m_DeviceId));
+			LogDebug(Channel::Signals, [&] { return std::format("Connecting slot handler for message  (type: {}) for device id ({}) ", typeid(MESSAGE_TYPE*).name(), m_DeviceId); });
 			m_Connection = MESSAGE_TYPE::GetSignal()->connect(filtered_slot_handler);
 		}
 
@@ -55,7 +55,7 @@ namespace AqualinkAutomate::Utility
 			// outside the guard so the slot is always torn down.
 			try
 			{
-				LogDebug(Channel::Signals, std::format("Disconnecting slot handler for message  (type: {}) for device id ({}) ", typeid(MESSAGE_TYPE*).name(), m_DeviceId));
+				LogDebug(Channel::Signals, [&] { return std::format("Disconnecting slot handler for message  (type: {}) for device id ({}) ", typeid(MESSAGE_TYPE*).name(), m_DeviceId); });
 			}
 			catch (...)   // NOSONAR(cpp:S1181) — destructor boundary: nothing may escape a dtor (S1048)
 			{

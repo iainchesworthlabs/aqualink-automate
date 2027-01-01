@@ -177,7 +177,7 @@ The payload can be JSON or plain text (for example, a number, `ON`, or `OFF`). T
 | `aqualink/command/device` | JSON `{ "device_id": ..., "action": ... }` | Toggle a device by its UUID or label. This command **always toggles**, and `action` has no effect. To set on or off, use `command/device/{slug}`. |
 | `aqualink/command/device/{slug}` | `ON` or `OFF` | Set one device to on or off. |
 | `aqualink/command/light/{slug}` | JSON `{ "brightness_percent": 0`–`100 }` or `{ "light_pattern": <name> }`, or `ON` or `OFF` | Set the level of a dimmer, the colour of a colour light, or the pattern of laminar jets. Requires `--jandy-one-message-lights`, or `--jandy-laminar-pattern` for laminar jets. `ON` and `OFF` are not for laminar jets. The name of the colour or pattern is one of `light_patterns` in `aqualink/device/{slug}`. |
-| `aqualink/command/setpoint` | JSON `{ "target": "pool"\|"spa", "temperature": <celsius> }` | Set the temperature of a body. The value is always in Celsius. |
+| `aqualink/command/setpoint` | JSON `{ "target": "pool"\|"spa"\|"freeze_protect"\|"pool_2", "temperature": <celsius> }` | Set the temperature of a body, the freeze protection set point or the second pool set point. The value is always in Celsius. The last two require [`--jandy-set-point-editing`](configuration.md#change-the-set-points-of-the-panel-menus). |
 | `aqualink/command/setpoint/pool` | plain number | Set the pool setpoint. The unit is the `temperature_units` preference (Celsius by default). The Home Assistant number entities use this topic. |
 | `aqualink/command/setpoint/spa` | plain number | Set the spa setpoint. The unit is the same as for `setpoint/pool`. |
 | `aqualink/command/chlorinator/percentage` | number `0`–`100` | Set the **pool** chlorinator output percentage. |
@@ -288,11 +288,12 @@ The app always publishes these entities. If the system does not have a pool or a
 
 | Entity | Platform | Notes |
 | --- | --- | --- |
-| Pool / Spa / Air / Freeze Protect temperatures | `sensor` | `device_class: temperature`, unit degC. |
+| Pool / Spa / Air temperatures | `sensor` | `device_class: temperature`, unit degC. |
+| Freeze Protect Temperature | `sensor` | `device_class: temperature`, unit degC, `entity_category: diagnostic`. This is the **set point** of the freeze protection, and not a measured temperature. It has no `state_class`, so Home Assistant keeps no long-term statistics, and other bridges do not show it as a thermometer. |
 | Pool / Spa / Air Temperature Last Updated | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. The time of the last value (`last_updated`). On a new installation, this entity is disabled by default. |
 | Pool / Spa / Air Temperature Stale | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. On when the value is older than `--temperature-staleness-threshold`. The controller reports temperatures only while the filter pump operates. This entity thus tells you that a value is old. |
 | Pool / Spa setpoint | `number` | Follows the `temperature_units` preference: min 15, max 41, step 0.5, °C (default), or min 59, max 106, step 1, °F. Command on `command/setpoint/{pool,spa}`, in the same unit. If you change the preference, Home Assistant gets the new unit and range. The temperature *sensors* always use °C, and Home Assistant converts them. |
-| Pool Setpoint 2 | `sensor` | The "TEMP2" maintenance setpoint of the panel (POOLSP2), only on single-body systems. It is read-only, because we did not test changes to POOLSP2 on real hardware. It shows `unknown` until the panel reports a value. |
+| Pool Setpoint 2 | `sensor` | `entity_category: diagnostic`. The "TEMP2" maintenance setpoint of the panel (POOLSP2), only on single-body systems. To change it, use the target `pool_2` of `command/setpoint`. It shows `unknown` until the panel reports a value. |
 | Pool Heater 2 (TEMP2) | `binary_sensor` | On when the TEMP2 maintenance heating is enabled. Read-only, `payload_on: true` / `payload_off: false`. |
 | Spa Mode (switch) | `switch` | Dual-body systems only. On sends `spa` and off sends `pool` to `command/circulation/mode`. |
 | ORP | `sensor` | `device_class: voltage`, unit mV. |

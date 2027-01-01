@@ -248,6 +248,8 @@ namespace AqualinkAutomate::Devices
 
 	void AquariteDevice::PushPercentToDataHub(const Messages::AquariteMessage_Percent& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AquariteDevice::PushPercentToDataHub", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;
@@ -391,6 +393,8 @@ namespace AqualinkAutomate::Devices
 
 	void AquariteDevice::PushPPMToDataHub(const Messages::AquariteMessage_PPM& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AquariteDevice::PushPPMToDataHub", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;

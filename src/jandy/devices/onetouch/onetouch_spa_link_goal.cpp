@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <format>
 #include <iterator>
+#include <source_location>
 #include <utility>
 
 #include "devices/onetouch/onetouch_screen_reader.h"
@@ -8,6 +9,7 @@
 #include "formatters/jandy_device_formatters.h"
 #include "logging/logging.h"
 #include "navigation/menu_model.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/spa_switch_assignment.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -200,6 +202,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	std::optional<GoalStatus> SpaLinkGoal::StepPhase(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpaLinkGoal::StepPhase", std::source_location::current());
+
 		if (Phase::ToSystemSetup == m_Phase)
 		{
 			return GoToSystemSetup(ctx);

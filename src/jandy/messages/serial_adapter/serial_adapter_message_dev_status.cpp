@@ -200,7 +200,7 @@ namespace AqualinkAutomate::Messages
 
 	bool SerialAdapterMessage_DevStatus::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes from span into SerialAdapterMessage_DevStatus type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} bytes from span into SerialAdapterMessage_DevStatus type", message_bytes.size()); });
 
 		if (message_bytes.size() <= Index_DeviceId)
 		{
@@ -212,12 +212,12 @@ namespace AqualinkAutomate::Messages
 		{
 			if (auto status_type = magic_enum::enum_cast<SerialAdapter_SystemPumpCommands>(static_cast<uint8_t>(message_bytes[Index_DeviceId])); status_type.has_value())
 			{
-				LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: StatusType -> SerialAdapter_SystemPumpCommands: {}", magic_enum::enum_name(status_type.value())));
+				LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: StatusType -> SerialAdapter_SystemPumpCommands: {}", magic_enum::enum_name(status_type.value())); });
 				return status_type.value();
 			}
 			else if (auto aux_status_type = magic_enum::enum_cast<Auxillaries::JandyAuxillaryIds>(static_cast<uint8_t>(message_bytes[Index_DeviceId]) - SERIALADAPTER_AUX_ID_OFFSET); aux_status_type.has_value())
 			{
-				LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: StatusType -> Auxillaries::JandyAuxillaryIds: {}", magic_enum::enum_name(aux_status_type.value())));
+				LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: StatusType -> Auxillaries::JandyAuxillaryIds: {}", magic_enum::enum_name(aux_status_type.value())); });
 				return aux_status_type.value();
 			}
 
@@ -241,17 +241,17 @@ namespace AqualinkAutomate::Messages
 		default:
 			if (auto status_type = magic_enum::enum_cast<SerialAdapter_ConfigControlCommands>(static_cast<uint8_t>(message_bytes[Index_StatusType])); status_type.has_value())
 			{
-				LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: StatusType -> SerialAdapter_ConfigControlCommands: {}", magic_enum::enum_name(status_type.value())));
+				LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: StatusType -> SerialAdapter_ConfigControlCommands: {}", magic_enum::enum_name(status_type.value())); });
 				m_StatusType = status_type.value();
 			}
 			else if (auto config_status_type = magic_enum::enum_cast<SerialAdapter_SystemConfigurationStatuses>(static_cast<uint8_t>(message_bytes[Index_StatusType])); config_status_type.has_value())
 			{
-				LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: StatusType -> SerialAdapter_SystemConfigurationStatuses: {}", magic_enum::enum_name(config_status_type.value())));
+				LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: StatusType -> SerialAdapter_SystemConfigurationStatuses: {}", magic_enum::enum_name(config_status_type.value())); });
 				m_StatusType = config_status_type.value();
 			}
 			else if (auto temp_status_type = magic_enum::enum_cast<SerialAdapter_SystemTemperatureCommands>(static_cast<uint8_t>(message_bytes[Index_StatusType])); temp_status_type.has_value())
 			{
-				LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: StatusType -> SerialAdapter_SystemTemperatureCommands: {}", magic_enum::enum_name(temp_status_type.value())));
+				LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: StatusType -> SerialAdapter_SystemTemperatureCommands: {}", magic_enum::enum_name(temp_status_type.value())); });
 				m_StatusType = temp_status_type.value();
 			}
 			else
@@ -350,31 +350,31 @@ namespace AqualinkAutomate::Messages
 					{
 					case SerialAdapter_SystemConfigurationStatuses::MODEL:
 						m_ModelType = static_cast<uint16_t>(message_bytes[Index_ModelType_Part1] << 8) + message_bytes[Index_ModelType_Part2];
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: ModelType -> {}", m_ModelType.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: ModelType -> {}", m_ModelType.value()); });
 						break;
 
 					case SerialAdapter_SystemConfigurationStatuses::OPMODE:
 						m_OpMode = magic_enum::enum_cast<SerialAdapter_SCS_OpModes>(message_bytes[Index_OpMode]).value_or(SerialAdapter_SCS_OpModes::Unknown);
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: OpMode -> {}", magic_enum::enum_name(m_OpMode.value())));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: OpMode -> {}", magic_enum::enum_name(m_OpMode.value())); });
 						break;
 
 					case SerialAdapter_SystemConfigurationStatuses::OPTIONS:
 						m_Options = make_options(message_bytes[Index_Options]);
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: Options -> {:08B}", message_bytes[Index_Options]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: Options -> {:08B}", message_bytes[Index_Options]); });
 						break;
 
 					case SerialAdapter_SystemConfigurationStatuses::VBAT:
 						m_BatteryCondition = make_battery_condition(message_bytes);
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: BatteryCondition -> {} ({})", m_BatteryCondition.value().Voltage, m_BatteryCondition.value().IsLow ? "Low" : "Okay"));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: BatteryCondition -> {} ({})", m_BatteryCondition.value().Voltage, m_BatteryCondition.value().IsLow ? "Low" : "Okay"); });
 						break;
 
 					case SerialAdapter_SystemConfigurationStatuses::SALT:
 						m_SaltLevelPPM = static_cast<uint16_t>((message_bytes[Index_SaltLevel_High] << 8) | message_bytes[Index_SaltLevel_Low]);
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: Salt -> {} ppm", m_SaltLevelPPM.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: Salt -> {} ppm", m_SaltLevelPPM.value()); });
 						break;
 
 					case SerialAdapter_SystemConfigurationStatuses::LEDS:
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: LEDs -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: LEDs -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 						break;
 					}
 				},
@@ -385,23 +385,23 @@ namespace AqualinkAutomate::Messages
 					switch (sa_spc)
 					{
 					case CLEANR:
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: Cleaner -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: Cleaner -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 						break;
 
 					case SPILLOVER:
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: Spillover -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: Spillover -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 						break;
 
 					case PUMP:
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: Pump -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: Pump -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 						break;
 
 					case PUMPLO:
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: PumpLowSpeed -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: PumpLowSpeed -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 						break;
 
 					case SPA:
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: Spa -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: Spa -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 						break;
 					}
 				},
@@ -418,11 +418,11 @@ namespace AqualinkAutomate::Messages
 					{
 					case UNITS:
 						m_TemperatureUnits = (0x00 == message_bytes[Index_TemperatureUnits]) ? Kernel::TemperatureUnits::Fahrenheit : Kernel::TemperatureUnits::Celsius;
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: TemperatureUnits -> {}", magic_enum::enum_name(m_TemperatureUnits.value())));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: TemperatureUnits -> {}", magic_enum::enum_name(m_TemperatureUnits.value())); });
 						break;
 
 					case POOLHT:
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: PoolHeat -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: PoolHeat -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 						break; 
 
 					case POOLHT2:
@@ -432,50 +432,50 @@ namespace AqualinkAutomate::Messages
 						// heating enabled". Robust to a 3-state wire encoding (any non-zero ==
 						// enabled). Not yet validated on a live capture.
 						m_PoolHeater_Two_Enabled = (0x00 != message_bytes[Index_PoolTemperature_SetPoint]);
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: PoolHeat2 -> {:02x} {:02x} {:02x} {:02x} (TEMP2 enabled={})", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7], m_PoolHeater_Two_Enabled.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: PoolHeat2 -> {:02x} {:02x} {:02x} {:02x} (TEMP2 enabled={})", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7], m_PoolHeater_Two_Enabled.value()); });
 						break;
 
 					case SPAHT:
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: SpaHeat -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: SpaHeat -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 						break;
 
 					case SOLHT:
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: SolarHeat -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: SolarHeat -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 						break;
 
 					case POOLSP:
 						m_PoolTemperature_SetPoint_One = message_bytes[Index_PoolTemperature_SetPoint];
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: PoolTemp SetPoint 1 -> {}", m_PoolTemperature_SetPoint_One.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: PoolTemp SetPoint 1 -> {}", m_PoolTemperature_SetPoint_One.value()); });
 						break;
 
 					case POOLSP2:
 						m_PoolTemperature_SetPoint_Two = message_bytes[Index_PoolTemperature_SetPoint];
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: PoolTemp SetPoint 2 -> {}", m_PoolTemperature_SetPoint_Two.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: PoolTemp SetPoint 2 -> {}", m_PoolTemperature_SetPoint_Two.value()); });
 						break;
 
 					case SPASP:
 						m_SpaTemperature_SetPoint = message_bytes[Index_SpaTemperature_SetPoint];
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: SpaTemp SetPoint -> {}", m_SpaTemperature_SetPoint.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: SpaTemp SetPoint -> {}", m_SpaTemperature_SetPoint.value()); });
 						break;
 
 					case POOLTMP:
 						m_PoolTemperature = message_bytes[Index_PoolTemperature];
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: PoolTemp -> {}", m_PoolTemperature.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: PoolTemp -> {}", m_PoolTemperature.value()); });
 						break;
 
 					case SPATMP:
 						m_SpaTemperature = message_bytes[Index_SpaTemperature];
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: SpaTemp -> {}", m_SpaTemperature.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: SpaTemp -> {}", m_SpaTemperature.value()); });
 						break;
 
 					case AIRTMP:
 						m_AirTemperature = message_bytes[Index_AirTemperature];
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: AirTemp -> {}", m_AirTemperature.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: AirTemp -> {}", m_AirTemperature.value()); });
 						break;
 
 					case SOLTMP:
 						m_SolarTemperature = message_bytes[Index_SolarTemperature];
-						LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: SolarTemp -> {}", m_SolarTemperature.value()));
+						LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: SolarTemp -> {}", m_SolarTemperature.value()); });
 						break;
 					}
 				},
@@ -485,12 +485,12 @@ namespace AqualinkAutomate::Messages
 
 					m_Aux_State = std::make_tuple(sa_jai, status);
 
-					LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: {} Status -> {}", magic_enum::enum_name(sa_jai), magic_enum::enum_name(status)));
+					LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: {} Status -> {}", magic_enum::enum_name(sa_jai), magic_enum::enum_name(status)); });
 				},
 				[&message_bytes](SerialAdapter_UnknownCommands)
 				{
 					LogDebug(Channel::Messages, "SerialAdapterMessage_DevStatus: Unknown, error, and/or unhandled status type");
-					LogDebug(Channel::Messages, std::format("SerialAdapterMessage_DevStatus: Unknown/Error -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]));
+					LogDebug(Channel::Messages, [&] { return std::format("SerialAdapterMessage_DevStatus: Unknown/Error -> {:02x} {:02x} {:02x} {:02x}", message_bytes[4], message_bytes[5], message_bytes[6], message_bytes[7]); });
 				}
 			},
 			m_StatusType

@@ -32,6 +32,8 @@ namespace AqualinkAutomate::Navigation
 
 	void Navigator::NavigateTo(PageId target)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Navigator::NavigateTo", std::source_location::current());
+
 		const MenuPage* target_page = m_Model.GetPage(target);
 		const MenuPage* current_page_info = m_Model.GetPage(m_CurrentPage);
 
@@ -244,6 +246,8 @@ namespace AqualinkAutomate::Navigation
 
 	std::optional<NavKeyCommand> Navigator::HandleSyncing(PageId detected)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Navigator::HandleSyncing", std::source_location::current());
+
 		if (detected == PageId::Unknown)
 		{
 			// No detection - reset consistency counter
@@ -384,6 +388,8 @@ namespace AqualinkAutomate::Navigation
 
 	std::optional<NavKeyCommand> Navigator::HandleWaitingForPage()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Navigator::HandleWaitingForPage", std::source_location::current());
+
 		// Still waiting for status messages
 		if (m_PendingStatusMessages > 0)
 		{
@@ -432,6 +438,8 @@ namespace AqualinkAutomate::Navigation
 
 	std::optional<NavKeyCommand> Navigator::ExecuteNextStep()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Navigator::ExecuteNextStep", std::source_location::current());
+
 		// If we don't have a path yet, compute one
 		if (m_Path.empty() && m_CurrentPage != m_TargetPage)
 		{
@@ -661,6 +669,8 @@ namespace AqualinkAutomate::Navigation
 
 	std::optional<NavKeyCommand> Navigator::MoveCursorToTarget()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Navigator::MoveCursorToTarget", std::source_location::current());
+
 		if (m_CursorLine == m_TargetCursorLine)
 		{
 			// Cursor is at target, continue navigation
@@ -868,6 +878,8 @@ namespace AqualinkAutomate::Navigation
 
 	void Navigator::HandleUnexpectedPage(PageId actual)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Navigator::HandleUnexpectedPage", std::source_location::current());
+
 		const MenuPage* actual_page = m_Model.GetPage(actual);
 		const MenuPage* target_page = m_Model.GetPage(m_TargetPage);
 
@@ -953,6 +965,8 @@ namespace AqualinkAutomate::Navigation
 
 	std::optional<NavKeyCommand> Navigator::RecoveryNext()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Navigator::RecoveryNext", std::source_location::current());
+
 		// Still waiting for previous back press response
 		if (m_PendingStatusMessages > 0)
 		{

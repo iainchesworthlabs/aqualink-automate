@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <source_location>
 #include <span>
 #include <tuple>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "utility/jandy_checksum.h"
 #include "utility/jandy_null_handler.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -70,6 +72,8 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 
 	bool JandyMessage::Serialize(std::vector<uint8_t>& message_bytes) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyMessage::Serialize", std::source_location::current());
+
 		message_bytes.emplace_back(Messages::HEADER_BYTE_DLE);
 		message_bytes.emplace_back(Messages::HEADER_BYTE_STX);
 		message_bytes.emplace_back(JandyMessage::m_Destination.Id()());
@@ -88,13 +92,15 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 		
 		Utility::JandyPacket_NullCharHandler_Serialization(message_bytes);
 
-		LogTrace(Channel::Messages, std::format("{} Message (Raw): {}", magic_enum::enum_name(IMessage::Id()), message_bytes));
+		LogTrace(Channel::Messages, [&] { return std::format("{} Message (Raw): {}", magic_enum::enum_name(IMessage::Id()), message_bytes); });
 
 		return true;
 	}
 
 	bool JandyMessage::Deserialize(const std::span<const std::byte>& message_bytes)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyMessage::Deserialize", std::source_location::current());
+
 		if (!PacketSizeIsValid(message_bytes))
 		{
 			LogDebug(Channel::Messages, "Cannot deserialise JandyMessage packet; packet size is not valid");
@@ -182,7 +188,7 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 		packet_is_valid &= (MINIMUM_PACKET_LENGTH <= message_bytes.size());
 		packet_is_valid &= (MAXIMUM_PACKET_LENGTH >= message_bytes.size());
 
-		LogTrace(Channel::Messages, std::format("Packet size validation check passed: {}", packet_is_valid));
+		LogTrace(Channel::Messages, [&] { return std::format("Packet size validation check passed: {}", packet_is_valid); });
 
 		return packet_is_valid;
 	}
@@ -202,7 +208,7 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 		packet_is_valid &= (message_bytes[message_bytes.size() - 2] == Messages::HEADER_BYTE_DLE);
 		packet_is_valid &= (message_bytes[message_bytes.size() - 1] == Messages::HEADER_BYTE_ETX);
 
-		LogTrace(Channel::Messages, std::format("Packet framing validation check passed: {}", packet_is_valid));
+		LogTrace(Channel::Messages, [&] { return std::format("Packet framing validation check passed: {}", packet_is_valid); });
 
 		return packet_is_valid;
 	}
@@ -223,7 +229,7 @@ JandyMessage::JandyMessage(const JandyMessageIds& msg_id) :
 
 		packet_is_valid &= (expected_checksum == received_checksum);
 
-		LogTrace(Channel::Messages, std::format("Packet checksum validation check passed: {}", packet_is_valid));
+		LogTrace(Channel::Messages, [&] { return std::format("Packet checksum validation check passed: {}", packet_is_valid); });
 
 		return packet_is_valid;
 	}

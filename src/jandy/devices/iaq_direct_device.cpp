@@ -3,6 +3,7 @@
 #include <format>
 #include <functional>
 #include <optional>
+#include <source_location>
 #include <string>
 #include <utility>
 #include <vector>
@@ -10,6 +11,7 @@
 #include <magic_enum/magic_enum.hpp>
 
 #include "devices/command_routes.h"
+#include "startup/jandy_panel_features.h"
 #include "devices/iaq_direct_device.h"
 #include "devices/setpoint_evidence.h"
 #include "devices/jandy_device_id.h"
@@ -23,6 +25,7 @@
 #include "logging/logging.h"
 #include "messages/iaq/iaq_message_control_data_response.h"
 #include "messages/jandy_message_ids.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -67,6 +70,8 @@ namespace AqualinkAutomate::Devices
 		constexpr uint8_t ID_SOLAR_HEATER{ 0x04 };
 		constexpr uint8_t ID_POOL_SETPOINT{ 0x05 };
 		constexpr uint8_t ID_SPA_SETPOINT{ 0x06 };
+		constexpr uint8_t ID_ONLY_SECOND_SETPOINT{ 0x05 };   // on a panel with one body of water
+		constexpr uint8_t ID_ONLY_FIRST_SETPOINT{ 0x06 };
 		constexpr uint8_t ID_BEFORE_AUX_1{ 0x20 };
 		constexpr uint8_t ID_REFRESH{ 0x41 };
 
@@ -135,16 +140,53 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDirectDevice::SetPoolSetpoint(uint8_t temperature)
 	{
+		// The panel does not examine that the first set point is higher than the second one. The pages do.
+		if (const auto second = (nullptr != m_DataHub) ? m_DataHub->PoolTempSetpoint2() : std::nullopt; second.has_value() && (temperature <= Kernel::ToPanelDegrees(*m_DataHub, second.value())))
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
 		return Queue(Setpoint{ .body = Kernel::BodyOfWaterIds::Pool, .temperature = temperature });
+	}
+
+	bool IAQDirectDevice::CanChangePanelSetPoint(Kernel::PanelSetPoint set_point) const
+	{
+		return (Kernel::PanelSetPoint::SecondPool == set_point)
+			&& (nullptr != m_DataHub)
+			&& (Kernel::PoolConfigurations::SingleBody == m_DataHub->PoolConfiguration)
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.set_point_editing, Jandy::Startup::PanelFeature::SetPointEditing, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
+			&& !m_DataHub->IsReplay
+			&& m_Features.setpoints && CanAcceptCommands();
+	}
+
+	Capabilities::ActuationResult IAQDirectDevice::ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees)
+	{
+		return CanChangePanelSetPoint(set_point)
+			? Queue(Setpoint{ .body = Kernel::BodyOfWaterIds::Pool, .temperature = degrees, .is_second = true })
+			: Capabilities::ActuationResult::NotSupported;
+	}
+
+	uint8_t IAQDirectDevice::SetpointCommandId(const Setpoint& setpoint) const
+	{
+		if ((nullptr != m_DataHub) && (Kernel::PoolConfigurations::SingleBody == m_DataHub->PoolConfiguration))
+		{
+			return setpoint.is_second ? ID_ONLY_SECOND_SETPOINT : ID_ONLY_FIRST_SETPOINT;
+		}
+		return (Kernel::BodyOfWaterIds::Spa == setpoint.body) ? ID_SPA_SETPOINT : ID_POOL_SETPOINT;
 	}
 
 	Capabilities::ActuationResult IAQDirectDevice::SetSpaSetpoint(uint8_t temperature)
 	{
+		if ((nullptr != m_DataHub) && (Kernel::PoolConfigurations::SingleBody == m_DataHub->PoolConfiguration))
+		{
+			return Capabilities::ActuationResult::MappingFailed;
+		}
 		return Queue(Setpoint{ .body = Kernel::BodyOfWaterIds::Spa, .temperature = temperature });
 	}
 
 	Capabilities::ActuationResult IAQDirectDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction action)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::ActuateDevice", std::source_location::current());
+
 		using namespace Kernel::AuxillaryTraitsTypes;
 
 		if (nullptr == device)
@@ -203,6 +245,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDirectDevice::SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::SetHeaterMode", std::source_location::current());
+
 		// The other panel types use these IDs for different heaters.
 		if ((nullptr == m_DataHub) || (Kernel::PoolConfigurations::DualBody_SharedEquipment != m_DataHub->PoolConfiguration))
 		{
@@ -263,7 +307,7 @@ namespace AqualinkAutomate::Devices
 		// The other set point can go in the same message, if that is not sent yet.
 		auto& command = m_Command.value();
 		const bool is_unsent = (Stage::AskForTurn == command.stage) || (Stage::AwaitCommandReady == command.stage);
-		if ((1 == command.setpoints.size()) && (setpoint.body != command.setpoints.front().body) && is_unsent)
+		if ((1 == command.setpoints.size()) && !setpoint.IsSameTarget(command.setpoints.front()) && is_unsent)
 		{
 			command.setpoints.push_back(setpoint);
 			return Capabilities::ActuationResult::Accepted;
@@ -334,7 +378,9 @@ namespace AqualinkAutomate::Devices
 		}
 		return (nullptr != m_DataHub) && std::ranges::all_of(m_Command->setpoints, [this](const Setpoint& setpoint)
 			{
-				return SetpointReported(*m_DataHub, setpoint.body, setpoint.temperature, m_Command->sent_at);
+				return setpoint.is_second
+					? PanelSetPointReported(*m_DataHub, Kernel::PanelSetPoint::SecondPool, setpoint.temperature, m_Command->sent_at)
+					: SetpointReported(*m_DataHub, setpoint.body, setpoint.temperature, m_Command->sent_at);
 			});
 	}
 
@@ -407,6 +453,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::AnswerHeartbeat()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::AnswerHeartbeat", std::source_location::current());
+
 		if (IsReplyHeld())
 		{
 			return;
@@ -504,6 +552,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::OnStates(bool is_auxiliaries)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::OnStates", std::source_location::current());
+
 		if (!m_Command.has_value())
 		{
 			return;
@@ -565,6 +615,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::HandOver(std::string_view reason)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::HandOver", std::source_location::current());
+
 		m_RefusedByPanel = true;
 		LogWarning(Channel::Devices, std::format("IAQ ({}): The panel did not do a one-message command: {}. The app uses a different route from now on", DeviceId(), reason));
 
@@ -588,30 +640,40 @@ namespace AqualinkAutomate::Devices
 
 	bool IAQDirectDevice::GiveToNextController(const Setpoint& setpoint)
 	{
+		if (setpoint.is_second)
+		{
+			return GiveToNext<Capabilities::PanelSetPointEditor>(CommandKind::ChangeSecondSetPoint, [&setpoint](Capabilities::PanelSetPointEditor& controller)
+				{
+					return controller.ChangePanelSetPoint(Kernel::PanelSetPoint::SecondPool, setpoint.temperature);
+				});
+		}
+		return GiveToNext<Capabilities::SetpointController>(CommandKind::SetTemperature, [&setpoint](Capabilities::SetpointController& controller)
+			{
+				return (Kernel::BodyOfWaterIds::Spa == setpoint.body) ? controller.SetSpaSetpoint(setpoint.temperature) : controller.SetPoolSetpoint(setpoint.temperature);
+			});
+	}
+
+	template<typename Controller, typename Action>
+	bool IAQDirectDevice::GiveToNext(CommandKind command, const Action& action)
+	{
 		const std::string panel_revision{ (nullptr != m_DataHub) ? m_DataHub->EquipmentVersions.FirmwareRevision() : std::string{} };
 
-		std::vector<std::pair<RouteRank, Capabilities::SetpointController*>> controllers;
+		std::vector<std::pair<RouteRank, Controller*>> controllers;
 		m_EquipmentHub->ForEachDevice([&](Interfaces::IDevice& device)
 			{
-				auto* controller = dynamic_cast<Capabilities::SetpointController*>(&device);
+				auto* controller = dynamic_cast<Controller*>(&device);
 				if ((nullptr == controller) || (this == controller))
 				{
 					return;
 				}
-				if (const auto rank = RankOf(CommandKind::SetTemperature, device, controller->ControllerPriority(), panel_revision); rank.has_value())
+				if (const auto rank = RankOf(command, device, controller->ControllerPriority(), panel_revision); rank.has_value())
 				{
 					controllers.emplace_back(rank.value(), controller);
 				}
 			});
-		std::ranges::stable_sort(controllers, {}, &std::pair<RouteRank, Capabilities::SetpointController*>::first);
+		std::ranges::stable_sort(controllers, {}, &std::pair<RouteRank, Controller*>::first);
 
-		return std::ranges::any_of(controllers, [&setpoint](const auto& candidate)
-			{
-				const auto result = (Kernel::BodyOfWaterIds::Spa == setpoint.body)
-					? candidate.second->SetSpaSetpoint(setpoint.temperature)
-					: candidate.second->SetPoolSetpoint(setpoint.temperature);
-				return Capabilities::ActuationResult::Accepted == result;
-			});
+		return std::ranges::any_of(controllers, [&action](const auto& candidate) { return Capabilities::ActuationResult::Accepted == action(*candidate.second); });
 	}
 
 	void IAQDirectDevice::WatchdogTimeoutOccurred()
@@ -656,6 +718,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_CommandReady(const Messages::IAQMessage_CommandReady& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::Slot_CommandReady", std::source_location::current());
+
 		if (IsReplyHeld())
 		{
 			Restartable::Kick();
@@ -706,7 +770,7 @@ namespace AqualinkAutomate::Devices
 			for (const auto& setpoint : m_Command->setpoints)
 			{
 				LogInfo(Channel::Devices, std::format("IAQ ({}): Sending the {} set point {} in one message", DeviceId(), magic_enum::enum_name(setpoint.body), setpoint.temperature));
-				ids += static_cast<char>((Kernel::BodyOfWaterIds::Spa == setpoint.body) ? ID_SPA_SETPOINT : ID_POOL_SETPOINT);
+				ids += static_cast<char>(SetpointCommandId(setpoint));
 				values += '\0';
 				values += static_cast<char>(setpoint.temperature);
 				m_Command->sent_ids.push_back(ReportCommandSent());
@@ -723,6 +787,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_Unknown(const Messages::JandyMessage_Unknown& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::Slot_Unknown", std::source_location::current());
+
 		if (IsReplyHeld())
 		{
 			Restartable::Kick();
@@ -753,7 +819,7 @@ namespace AqualinkAutomate::Devices
 			break;
 
 		default:
-			LogDebug(Channel::Devices, std::format("IAQ ({}): No answer is known for message 0x{:02x}", DeviceId(), id));
+			LogDebug(Channel::Devices, [&] { return std::format("IAQ ({}): No answer is known for message 0x{:02x}", DeviceId(), id); });
 			break;
 		}
 		Restartable::Kick();
@@ -761,6 +827,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_MainStatus(const Messages::IAQMessage_MainStatus& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::Slot_MainStatus", std::source_location::current());
+
 		const auto& reported = msg.DeviceIds();
 		if (std::ranges::contains(reported, ID_PUMP))
 		{

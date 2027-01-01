@@ -2,6 +2,7 @@
 #include <array>
 #include <chrono>
 #include <format>
+#include <source_location>
 #include <span>
 
 #include <boost/asio/buffer.hpp>
@@ -10,6 +11,7 @@
 
 #include "errors/protocol_errors.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "profiling/profiling.h"
 #include "protocol/message_generator_registry.h"
 #include "protocol/protocol_handler_constants.h"
@@ -113,6 +115,8 @@ namespace AqualinkAutomate::Protocol
 
 	void ProtocolTask::OnDataArrived(const boost::system::error_code& ec, std::size_t bytes_read)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::OnDataArrived", std::source_location::current());
+
 		m_ThreadChecker.Check();
 
 		m_PendingRead->waiting = false;
@@ -344,6 +348,8 @@ namespace AqualinkAutomate::Protocol
 
 	std::size_t ProtocolTask::ProcessReceivedBytes()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::ProcessReceivedBytes", std::source_location::current());
+
 		if (m_SerialBuffer.empty())
 		{
 			return 0;
@@ -462,6 +468,8 @@ namespace AqualinkAutomate::Protocol
 										   std::chrono::steady_clock::time_point msg_processing_start,
 										   const Types::ProfilerTypePtr& profiler) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::HandleParsedMessage", std::source_location::current());
+
 		if (m_StatisticsHub) { ++m_StatisticsHub->Serial.MessagesReceived; }
 
 		// Successfully parsed a message — fire the signal.
@@ -508,6 +516,8 @@ namespace AqualinkAutomate::Protocol
 											 const ReadOps_SerialBufferType& circular_buffer,
 											 std::size_t size_before) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ProtocolTask::HandleGenerationError", std::source_location::current());
+
 		ProtocolHandler_ReadOp_ErrorHandler(error, m_StatisticsHub);
 
 		// "Keep processing" codes: the generator either cleaned up bad data

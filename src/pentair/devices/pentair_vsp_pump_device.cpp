@@ -13,6 +13,7 @@
 #include "profiling/profiling.h"
 #include "types/units_flow_rate.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 using namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes;
@@ -160,6 +161,8 @@ namespace AqualinkAutomate::Pentair::Devices
 
 	std::shared_ptr<Kernel::AuxillaryDevice> PentairVSPPumpDevice::ResolvePumpDevice()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairVSPPumpDevice::ResolvePumpDevice", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return nullptr;

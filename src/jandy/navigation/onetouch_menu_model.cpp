@@ -485,7 +485,7 @@ namespace AqualinkAutomate::Navigation
 			.page_type = ScreenDataPageTypes::Page_FreezeProtect,
 			.detectors = {{ 0, "Freeze Protect" }},
 			.edges = {
-				{ EdgeTrigger::Back,     PageId::FreezeProtect, PageId::MenuHelp,     0, "" },
+				{ EdgeTrigger::Back,     PageId::FreezeProtect, PageId::SystemSetup,  0, "" },
 				{ EdgeTrigger::LineUp,   PageId::FreezeProtect, PageId::FreezeProtect, 0, "" },
 				{ EdgeTrigger::LineDown, PageId::FreezeProtect, PageId::FreezeProtect, 0, "" },
 			}

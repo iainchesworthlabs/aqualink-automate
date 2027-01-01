@@ -37,7 +37,7 @@ namespace AqualinkAutomate::Messages
 			}
 		}
 
-		LogDebug(Channel::Messages, std::format("Serialised IAQMessage_ControlDataResponse: {} bytes, data='{}'", DATA_PAYLOAD_SIZE, m_AsciiData));
+		LogDebug(Channel::Messages, [&] { return std::format("Serialised IAQMessage_ControlDataResponse: {} bytes, data='{}'", DATA_PAYLOAD_SIZE, m_AsciiData); });
 
 		return true;
 	}

@@ -50,6 +50,7 @@ namespace AqualinkAutomate::HTTP
 		jandy_equipment_json["temperatures"]["pool_heater_2_enabled"] = m_DataHub->PoolHeater2Enabled().has_value()
 			? nlohmann::json(m_DataHub->PoolHeater2Enabled().value()) : nlohmann::json(nullptr);
 		jandy_equipment_json["temperatures"]["spa_setpoint"] = Utility::SerializeTemperature(m_DataHub->SpaTempSetpoint(), m_DataHub->SpaTempSetpointUpdatedAt(), false);
+		jandy_equipment_json["temperatures"]["freeze_protect"] = Utility::SerializeTemperature(m_DataHub->FreezeProtectPoint(), m_DataHub->FreezeProtectPointUpdatedAt(), false);
 		// The server's staleness clock, surfaced so the client can age readings live
 		// between fetches (staleness onset generates no WebSocket event) while staying
 		// in agreement with the `stale` flags above.
@@ -84,6 +85,8 @@ namespace AqualinkAutomate::HTTP
 			config["pool_configuration"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfiguration) };
 			config["configuration_source"] = std::string{ magic_enum::enum_name(m_DataHub->PoolConfigurationSource) };
 			JSON::AddPanelState(config, *m_DataHub);
+			config["equipment_mode"] = std::string{ magic_enum::enum_name(m_DataHub->Mode()) };
+			config["matter_sensors"] = m_PreferencesHub ? nlohmann::json(m_PreferencesHub->MatterSensors) : nlohmann::json::array();
 			config["expected_auxillary_count"] = static_cast<int>(m_DataHub->AuxillaryCount());
 			config["expected_power_center_count"] = static_cast<int>(m_DataHub->PowerCenterCount());
 

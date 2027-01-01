@@ -201,7 +201,7 @@ Notes about the presets:
 
 - **`config-windows-msvc-debug` does not use sanitizers.** AddressSanitizer does not operate in an MSVC `-MDd` debug build. This preset uses clang-tidy as the static analysis check. For a Windows build with ASan and UBSan, use `config-windows-llvm-debug`.
 - **Coverage presets are available only for Linux GCC and Windows MSVC.**
-- **You cannot use sanitizers and profiling together.** If `ENABLE_SANITIZERS` and `ENABLE_PROFILING` are `ON`, the configure step stops with an error, because Tracy is not compatible with the sanitizers.
+- **Each app build contains the [Tracy profiler](profiling.md).** It is on by default in a debug build, and off in a release build. You cannot use `ENABLE_PROFILING` with `ENABLE_FUZZING`.
 - **`ENABLE_NATIVE_ARCH` is off by default.** It uses more CPU instructions (for example, AVX2). Enable it only if you will use the build on the same hardware that compiled it.
 
 The package presets use these generators. They write the packages and the SHA512 checksums to `${sourceDir}/packages`:

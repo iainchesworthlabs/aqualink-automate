@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <format>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -140,6 +141,8 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpSessionState::DoSslHandshake()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpSessionState::DoSslHandshake", std::source_location::current());
+
 		if (!m_TcpStream || !m_SslContext)
 		{
 			MarkDone();
@@ -216,6 +219,8 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpSessionState::OnReadHeader(boost::system::error_code ec)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpSessionState::OnReadHeader", std::source_location::current());
+
 		if (m_Done) return;
 
 		if (ec || m_Parser->is_done())
@@ -257,6 +262,8 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpSessionState::OnRead(boost::system::error_code ec, std::size_t /*bytes_transferred*/)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpSessionState::OnRead", std::source_location::current());
+
 		if (m_Done) return;
 
 		if (ec == boost::beast::http::error::end_of_stream)
@@ -351,6 +358,8 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpSessionState::DoWrite(Message msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpSessionState::DoWrite", std::source_location::current());
+
 		if (m_Done) return;
 
 		const bool keep_alive = msg.keep_alive();
@@ -378,6 +387,8 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpSessionState::OnWrite(boost::system::error_code ec, std::size_t bytes_transferred, bool keep_alive)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpSessionState::OnWrite", std::source_location::current());
+
 		if (m_Done) return;
 
 		if (ec)
@@ -406,6 +417,8 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpSessionState::DoWsAccept(const Request& req)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpSessionState::DoWsAccept", std::source_location::current());
+
 		if (m_Done) return;
 
 		// Promote the active HTTP-phase stream into the matching WebSocket stream.
@@ -572,6 +585,8 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpSessionState::TryWsWrite()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpSessionState::TryWsWrite", std::source_location::current());
+
 		if (m_Done || m_WsWriting || !m_WsHandler) return;
 
 		auto msg = m_WsHandler->DequeueMessage(m_WsConnectionId);
@@ -599,6 +614,8 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpSessionState::OnWsWrite(boost::system::error_code ec, std::size_t /*bytes*/)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpSessionState::OnWsWrite", std::source_location::current());
+
 		m_WsWriting = false;
 
 		if (m_Done) return;
@@ -698,6 +715,8 @@ namespace AqualinkAutomate::HTTP
 
 	bool HttpServer::Start()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpServer::Start", std::source_location::current());
+
 		boost::system::error_code ec;
 
 		// Install the (opt-in) security policy into the shared Routing module so every
@@ -855,6 +874,8 @@ namespace AqualinkAutomate::HTTP
 
 	void HttpServer::Stop() noexcept
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HttpServer::Stop", std::source_location::current());
+
 		m_Running = false;
 		m_CredentialCheckTimer.Stop();
 

@@ -354,6 +354,8 @@ namespace AqualinkAutomate::Kernel
 		std::optional<Kernel::Temperature> PoolTemp() const;
 		std::optional<Kernel::Temperature> SpaTemp() const;
 		std::optional<Kernel::Temperature> PoolTempSetpoint() const;
+		// Only a panel with one body of water has a second set point. Others report old values for it.
+		bool HasSecondPoolSetpoint() const;
 		std::optional<Kernel::Temperature> PoolTempSetpoint2() const;
 		std::optional<bool> PoolHeater2Enabled() const;
 		std::optional<Kernel::Temperature> SpaTempSetpoint() const;
@@ -374,6 +376,7 @@ namespace AqualinkAutomate::Kernel
 		std::optional<std::chrono::system_clock::time_point> PoolTempSetpointUpdatedAt() const;
 		std::optional<std::chrono::system_clock::time_point> SpaTempSetpointUpdatedAt() const;
 		std::optional<std::chrono::system_clock::time_point> FreezeProtectPointUpdatedAt() const;
+		std::optional<std::chrono::system_clock::time_point> PoolTempSetpoint2UpdatedAt() const;
 
 		// True when a live temperature is older than TemperatureStalenessThreshold (pure age; a
 		// never-set/null temperature is not "stale").
@@ -425,6 +428,7 @@ namespace AqualinkAutomate::Kernel
 		std::optional<std::chrono::system_clock::time_point> m_PoolTempSetpointUpdatedAt;
 		std::optional<std::chrono::system_clock::time_point> m_SpaTempSetpointUpdatedAt;
 		std::optional<std::chrono::system_clock::time_point> m_FreezeProtectPointUpdatedAt;
+		std::optional<std::chrono::system_clock::time_point> m_PoolTempSetpoint2UpdatedAt;
 
 		// Shared staleness test: a value is stale only if it has been set and exceeds the threshold.
 		bool IsStale(const std::optional<std::chrono::system_clock::time_point>& updated_at) const;

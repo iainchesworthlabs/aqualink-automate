@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <functional>
+#include <source_location>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -11,6 +12,7 @@
 #include "devices/device_status.h"
 #include "devices/onetouch_device.h"
 #include "devices/onetouch/onetouch_chemlink_goal.h"
+#include "devices/onetouch/onetouch_freeze_goal.h"
 #include "devices/onetouch/onetouch_goals.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
 #include "devices/onetouch/onetouch_scraper.h"
@@ -25,6 +27,7 @@
 #include "navigation/onetouch_menu_model.h"
 #include "navigation/visit_policies.h"
 #include "platform/system_clock_sync.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/promotion_constraints.h"
 #include "startup/jandy_panel_features.h"
 #include "utility/case_insensitive_comparision.h"
@@ -64,9 +67,9 @@ namespace AqualinkAutomate::Devices
 		m_ScheduleStore = hub_locator.TryFind<Scheduling::ControllerScheduleStore>();
 		m_Scraper = std::make_unique<OneTouchScraper>(device_id, m_DataHub, m_ScheduleStore, m_PreferencesHub);
 		PageProcessors(m_Scraper->MakeProcessors());
-		LogTrace(Channel::Devices, std::format("OneTouch ({}): Registered {} page processors for OneTouchDevice", DeviceId(), PageProcessors().size()));
+		LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): Registered {} page processors for OneTouchDevice", DeviceId(), PageProcessors().size()); });
 
-		LogDebug(Channel::Devices, std::format("OneTouch ({}): Registering OneTouchDevice message slot handlers", DeviceId()));
+		LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Registering OneTouchDevice message slot handlers", DeviceId()); });
 		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_MessageLong>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_MessageLong, &m_Router), (*device_id)());
 		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Probe>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Probe, &m_Router), (*device_id)());
 		m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Status>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Status, &m_Router), (*device_id)());
@@ -79,7 +82,7 @@ namespace AqualinkAutomate::Devices
 
 		if (!IsEmulated())
 		{
-			LogTrace(Channel::Devices, std::format("OneTouch ({}): Registering ACK handler for non-emulated device", DeviceId()));
+			LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): Registering ACK handler for non-emulated device", DeviceId()); });
 			m_SlotManager.RegisterSlot_FilterByDeviceId<JandyMessage_Ack>(std::bind_front(&OneTouchMessageRouter::Slot_OneTouch_Ack, &m_Router), (*device_id)());
 		}
 
@@ -108,7 +111,7 @@ namespace AqualinkAutomate::Devices
 
 			m_ProfilingDomain->End();
 
-			LogTrace(Channel::Devices, std::format("OneTouch ({}): OneTouchDevice destruction complete", DeviceId()));
+			LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): OneTouchDevice destruction complete", DeviceId()); });
 		}
 		catch (...)   // NOSONAR(cpp:S1181) — destructor boundary: nothing may escape a dtor (S1048)
 		{
@@ -118,9 +121,11 @@ namespace AqualinkAutomate::Devices
 
 	bool OneTouchDevice::RequestFullRediscovery()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::RequestFullRediscovery", std::source_location::current());
+
 		if (!m_SpiderEngine || (Navigation::SpiderEngine::State::Idle != m_SpiderEngine->GetState()) || !IsEmulationActive())
 		{
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Rediscovery requested but refused; a crawl is already in progress or the device is not actively emulating", DeviceId()));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Rediscovery requested but refused; a crawl is already in progress or the device is not actively emulating", DeviceId()); });
 			return false;
 		}
 
@@ -144,7 +149,7 @@ namespace AqualinkAutomate::Devices
 		auto policy = std::make_unique<Navigation::FullDiscoveryVisitPolicy>(
 			[this](Navigation::PageId page, [[maybe_unused]] const Utility::ScreenDataPage& content)
 			{
-				LogDebug(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine visited page {}", DeviceId(), std::to_underlying(page)));
+				LogDebug(Channel::Scraping, [&] { return std::format("OneTouch ({}): SpiderEngine visited page {}", DeviceId(), std::to_underlying(page)); });
 			},
 			[this]()
 			{
@@ -203,8 +208,8 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ProcessControllerUpdates", std::source_location::current());
 
-		LogTrace(Channel::Devices, std::format("OneTouch ({}): ProcessControllerUpdates called: state={}, is_status={}, pending_cmd={}",
-			DeviceId(), magic_enum::enum_name(m_OpState), is_status_message, magic_enum::enum_name(m_KeyCommand_ToSend)));
+		LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): ProcessControllerUpdates called: state={}, is_status={}, pending_cmd={}",
+			DeviceId(), magic_enum::enum_name(m_OpState), is_status_message, magic_enum::enum_name(m_KeyCommand_ToSend)); });
 
 		// NOTE: Do NOT reset m_KeyCommand_ToSend here. Commands can only be sent in
 		// response to Status messages. If a command is set during a non-Status message
@@ -257,7 +262,7 @@ namespace AqualinkAutomate::Devices
 			{
 				// Splash is still showing - stay in ColdStart and wait.
 				// Page processor has already extracted model/type/revision.
-				LogDebug(Channel::Devices, std::format("OneTouch ({}): Cold start splash active - waiting for controller to transition", DeviceId()));
+				LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Cold start splash active - waiting for controller to transition", DeviceId()); });
 			}
 			else if (detected != Navigation::PageId::Unknown)
 			{
@@ -273,7 +278,7 @@ namespace AqualinkAutomate::Devices
 		case OperatingStates::StartUp:
 		{
 			auto start_up_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ProcessControllerUpdates -> start_up", std::source_location::current());
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Processing StartUp state", DeviceId()));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Processing StartUp state", DeviceId()); });
 			Scraping_ProcessStep_StartUp();
 			break;
 		}
@@ -281,7 +286,7 @@ namespace AqualinkAutomate::Devices
 		case OperatingStates::Scraping:
 		{
 			auto scraping_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ProcessControllerUpdates -> scraping", std::source_location::current());
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Processing Scraping state", DeviceId()));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Processing Scraping state", DeviceId()); });
 			Scraping_ProcessStep(is_status_message);
 			break;
 		}
@@ -289,7 +294,7 @@ namespace AqualinkAutomate::Devices
 		case OperatingStates::NormalOperation:
 		{
 			auto normal_operation_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ProcessControllerUpdates -> normal_operation", std::source_location::current());
-			LogTrace(Channel::Devices, std::format("OneTouch ({}): Processing NormalOperation state", DeviceId()));
+			LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): Processing NormalOperation state", DeviceId()); });
 			// A goal acts on Status polls only. The controller polls again when the page is complete,
 			// so at any other frame the screen can be half drawn. A key chosen there would also wait
 			// for the next poll, where the goal's next step would replace it.
@@ -331,7 +336,7 @@ namespace AqualinkAutomate::Devices
 
 		if (is_status_message && m_KeyCommand_ToSend != KeyCommands::NoKeyCommand)
 		{
-			LogTrace(Channel::Devices, std::format("OneTouch({}) : Sending key command in Status ACK: {}", DeviceId(), magic_enum::enum_name(m_KeyCommand_ToSend)));
+			LogTrace(Channel::Devices, [&] { return std::format("OneTouch({}) : Sending key command in Status ACK: {}", DeviceId(), magic_enum::enum_name(m_KeyCommand_ToSend)); });
 			// Key commands must be sent with V1_Normal ACK type - the controller ignores
 			// key commands in V2_Normal (0x80) ACKs.
 			Signal_AckMessage(AckTypes::V1_Normal, m_KeyCommand_ToSend);
@@ -342,7 +347,7 @@ namespace AqualinkAutomate::Devices
 		{
 			if (m_KeyCommand_ToSend != KeyCommands::NoKeyCommand)
 			{
-				LogDebug(Channel::Devices, std::format("OneTouch({}) : Key command {} pending - will send on next Status message", DeviceId(), magic_enum::enum_name(m_KeyCommand_ToSend)));
+				LogDebug(Channel::Devices, [&] { return std::format("OneTouch({}) : Key command {} pending - will send on next Status message", DeviceId(), magic_enum::enum_name(m_KeyCommand_ToSend)); });
 			}
 			Signal_AckMessage(m_AckType_ToSend, KeyCommands::NoKeyCommand);
 		}
@@ -444,7 +449,7 @@ namespace AqualinkAutomate::Devices
 		{
 			if (0 != m_FaultRecoveryStatusCount)
 			{
-				LogDebug(Channel::Devices, std::format("OneTouch ({}): fault-recovery streak reset (no recognised page while {})", DeviceId(), magic_enum::enum_name(m_OpState)));
+				LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): fault-recovery streak reset (no recognised page while {})", DeviceId(), magic_enum::enum_name(m_OpState)); });
 			}
 			m_FaultRecoveryStatusCount = 0;
 			return;
@@ -452,8 +457,8 @@ namespace AqualinkAutomate::Devices
 
 		if (++m_FaultRecoveryStatusCount < ONETOUCH_FAULT_RECOVERY_STATUS_FRAMES)
 		{
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): controller responding while {} (page '{}', {}/{} good frames)",
-				DeviceId(), magic_enum::enum_name(m_OpState), magic_enum::enum_name(detected), m_FaultRecoveryStatusCount, ONETOUCH_FAULT_RECOVERY_STATUS_FRAMES));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): controller responding while {} (page '{}', {}/{} good frames)",
+				DeviceId(), magic_enum::enum_name(m_OpState), magic_enum::enum_name(detected), m_FaultRecoveryStatusCount, ONETOUCH_FAULT_RECOVERY_STATUS_FRAMES); });
 			return;
 		}
 
@@ -528,6 +533,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult OneTouchDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction action)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ActuateDevice", std::source_location::current());
+
 		if (nullptr == device)
 		{
 			return Capabilities::ActuationResult::MappingFailed;
@@ -751,7 +758,7 @@ namespace AqualinkAutomate::Devices
 		{
 			if (++m_RefreshStepCount > ONETOUCH_SETPOINT_REFRESH_STEP_LIMIT)
 			{
-				LogDebug(Channel::Scraping, std::format("OneTouch ({}): setpoint refresh exceeded step limit - abandoning", DeviceId()));
+				LogDebug(Channel::Scraping, [&] { return std::format("OneTouch ({}): setpoint refresh exceeded step limit - abandoning", DeviceId()); });
 				m_Navigator->Reset();
 				m_RefreshInProgress = false;
 				m_RefreshState.NotifyScrapeFinished(std::chrono::steady_clock::now());
@@ -762,10 +769,10 @@ namespace AqualinkAutomate::Devices
 			const auto nav_cmd = m_SpiderEngine->ProcessStep(DisplayedPage(), m_HighlightedLine);
 			if (const auto state = m_SpiderEngine->GetState(); state == Navigation::SpiderEngine::State::Complete || state == Navigation::SpiderEngine::State::Failed)
 			{
-				LogDebug(Channel::Scraping, std::format("OneTouch ({}): setpoint refresh crawl {} ({} pages visited)",
+				LogDebug(Channel::Scraping, [&] { return std::format("OneTouch ({}): setpoint refresh crawl {} ({} pages visited)",
 					DeviceId(),
 					(state == Navigation::SpiderEngine::State::Complete) ? "complete" : "failed",
-					m_SpiderEngine->GetVisitedPages().size()));
+					m_SpiderEngine->GetVisitedPages().size()); });
 				m_RefreshState.SetPageAbsent(m_SpiderEngine->GetFailedPages().contains(Navigation::PageId::SetAquapure));
 				m_Navigator->Reset();
 				m_RefreshInProgress = false;
@@ -830,7 +837,43 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult OneTouchDevice::SetPoolSetpoint(uint8_t temperature)
 	{
-		return QueueValueEdit(Navigation::PageId::SetTemperature, SETTEMP_POOL_HEAT_LINE, "Pool Heat", temperature, "pool setpoint");
+		const bool has_one_body = m_DataHub && (Kernel::PoolConfigurations::SingleBody == m_DataHub->PoolConfiguration);
+		return QueueValueEdit(Navigation::PageId::SetTemperature, SETTEMP_POOL_HEAT_LINE, has_one_body ? "Temp1" : "Pool Heat", temperature, "pool setpoint");
+	}
+
+	bool OneTouchDevice::CanChangePanelSetPoint(Kernel::PanelSetPoint) const
+	{
+		return m_DataHub
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.set_point_editing, Jandy::Startup::PanelFeature::SetPointEditing, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
+			&& !m_DataHub->IsReplay
+			&& IsEmulationActive();
+	}
+
+	Capabilities::ActuationResult OneTouchDevice::ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees)
+	{
+		if (!CanChangePanelSetPoint(set_point))
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		if (Kernel::PanelSetPoint::SecondPool == set_point)
+		{
+			return QueueValueEdit(Navigation::PageId::SetTemperature, SETTEMP_SECOND_LINE, "Temp2", degrees, "second pool setpoint");
+		}
+		if (const auto reason = ReasonCannotActuate("change the freeze protection"); reason.has_value())
+		{
+			return reason.value();
+		}
+
+		InterruptBackgroundReading();
+		if (GoalInProgress())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy; cannot change the freeze protection", DeviceId()));
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		m_Runner.TryStart(std::make_unique<OneTouch::FreezeProtectionGoal>(m_DataHub, degrees));
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued freeze protection set point {}", DeviceId(), degrees));
+		return Capabilities::ActuationResult::Accepted;
 	}
 
 	Capabilities::ActuationResult OneTouchDevice::SetSpaSetpoint(uint8_t temperature)
@@ -1102,7 +1145,7 @@ namespace AqualinkAutomate::Devices
 		// all/weekdays/weekends/single-day selection) - reject anything it can't BEFORE the panel walk.
 		if (!IsEmulationActive())
 		{
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): CreateControllerProgram rejected -- device is passive", DeviceId()));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): CreateControllerProgram rejected -- device is passive", DeviceId()); });
 			return Capabilities::ActuationResult::NotSupported;
 		}
 		if (const auto feasibility = Scheduling::CheckControllerCandidate(program); !feasibility.promotable)
@@ -1120,7 +1163,7 @@ namespace AqualinkAutomate::Devices
 
 		if (!IsEmulationActive())
 		{
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): DeleteControllerProgram rejected -- device is passive", DeviceId()));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): DeleteControllerProgram rejected -- device is passive", DeviceId()); });
 			return Capabilities::ActuationResult::NotSupported;
 		}
 		if (program.target.empty())
@@ -1137,7 +1180,7 @@ namespace AqualinkAutomate::Devices
 
 		if (!IsEmulationActive())
 		{
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): EditControllerProgram rejected -- device is passive", DeviceId()));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): EditControllerProgram rejected -- device is passive", DeviceId()); });
 			return Capabilities::ActuationResult::NotSupported;
 		}
 		if (existing.target.empty())
@@ -1172,7 +1215,7 @@ namespace AqualinkAutomate::Devices
 		}
 		if (GoalInProgress())
 		{
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Busy actuating; rejecting a read of the controller programs", DeviceId()));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Busy actuating; rejecting a read of the controller programs", DeviceId()); });
 			return Capabilities::ActuationResult::Busy;
 		}
 
@@ -1207,7 +1250,7 @@ namespace AqualinkAutomate::Devices
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::Scraping_ProcessStep_StartUp", std::source_location::current());
 
-		LogDebug(Channel::Devices, std::format("OneTouch ({}): Processing StartUp scraping step", DeviceId()));
+		LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Processing StartUp scraping step", DeviceId()); });
 
 		Status(Devices::DeviceStatus_Initializing{});
 
@@ -1225,15 +1268,15 @@ namespace AqualinkAutomate::Devices
 			}
 			else
 			{
-				LogDebug(Channel::Scraping, std::format("OneTouch ({}): No seeded aux labels found - performing full Label Aux scrape", DeviceId()));
+				LogDebug(Channel::Scraping, [&] { return std::format("OneTouch ({}): No seeded aux labels found - performing full Label Aux scrape", DeviceId()); });
 			}
 
 			// Use FullDiscoveryVisitPolicy for startup - visits all navigable pages
 			auto policy = std::make_unique<Navigation::FullDiscoveryVisitPolicy>(
 				[this](Navigation::PageId page, [[maybe_unused]] const Utility::ScreenDataPage& content)
 				{
-					LogDebug(Channel::Scraping, std::format("OneTouch ({}): SpiderEngine visited page {}",
-						DeviceId(), std::to_underlying(page)));
+					LogDebug(Channel::Scraping, [&] { return std::format("OneTouch ({}): SpiderEngine visited page {}",
+						DeviceId(), std::to_underlying(page)); });
 				},
 				[this]()
 				{
@@ -1255,6 +1298,8 @@ namespace AqualinkAutomate::Devices
 
 	void OneTouchDevice::CorrectPanelClock()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::CorrectPanelClock", std::source_location::current());
+
 		constexpr std::chrono::seconds CHECK_INTERVAL{ 10 };
 
 		const auto steady_now = std::chrono::steady_clock::now();
@@ -1307,6 +1352,8 @@ namespace AqualinkAutomate::Devices
 
 	bool OneTouchDevice::ServiceGoalDuringScrape(bool is_status_message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::ServiceGoalDuringScrape", std::source_location::current());
+
 		if (!m_Runner.HasActiveGoal())
 		{
 			m_SpiderEngine->Resume();
@@ -1389,8 +1436,8 @@ namespace AqualinkAutomate::Devices
 		{
 			QueueKey(nav_cmd.value());
 			m_ScrapingStallCounter = 0;
-			LogDebug(Channel::Scraping, std::format("OneTouch ({}): Sending navigation command: {}",
-				DeviceId(), magic_enum::enum_name(m_KeyCommand_ToSend)));
+			LogDebug(Channel::Scraping, [&] { return std::format("OneTouch ({}): Sending navigation command: {}",
+				DeviceId(), magic_enum::enum_name(m_KeyCommand_ToSend)); });
 		}
 		else
 		{
@@ -1402,8 +1449,8 @@ namespace AqualinkAutomate::Devices
 			if (page_info && page_info->edges.empty())
 			{
 				// On a transient page - don't count as stall, controller will auto-transition
-				LogDebug(Channel::Scraping, std::format("OneTouch ({}): On transient page '{}' - waiting for controller to transition",
-					DeviceId(), page_info->name));
+				LogDebug(Channel::Scraping, [&] { return std::format("OneTouch ({}): On transient page '{}' - waiting for controller to transition",
+					DeviceId(), page_info->name); });
 				m_ScrapingStallCounter = 0;
 			}
 			else if (m_Navigator && (m_Navigator->GetState() == Navigation::Navigator::State::WaitingForPage
@@ -1431,6 +1478,8 @@ namespace AqualinkAutomate::Devices
 
 	nlohmann::json OneTouchDevice::DescribeDiagnostics() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchDevice::DescribeDiagnostics", std::source_location::current());
+
 		nlohmann::json j;
 
 		j["device_type"] = "OneTouch";

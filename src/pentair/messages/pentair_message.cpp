@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <source_location>
 #include <span>
 #include <utility>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "messages/pentair_message_constants.h"
 #include "utility/pentair_checksum.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -70,6 +72,8 @@ namespace AqualinkAutomate::Pentair::Messages
 
 	bool PentairMessage::Serialize(std::vector<uint8_t>& message_bytes) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairMessage::Serialize", std::source_location::current());
+
 		// Preamble (not part of the checksummed region).
 		message_bytes.emplace_back(PREAMBLE_BYTE_FF);
 		message_bytes.emplace_back(PREAMBLE_BYTE_00);
@@ -105,6 +109,8 @@ namespace AqualinkAutomate::Pentair::Messages
 
 	bool PentairMessage::Deserialize(const std::span<const std::byte>& message_bytes)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairMessage::Deserialize", std::source_location::current());
+
 		// Convert the std::byte span to a uint8_t span via a stack buffer.  This
 		// path is only used by the ISerializable interface, not the generator
 		// hot path (which calls the templated Deserialize directly).

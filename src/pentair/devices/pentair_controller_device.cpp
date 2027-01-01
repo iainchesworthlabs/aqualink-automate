@@ -5,6 +5,7 @@
 #include "kernel/temperature.h"
 #include "profiling/profiling.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -67,6 +68,8 @@ namespace AqualinkAutomate::Pentair::Devices
 
 	void PentairControllerDevice::PushStatusToDataHub(const Messages::PentairControllerMessage_Status& msg) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairControllerDevice::PushStatusToDataHub", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;

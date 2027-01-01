@@ -1,6 +1,7 @@
 #include "startup/jandy_startup_environment.h"
 
 #include <format>
+#include <source_location>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -19,6 +20,7 @@
 #include "messages/jandy_message_probe.h"
 #include "messages/jandy_message_status.h"
 #include "messages/iaq/iaq_message_poll.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -79,6 +81,8 @@ namespace AqualinkAutomate::Jandy::Startup
 
 	void JandyStartupEnvironment::EmulateDevice(Devices::JandyEmulatedDeviceTypes type, std::uint8_t id, std::string_view role)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyStartupEnvironment::EmulateDevice", std::source_location::current());
+
 		if (m_EquipmentHub == nullptr)
 		{
 			LogError(Channel::Devices, "Startup: no EquipmentHub; cannot stand up emulated device");

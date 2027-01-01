@@ -85,6 +85,7 @@ namespace
 		std::vector<std::pair<std::string, DeviceAction>> device_calls;
 		std::vector<std::uint8_t> pool_setpoints;
 		std::vector<std::uint8_t> spa_setpoints;
+		std::vector<std::pair<Kernel::PanelSetPoint, std::uint8_t>> panel_set_points;
 		std::vector<std::pair<Kernel::BodyOfWaterIds, bool>> heater_calls;
 		std::vector<std::uint8_t> percentages;
 		std::vector<bool> boost_calls;
@@ -120,6 +121,7 @@ namespace
 			spa_setpoints.push_back(value);
 			return CommandResult::Success;
 		}
+		CommandResult ChangePanelSetPoint(Kernel::PanelSetPoint set_point, std::uint8_t value) override { panel_set_points.emplace_back(set_point, value); return CommandResult::Success; }
 		CommandResult SetChlorinatorPercentage(std::uint8_t percentage, Kernel::BodyOfWaterIds) override { percentages.push_back(percentage); return CommandResult::Success; }
 		CommandResult SetChlorinatorBoost(bool enable) override { boost_calls.push_back(enable); return CommandResult::Success; }
 		CommandResult SetCirculationMode(Kernel::CirculationModes) override { return CommandResult::Success; }
@@ -380,6 +382,18 @@ BOOST_AUTO_TEST_CASE(Test_SetpointCommand_OverflowingConversion_DispatchesZero)
 
 	BOOST_REQUIRE_EQUAL(dispatcher->pool_setpoints.size(), 1u);
 	BOOST_CHECK_EQUAL(dispatcher->pool_setpoints[0], 0u);
+}
+
+BOOST_AUTO_TEST_CASE(Test_SetpointCommand_SetPointsOfThePanelMenus)
+{
+	data_hub->SystemTemperatureUnits(Kernel::TemperatureUnits::Celsius);
+	auto& hub = ConnectAndPublish();
+
+	Send(hub, "setpoint", R"({"target":"freeze_protect","temperature":4})");
+	Send(hub, "setpoint", R"({"target":"pool_2","temperature":20})");
+
+	BOOST_CHECK((std::vector<std::pair<Kernel::PanelSetPoint, std::uint8_t>>{ { Kernel::PanelSetPoint::FreezeProtection, 4 }, { Kernel::PanelSetPoint::SecondPool, 20 } }) == dispatcher->panel_set_points);
+	BOOST_CHECK(dispatcher->pool_setpoints.empty());
 }
 
 BOOST_AUTO_TEST_CASE(Test_SetpointCommand_DispatcherThrows_IsContained)

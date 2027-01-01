@@ -42,6 +42,11 @@ namespace AqualinkAutomate::Messages
 			WaterTempAlt = 0x09,   // The spa on a panel with two pumps (training emulator). Not yet seen on other panels.
 			PanelType = 0x0e,
 			TemperatureUnits = 0x0f,
+			// The set points of a panel with one body of water, in place of 0x01 to 0x06 (training emulator).
+			OnlyHeater1 = 0x11,
+			OnlySetpoint1 = 0x12,
+			OnlyHeater2 = 0x13,
+			OnlySetpoint2 = 0x14,
 			FreezeProtection = 0x1a
 		};
 
@@ -50,7 +55,9 @@ namespace AqualinkAutomate::Messages
 
 		constexpr std::size_t FieldWidth(MainStatusFields field)
 		{
-			return (MainStatusFields::PoolSetpoint <= field && field <= MainStatusFields::WaterTempAlt) ? FIELD_WIDTH_TEMPERATURE : FIELD_WIDTH_FLAG;
+			const bool is_temperature = (MainStatusFields::PoolSetpoint <= field && field <= MainStatusFields::WaterTempAlt)
+				|| (MainStatusFields::OnlySetpoint1 == field) || (MainStatusFields::OnlySetpoint2 == field);
+			return is_temperature ? FIELD_WIDTH_TEMPERATURE : FIELD_WIDTH_FLAG;
 		}
 
 		constexpr uint8_t UNITS_FAHRENHEIT{ 0x00 };
@@ -145,6 +152,16 @@ namespace AqualinkAutomate::Messages
 	std::optional<Kernel::Temperature> IAQMessage_MainStatus::SpaSetpoint() const
 	{
 		return m_SpaSetpoint;
+	}
+
+	std::optional<Kernel::Temperature> IAQMessage_MainStatus::SecondPoolSetpoint() const
+	{
+		return m_SecondPoolSetpoint;
+	}
+
+	std::optional<bool> IAQMessage_MainStatus::PoolHeater2Enabled() const
+	{
+		return m_PoolHeater2Enabled;
 	}
 
 	std::optional<Kernel::Temperature> IAQMessage_MainStatus::HeaterSetpoint() const
@@ -373,6 +390,7 @@ namespace AqualinkAutomate::Messages
 		// a value depends on the ID list and must never be assumed.
 		std::optional<uint16_t> pool_setpoint_raw;
 		std::optional<uint16_t> spa_setpoint_raw;
+		std::optional<uint16_t> second_setpoint_raw;
 		std::optional<uint16_t> air_raw;
 		std::optional<uint16_t> water_raw;
 		std::optional<uint16_t> water_alt_raw;
@@ -414,6 +432,10 @@ namespace AqualinkAutomate::Messages
 			case MainStatusFields::WaterTempAlt: water_alt_raw = raw; break;
 			case MainStatusFields::PanelType:    m_PoolConfiguration = RawToPoolConfiguration(static_cast<uint8_t>(raw)); break;
 			case MainStatusFields::TemperatureUnits: units_raw = raw; break;
+			case MainStatusFields::OnlyHeater1:   m_PoolHeaterStatus = RawToHeaterStatus(static_cast<uint8_t>(raw)); break;
+			case MainStatusFields::OnlySetpoint1: pool_setpoint_raw = raw; break;
+			case MainStatusFields::OnlyHeater2:   m_PoolHeater2Enabled = (0x00 != raw); break;
+			case MainStatusFields::OnlySetpoint2: second_setpoint_raw = raw; break;
 			case MainStatusFields::FreezeProtection: m_FreezeProtectionActive = (0x00 != raw); break;
 			}
 		}
@@ -442,6 +464,7 @@ namespace AqualinkAutomate::Messages
 
 		m_PoolSetpoint = pool_setpoint_raw.transform(to_temperature);
 		m_SpaSetpoint = spa_setpoint_raw.transform(to_temperature);
+		m_SecondPoolSetpoint = second_setpoint_raw.transform(to_temperature);
 		m_AirTemp = air_raw.transform(to_temperature);
 
 		// The water value is the ACTUAL temperature of whichever body the pump is

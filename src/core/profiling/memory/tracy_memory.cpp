@@ -5,7 +5,9 @@
 #if defined(TRACY_ENABLE)
 
 #include <atomic>   // std::atomic_flag
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <new>
 #include <thread>   // std::this_thread::yield
 
@@ -13,6 +15,7 @@
 #include <client/TracyProfiler.hpp>
 
 #include "platform/aligned_alloc.h"
+#include "profiling/tracy_session.h"
 
 // ============================================================================
 // Overview
@@ -31,10 +34,8 @@
 // our tracked set.  The set itself uses malloc/free directly to avoid infinite
 // recursion, and a thread-local guard prevents re-entrancy.
 //
-// We gate on tracy::ProfilerAvailable() rather than a custom static flag to
-// ensure our tracker stays perfectly in sync with Tracy's internal state.
-// This prevents mismatches during startup (before Tracy's profiler singleton
-// is initialised) and shutdown (after it has been destroyed).
+// Each hook first asks TracySession if Tracy is on.  While it is off, the cost of a hook is
+// one relaxed load and one branch.
 //
 // Ghost entries: When our code allocates a pointer and a DLL later frees it
 // (bypassing our operator delete), the pointer remains in the tracker as a
@@ -70,9 +71,18 @@ public:
 		return *s_instance;
 	}
 
-	bool Insert(void* ptr)
+	// Forgets the allocations of an earlier Tracy session first.  Their release can have
+	// occurred while Tracy was off.
+	bool Insert(void* ptr, std::uint32_t session)
 	{
 		SpinLockGuard guard(m_Lock);
+		if (session != m_Session)
+		{
+			std::memset(m_Buckets, 0, m_Capacity * sizeof(void*));
+			m_Count = 0;
+			m_TombstoneCount = 0;
+			m_Session = session;
+		}
 		if ((m_Count + m_TombstoneCount) * 4 >= m_Capacity * 3) // 75% load factor (live + tombstones)
 		{
 			Grow();
@@ -107,6 +117,7 @@ private:
 	std::size_t m_Capacity{ 0 };
 	std::size_t m_Count{ 0 };
 	std::size_t m_TombstoneCount{ 0 };
+	std::uint32_t m_Session{ 0 };
 	bool m_OOMOccurred{ false };
 	std::atomic_flag m_Lock = ATOMIC_FLAG_INIT;
 
@@ -226,14 +237,13 @@ static thread_local bool s_InAllocator = false;
 
 static void TrackAlloc(void* ptr, std::size_t size)
 {
-	if (!ptr || s_InAllocator || !tracy::ProfilerAvailable())
+	if (!AqualinkAutomate::Profiling::TracySession::IsOn() || !ptr || s_InAllocator)
 		return;
-#ifdef TRACY_ON_DEMAND
-	if (!tracy::GetProfiler().IsConnected())
+	const AqualinkAutomate::Profiling::TracySession::Use tracy_use;
+	if (!tracy_use || !tracy::GetProfiler().IsConnected())
 		return;
-#endif
 	s_InAllocator = true;
-	if (PointerTracker::Instance().Insert(ptr))
+	if (PointerTracker::Instance().Insert(ptr, AqualinkAutomate::Profiling::TracySession::Id()))
 	{
 		TracyAlloc(ptr, size);
 	}
@@ -245,17 +255,15 @@ static void TrackAlloc(void* ptr, std::size_t size)
 
 static void TrackFree(void* ptr)
 {
-	if (!ptr || s_InAllocator || !tracy::ProfilerAvailable())
+	if (!AqualinkAutomate::Profiling::TracySession::IsOn() || !ptr || s_InAllocator)
+		return;
+	const AqualinkAutomate::Profiling::TracySession::Use tracy_use;
+	if (!tracy_use)
 		return;
 	s_InAllocator = true;
-	if (PointerTracker::Instance().Remove(ptr))
+	if (PointerTracker::Instance().Remove(ptr) && tracy::GetProfiler().IsConnected())
 	{
-#ifdef TRACY_ON_DEMAND
-		if (tracy::GetProfiler().IsConnected())
-#endif
-		{
-			TracyFree(ptr);
-		}
+		TracyFree(ptr);
 	}
 	s_InAllocator = false;
 }

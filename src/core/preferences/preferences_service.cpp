@@ -1,9 +1,15 @@
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <limits>
 #include <optional>
+#include <source_location>
+#include <string>
+#include <string_view>
 #include <system_error>
+#include <vector>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -13,6 +19,7 @@
 #include "kernel/preferences_hub.h"
 #include "logging/logging.h"
 #include "preferences/preferences_service.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/atomic_file.h"
 #include "utility/json_integer.h"
 
@@ -258,6 +265,30 @@ namespace AqualinkAutomate::Preferences
 			return true;
 		}
 
+		// The optional sensors of the Matter bridge (matter-bridge/src/device-map.ts).
+		constexpr std::array<std::string_view, 4> MATTER_SENSORS{ "freeze_protection", "pool_problem", "service_mode", "heater_cooldown" };
+
+		bool ValidateMatterSensors(const nlohmann::json& json, std::vector<std::string>& matter_sensors, std::string& error, std::string& error_code)
+		{
+			if (!json.contains("matter_sensors"))
+			{
+				return true;
+			}
+			const auto& sensors = json["matter_sensors"];
+			const auto is_known = [](const nlohmann::json& sensor)
+			{
+				return sensor.is_string() && (std::ranges::find(MATTER_SENSORS, sensor.get_ref<const std::string&>()) != MATTER_SENSORS.end());
+			};
+			if (!sensors.is_array() || !std::ranges::all_of(sensors, is_known))
+			{
+				error = "matter_sensors must be an array of freeze_protection, pool_problem, service_mode or heater_cooldown";
+				error_code = "invalid_matter_sensors";
+				return false;
+			}
+			matter_sensors = sensors.get<std::vector<std::string>>();
+			return true;
+		}
+
 		bool ValidateShowAuxId(const nlohmann::json& json, bool& show_aux_id, std::string& error, std::string& error_code)
 		{
 			if (!json.contains("show_aux_id_in_label"))
@@ -271,6 +302,27 @@ namespace AqualinkAutomate::Preferences
 				return false;
 			}
 			show_aux_id = json["show_aux_id_in_label"].get<bool>();
+			return true;
+		}
+
+		bool ValidateTracy(const nlohmann::json& json, std::optional<bool>& tracy, std::string& error, std::string& error_code)
+		{
+			if (!json.contains("tracy"))
+			{
+				return true;
+			}
+			if (json["tracy"].is_null())
+			{
+				tracy.reset();
+				return true;
+			}
+			if (!json["tracy"].is_boolean())
+			{
+				error = "tracy must be null or a boolean";
+				error_code = "invalid_tracy";
+				return false;
+			}
+			tracy = json["tracy"].get<bool>();
 			return true;
 		}
 
@@ -363,6 +415,8 @@ namespace AqualinkAutomate::Preferences
 
 	nlohmann::json PreferencesService::ToJson() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PreferencesService::ToJson", std::source_location::current());
+
 		nlohmann::json json;
 		if (!m_Hub) { return json; }
 
@@ -385,6 +439,12 @@ namespace AqualinkAutomate::Preferences
 		json["label_overrides"] = m_Hub->LabelOverrides;
 		json["aux_presence_overrides"] = m_Hub->AuxPresenceOverrides;
 		json["show_aux_id_in_label"] = m_Hub->ShowAuxIdInLabel;
+		json["tracy"] = nullptr;
+		if (m_Hub->Tracy.has_value())
+		{
+			json["tracy"] = *m_Hub->Tracy;
+		}
+		json["matter_sensors"] = m_Hub->MatterSensors;
 		json["ui"] = m_Hub->UiPreferences;
 		json["spa_switch_buttons"] = m_Hub->SpaSwitchButtons;
 		return json;
@@ -414,6 +474,8 @@ namespace AqualinkAutomate::Preferences
 
 	bool PreferencesService::Apply(const nlohmann::json& json, bool from_file, std::string& error, std::string& error_code)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PreferencesService::Apply", std::source_location::current());
+
 		if (!m_Hub)
 		{
 			error = "preferences hub unavailable";
@@ -441,6 +503,8 @@ namespace AqualinkAutomate::Preferences
 		auto label_overrides = m_Hub->LabelOverrides;
 		auto aux_presence_overrides = m_Hub->AuxPresenceOverrides;
 		auto show_aux_id = m_Hub->ShowAuxIdInLabel;
+		auto tracy = m_Hub->Tracy;
+		auto matter_sensors = m_Hub->MatterSensors;
 		auto ui = m_Hub->UiPreferences;
 		auto spa_switch_buttons = m_Hub->SpaSwitchButtons;
 
@@ -452,6 +516,8 @@ namespace AqualinkAutomate::Preferences
 		if (!ValidateLabelOverrides(json, label_overrides, error, error_code)) { return false; }
 		if (!ValidateAuxPresenceOverrides(json, aux_presence_overrides, error, error_code)) { return false; }
 		if (!ValidateShowAuxId(json, show_aux_id, error, error_code)) { return false; }
+		if (!ValidateTracy(json, tracy, error, error_code)) { return false; }
+		if (!ValidateMatterSensors(json, matter_sensors, error, error_code)) { return false; }
 		if (!ValidateUi(json, ui, error, error_code)) { return false; }
 		if (!ValidateSpaSwitchButtons(json, spa_switch_buttons, error, error_code)) { return false; }
 
@@ -471,6 +537,9 @@ namespace AqualinkAutomate::Preferences
 		m_Hub->LabelOverrides = std::move(label_overrides);
 		m_Hub->AuxPresenceOverrides = std::move(aux_presence_overrides);
 		m_Hub->ShowAuxIdInLabel = show_aux_id;
+		const bool tracy_changed = (m_Hub->Tracy != tracy);
+		m_Hub->Tracy = tracy;
+		m_Hub->MatterSensors = std::move(matter_sensors);
 		m_Hub->UiPreferences = std::move(ui);
 		m_Hub->SpaSwitchButtons = std::move(spa_switch_buttons);
 
@@ -484,6 +553,10 @@ namespace AqualinkAutomate::Preferences
 		if (energy_changed)
 		{
 			m_Hub->EnergySettingsChangedSignal();
+		}
+		if (tracy_changed)
+		{
+			m_Hub->TracyChangedSignal();
 		}
 
 		// NOTE: this only persists aux_presence_overrides -- it does NOT reconcile the live
@@ -515,6 +588,8 @@ namespace AqualinkAutomate::Preferences
 
 	void PreferencesService::Load()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PreferencesService::Load", std::source_location::current());
+
 		if (!std::filesystem::exists(m_Settings.preferences_file))
 		{
 			return;
@@ -547,6 +622,8 @@ namespace AqualinkAutomate::Preferences
 
 	void PreferencesService::Save() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PreferencesService::Save", std::source_location::current());
+
 		if (m_Settings.preferences_file.empty() || !m_Hub)
 		{
 			return;

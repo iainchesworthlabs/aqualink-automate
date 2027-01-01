@@ -5,6 +5,7 @@
 #include <format>
 #include <iterator>
 #include <memory>
+#include <source_location>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_integration.h"
 #include "mqtt/mqtt_payload_parsing.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/slugify.h"
 #include "utility/transparent_string_hash.h"
 
@@ -188,7 +190,10 @@ namespace AqualinkAutomate::Mqtt
 				return "error";
 			}
 
-			if ((target != "pool") && (target != "spa"))
+			const std::optional<Kernel::PanelSetPoint> panel_set_point = (target == "freeze_protect") ? std::optional{ Kernel::PanelSetPoint::FreezeProtection }
+				: (target == "pool_2") ? std::optional{ Kernel::PanelSetPoint::SecondPool }
+				: std::nullopt;
+			if ((target != "pool") && (target != "spa") && !panel_set_point.has_value())
 			{
 				LogWarning(Channel::Mqtt, std::format("Setpoint command rejected: unknown target '{}'", SanitiseForLog(target)));
 				return "invalid_target";
@@ -213,8 +218,8 @@ namespace AqualinkAutomate::Mqtt
 			wire_value = std::isfinite(wire_value) ? std::clamp(wire_value, 0.0, 255.0) : 0.0;
 			const auto temp_value = static_cast<uint8_t>(wire_value);
 
-			const auto result = (target == "pool")
-				? dispatcher->SetPoolSetpoint(temp_value)
+			const auto result = panel_set_point.has_value() ? dispatcher->ChangePanelSetPoint(panel_set_point.value(), temp_value)
+				: (target == "pool") ? dispatcher->SetPoolSetpoint(temp_value)
 				: dispatcher->SetSpaSetpoint(temp_value);
 
 			const bool succeeded = (result == Interfaces::ICommandDispatcher::CommandResult::Success);
@@ -565,6 +570,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttIntegration::Start()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttIntegration::Start", std::source_location::current());
+
 		if (!m_Settings.enabled)
 		{
 			LogInfo(Channel::Mqtt, "MQTT is disabled, skipping start");
@@ -649,6 +656,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttIntegration::Stop()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttIntegration::Stop", std::source_location::current());
+
 		if (!m_Settings.enabled || !m_Hub)
 		{
 			return;

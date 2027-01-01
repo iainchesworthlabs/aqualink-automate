@@ -2,12 +2,14 @@
 #include <array>
 #include <format>
 #include <functional>
+#include <source_location>
 #include <utility>
 
 #include <nlohmann/json.hpp>
 
 #include "logging/logging.h"
 #include "devices/spaside_remote_device.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -132,6 +134,8 @@ namespace AqualinkAutomate::Devices
 
 	void SpasideRemoteDevice::DecodeLedImage(const Messages::JandyMessage_Status& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpasideRemoteDevice::DecodeLedImage", std::source_location::current());
+
 		// The cmd-0x02 LED image is carried as the Status payload. data[1] of the 6-byte image is
 		// payload byte [0] on the wire (the cmd byte is the message type, not payload). It packs up
 		// to four 2-bit indicator fields: bits [1:0]=LED0, [3:2]=LED1, [5:4]=LED2, [7:6]=LED3, each
@@ -168,6 +172,8 @@ namespace AqualinkAutomate::Devices
 
 	void SpasideRemoteDevice::Slot_Spaside_Ack(const Messages::JandyMessage_Ack& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpasideRemoteDevice::Slot_Spaside_Ack", std::source_location::current());
+
 		if (!m_AwaitingButtonAck)
 		{
 			// Not the Ack that immediately followed the master polling us.
@@ -282,6 +288,8 @@ namespace AqualinkAutomate::Devices
 
 	nlohmann::json SpasideRemoteDevice::DescribeDiagnostics() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpasideRemoteDevice::DescribeDiagnostics", std::source_location::current());
+
 		nlohmann::json j;
 
 		j["device_type"] = "SpasideRemote";

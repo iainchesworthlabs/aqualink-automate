@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/promotion_constraints.h"
 #include "scheduling/schedule_handover.h"
 #include "scheduling/scheduler_service.h"
@@ -32,6 +34,8 @@ namespace AqualinkAutomate::Scheduling
 
 	void ScheduleHandover::Settle()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ScheduleHandover::Settle", std::source_location::current());
+
 		if (!m_Store || !m_Service)
 		{
 			return;

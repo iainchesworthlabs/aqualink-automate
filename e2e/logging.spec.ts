@@ -38,7 +38,6 @@ function baseArgs(port: number): string[] {
     '--disable-https',
     '--doc-root', DOC_ROOT,
     '--jandy-disable-emulation',
-    '--profiler', 'tracy',
   ];
   for (const channel of LOG_CHANNELS) {
     args.push(`--loglevel-${channel}`, 'info');

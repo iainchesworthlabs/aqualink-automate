@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.18.0-rc.9
+
+This is a release candidate. The values of your options do not change. There is one new network port, `8086/tcp` for the Tracy profiler, and it is closed by default.
+
+**Added:**
+
+- **The Tracy profiler, to find the cause of a slow app.** You can turn it on and off in **Settings → Profiling**. It is off by default. It has no password, so use it only on a network that you trust. The Documentation tab gives the steps.
+- **Optional sensors for Apple Home and other Matter apps**: freeze protection, pool problem, service mode and heater cooldown. They are new and off by default.
+- **Change the freeze protection set point**, and the second pool set point on panels with one body of water. This is new and off by default: turn on "Panel set point changes" in **Settings → Panel features**.
+
+**Changed:**
+
+- **"Freeze Protect Temperature" and "Pool Setpoint 2" are now diagnostic entities without long-term statistics**, because they are settings and not measured temperatures. Home Assistant can show a message about their old statistics. You can delete those statistics.
+
+**Fixed:**
+
+- **The app uses less CPU for each message from the controller.**
+- **Correct set points on panels with only a pool.** The quick set point command changed the second set point and not the first one.
+
 ## 0.18.0-rc.8
 
 This is a release candidate. The values of your options do not change.

@@ -1,3 +1,5 @@
+#include <source_location>
+
 #include <boost/algorithm/string.hpp>
 
 #include "auxillaries/jandy_auxillary_id.h"
@@ -10,6 +12,7 @@
 #include "kernel/body_of_water_ids.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/overloaded_variant_visitor.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
 
@@ -59,6 +62,8 @@ namespace AqualinkAutomate::Factory
 
 	std::expected<std::shared_ptr<Kernel::AuxillaryDevice>, boost::system::error_code> JandyAuxillaryFactory::OneTouchDevice_CreateDevice(const Utility::AuxillaryStateStringConverter& aux_state)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyAuxillaryFactory::OneTouchDevice_CreateDevice", std::source_location::current());
+
 		auto ec = make_error_code(ErrorCodes::Factory_ErrorCodes::Error_UnknownFactoryError);
 
 		if (!aux_state.Label().has_value())
@@ -158,6 +163,8 @@ namespace AqualinkAutomate::Factory
 
 	std::expected<std::shared_ptr<Kernel::AuxillaryDevice>, boost::system::error_code> JandyAuxillaryFactory::CreateDevice_Impl(DeviceData& device_data)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyAuxillaryFactory::CreateDevice_Impl", std::source_location::current());
+
 		if (auto aux_ptr = std::make_shared<Kernel::AuxillaryDevice>(); nullptr == aux_ptr)
 		{
 			return std::unexpected(make_error_code(ErrorCodes::Factory_ErrorCodes::Error_FailedToCreateAuxillaryPtr));

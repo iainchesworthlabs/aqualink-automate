@@ -25,6 +25,7 @@ namespace AqualinkAutomate::Kernel
 		FeatureSwitch spa_link_editing{ FeatureSwitch::Off };   // change what the buttons of a Spa Link do
 		FeatureSwitch laminar_pattern{ FeatureSwitch::Off };    // select the pattern of the laminar jets
 		FeatureSwitch chemlink_editing{ FeatureSwitch::Off };   // change the settings of a ChemLink
+		FeatureSwitch set_point_editing{ FeatureSwitch::Off };  // change the freeze set point and the second pool set point
 	};
 
 }

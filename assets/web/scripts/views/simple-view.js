@@ -161,6 +161,9 @@ function simpleView() {
     };
 
     return {
+        // The Linux wall panel (panel/) has this handler. It opens the setup of the panel itself.
+        panelHandler: window.webkit?.messageHandlers?.panel,
+
         // The steps of the last start or stop: { kind, steps: [{ label, state }], failed }.
         job: null,
 

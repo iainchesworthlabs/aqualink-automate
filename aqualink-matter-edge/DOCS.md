@@ -33,6 +33,12 @@ The code operates only for the first pairing. To add a second system, use the sh
 mode function of the first one. For other apps, and for the list of devices, see the
 [Matter guide](https://github.com/iainchesworthlabs/aqualink-automate/blob/main/docs/MATTER.md).
 
+## Optional sensors
+
+The home app gets the equipment and the temperatures. To add open/closed sensors for the freeze
+protection, a pool problem, the service mode or the heater cooldown, open the web UI of the main
+add-on and go to **Settings → Smart Home (Matter)**.
+
 ## Security
 
 - A person on your network who has the pairing code can control the pool until the first

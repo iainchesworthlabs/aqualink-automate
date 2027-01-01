@@ -82,18 +82,23 @@ If the login of the app is on, the panel does not ask for this. Sign in on a com
 
 ## Change the settings
 
-There are two methods to open the setup page of the panel:
+There are three methods to open the setup page of the panel:
 
-- In the web interface, go to **Settings → This wall panel**, and select **Open panel setup**. From Quick Controls, first touch **All controls**.
-- Hold the top left corner of the screen for 3 seconds. This also operates when the server does not answer.
+- On Quick Controls, touch **Panel setup**.
+- In the other parts of the web interface, go to **Settings → This wall panel**, and select **Open panel setup**.
+- Hold the top left corner of the screen for 2 seconds. A bar shows how long to hold. This also operates when the server does not answer.
 
 ![The Settings view on the panel. The card "This wall panel" is at the top, and the bar for the example data is at the bottom](assets/arzopa-panel-example-data.png)
 
 **Pool app setup**, also in **Settings**, is a different setup. It changes the server, and not the panel.
 
-The setup page has the network, the address, the time zone, the brightness, and the position of the picture. It also shows the version of the panel system. To answer the questions of the first start again, select **Do the first setup again**. The panel keeps the present settings until you change them. To change the language, touch the button beside **Language**. You can also change it in the web interface, in **Settings → Appearance → Language**. The change is for this panel only.
+The top of the setup page tells you if the panel is connected to Aqualink Automate, and the reason if it is not. Below it are the connection, the screen, the language and the time zone, and the maintenance. Touch a line with an arrow to change its value. To go back, touch **Open the dashboard**.
 
-![The setup page, with the connection, the screen, and the buttons to change the settings](assets/arzopa-panel-settings.png)
+To answer the questions of the first start again, select **Do the first setup again**. The panel keeps the present settings until you change them. You can also change the language in the web interface, in **Settings → Appearance → Language**. The change is for this panel only. The setup page uses the light or dark mode that you select in the web interface.
+
+![The setup page, with the state of the connection at the top, and four groups of settings](assets/arzopa-panel-settings.png)
+
+If the panel is slow, **Tracy profiler** helps a developer to find the cause. It is off. While it is on, other devices on your network can connect to it without a password and can read data of the panel, so turn it on only on a network that you trust, and turn it off after use.
 
 The settings are on the card. When you write the card again, you lose them. If you approved the panel in Aqualink Automate, the card also holds its key. If you lose the card, or give it to someone, remove the approval in Aqualink Automate.
 
@@ -146,7 +151,7 @@ The panel accepts only a file with the signature of this project. The web interf
 
 The setup page shows why the panel cannot connect to the server.
 
-![The setup page when the server does not answer, with the reason below the address](assets/arzopa-panel-no-answer.png)
+![The setup page when the server does not answer, with the reason at the top](assets/arzopa-panel-no-answer.png)
 
 | Reason on the page | Solution |
 | --- | --- |
@@ -163,7 +168,7 @@ The setup page shows why the panel cannot connect to the server.
 
 - All persons who can touch the panel can use the controls of the web interface. To set limits, see [Select who can use the panel](panels.md#select-who-can-use-the-panel).
 - The card holds the Wi-Fi password. Keep the card safe, or write it again before you give it to a different person.
-- The panel accepts connections only on port `8081`, for signed upgrades.
+- The panel accepts connections on port `8081`, for signed upgrades. If you turn on **Tracy profiler**, it also accepts connections on ports `8086` and `8087`, without a password.
 
 ## Related guides
 

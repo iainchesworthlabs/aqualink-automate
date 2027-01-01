@@ -13,6 +13,11 @@ namespace AqualinkAutomate::Interfaces
 		return m_Name;
 	}
 
+	bool IProfilingUnit::IsShared() const noexcept
+	{
+		return false;
+	}
+
 	void IProfilingUnit::Text(std::string_view) const
 	{
 		// No-op default: the null profiling unit discards text annotations.

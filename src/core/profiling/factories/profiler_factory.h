@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <optional>
 #include <unordered_map>
 #include <vector>
@@ -26,6 +27,7 @@ namespace AqualinkAutomate::Factory
 
         bool Register(Types::ProfilerTypes type, Types::ProfilerTypePtr&& instance_ptr);
         void SetDesired(Types::ProfilerTypes type);
+        void ClearDesired();
         Types::ProfilerTypePtr Get();
 
         // Introspection for the runtime control surface / startup diagnostics:
@@ -40,6 +42,9 @@ namespace AqualinkAutomate::Factory
         std::unordered_map<Types::ProfilerTypes, Types::ProfilerTypePtr> m_Profilers{};
         std::optional<Types::ProfilerTypes> m_DesiredProfiler{ std::nullopt };
 
+        // Null if no registered profiler is selected. Other threads read this.
+        std::atomic<const Types::ProfilerTypePtr*> m_Active{ nullptr };
+        void UpdateActive();
 	};
 
 }

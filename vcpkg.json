@@ -49,7 +49,6 @@
     "sqlite3",
     {
       "name": "tracy",
-      "features": ["on-demand"],
       "platform": "!emscripten"
     },
     "zlib"

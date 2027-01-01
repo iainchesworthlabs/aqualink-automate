@@ -31,6 +31,7 @@
 #include "logging/sinks/sink_journald.h"
 #include "logging/logging_severity_filter.h"
 #include "options/options.h"
+#include "platform/environment.h"
 #include "profiling/profiling.h"
 #include "profiling/profiling_controller.h"
 #include "version/version.h"
@@ -562,6 +563,17 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				available.empty() ? std::string{ "none (ENABLE_PROFILING=OFF)" } : available));
 		}
 
+		Options::Developer::DeveloperSettings profiling_settings;
+		if (auto r = settings.Get<Options::Developer::DeveloperSettings>(); r) { profiling_settings = r.value().get(); }
+
+		if (profiling_settings.tracy_enabled && !profiling_settings.tracy_is_set_by_user)
+		{
+			// Tracy is on only because this is a debug build. Nobody agreed to let other devices in.
+			// With IPv6, Tracy then listens only on ::1, and a connection to 127.0.0.1 fails.
+			Platform::SetEnvVariableIfAbsent("TRACY_ONLY_LOCALHOST", "1");
+			Platform::SetEnvVariableIfAbsent("TRACY_ONLY_IPV4", "1");
+		}
+
 		profiler.Get()->StartProfiling();
 		profiler.Get()->AppInfo(Version::VersionDetails());
 		profiler.Get()->SetThreadName("MainLoop");
@@ -592,6 +604,8 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		// Follows each accepted command to a final state; polled from a timer.
 		auto command_tracker = std::make_shared<Kernel::CommandTracker>();
 
+		auto profiling_controller = std::make_shared<Profiling::ProfilingController>();
+
 		{
 			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> hub_initialisation", std::source_location::current());
 			hub_locator.Register(data_hub).Register(energy_hub).Register(equipment_hub).Register(preferences_hub).Register(statistics_hub).Register(command_tracker);
@@ -608,7 +622,6 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			// pause/resume capture). Owning handle, always registered — reports
 			// enabled=false when ENABLE_PROFILING is OFF. Resolved by the
 			// /api/diagnostics/profiling route.
-			auto profiling_controller = std::make_shared<Profiling::ProfilingController>();
 			hub_locator.Register<Interfaces::IProfilingController>(profiling_controller);
 		}
 
@@ -888,6 +901,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		namespace Preferences = AqualinkAutomate::Preferences;
 
 		std::shared_ptr<Preferences::PreferencesService> preferences_service;
+		boost::signals2::scoped_connection tracy_changed_connection;
 		{
 			Options::Preferences::PreferencesSettings prefs_settings;
 			if (auto r = settings.Get<Options::Preferences::PreferencesSettings>(); r) { prefs_settings = r.value().get(); }
@@ -900,6 +914,17 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			preferences_service = std::make_shared<Preferences::PreferencesService>(hub_locator, prefs_settings);
 			preferences_service->Seed(seed_alerting, seed_history.retention_days);
 			preferences_service->Start();
+
+			// The choice on the Settings page has priority over the options.
+			const auto apply_tracy = [preferences_hub, profiling_controller, tracy_default = profiling_settings.tracy_enabled]()
+			{
+				profiling_controller->SetTracy(preferences_hub->Tracy.value_or(tracy_default));
+			};
+			if (preferences_hub->Tracy.has_value())
+			{
+				apply_tracy();
+			}
+			tracy_changed_connection = preferences_hub->TracyChangedSignal.connect(apply_tracy);
 
 			LogInfo(Channel::Main, prefs_settings.preferences_file.empty()
 				? std::string{ "Preferences are in-memory only (no --preferences-file)" }
@@ -1744,6 +1769,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 				if (has_run)
 				{
 					profiler.Get()->EmitFrameMark("MainLoop");
+					Profiling::CompletePendingStop();
 				}
 				return has_run;
 			});
@@ -1753,6 +1779,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			while (io_context.run_one() > 0)
 			{
 				profiler.Get()->EmitFrameMark("MainLoop");
+				Profiling::CompletePendingStop();
 			}
 		}
 
@@ -1870,6 +1897,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 
 		// 8. Stop profiling last
 		profiler.Get()->StopProfiling();
+		Profiling::CompletePendingStop();
 
 		// 9. Flush and remove logging sinks last of all, so every prior shutdown
 		//    message is delivered (and any async sink frontend drained).

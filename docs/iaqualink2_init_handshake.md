@@ -241,11 +241,17 @@ The payload is a count, that many field IDs, then one value per ID in the same o
 | `0x09` | On a Dual panel, water temperature of the spa; present only while the spa pump runs | 2, big-endian |
 | `0x0e` | Panel type (`0x00` Combo, `0x01` Only, `0x02` Dual) | 1 |
 | `0x0f` | Temperature units (`0x00` Fahrenheit, `0x01` Celsius) | 1 |
+| `0x11` | On an Only panel, heater for the first set point | 1 |
+| `0x12` | On an Only panel, first set point ("Temp1") | 2, big-endian |
+| `0x13` | On an Only panel, heater for the second set point | 1 |
+| `0x14` | On an Only panel, second set point ("Temp2") | 2, big-endian |
 | `0x1a` | Freeze protection is active | 1 |
 
 Checked against the RS-8 Combo captures in `test/fixtures/`. `0x09` comes from the training emulator set to RS-2/10 Dual (T.0.1, 2026-12-29); no capture of a Combo panel has it. On that Dual, `0x00` is the pool pump and `0x02` the spa pump. Each temperature comes some seconds after its pump starts. After heating, the panel sets `0x02` to `0x00` at once but keeps the spa pump on, and `0x09` stays until that pump stops. `0x0e`, `0x0f` and `0x1a` come from the training emulator of the manufacturer (revision T.0.1). The captures agree with the first two (a Combo panel set to Celsius), and `0x1a` was always `0x00` in them.
 
 Temperatures are whole degrees in the panel's own units, which `0x0f` gives. No capture shows `0x0f` on a Fahrenheit panel, so the values have priority: a setpoint above 40, or a measured temperature above 60, means Fahrenheit.
+
+`0x11` to `0x14` come from the training emulator set to RS-8 Only (T.0.1, 2027-01-01), which sends no `0x01`, `0x03`, `0x05` and `0x06`. In the answer to `0x73`, the same panel uses the numbers differently from this table: `0x06` sets "Temp1" and `0x05` sets "Temp2". It does not examine that "Temp1" is higher than "Temp2".
 
 ## OneTouch buttons (`0x71`)
 

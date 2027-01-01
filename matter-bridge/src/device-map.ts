@@ -97,7 +97,16 @@ export interface EquipmentSnapshot {
       setpoint_percent?: number | null;
     } | null;
   };
-  configuration?: { bodies?: Array<{ id?: string; is_active?: boolean }> | null };
+  configuration?: {
+    bodies?: Array<{ id?: string; is_active?: boolean }> | null;
+    /** The optional sensors that the user selected in the web UI. */
+    matter_sensors?: string[] | null;
+    /** Null until the panel sends it. */
+    freeze_protection_active?: boolean | null;
+    /** "Normal" | "Service" | "TimeOut". */
+    equipment_mode?: string;
+    heater_cooldown?: boolean;
+  };
   devices?: RawDevices;
 }
 
@@ -288,6 +297,37 @@ export function parseTemperatureSensors(temperatures: Record<string, unknown> | 
     const celsius = readCelsius(temperatures?.[id]);
     return celsius === undefined ? [] : [{ id, label, celsius }];
   });
+}
+
+/** An optional on/off state, which the bridge shows as a contact sensor: open means active. */
+export interface StateSensorSpec {
+  readonly id: string;
+  readonly label: string;
+  /** Undefined while the app does not know the state. */
+  readonly active: boolean | undefined;
+}
+
+/** The alerts that mean that the pool needs attention. The others are states or short events. */
+const PROBLEM_ALERTS = new Set(["chlorinator_fault", "salt_low", "serial_comms_loss", "device_lost_comms", "replies_paused"]);
+
+/** The id of the sensor that needs the active alerts. */
+export const POOL_PROBLEM = "pool_problem";
+
+/** The optional sensors that the user selected. Names that this version does not know are ignored. */
+export function parseStateSensors(
+  snapshot: EquipmentSnapshot,
+  activeAlerts: readonly string[] | undefined,
+): StateSensorSpec[] {
+  const configuration = snapshot.configuration ?? {};
+  const mode = configuration.equipment_mode;
+  const known: StateSensorSpec[] = [
+    { id: "freeze_protection", label: "Freeze Protection", active: configuration.freeze_protection_active ?? undefined },
+    { id: POOL_PROBLEM, label: "Pool Problem", active: activeAlerts?.some((alert) => PROBLEM_ALERTS.has(alert)) },
+    { id: "service_mode", label: "Pool Service Mode", active: mode === undefined ? undefined : mode !== "Normal" },
+    { id: "heater_cooldown", label: "Heater Cooldown", active: configuration.heater_cooldown },
+  ];
+  const selected = new Set(configuration.matter_sensors ?? []);
+  return known.filter(({ id }) => selected.has(id));
 }
 
 // ---- Matter level <-> percentage --------------------------------------------

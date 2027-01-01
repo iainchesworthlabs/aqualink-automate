@@ -33,7 +33,7 @@ namespace AqualinkAutomate::Messages
 
 	bool IAQMessage_PageEnd::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes from span into IAQMessage_PageEnd type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} bytes from span into IAQMessage_PageEnd type", message_bytes.size()); });
 
 		m_PanelTime.reset();
 		if (message_bytes.size() <= Index_Minute + JandyMessage::PACKET_FOOTER_LENGTH)

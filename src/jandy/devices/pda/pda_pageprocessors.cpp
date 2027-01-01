@@ -1,7 +1,9 @@
 #include <format>
+#include <source_location>
 
 #include "logging/logging.h"
 #include "devices/pda_device.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "startup/jandy_panel_features.h"
 #include "utility/string_manipulation.h"
 
@@ -70,6 +72,8 @@ namespace AqualinkAutomate::Devices
 	
 	void PDADevice::PageProcessor_FirmwareVersion(const Utility::ScreenDataPage& page) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PDADevice::PageProcessor_FirmwareVersion", std::source_location::current());
+
 		LogDebug(Channel::Devices, "PDA device is processing a PageProcessor_FirmwareVersion page.");
 
 		/*
@@ -90,7 +94,7 @@ namespace AqualinkAutomate::Devices
 
 		if (!Jandy::Startup::ParsePanelRevision(fw_revision).has_value())
 		{
-			LogDebug(Channel::Devices, std::format("PDA: Not a version page: revision '{}'", fw_revision));
+			LogDebug(Channel::Devices, [&] { return std::format("PDA: Not a version page: revision '{}'", fw_revision); });
 			return;
 		}
 

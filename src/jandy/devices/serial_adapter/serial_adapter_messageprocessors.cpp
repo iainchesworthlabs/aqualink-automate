@@ -7,6 +7,7 @@
 #include "logging/logging.h"
 #include "devices/serial_adapter_device.h"
 #include "formatters/jandy_device_formatters.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -261,6 +262,8 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::DetectRealAdapterAndSuppressEmulation(std::string_view observed_message_kind)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::DetectRealAdapterAndSuppressEmulation", std::source_location::current());
+
 		// A non-emulated instance is already passive, so there is nothing to do.
 		if (!IsEmulated() || IsEmulationSuppressed())
 		{
@@ -290,7 +293,7 @@ namespace AqualinkAutomate::Devices
 		// adapter is already conversing here at start-up.
 		if (m_HasClaimedAddress)
 		{
-			LogTrace(Channel::Devices, std::format("Serial Adapter ({}): solicited {} frame (controller status push to our emulation) -- not a real-adapter collision.", DeviceId(), observed_message_kind));
+			LogTrace(Channel::Devices, [&] { return std::format("Serial Adapter ({}): solicited {} frame (controller status push to our emulation) -- not a real-adapter collision.", DeviceId(), observed_message_kind); });
 			return;
 		}
 

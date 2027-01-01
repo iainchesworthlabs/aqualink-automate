@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <format>
 #include <functional>
+#include <source_location>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -14,6 +15,7 @@
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/pool_configurations.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/overloaded_variant_visitor.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -124,7 +126,7 @@ namespace AqualinkAutomate::Devices
 				const PendingCommand pending = m_PendingCommands.front();
 				m_PendingCommands.pop_front();
 
-				LogDebug(Channel::Devices, std::format("ProcessControllerUpdates -> Sending pending command (ack_type=0x{:02x}, ack_data_value=0x{:02x}); {} remaining", pending.ack_type, pending.ack_data_value, m_PendingCommands.size()));
+				LogDebug(Channel::Devices, [&] { return std::format("ProcessControllerUpdates -> Sending pending command (ack_type=0x{:02x}, ack_data_value=0x{:02x}); {} remaining", pending.ack_type, pending.ack_data_value, m_PendingCommands.size()); });
 
 				ack_type = pending.ack_type;
 				ack_data_value = pending.ack_data_value;
@@ -170,19 +172,19 @@ namespace AqualinkAutomate::Devices
 						},
 						[&ack_type, &ack_data_value](SerialAdapter_ConfigControlCommands sa_ccc)
 						{
-							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} ({:02x})", magic_enum::enum_name(sa_ccc), magic_enum::enum_integer(sa_ccc)));
+							LogTrace(Channel::Devices, [&] { return std::format("SerialAdapterDevice: Selecting Next StatusType -> {} ({:02x})", magic_enum::enum_name(sa_ccc), magic_enum::enum_integer(sa_ccc)); });
 							ack_type = magic_enum::enum_integer(sa_ccc);
 							ack_data_value = std::to_underlying(Messages::SerialAdapter_CommandTypes::Query);
 						},
 						[&ack_type, &ack_data_value](SerialAdapter_SystemConfigurationStatuses sa_scs)
 						{
-							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_scs), magic_enum::enum_integer(sa_scs)));
+							LogTrace(Channel::Devices, [&] { return std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_scs), magic_enum::enum_integer(sa_scs)); });
 							ack_type = magic_enum::enum_integer(sa_scs);
 							ack_data_value = std::to_underlying(Messages::SerialAdapter_CommandTypes::Query);
 						},
 						[&ack_type, &ack_data_value](SerialAdapter_SystemPumpCommands sa_spc)
 						{
-							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_spc), magic_enum::enum_integer(sa_spc)));
+							LogTrace(Channel::Devices, [&] { return std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_spc), magic_enum::enum_integer(sa_spc)); });
 							// Pumps are queried by device id, like the aux relays. The status-type form
 							// {id, Query} reads a different value: {0x10, 0x05} returns the salt level.
 							ack_type = 0x00;
@@ -190,13 +192,13 @@ namespace AqualinkAutomate::Devices
 						},
 						[&ack_type, &ack_data_value](SerialAdapter_SystemTemperatureCommands sa_stc)
 						{
-							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_stc), magic_enum::enum_integer(sa_stc)));
+							LogTrace(Channel::Devices, [&] { return std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_stc), magic_enum::enum_integer(sa_stc)); });
 							ack_type = magic_enum::enum_integer(sa_stc);
 							ack_data_value = std::to_underlying(Messages::SerialAdapter_CommandTypes::Query);
 						},
 						[&ack_type, &ack_data_value](Auxillaries::JandyAuxillaryIds sa_jai)
 						{
-							LogTrace(Channel::Devices, std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_jai), magic_enum::enum_integer(sa_jai) + SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET));
+							LogTrace(Channel::Devices, [&] { return std::format("SerialAdapterDevice: Selecting Next StatusType -> {} (0x{:02x})", magic_enum::enum_name(sa_jai), magic_enum::enum_integer(sa_jai) + SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET); });
 							ack_type = 0x00;
 							ack_data_value = static_cast<uint8_t>(magic_enum::enum_integer(sa_jai) + SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET);
 						},
@@ -352,7 +354,7 @@ namespace AqualinkAutomate::Devices
 			const PendingCommand pending = m_PendingCommands.front();
 			m_PendingCommands.pop_front();
 
-			LogDebug(Channel::Devices, std::format("DrainPendingCommandForDevReady -> Sending pending command (ack_type=0x{:02x}, ack_data_value=0x{:02x}); {} remaining", pending.ack_type, pending.ack_data_value, m_PendingCommands.size()));
+			LogDebug(Channel::Devices, [&] { return std::format("DrainPendingCommandForDevReady -> Sending pending command (ack_type=0x{:02x}, ack_data_value=0x{:02x}); {} remaining", pending.ack_type, pending.ack_data_value, m_PendingCommands.size()); });
 
 			ack_type = pending.ack_type;
 			ack_data_value = pending.ack_data_value;
@@ -382,7 +384,7 @@ namespace AqualinkAutomate::Devices
 		const bool is_set_device = (ack_type == magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::SetOn))
 			|| (ack_type == magic_enum::enum_integer(Messages::SerialAdapter_CommandTypes::SetOff));
 
-		LogDebug(Channel::Devices, std::format("SerialAdapterDevice: Queuing command (ack_type=0x{:02x}, ack_data_value=0x{:02x})", ack_type, ack_data_value));
+		LogDebug(Channel::Devices, [&] { return std::format("SerialAdapterDevice: Queuing command (ack_type=0x{:02x}, ack_data_value=0x{:02x})", ack_type, ack_data_value); });
 		EnqueuePending(PendingCommand{ ack_type, ack_data_value, is_set_device ? ack_data_value : ack_type, false, true });
 	}
 
@@ -405,7 +407,7 @@ namespace AqualinkAutomate::Devices
 		// rssadapter_device_state) -- the STATE (0x81 on / 0x80 off) goes in the first data byte
 		// and the device code in the second. This matches the validated QueueAuxToggleWrite order;
 		// the reverse {devID, state} order is NOT recognised by the master as a set command.
-		LogDebug(Channel::Devices, std::format("SerialAdapterDevice: Queuing pump command ({}, action=0x{:02x})", magic_enum::enum_name(pump), magic_enum::enum_integer(action)));
+		LogDebug(Channel::Devices, [&] { return std::format("SerialAdapterDevice: Queuing pump command ({}, action=0x{:02x})", magic_enum::enum_name(pump), magic_enum::enum_integer(action)); });
 		QueueCommand(magic_enum::enum_integer(action), magic_enum::enum_integer(pump));
 	}
 
@@ -415,13 +417,13 @@ namespace AqualinkAutomate::Devices
 		// (the master does not recognise it as a set command). Production aux toggles go through
 		// QueueAuxToggleWrite() which emits AqualinkD's {state, devID} setDev frame. Retained only
 		// for the lower-level queue/sequencing unit tests; do not use for new actuation paths.
-		LogDebug(Channel::Devices, std::format("SerialAdapterDevice: Queuing aux command ({}, action=0x{:02x})", magic_enum::enum_name(aux_id), magic_enum::enum_integer(action)));
+		LogDebug(Channel::Devices, [&] { return std::format("SerialAdapterDevice: Queuing aux command ({}, action=0x{:02x})", magic_enum::enum_name(aux_id), magic_enum::enum_integer(action)); });
 		QueueCommand(static_cast<uint8_t>(magic_enum::enum_integer(aux_id) + Messages::SerialAdapterMessage_DevStatus::SERIALADAPTER_AUX_ID_OFFSET), magic_enum::enum_integer(action));
 	}
 
 	void SerialAdapterDevice::QueueSetpointCommand(Messages::SerialAdapter_SystemTemperatureCommands setpoint, uint8_t temperature)
 	{
-		LogDebug(Channel::Devices, std::format("SerialAdapterDevice: Queuing setpoint command ({}, temperature={})", magic_enum::enum_name(setpoint), temperature));
+		LogDebug(Channel::Devices, [&] { return std::format("SerialAdapterDevice: Queuing setpoint command ({}, temperature={})", magic_enum::enum_name(setpoint), temperature); });
 		QueueCommand(magic_enum::enum_integer(setpoint), temperature);
 	}
 
@@ -468,7 +470,7 @@ namespace AqualinkAutomate::Devices
 		if (!IsEmulationActive())
 		{
 			// Normal when the adapter is not selected. The dispatcher warns if no device takes the command.
-			LogDebug(Channel::Devices, std::format("SerialAdapterDevice ({}): Not actively emulating - cannot {}", DeviceId(), what));
+			LogDebug(Channel::Devices, [&] { return std::format("SerialAdapterDevice ({}): Not actively emulating - cannot {}", DeviceId(), what); });
 			return false;
 		}
 
@@ -489,6 +491,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction requested_action)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::ActuateDevice", std::source_location::current());
+
 		if (!CanTransmit("actuate equipment"))
 		{
 			return Capabilities::ActuationResult::NotSupported;
@@ -619,6 +623,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::SetCirculationMode(Kernel::CirculationModes mode)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::SetCirculationMode", std::source_location::current());
+
 		if (!CanTransmit("set circulation mode"))
 		{
 			return Capabilities::ActuationResult::NotSupported;
@@ -684,6 +690,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult SerialAdapterDevice::SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::SetHeaterMode", std::source_location::current());
+
 		if (!CanTransmit("set heater mode"))
 		{
 			return Capabilities::ActuationResult::NotSupported;

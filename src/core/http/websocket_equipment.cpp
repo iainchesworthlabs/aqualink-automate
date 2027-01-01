@@ -1,5 +1,6 @@
 #include <format>
 #include <functional>
+#include <source_location>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -136,6 +137,8 @@ namespace AqualinkAutomate::HTTP
 
 	void WebSocket_Equipment::Broadcast(const std::shared_ptr<const std::string>& payload)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("WebSocket_Equipment::Broadcast", std::source_location::current());
+
 		m_ThreadChecker.Check();
 
 		for (auto& [id, queue] : m_Connections)
@@ -161,6 +164,8 @@ namespace AqualinkAutomate::HTTP
 
 	std::shared_ptr<const std::string> WebSocket_Equipment::SystemStatePayload() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("WebSocket_Equipment::SystemStatePayload", std::source_location::current());
+
 		nlohmann::json state_payload;
 
 		std::string state = "ready";

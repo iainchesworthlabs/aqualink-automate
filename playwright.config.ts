@@ -21,10 +21,7 @@ import { join } from 'node:path';
  *   --jandy-disable-emulation        skip the equipment-discovery phase so the
  *                                    WebSocket reports the system "ready" (commands
  *                                    enabled) immediately, instead of "starting".
- *   --profiler tracy                 required: --replay-filename has a hard
- *                                    dependency on --profiler.  Tracy is not
- *                                    compiled into the debug build, so the profiler
- *                                    factory falls back to a no-op profiler.
+ *   --tracy false                    a debug build has it on.
  *   --loglevel-<channel> info        required: --replay-filename also depends on
  *                                    EVERY per-channel log-level option (they carry
  *                                    no default, so the dependency only clears when
@@ -35,7 +32,7 @@ import { join } from 'node:path';
  *     of those are passed.  The cert options carry *default* values, but the
  *     conflict checker ignores defaulted options, so --disable-https is accepted.
  *   * --disable-http conflicts with --http-port, so --disable-http is NOT passed.
- *   * --replay-filename depends on --dev-mode, --profiler and all --loglevel-*
+ *   * --replay-filename depends on --dev-mode and all --loglevel-*
  *     options, and conflicts with --record-serial (not passed).
  */
 
@@ -244,7 +241,7 @@ export default defineConfig({
       `--settings-file "${SETTINGS_FILE}"`,
       ...(SETUP_MODE ? [] : [
         '--jandy-disable-emulation',
-        '--profiler tracy',
+        '--tracy false',
         ...LOG_CHANNELS.map((ch) => `--loglevel-${ch} info`),
       ]),
       ...(AUTH_MODE

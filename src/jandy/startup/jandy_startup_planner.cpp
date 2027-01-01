@@ -1,7 +1,9 @@
 #include "startup/jandy_startup_planner.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 #include <format>
 #include <optional>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -162,6 +164,8 @@ namespace AqualinkAutomate::Jandy::Startup
 
 	StartupPlan StartupPlanner::Plan(const PanelProfile& profile)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("StartupPlanner::Plan", std::source_location::current());
+
 		using DeviceType = Devices::JandyEmulatedDeviceTypes;
 
 		StartupPlan plan;

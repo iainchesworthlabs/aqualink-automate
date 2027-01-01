@@ -1,5 +1,6 @@
 #include <format>
 #include <functional>
+#include <source_location>
 
 #include "devices/pentair_chlorinator_device.h"
 #include "devices/pentair_device_id.h"
@@ -8,6 +9,7 @@
 #include "equipment/pentair_equipment.h"
 #include "messages/pentair_message_constants.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -82,6 +84,8 @@ namespace AqualinkAutomate::Pentair::Equipment
 
 	void PentairEquipment::IdentifyAndAddController(const Messages::PentairControllerMessage_Status& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairEquipment::IdentifyAndAddController", std::source_location::current());
+
 		CountMessage(message.Id());
 
 		// The controller (IntelliCenter / EasyTouch) broadcasts from the fixed

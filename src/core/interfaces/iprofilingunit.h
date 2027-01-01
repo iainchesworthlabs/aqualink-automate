@@ -22,6 +22,9 @@ namespace AqualinkAutomate::Interfaces
 
 		std::string_view Name() const;
 
+		// True for the one unit that all callers share while no profiler is on.
+		virtual bool IsShared() const noexcept;
+
 	private:
 		const std::string_view m_Name;
 	};

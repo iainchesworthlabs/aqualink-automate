@@ -2,6 +2,7 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
@@ -67,12 +68,18 @@ namespace AqualinkAutomate::HTTP
 
 		body["pool_setpoint"] = Utility::SerializeTemperature(m_DataHub->PoolTempSetpoint(), m_DataHub->PoolTempSetpointUpdatedAt(), false);
 		// Second pool setpoint (POOLSP2 / panel "TEMP2"), present only on single-body systems;
-		// null otherwise. Read-only -- the POOLSP2 write path is not yet validated on live hardware.
+		// null otherwise.
 		body["pool_setpoint_2"] = Utility::SerializeTemperature(m_DataHub->PoolTempSetpoint2());
 		// Whether TEMP2 maintenance heating (POOLHT2) is enabled; null when not reported. Read-only.
 		body["pool_heater_2_enabled"] = m_DataHub->PoolHeater2Enabled().has_value()
 			? nlohmann::json(m_DataHub->PoolHeater2Enabled().value()) : nlohmann::json(nullptr);
 		body["spa_setpoint"] = Utility::SerializeTemperature(m_DataHub->SpaTempSetpoint(), m_DataHub->SpaTempSetpointUpdatedAt(), false);
+
+		body["freeze_protect"] = Utility::SerializeTemperature(m_DataHub->FreezeProtectPoint(), m_DataHub->FreezeProtectPointUpdatedAt(), false);
+		body["possible"] = {
+			{ "freeze_protect", PossibleValues(Kernel::PanelSetPoint::FreezeProtection) },
+			{ "pool_2", PossibleValues(Kernel::PanelSetPoint::SecondPool) }
+		};
 
 		HTTP::Response resp{ HTTP::Status::ok, req.version() };
 		resp.set(boost::beast::http::field::server, ServerFields::Server());
@@ -82,6 +89,22 @@ namespace AqualinkAutomate::HTTP
 		resp.prepare_payload();
 
 		return resp;
+	}
+
+	nlohmann::json WebRoute_Equipment_Setpoints::PossibleValues(Kernel::PanelSetPoint set_point) const
+	{
+		const auto range = Kernel::RangeOf(set_point, *m_DataHub);
+		if (!range.has_value() || !m_CommandDispatcher || !m_CommandDispatcher->CanChangePanelSetPoint(set_point))
+		{
+			return nullptr;
+		}
+
+		auto values = nlohmann::json::array();
+		for (int degrees = range->lowest; degrees <= range->highest; ++degrees)
+		{
+			values.push_back(Kernel::FromPanelDegrees(*m_DataHub, static_cast<std::uint8_t>(degrees)).InCelsius().value());
+		}
+		return values;
 	}
 
 	HTTP::Response WebRoute_Equipment_Setpoints::HandlePost(const HTTP::Request& req)
@@ -115,6 +138,14 @@ namespace AqualinkAutomate::HTTP
 			{
 				return std::move(*err);
 			}
+
+			for (const auto& [key, set_point] : { std::pair{ "freeze_protect", Kernel::PanelSetPoint::FreezeProtection }, std::pair{ "pool_2", Kernel::PanelSetPoint::SecondPool } })
+			{
+				if (auto err = ConvertAndDispatchSetpoint(req, payload, key, [this, set_point](uint8_t temp) { return m_CommandDispatcher->ChangePanelSetPoint(set_point, temp); }, result, overall_failure); err.has_value())
+				{
+					return std::move(*err);
+				}
+			}
 		}
 		catch (const nlohmann::json::exception& ex)
 		{
@@ -130,6 +161,11 @@ namespace AqualinkAutomate::HTTP
 		{
 			result["error"] = "A previous setpoint command is still being applied; try again shortly";
 			result["code"] = "setpoint_busy";
+		}
+		else if (Interfaces::ICommandDispatcher::CommandResult::InvalidValue == overall_failure)
+		{
+			result["error"] = "The panel does not accept this temperature";
+			result["code"] = "setpoint_not_accepted";
 		}
 		else if ((Interfaces::ICommandDispatcher::CommandResult::NoSerialAdapter == overall_failure) && !m_DataHub->IsSystemTemperatureUnitKnown())
 		{
