@@ -35,8 +35,8 @@ The software can send data to these systems:
 ## Downloads
 
 The packages and downloads come from GitHub. GitHub receives your network address when you download a file or when your package
-manager looks for updates. The [Arzopa wall panel](photo-frame-panel.md) looks for a new version on GitHub once each day, so GitHub
-also receives its network address. See the
+manager looks for updates. The Arzopa wall panel looks for a new version on GitHub once each day, so GitHub also
+receives its network address. You can [switch off the daily look](photo-frame-panel.md#upgrade) on the panel. See the
 [GitHub privacy statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement).
 
 ## This website
