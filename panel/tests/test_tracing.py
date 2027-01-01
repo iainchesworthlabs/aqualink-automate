@@ -1,4 +1,6 @@
-"""Tracy is only for a test system, and the programs operate the same without it."""
+"""Tracy operates only when its setting is on, and the programs operate the same without it."""
+import ctypes
+import json
 import pathlib
 import subprocess
 import sys
@@ -31,9 +33,23 @@ def test_the_load_of_this_program_is_visible():
     assert cpu >= 0 and memory > 1
 
 
-def test_only_a_test_system_gets_the_client():
-    build = (PANEL / "build.sh").read_text(encoding="utf-8")
-    before = build[:build.index("tracy/build.sh")].splitlines()
-    assert before[-2] == 'if [ "$kind" = test ]; then'
-    names = subprocess.run(["grep", "-rl", "tracy/build.sh", str(PANEL.parent / ".github"), str(PANEL)], capture_output=True, text=True).stdout
-    assert ".github" not in names
+def test_each_system_has_the_client_but_a_release_does_not_load_it():
+    """Without the setting, only a test system uses Tracy. See `start`."""
+    start = (PANEL / "system" / "start").read_text(encoding="utf-8")
+    lines = start[start.index("trace=\n"):start.index("if [ \"$wanted\"")]
+    for content, test, wanted in (('{"tracy": true}', False, True), ('{"tracy": false}', True, False), ("{}", False, False), ("{}", True, True),
+                                  (json.dumps({"wifi": {"ssid": '"tracy": true'}}), False, False)):
+        script = "on_card() { shift 3; printf %%s \"$CARD\" | grep -oE '\"tracy\": (true|false)'; }\n%s\n[ \"$wanted\" = '\"tracy\": true' ]"
+        script %= lines.replace("-e /opt/panel/test", '-n "$TEST"')
+        found = subprocess.run(["sh", "-c", script], env={"CARD": content, "TEST": "1" if test else "", "PATH": "/usr/bin:/bin"})
+        assert (found.returncode == 0) == wanted, (content, test)
+
+
+def test_a_profiler_cannot_ask_for_files():
+    assert "-DTRACY_NO_CODE_TRANSFER" in (PANEL / "tracy" / "build.sh").read_text(encoding="utf-8")
+
+
+def test_the_zone_has_the_same_form_as_in_the_client():
+    """With a different form, no zone ends, and Tracy shows none of them."""
+    assert "-DTRACY_ON_DEMAND" in (PANEL / "tracy" / "build.sh").read_text(encoding="utf-8")
+    assert ctypes.sizeof(tracing.Zone) == 16

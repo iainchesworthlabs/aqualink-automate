@@ -98,6 +98,8 @@ To answer the questions of the first start again, select **Do the first setup ag
 
 ![The setup page, with the state of the connection at the top, and four groups of settings](assets/arzopa-panel-settings.png)
 
+If the panel is slow, **Tracy profiler** helps a developer to find the cause. It is off. While it is on, other devices on your network can connect to it without a password and can read data of the panel, so turn it on only on a network that you trust, and turn it off after use.
+
 The settings are on the card. When you write the card again, you lose them. If you approved the panel in Aqualink Automate, the card also holds its key. If you lose the card, or give it to someone, remove the approval in Aqualink Automate.
 
 ## Accept your own certificate
@@ -166,7 +168,7 @@ The setup page shows why the panel cannot connect to the server.
 
 - All persons who can touch the panel can use the controls of the web interface. To set limits, see [Select who can use the panel](panels.md#select-who-can-use-the-panel).
 - The card holds the Wi-Fi password. Keep the card safe, or write it again before you give it to a different person.
-- The panel accepts connections only on port `8081`, for signed upgrades.
+- The panel accepts connections on port `8081`, for signed upgrades. If you turn on **Tracy profiler**, it also accepts connections on ports `8086` and `8087`, without a password.
 
 ## Related guides
 

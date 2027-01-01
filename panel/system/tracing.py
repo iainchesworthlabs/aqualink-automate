@@ -1,7 +1,7 @@
 """The programs of the panel in the Tracy profiler. Without the Tracy client, all functions do nothing.
 
-Only a test system has the client (panel/tracy/build.sh), and only a start that asks for it uses it (see `start`), because
-it opens a network port and keeps all events in memory until a profiler reads them."""
+Each system has the client (panel/tracy/build.sh), but the programs load it only when the setting "Tracy profiler" is on
+(see `start`), because it opens a network port without a password. It records only while a profiler is connected."""
 import contextlib
 import ctypes
 import glob
@@ -42,7 +42,8 @@ PAGE = """(() => {
 
 
 class Zone(ctypes.Structure):
-    _fields_ = [("id", ctypes.c_uint32), ("active", ctypes.c_int32)]
+    # The last one is only there with TRACY_ON_DEMAND (panel/tracy/build.sh).
+    _fields_ = [("id", ctypes.c_uint32), ("active", ctypes.c_int32), ("connection", ctypes.c_uint64)]
 
 
 def load(path):
@@ -187,6 +188,12 @@ def sample():
     before, then = processes(), time.monotonic()
     while True:
         time.sleep(SAMPLE)
+        if not tracy.___tracy_connected():
+            before = None
+            continue
+        if before is None:
+            before, then = processes(), time.monotonic()
+            continue
         with zone("read the load"):
             now, moment = processes(), time.monotonic()
         for name, (cpu, memory, gpu) in now.items():

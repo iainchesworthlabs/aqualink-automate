@@ -123,6 +123,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
         <h2 data-t="setup.maintenance"></h2>
         <button class="item" id="calibrate"><span data-t="setup.calibrate"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
         <button class="item" id="guide-again"><span data-t="setup.again"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+        <button class="item" id="setup-tracy"><span data-t="setup.tracy"></span><span class="value" id="tracy"></span><svg class="arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
       </section>
     </div>
   </div>
@@ -320,6 +321,7 @@ async function refresh() {
     $('version').textContent = t('setup.version', now);
     network = wifi?.network;
     display(now.screen);
+    tracy = now.tracy; $('tracy').textContent = onOff(tracy);
     $('open').disabled = !now.answers;
     if (leave && now.answers && view === 'home') openPage();
   } catch { $(fresh ? 'guide-message' : 'message').textContent = texts.en ? t('error.service') : 'The network service of the panel does not answer.'; }
@@ -427,24 +429,32 @@ const setScreen = (change) => ask('/screen', change).then(display, failed);
 $('darker').onclick = () => setScreen({ brightness: Math.max(20, screenNow.brightness - 10) });
 $('brighter').onclick = () => setScreen({ brightness: Math.min(100, screenNow.brightness + 10) });
 
+const changeScreen = (change) => ask('/screen', change).then((next) => { display(next); home(); });
+
 // All the values of a setting are visible, so nobody has to touch a button again and again to find one.
-function options(title, words, values, now, label, name) {
+function options(title, words, values, now, label, save) {
   $('options-title').textContent = title; $('options-text').textContent = words; $('options-error').textContent = '';
   $('options-list').replaceChildren(...values.map((value) => {
     const button = document.createElement('button');
     button.className = 'choice'; button.ariaPressed = value === now; button.append(...label(value));
-    button.onclick = () => ask('/screen', { [name]: value }).then((next) => { display(next); home(); }, (error) => { $('options-error').textContent = error.message; });
+    button.onclick = () => save(value).then(null, (error) => { $('options-error').textContent = error.message; });
     return button;
   }));
   show('options');
 }
-$('setup-dark').onclick = () => options(t('setup.dark'), t('setup.dark_help'), MINUTES, screenNow.minutes, (minutes) => [darkAfter(minutes)], 'minutes');
+$('setup-dark').onclick = () => options(t('setup.dark'), t('setup.dark_help'), MINUTES, screenNow.minutes, (minutes) => [darkAfter(minutes)], (minutes) => changeScreen({ minutes }));
 $('setup-position').onclick = () => options(t('guide.position'), '', [0, 90, 180, 270], screenNow.rotation, (degrees) => {
   // The thick line is the top of the picture, on the panel as it hangs now. A larger value turns the picture to the left.
   const shape = document.createElement('span');
   shape.className = 'shape'; shape.style.transform = `rotate(${screenNow.rotation - degrees}deg)`;
   return [shape, t(`position.${degrees}`)];
-}, 'rotation');
+}, (rotation) => changeScreen({ rotation }));
+const onOff = (on) => t(on ? 'setup.on' : 'setup.off');
+let tracy = false;
+$('setup-tracy').onclick = () => options(t('setup.tracy'), t('setup.tracy_help'), [false, true], tracy, (on) => [onOff(on)], (on) => {
+  if (on === tracy) { home(); return Promise.resolve(); }
+  return ask('/tracy', { on }).then(() => { confirm(t('setup.tracy'), t('calibrate.restarts')); $('confirm-buttons').hidden = true; });
+});
 
 async function search() {
   show('list');

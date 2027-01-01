@@ -43,9 +43,8 @@ for program in kexec-load touch-firmware show-picture; do
 done
 
 "$here/system/finish-root.sh" "$work/root" "$here/../assets/web" "$work/kernel/output/modules" "$version" "$key" "$kind"
-if [ "$kind" = test ]; then
-  "$here/tracy/build.sh" "$work/tracy" "$work/root/opt/panel/libpaneltracy.so"
-fi
+"$here/tracy/build.sh" "$work/tracy" "$work/root/opt/panel/libpaneltracy.so"
+install -D -m 644 "$work"/tracy/tracy-client-sys-*/tracy/LICENSE "$work/root/usr/share/doc/tracy/copyright"
 mkdir -p "$work/root/boot" "$work/pictures"
 python3 -I "$here/image/make-start-picture.py" "$here/../assets/web" "$version" "$work/pictures"
 cp "$work/pictures/version.png" "$work/root/opt/panel/start.png"

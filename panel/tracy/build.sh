@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the Tracy client for the processor of the panel. Only a test system gets it, because it opens a network port.
+# Build the Tracy client for the processor of the panel. The panel loads it only when its setting "Tracy profiler" is on.
 #
 # Necessary Debian or Ubuntu packages: g++-aarch64-linux-gnu curl
 # usage: build.sh <work folder> <library>
@@ -21,6 +21,8 @@ fi
 echo "$SHA256  $work/$CRATE.crate" | sha256sum --check --quiet
 tar -xzf "$work/$CRATE.crate" -C "$work"
 # No sampling and no system trace: the programs are in Python, and the kernel of the panel has no trace points.
+# ON_DEMAND: without it, the client keeps all data in memory until a profiler connects, and the panel has only 1 GB.
+# NO_CODE_TRANSFER: without it, a profiler can ask for any file of the panel, for example the file with the Wi-Fi password.
 "${CXX:-aarch64-linux-gnu-g++}" -std=c++17 -O2 -fPIC -shared -s -w -static-libstdc++ -static-libgcc \
-  -DTRACY_ENABLE -DTRACY_NO_BROADCAST -DTRACY_NO_CALLSTACK -DTRACY_NO_SAMPLING -DTRACY_NO_SYSTEM_TRACING -DTRACY_NO_CRASH_HANDLER \
+  -DTRACY_ENABLE -DTRACY_ON_DEMAND -DTRACY_NO_CODE_TRANSFER -DTRACY_NO_BROADCAST -DTRACY_NO_CALLSTACK -DTRACY_NO_SAMPLING -DTRACY_NO_SYSTEM_TRACING -DTRACY_NO_CRASH_HANDLER \
   "$work/$CRATE/tracy/TracyClient.cpp" -o "$library" -lpthread -ldl

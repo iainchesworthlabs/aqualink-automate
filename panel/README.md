@@ -41,18 +41,15 @@ The output folder also has `card.img`, the complete SD card.
 
 The last argument of `build.sh`, `test`, makes a test system. It runs signed scripts from the network, and shows its logs on port 8080. Do not release it. Do not put a private key into the repository.
 
-### Record a start with Tracy
+### Profile the panel with Tracy
 
-Only a test system contains the Tracy client. `tracy/build.sh` compiles it, and `build.sh` adds it only with the argument `test`.
+Each system contains the Tracy client, which `tracy/build.sh` compiles. The setting **Tracy profiler** on the setup page turns it on and off, and the panel starts again after a change. It is off in a release and on in a test system until somebody selects a value. When it is off, the programs do not load the client, so there is no open port and no cost.
 
-1. Put an empty file with the name `trace.txt` on the first partition of the card, then start the panel. The panel deletes the file, so only this start is recorded.
-2. Connect Tracy 0.14.1 to port 8086 for the browser and the page, and to port 8087 for the settings service.
+Connect Tracy 0.14.1 to port 8086 for the browser and the page, and to port 8087 for the settings service. It records only while the profiler is connected. To record a start, start the connection while the panel starts.
 
-The trace shows the touches, the pictures, the page loads, the requests, and the programs that the settings service starts. Plots show the processor time and the memory of each program, the graphics chip, and the temperature. The kernel of the panel has no function trace, so Tracy cannot show the threads of WebKit or the switches between threads.
+The trace shows the touches, the pictures, the page loads, the requests, and the programs that the settings service starts. Plots show the processor time and the memory of each program, the graphics chip, and the temperature. The kernel of the panel has no function trace, so Tracy cannot show the threads of WebKit or the switches between threads. The zone `read the load` shows the cost of the plots.
 
-The recording also uses the processor. The zone `read the load` shows how much.
-
-Tracy keeps all data in memory until it connects, thus you can connect after the actions that you want to record. Each port accepts one connection for each start. Do not use a recorded start on a network that you do not trust, because the ports have no password.
+The protocol of Tracy has no password. The client cannot send files (`TRACY_NO_CODE_TRANSFER`), but a changed profiler can read the memory of the programs, which contains the Wi-Fi password. Thus the setup page gives a warning.
 
 A build does not take newer Debian packages if the work folder has packages already. Delete `root` in the work folder to get them.
 

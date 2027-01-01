@@ -369,6 +369,10 @@ def restart_browser():
     subprocess.Popen(["sh", "-c", "sleep 1; pkill -x cage"])
 
 
+def restart():
+    subprocess.Popen(["sh", "-c", "sleep 1; sync; exec /opt/panel/restart"])
+
+
 def forget_authority():
     """An accepted certificate is only for one server."""
     if not authority.current(settings) and settings.pop("authority", None):
@@ -427,7 +431,7 @@ class Page(http.server.BaseHTTPRequestHandler):
             answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=found["ok"], problem=found["text"],
                           offered=shown(found.get("offered")), accepted=settings.get("authority", {}).get("name", ""),
                           version=read(FOLDER + "/version"), screen=screen(),
-                          zone=settings.get("zone", ""), language=language.current(settings), theme=theme.current(settings), new=is_new(), start=settings.get("start", "simple"))
+                          zone=settings.get("zone", ""), language=language.current(settings), theme=theme.current(settings), new=is_new(), start=settings.get("start", "simple"), tracy=bool(tracing.tracy))
             return self.send(200, answer)
         if self.path == "/screen":
             return self.send(200, screen())
@@ -462,7 +466,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "error.request"})
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
-                  "/language": self.language, "/theme": self.theme,
+                  "/language": self.language, "/theme": self.theme, "/tracy": self.tracy,
                   "/pairing": self.pairing, "/trust": self.trust,
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
@@ -586,6 +590,15 @@ class Page(http.server.BaseHTTPRequestHandler):
         name = data.get("theme")
         return keep("theme", name) if name in theme.KNOWN else (400, {"error": "error.request"})
 
+    def tracy(self, data):
+        """Tracy starts and stops only with the programs that it records, so the panel starts again."""
+        if not isinstance(data.get("on"), bool):
+            return 400, {"error": "error.request"}
+        status, answer = keep("tracy", data["on"])
+        if status == 200 and data["on"] != bool(tracing.tracy):
+            restart()
+        return status, answer
+
     def end_guide(self, data):
         """End the guided first start."""
         if data.get("start") not in ("simple", "dashboard"):
@@ -606,7 +619,7 @@ class Page(http.server.BaseHTTPRequestHandler):
     def calibrate(self, _):
         if not on_card("rm -f /mnt/log/touch-matrix.txt"):
             return 500, {"error": "error.card"}
-        subprocess.Popen(["sh", "-c", "sleep 1; sync; exec /opt/panel/restart"])
+        restart()
         return 200, {}
 
     def log_message(self, *arguments):
