@@ -35,6 +35,13 @@ const _freq = {
 // Expose for diagnostics-view.js to read directly.
 window.__statsChartHistory = _chartHistory;
 
+// Each update draws the figures and the chart again, and a slow device needs a large part of a second for that. An older server
+// sends an update for each message on the bus. So show only the newest one, at most once in this time.
+const STATS_MIN_INTERVAL_MS = 1000;
+// The time between two updates is also this number of times the work for the last one, so that a slow device can answer a touch.
+const STATS_REST_FACTOR = 5;
+const _pending = { payload: null, timer: null, next: -Infinity };
+
 document.addEventListener('alpine:init', () => {
     Alpine.store('stats', {
         messageCounts: [],
@@ -56,13 +63,33 @@ document.addEventListener('alpine:init', () => {
             _freq.prevFreqs = {};
             _freq.lastSeen = {};
             _freq.prevTime = null;
+            clearTimeout(_pending.timer);
+            _pending.timer = null;
+            _pending.payload = null;
+            _pending.next = -Infinity;
         },
 
         handleEvent(msg) {
             if (!msg || msg.type !== 'StatisticsUpdate' || !msg.payload) return;
-            this.lastUpdate = new Date();
+            _pending.payload = msg.payload;
+            if (_pending.timer !== null) return;
+            const rest = _pending.next - performance.now();
+            if (rest <= 0) this._show();
+            else _pending.timer = setTimeout(() => this._show(), rest);
+        },
 
-            const p = msg.payload;
+        _show() {
+            const p = _pending.payload;
+            _pending.payload = null;
+            _pending.timer = null;
+            if (!p) return;
+            const start = performance.now();
+            _pending.next = start + STATS_MIN_INTERVAL_MS;
+            // This runs after the browser has drawn the figures and the chart.
+            requestAnimationFrame(() => setTimeout(() => {
+                _pending.next = Math.max(_pending.next, start + STATS_REST_FACTOR * (performance.now() - start));
+            }));
+            this.lastUpdate = new Date();
 
             if (p.bandwidth_read) {
                 this.bandwidthRead = p.bandwidth_read;

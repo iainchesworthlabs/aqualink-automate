@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 
+#include <nlohmann/json.hpp>
+
 namespace AqualinkAutomate::Devices::Capabilities
 {
 
@@ -54,6 +56,10 @@ namespace AqualinkAutomate::Devices::Capabilities
 
 		// Bus address formatted as "0x50".
 		std::string CommsBusId() const;
+
+		// What the equipment reported last, as an object for the Diagnostics page. Only valid while
+		// the equipment replies.
+		virtual nlohmann::json DescribeReadings() const;
 
 	protected:
 		// Call for each message sent by the equipment.

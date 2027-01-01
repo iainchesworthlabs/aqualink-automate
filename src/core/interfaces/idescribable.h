@@ -9,6 +9,7 @@ namespace AqualinkAutomate::Interfaces
 	{
 	public:
 		virtual ~IDescribable() = default;
+		// Null if the app is not sure that the device is there.
 		virtual nlohmann::json DescribeDiagnostics() const = 0;
 	};
 

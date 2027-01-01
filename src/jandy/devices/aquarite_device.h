@@ -70,6 +70,8 @@ namespace AqualinkAutomate::Devices
 		void WatchdogTimeoutOccurred() override;
 
 	public:
+		nlohmann::json DescribeReadings() const override;
+
 		void RequestedGeneratingLevel(Percentage new_generating_level);
 		void ReportedGeneratingLevel(Percentage new_generating_level);
 		void ReportedSaltConcentration(PPM new_concentration_level);
@@ -82,6 +84,8 @@ namespace AqualinkAutomate::Devices
 		Utility::ValueDebouncer<Generating_InPercent, TypeWithTimeComparator<Generating_InPercent>> m_Requested;
 		Generating_InPercent m_Reported;
 		SaltConcentration_InPPM m_SaltPPM;
+		std::optional<Percentage> m_CommandedOutput;    // what the panel sent last, 0 to 100
+		bool m_IsBoosting{ false };
 		std::shared_ptr<Kernel::DataHub> m_DataHub{ nullptr };
 
 		// --- Output smoothing (publish-to-DataHub path ONLY) -----------------

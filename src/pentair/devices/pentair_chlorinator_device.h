@@ -28,6 +28,8 @@ namespace AqualinkAutomate::Pentair::Devices
 		PentairChlorinatorDevice(const std::shared_ptr<PentairDeviceId>& device_id, Kernel::HubLocator& hub_locator);
 		~PentairChlorinatorDevice() override = default;
 
+		nlohmann::json DescribeReadings() const override;
+
 		uint16_t ReportedSaltPPM() const;
 		uint8_t ReportedOutputPercent() const;
 

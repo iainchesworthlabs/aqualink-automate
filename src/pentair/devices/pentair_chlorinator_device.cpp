@@ -64,6 +64,15 @@ namespace AqualinkAutomate::Pentair::Devices
 		command.Signal_MessageToSend();
 	}
 
+	nlohmann::json PentairChlorinatorDevice::DescribeReadings() const
+	{
+		return
+		{
+			{ "output_percent", m_OutputPercent },
+			{ "salt_ppm", m_SaltPPM }
+		};
+	}
+
 	void PentairChlorinatorDevice::WatchdogTimeoutOccurred()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairChlorinatorDevice::WatchdogTimeoutOccurred", std::source_location::current());

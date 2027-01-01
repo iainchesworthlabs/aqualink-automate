@@ -35,6 +35,8 @@ namespace AqualinkAutomate::Devices
 		void WatchdogTimeoutOccurred() override;
 
 	public:
+		nlohmann::json DescribeReadings() const override;
+
 		TimestampedMode OperatingMode() const;
 		TimestampedTemp PoolSetpoint() const;
 		TimestampedTemp SpaSetpoint() const;

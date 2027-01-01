@@ -120,6 +120,27 @@ if [ "$wanted" = '"tracy": true' ]; then
   for profile in /sys/bus/platform/devices/*.gpu/profiling; do [ -e "$profile" ] && echo 1 > "$profile"; done
   stamp "Tracy is on, ports 8086 and 8087"
 fi
+# The USB network adapter often fails at the start. Wake the USB root hubs, as the app of the frame does. Do not wait for it.
+wired_adapter() {
+  local adapter
+  for adapter in /sys/class/net/*; do
+    [ -e "$adapter/device" ] && [ ! -e "$adapter/phy80211" ] && echo "${adapter##*/}" && return
+  done
+  return 1
+}
+wake_adapter() {
+  local hub
+  for _ in 1 2 3 4; do
+    wired_adapter > /dev/null && break
+    for hub in /sys/bus/usb/devices/usb*/power/control; do [ -e "$hub" ] && echo auto > "$hub"; done
+    sleep 3
+    for hub in /sys/bus/usb/devices/usb*/power/control; do [ -e "$hub" ] && echo on > "$hub"; done
+    sleep 7
+  done
+  stamp "network adapter: $(wired_adapter)"
+}
+wake_adapter &
+
 # The connection to the network, and the setup page for it.
 mkdir -p -m 700 /run/panel-private
 env $trace TRACY_PORT=8087 /opt/panel/panel.py "$log_part" > $logs/network.txt 2>&1 &

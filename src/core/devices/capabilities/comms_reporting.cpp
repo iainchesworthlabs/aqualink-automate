@@ -57,6 +57,11 @@ namespace AqualinkAutomate::Devices::Capabilities
 		return std::format("0x{:02x}", m_CommsBusId);
 	}
 
+	nlohmann::json CommsReporting::DescribeReadings() const
+	{
+		return nlohmann::json::object();
+	}
+
 	void CommsReporting::ReportCommsActive()
 	{
 		m_CommsState = CommsState::Active;

@@ -60,6 +60,7 @@ BOOST_AUTO_TEST_CASE(Replay_ReplyToOurPoll_ReachesTheDataHub)
 	BOOST_TEST(harness.StatisticsHub()->MessageErrors.ChecksumFailures == 0u);
 	BOOST_CHECK(device.IsOn());
 	BOOST_CHECK_EQUAL(device.Brightness().first, 100);
+	BOOST_CHECK_EQUAL(device.DescribeReadings().dump(), R"({"brightness_percent":100,"on":true})");
 
 	const auto lights = harness.DataHub()->Lights();
 	BOOST_REQUIRE_EQUAL(lights.size(), 1u);

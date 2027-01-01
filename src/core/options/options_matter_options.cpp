@@ -61,9 +61,6 @@ namespace AqualinkAutomate::Options::Matter
 			settings.discriminator = OPTION_DISCRIMINATOR->As<uint16_t>(vm);
 		}
 
-		LogInfo(Channel::Options, std::format("Matter settings: enabled={}, storage_path={}, status_port={}",
-			settings.enabled, settings.storage_path, settings.status_port));
-
 		return settings;
 	}
 

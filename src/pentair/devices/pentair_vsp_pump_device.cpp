@@ -75,6 +75,17 @@ namespace AqualinkAutomate::Pentair::Devices
 		command.Signal_MessageToSend();
 	}
 
+	nlohmann::json PentairVSPPumpDevice::DescribeReadings() const
+	{
+		return
+		{
+			{ "on", m_IsRunning },
+			{ "rpm", m_RPM.first },
+			{ "watts", m_Watts.first },
+			{ "flow_gpm", m_GPM.first }
+		};
+	}
+
 	void PentairVSPPumpDevice::WatchdogTimeoutOccurred()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairVSPPumpDevice::WatchdogTimeoutOccurred", std::source_location::current());

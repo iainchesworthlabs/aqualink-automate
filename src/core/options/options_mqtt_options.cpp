@@ -240,9 +240,6 @@ namespace AqualinkAutomate::Options::Mqtt
 			settings.ha_device_id = std::format("aqualink_{}", slug);
 		}
 
-		LogInfo(Channel::Options, std::format("MQTT settings: enabled={}, broker={}:{}, tls={}, protocol={}, ha={}",
-			settings.enabled, settings.broker_host, settings.broker_port, settings.tls.use_tls, ToString(settings.protocol_version), settings.home_assistant_enabled));
-
 		return settings;
 	}
 

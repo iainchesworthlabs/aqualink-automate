@@ -2641,7 +2641,7 @@
                                      @keydown.space.prevent="openDeviceModal(group.key, dev)">
                                     <div class="dmc-head">
                                         <span class="dmc-dot" :style="`background:${cardDotColor(dev)}`"></span>
-                                        <span class="dmc-name" x-text="dev.device_type"></span>
+                                        <span class="dmc-name" x-text="role(dev, group.devices)"></span>
                                         <span class="dmc-role" x-text="emuLabel(dev)"></span>
                                     </div>
                                     <div class="dmc-summary-row">
@@ -2868,7 +2868,7 @@
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H4zM2 20h20M9 9h6M9 12h4"/></svg>
                             </span>
                             <div class="diag-modal-titles">
-                                <div class="diag-modal-name" x-text="selectedDevice()?.device_type"></div>
+                                <div class="diag-modal-name" x-text="role(selectedDevice(), selectedDeviceGroup === 'emulated' ? emulatedDevices : actualDevices)"></div>
                                 <div class="diag-modal-addr" x-text="selectedDevice()?.device_id"></div>
                             </div>
                             <span class="dmc-role" x-text="emuLabel(selectedDevice())"></span>

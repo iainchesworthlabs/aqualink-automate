@@ -36,6 +36,8 @@ button.main { background: var(--main); color: #fff; }
 .steps { display: flex; gap: 10px; margin: 0 0 26px; }
 .steps span { flex: 1; height: 8px; border-radius: 4px; background: var(--button); }
 .steps .done { background: var(--good); }
+/* What happens as soon as a person touches a value. */
+.warning { margin: 18px 0 0; padding: 14px 24px; border-radius: 14px; background: var(--card); color: var(--bad); border-inline-start: 8px solid var(--bad); font-weight: 600; }
 .choice { display: block; width: 100%; text-align: start; padding: 16px 24px; margin-top: 14px; border: 3px solid transparent; }
 .choice[aria-pressed=true] { border-color: var(--good); }
 .choice small { display: block; font-size: 20px; color: var(--dim); }
@@ -131,6 +133,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
   <div id="options" hidden>
     <h1 id="options-title"></h1>
     <p id="options-text"></p>
+    <p id="options-warning" class="warning" hidden></p>
     <section class="grid" id="options-list"></section>
     <p id="options-error" class="bad" role="alert"></p>
     <div class="buttons"><button data-home data-t="button.back"></button></div>
@@ -165,7 +168,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
   <div id="entry" hidden>
     <h1 id="entry-title"></h1>
     <p id="entry-text"></p>
-    <div class="entry" dir="ltr"><div id="schemes" hidden><button id="http">http</button> <button id="https">https</button></div><div class="field" id="field" aria-live="polite"></div></div>
+    <div class="entry" dir="ltr"><div id="schemes" hidden><button id="http">http</button> <button id="https">https</button></div><div class="field" id="field" aria-live="polite"></div><button id="reveal" hidden></button></div>
     <p id="entry-error" class="bad" role="alert"></p>
     <div class="keys" id="keys" dir="ltr"></div>
     <div class="buttons last">
@@ -432,7 +435,8 @@ $('brighter').onclick = () => setScreen({ brightness: Math.min(100, screenNow.br
 const changeScreen = (change) => ask('/screen', change).then((next) => { display(next); home(); });
 
 // All the values of a setting are visible, so nobody has to touch a button again and again to find one.
-function options(title, words, values, now, label, save) {
+function options(title, words, values, now, label, save, warning = '') {
+  $('options-warning').textContent = warning; $('options-warning').hidden = !warning;
   $('options-title').textContent = title; $('options-text').textContent = words; $('options-error').textContent = '';
   $('options-list').replaceChildren(...values.map((value) => {
     const button = document.createElement('button');
@@ -454,7 +458,7 @@ let tracy = false;
 $('setup-tracy').onclick = () => options(t('setup.tracy'), t('setup.tracy_help'), [false, true], tracy, (on) => [onOff(on)], (on) => {
   if (on === tracy) { home(); return Promise.resolve(); }
   return ask('/tracy', { on }).then(() => { confirm(t('setup.tracy'), t('calibrate.restarts')); $('confirm-buttons').hidden = true; });
-});
+}, t('setup.tracy_restart'));
 
 async function search() {
   show('list');
@@ -475,7 +479,7 @@ async function search() {
         ? enter(t('wifi.password_for', { network: item.ssid }), t('wifi.password_help'), '', (password) => {
             if (password.length < 8) throw new Error(t('error.password'));
             return ask('/wifi', { ssid: item.ssid, password });
-          })
+          }, true)
         : ask('/wifi', { ssid: item.ssid }).then(home, failed);
       $('networks').append(button);
     }
@@ -531,8 +535,21 @@ $('https').onclick = () => secure('https');
 function change(text) {
   const found = !$('schemes').hidden && /^(https?):\/\/(.*)$/i.exec(text);
   if (found) { secure(found[1].toLowerCase()); text = found[2]; }
-  value = text; $('field').textContent = value; $('entry-error').textContent = '';
+  // A new character of a password stays visible for a moment, because a touch can hit a different key.
+  clearTimeout(hiding);
+  const added = [...text].length > [...value].length;
+  value = text; draw(added); $('entry-error').textContent = '';
+  if (secret && added) hiding = setTimeout(draw, 1500);
 }
+
+// A password shows as dots until the person asks to see it.
+let secret = false, hiding = null;
+function draw(last) {
+  const signs = [...value];
+  $('field').textContent = secret ? '\u2022'.repeat(Math.max(0, signs.length - (last ? 1 : 0))) + (last ? signs.at(-1) : '') : value;
+}
+function hide(on) { clearTimeout(hiding); secret = on; draw(); $('reveal').textContent = t(on ? 'password.show' : 'password.hide'); }
+$('reveal').onclick = () => hide(!secret);
 
 function keyboard() {
   const add = (sign) => () => { change(value + sign); if (layer === 'large') { layer = 'small'; keyboard(); } };
@@ -545,10 +562,10 @@ function keyboard() {
   $('keys').replaceChildren(...rows, last);
 }
 
-function enter(title, words, start, done) {
-  $('schemes').hidden = true;
+function enter(title, words, start, done, password = false) {
+  $('schemes').hidden = true; $('reveal').hidden = !password;
   $('entry-title').textContent = title; $('entry-text').textContent = words;
-  layer = 'small'; send = done; change(start); keyboard(); show('entry');
+  layer = 'small'; send = done; value = ''; change(start); hide(password); keyboard(); show('entry');
 }
 
 $('save').onclick = async () => {

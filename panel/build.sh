@@ -49,7 +49,7 @@ mkdir -p "$work/root/boot" "$work/pictures"
 python3 -I "$here/image/make-start-picture.py" "$here/../assets/web" "$version" "$work/pictures"
 cp "$work/pictures/version.png" "$work/root/opt/panel/start.png"
 cp "$work/kernel/output/Image" "$work/root/boot/"
-python3 -I "$here/initramfs/make-initramfs.py" "$work/root/usr/bin/busybox" "$here/initramfs/init" "$here/initramfs/udhcpc.sh" \
+python3 -I "$here/initramfs/make-initramfs.py" "$work/root/usr/bin/busybox" "$here/initramfs/init" \
   "$work/kexec-load" "$work/touch-firmware" "$work/show-picture" "$work/pictures" "$work/root/boot/initramfs.gz"
 
 # Each version of each package, for the release notes and for the source code of the packages.

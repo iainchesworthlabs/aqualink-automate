@@ -3,13 +3,22 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <sstream>
+#include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
+#include <boost/log/core.hpp>
 #include <boost/signals2/connection.hpp>
+#include <boost/smart_ptr/make_shared_object.hpp>
 #include <boost/test/unit_test.hpp>
 
 #include "kernel/statistics_hub.h"
+#include "logging/logging.h"
+#include "logging/logging_severity_filter.h"
+#include "logging/sinks/sink_console.h"
+#include "platform/thread_cpu_time.h"
 
 #include "jandy/messages/aquarite/aquarite_message_percent.h"
 #include "jandy/messages/jandy_message_ids.h"
@@ -169,6 +178,41 @@ BOOST_AUTO_TEST_CASE(MessageQueuedOutsideAHandler_IsSentStraightAway)
 	ProtocolTask().EnqueueWrite(message);
 
 	BOOST_CHECK_EQUAL(SerialImpl().GetTotalBytesWritten(), message.size());
+}
+
+// A wait, or a machine that does not run the application, must not look like slow code.
+BOOST_AUTO_TEST_CASE(SlowMessage_LogsItsTypeAndItsProcessorTime)
+{
+	const auto text = boost::make_shared<std::ostringstream>();
+	Logging::Sinks::ConsoleSinkConfig config;
+	config.Stream = text;
+	const auto sink = Logging::Sinks::MakeConsoleSink(config);
+	const auto previous_level = Logging::SeverityFiltering::GetChannelFilterLevel(Logging::Channel::Protocol);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Protocol, Logging::Severity::Warning);
+	boost::log::core::get()->add_sink(sink);
+
+	const boost::signals2::scoped_connection connection = Messages::AquariteMessage_Percent::GetSignal()->connect(
+		[](const Messages::AquariteMessage_Percent&) { std::this_thread::sleep_for(std::chrono::milliseconds{ 30 }); });
+	BOOST_CHECK(ProtocolTask().Receive(PercentFrame()));
+
+	sink->flush();
+	boost::log::core::get()->remove_sink(sink);
+	Logging::SeverityFiltering::SetChannelFilterLevel(Logging::Channel::Protocol, previous_level);
+
+	const auto log = text->str();
+	BOOST_TEST_CONTEXT(log)
+	{
+		BOOST_CHECK(log.contains("Slow message processing: took "));
+		BOOST_CHECK(log.contains("(AquariteMessage_Percent)"));
+
+		constexpr std::string_view LABEL{ " ms, with " };
+		const auto label = log.find(LABEL);
+		BOOST_REQUIRE_EQUAL(std::string::npos != label, Platform::ThreadCpuTime().has_value());
+		if (std::string::npos != label)
+		{
+			BOOST_CHECK_LT(std::stod(log.substr(label + LABEL.size())), 20.0);
+		}
+	}
 }
 
 BOOST_AUTO_TEST_SUITE_END()
