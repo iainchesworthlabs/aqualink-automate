@@ -455,7 +455,6 @@
         'devcard.role_power_center': 'מרכז כוח מרוחק',
         'devcard.role_laminar': 'בקר תאורה למינרית',
         'devcard.readings': 'קריאות',
-        'devcard.requested_output': 'תפוקה מבוקשת',
         'devcard.brightness': 'בהירות',
         'devcard.relays_on': 'ממסרים פועלים',
         'devcard.light_pattern': 'דפוס',

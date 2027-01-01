@@ -37,7 +37,7 @@ function deviceCard() {
     const READINGS = [
         ['on', 'devcard.state', onOff],
         ['output_percent', 'detail.swg_output', percent],
-        ['requested_percent', 'devcard.requested_output', percent],
+        ['boost', 'dash.boost', onOff],
         ['salt_ppm', 'chem.salt', (v) => `${number(v)} ${t('settings.ppm_unit')}`],
         ['health', 'detail.state', (v) => (ui.swgHealthKey(v) ? t(ui.swgHealthKey(v)) : v)],
         ['heating', 'detail.heating', yn],

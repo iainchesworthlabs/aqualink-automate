@@ -5974,9 +5974,9 @@ components:
           properties:
             output_percent:
               type: integer
-            requested_percent:
-              type: integer
-              description: The output that the panel asked for
+              description: The output that the panel set for the chlorinator
+            boost:
+              type: boolean
             salt_ppm:
               type: integer
             health:

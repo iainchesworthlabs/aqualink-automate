@@ -455,7 +455,6 @@
         'devcard.role_power_center': 'مركز طاقة بعيد',
         'devcard.role_laminar': 'وحدة تحكم أضواء الدفق الصفائحي',
         'devcard.readings': 'القراءات',
-        'devcard.requested_output': 'الإنتاج المطلوب',
         'devcard.brightness': 'السطوع',
         'devcard.relays_on': 'المرحّلات المشغَّلة',
         'devcard.light_pattern': 'النمط',

@@ -453,7 +453,6 @@
         'devcard.role_power_center': 'ווײַטער קראַפֿט־צענטער',
         'devcard.role_laminar': 'לאַמינאַר־ליכט קאָנטראָלער',
         'devcard.readings': 'מעסטונגען',
-        'devcard.requested_output': 'געבעטענע פּראָדוקציע',
         'devcard.brightness': 'העלקייט',
         'devcard.relays_on': 'רעלייען אָן',
         'devcard.light_pattern': 'מוסטער',

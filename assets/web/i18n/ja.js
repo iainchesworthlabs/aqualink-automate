@@ -455,7 +455,6 @@
         'devcard.role_power_center': 'リモートパワーセンター',
         'devcard.role_laminar': 'ラミナーライトコントローラー',
         'devcard.readings': '読み取り値',
-        'devcard.requested_output': '要求された出力',
         'devcard.brightness': '明るさ',
         'devcard.relays_on': 'オンのリレー',
         'devcard.light_pattern': 'パターン',

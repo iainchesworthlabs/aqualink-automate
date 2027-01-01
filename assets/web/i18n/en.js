@@ -462,7 +462,6 @@
         'devcard.role_power_center': 'Remote power centre',
         'devcard.role_laminar': 'Laminar light controller',
         'devcard.readings': 'Readings',
-        'devcard.requested_output': 'Requested output',
         'devcard.brightness': 'Brightness',
         'devcard.relays_on': 'Relays on',
         'devcard.light_pattern': 'Pattern',

@@ -454,7 +454,6 @@
         'devcard.role_power_center': '远程电源中心',
         'devcard.role_laminar': '层流灯控制器',
         'devcard.readings': '读数',
-        'devcard.requested_output': '请求的输出',
         'devcard.brightness': '亮度',
         'devcard.relays_on': '已开启的继电器',
         'devcard.light_pattern': '模式',

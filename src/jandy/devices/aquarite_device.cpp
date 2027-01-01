@@ -126,13 +126,17 @@ namespace AqualinkAutomate::Devices
 
 	nlohmann::json AquariteDevice::DescribeReadings() const
 	{
-		return
+		nlohmann::json readings
 		{
-			{ "output_percent", m_Reported.value },
-			{ "requested_percent", RequestedGeneratingLevel().value },
 			{ "salt_ppm", m_SaltPPM.value },
 			{ "health", std::string(magic_enum::enum_name(m_DisplayedHealth)) }
 		};
+		if (m_CommandedOutput.has_value())
+		{
+			readings["output_percent"] = *m_CommandedOutput;
+			readings["boost"] = m_IsBoosting;
+		}
+		return readings;
 	}
 
 	void AquariteDevice::WatchdogTimeoutOccurred()
@@ -218,6 +222,10 @@ namespace AqualinkAutomate::Devices
 		LogDebug(Channel::Devices, "Aquarite device received a AquariteMessage_Percent signal.");
 		LogDebug(Channel::Devices, [&msg]() { return std::format("Aquarite Device: received new requested generating level -> {}%", msg.GeneratingPercentage()); });
 		RequestedGeneratingLevel(msg.GeneratingPercentage());
+
+		// The values above 100 are not an output: 101 is boost, and 255 is service mode.
+		m_CommandedOutput = msg.IsServiceMode() ? Percentage{ 0 } : std::min(msg.GeneratingPercentage(), Percentage{ 100 });
+		m_IsBoosting = msg.IsBoostMode();
 
 		PushPercentToDataHub(msg);
 

@@ -456,7 +456,6 @@
         'devcard.role_power_center': 'Centro de potencia remoto',
         'devcard.role_laminar': 'Controlador de luz laminar',
         'devcard.readings': 'Lecturas',
-        'devcard.requested_output': 'Producción solicitada',
         'devcard.brightness': 'Brillo',
         'devcard.relays_on': 'Relés encendidos',
         'devcard.light_pattern': 'Patrón',

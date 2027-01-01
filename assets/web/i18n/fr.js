@@ -456,7 +456,6 @@
         'devcard.role_power_center': 'Centre d’alimentation distant',
         'devcard.role_laminar': 'Contrôleur de lumière laminaire',
         'devcard.readings': 'Mesures',
-        'devcard.requested_output': 'Production demandée',
         'devcard.brightness': 'Luminosité',
         'devcard.relays_on': 'Relais activés',
         'devcard.light_pattern': 'Motif',

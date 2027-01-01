@@ -456,7 +456,6 @@
         'devcard.role_power_center': 'Externes Power Center',
         'devcard.role_laminar': 'Laminar-Lichtsteuerung',
         'devcard.readings': 'Messwerte',
-        'devcard.requested_output': 'Angeforderte Leistung',
         'devcard.brightness': 'Helligkeit',
         'devcard.relays_on': 'Relais ein',
         'devcard.light_pattern': 'Muster',
