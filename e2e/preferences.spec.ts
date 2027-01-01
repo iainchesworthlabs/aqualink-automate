@@ -152,3 +152,28 @@ test('Settings sends a test alert to an ntfy topic and shows the result', async 
     server.close();
   }
 });
+
+test('the optional sensors for home apps are off by default, and a choice is saved and reaches the bridge', async ({ page, request }) => {
+  const selected = async () => (await (await request.get('/api/equipment')).json()).configuration.matter_sensors;
+  expect(await selected()).toEqual([]);
+  try {
+    await page.goto('/#settings');
+    const choices = page.getByTestId('matter-sensors').getByRole('checkbox');
+    await expect(choices).toHaveCount(4);
+    const freeze = page.getByTestId('matter-sensors').getByRole('checkbox', { name: 'Freeze protection' });
+    await expect(freeze).not.toBeChecked();
+    await freeze.check();
+    await expect.poll(selected).toEqual(['freeze_protection']);
+
+    await page.reload();
+    await expect(freeze).toBeChecked();
+    await freeze.uncheck();
+    await expect.poll(selected).toEqual([]);
+
+    const bad = await request.put('/api/preferences', { data: { matter_sensors: ['ph'] } });
+    expect(bad.status()).toBe(400);
+    expect((await bad.json()).code).toBe('invalid_matter_sensors');
+  } finally {
+    await request.put('/api/preferences', { data: { matter_sensors: [] } });
+  }
+});

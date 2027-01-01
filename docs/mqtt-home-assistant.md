@@ -288,11 +288,12 @@ The app always publishes these entities. If the system does not have a pool or a
 
 | Entity | Platform | Notes |
 | --- | --- | --- |
-| Pool / Spa / Air / Freeze Protect temperatures | `sensor` | `device_class: temperature`, unit degC. |
+| Pool / Spa / Air temperatures | `sensor` | `device_class: temperature`, unit degC. |
+| Freeze Protect Temperature | `sensor` | `device_class: temperature`, unit degC, `entity_category: diagnostic`. This is the **set point** of the freeze protection, and not a measured temperature. It has no `state_class`, so Home Assistant keeps no long-term statistics, and other bridges do not show it as a thermometer. |
 | Pool / Spa / Air Temperature Last Updated | `sensor` | `device_class: timestamp`, `entity_category: diagnostic`. The time of the last value (`last_updated`). On a new installation, this entity is disabled by default. |
 | Pool / Spa / Air Temperature Stale | `binary_sensor` | `device_class: problem`, `entity_category: diagnostic`. On when the value is older than `--temperature-staleness-threshold`. The controller reports temperatures only while the filter pump operates. This entity thus tells you that a value is old. |
 | Pool / Spa setpoint | `number` | Follows the `temperature_units` preference: min 15, max 41, step 0.5, °C (default), or min 59, max 106, step 1, °F. Command on `command/setpoint/{pool,spa}`, in the same unit. If you change the preference, Home Assistant gets the new unit and range. The temperature *sensors* always use °C, and Home Assistant converts them. |
-| Pool Setpoint 2 | `sensor` | The "TEMP2" maintenance setpoint of the panel (POOLSP2), only on single-body systems. It is read-only, because we did not test changes to POOLSP2 on real hardware. It shows `unknown` until the panel reports a value. |
+| Pool Setpoint 2 | `sensor` | `entity_category: diagnostic`. The "TEMP2" maintenance setpoint of the panel (POOLSP2), only on single-body systems. It is read-only, because we did not test changes to POOLSP2 on real hardware. It shows `unknown` until the panel reports a value. |
 | Pool Heater 2 (TEMP2) | `binary_sensor` | On when the TEMP2 maintenance heating is enabled. Read-only, `payload_on: true` / `payload_off: false`. |
 | Spa Mode (switch) | `switch` | Dual-body systems only. On sends `spa` and off sends `pool` to `command/circulation/mode`. |
 | ORP | `sensor` | `device_class: voltage`, unit mV. |

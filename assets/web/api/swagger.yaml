@@ -2435,6 +2435,7 @@ paths:
                 label_overrides: { "Aux1": "Pool Light", "Aux2": "Waterfall" }
                 aux_presence_overrides: { "Aux5": "present" }
                 show_aux_id_in_label: false
+                matter_sensors: ["freeze_protection"]
                 energy:
                   currency: "AUD"
                   default_rate: 0.30
@@ -2468,6 +2469,9 @@ paths:
         - `show_aux_id_in_label`: a boolean. If it is true, the name has the aux id at its end
           (example: "Pool Light (Aux5)"). This changes only the name to show, and not the label
           for commands, MQTT, or Home Assistant.
+        - `matter_sensors`: the optional sensors that the Matter bridge gives to home apps, as an
+          array of `freeze_protection`, `pool_problem`, `service_mode` and `heater_cooldown`. The
+          default is an empty array
         - `energy`: the electricity rates and the rated watts of each device (the keys are the
           same as in `GET /api/energy`).
 
@@ -5076,6 +5080,11 @@ components:
                 does not report it. Read-only. This value is not confirmed on real hardware yet.
             spa_setpoint:
               $ref: '#/components/schemas/Temperature'
+            freeze_protect:
+              description: |-
+                The air temperature at which the panel starts the freeze protection. Read-only. It is
+                null until the OneTouch shows its Freeze Protect page.
+              $ref: '#/components/schemas/Temperature'
             staleness_threshold_seconds:
               type: integer
               format: int64
@@ -5237,6 +5246,20 @@ components:
             configuration_source:
               type: string
               description: How the configuration was determined
+            equipment_mode:
+              type: string
+              enum: [Normal, Service, TimeOut]
+              description: The mode of the controller. It accepts commands only in `Normal`.
+              example: Normal
+            matter_sensors:
+              type: array
+              description: |-
+                The optional sensors that the user selected for the Matter bridge. To change them, use
+                `PUT /api/preferences`.
+              items:
+                type: string
+                enum: [freeze_protection, pool_problem, service_mode, heater_cooldown]
+              example: [freeze_protection]
             freeze_protection_active:
               type: boolean
               nullable: true

@@ -45,6 +45,16 @@ function settingsView() {
                 { key: 'salt', label: t('settings.gauge_salt'), step: 100 }
             ];
         },
+        // The optional sensors of the Matter bridge (matter-bridge/src/device-map.ts).
+        get matterSensorChoices() {
+            const t = window.AquaI18n.t;
+            return [
+                { id: 'freeze_protection', label: t('detail.freeze_protection'), hint: t('settings.matter_sensor_freeze_hint') },
+                { id: 'pool_problem', label: t('settings.matter_sensor_problem'), hint: t('settings.matter_sensor_problem_hint') },
+                { id: 'service_mode', label: t('alert.service_mode'), hint: t('settings.matter_sensor_service_hint') },
+                { id: 'heater_cooldown', label: t('settings.matter_sensor_cooldown'), hint: t('settings.matter_sensor_cooldown_hint') },
+            ];
+        },
         values,
         errors: {},
 
@@ -98,6 +108,8 @@ function settingsView() {
         // under Settings (not Diagnostics). Fetched once on init; profiling state
         // also refreshes on each control action.
         matter: { enabled: false },
+        matterSensors: [],
+        matterSensorsError: '',
         profiling: { enabled: false, running: false, backend: '', available: [] },
         profilingBusy: false,
         _matterQrPayload: null,
@@ -153,6 +165,8 @@ function settingsView() {
                 this.prefs.longitude = p.location ? p.location.longitude : '';
                 this.labelOverrides = (p.label_overrides && typeof p.label_overrides === 'object') ? p.label_overrides : {};
                 this.showAuxIdInLabel = (typeof p.show_aux_id_in_label === 'boolean') ? p.show_aux_id_in_label : false;
+
+                this.matterSensors = p.matter_sensors || [];
 
                 if (p.energy && typeof p.energy === 'object') {
                     this.energy = { currency: '', default_rate: 0, windows: [], rated_watts: {}, ...p.energy };
@@ -371,6 +385,11 @@ function settingsView() {
             this.prefs.temperature_units = value;
             if (this.$store.pool) { this.$store.pool.displayUnits = value; }
             await this._putPrefs({ temperature_units: value }, { flash: false });
+        },
+
+        // The choices apply instantly. The Matter bridge reads them at its next poll.
+        async saveMatterSensors() {
+            await this._putPrefs({ matter_sensors: [...this.matterSensors] }, { errorField: 'matterSensorsError' });
         },
 
         // ---- Server-backed preferences ----

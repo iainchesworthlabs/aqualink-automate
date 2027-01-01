@@ -15,7 +15,7 @@ import { Thermostat } from "@matter/main/clusters";
 import type { AqualinkClient } from "../src/aqualink-client.js";
 import { MatterBridge } from "../src/bridge.js";
 import type { BridgeConfig } from "../src/config.js";
-import { type EquipmentSnapshot, parseDevices, parseTemperatureSensors, percentToLevel } from "../src/device-map.js";
+import { type EquipmentSnapshot, parseDevices, parseStateSensors, parseTemperatureSensors, percentToLevel } from "../src/device-map.js";
 
 type Call = [name: string, ...args: unknown[]];
 
@@ -248,4 +248,35 @@ test("devices and sensors are unreachable while the API is down, then recover", 
   await bridge.syncTemperatures(parseTemperatureSensors(snapshot().temperatures));
   assert.equal(info().reachable, true);
   assert.equal(sensor.state.bridgedDeviceBasicInformation.reachable, true);
+});
+
+test("an optional sensor is an open contact while its state is active, and goes away when deselected", async () => {
+  const sensor = (id: string): any => (bridge as any).stateEndpoints.get(id);
+  const sync = (configuration: EquipmentSnapshot["configuration"], alerts?: string[]) =>
+    bridge.syncStateSensors(parseStateSensors({ configuration }, alerts));
+
+  await sync({ freeze_protection_active: true });
+  assert.equal(sensor("freeze_protection"), undefined); // off by default
+
+  const matter_sensors = ["freeze_protection", "pool_problem"];
+  await sync({ matter_sensors, freeze_protection_active: false }, ["salt_low"]);
+  assert.equal(sensor("freeze_protection").state.booleanState.stateValue, true);
+  assert.equal(sensor("pool_problem").state.booleanState.stateValue, false);
+
+  await sync({ matter_sensors, freeze_protection_active: true }, []);
+  assert.equal(sensor("freeze_protection").state.booleanState.stateValue, false);
+  assert.equal(sensor("pool_problem").state.booleanState.stateValue, true);
+
+  await sync({ matter_sensors, freeze_protection_active: null }, []);
+  assert.equal(sensor("freeze_protection").state.bridgedDeviceBasicInformation.reachable, false);
+  await sync({ matter_sensors, freeze_protection_active: false }, []);
+  assert.equal(sensor("freeze_protection").state.bridgedDeviceBasicInformation.reachable, true);
+  await bridge.markUnreachable();
+  assert.equal(sensor("pool_problem").state.bridgedDeviceBasicInformation.reachable, false);
+
+  const number = sensor("pool_problem").number;
+  await sync({ matter_sensors: [] });
+  assert.equal(sensor("pool_problem"), undefined);
+  await sync({ matter_sensors: ["pool_problem"] }, []);
+  assert.equal(sensor("pool_problem").number, number); // the same accessory to a home app
 });
