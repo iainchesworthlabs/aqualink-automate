@@ -3,6 +3,7 @@ import http.client
 import os
 import pathlib
 import re
+import shutil
 import socket
 import subprocess
 import sys
@@ -50,6 +51,9 @@ def service(key, tmp_path):
         (tmp_path / "version").write_text("1.2.3\n")
         if test_system:
             (tmp_path / "test").touch()
+        for name in ("slots.py", "language.py"):
+            shutil.copy(PANEL / "system" / name, tmp_path)
+        shutil.copytree(PANEL / "system" / "languages", tmp_path / "languages", dirs_exist_ok=True)
         started.append(subprocess.Popen([sys.executable, str(program), os.devnull, "a"], stdout=subprocess.DEVNULL))
         for _ in range(100):
             try:
@@ -65,9 +69,9 @@ def service(key, tmp_path):
         process.wait()
 
 
-def send(port, data=None):
+def send(port, data=None, headers={}):
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=20)
-    connection.request("PUT" if data is not None else "GET", "/", data)
+    connection.request("PUT" if data is not None else "GET", "/", data, headers)
     answer = connection.getresponse()
     return answer.status, answer.read().decode()
 
@@ -110,3 +114,22 @@ def test_each_key_in_the_key_file_is_good(service, key, tmp_path):
     port = service(test_system=True)
     for private, expected in ((key[0], 200), (spare[0], 200), (stranger[0], 400)):
         assert send(port, make(private, tmp_path, "run=%s" % script))[0] == expected
+
+
+def test_the_update_must_be_for_this_board_and_for_the_selected_version(service, key, tmp_path):
+    script = tmp_path / "script.sh"
+    script.write_text("echo hello\n")
+    port = service(test_system=True)
+    good, other = (make(key[0], tmp_path, "version=2.0.0", "board=" + board, "run=%s" % script) for board in ("p156w", "other"))
+    old = make(key[0], tmp_path, "run=%s" % script)
+    assert send(port, good)[0] == send(port, good, {"X-Version": "2.0.0"})[0] == send(port, old)[0] == 200
+    for data, headers, reason in ((good, {"X-Version": "3.0.0"}, "different version"), (old, {"X-Version": "3.0.0"}, "different version"), (other, {}, "different panel")):
+        status, text = send(port, data, headers)
+        assert status == 400 and reason in text
+
+
+def test_a_browser_gets_a_page_and_curl_gets_a_text(service):
+    port = service(test_system=False)
+    text = send(port, headers={"Accept": "text/html,*/*"})[1]
+    assert "<input type=\"file\"" in text and "1.2.3" in text
+    assert send(port, headers={"Accept": "*/*"})[1].startswith("Panel system 1.2.3, in slot a.")

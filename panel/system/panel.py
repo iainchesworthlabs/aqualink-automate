@@ -4,7 +4,7 @@
 Ethernet comes first. If it has no address for some seconds and a Wi-Fi network is set up, the panel uses Wi-Fi.
 When Ethernet works again, Wi-Fi goes off. The settings are on the card, in settings.json.
 
-usage: panel.py <log partition>
+usage: panel.py <log partition> <letter of the running system>
 """
 import fcntl
 import glob
@@ -28,8 +28,10 @@ import authority
 import connection
 import language
 import pairing
+import slots
 import theme
 import tracing
+import upgrade
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 FONTS = FOLDER + "/web/vendor/fonts/"
@@ -45,7 +47,7 @@ WIRED_STABLE = 5  # Seconds with a wired address before Wi-Fi stops.
 RTW88 = {"D723": ["rtw88_8723x", "rtw88_8723d", "rtw88_8723ds"], "D724": ["rtw88_8723x", "rtw88_8723d", "rtw88_8723ds"],
          "B703": ["rtw88_8723x", "rtw88_8703b", "rtw88_8723cs"], "C821": ["rtw88_8821c", "rtw88_8821cs"],
          "B822": ["rtw88_8822b", "rtw88_8822bs"], "C822": ["rtw88_8822c", "rtw88_8822cs"]}
-log_part = sys.argv[1]
+log_part, running = sys.argv[1:3]
 lock = threading.RLock()
 checker = connection.Checker()
 
@@ -379,6 +381,31 @@ def forget_authority():
         authority.tell_browser(None)
 
 
+def wants_tests():
+    """Offer test versions if the person selected that, or if nobody decided and this is a test version."""
+    return settings.get("test_versions", upgrade.is_test(upgrader.present))
+
+
+def previous(fresh=False):
+    """Return the version of the other system on the card. While an installation writes there, there is no such system."""
+    if upgrader.phase != "idle":
+        card.clear()
+        return ""
+    if fresh or "previous" not in card:
+        card["previous"] = slots.version(slots.other(running))
+    return card["previous"]
+
+
+def returned():
+    """Say if the other system did not start correctly, so that the panel went back to this one (see `start`)."""
+    found = re.match(r"The system ([ab]) did not start", read("/run/panel/last-update.txt"))
+    return bool(found) and found.group(1) != running
+
+
+card = {}
+upgrader = upgrade.Upgrade(read(FOLDER + "/version"), wants_tests, note)
+
+
 def shown(certificate):
     return certificate and {key: value for key, value in certificate.items() if key != "pem"}
 
@@ -431,10 +458,13 @@ class Page(http.server.BaseHTTPRequestHandler):
             answer = dict(state, address=settings.get("address", ""), page=app_address(), answers=found["ok"], problem=found["text"],
                           offered=shown(found.get("offered")), accepted=settings.get("authority", {}).get("name", ""),
                           version=read(FOLDER + "/version"), screen=screen(),
-                          zone=settings.get("zone", ""), language=language.current(settings), theme=theme.current(settings), new=is_new(), start=settings.get("start", "simple"), tracy=bool(tracing.tracy))
+                          zone=settings.get("zone", ""), language=language.current(settings), theme=theme.current(settings), new=is_new(), start=settings.get("start", "simple"), tracy=bool(tracing.tracy), offer=upgrader.state()["offer"])
             return self.send(200, answer)
         if self.path == "/screen":
             return self.send(200, screen())
+        if self.path == "/upgrade":
+            return self.send(200, dict(upgrader.state(), previous=previous(), returned=returned(), tests=wants_tests(),
+                                             address=state.get("wired", {}).get("address") or state.get("wifi", {}).get("address", "")))
         # Another web page cannot send this header, so it cannot read the key.
         if self.path == "/pairing" and self.headers.get("X-Panel") == "1":
             with lock:
@@ -468,6 +498,7 @@ class Page(http.server.BaseHTTPRequestHandler):
         action = {"/scan": self.scan, "/wifi": self.wifi, "/address": self.address, "/screen": self.screen, "/zone": self.zone,
                   "/language": self.language, "/theme": self.theme, "/tracy": self.tracy,
                   "/pairing": self.pairing, "/trust": self.trust,
+                  "/upgrade/look": self.look, "/upgrade/install": self.install, "/upgrade/return": self.go_back, "/upgrade/tests": self.tests,
                   "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
             return self.send(404, {})
@@ -599,6 +630,32 @@ class Page(http.server.BaseHTTPRequestHandler):
             restart()
         return status, answer
 
+    def look(self, data):
+        upgrader.look(now=data.get("now") is True)
+        return 200, {}
+
+    def install(self, data):
+        return (200, {}) if upgrader.install(data.get("version")) else (409, {"error": "upgrade.changed"})
+
+    def tests(self, data):
+        if not isinstance(data.get("on"), bool):
+            return 400, {"error": "error.request"}
+        if upgrader.phase != "idle":
+            return 409, {"error": "upgrade.changed"}
+        answer = keep("test_versions", data["on"])
+        upgrader.forget()
+        return answer
+
+    def go_back(self, data):
+        """Start the other system on the card, as a trial. If it does not start correctly, this one comes back."""
+        found = previous(fresh=True)  # An installation from a computer can also change it.
+        if not found or data.get("version") != found:
+            return 409, {"error": "upgrade.changed"}
+        if not on_card("echo '%s 0' > /mnt/log/trial.txt" % slots.other(running)):
+            return 500, {"error": "error.card"}
+        restart()
+        return 200, {}
+
     def end_guide(self, data):
         """End the guided first start."""
         if data.get("start") not in ("simple", "dashboard"):
@@ -636,4 +693,5 @@ authority.tell_browser(authority.current(settings))
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 threading.Thread(target=manage, daemon=True).start()
 threading.Thread(target=clock, daemon=True).start()
+threading.Thread(target=upgrader.daily, daemon=True).start()
 http.server.ThreadingHTTPServer(("127.0.0.1", 9005), Page).serve_forever()
