@@ -231,8 +231,8 @@ dialog form { display: grid; gap: 14px; }
     <div class="card stack">
       <h2>Which heater warms the spa</h2>
       <div class="pick" id="spa-heater">
-        <button data-value="automatic"><b>Automatic</b><span class="quiet">The heat pump, and gas when a rule below asks for it.</span></button>
-        <button data-value="heat_pump"><b>Heat pump only</b><span class="quiet">Lowest cost and slowest. Gas only helps if the heat pump fails.</span></button>
+        <button data-value="automatic"><b>Automatic</b><span class="quiet">The heat pump, with gas above its limit or when a rule below asks for it.</span></button>
+        <button data-value="heat_pump"><b>Heat pump only</b><span class="quiet">Lowest cost and slowest. The spa stops at the limit of the heat pump. Gas only helps if it fails.</span></button>
         <button data-value="gas"><b>Gas only</b><span class="quiet">The heat pump rests, for example during its service.</span></button>
       </div>
       <p class="quiet">The pool always uses the heat pump.</p>
@@ -241,7 +241,8 @@ dialog form { display: grid; gap: 14px; }
       <h2>When gas joins in</h2>
       <div class="setting"><div><h3>At a spa set point of</h3><small>Gas always helps at this set point or above.</small></div><div class="step" data-command="gas_from" data-key="gas_from" data-min="30" data-max="40" data-unit="°"></div></div>
       <div class="setting"><div><h3>When the spa is colder by</h3><small>For a quick start: gas helps until the spa reaches its set point.</small></div><div class="step" data-command="gas_colder" data-key="gas_colder" data-min="2" data-max="15" data-unit="°"></div></div>
-      <div class="setting"><div><h3>Longest boost</h3><small>Gas stops after this time, and the heat pump continues.</small></div><div class="step" data-command="longest_boost" data-key="longest_boost" data-min="30" data-max="240" data-by="30" data-unit=" min"></div></div>
+      <div class="setting"><div><h3>Longest boost</h3><small>Gas stops after this time. The heat pump continues if the water is not too warm for it.</small></div><div class="step" data-command="longest_boost" data-key="longest_boost" data-min="30" data-max="240" data-by="30" data-unit=" min"></div></div>
+      <div class="setting"><div><h3>Heat pump heats up to</h3><small>Take this from its manual. Gas heats alone above it, so a warm spa needs gas.</small></div><div class="step" data-no-off data-command="heat_pump_limit" data-key="heat_pump_limit" data-min="25" data-max="40" data-unit="°"></div></div>
       <p class="quiet">Gas never heats above 40°, whatever the set point is.</p>
     </div>
     <div class="card">
@@ -383,7 +384,8 @@ const REASONS = {
   cold_spa: () => 'Gas helps because the spa started much colder than its set point.',
   faster: () => 'Gas helps because you chose Heat faster.',
   chosen: () => 'Gas heats alone because you chose Gas only.',
-  takeover: () => 'Gas heats because the heat pump has a fault.'
+  takeover: () => 'Gas heats because the heat pump has a fault.',
+  pump_limit: a => `Gas heats alone, because the heat pump stops at ${a.settings.heat_pump_limit}°.`
 };
 const GAS_STATES = { off: 'Off', purge: 'Starting: clearing the chamber', ignition: 'Starting: lighting', firing: 'Burning', fan_cooldown: 'Fan cools the heater', lockout: 'Locked out' };
 const EVENTS = {
@@ -408,19 +410,21 @@ const resetGas = async () => {
   if (await ask($('confirm'))) send('reset_gas');
 };
 const ALERTS = [
-  ['no_heat', true, 'The water is not being heated', 'Heat is wanted, but no heater can give it. See the messages below.'],
+  ['no_heat', true, 'The water is not being heated', 'Heat is wanted, but no heater can give it. See the other messages and the limit of the heat pump under Settings.'],
   ['gas_locked_out', true, 'The gas heater has locked itself out', 'Its gas is cut off. Look at the display of the heater and reset it there. If it happens again, call a gasfitter.', 'The heater was reset', resetGas],
   ['gas_silent', true, 'The gas heater sends no data', 'Its gas is cut off, because nobody can see what it does. Check its power and the cable with the small plug.', 'The cable was checked', resetGas],
   ['heat_pump_fault', false, 'The heat pump reports a fault', 'Its refrigerant pressure is not right. Call the service for the heat pump. Do not open it.'],
   ['heat_pump_not_running', false, 'The heat pump did not start', 'It was told to start 5 minutes ago and does not run. Check its power switch and its own display.'],
-  ['boost_too_long', false, 'Gas stopped after the longest boost', 'The heat pump continues. Put the cover on the spa, or set a longer time.']
+  ['boost_too_long', false, 'Gas stopped after the longest boost', 'The heat pump continues if the water is not too warm for it. Put the cover on the spa, or set a longer time.']
 ];
 
 // ---- Drawing
 
+// Warm enough for the heat pump, and the user chose no gas: that is no fault.
+const atLimitByChoice = () => app.alerts.pump_limit && !app.alerts.gas_locked_out && !app.alerts.gas_silent && !app.alerts.boost_too_long;
 let alertKey = '';
 function drawAlerts() {
-  const active = ALERTS.filter(([name]) => app.alerts[name]);
+  const active = ALERTS.filter(([name]) => app.alerts[name] && !(name === 'no_heat' && atLimitByChoice()));
   const takeover = app.alerts.takeover ? (app.gas.wanted ? 'The gas heater has taken over for the spa.' : 'The heat pump has taken over for the spa.') : '';
   const key = active.map(a => a[0]).join() + takeover;
   if (key === alertKey) return;
@@ -451,6 +455,7 @@ function drawHeat() {
   if (!panel.alive) say = 'No panel. Both heaters are off.';
   else if (!app.settings.answer) say = 'The board only listens. Finish the installation check.';
   else if (!known) say = 'The pump is off, so the temperature is not known.';
+  else if (app.alerts.no_heat && atLimitByChoice()) say = `The heat pump stops at ${app.settings.heat_pump_limit}°, and gas is not chosen`;
   else if (app.alerts.no_heat) say = 'Heat is wanted, but no heater can run';
   else if (working.length) say = `Heating with ${working.join(' and ')}`;
   else if (panel.heat_wanted && starting) say = 'The heaters are starting';
@@ -475,7 +480,7 @@ function drawHeat() {
 
   const spaOn = known && panel.spa;
   for (const b of all('#session button')) { b.setAttribute('aria-pressed', b.dataset.value === app.session); b.disabled = !spaOn; }
-  put($('session-text'), !spaOn ? 'Start the spa to choose.' : { none: 'The rules under Settings decide when gas helps.', faster: 'Gas helps until the spa is switched off.', no_gas: 'Only the heat pump heats until the spa is switched off.' }[app.session]);
+  put($('session-text'), !spaOn ? 'Start the spa to choose.' : { none: 'The rules under Settings decide when gas helps.', faster: 'Gas helps until the spa is switched off.', no_gas: 'Only the heat pump heats, up to its own limit, until the spa is switched off.' }[app.session]);
 
   const pumpFault = app.alerts.heat_pump_fault || app.alerts.heat_pump_not_running;
   $('pump-icon').className = `icon ${pumpFault ? 'fault' : pump.running ? 'pump-on' : ''}`;
@@ -587,10 +592,10 @@ function drawInstall() {
 // ---- Demonstration
 
 const STORIES = [
-  ['A quick spa from cold', 'The spa is 11° too cold. Gas helps, then the heat pump holds the temperature.', ['bench_water 27', 'bench_set_point 38']],
-  ['Heat pump alone', 'The spa is only 4° too cold, so gas is not needed.', ['bench_water 34', 'bench_set_point 38']],
-  ['The heat pump fails', 'Gas takes over for the spa, and you get a message.', ['bench_water 33', 'bench_set_point 38', 'heat_pump_fault refrigerant']],
-  ['Gas does not light', 'Three tries, then a lockout. The heat pump continues.', ['bench_water 27', 'bench_set_point 39', 'gas_fault no_ignition']],
+  ['A quick spa from cold', 'Both heaters warm the spa to 32°, the limit of the heat pump. Then gas finishes alone.', ['bench_water 27', 'bench_set_point 38']],
+  ['Heat pump alone', 'The spa is set to 31° and only 4° too cold, so gas is not needed.', ['bench_water 27', 'bench_set_point 31']],
+  ['The heat pump fails', 'Gas takes over for the spa, and you get a message.', ['bench_water 26', 'bench_set_point 31', 'heat_pump_fault refrigerant']],
+  ['Gas does not light', 'Three tries, then a lockout. The heat pump continues up to its limit.', ['bench_water 20', 'bench_set_point 39', 'gas_fault no_ignition']],
   ['Both heaters fail', 'Nothing can heat. The panel shows the fault too.', ['bench_water 30', 'bench_set_point 39', 'heat_pump_fault refrigerant', 'gas_fault no_ignition']],
   ['The panel cable is cut', 'Both heaters stop within 10 seconds.', ['speed 1', 'bench_cable 0'], true]
 ];

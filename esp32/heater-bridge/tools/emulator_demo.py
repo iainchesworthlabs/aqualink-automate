@@ -96,7 +96,7 @@ def main():
         return "never" if value is None else f"after {value:.1f} s"
 
     for command in ("source usb", "speed 10", "heat_pump_fault none", "gas_fault none", "reset_gas",
-                    "spa_heater automatic", "gas_from 39", "answer 1", "reset_link"):
+                    "spa_heater automatic", "gas_from 39", "heat_pump_limit 32", "answer 1", "reset_link"):
         board.send(command)
 
     found = board.wait_for(lambda app: app["panel"]["alive"], 60)
@@ -156,11 +156,17 @@ def main():
         check("The panel gives the heating to the JXi again", gives_back is not None, seconds(gives_back))
     check("Both heaters run again", board.wait_for(both_heat, 120) is not None)
 
+    print("--- Warmer than the limit of the heat pump (32 C), 95 F", flush=True)
+    hl.temps(95, 80, 60)
+    alone = board.wait_for(lambda app: app["gas"]["state"] == "firing" and not app["heat_pump"]["contact"], 60)
+    check("Gas heats alone", alone is not None, seconds(alone))
+    check("It is not reported as a fault", 0 == board.state()["app"]["report"]["faults"])
+
     print("--- The spa is warm, 105 F", flush=True)
     hl.temps(105, 80, 60)
     stops = board.wait_for(both_off, 30)
     check("Both heaters stop together", stops is not None, seconds(stops))
-    hl.temps(90, 80, 60)
+    hl.temps(80, 80, 60)
 
     # The panel has its own delay of some minutes before a heater may start again.
     asks = board.wait_for(lambda app: app["panel"]["heat_wanted"], 600)

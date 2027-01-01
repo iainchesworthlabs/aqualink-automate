@@ -8,7 +8,7 @@ namespace HeaterBridge
 {
 
 	// Stand-ins for the two heaters. The numbers are typical values, not measurements of the real
-	// equipment, apart from the power of the heat pump (3 W idle, about 2.3 kW running).
+	// equipment, apart from the heat pump: its plate (10.7 kW), its manual (32 degrees) and its power meter.
 	// All temperatures are in degrees Celsius.
 
 	class MockHeatPump
@@ -23,17 +23,20 @@ namespace HeaterBridge
 			NoData,
 		};
 
-		static constexpr float HEAT_OUTPUT_W{ 11'000.0F };
-		static constexpr uint64_t START_DELAY_MS{ 30'000 };
+		static constexpr float HEAT_OUTPUT_W{ 10'700.0F };
+		static constexpr uint64_t START_DELAY_MS{ 100'000 };	// The fan runs alone first.
 
 		// The contact is the only control. The rest is what the unit could tell over a data link.
 		void Update(bool contact_closed, bool water_flows, float water_in, uint64_t now_ms);
 		void InjectFault(Fault fault) { m_Fault = fault; }
 
+		// The set point on the unit itself. It stops there, whatever the contact says.
+		void OwnSetPoint(float degrees) { m_OwnSetPoint = degrees; }
+
 		HeatPumpReading Reading() const;
 		bool IsRunning() const { return m_Running; }
 		Fault ActiveFault() const { return m_Fault; }
-		float PowerW() const { return m_Running ? 2'300.0F : 3.0F; }
+		float PowerW() const { return m_Running ? 2'300.0F : (m_Waiting ? 136.0F : 3.0F); }
 		float HeatW() const { return m_Running ? HEAT_OUTPUT_W : 0.0F; }
 		float WaterIn() const { return m_WaterIn; }
 		float WaterOut() const;
@@ -49,6 +52,7 @@ namespace HeaterBridge
 		uint64_t m_RunMs{ 0 };
 		uint32_t m_Starts{ 0 };
 		float m_WaterIn{ 0.0F };
+		float m_OwnSetPoint{ 32.0F };
 	};
 
 	class MockGasHeater

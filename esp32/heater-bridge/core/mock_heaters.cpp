@@ -18,7 +18,7 @@ namespace HeaterBridge
 		m_LastMs = now_ms;
 		m_WaterIn = water_in;
 
-		const bool may_run = contact_closed && water_flows && (Fault::DoesNotStart != m_Fault) && (Fault::LowRefrigerant != m_Fault);
+		const bool may_run = contact_closed && water_flows && (water_in < m_OwnSetPoint) && (Fault::DoesNotStart != m_Fault) && (Fault::LowRefrigerant != m_Fault);
 		if (!may_run)
 		{
 			m_Waiting = false;

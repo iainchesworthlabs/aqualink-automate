@@ -14,7 +14,8 @@ namespace HeaterBridge
 
 		return is_off_or_in(gas_from_set_point, 30, 40)
 			&& is_off_or_in(gas_when_colder_by, 2, 15)
-			&& (30 <= longest_boost_minutes) && (longest_boost_minutes <= 240);
+			&& (30 <= longest_boost_minutes) && (longest_boost_minutes <= 240)
+			&& (25 <= heat_pump_limit) && (heat_pump_limit <= 40);
 	}
 
 	HeatController::HeatController(uint64_t now_ms) :
@@ -60,6 +61,16 @@ namespace HeaterBridge
 
 	void HeatController::CheckHeatPumpHealth(const ControllerInputs& inputs, bool heat)
 	{
+		const int limit = m_Settings.heat_pump_limit * 10;
+		if (inputs.request.water_valid && (inputs.request.water >= limit))
+		{
+			m_HeatPumpAtLimit = true;
+		}
+		else if (!inputs.request.water_valid || (inputs.request.water <= (limit - HEAT_PUMP_BACK_BELOW)))
+		{
+			m_HeatPumpAtLimit = false;
+		}
+
 		if (!heat)
 		{
 			m_HeatPumpFailed = false;
@@ -109,6 +120,11 @@ namespace HeaterBridge
 		if (SpaHeater::GasOnly == m_Settings.spa_heater)
 		{
 			return GasReason::GasChosen;
+		}
+
+		if (m_HeatPumpAtLimit && (SpaHeater::Automatic == m_Settings.spa_heater) && (SessionChoice::NoGas != m_Choice))
+		{
+			return GasReason::HeatPumpLimit;
 		}
 
 		if (m_HeatPumpFailed && m_Settings.use_other_heater_on_fault && (SessionChoice::NoGas != m_Choice))
@@ -173,8 +189,8 @@ namespace HeaterBridge
 
 		// With gas chosen for the spa, the heat pump rests unless it must take over.
 		const bool gas_is_chosen = spa_heat && (SpaHeater::GasOnly == m_Settings.spa_heater);
-		const bool heat_pump_takes_over = gas_is_chosen && !gas_can_run && m_Settings.use_other_heater_on_fault;
-		const bool heat_pump_wanted = heat && (!gas_is_chosen || heat_pump_takes_over);
+		const bool heat_pump_takes_over = gas_is_chosen && !gas_can_run && !m_HeatPumpAtLimit && m_Settings.use_other_heater_on_fault;
+		const bool heat_pump_wanted = heat && !m_HeatPumpAtLimit && (!gas_is_chosen || heat_pump_takes_over);
 
 		m_HeatPump.Request(heat_pump_wanted, now_ms);
 		m_Gas.Request(GasReason::NotNeeded != reason, now_ms);
@@ -195,6 +211,7 @@ namespace HeaterBridge
 		const bool heat_pump_helps = heat_pump_wanted && !m_HeatPumpFailed;
 		const bool gas_helps = gas_was_needed && gas_can_run;
 		m_Outputs.alerts |= (heat && !heat_pump_helps && !gas_helps) ? Alert::NO_HEAT : 0;
+		m_Outputs.alerts |= (heat && m_HeatPumpAtLimit) ? Alert::HEAT_PUMP_LIMIT : 0;
 
 		auto& report = m_Outputs.report;
 		report.heating = (m_HeatPump.IsOn() && inputs.heat_pump.running) || (m_Gas.IsOn() && inputs.gas.firing);

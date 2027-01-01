@@ -55,6 +55,13 @@ namespace
 		bool panel_alive{ true };
 		bool water_flows{ true };
 
+		// Most tests look at the other rules, so the limit of the heat pump is out of their way.
+		Rig()
+		{
+			controller.Settings({ SpaHeater::Automatic, true, 39, 8, 120, 40 });
+			heat_pump.OwnSetPoint(41.0F);
+		}
+
 		void Run(uint64_t duration_ms)
 		{
 			for (const auto end = now_ms + duration_ms; now_ms < end; now_ms += SECOND)
@@ -239,7 +246,7 @@ namespace
 	void PoolHeatNeverUsesGas()
 	{
 		Rig rig;
-		rig.controller.Settings({ SpaHeater::GasOnly, true, 30, 2, 120 });
+		rig.controller.Settings({ SpaHeater::GasOnly, true, 30, 2, 120, 40 });
 		rig.request = { true, false, true, true, 300, 400, 200 };
 		rig.Run(30 * MINUTE);
 		CHECK(rig.Out().heat_pump_contact && !rig.Out().gas_demand && (0 == rig.gas.Ignitions()));
@@ -253,7 +260,7 @@ namespace
 		CHECK(rig.Burns() && (400 == rig.Out().gas_set_point));
 		rig.request.water = 400;
 		rig.Run(SECOND);
-		CHECK(!rig.Out().gas_demand && rig.Out().heat_pump_contact);
+		CHECK(!rig.Out().gas_demand);
 	}
 
 	void BothStopTogetherAndShareTheWait()
@@ -340,17 +347,41 @@ namespace
 		}
 
 		Rig rig;
-		rig.controller.Settings({ SpaHeater::Automatic, false, 39, 8, 120 });
+		rig.controller.Settings({ SpaHeater::Automatic, false, 39, 8, 120, 40 });
 		rig.heat_pump.InjectFault(MockHeatPump::Fault::LowRefrigerant);
 		rig.Spa(350, 380);
 		rig.Run(15 * MINUTE);
 		CHECK(!rig.Out().gas_demand && (0 != (rig.Out().alerts & Alert::NO_HEAT)));
 	}
 
+	void GasHeatsAloneAboveTheLimitOfTheHeatPump()
+	{
+		Rig rig;
+		rig.controller.Settings({});
+		rig.heat_pump.OwnSetPoint(32.0F);
+		rig.Spa(310, 360);	// Neither gas rule applies.
+		rig.Run(10 * MINUTE);
+		CHECK(rig.heat_pump.IsRunning() && !rig.Out().gas_demand);
+
+		rig.request.water = 320;
+		rig.Run(15 * MINUTE);
+		CHECK(!rig.Out().heat_pump_contact && rig.Burns() && (GasReason::HeatPumpLimit == rig.Out().gas_reason));
+		CHECK(Alert::HEAT_PUMP_LIMIT == rig.Out().alerts);	// It is no fault and no takeover.
+		CHECK((0 == rig.Out().report.faults) && rig.Out().report.heating);
+
+		// Without gas, nothing can heat warmer water. The heat pump comes back below its limit.
+		rig.controller.Choose(SessionChoice::NoGas);
+		rig.Run(MINUTE);
+		CHECK(!rig.Out().gas_demand && (0 != (rig.Out().alerts & Alert::NO_HEAT)));
+		rig.request.water = 310;
+		rig.Run(10 * MINUTE);
+		CHECK(rig.heat_pump.IsRunning() && !rig.Out().gas_demand && (0 == rig.Out().alerts));
+	}
+
 	void HeatPumpTakesOverFromFaultyGas()
 	{
 		Rig rig;
-		rig.controller.Settings({ SpaHeater::GasOnly, true, 39, 8, 120 });
+		rig.controller.Settings({ SpaHeater::GasOnly, true, 39, 8, 120, 40 });
 		rig.Spa(350, 380);
 		rig.Run(10 * MINUTE);
 		CHECK(rig.Burns() && !rig.Out().heat_pump_contact);
@@ -387,7 +418,7 @@ namespace
 	void BoostHasALimit()
 	{
 		Rig rig;
-		rig.controller.Settings({ SpaHeater::Automatic, true, 39, 8, 30 });
+		rig.controller.Settings({ SpaHeater::Automatic, true, 39, 8, 30, 40 });
 		rig.Spa(360, 400);
 		rig.Run(40 * MINUTE);
 		CHECK(!rig.Out().gas_demand && rig.Out().heat_pump_contact);
@@ -533,6 +564,7 @@ int main()
 		{ "GasLockoutLeavesTheHeatPumpOn", GasLockoutLeavesTheHeatPumpOn },
 		{ "SilentGasHeaterIsCutOff", SilentGasHeaterIsCutOff },
 		{ "GasTakesOverFromAFaultyHeatPump", GasTakesOverFromAFaultyHeatPump },
+		{ "GasHeatsAloneAboveTheLimitOfTheHeatPump", GasHeatsAloneAboveTheLimitOfTheHeatPump },
 		{ "HeatPumpTakesOverFromFaultyGas", HeatPumpTakesOverFromFaultyGas },
 		{ "SessionChoicesEndWithTheSpa", SessionChoicesEndWithTheSpa },
 		{ "BoostHasALimit", BoostHasALimit },

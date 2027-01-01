@@ -102,7 +102,7 @@ def main():
     board.send("stress 0")
     board.send("gas_from 39")
 
-    for command in ("speed 120", "bench_water 27", "bench_set_point 39", "bench_spa_heat 1", "bench_spa 1"):
+    for command in ("speed 120", "bench_water 18", "bench_set_point 39", "bench_spa_heat 1", "bench_spa 1"):
         board.send(command)
     heats = board.wait_for(lambda a: a["heat_pump"]["running"] and a["gas"]["state"] == "firing", 30)
     check("Cold spa: both heaters run", heats is not None)

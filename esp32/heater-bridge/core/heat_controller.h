@@ -31,6 +31,7 @@ namespace HeaterBridge
 		int gas_from_set_point{ 39 };		// Gas always helps at this spa set point or above (degrees C).
 		int gas_when_colder_by{ 8 };		// Gas helps when the spa is this much below its set point.
 		int longest_boost_minutes{ 120 };
+		int heat_pump_limit{ 32 };			// Above this water temperature gas heats alone (degrees C).
 
 		bool IsValid() const;
 	};
@@ -70,6 +71,7 @@ namespace HeaterBridge
 		inline constexpr uint8_t HEAT_PUMP_FAULT{ 0x10 };
 		inline constexpr uint8_t TAKEOVER{ 0x20 };		// One heater works in place of the other.
 		inline constexpr uint8_t NO_HEAT{ 0x40 };		// Heat is wanted, and no heater can give it.
+		inline constexpr uint8_t HEAT_PUMP_LIMIT{ 0x80 };	// Not a fault: the water is too warm for the heat pump.
 	}
 
 	enum class GasReason : uint8_t
@@ -80,6 +82,7 @@ namespace HeaterBridge
 		HeatFaster,
 		GasChosen,
 		HeatPumpFailed,
+		HeatPumpLimit,
 	};
 
 	struct ControllerOutputs
@@ -103,6 +106,7 @@ namespace HeaterBridge
 		static constexpr uint64_t RESTART_WAIT_MS{ 5 * 60'000 };
 		static constexpr uint64_t WATER_SETTLE_MS{ 3 * 60'000 };
 		static constexpr uint64_t GAS_SILENT_MS{ 90'000 };
+		static constexpr int HEAT_PUMP_BACK_BELOW{ 10 };			// One degree: the smallest step that the panel sends.
 		static constexpr uint64_t HEAT_PUMP_START_LIMIT_MS{ 5 * 60'000 };
 
 		explicit HeatController(uint64_t now_ms);
@@ -147,6 +151,7 @@ namespace HeaterBridge
 		SessionChoice m_Choice{ SessionChoice::None };
 		bool m_ColdBoost{ false };
 		bool m_HeatPumpFailed{ false };
+		bool m_HeatPumpAtLimit{ false };
 		bool m_BoostTooLong{ false };
 		uint64_t m_GasHeardMs;
 		uint8_t m_GasBlockedBy{ 0 };
