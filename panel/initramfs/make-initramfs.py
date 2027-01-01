@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the small first system (initramfs) of the panel. It finds the system on the card and starts it.
 
-usage: python -I make-initramfs.py <static arm64 busybox> <init> <udhcpc.sh> <kexec-load> <touch-firmware>
+usage: python -I make-initramfs.py <static arm64 busybox> <init> <kexec-load> <touch-firmware>
        <show-picture> <folder with start.ppm and version.ppm> <output .cpio.gz>
 """
 import gzip
@@ -22,9 +22,9 @@ def script(path):
         return file.read().replace(b"\r\n", b"\n")
 
 
-def main(busybox_path, init_path, network_path, kexec_path, reader_path, drawer_path, pictures, output_path):
-    folders = ["bin", "dev", "etc", "proc", "sbin", "sys", "tmp", "usr", "usr/bin", "usr/sbin"]
-    files = {"etc/udhcpc.sh": script(network_path), "init": script(init_path)}
+def main(busybox_path, init_path, kexec_path, reader_path, drawer_path, pictures, output_path):
+    folders = ["bin", "dev", "proc", "sbin", "sys", "tmp", "usr", "usr/bin", "usr/sbin"]
+    files = {"init": script(init_path)}
     for name, path in (("busybox", busybox_path), ("kexec-load", kexec_path), ("touch-firmware", reader_path),
                        ("show-picture", drawer_path)):
         with open(path, "rb") as file:
@@ -44,6 +44,6 @@ def main(busybox_path, init_path, network_path, kexec_path, reader_path, drawer_
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 9:
+    if len(sys.argv) != 8:
         sys.exit(__doc__)
     main(*sys.argv[1:])
