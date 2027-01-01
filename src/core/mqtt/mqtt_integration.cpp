@@ -190,7 +190,10 @@ namespace AqualinkAutomate::Mqtt
 				return "error";
 			}
 
-			if ((target != "pool") && (target != "spa"))
+			const std::optional<Kernel::PanelSetPoint> panel_set_point = (target == "freeze_protect") ? std::optional{ Kernel::PanelSetPoint::FreezeProtection }
+				: (target == "pool_2") ? std::optional{ Kernel::PanelSetPoint::SecondPool }
+				: std::nullopt;
+			if ((target != "pool") && (target != "spa") && !panel_set_point.has_value())
 			{
 				LogWarning(Channel::Mqtt, std::format("Setpoint command rejected: unknown target '{}'", SanitiseForLog(target)));
 				return "invalid_target";
@@ -215,8 +218,8 @@ namespace AqualinkAutomate::Mqtt
 			wire_value = std::isfinite(wire_value) ? std::clamp(wire_value, 0.0, 255.0) : 0.0;
 			const auto temp_value = static_cast<uint8_t>(wire_value);
 
-			const auto result = (target == "pool")
-				? dispatcher->SetPoolSetpoint(temp_value)
+			const auto result = panel_set_point.has_value() ? dispatcher->ChangePanelSetPoint(panel_set_point.value(), temp_value)
+				: (target == "pool") ? dispatcher->SetPoolSetpoint(temp_value)
 				: dispatcher->SetSpaSetpoint(temp_value);
 
 			const bool succeeded = (result == Interfaces::ICommandDispatcher::CommandResult::Success);

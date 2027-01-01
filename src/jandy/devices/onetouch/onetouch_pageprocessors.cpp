@@ -555,9 +555,13 @@ namespace AqualinkAutomate::Devices
 			{
 				m_DataHub->SpaTempSetpoint(temp().value());
 			}
-			else if (area_lower.contains("pool"))
+			else if (area_lower.contains("pool") || ("temp1" == area_lower))
 			{
 				m_DataHub->PoolTempSetpoint(temp().value());
+			}
+			else if ("temp2" == area_lower)
+			{
+				m_DataHub->PoolTempSetpoint2(temp().value());
 			}
 		}
 	}

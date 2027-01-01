@@ -12,6 +12,7 @@
 #include "devices/device_status.h"
 #include "devices/onetouch_device.h"
 #include "devices/onetouch/onetouch_chemlink_goal.h"
+#include "devices/onetouch/onetouch_freeze_goal.h"
 #include "devices/onetouch/onetouch_goals.h"
 #include "devices/onetouch/onetouch_schedule_parser.h"
 #include "devices/onetouch/onetouch_scraper.h"
@@ -836,7 +837,43 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult OneTouchDevice::SetPoolSetpoint(uint8_t temperature)
 	{
-		return QueueValueEdit(Navigation::PageId::SetTemperature, SETTEMP_POOL_HEAT_LINE, "Pool Heat", temperature, "pool setpoint");
+		const bool has_one_body = m_DataHub && (Kernel::PoolConfigurations::SingleBody == m_DataHub->PoolConfiguration);
+		return QueueValueEdit(Navigation::PageId::SetTemperature, SETTEMP_POOL_HEAT_LINE, has_one_body ? "Temp1" : "Pool Heat", temperature, "pool setpoint");
+	}
+
+	bool OneTouchDevice::CanChangePanelSetPoint(Kernel::PanelSetPoint) const
+	{
+		return m_DataHub
+			&& Jandy::Startup::IsFeatureOn(m_DataHub->PanelFeatures.set_point_editing, Jandy::Startup::PanelFeature::SetPointEditing, m_DataHub->EquipmentVersions.FirmwareRevision(), m_DataHub->HasRealIAqualink)
+			&& !m_DataHub->IsReplay
+			&& IsEmulationActive();
+	}
+
+	Capabilities::ActuationResult OneTouchDevice::ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees)
+	{
+		if (!CanChangePanelSetPoint(set_point))
+		{
+			return Capabilities::ActuationResult::NotSupported;
+		}
+		if (Kernel::PanelSetPoint::SecondPool == set_point)
+		{
+			return QueueValueEdit(Navigation::PageId::SetTemperature, SETTEMP_SECOND_LINE, "Temp2", degrees, "second pool setpoint");
+		}
+		if (const auto reason = ReasonCannotActuate("change the freeze protection"); reason.has_value())
+		{
+			return reason.value();
+		}
+
+		InterruptBackgroundReading();
+		if (GoalInProgress())
+		{
+			LogWarning(Channel::Devices, std::format("OneTouch ({}): Busy; cannot change the freeze protection", DeviceId()));
+			return Capabilities::ActuationResult::Busy;
+		}
+
+		m_Runner.TryStart(std::make_unique<OneTouch::FreezeProtectionGoal>(m_DataHub, degrees));
+		LogInfo(Channel::Devices, std::format("OneTouch ({}): Queued freeze protection set point {}", DeviceId(), degrees));
+		return Capabilities::ActuationResult::Accepted;
 	}
 
 	Capabilities::ActuationResult OneTouchDevice::SetSpaSetpoint(uint8_t temperature)

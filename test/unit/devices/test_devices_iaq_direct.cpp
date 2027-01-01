@@ -178,6 +178,35 @@ BOOST_AUTO_TEST_CASE(ACommandThatThePanelIgnores_GoesToTheNextController)
 	BOOST_CHECK(ActuationResult::NotSupported == device.SetPoolSetpoint(28));
 }
 
+// A panel with one body of water uses the same two numbers for other set points.
+BOOST_AUTO_TEST_CASE(OneBodyOfWater_TheSetPointsHaveOtherNumbers)
+{
+	using Kernel::PanelSetPoint;
+	harness.DataHub()->PoolConfiguration = Kernel::PoolConfigurations::SingleBody;
+	harness.DataHub()->PoolTempSetpoint(Kernel::Temperature::ConvertToTemperatureInCelsius(28));
+	harness.DataHub()->PoolTempSetpoint2(Kernel::Temperature::ConvertToTemperatureInCelsius(20));
+	Connect();
+
+	BOOST_CHECK(ActuationResult::NotSupported == device.ChangePanelSetPoint(PanelSetPoint::SecondPool, 21));   // the option is off
+	harness.DataHub()->PanelFeatures.set_point_editing = Kernel::FeatureSwitch::On;
+	BOOST_CHECK(ActuationResult::NotSupported == device.ChangePanelSetPoint(PanelSetPoint::FreezeProtection, 4));
+	BOOST_CHECK(ActuationResult::MappingFailed == device.SetSpaSetpoint(38));
+	BOOST_CHECK(ActuationResult::NotSupported == device.SetPoolSetpoint(20));   // not higher than the second one
+
+	BOOST_REQUIRE(ActuationResult::Accepted == device.SetPoolSetpoint(29));
+	Send(HEARTBEAT);
+	BOOST_REQUIRE(ActuationResult::Accepted == device.ChangePanelSetPoint(PanelSetPoint::SecondPool, 21));
+	BOOST_CHECK((Filled({ 0x73, 0x02, 0x06, 0x05, 0x00, 29, 0x00, 21 }) == Send(COMMAND_READY)));
+
+	Send(HEARTBEAT);
+	harness.DataHub()->PoolTempSetpoint(Kernel::Temperature::ConvertToTemperatureInCelsius(29));
+	Send(HEARTBEAT);
+	BOOST_CHECK(ActuationResult::Busy == device.SetPoolSetpoint(30));
+	harness.DataHub()->PoolTempSetpoint2(Kernel::Temperature::ConvertToTemperatureInCelsius(21));
+	Send(HEARTBEAT);
+	BOOST_CHECK(ActuationResult::Accepted == device.SetPoolSetpoint(30));
+}
+
 BOOST_AUTO_TEST_CASE(ALimitOnReplies_CancelsTheCommand)
 {
 	Connect();

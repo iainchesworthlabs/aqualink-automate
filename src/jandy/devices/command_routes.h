@@ -24,6 +24,8 @@ namespace AqualinkAutomate::Devices
 		SetLight,
 		SetLaminarPattern,
 		ChangeChemistryController,
+		ChangeFreezeSetPoint,
+		ChangeSecondSetPoint,
 		PressPageButton,
 		WriteProgram,
 		ReadProgram

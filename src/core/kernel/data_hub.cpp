@@ -822,18 +822,23 @@ namespace AqualinkAutomate::Kernel
 		return m_PoolTempSetpoint;
 	}
 
+	bool DataHub::HasSecondPoolSetpoint() const
+	{
+		return (PoolConfigurations::SingleBody == PoolConfiguration) || (PoolConfigurations::Unknown == PoolConfiguration);
+	}
+
 	std::optional<Kernel::Temperature> DataHub::PoolTempSetpoint2() const
 	{
 		m_ThreadChecker.Check();
 		// TEMP2 is a second setpoint for the SAME pool body (not a separate body of water), so it
 		// is held directly rather than via GetBody(Pool) (which already holds TEMP1).
-		return m_PoolTempSetpoint2;
+		return HasSecondPoolSetpoint() ? m_PoolTempSetpoint2 : std::nullopt;
 	}
 
 	std::optional<bool> DataHub::PoolHeater2Enabled() const
 	{
 		m_ThreadChecker.Check();
-		return m_PoolHeater2Enabled;
+		return HasSecondPoolSetpoint() ? m_PoolHeater2Enabled : std::nullopt;
 	}
 
 	std::optional<Kernel::Temperature> DataHub::SpaTempSetpoint() const
@@ -879,10 +884,11 @@ namespace AqualinkAutomate::Kernel
 		const bool changed = TemperatureChanged(m_PoolTempSetpoint2, pool_temp_setpoint_2);
 
 		m_PoolTempSetpoint2 = pool_temp_setpoint_2;
+		m_PoolTempSetpoint2UpdatedAt = std::chrono::system_clock::now();
 
 		Factory::ProfilerFactory::Instance().Get()->PlotValue("Pool Temp Setpoint 2", pool_temp_setpoint_2.InCelsius().value());
 
-		if (!changed)
+		if (!changed || !HasSecondPoolSetpoint())
 		{
 			return;
 		}
@@ -900,7 +906,7 @@ namespace AqualinkAutomate::Kernel
 
 		m_PoolHeater2Enabled = pool_heater_2_enabled;
 
-		if (!changed)
+		if (!changed || !HasSecondPoolSetpoint())
 		{
 			return;
 		}
@@ -1009,6 +1015,12 @@ namespace AqualinkAutomate::Kernel
 	{
 		m_ThreadChecker.Check();
 		return m_FreezeProtectPointUpdatedAt;
+	}
+
+	std::optional<std::chrono::system_clock::time_point> DataHub::PoolTempSetpoint2UpdatedAt() const
+	{
+		m_ThreadChecker.Check();
+		return m_PoolTempSetpoint2UpdatedAt;
 	}
 
 	bool DataHub::IsStale(const std::optional<std::chrono::system_clock::time_point>& updated_at) const

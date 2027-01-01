@@ -16,6 +16,7 @@
 #include "kernel/command_tracker.h"
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
+#include "kernel/panel_set_point.h"
 
 namespace AqualinkAutomate::HTTP
 {
@@ -41,6 +42,10 @@ namespace AqualinkAutomate::HTTP
 	private:
 		HTTP::Response HandleGet(const HTTP::Request& req) const;
 		HTTP::Response HandlePost(const HTTP::Request& req);
+
+		// The temperatures in Celsius that the panel accepts for this set point, or null if the
+		// app cannot change it now.
+		nlohmann::json PossibleValues(Kernel::PanelSetPoint set_point) const;
 
 		// Converts a single Celsius setpoint field to a wire value and dispatches it.
 		// Returns std::nullopt on success (or when the field is absent); otherwise the

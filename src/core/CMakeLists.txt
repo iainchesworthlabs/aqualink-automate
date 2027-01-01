@@ -220,6 +220,7 @@ target_sources(
 	kernel/auxillary_traits/auxillary_traits_proxy.cpp 
 	kernel/auxillary_traits/auxillary_traits_types.cpp 
 	kernel/chemistry_controller_change.cpp
+	kernel/panel_set_point.cpp
 	kernel/chemistry_controller_settings.cpp
 	kernel/circulation.cpp
 	kernel/command_tracker.cpp

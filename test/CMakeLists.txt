@@ -292,6 +292,7 @@ target_sources(
 	unit/messages/test_pda_messages.cpp
 	unit/messages/test_serial_adapter_messages.cpp
 	unit/devices/test_devices_onetouch.cpp
+	unit/devices/test_devices_panel_set_points.cpp
 	unit/devices/test_devices_pda.cpp
 	unit/devices/test_devices_keypad.cpp
 	unit/devices/test_devices_laminar_controller.cpp

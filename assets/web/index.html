@@ -2347,6 +2347,30 @@
                         <div class="kv-row" x-show="$store.system.startedAt"><span class="kv-k" x-text="$t('detail.started')"></span><span class="kv-v" x-text="$store.system.startedAt"></span></div>
                         <div class="kv-row" x-show="$store.system.uptime"><span class="kv-k" x-text="$t('detail.uptime')"></span><span class="kv-v" x-text="$store.system.uptime"></span></div>
                     </div>
+                    <!-- Set points in the installer menus. Hidden unless the server can change them. -->
+                    <div class="chemistry-settings" data-testid="panel-set-points" x-data="panelSetPoints()" x-show="shownFields.length > 0" x-cloak
+                         x-effect="if (route === 'detailed' && $store.auth.ready && $store.auth.can('equipment.control.setpoints') && ($store.pool.freezeProtect, $store.pool.poolSetpoint, true)) onShown()">
+                        <button type="button" class="btn btn-secondary btn-sm" :aria-expanded="open" @click="open = !open" x-text="$t('panel_setpoints.change')"></button>
+                        <div x-show="open">
+                            <p class="settings-hint" x-text="$t('panel_setpoints.hint')"></p>
+                            <div class="settings-name-grid">
+                                <template x-for="field in shownFields" :key="field.key">
+                                    <div class="settings-name-field">
+                                        <label :for="'panel-set-point-' + field.key" x-text="$t(field.label)"></label>
+                                        <select :id="'panel-set-point-' + field.key" class="settings-input" :disabled="busy" @change="choose(field, Number($event.target.value))">
+                                            <option value="-1" x-show="current(field) == null" :selected="current(field) == null">–</option>
+                                            <template x-for="(value, index) in options(field)" :key="index">
+                                                <option :value="index" x-text="valueLabel(value)" :selected="isChosen(field, value)"></option>
+                                            </template>
+                                        </select>
+                                    </div>
+                                </template>
+                            </div>
+                            <button type="button" class="sched-new-btn" :disabled="busy || changes.length === 0 || !$store.system.commandsEnabled" @click="save()" x-text="$t('common.save')"></button>
+                            <p class="settings-hint" role="status" x-show="resultText" x-text="resultText"></p>
+                            <p class="trends-error" x-show="error" x-cloak x-text="error"></p>
+                        </div>
+                    </div>
                 </div>
 
             </div>
@@ -4433,6 +4457,7 @@
     <script src="scripts/components/panel-features-card.js"></script>
     <script src="scripts/components/spa-link-card.js"></script>
     <script src="scripts/components/chemistry-settings.js"></script>
+    <script src="scripts/components/panel-set-points.js"></script>
     <!-- View scripts -->
     <script src="scripts/views/simple-view.js"></script>
     <script src="scripts/views/dashboard-view.js"></script>

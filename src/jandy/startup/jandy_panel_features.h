@@ -53,7 +53,8 @@ namespace AqualinkAutomate::Jandy::Startup
 		ClockCorrection,          // the Set Time menu of the OneTouch
 		SpaLinkEditing,           // the Spa Link menu of the OneTouch
 		LaminarPattern,           // the page of the laminar jets in the menus of the OneTouch
-		ChemlinkEditing           // the ChemLink menu of the OneTouch
+		ChemlinkEditing,          // the ChemLink menu of the OneTouch
+		SetPointEditing           // the freeze set point and the second pool set point
 	};
 
 	// How we know the first revision of a feature.

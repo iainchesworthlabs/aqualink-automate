@@ -9,6 +9,7 @@
 #include <magic_enum/magic_enum.hpp>
 
 #include "logging/logging.h"
+#include "devices/onetouch/onetouch_screen_reader.h"
 #include "devices/device_status.h"
 #include "devices/iaq_device.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
@@ -171,6 +172,14 @@ namespace AqualinkAutomate::Devices
 		else if (IAQ_PROGRAM_GROUP_PAGE_ID == m_PageModel.PageId())
 		{
 			PublishProgramGroupPage();
+		}
+		else if ((IAQ::FREEZE_PROTECTION_PAGE_ID == m_PageModel.PageId()) && (nullptr != m_DataHub) && m_DataHub->IsSystemTemperatureUnitKnown())
+		{
+			constexpr int MAXIMUM_DEGREES{ 99 };
+			if (const auto degrees = OneTouch::FirstNumber(m_StatusPage[0].Text); degrees.has_value() && (degrees.value() <= MAXIMUM_DEGREES))
+			{
+				m_DataHub->FreezeProtectPoint(Kernel::FromPanelDegrees(*m_DataHub, static_cast<uint8_t>(degrees.value())));
+			}
 		}
 
 		ProcessControllerUpdates();

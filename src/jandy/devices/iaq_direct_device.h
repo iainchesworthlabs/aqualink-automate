@@ -20,7 +20,9 @@
 #include "devices/capabilities/heater_controller.h"
 #include "devices/capabilities/light_controller.h"
 #include "devices/capabilities/restartable.h"
+#include "devices/capabilities/panel_set_point_editor.h"
 #include "devices/capabilities/setpoint_controller.h"
+#include "devices/command_routes.h"
 #include "devices/jandy_controller.h"
 #include "devices/jandy_device_types.h"
 #include "kernel/body_of_water_ids.h"
@@ -63,7 +65,7 @@ namespace AqualinkAutomate::Devices
 	//
 	// If the panel does not do a command, the device accepts no more. It gives a set point to the
 	// next controller, but not an on/off command, because that one can still take effect.
-	class IAQDirectDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::SetpointController, public Capabilities::DeviceActuator, public Capabilities::HeaterController, public Capabilities::CirculationController, public Capabilities::LightController, public Capabilities::CommandHistory
+	class IAQDirectDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::SetpointController, public Capabilities::PanelSetPointEditor, public Capabilities::DeviceActuator, public Capabilities::HeaterController, public Capabilities::CirculationController, public Capabilities::LightController, public Capabilities::CommandHistory
 	{
 		inline static const std::chrono::seconds TIMEOUT_DURATION{ 30 };
 
@@ -85,6 +87,8 @@ namespace AqualinkAutomate::Devices
 
 		Capabilities::ActuationResult SetPoolSetpoint(uint8_t temperature) override;
 		Capabilities::ActuationResult SetSpaSetpoint(uint8_t temperature) override;
+		bool CanChangePanelSetPoint(Kernel::PanelSetPoint set_point) const override;
+		Capabilities::ActuationResult ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees) override;
 		Capabilities::ActuationResult ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction action) override;
 		Capabilities::ActuationResult SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable) override;
 		Capabilities::ActuationResult SetCirculationMode(Kernel::CirculationModes mode) override;
@@ -117,6 +121,9 @@ namespace AqualinkAutomate::Devices
 		{
 			Kernel::BodyOfWaterIds body{ Kernel::BodyOfWaterIds::Pool };
 			uint8_t temperature{ 0 };
+			bool is_second{ false };   // the second set point of the pool
+
+			bool IsSameTarget(const Setpoint& other) const { return (body == other.body) && (is_second == other.is_second); }
 		};
 
 		struct Switch
@@ -158,6 +165,9 @@ namespace AqualinkAutomate::Devices
 		Capabilities::ActuationResult Queue(const Light& light);
 
 		void Enter(Stage stage);
+		// A panel with one body of water has the two IDs for its own two set points.
+		uint8_t SetpointCommandId(const Setpoint& setpoint) const;
+
 		bool IsConfirmed() const;
 		// The panel accepts the command to switch the pump or spa mode off, but does it later.
 		bool IsHeldByHeaterCooldown() const;
@@ -166,6 +176,8 @@ namespace AqualinkAutomate::Devices
 		// The panel did not do the command: let the next controller do it, where that is safe.
 		void HandOver(std::string_view reason);
 		bool GiveToNextController(const Setpoint& setpoint);
+		template<typename Controller, typename Action>
+		bool GiveToNext(CommandKind command, const Action& action);
 
 		// Answer a heartbeat, and move the command on by one stage.
 		void AnswerHeartbeat();

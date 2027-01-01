@@ -3350,6 +3350,10 @@ paths:
         Sets the temperature setpoints of the pool, the spa, or the two together. The values are
         in Celsius. If you do not send a field, its setpoint does not change.
 
+        `freeze_protect` and `pool_2` are for the set points in the menus of the panel. Send only
+        one of them in a request. If the panel does not accept a value, the server returns `400` and
+        the JSON body has `code: "setpoint_not_accepted"`.
+
         Each value must be a number from -10.0 to 50.0. If a value is incorrect, the server
         returns `400` and sends no command.
       operationId: setSetpoints
@@ -4250,7 +4254,7 @@ components:
       properties:
         id:
           type: string
-          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing, laminar_pattern, chemlink_editing]
+          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing, laminar_pattern, chemlink_editing, set_point_editing]
         minimum_revision: { type: string, example: T, description: The first panel revision that has the feature }
         support: { type: string, enum: [supported, too_old, revision_unknown] }
         evidence:
@@ -5088,8 +5092,9 @@ components:
               $ref: '#/components/schemas/Temperature'
             freeze_protect:
               description: |-
-                The air temperature at which the panel starts the freeze protection. Read-only. It is
-                null until the OneTouch shows its Freeze Protect page.
+                The air temperature at which the panel starts the freeze protection. It is null
+                until the OneTouch or the AqualinkTouch shows its Freeze Protect page. To change it,
+                use `/api/equipment/setpoints`.
               $ref: '#/components/schemas/Temperature'
             staleness_threshold_seconds:
               type: integer
@@ -5530,8 +5535,8 @@ components:
         pool_setpoint_2:
           description: |-
             The second pool setpoint (POOLSP2, or "TEMP2" on the panel). Only for systems with one
-            body of water (Pool-Only/Spa-Only). In other systems, it is null. Read-only. You cannot
-            set it with POST.
+            body of water (Pool-Only/Spa-Only). In other systems, it is null. To change it, send
+            `pool_2` with POST.
           $ref: '#/components/schemas/Temperature'
         pool_heater_2_enabled:
           type: boolean
@@ -5541,11 +5546,23 @@ components:
             does not report it. Read-only. This value is not confirmed on real hardware yet.
         spa_setpoint:
           $ref: '#/components/schemas/Temperature'
+        freeze_protect:
+          description: |-
+            The set point of the freeze protection. It is null until the panel shows its page for it.
+          $ref: '#/components/schemas/Temperature'
+        possible:
+          type: object
+          description: |-
+            The temperatures in Celsius that the panel accepts for these two fields of POST. A field
+            is null if the app cannot change it now, for example without `--jandy-set-point-editing`.
+          properties:
+            freeze_protect: { type: array, nullable: true, items: { type: number, format: double } }
+            pool_2: { type: array, nullable: true, items: { type: number, format: double } }
 
     SetpointsPostRequest:
       type: object
       description: |-
-        Set one or two temperature setpoints. Each value must be a number from -10.0 to 50.0
+        Set one or more temperature setpoints. Each value must be a number from -10.0 to 50.0
         (Celsius). If a value is incorrect, the server returns 400.
       properties:
         pool:
@@ -5562,6 +5579,20 @@ components:
           maximum: 50.0
           description: Spa temperature setpoint in Celsius
           example: 38.0
+        freeze_protect:
+          type: number
+          format: double
+          description: |-
+            Set point of the freeze protection in Celsius. It needs `--jandy-set-point-editing`. Use a
+            value from `possible.freeze_protect` of GET.
+          example: 4.0
+        pool_2:
+          type: number
+          format: double
+          description: |-
+            Second pool setpoint ("TEMP2") in Celsius, only for systems with one body of water. It
+            needs `--jandy-set-point-editing`. Use a value from `possible.pool_2` of GET.
+          example: 20.0
 
     TrackedCommand:
       type: object
@@ -5600,6 +5631,32 @@ components:
               format: uuid
               description: "The field is there if `status` is `success`"
         spa:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: ["success", "error"]
+            celsius:
+              type: number
+              format: double
+            command_id:
+              type: string
+              format: uuid
+              description: "The field is there if `status` is `success`"
+        freeze_protect:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: ["success", "error"]
+            celsius:
+              type: number
+              format: double
+            command_id:
+              type: string
+              format: uuid
+              description: "The field is there if `status` is `success`"
+        pool_2:
           type: object
           properties:
             status:

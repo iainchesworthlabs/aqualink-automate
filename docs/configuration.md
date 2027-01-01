@@ -476,6 +476,7 @@ These options select the Jandy/Zodiac devices that the app emulates on the bus.
 | `--jandy-allow-network-queries` | | flag | off | On a network serial link, send the routine Serial Adapter queries also when an iAqualink reports the same values. See [Late replies](hardware-rs485-connectivity.md#late-replies). |
 | `--jandy-laminar-pattern` | | `auto`, `on`, `off` | `off` | Select the pattern of the laminar jets in the menus of the panel. Tested only on an emulator, so it is off by default. See [Select the pattern of the laminar jets](#select-the-pattern-of-the-laminar-jets). |
 | `--jandy-chemlink-editing` | | `auto`, `on`, `off` | `off` | Let a person change the settings of a ChemLink. They control the chemical feeders. Tested only on an emulator, so it is off by default. See [Change the settings of a ChemLink](#change-the-settings-of-a-chemlink). |
+| `--jandy-set-point-editing` | | `auto`, `on`, `off` | `off` | Let a person change the freeze protection set point and the second pool set point. Tested only on an emulator, so it is off by default. See [Change the set points of the panel menus](#change-the-set-points-of-the-panel-menus). |
 | `--jandy-auto-startup` | | flag | off | Detect the controller from the bus, and select what to emulate (overrides `--jandy-device-type`). |
 | `--jandy-device-type` | | enum list | `onetouch iaq serialadapter` | Emulation types, with a space between them: `rs_keypad`, `onetouch`, `iaq`, `pda`, `serialadapter`, `spasideremote`, `unknown`. |
 | `--jandy-device-id` | | hex list | per-type (see below) | Hex device IDs (`0xNN`), with a space between them. Use the same sequence as `--jandy-device-type`. |
@@ -525,10 +526,11 @@ Not all panels have the same functions. The app reads the revision of the panel 
 | Spa Link button changes | `--jandy-spa-link-editing` | I |
 | Laminar patterns | `--jandy-laminar-pattern` | T (emulator only) |
 | ChemLink changes | `--jandy-chemlink-editing` | T (emulator only) |
+| Panel set point changes | `--jandy-set-point-editing` | T (emulator only) |
 
 Each option has three values:
 
-- `auto` (the default, except for the light levels, the colours, the laminar patterns and the ChemLink changes): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. Beside a [real iAqualink](#faster-commands-and-a-real-iaqualink), the one-message commands and the change notices also stay off, and the fast touch panel needs REV T.
+- `auto` (the default, except for the light levels, the colours, the laminar patterns, the ChemLink changes and the panel set point changes): the feature is on if the revision of the panel has it. It stays off until the app has read the revision. Beside a [real iAqualink](#faster-commands-and-a-real-iaqualink), the one-message commands and the change notices also stay off, and the fast touch panel needs REV T.
 - `on`, or the option without a value: the feature is on, also if the revision is too old or there is a real iAqualink. The panel can then ignore the commands or do something different, and the real iAqualink can go offline.
 - `off`: the feature is always off.
 
@@ -627,6 +629,22 @@ With `--jandy-chemlink-editing`, the **Water chemistry** card of the Detailed vi
 - The app changes the settings in the menus of an emulated OneTouch, one after the other. It saves a value only when the panel shows the requested one. If the panel shows something different, the app leaves the page without saving.
 - The change is `Applied` only when the panel sends the new settings to the ChemLink.
 - The user needs the permission `equipment.control.chlorinator`.
+
+The pages come from the training emulator of the manufacturer (T.0.1). We did not test this on a real panel.
+
+### Change the set points of the panel menus
+
+With `--jandy-set-point-editing`, the **System** card of the Detailed view has the button **Change set points**. The [API](usage-and-api.md#post-apiequipmentsetpoints) and [MQTT](mqtt-home-assistant.md) can change the same values. **The freeze protection starts the pumps when the air is colder than its set point. A lower set point protects the pipes less.**
+
+| Set point | Panels | Values |
+| --- | --- | --- |
+| Freeze protection | All | 34 to 42 °F, or 1 to 5 °C |
+| Second pool set point ("TEMP2") | Only a pool, or only a spa | From 34 °F or 1 °C, and lower than the first set point |
+
+- The app uses the quickest route that it has: the pages of the fast touch panel, or the menus of an emulated OneTouch. If the one-message set points are on, the second pool set point goes in one message. The freeze protection has no such message.
+- The change is `Applied` only when the panel shows the new value. On the touch panel, the app opens the freeze protection page a second time for this.
+- The app does not change which equipment has the freeze protection, or the "Maintain" setting. Change those at the panel.
+- The user needs the permission `equipment.control.setpoints`, the same as for the pool and the spa set points.
 
 The pages come from the training emulator of the manufacturer (T.0.1). We did not test this on a real panel.
 

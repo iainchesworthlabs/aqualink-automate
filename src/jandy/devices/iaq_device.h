@@ -19,9 +19,11 @@
 #include "devices/capabilities/page_navigator.h"
 #include "devices/capabilities/restartable.h"
 #include "devices/capabilities/screen.h"
+#include "devices/capabilities/panel_set_point_editor.h"
 #include "devices/capabilities/setpoint_controller.h"
 #include "devices/capabilities/spa_switch_configurator.h"
 #include "devices/iaq/iaq_aquapure_writer.h"
+#include "devices/iaq/iaq_set_point_writer.h"
 #include "devices/iaq/iaq_command_sink.h"
 #include "devices/iaq/iaq_page_model.h"
 #include "devices/iaq/iaq_page_registry.h"
@@ -56,7 +58,7 @@
 namespace AqualinkAutomate::Devices
 {
 
-	class IAQDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::ChlorinatorController, public Capabilities::PageNavigator, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::SpaSwitchConfigurator, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public IAQ::ICommandSink
+	class IAQDevice : public JandyController, public Capabilities::Restartable, public Capabilities::Screen, public Capabilities::Emulated, public Capabilities::Describable, public Capabilities::ChlorinatorController, public Capabilities::PageNavigator, public Capabilities::DeviceActuator, public Capabilities::SetpointController, public Capabilities::PanelSetPointEditor, public Capabilities::SpaSwitchConfigurator, public Capabilities::CommandHistory, public Capabilities::ControllerScheduleWriter, public IAQ::ICommandSink
 	{
 		inline static const uint8_t IAQ_STATUS_PAGE_LINES = 18;
 		inline static const uint8_t IAQ_MESSAGE_TABLE_LINES = 18;
@@ -127,6 +129,10 @@ namespace AqualinkAutomate::Devices
 		// submit the absolute value (NOT stepped). Verified vs iaq_aux_setpoint.cap.
 		Capabilities::ActuationResult SetPoolSetpoint(uint8_t temperature) override;
 		Capabilities::ActuationResult SetSpaSetpoint(uint8_t temperature) override;
+
+		// PanelSetPointEditor: off unless DataHub::PanelFeatures permits it. See IAQ::SetPointWriter.
+		bool CanChangePanelSetPoint(Kernel::PanelSetPoint set_point) const override;
+		Capabilities::ActuationResult ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees) override;
 
 		// SpaSwitchConfigurator: program a spa-side switch button's function over the bus by driving
 		// the AqualinkTouch "4 Function Spa Switch" detail (queues a goal on m_SpaSwitchWriter,
@@ -295,6 +301,9 @@ namespace AqualinkAutomate::Devices
 		// OneTouch equivalent can only step the value 5% per key press. Serviced per poll like
 		// the spa-switch and schedule writers.
 		IAQ::AquaPureWriter m_AquaPureWriter;
+
+		// Changes the freeze protection set point and the second pool set point.
+		IAQ::SetPointWriter m_SetPointWriter;
 
 		// Resolved from the HubLocator: the read-only snapshot of the controller's own
 		// internal schedules that the /api/controller/schedules route serves. Null-safe
