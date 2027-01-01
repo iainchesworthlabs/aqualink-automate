@@ -45,6 +45,8 @@ namespace AqualinkAutomate::Devices
 		void WatchdogTimeoutOccurred() override;
 
 	public:
+		nlohmann::json DescribeReadings() const override;
+
 		TimestampedState LightState() const;
 		TimestampedBrightness Brightness() const;
 		bool IsOn() const;

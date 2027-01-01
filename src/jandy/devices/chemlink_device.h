@@ -32,6 +32,8 @@ namespace AqualinkAutomate::Devices
 		ChemlinkDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator, bool request_seen = false);
 		~ChemlinkDevice() override = default;
 
+		nlohmann::json DescribeReadings() const override;
+
 		// What the ChemLink reported last. Empty until it replies, and after it stops replying.
 		const std::optional<uint16_t>& ORPMillivolts() const;
 		const std::optional<float>& pH() const;

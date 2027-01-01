@@ -3739,7 +3739,9 @@ paths:
         Returns the diagnostic data of all the active *real* devices on the bus. The app does not
         emulate these devices. Examples are an iAqualink2 (from the 0x33 AqualinkTouch messages)
         and a OneTouch. The data includes the state, the screen, the navigation, and the command
-        queues.
+        queues. Equipment on the bus, such as a chlorinator, is also in the list, with its type,
+        its address, the `comms` state, and its `readings`. A remote power center is in the list
+        from its first answer, and a laminar light controller while the panel sends it a pattern.
 
         The schema is the same as for `/api/diagnostics/emulated-devices`
         (`EmulatedDeviceDiagnostics`). This route returns only devices with `IsEmulated() ==
@@ -5843,7 +5845,10 @@ components:
       properties:
         device_type:
           type: string
-          description: Device class name (OneTouch, IAQ, SerialAdapter, Keypad, PDA, SpasideRemote)
+          description: |-
+            Device class name (OneTouch, IAQ, IAQDirect, SerialAdapter, Keypad, PDA, SpasideRemote), or
+            the kind of equipment (Chlorinator, Heater, ChemistryController, Light, Pump, Controller,
+            RemotePowerCenter, LaminarController).
           example: "OneTouch"
         device_id:
           type: string
@@ -5955,6 +5960,71 @@ components:
             this bus address, or a real iAqualink at any address (presence gating).
             When true the device is a passive decoder and never transmits. Emitted
             by every controller type.
+        comms:
+          type: string
+          enum: [Active, Lost]
+          description: |-
+            Equipment only. `Active`: the equipment replies. `Lost`: it replied before, and then stopped.
+            Equipment that never replied is not in the list.
+        readings:
+          type: object
+          description: |-
+            Equipment only. What the equipment reported last. Each type of equipment has only some of
+            these fields. The object is empty if `comms` is `Lost`.
+          properties:
+            output_percent:
+              type: integer
+              description: The output that the panel set for the chlorinator
+            boost:
+              type: boolean
+            salt_ppm:
+              type: integer
+            health:
+              type: string
+              description: State of the chlorinator
+              example: "Warning_LowSalt"
+            mode:
+              type: string
+              description: The mode that the panel sent to the heater
+              example: "HeatingPool"
+            heating:
+              type: boolean
+            cooling:
+              type: boolean
+            faults:
+              type: array
+              items:
+                type: string
+            "on":
+              type: boolean
+            rpm:
+              type: integer
+            watts:
+              type: integer
+            flow_gpm:
+              type: integer
+            orp_mv:
+              type: integer
+            ph:
+              type: number
+            brightness_percent:
+              type: integer
+            pool_heater_on:
+              type: boolean
+            spa_heater_on:
+              type: boolean
+            relays_on:
+              type: array
+              description: The relays of a remote power center that are on
+              items:
+                type: string
+              example: ["B1", "B3"]
+            light_pattern:
+              type: string
+              example: "TimedSlow"
+        silent_without_filter_pump:
+          type: boolean
+          description: Equipment only. True if it is normal that it does not reply when the filter pump is off.
         scrape_state:
           type: string
           description: PDA scrape state

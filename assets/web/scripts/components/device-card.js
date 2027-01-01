@@ -29,6 +29,61 @@ function deviceCard() {
         return t('time.hours_ago', { n: Math.floor(s / 3600) });
     }
 
+    // The readings of equipment, in the order of the card: [reading, label, value to text].
+    const ui = window.AquaUI;
+    const number = (v) => window.AquaI18n.formatNumber(v);
+    const percent = (v) => `${number(v)}%`;
+    const onOff = (v) => (v ? t('common.on') : t('common.off'));
+    const READINGS = [
+        ['on', 'devcard.state', onOff],
+        ['output_percent', 'detail.swg_output', percent],
+        ['boost', 'dash.boost', onOff],
+        ['salt_ppm', 'chem.salt', (v) => `${number(v)} ${t('settings.ppm_unit')}`],
+        ['health', 'detail.state', (v) => (ui.swgHealthKey(v) ? t(ui.swgHealthKey(v)) : v)],
+        ['heating', 'detail.heating', yn],
+        ['cooling', 'detail.heater_cooling', yn],
+        ['faults', 'detail.heater_faults', (v) => ui.heaterFaultsLabel(v)],
+        ['rpm', 'pump.speed', (v) => t('pump.speed_value', { value: number(v) })],
+        ['watts', 'pump.power', (v) => t('pump.power_value', { value: number(v) })],
+        ['flow_gpm', 'pump.flow', (v) => t('pump.flow_value', { value: number(v) })],
+        ['orp_mv', 'chem.orp', (v) => `${number(v)} mV`],
+        ['ph', 'chem.ph', (v) => window.AquaI18n.formatNumber(v, { minimumFractionDigits: 1, maximumFractionDigits: 1 })],
+        ['brightness_percent', 'devcard.brightness', percent],
+        ['pool_heater_on', 'sched_heater.pool', onOff],
+        ['spa_heater_on', 'sched_heater.spa', onOff],
+        ['relays_on', 'devcard.relays_on', (v) => v.join(', ') || t('common.none')],
+        ['light_pattern', 'devcard.light_pattern', (v) => ui.lightPatternLabel(v)],
+    ];
+    const readingRows = (d) => READINGS
+        .filter(([key]) => d.readings && d.readings[key] !== undefined)
+        .map(([key, labelKey, text]) => [t(labelKey), text(d.readings[key])]);
+
+    // Equipment that the app only listens to (chlorinator, heater, pump, ...).
+    const equipment = (icon, roleKey) => ({
+        icon,
+        roleKey,
+        summary(d) {
+            if (d.comms === 'Lost') {
+                return t(d.silent_without_filter_pump ? 'devcard.equipment_silent_pump' : 'devcard.equipment_silent');
+            }
+            return readingRows(d).slice(0, 3).map(([label, value]) => `${label}: ${value}`).join(' · ') || t('devcard.equipment_replies');
+        },
+        sections(d) {
+            const rows = readingRows(d);
+            return rows.length ? [{ label: t('devcard.readings'), rows }] : [];
+        },
+        active(d) { return d.comms !== 'Lost'; },
+    });
+
+    // An iAqualink has two addresses: 0x30+n for its screens, and 0xA0+n for its cloud link. An
+    // AqualinkTouch has only the first one. `peers` are the other devices in the same list.
+    function iaqRoleKey(d, peers) {
+        const address = Number(d.device_id);
+        if (address >= 0xA0) { return 'devcard.role_iaqualink'; }
+        const isIAqualink = !d.is_emulated && (peers || []).some((p) => Number(p.device_id) === address + 0x70);
+        return isIAqualink ? 'devcard.role_iaqualink_screens' : 'devcard.role_iaq';
+    }
+
     // Per-device-type presentation:
     //   summary(d)  -> one-line "what it's doing"
     //   sections(d) -> [{ label, rows: [[key, value], ...] }]
@@ -82,7 +137,7 @@ function deviceCard() {
 
         IAQ: {
             icon: 'iaq',
-            roleKey: 'devcard.role_iaq',
+            roleKey: iaqRoleKey,
             summary(d) {
                 if (d.awaiting_control_ready) { return t('devcard.waiting_control_ready'); }
                 if ((d.command_queue_depth || 0) > 0) { return t('devcard.sending_command', { queue: d.command_queue_depth }); }
@@ -154,6 +209,24 @@ function deviceCard() {
             },
             active(d) { return d.last_button_age_seconds != null && d.last_button_age_seconds < 5; },
         },
+
+        // The 0xA0 half of the AqualinkTouch that the app emulates.
+        IAQDirect: {
+            icon: 'iaq',
+            roleKey: 'devcard.role_iaqualink',
+            summary() { return t('devcard.monitoring_panel'); },
+            sections() { return []; },
+            active() { return false; },
+        },
+
+        Chlorinator: equipment('power', 'alert_device.chlorinator'),
+        Heater: equipment('power', 'alert_device.heater'),
+        ChemistryController: equipment('power', 'alert_device.chemistry_controller'),
+        Light: equipment('power', 'alert_device.light'),
+        Pump: equipment('power', 'alert_device.pump'),
+        Controller: equipment('power', 'alert_device.controller'),
+        RemotePowerCenter: equipment('power', 'devcard.role_power_center'),
+        LaminarController: equipment('power', 'devcard.role_laminar'),
     };
 
     const FALLBACK = {
@@ -167,7 +240,11 @@ function deviceCard() {
     return {
         cfg(d) { return (d && REGISTRY[d.device_type]) || FALLBACK; },
         iconKey(d) { return this.cfg(d).icon; },
-        role(d) { return t(this.cfg(d).roleKey); },
+        // The name on the card. `peers` is the list that the device is in.
+        role(d, peers) {
+            const { roleKey } = this.cfg(d);
+            return t(typeof roleKey === 'function' ? roleKey(d, peers) : roleKey);
+        },
         summary(d) { return this.cfg(d).summary(d); },
         sections(d) { return this.cfg(d).sections(d); },
         isActive(d) { return !!this.cfg(d).active(d); },
@@ -238,9 +315,10 @@ function deviceCard() {
             return t('devcard.suppressed_note');
         },
 
-        // Passive snooper note for real non-emulated decoders (design copy).
+        // Passive snooper note for real non-emulated decoders (design copy). Not for equipment,
+        // because its own replies are on the bus.
         hasPassiveNote(d) {
-            return d && !d.is_emulated;
+            return d && !d.is_emulated && !d.readings;
         },
         passiveNote() { return t('devcard.passive_note'); },
 

@@ -29,6 +29,8 @@ namespace AqualinkAutomate::Pentair::Devices
 		PentairControllerDevice(const std::shared_ptr<PentairDeviceId>& device_id, Kernel::HubLocator& hub_locator);
 		~PentairControllerDevice() override = default;
 
+		nlohmann::json DescribeReadings() const override;
+
 		bool PoolHeaterOn() const;
 		bool SpaHeaterOn() const;
 

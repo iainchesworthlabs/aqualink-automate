@@ -32,6 +32,8 @@ namespace AqualinkAutomate::Devices
 		EPumpDevice(const std::shared_ptr<Devices::JandyDeviceType>& device_id, Kernel::HubLocator& hub_locator);
 		~EPumpDevice() override = default;
 
+		nlohmann::json DescribeReadings() const override;
+
 		// What the pump reported last. Empty until it replies, and after it stops replying.
 		const std::optional<uint16_t>& ReportedRPM() const;
 		const std::optional<uint16_t>& ReportedWatts() const;

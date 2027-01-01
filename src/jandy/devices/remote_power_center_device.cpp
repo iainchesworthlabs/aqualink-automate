@@ -2,6 +2,7 @@
 #include <functional>
 #include <source_location>
 #include <string>
+#include <utility>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -39,6 +40,33 @@ namespace AqualinkAutomate::Devices
 		m_DataHub(hub_locator.Find<Kernel::DataHub>())
 	{
 		m_SlotManager.RegisterSlot_FilterByDeviceId<Messages::JandyMessage_Status>(std::bind_front(&RemotePowerCenterDevice::Slot_Status, this), (*device_id)());
+	}
+
+	nlohmann::json RemotePowerCenterDevice::DescribeDiagnostics() const
+	{
+		const auto index = static_cast<std::size_t>(DeviceId().Id()() - FIRST_ADDRESS) + 1;
+		if (!m_DataHub || (index >= m_DataHub->AnsweringPowerCenters.size()) || !m_DataHub->AnsweringPowerCenters[index])
+		{
+			return nullptr;
+		}
+
+		auto relays_on = nlohmann::json::array();
+		for (std::size_t relay = 0; relay < RELAYS; ++relay)
+		{
+			if (SerialAdapter::LightState::On == m_AppliedLights[relay])
+			{
+				relays_on.push_back(std::format("{}{}", static_cast<char>('A' + index), relay + 1));
+			}
+		}
+
+		return
+		{
+			{ "device_type", "RemotePowerCenter" },
+			{ "device_id", std::format("0x{:02x}", DeviceId().Id()()) },
+			{ "is_emulated", false },
+			{ "emulation_suppressed", false },
+			{ "readings", { { "relays_on", std::move(relays_on) } } }
+		};
 	}
 
 	void RemotePowerCenterDevice::Slot_Status(const Messages::JandyMessage_Status& msg)

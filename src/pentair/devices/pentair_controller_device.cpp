@@ -35,6 +35,15 @@ namespace AqualinkAutomate::Pentair::Devices
 		return m_SpaHeaterOn;
 	}
 
+	nlohmann::json PentairControllerDevice::DescribeReadings() const
+	{
+		return
+		{
+			{ "pool_heater_on", m_PoolHeaterOn },
+			{ "spa_heater_on", m_SpaHeaterOn }
+		};
+	}
+
 	void PentairControllerDevice::WatchdogTimeoutOccurred()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairControllerDevice::WatchdogTimeoutOccurred", std::source_location::current());

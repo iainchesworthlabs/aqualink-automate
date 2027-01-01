@@ -4,9 +4,12 @@
 #include <memory>
 #include <optional>
 
+#include <nlohmann/json.hpp>
+
 #include "devices/jandy_device.h"
 #include "devices/jandy_device_types.h"
 #include "devices/capabilities/restartable.h"
+#include "interfaces/idescribable.h"
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/light_description.h"
 #include "kernel/data_hub.h"
@@ -21,7 +24,7 @@ namespace AqualinkAutomate::Devices
 	// does this only when an auxiliary has the label "Laminar Plsr" (docs/alwin32/lpc4-remaux.md).
 	//
 	// Its entry says if the lights pulse. It does not say if they have power: an auxiliary does that.
-	class LaminarControllerDevice : public JandyDevice, public Capabilities::Restartable
+	class LaminarControllerDevice : public JandyDevice, public Capabilities::Restartable, public Interfaces::IDescribable
 	{
 		inline static const std::chrono::seconds LAMINAR_TIMEOUT_DURATION{ std::chrono::seconds(30) };
 
@@ -30,6 +33,9 @@ namespace AqualinkAutomate::Devices
 		~LaminarControllerDevice() override = default;
 
 		const std::optional<Kernel::LightPatterns>& Pattern() const;
+
+		// Null while the panel sends no pattern.
+		nlohmann::json DescribeDiagnostics() const override;
 
 	private:
 		void WatchdogTimeoutOccurred() override;

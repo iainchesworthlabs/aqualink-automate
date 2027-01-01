@@ -32,6 +32,20 @@ namespace AqualinkAutomate::Devices
 		m_SlotManager.RegisterSlot<Messages::ChemlinkMessage_Settings>([this](const Messages::ChemlinkMessage_Settings& msg) { Slot_Chemlink_Settings(msg); });
 	}
 
+	nlohmann::json ChemlinkDevice::DescribeReadings() const
+	{
+		nlohmann::json readings = nlohmann::json::object();
+		if (m_ORPMillivolts.has_value())
+		{
+			readings["orp_mv"] = *m_ORPMillivolts;
+		}
+		if (m_pH.has_value())
+		{
+			readings["ph"] = *m_pH;
+		}
+		return readings;
+	}
+
 	void ChemlinkDevice::WatchdogTimeoutOccurred()
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ChemlinkDevice::WatchdogTimeoutOccurred", std::source_location::current());

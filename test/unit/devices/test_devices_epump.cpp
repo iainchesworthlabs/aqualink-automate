@@ -99,6 +99,7 @@ BOOST_AUTO_TEST_CASE(Replies_GiveSpeedAndPower_AndMakeAPump)
 
 	BOOST_CHECK(device.ReportedRPM() == static_cast<uint16_t>(2500));
 	BOOST_CHECK(device.ReportedWatts() == static_cast<uint16_t>(1234));
+	BOOST_CHECK_EQUAL(device.DescribeReadings().dump(), R"({"rpm":2500,"watts":1234})");
 
 	const auto pump = Pump();
 	BOOST_REQUIRE(nullptr != pump);

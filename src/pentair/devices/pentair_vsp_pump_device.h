@@ -47,6 +47,8 @@ namespace AqualinkAutomate::Pentair::Devices
 		PentairVSPPumpDevice(const std::shared_ptr<PentairDeviceId>& device_id, Kernel::HubLocator& hub_locator);
 		~PentairVSPPumpDevice() override = default;
 
+		nlohmann::json DescribeReadings() const override;
+
 		TimestampedRPM ReportedRPM() const;
 		TimestampedWatts ReportedWatts() const;
 		TimestampedGPM ReportedGPM() const;
