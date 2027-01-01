@@ -178,6 +178,13 @@ A network serial link can deliver a reply late, and the app holds back the repli
 - Use a USB adapter on the computer that runs the app.
 - Do not run heavy tasks on a computer that carries the serial link.
 
+The app must answer a message of the panel in a few milliseconds. If the work on one message takes more than 2 ms, the log shows a warning such as `Slow message processing: took 23.00 ms, with 0.40 ms of processor time (JandyMessage_Probe)`. Compare the two times:
+
+- **Little processor time:** the app waited, because the computer did other work or stopped the app. Look for other programs, backups, or a busy host if the app runs in a virtual machine.
+- **Almost the same time:** the app itself was slow. Report it, with the message type at the end of the line.
+
+Windows does not measure the processor time of one message, so the warning does not show it there.
+
 To use the app as a display only, set `--jandy-disable-emulation` (in the Home Assistant add-on, `listen_only`). The app then shows the pool status, sends nothing to the panel, and cannot operate the equipment.
 
 ## Serial connection guide — the wires

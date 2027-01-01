@@ -400,6 +400,7 @@ target_sources(
 	platform/windows/network_serial_port_timeout.cpp
 	platform/windows/tcp_keep_alive.cpp
 	platform/windows/safe_ctime.cpp
+	platform/windows/thread_cpu_time.cpp
 	platform/windows/environment.cpp
 	platform/windows/system_clock_sync.cpp
 	platform/windows/log_source_registration.cpp
@@ -449,6 +450,7 @@ target_sources(
 	platform/posix/firewall_manager.cpp
 	platform/posix/network_serial_port_timeout.cpp
 	platform/posix/safe_ctime.cpp
+	platform/posix/thread_cpu_time.cpp
 	platform/posix/environment.cpp
 	platform/posix/get_terminal_column_width.cpp
 	platform/posix/log_environment_probes.cpp
@@ -475,6 +477,7 @@ target_sources(
 	platform/posix/firewall_manager.cpp
 	platform/posix/network_serial_port_timeout.cpp
 	platform/posix/safe_ctime.cpp
+	platform/posix/thread_cpu_time.cpp
 	platform/posix/environment.cpp
 	platform/posix/get_terminal_column_width.cpp
 	platform/posix/log_environment_probes.cpp
@@ -502,6 +505,7 @@ target_sources(
 	platform/posix/firewall_manager.cpp
 	platform/posix/network_serial_port_timeout.cpp
 	platform/posix/safe_ctime.cpp
+	platform/emscripten/thread_cpu_time.cpp
 	platform/posix/environment.cpp
 	platform/posix/get_terminal_column_width.cpp
 	platform/posix/log_environment_probes.cpp

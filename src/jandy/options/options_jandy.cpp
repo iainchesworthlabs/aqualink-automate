@@ -237,7 +237,7 @@ namespace AqualinkAutomate::Jandy::Options
 			settings.navigation_password = OPTION_NAVPASSWORD->As<std::string>(vm);
 			if (!settings.navigation_password.empty())
 			{
-				LogInfo(Channel::Options, "Navigation password configured for menu access");
+				LogDebug(Channel::Options, "Navigation password configured for menu access");
 			}
 		}
 
@@ -278,7 +278,7 @@ namespace AqualinkAutomate::Jandy::Options
 				settings.emulated_devices.emplace_back(type, DefaultDeviceId(type));
 			}
 
-			LogInfo(Channel::Options, "No emulated device types specified; using defaults: OneTouch, IAQ, SerialAdapter");
+			LogDebug(Channel::Options, "No emulated device types specified; using defaults: OneTouch, IAQ, SerialAdapter");
 		}
 		else
 		{
