@@ -1,10 +1,15 @@
+#include <algorithm>
+#include <array>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <limits>
 #include <optional>
 #include <source_location>
+#include <string>
+#include <string_view>
 #include <system_error>
+#include <vector>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -260,6 +265,30 @@ namespace AqualinkAutomate::Preferences
 			return true;
 		}
 
+		// The optional sensors of the Matter bridge (matter-bridge/src/device-map.ts).
+		constexpr std::array<std::string_view, 4> MATTER_SENSORS{ "freeze_protection", "pool_problem", "service_mode", "heater_cooldown" };
+
+		bool ValidateMatterSensors(const nlohmann::json& json, std::vector<std::string>& matter_sensors, std::string& error, std::string& error_code)
+		{
+			if (!json.contains("matter_sensors"))
+			{
+				return true;
+			}
+			const auto& sensors = json["matter_sensors"];
+			const auto is_known = [](const nlohmann::json& sensor)
+			{
+				return sensor.is_string() && (std::ranges::find(MATTER_SENSORS, sensor.get_ref<const std::string&>()) != MATTER_SENSORS.end());
+			};
+			if (!sensors.is_array() || !std::ranges::all_of(sensors, is_known))
+			{
+				error = "matter_sensors must be an array of freeze_protection, pool_problem, service_mode or heater_cooldown";
+				error_code = "invalid_matter_sensors";
+				return false;
+			}
+			matter_sensors = sensors.get<std::vector<std::string>>();
+			return true;
+		}
+
 		bool ValidateShowAuxId(const nlohmann::json& json, bool& show_aux_id, std::string& error, std::string& error_code)
 		{
 			if (!json.contains("show_aux_id_in_label"))
@@ -415,6 +444,7 @@ namespace AqualinkAutomate::Preferences
 		{
 			json["tracy"] = *m_Hub->Tracy;
 		}
+		json["matter_sensors"] = m_Hub->MatterSensors;
 		json["ui"] = m_Hub->UiPreferences;
 		json["spa_switch_buttons"] = m_Hub->SpaSwitchButtons;
 		return json;
@@ -474,6 +504,7 @@ namespace AqualinkAutomate::Preferences
 		auto aux_presence_overrides = m_Hub->AuxPresenceOverrides;
 		auto show_aux_id = m_Hub->ShowAuxIdInLabel;
 		auto tracy = m_Hub->Tracy;
+		auto matter_sensors = m_Hub->MatterSensors;
 		auto ui = m_Hub->UiPreferences;
 		auto spa_switch_buttons = m_Hub->SpaSwitchButtons;
 
@@ -486,6 +517,7 @@ namespace AqualinkAutomate::Preferences
 		if (!ValidateAuxPresenceOverrides(json, aux_presence_overrides, error, error_code)) { return false; }
 		if (!ValidateShowAuxId(json, show_aux_id, error, error_code)) { return false; }
 		if (!ValidateTracy(json, tracy, error, error_code)) { return false; }
+		if (!ValidateMatterSensors(json, matter_sensors, error, error_code)) { return false; }
 		if (!ValidateUi(json, ui, error, error_code)) { return false; }
 		if (!ValidateSpaSwitchButtons(json, spa_switch_buttons, error, error_code)) { return false; }
 
@@ -507,6 +539,7 @@ namespace AqualinkAutomate::Preferences
 		m_Hub->ShowAuxIdInLabel = show_aux_id;
 		const bool tracy_changed = (m_Hub->Tracy != tracy);
 		m_Hub->Tracy = tracy;
+		m_Hub->MatterSensors = std::move(matter_sensors);
 		m_Hub->UiPreferences = std::move(ui);
 		m_Hub->SpaSwitchButtons = std::move(spa_switch_buttons);
 

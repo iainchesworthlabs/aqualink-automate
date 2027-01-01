@@ -462,7 +462,7 @@ the protocol, see [iaq_schedule_protocol.md](iaq_schedule_protocol.md).
 | Method | Path | Success | Other codes |
 |---|---|---|---|
 | GET | `/api/preferences` | `200` JSON | `503` when the service is unavailable. |
-| PUT | `/api/preferences` | `200` JSON | `400` (invalid JSON or apply failure), `503`. The server merges the `ui` object at its top level. To delete a `ui.*` key, set it to null. `aux_presence_overrides` (aux id to `"present"`\|`"absent"`) applies immediately. To change only one slot, use `PUT /api/equipment/aux-slots/{aux_id}`. `tracy` (`true`, `false`, or `null` for the default) turns the [Tracy profiler](profiling.md) on or off immediately. |
+| PUT | `/api/preferences` | `200` JSON | `400` (invalid JSON or apply failure), `503`. `matter_sensors` has the [optional sensors for Matter](MATTER.md#optional-sensors). The server merges the `ui` object at its top level. To delete a `ui.*` key, set it to null. `aux_presence_overrides` (aux id to `"present"`\|`"absent"`) applies immediately. To change only one slot, use `PUT /api/equipment/aux-slots/{aux_id}`. `tracy` (`true`, `false`, or `null` for the default) turns the [Tracy profiler](profiling.md) on or off immediately. |
 
 ### Metrics
 
@@ -589,6 +589,7 @@ Returns the full state of the equipment:
     "air": { "celsius": 24, "fahrenheit": 75, "last_updated": 1782600000, "stale": false },
     "pool_setpoint": { "celsius": 28, "fahrenheit": 82 },
     "spa_setpoint": { "celsius": 38, "fahrenheit": 100 },
+    "freeze_protect": null,
     "staleness_threshold_seconds": 600
   },
   "chemistry": {
@@ -614,6 +615,8 @@ Returns the full state of the equipment:
     "configuration_source": "DataHub",
     "freeze_protection_active": false,
     "onetouch_buttons": [ { "id": 2, "label": "Spa Mode", "is_on": false } ],
+    "equipment_mode": "Normal",
+    "matter_sensors": [],
     "expected_auxillary_count": 6,
     "expected_power_center_count": 1,
     "validation": {
@@ -638,6 +641,8 @@ Returns the full state of the equipment:
 
 Notes about the fields:
 
+- `freeze_protect` is the set point of the freeze protection, and not a measured temperature. It is `null` until the OneTouch shows its Freeze Protect page.
+- `matter_sensors` has the [optional sensors for Matter](MATTER.md#optional-sensors) that the user selected in **Settings**.
 - `salt_ppm` can be `0`. The server does **not** change it to null.
 - `orp_mv` and `ph` are `null` when the panel reports `0`, because there is no sensor.
 - `chlorinator` is `null` if the app did not discover a chlorinator (SWG).

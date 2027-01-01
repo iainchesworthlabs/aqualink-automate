@@ -13,6 +13,7 @@
 #include "kernel/auxillary_devices/auxillary_device.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
+#include "kernel/preferences_hub.h"
 #include "types/units_dimensionless.h"
 
 #include "mocks/mock_beast_basicstream_with_timeout.h"
@@ -427,6 +428,31 @@ BOOST_AUTO_TEST_CASE(Test_HttpRoutes_ApiEquipment_ChlorinatorHealthFlags_Multipl
 	// declared before Error_CheckPCB), which is what json_data_hub/webroute both mirror.
 	BOOST_CHECK_EQUAL("Warning_LowSalt", chlorinator["health_flags"][0]);
 	BOOST_CHECK_EQUAL("Error_CheckPCB", chlorinator["health_flags"][1]);
+}
+
+// The Matter bridge has only an API key, which cannot read the preferences. Thus it gets the
+// selection of its optional sensors, and the state that they show, from this route.
+BOOST_AUTO_TEST_CASE(Test_HttpRoutes_ApiEquipment_HasTheDataOfTheOptionalMatterSensors)
+{
+	HTTP::Routing::Clear();
+
+	auto preferences = Find<Kernel::PreferencesHub>();
+	BOOST_REQUIRE(nullptr != preferences);
+	preferences->MatterSensors = { "freeze_protection" };
+	DataHub().Mode(Kernel::EquipmentMode::Service);
+	DataHub().FreezeProtectionActive(true);
+	DataHub().FreezeProtectPoint(Kernel::Temperature::ConvertToTemperatureInFahrenheit(38));
+
+	auto route = std::make_unique<HTTP::WebRoute_Equipment>(*this);
+	const auto route_url = route->Route();
+	HTTP::Routing::Add(std::move(route));
+
+	const auto json_response = nlohmann::json::parse(Test::PerformHttpRequestResponse(route_url).body());
+	const auto& configuration = json_response["configuration"];
+	BOOST_CHECK_EQUAL(nlohmann::json::parse(R"(["freeze_protection"])"), configuration["matter_sensors"]);
+	BOOST_CHECK_EQUAL("Service", configuration["equipment_mode"]);
+	BOOST_CHECK_EQUAL(true, configuration["freeze_protection_active"]);
+	BOOST_CHECK_EQUAL(38, json_response["temperatures"]["freeze_protect"]["fahrenheit"]);
 }
 
 BOOST_AUTO_TEST_SUITE_END()

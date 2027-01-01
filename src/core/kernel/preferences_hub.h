@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <boost/signals2.hpp>
 #include <nlohmann/json.hpp>
@@ -85,6 +86,10 @@ namespace AqualinkAutomate::Kernel
 		// silently discards the whole persisted preferences file. (MSVC treated
 		// it as copy-init, so this only bit the Linux/gcc build.)
 		nlohmann::json LabelOverrides = nlohmann::json::object();
+
+		// The optional sensors that the Matter bridge adds to the home apps (see
+		// MATTER_SENSORS in preferences_service.cpp). The bridge reads them from GET /api/equipment.
+		std::vector<std::string> MatterSensors;
 
 		nlohmann::json UiPreferences = nlohmann::json::object();
 

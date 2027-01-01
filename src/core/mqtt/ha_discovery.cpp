@@ -299,6 +299,7 @@ namespace AqualinkAutomate::Mqtt
 			const char* key;
 			const char* value_template;
 			bool emit;
+			bool is_setting{ false };
 		};
 
 		// Sensors deliberately stay declared in °C: the payload value IS celsius,
@@ -306,13 +307,16 @@ namespace AqualinkAutomate::Mqtt
 		// unit system for display. (Number entities are different — see
 		// AddSetpointComponents.)
 		//
+		// The freeze protection temperature is a setting of the panel. Without a state class and in
+		// the diagnostic category, other bridges do not show it as a thermometer in their apps.
+		//
 		// A missing reading renders as none, not '': HA ignores an empty string from an MQTT
 		// sensor or number and keeps the previous value, but shows none as "unknown".
 		const auto sensors = std::to_array<TempSensor>({
 			{ "Pool Temperature",           "pool_temp",           "{{ value_json.pool.celsius if value_json.pool else none }}",                     has_pool },
 			{ "Spa Temperature",            "spa_temp",            "{{ value_json.spa.celsius if value_json.spa else none }}",                       has_spa },
 			{ "Air Temperature",            "air_temp",            "{{ value_json.air.celsius if value_json.air else none }}",                       true },
-			{ "Freeze Protect Temperature", "freeze_protect_temp", "{{ value_json.freeze_protect.celsius if value_json.freeze_protect else none }}", true },
+			{ "Freeze Protect Temperature", "freeze_protect_temp", "{{ value_json.freeze_protect.celsius if value_json.freeze_protect else none }}", true, true },
 		});
 
 		for (const auto& sensor : sensors)
@@ -329,9 +333,16 @@ namespace AqualinkAutomate::Mqtt
 				{"state_topic", temperatures_topic},
 				{"value_template", sensor.value_template},
 				{"device_class", "temperature"},
-				{"unit_of_measurement", "\u00B0C"},
-				{"state_class", "measurement"}
+				{"unit_of_measurement", "\u00B0C"}
 			};
+			if (sensor.is_setting)
+			{
+				cmps[sensor.key]["entity_category"] = "diagnostic";
+			}
+			else
+			{
+				cmps[sensor.key]["state_class"] = "measurement";
+			}
 		}
 
 		// Freshness companions for the three live temperatures: a timestamp sensor ("last updated")
@@ -478,7 +489,7 @@ namespace AqualinkAutomate::Mqtt
 			{"value_template", "{{ value_json.pool_setpoint_2.celsius if value_json.pool_setpoint_2 else none }}"},
 			{"unit_of_measurement", "°C"},
 			{"device_class", "temperature"},
-			{"state_class", "measurement"}
+			{"entity_category", "diagnostic"}
 		};
 
 		// POOLHT2 -- whether the TEMP2 maintenance heating is enabled. Read-only binary_sensor

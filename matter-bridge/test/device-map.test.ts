@@ -6,6 +6,7 @@ import {
   stateIsOn,
   mapDeviceKind,
   parseDevices,
+  parseStateSensors,
   parseTemperatureSensors,
   heaterBody,
   hiddenDeviceIds,
@@ -127,4 +128,17 @@ test("parseTemperatureSensors reads the serialised temperature objects", () => {
 test("every whole percentage survives the trip through a Matter level", () => {
   for (let percent = 1; percent <= 100; percent++) assert.equal(levelToPercent(percentToLevel(percent)), percent);
   assert.equal(percentToLevel(100), 254);
+});
+
+test("parseStateSensors gives only the selected sensors, and only problems count as a pool problem", () => {
+  const configuration = { freeze_protection_active: null, equipment_mode: "TimeOut", heater_cooldown: false };
+  assert.deepEqual(parseStateSensors({ configuration }, undefined), []); // also an older app, which sends no selection
+  assert.deepEqual(parseStateSensors({}, undefined), []);
+
+  const matter_sensors = ["heater_cooldown", "service_mode", "pool_problem", "freeze_protection", "not_known"];
+  const states = (alerts: string[]) =>
+    Object.fromEntries(parseStateSensors({ configuration: { ...configuration, matter_sensors } }, alerts).map((s) => [s.id, s.active]));
+  const others = { freeze_protection: undefined, service_mode: true, heater_cooldown: false };
+  assert.deepEqual(states(["service_mode", "temperature_stale"]), { ...others, pool_problem: false });
+  assert.deepEqual(states(["temperature_stale", "chlorinator_fault"]), { ...others, pool_problem: true });
 });

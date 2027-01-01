@@ -2339,6 +2339,8 @@
                         </template>
                         <div class="kv-row" x-show="$store.pool.panelClockDifference != null"><span class="kv-k" x-text="$t('detail.panel_clock')"></span><span class="kv-v" x-text="$store.pool.panelClockLabel"></span></div>
                         <div class="kv-row" data-testid="freeze-protection" x-show="$store.system.freezeProtectionActive != null"><span class="kv-k" x-text="$t('detail.freeze_protection')"></span><span class="kv-v" x-text="$t($store.system.freezeProtectionActive ? 'common.on' : 'common.off')"></span></div>
+                        <div class="kv-row" data-testid="freeze-setpoint" x-show="$store.pool.freezeProtect"><span class="kv-k" x-text="$t('detail.freeze_setpoint')"></span><span class="kv-v" x-text="$store.pool._displayTemp($store.pool.freezeProtect)"></span></div>
+                        <div class="kv-row" data-testid="pool-setpoint-2" x-show="$store.pool.poolSetpoint2 !== '--'"><span class="kv-k" x-text="$t('detail.pool_setpoint_2')"></span><span class="kv-v" x-text="$store.pool.poolSetpoint2 === '--' ? '--' : $store.pool._displayTemp($store.pool.poolSetpoint2)"></span></div>
                         <div class="kv-row" data-testid="onetouch-buttons" x-show="$store.system.oneTouchButtons.length > 0"><span class="kv-k" x-text="$t('detail.onetouch_buttons')"></span><span class="kv-v" data-i18n-exempt x-text="$store.system.activeOneTouchLabel"></span></div>
                         <div class="kv-row"><span class="kv-k" x-text="$t('detail.state')"></span><span class="kv-v" x-text="$store.system.state"></span></div>
                         <div class="kv-row"><span class="kv-k" x-text="$t('detail.system_status')"></span><span class="kv-v" x-text="$store.pool.systemStatusLabel"></span></div>
@@ -4183,6 +4185,19 @@
                         </template>
                     </div>
                 </template>
+                <!-- Always visible: the bridge can be a separate add-on, which this card cannot see. -->
+                <div class="matter-sensors" data-testid="matter-sensors">
+                    <div class="prof-label" x-text="$t('settings.matter_sensors')"></div>
+                    <p class="settings-card-desc" x-text="$t('settings.matter_sensors_desc')"></p>
+                    <template x-for="sensor in matterSensorChoices" :key="sensor.id">
+                        <label class="setup-choice">
+                            <input type="checkbox" :value="sensor.id" x-model="matterSensors" @change="saveMatterSensors()">
+                            <span><strong x-text="sensor.label"></strong><small x-text="sensor.hint"></small></span>
+                        </label>
+                    </template>
+                    <p class="settings-hint" x-text="$t('settings.matter_sensors_unsupported')"></p>
+                    <p class="trends-error" x-show="matterSensorsError" x-cloak x-text="matterSensorsError"></p>
+                </div>
             </div>
 
             <!-- Profiling -->

@@ -13,6 +13,7 @@ import {
   DimmablePlugInUnitDevice,
   ThermostatDevice,
   TemperatureSensorDevice,
+  ContactSensorDevice,
 } from "@matter/main/devices";
 import { BridgedDeviceBasicInformationServer } from "@matter/main/behaviors/bridged-device-basic-information";
 import { Thermostat } from "@matter/main/clusters";
@@ -21,6 +22,7 @@ import type { BridgeConfig } from "./config.js";
 import type { AqualinkClient, CommandOutcome } from "./aqualink-client.js";
 import {
   type BridgedDevice,
+  type StateSensorSpec,
   type TemperatureSensorSpec,
   MatterKind,
   levelToPercent,
@@ -74,6 +76,7 @@ export class MatterBridge {
   private readonly labels = new Map<Endpoint<any>, string>();
   private readonly handles = new Map<string, DeviceHandle>();
   private readonly tempEndpoints = new Map<string, Endpoint<any>>();
+  private readonly stateEndpoints = new Map<string, Endpoint<any>>();
 
   constructor(
     private readonly config: BridgeConfig,
@@ -213,7 +216,11 @@ export class MatterBridge {
 
   /** The aqualink API is not answering: nothing the bridge shows can be trusted. */
   async markUnreachable(): Promise<void> {
-    const endpoints = [...[...this.handles.values()].map((h) => h.endpoint), ...this.tempEndpoints.values()];
+    const endpoints = [
+      ...[...this.handles.values()].map((h) => h.endpoint),
+      ...this.tempEndpoints.values(),
+      ...this.stateEndpoints.values(),
+    ];
     for (const endpoint of endpoints) await this.setBasicInfo(endpoint, false);
   }
 
@@ -424,6 +431,50 @@ export class MatterBridge {
       });
       await this.aggregator.add(endpoint);
       this.tempEndpoints.set(spec.id, endpoint);
+    }
+  }
+
+  /**
+   * Create, update or remove the optional sensors. They are contact sensors, because that is
+   * the on/off sensor that all the home apps show. Matter says true for a closed contact.
+   */
+  async syncStateSensors(specs: StateSensorSpec[]): Promise<void> {
+    if (!this.aggregator) return;
+
+    const selected = new Set(specs.map((s) => s.id));
+    for (const [id, endpoint] of this.stateEndpoints) {
+      if (selected.has(id)) continue;
+      this.stateEndpoints.delete(id);
+      // close(), not delete(): see removeDevice().
+      await endpoint.close();
+    }
+
+    for (const { id, label, active } of specs) {
+      const existing = this.stateEndpoints.get(id);
+      if (active === undefined) {
+        if (existing) await this.setBasicInfo(existing, false);
+        continue;
+      }
+      if (existing) {
+        await setState(existing, {
+          booleanState: { stateValue: !active },
+          bridgedDeviceBasicInformation: { reachable: true },
+        });
+        continue;
+      }
+      const endpoint = new Endpoint(ContactSensorDevice.with(BridgedDeviceBasicInformationServer, AqualinkIdentifyServer), {
+        id: `state-${id}`,
+        bridgedDeviceBasicInformation: {
+          nodeLabel: label,
+          productName: label,
+          productLabel: label,
+          serialNumber: `state-${id}`,
+          reachable: true,
+        },
+        booleanState: { stateValue: !active },
+      });
+      await this.aggregator.add(endpoint);
+      this.stateEndpoints.set(id, endpoint);
     }
   }
 }

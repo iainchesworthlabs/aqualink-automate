@@ -78,8 +78,9 @@ entities start without history.
 | Pump speed, power and flow | Sensor | — |
 | Estimated power, energy and cost | Sensor | — |
 | Circulation mode with spillover | Select | — |
-| Freeze protection, service mode, heater cooldown, panel activity | Sensor | — |
-| Alerts (chlorinator fault, low salt, lost communication) | Sensor | — |
+| Freeze protection, service mode, heater cooldown | Sensor | Open/closed sensor, if you [select it](#optional-sensors) |
+| Alerts (chlorinator fault, low salt, lost communication) | Sensor | One open/closed sensor for all of them, if you [select it](#optional-sensors) |
+| Panel activity | Sensor | — |
 | [Companion package](homeassistant-companion.md) (dashboards, automations) | Yes | No, it uses the MQTT entities |
 | MQTT broker | Necessary | Not necessary |
 
@@ -126,6 +127,7 @@ You can thus control a system that has a Serial Adapter, an AqualinkTouch, or a 
 | Chlorinator boost                       | On/Off Plug-in Unit     | starts and stops boost                   |
 | Spa mode                                | On/Off Plug-in Unit     | pool and spa systems only; on = spa, off = pool |
 | Pool / Spa / Air temperature            | Temperature Sensor      | read-only; last known value while the pump is off |
+| Freeze protection, pool problem, service mode, heater cooldown | Contact Sensor | optional, off by default; see [Optional sensors](#optional-sensors) |
 | pH / ORP / salt ppm                     | (omitted)               | Matter has no equivalent type            |
 
 Devices use the names that you set in the web UI. The heat/off control operates only for
@@ -142,6 +144,30 @@ accepted the command.
 
 When you set the chlorinator to on, it goes back to its previous output. If the bridge does
 not know a previous output, it refuses the command. Set the level as an alternative.
+
+## Optional sensors
+
+By default, a home app gets only the equipment and the temperatures. For all other data, use the web
+UI. You can add these sensors in **Settings → Smart Home (Matter)**:
+
+| Sensor | Open when |
+| --- | --- |
+| Freeze Protection | the panel operates equipment to prevent freezing. Only the iAqualink pages of the panel report this. Until then, the bridge does not add the sensor. |
+| Pool Problem | the chlorinator has a fault, the salt is low, the communication with the panel or with a device stops, or the app pauses its replies to the panel |
+| Pool Service Mode | the panel is in Service or Timeout mode and accepts no commands |
+| Heater Cooldown | the panel keeps the pump on after you switch it off, to cool the heater |
+
+They are contact sensors, because Apple Home does not show a more specific type, such as a water
+freeze detector. The home app thus shows "Open" when the state is active, and "Closed" when it is
+not. Apple Home can send a notification when a contact sensor opens.
+
+A change in the settings can take up to one minute. The selection also applies to the separate Matter
+bridge add-on, although the card in the web UI shows "Matter disabled" there. If you clear a
+selection, the sensor goes away from the home app.
+
+pH, ORP and salt are not available, because Matter has no type for them. The set point of the freeze
+protection is a setting and not a measured temperature, so the bridge does not send it. The web UI
+shows it in the detailed view when the app knows it.
 
 ## Enabling / disabling
 
