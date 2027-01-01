@@ -22,6 +22,9 @@ namespace AqualinkAutomate::HTTP
 	// than on the describable type alone. A device that is not an
 	// IEmulatedDevice is treated as non-emulated.
 	//
+	// Equipment without a DescribeDiagnostics(), such as a chlorinator, is in the
+	// list from its first reply, with its comms state only.
+	//
 	// Side-effect free so the emulation filter can be unit tested without
 	// driving a full HTTP request/response cycle.
 	nlohmann::json CollectDeviceDiagnostics(const Kernel::EquipmentHub& equipment_hub, bool want_emulated);

@@ -49,6 +49,32 @@ test('Diagnostics page renders both device sections via the shared card', async 
   }
 });
 
+test.describe('Device names', () => {
+  // page.route() does not see the requests that the service worker makes.
+  test.use({ serviceWorkers: 'block' });
+
+  test('tell an AqualinkTouch, an iAqualink and the chlorinator apart', async ({ page }) => {
+    const iaq = (device_id: string, is_emulated: boolean, emulation_suppressed = false) => ({ device_type: 'IAQ', device_id, is_emulated, emulation_suppressed });
+    await page.route('**/api/diagnostics/emulated-devices', (route) => route.fulfill({ json: [iaq('0x30', true), iaq('0xa1', true, true)] }));
+    await page.route('**/api/diagnostics/actual-devices', (route) => route.fulfill({
+      json: [iaq('0xa3', false), iaq('0x33', false), { device_type: 'Chlorinator', device_id: '0x50', is_emulated: false, emulation_suppressed: false, comms: 'Lost', silent_without_filter_pump: true }],
+    }));
+
+    await page.goto('/');
+    await page.locator('.nav-link', { hasText: 'Diagnostics' }).click();
+
+    const names = (title: string) => page.locator('.device-group', { hasText: title }).locator('.dmc-name');
+    await expect(names('Emulated Devices')).toHaveText(['AqualinkTouch panel', 'iAqualink']);
+    await expect(names('Actual Devices')).toHaveText(['iAqualink', 'iAqualink (screens)', 'Chlorinator']);
+
+    const chlorinator = page.locator('.device-mini-card', { hasText: 'Chlorinator' });
+    await expect(chlorinator.locator('.dmc-summary')).toContainText('No reply');
+    await expect(chlorinator.locator('.dmc-note')).toHaveCount(0);
+    await chlorinator.click();
+    await expect(page.locator('.diag-modal-name')).toHaveText('Chlorinator');
+  });
+});
+
 test('Diagnostics page asks for the capture list once, not in a loop', async ({ page }) => {
   let captureRequests = 0;
   page.on('request', (request) => {

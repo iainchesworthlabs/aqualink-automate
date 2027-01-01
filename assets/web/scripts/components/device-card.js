@@ -29,6 +29,28 @@ function deviceCard() {
         return t('time.hours_ago', { n: Math.floor(s / 3600) });
     }
 
+    // Equipment that the app only listens to (chlorinator, heater, pump, ...). The server sends
+    // only if it replies; its readings are on the dashboard.
+    const equipment = (icon, kind) => ({
+        icon,
+        roleKey: `alert_device.${kind}`,
+        summary(d) {
+            if (d.comms !== 'Lost') { return t('devcard.equipment_replies'); }
+            return t(d.silent_without_filter_pump ? 'devcard.equipment_silent_pump' : 'devcard.equipment_silent');
+        },
+        sections() { return []; },
+        active(d) { return d.comms === 'Active'; },
+    });
+
+    // An iAqualink has two addresses: 0x30+n for its screens, and 0xA0+n for its cloud link. An
+    // AqualinkTouch has only the first one. `peers` are the other devices in the same list.
+    function iaqRoleKey(d, peers) {
+        const address = Number(d.device_id);
+        if (address >= 0xA0) { return 'devcard.role_iaqualink'; }
+        const isIAqualink = !d.is_emulated && (peers || []).some((p) => Number(p.device_id) === address + 0x70);
+        return isIAqualink ? 'devcard.role_iaqualink_screens' : 'devcard.role_iaq';
+    }
+
     // Per-device-type presentation:
     //   summary(d)  -> one-line "what it's doing"
     //   sections(d) -> [{ label, rows: [[key, value], ...] }]
@@ -82,7 +104,7 @@ function deviceCard() {
 
         IAQ: {
             icon: 'iaq',
-            roleKey: 'devcard.role_iaq',
+            roleKey: iaqRoleKey,
             summary(d) {
                 if (d.awaiting_control_ready) { return t('devcard.waiting_control_ready'); }
                 if ((d.command_queue_depth || 0) > 0) { return t('devcard.sending_command', { queue: d.command_queue_depth }); }
@@ -154,6 +176,22 @@ function deviceCard() {
             },
             active(d) { return d.last_button_age_seconds != null && d.last_button_age_seconds < 5; },
         },
+
+        // The 0xA0 half of the AqualinkTouch that the app emulates.
+        IAQDirect: {
+            icon: 'iaq',
+            roleKey: 'devcard.role_iaqualink',
+            summary() { return t('devcard.monitoring_panel'); },
+            sections() { return []; },
+            active() { return false; },
+        },
+
+        Chlorinator: equipment('power', 'chlorinator'),
+        Heater: equipment('power', 'heater'),
+        ChemistryController: equipment('power', 'chemistry_controller'),
+        Light: equipment('power', 'light'),
+        Pump: equipment('power', 'pump'),
+        Controller: equipment('power', 'controller'),
     };
 
     const FALLBACK = {
@@ -167,7 +205,11 @@ function deviceCard() {
     return {
         cfg(d) { return (d && REGISTRY[d.device_type]) || FALLBACK; },
         iconKey(d) { return this.cfg(d).icon; },
-        role(d) { return t(this.cfg(d).roleKey); },
+        // The name on the card. `peers` is the list that the device is in.
+        role(d, peers) {
+            const { roleKey } = this.cfg(d);
+            return t(typeof roleKey === 'function' ? roleKey(d, peers) : roleKey);
+        },
         summary(d) { return this.cfg(d).summary(d); },
         sections(d) { return this.cfg(d).sections(d); },
         isActive(d) { return !!this.cfg(d).active(d); },
@@ -238,9 +280,10 @@ function deviceCard() {
             return t('devcard.suppressed_note');
         },
 
-        // Passive snooper note for real non-emulated decoders (design copy).
+        // Passive snooper note for real non-emulated decoders (design copy). Not for equipment,
+        // because its own replies are on the bus.
         hasPassiveNote(d) {
-            return d && !d.is_emulated;
+            return d && !d.is_emulated && !d.comms;
         },
         passiveNote() { return t('devcard.passive_note'); },
 

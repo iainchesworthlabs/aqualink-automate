@@ -1,0 +1,1 @@
+**Diagnostics shows the chlorinator and the correct device names.** The list of actual devices now includes equipment that replies on the bus, such as a chlorinator, a heater or a pump. The AqualinkTouch that the app emulates and an iAqualink had the same name, `IAQ`. Now each card has its own name.

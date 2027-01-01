@@ -2,13 +2,16 @@
 
 #include <memory>
 #include <string>
+#include <utility>
 
 #include <nlohmann/json.hpp>
 
+#include "devices/capabilities/comms_reporting.h"
 #include "http/webroute_diagnostics_actualdevices.h"
 #include "http/webroute_diagnostics_devices.h"
 #include "kernel/equipment_hub.h"
 
+#include "jandy/devices/jandy_device.h"
 #include "jandy/devices/jandy_device_types.h"
 #include "jandy/devices/keypad_device.h"
 
@@ -147,6 +150,54 @@ BOOST_AUTO_TEST_CASE(Test_DiagnosticsDevices_EmulatedAndActualRoutesPartitionThe
 	BOOST_CHECK_EQUAL(emulated_result.size(), 2U);
 	BOOST_REQUIRE_EQUAL(actual_result.size(), 1U);
 	BOOST_CHECK_EQUAL(actual_result[0]["device_id"].get<std::string>(), "0x09");
+}
+
+namespace
+{
+	class TestEquipment : public Devices::JandyDevice, public Devices::Capabilities::CommsReporting
+	{
+	public:
+		explicit TestEquipment(const std::shared_ptr<Devices::JandyDeviceType>& device_id) :
+			JandyDevice(device_id),
+			CommsReporting(Devices::Capabilities::CommsDeviceKind::Chlorinator, device_id->Id()())
+		{
+		}
+
+		using CommsReporting::ReportCommsActive;
+		using CommsReporting::ReportCommsLost;
+	};
+}
+// unnamed namespace
+
+BOOST_AUTO_TEST_CASE(Test_DiagnosticsActualDevices_EquipmentIsListedFromItsFirstReply)
+{
+	Test::HubLocatorInjector hub_locator;
+
+	auto equipment_hub = hub_locator.Find<Kernel::EquipmentHub>();
+	BOOST_REQUIRE(nullptr != equipment_hub);
+
+	auto owned = std::make_unique<TestEquipment>(std::make_shared<Devices::JandyDeviceType>(0x50));
+	auto& chlorinator = *owned;
+	BOOST_REQUIRE(equipment_hub->AddDevice(std::move(owned)));
+
+	// The controller also polls addresses where nothing is fitted.
+	BOOST_CHECK(HTTP::CollectDeviceDiagnostics(*equipment_hub, false).empty());
+
+	chlorinator.ReportCommsActive();
+	const auto active = HTTP::CollectDeviceDiagnostics(*equipment_hub, false);
+	BOOST_REQUIRE_EQUAL(active.size(), 1U);
+	BOOST_CHECK_EQUAL(active[0]["device_type"].get<std::string>(), "Chlorinator");
+	BOOST_CHECK_EQUAL(active[0]["device_id"].get<std::string>(), "0x50");
+	BOOST_CHECK_EQUAL(active[0]["is_emulated"].get<bool>(), false);
+	BOOST_CHECK_EQUAL(active[0]["comms"].get<std::string>(), "Active");
+	BOOST_CHECK_EQUAL(active[0]["silent_without_filter_pump"].get<bool>(), true);
+
+	chlorinator.ReportCommsLost();
+	const auto lost = HTTP::CollectDeviceDiagnostics(*equipment_hub, false);
+	BOOST_REQUIRE_EQUAL(lost.size(), 1U);
+	BOOST_CHECK_EQUAL(lost[0]["comms"].get<std::string>(), "Lost");
+
+	BOOST_CHECK(HTTP::CollectDeviceDiagnostics(*equipment_hub, true).empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()

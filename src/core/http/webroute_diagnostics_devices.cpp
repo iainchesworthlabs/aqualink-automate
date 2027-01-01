@@ -1,8 +1,11 @@
 #include <format>
 #include <source_location>
+#include <string>
 
+#include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
+#include "devices/capabilities/comms_reporting.h"
 #include "http/webroute_diagnostics_devices.h"
 #include "http/server/make_response.h"
 #include "http/server/server_fields.h"
@@ -15,6 +18,25 @@ using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::HTTP
 {
+
+	namespace
+	{
+		// Equipment on the bus, such as a chlorinator, that the app only listens to. Its readings are
+		// in the equipment data, so this tells only that it is there and if it still replies.
+		nlohmann::json DescribeEquipment(const Devices::Capabilities::CommsReporting& equipment)
+		{
+			return
+			{
+				{ "device_type", std::string(magic_enum::enum_name(equipment.CommsKind())) },
+				{ "device_id", equipment.CommsBusId() },
+				{ "is_emulated", false },
+				{ "emulation_suppressed", false },
+				{ "comms", std::string(magic_enum::enum_name(equipment.Comms())) },
+				{ "silent_without_filter_pump", Devices::Capabilities::MayBeSilentWithoutFilterPump(equipment.CommsKind()) }
+			};
+		}
+	}
+	// unnamed namespace
 
 	nlohmann::json CollectDeviceDiagnostics(const Kernel::EquipmentHub& equipment_hub, bool want_emulated)
 	{
@@ -32,13 +54,17 @@ namespace AqualinkAutomate::HTTP
 					return;
 				}
 
-				auto describable = dynamic_cast<const Interfaces::IDescribable*>(&device);
-				if (nullptr == describable)
+				if (auto describable = dynamic_cast<const Interfaces::IDescribable*>(&device); nullptr != describable)
 				{
-					return;
+					result.push_back(describable->DescribeDiagnostics());
 				}
-
-				result.push_back(describable->DescribeDiagnostics());
+				else if (auto equipment = dynamic_cast<const Devices::Capabilities::CommsReporting*>(&device);
+					(nullptr != equipment) && (Devices::Capabilities::CommsState::NeverHeard != equipment->Comms()))
+				{
+					// The controller also polls addresses where nothing is fitted, so show the
+					// equipment only after its first reply.
+					result.push_back(DescribeEquipment(*equipment));
+				}
 			});
 
 		return result;
