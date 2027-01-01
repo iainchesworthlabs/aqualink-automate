@@ -293,6 +293,17 @@ sequence. Each step gives more detail, but uses more resources.
    The `.cap` file contains all bytes on the bus at all log levels. If the log and the
    equipment do not agree, use the capture as the correct record.
 
+6. **Find the cause of a slow app.** The Tracy profiler shows where the time goes:
+   1. In the **Network** panel, turn on **Show disabled ports**, and type `8086` next to
+      `8086/tcp`.
+   2. In the web UI, turn on **Settings → Profiling → Tracy profiler**.
+   3. Connect the Tracy program (version 0.15.1) on your computer to the address of Home
+      Assistant.
+   4. Turn the setting off after use, and remove the port.
+
+   **Warning:** Tracy has no password. While the setting is on and the port is open, other
+   devices on your network can read data of the app.
+
 When you report a problem, attach the capture and the applicable part of the log file.
 Tell us what you did, and at what time.
 

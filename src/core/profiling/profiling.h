@@ -1,11 +1,5 @@
 #pragma once
 
-#if defined (TRACY_ENABLE)
-
-#include <tracy/Tracy.hpp>
-
-#endif // defined (TRACY_ENABLE)
-
 #include "profiling/factories/profiler_factory.h"
 #include "profiling/factories/profiling_unit_factory.h"
 #include "profiling/formatters/profiling_formatters.h"
@@ -18,7 +12,14 @@
 namespace AqualinkAutomate::Profiling
 {
 
+	// CMake sets the value: true only in a debug build.
+	inline constexpr bool TRACY_IS_ON_BY_DEFAULT{ AQUALINK_TRACY_IS_ON_BY_DEFAULT };
+
 	void RegisterAvailableProfilers(Factory::ProfilerFactory& profiler, Factory::ProfilingUnitFactory& profiler_units);
+
+	// Call this between two event handlers of the main loop.  A profiler that the user turned
+	// off can only end when no handler uses it.
+	void CompletePendingStop();
 
 }
 // namespace AqualinkAutomate::Profiling

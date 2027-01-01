@@ -1,12 +1,14 @@
 #include <algorithm>
 #include <cctype>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
 
 #include "auth/session_service.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -64,6 +66,8 @@ namespace AqualinkAutomate::Auth
 
 	void SessionService::Login(std::string username, std::string password, std::string peer_ip, std::string user_agent, boost::asio::any_io_executor executor, LoginCompletion completion)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SessionService::Login", std::source_location::current());
+
 		const auto username_key = LowercaseKey(username);
 
 		if (IsLockedOut(username_key))
@@ -129,6 +133,8 @@ namespace AqualinkAutomate::Auth
 
 	SessionService::LoginResult SessionService::LoginExternal(const ExternalProfile& profile, std::string peer_ip, std::string user_agent)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SessionService::LoginExternal", std::source_location::current());
+
 		const auto provider = profile.Identity.Provider;
 
 		const auto fail = [&](std::string error)
@@ -216,6 +222,8 @@ namespace AqualinkAutomate::Auth
 
 	SessionService::RefreshResult SessionService::Refresh(const std::string& refresh_token, std::string_view peer_ip)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SessionService::Refresh", std::source_location::current());
+
 		RefreshResult result;
 
 		const auto rotation = m_Sessions->Rotate(refresh_token, NowUnix());
@@ -319,6 +327,8 @@ namespace AqualinkAutomate::Auth
 
 	bool SessionService::DisableUser(std::string_view user_id, std::string& error)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SessionService::DisableUser", std::source_location::current());
+
 		auto user = m_Users->FindById(user_id);
 
 		if (!user.has_value())

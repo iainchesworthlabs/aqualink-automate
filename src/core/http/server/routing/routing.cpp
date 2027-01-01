@@ -145,20 +145,14 @@ namespace AqualinkAutomate::HTTP::Routing
 
 		AuthRateLimiter auth_rate_limiter{};
 
-		// Attaching descriptive text to a profiling zone is a no-op in every
-		// non-Tracy build (the base IProfilingUnit::Text() does nothing), so building
-		// the std::format string unconditionally is pure waste on the request hot
-		// path. Compile the formatting out unless a profiler backend is enabled; the
-		// callable is only invoked when the text will actually be recorded.
+		// Builds the text of a profiling zone only while a profiler is on.
 		template<typename FN>
-		void DeferredZoneText([[maybe_unused]] const Types::ProfilingUnitTypePtr& zone, [[maybe_unused]] FN&& make_text)
+		void DeferredZoneText(const Types::ProfilingUnitTypePtr& zone, FN&& make_text)
 		{
-#if defined(TRACY_ENABLE) || defined(VTUNE_SUPPORT_ENABLED) || defined(UProf_SUPPORT_ENABLED)
-			if (zone)
+			if (zone && !zone->IsShared())
 			{
 				zone->Text(std::forward<FN>(make_text)());
 			}
-#endif
 		}
 
 		// Constant-time comparison of two byte sequences. Always inspects the full

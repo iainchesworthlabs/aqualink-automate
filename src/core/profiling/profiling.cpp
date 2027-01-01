@@ -2,6 +2,7 @@
 
 #if defined(TRACY_ENABLE)
 #include "profiling/tracy_profiler.h"
+#include "profiling/tracy_session.h"
 #include "profiling/profiling_units/tracy_frame.h"
 #include "profiling/profiling_units/tracy_zone.h"
 #endif
@@ -23,9 +24,25 @@
 namespace AqualinkAutomate::Profiling
 {
 
+	namespace
+	{
+		constinit bool (*complete_pending_stop)(){ nullptr };
+	}
+	// unnamed namespace
+
+	void CompletePendingStop()
+	{
+		if (nullptr != complete_pending_stop)
+		{
+			complete_pending_stop();
+		}
+	}
+
 	void RegisterAvailableProfilers([[maybe_unused]] Factory::ProfilerFactory& profiler, [[maybe_unused]] Factory::ProfilingUnitFactory& profiler_units)
 	{
 #if defined(TRACY_ENABLE)
+		complete_pending_stop = &TracySession::FinishStop;
+
 		profiler.Register(Types::ProfilerTypes::Tracy, std::make_shared<Tracy_Profiler>());
 
 		profiler_units.Register(Types::ProfilerTypes::Tracy, std::make_tuple(

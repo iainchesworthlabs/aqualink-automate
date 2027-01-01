@@ -34,7 +34,7 @@ namespace AqualinkAutomate::Messages
 
 	bool IAQMessage_PageStart::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes from span into IAQMessage_PageStart type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} bytes from span into IAQMessage_PageStart type", message_bytes.size()); });
 
 		// The page id is the first payload byte; tolerate a short frame (leave it 0 = unknown).
 		if (Text::RequireIndex(message_bytes, Index_PageId, "IAQMessage_PageStart", "PageId"))

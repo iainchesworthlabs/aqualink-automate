@@ -2435,6 +2435,7 @@ paths:
                 label_overrides: { "Aux1": "Pool Light", "Aux2": "Waterfall" }
                 aux_presence_overrides: { "Aux5": "present" }
                 show_aux_id_in_label: false
+                tracy: null
                 energy:
                   currency: "AUD"
                   default_rate: 0.30
@@ -2468,6 +2469,9 @@ paths:
         - `show_aux_id_in_label`: a boolean. If it is true, the name has the aux id at its end
           (example: "Pool Light (Aux5)"). This changes only the name to show, and not the label
           for commands, MQTT, or Home Assistant.
+        - `tracy`: a boolean that turns the Tracy profiler on or off immediately, or null. If it is
+          null, the `--tracy` option decides. While Tracy is on, other devices on the network can
+          connect to it without a password and can read data of the app.
         - `energy`: the electricity rates and the rated watts of each device (the keys are the
           same as in `GET /api/energy`).
 
@@ -3771,9 +3775,9 @@ paths:
       summary: Get profiler status
       description: |-
         Returns the state of the profiler. `enabled` shows if the build contains a backend, and
-        `running` shows if the capture is active. The response also has the active backend and the
-        list of backends. The backends (Tracy, Intel VTune, AMD uProf) are only in a build with
-        `ENABLE_PROFILING=ON`. In other builds, `enabled` is false and `available` is empty.
+        `running` shows if the profiler is on. The response also has the active backend and the
+        list of backends. Each build contains Tracy. Intel VTune and AMD uProf are only in a build
+        that found their SDKs.
       operationId: getProfiling
       responses:
         '200':
@@ -3794,13 +3798,15 @@ paths:
         - Diagnostics
       summary: Control the profiler at runtime
       description: |-
-        Controls the profiler, and returns its new status. Send `{"action":"start"}` to resume the
-        capture, or `{"action":"stop"}` to pause it. To change the backend, send
+        Controls the profiler until the next start of the app, and returns its new status. To store
+        the choice for Tracy, use `tracy` in `PUT /api/preferences`. Send `{"action":"start"}` to
+        turn the profiler on, or `{"action":"stop"}` to turn it off. To change the backend, send
         `{"action":"select","backend":"tracy|vtune|uprof"}`. The build must contain the backend.
 
         Pause and resume use `__itt_pause` and `__itt_resume` for Intel VTune, and
-        `amdProfilePause` and `amdProfileResume` for AMD uProf. They have no effect for Tracy,
-        because its GUI controls the capture.
+        `amdProfilePause` and `amdProfileResume` for AMD uProf. For Tracy, start opens its port and
+        stop closes it. While Tracy is on, other devices on the network can connect to the port
+        without a password and can read data of the app.
       operationId: setProfiling
       requestBody:
         required: true
@@ -5633,11 +5639,11 @@ components:
       properties:
         enabled:
           type: boolean
-          description: True if any profiling backend was compiled into this build (ENABLE_PROFILING=ON).
+          description: True if this build contains a profiling backend.
           example: true
         running:
           type: boolean
-          description: "True while the capture operates. False if it is paused, or if no backend is active."
+          description: "True while the profiler is on. False if it is off or paused, or if no backend is active."
           example: true
         backend:
           type: string
@@ -5661,8 +5667,8 @@ components:
           type: string
           enum: [start, stop, select]
           description: |
-            `start` resumes capture, `stop` pauses it, `select` switches the active
-            backend (requires `backend`).
+            `start` turns the profiler on (Tracy, if no backend is active), `stop` turns it off,
+            `select` switches the active backend (requires `backend`).
         backend:
           type: string
           enum: [tracy, uprof, vtune]

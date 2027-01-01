@@ -1,11 +1,13 @@
 #include <exception>
 #include <format>
+#include <source_location>
 
 #include <jwt-cpp/traits/nlohmann-json/traits.h>
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
 
 #include "auth/jwt_codec.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -41,6 +43,8 @@ namespace AqualinkAutomate::Auth
 
 	std::string JwtCodec::Sign(const TokenClaims& claims) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JwtCodec::Sign", std::source_location::current());
+
 		const auto& key = m_KeyStore->Active();
 		const auto now = m_Config.Now();
 
@@ -73,6 +77,8 @@ namespace AqualinkAutomate::Auth
 
 	std::optional<TokenClaims> JwtCodec::Verify(const std::string& token, std::string* error) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JwtCodec::Verify", std::source_location::current());
+
 		const auto fail = [&](std::string_view reason) -> std::optional<TokenClaims>
 		{
 			if (nullptr != error)

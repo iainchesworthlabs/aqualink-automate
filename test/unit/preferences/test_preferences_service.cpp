@@ -251,6 +251,32 @@ BOOST_AUTO_TEST_CASE(ApplyJson_AuxPresenceOverridesRoundTripAndValidate)
 	BOOST_CHECK(Find<Kernel::PreferencesHub>()->AuxPresenceOverrides.empty());
 }
 
+BOOST_AUTO_TEST_CASE(Tracy_IsUnsetUntilTheUserChooses)
+{
+	Options::Preferences::PreferencesSettings settings;
+	Preferences::PreferencesService service(*this, settings);
+	const auto hub = Find<Kernel::PreferencesHub>();
+	std::string error;
+
+	int changes{ 0 };
+	const boost::signals2::scoped_connection connection = hub->TracyChangedSignal.connect([&changes]() { ++changes; });
+
+	BOOST_CHECK(service.ToJson()["tracy"].is_null());
+
+	BOOST_REQUIRE(service.ApplyJson(nlohmann::json{ { "tracy", true } }, error));
+	BOOST_CHECK(hub->Tracy == true);
+	BOOST_CHECK_EQUAL(service.ToJson()["tracy"], true);
+
+	// An update of a different field does not change it.
+	BOOST_REQUIRE(service.ApplyJson(nlohmann::json{ { "show_aux_id_in_label", true } }, error));
+	BOOST_CHECK(hub->Tracy == true);
+	BOOST_CHECK_EQUAL(changes, 1);
+
+	BOOST_REQUIRE(service.ApplyJson(nlohmann::json{ { "tracy", nullptr } }, error));
+	BOOST_CHECK(!hub->Tracy.has_value());
+	BOOST_CHECK_EQUAL(changes, 2);
+}
+
 BOOST_AUTO_TEST_CASE(SpaSwitchButtons_RoundTripAndValidate)
 {
 	Options::Preferences::PreferencesSettings settings;

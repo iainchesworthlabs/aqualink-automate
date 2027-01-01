@@ -1,10 +1,12 @@
 #include <algorithm>
 #include <chrono>
 #include <format>
+#include <source_location>
 #include <system_error>
 
 #include "http/capture_directory.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -164,6 +166,8 @@ namespace AqualinkAutomate::HTTP
 
 	std::vector<CaptureDirectory::Entry> CaptureDirectory::List() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CaptureDirectory::List", std::source_location::current());
+
 		std::vector<Entry> entries;
 
 		std::error_code ec;

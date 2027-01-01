@@ -26,13 +26,13 @@ namespace AqualinkAutomate::Devices::Capabilities
 			requires std::is_enum_v<ACK_VALUE> && std::same_as<std::underlying_type_t<ACK_VALUE>, uint8_t>
 		void Signal_AckMessage(Messages::AckTypes ack_type, ACK_VALUE data_value_to_send) const
 		{
-			LogTrace(Channel::Devices, std::format("Emulated device sending enum'd ACKnowledgement message (type -> {}, command -> {})", magic_enum::enum_name(ack_type), magic_enum::enum_name(data_value_to_send)));
+			LogTrace(Channel::Devices, [&] { return std::format("Emulated device sending enum'd ACKnowledgement message (type -> {}, command -> {})", magic_enum::enum_name(ack_type), magic_enum::enum_name(data_value_to_send)); });
 			Signal_AckMessage_Impl(static_cast<uint8_t>(ack_type), static_cast<uint8_t>(data_value_to_send));
 		}
 
 		void Signal_AckMessage(uint8_t ack_value, uint8_t data_value_to_send) const
 		{
-			LogTrace(Channel::Devices, std::format("Emulated device sending generic ACKnowledgement message (type -> {:02x}, command -> {:02x})", ack_value, data_value_to_send));
+			LogTrace(Channel::Devices, [&] { return std::format("Emulated device sending generic ACKnowledgement message (type -> {:02x}, command -> {:02x})", ack_value, data_value_to_send); });
 			Signal_AckMessage_Impl(ack_value, data_value_to_send);
 		}
 
@@ -50,11 +50,11 @@ namespace AqualinkAutomate::Devices::Capabilities
 			}
 			else if ((ReplyLimit::EmptyOnly == m_ReplyLimit) && (0x00 != data_value_to_send))
 			{
-				LogDebug(Channel::Devices, std::format("Emulated device does not send command {:02x}: only empty replies are possible at this time", data_value_to_send));
+				LogDebug(Channel::Devices, [&] { return std::format("Emulated device does not send command {:02x}: only empty replies are possible at this time", data_value_to_send); });
 			}
 			else
 			{
-				LogDebug(Channel::Devices, std::format("Emulated device sending ACKnowledgement message (type -> {:02x}, command -> {:02x})", ack_value, data_value_to_send));
+				LogDebug(Channel::Devices, [&] { return std::format("Emulated device sending ACKnowledgement message (type -> {:02x}, command -> {:02x})", ack_value, data_value_to_send); });
 
 				if (auto ack_message = std::make_shared<Messages::JandyMessage_Ack>(ack_value, data_value_to_send); nullptr == ack_message)
 				{

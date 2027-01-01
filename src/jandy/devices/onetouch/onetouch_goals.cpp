@@ -1,5 +1,6 @@
 #include <array>
 #include <format>
+#include <source_location>
 #include <utility>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "formatters/jandy_device_formatters.h"
 #include "navigation/menu_model.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/case_insensitive_comparision.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
@@ -120,6 +122,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ToggleGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ToggleGoal::Step", std::source_location::current());
+
 		if (m_Pressed)
 		{
 			return GoalStatus::Done;   // the one Select went out last cycle
@@ -249,6 +253,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus LaminarPatternGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("LaminarPatternGoal::Step", std::source_location::current());
+
 		if (++m_StepCount > STEP_LIMIT)
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} exceeded {} steps", ctx.DeviceId(), m_Desc, STEP_LIMIT));
@@ -319,6 +325,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ValueEditGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ValueEditGoal::Step", std::source_location::current());
+
 		// Frame backstop so a mis-detected page can never wedge NormalOperation (the Navigator's
 		// own timeouts normally drive it to Failed first).
 		if (m_Started)
@@ -385,7 +393,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 			// Select on the highlighted row ENTERS the in-place value editor (verified vs hardware:
 			// Select then arrows change the value).
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to begin editing '{}'", ctx.DeviceId(), m_Label));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Select to begin editing '{}'", ctx.DeviceId(), m_Label); });
 			ctx.Emit(Navigation::NavKeyCommand::Select);
 			m_Phase = Phase::Stepping;
 			break;
@@ -401,7 +409,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			auto current = DisplayedValue(ctx.page, m_Line);
 			if (!current.has_value())
 			{
-				LogTrace(Channel::Devices, std::format("OneTouch ({}): '{}' value not yet readable - waiting", ctx.DeviceId(), m_Label));
+				LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): '{}' value not yet readable - waiting", ctx.DeviceId(), m_Label); });
 				break;
 			}
 
@@ -413,7 +421,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			}
 
 			ctx.Emit((current.value() < m_Target) ? Navigation::NavKeyCommand::LineUp : Navigation::NavKeyCommand::LineDown);
-			LogTrace(Channel::Devices, std::format("OneTouch ({}): Stepping '{}' {} -> {}", ctx.DeviceId(), m_Label, current.value(), m_Target));
+			LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): Stepping '{}' {} -> {}", ctx.DeviceId(), m_Label, current.value(), m_Target); });
 			break;
 		}
 
@@ -431,7 +439,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 			// Press Select once to COMMIT the edited value and leave the editor (verified vs
 			// hardware: each edit is bracketed Select...Select, NOT Back).
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to commit '{}'", ctx.DeviceId(), m_Label));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Select to commit '{}'", ctx.DeviceId(), m_Label); });
 			ctx.Emit(Navigation::NavKeyCommand::Select);
 			ctx.command_sent = true;
 			m_StepCount = 0;
@@ -511,14 +519,14 @@ namespace AqualinkAutomate::Devices::OneTouch
 			else if (m_Start)
 			{
 				// Idle page ("Operate the chlorinator at 100%"): a single Select starts boost.
-				LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to start boost", ctx.DeviceId()));
+				LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Select to start boost", ctx.DeviceId()); });
 				ctx.Emit(Navigation::NavKeyCommand::Select);
 				m_Phase = Phase::Settle;
 			}
 			else
 			{
 				// Running page: navigate to the "Stop" submenu item and Select it in place.
-				LogDebug(Channel::Devices, std::format("OneTouch ({}): Navigating to 'Stop' to stop boost", ctx.DeviceId()));
+				LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Navigating to 'Stop' to stop boost", ctx.DeviceId()); });
 				ctx.navigator.NavigateToItem(Navigation::PageId::Boost, 0, "Stop", Navigation::PageId::Boost);
 				m_Phase = Phase::Acting;
 			}
@@ -528,6 +536,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus BoostGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("BoostGoal::Step", std::source_location::current());
+
 		if (m_Started)
 		{
 			++m_StepCount;
@@ -758,6 +768,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus SpaSwitchGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpaSwitchGoal::Step", std::source_location::current());
+
 		if (m_Started)
 		{
 			++m_StepCount;
@@ -1111,6 +1123,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ScheduleWriteGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ScheduleWriteGoal::Step", std::source_location::current());
+
 		// Frame backstop so a mis-detected page can never wedge NormalOperation.
 		if (m_Started)
 		{

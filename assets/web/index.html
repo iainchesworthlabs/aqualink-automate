@@ -4184,16 +4184,25 @@
                 <div class="matter-head">
                     <span class="matter-title" x-text="$t('settings.perf_profiler')"></span>
                     <span class="badge" :class="profiling.running ? 'badge-freq' : 'badge-status-off'"
-                          x-text="!profiling.enabled ? $t('common.disabled') : (profiling.running ? $t('common.running') : $t('common.paused'))"></span>
+                          x-text="!profiling.enabled ? $t('common.disabled') : (profiling.running ? $t('common.on') : $t('common.off'))"></span>
                 </div>
-                <p class="settings-card-desc" x-text="$t('settings.profiling_desc')"></p>
                 <template x-if="!profiling.enabled">
                     <div class="settings-unavailable">
                         <span class="settings-unavailable-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3l18 18M10.7 5.1A9 9 0 0 1 18.9 13M5.1 10.7A9 9 0 0 0 13 18.9"/></svg></span>
                         <div><div class="settings-unavailable-title" x-text="$t('settings.profiling_na')"></div><div class="settings-unavailable-sub" x-html="$t('settings.profiling_na_sub_html')"></div></div>
                     </div>
                 </template>
-                <template x-if="profiling.enabled">
+                <template x-if="profiling.available.includes('tracy')">
+                    <label class="settings-toggle-row">
+                        <div class="settings-toggle-text">
+                            <div class="settings-toggle-title" x-text="$t('settings.tracy')"></div>
+                            <div class="settings-toggle-sub" x-text="$t('settings.tracy_sub')"></div>
+                        </div>
+                        <input type="checkbox" class="settings-switch" data-testid="tracy-switch" :checked="isTracyOn()" :disabled="profilingBusy" @change="setTracy($event.target)" :aria-label="$t('settings.tracy')">
+                    </label>
+                </template>
+                <!-- Intel VTune and AMD uProf are only in a build that found their SDKs. -->
+                <template x-if="profiling.available.some((b) => b !== 'tracy')">
                     <div>
                         <div class="prof-label" x-text="$t('settings.backend')"></div>
                         <div class="prof-backends">

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <format>
 #include <iterator>
+#include <source_location>
 #include <utility>
 
 #include <openssl/crypto.h>
@@ -10,6 +11,7 @@
 
 #include "auth/panel_pairing.h"
 #include "exceptions/exception_auth_storeerror.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -64,6 +66,8 @@ namespace AqualinkAutomate::Auth
 
 	std::optional<PanelPairing::Started> PanelPairing::Start(std::string peer_ip)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PanelPairing::Start", std::source_location::current());
+
 		RemoveExpired();
 		std::erase_if(m_Requests, [&peer_ip](const auto& request) { return !request.Approved.has_value() && (request.PeerIp == peer_ip); });
 

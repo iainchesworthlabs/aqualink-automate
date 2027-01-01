@@ -91,7 +91,7 @@ namespace AqualinkAutomate::Messages
 
 	bool JandyMessage_Status::SerializeContents(std::vector<uint8_t>& message_bytes) const
 	{
-		LogTrace(Channel::Messages, std::format("Serialising JandyMessage_Status type into {} bytes", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Serialising JandyMessage_Status type into {} bytes", message_bytes.size()); });
 
 		// Insert 5 NUL bytes to ensure that the payload is the correct length.
 		// Note that there is no actual computation of the correct content here.
@@ -107,7 +107,7 @@ namespace AqualinkAutomate::Messages
 
 	bool JandyMessage_Status::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes into JandyMessage_Status type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} bytes into JandyMessage_Status type", message_bytes.size()); });
 
 		// Retain the raw payload verbatim (the bytes between the 4-byte header and 3-byte footer)
 		// so a handler can read payload byte [0] (wire index 4), which the structured Aux*/Heater
@@ -131,7 +131,7 @@ namespace AqualinkAutomate::Messages
 		}
 		else
 		{
-			LogTrace(Channel::Messages, std::format("Deserialising {} payload bytes from span into JandyMessage_Status type", message_bytes.size()));
+			LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} payload bytes from span into JandyMessage_Status type", message_bytes.size()); });
 
 			m_Aux5 = magic_enum::enum_cast<Kernel::AuxillaryStatuses>((message_bytes[5] & 0x80) >> 7).value_or(Kernel::AuxillaryStatuses::Unknown);
 			m_Aux2 = magic_enum::enum_cast<Kernel::AuxillaryStatuses>((message_bytes[5] & 0x40) >> 6).value_or(Kernel::AuxillaryStatuses::Unknown);
@@ -163,7 +163,7 @@ namespace AqualinkAutomate::Messages
 			{
 				LogDebug(
 					Channel::Messages,
-					std::format(
+					[&] { return std::format(
 						"Status Flags -> ({} of {} bytes): (0x{:02x}) {:08B} (0x{:02x}) {:08B} (0x{:02x}) {:08B} (0x{:02x}) {:08B} (0x{:02x}) {:08B}",
 						message_bytes.size(),
 						message_bytes.size(),
@@ -177,14 +177,14 @@ namespace AqualinkAutomate::Messages
 						message_bytes[8],
 						message_bytes[9],
 						message_bytes[9]
-					)
+					); }
 				);
 			}
 			else
 			{
 				LogDebug(
 					Channel::Messages,
-					std::format(
+					[&] { return std::format(
 						"Status Flags -> ({} of {} bytes): (0x{:02x}) {:08B} (0x{:02x}) {:08B} (0x{:02x}) {:08B} (0x{:02x}) {:08B}",
 						message_bytes.size(),
 						message_bytes.size(),
@@ -196,7 +196,7 @@ namespace AqualinkAutomate::Messages
 						message_bytes[7],
 						message_bytes[8],
 						message_bytes[8]
-					)
+					); }
 				);
 			}
 

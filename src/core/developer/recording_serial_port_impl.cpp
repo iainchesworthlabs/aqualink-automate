@@ -4,9 +4,11 @@
 #include <filesystem>
 #include <format>
 #include <iomanip>
+#include <source_location>
 #include <system_error>
 
 #include "platform/safe_ctime.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Developer
 {
@@ -92,6 +94,8 @@ namespace AqualinkAutomate::Developer
 
 	bool RecordingSerialPortImpl::OpenRecordingFile(const std::string& recording_file_path)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("RecordingSerialPortImpl::OpenRecordingFile", std::source_location::current());
+
 		// Caller holds m_FileMutex.
 
 		// Defence in depth: the diagnostics HTTP route already jails the untrusted
@@ -393,6 +397,8 @@ namespace AqualinkAutomate::Developer
 
 	void RecordingSerialPortImpl::RecordDataLine(char direction, const uint8_t* data, std::size_t length)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("RecordingSerialPortImpl::RecordDataLine", std::source_location::current());
+
 		// Disk-fill DoS guard: a recording can be started remotely (the diagnostics
 		// route) and otherwise grows without bound, so a single request could exhaust
 		// the disk and degrade or crash the daemon. Cap the capture and auto-stop once

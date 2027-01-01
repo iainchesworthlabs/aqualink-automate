@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <exception>
 #include <format>
+#include <source_location>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -15,6 +16,7 @@
 
 #include "auth/oidc_client.h"
 #include "auth/oidc_id_token.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace asio = boost::asio;
 
@@ -315,6 +317,8 @@ namespace AqualinkAutomate::Auth
 
 	ExternalProfile OidcClient::MakeProfile(const nlohmann::json& claims) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OidcClient::MakeProfile", std::source_location::current());
+
 		ExternalProfile profile;
 		profile.Identity.Provider = SubjectProvider::Oidc;
 		profile.Identity.Issuer = m_Config.Issuer;

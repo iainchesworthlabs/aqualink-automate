@@ -33,8 +33,8 @@ namespace AqualinkAutomate::Profiling
 	public:
 		void Message(std::string_view text) const override;
 		void Message(std::string_view text, uint32_t colour) const override;
-		void PlotValue(const std::string& name, int64_t value) override;
-		void PlotValue(const std::string& name, double value) override;
+		void PlotValue(std::string_view name, int64_t value) override;
+		void PlotValue(std::string_view name, double value) override;
 		void SetThreadName(const char* name) const override;
 		void AppInfo(std::string_view text) const override;
 		void EmitFrameMark(const char* name) const override;

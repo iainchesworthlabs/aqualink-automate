@@ -77,14 +77,16 @@ BOOST_AUTO_TEST_CASE(ProfilingUnitFactory_CreateDomain_ReturnsUsableUnit)
 	BOOST_CHECK_NO_THROW(domain->End());
 }
 
-BOOST_AUTO_TEST_CASE(ProfilingUnitFactory_CreateZone_DistinctCallsAreIndependentUnits)
+BOOST_AUTO_TEST_CASE(ProfilingUnitFactory_CreateZone_AllocatesNothingWhileNoProfilerIsOn)
 {
-	auto first = Factory::ProfilingUnitFactory::Instance().CreateZone("ProfilingFactories_TestSuite::Independent_A", std::source_location::current());
-	auto second = Factory::ProfilingUnitFactory::Instance().CreateZone("ProfilingFactories_TestSuite::Independent_B", std::source_location::current());
+	Factory::ProfilerFactory::Instance().ClearDesired();
+
+	auto first = Factory::ProfilingUnitFactory::Instance().CreateZone("ProfilingFactories_TestSuite::Shared_A", std::source_location::current());
+	auto second = Factory::ProfilingUnitFactory::Instance().CreateZone("ProfilingFactories_TestSuite::Shared_B", std::source_location::current());
 
 	BOOST_REQUIRE(nullptr != first);
-	BOOST_REQUIRE(nullptr != second);
-	BOOST_CHECK_NE(first.get(), second.get());
+	BOOST_CHECK(first->IsShared());
+	BOOST_CHECK_EQUAL(first.get(), second.get());
 }
 
 // =============================================================================

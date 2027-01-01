@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <format>
 #include <memory>
+#include <source_location>
 
 #include <boost/regex.hpp>
 
@@ -24,6 +25,7 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/body_of_water.h"
 #include "kernel/body_of_water_ids.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "startup/jandy_panel_features.h"
 #include "utility/jandy_pool_configuration_decoder.h"
 #include "utility/panel_date_time.h"
@@ -787,6 +789,8 @@ namespace AqualinkAutomate::Devices
 
 	void OneTouchScraper::SetPanelConfiguration(const std::string& model_number, const std::string& panel_type, const std::string& fw_revision) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::SetPanelConfiguration", std::source_location::current());
+
 		// The rows of a menu that scrolls can also match the detectors of these pages. Ignore such a
 		// page, so that it does not replace the details that the panel gave before.
 		if (!Utility::IsPanelType(panel_type) || !Jandy::Startup::ParsePanelRevision(fw_revision).has_value())
@@ -1148,6 +1152,8 @@ namespace AqualinkAutomate::Devices
 
 	void OneTouchScraper::PublishProgramList(const OneTouch::ProgramList& list)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PublishProgramList", std::source_location::current());
+
 		m_DuplicateProgramTargets = list.duplicate_targets;
 		m_ControllerSchedules.clear();
 
@@ -1183,6 +1189,8 @@ namespace AqualinkAutomate::Devices
 
 	void OneTouchScraper::RepublishControllerSchedules(const std::string& target, const Scheduling::ControllerSchedule* on_screen, int count)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::RepublishControllerSchedules", std::source_location::current());
+
 		// The OneTouch does not show the program group on these pages, so label the entries with the
 		// group the snapshot was read from, if another panel has read one.
 		const std::string group = m_ControllerScheduleStore->ActiveGroup();

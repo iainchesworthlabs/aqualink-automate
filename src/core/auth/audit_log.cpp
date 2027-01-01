@@ -1,6 +1,7 @@
 #include <chrono>
 #include <format>
 #include <fstream>
+#include <source_location>
 #include <string>
 #include <system_error>
 
@@ -17,6 +18,7 @@
 #include "logging/logging_severity_levels.h"
 #include "logging/sinks/sink_filters.h"
 #include "logging/sinks/sink_native.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -75,6 +77,8 @@ namespace AqualinkAutomate::Auth
 
 	void AuditLog::Record(const AuditEvent& event)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AuditLog::Record", std::source_location::current());
+
 		// Emit to the audit trail first: even if the JSONL write fails the event
 		// still reaches any installed OS-native audit sink. Denials carry Warning
 		// (syslog `warning`); other outcomes carry Notify (syslog `notice`) — §10.3.
@@ -136,6 +140,8 @@ namespace AqualinkAutomate::Auth
 
 	void AuditLog::RotateIfNeeded(std::uintmax_t incoming_bytes) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AuditLog::RotateIfNeeded", std::source_location::current());
+
 		namespace fs = std::filesystem;
 
 		std::error_code ec;

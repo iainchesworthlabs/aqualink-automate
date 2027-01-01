@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cctype>
 #include <memory>
+#include <source_location>
 #include <utility>
 
 #include <boost/uuid/random_generator.hpp>
@@ -11,6 +12,7 @@
 #include "auth/entitlement_vocabulary.h"
 #include "auth/user_store.h"
 #include "exceptions/exception_auth_storeerror.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -112,6 +114,8 @@ namespace AqualinkAutomate::Auth
 
 	UserStore UserStore::Load(const std::filesystem::path& file)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("UserStore::Load", std::source_location::current());
+
 		UserStore store;
 		store.m_File = file;
 
@@ -146,6 +150,8 @@ namespace AqualinkAutomate::Auth
 
 	bool UserStore::Create(UserRecord user, std::string& error)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("UserStore::Create", std::source_location::current());
+
 		if (user.External.has_value())
 		{
 			if (user.Username.empty() || user.External->Subject.empty() || !IsExternalProvider(user.External->Provider))
@@ -197,6 +203,8 @@ namespace AqualinkAutomate::Auth
 
 	bool UserStore::Update(const UserRecord& user, const GroupRegistry& registry, std::string& error)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("UserStore::Update", std::source_location::current());
+
 		const auto it = std::ranges::find_if(m_Users, [&](const auto& existing) { return existing.Id == user.Id; });
 
 		if (m_Users.end() == it)
@@ -225,6 +233,8 @@ namespace AqualinkAutomate::Auth
 
 	bool UserStore::Remove(std::string_view id, const GroupRegistry& registry, std::string& error)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("UserStore::Remove", std::source_location::current());
+
 		const auto it = std::ranges::find_if(m_Users, [&](const auto& user) { return user.Id == id; });
 
 		if (m_Users.end() == it)
@@ -295,6 +305,8 @@ namespace AqualinkAutomate::Auth
 
 	void UserStore::Save() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("UserStore::Save", std::source_location::current());
+
 		nlohmann::json document;
 		auto users = nlohmann::json::array();
 

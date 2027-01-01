@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include <boost/uuid/uuid_io.hpp>
@@ -20,6 +21,7 @@
 #include "kernel/preferences_hub.h"
 #include "kernel/statistics_hub.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/slugify.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -80,6 +82,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::Start()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::Start", std::source_location::current());
+
 		if (m_Running || m_Settings.db_path.empty())
 		{
 			return;
@@ -174,6 +178,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::OnConfigEvent(const std::shared_ptr<Kernel::DataHub_ConfigEvent>& event)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::OnConfigEvent", std::source_location::current());
+
 		if (!event)
 		{
 			return;
@@ -214,6 +220,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::SampleCurrentState(bool is_heartbeat)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::SampleCurrentState", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;
@@ -262,6 +270,8 @@ namespace AqualinkAutomate::History
 
 	std::int64_t HistoryService::EnsureSeries(const std::string& key, const std::string& unit, const std::string& label)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::EnsureSeries", std::source_location::current());
+
 		if (const auto cached = m_SeriesIds.find(key); cached != m_SeriesIds.end())
 		{
 			// Known series — update the friendly label in place if it changed
@@ -302,6 +312,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::MigrateSchema()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::MigrateSchema", std::source_location::current());
+
 		if (!m_Db)
 		{
 			return;
@@ -386,6 +398,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::RecordNumeric(const std::string& key, const std::string& unit, double value, bool is_heartbeat, const std::string& label)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::RecordNumeric", std::source_location::current());
+
 		if (!m_Running || !m_Db)
 		{
 			return;
@@ -436,6 +450,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::RecordDeviceState(const std::string& key, const std::string& label, double value)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::RecordDeviceState", std::source_location::current());
+
 		if (!m_Running || !m_Db)
 		{
 			return;
@@ -468,6 +484,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::Flush()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::Flush", std::source_location::current());
+
 		if (!m_Db || m_Buffer.empty())
 		{
 			return;
@@ -496,6 +514,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::PurgeOld()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::PurgeOld", std::source_location::current());
+
 		// Read retention LIVE from preferences (seeded from the CLI at boot).
 		const std::uint32_t retention_days = m_PreferencesHub ? m_PreferencesHub->HistoryRetentionDays : m_Settings.retention_days;
 
@@ -571,6 +591,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::RollUp()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::RollUp", std::source_location::current());
+
 		if (!m_Db)
 		{
 			return;
@@ -627,6 +649,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::RollUpStates(std::int64_t series_id, std::int64_t from, std::int64_t to)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::RollUpStates", std::source_location::current());
+
 		struct Hour
 		{
 			std::int64_t count{ 0 };
@@ -746,6 +770,8 @@ namespace AqualinkAutomate::History
 
 	std::vector<HistoryService::SeriesInfo> HistoryService::ListSeries()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::ListSeries", std::source_location::current());
+
 		std::vector<SeriesInfo> result;
 		if (!m_Db)
 		{
@@ -794,6 +820,8 @@ namespace AqualinkAutomate::History
 
 	std::vector<HistoryService::Point> HistoryService::QuerySeries(const std::string& key, std::int64_t from, std::int64_t to, int max_points)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::QuerySeries", std::source_location::current());
+
 		std::vector<Point> result;
 		if (!m_Db || max_points <= 0 || to < from)
 		{
@@ -843,6 +871,8 @@ namespace AqualinkAutomate::History
 
 	std::optional<HistoryService::Summary> HistoryService::SummariseSeries(const std::string& key, std::int64_t from, std::int64_t to)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::SummariseSeries", std::source_location::current());
+
 		if (!m_Db)
 		{
 			return std::nullopt;
@@ -878,6 +908,8 @@ namespace AqualinkAutomate::History
 
 	HistoryService::StateWindow HistoryService::QueryStates(const std::string& key, std::int64_t from, std::int64_t to, int max_points)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::QueryStates", std::source_location::current());
+
 		StateWindow window;
 		if (!m_Db || max_points <= 0 || to < from)
 		{
@@ -1151,6 +1183,8 @@ namespace AqualinkAutomate::History
 
 	void HistoryService::RecordAlert(const std::string& condition, bool raised, std::int64_t ts, const std::string& detail, const nlohmann::json& params)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::RecordAlert", std::source_location::current());
+
 		if (!m_Running || !m_Db)
 		{
 			return;
@@ -1212,6 +1246,8 @@ namespace AqualinkAutomate::History
 
 	std::vector<HistoryService::AlertEvent> HistoryService::ListAlerts(std::int64_t before, int limit)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HistoryService::ListAlerts", std::source_location::current());
+
 		std::vector<AlertEvent> result;
 		if (!m_Db || limit <= 0)
 		{

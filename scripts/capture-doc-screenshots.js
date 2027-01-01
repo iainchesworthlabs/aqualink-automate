@@ -66,7 +66,7 @@ if (!fs.existsSync(EXE)) {
   process.exit(1);
 }
 
-// --replay-filename depends on --dev-mode, --profiler and every per-channel
+// --replay-filename depends on --dev-mode and every per-channel
 // log level (see playwright.config.ts for the full explanation). 'audit' is
 // deliberately absent — it is a separate subsystem, not an operational log
 // channel, so the binary exposes no --loglevel-audit (matches playwright.config.ts).
@@ -83,7 +83,6 @@ function startApp(port, fixture, extraArgs, logName) {
     '--dev-mode',
     '--replay-filename', path.join(FIXTURES, fixture),
     '--jandy-disable-emulation',
-    '--profiler', 'tracy',
     ...LOG_CHANNELS.flatMap((ch) => [`--loglevel-${ch}`, 'info']),
   ] : [];
   const child = spawn(EXE, [

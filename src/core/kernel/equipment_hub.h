@@ -102,6 +102,10 @@ namespace AqualinkAutomate::Kernel
 			return nullptr;
 		}
 
+		// Devices are added but never removed or replaced, so a list of pointers to them stays
+		// valid until this count changes.
+		std::size_t DeviceCount() const { return m_ActiveDevices.size(); }
+
 		// NOTE: The equipment hub is intentionally unsynchronised. Device
 		// registration (from the protocol task) and iteration (from the
 		// HTTP/diagnostics handlers) both run on the single application thread

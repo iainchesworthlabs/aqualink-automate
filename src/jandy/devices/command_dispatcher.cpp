@@ -4,6 +4,7 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -29,6 +30,7 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/device_graph/device_names.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/controller_schedule.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -165,6 +167,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::CommandByLabel(const std::string& label, DeviceAction action)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::CommandByLabel", std::source_location::current());
+
 		if (Kernel::IsSharedAuxillaryName(m_DataHub->Devices, label))
 		{
 			LogWarning(Channel::Devices, std::format("CommandDispatcher: More than one auxiliary has the name '{}', so nothing is switched", label));
@@ -223,6 +227,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::CommandDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::string& label, DeviceAction action) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::CommandDevice", std::source_location::current());
+
 		using Kernel::AuxillaryTraitsTypes::ReportedOnState;
 
 		const auto target = ActuationTarget(*m_DataHub, device);
@@ -327,6 +333,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetPoolSetpoint(uint8_t temperature)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::SetPoolSetpoint", std::source_location::current());
+
 		if ((temperature < SETPOINT_MIN_VALUE) || (temperature > SETPOINT_MAX_VALUE))
 		{
 			LogWarning(Channel::Devices, std::format("CommandDispatcher: Pool setpoint {} out of valid range [{}, {}]", static_cast<int>(temperature), static_cast<int>(SETPOINT_MIN_VALUE), static_cast<int>(SETPOINT_MAX_VALUE)));
@@ -355,6 +363,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetSpaSetpoint(uint8_t temperature)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::SetSpaSetpoint", std::source_location::current());
+
 		if ((temperature < SETPOINT_MIN_VALUE) || (temperature > SETPOINT_MAX_VALUE))
 		{
 			LogWarning(Channel::Devices, std::format("CommandDispatcher: Spa setpoint {} out of valid range [{}, {}]", static_cast<int>(temperature), static_cast<int>(SETPOINT_MIN_VALUE), static_cast<int>(SETPOINT_MAX_VALUE)));
@@ -383,6 +393,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetChlorinatorPercentage(uint8_t percentage, Kernel::BodyOfWaterIds body)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::SetChlorinatorPercentage", std::source_location::current());
+
 		if (percentage > 100)
 		{
 			LogWarning(Channel::Devices, std::format("CommandDispatcher: Invalid chlorinator percentage: {}", percentage));
@@ -458,7 +470,7 @@ namespace AqualinkAutomate::Devices
 
 		ShowChlorinatorSetpoint(*m_DataHub, body, percentage);
 
-		LogDebug(Channel::Devices, std::format("CommandDispatcher: wrote chlorinator {} setpoint {}% through to cache", magic_enum::enum_name(body), percentage));
+		LogDebug(Channel::Devices, [&] { return std::format("CommandDispatcher: wrote chlorinator {} setpoint {}% through to cache", magic_enum::enum_name(body), percentage); });
 
 		// Whatever this body showed before (a value restored from the equipment cache, say), it is
 		// now the value the user just chose rather than a "last known" one.
@@ -519,6 +531,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetLightLevel(const boost::uuids::uuid& uuid, uint8_t percent)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::SetLightLevel", std::source_location::current());
+
 		constexpr uint8_t MAXIMUM_PERCENT{ 100 };
 
 		const auto light = m_DataHub->Devices.FindById(uuid);
@@ -554,6 +568,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetLightPattern(const boost::uuids::uuid& uuid, std::string_view name)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::SetLightPattern", std::source_location::current());
+
 		const auto light = m_DataHub->Devices.FindById(uuid);
 		if (!light)
 		{
@@ -595,6 +611,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetLaminarPattern(const std::shared_ptr<Kernel::AuxillaryDevice>& light, std::string_view name)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::SetLaminarPattern", std::source_location::current());
+
 		const auto pattern = magic_enum::enum_cast<Kernel::LightPatterns>(name);
 		if (!pattern.has_value())
 		{
@@ -639,6 +657,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::ChangeChemistryController(const Kernel::ChemistryControllerChange& change)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::ChangeChemistryController", std::source_location::current());
+
 		const auto& settings = m_DataHub->ChemistryController();
 		if (!Kernel::IsPossible(change) || (settings.has_value() && !Kernel::KeepsTargetBetweenAlerts(Kernel::PresentValues(settings.value()), change)))
 		{
@@ -673,6 +693,8 @@ namespace AqualinkAutomate::Devices
 
 	CommandDispatcher::CommandResult CommandDispatcher::SetCirculationMode(Kernel::CirculationModes mode)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandDispatcher::SetCirculationMode", std::source_location::current());
+
 		Kernel::CommandTracker::Request command{
 			.description = std::format("set circulation mode to {}", magic_enum::enum_name(mode)),
 			.target = "circulation",

@@ -100,6 +100,7 @@ function settingsView() {
         matter: { enabled: false },
         profiling: { enabled: false, running: false, backend: '', available: [] },
         profilingBusy: false,
+        tracyError: '',
         _matterQrPayload: null,
 
         // Alpine auto-calls init() on the component.
@@ -549,6 +550,23 @@ function settingsView() {
                 if (!resp.ok) return;
                 this.profiling = await resp.json();
             } catch (_) { /* offline / disabled: keep defaults */ }
+        },
+
+        isTracyOn() {
+            return this.profiling.running && this.profiling.backend === 'tracy';
+        },
+
+        // The server starts or stops Tracy when it stores the choice.
+        async setTracy(checkbox) {
+            this.profilingBusy = true;
+            try {
+                const saved = await this._putPrefs({ tracy: checkbox.checked }, { flash: false, errorField: 'tracyError' });
+                if (!saved) { Alpine.store('toast').show(this.tracyError, 'error'); }
+                await this.fetchProfiling();
+            } finally {
+                checkbox.checked = this.isTracyOn();
+                this.profilingBusy = false;
+            }
         },
 
         async _postProfiling(payload, okMessage, failMessage) {

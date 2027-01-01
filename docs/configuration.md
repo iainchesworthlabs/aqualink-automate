@@ -655,7 +655,8 @@ These options are for diagnostics, and to record and replay bus traffic. For the
 | `--decode-to-master` | | flag | off | Decode and log the RS-485 frames that go to the master (`0x00`). This only observes the bus. |
 | `--replay-frame-period` | | uint32 | `15` | Time between frames in a replay, in milliseconds. `0` = as fast as possible. |
 | `--replay-speed` | | double | `1.0` | Speed factor of a replay, applied to `--replay-frame-period` (>1 faster, <1 slower). |
-| `--profiler` | | enum | none | Profiling tool: `tracy`, `uprof`, or `vtune`. |
+| `--tracy` | | bool | `false` (`true` in a debug build) | Turn the Tracy profiler on or off. The choice on the Settings page overrides this option. **Security:** Tracy has no password. While it is on, other devices on your network can connect to it and read data of the app. See [Performance profiling](profiling.md). |
+| `--profiler` | | enum | none | Profiling tool: `tracy`, `uprof`, or `vtune`. `tracy` is the same as `--tracy true`. |
 | `--loglevel-<channel>` | | enum | none | Log level of one logging channel (see below). |
 
 Each logging channel has a `--loglevel-<channel>` option. There are 18 channels:
@@ -750,7 +751,6 @@ To remove the service and its Event Log source, use
 **Important:** `--replay-filename` operates only if you also use *all* of these options:
 
 - `--dev-mode`
-- `--profiler <tool>`
 - *each* `--loglevel-<channel>` option (all 18).
 
 You cannot use it with `--record-serial`. For a full command, see [Developer replay](#developer-replay).
@@ -800,9 +800,9 @@ The app checks two rules at startup. If your options break a rule, the app does 
 | Jandy | dependency | `--jandy-one-message-lights` requires `--jandy-fast-touch-panel` |
 | Developer | conflict | `--replay-filename` ↔ `--record-serial` |
 | Developer | conflict | `--replay-filename` ↔ `--simulated-pool` |
+| Developer | conflict | `--tracy` ↔ `--profiler` |
 | Developer | dependency | `--replay-filename` requires `--dev-mode` |
 | Developer | dependency | `--simulated-pool` requires `--dev-mode` |
-| Developer | dependency | `--replay-filename` requires `--profiler` |
 | Developer | dependency | `--replay-filename` requires every `--loglevel-<channel>` |
 
 ## Worked examples
@@ -869,7 +869,7 @@ This command has all the necessary options. The UI tests use a similar command:
 aqualink-automate \
   --dev-mode \
   --replay-filename test/fixtures/sample_session.cap \
-  --profiler tracy \
+  --tracy false \
   --http-port 18080 --address 127.0.0.1 --disable-https \
   --doc-root assets/web \
   --jandy-disable-emulation \

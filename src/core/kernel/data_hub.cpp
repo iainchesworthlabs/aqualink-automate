@@ -119,6 +119,8 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::UpdatePumpReadings(const std::shared_ptr<Kernel::AuxillaryDevice>& device, const std::optional<PumpReadings>& readings) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DataHub::UpdatePumpReadings", std::source_location::current());
+
 		if (nullptr == device)
 		{
 			return;
@@ -147,6 +149,8 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::UpdateHeaterReport(const std::shared_ptr<Kernel::AuxillaryDevice>& device, uint8_t unit_address, const std::optional<HeaterReport>& report) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DataHub::UpdateHeaterReport", std::source_location::current());
+
 		if (nullptr == device)
 		{
 			return;
@@ -189,6 +193,8 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::SetCirculationMode(CirculationModes mode)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DataHub::SetCirculationMode", std::source_location::current());
+
 		m_ThreadChecker.Check();
 		const bool spa_active = (CirculationModes::Spa == mode
 			|| CirculationModes::SpaFill == mode
@@ -370,6 +376,8 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::UpdatePanelActivity(std::chrono::steady_clock::time_point now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DataHub::UpdatePanelActivity", std::source_location::current());
+
 		m_ThreadChecker.Check();
 		if (IsAnyHeaterOn())
 		{
@@ -551,6 +559,8 @@ namespace AqualinkAutomate::Kernel
 
 	void DataHub::ApplyPoolConfiguration(PoolConfigurations config, ConfigurationSource source, BodyOfWaterIds single_body_kind)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DataHub::ApplyPoolConfiguration", std::source_location::current());
+
 		m_ThreadChecker.Check();
 		const bool is_changed = (PoolConfiguration != config);
 		PoolConfiguration = config;
@@ -1584,6 +1594,8 @@ namespace AqualinkAutomate::Kernel
 
 	nlohmann::json DataHub::ChlorinatorSnapshot() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DataHub::ChlorinatorSnapshot", std::source_location::current());
+
 		m_ThreadChecker.Check();
 		using namespace AuxillaryTraitsTypes;
 
@@ -1664,6 +1676,8 @@ namespace AqualinkAutomate::Kernel
 
 	bool DataHub::PublishChlorinatorStateIfChanged()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("DataHub::PublishChlorinatorStateIfChanged", std::source_location::current());
+
 		m_ThreadChecker.Check();
 		auto snapshot = ChlorinatorSnapshot();
 

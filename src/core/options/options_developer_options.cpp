@@ -65,6 +65,7 @@ namespace AqualinkAutomate::Options::Developer
 			OPTION_DECODE_TO_MASTER,
 			OPTION_REPLAY_FRAME_PERIOD,
 			OPTION_REPLAY_SPEED,
+			OPTION_TRACY,
 			OPTION_PROFILER
 		};
 
@@ -86,7 +87,7 @@ namespace AqualinkAutomate::Options::Developer
 		Helper_CheckForConflictingOptions(vm, OPTION_DEVREPLAYFILE, OPTION_SIMULATEDPOOL);
 		Helper_ValidateOptionDependencies(vm, OPTION_DEVREPLAYFILE, OPTION_DEVMODE);
 		Helper_ValidateOptionDependencies(vm, OPTION_SIMULATEDPOOL, OPTION_DEVMODE);
-		Helper_ValidateOptionDependencies(vm, OPTION_DEVREPLAYFILE, OPTION_PROFILER);
+		Helper_CheckForConflictingOptions(vm, OPTION_TRACY, OPTION_PROFILER);
 
 		// Every per-channel log-level option is a developer-mode dependency of
 		// the replay file (mirrors the historical hand-written dependency list).
@@ -117,7 +118,23 @@ namespace AqualinkAutomate::Options::Developer
 			}
 		}
 
-		if (OPTION_PROFILER->IsPresent(vm)) { Factory::ProfilerFactory::Instance().SetDesired(OPTION_PROFILER->As<Types::ProfilerTypes>(vm)); }
+		if (OPTION_TRACY->IsPresent(vm))
+		{
+			settings.tracy_enabled = OPTION_TRACY->As<bool>(vm);
+			settings.tracy_is_set_by_user = true;
+		}
+
+		if (OPTION_PROFILER->IsPresent(vm))
+		{
+			const auto backend = OPTION_PROFILER->As<Types::ProfilerTypes>(vm);
+			settings.tracy_enabled = (Types::ProfilerTypes::Tracy == backend);
+			settings.tracy_is_set_by_user = true;
+			Factory::ProfilerFactory::Instance().SetDesired(backend);
+		}
+		else if (settings.tracy_enabled)
+		{
+			Factory::ProfilerFactory::Instance().SetDesired(Types::ProfilerTypes::Tracy);
+		}
 
 		return settings;
 	}

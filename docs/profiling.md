@@ -6,7 +6,7 @@ The app has one profiling interface with three backends:
 
 | Backend | Supplier | How the build finds it | Functions |
 |---------|--------|----------------|-------------------|
-| **Tracy** | open source | vcpkg port `tracy` (always available in a profiling build) | Live timeline of frames, zones, and plots, and memory data. You can connect at any time |
+| **Tracy** | open source | vcpkg port `tracy`, in each build of the app | Live timeline of frames, zones, and plots, and memory data. You can connect at any time |
 | **Intel VTune** (ITT) | Intel | `find_package(VTune)` → `ittnotify.h` + `libittnotify` | ITT tasks (zones), frames, counters (plots), and markers. Full hotspot sampling on Intel CPUs |
 | **AMD uProf** | AMD | `find_package(UProf)` → `AMDProfileController.h` (+ optional `AMDTActivityLogger.h`) | Resume and pause. Markers for zones and events if ActivityLogger is available |
 
@@ -15,51 +15,69 @@ All the code uses two factories. For the conventions, see the `backend-observabi
 - **In functions:** `Factory::ProfilingUnitFactory::Instance().CreateZone/CreateFrame/CreateDomain`.
 - **For the process:** `Factory::ProfilerFactory::Instance().Get()->{PlotValue,Message,EmitFrameMark,AppInfo,SetThreadName,Resume,Pause}`.
 
-If the build has no profiling, or if you did not select a backend, the factories return
-objects that do nothing. The calls stay valid and have almost no cost.
+If no backend is on, the factories return objects that do nothing. The calls stay valid and
+have almost no cost (see [The cost of Tracy](#the-cost-of-tracy)).
 
-## Building a profiling-enabled binary
+## Tracy is in each build
 
-Profiling is **off** in the `release` and `debug` presets. Use a profiling preset:
+All the presets for Windows, Linux and macOS set `ENABLE_PROFILING=ON`, so each package, the
+container and the Home Assistant app contain Tracy. Only the fuzzing builds and the
+[browser demo](browser-demo.md) do not contain it.
+
+| Build | Tracy at startup |
+|---|---|
+| Debug | **On**. It accepts connections only from the same machine, unless you set `--tracy` |
+| Release | **Off** |
+
+To change this, use one of these methods. The first one that is set applies:
+
+1. **Settings → Profiling → Tracy profiler** in the web UI. The change applies immediately,
+   without a restart, and the app stores it in the preferences file. In the API, this is the
+   field `tracy` of `PUT /api/preferences`. `null` removes the choice.
+2. `--tracy true` or `--tracy false`, or the key `tracy` in the configuration file.
+
+**Security:** Tracy has no password. While it is on, a person who can connect to its port can
+read data of the app, also from its memory. Turn it on only on a network that you trust, and
+turn it off after use.
+
+When Tracy is off, no Tracy thread operates and no port is open. When it is on, it uses the
+first free TCP port from `8086` to `8105`. It does not announce itself on the network. These
+environment variables change the port. The app reads them each time that Tracy starts:
+
+| Variable | Effect |
+|---|---|
+| `TRACY_ONLY_LOCALHOST=1` | Accept connections only from the same machine. From a different machine, use an SSH tunnel (example: `ssh -L 8086:127.0.0.1:8086 host`) |
+| `TRACY_PORT=<port>` | Use this port |
+
+### How the client is built
+
+`cmake/vcpkg/overlays/tracy/` replaces the vcpkg port `tracy`, because that port has no options
+for these properties of the client:
+
+- It starts and stops when the app tells it to (`TRACY_MANUAL_LIFETIME`).
+- It collects data only while a profiler is connected (`TRACY_ON_DEMAND`).
+- It does not send source files or machine code (`TRACY_NO_CODE_TRANSFER`), does not broadcast
+  (`TRACY_NO_BROADCAST`), and does not replace the signal handlers
+  (`TRACY_NO_CRASH_HANDLER`).
+
+`Profiling::TracySession` (`src/core/profiling/tracy_session.h`) starts and stops the client.
+Use its `Use` guard for each call to Tracy, because a call after the stop is an error in Tracy.
+A stop is complete when no zone is open, so the main loop completes it between two handlers.
+A thread that used Tracy before a restart sends no more data after it, except for the main
+thread.
+
+## Presets for measurements
+
+Use a `*-profiling` preset to measure a build with symbols and with optimisation:
 
 ```sh
 cmake --preset config-windows-msvc-profiling      # or -linux-gcc-/-linux-llvm-/-windows-llvm-/-macos-llvm-
 cmake --build  build/config-windows-msvc-profiling --target aqualink-automate
 ```
 
-These presets set `ENABLE_PROFILING=ON` and build `RelWithDebInfo` (optimised, with symbols).
-They also disable the sanitizers. You cannot use `ENABLE_PROFILING` and `ENABLE_SANITIZERS`
-together, and the configure step then stops with an error.
-
-To enable profiling in an existing build tree, configure again with `-DENABLE_PROFILING=ON`.
-
-### Network-hardened "diagnostic" preset
-
-**Security:** A profiling build contains the Tracy client. Its server thread **opens a TCP port
-and answers UDP discovery** on the LAN, also without `--profiler`.
-
-If you give a diagnostic build to users, use a `*-diagnostic` preset
-(`config-windows-msvc-diagnostic`, `-linux-gcc-`, …). You can then connect a profiler, but
-**not** from the LAN:
-
-```sh
-cmake --preset config-windows-msvc-diagnostic
-cmake --build  build/config-windows-msvc-diagnostic --target aqualink-automate
-```
-
-These presets are the same as the `*-profiling` presets, but use a `*-diagnostic` vcpkg triplet
-(`cmake/vcpkg/triplets/*-diagnostic.cmake`). The triplet builds the Tracy client with two
-macros:
-
-- **`TRACY_ONLY_LOCALHOST`**: the TCP port accepts connections only from the same machine.
-- **`TRACY_NO_BROADCAST`**: there is no UDP discovery.
-
-They are compile-time macros of the Tracy library. The app, or a `-D` option on our target,
-cannot set them. To connect from a different machine, use an SSH tunnel (example:
-`ssh -L 8086:127.0.0.1:8086 host`).
-
-The first configure with this preset builds all the dependencies again, because the triplet is
-different. The cost of the memory hooks (see below) also applies.
+These presets build `RelWithDebInfo` and disable the sanitizers. Do not measure times with a
+debug build. With a sanitizer, the build contains Tracy, but without the memory data, because
+the sanitizer needs the memory functions.
 
 **Tracy** has no other requirements. The build includes **VTune** and **uProf** only if it finds
 their SDKs:
@@ -77,7 +95,8 @@ selected backend to the log at startup.
 ## Selecting a backend at runtime
 
 Use `--profiler tracy|uprof|vtune` (upper or lower case). The app then starts the capture, and
-adds the version and the name of the main thread.
+adds the version and the name of the main thread. `--profiler tracy` is the same as
+`--tracy true`. You cannot use the two options together.
 
 If the build does not contain the backend, the app writes a warning to the `Profiling` channel.
 Profiling then stays off. The app does not select a different backend.
@@ -92,13 +111,14 @@ To read the state of the profiler or to control it, use `/api/diagnostics/profil
 **Profiling** card on the Diagnostics page:
 
 - `GET` → `{ "enabled": bool, "running": bool, "backend": "tracy", "available": ["tracy","vtune"] }`
-- `POST {"action":"start"}` and `{"action":"stop"}` resume and pause the capture.
+- `POST {"action":"start"}` and `{"action":"stop"}` resume and pause the capture. If no backend
+  is active, `start` selects Tracy.
 - `POST {"action":"select","backend":"vtune"}` changes the backend. The build must contain it.
 
 `enabled` tells you if the build contains a backend. `running` tells you if the capture is
 active. Pause and resume use `__itt_pause` and `__itt_resume` for VTune, and `amdProfilePause`
-and `amdProfileResume` for uProf. They have no effect for Tracy, because its GUI controls the
-capture.
+and `amdProfileResume` for uProf. For Tracy, they start and stop the client, and open and close
+its port. The app does not store this change. To store it, use the **Tracy profiler** setting.
 
 ## Measuring reply time and idle cost
 
@@ -134,28 +154,46 @@ Figures before and after the removal of the polling loop (2026-12-24, Linux rele
 - **Protocol and serial:** `ProtocolTask::Poll`, the read and write functions, the Jandy message
   generator, and many serial port operations. The plots show serial bytes, queue length, error
   counters, and message processing time.
-- **Devices:** each message handler of the Jandy and Pentair devices.
+- **Messages:** the decode and encode functions of the Jandy and Pentair messages, and the
+  detection of devices, of late replies and of a real iAqualink.
+- **Devices:** each message handler of the Jandy and Pentair devices, the commands, and the
+  steps of the menu goals (OneTouch) and of the writers (iAqualink).
 - **Navigation:** `Navigator::OnPageUpdate`/`ComputePath`,
   `MenuModel::DetectPage`/`FindPath`, and `SpiderEngine::ProcessStep`.
 - **State hubs:** `DataHub::EmitTemperatureEvent`/`EmitChemistryEvent` and
   `EquipmentHub::AddEquipment`/`AddDevice`. There are plots for temperature, chemistry, and
   `Active Devices`.
-- **Web and MQTT:** the HTTP route handlers, JSON generation, and MQTT publication. There are
+- **Services:** the schedules, the filtration run, energy, history (each database operation),
+  alerts, preferences, the equipment cache, and the record of serial data.
+- **Login:** the password hash, the tokens, the sessions, and the decisions on access.
+- **Web and MQTT:** the connections, the HTTP route handlers, JSON generation, and MQTT publication. There are
   plots for connections and queues.
+
+The sign-in through OpenID Connect has no zones, because a zone must not stay open while a
+coroutine waits.
 
 ## Tracy workflow
 
-The build contains only the Tracy *client* (vcpkg port `tracy`). Get the **tools** separately:
+The build contains only the Tracy *client*. Get the **tools** separately:
 the `tracy-profiler` GUI, and `tracy-capture`, `tracy-csvexport`, and `tracy-import-*`.
 
-The version of the tools must be the same as the version of the client, which is **v0.14.1**.
-Download them from <https://github.com/wolfpld/tracy/releases/tag/v0.14.1>, or build them from
-that tag. Put them in a directory on your `PATH`. The repository does not contain them.
+The version of the tools must be the same as the version of the client, which is **v0.15.1**.
+Download them from <https://github.com/wolfpld/tracy/releases/tag/v0.15.1>, or build them from
+that tag. Put them in a directory on your `PATH`. The repository does not contain them. If you
+change the version in `cmake/vcpkg/overlays/tracy/vcpkg.json`, also change it here.
 
-1. Build the app with a profiling preset, and start it with `--profiler tracy`.
-2. Open the Tracy GUI and connect. The capture starts when the GUI connects.
+1. Turn on **Settings → Profiling → Tracy profiler**. A release that is in use is sufficient, so
+   you can examine a problem while it occurs. To see the startup, connect the GUI or
+   `tracy-capture` first, and then start the app with `--tracy true`.
+2. Open the Tracy GUI, type the address of the app, and connect. The capture starts when the GUI
+   connects. In a container without host networking, publish port `8086`. For Home Assistant, see
+   [Running as a Home Assistant add-on](homeassistant-addon.md#profile-a-live-add-on).
 3. Look at the frames in `MainLoop`. Open a frame to see the zones of each subsystem. The plots
    show the queue lengths and the counters.
+
+4. Turn the setting off.
+
+To record without the GUI, use `tracy-capture -a <address> -o app.tracy -s 30`.
 
 The memory data comes from global `operator new` and `delete` functions.
 

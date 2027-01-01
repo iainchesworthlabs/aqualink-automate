@@ -357,6 +357,7 @@ target_sources(
 	unit/profiling/test_profiling_noop.cpp
 	unit/profiling/test_profiling_factories.cpp
 	unit/profiling/test_profiling_controller.cpp
+	$<$<BOOL:${ENABLE_PROFILING}>:unit/profiling/test_tracy_session.cpp>
 	unit/options/test_options_settings.cpp
 	unit/options/test_options_registry_branches.cpp
 	unit/options/test_options_saved_settings.cpp

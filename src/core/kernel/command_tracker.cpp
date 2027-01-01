@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include <boost/uuid/random_generator.hpp>
@@ -9,6 +10,7 @@
 #include <magic_enum/magic_enum.hpp>
 
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -17,6 +19,8 @@ namespace AqualinkAutomate::Kernel
 
 	std::string CommandTracker::Track(Request request, SteadyTimePoint now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandTracker::Track", std::source_location::current());
+
 		if (!request.target.empty())
 		{
 			for (auto& entry : m_Entries)
@@ -82,6 +86,8 @@ namespace AqualinkAutomate::Kernel
 
 	void CommandTracker::NotifySent(std::string_view id, SteadyTimePoint now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandTracker::NotifySent", std::source_location::current());
+
 		auto* entry = FindUnfinished(id);
 		if ((nullptr == entry) || entry->command.sent_at.has_value())
 		{
@@ -129,6 +135,8 @@ namespace AqualinkAutomate::Kernel
 
 	void CommandTracker::Poll(SteadyTimePoint now)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandTracker::Poll", std::source_location::current());
+
 		for (auto& entry : m_Entries)
 		{
 			if (CommandState::Queued != entry.command.state)
@@ -172,6 +180,8 @@ namespace AqualinkAutomate::Kernel
 
 	void CommandTracker::Finish(Entry& entry, CommandState state, std::string detail)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("CommandTracker::Finish", std::source_location::current());
+
 		entry.command.state = state;
 		entry.command.detail = std::move(detail);
 		entry.command.finished_at = std::chrono::system_clock::now();

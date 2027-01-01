@@ -3,6 +3,7 @@
 #include <format>
 #include <functional>
 #include <optional>
+#include <source_location>
 #include <string>
 #include <utility>
 #include <vector>
@@ -23,6 +24,7 @@
 #include "logging/logging.h"
 #include "messages/iaq/iaq_message_control_data_response.h"
 #include "messages/jandy_message_ids.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -145,6 +147,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDirectDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction action)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::ActuateDevice", std::source_location::current());
+
 		using namespace Kernel::AuxillaryTraitsTypes;
 
 		if (nullptr == device)
@@ -203,6 +207,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDirectDevice::SetHeaterMode(Kernel::BodyOfWaterIds heater_body, bool enable)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::SetHeaterMode", std::source_location::current());
+
 		// The other panel types use these IDs for different heaters.
 		if ((nullptr == m_DataHub) || (Kernel::PoolConfigurations::DualBody_SharedEquipment != m_DataHub->PoolConfiguration))
 		{
@@ -407,6 +413,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::AnswerHeartbeat()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::AnswerHeartbeat", std::source_location::current());
+
 		if (IsReplyHeld())
 		{
 			return;
@@ -504,6 +512,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::OnStates(bool is_auxiliaries)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::OnStates", std::source_location::current());
+
 		if (!m_Command.has_value())
 		{
 			return;
@@ -565,6 +575,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::HandOver(std::string_view reason)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::HandOver", std::source_location::current());
+
 		m_RefusedByPanel = true;
 		LogWarning(Channel::Devices, std::format("IAQ ({}): The panel did not do a one-message command: {}. The app uses a different route from now on", DeviceId(), reason));
 
@@ -656,6 +668,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_CommandReady(const Messages::IAQMessage_CommandReady& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::Slot_CommandReady", std::source_location::current());
+
 		if (IsReplyHeld())
 		{
 			Restartable::Kick();
@@ -723,6 +737,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_Unknown(const Messages::JandyMessage_Unknown& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::Slot_Unknown", std::source_location::current());
+
 		if (IsReplyHeld())
 		{
 			Restartable::Kick();
@@ -753,7 +769,7 @@ namespace AqualinkAutomate::Devices
 			break;
 
 		default:
-			LogDebug(Channel::Devices, std::format("IAQ ({}): No answer is known for message 0x{:02x}", DeviceId(), id));
+			LogDebug(Channel::Devices, [&] { return std::format("IAQ ({}): No answer is known for message 0x{:02x}", DeviceId(), id); });
 			break;
 		}
 		Restartable::Kick();
@@ -761,6 +777,8 @@ namespace AqualinkAutomate::Devices
 
 	void IAQDirectDevice::Slot_MainStatus(const Messages::IAQMessage_MainStatus& msg)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDirectDevice::Slot_MainStatus", std::source_location::current());
+
 		const auto& reported = msg.DeviceIds();
 		if (std::ranges::contains(reported, ID_PUMP))
 		{

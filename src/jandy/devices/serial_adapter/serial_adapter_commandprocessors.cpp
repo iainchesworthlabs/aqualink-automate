@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <format>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -17,6 +18,7 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/hub_events/data_hub_config_event_button_state_change.h"
 #include "kernel/auxillary_traits/auxillary_traits_helpers.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "startup/jandy_panel_features.h"
 #include "utility/panel_model.h"
 
@@ -69,6 +71,8 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::Command_SerialAdapter_OpMode(const Messages::SerialAdapter_SCS_OpModes& op_mode)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::Command_SerialAdapter_OpMode", std::source_location::current());
+
 		using enum Messages::SerialAdapter_SCS_OpModes;
 
 		const auto previous = std::exchange(m_ReportedOpMode, op_mode);
@@ -185,6 +189,8 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::ApplyLights(std::span<const uint8_t> data)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::ApplyLights", std::source_location::current());
+
 		using SerialAdapter::LightPicture;
 
 		if (nullptr == JandyController::m_DataHub)
@@ -395,6 +401,8 @@ namespace AqualinkAutomate::Devices
 
 	void SerialAdapterDevice::Command_SerialAdapter_AuxillaryStatus(const Auxillaries::JandyAuxillaryIds& aux_id, const Auxillaries::JandyAuxillaryStatuses& status)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialAdapterDevice::Command_SerialAdapter_AuxillaryStatus", std::source_location::current());
+
 		std::shared_ptr<Kernel::AuxillaryDevice> aux_ptr(nullptr);
 
 		//
@@ -411,7 +419,7 @@ namespace AqualinkAutomate::Devices
 
 		if (const auto span = Auxillaries::AuxillaryModelSpan::FromDataHub(*JandyController::m_DataHub); !span.Contains(aux_id))
 		{
-			LogDebug(Channel::Devices, std::format("Ignoring auxillary status for {}; the detected panel model has no such relay", magic_enum::enum_name(aux_id)));
+			LogDebug(Channel::Devices, [&] { return std::format("Ignoring auxillary status for {}; the detected panel model has no such relay", magic_enum::enum_name(aux_id)); });
 			return;
 		}
 
@@ -419,7 +427,7 @@ namespace AqualinkAutomate::Devices
 		// moment it was applied, otherwise it flip-flops back the next time the panel answers.
 		if (nullptr != JandyController::m_PreferencesHub && Auxillaries::IsForcedAbsent(aux_id, JandyController::m_PreferencesHub->AuxPresenceOverrides))
 		{
-			LogDebug(Channel::Devices, std::format("Ignoring auxillary status for {}; forced absent by operator override", magic_enum::enum_name(aux_id)));
+			LogDebug(Channel::Devices, [&] { return std::format("Ignoring auxillary status for {}; forced absent by operator override", magic_enum::enum_name(aux_id)); });
 			return;
 		}
 
@@ -462,7 +470,7 @@ namespace AqualinkAutomate::Devices
 		}
 		else
 		{
-			LogDebug(Channel::Devices, std::format("Failed to create auxillary device; error reported was: {}", new_aux_ptr.error().message()));
+			LogDebug(Channel::Devices, [&] { return std::format("Failed to create auxillary device; error reported was: {}", new_aux_ptr.error().message()); });
 		}
 
 		//

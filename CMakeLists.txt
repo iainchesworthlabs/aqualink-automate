@@ -75,12 +75,6 @@ project(
 set(PROJECT_VERSION_PRERELEASE "${DERIVED_VERSION_PRERELEASE}" CACHE STRING "Prerelease label (e.g. beta.2)" FORCE)
 set(PROJECT_VERSION_FULL "${DERIVED_VERSION_FULL}" CACHE STRING "Full semver version (M.M.P[-prerelease])" FORCE)
 
-if(ENABLE_SANITIZERS AND ENABLE_PROFILING)
-  message(FATAL_ERROR "ENABLE_SANITIZERS and ENABLE_PROFILING cannot both be ON. "
-    "Profiling instrumentation (Tracy) is incompatible with sanitizer runtimes. "
-    "Disable one of them.")
-endif()
-
 # The libFuzzer engine builds its targets with its own AddressSanitizer + coverage
 # instrumentation, so it must not be combined with the standalone sanitizer or
 # profiling instrumentation (double-instrumentation / conflicting runtimes).

@@ -2,6 +2,7 @@
 #include <cctype>
 #include <format>
 #include <functional>
+#include <source_location>
 
 #include <magic_enum/magic_enum.hpp>
 #include <nlohmann/json.hpp>
@@ -14,6 +15,7 @@
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/device_graph/device_names.h"
 #include "messages/iaq/iaq_message_control_data_response.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "scheduling/promotion_constraints.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_manipulation.h"
@@ -167,6 +169,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDevice::SetChlorinatorBoost(bool enable)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::SetChlorinatorBoost", std::source_location::current());
+
 		// Quick Boost is a toggle and the AquaPure page does not say whether boost is running, so
 		// take the state from the chlorinator's own frames.
 		if (CanTransmit())
@@ -234,6 +238,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDevice::ActuateDevice(const std::shared_ptr<Kernel::AuxillaryDevice>& device, Capabilities::ActuationAction action)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::ActuateDevice", std::source_location::current());
+
 		if (nullptr == device)
 		{
 			return Capabilities::ActuationResult::MappingFailed;
@@ -312,6 +318,8 @@ namespace AqualinkAutomate::Devices
 
 	Capabilities::ActuationResult IAQDevice::QueueSetpoint(uint8_t select_field_command, uint8_t temperature, const char* body_name)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::QueueSetpoint", std::source_location::current());
+
 		if (!CanTransmit())
 		{
 			LogWarning(Channel::Devices, [this, body_name]() { return std::format("IAQ ({}): Not actively emulating or not being polled - cannot set {} setpoint", DeviceId(), body_name); });
@@ -703,6 +711,8 @@ namespace AqualinkAutomate::Devices
 
 	nlohmann::json IAQDevice::DescribeDiagnostics() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("IAQDevice::DescribeDiagnostics", std::source_location::current());
+
 		nlohmann::json j;
 
 		j["device_type"] = "IAQ";

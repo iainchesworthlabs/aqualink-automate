@@ -1,9 +1,11 @@
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include "logging/logging.h"
 #include "devices/onetouch/onetouch_keypad.h"
 #include "formatters/jandy_device_formatters.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -39,6 +41,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	std::optional<GoalStatus> OneTouchGoalRunner::Service(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchGoalRunner::Service", std::source_location::current());
+
 		if (nullptr == m_ActiveGoal)
 		{
 			return std::nullopt;

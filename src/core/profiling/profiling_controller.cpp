@@ -6,6 +6,7 @@
 #include "profiling/profiling_controller.h"
 #include "profiling/factories/profiler_factory.h"
 #include "profiling/types/profiling_types.h"
+#include "version/version.h"
 
 namespace AqualinkAutomate::Profiling
 {
@@ -67,12 +68,18 @@ namespace AqualinkAutomate::Profiling
 	bool ProfilingController::Start()
 	{
 		auto& factory = Factory::ProfilerFactory::Instance();
+		if (!factory.Selected().has_value() && factory.IsRegistered(Types::ProfilerTypes::Tracy))
+		{
+			factory.SetDesired(Types::ProfilerTypes::Tracy);
+		}
+
 		if (!HasActiveBackend(factory))
 		{
 			return false;
 		}
 
 		factory.Get()->Resume();
+		factory.Get()->AppInfo(Version::VersionDetails());
 		m_Running = true;
 		return true;
 	}
@@ -87,7 +94,25 @@ namespace AqualinkAutomate::Profiling
 
 		factory.Get()->Pause();
 		m_Running = false;
+
+		// Tracy is off after a stop. The zones in the code then have no cost.
+		if (Types::ProfilerTypes::Tracy == *factory.Selected())
+		{
+			factory.ClearDesired();
+		}
+
 		return true;
+	}
+
+	bool ProfilingController::SetTracy(bool is_on)
+	{
+		const auto selected = Factory::ProfilerFactory::Instance().Selected();
+		if (is_on)
+		{
+			return SelectBackend("tracy") && Start();
+		}
+
+		return (Types::ProfilerTypes::Tracy != selected) || Stop();
 	}
 
 	bool ProfilingController::SelectBackend(std::string_view backend)
@@ -104,7 +129,21 @@ namespace AqualinkAutomate::Profiling
 			return false;  // recognised, but not compiled into this build
 		}
 
+		if (factory.Selected() == type)
+		{
+			return true;
+		}
+
+		if (HasActiveBackend(factory))
+		{
+			factory.Get()->Pause();
+		}
+
 		factory.SetDesired(*type);
+		if (m_Running)
+		{
+			factory.Get()->Resume();
+		}
 		return true;
 	}
 

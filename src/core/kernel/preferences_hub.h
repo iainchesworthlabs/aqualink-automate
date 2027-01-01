@@ -67,6 +67,13 @@ namespace AqualinkAutomate::Kernel
 		// (the canonical label still drives dispatch / MQTT / Home Assistant).
 		bool ShowAuxIdInLabel{ false };
 
+		// The choice for the Tracy profiler on the Settings page. Empty until the user makes
+		// one: the --tracy option or the kind of the build then decides.
+		std::optional<bool> Tracy;
+
+		// Fired by PreferencesService when Tracy changes.
+		mutable boost::signals2::signal<void()> TracyChangedSignal;
+
 		// User-friendly display names keyed by the device's canonical label
 		// (e.g. {"Aux1": "Pool Light"}). The canonical label is unchanged (it
 		// still drives dispatch / MQTT / HA); this only feeds a display_label.

@@ -5,6 +5,7 @@
 #include <format>
 #include <fstream>
 #include <optional>
+#include <source_location>
 #include <vector>
 
 #include <boost/asio/error.hpp>
@@ -18,6 +19,7 @@
 #include "kernel/data_hub.h"
 #include "kernel/hub_locator.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/atomic_file.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -43,6 +45,8 @@ namespace AqualinkAutomate::EquipmentCache
 
 	nlohmann::json EquipmentCacheService::Snapshot() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EquipmentCacheService::Snapshot", std::source_location::current());
+
 		nlohmann::json json;
 		if (!m_DataHub) { return json; }
 
@@ -229,6 +233,8 @@ namespace AqualinkAutomate::EquipmentCache
 
 	void EquipmentCacheService::ApplySnapshot(const nlohmann::json& json) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EquipmentCacheService::ApplySnapshot", std::source_location::current());
+
 		if (!m_DataHub || !json.is_object()) { return; }
 
 		ApplyConfigurationFromSnapshot(json);
@@ -258,6 +264,8 @@ namespace AqualinkAutomate::EquipmentCache
 
 	void EquipmentCacheService::Load()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EquipmentCacheService::Load", std::source_location::current());
+
 		if (m_Settings.equipment_cache_file.empty() || !std::filesystem::exists(m_Settings.equipment_cache_file))
 		{
 			return;
@@ -326,6 +334,8 @@ namespace AqualinkAutomate::EquipmentCache
 
 	std::string EquipmentCacheService::Fingerprint() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EquipmentCacheService::Fingerprint", std::source_location::current());
+
 		if (!m_DataHub) { return {}; }
 
 		std::vector<std::string> device_parts;

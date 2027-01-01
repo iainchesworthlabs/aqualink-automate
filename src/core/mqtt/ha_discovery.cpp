@@ -3,6 +3,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <source_location>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "mqtt/ha_discovery.h"
 #include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_topic_scheme.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/slugify.h"
 #include "utility/transparent_string_hash.h"
 #include "version/version_cmake.h"
@@ -68,6 +70,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void HomeAssistantDiscovery::PublishDiscoveryConfigs()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HomeAssistantDiscovery::PublishDiscoveryConfigs", std::source_location::current());
+
 		// Guard the whole discovery build/publish: a single bad device (e.g. a JSON
 		// build throwing) must not abort discovery for every entity, which would surface
 		// in Home Assistant as silent/unavailable entities with no diagnostic trail.
@@ -160,6 +164,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void HomeAssistantDiscovery::PublishDeviceStates()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HomeAssistantDiscovery::PublishDeviceStates", std::source_location::current());
+
 		auto data_hub = m_DataHub.lock();
 		if (!data_hub)
 		{
@@ -220,6 +226,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void HomeAssistantDiscovery::AdoptRetainedComponents(const std::string& retained_config_payload)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HomeAssistantDiscovery::AdoptRetainedComponents", std::source_location::current());
+
 		if (retained_config_payload.empty())
 		{
 			return;

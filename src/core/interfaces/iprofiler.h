@@ -34,8 +34,8 @@ namespace AqualinkAutomate::Interfaces
 
 		virtual void Message(std::string_view text) const;
 		virtual void Message(std::string_view text, uint32_t colour) const;
-		virtual void PlotValue(const std::string& name, int64_t value);
-		virtual void PlotValue(const std::string& name, double value);
+		virtual void PlotValue(std::string_view name, int64_t value);
+		virtual void PlotValue(std::string_view name, double value);
 		virtual void SetThreadName(const char* name) const;
 		virtual void AppInfo(std::string_view text) const;
 		virtual void EmitFrameMark(const char* name) const;

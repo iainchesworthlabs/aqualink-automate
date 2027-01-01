@@ -308,7 +308,8 @@ target_sources(
 	profiling/noop_profiler.cpp
 	profiling/profiling.cpp
 	profiling/profiling_controller.cpp
-	$<$<BOOL:${ENABLE_PROFILING}>:profiling/tracy_profiler.cpp>	
+	$<$<BOOL:${ENABLE_PROFILING}>:profiling/tracy_profiler.cpp>
+	$<$<BOOL:${ENABLE_PROFILING}>:profiling/tracy_session.cpp>
 	$<$<AND:$<BOOL:${ENABLE_PROFILING}>,$<BOOL:${UProf_FOUND}>>:profiling/uprof_profiler.cpp>
 	$<$<AND:$<BOOL:${ENABLE_PROFILING}>,$<BOOL:${VTune_FOUND}>>:profiling/vtune_profiler.cpp>
 	profiling/factories/profiler_factory.cpp
@@ -316,7 +317,8 @@ target_sources(
 	profiling/formatters/profiling_formatters.cpp
 	profiling/profiling_units/domain.cpp 
 	profiling/profiling_units/frame.cpp 
-	$<$<BOOL:${ENABLE_PROFILING}>:profiling/memory/tracy_memory.cpp>
+	# The sanitizers have their own operator new and delete, which find more faults.
+	$<$<AND:$<BOOL:${ENABLE_PROFILING}>,$<NOT:$<BOOL:${ENABLE_SANITIZERS}>>>:profiling/memory/tracy_memory.cpp>
 	$<$<BOOL:${ENABLE_PROFILING}>:profiling/profiling_units/tracy_frame.cpp>
 	$<$<BOOL:${ENABLE_PROFILING}>:profiling/profiling_units/tracy_zone.cpp>
 	$<$<BOOL:${ENABLE_PROFILING}>:profiling/profiling_units/tracy_zone_datamap.cpp>
@@ -397,6 +399,7 @@ target_sources(
 	platform/windows/network_serial_port_timeout.cpp
 	platform/windows/tcp_keep_alive.cpp
 	platform/windows/safe_ctime.cpp
+	platform/windows/environment.cpp
 	platform/windows/system_clock_sync.cpp
 	platform/windows/log_source_registration.cpp
 	platform/windows/native_log_sink.cpp
@@ -445,6 +448,7 @@ target_sources(
 	platform/posix/firewall_manager.cpp
 	platform/posix/network_serial_port_timeout.cpp
 	platform/posix/safe_ctime.cpp
+	platform/posix/environment.cpp
 	platform/posix/get_terminal_column_width.cpp
 	platform/posix/log_environment_probes.cpp
 	platform/posix/aligned_alloc.cpp
@@ -470,6 +474,7 @@ target_sources(
 	platform/posix/firewall_manager.cpp
 	platform/posix/network_serial_port_timeout.cpp
 	platform/posix/safe_ctime.cpp
+	platform/posix/environment.cpp
 	platform/posix/get_terminal_column_width.cpp
 	platform/posix/log_environment_probes.cpp
 	platform/posix/aligned_alloc.cpp
@@ -496,6 +501,7 @@ target_sources(
 	platform/posix/firewall_manager.cpp
 	platform/posix/network_serial_port_timeout.cpp
 	platform/posix/safe_ctime.cpp
+	platform/posix/environment.cpp
 	platform/posix/get_terminal_column_width.cpp
 	platform/posix/log_environment_probes.cpp
 	platform/posix/aligned_alloc.cpp
@@ -526,6 +532,7 @@ target_compile_definitions(
 	-DMAGIC_ENUM_RANGE_MIN=0
 	-DMAGIC_ENUM_RANGE_MAX=255
 	$<$<BOOL:${ENABLE_PROFILING}>:TRACY_ENABLE>
+	AQUALINK_TRACY_IS_ON_BY_DEFAULT=$<IF:$<AND:$<BOOL:${ENABLE_PROFILING}>,$<CONFIG:Debug>>,true,false>
 	$<$<AND:$<BOOL:${ENABLE_PROFILING}>,$<BOOL:${UProf_FOUND}>>:UProf_SUPPORT_ENABLED>
 	$<$<AND:$<BOOL:${ENABLE_PROFILING}>,$<BOOL:${UProf_FOUND}>,$<BOOL:${UProf_ACTIVITY_LOGGER_FOUND}>>:UProf_ACTIVITY_LOGGER_ENABLED>
 	$<$<AND:$<BOOL:${ENABLE_PROFILING}>,$<BOOL:${VTune_FOUND}>>:VTUNE_SUPPORT_ENABLED>
