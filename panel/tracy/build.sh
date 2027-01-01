@@ -5,11 +5,12 @@
 # usage: build.sh <work folder> <library>
 #
 # The crate has the complete source code of the Tracy client, from https://github.com/wolfpld/tracy.
-# Use the version of Tracy that the app uses (docs/profiling.md), so that one Tracy profiler opens both.
+# This crate has Tracy 0.15.0. Its protocol (83) is the same as in the 0.15.1 of the app, so one profiler reads both.
+# Before you change a version, compare ProtocolVersion in common/TracyProtocol.hpp.
 set -euo pipefail
 
-CRATE=tracy-client-sys-0.30.1
-SHA256=08f4b6d2481c5e266e9def4c10e1680dbdfdd69523ed555a83d6675953a2785e
+CRATE=tracy-client-sys-0.31.0
+SHA256=971f90be8b682a04fb4df866413f0d39bf9ea64876df726e076e8e1450821872
 
 [ $# -eq 2 ] || { sed -n '2,7s/^# \{0,1\}//p' "$0"; exit 2; }
 work=$1 library=$2

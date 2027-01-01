@@ -45,7 +45,7 @@ The last argument of `build.sh`, `test`, makes a test system. It runs signed scr
 
 Each system contains the Tracy client, which `tracy/build.sh` compiles. The setting **Tracy profiler** on the setup page turns it on and off, and the panel starts again after a change. It is off in a release and on in a test system until somebody selects a value. When it is off, the programs do not load the client, so there is no open port and no cost.
 
-Connect Tracy 0.14.1 to port 8086 for the browser and the page, and to port 8087 for the settings service. It records only while the profiler is connected. To record a start, start the connection while the panel starts.
+Connect Tracy 0.15.1 to port 8086 for the browser and the page, and to port 8087 for the settings service. It records only while the profiler is connected. To record a start, start the connection while the panel starts.
 
 The trace shows the touches, the pictures, the page loads, the requests, and the programs that the settings service starts. Plots show the processor time and the memory of each program, the graphics chip, and the temperature. The kernel of the panel has no function trace, so Tracy cannot show the threads of WebKit or the switches between threads. The zone `read the load` shows the cost of the plots.
 
