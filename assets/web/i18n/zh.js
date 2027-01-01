@@ -1490,9 +1490,10 @@
         'demo.about': '关于本应用',
         // ---- The wall panel itself ----
         'wallpanel.title': '此壁挂面板',
+        'wallpanel.setup': '面板设置',
         'wallpanel.open': '打开面板设置',
         'wallpanel.language_hint': '仅应用于此壁挂面板。',
-        'wallpanel.hint': '更改泳池应用的地址、网络、时区或此面板的屏幕。您也可以按住屏幕左上角 3 秒。',
+        'wallpanel.hint': '更改泳池应用的地址、网络、时区或此面板的屏幕。您也可以按住屏幕左上角 2 秒。',
         'wallpanel.example_data': '示例数据',
         'wallpanel.connect': '连接到泳池应用',
 

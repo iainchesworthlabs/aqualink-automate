@@ -110,9 +110,19 @@ grep -E 'armclk|apll|dpll|ddr|vop|dsi|gpu' /sys/kernel/debug/clk/clk_summary > $
 
 # Only in a test system: a read-only page with the logs for this home network, http://<address>:8080
 [ -e /opt/panel/test ] && runuser -u panel -- /opt/panel/logpage.py > /dev/null 2>&1 &
+# The setting "Tracy profiler". When nobody selected a value, it is on only in a test system. When it is off, no program
+# loads the client, so there is no open port. The browser is on port 8086, and the settings service on port 8087.
+trace=
+wanted=$(on_card grep -oE '"tracy": (true|false)' /mnt/log/settings.json 2>/dev/null)
+[ -z "$wanted" ] && [ -e /opt/panel/test ] && wanted='"tracy": true'
+if [ "$wanted" = '"tracy": true' ]; then
+  trace="PANEL_TRACY=/opt/panel/libpaneltracy.so"
+  for profile in /sys/bus/platform/devices/*.gpu/profiling; do [ -e "$profile" ] && echo 1 > "$profile"; done
+  stamp "Tracy is on, ports 8086 and 8087"
+fi
 # The connection to the network, and the setup page for it.
 mkdir -p -m 700 /run/panel-private
-/opt/panel/panel.py "$log_part" > $logs/network.txt 2>&1 &
+env $trace TRACY_PORT=8087 /opt/panel/panel.py "$log_part" > $logs/network.txt 2>&1 &
 
 # Signed updates from this home network, port 8081.
 /opt/panel/update.py "$log_part" "$slot" > $logs/update.txt 2>&1 &
@@ -206,7 +216,7 @@ while true; do
   begin=$(cut -d. -f1 /proc/uptime)
   stamp "browser, display $screen $extra"
   # panel.py writes the time zone, and stops cage after a change.
-  runuser -u panel -- env $common TZ="$(cat /run/panel-zone 2>/dev/null)" PANEL_PAGE="$page" $extra cage -d -- /opt/panel/kiosk.py >> $logs/browser.txt 2>&1
+  runuser -u panel -- env $common $trace TZ="$(cat /run/panel-zone 2>/dev/null)" PANEL_PAGE="$page" $extra cage -d -- /opt/panel/kiosk.py >> $logs/browser.txt 2>&1
   stamp "browser ended with $?"
   kill $guarding 2>/dev/null
   # A browser that showed a page did not fail. A test or a new setting stopped it.

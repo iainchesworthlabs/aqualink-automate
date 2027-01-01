@@ -197,6 +197,9 @@ To record without the GUI, use `tracy-capture -a <address> -o app.tracy -s 30`.
 
 The memory data comes from global `operator new` and `delete` functions.
 
+The Linux system of the wall panel has its own Tracy client. See "Profile the panel with Tracy"
+in `panel/README.md`.
+
 ## VTune workflow (incl. AMD hosts)
 
 You can use the ITT functions (tasks, frames, counters, markers) also on AMD CPUs, with the
