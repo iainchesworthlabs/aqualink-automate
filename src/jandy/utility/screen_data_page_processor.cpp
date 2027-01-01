@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <format>
+#include <source_location>
 
 #include "utility/screen_data_page_processor.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -23,6 +25,8 @@ namespace AqualinkAutomate::Utility
 
 	bool ScreenDataPage_Processor::CanProcess(const ScreenDataPage& page) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ScreenDataPage_Processor::CanProcess", std::source_location::current());
+
 		if (m_MenuMatcher.first >= page.Size())
 		{
 			LogDebug(Channel::Devices, std::format("Attempted to process a line on the page which doesn't exist; requested line -> {} (0-index), total lines -> {}", m_MenuMatcher.first, page.Size()));

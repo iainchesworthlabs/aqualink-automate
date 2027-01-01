@@ -1,11 +1,13 @@
 #include <array>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include "devices/onetouch/onetouch_goals.h"
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "formatters/jandy_device_formatters.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/panel_date_time.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -103,6 +105,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus SetClockGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SetClockGoal::Step", std::source_location::current());
+
 		if (++m_StepCount > STEP_LIMIT)
 		{
 			return Abandon(ctx, "it took too many steps");

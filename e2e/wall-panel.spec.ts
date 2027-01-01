@@ -16,7 +16,20 @@ test('a wall panel can open its own setup from Settings', async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as { sent: unknown[] }).sent)).toContainEqual({ setup: true });
 });
 
+test('a wall panel can open its own setup from Quick Controls', async ({ page }) => {
+  await page.addInitScript(() => {
+    const sent: unknown[] = [];
+    Object.assign(window, { sent, webkit: { messageHandlers: { panel: { postMessage: (message: unknown) => sent.push(message) } } } });
+  });
+  await page.goto('/#simple');
+  await page.locator('.simple-view').getByRole('button', { name: 'Panel setup' }).click();
+  expect(await page.evaluate(() => (window as unknown as { sent: unknown[] }).sent)).toContainEqual({ setup: true });
+});
+
 test('another browser does not show the panel setup', async ({ page }) => {
+  await page.goto('/#simple');
+  await expect(page.locator('.simple-link', { hasText: 'All controls' })).toBeVisible();
+  await expect(page.locator('.simple-panel')).toBeHidden();
   await page.goto('/#settings');
   await expect(page.locator('#settings-open-setup')).toBeVisible();
   await expect(page.locator('#settings-wall-panel')).toBeHidden();

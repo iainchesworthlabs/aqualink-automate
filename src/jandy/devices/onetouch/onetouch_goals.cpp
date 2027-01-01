@@ -1,5 +1,6 @@
 #include <array>
 #include <format>
+#include <source_location>
 #include <utility>
 #include <vector>
 
@@ -12,6 +13,7 @@
 #include "devices/onetouch/onetouch_screen_reader.h"
 #include "formatters/jandy_device_formatters.h"
 #include "navigation/menu_model.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/case_insensitive_comparision.h"
 #include "utility/spa_switch_assignment.h"
 #include "utility/string_conversion/auxillary_state_string_converter.h"
@@ -24,6 +26,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	namespace
 	{
+		constexpr uint8_t ANY_KEY_LINE{ 10 };
+
 		constexpr std::string_view LAMINAR_PAGE_TITLE{ "Laminar Light" };
 
 		// The text of each pattern on the page of the panel, in the order of LightPatterns.
@@ -120,6 +124,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ToggleGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ToggleGoal::Step", std::source_location::current());
+
 		if (m_Pressed)
 		{
 			return GoalStatus::Done;   // the one Select went out last cycle
@@ -249,6 +255,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus LaminarPatternGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("LaminarPatternGoal::Step", std::source_location::current());
+
 		if (++m_StepCount > STEP_LIMIT)
 		{
 			LogWarning(Channel::Devices, std::format("OneTouch ({}): {} exceeded {} steps", ctx.DeviceId(), m_Desc, STEP_LIMIT));
@@ -297,6 +305,14 @@ namespace AqualinkAutomate::Devices::OneTouch
 		return (LineText(ctx.page, 0) == m_PageTitle) && RowHasLabel(ctx.page, m_Line, m_Label);
 	}
 
+	std::optional<int> ValueEditGoal::ShownValue(const KeypadContext& ctx) const
+	{
+		// The name of a row can have a number: "Temp2       60`F".
+		const std::string text = LineText(ctx.page, m_Line);
+		const auto name = text.find(m_Label);
+		return FirstNumber((std::string::npos == name) ? std::string_view{ text } : std::string_view{ text }.substr(name + m_Label.size()));
+	}
+
 	bool ValueEditGoal::EditorClosed(KeypadContext& ctx) const
 	{
 		const auto title = LineText(ctx.page, 0);
@@ -312,13 +328,15 @@ namespace AqualinkAutomate::Devices::OneTouch
 			return false;
 		}
 
-		const auto shown = DisplayedValue(ctx.page, m_Line);
+		const auto shown = ShownValue(ctx);
 		ctx.result_shown = m_IsExact && (shown == m_Target);
 		return shown.has_value();
 	}
 
 	GoalStatus ValueEditGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ValueEditGoal::Step", std::source_location::current());
+
 		// Frame backstop so a mis-detected page can never wedge NormalOperation (the Navigator's
 		// own timeouts normally drive it to Failed first).
 		if (m_Started)
@@ -345,6 +363,13 @@ namespace AqualinkAutomate::Devices::OneTouch
 				ctx.navigator.NavigateToItem(m_Page, m_Line, m_Label, Navigation::PageId::Unknown);
 				m_Started = true;
 				m_StepCount = 0;
+			}
+
+			// A panel with one body of water first shows a note about its two set points.
+			if (LineText(ctx.page, ANY_KEY_LINE) == "press ANY key")
+			{
+				ctx.Emit(Navigation::NavKeyCommand::LineDown);
+				break;
 			}
 
 			if (auto nav_cmd = ctx.navigator.OnPageUpdate(ctx.page, ctx.highlighted_line); nav_cmd.has_value())
@@ -376,7 +401,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 			// Skip the edit entirely if the row already shows the target value (avoids a pointless
 			// enter/exit-edit toggle). Wait if the value isn't readable yet.
-			if (auto current = DisplayedValue(ctx.page, m_Line); current.has_value() && (current.value() == m_Target))
+			if (auto current = ShownValue(ctx); current.has_value() && (current.value() == m_Target))
 			{
 				LogInfo(Channel::Devices, std::format("OneTouch ({}): '{}' already at target {} - no edit required", ctx.DeviceId(), m_Label, m_Target));
 				ctx.result_shown = m_IsExact;
@@ -385,7 +410,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 			// Select on the highlighted row ENTERS the in-place value editor (verified vs hardware:
 			// Select then arrows change the value).
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to begin editing '{}'", ctx.DeviceId(), m_Label));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Select to begin editing '{}'", ctx.DeviceId(), m_Label); });
 			ctx.Emit(Navigation::NavKeyCommand::Select);
 			m_Phase = Phase::Stepping;
 			break;
@@ -398,10 +423,10 @@ namespace AqualinkAutomate::Devices::OneTouch
 			// In edit mode, step toward the target per status cycle: LineUp increments, LineDown
 			// decrements (the device applies its own increment - 1 degree for setpoints, 5% for
 			// chlorinator). If the value isn't parseable yet (page mid-render), wait for the next.
-			auto current = DisplayedValue(ctx.page, m_Line);
+			auto current = ShownValue(ctx);
 			if (!current.has_value())
 			{
-				LogTrace(Channel::Devices, std::format("OneTouch ({}): '{}' value not yet readable - waiting", ctx.DeviceId(), m_Label));
+				LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): '{}' value not yet readable - waiting", ctx.DeviceId(), m_Label); });
 				break;
 			}
 
@@ -413,7 +438,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			}
 
 			ctx.Emit((current.value() < m_Target) ? Navigation::NavKeyCommand::LineUp : Navigation::NavKeyCommand::LineDown);
-			LogTrace(Channel::Devices, std::format("OneTouch ({}): Stepping '{}' {} -> {}", ctx.DeviceId(), m_Label, current.value(), m_Target));
+			LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): Stepping '{}' {} -> {}", ctx.DeviceId(), m_Label, current.value(), m_Target); });
 			break;
 		}
 
@@ -423,7 +448,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 			// last poll.
 			if (!OnValueRow(ctx)) { break; }
 			m_EditorSeen = (Navigation::Navigator::CURSOR_LINE_NONE == ctx.highlighted_line);
-			if (DisplayedValue(ctx.page, m_Line) != m_Target)
+			if (ShownValue(ctx) != m_Target)
 			{
 				m_Phase = Phase::Stepping;
 				break;
@@ -431,7 +456,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 			// Press Select once to COMMIT the edited value and leave the editor (verified vs
 			// hardware: each edit is bracketed Select...Select, NOT Back).
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to commit '{}'", ctx.DeviceId(), m_Label));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Select to commit '{}'", ctx.DeviceId(), m_Label); });
 			ctx.Emit(Navigation::NavKeyCommand::Select);
 			ctx.command_sent = true;
 			m_StepCount = 0;
@@ -511,14 +536,14 @@ namespace AqualinkAutomate::Devices::OneTouch
 			else if (m_Start)
 			{
 				// Idle page ("Operate the chlorinator at 100%"): a single Select starts boost.
-				LogDebug(Channel::Devices, std::format("OneTouch ({}): Select to start boost", ctx.DeviceId()));
+				LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Select to start boost", ctx.DeviceId()); });
 				ctx.Emit(Navigation::NavKeyCommand::Select);
 				m_Phase = Phase::Settle;
 			}
 			else
 			{
 				// Running page: navigate to the "Stop" submenu item and Select it in place.
-				LogDebug(Channel::Devices, std::format("OneTouch ({}): Navigating to 'Stop' to stop boost", ctx.DeviceId()));
+				LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Navigating to 'Stop' to stop boost", ctx.DeviceId()); });
 				ctx.navigator.NavigateToItem(Navigation::PageId::Boost, 0, "Stop", Navigation::PageId::Boost);
 				m_Phase = Phase::Acting;
 			}
@@ -528,6 +553,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus BoostGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("BoostGoal::Step", std::source_location::current());
+
 		if (m_Started)
 		{
 			++m_StepCount;
@@ -758,6 +785,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus SpaSwitchGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpaSwitchGoal::Step", std::source_location::current());
+
 		if (m_Started)
 		{
 			++m_StepCount;
@@ -1111,6 +1140,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ScheduleWriteGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ScheduleWriteGoal::Step", std::source_location::current());
+
 		// Frame backstop so a mis-detected page can never wedge NormalOperation.
 		if (m_Started)
 		{

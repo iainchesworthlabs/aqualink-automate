@@ -24,6 +24,9 @@ namespace AqualinkAutomate::Profiling
 		bool Stop() override;
 		bool SelectBackend(std::string_view backend) override;
 
+		// The setting "Tracy profiler".  Off does not change a different backend.
+		bool SetTracy(bool is_on);
+
 	private:
 		// Tracks resumed-vs-paused. Capture is resumed at startup, so this is
 		// initialised from the factory's selected/registered state in the ctor.

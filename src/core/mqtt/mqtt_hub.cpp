@@ -2,6 +2,7 @@
 #include <cctype>
 #include <chrono>
 #include <format>
+#include <source_location>
 
 #include <magic_enum/magic_enum.hpp>
 
@@ -40,6 +41,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttHub::Start()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttHub::Start", std::source_location::current());
+
 		if (m_Running)
 		{
 			LogWarning(Channel::Mqtt, "MQTT Hub is already running");
@@ -100,6 +103,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttHub::Stop()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttHub::Stop", std::source_location::current());
+
 		if (!m_Running)
 		{
 			LogWarning(Channel::Mqtt, "MQTT Hub is not running");
@@ -124,6 +129,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void MqttHub::PublishWhatIsDue()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttHub::PublishWhatIsDue", std::source_location::current());
+
 		if (!IsRunning())
 		{
 			return;
@@ -531,6 +538,8 @@ namespace AqualinkAutomate::Mqtt
 	void MqttHub::PublishOneDevice(TopicScheme::DeviceCategory category, const DeviceIdentity& identity,
 		std::size_t& total_size, std::size_t& device_count, Utility::StringSet& current_topics) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("MqttHub::PublishOneDevice", std::source_location::current());
+
 		const auto& device = identity.device;
 		const std::string type{ TopicScheme::CategoryName(category) };
 

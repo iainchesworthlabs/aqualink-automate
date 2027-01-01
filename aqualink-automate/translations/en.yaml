@@ -255,3 +255,4 @@ configuration:
 network:
   8099/tcp: Optional direct web UI and HTTP API on your LAN (no authentication, unless you enable the login option)
   8443/tcp: The same with https. Set "Use https for direct access" to on first.
+  8086/tcp: Optional Tracy profiler, to find the cause of a slow app (no password). It operates only while "Tracy profiler" is on in the settings of the web UI.

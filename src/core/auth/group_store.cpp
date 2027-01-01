@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <source_location>
 #include <vector>
 
 #include "auth/auth_store_file.h"
 #include "auth/group_store.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -18,6 +20,8 @@ namespace AqualinkAutomate::Auth
 
 	GroupStore GroupStore::Load(const std::filesystem::path& file)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("GroupStore::Load", std::source_location::current());
+
 		GroupStore store;
 		store.m_File = file;
 		*store.m_Registry = GroupRegistry::WithBuiltIns();
@@ -65,6 +69,8 @@ namespace AqualinkAutomate::Auth
 
 	bool GroupStore::Remove(std::string_view name, std::string& error)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("GroupStore::Remove", std::source_location::current());
+
 		if (IsBuiltInName(name))
 		{
 			error = "Built-in groups cannot be removed";

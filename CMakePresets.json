@@ -30,6 +30,7 @@
         "SANITIZE_THREAD": "OFF",
         "SANITIZE_UNDEFINED": "OFF",
         "USE_SONARQUBE": "OFF",
+        "VCPKG_OVERLAY_PORTS": "${sourceDir}/cmake/vcpkg/overlays",
         "VCPKG_OVERLAY_TRIPLETS": "${sourceDir}/cmake/vcpkg/triplets"
       },
       "environment": {
@@ -41,7 +42,6 @@
       "hidden": true,
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
-        "ENABLE_PROFILING": "OFF",
         "ENABLE_SANITIZERS": "ON",
         "ENABLE_CLANG_TIDY": "ON",
         "SANITIZE_ADDRESS": "ON",
@@ -51,16 +51,15 @@
     {
       "name": "release",
       "hidden": true,
-      "description": "Shared Release configuration. Profiling (Tracy/VTune/uProf instrumentation) is OFF here so the shipped release binary carries no profiler hooks. To capture traces use a dedicated profiling preset (e.g. config-windows-msvc-profiling) — NOT a debug preset (those also build with profiling OFF).",
+      "description": "Shared Release configuration. Tracy is in the build, but it is off until the user turns it on (see docs/profiling.md).",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "Release",
-        "ENABLE_PROFILING": "OFF"
+        "CMAKE_BUILD_TYPE": "Release"
       }
     },
     {
       "name": "profiling",
       "hidden": true,
-      "description": "Shared profiling configuration: ENABLE_PROFILING ON, built RelWithDebInfo (optimised + debug symbols, the right shape for a profiler) with sanitizers OFF (mutually exclusive with profiling). Combine with a concrete platform preset, e.g. config-windows-msvc-profiling. Tracy is always available (vcpkg); the Intel VTune and AMD uProf backends compile in only when their SDKs are found (set VTUNE_PROFILER_DIR / AMD_UPROF_SDK_PATH, or install to a default location).",
+      "description": "Shared profiling configuration: RelWithDebInfo (optimised, with debug symbols) and no sanitizers, for figures that agree with a release build and for symbols in VTune and uProf. Every build contains Tracy. The Intel VTune and AMD uProf backends compile in only when their SDKs are found (set VTUNE_PROFILER_DIR / AMD_UPROF_SDK_PATH, or install to a default location).",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "ENABLE_PROFILING": "ON",
@@ -126,7 +125,6 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "VCPKG_TARGET_TRIPLET": "x64-windows-msvc",
         "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/windows.msvc.toolchain.cmake",
-        "ENABLE_PROFILING": "OFF",
         "ENABLE_BENCHMARKS": "OFF",
         "ENABLE_COVERAGE": "ON",
         "ENABLE_SANITIZERS": "OFF"
@@ -203,7 +201,6 @@
         "CMAKE_BUILD_TYPE": "Debug",
         "VCPKG_TARGET_TRIPLET": "x64-linux-gcc",
         "VCPKG_CHAINLOAD_TOOLCHAIN_FILE": "${sourceDir}/cmake/toolchains/linux.gcc.toolchain.cmake",
-        "ENABLE_PROFILING": "OFF",
         "ENABLE_BENCHMARKS": "OFF",
         "ENABLE_COVERAGE": "ON",
         "ENABLE_SANITIZERS": "OFF"
@@ -270,6 +267,7 @@
         "VCPKG_INSTALL_OPTIONS": "--allow-unsupported;--clean-buildtrees-after-build;--clean-packages-after-build",
         "ENABLE_TESTS": "OFF",
         "ENABLE_BENCHMARKS": "OFF",
+        "ENABLE_PROFILING": "OFF",
         "ENABLE_ASIO_TRACKING": "OFF"
       }
     },
@@ -348,41 +346,6 @@
       "description": "Profiling-enabled macOS LLVM build (see config-windows-msvc-profiling)."
     },
 
-    {
-      "name": "config-windows-msvc-diagnostic",
-      "inherits": [ "profiling", "config-windows-msvc" ],
-      "displayName": "Windows MSVC Diagnostic (network-hardened profiling)",
-      "description": "Hardened profiling build: same as config-windows-msvc-profiling but the Tracy client is built (via the -diagnostic triplet) with TRACY_ONLY_LOCALHOST + TRACY_NO_BROADCAST, so the profiler data port binds to loopback only and emits no UDP discovery beacon. Suitable for an always-attachable beta/field-diagnostic build. NOTE: the distinct triplet triggers a one-time vcpkg rebuild into its own installed tree.",
-      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-windows-msvc-diagnostic" }
-    },
-    {
-      "name": "config-windows-llvm-diagnostic",
-      "inherits": [ "profiling", "config-windows-llvm" ],
-      "displayName": "Windows LLVM Diagnostic (network-hardened profiling)",
-      "description": "Hardened profiling build (see config-windows-msvc-diagnostic).",
-      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-windows-llvm-diagnostic" }
-    },
-    {
-      "name": "config-linux-gcc-diagnostic",
-      "inherits": [ "profiling", "config-linux-gcc" ],
-      "displayName": "Linux GCC Diagnostic (network-hardened profiling)",
-      "description": "Hardened profiling build (see config-windows-msvc-diagnostic).",
-      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-gcc-diagnostic" }
-    },
-    {
-      "name": "config-linux-llvm-diagnostic",
-      "inherits": [ "profiling", "config-linux-llvm" ],
-      "displayName": "Linux LLVM Diagnostic (network-hardened profiling)",
-      "description": "Hardened profiling build (see config-windows-msvc-diagnostic).",
-      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "x64-linux-llvm-diagnostic" }
-    },
-    {
-      "name": "config-macos-llvm-diagnostic",
-      "inherits": [ "profiling", "config-macos-llvm" ],
-      "displayName": "macOS LLVM Diagnostic (network-hardened profiling)",
-      "description": "Hardened profiling build (see config-windows-msvc-diagnostic).",
-      "cacheVariables": { "VCPKG_TARGET_TRIPLET": "arm64-macos-llvm-diagnostic" }
-    },
 
     {
       "name": "config-linux-llvm-fuzzing",
@@ -526,36 +489,6 @@
       "name": "build-macos-llvm-profiling",
       "configurePreset": "config-macos-llvm-profiling",
       "displayName": "macOS LLVM Profiling",
-      "configuration": "RelWithDebInfo"
-    },
-    {
-      "name": "build-windows-msvc-diagnostic",
-      "configurePreset": "config-windows-msvc-diagnostic",
-      "displayName": "Windows MSVC Diagnostic",
-      "configuration": "RelWithDebInfo"
-    },
-    {
-      "name": "build-windows-llvm-diagnostic",
-      "configurePreset": "config-windows-llvm-diagnostic",
-      "displayName": "Windows LLVM Diagnostic",
-      "configuration": "RelWithDebInfo"
-    },
-    {
-      "name": "build-linux-gcc-diagnostic",
-      "configurePreset": "config-linux-gcc-diagnostic",
-      "displayName": "Linux GCC Diagnostic",
-      "configuration": "RelWithDebInfo"
-    },
-    {
-      "name": "build-linux-llvm-diagnostic",
-      "configurePreset": "config-linux-llvm-diagnostic",
-      "displayName": "Linux LLVM Diagnostic",
-      "configuration": "RelWithDebInfo"
-    },
-    {
-      "name": "build-macos-llvm-diagnostic",
-      "configurePreset": "config-macos-llvm-diagnostic",
-      "displayName": "macOS LLVM Diagnostic",
       "configuration": "RelWithDebInfo"
     },
     {
@@ -712,41 +645,6 @@
       "name": "test-macos-llvm-profiling",
       "configurePreset": "config-macos-llvm-profiling",
       "displayName": "macOS LLVM Profiling Tests",
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "stopOnFailure": false }
-    },
-    {
-      "name": "test-windows-msvc-diagnostic",
-      "configurePreset": "config-windows-msvc-diagnostic",
-      "displayName": "Windows MSVC Diagnostic Tests",
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "stopOnFailure": false }
-    },
-    {
-      "name": "test-windows-llvm-diagnostic",
-      "configurePreset": "config-windows-llvm-diagnostic",
-      "displayName": "Windows LLVM Diagnostic Tests",
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "stopOnFailure": false }
-    },
-    {
-      "name": "test-linux-gcc-diagnostic",
-      "configurePreset": "config-linux-gcc-diagnostic",
-      "displayName": "Linux GCC Diagnostic Tests",
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "stopOnFailure": false }
-    },
-    {
-      "name": "test-linux-llvm-diagnostic",
-      "configurePreset": "config-linux-llvm-diagnostic",
-      "displayName": "Linux LLVM Diagnostic Tests",
-      "output": { "outputOnFailure": true },
-      "execution": { "noTestsAction": "error", "stopOnFailure": false }
-    },
-    {
-      "name": "test-macos-llvm-diagnostic",
-      "configurePreset": "config-macos-llvm-diagnostic",
-      "displayName": "macOS LLVM Diagnostic Tests",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error", "stopOnFailure": false }
     },

@@ -1,6 +1,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <boost/test/unit_test.hpp>
@@ -19,6 +20,7 @@
 #include "http/webroute_equipment_setpoints.h"
 #include "interfaces/icommanddispatcher.h"
 #include "kernel/data_hub.h"
+#include "kernel/panel_set_point.h"
 #include "kernel/temperature.h"
 
 #include "mocks/mock_beast_basicstream_with_timeout.h"
@@ -37,6 +39,8 @@ namespace
 		CommandResult spa_result{ CommandResult::Success };
 		std::vector<uint8_t> pool_values;
 		std::vector<uint8_t> spa_values;
+		CommandResult panel_result{ CommandResult::Success };
+		std::vector<std::pair<Kernel::PanelSetPoint, uint8_t>> panel_values;
 
 		CommandResult ToggleByUuid(const boost::uuids::uuid&) override { return CommandResult::Success; }
 		CommandResult ToggleByLabel(const std::string&) override { return CommandResult::Success; }
@@ -54,6 +58,8 @@ namespace
 		CommandResult EditControllerProgram(const Scheduling::ControllerSchedule&, const Scheduling::ControllerSchedule&) override { return CommandResult::Success; }
 		CommandResult ReadControllerPrograms() override { return CommandResult::Success; }
 		bool HasControllerProgramSource() const override { return true; }
+		bool CanChangePanelSetPoint(Kernel::PanelSetPoint) const override { return true; }
+		CommandResult ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees) override { panel_values.emplace_back(set_point, degrees); return panel_result; }
 	};
 
 	struct SetpointsBranchesFixture : public AqualinkAutomate::Test::HubLocatorInjector
@@ -146,9 +152,42 @@ BOOST_AUTO_TEST_CASE(Get_ReportedSetpoints_AreSerialisedInCelsius)
 	BOOST_REQUIRE(body["pool_heater_2_enabled"].is_boolean());
 	BOOST_CHECK(!body["pool_heater_2_enabled"].get<bool>());
 	BOOST_CHECK_CLOSE(body["spa_setpoint"]["celsius"].get<double>(), 38.0, 0.01);
-	// The primary setpoints carry freshness metadata; the read-only TEMP2 does not.
+	// The primary setpoints carry freshness metadata; TEMP2 does not.
 	BOOST_CHECK(body["pool_setpoint"].contains("stale"));
 	BOOST_CHECK(!body["pool_setpoint_2"].contains("stale"));
+}
+
+BOOST_AUTO_TEST_CASE(Get_ThePossibleValues_AreWholeDegreesOfThePanel)
+{
+	DataHub()->SystemTemperatureUnits(Kernel::TemperatureUnits::Fahrenheit);
+	BOOST_CHECK(nlohmann::json::parse(Get().body())["possible"]["freeze_protect"].is_null());   // no dispatcher
+
+	RegisterDispatcher();
+	DataHub()->FreezeProtectPoint(Kernel::Temperature::ConvertToTemperatureInFahrenheit(38));
+	const auto body = nlohmann::json::parse(Get().body());
+	BOOST_CHECK_CLOSE(body["freeze_protect"]["fahrenheit"].get<double>(), 38.0, 0.01);
+	const auto& values = body["possible"]["freeze_protect"];
+	BOOST_REQUIRE_EQUAL(values.size(), 9u);   // 34 to 42 degrees Fahrenheit
+	BOOST_CHECK_CLOSE(values.front().get<double>(), 10.0 / 9.0, 0.01);
+	BOOST_CHECK_CLOSE(values.back().get<double>(), 50.0 / 9.0, 0.01);
+	BOOST_CHECK(body["possible"]["pool_2"].is_null());
+}
+
+BOOST_AUTO_TEST_CASE(Post_PanelSetPoints_AreConverted_AndARefusalIsExplained)
+{
+	using Kernel::PanelSetPoint;
+	RegisterDispatcher();
+	DataHub()->SystemTemperatureUnits(Kernel::TemperatureUnits::Fahrenheit);
+
+	auto resp = Post(R"({"freeze_protect": 3.8888, "pool_2": 20})");
+	BOOST_CHECK_EQUAL(boost::beast::http::status::ok, resp.result());
+	BOOST_CHECK((std::vector<std::pair<PanelSetPoint, uint8_t>>{ { PanelSetPoint::FreezeProtection, 39 }, { PanelSetPoint::SecondPool, 68 } }) == dispatcher->panel_values);
+	BOOST_CHECK(dispatcher->pool_values.empty());
+
+	dispatcher->panel_result = Interfaces::ICommandDispatcher::CommandResult::InvalidValue;
+	resp = Post(R"({"freeze_protect": 20})");
+	BOOST_CHECK_EQUAL(boost::beast::http::status::bad_request, resp.result());
+	BOOST_CHECK_EQUAL(nlohmann::json::parse(resp.body())["code"].get<std::string>(), "setpoint_not_accepted");
 }
 
 //-----------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
+#include <source_location>
 #include <span>
 #include <stdexcept>
 
@@ -12,6 +13,7 @@
 #include "exceptions/exception_auth_storeerror.h"
 #include "auth/auth_store_file.h"
 #include "auth/entitlement_vocabulary.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Auth
 {
@@ -111,6 +113,8 @@ namespace AqualinkAutomate::Auth
 
 	std::string ApiKeyStore::Add(ApiKeyRecord key, std::string& out_key_id)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ApiKeyStore::Add", std::source_location::current());
+
 		std::array<std::uint8_t, KEY_RANDOM_BYTES> random_bytes{};
 
 		if (1 != RAND_bytes(random_bytes.data(), static_cast<int>(random_bytes.size())))
@@ -180,6 +184,8 @@ namespace AqualinkAutomate::Auth
 
 	std::optional<ApiKeyRecord> ApiKeyStore::Authenticate(std::string_view presented_secret, std::int64_t now_unix)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ApiKeyStore::Authenticate", std::source_location::current());
+
 		if (presented_secret.empty())
 		{
 			return std::nullopt;

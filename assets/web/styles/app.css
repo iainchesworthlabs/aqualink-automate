@@ -1974,6 +1974,8 @@ nav .nav-inner { position: relative; }
 .admin-check-chip.on { border-color: var(--accent); color: var(--text-primary); }
 .admin-check-chip input { accent-color: var(--accent); }
 
+.matter-sensors { margin-top: 0.9rem; padding-top: 0.75rem; border-top: 1px solid var(--border-color); }
+
 /* === Setup === */
 .setup-card { width: min(640px, 96vw); }
 .setup-banner-inner { display: inline-flex; align-items: center; gap: 0.75rem; flex-wrap: wrap; justify-content: center; }

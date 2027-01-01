@@ -2435,6 +2435,8 @@ paths:
                 label_overrides: { "Aux1": "Pool Light", "Aux2": "Waterfall" }
                 aux_presence_overrides: { "Aux5": "present" }
                 show_aux_id_in_label: false
+                tracy: null
+                matter_sensors: ["freeze_protection"]
                 energy:
                   currency: "AUD"
                   default_rate: 0.30
@@ -2468,6 +2470,12 @@ paths:
         - `show_aux_id_in_label`: a boolean. If it is true, the name has the aux id at its end
           (example: "Pool Light (Aux5)"). This changes only the name to show, and not the label
           for commands, MQTT, or Home Assistant.
+        - `tracy`: a boolean that turns the Tracy profiler on or off immediately, or null. If it is
+          null, the `--tracy` option decides. While Tracy is on, other devices on the network can
+          connect to it without a password and can read data of the app.
+        - `matter_sensors`: the optional sensors that the Matter bridge gives to home apps, as an
+          array of `freeze_protection`, `pool_problem`, `service_mode` and `heater_cooldown`. The
+          default is an empty array
         - `energy`: the electricity rates and the rated watts of each device (the keys are the
           same as in `GET /api/energy`).
 
@@ -3342,6 +3350,10 @@ paths:
         Sets the temperature setpoints of the pool, the spa, or the two together. The values are
         in Celsius. If you do not send a field, its setpoint does not change.
 
+        `freeze_protect` and `pool_2` are for the set points in the menus of the panel. Send only
+        one of them in a request. If the panel does not accept a value, the server returns `400` and
+        the JSON body has `code: "setpoint_not_accepted"`.
+
         Each value must be a number from -10.0 to 50.0. If a value is incorrect, the server
         returns `400` and sends no command.
       operationId: setSetpoints
@@ -3771,9 +3783,9 @@ paths:
       summary: Get profiler status
       description: |-
         Returns the state of the profiler. `enabled` shows if the build contains a backend, and
-        `running` shows if the capture is active. The response also has the active backend and the
-        list of backends. The backends (Tracy, Intel VTune, AMD uProf) are only in a build with
-        `ENABLE_PROFILING=ON`. In other builds, `enabled` is false and `available` is empty.
+        `running` shows if the profiler is on. The response also has the active backend and the
+        list of backends. Each build contains Tracy. Intel VTune and AMD uProf are only in a build
+        that found their SDKs.
       operationId: getProfiling
       responses:
         '200':
@@ -3794,13 +3806,15 @@ paths:
         - Diagnostics
       summary: Control the profiler at runtime
       description: |-
-        Controls the profiler, and returns its new status. Send `{"action":"start"}` to resume the
-        capture, or `{"action":"stop"}` to pause it. To change the backend, send
+        Controls the profiler until the next start of the app, and returns its new status. To store
+        the choice for Tracy, use `tracy` in `PUT /api/preferences`. Send `{"action":"start"}` to
+        turn the profiler on, or `{"action":"stop"}` to turn it off. To change the backend, send
         `{"action":"select","backend":"tracy|vtune|uprof"}`. The build must contain the backend.
 
         Pause and resume use `__itt_pause` and `__itt_resume` for Intel VTune, and
-        `amdProfilePause` and `amdProfileResume` for AMD uProf. They have no effect for Tracy,
-        because its GUI controls the capture.
+        `amdProfilePause` and `amdProfileResume` for AMD uProf. For Tracy, start opens its port and
+        stop closes it. While Tracy is on, other devices on the network can connect to the port
+        without a password and can read data of the app.
       operationId: setProfiling
       requestBody:
         required: true
@@ -4240,7 +4254,7 @@ components:
       properties:
         id:
           type: string
-          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing, laminar_pattern, chemlink_editing]
+          enum: [fast_touch_panel, direct_setpoints, direct_switching, change_notices, direct_lights, clock_correction, spa_link_editing, laminar_pattern, chemlink_editing, set_point_editing]
         minimum_revision: { type: string, example: T, description: The first panel revision that has the feature }
         support: { type: string, enum: [supported, too_old, revision_unknown] }
         evidence:
@@ -5076,6 +5090,12 @@ components:
                 does not report it. Read-only. This value is not confirmed on real hardware yet.
             spa_setpoint:
               $ref: '#/components/schemas/Temperature'
+            freeze_protect:
+              description: |-
+                The air temperature at which the panel starts the freeze protection. It is null
+                until the OneTouch or the AqualinkTouch shows its Freeze Protect page. To change it,
+                use `/api/equipment/setpoints`.
+              $ref: '#/components/schemas/Temperature'
             staleness_threshold_seconds:
               type: integer
               format: int64
@@ -5237,6 +5257,20 @@ components:
             configuration_source:
               type: string
               description: How the configuration was determined
+            equipment_mode:
+              type: string
+              enum: [Normal, Service, TimeOut]
+              description: The mode of the controller. It accepts commands only in `Normal`.
+              example: Normal
+            matter_sensors:
+              type: array
+              description: |-
+                The optional sensors that the user selected for the Matter bridge. To change them, use
+                `PUT /api/preferences`.
+              items:
+                type: string
+                enum: [freeze_protection, pool_problem, service_mode, heater_cooldown]
+              example: [freeze_protection]
             freeze_protection_active:
               type: boolean
               nullable: true
@@ -5501,8 +5535,8 @@ components:
         pool_setpoint_2:
           description: |-
             The second pool setpoint (POOLSP2, or "TEMP2" on the panel). Only for systems with one
-            body of water (Pool-Only/Spa-Only). In other systems, it is null. Read-only. You cannot
-            set it with POST.
+            body of water (Pool-Only/Spa-Only). In other systems, it is null. To change it, send
+            `pool_2` with POST.
           $ref: '#/components/schemas/Temperature'
         pool_heater_2_enabled:
           type: boolean
@@ -5512,11 +5546,23 @@ components:
             does not report it. Read-only. This value is not confirmed on real hardware yet.
         spa_setpoint:
           $ref: '#/components/schemas/Temperature'
+        freeze_protect:
+          description: |-
+            The set point of the freeze protection. It is null until the panel shows its page for it.
+          $ref: '#/components/schemas/Temperature'
+        possible:
+          type: object
+          description: |-
+            The temperatures in Celsius that the panel accepts for these two fields of POST. A field
+            is null if the app cannot change it now, for example without `--jandy-set-point-editing`.
+          properties:
+            freeze_protect: { type: array, nullable: true, items: { type: number, format: double } }
+            pool_2: { type: array, nullable: true, items: { type: number, format: double } }
 
     SetpointsPostRequest:
       type: object
       description: |-
-        Set one or two temperature setpoints. Each value must be a number from -10.0 to 50.0
+        Set one or more temperature setpoints. Each value must be a number from -10.0 to 50.0
         (Celsius). If a value is incorrect, the server returns 400.
       properties:
         pool:
@@ -5533,6 +5579,20 @@ components:
           maximum: 50.0
           description: Spa temperature setpoint in Celsius
           example: 38.0
+        freeze_protect:
+          type: number
+          format: double
+          description: |-
+            Set point of the freeze protection in Celsius. It needs `--jandy-set-point-editing`. Use a
+            value from `possible.freeze_protect` of GET.
+          example: 4.0
+        pool_2:
+          type: number
+          format: double
+          description: |-
+            Second pool setpoint ("TEMP2") in Celsius, only for systems with one body of water. It
+            needs `--jandy-set-point-editing`. Use a value from `possible.pool_2` of GET.
+          example: 20.0
 
     TrackedCommand:
       type: object
@@ -5571,6 +5631,32 @@ components:
               format: uuid
               description: "The field is there if `status` is `success`"
         spa:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: ["success", "error"]
+            celsius:
+              type: number
+              format: double
+            command_id:
+              type: string
+              format: uuid
+              description: "The field is there if `status` is `success`"
+        freeze_protect:
+          type: object
+          properties:
+            status:
+              type: string
+              enum: ["success", "error"]
+            celsius:
+              type: number
+              format: double
+            command_id:
+              type: string
+              format: uuid
+              description: "The field is there if `status` is `success`"
+        pool_2:
           type: object
           properties:
             status:
@@ -5633,11 +5719,11 @@ components:
       properties:
         enabled:
           type: boolean
-          description: True if any profiling backend was compiled into this build (ENABLE_PROFILING=ON).
+          description: True if this build contains a profiling backend.
           example: true
         running:
           type: boolean
-          description: "True while the capture operates. False if it is paused, or if no backend is active."
+          description: "True while the profiler is on. False if it is off or paused, or if no backend is active."
           example: true
         backend:
           type: string
@@ -5661,8 +5747,8 @@ components:
           type: string
           enum: [start, stop, select]
           description: |
-            `start` resumes capture, `stop` pauses it, `select` switches the active
-            backend (requires `backend`).
+            `start` turns the profiler on (Tracy, if no backend is active), `stop` turns it off,
+            `select` switches the active backend (requires `backend`).
         backend:
           type: string
           enum: [tracy, uprof, vtune]

@@ -63,15 +63,15 @@ namespace AqualinkAutomate::Profiling
 		__itt_marker(m_Domain, __itt_null, handle, __itt_marker_scope_global);
 	}
 
-	void VTune_Profiler::PlotValue(const std::string& name, int64_t value)
+	void VTune_Profiler::PlotValue(std::string_view name, int64_t value)
 	{
-		auto counter = GetOrCreateCounter(name, __itt_metadata_s64);
+		auto counter = GetOrCreateCounter(std::string(name), __itt_metadata_s64);
 		__itt_counter_set_value(counter, &value);
 	}
 
-	void VTune_Profiler::PlotValue(const std::string& name, double value)
+	void VTune_Profiler::PlotValue(std::string_view name, double value)
 	{
-		auto counter = GetOrCreateCounter(name, __itt_metadata_double);
+		auto counter = GetOrCreateCounter(std::string(name), __itt_metadata_double);
 		__itt_counter_set_value(counter, &value);
 	}
 

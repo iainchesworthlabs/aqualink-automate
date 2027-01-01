@@ -152,3 +152,57 @@ test('Settings sends a test alert to an ntfy topic and shows the result', async 
     server.close();
   }
 });
+
+test('the Tracy profiler switch starts and stops the profiler without a restart', async ({ page, request }) => {
+  const profiling = async () => (await request.get('/api/diagnostics/profiling')).json();
+  test.skip(!(await profiling()).available.includes('tracy'), 'this build has no Tracy');
+
+  try {
+    await page.goto('/');
+    await page.locator('.nav-link', { hasText: 'Settings' }).click();
+    const tracySwitch = page.getByTestId('tracy-switch');
+    await expect(tracySwitch).not.toBeChecked();
+
+    await tracySwitch.click();
+    await expect.poll(async () => (await profiling()).running).toBe(true);
+    await expect(tracySwitch).toBeChecked();
+    expect((await (await request.get('/api/preferences')).json()).tracy).toBe(true);
+
+    await tracySwitch.click();
+    await expect.poll(async () => (await profiling()).running).toBe(false);
+    await expect(tracySwitch).not.toBeChecked();
+  } finally {
+    await request.put('/api/preferences', { data: { tracy: null } });
+  }
+});
+
+test('the optional sensors for home apps are off by default, and a choice is saved and reaches the bridge', async ({ page, request }) => {
+  const selected = async () => (await (await request.get('/api/equipment')).json()).configuration.matter_sensors;
+  expect(await selected()).toEqual([]);
+  try {
+    await page.goto('/#settings');
+    const choices = page.getByTestId('matter-sensors').getByRole('checkbox');
+    await expect(choices).toHaveCount(4);
+    const freeze = page.getByTestId('matter-sensors').getByRole('checkbox', { name: 'Freeze protection' });
+    await expect(freeze).not.toBeChecked();
+    await freeze.check();
+    await expect.poll(selected).toEqual(['freeze_protection']);
+
+    await page.reload();
+    await expect(freeze).toBeChecked();
+    await freeze.uncheck();
+    await expect.poll(selected).toEqual([]);
+
+    // A change that the server refuses does not stay on the screen.
+    await page.route('**/api/preferences', (route) => route.fulfill({ status: 403, json: { error: 'no' } }));
+    await freeze.click();
+    await expect(page.getByTestId('matter-sensors').locator('.trends-error')).toBeVisible();
+    await expect(freeze).not.toBeChecked();
+
+    const bad = await request.put('/api/preferences', { data: { matter_sensors: ['ph'] } });
+    expect(bad.status()).toBe(400);
+    expect((await bad.json()).code).toBe('invalid_matter_sensors');
+  } finally {
+    await request.put('/api/preferences', { data: { matter_sensors: [] } });
+  }
+});

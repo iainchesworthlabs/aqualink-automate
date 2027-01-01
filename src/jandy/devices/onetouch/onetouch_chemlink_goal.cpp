@@ -3,6 +3,7 @@
 #include <charconv>
 #include <format>
 #include <iterator>
+#include <source_location>
 #include <utility>
 
 #include "devices/onetouch/onetouch_chemlink_goal.h"
@@ -10,6 +11,7 @@
 #include "formatters/jandy_device_formatters.h"
 #include "logging/logging.h"
 #include "navigation/menu_model.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -191,6 +193,8 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 	GoalStatus ChemlinkGoal::Step(KeypadContext& ctx)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ChemlinkGoal::Step", std::source_location::current());
+
 		if (m_Remaining.empty() && !m_Started)
 		{
 			return GoalStatus::Done;

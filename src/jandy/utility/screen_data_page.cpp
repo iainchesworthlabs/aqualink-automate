@@ -1,5 +1,8 @@
+#include <source_location>
+
 #include "utility/screen_data_page.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -36,6 +39,8 @@ namespace AqualinkAutomate::Utility
 
 	void ScreenDataPage::Highlight(uint8_t line_index)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ScreenDataPage::Highlight", std::source_location::current());
+
 		if (CLEAR_HIGHLIGHTS == line_index)
 		{
 			LogTrace(Channel::Devices, "ScreenDataPage: Clearing all previously set highlighted lines");
@@ -88,6 +93,8 @@ namespace AqualinkAutomate::Utility
 
 	void ScreenDataPage::ShiftLines(ShiftDirections direction, uint8_t start_id, uint8_t end_id, uint8_t lines_to_shift)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("ScreenDataPage::ShiftLines", std::source_location::current());
+
 		if (m_Rows.size() < 2 || start_id > (m_Rows.size() - 2))
 		{
 			// Out of range - no suitable lines or not enough to rotate

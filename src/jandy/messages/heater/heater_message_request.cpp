@@ -59,7 +59,7 @@ namespace AqualinkAutomate::Messages
 
 	bool HeaterMessage_Request::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes from span into HeaterMessage_Request type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} bytes from span into HeaterMessage_Request type", message_bytes.size()); });
 
 		if (message_bytes.size() <= Index_OperatingMode)
 		{

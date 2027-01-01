@@ -58,8 +58,12 @@ fi
 readonly DIRECT_ACCESS_STATE="${DATA}/direct-access"
 
 # Usage: restart_with_ports <host port for 8099/tcp or null> <host port for 8443/tcp or null>
+# The Supervisor closes each port that is not in the message, so keep the port of the Tracy profiler.
 restart_with_ports() {
-    bashio::api.supervisor POST "/addons/self/options" "{\"network\":{\"8099/tcp\":$1,\"8443/tcp\":$2}}" > /dev/null \
+    local tracy_port
+    tracy_port="$(bashio::addon.port '8086' || true)"
+    bashio::var.has_value "${tracy_port}" || tracy_port=null
+    bashio::api.supervisor POST "/addons/self/options" "{\"network\":{\"8099/tcp\":$1,\"8443/tcp\":$2,\"8086/tcp\":${tracy_port}}}" > /dev/null \
         && bashio::addon.restart
 }
 

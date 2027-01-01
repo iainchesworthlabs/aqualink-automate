@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <format>
 #include <optional>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -19,6 +20,7 @@
 #include "devices/jandy_device_types.h"
 #include "formatters/jandy_device_formatters.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/string_manipulation.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -197,6 +199,8 @@ namespace AqualinkAutomate::Devices::IAQ
 
 	void AquaPureWriter::ObserveMenuPage(const PageModel& page)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AquaPureWriter::ObserveMenuPage", std::source_location::current());
+
 		if (IAQ_PAGE_MENU != page.PageId())
 		{
 			return;
@@ -458,6 +462,8 @@ namespace AqualinkAutomate::Devices::IAQ
 
 	void AquaPureWriter::ProcessStep(const PageModel& page, ICommandSink& sink, const JandyDeviceType& device_id)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AquaPureWriter::ProcessStep", std::source_location::current());
+
 		if (!m_Pending.has_value())
 		{
 			return;

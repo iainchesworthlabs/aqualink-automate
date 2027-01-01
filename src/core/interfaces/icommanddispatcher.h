@@ -10,6 +10,7 @@
 #include "kernel/body_of_water_ids.h"
 #include "kernel/chemistry_controller_change.h"
 #include "kernel/circulation.h"
+#include "kernel/panel_set_point.h"
 
 namespace AqualinkAutomate::Scheduling { struct ControllerSchedule; }
 
@@ -71,6 +72,11 @@ namespace AqualinkAutomate::Interfaces
 		// not accept a value.
 		virtual CommandResult ChangeChemistryController(const Kernel::ChemistryControllerChange&) { return CommandResult::DeviceNotFound; }
 		virtual bool CanChangeChemistryController() const { return false; }
+
+		// Change a temperature in the settings of the panel, in the unit of the panel. InvalidValue if the
+		// panel does not accept the value.
+		virtual CommandResult ChangePanelSetPoint(Kernel::PanelSetPoint, uint8_t) { return CommandResult::DeviceNotFound; }
+		virtual bool CanChangePanelSetPoint(Kernel::PanelSetPoint) const { return false; }
 
 		virtual CommandResult SelectIAQPageButton(uint8_t button_index) = 0;
 

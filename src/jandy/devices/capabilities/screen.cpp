@@ -54,7 +54,7 @@ namespace AqualinkAutomate::Devices::Capabilities
 			for (auto& processor : actionable_processors)
 			{
 				auto process_page_zone = Factory::ProfilingUnitFactory::Instance().CreateZone("Screen::ProcessScreenUpdates -> process_page", std::source_location::current());
-				LogTrace(Channel::Devices, std::format("Device screen mode -> processing page {}", magic_enum::enum_name(processor.PageType())));
+				LogTrace(Channel::Devices, [&] { return std::format("Device screen mode -> processing page {}", magic_enum::enum_name(processor.PageType())); });
 
 				// As there's a specific processor, set the page type to the processor's page type.
 				m_DisplayedPageType = processor.PageType();

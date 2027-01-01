@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <format>
+#include <source_location>
 
 #include "devices/iaq/iaq_command_sink.h"
 #include "devices/iaq/iaq_page_model.h"
@@ -11,6 +12,7 @@
 #include "formatters/jandy_device_formatters.h"
 #include "kernel/data_hub.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "profiling/profiling.h"
 #include "utility/case_insensitive_comparision.h"
 
@@ -55,6 +57,8 @@ namespace AqualinkAutomate::Devices::IAQ
 	Capabilities::ActuationResult SpaSwitchWriter::Queue(uint8_t switch_number, uint8_t button_number,
 		const std::string& function, bool emulation_active, bool channel_busy, const JandyDeviceType& device_id)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SpaSwitchWriter::Queue", std::source_location::current());
+
 		// Program a spa-side switch button's function over the bus by driving the AqualinkTouch (0x33)
 		// "4 Function Spa Switch" detail page (RE'd + cross-validated from iaq_spaswitch_edit{,2}.cap;
 		// see docs/alwin32/spaside-remotes.md). Only an EMULATED panel transmits, so a passive decoder

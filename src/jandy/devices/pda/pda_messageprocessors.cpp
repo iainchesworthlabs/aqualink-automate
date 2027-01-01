@@ -22,7 +22,7 @@ namespace AqualinkAutomate::Devices
 			}
 		);
 
-		LogDebug(Channel::Devices, std::format("Decoded PDA-specific JandyMessage_Ack payload: key press -> {} (raw: 0x{:02x})", magic_enum::enum_name(key_press), msg.Command()));
+		LogDebug(Channel::Devices, [&] { return std::format("Decoded PDA-specific JandyMessage_Ack payload: key press -> {} (raw: 0x{:02x})", magic_enum::enum_name(key_press), msg.Command()); });
 
 		// Kick the watchdog to indicate that this device is alive.
 		Restartable::Kick();
@@ -78,7 +78,7 @@ namespace AqualinkAutomate::Devices
 		if (PDA_PAGE_LINES <= msg.LineId())
 		{
 			// PDA_MESSAGE_LONG_AIRWATER, PDA_MESSAGE_LONG_TEMPERATURE, and other unsupported line types are handled the same way
-			LogDebug(Channel::Devices, std::format("PDA device received a MessageLong update for an unsupported line; line id -> {}, content -> '{}'", msg.LineId(), msg.Line()));
+			LogDebug(Channel::Devices, [&] { return std::format("PDA device received a MessageLong update for an unsupported line; line id -> {}, content -> '{}'", msg.LineId(), msg.Line()); });
 			Signal_AckMessage(Messages::AckTypes::V1_Normal, KeyCommands::NoKeyCommand);
 		}
 		else
@@ -146,7 +146,7 @@ namespace AqualinkAutomate::Devices
 
 	void PDADevice::Slot_PDA_Unknown_PDA_1B(const Messages::JandyMessage_Unknown& msg) const
 	{
-		LogDebug(Channel::Devices, std::format("PDA device received a JandyMessage_Unknown signal: type -> 0x{:02x}", msg.RawId()));
+		LogDebug(Channel::Devices, [&] { return std::format("PDA device received a JandyMessage_Unknown signal: type -> 0x{:02x}", msg.RawId()); });
 	}
 
 }

@@ -123,6 +123,7 @@ BOOST_AUTO_TEST_CASE(PrefsBranches_FieldRejectionsCarryStableErrorCodes)
 
 	// Booleans and objects must actually be booleans and objects.
 	reject(nlohmann::json{ { "show_aux_id_in_label", "yes" } }, "invalid_show_aux_id");
+	reject(nlohmann::json{ { "tracy", "yes" } }, "invalid_tracy");
 	reject(nlohmann::json{ { "ui", "not-an-object" } }, "invalid_ui");
 	reject(nlohmann::json{ { "aux_presence_overrides", "not-an-object" } }, "invalid_aux_presence_overrides");
 	reject(nlohmann::json{ { "aux_presence_overrides", { { "AUX1", "maybe" } } } }, "invalid_aux_presence_overrides");

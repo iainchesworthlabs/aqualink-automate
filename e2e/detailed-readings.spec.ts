@@ -260,3 +260,77 @@ test('a ChemLink change sends only the new values and waits for the panel', asyn
   state = 'Applied';
   await expect(card.getByRole('status')).toHaveText('The panel reports the new settings.', { timeout: 15_000 });
 });
+
+test('the freeze protection set point and Pool Setpoint 2 show only when the panel reports them', async ({ page }) => {
+  let reported = false;
+  await page.route('**/api/equipment', async (route) => {
+    const body = await (await route.fetch()).json();
+    const value = (celsius: number) => (reported ? { celsius, fahrenheit: celsius * 1.8 + 32 } : null);
+    body.temperatures = { ...body.temperatures, freeze_protect: value(3), pool_setpoint_2: value(15) };
+    await route.fulfill({ json: body });
+  });
+  const freeze = page.getByTestId('freeze-setpoint');
+  const pool2 = page.getByTestId('pool-setpoint-2');
+
+  await page.goto('/#detailed');
+  await expect(page.getByText('System status', { exact: true })).toBeVisible();
+  await expect(freeze).toBeHidden();
+  await expect(pool2).toBeHidden();
+
+  reported = true;
+  await page.reload();
+  await expect(freeze.locator('.kv-v')).toContainText('3');
+  await expect(pool2.locator('.kv-v')).toContainText('15');
+});
+
+test('a set point of the panel menus is changed with a value that the panel accepts', async ({ page }) => {
+  const commandId = 'freeze-1';
+  const sent: object[] = [];
+  let state = 'Queued';
+  let freeze = 38;
+  let canChange = false;
+  const celsius = (fahrenheit: number) => (fahrenheit - 32) * 5 / 9;
+  await page.route('**/api/equipment/setpoints', async (route) => {
+    if (route.request().method() === 'POST') {
+      sent.push(route.request().postDataJSON());
+      return route.fulfill({ json: { freeze_protect: { status: 'success', command_id: commandId } } });
+    }
+    return route.fulfill({ json: { possible: { freeze_protect: canChange ? [34, 35, 36, 37, 38, 39, 40, 41, 42].map(celsius) : null, pool_2: null } } });
+  });
+  await page.route(`**/api/equipment/commands/${commandId}`, (route) => route.fulfill({ json: { command_id: commandId, state } }));
+  await page.route('**/api/equipment', async (route) => {
+    const response = await route.fetch();
+    const equipment = await response.json();
+    equipment.temperatures.freeze_protect = { celsius: celsius(freeze), fahrenheit: freeze };
+    await route.fulfill({ response, json: equipment });
+  });
+
+  await page.goto('/#detailed');
+  const card = page.getByTestId('panel-set-points');
+  await expect(page.getByTestId('freeze-setpoint')).toBeVisible();
+  await expect(card).toBeHidden();
+
+  canChange = true;
+  await page.reload();
+  await card.getByRole('button', { name: 'Change set points' }).click();
+  const select = card.getByLabel('Freeze protection set point');
+  await expect(card.locator('select')).toHaveCount(1);
+  await expect(select.locator('option')).toHaveCount(10);   // nine values, and the hidden one for "not known"
+  const save = card.getByRole('button', { name: 'Save' });
+  await expect(save).toBeDisabled();
+  const present = await select.inputValue();
+  expect(present).toBe('4');
+
+  await select.selectOption('5');
+  await save.click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect((sent[0] as { freeze_protect: number }).freeze_protect).toBeCloseTo(celsius(39), 5);
+
+  await expect(card.getByRole('status')).toHaveText('The app changes the settings.');
+  await expect(select).toBeDisabled();
+  freeze = 39;
+  state = 'Applied';
+  await expect(card.getByRole('status')).toHaveText('The panel reports the new settings.', { timeout: 15_000 });
+  await expect(select).toHaveValue('5');
+  await expect(save).toBeDisabled();
+});

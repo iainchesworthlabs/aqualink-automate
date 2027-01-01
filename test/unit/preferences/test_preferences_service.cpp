@@ -54,6 +54,30 @@ BOOST_AUTO_TEST_CASE(ApplyJson_ValidUpdatesHubLive)
 	BOOST_CHECK_EQUAL(hub->UiPreferences["chemistryBands"]["ph"]["goodMin"], 7.4);
 }
 
+BOOST_AUTO_TEST_CASE(ApplyJson_MatterSensors_OffByDefaultAndOnlyKnownNames)
+{
+	Options::Preferences::PreferencesSettings settings;
+	Preferences::PreferencesService service(*this, settings);
+	std::string error;
+
+	BOOST_CHECK_EQUAL(nlohmann::json::array(), service.ToJson()["matter_sensors"]);
+
+	const auto sensors = nlohmann::json::parse(R"(["freeze_protection","pool_problem"])");
+	BOOST_REQUIRE_MESSAGE(service.ApplyJson({ { "matter_sensors", sensors } }, error), error);
+	BOOST_CHECK_EQUAL(sensors, service.ToJson()["matter_sensors"]);
+
+	for (const auto* bad : { R"({"matter_sensors":"freeze_protection"})", R"({"matter_sensors":["ph"]})", R"({"matter_sensors":[1]})" })
+	{
+		std::string code;
+		BOOST_CHECK(!service.ApplyJson(nlohmann::json::parse(bad), error, code));
+		BOOST_CHECK_EQUAL("invalid_matter_sensors", code);
+	}
+	BOOST_CHECK_EQUAL(sensors, service.ToJson()["matter_sensors"]);
+
+	BOOST_REQUIRE_MESSAGE(service.ApplyJson(nlohmann::json::parse(R"({"matter_sensors":[]})"), error), error);
+	BOOST_CHECK(service.ToJson()["matter_sensors"].empty());
+}
+
 BOOST_AUTO_TEST_CASE(ApplyJson_Location_SetClearAndReject)
 {
 	Options::Preferences::PreferencesSettings settings;
@@ -249,6 +273,32 @@ BOOST_AUTO_TEST_CASE(ApplyJson_AuxPresenceOverridesRoundTripAndValidate)
 	// Clearing back to "auto" round-trips too.
 	BOOST_REQUIRE(service.ApplyJson(nlohmann::json{ { "aux_presence_overrides", nlohmann::json::object() } }, error, error_code));
 	BOOST_CHECK(Find<Kernel::PreferencesHub>()->AuxPresenceOverrides.empty());
+}
+
+BOOST_AUTO_TEST_CASE(Tracy_IsUnsetUntilTheUserChooses)
+{
+	Options::Preferences::PreferencesSettings settings;
+	Preferences::PreferencesService service(*this, settings);
+	const auto hub = Find<Kernel::PreferencesHub>();
+	std::string error;
+
+	int changes{ 0 };
+	const boost::signals2::scoped_connection connection = hub->TracyChangedSignal.connect([&changes]() { ++changes; });
+
+	BOOST_CHECK(service.ToJson()["tracy"].is_null());
+
+	BOOST_REQUIRE(service.ApplyJson(nlohmann::json{ { "tracy", true } }, error));
+	BOOST_CHECK(hub->Tracy == true);
+	BOOST_CHECK_EQUAL(service.ToJson()["tracy"], true);
+
+	// An update of a different field does not change it.
+	BOOST_REQUIRE(service.ApplyJson(nlohmann::json{ { "show_aux_id_in_label", true } }, error));
+	BOOST_CHECK(hub->Tracy == true);
+	BOOST_CHECK_EQUAL(changes, 1);
+
+	BOOST_REQUIRE(service.ApplyJson(nlohmann::json{ { "tracy", nullptr } }, error));
+	BOOST_CHECK(!hub->Tracy.has_value());
+	BOOST_CHECK_EQUAL(changes, 2);
 }
 
 BOOST_AUTO_TEST_CASE(SpaSwitchButtons_RoundTripAndValidate)

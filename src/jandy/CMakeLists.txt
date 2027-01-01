@@ -29,6 +29,7 @@ target_sources(
 	devices/iaq/iaq_messageprocessors.cpp
 	devices/iaq/iaq_statusprocessors.cpp
 	devices/iaq/iaq_aquapure_writer.cpp
+	devices/iaq/iaq_set_point_writer.cpp
 	devices/iaq/iaq_page_model.cpp
 	devices/iaq/iaq_page_registry.cpp
 	devices/iaq/iaq_schedule_parser.cpp
@@ -54,6 +55,7 @@ target_sources(
 	devices/keypad/keypad_messageprocessors.cpp 
 	devices/onetouch/onetouch_message_router.cpp
 	devices/onetouch/onetouch_chemlink_goal.cpp
+	devices/onetouch/onetouch_freeze_goal.cpp
 	devices/onetouch/onetouch_goals.cpp
 	devices/onetouch/onetouch_set_clock_goal.cpp
 	devices/onetouch/onetouch_spa_link_goal.cpp

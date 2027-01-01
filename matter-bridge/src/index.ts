@@ -9,7 +9,7 @@ import { loadConfig } from "./config.js";
 import { AqualinkClient, type WsEvent } from "./aqualink-client.js";
 import { MatterBridge } from "./bridge.js";
 import { startStatusServer } from "./status-server.js";
-import { hiddenDeviceIds, parseDevices, parseTemperatureSensors } from "./device-map.js";
+import { hiddenDeviceIds, parseDevices, parseStateSensors, parseTemperatureSensors, POOL_PROBLEM } from "./device-map.js";
 
 const log = (msg: string) => console.log(`[matter-bridge] ${msg}`);
 
@@ -28,6 +28,8 @@ async function refresh(client: AqualinkClient, bridge: MatterBridge): Promise<vo
     const [snapshot, buttons] = await Promise.all([client.getEquipment(), client.getButtons()]);
     await bridge.syncDevices(parseDevices(snapshot, hiddenDeviceIds(buttons)));
     await bridge.syncTemperatures(parseTemperatureSensors(snapshot.temperatures));
+    const needsAlerts = snapshot.configuration?.matter_sensors?.includes(POOL_PROBLEM) === true;
+    await bridge.syncStateSensors(parseStateSensors(snapshot, needsAlerts ? await client.getActiveAlerts() : undefined));
   } catch (err) {
     log(`refresh failed: ${(err as Error).message}`);
     await bridge.markUnreachable();
@@ -100,6 +102,7 @@ async function main(): Promise<void> {
       case "SystemStatusChange":
       case "ChemistryUpdate":
       case "SystemStateUpdate":
+      case "AlertTransition":
         // State changed somewhere; re-sync the device set (cheap, debounced).
         scheduleRefresh();
         break;

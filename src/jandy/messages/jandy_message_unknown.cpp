@@ -38,7 +38,7 @@ namespace AqualinkAutomate::Messages
 
 	bool JandyMessage_Unknown::SerializeContents(std::vector<uint8_t>& message_bytes) const
 	{
-		LogTrace(Channel::Messages, std::format("Serialising JandyMessage_Unknown type into {} bytes", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Serialising JandyMessage_Unknown type into {} bytes", message_bytes.size()); });
 
 		// Emit the retained payload so a round-tripped Unknown frame keeps its bytes
 		// (previously the payload was silently dropped on re-serialisation).
@@ -49,7 +49,7 @@ namespace AqualinkAutomate::Messages
 
 	bool JandyMessage_Unknown::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes into JandyMessage_Unknown type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} bytes into JandyMessage_Unknown type", message_bytes.size()); });
 
 		// Retain the raw payload verbatim (the bytes between the 4-byte header and the
 		// 3-byte footer) so undecoded frames -- e.g. an unrecognised command sent TO the

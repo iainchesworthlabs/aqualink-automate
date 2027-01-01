@@ -60,6 +60,8 @@ namespace AqualinkAutomate::Devices
 		bool CanSetLight(const Kernel::LightDescription& light) const override;
 		CommandResult ChangeChemistryController(const Kernel::ChemistryControllerChange& change) override;
 		bool CanChangeChemistryController() const override;
+		CommandResult ChangePanelSetPoint(Kernel::PanelSetPoint set_point, uint8_t degrees) override;
+		bool CanChangePanelSetPoint(Kernel::PanelSetPoint set_point) const override;
 		CommandResult SelectIAQPageButton(uint8_t button_index) override;
 		CommandResult CreateControllerProgram(const Scheduling::ControllerSchedule& program) override;
 		CommandResult DeleteControllerProgram(const Scheduling::ControllerSchedule& program) override;

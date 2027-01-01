@@ -1,10 +1,12 @@
 #include "startup/jandy_startup_coordinator.h"
 
 #include <format>
+#include <source_location>
 
 #include <magic_enum/magic_enum.hpp>
 
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "startup/jandy_startup_planner.h"
 
 using namespace AqualinkAutomate::Logging;
@@ -44,6 +46,8 @@ namespace AqualinkAutomate::Jandy::Startup
 
 	StartupCoordinator::Phase StartupCoordinator::Advance(bool detection_window_elapsed)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("StartupCoordinator::Advance", std::source_location::current());
+
 		switch (m_Phase)
 		{
 		case Phase::Idle:

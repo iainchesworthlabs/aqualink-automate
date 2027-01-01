@@ -402,7 +402,6 @@ BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_TemperatureSensorsHaveCorrectC
 			if (platform == "sensor")
 			{
 				++temp_sensor_count;
-				BOOST_CHECK_EQUAL(cmp["state_class"], "measurement");
 			}
 			else if (platform == "number")
 			{
@@ -419,6 +418,18 @@ BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_TemperatureSensorsHaveCorrectC
 	// TEMP2]) + 2 number entities (pool_setpoint, spa_setpoint)
 	BOOST_CHECK_EQUAL(temp_sensor_count, 5);
 	BOOST_CHECK_EQUAL(temp_number_count, 2);
+
+	// Settings of the panel are not measurements. Bridges to other apps show those as thermometers.
+	for (const auto* key : { "freeze_protect_temp", "pool_setpoint_2" })
+	{
+		BOOST_CHECK_MESSAGE(!cmps[key].contains("state_class"), key);
+		BOOST_CHECK_EQUAL("diagnostic", cmps[key].value("entity_category", ""));
+	}
+	for (const auto* key : { "pool_temp", "spa_temp", "air_temp" })
+	{
+		BOOST_CHECK_EQUAL("measurement", cmps[key].value("state_class", ""));
+		BOOST_CHECK_MESSAGE(!cmps[key].contains("entity_category"), key);
+	}
 }
 
 BOOST_AUTO_TEST_CASE(Test_PublishDiscoveryConfigs_BinarySensorsHavePayloadOnOff)

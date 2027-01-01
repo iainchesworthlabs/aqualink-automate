@@ -57,7 +57,7 @@ namespace AqualinkAutomate::Messages
 
 	bool JandyMessage_Ack::DeserializeContents(std::span<const uint8_t> message_bytes)
 	{
-		LogTrace(Channel::Messages, std::format("Deserialising {} bytes from span into JandyMessage_Ack type", message_bytes.size()));
+		LogTrace(Channel::Messages, [&] { return std::format("Deserialising {} bytes from span into JandyMessage_Ack type", message_bytes.size()); });
 
 		if (message_bytes.size() <= Index_AckType)
 		{
@@ -72,7 +72,7 @@ namespace AqualinkAutomate::Messages
 			m_AckType = static_cast<uint8_t>(message_bytes[Index_AckType]);
 			m_Command = static_cast<uint8_t>(message_bytes[Index_Command]);
 
-			LogDebug(Channel::Messages, std::format("Deserialised JandyMessage_Ack: Ack Type -> {} (0x{:02x}), Command -> 0x{:02x}", m_AckType, static_cast<uint8_t>(message_bytes[Index_AckType]), m_Command));
+			LogDebug(Channel::Messages, [&] { return std::format("Deserialised JandyMessage_Ack: Ack Type -> {} (0x{:02x}), Command -> 0x{:02x}", m_AckType, static_cast<uint8_t>(message_bytes[Index_AckType]), m_Command); });
 
 			return true;
 		}

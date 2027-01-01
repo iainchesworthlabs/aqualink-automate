@@ -18,6 +18,8 @@ from gi.repository import Gdk, GLib, Gtk  # noqa: E402
 
 import language  # noqa: E402
 import pairing  # noqa: E402
+import theme  # noqa: E402
+import tracing  # noqa: E402
 
 # Blur, shadows and transitions need much time on this small graphics chip.
 STYLE = """* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none !important;
@@ -50,6 +52,7 @@ START = time.monotonic()
 
 def note(text):
     print("kiosk %.1f s: %s" % (time.monotonic() - START, text), flush=True)
+    tracing.say(text)
 
 
 def ask(what, data=None, wait=6):
@@ -60,42 +63,44 @@ def ask(what, data=None, wait=6):
 
 
 def start_page():
-    """Return the page to open, if it starts with Quick Controls, the language, and the key of the panel. The page is the one in the settings, or the setup page
+    """Return the page to open, if it starts with Quick Controls, the language, the theme, and the key of the panel. The page is the one in the settings, or the setup page
     if that one does not answer. The service for the settings starts at the same time."""
     for _ in range(20):
         try:
             now, saved = ask("state"), ask("pairing")
             if now["new"]:
-                return SETUP + "#menu", True, now["language"], saved  # The guided first start is not finished.
-            return now["page"] if now["answers"] else SETUP, now["start"] == "simple", now["language"], saved
+                return SETUP + "#menu", True, now["language"], now["theme"], saved  # The guided first start is not finished.
+            return now["page"] if now["answers"] else SETUP, now["start"] == "simple", now["language"], now["theme"], saved
         except (OSError, ValueError, KeyError):
             time.sleep(0.5)
-    return SETUP, True, "", {}
+    return SETUP, True, "", "", {}
 
 
-class Language:
-    """Give each page the language of the panel, and keep the one that a person selects in a page."""
+class Choice:
+    """Give each page the language or the theme of the panel, and keep the one that a person selects in a page."""
 
-    def __init__(self, add, remove):
-        self.add, self.remove, self.script, self.order = add, remove, None, threading.Lock()
+    def __init__(self, name, script, add, remove):
+        self.name, self.make, self.add, self.remove, self.script, self.order = name, script, add, remove, None, threading.Lock()
+        self.value = ""
 
-    def use(self, code):
+    def use(self, value):
+        self.value = value
         if self.script:
             self.remove(self.script)
-        self.script = self.add(language.script(code))
+        self.script = self.add(self.make(value))
 
-    def select(self, code, page):
+    def select(self, value, page):
         # The next page needs it at once.
-        self.use(code)
+        self.use(value)
         if page.startswith(SETUP):
             return  # The setup page has saved it already. A second time here could come after a newer selection.
 
         def work():
             with self.order:
                 try:
-                    ask("language", {"language": code}, 30)
+                    ask(self.name, {self.name: value}, 30)
                 except (OSError, ValueError) as error:
-                    note("the language was not saved: %s" % error)
+                    note("the %s was not saved: %s" % (self.name, error))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -103,10 +108,10 @@ class Language:
 class Pairing:
     """Give the page the key of the panel, and tell panel.py when the page changes it."""
 
-    def __init__(self, view, add, remove, open_setup, select_language):
-        self.view, self.add, self.remove, self.open_setup, self.select_language = view, add, remove, open_setup, select_language
+    def __init__(self, view, add, remove, open_setup, choices):
+        self.view, self.add, self.remove, self.open_setup, self.choices = view, add, remove, open_setup, choices
         self.saved, self.script, self.order = {}, None, threading.Lock()
-        self.waiting = None
+        self.waiting, self.page = None, tracing.Page()
 
     def use(self, saved):
         if self.script:
@@ -116,13 +121,16 @@ class Pairing:
     def message(self, _, value):
         try:
             text = value.to_json(0)
+            if tracing.tracy and self.page.message(json.loads(text)):
+                return
             if pairing.opens_setup(text):
                 self.open_setup()
                 return
-            selected = language.read_message(text)
-            if selected:
-                self.select_language(selected, self.view.get_uri() or "")
-                return
+            for read, choice in self.choices:
+                selected = read(text)
+                if selected:
+                    choice.select(selected, self.view.get_uri() or "")
+                    return
             key = pairing.read_message(text)
         except (ValueError, TypeError):
             note("a message of the page is not correct")
@@ -168,8 +176,8 @@ class Backlight:
     """Make the screen dark when nobody touches it. The first touch makes it bright again and can scroll, but does not press."""
     DARK = 4  # Percent.
 
-    def __init__(self, open_setup, wake):
-        self.open_setup, self.wake, self.holds = open_setup, wake, 0
+    def __init__(self, hold, wake):
+        self.hold, self.wake = hold, wake
         found = glob.glob("/sys/class/backlight/*/brightness")
         self.path = found[0] if found else None
         self.dark, self.touched = False, time.monotonic()
@@ -228,27 +236,73 @@ class Backlight:
         if not begins and not ends and kind != Gdk.EventType.TOUCH_UPDATE:
             return False
         self.touched = time.monotonic()
+        with tracing.zone("touch %s" % kind.value_nick):
+            self.use(kind, begins, event)
+        return False
+
+    def use(self, kind, begins, event):
         if begins and self.dark:
             self.wake()
             self.check()
-        self.hold(kind, begins, event)
-        return False
+        self.hold.event(kind, begins, event)
 
-    def hold(self, kind, begins, event):
-        """Hold the top left corner for 3 seconds to open the setup page. The longest time of Gtk.GestureLongPress is 1 second."""
+
+class Hold:
+    """Hold the top left corner to open the setup page. A bar shows the time that is left.
+    This is not in the page, so it operates also when the page is stuck. The longest time of Gtk.GestureLongPress is 1 second."""
+    TIME = 2.0
+    SHOWN = 0.4  # A usual tap is shorter, so it does not show the bar.
+
+    def __init__(self, open_setup, text):
+        self.open_setup, self.text, self.start, self.timer = open_setup, text, 0, 0
+        self.label, self.bar = Gtk.Label(), Gtk.ProgressBar()
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, halign=Gtk.Align.CENTER, valign=Gtk.Align.START,
+                           margin_top=40, visible=False, can_target=False)
+        self.box.add_css_class("hold")
+        self.box.append(self.label)
+        self.box.append(self.bar)
+
+    def event(self, kind, begins, event):
         found, x, y = event.get_position()
         inside = found and x < 300 and y < 200
         if begins and inside:
-            self.holds = self.holds or GLib.timeout_add_seconds(3, self.held)
-        elif self.holds and not (kind == Gdk.EventType.TOUCH_UPDATE and inside):
-            GLib.source_remove(self.holds)
-            self.holds = 0
-            note("the hold ended: %s at %d, %d" % (kind.value_nick, x, y) if found else "the hold ended: %s" % kind.value_nick)
+            # GTK can give two events for the start of one touch.
+            if not self.timer:
+                self.start = time.monotonic()
+                self.timer = GLib.timeout_add(50, self.step)
+        elif self.timer and not (kind == Gdk.EventType.TOUCH_UPDATE and inside):
+            GLib.source_remove(self.timer)
+            self.end()
 
-    def held(self):
-        self.holds = 0
-        self.open_setup()
-        return False
+    def step(self):
+        part = (time.monotonic() - self.start) / self.TIME
+        if part >= 1:
+            self.end()
+            self.open_setup()
+            return False
+        if part * self.TIME >= self.SHOWN:
+            if not self.box.get_visible():
+                self.label.set_text(self.text())
+                self.box.set_visible(True)
+            self.bar.set_fraction(part)
+        return True
+
+    def end(self):
+        self.timer = 0
+        self.box.set_visible(False)
+
+
+def draw_zones(window):
+    """Show in Tracy how long GTK draws a picture. The page itself is drawn before, in the programs of WebKit."""
+    clock, place = window.get_frame_clock(), []
+    clock.connect("before-paint", lambda _: place.append(tracing.begin("draw")))
+
+    def done(_):
+        while place:
+            tracing.end(place.pop())
+        tracing.frame()
+
+    clock.connect("after-paint", done)
 
 
 def activate(app):
@@ -257,7 +311,11 @@ def activate(app):
     logo.set_content_fit(Gtk.ContentFit.SCALE_DOWN)
     logo.add_css_class("start")
     colours = Gtk.CssProvider()
-    colours.load_from_string(".start { background: #0f172a; }")
+    colours.load_from_string(""".start { background: #0f172a; }
+.hold { background: #0f172a; color: #ffffff; border: 3px solid #49c0c6; border-radius: 28px; padding: 34px 48px; font-size: 36px; font-weight: 600; }
+.hold trough, .hold progress { min-height: 18px; border-radius: 9px; border: 0; background: #334155; }
+.hold trough { min-width: 760px; }
+.hold progress { background: #49c0c6; }""")
     Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), colours, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
     layers = Gtk.Overlay()
@@ -273,7 +331,8 @@ def activate(app):
 
 
 def open_browser(window, layers, logo):
-    from gi.repository import WebKit
+    with tracing.zone("load WebKit"):
+        from gi.repository import WebKit
 
     # A finger is less steady than a mouse. With the normal values, a tap that moves 8 pixels is a scroll, and a tap
     # of half a second is a long press, so WebKit does not make a click.
@@ -300,6 +359,9 @@ def open_browser(window, layers, logo):
         return script
 
     add(SCRIPT)
+    if tracing.tracy:
+        add(tracing.PAGE)
+        draw_zones(window)
     # The page is for a desk. On a wall, with a finger, it must be larger.
     # The page needs about 350 MB. WebKit starts to give memory back at a third of its limit, and the limit is the memory
     # of the panel (945 MB), so without this it drops prepared pages and program code all the time.
@@ -312,8 +374,9 @@ def open_browser(window, layers, logo):
     def open_setup():
         view.load_uri(SETUP + "#menu")
 
-    languages = Language(add, content.remove_script)
-    keys = Pairing(view, add, content.remove_script, open_setup, languages.select)
+    languages = Choice("language", language.script, add, content.remove_script)
+    themes = Choice("theme", theme.script, add, content.remove_script)
+    keys = Pairing(view, add, content.remove_script, open_setup, [(language.read_message, languages), (theme.read_message, themes)])
     content.connect("script-message-received::panel", keys.message)
     content.register_script_message_handler("panel", None)
 
@@ -364,7 +427,9 @@ def open_browser(window, layers, logo):
     def wake():
         view.evaluate_javascript("window.panelWake && panelWake()", -1, None, None, None, None)
 
-    backlight = Backlight(open_setup, wake)
+    hold = Hold(open_setup, lambda: language.text(languages.value, "hold.text"))
+    layers.add_overlay(hold.box)
+    backlight = Backlight(hold, wake)
     touches = Gtk.EventControllerLegacy(propagation_phase=Gtk.PropagationPhase.CAPTURE)
     touches.connect("event", backlight.event)
     window.add_controller(touches)
@@ -381,8 +446,9 @@ def open_browser(window, layers, logo):
     alive()
     GLib.timeout_add_seconds(5, alive)
 
-    def load(address, simple, code, saved):
+    def load(address, simple, code, colours, saved):
         languages.use(code)
+        themes.use(colours)
         keys.use(saved)
         add(FIRST % ("true" if simple else "false"))
         view.load_uri(os.environ.get("PANEL_PAGE") or address)
@@ -392,6 +458,7 @@ def open_browser(window, layers, logo):
     return False
 
 
+tracing.start("browser")
 application = Gtk.Application(application_id="com.iainchesworthlabs.aqualink.panel")
 application.connect("activate", activate)
 application.run([])

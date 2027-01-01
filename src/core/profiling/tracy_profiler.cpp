@@ -1,22 +1,39 @@
-#include <cstring>
-
 #include <tracy/Tracy.hpp>
 #include <tracy/TracyC.h>
 
+#include "logging/logging.h"
 #include "profiling/tracy_profiler.h"
+#include "profiling/tracy_session.h"
 #include "profiling/profiling_units/tracy_zone.h"
 #include "profiling/types/profiling_types.h"
+
+using namespace AqualinkAutomate::Logging;
 
 namespace AqualinkAutomate::Profiling
 {
 
 	void Tracy_Profiler::StartProfiling()
 	{
+		TracySession::Start();
+
+		LogWarning(Channel::Profiling, "Tracy is on. A profiler can connect to it without a password and can read data of the app. Turn it off after use");
 	}
 
 	void Tracy_Profiler::StopProfiling()
 	{
-		tracy::GetProfiler().RequestShutdown();
+		TracySession::Stop();
+
+		LogInfo(Channel::Profiling, "Tracy is off");
+	}
+
+	void Tracy_Profiler::Resume()
+	{
+		StartProfiling();
+	}
+
+	void Tracy_Profiler::Pause()
+	{
+		StopProfiling();
 	}
 
 	ZonePtr Tracy_Profiler::CreateZone(FramePtr frame, const std::string& name) const
@@ -26,54 +43,65 @@ namespace AqualinkAutomate::Profiling
 
 	void Tracy_Profiler::Message(std::string_view text) const
 	{
-		TracyMessage(text.data(), text.size());
+		if (const TracySession::Use tracy_use; tracy_use)
+		{
+			TracyMessage(text.data(), text.size());
+		}
 	}
 
 	void Tracy_Profiler::Message(std::string_view text, uint32_t colour) const
 	{
-		TracyMessageC(text.data(), text.size(), colour);
+		if (const TracySession::Use tracy_use; tracy_use)
+		{
+			TracyMessageC(text.data(), text.size(), colour);
+		}
 	}
 
-	void Tracy_Profiler::PlotValue(const std::string& name, int64_t value)
+	void Tracy_Profiler::PlotValue(std::string_view name, int64_t value)
 	{
-		const char* name_ptr = GetOrCacheName(m_PlotNameCache, name);
-		TracyPlot(name_ptr, value);
+		if (const TracySession::Use tracy_use; tracy_use)
+		{
+			const char* name_ptr = GetOrCacheName(m_PlotNameCache, name);
+			TracyPlot(name_ptr, value);
+		}
 	}
 
-	void Tracy_Profiler::PlotValue(const std::string& name, double value)
+	void Tracy_Profiler::PlotValue(std::string_view name, double value)
 	{
-		const char* name_ptr = GetOrCacheName(m_PlotNameCache, name);
-		TracyPlot(name_ptr, value);
-	}
-
-	void Tracy_Profiler::SetThreadName(const char* name) const
-	{
-		tracy::SetThreadName(name);
+		if (const TracySession::Use tracy_use; tracy_use)
+		{
+			const char* name_ptr = GetOrCacheName(m_PlotNameCache, name);
+			TracyPlot(name_ptr, value);
+		}
 	}
 
 	void Tracy_Profiler::AppInfo(std::string_view text) const
 	{
-		TracyAppInfo(text.data(), text.size());
+		if (const TracySession::Use tracy_use; tracy_use)
+		{
+			TracyAppInfo(text.data(), text.size());
+		}
 	}
 
 	void Tracy_Profiler::EmitFrameMark(const char* name) const
 	{
-		const char* name_ptr = GetOrCacheName(m_FrameNameCache, name);
-		FrameMarkNamed(name_ptr);
+		if (const TracySession::Use tracy_use; tracy_use)
+		{
+			const char* name_ptr = GetOrCacheName(m_FrameNameCache, name);
+			FrameMarkNamed(name_ptr);
+		}
 	}
 
-	const char* Tracy_Profiler::GetOrCacheName(std::unordered_map<std::string, std::unique_ptr<char[]>>& cache, const std::string& name) // static
+	const char* Tracy_Profiler::GetOrCacheName(NameCache& cache, std::string_view name) // static
 	{
-		if (auto it = cache.find(name); it != cache.end())
+		auto it = cache.find(name);
+
+		if (it == cache.end())
 		{
-			return it->second.get();
+			it = cache.emplace(name).first;
 		}
 
-		auto buffer = std::make_unique<char[]>(name.size() + 1);
-		std::memcpy(buffer.get(), name.c_str(), name.size() + 1);
-		const char* ptr = buffer.get();
-		cache.emplace(name, std::move(buffer));
-		return ptr;
+		return it->c_str();
 	}
 
 }

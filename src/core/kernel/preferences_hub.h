@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <boost/signals2.hpp>
 #include <nlohmann/json.hpp>
@@ -67,6 +68,13 @@ namespace AqualinkAutomate::Kernel
 		// (the canonical label still drives dispatch / MQTT / Home Assistant).
 		bool ShowAuxIdInLabel{ false };
 
+		// The choice for the Tracy profiler on the Settings page. Empty until the user makes
+		// one: the --tracy option or the kind of the build then decides.
+		std::optional<bool> Tracy;
+
+		// Fired by PreferencesService when Tracy changes.
+		mutable boost::signals2::signal<void()> TracyChangedSignal;
+
 		// User-friendly display names keyed by the device's canonical label
 		// (e.g. {"Aux1": "Pool Light"}). The canonical label is unchanged (it
 		// still drives dispatch / MQTT / HA); this only feeds a display_label.
@@ -78,6 +86,10 @@ namespace AqualinkAutomate::Kernel
 		// silently discards the whole persisted preferences file. (MSVC treated
 		// it as copy-init, so this only bit the Linux/gcc build.)
 		nlohmann::json LabelOverrides = nlohmann::json::object();
+
+		// The optional sensors that the Matter bridge adds to the home apps (see
+		// MATTER_SENSORS in preferences_service.cpp). The bridge reads them from GET /api/equipment.
+		std::vector<std::string> MatterSensors;
 
 		nlohmann::json UiPreferences = nlohmann::json::object();
 

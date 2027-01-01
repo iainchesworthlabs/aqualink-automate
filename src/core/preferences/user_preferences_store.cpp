@@ -3,10 +3,12 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <source_location>
 #include <stdexcept>
 
 #include "preferences/user_preferences_store.h"
 #include "exceptions/exception_preferences_storeerror.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/atomic_file.h"
 
 namespace AqualinkAutomate::Preferences
@@ -86,6 +88,8 @@ namespace AqualinkAutomate::Preferences
 
 	UserPreferencesStore UserPreferencesStore::Load(const std::filesystem::path& file)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("UserPreferencesStore::Load", std::source_location::current());
+
 		UserPreferencesStore store;
 		store.m_File = file;
 
@@ -154,6 +158,8 @@ namespace AqualinkAutomate::Preferences
 
 	bool UserPreferencesStore::Apply(std::string_view user_id, const nlohmann::json& partial, std::string& error)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("UserPreferencesStore::Apply", std::source_location::current());
+
 		if (user_id.empty())
 		{
 			error = "a user id is required to store per-user preferences";
@@ -217,6 +223,8 @@ namespace AqualinkAutomate::Preferences
 
 	void UserPreferencesStore::Save() const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("UserPreferencesStore::Save", std::source_location::current());
+
 		if (m_File.empty())
 		{
 			return;

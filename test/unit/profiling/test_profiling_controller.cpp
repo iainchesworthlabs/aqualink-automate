@@ -101,4 +101,29 @@ BOOST_AUTO_TEST_CASE(ProfilingController_StartStop_TogglesRunning_WhenBackendAct
 	BOOST_CHECK(controller.ProfilingStatus().running);
 }
 
+BOOST_AUTO_TEST_CASE(ProfilingController_SetTracy_ChangesOnlyTracy)
+{
+	auto& factory = Factory::ProfilerFactory::Instance();
+	factory.Register(Types::ProfilerTypes::Tracy, std::make_shared<Profiling::NoOp_Profiler>());
+	factory.Register(Types::ProfilerTypes::VTune, std::make_shared<Profiling::NoOp_Profiler>());
+	factory.ClearDesired();
+
+	Profiling::ProfilingController controller;
+	BOOST_CHECK(!controller.ProfilingStatus().running);
+
+	BOOST_CHECK(controller.SetTracy(true));
+	BOOST_CHECK(controller.ProfilingStatus().running);
+	BOOST_CHECK_EQUAL(controller.ProfilingStatus().active_backend, "tracy");
+
+	BOOST_CHECK(controller.SetTracy(false));
+	BOOST_CHECK(!controller.ProfilingStatus().running);
+
+	BOOST_REQUIRE(controller.SelectBackend("vtune"));
+	BOOST_REQUIRE(controller.Start());
+	BOOST_CHECK(controller.SetTracy(false));
+	BOOST_CHECK(controller.ProfilingStatus().running);
+
+	factory.ClearDesired();
+}
+
 BOOST_AUTO_TEST_SUITE_END()

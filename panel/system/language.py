@@ -24,6 +24,12 @@ def current(settings):
     return settings.get("language") if settings.get("language") in known() else ""
 
 
+def text(code, key):
+    """Return one text of the panel, in English if nobody selected a language."""
+    with open(os.path.join(FOLDER, (code or "en") + ".json"), encoding="utf-8") as file:
+        return json.load(file)[key]
+
+
 def script(code):
     return SCRIPT % json.dumps(code)
 

@@ -121,6 +121,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		static constexpr uint32_t SAVED_STEP_LIMIT{ 20 };
 
 		// Has the panel closed its editor? If so, `ctx` receives the result.
+		std::optional<int> ShownValue(const KeypadContext& ctx) const;
 		bool EditorClosed(KeypadContext& ctx) const;
 
 		// True while the page the edit started on is up and the value row still has its label.

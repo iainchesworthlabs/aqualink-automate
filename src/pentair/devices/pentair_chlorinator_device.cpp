@@ -9,6 +9,7 @@
 #include "profiling/profiling.h"
 #include "types/units_dimensionless.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 using namespace AqualinkAutomate::Kernel::AuxillaryTraitsTypes;
@@ -109,6 +110,8 @@ namespace AqualinkAutomate::Pentair::Devices
 
 	void PentairChlorinatorDevice::PushStatusToDataHub(const Messages::PentairChlorinatorMessage_Status& msg) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("PentairChlorinatorDevice::PushStatusToDataHub", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;

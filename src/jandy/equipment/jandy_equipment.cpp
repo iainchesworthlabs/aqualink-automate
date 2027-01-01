@@ -3,6 +3,7 @@
 #include <functional>
 #include <numeric>
 #include <optional>
+#include <source_location>
 #include <utility>
 
 #include <magic_enum/magic_enum.hpp>
@@ -70,6 +71,7 @@
 #include "startup/jandy_panel_features.h"
 #include "types/jandy_types.h"
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 using namespace AqualinkAutomate::Logging;
 
@@ -190,28 +192,31 @@ namespace AqualinkAutomate::Equipment
 		}
 	}
 
-	bool JandyEquipment::IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id) const
+	bool JandyEquipment::IsEmulatedIAqualink(const Interfaces::IDeviceIdentifier& device_id)
 	{
-		return nullptr != m_EquipmentHub->FindDevice([&device_id](const Interfaces::IDevice& device)
+		return std::ranges::any_of(EmulatedDevices(), [&device_id](const EmulatedDevice& candidate)
 			{
-				const auto* emulated = dynamic_cast<const Devices::Capabilities::Emulated*>(&device);
-				return (nullptr != emulated) && emulated->IsEmulated() && (device.DeviceId() == device_id);
+				return candidate.emulated->IsEmulated() && (candidate.device->DeviceId() == device_id);
 			});
 	}
 
-	void JandyEquipment::SuppressEmulatedIAqualinks() const
+	void JandyEquipment::SuppressEmulatedIAqualinks()
 	{
-		m_EquipmentHub->ForEachDevice([this](Interfaces::IDevice& device)
+		for (const auto& [device, emulated] : EmulatedDevices())
+		{
+			if (!emulated->IsEmulationActive())
 			{
-				if (auto* iaq = dynamic_cast<Devices::IAQDevice*>(&device); (nullptr != iaq) && iaq->IsEmulationActive() && (iaq->DeviceId().Id()() != m_FastTouchPanel))
-				{
-					LogNotify(Channel::Equipment, [iaq] { return std::format("There is a real iAqualink on the bus; the app stops its emulated iAqualink ({})", iaq->DeviceId()); });
+				continue;
+			}
+			if (const auto* iaq = dynamic_cast<const Devices::IAQDevice*>(device); (nullptr != iaq) && (iaq->DeviceId().Id()() != m_FastTouchPanel))
+			{
+				LogNotify(Channel::Equipment, [iaq] { return std::format("There is a real iAqualink on the bus; the app stops its emulated iAqualink ({})", iaq->DeviceId()); });
 
-					// Not HandleEmulationCollision(): that moves the emulation to a different
-					// address, and the aim here is to have no emulated iAqualink at all.
-					iaq->SuppressEmulation();
-				}
-			});
+				// Not HandleEmulationCollision(): that moves the emulation to a different
+				// address, and the aim here is to have no emulated iAqualink at all.
+				emulated->SuppressEmulation();
+			}
+		}
 	}
 
 	bool JandyEquipment::KeepFastTouchPanel() const
@@ -260,6 +265,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::DetectRealIAqualink(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::DetectRealIAqualink", std::source_location::current());
+
 		using enum Messages::JandyMessageIds;
 
 		if (Ack == message.Id())
@@ -309,6 +316,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::DetectPowerCenters(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::DetectPowerCenters", std::source_location::current());
+
 		const auto asked = std::exchange(m_AwaitingPowerCenter, std::nullopt);
 
 		if (Messages::JandyMessageIds::Ack == message.Id())
@@ -414,6 +423,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::ReportPanelFeatures()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::ReportPanelFeatures", std::source_location::current());
+
 		using namespace Jandy::Startup;
 
 		const auto revision = m_DataHub ? m_DataHub->EquipmentVersions.FirmwareRevision() : std::string{};
@@ -449,6 +460,8 @@ namespace AqualinkAutomate::Equipment
 
 	void JandyEquipment::AddExtraPanels(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::AddExtraPanels", std::source_location::current());
+
 		using namespace Jandy::Startup;
 
 		if (!CanAddExtraPanels())
@@ -492,20 +505,40 @@ namespace AqualinkAutomate::Equipment
 		m_EquipmentHub->AddDevice(std::make_unique<Devices::IAQDevice>(std::make_shared<Devices::JandyDeviceType>(Devices::JandyDeviceId{ *address }), m_HubLocator, true));
 	}
 
+	const std::vector<JandyEquipment::EmulatedDevice>& JandyEquipment::EmulatedDevices()
+	{
+		// Auto-startup and this class can add a device at any time.
+		if (const auto count = m_EquipmentHub->DeviceCount(); count != m_ExaminedDeviceCount)
+		{
+			m_EmulatedDevices.clear();
+			m_EquipmentHub->ForEachDevice([this](Interfaces::IDevice& device)
+				{
+					if (auto* emulated = dynamic_cast<Devices::Capabilities::Emulated*>(&device); nullptr != emulated)
+					{
+						m_EmulatedDevices.push_back({ .device = &device, .emulated = emulated });
+					}
+				});
+			m_ExaminedDeviceCount = count;
+		}
+		return m_EmulatedDevices;
+	}
+
 	void JandyEquipment::WatchForLateReplies(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::WatchForLateReplies", std::source_location::current());
+
 		using Devices::Capabilities::ReplyLimit;
 
 		bool is_emulating{ false };
 		bool is_our_address{ false };
-		m_EquipmentHub->ForEachDevice([&](const Interfaces::IDevice& device)
+		for (const auto& [device, emulated] : EmulatedDevices())
+		{
+			if (emulated->IsEmulated())
 			{
-				if (const auto* emulated = dynamic_cast<const Devices::Capabilities::Emulated*>(&device); (nullptr != emulated) && emulated->IsEmulated())
-				{
-					is_emulating = true;
-					is_our_address = is_our_address || (device.DeviceId() == message.Destination());
-				}
-			});
+				is_emulating = true;
+				is_our_address = is_our_address || (device->DeviceId() == message.Destination());
+			}
+		}
 
 		if (!is_emulating)
 		{
@@ -528,21 +561,28 @@ namespace AqualinkAutomate::Equipment
 		}
 
 		// Do this on each message, because auto-startup can add an emulated device later.
-		m_EquipmentHub->ForEachDevice([limit](Interfaces::IDevice& device)
+		for (const auto& [device, emulated] : EmulatedDevices())
+		{
+			if (emulated->CurrentReplyLimit() != limit)
 			{
-				if (auto* emulated = dynamic_cast<Devices::Capabilities::Emulated*>(&device); (nullptr != emulated) && (emulated->CurrentReplyLimit() != limit))
-				{
-					emulated->LimitReplies(limit);
-				}
-			});
+				emulated->LimitReplies(limit);
+			}
+		}
 	}
 
 	void JandyEquipment::HoldReplyIfLate(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::HoldReplyIfLate", std::source_location::current());
+
 		// Only on a network link: a USB adapter holds nothing back, and a replayed recording does
 		// not have the speed of the bus.
+		if (!m_DataHub->IsNetworkLink)
+		{
+			return;
+		}
+
 		const auto* received = dynamic_cast<const Interfaces::IMessageSignalRecvBase*>(&message);
-		if (!m_DataHub->IsNetworkLink || (nullptr == received) || !received->Arrival().has_value())
+		if ((nullptr == received) || !received->Arrival().has_value())
 		{
 			return;
 		}
@@ -553,21 +593,20 @@ namespace AqualinkAutomate::Equipment
 
 		const auto delay = m_LateArrivalDetector.OnMessage(message.Destination().Id()(), received->Arrival().value());
 
-		m_EquipmentHub->ForEachDevice([&](Interfaces::IDevice& device)
+		for (const auto& [device, emulated] : EmulatedDevices())
+		{
+			emulated->HoldReply(delay.has_value() && !must_answer && emulated->IsEmulated());
+			if (delay.has_value() && !must_answer && emulated->IsEmulationActive() && (device->DeviceId() == message.Destination()))
 			{
-				if (auto* emulated = dynamic_cast<Devices::Capabilities::Emulated*>(&device); nullptr != emulated)
-				{
-					emulated->HoldReply(delay.has_value() && !must_answer && emulated->IsEmulated());
-					if (delay.has_value() && !must_answer && emulated->IsEmulationActive() && (device.DeviceId() == message.Destination()))
-					{
-						LogInfo(Channel::Equipment, std::format("No reply to a message for {}, because the serial link held it back: {}", message.Destination().Id(), delay.value()));
-					}
-				}
-			});
+				LogInfo(Channel::Equipment, std::format("No reply to a message for {}, because the serial link held it back: {}", message.Destination().Id(), delay.value()));
+			}
+		}
 	}
 
 	void JandyEquipment::IdentifyAndAddDevice(const Messages::JandyMessage& message)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("JandyEquipment::IdentifyAndAddDevice", std::source_location::current());
+
 		HoldReplyIfLate(message);
 		WatchForLateReplies(message);
 		DetectRealIAqualink(message);

@@ -164,6 +164,8 @@ namespace AqualinkAutomate::Devices
 
 	void LightsDevice::PushStateToDataHub(const Messages::LightMessage_Status& msg) const
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("LightsDevice::PushStateToDataHub", std::source_location::current());
+
 		if (!m_DataHub)
 		{
 			return;

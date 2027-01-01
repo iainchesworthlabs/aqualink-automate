@@ -123,6 +123,7 @@ document.addEventListener('alpine:init', () => {
 
         poolSetpoint: '--',
         poolSetpoint2: '--',   // POOLSP2 / panel "TEMP2" maintenance setpoint (single-body systems)
+        freezeProtect: null,   // the set point of the freeze protection, null until the panel shows it
         poolHeater2Enabled: null,   // POOLHT2 / panel "TEMP2" maintenance heating enabled (read-only)
         spaSetpoint: '--',
         ph: '--',
@@ -487,7 +488,8 @@ document.addEventListener('alpine:init', () => {
                     this._spaTempRaw = data.temperatures.spa ?? this._spaTempRaw;
                     this._airTempRaw = data.temperatures.air ?? this._airTempRaw;
                     if (data.temperatures.pool_setpoint) this.poolSetpoint = data.temperatures.pool_setpoint;
-                    if (data.temperatures.pool_setpoint_2) this.poolSetpoint2 = data.temperatures.pool_setpoint_2;
+                    this.poolSetpoint2 = data.temperatures.pool_setpoint_2 ?? '--';
+                    this.freezeProtect = data.temperatures.freeze_protect ?? null;
                     if (data.temperatures.pool_heater_2_enabled != null) this.poolHeater2Enabled = data.temperatures.pool_heater_2_enabled;
                     if (data.temperatures.spa_setpoint) this.spaSetpoint = data.temperatures.spa_setpoint;
 

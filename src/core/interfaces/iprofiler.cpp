@@ -41,12 +41,12 @@ namespace AqualinkAutomate::Interfaces
 		// No-op default: the null profiler backend discards messages.
 	}
 
-	void IProfiler::PlotValue(const std::string&, int64_t)
+	void IProfiler::PlotValue(std::string_view, int64_t)
 	{
 		// No-op default: the null profiler backend discards plotted values.
 	}
 
-	void IProfiler::PlotValue(const std::string&, double)
+	void IProfiler::PlotValue(std::string_view, double)
 	{
 		// No-op default: the null profiler backend discards plotted values.
 	}

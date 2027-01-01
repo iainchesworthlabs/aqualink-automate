@@ -155,6 +155,8 @@ namespace AqualinkAutomate::Devices
 
 	void EPumpDevice::Publish()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("EPumpDevice::Publish", std::source_location::current());
+
 		auto device = ResolvePumpDevice();
 		if (nullptr == device)
 		{

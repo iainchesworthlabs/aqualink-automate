@@ -41,6 +41,16 @@ The output folder also has `card.img`, the complete SD card.
 
 The last argument of `build.sh`, `test`, makes a test system. It runs signed scripts from the network, and shows its logs on port 8080. Do not release it. Do not put a private key into the repository.
 
+### Profile the panel with Tracy
+
+Each system contains the Tracy client, which `tracy/build.sh` compiles. The setting **Tracy profiler** on the setup page turns it on and off, and the panel starts again after a change. It is off in a release and on in a test system until somebody selects a value. When it is off, the programs do not load the client, so there is no open port and no cost.
+
+Connect Tracy 0.15.1 to port 8086 for the browser and the page, and to port 8087 for the settings service. It records only while the profiler is connected. To record a start, start the connection while the panel starts.
+
+The trace shows the touches, the pictures, the page loads, the requests, and the programs that the settings service starts. Plots show the processor time and the memory of each program, the graphics chip, and the temperature. The kernel of the panel has no function trace, so Tracy cannot show the threads of WebKit or the switches between threads. The zone `read the load` shows the cost of the plots.
+
+The protocol of Tracy has no password. The client cannot send files (`TRACY_NO_CODE_TRANSFER`), but a changed profiler can read the memory of the programs, which contains the Wi-Fi password. Thus the setup page gives a warning.
+
 A build does not take newer Debian packages if the work folder has packages already. Delete `root` in the work folder to get them.
 
 ## Start from the card
@@ -79,7 +89,7 @@ At the first start, `initramfs/touch-firmware.c` reads it from the Android kerne
 
 At the first start, `system/panel.html` shows a guide: language, network, time zone, address, and first screen. The panel saves `ready` in the settings after the last step.
 
-To open the setup page, hold the top left corner of the screen for 3 seconds, or select **Settings > Open panel setup** in the web interface. The page has the network, the address of Aqualink Automate, the time zone, the language, the brightness, and the locked position of the picture. The position is horizontal unless you change it. The settings stay on the SD card.
+To open the setup page, touch **Panel setup** on Quick Controls, select **Settings > Open panel setup** in the web interface, or hold the top left corner of the screen for 2 seconds. `kiosk.py` measures the hold and shows its bar above the page, so it operates also when the page is stuck. The page has the network, the address of Aqualink Automate, the time zone, the language, the brightness, and the locked position of the picture. The position is horizontal unless you change it. The settings stay on the SD card.
 
 `system/connection.py` asks the address for `/api/health` in the background and gives the reason for each failure: name, port, no answer, or certificate. The panel uses the certificate authorities of Debian. The panel never skips the check of a certificate. If the server sends `http` to `https` on the same host, the panel saves the new address.
 
@@ -105,6 +115,10 @@ The panel has one language for the setup page and the web interface:
 - A panel from before this step has no language in its settings. The setup page is then in English, and the web interface finds its language in the usual way.
 
 `fonts-vlgothic` and `fonts-wqy-microhei` have the characters for Japanese and Chinese. To add a language, add its file, and add it to `LANGUAGES` in `panel.html`. `tests/test_language.py` compares the keys, the values, and the list with the web interface.
+
+### Light and dark mode
+
+The setup page has the colours that the web interface uses. `kiosk.py` reads the attribute `data-theme` of each page (`system/theme.py`), and `panel.py` keeps the value in the settings, as `theme`. At the next start, the web interface gets it, if the browser has no other value. A preference that the server keeps for a person has priority. `tests/test_theme.py` makes sure that each colour of `panel.html` has a light and a dark value.
 
 ## Tests
 

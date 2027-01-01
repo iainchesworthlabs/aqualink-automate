@@ -41,6 +41,8 @@ namespace AqualinkAutomate::Messages
 		std::optional<Kernel::Temperature> SpaSetpoint() const;
 
 		// The active body's target: spa target in spa mode, else pool target.
+		std::optional<Kernel::Temperature> SecondPoolSetpoint() const;   // "Temp2", only on a panel with one body of water
+		std::optional<bool> PoolHeater2Enabled() const;
 		std::optional<Kernel::Temperature> HeaterSetpoint() const;
 
 		// Unknown when the panel does not report that heater.
@@ -77,6 +79,8 @@ namespace AqualinkAutomate::Messages
 		std::optional<Kernel::Temperature> m_AirTemp;
 		std::optional<Kernel::Temperature> m_PoolSetpoint;
 		std::optional<Kernel::Temperature> m_SpaSetpoint;
+		std::optional<Kernel::Temperature> m_SecondPoolSetpoint;
+		std::optional<bool> m_PoolHeater2Enabled;
 		std::optional<Kernel::Temperature> m_HeaterSetpoint;
 		Kernel::HeaterStatuses m_PoolHeaterStatus{Kernel::HeaterStatuses::Unknown};
 		Kernel::HeaterStatuses m_SpaHeaterStatus{Kernel::HeaterStatuses::Unknown};

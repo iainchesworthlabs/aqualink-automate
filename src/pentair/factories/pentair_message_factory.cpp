@@ -1,3 +1,5 @@
+#include <source_location>
+
 #include "factories/pentair_message_factory.h"
 #include "messages/pentair_message_unknown.h"
 #include "messages/chlorinator/pentair_chlorinator_message_setoutput.h"
@@ -6,12 +8,15 @@
 #include "messages/pump/pentair_pump_message_power.h"
 #include "messages/pump/pentair_pump_message_speed.h"
 #include "messages/pump/pentair_pump_message_status.h"
+#include "profiling/factories/profiling_unit_factory.h"
 
 namespace AqualinkAutomate::Pentair::Factory
 {
 
 	Types::PentairMessageTypePtr PentairMessageFactory::CreateMessageFromCommand(Messages::PentairMessageIds id) noexcept
 	{
+		auto zone = AqualinkAutomate::Factory::ProfilingUnitFactory::Instance().CreateZone("PentairMessageFactory::CreateMessageFromCommand", std::source_location::current());
+
 		using enum Messages::PentairMessageIds;
 
 		switch (id)

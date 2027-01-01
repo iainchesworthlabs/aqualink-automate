@@ -1,8 +1,10 @@
 #include <algorithm>
 #include <format>
+#include <source_location>
 #include <utility>
 
 #include "logging/logging.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "serial/serial_initialise.h"
 #include "serial/serial_reconnector.h"
 
@@ -61,6 +63,8 @@ namespace AqualinkAutomate::Serial
 
 	void SerialReconnector::Check()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialReconnector::Check", std::source_location::current());
+
 		if (m_SerialPort->is_open())
 		{
 			// A port that is closed here is reopened at the next check, after the protocol
@@ -91,6 +95,8 @@ namespace AqualinkAutomate::Serial
 
 	void SerialReconnector::CheckForSilence()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialReconnector::CheckForSilence", std::source_location::current());
+
 		if (!m_Timing.silence_timeout)
 		{
 			return;
@@ -121,6 +127,8 @@ namespace AqualinkAutomate::Serial
 
 	void SerialReconnector::OnOpened(boost::system::error_code ec)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("SerialReconnector::OnOpened", std::source_location::current());
+
 		if (!ec)
 		{
 			if (ConfigureLine(*m_SerialPort, ec); ec)

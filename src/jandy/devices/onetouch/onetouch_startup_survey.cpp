@@ -130,7 +130,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 		if (result.ExpectedAuxillaries == 0)
 		{
 			// The version page was never scraped (no model decoded) - nothing to validate against.
-			LogDebug(Channel::Devices, std::format("OneTouch ({}): Skipping equipment validation - model not yet decoded", device_id));
+			LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Skipping equipment validation - model not yet decoded", device_id); });
 		}
 		else if (result.Passed())
 		{
@@ -188,7 +188,7 @@ namespace AqualinkAutomate::Devices::OneTouch
 
 		for (const auto& expected : survey.ExpectedAbsent)
 		{
-			LogDebug(Channel::Scraping, std::format("OneTouch ({}): Menu survey - expected-absent page skipped: {}", device_id, expected));
+			LogDebug(Channel::Scraping, [&] { return std::format("OneTouch ({}): Menu survey - expected-absent page skipped: {}", device_id, expected); });
 		}
 
 		return survey;

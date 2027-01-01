@@ -3,6 +3,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <source_location>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "mqtt/ha_discovery.h"
 #include "mqtt/mqtt_device_identity.h"
 #include "mqtt/mqtt_topic_scheme.h"
+#include "profiling/factories/profiling_unit_factory.h"
 #include "utility/slugify.h"
 #include "utility/transparent_string_hash.h"
 #include "version/version_cmake.h"
@@ -68,6 +70,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void HomeAssistantDiscovery::PublishDiscoveryConfigs()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HomeAssistantDiscovery::PublishDiscoveryConfigs", std::source_location::current());
+
 		// Guard the whole discovery build/publish: a single bad device (e.g. a JSON
 		// build throwing) must not abort discovery for every entity, which would surface
 		// in Home Assistant as silent/unavailable entities with no diagnostic trail.
@@ -160,6 +164,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void HomeAssistantDiscovery::PublishDeviceStates()
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HomeAssistantDiscovery::PublishDeviceStates", std::source_location::current());
+
 		auto data_hub = m_DataHub.lock();
 		if (!data_hub)
 		{
@@ -220,6 +226,8 @@ namespace AqualinkAutomate::Mqtt
 
 	void HomeAssistantDiscovery::AdoptRetainedComponents(const std::string& retained_config_payload)
 	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("HomeAssistantDiscovery::AdoptRetainedComponents", std::source_location::current());
+
 		if (retained_config_payload.empty())
 		{
 			return;
@@ -291,6 +299,7 @@ namespace AqualinkAutomate::Mqtt
 			const char* key;
 			const char* value_template;
 			bool emit;
+			bool is_setting{ false };
 		};
 
 		// Sensors deliberately stay declared in °C: the payload value IS celsius,
@@ -298,13 +307,16 @@ namespace AqualinkAutomate::Mqtt
 		// unit system for display. (Number entities are different — see
 		// AddSetpointComponents.)
 		//
+		// The freeze protection temperature is a setting of the panel. Without a state class and in
+		// the diagnostic category, other bridges do not show it as a thermometer in their apps.
+		//
 		// A missing reading renders as none, not '': HA ignores an empty string from an MQTT
 		// sensor or number and keeps the previous value, but shows none as "unknown".
 		const auto sensors = std::to_array<TempSensor>({
 			{ "Pool Temperature",           "pool_temp",           "{{ value_json.pool.celsius if value_json.pool else none }}",                     has_pool },
 			{ "Spa Temperature",            "spa_temp",            "{{ value_json.spa.celsius if value_json.spa else none }}",                       has_spa },
 			{ "Air Temperature",            "air_temp",            "{{ value_json.air.celsius if value_json.air else none }}",                       true },
-			{ "Freeze Protect Temperature", "freeze_protect_temp", "{{ value_json.freeze_protect.celsius if value_json.freeze_protect else none }}", true },
+			{ "Freeze Protect Temperature", "freeze_protect_temp", "{{ value_json.freeze_protect.celsius if value_json.freeze_protect else none }}", true, true },
 		});
 
 		for (const auto& sensor : sensors)
@@ -321,9 +333,16 @@ namespace AqualinkAutomate::Mqtt
 				{"state_topic", temperatures_topic},
 				{"value_template", sensor.value_template},
 				{"device_class", "temperature"},
-				{"unit_of_measurement", "\u00B0C"},
-				{"state_class", "measurement"}
+				{"unit_of_measurement", "\u00B0C"}
 			};
+			if (sensor.is_setting)
+			{
+				cmps[sensor.key]["entity_category"] = "diagnostic";
+			}
+			else
+			{
+				cmps[sensor.key]["state_class"] = "measurement";
+			}
 		}
 
 		// Freshness companions for the three live temperatures: a timestamp sensor ("last updated")
@@ -459,8 +478,8 @@ namespace AqualinkAutomate::Mqtt
 		}
 
 		// POOLSP2 / panel "TEMP2" maintenance setpoint -- reported only on single-body systems.
-		// Exposed read-only (a sensor, not a writable number) because the POOLSP2 write path is not
-		// yet validated on live hardware. The template yields none when absent, so HA shows "unknown"
+		// Exposed as a sensor and not as a writable number, because a change is off by default
+		// (--jandy-set-point-editing). The template yields none when absent, so HA shows "unknown"
 		// until the panel reports it.
 		cmps["pool_setpoint_2"] = {
 			{"p", "sensor"},
@@ -470,7 +489,7 @@ namespace AqualinkAutomate::Mqtt
 			{"value_template", "{{ value_json.pool_setpoint_2.celsius if value_json.pool_setpoint_2 else none }}"},
 			{"unit_of_measurement", "°C"},
 			{"device_class", "temperature"},
-			{"state_class", "measurement"}
+			{"entity_category", "diagnostic"}
 		};
 
 		// POOLHT2 -- whether the TEMP2 maintenance heating is enabled. Read-only binary_sensor

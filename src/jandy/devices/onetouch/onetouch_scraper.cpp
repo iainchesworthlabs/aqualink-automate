@@ -85,14 +85,14 @@ namespace AqualinkAutomate::Devices
 
 	void OneTouchScraper::PageProcessor_HelpSubmenu([[maybe_unused]] const Utility::ScreenDataPage& page) const
 	{
-		LogTrace(Channel::Devices, std::format("OneTouch ({}): PageProcessor_HelpSubmenu invoked", DeviceId()));
+		LogTrace(Channel::Devices, [&] { return std::format("OneTouch ({}): PageProcessor_HelpSubmenu invoked", DeviceId()); });
 	}
 
 	void OneTouchScraper::PageProcessor_StartUp(const Utility::ScreenDataPage& page)
 	{
 		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("OneTouchScraper::PageProcessor_StartUp", std::source_location::current());
 
-		LogDebug(Channel::Devices, std::format("OneTouch ({}): Processing cold start splash screen", DeviceId()));
+		LogDebug(Channel::Devices, [&] { return std::format("OneTouch ({}): Processing cold start splash screen", DeviceId()); });
 
 		// The splash carries the same model/type/revision + pool configuration as the REV page, so
 		// the decode (and body-of-water build) is shared with PageProcessor_Version.

@@ -27,12 +27,12 @@ namespace AqualinkAutomate::Developer
     {
         LogTrace(
             Channel::Developer,
-            std::format(
+            [&] { return std::format(
                 "At location {}:{:d} in {}",
                 SafeStr(file_name),
                 line,
                 SafeStr(function_name)
-            )
+            ); }
         );
     }
 
@@ -40,12 +40,12 @@ namespace AqualinkAutomate::Developer
     {
         LogTrace(
             Channel::Developer, 
-            std::format(
+            [&] { return std::format(
                 "At location {}:{:d} in {}", 
                 location.file_name(), 
                 location.line(), 
                 location.function_name()
-            )
+            ); }
         );
     }
 
@@ -65,14 +65,14 @@ namespace AqualinkAutomate::Developer
 
         LogTrace(
             Channel::Developer, 
-            std::format(
+            [&] { return std::format(
                 "Starting operation {}.{} for native_handle = {}, handler = {}, tree = {}",
                 SafeStr(object_type),
                 SafeStr(op_name),
                 h.native_handle_, 
                 h.handler_id_, 
                 h.tree_id_
-            )
+            ); }
         );
     }
 
@@ -85,12 +85,12 @@ namespace AqualinkAutomate::Developer
 
     void AsioTracking::completion::invocation_begin_impl()
     {
-        LogTrace(Channel::Developer, std::format("Entering handler {} in tree {}", handler_.handler_id_, handler_.tree_id_));
+        LogTrace(Channel::Developer, [&] { return std::format("Entering handler {} in tree {}", handler_.handler_id_, handler_.tree_id_); });
     }
 
     void AsioTracking::completion::invocation_end()
     {
-        LogTrace(Channel::Developer, std::format("Leaving handler {} in tree {}", handler_.handler_id_, handler_.tree_id_));
+        LogTrace(Channel::Developer, [&] { return std::format("Leaving handler {} in tree {}", handler_.handler_id_, handler_.tree_id_); });
     }
 
     AsioTracking::completion** AsioTracking::current_completion()
@@ -108,13 +108,13 @@ namespace AqualinkAutomate::Developer
     // Record that a descriptor has been registered with the reactor.
     void AsioTracking::reactor_registration(boost::asio::execution_context& /*context*/, uintmax_t native_handle, uintmax_t registration)
     {
-        LogTrace(Channel::Developer, std::format("Adding to reactor native_handle = {}, registration = {}", native_handle, registration));
+        LogTrace(Channel::Developer, [&] { return std::format("Adding to reactor native_handle = {}, registration = {}", native_handle, registration); });
     }
 
     // Record that a descriptor has been deregistered from the reactor.
     void AsioTracking::reactor_deregistration(boost::asio::execution_context& /*context*/, uintmax_t native_handle, uintmax_t registration)
     {
-        LogTrace(Channel::Developer, std::format("Removing from reactor native_handle = {}, registration = {}", native_handle, registration));
+        LogTrace(Channel::Developer, [&] { return std::format("Removing from reactor native_handle = {}, registration = {}", native_handle, registration); });
     }
 
     // Record reactor-based readiness events associated with a descriptor.
@@ -122,13 +122,13 @@ namespace AqualinkAutomate::Developer
     {
         LogTrace(
             Channel::Developer,
-            std::format(
+            [&] { return std::format(
                 "Reactor readiness for registration = {}, events = {}{}{}",
                 registration,
                 (events & BOOST_ASIO_HANDLER_REACTOR_READ_EVENT) ? " read" : "",
                 (events & BOOST_ASIO_HANDLER_REACTOR_WRITE_EVENT) ? " write" : "",
                 (events & BOOST_ASIO_HANDLER_REACTOR_ERROR_EVENT) ? " error" : ""
-            )
+            ); }
         );
     }
 
@@ -137,14 +137,14 @@ namespace AqualinkAutomate::Developer
     {
         LogTrace(
             Channel::Developer,
-            std::format(
+            [&] { return std::format(
                 "Performed operation {}.{} for native_handle = {}, ec = {}:{}",
                 SafeStr(h.object_type_),
                 SafeStr(op_name),
                 h.native_handle_,
                 ec.category().name(),
                 ec.value()
-            )
+            ); }
         );
     }
 
@@ -153,7 +153,7 @@ namespace AqualinkAutomate::Developer
     {
         LogTrace(
             Channel::Developer,
-            std::format(
+            [&] { return std::format(
                 "Performed operation {}.{} for native_handle = {}, ec = {}:{}, n = {}",
                 SafeStr(h.object_type_),
                 SafeStr(op_name),
@@ -161,7 +161,7 @@ namespace AqualinkAutomate::Developer
                 ec.category().name(),
                 ec.value(),
                 static_cast<uintmax_t>(bytes_transferred)
-            )
+            ); }
         );
     }
 
