@@ -50,6 +50,7 @@ namespace
 		{
 			Platform::SetEnvVariableIfAbsent("TRACY_PORT", std::to_string(TEST_PORT).c_str());
 			Platform::SetEnvVariableIfAbsent("TRACY_ONLY_LOCALHOST", "1");
+			Platform::SetEnvVariableIfAbsent("TRACY_ONLY_IPV4", "1");
 		}
 
 		~TracySessionFixture()

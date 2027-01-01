@@ -47,6 +47,7 @@ environment variables change the port. The app reads them each time that Tracy s
 | Variable | Effect |
 |---|---|
 | `TRACY_ONLY_LOCALHOST=1` | Accept connections only from the same machine. From a different machine, use an SSH tunnel (example: `ssh -L 8086:127.0.0.1:8086 host`) |
+| `TRACY_ONLY_IPV4=1` | Use only IPv4. Set it together with `TRACY_ONLY_LOCALHOST`, because Tracy otherwise listens only on `::1` if the machine has IPv6, and a connection to `127.0.0.1` fails |
 | `TRACY_PORT=<port>` | Use this port |
 
 ### How the client is built

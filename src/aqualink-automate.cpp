@@ -569,7 +569,9 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		if (profiling_settings.tracy_enabled && !profiling_settings.tracy_is_set_by_user)
 		{
 			// Tracy is on only because this is a debug build. Nobody agreed to let other devices in.
+			// With IPv6, Tracy then listens only on ::1, and a connection to 127.0.0.1 fails.
 			Platform::SetEnvVariableIfAbsent("TRACY_ONLY_LOCALHOST", "1");
+			Platform::SetEnvVariableIfAbsent("TRACY_ONLY_IPV4", "1");
 		}
 
 		profiler.Get()->StartProfiling();
