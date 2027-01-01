@@ -8,6 +8,30 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.9] - 2027-01-01
+
+### Added
+
+- **Each build now contains the Tracy profiler, and you can turn it on and off while the app operates.** If the app is slow, turn on **Settings → Profiling → Tracy profiler** and connect the Tracy program, to see where the time goes. It is off by default, and its port is then closed. It has no password, so turn it on only on a network that you trust. `--tracy true` turns it on at startup. A debug build has it on by default, only for the same machine. A replay no longer needs `--profiler`. For developers, the `*-diagnostic` presets are removed, because the setting replaces them.
+
+- **The Arzopa wall panel works with the Tracy profiler.** To find the cause of a slow panel, turn on **Tracy profiler** on its setup page. It is off in a release, and then no port is open. It records touches, pictures, page loads, requests, and the load of each program and of the graphics chip. The panel also uses less processor time for its network check.
+
+- **Optional sensors for Apple Home and other Matter apps.** In **Settings → Smart Home (Matter)** you can add open/closed sensors for the freeze protection, a pool problem, the service mode and the heater cooldown. They are new and off by default. pH, ORP and salt are not available there, because Matter has no sensor type for them.
+
+- **Change the freeze protection set point and the second pool set point.** The System card of the Detailed view, the API and MQTT can change both, through the pages of the fast touch panel or the menus of a OneTouch. This is new and off by default: turn on "Panel set point changes" in **Settings → Panel features** (`--jandy-set-point-editing`). The second pool set point is only for panels with one body of water.
+
+### Changed
+
+- **The setup page of the Arzopa wall panel is easier to find and to use.** Quick Controls on the panel has a **Panel setup** button. The hold on the top left corner takes 2 seconds, and a bar shows the time. The page first tells you if the panel is connected, then shows all settings on one screen. It uses the light or dark mode of the dashboard.
+
+- **The freeze protection set point is no longer a thermometer in Home Assistant.** "Freeze Protect Temperature" and "Pool Setpoint 2" are now diagnostic entities without long-term statistics, because they are settings of the panel and not measured temperatures. Bridges that pass Home Assistant sensors to Apple Home then do not show them as thermometers. The detailed view of the web UI shows both set points when the panel reports them.
+
+### Fixed
+
+- **The app uses less CPU for each message from the controller.** In a test with recorded data, CPU use decreased by about 25%. Before, the app built the text of many debug log messages and then discarded it, and searched all its devices again for each message.
+
+- **Correct set points on panels with only a pool.** On a panel with one body of water, the quick set point command changed the second set point and not the first one. The app now uses the correct one, and it reads both set points and their heaters from the iAqualink status.
+
 ## [0.18.0-rc.8] - 2027-01-01
 
 ### Changed

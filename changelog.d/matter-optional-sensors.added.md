@@ -1,1 +1,0 @@
-**Optional sensors for Apple Home and other Matter apps.** In **Settings → Smart Home (Matter)** you can add open/closed sensors for the freeze protection, a pool problem, the service mode and the heater cooldown. They are new and off by default. pH, ORP and salt are not available there, because Matter has no sensor type for them.

@@ -1,1 +1,0 @@
-**The app uses less CPU for each message from the controller.** In a test with recorded data, CPU use decreased by about 25%. Before, the app built the text of many debug log messages and then discarded it, and searched all its devices again for each message.
