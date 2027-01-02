@@ -9,7 +9,10 @@
 #include "freertos/task.h"
 
 #include "bus_listener.h"
+#include "control_task.h"
+#include "cores.h"
 #include "link_mux.h"
+#include "management.h"
 #include "shared_state.h"
 #include "trace.h"
 
@@ -18,7 +21,6 @@ namespace HeaterBridge
 
 	namespace
 	{
-		constexpr UBaseType_t USB_PRIORITY{ 20 };
 		constexpr uint64_t STATE_INTERVAL_MS{ 500 };
 		constexpr TickType_t WRITE_LIMIT{ pdMS_TO_TICKS(50) };
 
@@ -64,7 +66,7 @@ namespace HeaterBridge
 		{
 			auto& shared = SharedState::Instance();
 			static PacketReader reader;
-			static BusListener listener;
+			static BusListener listener(&shared.Messages);
 			LatencyStats reply_times;
 			uint32_t sent = 0;
 			uint32_t dropped = 0;
@@ -87,7 +89,7 @@ namespace HeaterBridge
 
 				if (is_source && !was_source)
 				{
-					listener = {};
+					listener = BusListener(&shared.Messages);
 					reply_times = {};
 					sent = 0;
 					dropped = 0;
@@ -119,6 +121,7 @@ namespace HeaterBridge
 								++sent;
 								has_answered = true;
 								last_answer_ms = NowMs();
+								listener.NoteSent(*reply, last_answer_ms);
 								reply_times.Add(static_cast<uint32_t>(sent_us - read_us));
 								Trace::Add(Trace::Zone::UsbReply, Trace::Track::Usb, read_us, sent_us);
 							}
@@ -135,11 +138,7 @@ namespace HeaterBridge
 
 					case Channel::History:
 					{
-						std::size_t size = 0;
-						{
-							LockedApp app;
-							size = app->WriteHistory(text_buffer);
-						}
+						const std::size_t size = AppCopy()->WriteHistory(text_buffer);
 						Send(Channel::History, AsBytes(std::span(text_buffer).first(size)));
 						break;
 					}
@@ -159,6 +158,7 @@ namespace HeaterBridge
 					shared.ChangeLink([&](LinkSnapshot& link)
 					{
 						link = {};
+						link.source = PanelSource::UsbBridge;
 						link.panel_alive = is_alive;
 						link.has_answered = has_answered;
 						link.last_answer_ms = last_answer_ms;
@@ -185,7 +185,7 @@ namespace HeaterBridge
 
 	void StartUsbLink()
 	{
-		xTaskCreate(RunUsbLink, "usb", 6'144, nullptr, USB_PRIORITY, nullptr);
+		xTaskCreatePinnedToCore(RunUsbLink, "usb", 6'144, nullptr, USB_PRIORITY, nullptr, OTHER_CORE);
 	}
 
 }

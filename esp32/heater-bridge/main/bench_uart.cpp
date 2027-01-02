@@ -12,6 +12,8 @@
 #include "freertos/task.h"
 #include "soc/uart_periph.h"
 
+#include "control_task.h"
+#include "cores.h"
 #include "pins.h"
 #include "shared_state.h"
 #include "trace.h"
@@ -21,18 +23,15 @@ namespace HeaterBridge
 
 	namespace
 	{
-		constexpr uart_port_t BENCH_PORT{ UART_NUM_0 };
+		using Pins::BENCH_PORT;
 		constexpr int BAUD_RATE{ 9'600 };
 		constexpr uint32_t BIT_TIME_US{ 1'000'000 / BAUD_RATE };
 		constexpr TickType_t POLL_INTERVAL{ pdMS_TO_TICKS(250) };
 		constexpr TickType_t REPLY_LIMIT{ pdMS_TO_TICKS(50) };
 		constexpr TickType_t BYTE_LIMIT{ pdMS_TO_TICKS(5) };
 
-		// Just below the bus loop, so that its own measurement is not late either.
-		constexpr UBaseType_t BENCH_PRIORITY{ 21 };
-
-		// Times of the edges on the two lines. The tasks cannot measure the gap: the bus loop has the
-		// higher priority and holds the processor while it waits to reply.
+		// Times of the edges on the two lines. On a chip with one core the tasks cannot measure the gap: the
+		// bus loop has the higher priority and holds the processor while it waits to reply.
 		DRAM_ATTR std::atomic<uint32_t> last_request_edge_us{ 0 };
 		DRAM_ATTR std::atomic<uint32_t> first_reply_edge_us{ 0 };
 		DRAM_ATTR std::atomic<bool> reply_has_started{ false };
@@ -65,19 +64,17 @@ namespace HeaterBridge
 			ESP_ERROR_CHECK(uart_param_config(BENCH_PORT, &config));
 			ESP_ERROR_CHECK(uart_set_rx_full_threshold(BENCH_PORT, 1));
 
-			// Join the two UARTs on the pins, with no wire: what one sends, the other receives. A real
-			// transceiver must not be connected while the bench panel is on.
-			gpio_input_enable(Pins::BUS_RECEIVE);
-			gpio_input_enable(Pins::BUS_TRANSMIT);
-			gpio_set_direction(Pins::BUS_RECEIVE, GPIO_MODE_INPUT_OUTPUT);
-			esp_rom_gpio_connect_out_signal(Pins::BUS_RECEIVE, UART_PERIPH_SIGNAL(BENCH_PORT, SOC_UART_TX_PIN_IDX), false, false);
-			esp_rom_gpio_connect_in_signal(Pins::BUS_TRANSMIT, UART_PERIPH_SIGNAL(BENCH_PORT, SOC_UART_RX_PIN_IDX), false);
+			// Join the two UARTs on two free pins, with no wire: what one sends, the other receives.
+			gpio_set_direction(Pins::BENCH_REPLY, GPIO_MODE_INPUT_OUTPUT);
+			gpio_set_direction(Pins::BENCH_REQUEST, GPIO_MODE_INPUT_OUTPUT);
+			esp_rom_gpio_connect_out_signal(Pins::BENCH_REQUEST, UART_PERIPH_SIGNAL(BENCH_PORT, SOC_UART_TX_PIN_IDX), false, false);
+			esp_rom_gpio_connect_in_signal(Pins::BENCH_REPLY, UART_PERIPH_SIGNAL(BENCH_PORT, SOC_UART_RX_PIN_IDX), false);
 
 			ESP_ERROR_CHECK(gpio_install_isr_service(ESP_INTR_FLAG_IRAM));
-			ESP_ERROR_CHECK(gpio_set_intr_type(Pins::BUS_RECEIVE, GPIO_INTR_POSEDGE));
-			ESP_ERROR_CHECK(gpio_set_intr_type(Pins::BUS_TRANSMIT, GPIO_INTR_NEGEDGE));
-			ESP_ERROR_CHECK(gpio_isr_handler_add(Pins::BUS_RECEIVE, OnRequestEdge, nullptr));
-			ESP_ERROR_CHECK(gpio_isr_handler_add(Pins::BUS_TRANSMIT, OnReplyEdge, nullptr));
+			ESP_ERROR_CHECK(gpio_set_intr_type(Pins::BENCH_REQUEST, GPIO_INTR_POSEDGE));
+			ESP_ERROR_CHECK(gpio_set_intr_type(Pins::BENCH_REPLY, GPIO_INTR_NEGEDGE));
+			ESP_ERROR_CHECK(gpio_isr_handler_add(Pins::BENCH_REQUEST, OnRequestEdge, nullptr));
+			ESP_ERROR_CHECK(gpio_isr_handler_add(Pins::BENCH_REPLY, OnReplyEdge, nullptr));
 		}
 
 		void RunBenchPanel(void*)
@@ -87,8 +84,11 @@ namespace HeaterBridge
 			uint32_t no_reply = 0;
 			uint32_t resets_seen = 0;
 
-			// The bus loop sets up the pins first.
-			vTaskDelay(pdMS_TO_TICKS(100));
+			// The pins are used only after somebody starts a demonstration.
+			while (PanelSource::BenchPanel != shared.Source())
+			{
+				vTaskDelay(POLL_INTERVAL);
+			}
 			SetUpUart();
 
 			auto wake = xTaskGetTickCount();
@@ -109,7 +109,7 @@ namespace HeaterBridge
 
 				WireBytes request;
 				{
-					LockedApp app;
+					const AppCopy app;
 					if (!app->BenchCableIsConnected())
 					{
 						continue;
@@ -143,8 +143,7 @@ namespace HeaterBridge
 
 				if (is_complete)
 				{
-					LockedApp app;
-					app->Bench().OnReply(decoder.Frame(), app->AppMs());
+					GiveBenchReply(decoder.Frame());
 				}
 				else if (expects_reply)
 				{
@@ -162,7 +161,7 @@ namespace HeaterBridge
 
 	void StartBenchPanel()
 	{
-		xTaskCreate(RunBenchPanel, "bench", 4'096, nullptr, BENCH_PRIORITY, nullptr);
+		xTaskCreatePinnedToCore(RunBenchPanel, "bench", 4'096, nullptr, BENCH_PRIORITY, nullptr, OTHER_CORE);
 	}
 
 }

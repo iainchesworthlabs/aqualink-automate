@@ -220,7 +220,18 @@ namespace HeaterBridge
 		const auto now_ms = inputs.now_ms;
 		const auto& request = inputs.request;
 
-		const bool heat = inputs.panel_alive && request.heat_wanted && (request.pool_active != request.spa_active);
+		// Without a water temperature nothing heats. One missing value is not yet a reason to stop.
+		if (request.water_valid)
+		{
+			m_WaterKnownMs = now_ms;
+			m_WaterIsKnown = true;
+		}
+		else if ((now_ms - m_WaterKnownMs) >= WATER_UNKNOWN_MS)
+		{
+			m_WaterIsKnown = false;
+		}
+
+		const bool heat = inputs.panel_alive && !inputs.safety_stop && m_WaterIsKnown && request.heat_wanted && (request.pool_active != request.spa_active);
 		const bool spa_heat = heat && request.spa_active;
 
 		CheckGasHealth(inputs);
@@ -260,7 +271,7 @@ namespace HeaterBridge
 
 		m_Outputs.heat_pump_contact = m_HeatPump.IsOn();
 		m_Outputs.gas_demand = m_Gas.IsOn();
-		m_Outputs.gas_cut_off_closed = inputs.panel_alive && (0 == m_GasBlockedBy);
+		m_Outputs.gas_cut_off_closed = inputs.panel_alive && !inputs.safety_stop && (0 == m_GasBlockedBy);
 		m_Outputs.gas_set_point = m_Gas.IsOn() ? std::min(request.spa_set_point, HIGHEST_GAS_SET_POINT) : 0;
 		m_Outputs.gas_reason = reason;
 		m_Outputs.restart_wait_s = static_cast<uint32_t>((std::max(m_HeatPump.WaitMs(now_ms), m_Gas.WaitMs(now_ms)) + 999) / 1000);

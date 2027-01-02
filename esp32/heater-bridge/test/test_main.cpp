@@ -5,6 +5,8 @@
 
 #include "bridge_app.h"
 #include "link_mux.h"
+#include "triple_buffer.h"
+#include "virtual_board.h"
 
 using namespace HeaterBridge;
 
@@ -283,6 +285,261 @@ namespace
 		CHECK(rig.Out().heat_pump_contact && rig.Out().gas_demand);
 	}
 
+	void NothingHeatsWithoutAWaterTemperature()
+	{
+		Rig rig;
+		rig.Spa(260, 400);
+		rig.request.water_valid = false;
+		rig.Run(10 * MINUTE);
+		CHECK(!rig.Out().heat_pump_contact && !rig.Out().gas_demand);
+
+		rig.request.water_valid = true;
+		rig.Run(MINUTE);
+		CHECK(rig.Out().heat_pump_contact && rig.Out().gas_demand);
+
+		// One missing value is no reason for a stop of 5 minutes.
+		rig.request.water_valid = false;
+		rig.Run(5 * SECOND);
+		CHECK(rig.Out().heat_pump_contact);
+		rig.Run(7 * SECOND);
+		CHECK(!rig.Out().heat_pump_contact && !rig.Out().gas_demand);
+	}
+
+	// A guard whose contacts follow it, unless a test holds one closed.
+	struct GuardRig
+	{
+		SafetyGuard guard;
+		GuardInputs inputs{};
+		bool gas_is_welded{ false };
+
+		explicit GuardRig(int restarts = 0) : guard(restarts)
+		{
+			inputs.has_answered = true;
+			inputs.water_valid = true;
+			inputs.water = 250;
+			Want(true, true);
+		}
+
+		void Want(bool heat_pump, bool gas)
+		{
+			inputs.heat_pump_wanted = heat_pump;
+			inputs.gas_wanted = gas;
+			inputs.gas_permitted = gas;
+		}
+
+		const GuardOutputs& Run(uint64_t duration_ms, bool control_runs = true, bool is_answered = true)
+		{
+			for (const auto end = inputs.now_ms + duration_ms; inputs.now_ms < end;)
+			{
+				inputs.now_ms += SafetyGuard::CHECK_INTERVAL_MS;
+				inputs.control_ran_ms = control_runs ? inputs.now_ms : inputs.control_ran_ms;
+				inputs.last_answer_ms = is_answered ? inputs.now_ms : inputs.last_answer_ms;
+				inputs.heat_pump_is_closed = guard.Outputs().heat_pump_contact;
+				inputs.gas_is_closed = guard.Outputs().gas_contact || gas_is_welded;
+				guard.Check(inputs);
+			}
+			return guard.Outputs();
+		}
+
+		bool IsOpen() const { return !guard.Outputs().heat_pump_contact && !guard.Outputs().gas_contact; }
+		bool Pulses()
+		{
+			const bool before = guard.Outputs().watchdog_pulse;
+			return before != Run(SafetyGuard::CHECK_INTERVAL_MS).watchdog_pulse;
+		}
+	};
+
+	void TheGuardOpensBothContacts()
+	{
+		const auto stops_for = [](SafetyStop reason, auto&& act)
+		{
+			GuardRig rig;
+			CHECK(rig.Run(SECOND).heat_pump_contact && rig.guard.Outputs().gas_contact && rig.Pulses());
+			act(rig);
+			CHECK(rig.IsOpen() && !rig.Pulses() && (reason == rig.guard.Outputs().stop));
+		};
+
+		stops_for(SafetyStop::ControlStalled, [](GuardRig& rig) { rig.Run(510, false); });
+		stops_for(SafetyStop::PanelSilent, [](GuardRig& rig) { rig.Run(12'010, true, false); });
+		stops_for(SafetyStop::WaterUnknown, [](GuardRig& rig) { rig.inputs.water_valid = false; rig.Run(15'010); });
+		stops_for(SafetyStop::WaterUnknown, [](GuardRig& rig) { rig.inputs.water = 990; rig.Run(15'010); });
+		stops_for(SafetyStop::WaterTooHot, [](GuardRig& rig) { rig.inputs.water = 410; rig.Run(10); });
+		stops_for(SafetyStop::HeatPumpTooHot, [](GuardRig& rig) { rig.inputs.water = 330; rig.Run(10); });
+
+		GuardRig gas_alone;
+		gas_alone.Want(false, true);
+		gas_alone.inputs.water = 390;
+		CHECK(gas_alone.Run(SECOND).gas_contact && (SafetyStop::None == gas_alone.guard.Outputs().stop));
+	}
+
+	void AStopOfTheGuardLastsUntilTheRulesAreOff()
+	{
+		GuardRig rig;
+		rig.Run(SECOND);
+		rig.Run(600, false);
+		rig.Run(SECOND);
+		CHECK(rig.IsOpen() && (SafetyStop::ControlStalled == rig.guard.Outputs().stop));
+		rig.Want(false, false);
+		rig.Run(20);
+		rig.Want(true, true);
+		CHECK(rig.Run(20).heat_pump_contact);
+
+		// The rules see the stop, switch everything off and keep the normal wait before a start.
+		HeatController controller(0);
+		ControllerInputs inputs{ 0, true, { false, true, true, true, 300, 380, 250 }, { .responding = true, .running = true }, { .responding = true, .firing = true } };
+		for (; inputs.now_ms < (6 * MINUTE); inputs.now_ms += SECOND)
+		{
+			controller.Update(inputs);
+		}
+		CHECK(controller.Outputs().heat_pump_contact && controller.Outputs().gas_demand);
+		inputs.safety_stop = true;
+		CHECK(!controller.Update(inputs).heat_pump_contact && !controller.Outputs().gas_demand && !controller.Outputs().gas_cut_off_closed);
+		inputs.safety_stop = false;
+		inputs.now_ms += MINUTE;
+		CHECK(!controller.Update(inputs).heat_pump_contact && (0 < controller.Outputs().restart_wait_s));
+	}
+
+	void AWeldedContactOrManyRestartsNeedAPerson()
+	{
+		GuardRig rig;
+		rig.Run(SECOND);
+		rig.gas_is_welded = true;
+		rig.Want(false, false);
+		rig.Run(520);
+		CHECK((SafetyStop::ContactStuck == rig.guard.Outputs().stop) && !rig.Pulses());
+		rig.gas_is_welded = false;
+		rig.Run(MINUTE);
+		CHECK(SafetyStop::ContactStuck == rig.guard.Outputs().stop);
+		rig.guard.Reset();
+		CHECK(rig.Pulses());
+
+		GuardRig restarted(SafetyGuard::RESTARTS_ALLOWED);
+		CHECK(!restarted.Run(SECOND).heat_pump_contact && (SafetyStop::Restarts == restarted.guard.Outputs().stop));
+		restarted.guard.Reset();
+		CHECK(restarted.Run(SECOND).heat_pump_contact);
+		CHECK(GuardRig(SafetyGuard::RESTARTS_ALLOWED - 1).Run(SECOND).heat_pump_contact);
+	}
+
+	void ADemonstrationNeverCountsForTheRealPanel()
+	{
+		BridgeApp app({});
+		const auto is_ok = [&app](const char* text) { return std::string_view("ok") == app.Command(text); };
+		CHECK(!is_ok("speed 30"));
+		CHECK(is_ok("source bench") && is_ok("answer 1") && is_ok("speed 30") && app.MayAnswer());
+		CHECK(!app.Settings().may_answer && !app.TakeSettingsChanged());
+		CHECK(is_ok("source link") && !app.MayAnswer());
+
+		// Facts of the small panel that are still on their way must not heat after the change.
+		CHECK(is_ok("answer 1"));
+		LinkSnapshot link;
+		link.source = PanelSource::BenchPanel;
+		link.panel_alive = true;
+		link.has_answered = true;
+		link.request = { false, true, true, true, 300, 380, 250 };
+		for (uint64_t now_ms = 0; now_ms < (6 * MINUTE); now_ms += 100)
+		{
+			link.last_answer_ms = now_ms;
+			app.Update(now_ms, link);
+		}
+		CHECK(!app.IsHeating());
+		link.source = PanelSource::AquaLink;
+		app.Update(6 * MINUTE, link);
+		CHECK(app.IsHeating());
+	}
+
+	void SettingsCanBeSavedAndRestored()
+	{
+		BridgeApp app({});
+		for (const char* text : { "name Pool house", "gas_from 40", "spa_litres 1500", "spa_heater heat_pump", "takeover 0" })
+		{
+			CHECK(std::string_view("ok") == app.Command(text));
+		}
+		for (const char* bad : { "name", "name ", "name a\"b", "name this name is much too long" })
+		{
+			CHECK(std::string_view("ok") != app.Command(bad));
+		}
+
+		std::array<char, 512> first{};
+		std::array<char, 512> second{};
+		const std::string_view text(first.data(), app.WriteSettings(first));
+		CHECK(std::string_view::npos == text.find("answer"));	// A copy must not start to answer a panel.
+
+		BridgeApp other({});
+		for (std::size_t start = 0; start < text.size();)
+		{
+			const auto end = text.find('\n', start);
+			CHECK(std::string_view("ok") == other.Command(text.substr(start, end - start)));
+			start = end + 1;
+		}
+		CHECK(text == std::string_view(second.data(), other.WriteSettings(second)));
+	}
+
+	void TheLogKeepsTheLastMessages()
+	{
+		static BusLog log;
+		std::array<char, 1'000> buffer{};
+		const auto read = [&](uint32_t after) { return std::string(buffer.data(), log.Write(after, buffer)); };
+		CHECK("{\"frames\":[],\"next\":0}" == read(0));
+
+		log.Add({ 0x68, 0x0C, { 1, 2 }, 2 }, false, 10);
+		log.Add({ 0x00, 0x0D, {}, 0 }, true, 11);
+		CHECK("{\"frames\":[[1,10,0,\"68 0c 01 02\",0],[2,11,1,\"00 0d\",0]],\"next\":2}" == read(0));
+		CHECK("{\"frames\":[[2,11,1,\"00 0d\",0]],\"next\":2}" == read(1));
+		CHECK("{\"frames\":[],\"next\":2}" == read(2));
+
+		for (int i = 0; i < 300; ++i)
+		{
+			log.Add({ 0x08, 0x02, {}, 30 }, false, 20);
+		}
+		CHECK(std::string::npos != read(1).find("[48,20,0,"));	// 302 messages, and 255 are kept.
+		CHECK(std::string::npos != read(301).find(",1]],\"next\":302}"));
+		CHECK(std::string::npos != read(9'999).find("[48,"));		// The reader knew the board before its restart.
+	}
+
+	void TheNewestValueArrives()
+	{
+		TripleBuffer<int> values(1);
+		CHECK(1 == values.Read());
+		values.Write(2);
+		values.Write(3);
+		CHECK((3 == values.Read()) && (3 == values.Read()));
+		values.Write(4);
+		CHECK(4 == values.Read());
+	}
+
+	void TheVirtualBoardAnswersAPanel()
+	{
+		static VirtualBoard board(PanelSource::AquaLink, "serial", "COM5");
+		const std::array<uint8_t, 5> wants_heat{ 0x0C, 0x1E, 26, 38, 22 };
+		uint64_t now_ms = 0;
+		const auto run = [&](uint64_t duration_ms, bool is_connected)
+		{
+			int replies = 0;
+			for (const auto end = now_ms + duration_ms; now_ms < end; now_ms += 10)
+			{
+				if (is_connected && (0 == (now_ms % 500)))
+				{
+					for (const auto byte : Bytes(EncodeFrame(0x68, wants_heat)))
+					{
+						replies += board.OnPanelByte(byte, now_ms).has_value() ? 1 : 0;
+					}
+				}
+				board.Update(now_ms);
+			}
+			return replies;
+		};
+
+		CHECK(0 == run(MINUTE, true));		// It only listens at first.
+		CHECK(std::string_view("ok") == board.Command("answer 1"));
+		CHECK(600 == run(5 * MINUTE, true));
+		CHECK(board.App().IsHeating());
+		CHECK(std::string_view::npos != board.Messages(0).find("68 0c 1e 1a 26 16"));
+		run(11 * SECOND, false);
+		CHECK(!board.App().IsHeating());
+		CHECK(board.State(now_ms).ends_with("}}}"));
+		CHECK(std::string_view("ok") != board.Command("restart"));
+	}
+
 	void SilentPanelStopsEverything()
 	{
 		Rig rig;
@@ -416,21 +673,22 @@ namespace
 
 	void ANormalStopOfTheHeatPumpIsNoFault()
 	{
-		// The panel does not know the water temperature, so only the heat pump knows that it is ready.
+		// The own set point of the heat pump is lower than the limit that the bridge knows.
 		Rig rig;
 		rig.controller.Settings({ SpaHeater::HeatPumpOnly, false, 39, 8, 120, 30 });
 		rig.Spa(260, 380);
-		rig.request.water_valid = false;
 		rig.Run(12 * MINUTE);
 		CHECK(rig.heat_pump.IsRunning());
 
 		rig.heat_pump.OwnSetPoint(20.0F);
+		bool knows_the_limit = false;
 		for (int second = 0; second < 1200; ++second)
 		{
 			rig.Run(SECOND);
 			CHECK((0 == rig.Out().report.faults) && (0 == (rig.Out().alerts & Alert::HEAT_PUMP_NOT_RUNNING)));
+			knows_the_limit = knows_the_limit || (0 != (rig.Out().alerts & Alert::HEAT_PUMP_LIMIT));
 		}
-		CHECK(0 != (rig.Out().alerts & Alert::HEAT_PUMP_LIMIT));
+		CHECK(knows_the_limit);
 
 		// A heat pump that stops for another reason has 5 minutes to start again.
 		rig.heat_pump.OwnSetPoint(41.0F);
@@ -736,6 +994,15 @@ int main()
 		{ "PoolHeatNeverUsesGas", PoolHeatNeverUsesGas },
 		{ "GasNeverGetsMoreThanFortyDegrees", GasNeverGetsMoreThanFortyDegrees },
 		{ "BothStopTogetherAndShareTheWait", BothStopTogetherAndShareTheWait },
+		{ "NothingHeatsWithoutAWaterTemperature", NothingHeatsWithoutAWaterTemperature },
+		{ "TheGuardOpensBothContacts", TheGuardOpensBothContacts },
+		{ "AStopOfTheGuardLastsUntilTheRulesAreOff", AStopOfTheGuardLastsUntilTheRulesAreOff },
+		{ "AWeldedContactOrManyRestartsNeedAPerson", AWeldedContactOrManyRestartsNeedAPerson },
+		{ "ADemonstrationNeverCountsForTheRealPanel", ADemonstrationNeverCountsForTheRealPanel },
+		{ "SettingsCanBeSavedAndRestored", SettingsCanBeSavedAndRestored },
+		{ "TheLogKeepsTheLastMessages", TheLogKeepsTheLastMessages },
+		{ "TheNewestValueArrives", TheNewestValueArrives },
+		{ "TheVirtualBoardAnswersAPanel", TheVirtualBoardAnswersAPanel },
 		{ "SilentPanelStopsEverything", SilentPanelStopsEverything },
 		{ "GasLockoutLeavesTheHeatPumpOn", GasLockoutLeavesTheHeatPumpOn },
 		{ "SilentGasHeaterIsCutOff", SilentGasHeaterIsCutOff },

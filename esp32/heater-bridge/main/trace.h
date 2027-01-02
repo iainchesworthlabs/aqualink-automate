@@ -30,6 +30,7 @@ namespace HeaterBridge::Trace
 		Web = 4,
 		Bench = 5,
 		Stress = 6,
+		Keeper = 7,
 	};
 
 	// The Tracy client does not fit on this chip, so the board keeps the last zones itself and gives

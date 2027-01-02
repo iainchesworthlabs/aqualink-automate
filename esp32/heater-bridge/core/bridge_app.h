@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -11,6 +12,7 @@
 #include "heat_controller.h"
 #include "latency_stats.h"
 #include "mock_heaters.h"
+#include "safety_guard.h"
 
 namespace HeaterBridge
 {
@@ -18,24 +20,27 @@ namespace HeaterBridge
 	// Where the panel messages come from.
 	enum class PanelSource : uint8_t
 	{
+		AquaLink,		// The cable of the panel. The only source for which the real contacts may close.
 		BenchPanel,		// The small panel on this board, over two UARTs at 9600 baud.
 		UsbBridge,		// The AquaLink emulator, through the bench tool on the PC.
 	};
 
 	struct StoredSettings
 	{
-		static constexpr uint32_t CURRENT_VERSION{ 2 };
+		static constexpr uint32_t CURRENT_VERSION{ 3 };
 
 		uint32_t version{ CURRENT_VERSION };
 		BoostSettings boost{};
 		int spa_litres{ 0 };			// Zero: not known, so no time estimate.
 		bool may_answer{ false };		// Off until the installation check is complete.
 		bool profiling{ true };
+		std::array<char, 25> name{ "Heater bridge" };
 	};
 
 	// Facts from the real-time loop, copied for the slower parts of the program.
 	struct LinkSnapshot
 	{
+		PanelSource source{ PanelSource::AquaLink };
 		bool panel_alive{ false };
 		bool has_answered{ false };
 		uint64_t last_answer_ms{ 0 };	// Of the last reply that was really sent.
@@ -67,10 +72,10 @@ namespace HeaterBridge
 	public:
 		static constexpr uint64_t HISTORY_STEP_MS{ 30'000 };
 
-		explicit BridgeApp(const StoredSettings& settings);
+		explicit BridgeApp(const StoredSettings& settings, PanelSource source = PanelSource::AquaLink);
 
 		// real_ms is the clock of the board. The heaters can run on a faster clock in a demonstration.
-		void Update(uint64_t real_ms, const LinkSnapshot& link);
+		void Update(uint64_t real_ms, const LinkSnapshot& link, SafetyStop safety_stop = SafetyStop::None);
 
 		// Returns "ok", or the reason why the command was refused.
 		const char* Command(std::string_view text);
@@ -79,17 +84,26 @@ namespace HeaterBridge
 		std::size_t WriteState(std::span<char> buffer) const;
 		std::size_t WriteHistory(std::span<char> buffer) const;
 
+		// The settings as commands, one on each line. To restore them, send the lines.
+		std::size_t WriteSettings(std::span<char> buffer) const;
+
 		const StoredSettings& Settings() const { return m_Settings; }
 		bool TakeSettingsChanged();
 		bool TakeLinkReset();
+		bool TakeSafetyReset();
 		const ControllerOutputs& Outputs() const { return m_Controller.Outputs(); }
 		BenchPanel& Bench() { return m_Bench; }
+		const BenchPanel& Bench() const { return m_Bench; }
 		PanelSource Source() const { return m_Source; }
+
+		// A demonstration starts to answer by itself. That never counts for the cable of the panel.
+		bool MayAnswer() const { return (PanelSource::AquaLink == m_Source) ? m_Settings.may_answer : m_DemoMayAnswer; }
+		bool IsHeating() const { return Outputs().heat_pump_contact || Outputs().gas_demand; }
 		bool BenchCableIsConnected() const { return m_BenchCable; }
 		uint64_t AppMs() const { return m_AppMs; }
 
-		// A real contact can take the place of the internal one. The board reads it back from its pin.
-		void HeatPumpContact(bool is_closed) { m_Contact = is_closed; m_ContactIsReal = true; }
+		// The state of the contact after the safety guard. Without it the contact follows the rules.
+		void HeatPumpContact(std::optional<bool> is_closed) { m_RealContact = is_closed; }
 
 	private:
 		void Record(const char* code);
@@ -101,7 +115,9 @@ namespace HeaterBridge
 		MockHeatPump m_HeatPump{};
 		MockGasHeater m_Gas{};
 		BenchPanel m_Bench{};
-		PanelSource m_Source{ PanelSource::BenchPanel };
+		PanelSource m_Source;
+		bool m_DemoMayAnswer{ false };
+		SafetyStop m_SafetyStop{ SafetyStop::None };
 		LinkSnapshot m_Link{};
 
 		uint64_t m_RealMs{ 0 };
@@ -109,9 +125,10 @@ namespace HeaterBridge
 		uint64_t m_AppMs{ 0 };
 		uint32_t m_Speed{ 1 };
 		bool m_Contact{ false };
-		bool m_ContactIsReal{ false };
+		std::optional<bool> m_RealContact{};
 		bool m_SettingsChanged{ false };
 		bool m_LinkReset{ false };
+		bool m_SafetyReset{ false };
 		bool m_BenchCable{ true };
 		bool m_WaterFlows{ false };
 

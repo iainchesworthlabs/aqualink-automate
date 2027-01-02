@@ -10,7 +10,9 @@
 #include "esp_mac.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
+#include "mdns.h"
 
+#include "ethernet.h"
 #include "settings_store.h"
 
 namespace HeaterBridge::Network
@@ -18,6 +20,8 @@ namespace HeaterBridge::Network
 
 	namespace
 	{
+		constexpr const char* HOST_NAME{ "heater-bridge" };
+
 		enum class Mode : uint8_t
 		{
 			Off,
@@ -28,6 +32,7 @@ namespace HeaterBridge::Network
 
 		std::atomic<Mode> mode{ Mode::Off };
 		std::atomic<uint32_t> address{ 0 };
+		std::atomic<uint32_t> wired_address{ 0 };
 
 		void OnEvent(void*, esp_event_base_t base, int32_t id, void* data)
 		{
@@ -44,6 +49,14 @@ namespace HeaterBridge::Network
 			{
 				address = static_cast<const ip_event_got_ip_t*>(data)->ip_info.ip.addr;
 				mode = Mode::Joined;
+			}
+			else if ((IP_EVENT == base) && (IP_EVENT_ETH_GOT_IP == id))
+			{
+				wired_address = static_cast<const ip_event_got_ip_t*>(data)->ip_info.ip.addr;
+			}
+			else if ((IP_EVENT == base) && (IP_EVENT_ETH_LOST_IP == id))
+			{
+				wired_address = 0;
 			}
 		}
 
@@ -87,21 +100,29 @@ namespace HeaterBridge::Network
 	{
 		ESP_ERROR_CHECK(esp_netif_init());
 		ESP_ERROR_CHECK(esp_event_loop_create_default());
-		esp_netif_create_default_wifi_sta();
+		auto* const station = esp_netif_create_default_wifi_sta();
+		ESP_ERROR_CHECK(esp_netif_set_hostname(station, HOST_NAME));
 		esp_netif_create_default_wifi_ap();
 
 		wifi_init_config_t config = WIFI_INIT_CONFIG_DEFAULT();
 		ESP_ERROR_CHECK(esp_wifi_init(&config));
 		ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
 		ESP_ERROR_CHECK(esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, OnEvent, nullptr));
-		ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, OnEvent, nullptr));
+		ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, ESP_EVENT_ANY_ID, OnEvent, nullptr));
 
+		// The page is at http://heater-bridge.local too.
+		ESP_ERROR_CHECK(mdns_init());
+		ESP_ERROR_CHECK(mdns_hostname_set(HOST_NAME));
+		ESP_ERROR_CHECK(mdns_instance_name_set("Heater bridge"));
+		ESP_ERROR_CHECK(mdns_service_add(nullptr, "_http", "_tcp", 80, nullptr, 0));
+
+		const bool has_ethernet = StartEthernet();
 		SettingsStore::WifiLogin login;
 		if (SettingsStore::LoadWifi(login))
 		{
 			JoinNetwork(login);
 		}
-		else
+		else if (!has_ethernet)
 		{
 			OpenSetupNetwork();
 		}
@@ -119,6 +140,11 @@ namespace HeaterBridge::Network
 		}
 		esp_ip4_addr_t ip{};
 		ip.addr = address;
+		if (0 != wired_address)
+		{
+			status.mode = "wired";
+			ip.addr = wired_address;
+		}
 		esp_ip4addr_ntoa(&ip, status.address.data(), static_cast<int>(status.address.size()));
 		return status;
 	}

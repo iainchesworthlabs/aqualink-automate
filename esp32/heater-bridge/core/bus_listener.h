@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "bus_log.h"
 #include "jandy_frame.h"
 #include "jxi_device.h"
 
@@ -22,14 +23,20 @@ namespace HeaterBridge
 	class BusListener
 	{
 	public:
+		explicit BusListener(BusLog* log = nullptr) : m_Log(log) {}
+
 		// The reply to send, if any. The caller must send it at once or not at all.
 		std::optional<WireBytes> OnByte(uint8_t byte, const HeaterReport& report, bool may_answer, uint64_t now_ms);
+
+		// For the log: the caller has really sent this reply.
+		void NoteSent(const WireBytes& reply, uint64_t now_ms);
 
 		const JxiDevice& Device() const { return m_Device; }
 		LinkHealth Health() const;
 		void ResetHealth();
 
 	private:
+		BusLog* m_Log;
 		JandyFrameDecoder m_Decoder{};
 		JxiDevice m_Device{};
 		LinkHealth m_Health{};

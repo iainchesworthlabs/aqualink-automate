@@ -32,7 +32,7 @@ namespace HeaterBridge::Trace
 			const char* name;
 		};
 
-		constexpr std::array<TrackName, 6> TRACK_NAMES
+		constexpr std::array<TrackName, 7> TRACK_NAMES
 		{ {
 			{ Track::Bus, "Bus (real time)" },
 			{ Track::Usb, "USB bridge" },
@@ -40,6 +40,7 @@ namespace HeaterBridge::Trace
 			{ Track::Web, "Web server" },
 			{ Track::Bench, "Bench panel" },
 			{ Track::Stress, "Stress" },
+			{ Track::Keeper, "Keeper" },
 		} };
 
 		constexpr std::size_t CAPACITY{ 1'500 };

@@ -1,21 +1,26 @@
-CONFIG_IDF_TARGET="esp32c6"
-CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y
-CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+
+# A new firmware that does not run well for its first minute is replaced by the old one.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
 # The USB cable carries packets for the bench tool, so no log text may go there.
 CONFIG_ESP_CONSOLE_NONE=y
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
 CONFIG_BOOTLOADER_LOG_LEVEL_NONE=y
 
-# Real-time reply: 1 ms ticks, full clock, and interrupts that run while the flash is busy.
+# Real-time reply: 1 ms ticks, and interrupts that run while the flash is busy.
 CONFIG_FREERTOS_HZ=1000
-CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 
-# A task that hangs restarts the board, and a restart opens both contacts.
+# The guard, the reply loop and the rules report to the watchdog. If one hangs, the board restarts, and a
+# restart opens both contacts. A busy web page is no reason for a restart, so idle time is not watched.
 CONFIG_ESP_TASK_WDT_PANIC=y
-CONFIG_ESP_TASK_WDT_TIMEOUT_S=3
+CONFIG_ESP_TASK_WDT_TIMEOUT_S=2
+CONFIG_ESP_TASK_WDT_CHECK_IDLE_TASK_CPU0=n
 
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=128

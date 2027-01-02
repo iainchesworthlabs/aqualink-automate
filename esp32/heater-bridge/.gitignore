@@ -3,3 +3,5 @@ sdkconfig
 sdkconfig.old
 managed_components/
 dependencies.lock
+dependencies.lock
+trace-load.json

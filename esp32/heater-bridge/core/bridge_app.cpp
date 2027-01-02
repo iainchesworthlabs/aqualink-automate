@@ -103,6 +103,17 @@ namespace HeaterBridge
 			return "none";
 		}
 
+		const char* Name(PanelSource value)
+		{
+			switch (value)
+			{
+			case PanelSource::BenchPanel: return "bench";
+			case PanelSource::UsbBridge: return "usb";
+			case PanelSource::AquaLink: break;
+			}
+			return "link";
+		}
+
 		const char* Name(MockGasHeater::State value)
 		{
 			switch (value)
@@ -161,9 +172,10 @@ namespace HeaterBridge
 		}
 	}
 
-	BridgeApp::BridgeApp(const StoredSettings& settings) :
+	BridgeApp::BridgeApp(const StoredSettings& settings, PanelSource source) :
 		m_Settings(((StoredSettings::CURRENT_VERSION == settings.version) && settings.boost.IsValid()) ? settings : StoredSettings{}),
-		m_Controller(0)
+		m_Controller(0),
+		m_Source(source)
 	{
 		m_Controller.Settings(m_Settings.boost);
 		Record("started");
@@ -175,11 +187,17 @@ namespace HeaterBridge
 		++m_EventCount;
 	}
 
-	void BridgeApp::Update(uint64_t real_ms, const LinkSnapshot& link)
+	void BridgeApp::Update(uint64_t real_ms, const LinkSnapshot& link, SafetyStop safety_stop)
 	{
 		m_AppMs += (real_ms - m_RealMs) * m_Speed;
 		m_RealMs = real_ms;
 		m_Link = link;
+
+		// Just after a change of the source, the facts are still those of the old one.
+		if (m_Link.source != m_Source)
+		{
+			m_Link = {};
+		}
 
 		const auto& request = m_Link.request;
 		const float water = static_cast<float>(request.water) / 10.0F;
@@ -191,7 +209,7 @@ namespace HeaterBridge
 		// A panel that got no answers takes its own heater relay back. So a request counts only while
 		// the replies reach the panel, and not the old one from before a pause.
 		const bool is_answered = m_Link.has_answered && ((m_RealMs - m_Link.last_answer_ms) < JxiDevice::PANEL_TIMEOUT_MS);
-		inputs.panel_alive = m_Link.panel_alive && m_Settings.may_answer && is_answered;
+		inputs.panel_alive = m_Link.panel_alive && MayAnswer() && is_answered;
 		if (m_LastServed && !inputs.panel_alive)
 		{
 			m_StopAfterMs = static_cast<uint32_t>(m_RealMs - m_Link.last_answer_ms);
@@ -201,11 +219,15 @@ namespace HeaterBridge
 		inputs.heat_pump = m_HeatPump.Reading();
 		inputs.gas = m_Gas.Reading();
 
-		const auto& outputs = m_Controller.Update(inputs);
-		if (!m_ContactIsReal)
+		if ((safety_stop != m_SafetyStop) && (SafetyStop::None != safety_stop))
 		{
-			m_Contact = outputs.heat_pump_contact;
+			Record(HeaterBridge::Name(safety_stop));
 		}
+		m_SafetyStop = safety_stop;
+		inputs.safety_stop = (SafetyStop::None != safety_stop);
+
+		const auto& outputs = m_Controller.Update(inputs);
+		m_Contact = m_RealContact.value_or(outputs.heat_pump_contact);
 
 		m_HeatPump.Update(m_Contact, m_WaterFlows, water, m_AppMs);
 		m_Gas.Update(outputs.gas_demand, outputs.gas_set_point, outputs.gas_cut_off_closed, m_WaterFlows, water, m_AppMs);
@@ -289,6 +311,11 @@ namespace HeaterBridge
 	bool BridgeApp::TakeLinkReset()
 	{
 		return std::exchange(m_LinkReset, false);
+	}
+
+	bool BridgeApp::TakeSafetyReset()
+	{
+		return std::exchange(m_SafetyReset, false);
 	}
 
 	const char* BridgeApp::Command(std::string_view text)
@@ -384,9 +411,16 @@ namespace HeaterBridge
 			{
 				return "another heater already answers at this address";
 			}
-			m_Settings.may_answer = (1 == number);
-			m_SettingsChanged = true;
-			Record(m_Settings.may_answer ? "answer_on" : "answer_off");
+			if (PanelSource::AquaLink == m_Source)
+			{
+				m_Settings.may_answer = (1 == number);
+				m_SettingsChanged = true;
+			}
+			else
+			{
+				m_DemoMayAnswer = (1 == number);
+			}
+			Record(MayAnswer() ? "answer_on" : "answer_off");
 			return OK;
 		}
 		if (("profiling" == name) && is_switch)
@@ -401,6 +435,24 @@ namespace HeaterBridge
 			Record("gas_reset");
 			return OK;
 		}
+		if ("name" == name)
+		{
+			const bool is_plain = std::all_of(value.begin(), value.end(), [](char letter) { return (' ' <= letter) && ('~' >= letter) && ('"' != letter) && ('\\' != letter); });
+			if (value.empty() || (value.size() >= m_Settings.name.size()) || !is_plain)
+			{
+				return "the name must have 1 to 24 plain characters";
+			}
+			m_Settings.name = {};
+			std::copy(value.begin(), value.end(), m_Settings.name.begin());
+			m_SettingsChanged = true;
+			return OK;
+		}
+		if ("reset_safety" == name)
+		{
+			m_SafetyReset = true;
+			Record("safety_reset");
+			return OK;
+		}
 		if ("reset_link" == name)
 		{
 			m_LinkReset = true;
@@ -410,19 +462,31 @@ namespace HeaterBridge
 		// The rest is for the demonstration.
 		if ("source" == name)
 		{
-			if (("bench" != value) && ("usb" != value))
+			for (const auto source : { PanelSource::AquaLink, PanelSource::BenchPanel, PanelSource::UsbBridge })
 			{
-				return "unknown source";
+				if (value == Name(source))
+				{
+					if ((PanelSource::AquaLink == source) != (PanelSource::AquaLink == m_Source))
+					{
+						m_Speed = 1;
+						m_DemoMayAnswer = false;
+					}
+					m_Source = source;
+					m_LinkReset = true;
+					return OK;
+				}
 			}
-			m_Source = ("usb" == value) ? PanelSource::UsbBridge : PanelSource::BenchPanel;
-			m_LinkReset = true;
-			return OK;
+			return "unknown source";
 		}
 		if (("speed" == name) && is_number)
 		{
 			if ((1 > number) || (120 < number))
 			{
 				return "value is out of range";
+			}
+			if ((1 != number) && (PanelSource::AquaLink == m_Source))
+			{
+				return "only the small panel can run faster";
 			}
 			m_Speed = static_cast<uint32_t>(number);
 			return OK;
@@ -513,7 +577,8 @@ namespace HeaterBridge
 		const auto heat_pump_fault = std::find_if(HEAT_PUMP_FAULTS.begin(), HEAT_PUMP_FAULTS.end(), [this](const auto& entry) { return entry.fault == m_HeatPump.ActiveFault(); });
 		const auto gas_fault = std::find_if(GAS_FAULTS.begin(), GAS_FAULTS.end(), [this](const auto& entry) { return entry.fault == m_Gas.ActiveFault(); });
 
-		json.Add("{\"now_s\":%lu,\"panel\":{\"alive\":%s,\"pool\":%s,\"spa\":%s,\"heat_wanted\":%s,\"water_valid\":%s,\"water\":%s,\"spa_set_point\":%s,\"pool_set_point\":%s},",
+		json.Add("{\"name\":\"%s\",\"safety\":\"%s\",", m_Settings.name.data(), HeaterBridge::Name(m_SafetyStop));
+		json.Add("\"now_s\":%lu,\"panel\":{\"alive\":%s,\"pool\":%s,\"spa\":%s,\"heat_wanted\":%s,\"water_valid\":%s,\"water\":%s,\"spa_set_point\":%s,\"pool_set_point\":%s},",
 			static_cast<unsigned long>(m_AppMs / 1000), Bool(m_Link.panel_alive), Bool(request.pool_active), Bool(request.spa_active), Bool(request.heat_wanted), Bool(request.water_valid),
 			Tenths(request.water).text.data(), Tenths(request.spa_set_point).text.data(), Tenths(request.pool_set_point).text.data());
 
@@ -536,7 +601,7 @@ namespace HeaterBridge
 
 		json.Add("\"settings\":{\"spa_heater\":\"%s\",\"takeover\":%s,\"gas_from\":%d,\"gas_colder\":%d,\"longest_boost\":%d,\"heat_pump_limit\":%d,\"longest_warm_up\":%d,\"spa_litres\":%d,\"answer\":%s,\"profiling\":%s},",
 			Name(boost.spa_heater), Bool(boost.use_other_heater_on_fault), boost.gas_from_set_point, boost.gas_when_colder_by, boost.longest_boost_minutes, boost.heat_pump_limit, boost.longest_warm_up_minutes,
-			m_Settings.spa_litres, Bool(m_Settings.may_answer), Bool(m_Settings.profiling));
+			m_Settings.spa_litres, Bool(MayAnswer()), Bool(m_Settings.profiling));
 
 		const auto& health = m_Link.health;
 		json.Add("\"link\":{\"good\":%lu,\"damaged\":%lu,\"polls\":%lu,\"other_answers\":%lu,\"sent\":%lu,\"dropped\":%lu,\"bench_no_reply\":%lu,\"stop_after_ms\":%lu,",
@@ -547,7 +612,7 @@ namespace HeaterBridge
 		WriteLatency(json, "wire", m_Link.wire);
 
 		json.Add("},\"bench\":{\"source\":\"%s\",\"speed\":%lu,\"spa\":%s,\"spa_heat\":%s,\"pool_heat\":%s,\"set_point\":%d,\"cable\":%s,\"cooling_down\":%s,\"sees_heating\":%s,\"sees_off_line\":%s,\"sees_faults\":%u,\"heat_pump_fault\":\"%.*s\",\"gas_fault\":\"%.*s\"},",
-			(PanelSource::UsbBridge == m_Source) ? "usb" : "bench", static_cast<unsigned long>(m_Speed), Bool(m_Bench.IsSpaMode()), Bool(m_Bench.IsSpaHeat()), Bool(m_Bench.IsPoolHeat()),
+			Name(m_Source), static_cast<unsigned long>(m_Speed), Bool(m_Bench.IsSpaMode()), Bool(m_Bench.IsSpaHeat()), Bool(m_Bench.IsPoolHeat()),
 			m_Bench.SpaSetPoint(), Bool(m_BenchCable), Bool(m_Bench.IsCoolingDown()), Bool(m_Bench.SeesHeating()), Bool(m_Bench.SeesOffLine()), m_Bench.SeesFaults(),
 			static_cast<int>(heat_pump_fault->name.size()), heat_pump_fault->name.data(), static_cast<int>(gas_fault->name.size()), gas_fault->name.data());
 
@@ -561,6 +626,17 @@ namespace HeaterBridge
 		json.Add("]}");
 
 		return json.Size();
+	}
+
+	std::size_t BridgeApp::WriteSettings(std::span<char> buffer) const
+	{
+		const auto& boost = m_Settings.boost;
+		TextWriter text(buffer);
+		text.Add("name %s\nspa_heater %s\ntakeover %d\n", m_Settings.name.data(), Name(boost.spa_heater), boost.use_other_heater_on_fault ? 1 : 0);
+		text.Add("gas_from %d\ngas_colder %d\nlongest_warm_up %d\nlongest_boost %d\nheat_pump_limit %d\n",
+			boost.gas_from_set_point, boost.gas_when_colder_by, boost.longest_warm_up_minutes, boost.longest_boost_minutes, boost.heat_pump_limit);
+		text.Add("spa_litres %d\nprofiling %d\n", m_Settings.spa_litres, m_Settings.profiling ? 1 : 0);
+		return text.Size();
 	}
 
 	std::size_t BridgeApp::WriteHistory(std::span<char> buffer) const

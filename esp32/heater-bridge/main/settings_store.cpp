@@ -1,6 +1,6 @@
 #include "settings_store.h"
 
-#include <cstring>
+#include <algorithm>
 #include <string_view>
 
 #include "esp_check.h"
@@ -93,7 +93,29 @@ namespace HeaterBridge::SettingsStore
 
 	std::array<char, 7> Pin()
 	{
-		return SecretFor<7>("pin", "0123456789");
+		std::array<char, 7> changed{};
+		return Read("own_pin", changed) ? changed : SecretFor<7>("pin", "0123456789");
+	}
+
+	bool ChangePin(std::string_view pin)
+	{
+		std::array<char, 7> changed{};
+		if (((changed.size() - 1) != pin.size()) || !std::all_of(pin.begin(), pin.end(), [](char letter) { return ('0' <= letter) && ('9' >= letter); }))
+		{
+			return false;
+		}
+		std::copy(pin.begin(), pin.end(), changed.begin());
+		Write("own_pin", changed);
+		return true;
+	}
+
+	void Clear()
+	{
+		for (const char* const key : { "settings", "wifi", "own_pin" })
+		{
+			nvs_erase_key(storage, key);
+		}
+		ESP_ERROR_CHECK_WITHOUT_ABORT(nvs_commit(storage));
 	}
 
 }

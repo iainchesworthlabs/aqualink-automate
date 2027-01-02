@@ -17,6 +17,10 @@ namespace HeaterBridge
 
 		const auto& frame = m_Decoder.Frame();
 		++m_Health.good_frames;
+		if (nullptr != m_Log)
+		{
+			m_Log->Add(frame, false, now_ms);
+		}
 
 		// A reply does not name its sender. It belongs to the message just before it.
 		if ((MASTER_ADDRESS == frame.destination) && m_PollIsOpen)
@@ -40,6 +44,23 @@ namespace HeaterBridge
 		}
 
 		return reply;
+	}
+
+	void BusListener::NoteSent(const WireBytes& reply, uint64_t now_ms)
+	{
+		if (nullptr == m_Log)
+		{
+			return;
+		}
+
+		JandyFrameDecoder decoder;
+		for (const auto byte : reply.View())
+		{
+			if (decoder.Push(byte))
+			{
+				m_Log->Add(decoder.Frame(), true, now_ms);
+			}
+		}
 	}
 
 	LinkHealth BusListener::Health() const

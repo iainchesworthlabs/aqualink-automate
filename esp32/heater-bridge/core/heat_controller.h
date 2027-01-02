@@ -62,6 +62,7 @@ namespace HeaterBridge
 		PanelRequest request{};
 		HeatPumpReading heat_pump{};
 		GasReading gas{};
+		bool safety_stop{ false };			// The guard opened the contacts, so everything starts again from off.
 	};
 
 	namespace Alert
@@ -108,6 +109,7 @@ namespace HeaterBridge
 		static constexpr int HIGHEST_GAS_SET_POINT{ 400 };			// 40 degrees C: the limit in the HX70 manual.
 		static constexpr uint64_t RESTART_WAIT_MS{ 5 * 60'000 };
 		static constexpr uint64_t WATER_SETTLE_MS{ 3 * 60'000 };
+		static constexpr uint64_t WATER_UNKNOWN_MS{ 10'000 };
 		static constexpr uint64_t GAS_SILENT_MS{ 90'000 };
 		static constexpr int HEAT_PUMP_BACK_BELOW{ 10 };			// One degree: the smallest step that the panel sends.
 		static constexpr uint64_t HEAT_PUMP_PROVED_MS{ 5 * 60'000 };
@@ -151,6 +153,8 @@ namespace HeaterBridge
 		BoostSettings m_Settings{};
 		Stage m_HeatPump;
 		Stage m_Gas;
+		bool m_WaterIsKnown{ false };
+		uint64_t m_WaterKnownMs{ 0 };
 		bool m_SpaIsActive{ false };
 		uint64_t m_SpaActiveSinceMs{ 0 };
 		SessionChoice m_Choice{ SessionChoice::None };
