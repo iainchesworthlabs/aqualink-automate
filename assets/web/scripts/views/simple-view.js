@@ -28,15 +28,18 @@ document.addEventListener('alpine:init', () => {
         // The choices of the user, by device label: { show, spaOn, spaOff }, each { label: bool }.
         // The names are stable, but the device ids are not. `confirmed` ends the first-time setup.
         // `order` has the labels in the order of the user. Other equipment comes after them.
-        choices: { show: {}, spaOn: {}, spaOff: {}, order: [], confirmed: false },
+        // `help` is the person that the help screens tell people to call.
+        choices: { show: {}, spaOn: {}, spaOff: {}, order: [], confirmed: false, help: { name: '', phone: '' } },
         loaded: false,
+        isOpen: false,
         startHere: localStorage.getItem(SIMPLE_START_KEY) === 'true',
 
         apply(saved) {
             this.choices = {
                 show: { ...saved?.show }, spaOn: { ...saved?.spaOn }, spaOff: { ...saved?.spaOff },
                 order: Array.isArray(saved?.order) ? [...saved.order] : [],
-                confirmed: saved?.confirmed === true
+                confirmed: saved?.confirmed === true,
+                help: { name: String(saved?.help?.name ?? ''), phone: String(saved?.help?.phone ?? '') }
             };
             this.loaded = true;
         },
@@ -75,6 +78,10 @@ document.addEventListener('alpine:init', () => {
             return this._save({ order: [...labels, ...absent] });
         },
 
+        setContact(name, phone) {
+            return this._save({ help: { name: name.trim(), phone: phone.trim() } });
+        },
+
         finishSetup() {
             return this._save({ confirmed: true });
         },
@@ -101,6 +108,7 @@ document.addEventListener('alpine:init', () => {
                 Alpine.store('toast').show(window.AquaI18n.t('simple.save_failed'), 'error');
             }
             done();
+            return saved;
         },
 
         // The equipment that a person can put on the screen, in the order of the user.
@@ -160,7 +168,7 @@ function simpleView() {
         return isNaN(number) || number === 0 ? null : number;
     };
 
-    return {
+    const view = {
         // The Linux wall panel (panel/) has this handler. It opens the setup of the panel itself.
         panelHandler: window.webkit?.messageHandlers?.panel,
 
@@ -289,7 +297,7 @@ function simpleView() {
         },
 
         get canUseSpa() {
-            return Alpine.store('system').commandsEnabled && Alpine.store('auth').can('equipment.control.heater')
+            return this.canCommand && Alpine.store('auth').can('equipment.control.heater')
                 && !(this.job && !this.job.finished);
         },
 
@@ -361,13 +369,16 @@ function simpleView() {
                 if (!step.isDone() || step.isNeeded?.()) {
                     // The result comes some minutes later if the panel lets the heater cool down first.
                     let isAnswered = false;
+                    pool().refusedStatus = null;
                     const answer = step.run().finally(() => { isAnswered = true; });
                     while (!isAnswered && !pool().heaterCooldown) {
                         await Promise.race([answer, new Promise((resolve) => setTimeout(resolve, SIMPLE_STEP_POLL_MS))]);
                     }
-                    await this._waitUntil(step.isDone);
+                    // Nothing changes after a command that the server refused.
+                    if (pool().refusedStatus === null) await this._waitUntil(step.isDone);
                 }
                 step.state = step.isDone() ? 'done' : 'failed';
+                step.isBusy = pool().refusedStatus === HTTP_CONFLICT;
                 job.failed = job.failed || step.state === 'failed';
             }
             job.finished = true;
@@ -394,4 +405,7 @@ function simpleView() {
             return store.candidates().filter((b) => store.isShown(b));
         }
     };
+
+    // Copy the descriptors, because a spread reads each getter one time and keeps only its value.
+    return Object.defineProperties(view, Object.getOwnPropertyDescriptors(simpleHelp()));
 }

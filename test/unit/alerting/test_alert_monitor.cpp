@@ -518,6 +518,112 @@ BOOST_AUTO_TEST_CASE(TemperatureStale_SeparateEquipment_ChecksEachBody)
 	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::TemperatureStale));
 }
 
+// The spa heater runs, but the water does not become warmer. A heater that the panel switches with a
+// relay cannot report a fault, so this is the only sign.
+BOOST_AUTO_TEST_CASE(SpaNotWarming_RaisesAfterHalfAnHourWithoutARise)
+{
+	using namespace Kernel::AuxillaryTraitsTypes;
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+	AlertMonitor monitor(io, *this, settings);
+	SinkRecorder rec;
+	monitor.AddSink(rec.AsSink());
+	std::int64_t now = 1000;
+	monitor.SetClock([&now] { return now; });
+
+	auto data_hub = Find<Kernel::DataHub>();
+	auto heater = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Heater, "Spa Heat");
+	heater->AuxillaryTraits.Set(BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Spa);
+	heater->AuxillaryTraits.Set(HeaterStatusTrait{}, Kernel::HeaterStatuses::Heating);
+	data_hub->Devices.Add(heater);
+	data_hub->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_SharedEquipment);
+	data_hub->SetCirculationMode(Kernel::CirculationModes::Spa);
+	data_hub->TemperatureStalenessThreshold = std::chrono::seconds(600);
+	data_hub->SpaTempSetpoint(Kernel::Temperature::ConvertToTemperatureInCelsius(38.0));
+
+	const auto at = [&](std::int64_t seconds, double celsius)
+	{
+		now += seconds;
+		data_hub->SpaTemp(Kernel::Temperature::ConvertToTemperatureInCelsius(celsius));
+		monitor.EvaluateSpaNotWarming();
+		return monitor.IsRaised(ConditionKeys::SpaNotWarming);
+	};
+
+	// Hot water from the pipes first, and then the water of the spa.
+	BOOST_CHECK(!at(0, 33.0));
+	BOOST_CHECK(!at(60, 28.0));
+
+	// Each rise starts the wait again.
+	BOOST_CHECK(!at(1500, 29.0));
+	BOOST_CHECK(!at(1799, 29.0));
+	BOOST_CHECK(at(1, 29.0));
+	BOOST_REQUIRE_EQUAL(rec.CountFor(ConditionKeys::SpaNotWarming), 1u);
+	BOOST_CHECK_EQUAL(30, rec.transitions.back().params.at("minutes").get<int>());
+
+	// The water becomes warmer.
+	BOOST_CHECK(!at(60, 30.0));
+	BOOST_CHECK(at(1800, 30.0));
+
+	// A heater that is off or waits does not warm the water.
+	heater->AuxillaryTraits.Set(HeaterStatusTrait{}, Kernel::HeaterStatuses::Enabled);
+	BOOST_CHECK(!at(1, 30.0));
+	BOOST_CHECK(!at(3600, 30.0));
+
+	// The time starts again with the heater.
+	heater->AuxillaryTraits.Set(HeaterStatusTrait{}, Kernel::HeaterStatuses::Heating);
+	BOOST_CHECK(!at(1, 30.0));
+	BOOST_CHECK(at(1800, 30.0));
+
+	// The water goes to the pool.
+	data_hub->SetCirculationMode(Kernel::CirculationModes::Pool);
+	BOOST_CHECK(!at(1, 30.0));
+
+	// A spa at its set point does not need to become warmer.
+	data_hub->SetCirculationMode(Kernel::CirculationModes::Spa);
+	BOOST_CHECK(!at(1, 37.0));
+	BOOST_CHECK(!at(3600, 37.0));
+}
+
+// With separate equipment, the spa heats only while its own pump runs.
+BOOST_AUTO_TEST_CASE(SpaNotWarming_SeparateEquipment_NeedsTheSpaPump)
+{
+	using namespace Kernel::AuxillaryTraitsTypes;
+	boost::asio::io_context io;
+	Options::Alerting::AlertingSettings settings;
+	AlertMonitor monitor(io, *this, settings);
+	std::int64_t now = 1000;
+	monitor.SetClock([&now] { return now; });
+
+	auto data_hub = Find<Kernel::DataHub>();
+	const auto add_pump = [&data_hub](const std::string& label, Kernel::PumpStatuses status)
+	{
+		auto pump = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Pump, label);
+		pump->AuxillaryTraits.Set(PumpStatusTrait{}, status);
+		data_hub->Devices.Add(pump);
+		return pump;
+	};
+	add_pump("Pool Pump", Kernel::PumpStatuses::Running);
+	const auto spa_pump = add_pump("Spa Pump", Kernel::PumpStatuses::Off);
+	auto heater = std::make_shared<Kernel::AuxillaryDevice>(AuxillaryTypes::Heater, "Spa Heat");
+	heater->AuxillaryTraits.Set(BodyOfWaterTrait{}, Kernel::BodyOfWaterIds::Spa);
+	heater->AuxillaryTraits.Set(HeaterStatusTrait{}, Kernel::HeaterStatuses::Heating);
+	data_hub->Devices.Add(heater);
+	data_hub->ApplyPoolConfiguration(Kernel::PoolConfigurations::DualBody_DualEquipment);
+	data_hub->TemperatureStalenessThreshold = std::chrono::seconds(600);
+	data_hub->SpaTemp(Kernel::Temperature::ConvertToTemperatureInCelsius(28.0));
+
+	monitor.EvaluateSpaNotWarming();
+	now += 3600;
+	monitor.EvaluateSpaNotWarming();
+	BOOST_CHECK(!monitor.IsRaised(ConditionKeys::SpaNotWarming));
+
+	spa_pump->AuxillaryTraits.Set(PumpStatusTrait{}, Kernel::PumpStatuses::Running);
+	monitor.EvaluateSpaNotWarming();
+	now += 1800;
+	monitor.EvaluateSpaNotWarming();
+	BOOST_CHECK(monitor.IsRaised(ConditionKeys::SpaNotWarming));
+}
+
 // temperature_stale raises only for the UNEXPECTED flavour of staleness: the
 // pump is running (so the active body's sensor should be reporting) yet the
 // reading is older than the staleness threshold.  Pump-off staleness is the

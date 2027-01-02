@@ -182,6 +182,14 @@ views:
                 entity: binary_sensor.aqualink_automate_heater_fault
                 state: "on"
           - type: tile
+            entity: binary_sensor.aqualink_automate_spa_not_warming
+            name: Spa not warming
+            color: red
+            visibility:
+              - condition: state
+                entity: binary_sensor.aqualink_automate_spa_not_warming
+                state: "on"
+          - type: tile
             entity: binary_sensor.aqualink_automate_salt_low
             name: Salt low
             color: orange
@@ -266,6 +274,9 @@ views:
                 state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_heater_fault
+                state: "off"
+              - condition: state
+                entity: binary_sensor.aqualink_automate_spa_not_warming
                 state: "off"
               - condition: state
                 entity: binary_sensor.aqualink_automate_salt_low

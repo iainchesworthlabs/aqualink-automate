@@ -329,6 +329,16 @@ views:
           - type: conditional
             conditions:
               - condition: state
+                entity: binary_sensor.aqualink_automate_spa_not_warming
+                state: "on"
+            card:
+              type: custom:button-card
+              template: aq_chip
+              entity: binary_sensor.aqualink_automate_spa_not_warming
+              label: Spa not warming
+          - type: conditional
+            conditions:
+              - condition: state
                 entity: binary_sensor.aqualink_automate_salt_low
                 state: "on"
             card:

@@ -82,6 +82,7 @@ namespace AqualinkAutomate::Alerting
 		void EvaluateChlorinatorWarning();
 		void EvaluateChlorinatorFault();
 		void EvaluateHeaterFault();
+		void EvaluateSpaNotWarming();
 		void EvaluateServiceMode();
 		void EvaluateTimeoutMode();
 		void EvaluateSerialCommsLoss();
@@ -115,6 +116,14 @@ namespace AqualinkAutomate::Alerting
 		// A heater must report a fault for this long before heater_fault is raised, so that a switch
 		// that changes for a moment when the water starts to flow causes no alert.
 		static constexpr std::int64_t HEATER_FAULT_DELAY_SECONDS{ 30 };
+
+		// spa_not_warming is raised when the spa heater runs for this long and the water does not become
+		// warmer by the rise. Panels report whole degrees, so a smaller rise cannot be seen.
+		static constexpr std::int64_t SPA_WARMING_SECONDS{ 1800 };
+		static constexpr double SPA_WARMING_RISE_CELSIUS{ 0.5 };
+
+		// A heater stops a little below its set point, so a spa this near to it is warm enough.
+		static constexpr double SPA_READY_MARGIN_CELSIUS{ 1.0 };
 
 		// With no message at all for this long the whole bus is quiet, so the silence
 		// of one device says nothing about that device.
@@ -164,6 +173,14 @@ namespace AqualinkAutomate::Alerting
 			bool alerted{ false };
 		};
 
+		// The temperature from which the spa must become warmer, and the time at which the wait started.
+		struct SpaWarming
+		{
+			double celsius{ 0.0 };
+			std::int64_t since{ 0 };
+		};
+
+		bool IsSpaHeating() const;
 		bool IsFilterPumpRunning() const;
 		bool IsWholeBusQuiet() const;
 
@@ -207,6 +224,9 @@ namespace AqualinkAutomate::Alerting
 
 		// heater_fault tracking: the heaters that reported a fault last, by bus id.
 		std::map<std::string, FaultyHeater, std::less<>> m_FaultyHeaters;
+
+		// spa_not_warming tracking; empty while the spa does not heat.
+		std::optional<SpaWarming> m_SpaWarming;
 
 		// panel_clock_wrong tracking: when the difference became too large.
 		std::optional<std::int64_t> m_PanelClockWrongSince;

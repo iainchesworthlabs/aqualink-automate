@@ -97,6 +97,30 @@ The screen adapts to a pool, a spa, or both. When you open it for the first time
 
 ![Quick Controls in Settings: the order of the equipment, the equipment to show, and the equipment to turn on or off with the spa](assets/webui-simple-settings.png)
 
+#### When something is wrong
+
+Quick Controls shows one bar for the most important fault. The button **What to do** opens a screen with some steps that a person without training can safely do. The screen stays open until the person closes it, and it tells when the fault goes away.
+
+![Quick Controls with the steps for water that does not move](assets/webui-simple-help.png)
+
+| The bar | When it shows |
+| --- | --- |
+| The spa is too hot | The spa is on, and its water is above 40 °C (104 °F). |
+| No connection to the pool | This device has no connection to the app. |
+| The pool controller does not answer | The alert `serial_comms_loss` is active. The buttons are then off. |
+| Is somebody working on the pool? | The controller is in Service mode or Timeout mode. |
+| The water does not move | The pump is on, but the chlorinator reports "No flow" for one minute, or a heater reports its pressure switch. |
+| The heater stopped | The alert `heater_fault` is active. |
+| The chlorinator has a fault, or a device does not answer | The alert `chlorinator_fault` or `device_lost_comms` is active. |
+| The spa did not start, or equipment did not change | The controller did not do a command from this screen. |
+| The spa does not get warmer | The alert `spa_not_warming` is active. |
+
+If the water needs attention, the button **What to do** is in the card of the pool.
+
+If the steps do not help, **Get help** shows who to call, and the words to say. On a phone, one button makes the call, and a different button writes the message. To enter the name and the phone number, go to **Settings > Quick Controls > Who to call for help**. If the login is on, only an administrator can change them. All persons and wall panels that can open the app can read them.
+
+Some normal behaviour looks like a fault. Examples are the pump that runs after heating, the hourly check of the water temperature, and the freeze protection. The bar then starts with "Nothing is wrong", and has no button.
+
 To use this screen on a wall, see [Wall panels](panels.md).
 
 The spa buttons use the circulation and heater commands, so they have the same requirements. See [Equipment](#equipment).
@@ -1156,7 +1180,7 @@ Each frame is a JSON object with two fields:
 - `LightUpdate` — the brightness or the pattern of a light changed, or is no longer known
 - `ButtonStateChange`
 - `SystemStatusChange`
-- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `heater_fault` (a heater or heat pump on the RS-485 bus reports a fault; `params.heaters` lists each one as `{ "kind", "id", "faults" }`), `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
+- `AlertTransition` — `{ "condition": ..., "state": "raised" | "cleared", "ts": ..., "detail": ..., "params": <object, optional> }` — `detail` is the English description. `params` has the values (example: `{"salt_ppm": 2400, "threshold_ppm": 2700}`) for translations and automations. The conditions are `chlorinator_fault`, `chlorinator_warning`, `heater_fault` (a heater or heat pump on the RS-485 bus reports a fault; `params.heaters` lists each one as `{ "kind", "id", "faults" }`), `spa_not_warming` (the spa heater is on for 30 minutes and the water does not become warmer), `salt_low`, `service_mode`, `timeout_mode`, `serial_comms_loss`, `device_lost_comms`, and `temperature_stale` (the pump operates, but the water temperature of the active body is older than `--temperature-staleness-threshold`). The app raises `device_lost_comms` when a device does not reply for more than five minutes. `params.devices` lists each such device as `{ "kind", "id" }`. When that list changes, the app sends the alert as `raised` again
 - `CommandOutcome` — the final result of an accepted command
 
 `/ws/equipment` sends a `SystemStateUpdate` with the current state when a client connects, and when one of these changes: the pool configuration (during start-up, when the panel gives its model), the mode of the controller (Normal, Service, or Timeout), the freeze protection, or a OneTouch button:

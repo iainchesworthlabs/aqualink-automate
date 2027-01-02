@@ -18,6 +18,7 @@
 #include "devices/capabilities/heater_reporting.h"
 #include "interfaces/idevice.h"
 #include "kernel/auxillary_devices/chlorinator_status.h"
+#include "kernel/auxillary_devices/heater_status.h"
 #include "kernel/auxillary_devices/pump_status.h"
 #include "kernel/auxillary_traits/auxillary_traits_types.h"
 #include "kernel/data_hub.h"
@@ -236,6 +237,7 @@ namespace AqualinkAutomate::Alerting
 		EvaluateChlorinatorWarning();
 		EvaluateChlorinatorFault();
 		EvaluateHeaterFault();
+		EvaluateSpaNotWarming();
 		EvaluateServiceMode();
 		EvaluateTimeoutMode();
 		EvaluateSerialCommsLoss();
@@ -512,6 +514,71 @@ namespace AqualinkAutomate::Alerting
 		}
 
 		SetOrRepeatCondition(ConditionKeys::HeaterFault, std::move(detail), { { "heaters", std::move(heaters) } });
+	}
+
+	bool AlertMonitor::IsSpaHeating() const
+	{
+		using namespace Kernel::AuxillaryTraitsTypes;
+
+		// With separate equipment, the spa has its own pump.
+		const bool is_water_moving = m_DataHub->HasSeparateEquipment()
+			? (true == m_DataHub->IsBodyPumpRunning(Kernel::BodyOfWaterIds::Spa))
+			: m_DataHub->SpaMode();
+
+		return is_water_moving && std::ranges::any_of(m_DataHub->Heaters(), [](const auto& heater)
+			{
+				return (Kernel::BodyOfWaterIds::Spa == heater->AuxillaryTraits.TryGet(BodyOfWaterTrait{}))
+					&& (Kernel::HeaterStatuses::Heating == heater->AuxillaryTraits.TryGet(HeaterStatusTrait{}));
+			});
+	}
+
+	void AlertMonitor::EvaluateSpaNotWarming()
+	{
+		auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("AlertMonitor::EvaluateSpaNotWarming", std::source_location::current());
+
+		if (!m_DataHub)
+		{
+			return;
+		}
+
+		const auto temperature = m_DataHub->SpaTemp();
+		const auto set_point = m_DataHub->SpaTempSetpoint();
+
+		// An old reading tells nothing about the water now; temperature_stale reports that.
+		if (!IsSpaHeating() || !temperature.has_value() || m_DataHub->SpaTempIsStale())
+		{
+			m_SpaWarming.reset();
+			SetCondition(ConditionKeys::SpaNotWarming, false, "The spa heater does not run");
+			return;
+		}
+
+		const double celsius = temperature->InCelsius().value();
+		if (set_point.has_value() && (celsius >= (set_point->InCelsius().value() - SPA_READY_MARGIN_CELSIUS)))
+		{
+			m_SpaWarming.reset();
+			SetCondition(ConditionKeys::SpaNotWarming, false, "The spa is warm");
+			return;
+		}
+
+		const std::int64_t now = m_Clock();
+		if (!m_SpaWarming.has_value() || (celsius >= (m_SpaWarming->celsius + SPA_WARMING_RISE_CELSIUS)))
+		{
+			m_SpaWarming = SpaWarming{ celsius, now };
+			SetCondition(ConditionKeys::SpaNotWarming, false, "The spa becomes warmer");
+			return;
+		}
+
+		// Hot water from the pipes reaches the sensor first. Measure the rise from the lowest
+		// reading, or the spa would seem to stay cold until it is warmer than that water.
+		m_SpaWarming->celsius = std::min(m_SpaWarming->celsius, celsius);
+
+		if ((now - m_SpaWarming->since) >= SPA_WARMING_SECONDS)
+		{
+			constexpr auto MINUTES = SPA_WARMING_SECONDS / 60;
+			SetCondition(ConditionKeys::SpaNotWarming, true,
+				std::format("The spa heater is on, but the water did not become warmer in {} minutes", MINUTES),
+				{ { "minutes", MINUTES } });
+		}
 	}
 
 	void AlertMonitor::EvaluateServiceMode()

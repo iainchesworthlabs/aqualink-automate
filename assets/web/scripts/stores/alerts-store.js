@@ -12,6 +12,7 @@ const ALERT_LABEL_KEYS = {
     chlorinator_fault: 'alert.chlorinator_fault',
     chlorinator_warning: 'alert.chlorinator_warning',
     heater_fault: 'alert.heater_fault',
+    spa_not_warming: 'alert.spa_not_warming',
     salt_low: 'alert.salt_low',
     service_mode: 'alert.service_mode',
     timeout_mode: 'alert.timeout_mode',
@@ -106,6 +107,11 @@ document.addEventListener('alpine:init', () => {
                 }));
         },
 
+        // Quick Controls tells about a fault in its own words, so a technical message would only confuse.
+        _show(text, type, duration) {
+            if (!Alpine.store('simple').isOpen) Alpine.store('toast').show(text, type, duration);
+        },
+
         handleEvent(msg) {
             if (!msg) return;
 
@@ -132,12 +138,12 @@ document.addEventListener('alpine:init', () => {
                 // Reassign the object so Alpine's reactivity sees the change.
                 const entry = { detail: p.detail || '', params: p.params || null, ts: p.ts || 0 };
                 this.active = { ...this.active, [condition]: entry };
-                Alpine.store('toast').show(window.AquaI18n.t('alert.raised', { label: this.label(condition), detail: this.detailText(condition, entry) || window.AquaI18n.t('alert.fault_detected') }), 'error', 8000);
+                this._show(window.AquaI18n.t('alert.raised', { label: this.label(condition), detail: this.detailText(condition, entry) || window.AquaI18n.t('alert.fault_detected') }), 'error', 8000);
             } else {
                 const next = { ...this.active };
                 delete next[condition];
                 this.active = next;
-                Alpine.store('toast').show(window.AquaI18n.t('alert.cleared', { label: this.label(condition) }), 'info', 4000);
+                this._show(window.AquaI18n.t('alert.cleared', { label: this.label(condition) }), 'info', 4000);
             }
         },
     });

@@ -1,0 +1,1 @@
+**A new alert, `spa_not_warming`, tells you when the spa heater is on for 30 minutes and the water does not become warmer.** It also operates with a heater that the panel switches with a relay. The alert goes to Quick Controls, the alerts menu, the alert webhook, MQTT, Home Assistant, and the optional Pool Problem sensor in Matter.

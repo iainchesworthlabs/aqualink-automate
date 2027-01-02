@@ -79,7 +79,7 @@ entities start without history.
 | Estimated power, energy and cost | Sensor | — |
 | Circulation mode with spillover | Select | — |
 | Freeze protection, service mode, heater cooldown | Sensor | Open/closed sensor, if you [select it](#optional-sensors) |
-| Alerts (chlorinator or heater fault, low salt, lost communication) | Sensor | One open/closed sensor for all of them, if you [select it](#optional-sensors) |
+| Alerts (chlorinator or heater fault, spa not warming, low salt, lost communication) | Sensor | One open/closed sensor for all of them, if you [select it](#optional-sensors) |
 | Panel activity | Sensor | — |
 | [Companion package](homeassistant-companion.md) (dashboards, automations) | Yes | No, it uses the MQTT entities |
 | MQTT broker | Necessary | Not necessary |
@@ -161,7 +161,7 @@ UI. You can add the sensors below and the chlorinator in **Settings → Smart Ho
 | Sensor | Open when |
 | --- | --- |
 | Freeze Protection | the panel operates equipment to prevent freezing. Only the iAqualink pages of the panel report this. Until then, the bridge does not add the sensor. |
-| Pool Problem | the chlorinator or a heater has a fault, the salt is low, the communication with the panel or with a device stops, or the app pauses its replies to the panel |
+| Pool Problem | the chlorinator or a heater has a fault, the spa does not become warmer, the salt is low, the communication with the panel or with a device stops, or the app pauses its replies to the panel |
 | Pool Service Mode | the panel is in Service or Timeout mode and accepts no commands |
 | Heater Cooldown | the panel keeps the pump on after you switch it off, to cool the heater |
 
