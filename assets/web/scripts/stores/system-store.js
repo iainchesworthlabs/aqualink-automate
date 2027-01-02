@@ -67,7 +67,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         get commandsEnabled() {
-            return this.state === 'Ready';
+            return this.state === 'Ready' && !Alpine.store('auth').locked;
         },
 
         get disableReason() {
@@ -78,7 +78,7 @@ document.addEventListener('alpine:init', () => {
                 case 'Starting': return t('system.reason_starting');
                 case 'Disconnected': return t('system.reason_disconnected');
                 case 'MonitorOnly': return t('system.reason_monitor');
-                default: return '';
+                default: return Alpine.store('auth').locked ? t('wallpanels.locked') : '';
             }
         },
 

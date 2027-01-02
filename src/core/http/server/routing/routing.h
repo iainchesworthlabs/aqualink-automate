@@ -75,6 +75,16 @@ namespace AqualinkAutomate::HTTP::Routing
 	/// none installed every request resolves to Auth::Subject::Anonymous().
 	void SetSubjectResolver(SubjectResolver resolver);
 
+	/// True when a request of this subject from this (effective) address comes from a
+	/// locked wall panel. Such a panel can read, but each state-changing request to a
+	/// route with an AccessRequirement gets 403 `panel_locked`. Applies with and
+	/// without the identity system. Reset by Clear().
+	using LockCheck = std::function<bool(const Auth::Subject& subject, std::string_view peer_ip)>;
+	void SetLockCheck(LockCheck check);
+
+	/// The answer of the LockCheck for the request being dispatched.
+	bool CurrentRequestIsLocked();
+
 	/// Derive the effective client address for rate-limiting/audit: the peer
 	/// address, unless the peer is a trusted proxy (SecurityConfig::
 	/// TrustedProxyCidrs) offering X-Forwarded-For — then the RIGHTMOST forwarded

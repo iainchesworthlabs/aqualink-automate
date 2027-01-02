@@ -1117,6 +1117,7 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 		std::shared_ptr<AqualinkAutomate::Auth::GroupStore> auth_group_store{};
 		std::shared_ptr<AqualinkAutomate::Auth::SessionStore> auth_sessions{};
 		std::shared_ptr<AqualinkAutomate::Auth::ApiKeyStore> auth_api_keys{};
+		std::shared_ptr<HTTP::WallPanels> wall_panels{};
 		std::shared_ptr<AqualinkAutomate::Auth::JwtCodec> auth_codec{};
 		std::shared_ptr<AqualinkAutomate::Auth::AuditLog> auth_audit{};
 		std::shared_ptr<AqualinkAutomate::Utility::OffloadPool> auth_offload{};
@@ -1546,7 +1547,22 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_Version>());
 
 			{
-				const auto wall_panels = std::make_shared<HTTP::WallPanels>();
+				// Beside the preferences. Without a file for them, the list is in memory too.
+				std::filesystem::path panels_file;
+				if (auto prefs = settings.Get<Options::Preferences::PreferencesSettings>(); prefs && !prefs.value().get().preferences_file.empty())
+				{
+					panels_file = std::filesystem::path{ prefs.value().get().preferences_file }.replace_filename("wall-panels.json");
+				}
+
+				HTTP::WebRoute_WallPanel::RevokeKey revoke_key;
+				if (nullptr != auth_api_keys)
+				{
+					revoke_key = [auth_api_keys](std::string_view key_id) { std::string error; return auth_api_keys->Revoke(key_id, error); };
+				}
+
+				wall_panels = std::make_shared<HTTP::WallPanels>(std::move(panels_file));
+				HTTP::Routing::SetLockCheck([wall_panels](const Auth::Subject& subject, std::string_view peer_ip) { return wall_panels->IsLocked(subject, peer_ip); });
+				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_WallPanel>(wall_panels, auth_audit, std::move(revoke_key)));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_WallPanels>(wall_panels, auth_audit));
 				HTTP::Routing::Add(std::make_unique<HTTP::WebRoute_WallPanelsReport>(wall_panels));
 			}
@@ -1729,6 +1745,14 @@ static int RunApplication(int argc, char* argv[], const Application::AppHostHook
 			command_tracker->Poll();
 		});
 		command_outcomes_timer.StartRepeating(std::chrono::milliseconds(250));
+
+		// Write to the log when a wall panel goes away.
+		Utility::CallbackTimer wall_panels_timer(io_context.get_executor(), [&wall_panels]()
+		{
+			auto zone = Factory::ProfilingUnitFactory::Instance().CreateZone("main -> wall_panels", std::source_location::current());
+			if (wall_panels) { wall_panels->Poll(); }
+		});
+		wall_panels_timer.StartRepeating(std::chrono::seconds(30));
 
 		boost::asio::signal_set shutdown_signals(io_context, SIGINT, SIGTERM);
 		shutdown_signals.async_wait([&io_context](const boost::system::error_code&, int signum)

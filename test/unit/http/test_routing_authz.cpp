@@ -469,4 +469,34 @@ BOOST_AUTO_TEST_CASE(Test_RoutingAuthz_XffHonouredFromTrustedProxy)
 	HTTP::Routing::Clear();
 }
 
+// The lock of a wall panel applies also without the identity system.
+BOOST_AUTO_TEST_CASE(Test_RoutingAuthz_ALockedPanelCanReadAndNotControl)
+{
+	using enum boost::beast::http::verb;
+	using Status = boost::beast::http::status;
+
+	HTTP::Routing::Clear();
+	HTTP::Routing::Add(std::make_unique<TestViewRoute>());
+	HTTP::Routing::Add(std::make_unique<TestControlRoute>());
+	HTTP::Routing::Add(std::make_unique<TestOpenRoute>());
+
+	const auto send = [](boost::beast::http::verb method, std::string_view target) { auto req = MakeRequest(method, target); return RunRequest(req); };
+
+	bool locked = true;
+	HTTP::Routing::SetLockCheck([&locked](const Auth::Subject&, std::string_view) { return locked; });
+
+	BOOST_CHECK(Status::ok == send(get, VIEW_ROUTE_URL).result());
+	BOOST_CHECK(Status::ok == send(get, "/api/test/buttons/aux1").result());
+	// A person must still be able to sign in.
+	BOOST_CHECK(Status::ok == send(post, OPEN_ROUTE_URL).result());
+
+	const auto refused = send(post, "/api/test/buttons/aux1");
+	BOOST_CHECK(Status::forbidden == refused.result());
+	BOOST_CHECK(refused.body().contains("panel_locked"));
+
+	locked = false;
+	BOOST_CHECK(Status::ok == send(post, "/api/test/buttons/aux1").result());
+	HTTP::Routing::Clear();
+}
+
 BOOST_AUTO_TEST_SUITE_END()
