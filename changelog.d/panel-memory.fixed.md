@@ -1,0 +1,1 @@
+**The Arzopa wall panel no longer fills its memory when the Tracy profiler is on.** Before, each request to the settings service kept some memory, so the panel could run out of it in less than one day.
