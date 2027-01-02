@@ -1,1 +1,0 @@
-**The Arzopa wall panel ignores touches that do not come from a finger.** Electrical noise, for example from a power adapter, could type letters that you did not touch. The panel now ignores very short touches and a second touch that comes together with your finger, and its keyboard types a letter when you release the key.

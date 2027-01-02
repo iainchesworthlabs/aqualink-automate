@@ -18,6 +18,8 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 
 - **The Arzopa wall panel can recover from a system that does not start.** After three starts without a dashboard or a setup page, it changes to the other system on the card. An upgrade that stops before its end can never start.
 
+- **The Arzopa wall panel has a touch test and a more accurate calibration.** On the setup page, **Touch screen** shows each touch that the panel feels, and if it came from your finger. The calibration now uses six crosses, and the panel keeps the calibration from before if the new one is not successful.
+
 - **A new alert, `heater_fault`, tells you when a heater or heat pump on the RS-485 bus reports a fault.** It shows the names of the faults in the alerts menu and above the heaters on the dashboard. The alert also goes to the alert webhook, MQTT, Home Assistant, and the optional Pool Problem sensor in Matter. Before, the fault was only in the Detailed view and in MQTT.
 
 ### Fixed
@@ -35,6 +37,8 @@ See [docs/releasing.md](docs/releasing.md) for how releases and version numbers 
 - **The app shows the new second pool set point at once.** After a change through the fast touch panel, the panel had the new value, but the app continued to show the old one.
 
 - **Diagnostics shows the relays of a remote power centre from the start.** Before, it showed that no relay was on until the app knew the auxiliaries of the power centre.
+
+- **The Arzopa wall panel ignores touches that do not come from a finger.** Electrical noise, for example from a power adapter, could type letters that you did not touch. The panel now ignores very short touches and a second touch that comes together with your finger, and its keyboard types a letter when you release the key.
 
 - **The Arzopa wall panel no longer fills its memory when the Tracy profiler is on.** Before, each request to the settings service kept some memory, so the panel could run out of it in less than one day.
 
