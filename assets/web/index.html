@@ -1534,7 +1534,7 @@
 
         <!-- ====== SIMPLE VIEW ====== -->
         <template x-if="opened.simple">
-        <div class="simple-view" x-show="route === 'simple'" x-cloak x-data="simpleView()">
+        <div class="simple-view" :class="{ 'has-bar': bar }" x-show="route === 'simple'" x-cloak x-data="simpleView()">
             <div class="simple-top">
                 <!-- Only in the browser of a wall panel, which has this message handler. -->
                 <template x-if="panelHandler">
@@ -1576,13 +1576,14 @@
                         </template>
                     </div>
                     <div class="simple-help-card" x-show="helpScreen?.steps.length">
+                        <!-- A person who smells gas must read this before the steps. -->
+                        <p class="simple-help-danger" x-show="helpScreen?.gas"><strong x-text="$t('simple.gas_title')"></strong> <span x-text="$t('simple.gas_text')"></span></p>
                         <ol>
                             <template x-for="(step, index) in helpScreen?.steps" :key="index">
                                 <li><div><div class="simple-help-step" x-text="step.text"></div><div class="simple-help-hint" x-show="step.hint" x-text="step.hint"></div></div></li>
                             </template>
                         </ol>
                         <p class="simple-help-status" role="status" x-show="helpScreen?.status" x-text="helpScreen?.status"></p>
-                        <p class="simple-help-danger" x-show="helpScreen?.gas"><strong x-text="$t('simple.gas_title')"></strong> <span x-text="$t('simple.gas_text')"></span></p>
                     </div>
                 </div>
                 </template>
@@ -1674,7 +1675,8 @@
                             <div class="simple-note" x-show="note('poolTemp')" x-text="note('poolTemp')"></div>
                         </div>
                     </template>
-                    <div class="simple-water" :class="'is-' + water.state" role="status">
+                    <!-- Without a connection, the old values say nothing about the water now. -->
+                    <div class="simple-water" x-show="!$store.ws.lost && !isControllerSilent" :class="'is-' + water.state" role="status">
                         <span class="simple-water-mark" aria-hidden="true"></span>
                         <div>
                             <div class="simple-water-title" x-text="$t('simple.water_' + water.state)"></div>

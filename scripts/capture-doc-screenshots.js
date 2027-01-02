@@ -778,6 +778,8 @@ async function capturePanel(browser) {
   });
   await shot('webui-simple-settings.png', async () => {
     const { ctx, page } = await openDemo('/#settings');
+    // The header of the page must not cover the top of the card.
+    await page.setViewportSize({ width: PANEL_SIZE.width, height: 1000 });
     const card = page.locator('#settings-simple');
     await card.locator('.simple-choice').first().waitFor({ timeout: 20_000 });
     await page.waitForTimeout(750);

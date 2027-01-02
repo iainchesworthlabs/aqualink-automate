@@ -404,6 +404,18 @@ const secondsAgo = (seconds: number) => Math.floor(Date.now() / 1000) - seconds;
 const alert = (condition: string, params?: object, ts = secondsAgo(600)) => ({ condition, state: 'raised', ts, detail: condition, params });
 const gasHeater = (...faults: string[]) => alert('heater_fault', { heaters: [{ kind: 'heater', id: '0x68', faults }] });
 
+test('the help screen closes without an error in the page', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openWith(page, { alerts: [gasHeater('HighLimit')] });
+  await openHelp(page, 'The heater stopped');
+  await help(page).getByRole('button', { name: 'Get help' }).click();
+  await help(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await help(page).getByRole('button', { name: 'Back', exact: true }).click();
+  await expect(page.locator('.simple-cards')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('without a fault there is no bar', async ({ page }) => {
   await openWith(page);
   await expect(bar(page)).toBeHidden();

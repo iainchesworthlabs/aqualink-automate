@@ -38,8 +38,11 @@ function simpleHelp() {
         _wasFlowNormal: false,
         _seen: {},
         _timer: null,
+        _root: null,
 
         init() {
+            // A button that closes its own screen is not in the page when the next drawing is done.
+            this._root = this.$root;
             this._timer = setInterval(() => this._tick(), HELP_TICK_MS);
             this.$watch('_isFlowMissing', () => this._tick());
             this.$watch('$store.alerts.active', () => this._tick());
@@ -167,15 +170,15 @@ function simpleHelp() {
         },
 
         back() {
-            if (this.help.page === 'contact') this.help.page = 'steps';
-            else this.closeHelp();
+            if (this.help.page !== 'contact') return this.closeHelp();
+            this.help.page = 'steps';
             this._showTop();
         },
 
         _showTop() {
-            this.$nextTick(() => {
+            Alpine.nextTick(() => {
                 window.scrollTo(0, 0);
-                this.$root.querySelector('.simple-help-title')?.focus({ preventScroll: true });
+                this._root.querySelector('.simple-help-title')?.focus({ preventScroll: true });
             });
         },
 
@@ -245,7 +248,7 @@ function simpleHelp() {
                 title: t('link_title'), text: t('link_text'),
                 steps: [
                     { text: t('wait_two_minutes'), hint: t('link_wait_hint') },
-                    this.panelHandler ? { text: t('link_cable'), hint: t('link_cable_hint') } : { text: t('link_wifi') },
+                    this.panelHandler ? { text: t('link_cable') } : { text: t('link_wifi') },
                     { text: t('urgent_off'), hint: t('urgent_off_hint') }
                 ],
                 actions: [
