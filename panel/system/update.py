@@ -135,13 +135,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not busy.acquire(blocking=False):
             return self.answer(409, "Another update is in progress.")
         try:
-            restart, text = self.update()
-            self.answer(200, text)
+            (restart, text), status = self.update(), 200
         except (Refused, OSError, ValueError, KeyError, struct.error, subprocess.SubprocessError) as error:
-            restart, text = False, "REFUSED: %s" % error
-            self.answer(400, text)
+            restart, text, status = False, "REFUSED: %s" % error, 400
         finally:
             busy.release()
+        # Only now, because the client can send the next update as soon as it has the answer.
+        self.answer(status, text)
         print(text, flush=True)
         if restart:
             subprocess.Popen(["sh", "-c", "sleep 2; sync; exec /opt/panel/restart"])
