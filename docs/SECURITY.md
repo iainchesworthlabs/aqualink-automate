@@ -151,6 +151,8 @@ For the routes, see [Usage and API](usage-and-api.md).
 
 A wall panel can get its own access, so that nobody types a password on it. This is optional. On a network that you trust, a panel also operates with the authentication off.
 
+An administrator can also upgrade an Arzopa wall panel from the web UI. This gives the app no access to the panel. The panel reports to the app and gets the request in the answer. It installs only a newer version, from the releases of this project, and with the correct signature. So a person who controls the app cannot put different software on the panel. With the authentication off, each device on the network can ask for this upgrade.
+
 An approved panel and the kiosk PIN use the same groups, but for different purposes:
 
 | | Kiosk PIN | Approved panel |

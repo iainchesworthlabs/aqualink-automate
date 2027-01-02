@@ -371,6 +371,17 @@ async function captureAnonymous(browser) {
       await page.screenshot(png('webui-schedules.png'));
     });
 
+    if (want('settings')) await shot('webui-settings-wall-panels.png', async () => {
+      // A report of an old panel, as panel/system/reporting.py sends it.
+      await page.request.post('/api/wall-panels/report', {
+        data: { id: 'a'.repeat(32), version: '0.17.2', phase: 'idle', percent: 0, problem: '', handled: '' },
+      });
+      await gotoRoute(page, 'settings');
+      const card = page.locator('#settings-wall-panels');
+      await card.getByText('Older than the app').waitFor({ timeout: 10_000 });
+      await card.screenshot(png('webui-settings-wall-panels.png'));
+    });
+
     if (want('settings')) await shot('webui-settings-language.png', async () => {
       await page.locator('.nav-link', { hasText: 'Settings' }).click();
       await page.locator('text=System Preferences').waitFor({ timeout: 10_000 });

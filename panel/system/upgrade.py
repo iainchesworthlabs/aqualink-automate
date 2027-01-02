@@ -14,6 +14,7 @@ import slots
 
 PROJECT = "iainchesworthlabs/aqualink-automate"
 RELEASES = "https://api.github.com/repos/%s/releases?per_page=30" % PROJECT
+RELEASE = "https://api.github.com/repos/%s/releases/tags/v" % PROJECT
 FILES = "https://github.com/%s/releases/download/" % PROJECT
 NAME = "aqualink-automate-panel-p156w-%s.upd"
 INSTALLER = ("127.0.0.1", 8081)
@@ -115,7 +116,7 @@ class Upgrade:
                 work()
             except Exception as error:  # Each fault must be visible on the page, and the next try must be possible.
                 self.note("upgrade: %r" % error)
-                self.problem = self.problem or ("upgrade.no_answer" if phase == "looking" else "upgrade.failed")
+                self.problem = self.problem or ("upgrade.no_answer" if self.phase == "looking" else "upgrade.failed")
                 self.phase = "idle"
         threading.Thread(target=run, daemon=True).start()
         return True
@@ -140,32 +141,55 @@ class Upgrade:
         offer = self.offer
         if not offer or offer["version"] != version:
             return False
+        return self.start("loading", lambda: self.get(offer))
+
+    def install_from_release(self, version):
+        """Install this version, which a person selected in Aqualink Automate."""
+        def work():
+            if not order(version):
+                found = None
+            else:
+                try:
+                    with fetch(RELEASE + version) as answer:
+                        found = newest([json.load(answer)], self.present, True)
+                except urllib.error.HTTPError as error:
+                    if error.code != 404:
+                        raise
+                    found = None
+            if not found:
+                self.problem = "upgrade.changed"
+                raise slots.Refused("version %s is not a newer release for this panel" % version)
+            self.offer, self.phase = found, "loading"
+            self.get(found)
+        return self.start("looking", work)
+
+    def get(self, offer):
+        """Pass the file to the installer."""
+        version = offer["version"]
 
         def tell(done):
             self.percent = done * 100 // offer["size"]
             if done == offer["size"]:
                 self.phase = "checking"  # update.py reads the system from the card again.
 
-        def work():
-            self.note("upgrade to %s" % version)
-            source = Download(offer["address"], offer["size"], tell)
-            connection = http.client.HTTPConnection(*INSTALLER, timeout=1200)
-            connection.putrequest("PUT", "/")
-            connection.putheader("Content-Length", str(offer["size"]))
-            connection.putheader("X-Version", version)
-            connection.endheaders()
-            try:
-                while block := source.read(1 << 18):
-                    connection.send(block)
-            except (BrokenPipeError, ConnectionResetError):
-                pass  # The installer refused the file. Its answer has the reason.
-            answer = connection.getresponse()
-            text = answer.read().decode(errors="replace").strip()
-            self.note("upgrade: %s" % text)
-            if answer.status != 200:
-                raise slots.Refused(text)
-            self.phase = "restarting"
-        return self.start("loading", work)
+        self.note("upgrade to %s" % version)
+        source = Download(offer["address"], offer["size"], tell)
+        connection = http.client.HTTPConnection(*INSTALLER, timeout=1200)
+        connection.putrequest("PUT", "/")
+        connection.putheader("Content-Length", str(offer["size"]))
+        connection.putheader("X-Version", version)
+        connection.endheaders()
+        try:
+            while block := source.read(1 << 18):
+                connection.send(block)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # The installer refused the file. Its answer has the reason.
+        answer = connection.getresponse()
+        text = answer.read().decode(errors="replace").strip()
+        self.note("upgrade: %s" % text)
+        if answer.status != 200:
+            raise slots.Refused(text)
+        self.phase = "restarting"
 
     def watch(self):
         """Look once each day, so that the setup page can show that there is a new version."""

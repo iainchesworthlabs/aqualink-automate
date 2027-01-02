@@ -1,0 +1,1 @@
+**You can upgrade an Arzopa wall panel from the web interface.** The new card **Wall panels** in Settings shows the version of each panel, and tells you if it is older than the app. One button installs the version of the app on the panel.

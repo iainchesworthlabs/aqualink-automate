@@ -941,6 +941,103 @@ paths:
         '401': { description: Anonymous request }
         '403': { description: "The user does not have system.admin, or authentication is disabled" }
 
+  /api/wall-panels:
+    get:
+      tags: [Administration]
+      summary: List the wall panels and their versions
+      description: |-
+        Each wall panel reports to `/api/wall-panels/report`. The list is in memory, and a panel that
+        does not report for 24 hours leaves it. Requires `system.admin`.
+      operationId: wallPanelsList
+      responses:
+        '200':
+          description: The wall panels
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [software_version, panels]
+                properties:
+                  software_version: { type: string, example: 0.18.0, description: "The version of this application, which an upgrade installs" }
+                  panels:
+                    type: array
+                    items: { $ref: '#/components/schemas/WallPanel' }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+    post:
+      tags: [Administration]
+      summary: Ask a wall panel to install the version of this application
+      description: |-
+        The panel gets the request in the answer to its next report, in less than one minute. It gets
+        the signed file from GitHub, and refuses a version that is not newer than its own. A request that
+        the panel does not get in 10 minutes ends. Requires `system.admin`.
+      operationId: wallPanelsUpgrade
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id]
+              properties:
+                id: { type: string, description: "The `id` of the panel in the list" }
+      responses:
+        '202':
+          description: The request waits for the panel
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  version: { type: string, example: 0.18.0 }
+        '400': { description: The `id` is missing }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+        '404': { description: No panel with this id reported (`wall_panel_not_found`) }
+        '409': { description: The panel does not report at this time (`wall_panel_offline`) }
+
+  /api/wall-panels/report:
+    post:
+      tags: [Administration]
+      summary: Report the version of a wall panel
+      description: |-
+        For the software of a wall panel, which calls it two times a minute, and more often during an
+        upgrade. Requires `equipment.view`.
+      operationId: wallPanelsReport
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [id, version, phase, percent, problem, handled]
+              properties:
+                id: { type: string, pattern: '^[0-9a-f]{32}$', description: "A random number that the panel keeps" }
+                version: { type: string, maxLength: 64, example: 0.18.0-rc.10 }
+                phase: { $ref: '#/components/schemas/WallPanelPhase' }
+                percent: { type: integer, minimum: 0, maximum: 100 }
+                problem: { type: string, maxLength: 64, description: "Why the last upgrade failed, or an empty text" }
+                handled: { type: string, pattern: '^[0-9]*$', description: "The last `request` that the panel got, or an empty text" }
+      responses:
+        '200':
+          description: The application keeps the report
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  upgrade:
+                    type: object
+                    nullable: true
+                    description: "The upgrade that a person asked for, or null"
+                    properties:
+                      request: { type: string, example: '1798848000000' }
+                      version: { type: string, example: 0.18.0 }
+        '400': { description: A value is missing or incorrect }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but without equipment.view }
+        '429': { description: 16 panels report already (`too_many_wall_panels`) }
+
   /api/panel-features:
     get:
       tags: [Administration]
@@ -4251,6 +4348,23 @@ components:
         remote_serial_port: { type: string, description: 'For `network`: host and port', example: '192.168.1.50:8899' }
         transport: { type: string, enum: [rfc2217, raw], default: rfc2217, description: For `network` }
 
+    WallPanelPhase:
+      type: string
+      enum: [idle, looking, loading, checking, restarting]
+      description: What the panel does for an upgrade
+    WallPanel:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string, description: "The name from the approval of the panel. Empty if the login is off." }
+        peer_ip: { type: string, example: 192.168.1.60 }
+        version: { type: string, example: 0.18.0-rc.10 }
+        phase: { $ref: '#/components/schemas/WallPanelPhase' }
+        percent: { type: integer, minimum: 0, maximum: 100 }
+        problem: { type: string, example: no_answer, description: "Why the last upgrade failed. Empty if it did not." }
+        online: { type: boolean, description: "The panel reported in the last 150 seconds" }
+        seen_seconds_ago: { type: integer }
+        upgrade_waits: { type: boolean, description: "The panel did not get the request for an upgrade yet" }
     PanelFeature:
       type: object
       properties:

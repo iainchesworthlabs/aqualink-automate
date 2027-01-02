@@ -13,6 +13,7 @@ import http.server
 import json
 import os
 import re
+import secrets
 import signal
 import socket
 import struct
@@ -28,6 +29,7 @@ import authority
 import connection
 import language
 import pairing
+import reporting
 import slots
 import theme
 import tracing
@@ -410,6 +412,24 @@ card = {}
 upgrader = upgrade.Upgrade(read(FOLDER + "/version"), wants_tests, looks_daily, note)
 
 
+def panel_number():
+    """Return the number that tells panels apart in Aqualink Automate. It is random, and not the address of the hardware."""
+    with lock:
+        if not re.fullmatch("[0-9a-f]{32}", str(settings.get("number"))):
+            settings["number"] = secrets.token_hex(16)
+            save_settings()
+        return settings["number"]
+
+
+def report_target():
+    """Return where the reports go: the address, the key of the panel, and the accepted authority."""
+    target = app_address()
+    if target == DEMO or not app_answers()["ok"]:
+        return None
+    with lock:
+        return app_address(), pairing.current(settings).get("key"), authority.current(settings)
+
+
 def shown(certificate):
     return certificate and {key: value for key, value in certificate.items() if key != "pem"}
 
@@ -702,4 +722,5 @@ signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
 threading.Thread(target=manage, daemon=True).start()
 threading.Thread(target=clock, daemon=True).start()
 threading.Thread(target=upgrader.watch, daemon=True).start()
+threading.Thread(target=reporting.Reporter(panel_number(), upgrader, returned, report_target).run, daemon=True).start()
 http.server.ThreadingHTTPServer(("127.0.0.1", 9005), Page).serve_forever()

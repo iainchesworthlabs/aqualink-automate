@@ -34,6 +34,7 @@
 #include "http/webroute_health_detailed.h"
 #include "http/webroute_metrics.h"
 #include "http/webroute_version.h"
+#include "http/webroute_wall_panels.h"
 #include "http/websocket_equipment.h"
 #include "http/websocket_equipment_stats.h"
 #include "interfaces/iwebroute.h"
@@ -108,6 +109,8 @@ BOOST_AUTO_TEST_CASE(Test_Enforcement_EveryGatedRouteDeclaresAccess)
 	CheckDeclared(HTTP::WebRoute_Equipment_Version{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_HealthDetailed{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Metrics{ hub_locator });
+	CheckDeclared(HTTP::WebRoute_WallPanels{ nullptr, nullptr });
+	CheckDeclared(HTTP::WebRoute_WallPanelsReport{ nullptr });
 }
 
 BOOST_AUTO_TEST_CASE(Test_Enforcement_ButtonRouteCarriesAuxResourceKind)

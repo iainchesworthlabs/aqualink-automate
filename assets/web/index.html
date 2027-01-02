@@ -4071,6 +4071,29 @@
                 </div>
             </div>
 
+            <!-- The wall panels that use this app, and their upgrade -->
+            <div class="card mb-2 settings-card" id="settings-wall-panels" x-data="wallPanelsCard()" x-show="panels.length" x-cloak
+                 x-effect="watch(route === 'settings' && $store.auth.ready && $store.auth.can('system.admin'))">
+                <div class="card-header" x-text="$t('wallpanels.title')"></div>
+                <div class="card-body">
+                    <p class="settings-card-desc" x-text="$t('wallpanels.desc')"></p>
+                    <template x-for="panel in panels" :key="panel.id">
+                        <div class="settings-toggle-row">
+                            <div class="settings-toggle-text">
+                                <div class="settings-toggle-title">
+                                    <span data-i18n-exempt x-text="name(panel)"></span>
+                                    <span class="badge" :class="!panel.online ? 'badge-muted' : order(panel) < 0 ? 'badge-warn' : 'badge-good'" x-text="badge(panel)"></span>
+                                </div>
+                                <div class="settings-toggle-sub" data-i18n-exempt><bdi x-text="panel.version"></bdi> · <bdi x-text="panel.peer_ip"></bdi></div>
+                                <div class="settings-toggle-sub" role="status" x-text="status(panel)"></div>
+                            </div>
+                            <button type="button" class="sched-new-btn" x-show="canUpgrade(panel)" :disabled="asked === panel.id" @click="upgrade(panel)" x-text="$t('wallpanels.upgrade', { version: appVersion })"></button>
+                        </div>
+                    </template>
+                    <p class="trends-error" role="alert" x-show="error" x-cloak x-text="error"></p>
+                </div>
+            </div>
+
             <!-- Energy: rated watts per device and the electricity tariff -->
             <div class="card mb-2 settings-card" id="settings-energy">
                 <div class="card-header card-header-split">
@@ -4455,6 +4478,7 @@
     <script src="scripts/components/entitlement-editor.js"></script>
     <script src="scripts/components/energy-card.js"></script>
     <script src="scripts/components/panel-features-card.js"></script>
+    <script src="scripts/components/wall-panels-card.js"></script>
     <script src="scripts/components/spa-link-card.js"></script>
     <script src="scripts/components/chemistry-settings.js"></script>
     <script src="scripts/components/panel-set-points.js"></script>

@@ -519,6 +519,14 @@ These routes are the administrator's side of `/api/auth/pairing`. In the web UI,
 | GET | `/api/pairing` | `system.admin` | The panels that wait: `{requests:[{code, peer_ip, expires_in}]}`. |
 | POST | `/api/pairing` | `system.admin` | Decide about one panel: `{code, approve, label, target_group}`. `label` and `target_group` are necessary only for an approval. The panel gets the entitlements of the group, and follows later changes to it. `400` if a field is incorrect, or if the group does not exist, does not have `equipment.view`, or has `system.admin`. `404` if no panel waits with this code. |
 
+These routes show the versions of the wall panels, and upgrade a panel. The app never connects to a panel: the panel reports, and gets the request in the answer. In the web UI, use the card **Wall panels** in Settings. See [Upgrade from Aqualink Automate](photo-frame-panel.md#upgrade-from-aqualink-automate).
+
+| Method | Path | Entitlement | Behaviour |
+|---|---|---|---|
+| GET | `/api/wall-panels` | `system.admin` | `{software_version, panels:[{id, name, peer_ip, version, phase, percent, problem, online, seen_seconds_ago, upgrade_waits}]}`. |
+| POST | `/api/wall-panels` | `system.admin` | Ask the panel `{id}` to install the version of the app. `202` with `{version}`. `404` if the panel is not in the list, `409` if it does not report at this time. |
+| POST | `/api/wall-panels/report` | `equipment.view` | For the software of a panel: `{id, version, phase, percent, problem, handled}`. `200` with `{upgrade}`, which is null or `{request, version}`. |
+
 ### Backup and restore
 
 These routes do the same as the [backup and restore options](configuration.md#backup-and-restore-options). That section gives the contents of a backup. In the web UI, use the Backup tab of the Administration view.

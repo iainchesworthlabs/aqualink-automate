@@ -342,6 +342,7 @@ target_sources(
 	unit/http/test_http_backup.cpp
 	unit/http/test_http_panel_features.cpp
 	unit/http/test_http_pairing.cpp
+	unit/http/test_http_wall_panels.cpp
 	unit/http/test_http_setup.cpp
 	unit/http/test_http_chlorinator_branches.cpp
 	unit/http/test_http_controller_schedules_branches.cpp

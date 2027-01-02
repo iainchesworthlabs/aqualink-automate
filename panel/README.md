@@ -67,7 +67,7 @@ An upgrade replaces only a system. It does not change the boot loader or the par
 
 ## Upgrade
 
-The card holds two systems. `system/upgrade.py` looks for a new version on GitHub, and installs it when a person selects that on the setup page. It gives the file to `system/update.py`, which also accepts a signed upgrade from the network on port 8081. A browser gets a page there to select a file:
+The card holds two systems. `system/upgrade.py` looks for a new version on GitHub, and installs it when a person selects that on the setup page. It gives the file to `system/update.py`, which also accepts a signed upgrade from the network on port 8081. A browser gets a page there to select a file. `system/reporting.py` tells Aqualink Automate the version of the panel two times a minute (`POST /api/wall-panels/report`). When an administrator asks for an upgrade there, the answer has the version, and `upgrade.py` installs it if it is newer:
 
 ```bash
 curl -T upgrade.upd http://<panel>:8081/

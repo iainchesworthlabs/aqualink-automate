@@ -123,7 +123,9 @@ If the server has a self-signed certificate, the panel accepts only that certifi
 
 The card holds two systems. An upgrade goes to the system that is not in use, so the panel continues to operate. Your settings stay. The web interface itself comes from your server, and changes when you upgrade the server.
 
-The panel looks for a new version on GitHub once each day, but it installs a version only when you tell it to.
+The panel looks for a new version on GitHub once each day, but it installs a version only when you tell it to. You can do this on the panel, or in Aqualink Automate.
+
+### Upgrade on the panel
 
 1. Open the setup page of the panel. When there is a new version, its number is at the top, below the title.
 2. Touch the version.
@@ -136,6 +138,17 @@ To stop the daily connection to GitHub, set **Look each day** to **Off**. Then t
 To also get versions that are for tests, such as `0.18.0-rc.10`, set **Test versions** to **On**. If the panel has such a version now, this is the default.
 
 ![The page for the software of the panel, with a new version](assets/arzopa-panel-upgrade.png)
+
+### Upgrade from Aqualink Automate
+
+Use this to give the panel the same version as the app, for example after an upgrade of the app. It operates from a phone or a computer.
+
+1. In the web interface, go to **Settings**. The card **Wall panels** shows each panel with its version, and tells you if it is older than the app.
+2. Select **Upgrade to …**. The panel gets the request in less than one minute, and the card shows the progress.
+
+![The card Wall panels in Settings, with a panel that is older than the app](assets/webui-settings-wall-panels.png)
+
+The panel gets the file from GitHub itself, so it needs an internet connection. It installs only a version that is newer than its own. If the login of the app is on, only an administrator sees this card, and only an [approved panel](panels.md#approve-a-wall-panel) is in it. A panel with a version before this function is not in the list. Upgrade it one time on the panel, or [with a file](#upgrade-without-the-internet).
 
 ### Upgrade without the internet
 
@@ -197,7 +210,7 @@ The setup page shows why the panel cannot connect to the server.
 
 - All persons who can touch the panel can use the controls of the web interface. To set limits, see [Select who can use the panel](panels.md#select-who-can-use-the-panel).
 - The card holds the Wi-Fi password. Keep the card safe, or write it again before you give it to a different person.
-- The panel accepts connections on port `8081`, for signed upgrades. It connects to GitHub once each day to look for a new version, and sends no data about you or your pool. To stop this, set **Look each day** to **Off** on the page for the [upgrade](#upgrade). If you turn on **Tracy profiler**, it also accepts connections on ports `8086` and `8087`, without a password.
+- The panel accepts connections on port `8081`, for signed upgrades. It tells its version to your Aqualink Automate server two times a minute. It connects to GitHub once each day to look for a new version, and sends no data about you or your pool. To stop this, set **Look each day** to **Off** on the page for the [upgrade](#upgrade). If you turn on **Tracy profiler**, it also accepts connections on ports `8086` and `8087`, without a password.
 
 ## Related guides
 

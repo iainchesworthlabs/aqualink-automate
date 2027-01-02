@@ -156,7 +156,9 @@ target_sources(
 	http/webroute_user.cpp
 	http/webroute_user_password.cpp
 	http/webroute_users.cpp
+	http/wall_panels.cpp
 	http/webroute_version.cpp
+	http/webroute_wall_panels.cpp
 	http/websocket_event.cpp 
 	http/websocket_event_types.cpp 
 	http/websocket_equipment.cpp 
