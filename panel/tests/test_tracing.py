@@ -1,9 +1,12 @@
 """Tracy operates only when its setting is on, and the programs operate the same without it."""
 import ctypes
+import http.server
 import json
 import pathlib
 import subprocess
 import sys
+import threading
+import urllib.request
 
 PANEL = pathlib.Path(__file__).parent.parent
 sys.dont_write_bytecode = True
@@ -53,3 +56,25 @@ def test_the_zone_has_the_same_form_as_in_the_client():
     """With a different form, no zone ends, and Tracy shows none of them."""
     assert "-DTRACY_ON_DEMAND" in (PANEL / "tracy" / "build.sh").read_text(encoding="utf-8")
     assert ctypes.sizeof(tracing.Zone) == 16
+
+
+def test_requests_use_the_same_threads():
+    """With Tracy, each thread that ends keeps memory."""
+    used = set()
+
+    class Page(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            used.add(threading.current_thread().name)
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *_):
+            pass
+
+    server = tracing.Server(("127.0.0.1", 0), Page, threads=3)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    for _ in range(20):
+        urllib.request.urlopen("http://127.0.0.1:%d/" % server.server_port, timeout=5).close()
+    server.shutdown()
+    server.server_close()
+    assert 1 <= len(used) <= 3
