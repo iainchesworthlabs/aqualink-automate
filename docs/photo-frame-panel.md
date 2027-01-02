@@ -50,7 +50,7 @@ Use only the file for the P156W. Some cards for Rockchip devices are "update car
 
 The first start continues for approximately one minute. The panel reads the firmware of its touch chip from the Android on the internal storage, and keeps it on the card.
 
-1. **Touch the crosses.** This tells the panel where you touch the screen.
+1. **Touch the crosses.** This tells the panel where you touch the screen. There are six crosses, one after the other. Touch the middle of each one with one finger. If the touches do not fit together, the panel asks for them again.
 2. **Select your language.** The panel uses it for these questions, for Quick Controls, and for the dashboard.
 3. **Connect the panel.** Connect an Ethernet cable, or select **Set up Wi-Fi**. If the panel has the two, it uses the cable, and changes to Wi-Fi when the cable has no connection.
 4. **Set the time zone.** The panel needs it for the clock and for the permitted Wi-Fi channels.
@@ -187,7 +187,15 @@ If this does not help, [write the card again](#write-the-card). This removes the
 | The panel asks for an approval after each start. | The panel system on the card is too old to keep the approval. [Upgrade](#upgrade) it. |
 | The clock is wrong. | The panel gets the time from the internet (UDP port 123). Examine the firewall, and the time zone on the setup page. |
 | The dashboard does not come after an upgrade. | Wait for 15 minutes. The panel goes back to the system from before. If it does not, see [Recover a panel that does not start](#recover-a-panel-that-does-not-start). |
-| A touch is in the wrong position. | On the setup page, select **Calibrate the touch screen**. |
+| A touch is in the wrong position. | On the setup page, open **Touch screen**, and select **Calibrate the touch screen**. If the calibration is not successful, the panel keeps the one from before. |
+| Letters appear, or buttons operate, that you did not touch. | On the setup page, open **Touch screen**, and do the [touch test](#do-the-touch-test). A usual cause is the power adapter. |
+
+### Do the touch test
+
+The touch test shows if the panel feels touches that do not come from your finger. On the setup page, open **Touch screen**, and touch the eight circles, one after the other, with one finger.
+
+- Green dots show your touches. If they are not in the circles, calibrate the touch screen.
+- Orange squares show touches without a finger. The panel ignores them if they are very short, or if they come together with your finger. Other false touches can operate a button. Electrical noise from a power adapter can cause them, so connect the panel to a different 12 V power adapter and do the test again.
 
 ### Reasons for no connection
 

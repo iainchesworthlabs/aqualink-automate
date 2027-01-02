@@ -27,6 +27,7 @@ import urllib.request
 
 import authority
 import connection
+import fingers
 import language
 import pairing
 import reporting
@@ -523,7 +524,7 @@ class Page(http.server.BaseHTTPRequestHandler):
                   "/language": self.language, "/theme": self.theme, "/tracy": self.tracy,
                   "/pairing": self.pairing, "/trust": self.trust,
                   "/upgrade/look": self.look, "/upgrade/install": self.install, "/upgrade/return": self.go_back, "/upgrade/tests": self.tests, "/upgrade/daily": self.daily,
-                  "/calibrate": self.calibrate, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
+                  "/calibrate": self.calibrate, "/touches": self.touches, "/finish": self.end_guide, "/guide": self.start_guide}.get(self.path)
         if not action:
             return self.send(404, {})
         with tracing.zone(self.path):
@@ -701,8 +702,11 @@ class Page(http.server.BaseHTTPRequestHandler):
             settings["ready"] = False
             return (200, {}) if save_settings() else (500, {"error": "error.not_saved"})
 
+    def touches(self, data):
+        return 200, {"touches": fingers.watch(data.get("new") is True)}
+
     def calibrate(self, _):
-        if not on_card("rm -f /mnt/log/touch-matrix.txt"):
+        if not on_card("[ ! -e /mnt/log/touch-matrix.txt ] || mv /mnt/log/touch-matrix.txt /mnt/log/touch-matrix.old"):
             return 500, {"error": "error.card"}
         restart()
         return 200, {}
