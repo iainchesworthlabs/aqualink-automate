@@ -48,6 +48,7 @@ namespace AqualinkAutomate::Utility
 		Page_CustomLabel,
 		Page_EnterPassword,
 		Page_HelpKeys,
+		Page_PumpRemainsOn,
 		Page_StartUp,
 		Page_SystemStatus,
 		Page_CloudLink,

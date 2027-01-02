@@ -115,6 +115,23 @@ BOOST_AUTO_TEST_CASE(InertPages_OneTouchAndEquipmentMenus_AreRecognised)
 	BOOST_CHECK(TypeOfPageWith(0, "    Key Help    ") == SDP::ScreenDataPageTypes::Page_HelpKeys);
 }
 
+// The pages are from the training emulator (RS-8 Combo, T.0.1, 2 January 2027).
+BOOST_AUTO_TEST_CASE(PumpRemainsOnPage_TellsThatSomebodySwitchedThePumpOff)
+{
+	// A press on "Spa" while spa heat is on.
+	ShowPage({ { 3, "    Spa will    " }, { 4, "   remain  ON   " }, { 5, "     during     " }, { 6, "     Heater     " }, { 7, "   Cool Down    " } });
+	BOOST_CHECK(!data_hub->FilterPumpCommandedOffAt().has_value());
+
+	// A press on "Filter Pump" in spa mode: the pump does not stop.
+	ShowPage({ { 3, "   Pump  will   " }, { 4, "   remain  ON   " }, { 5, "   while Spa    " }, { 6, "     is ON      " } });
+	BOOST_CHECK(!data_hub->FilterPumpCommandedOffAt().has_value());
+
+	// A press on "Filter Pump" while pool heat is on.
+	ShowPage({ { 3, "   Pump  will   " }, { 4, "   remain  ON   " }, { 5, "     during     " }, { 6, "     Heater     " }, { 7, "   Cool Down    " } });
+	BOOST_CHECK(SDP::ScreenDataPageTypes::Page_PumpRemainsOn == device.DisplayedPageType());
+	BOOST_CHECK(data_hub->FilterPumpCommandedOffAt().has_value());
+}
+
 BOOST_AUTO_TEST_CASE(InertPages_SetupAndDiagnosticsMenus_AreRecognised)
 {
 	BOOST_CHECK(TypeOfPageWith(0, "    Set Time    ") == SDP::ScreenDataPageTypes::Page_SetTime);
