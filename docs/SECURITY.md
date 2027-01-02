@@ -171,7 +171,9 @@ An approved panel and the kiosk PIN use the same groups, but for different purpo
 - The panel is a member of the selected **group**, and has the entitlements of that group. If you change the group, the access of the panel changes immediately. If you delete the group, the panel has no access.
 - The default is the built-in group **Wall panels**. It can show and control the pool, but it cannot change the schedules or the settings of the system. For a panel that must only show the pool, make a different group with `equipment.view`, and select it.
 - A panel never gets `system.admin`. The app refuses a group with that entitlement, and ignores the entitlement if the group gets it later.
-- The panel gets an **API key** without an expiry date. The **API keys** tab shows it with its group. To disconnect a panel, revoke its key in the **API keys** tab.
+- The panel gets an **API key** without an expiry date. The **API keys** tab shows it with its group. To disconnect a panel, select **Remove** in the list of panels, or revoke its key in the **API keys** tab.
+- An administrator can **lock** a panel. A locked panel can show the pool, and the server refuses each of its commands. The lock stays after a restart of the app if `--preferences-file` is set. The audit trail records each lock and unlock.
+- The lock of an approved panel follows its key. A panel without a key is only known by its network address. Its lock thus stops when the address changes, and it also applies to other devices that use the same address, for example through a proxy. A person who signs in with an account is not locked.
 - The code is not a password. It only shows that the two screens refer to the same request. The panel collects its key with a random value that it does not show.
 - A request is valid for 10 minutes. The app keeps a maximum of 8 requests, and one for each address. The audit trail records each decision and each new key.
 - The panel stores the key without encryption, in the browser or on its SD card. A person who can take the panel can thus read the key. Revoke it if you lose the panel.

@@ -524,13 +524,17 @@ These routes are the administrator's side of `/api/auth/pairing`. In the web UI,
 | GET | `/api/pairing` | `system.admin` | The panels that wait: `{requests:[{code, peer_ip, expires_in}]}`. |
 | POST | `/api/pairing` | `system.admin` | Decide about one panel: `{code, approve, label, target_group}`. `label` and `target_group` are necessary only for an approval. The panel gets the entitlements of the group, and follows later changes to it. `400` if a field is incorrect, or if the group does not exist, does not have `equipment.view`, or has `system.admin`. `404` if no panel waits with this code. |
 
-These routes show the versions of the wall panels, and upgrade a panel. The app never connects to a panel: the panel reports, and gets the request in the answer. In the web UI, use the card **Wall panels** in Settings. See [Upgrade from Aqualink Automate](photo-frame-panel.md#upgrade-from-aqualink-automate).
+These routes show and manage the kiosks and wall panels. The app never connects to a panel: the panel reports, and gets the request in the answer. In the web UI, use the card **Kiosks and wall panels** in Settings, or the Kiosk tab of the Administration view. See [Find, lock, or remove a panel](panels.md#find-lock-or-remove-a-panel) and [Upgrade from Aqualink Automate](photo-frame-panel.md#upgrade-from-aqualink-automate).
 
 | Method | Path | Entitlement | Behaviour |
 |---|---|---|---|
-| GET | `/api/wall-panels` | `system.admin` | `{software_version, panels:[{id, name, peer_ip, version, phase, percent, problem, online, seen_seconds_ago, upgrade_waits}]}`. |
-| POST | `/api/wall-panels` | `system.admin` | Ask the panel `{id}` to install the version of the app. `202` with `{version}`. `404` if the panel is not in the list, `409` if it does not report at this time. |
-| POST | `/api/wall-panels/report` | `equipment.view` | For the software of a panel: `{id, version, phase, percent, problem, handled}`. `200` with `{upgrade}`, which is null or `{request, version}`. |
+| GET | `/api/wall-panels` | `system.admin` | `{software_version, panels:[{id, name, kind, approved, locked, same_address, peer_ip, version, phase, percent, problem, online, seen_seconds_ago, upgrade_waits}]}`. |
+| POST | `/api/wall-panels` | `system.admin` | Ask the panel `{id}` to install the version of the app. `202` with `{version}`. `404` if the panel is not in the list, `409` if it does not report at this time, or if it is a browser. |
+| PATCH | `/api/wall-panels/{panel_id}` | `system.admin` | `{name}`, `{locked}` or both. `204`. `409` if you lock a panel that has no key and has your own network address. |
+| DELETE | `/api/wall-panels/{panel_id}` | `system.admin` | Remove the panel from the list, and revoke its key. `204`. `409` if it has no key and reports at this time. |
+| POST | `/api/wall-panels/report` | `equipment.view` | For the software of a panel, and for browsers that always show the app: `{id, kind, version, phase, percent, problem, handled}`. `kind` is `panel` (default) or `browser`. `200` with `{upgrade}`, which is null or `{request, version}`. |
+
+If a panel is locked, each request that changes something gets `403` with the code `panel_locked`, and `/api/auth/me` shows `locked: true`.
 
 ### Backup and restore
 

@@ -1,0 +1,1 @@
+**You can find and manage each kiosk and wall panel in the app.** Settings and the Kiosk tab of Administration show each screen that connected, with its address, version, and last connection. You can rename, lock, unlock, or remove it. A locked screen shows the pool, and cannot control it. The log shows when a panel connects, goes away, or changes its address.

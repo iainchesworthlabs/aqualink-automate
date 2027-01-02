@@ -298,6 +298,9 @@ paths:
                   proxy_sign_in:
                     type: boolean
                     description: True if POST /api/auth/proxy can accept the identity headers of this request
+                  locked:
+                    type: boolean
+                    description: True if an administrator locked this wall panel. The server then refuses each change (`403`, `panel_locked`).
                   oidc_enabled:
                     type: boolean
                     description: True when sign-in through OpenID Connect is available
@@ -950,14 +953,16 @@ paths:
   /api/wall-panels:
     get:
       tags: [Administration]
-      summary: List the wall panels and their versions
+      summary: List the kiosks and wall panels
       description: |-
-        Each wall panel reports to `/api/wall-panels/report`. The list is in memory, and a panel that
-        does not report for 24 hours leaves it. Requires `system.admin`.
+        Each panel reports to `/api/wall-panels/report`. A panel that does not report for 30 days leaves
+        the list, if it is not locked and a person did not give it a name. The server keeps the list in
+        `wall-panels.json`, beside `--preferences-file`. Without that option, the list is in memory.
+        Requires `system.admin`.
       operationId: wallPanelsList
       responses:
         '200':
-          description: The wall panels
+          description: The kiosks and wall panels
           content:
             application/json:
               schema:
@@ -1000,7 +1005,50 @@ paths:
         '401': { description: Anonymous request }
         '403': { description: Authenticated but not system.admin }
         '404': { description: No panel with this id reported (`wall_panel_not_found`) }
-        '409': { description: The panel does not report at this time (`wall_panel_offline`) }
+        '409': { description: "The panel does not report at this time (`wall_panel_offline`), or it is a browser (`wall_panel_no_upgrade`)" }
+
+  /api/wall-panels/{panel_id}:
+    parameters:
+      - { name: panel_id, in: path, required: true, schema: { type: string }, description: The `id` of the panel in the list }
+    patch:
+      tags: [Administration]
+      summary: Rename, lock or unlock a wall panel
+      description: |-
+        A locked panel can read the state of the pool, but the server refuses each of its changes with
+        `403` and the code `panel_locked`. The lock follows the API key of an approved panel. For a panel
+        without a key, it follows the network address. It does not apply to a person who signs in.
+        Requires `system.admin`.
+      operationId: wallPanelsChange
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              properties:
+                name: { type: string, description: "Maximum 160 bytes. An empty text brings the name from the approval back." }
+                locked: { type: boolean }
+      responses:
+        '204': { description: The server saved the change }
+        '400': { description: A value is missing or incorrect (`invalid_request`) }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+        '404': { description: No panel with this id is in the list (`wall_panel_not_found`) }
+        '409': { description: The panel has no key and has the network address of this request (`wall_panel_same_address`) }
+    delete:
+      tags: [Administration]
+      summary: Remove a wall panel from the list
+      description: |-
+        Also revokes the API key of an approved panel, which then needs a new approval. Requires
+        `system.admin`.
+      operationId: wallPanelsRemove
+      responses:
+        '204': { description: The panel is not in the list any more }
+        '401': { description: Anonymous request }
+        '403': { description: Authenticated but not system.admin }
+        '404': { description: No panel with this id is in the list (`wall_panel_not_found`) }
+        '409': { description: The panel has no key and reports at this time (`wall_panel_online`) }
 
   /api/wall-panels/report:
     post:
@@ -1008,7 +1056,8 @@ paths:
       summary: Report the version of a wall panel
       description: |-
         For the software of a wall panel, which calls it two times a minute, and more often during an
-        upgrade. Requires `equipment.view`.
+        upgrade. The web UI calls it one time a minute on a device that starts with Quick Controls or uses
+        the kiosk PIN. Requires `equipment.view`.
       operationId: wallPanelsReport
       requestBody:
         required: true
@@ -1019,6 +1068,7 @@ paths:
               required: [id, version, phase, percent, problem, handled]
               properties:
                 id: { type: string, pattern: '^[0-9a-f]{32}$', description: "A random number that the panel keeps" }
+                kind: { type: string, enum: [panel, browser], default: panel }
                 version: { type: string, maxLength: 64, example: 0.18.0-rc.10 }
                 phase: { $ref: '#/components/schemas/WallPanelPhase' }
                 percent: { type: integer, minimum: 0, maximum: 100 }
@@ -1042,7 +1092,7 @@ paths:
         '400': { description: A value is missing or incorrect }
         '401': { description: Anonymous request }
         '403': { description: Authenticated but without equipment.view }
-        '429': { description: 16 panels report already (`too_many_wall_panels`) }
+        '429': { description: 32 panels are in the list already (`too_many_wall_panels`) }
 
   /api/panel-features:
     get:
@@ -4362,7 +4412,11 @@ components:
       type: object
       properties:
         id: { type: string }
-        name: { type: string, description: "The name from the approval of the panel. Empty if the login is off." }
+        name: { type: string, description: "The name that a person gave, or the name from the approval of the panel. It can be empty." }
+        kind: { type: string, enum: [panel, browser], description: "`panel` is the software of an Arzopa wall panel" }
+        approved: { type: boolean, description: "The panel has its own API key" }
+        locked: { type: boolean, description: "The server refuses each change that the panel asks for" }
+        same_address: { type: boolean, description: "The panel has no key and has the network address of this request, so it cannot be locked from here" }
         peer_ip: { type: string, example: 192.168.1.60 }
         version: { type: string, example: 0.18.0-rc.10 }
         phase: { $ref: '#/components/schemas/WallPanelPhase' }

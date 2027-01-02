@@ -70,6 +70,7 @@ namespace AqualinkAutomate::HTTP::Routing
 		SubjectResolver subject_resolver{};
 		Auth::Subject current_subject{ Auth::Subject::Anonymous() };
 		std::string current_peer_ip{};
+		LockCheck lock_check{};
 		bool current_peer_is_trusted_proxy{ false };
 		WebSocketRevalidator current_ws_revalidator{};
 
@@ -560,6 +561,7 @@ namespace AqualinkAutomate::HTTP::Routing
 		security_config = SecurityConfig{};
 		auth_rate_limiter.Reset();
 		subject_resolver = SubjectResolver{};
+		lock_check = LockCheck{};
 		current_subject = Auth::Subject::Anonymous();
 		current_peer_is_trusted_proxy = false;
 	}
@@ -567,6 +569,16 @@ namespace AqualinkAutomate::HTTP::Routing
 	void SetSubjectResolver(SubjectResolver resolver)
 	{
 		subject_resolver = std::move(resolver);
+	}
+
+	void SetLockCheck(LockCheck check)
+	{
+		lock_check = std::move(check);
+	}
+
+	bool CurrentRequestIsLocked()
+	{
+		return lock_check && lock_check(current_subject, current_peer_ip);
 	}
 
 	std::string EffectiveClientIp(const HTTP::Request& req, std::string_view peer_ip)
@@ -758,6 +770,13 @@ namespace AqualinkAutomate::HTTP::Routing
 				current_subject = ResolveSubject(req, false);
 
 				const auto requirement = p->RequiredAccess(req.method());
+
+				if (requirement.IsSpecified() && !requirement.AllowedWhenLocked && IsStateChangingMethod(req.method()) && CurrentRequestIsLocked())
+				{
+					LogInfo(Channel::Web, [&req] { return std::format("Refused {} {}: the wall panel at {} is locked", magic_enum::enum_name(req.method()), std::string_view(req.target()), current_peer_ip); });
+					respond(MakeErrorResponse(req, HTTP::Status::forbidden, "panel_locked", "This wall panel is locked. It can show the pool, and not control it."));
+					return;
+				}
 
 				// When the route declares per-resource grain (ResourceKind set), its
 				// sole path parameter IS the resource id (e.g. /api/equipment/

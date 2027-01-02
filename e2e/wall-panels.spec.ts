@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 
 /**
- * E2E — the upgrade of the wall panels from Settings. The test plays a wall panel: it sends the reports that
+ * E2E — the list of the kiosks and wall panels in Settings, and the upgrade of a panel. The test plays a wall panel: it sends the reports that
  * panel/system/reporting.py sends.
  */
 
@@ -30,15 +30,49 @@ test('a person upgrades an old wall panel from Settings', async ({ page }) => {
 
   expect(await report(page, { phase: 'loading', percent: 42, handled: upgrade.request })).toBeNull();
   await expect(card(page)).toContainText('The panel installs the new version: 42 %', { timeout: 10_000 });
-  await expect(card(page).getByRole('button')).toBeHidden();
+  await expect(card(page).getByRole('button', { name: /^Upgrade to/ })).toBeHidden();
 
   await report(page, { problem: 'returned', handled: upgrade.request });
   await expect(card(page)).toContainText('the panel went back to its previous version', { timeout: 10_000 });
-  await expect(card(page).getByRole('button')).toBeVisible();
+  await expect(card(page).getByRole('button', { name: /^Upgrade to/ })).toBeVisible();
 
   await report(page, { version });
   await expect(card(page)).toContainText('Same version as the app', { timeout: 10_000 });
-  await expect(card(page).getByRole('button')).toBeHidden();
+  await expect(card(page).getByRole('button', { name: /^Upgrade to/ })).toBeHidden();
+});
+
+test('a person names a panel, and cannot lock the address that they use', async ({ page }) => {
+  await report(page);
+  await page.goto('/#settings');
+  const row = card(page).locator('.wall-panel-row').filter({ hasText: '0.0.1-rc.9' });
+  await expect(row).toContainText('127.0.0.1');
+  await row.getByRole('button', { name: 'Rename' }).click();
+  await card(page).getByRole('textbox').locator('visible=true').fill('Gym');
+  await card(page).getByRole('button', { name: 'Save' }).locator('visible=true').click();
+  await expect(row).toContainText('Gym');
+  await expect(row.getByRole('button', { name: 'Lock' })).toBeDisabled();
+  expect((await page.request.patch(`/api/wall-panels/${ID}`, { data: { locked: true } })).status()).toBe(409);
+  await expect(row.getByRole('button', { name: 'Remove' })).toBeHidden();
+  expect((await page.request.delete(`/api/wall-panels/${ID}`)).status()).toBe(409);
+});
+
+test('a browser that starts with Quick Controls is in the list', async ({ page }) => {
+  await page.goto('/#settings');
+  await page.evaluate(() => { (window as unknown as { Alpine: { store: (name: string) => { startHere: boolean } } }).Alpine.store('simple').startHere = true; });
+  await expect(card(page).locator('.wall-panel-row').filter({ hasText: 'Browser' })).toContainText('Connected', { timeout: 15_000 });
+});
+
+test('a locked screen shows the pool, and cannot control it', async ({ page }) => {
+  await page.route('**/api/auth/me', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ json: { ...(await answer.json()), locked: true } });
+  });
+  await page.goto('/#dashboard');
+  await expect(page.locator('#locked-banner')).toBeVisible();
+  const permitted = (action: string) => page.evaluate((name) => (window as unknown as { Alpine: { store: (name: string) => { can: (action: string) => boolean } } })
+    .Alpine.store('auth').can(name), action);
+  expect(await permitted('equipment.view')).toBe(true);
+  expect(await permitted('equipment.control.aux')).toBe(false);
 });
 
 test('the app compares versions correctly', async ({ page }) => {

@@ -123,6 +123,23 @@ The group controls what the panel can do. The usual group is **Wall panels**, wh
 
 The Arzopa wall panel keeps the approval on its SD card. If you enter the address of a different server, you must approve the panel again. If you lose the panel or the card, revoke its key. For the details, see [Wall panels in the security guide](SECURITY.md#wall-panels).
 
+### Find, lock, or remove a panel
+
+In the web interface, **Settings** and **Administration → Kiosk** show the list **Kiosks and wall panels**. It contains each screen that connected, also if it is off now, with its network address, its version, and the time of its last connection. The log of the app also shows when a panel connects, goes away, or changes its address.
+
+These screens are in the list:
+
+- An Arzopa wall panel with version 0.18.0-rc.11 or later.
+- A browser on a device that starts with Quick Controls, that uses the kiosk PIN, or that you approved as a wall panel.
+
+You can do this with each screen:
+
+- **Rename**: give it a name, for example the name of the room.
+- **Lock**: the screen shows the pool, and cannot control it until you unlock it. If the screen has no approval, the lock follows its network address. See [the limits of the lock](SECURITY.md#wall-panels).
+- **Remove**: take it out of the list. An approved panel also loses its access. A screen without an approval must be off first.
+
+If the login of the app is on, only an administrator sees this list.
+
 ### Limit the network
 
 If you use no login, let only the panel, the proxy, and your own computers connect to the port. The firewall of a router usually controls only the connections between networks. If the panel and the server are in the same network, the router does not see their connections. Put the devices that you do not trust in a separate network, such as a guest network or a VLAN.

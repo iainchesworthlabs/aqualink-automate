@@ -368,7 +368,7 @@ These options set where the app stores the schedules and the preferences.
 | Option | Short | Type | Default | Description |
 | --- | --- | --- | --- | --- |
 | `--schedules-file` | | string | none | JSON file that stores the schedules and the marks of filtration runs. If it is empty, the scheduler is off, and its API routes return `503`. |
-| `--preferences-file` | | string | none | JSON file that stores the user and admin preferences. If it is empty, the app keeps the preferences in memory, and they are lost at a restart. This includes the location for sunrise and sunset schedules. |
+| `--preferences-file` | | string | none | JSON file that stores the user and admin preferences. If it is empty, the app keeps the preferences in memory, and they are lost at a restart. This includes the location for sunrise and sunset schedules. The app keeps the list of [kiosks and wall panels](panels.md#find-lock-or-remove-a-panel) in `wall-panels.json` in the same folder. |
 
 If the scheduler cannot read a schedule (for example, from a newer version), it keeps the schedule in the file without changes.
 

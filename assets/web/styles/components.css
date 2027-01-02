@@ -3648,3 +3648,11 @@ a.simple-link { margin-inline-start: auto; }
 .panel-feature-select { width: auto; flex: none; }
 #settings-panel-features .settings-toggle-row, #settings-wall-panels .settings-toggle-row { cursor: default; margin: 4px 0 10px; }
 @media (max-width: 600px) { :is(#settings-panel-features, #settings-wall-panels) div.settings-toggle-row { flex-direction: column; align-items: stretch; } }
+
+/* === Kiosks and wall panels (Settings, and the Kiosk tab) === */
+.wall-panel-row { cursor: default; flex-wrap: wrap; margin-bottom: 10px; }
+.wall-panel-row .settings-toggle-text { flex: 1 1 260px; }
+.wall-panel-actions, .wall-panel-name { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.wall-panel-name { margin-bottom: 6px; }
+.wall-panel-row button { font-family: inherit; }
+.wall-panel-name .settings-input { flex: 1 1 160px; max-width: 280px; }

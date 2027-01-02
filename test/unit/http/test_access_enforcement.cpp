@@ -110,6 +110,7 @@ BOOST_AUTO_TEST_CASE(Test_Enforcement_EveryGatedRouteDeclaresAccess)
 	CheckDeclared(HTTP::WebRoute_HealthDetailed{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_Metrics{ hub_locator });
 	CheckDeclared(HTTP::WebRoute_WallPanels{ nullptr, nullptr });
+	CheckDeclared(HTTP::WebRoute_WallPanel{ nullptr, nullptr, nullptr });
 	CheckDeclared(HTTP::WebRoute_WallPanelsReport{ nullptr });
 }
 

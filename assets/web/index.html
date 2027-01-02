@@ -901,6 +901,15 @@
                         </form>
                     </template>
                 </section>
+                <section role="group" x-show="tab === 'kiosk'" x-data="wallPanelsCard()" id="admin-wall-panels"
+                         :aria-label="$t('wallpanels.title')" x-effect="watch(open && tab === 'kiosk')">
+                    <div class="admin-section-head">
+                        <h3 class="admin-subhead" x-text="$t('wallpanels.title')"></h3>
+                    </div>
+                    <p class="account-muted" x-text="$t('wallpanels.desc')"></p>
+                    <div x-init="$nextTick(() => $el.append(document.getElementById('wall-panels-list').content.cloneNode(true)))"></div>
+                    <p class="login-error" x-show="error" x-cloak x-text="error" role="alert"></p>
+                </section>
                 <section role="tabpanel" x-show="tab === 'kiosk'" x-data="adminKioskView()"
                          x-effect="if (open && tab === 'kiosk') ensureLoaded()">
                     <div class="admin-section-head">
@@ -1270,6 +1279,37 @@
         </div>
     </div>
 
+    <!-- The kiosks and wall panels that use this app. The Kiosk tab of Administration shows the same list. -->
+    <template id="wall-panels-list">
+        <p class="settings-hint" x-show="!panels.length" x-text="$t('wallpanels.empty')"></p>
+        <template x-for="panel in panels" :key="panel.id">
+            <div class="settings-toggle-row wall-panel-row">
+                <div class="settings-toggle-text">
+                    <div class="settings-toggle-title" x-show="editing !== panel.id">
+                        <span data-i18n-exempt x-text="name(panel)"></span>
+                        <span class="badge" :class="!panel.online ? 'badge-muted' : canUpgrade(panel) ? 'badge-warn' : 'badge-good'" x-text="badge(panel)"></span>
+                        <span class="badge badge-warn" x-show="panel.locked" x-text="$t('wallpanels.locked')"></span>
+                    </div>
+                    <form class="wall-panel-name" x-show="editing === panel.id" @submit.prevent="saveName(panel)" @keydown.escape="editing = ''">
+                        <input class="settings-input" type="text" maxlength="40" x-model="newName" :aria-label="$t('admin.panel_name')">
+                        <button type="submit" class="sched-new-btn" x-text="$t('common.save')"></button>
+                        <button type="button" class="account-btn account-btn-secondary admin-btn-inline" @click="editing = ''" x-text="$t('common.cancel')"></button>
+                    </form>
+                    <div class="settings-toggle-sub" data-i18n-exempt><bdi x-text="kind(panel)"></bdi> · <bdi x-text="panel.version"></bdi> · <bdi x-text="panel.peer_ip"></bdi></div>
+                    <div class="settings-toggle-sub" x-show="!panel.online" x-text="$t('wallpanels.seen', { time: seen(panel) })"></div>
+                    <div class="settings-toggle-sub" role="status" x-text="status(panel)"></div>
+                    <div class="settings-toggle-sub" x-show="panel.same_address && !panel.locked" x-text="$t('wallpanels.same_address')"></div>
+                </div>
+                <div class="wall-panel-actions" x-show="editing !== panel.id">
+                    <button type="button" class="sched-new-btn" x-show="canUpgrade(panel)" :disabled="asked === panel.id" @click="upgrade(panel)" x-text="$t('wallpanels.upgrade', { version: appVersion })"></button>
+                    <button type="button" class="account-btn account-btn-secondary admin-btn-inline" @click="rename(panel)" x-text="$t('wallpanels.rename')"></button>
+                    <button type="button" class="account-btn account-btn-secondary admin-btn-inline" :disabled="panel.same_address && !panel.locked" @click="lock(panel)" x-text="panel.locked ? $t('wallpanels.unlock') : $t('wallpanels.lock')"></button>
+                    <button type="button" class="account-btn account-btn-secondary admin-btn-inline" x-show="panel.approved || !panel.online" @click="remove(panel)" x-text="$t('wallpanels.remove')"></button>
+                </div>
+            </div>
+        </template>
+    </template>
+
     <!-- ====== STARTUP BANNER ====== -->
     <div class="startup-banner" x-show="$store.system.state === 'Starting'" x-cloak x-transition.opacity>
         <div class="startup-banner-inner">
@@ -1284,6 +1324,11 @@
         <div class="service-banner-inner">
             &#x1F527; <span x-text="$store.system.state === 'TimeoutMode' ? $t('banner.timeout_mode') : $t('banner.service_mode')"></span>
         </div>
+    </div>
+
+    <!-- ====== LOCKED WALL PANEL ====== -->
+    <div class="service-banner" id="locked-banner" x-show="$store.auth.locked" x-cloak role="status">
+        <div class="service-banner-inner" x-text="$t('banner.locked')"></div>
     </div>
 
     <!-- ====== NO CONNECTION BANNER ====== -->
@@ -4073,25 +4118,13 @@
                 </div>
             </div>
 
-            <!-- The wall panels that use this app, and their upgrade -->
+            <!-- The kiosks and wall panels that use this app -->
             <div class="card mb-2 settings-card" id="settings-wall-panels" x-data="wallPanelsCard()" x-show="panels.length" x-cloak
                  x-effect="watch(route === 'settings' && $store.auth.ready && $store.auth.can('system.admin'))">
                 <div class="card-header" x-text="$t('wallpanels.title')"></div>
                 <div class="card-body">
                     <p class="settings-card-desc" x-text="$t('wallpanels.desc')"></p>
-                    <template x-for="panel in panels" :key="panel.id">
-                        <div class="settings-toggle-row">
-                            <div class="settings-toggle-text">
-                                <div class="settings-toggle-title">
-                                    <span data-i18n-exempt x-text="name(panel)"></span>
-                                    <span class="badge" :class="!panel.online ? 'badge-muted' : order(panel) < 0 ? 'badge-warn' : 'badge-good'" x-text="badge(panel)"></span>
-                                </div>
-                                <div class="settings-toggle-sub" data-i18n-exempt><bdi x-text="panel.version"></bdi> · <bdi x-text="panel.peer_ip"></bdi></div>
-                                <div class="settings-toggle-sub" role="status" x-text="status(panel)"></div>
-                            </div>
-                            <button type="button" class="sched-new-btn" x-show="canUpgrade(panel)" :disabled="asked === panel.id" @click="upgrade(panel)" x-text="$t('wallpanels.upgrade', { version: appVersion })"></button>
-                        </div>
-                    </template>
+                    <div x-init="$nextTick(() => $el.append(document.getElementById('wall-panels-list').content.cloneNode(true)))"></div>
                     <p class="trends-error" role="alert" x-show="error" x-cloak x-text="error"></p>
                 </div>
             </div>

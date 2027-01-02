@@ -22,6 +22,9 @@ namespace AqualinkAutomate::Interfaces
         std::string_view Action{};
         std::string_view ResourceKind{};
 
+        // True for a request that changes no equipment and no setting, so that a locked wall panel may send it.
+        bool AllowedWhenLocked{ false };
+
         [[nodiscard]] constexpr bool IsSpecified() const noexcept { return !Action.empty(); }
     };
 

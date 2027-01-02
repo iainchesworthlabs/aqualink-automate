@@ -222,6 +222,12 @@
         const firstInit = accessTokenValue() ? withBearer(init, input) : init;
 
         return origFetch(input, firstInit).then((resp) => {
+            // The administrator locked this screen after the page read its access.
+            if (resp.status === 403) {
+                resp.clone().json().then((body) => {
+                    if (body.code === 'panel_locked') { window.dispatchEvent(new CustomEvent('auth:locked')); }
+                }).catch(() => { /* not JSON */ });
+            }
             if (resp.status !== 401 || isAuthEndpoint(url)) {
                 return resp;
             }
@@ -290,6 +296,7 @@ document.addEventListener('alpine:init', () => {
         provider: '',
         groups: [],
         entitlements: [],
+        locked: false,         // An administrator locked this wall panel: it can show the pool, and not control it.
 
         // Login / setup form + UI state
         showLogin: false,
@@ -334,6 +341,7 @@ document.addEventListener('alpine:init', () => {
          * disables controls the caller could not use anyway.
          */
         can(action, resourceId) {
+            if (this.locked && !action.endsWith('.view')) { return false; }
             if (this.posture !== 'enabled') { return true; }
             const rid = resourceId || '';
             for (const raw of this.entitlements) {
@@ -352,6 +360,7 @@ document.addEventListener('alpine:init', () => {
             this.posture = me.posture === 'enabled' ? 'enabled' : 'disabled';
             this.authenticated = !!me.authenticated;
             this.setupRequired = !!me.setup_required;
+            this.locked = !!me.locked;
             this.kioskEnabled = !!me.kiosk_enabled;
             this.proxySignIn = !!me.proxy_sign_in;
             this.oidcEnabled = !!me.oidc_enabled;
@@ -639,15 +648,24 @@ document.addEventListener('alpine:init', () => {
             }
         },
 
-        // A panel stays open for months, so read again what its group permits. When the
-        // key itself is no longer valid, the closed socket brings the sign-in screen back.
+        // True for a screen that always shows the dashboard: a wall panel, or a shared tablet.
+        get isKiosk() {
+            return window.AqualinkAuth.usesPanelKey() || this.provider === 'KioskPin'
+                || !!window.webkit?.messageHandlers?.panel || Alpine.store('simple').startHere;
+        },
+
+        // A panel stays open for months, so read again what its group permits, and if it is locked. When
+        // the key itself is no longer valid, the closed socket brings the sign-in screen back.
         followPanelGroup() {
             setInterval(async () => {
-                if (!this.ready || !window.AqualinkAuth.usesPanelKey()) { return; }
+                if (!this.ready || !(this.isKiosk || this.locked)) { return; }
+                const withKey = window.AqualinkAuth.usesPanelKey();
                 try {
                     const resp = await window.fetch('/api/auth/me');
                     const me = resp.ok ? await resp.json() : {};
-                    if (me.authenticated && window.AqualinkAuth.usesPanelKey()) { this._applyMe(me); }
+                    if (!resp.ok || withKey !== window.AqualinkAuth.usesPanelKey()) { return; }
+                    if (withKey && !me.authenticated) { return; }
+                    if (withKey) { this._applyMe(me); } else { this.locked = !!me.locked; }
                 } catch (_) { /* no connection: the next try can succeed */ }
             }, PANEL_ACCESS_POLL_MS);
         },
@@ -792,4 +810,5 @@ document.addEventListener('alpine:init', () => {
     });
 
     Alpine.store('auth').followPanelGroup();
+    window.addEventListener('auth:locked', () => { Alpine.store('auth').locked = true; });
 });

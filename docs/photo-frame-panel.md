@@ -143,10 +143,10 @@ To also get versions that are for tests, such as `0.18.0-rc.10`, set **Test vers
 
 Use this to give the panel the same version as the app, for example after an upgrade of the app. It operates from a phone or a computer.
 
-1. In the web interface, go to **Settings**. The card **Wall panels** shows each panel with its version, and tells you if it is older than the app.
+1. In the web interface, go to **Settings**. The card **Kiosks and wall panels** shows each panel with its version and its network address, and tells you if it is older than the app.
 2. Select **Upgrade to …**. The panel gets the request in less than one minute, and the card shows the progress.
 
-![The card Wall panels in Settings, with a panel that is older than the app](assets/webui-settings-wall-panels.png)
+![The card Kiosks and wall panels in Settings, with a panel that is older than the app](assets/webui-settings-wall-panels.png)
 
 The panel gets the file from GitHub itself, so it needs an internet connection. It installs only a version that is newer than its own. If the login of the app is on, only an administrator sees this card, and only an [approved panel](panels.md#approve-a-wall-panel) is in it. A panel with a version before this function is not in the list. Upgrade it one time on the panel, or [with a file](#upgrade-without-the-internet).
 
