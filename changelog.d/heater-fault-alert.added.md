@@ -1,1 +1,0 @@
-**A new alert, `heater_fault`, tells you when a heater or heat pump on the RS-485 bus reports a fault.** It shows the names of the faults in the alerts menu and above the heaters on the dashboard. The alert also goes to the alert webhook, MQTT, Home Assistant, and the optional Pool Problem sensor in Matter. Before, the fault was only in the Detailed view and in MQTT.

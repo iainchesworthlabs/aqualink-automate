@@ -1,1 +1,0 @@
-**You can upgrade the Arzopa wall panel on its setup page.** The panel looks for a new version once each day, and installs it when you touch **Install the new version**. You can also go back to the previous version. Without an internet connection, open port 8081 of the panel in the browser of a computer and select the file.

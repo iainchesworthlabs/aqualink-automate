@@ -1,1 +1,0 @@
-**The app does not send a reply to the panel if the computer stopped the app for too long.** If the reply is ready more than 20 ms after the message, the panel can take it as the reply of a different device, and possibly as a button. The panel polls again, so the app answers the next message. This can occur on a busy computer or virtual machine.

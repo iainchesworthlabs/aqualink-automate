@@ -8,6 +8,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 See [docs/releasing.md](docs/releasing.md) for how releases and version numbers are cut.
 
+## [0.18.0-rc.11] - 2027-01-02
+
+### Added
+
+- **You can upgrade an Arzopa wall panel from the web interface.** The new card **Wall panels** in Settings shows the version of each panel, and tells you if it is older than the app. One button installs the version of the app on the panel.
+
+- **You can upgrade the Arzopa wall panel on its setup page.** The panel looks for a new version once each day, and installs it when you touch **Install the new version**. You can also go back to the previous version. Without an internet connection, open port 8081 of the panel in the browser of a computer and select the file.
+
+- **The Arzopa wall panel can recover from a system that does not start.** After three starts without a dashboard or a setup page, it changes to the other system on the card. An upgrade that stops before its end can never start.
+
+- **A new alert, `heater_fault`, tells you when a heater or heat pump on the RS-485 bus reports a fault.** It shows the names of the faults in the alerts menu and above the heaters on the dashboard. The alert also goes to the alert webhook, MQTT, Home Assistant, and the optional Pool Problem sensor in Matter. Before, the fault was only in the Detailed view and in MQTT.
+
+### Fixed
+
+- **A filtration run keeps the pump off if you switched it off while a heater cooled down.** Before, this was true only for a switch in the app. Now it is also true at a OneTouch and in the iAqualink app: the panel then shows "Pump will remain on during heater cool down.", and the app reads that message.
+
+- **The app does not send a reply to the panel if the computer stopped the app for too long.** If the reply is ready more than 20 ms after the message, the panel can take it as the reply of a different device, and possibly as a button. The panel polls again, so the app answers the next message. This can occur on a busy computer or virtual machine.
+
+- **The Matter bridge can now give the chlorinator to home apps.** It has controls for its output, its spa output and boost. Before, a real chlorinator never reached the home app. It is off by default, because "turn everything off" in a home app can also stop the chlorine production. Turn it on in **Settings → Smart Home (Matter)**.
+
+- **The spa heater no longer shows 0° in Apple Home after a restart.** The Matter bridge keeps the last water temperature that the panel measured.
+
+- **Settings warns you when MQTT and Matter both send the devices to Home Assistant.** Before, the warning did not show.
+
+- **The app shows the new second pool set point at once.** After a change through the fast touch panel, the panel had the new value, but the app continued to show the old one.
+
+- **Diagnostics shows the relays of a remote power centre from the start.** Before, it showed that no relay was on until the app knew the auxiliaries of the power centre.
+
+- **The Arzopa wall panel no longer fills its memory when the Tracy profiler is on.** Before, each request to the settings service kept some memory, so the panel could run out of it in less than one day.
+
 ## [0.18.0-rc.10] - 2027-01-02
 
 ### Changed

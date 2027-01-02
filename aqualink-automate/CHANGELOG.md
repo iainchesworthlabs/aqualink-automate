@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.18.0-rc.11
+
+This is a release candidate. The values of your options do not change.
+
+**Added:**
+
+- **You can upgrade an Arzopa wall panel from the web interface**, with the new card **Wall panels** in Settings.
+- **A new alert, `heater_fault`, tells you when a heater or heat pump on the RS-485 bus reports a fault.** Home Assistant gets the new problem sensor **Heater Fault**.
+
+**Fixed:**
+
+- **A filtration run keeps the pump off if you switched it off while a heater cooled down**, also at a OneTouch and in the iAqualink app.
+- **The app does not send a reply to the panel if the computer stopped the app for too long.** The panel polls again, so the app answers the next message.
+- **The Matter bridge can now give the chlorinator to home apps.** It is off by default. Turn it on in **Settings → Smart Home (Matter)**.
+- **The spa heater no longer shows 0° in Apple Home after a restart.**
+- **Settings warns you when MQTT and Matter both send the devices to Home Assistant.**
+- **The app shows the new second pool set point at once.**
+- **Diagnostics shows the relays of a remote power centre from the start.**
+
 ## 0.18.0-rc.10
 
 This is a release candidate. The values of your options do not change.
