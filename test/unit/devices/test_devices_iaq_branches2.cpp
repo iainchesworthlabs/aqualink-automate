@@ -236,6 +236,31 @@ BOOST_AUTO_TEST_CASE(InertMasterFrames_AreStillTreatedAsTrafficAddressedToThisId
 	}
 }
 
+BOOST_AUTO_TEST_CASE(MessageOfAHeaterCooldown_TellsThatSomebodySwitchedThePumpOff)
+{
+	const auto message_long = [](const std::string& text)
+	{
+		std::vector<uint8_t> payload{ 0x01, 0x01 };
+		payload.append_range(AsBytes(text));
+		payload.push_back(0x00);
+		return Build(MessageIds::IAQ_MessageLong, payload);
+	};
+	const auto is_noted_after = [&](const std::string& text, Kernel::CirculationModes mode)
+	{
+		Test::MockReplayHarness harness;
+		const auto data_hub = harness.DataHub();
+		data_hub->CirculationMode = mode;
+		IAQDevice device(MakeDeviceId(), harness.HubLocatorRef(), /*is_emulated=*/false);
+		harness.Replay({ message_long(text) });
+		return data_hub->FilterPumpCommandedOffAt().has_value();
+	};
+
+	const std::string cooldown_message{ "Pump will remain on\nduring heater cool down." };
+	BOOST_CHECK(is_noted_after(cooldown_message, Kernel::CirculationModes::Pool));
+	BOOST_CHECK(!is_noted_after(cooldown_message, Kernel::CirculationModes::Spa));
+	BOOST_CHECK(!is_noted_after(" ", Kernel::CirculationModes::Pool));
+}
+
 BOOST_AUTO_TEST_CASE(PageAndTableMessages_ForOutOfRangeLines_AreDroppedNotIndexed)
 {
 	// The decoded status page and the table accumulator are FIXED 18-line buffers. A master line
