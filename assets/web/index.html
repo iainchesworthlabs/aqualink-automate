@@ -2032,6 +2032,8 @@
             <template x-if="heaterButtons().length > 0">
                 <div class="dsec sec-heater">
                     <div class="section-title" x-text="$store.layout.isCompact ? $t('dash.heater_setpoints') : $t('dash.heater')"></div>
+                    <div class="heater-fault" x-show="$store.alerts.active.heater_fault" x-cloak
+                         x-text="$t('alert.raised', { label: $store.alerts.label('heater_fault'), detail: $store.alerts.detailText('heater_fault', $store.alerts.active.heater_fault) })"></div>
                     <div class="heater-rows mb-2">
                         <template x-for="button in heaterButtons()" :key="button.id">
                             <div class="heater-row card" x-data="equipmentButton()">

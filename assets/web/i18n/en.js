@@ -910,7 +910,7 @@
         'settings.matter_sensors_unsupported': 'pH, ORP and salt are not available, because Matter has no sensor type for them. Use this app to see them.',
         'settings.matter_sensor_freeze_hint': 'Open while the panel operates equipment to prevent freezing. Not all panels report this.',
         'settings.matter_sensor_problem': 'Pool problem',
-        'settings.matter_sensor_problem_hint': 'Open when the chlorinator has a fault, the salt is low, or the communication with the panel stops.',
+        'settings.matter_sensor_problem_hint': 'Open when the chlorinator or a heater has a fault, the salt is low, or the communication with the panel stops.',
         'settings.matter_sensor_service_hint': 'Open while the panel is in Service or Timeout mode and accepts no commands.',
         'settings.matter_sensor_cooldown': 'Heater cooldown',
         'settings.matter_sensor_cooldown_hint': 'Open while the panel keeps the pump on after you switch it off, to cool the heater.',
@@ -964,6 +964,7 @@
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'Chlorinator fault',
+        'alert.heater_fault': 'Heater fault',
         'alert.chlorinator_warning': 'Chlorinator warning',
         'alert.salt_low': 'Salt low',
         'alert.service_mode': 'Service mode',
@@ -1140,6 +1141,7 @@
         'alert_detail.salt_low': 'Salt {salt_ppm} ppm is below the {threshold_ppm} ppm threshold',
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
+        'alert_detail.heater_fault': '{heaters}',
         'alert_detail.service_mode': 'The controller is in Service mode',
         'alert_detail.timeout_mode': 'The controller is in Timeout mode',
         'alert_detail.serial_comms_loss': 'No protocol message decoded for {timeout_seconds} s',
@@ -1150,6 +1152,7 @@
         'alert_detail.iaqualink_stuck': 'The panel still shows service mode to the iAqualink, so the iAqualink app can show old values. Set the panel to Service, then to Timeout, and then to Auto. Wait 15 seconds in each mode. This switches the equipment off',
         'alert_device.chlorinator': 'Chlorinator',
         'alert_device.heater': 'Heater',
+        'alert_device.heat_pump': 'Heat pump',
         'alert_device.chemistry_controller': 'Chemistry controller',
         'alert_device.light': 'Light',
         'alert_device.pump': 'Pump',

@@ -904,7 +904,7 @@
         'settings.matter_sensors_unsupported': 'pH, ORP und Salz sind nicht verfügbar, weil Matter dafür keinen Sensortyp hat. Sie sehen diese Werte in dieser App.',
         'settings.matter_sensor_freeze_hint': 'Offen, solange die Steuerung Geräte zum Schutz vor Frost betreibt. Nicht alle Steuerungen melden das.',
         'settings.matter_sensor_problem': 'Poolproblem',
-        'settings.matter_sensor_problem_hint': 'Offen, wenn der Chlorinator eine Störung hat, der Salzgehalt niedrig ist oder die Verbindung zur Steuerung ausfällt.',
+        'settings.matter_sensor_problem_hint': 'Offen, wenn der Chlorinator oder eine Heizung eine Störung hat, der Salzgehalt niedrig ist oder die Verbindung zur Steuerung ausfällt.',
         'settings.matter_sensor_service_hint': 'Offen, solange die Steuerung im Service- oder Timeout-Modus ist und keine Befehle annimmt.',
         'settings.matter_sensor_cooldown': 'Abkühlen der Heizung',
         'settings.matter_sensor_cooldown_hint': 'Offen, solange die Steuerung die Pumpe nach dem Ausschalten weiterlaufen lässt, um die Heizung abzukühlen.',
@@ -958,6 +958,7 @@
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'Chlorinator-Fehler',
+        'alert.heater_fault': 'Heizungsfehler',
         'alert.chlorinator_warning': 'Chlorinator-Warnung',
         'alert.salt_low': 'Salz niedrig',
         'alert.service_mode': 'Servicemodus',
@@ -1133,6 +1134,7 @@
         'alert_detail.salt_low': 'Salz {salt_ppm} ppm liegt unter dem Schwellenwert von {threshold_ppm} ppm',
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
+        'alert_detail.heater_fault': '{heaters}',
         'alert_detail.service_mode': 'Der Controller ist im Servicemodus',
         'alert_detail.timeout_mode': 'Der Controller ist im Timeout-Modus',
         'alert_detail.serial_comms_loss': 'Seit {timeout_seconds} s keine Protokollnachricht dekodiert',
@@ -1143,6 +1145,7 @@
         'alert_detail.iaqualink_stuck': 'Die Steuerung zeigt dem iAqualink noch den Servicemodus an, daher kann die iAqualink-App alte Werte anzeigen. Stellen Sie die Steuerung auf Service, dann auf Timeout und dann auf Auto. Warten Sie in jedem Modus 15 Sekunden. Dabei schalten die Geräte aus',
         'alert_device.chlorinator': 'Chlorinator',
         'alert_device.heater': 'Heizung',
+        'alert_device.heat_pump': 'Wärmepumpe',
         'alert_device.chemistry_controller': 'Wasserchemie-Regler',
         'alert_device.light': 'Licht',
         'alert_device.pump': 'Pumpe',

@@ -903,7 +903,7 @@
         'settings.matter_sensors_unsupported': 'pH、ORP、塩分は利用できません。Matter に対応するセンサータイプがないためです。このアプリで確認してください。',
         'settings.matter_sensor_freeze_hint': 'パネルが凍結防止のために機器を動かしている間、「開」になります。この状態を通知しないパネルもあります。',
         'settings.matter_sensor_problem': 'プールの問題',
-        'settings.matter_sensor_problem_hint': '塩素発生器の障害、塩分低下、またはパネルとの通信断があるとき、「開」になります。',
+        'settings.matter_sensor_problem_hint': '塩素発生器またはヒーターの障害、塩分低下、またはパネルとの通信断があるとき、「開」になります。',
         'settings.matter_sensor_service_hint': 'パネルがサービスモードまたはタイムアウトモードで、コマンドを受け付けない間、「開」になります。',
         'settings.matter_sensor_cooldown': 'ヒーターの冷却',
         'settings.matter_sensor_cooldown_hint': 'ポンプをオフにした後、ヒーターを冷やすためにパネルがポンプを動かし続けている間、「開」になります。',
@@ -957,6 +957,7 @@
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': '塩素発生器の障害',
+        'alert.heater_fault': 'ヒーターの障害',
         'alert.chlorinator_warning': '塩素発生器の警告',
         'alert.salt_low': '塩分低下',
         'alert.service_mode': 'サービスモード',
@@ -1132,6 +1133,7 @@
         'alert_detail.salt_low': '塩分 {salt_ppm} ppm がしきい値 {threshold_ppm} ppm を下回っています',
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
+        'alert_detail.heater_fault': '{heaters}',
         'alert_detail.service_mode': 'コントローラーはサービスモードです',
         'alert_detail.timeout_mode': 'コントローラーはタイムアウトモードです',
         'alert_detail.serial_comms_loss': '{timeout_seconds} 秒間プロトコルメッセージを解読していません',
@@ -1142,6 +1144,7 @@
         'alert_detail.iaqualink_stuck': 'パネルが iAqualink にサービスモードを表示し続けているため、iAqualink アプリに古い値が表示されることがあります。パネルを Service、Timeout、Auto の順に切り替え、各モードで 15 秒待ってください。この操作で機器は停止します',
         'alert_device.chlorinator': '塩素発生器',
         'alert_device.heater': 'ヒーター',
+        'alert_device.heat_pump': 'ヒートポンプ',
         'alert_device.chemistry_controller': '水質コントローラー',
         'alert_device.light': '照明',
         'alert_device.pump': 'ポンプ',

@@ -141,4 +141,5 @@ test("parseStateSensors gives only the selected sensors, and only problems count
   const others = { freeze_protection: undefined, service_mode: true, heater_cooldown: false };
   assert.deepEqual(states(["service_mode", "temperature_stale"]), { ...others, pool_problem: false });
   assert.deepEqual(states(["temperature_stale", "chlorinator_fault"]), { ...others, pool_problem: true });
+  assert.deepEqual(states(["heater_fault"]), { ...others, pool_problem: true });
 });

@@ -1127,6 +1127,9 @@ html.dark .gauge-card {
     min-height: 1.2rem;
 }
 
+/* The fault that a heater reports, above the heater rows. */
+.heater-fault { margin-bottom: 0.5rem; font: 600 13px/1.4 var(--font-ui); color: var(--bad); overflow-wrap: anywhere; }
+
 /* Heater row */
 .heater-rows {
     display: flex;

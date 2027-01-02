@@ -904,7 +904,7 @@
         'settings.matter_sensors_unsupported': 'El pH, el ORP y la sal no están disponibles, porque Matter no tiene un tipo de sensor para ellos. Consúltelos en esta app.',
         'settings.matter_sensor_freeze_hint': 'Abierto mientras el panel hace funcionar equipos para evitar la congelación. No todos los paneles lo comunican.',
         'settings.matter_sensor_problem': 'Problema en la piscina',
-        'settings.matter_sensor_problem_hint': 'Abierto si el clorador tiene una falla, la sal está baja o se pierde la comunicación con el panel.',
+        'settings.matter_sensor_problem_hint': 'Abierto si el clorador o un calentador tiene una falla, la sal está baja o se pierde la comunicación con el panel.',
         'settings.matter_sensor_service_hint': 'Abierto mientras el panel está en modo de servicio o de pausa (Timeout) y no acepta comandos.',
         'settings.matter_sensor_cooldown': 'Enfriamiento del calentador',
         'settings.matter_sensor_cooldown_hint': 'Abierto mientras el panel mantiene la bomba encendida después de apagarla, para enfriar el calentador.',
@@ -958,6 +958,7 @@
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'Falla del clorador',
+        'alert.heater_fault': 'Falla del calentador',
         'alert.chlorinator_warning': 'Advertencia del clorador',
         'alert.salt_low': 'Sal baja',
         'alert.service_mode': 'Modo de servicio',
@@ -1134,6 +1135,7 @@
         'alert_detail.salt_low': 'La sal, {salt_ppm} ppm, está por debajo del umbral de {threshold_ppm} ppm',
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
+        'alert_detail.heater_fault': '{heaters}',
         'alert_detail.service_mode': 'El controlador está en modo de servicio',
         'alert_detail.timeout_mode': 'El controlador está en modo de tiempo de espera',
         'alert_detail.serial_comms_loss': 'No se decodificó ningún mensaje de protocolo durante {timeout_seconds} s',
@@ -1144,6 +1146,7 @@
         'alert_detail.iaqualink_stuck': 'El panel aún muestra el modo de servicio al iAqualink, por lo que la aplicación iAqualink puede mostrar valores antiguos. Ponga el panel en Service, luego en Timeout y luego en Auto. Espere 15 segundos en cada modo. Esto apaga los equipos',
         'alert_device.chlorinator': 'Clorador',
         'alert_device.heater': 'Calentador',
+        'alert_device.heat_pump': 'Bomba de calor',
         'alert_device.chemistry_controller': 'Controlador químico',
         'alert_device.light': 'Luz',
         'alert_device.pump': 'Bomba',

@@ -9,6 +9,31 @@
 namespace AqualinkAutomate::Kernel
 {
 
+	std::string_view HeaterFaultName(HeaterFaults fault)
+	{
+		switch (fault)
+		{
+		case HeaterFaults::PressureSwitch:          return "Pressure switch";
+		case HeaterFaults::HighLimit:               return "High limit";
+		case HeaterFaults::ExternalSwitch1:         return "External switch 1";
+		case HeaterFaults::ExternalSwitch2:         return "External switch 2";
+		case HeaterFaults::AirFlowSwitch:           return "Air flow switch";
+		case HeaterFaults::GasSwitch:               return "Gas switch";
+		case HeaterFaults::FieldInterlock:          return "Field interlock";
+		case HeaterFaults::TemperatureSensor:       return "Temperature sensor";
+		case HeaterFaults::WaterSensorShorted:      return "Water sensor shorted";
+		case HeaterFaults::WaterSensorOpen:         return "Water sensor open";
+		case HeaterFaults::WaterTooHot:             return "Water too hot";
+		case HeaterFaults::AirSensorShorted:        return "Air sensor shorted";
+		case HeaterFaults::CoilSensorShorted:       return "Coil sensor shorted";
+		case HeaterFaults::CoilSensorOpen:          return "Coil sensor open";
+		case HeaterFaults::LowRefrigerantPressure:  return "Low refrigerant pressure";
+		case HeaterFaults::HighRefrigerantPressure: return "High refrigerant pressure";
+		case HeaterFaults::Offline:                 return "Offline";
+		default:                                    return "Unknown fault";
+		}
+	}
+
 	void WriteHeaterReports(nlohmann::json& j, const HeaterReports& reports)
 	{
 		std::optional<HeaterReport> combined;

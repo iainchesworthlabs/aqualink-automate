@@ -903,7 +903,7 @@
         'settings.matter_sensors_unsupported': 'لا تتوفر قيم pH وORP والملح، لأن Matter لا يوفر نوع مستشعر لها. اطّلع عليها في هذا التطبيق.',
         'settings.matter_sensor_freeze_hint': 'مفتوح ما دامت اللوحة تشغّل المعدات لمنع التجمد. لا تُبلغ كل اللوحات عن ذلك.',
         'settings.matter_sensor_problem': 'مشكلة في المسبح',
-        'settings.matter_sensor_problem_hint': 'مفتوح عند وجود عطل في جهاز الكلورة أو انخفاض الملح أو انقطاع الاتصال باللوحة.',
+        'settings.matter_sensor_problem_hint': 'مفتوح عند وجود عطل في جهاز الكلورة أو السخان أو انخفاض الملح أو انقطاع الاتصال باللوحة.',
         'settings.matter_sensor_service_hint': 'مفتوح ما دامت اللوحة في وضع الصيانة أو وضع Timeout ولا تقبل الأوامر.',
         'settings.matter_sensor_cooldown': 'تبريد السخان',
         'settings.matter_sensor_cooldown_hint': 'مفتوح ما دامت اللوحة تُبقي المضخة قيد التشغيل بعد إيقافها لتبريد السخان.',
@@ -957,6 +957,7 @@
 
         // ---- Alerts (frontend labels for backend condition keys) -------------------------------
         'alert.chlorinator_fault': 'عطل جهاز الكلورة',
+        'alert.heater_fault': 'عطل السخان',
         'alert.chlorinator_warning': 'تحذير جهاز الكلورة',
         'alert.salt_low': 'الملح منخفض',
         'alert.service_mode': 'وضع الصيانة',
@@ -1132,6 +1133,7 @@
         'alert_detail.salt_low': 'الملح {salt_ppm} ppm أدنى من الحد {threshold_ppm} ppm',
         'alert_detail.chlorinator_warning': '{health}',
         'alert_detail.chlorinator_fault': '{health}',
+        'alert_detail.heater_fault': '{heaters}',
         'alert_detail.service_mode': 'وحدة التحكم في وضع الصيانة',
         'alert_detail.timeout_mode': 'وحدة التحكم في وضع المهلة',
         'alert_detail.serial_comms_loss': 'لم تُفكّ أي رسالة بروتوكول منذ {timeout_seconds} ث',
@@ -1142,6 +1144,7 @@
         'alert_detail.iaqualink_stuck': 'لا تزال اللوحة تعرض وضع الصيانة على iAqualink، لذلك قد يعرض تطبيق iAqualink قيمًا قديمة. اضبط اللوحة على Service، ثم على Timeout، ثم على Auto. انتظر 15 ثانية في كل وضع. يؤدي ذلك إلى إيقاف تشغيل المعدات',
         'alert_device.chlorinator': 'جهاز الكلورة',
         'alert_device.heater': 'السخان',
+        'alert_device.heat_pump': 'المضخة الحرارية',
         'alert_device.chemistry_controller': 'وحدة التحكم الكيميائي',
         'alert_device.light': 'الإضاءة',
         'alert_device.pump': 'المضخة',
